@@ -35,7 +35,8 @@ export interface ActionDeps {
   order: string[];
   /** After a decision: the row that took its task's place. */
   select: (id: string | null) => void;
-  setDecideFail: (c: DecideFailCode | null) => void;
+  /** `taskId`: the task the failed decision was sent for. */
+  setDecideFail: (c: DecideFailCode | null, taskId?: string) => void;
   setBusy: (b: boolean) => void;
   askStop: (ids: string[]) => void;
   retrySteps: () => void;
@@ -207,7 +208,7 @@ export function createTasksActions(d: ActionDeps) {
       d.setBusy(false);
       const code = e instanceof AgentdCallError ? e.code : '';
       if (code in DECIDE_FAIL) {
-        d.setDecideFail(code as DecideFailCode);
+        d.setDecideFail(code as DecideFailCode, task.id);
         if (isConflict(e)) d.reload();
       } else fail(e);
       return;

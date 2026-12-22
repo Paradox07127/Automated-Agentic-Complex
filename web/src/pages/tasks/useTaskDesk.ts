@@ -90,10 +90,10 @@ export function useTaskDesk(state: DemoState | null, demo: string | null, select
   const receipt = useReceipts(data?.deliveries ?? [], patchDelivery, reload);
   const [local, setLocal] = useState<TasksLocal>(emptyLocal);
   const [stopIds, setStopIds] = useState<string[] | null>(null);
-  // A failed decision belongs to the task selected when it was sent; another selection does not show it.
+  // A failed decision belongs to the task it was sent for; another task's detail does not show it.
   const [decided, setDecided] = useState<{ sel: string | null; code: DecideFailCode } | null>(null);
-  const decideFail = decided && decided.sel === selected() ? decided.code : null;
-  const setDecideFail = (code: DecideFailCode | null) => setDecided(code ? { sel: selected(), code } : null);
+  const decideFailFor = (id: string) => (decided?.sel === id ? decided.code : null);
+  const setDecideFail = (code: DecideFailCode | null, taskId: string | null = null) => setDecided(code ? { sel: taskId, code } : null);
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(0);
   const [nativeOff, setNativeOff] = useState<NativeOff>({});
@@ -101,8 +101,9 @@ export function useTaskDesk(state: DemoState | null, demo: string | null, select
 
   const view = useMemo(() => (data ? deriveView(data, local) : null), [data, local]);
   const cards = useMemo(() => (view ? sortCards(buildCards(view, now)) : []), [view, now]);
+  const runs = useMemo(() => (view ? runGroups(view, cards, now) : []), [view, cards, now]);
   // Items are decided on 进行中, so the selection moves along its rows.
-  const order = useMemo(() => (view ? runGroups(view, cards, now).flatMap((g) => g.rows.map((r) => r.id)) : []), [view, cards, now]);
+  const order = useMemo(() => runs.flatMap((g) => g.rows.map((r) => r.id)), [runs]);
 
   const actions = view
     ? createTasksActions({
@@ -144,10 +145,12 @@ export function useTaskDesk(state: DemoState | null, demo: string | null, select
     receipt,
     push,
     cards,
+    /** 进行中's groups. */
+    runs,
     actions,
     stopIds,
     setStopIds,
-    decideFail,
+    decideFailFor,
     busy,
     retry,
     nativeOff,

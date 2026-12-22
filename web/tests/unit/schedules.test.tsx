@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StreamEvent } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
-import { NOW } from '../../src/mock/fixtures';
+import { atS, NOW } from '../../src/mock/fixtures';
+import type { WireCommitment } from '../../src/pages/overview/wire';
+import { reminderWhen } from '../../src/pages/tasks/reminders';
 import { C1 } from '../../src/mock/fixtures/ids';
 import { resetSchedules } from '../../src/mock/schedules';
 import { fromSchedule, type WireSchedule } from '../../src/domain/schedules';
@@ -299,6 +301,15 @@ describe('ScheduleDetail last run', () => {
     const noop = () => {};
     render(<ScheduleDetail s={s} now={NOW} scopes={[]} onRetry={noop} convTitle={() => null} onToggle={async () => null} onEdit={noop} onDecline={noop} onOpenJob={noop} onGoChat={noop} lastStatus="needs_review" />);
     expect(screen.getByText(/^上次/).closest('span')?.textContent).toContain('待复核');
+  });
+});
+
+describe('reminderWhen', () => {
+  it('a snoozed daily reminder names its next time and its series time, not the snooze time, as the repeat', () => {
+    const c: WireCommitment = { id: 'c9a8b7c6d5e6', text: '喝水', due_at: atS(23, 15), series_at: atS(23, 0), state: 'armed', created_at: NOW / 1000, created_line: null, delivered_line: null, updated_at: NOW / 1000, revision: 2, repeat: 'daily', trigger: null, seen_at: null, handled_at: NOW / 1000 };
+    const when = reminderWhen(c, NOW);
+    expect(when.startsWith('今天 23:15')).toBe(true);
+    expect(when).toContain('每天 23:00');
   });
 });
 

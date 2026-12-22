@@ -1,5 +1,5 @@
 // Mission list pieces: list title, chapter groups and their task rows on the shared Row.
-import { useEffect, useRef, type ReactNode } from 'react';
+import { memo, useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../../design/gameClips.generated';
 import { Btn, Icon, Pill, pickTracks, Row as Cell, useCountdown, useGameClip } from '../../ui';
@@ -92,7 +92,24 @@ interface RowProps {
   onSelect: (id: string) => void;
 }
 
-function Row({ row, index, selected, onSelect }: RowProps) {
+/** Rows are rebuilt on every clock tick; one redraws only when what it shows changed. */
+const sameRow = (a: RowProps, b: RowProps) =>
+  a.index === b.index &&
+  a.selected === b.selected &&
+  a.onSelect === b.onSelect &&
+  a.row.id === b.row.id &&
+  a.row.title === b.row.title &&
+  a.row.state === b.row.state &&
+  a.row.sub.join('\n') === b.row.sub.join('\n') &&
+  a.row.shape === b.row.shape &&
+  a.row.category === b.row.category &&
+  a.row.src === b.row.src &&
+  a.row.tag?.tone === b.row.tag?.tone &&
+  a.row.tag?.text === b.row.tag?.text &&
+  a.row.tag?.clock === b.row.tag?.clock &&
+  a.row.tag?.icon === b.row.tag?.icon;
+
+const Row = memo(function Row({ row, index, selected, onSelect }: RowProps) {
   const { t } = useTranslation('tasks');
   const ref = useRowIn<HTMLDivElement>(index);
   const tracked = row.shape === 'trk' || row.shape === 'trkY';
@@ -118,7 +135,7 @@ function Row({ row, index, selected, onSelect }: RowProps) {
       {tracked && !selected && <Rings />}
     </div>
   );
-}
+}, sameRow);
 
 interface ReminderRowProps {
   c: WireCommitment;

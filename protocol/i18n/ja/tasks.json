@@ -11,6 +11,7 @@
     },
     "dispatched": "依頼しました：{{label}}",
     "dispatchFailed": "依頼できませんでした：{{reason}}",
+    "failedNotice": "「{{title}}」が失敗しました",
     "newSchedule": "定期タスクを作成",
     "empty": {
       "run": "会話で{{who}}に依頼するか、下の「タスクを依頼」から作成してください。時間のかかるバックグラウンドタスクはここに表示されます。",

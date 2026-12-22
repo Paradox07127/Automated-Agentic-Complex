@@ -10456,6 +10456,7 @@ export interface Resources {
       },
       "dispatched": "已派发：{{label}}",
       "dispatchFailed": "派发失败：{{reason}}",
+      "failedNotice": "「{{title}}」失败了",
       "newSchedule": "新建定时任务",
       "empty": {
         "run": "在对话中向{{who}}交代需要处理的事项，或点击下方「派发任务」，耗时较长的后台任务将列于此处",

@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NumberField, parseTime, PresetField, TimeField } from '../../src/ui';
 
@@ -170,6 +171,23 @@ describe('TimeField', () => {
     expect(screen.getByRole('group', { name: '开始' }).textContent).toContain('13:02');
     fireEvent.click(trigger);
     expect(onChange).toHaveBeenCalledExactlyOnceWith(13 * 60 + 2);
+  });
+
+  it('Escape puts back the time a form had before the edit, when the form takes each unsaved time as its value', () => {
+    let at = 18 * 60 + 30;
+    function Form() {
+      const [v, setV] = useState(at);
+      at = v;
+      return <TimeField label="时间" value={v} onChange={setV} onInput={setV} />;
+    }
+    render(<Form />);
+    const h = screen.getByRole('spinbutton', { name: '时间 时' });
+    h.focus();
+    fireEvent.keyDown(h, { key: 'ArrowUp' });
+    expect(at).toBe(19 * 60 + 30);
+    fireEvent.keyDown(h, { key: 'Escape' });
+    expect(at).toBe(18 * 60 + 30);
+    expect(h.getAttribute('aria-valuenow')).toBe('18');
   });
 
   it('steps the minute list from a typed time the list leaves out to its neighbour', () => {

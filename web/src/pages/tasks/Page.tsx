@@ -29,7 +29,7 @@ import { ItemDetail } from './ItemDetail';
 import { Group, ListHead, ReminderGroup } from './List';
 import { parseTasksParams, type CreateKind, type TasksTab } from './params';
 import { pendingReminders, useReminderCancel, useReminders } from './reminders';
-import { doneGroups, endedTasks, matches, runGroups, schedGroups, type RowGroup } from './rows';
+import { doneGroups, endedTasks, matches, schedGroups, type RowGroup } from './rows';
 import { ScheduleDetail } from './ScheduleDetail';
 import { useContextOptions, useSchedules, useScheduleWrites } from './schedules';
 import { TaskDetail } from './TaskDetail';
@@ -60,7 +60,7 @@ function DetailCol({ label, children }: { label: string; children: ReactNode }) 
 }
 
 export function TasksPage() {
-  const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
+  const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell', 'overview']);
   const plugins = usePlugins();
   // The route also opens for 智能体会话 alone: then no schedules, no editor and no 定时 tab.
   const agentOn = plugins.personal_agent;
@@ -113,7 +113,7 @@ export function TasksPage() {
   const ended = useMemo(() => (view ? endedTasks(view) : []), [view]);
   const hits = useMemo(() => ended.filter((t) => matches(t, q.trim())), [ended, q]);
   const scheds = agentOn ? (sched.data ?? []) : [];
-  const runList = useMemo(() => (view ? runGroups(view, desk.cards, now) : []), [view, desk.cards, now]);
+  const runList = desk.runs;
   // A task picked in 进行中 that has ended since (stopped, done, failed) goes on in 已完成.
   const endedSel = params.tab === 'run' && !!params.sel && ended.some((t) => t.id === params.sel) && !runList.some((g) => g.rows.some((r) => r.id === params.sel || r.keys?.includes(params.sel!)));
   // A bare `sel` picks the tab it belongs to.
@@ -140,6 +140,20 @@ export function TasksPage() {
   const scopeGone = !!schedule?.scope_id && !!opts.data?.scopes && !opts.data.scopes.some((x) => x.id === schedule.scope_id);
   const scopeUnread = !!schedule?.scope_id && opts.data?.scopes === null;
   const retryOpts = () => void opts.refetch();
+
+  // A row that leaves 进行中 failed says so once, unless `sel` names it: only then does the detail follow it to 已完成.
+  const running = useRef<ReadonlySet<string> | null>(null);
+  useEffect(() => {
+    if (!view) return;
+    const was = running.current;
+    const ids = new Set(runList.flatMap((g) => g.rows.map((r) => r.id)));
+    running.current = ids;
+    for (const id of was ?? []) {
+      if (ids.has(id) || view.effective[id] !== 'failed' || id === params.sel) continue;
+      const title = view.tasks.find((x) => x.id === id)?.title || t('overview:events.untitled');
+      push(t('page.failedNotice', { title }), { severity: 'danger', action: { label: t('common:actions.view'), onClick: () => latest.current.goTo({ tab: 'done', sel: id }) } });
+    }
+  }, [view, runList, params.sel]);
 
   const readError = tab === 'sched' ? sched.error : desk.list.first.error;
   // agentd still has 派发任务与定时任务 off: nothing to list and nothing to create.
@@ -300,7 +314,8 @@ export function TasksPage() {
     setLeave(null);
   };
 
-  const pick = (id: string) => goTo({ tab, sel: id });
+  // Stable, so a clock tick does not redraw every row.
+  const pick = useCallback((id: string) => latest.current.goTo({ tab: latest.current.tab, sel: id }), []);
   const setTab = (t: string) => goTo({ tab: t as TasksTab, sel: undefined });
   const stopTasks = view && desk.stopIds ? view.tasks.filter((t) => desk.stopIds?.includes(t.id)) : [];
   const delSched = del ? scheds.find((s) => s.schedule_id === del) : undefined;

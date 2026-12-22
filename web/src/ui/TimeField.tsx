@@ -57,7 +57,11 @@ export function TimeField({ label, value, precision = 'minute', exclude, open: f
   const { t } = useTranslation('ui');
   const minute = precision === 'minute';
   const [draft, setDraftState] = useState<Parts | null>(null);
+  // onInput may have written the draft into `value`; canceling gives the form back this time from before the edit.
+  const before = useRef<number | null>(null);
   const setDraft = (next: Parts | null) => {
+    if (draft === null && next !== null) before.current = value;
+    if (next === null) before.current = null;
     setDraftState(next);
     if (next?.h != null) onInput?.(next.h * 60 + (minute ? (next.m ?? 0) : 0));
   };
@@ -91,6 +95,7 @@ export function TimeField({ label, value, precision = 'minute', exclude, open: f
     setOpen(false);
     if (save) commit(next);
     else {
+      if (draft !== null && before.current != null) onInput?.(before.current);
       setDraft(null);
       typed.current = '';
     }

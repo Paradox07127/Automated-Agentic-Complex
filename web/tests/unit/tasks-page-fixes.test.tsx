@@ -6,6 +6,7 @@ import type { AgentdResponse } from '../../src/bridge/protocol';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import type { WireSchedule } from '../../src/domain/schedules';
+import { NOW } from '../../src/mock/fixtures/clock';
 import { S_5E10, T1 } from '../../src/mock/fixtures/ids';
 import { resetSchedules } from '../../src/mock/schedules';
 import { TasksPage } from '../../src/pages/tasks/Page';
@@ -14,6 +15,13 @@ import { pluginKey, setPlugins } from '../../src/shell/plugins';
 import { HeaderSlotContext } from '../../src/shell/headerSlot';
 import { ToastHost } from '../../src/shell/toast';
 import { pluginsOn, pluginsReset } from './plugins';
+
+/** Renders of task rows: each one plays its fade-in hook. */
+const rowRenders = vi.hoisted(() => ({ n: 0 }));
+vi.mock('../../src/pages/tasks/motion', async (original) => {
+  const m = await original<typeof import('../../src/pages/tasks/motion')>();
+  return { ...m, useRowIn: (i: number) => (rowRenders.n++, m.useRowIn(i)) };
+});
 
 afterEach(() => {
   cleanup();
@@ -165,5 +173,33 @@ describe('tasks page: moving with the arrow keys', () => {
     await waitFor(() => expect(document.querySelector(`[data-row="${CSS.escape(T1)}"]`)?.getAttribute('aria-pressed')).toBe('true'));
     expect(screen.queryByRole('heading', { name: /^驳回 v/ })).toBeNull();
     bottom.remove();
+  });
+});
+
+describe('tasks page: the 30 s clock', () => {
+  it('redraws only the rows whose words change with the time', async () => {
+    let clock = NOW;
+    vi.spyOn(Date, 'now').mockImplementation(() => clock);
+    const ticks: Array<() => void> = [];
+    const every = globalThis.setInterval;
+    vi.spyOn(globalThis, 'setInterval').mockImplementation(((fn: () => void, ms?: number) => (ms === 30_000 ? (ticks.push(fn), 0) : every(fn, ms))) as typeof setInterval);
+    install(() => undefined);
+    mountTasks('');
+    await waitFor(() => expect(document.querySelector('[data-row]')).not.toBeNull());
+    const texts = () => [...document.querySelectorAll('[data-row]')].map((r) => r.textContent);
+    const before = texts();
+    const tick = (ms: number) => {
+      clock += ms;
+      act(() => ticks.at(-1)?.());
+    };
+    rowRenders.n = 0;
+    tick(1000);
+    expect(texts()).toEqual(before);
+    expect(rowRenders.n).toBe(0);
+    tick(10 * 60_000);
+    const after = texts();
+    const moved = after.filter((x, i) => x !== before[i]).length;
+    expect(moved).toBeGreaterThan(0);
+    expect(rowRenders.n).toBe(moved);
   });
 });

@@ -28,7 +28,7 @@ export function actionDeps(view: TasksView) {
 /** `task`'s detail over a ready `view`; `props` as the page passes them. */
 export function mountDetailIn(view: TasksView, task: Task, props: Partial<TaskDetailProps> = {}) {
   const deps = actionDeps(view);
-  const desk = { view, actions: createTasksActions(deps), receipt: vi.fn(), kernel: { data: '默认内核' }, now: NOW, push: deps.push, retry: 0, busy: false, decideFail: null, nativeOff: {} } as unknown as TaskDesk;
+  const desk = { view, actions: createTasksActions(deps), receipt: vi.fn(), kernel: { data: '默认内核' }, now: NOW, push: deps.push, retry: 0, busy: false, decideFailFor: () => null, nativeOff: {} } as unknown as TaskDesk;
   const client = createQueryClient();
   const r = render(
     <QueryClientProvider client={client}>

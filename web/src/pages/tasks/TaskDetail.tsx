@@ -55,6 +55,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
   const { stopped, asks, questions, latest, review, codeReview } = waitsOf(view, task);
   const visible = useDeliveryVisibility<HTMLDivElement>(latest, desk.receipt, 'viewed');
   const eff = view.effective[task.id] ?? 'running';
+  const decideFail = desk.decideFailFor(task.id);
   const stoppedAt = view.stopped[task.id] ?? null;
   const session = view.sessions.find((s) => s.task_id === task.id) ?? null;
   const codeLive = task.source === 'code' && task.status === 'running' && !stopped;
@@ -193,7 +194,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
             <MessageText text={summary} />
           </section>
         )}
-        {review && desk.decideFail && <DecideFail code={desk.decideFail} onAction={actions.onTask(task)} />}
+        {review && decideFail && <DecideFail code={decideFail} onAction={actions.onTask(task)} />}
         {review && reject && <RejectPaper key={review.id} review={review} kernelName={desk.kernel.data ?? undefined} kernelSwitch={!!task.job_id} busy={desk.busy} onAction={actions.onTask(task)} onClose={() => onReject(false)} />}
         {codeLive && session?.own && (
           <>

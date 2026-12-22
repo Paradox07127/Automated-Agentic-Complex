@@ -39,7 +39,7 @@ export function reminderWhen(c: WireCommitment, now: number): string {
   }
   const at = dayText(c.due_at * 1000, now);
   if (!c.repeat) return at;
-  return `${at} · ${triggerText({ kind: 'daily', at: formatClock(c.due_at * 1000), weekdays: c.repeat === 'weekdays' ? [1, 2, 3, 4, 5] : [1, 2, 3, 4, 5, 6, 7] })}`;
+  return `${at} · ${triggerText({ kind: 'daily', at: formatClock((c.series_at ?? c.due_at) * 1000), weekdays: c.repeat === 'weekdays' ? [1, 2, 3, 4, 5] : [1, 2, 3, 4, 5, 6, 7] })}`;
 }
 
 /** 取消: POST /commitments/{id}/cancel, then the row leaves the list; each outcome is a toast. */

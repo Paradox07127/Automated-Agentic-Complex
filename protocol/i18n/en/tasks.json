@@ -11,6 +11,7 @@
     },
     "dispatched": "Assigned: {{label}}",
     "dispatchFailed": "Couldn’t assign: {{reason}}",
+    "failedNotice": "“{{title}}” failed",
     "newSchedule": "New Scheduled Task",
     "empty": {
       "run": "Tell {{who}} what you need in Chat, or click “Assign Task” below. Background tasks that take time will appear here.",

@@ -222,7 +222,7 @@ describe('tasks: delivery decisions', () => {
     install((_method, path) => (path.endsWith('/accept') ? { status: 409, body: { error: 'delivery_version_changed' }, error: { code: 'delivery_version_changed' } } : null));
     const d = deps();
     await createTasksActions(d).onTask(pick(TASKS, T1))({ kind: 'accept', deliveryId: DLV_T1_V2 });
-    expect(d.setDecideFail).toHaveBeenLastCalledWith('delivery_version_changed');
+    expect(d.setDecideFail).toHaveBeenLastCalledWith('delivery_version_changed', T1);
     expect(d.reload).toHaveBeenCalled();
   });
 
@@ -234,9 +234,35 @@ describe('tasks: delivery decisions', () => {
     const desk = renderHook(({ sel }) => useTaskDesk(null, null, () => sel, () => {}), { wrapper, initialProps: { sel: T1 as string } });
     await waitFor(() => expect(desk.result.current.view?.tasks.some((t) => t.id === T1)).toBe(true));
     await act(() => desk.result.current.actions!.onTask(pick(desk.result.current.view!.tasks, T1))({ kind: 'accept', deliveryId: DLV_T1_V2 }));
-    expect(desk.result.current.decideFail).toBe('delivery_superseded');
+    expect(desk.result.current.decideFailFor(T1)).toBe('delivery_superseded');
     desk.rerender({ sel: T2 });
-    expect(desk.result.current.decideFail).toBeNull();
+    expect(desk.result.current.decideFailFor(T2)).toBeNull();
+  });
+
+  it('a decision that fails after another task was picked shows its failure on the task it was sent for', async () => {
+    pluginsOn('personal_agent');
+    vi.spyOn(Date, 'now').mockReturnValue(NOW);
+    const B = 'job:2b8f1d0e3c4a5b6f9d7e8c1b0a2f3e42';
+    const t1 = WIRE_TASK_ROWS.find((r) => r.canonical_task_id === T1)!;
+    const dlvB = { ...t1.delivery!, delivery_id: 'delivery-b0', canonical_task_id: B, run_id: 'run-b0', title: '整理下周计划' };
+    const rowB = { ...t1, canonical_task_id: B, job_id: hexOf(B), title: '整理下周计划', run_id: 'run-b0', conversation_id: null, delivery: dlvB };
+    let land: ((r: AgentdResponse<unknown>) => void) | null = null;
+    const { bridge } = install((m, p) => {
+      if (m === 'GET' && p.startsWith('/agent/tasks?')) return { status: 200, body: { tasks: [...WIRE_TASK_ROWS, rowB], next_cursor: null } };
+      if (m === 'GET' && p.startsWith('/agent/deliveries?')) return { status: 200, body: { deliveries: [...WIRE_DELIVERIES, dlvB], next_cursor: null } };
+      if (m === 'POST' && p === `/agent/tasks/${T1}/accept`) return new Promise((r) => (land = r)) as never;
+      return null;
+    });
+    mountPage(bridge, `&sel=${encodeURIComponent(T1)}`);
+    const bar = await screen.findByRole('group', { name: '任务操作' });
+    fireEvent.click(await within(bar).findByRole('button', { name: /接受/ }));
+    await waitFor(() => expect(land).not.toBeNull());
+    fireEvent.click(document.querySelector(`[data-row="${B}"]`)!);
+    await screen.findByRole('heading', { name: '整理下周计划' });
+    await act(async () => land!({ status: 409, body: { error: 'delivery_already_decided' }, error: { code: 'delivery_already_decided' } }));
+    expect(screen.queryByText('此版本已处理')).toBeNull();
+    fireEvent.click(document.querySelector(`[data-row="${T1}"]`)!);
+    expect(await screen.findByText('此版本已处理')).toBeTruthy();
   });
 });
 
@@ -767,6 +793,67 @@ describe('tasks: the list past its first page', () => {
     mountPage(bridge, '');
     const alert = (await screen.findByText('任务列表未能完整读取，部分任务未显示')).closest('[role="alert"]') as HTMLElement;
     expect(within(alert).getByRole('button', { name: '重试' })).toBeTruthy();
+  });
+});
+
+describe('tasks: a task in 进行中 that fails while another is shown says so', () => {
+  beforeEach(() => {
+    pluginsOn('personal_agent');
+    void vi.spyOn(Date, 'now').mockReturnValue(NOW);
+  });
+
+  const NOTICE = '「汇总 10 月开销表」失败了';
+  const doneTab = () => screen.getByRole('tab', { name: '历史记录' });
+
+  /** The page with T3 (汇总 10 月开销表) in `first` state; the returned call fails it and tells the feed. */
+  async function mountFailing(search: string, first: string) {
+    let state = first;
+    const { bridge } = install((m, p) =>
+      m === 'GET' && p.startsWith('/agent/tasks?') ? { status: 200, body: { tasks: WIRE_TASK_ROWS.map((r) => (r.canonical_task_id === T3 ? { ...r, state } : r)), next_cursor: null } } : null,
+    );
+    let emit: (e: StreamEvent) => void = () => {};
+    mountPage(bridge, search, (on) => (emit = on));
+    await waitFor(() => expect(document.querySelector(`[data-row="${T2}"], [data-row="${T3}"]`)).not.toBeNull());
+    return () => {
+      state = 'failed';
+      act(() => emit({ event: 'task', id: '1', data: '{}' }));
+    };
+  }
+
+  it('an unselected running task that fails shows a notice; 查看 opens it under 历史记录', async () => {
+    const fail = await mountFailing(`&tab=run&sel=${T2}`, 'running');
+    expect(document.querySelector(`[data-row="${T3}"]`)).not.toBeNull();
+    fail();
+    const notice = await screen.findByText(NOTICE);
+    fireEvent.click(within(notice.closest('[role="alert"]') as HTMLElement).getByRole('button', { name: '查看' }));
+    await waitFor(() => expect(doneTab().getAttribute('aria-selected')).toBe('true'));
+    expect(await screen.findByRole('heading', { name: '汇总 10 月开销表' })).toBeTruthy();
+    expect(document.querySelector(`[data-row="${T3}"]`)?.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('the selected task that fails moves to 历史记录 without a notice', async () => {
+    const fail = await mountFailing(`&tab=run&sel=${T3}`, 'running');
+    fail();
+    await waitFor(() => expect(doneTab().getAttribute('aria-selected')).toBe('true'));
+    expect(screen.queryByText(NOTICE)).toBeNull();
+  });
+
+  it('a task shown only by default that fails leaves 进行中 with a notice', async () => {
+    const fail = await mountFailing('&tab=run', 'waiting_user');
+    await waitFor(() => expect(document.querySelector(`[data-row="${T3}"]`)?.getAttribute('aria-pressed')).toBe('true'));
+    fail();
+    const notice = await screen.findByText(NOTICE);
+    fireEvent.click(within(notice.closest('[role="alert"]') as HTMLElement).getByRole('button', { name: '查看' }));
+    await waitFor(() => expect(doneTab().getAttribute('aria-selected')).toBe('true'));
+    expect(document.querySelector(`[data-row="${T3}"]`)?.getAttribute('aria-pressed')).toBe('true');
+    // The toast queue outlives the page: let the closed notice leave before the next case looks for none.
+    await waitFor(() => expect(screen.queryByText(NOTICE)).toBeNull());
+  });
+
+  it('a task already failed when the page opens shows no notice', async () => {
+    await mountFailing(`&tab=run&sel=${T2}`, 'failed');
+    await waitFor(() => expect(document.querySelector(`[data-row="${T2}"]`)).not.toBeNull());
+    expect(screen.queryByText(NOTICE)).toBeNull();
   });
 });
 
