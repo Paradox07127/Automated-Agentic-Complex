@@ -1785,8 +1785,7 @@ export interface Resources {
       "empty": "{{label}}：无可用数据"
     },
     "state": {
-      "dataAt": "<num>{{time}}</num> 的数据",
-      "failed": "数据读取失败，请稍后再试"
+      "dataAt": "<num>{{time}}</num> 的数据"
     },
     "table": {
       "viewChart": "以图查看",
@@ -1794,14 +1793,7 @@ export interface Resources {
       "time": "时间"
     },
     "bracket": {
-      "baseline": "基线 {{value}}",
-      "reserved": "预留 {{value}}"
-    },
-    "usage": {
-      "over": "超限",
-      "near": "接近上限",
-      "high": "偏高",
-      "ok": "正常"
+      "baseline": "基线 {{value}}"
     },
     "line": {
       "label": "折线",

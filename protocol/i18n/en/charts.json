@@ -7,8 +7,7 @@
     "empty": "{{label}}: no data"
   },
   "state": {
-    "dataAt": "data from <num>{{time}}</num>",
-    "failed": "Couldn’t load data. Try again in a moment"
+    "dataAt": "data from <num>{{time}}</num>"
   },
   "table": {
     "viewChart": "View as Chart",
@@ -16,14 +15,7 @@
     "time": "Time"
   },
   "bracket": {
-    "baseline": "baseline {{value}}",
-    "reserved": "reserved {{value}}"
-  },
-  "usage": {
-    "over": "Over limit",
-    "near": "Near limit",
-    "high": "High",
-    "ok": "Normal"
+    "baseline": "baseline {{value}}"
   },
   "line": {
     "label": "Line chart",
