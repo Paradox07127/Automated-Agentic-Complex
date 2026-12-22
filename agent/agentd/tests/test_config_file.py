@@ -59,6 +59,15 @@ class ConfigFileTest(unittest.TestCase):
         self.assertEqual(set(body), {f"{prefix}{n}" for prefix in ("a", "b") for n in range(count)})
         self.assertFalse(self.lock.exists())
 
+    def test_a_lock_that_cannot_be_deleted_fails_no_committed_update(self):
+        def change(body):
+            # unlink refuses a directory, as Windows refuses a file another process has open.
+            self.lock.unlink()
+            self.lock.mkdir()
+            body["mute"] = True
+        config_file.update(self.path, change)
+        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8")), {"mute": True})
+
     def test_a_held_lock_makes_the_writer_wait_and_a_stale_one_is_removed(self):
         self.lock.touch()
         writer = threading.Thread(target=config_file.update, args=(self.path, lambda body: body.update(mute=True)))

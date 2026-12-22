@@ -52,7 +52,10 @@ def locked(path):
     try:
         yield
     finally:
-        lock.unlink(missing_ok=True)
+        try:
+            lock.unlink(missing_ok=True)
+        except OSError:
+            pass  # the block's result stands: the next writer removes the lock once it is stale
 
 
 def _read(path):
