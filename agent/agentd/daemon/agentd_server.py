@@ -262,6 +262,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
                                       and self.capture.vision is not None,
             "typed_text": self.share_typed_text,
             "agent_sessions": self.share_agent_sessions})
+        self._stored_scope = None  # the scope signature forget_rescoped_observations last compared the store with
         self.computer_control = None
         self.sessions = None  # SessionManager for own sessions; None answers /sessions with 503
         self.capture = None  # CaptureManager; None answers /context/text, /context/image, /look with 503

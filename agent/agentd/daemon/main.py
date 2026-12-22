@@ -22,7 +22,7 @@ from character.binding import Bindings, effective
 from observation.blacklist import Blacklist
 from brain import characters
 from observation.capture import CaptureManager
-from observation.privacy import forget_unshared, saved_consent, saved_settings, saved_value
+from observation.privacy import saved_settings, saved_value
 from character.character_state import CharacterState
 from character.desk_log import DeskLog
 from personal.commitments import Commitments
@@ -283,10 +283,7 @@ def startup_privacy(server):
     stopped then, so the first snapshot never sees the revocation. Only summaries that depend on a switch now off go,
     with what was derived from them."""
     permissions = server.consent.snapshot()[0]
-    if server.memory is not None:
-        # By the saved switches alone: a plug-in that is off revokes nothing.
-        saved = saved_consent(server.privacy_config, dict.fromkeys(permissions, True))[0]
-        forget_unshared(server.memory, {kind for kind, on in saved.items() if not on})
+    server.forget_rescoped_observations()
     if not permissions["typed_text"]:
         if server.attention is not None:
             server.attention.clear_typed_text()

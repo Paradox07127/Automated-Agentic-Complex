@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import threading
 import time
+from infra.canonical_json import digest
 from infra.settings_generated import SETTINGS
 
 SPECS = {entry["key"]: entry for entry in SETTINGS}
@@ -97,14 +98,18 @@ def delete_stored(db):
         db.execute("DELETE FROM " + table)
 
 
-def forget_unshared(memory, off):
-    """With Screen Awareness off no ObservationService applies a revocation to what is stored: a frame that needs a
-    permission in `off` takes all of it, as there."""
+def scope_signature(permissions, level):
+    """What stored observations are kept under, in memory_settings' `observation_permission_signature`."""
+    return digest([permissions, level])
+
+
+def forget_rescoped(memory, signature):
+    """Stored observations go when they were kept under another scope than `signature`."""
+    if memory.setting("observation_permission_signature") in (None, signature):
+        return
     with memory.lock:
-        if memory.db.execute("SELECT 1 FROM observation_frames f, json_each(f.requires) r WHERE r.value IN "
-                             "(SELECT value FROM json_each(?)) LIMIT 1", (json.dumps(sorted(off)),)).fetchone():
-            delete_stored(memory.db)
-            memory.db.commit()
+        delete_stored(memory.db)
+        memory.db.commit()
 
 
 class ConsentPolicy:

@@ -20,7 +20,7 @@ import uuid
 
 from infra.store import compact, path_of
 from observation.capture import image_size
-from observation.privacy import delete_stored
+from observation.privacy import delete_stored, scope_signature
 from infra.canonical_json import digest, dump
 from infra.loop_failures import LoopFailures
 from tool_gateway.registry import tool
@@ -360,7 +360,7 @@ class ObservationService:
                 'task_corrections': corrections, 'uncertainties': uncertainties}
 
     def _permission_signature(self):
-        return digest([self.server.consent.snapshot()[0],self.server.consent.level])
+        return scope_signature(self.server.consent.snapshot()[0],self.server.consent.level)
 
     def _restore_permissions(self):
         old=self.memory.setting('observation_permission_signature')

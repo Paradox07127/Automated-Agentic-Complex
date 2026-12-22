@@ -5,7 +5,7 @@ import math
 from character.interactions import preset
 from infra import plugins
 from infra.store import checkpoint
-from observation.privacy import forget_unshared, saved_settings
+from observation.privacy import forget_rescoped, saved_consent, saved_settings, scope_signature
 from infra.localtime import wall
 from traces.trace_store import TURN_TRACE, new_trace_id
 
@@ -31,6 +31,17 @@ class SwitchesMixin:
         else:
             logs.stop()
 
+    def forget_rescoped_observations(self):
+        """What ObservationService does with its store at a changed scope, for Screen Awareness off: by the scope the saved
+        settings would give with it on, so turning the plug-in off alone takes nothing."""
+        if self.memory is None or plugins.on("screen_awareness"):
+            return
+        capabilities = {**dict.fromkeys(self.consent.capabilities(), True), "agent_sessions": plugins.on("coding_sessions")}
+        signature = scope_signature(*saved_consent(self.privacy_config, capabilities))
+        if signature != self._stored_scope:
+            self._stored_scope = signature
+            forget_rescoped(self.memory, signature)
+
     def sync_privacy(self, revoked=()):
         """Apply saved revocations before reading context, dispatching, or accepting a late result."""
         self.consent.revoke(revoked)
@@ -42,13 +53,12 @@ class SwitchesMixin:
         with self._turn_lock, self.consent.applying:
             revoked, read = self.consent.pending()
             self.sync_session_logs()  # stopped before the revoked rows go, so none comes back from a log
+            self.forget_rescoped_observations()
             if revoked:
                 if self.live is not None and {"window_text", "page_text", "screenshots", "background_screenshots", "typed_text"}.intersection(revoked):
                     self.live.stop("privacy_revoked")
                 if self.character_agent is not None:
                     self.character_agent.cancel("context_changed")
-                if self.memory is not None and (self.character_agent is None or self.character_agent.observations is None):
-                    forget_unshared(self.memory, revoked)
                 if self.capture is not None:
                     self.capture.clear()
                 if "page_text" in revoked and self.attention is not None:
