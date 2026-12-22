@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
+import i18n from '../../src/i18n';
 import { FeaturesPage } from '../../src/pages/features/Page';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { pluginKey, setPlugins } from '../../src/shell/plugins';
@@ -106,6 +107,24 @@ describe('功能 canvas', () => {
     const voice = await screen.findByRole('complementary');
     await waitFor(() => expect(voice.textContent).toContain('输入监控 · 可选'));
     expect(voice.textContent).not.toContain('麦克风 · 可选');
+  });
+
+  it('shows the goal filter and a feature\'s setup tier and guide key in English with no Chinese left', async () => {
+    await act(() => i18n.changeLanguage('en'));
+    try {
+      pluginsOn('light_ai');
+      await mount('&item=plugins.light_ai');
+      const panel = await screen.findByRole('complementary');
+      const goals = screen.getByRole('group', { name: 'Highlight by goal' });
+      expect([...goals.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['All', 'Chat & Voice', 'Work on Screen Together', 'Coding Tools', 'Dance & Cards']);
+      expect(within(panel).getByRole('button', { name: 'Deployment guide' })).toBeTruthy();
+      expect(panel.querySelector('h3')!.textContent).toContain('Needs model account');
+      const cjk = /[\u4e00-\u9fff]/;
+      expect(goals.textContent).not.toMatch(cjk);
+      expect(panel.querySelector('h3')!.textContent).not.toMatch(cjk);
+    } finally {
+      await act(() => i18n.changeLanguage('zh-Hans'));
+    }
   });
 });
 

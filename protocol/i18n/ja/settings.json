@@ -1237,6 +1237,20 @@
       "lock": "前提なし"
     },
     "hint": "ノードをドラッグで移動 · 空白をドラッグで移動 · ホイールで拡大縮小",
+    "goal": {
+      "label": "目的で強調表示",
+      "all": "すべて",
+      "companion": "会話と音声",
+      "screen": "画面を見ながら一緒に作業",
+      "coding": "コーディングツール連携",
+      "creative": "ダンスとトランプ"
+    },
+    "tier": {
+      "ready": "すぐに使える",
+      "self_host": "自前のサービスが必要",
+      "account": "モデルアカウントが必要"
+    },
+    "guide": "導入ガイド",
     "permMissing": "{{perm}} · 未許可",
     "permNotConfirmed": "{{perm}} · 未確認",
     "permOptional": "{{perm}} · 任意",

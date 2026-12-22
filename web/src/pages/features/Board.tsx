@@ -222,16 +222,8 @@ export function FeatureBoard() {
       />
       <div className={styles.board} data-picked={picks ?? undefined}>
         <div ref={box} className={styles.canvas} data-guide="features-canvas">
-          <div className={styles.goalBar} role="group" aria-label="按目标高亮">
-            {(
-              [
-                ['all', '全部'],
-                ['companion', '陪聊与语音'],
-                ['screen', '看屏幕一起做事'],
-                ['coding', '接编码工具'],
-                ['creative', '跳舞与打牌'],
-              ] as const
-            ).map(([id, label]) => (
+          <div className={styles.goalBar} role="group" aria-label={t('featureBoard.goal.label')}>
+            {(['all', 'companion', 'screen', 'coding', 'creative'] as const).map((id) => (
               <button
                 key={id}
                 type="button"
@@ -239,7 +231,7 @@ export function FeatureBoard() {
                 aria-pressed={goal === id}
                 onClick={() => setGoal(id)}
               >
-                {label}
+                {t(`featureBoard.goal.${id}`)}
               </button>
             ))}
           </div>

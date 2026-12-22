@@ -84,7 +84,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
   const entries = entriesOf({ id, icon: p.icon, section: p.section, entries: p.entries, requires: reqs, user: null });
   const to = PLUGIN_OPEN[id];
   const showcase = SHOWCASE_ITEMS.find((s) => s.id === id);
-  const tierLabel = showcase?.tier === 'ready' ? '开箱即用' : showcase?.tier === 'self_host' ? '需自建服务' : '需模型账号';
+  const tierLabel = t(`featureBoard.tier.${showcase?.tier ?? 'account'}`);
   const openOff = !openable(id, running) ? offReason(id) : f.state === 'missing_prerequisite' ? f.why : null;
   const go = to && (
     <Btn size="sm" go disabled={openOff != null} disabledReason={openOff ?? undefined} onClick={() => navigate(to)}>
@@ -188,7 +188,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
               </Btn>
               {showcase.guideId && (
                 <Btn size="sm" variant="secondary" onClick={() => openHelp({ guideId: showcase.guideId! })}>
-                  部署指南
+                  {t('featureBoard.guide')}
                 </Btn>
               )}
             </div>

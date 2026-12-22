@@ -8658,6 +8658,20 @@ export interface Resources {
         "lock": "缺前提"
       },
       "hint": "拖节点换位置 · 拖空白处平移 · 滚轮缩放",
+      "goal": {
+        "label": "按目标高亮",
+        "all": "全部",
+        "companion": "陪聊与语音",
+        "screen": "看屏幕一起做事",
+        "coding": "接编码工具",
+        "creative": "跳舞与打牌"
+      },
+      "tier": {
+        "ready": "开箱即用",
+        "self_host": "需自建服务",
+        "account": "需模型账号"
+      },
+      "guide": "部署指南",
       "permMissing": "{{perm}} · 未授权",
       "permNotConfirmed": "{{perm}} · 尚未确认",
       "permOptional": "{{perm}} · 可选",
