@@ -2,6 +2,7 @@
 .root {
   position: absolute;
   inset: 0;
+  isolation: isolate;
   display: grid;
   grid-template:
     'top top top' 52px

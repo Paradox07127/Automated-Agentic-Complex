@@ -12,6 +12,11 @@
   min-height: 0;
 }
 
+/* The page's ground is the canvas's own colour; the edge ornaments on it show through. */
+.canvas > [data-stub='Canvas']:not([data-drop]) {
+  background: none;
+}
+
 .head {
   display: flex;
   align-items: center;

@@ -7,6 +7,7 @@ import { getBridge } from '../../bridge';
 import { resumeOf, StopConfirm } from '../../features/task';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
+import { EdgeDeco } from '../../shell/EdgeDeco';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { useGo } from '../../shell/nav';
 import { isPluginOff, usePlugins } from '../../shell/plugins';
@@ -354,6 +355,7 @@ export function TasksPage() {
 
   return (
     <div className={styles.page} data-page="tasks">
+      <EdgeDeco />
       <PageHeaderSlot
         tabs={<Tabs label={t('page.tabs.label')} keys={false} value={tab} onChange={setTab} tabs={tabList.map((x) => (x.id === 'run' && waiting ? { ...x, mark: t('page.tabs.waiting') } : x))} />}
       />
@@ -441,7 +443,7 @@ export function TasksPage() {
         onClose={() => setDel(null)}
         footer={
           <>
-            <Btn variant="secondary" kbd="esc" onClick={() => setDel(null)}>{t('common:actions.cancel')}</Btn>
+            <Btn variant="secondary" tail="close" kbd="esc" onClick={() => setDel(null)}>{t('common:actions.cancel')}</Btn>
             <Btn variant="danger" tail="del" onClick={() => { if (delSched) void writes.remove(delSched); setDel(null); }}>{t('common:actions.delete')}</Btn>
           </>
         }
@@ -454,7 +456,7 @@ export function TasksPage() {
         onClose={() => setLeave(null)}
         footer={
           <>
-            <Btn variant="secondary" kbd="esc" onClick={() => setLeave(null)}>{t('page.leave.keep')}</Btn>
+            <Btn variant="secondary" tail="close" kbd="esc" onClick={() => setLeave(null)}>{t('page.leave.keep')}</Btn>
             <Btn variant="primary" onClick={() => leave?.()}>{t('page.leave.discard')}</Btn>
           </>
         }

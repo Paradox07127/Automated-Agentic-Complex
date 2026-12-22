@@ -8,6 +8,7 @@ import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { bridgeFailure, CATALOG_SYNC_UNCONFIRMED, catalogSyncWarning, failureLine, parseFailure } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { useDemo } from '../../shell/demo';
+import { EdgeDeco } from '../../shell/EdgeDeco';
 import { FullWindow, PageHeaderSlot } from '../../shell/headerSlot';
 import { Btn, CharacterArt, Empty, ErrBar, Spinner, Switch } from '../../ui';
 import { GameSeg, Ground, PowerState, TrainingRoom } from '../../ui/game';
@@ -491,6 +492,7 @@ export function CharacterPage() {
       ) : (
         <TrainingRoom stage={her?.stage} />
       )}
+      <EdgeDeco />
       {/* The shell draws the live preview in here: over the room, under every part of the page (usePreview.ts). */}
       <div className={styles.layer} data-preview-layer="" aria-hidden="true" />
       {fb.node}

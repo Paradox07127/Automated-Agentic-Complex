@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import styles from './DecoLayer.module.css';
 
 /** 整屏装饰层（样机 .dk）：只画在两侧 30 px 和底部 16 px 的留白里——四角角标、左缘黄条、字标和刻度、右缘 ENDFIELD 竖字和刻度、底边细线和码纹、右上点阵；
- *  纸面底右下再放一枚等高线圆。铺满最近的定位祖先、不占布局、不接指针、读屏跳过。只在有游戏贴图时画，没有时整层不渲染。 */
+ *  纸面底右下再放一枚等高线圆。垫在底色之上、内容之下，铺满窗口、不占布局、不接指针、读屏跳过；页面里用 shell/EdgeDeco 放。只在有游戏贴图时画，没有时整层不渲染。 */
 export interface DecoLayerProps {
   /** dark：深色底上画白（默认）；paper：纸面和角色展示台上画墨色 */
   tone?: 'dark' | 'paper';

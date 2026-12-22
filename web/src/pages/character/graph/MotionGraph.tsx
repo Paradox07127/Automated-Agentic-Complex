@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type MotionOverrides, type MotionPoolEntry } from '../../../bridge';
 import { motionGroups, type MotionGroups } from '../../../bridge/motionGroups';
+import { EdgeDeco } from '../../../shell/EdgeDeco';
 import type { ConfirmSpec, Toast } from '../../../shell/feedback';
 import { Btn, CountBadge, ErrBar, Icon, IconBtn, Pill, Row, Select, Skel } from '../../../ui';
 import { Canvas, revealView, type CanvasLegendItem, type CanvasPoint, type CanvasView } from '../../../ui/canvas';
@@ -72,6 +73,7 @@ function Reader(p: MotionGraphProps) {
   } else body = graphFailed || ovFailed || <Skel rows={6} label={t('settings.loading')} />;
   return (
     <section className={styles.root} aria-label={t('graph.title')} data-motion-graph="" data-theme="dark">
+      <EdgeDeco />
       <div className={styles.top}>{back}</div>
       <div className={styles.wait}>{body}</div>
     </section>
@@ -296,6 +298,7 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
 
   return (
     <section className={styles.root} aria-label={t('graph.title')} data-motion-graph="" data-theme="dark">
+      <EdgeDeco />
       <div className={styles.top}>
         <RoundKey kind="back" label={t('graph.back')} onClick={leave} />
         <span className={styles.crumb}>

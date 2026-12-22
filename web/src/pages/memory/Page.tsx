@@ -16,6 +16,7 @@ import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { usePageParams } from '../../shell/feedback';
+import { EdgeDeco } from '../../shell/EdgeDeco';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { useGo } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
@@ -312,6 +313,7 @@ export function MemoryPage() {
       <span className={styles.dark}>
         <Ground tone="dark" />
       </span>
+      <EdgeDeco />
       <span className={styles.tabs}>
         <WikiTabs label={t('page.viewTabs')} value={view} onChange={(id) => setPicked(id as View)} tabs={tabs} />
       </span>

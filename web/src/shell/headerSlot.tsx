@@ -1,5 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import type { DecoLayerProps } from '../ui/game';
 import { BottomBar, type BottomBarZones } from './BottomBar';
 
 export interface HeaderSlotValue {
@@ -11,6 +12,8 @@ export interface HeaderSlotValue {
   action: HTMLElement | null;
   /** The bottom action bar container along the bottom of `<main>`. */
   bottom?: HTMLElement | null;
+  /** The tone of the window's edge ornaments (EdgeDeco); null on a page that has none. */
+  deco?: DecoLayerProps | null;
   /** Hides the shell's top bar while a page's view draws its own top edge over the whole window. */
   fullWindow?: (on: boolean) => void;
 }

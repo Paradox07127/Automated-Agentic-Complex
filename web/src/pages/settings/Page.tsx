@@ -10,6 +10,7 @@ import { dropRecordReads } from '../../data/accessReset';
 import { DIAG_STATE_KEY } from '../../data/diag';
 import { refreshRuntime, runtimeKey } from '../../data/runtime';
 import { useDemo } from '../../shell/demo';
+import { EdgeDeco } from '../../shell/EdgeDeco';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate as navTo } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
@@ -354,6 +355,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     <SettingsCtx.Provider value={ctx}>
       <div ref={page} className={styles.page} data-group={group} data-view={features ? 'features' : undefined} data-demo={demo ?? undefined}>
         <div className={styles.frost} aria-hidden="true" />
+        <EdgeDeco />
         {!features && <PageMark />}
         {!features && (
           <PageHeaderSlot

@@ -60,6 +60,11 @@
   --room-deck: 48px;
 }
 
+/* The edge ornaments: on the room, under her. */
+.page > [data-stub='DecoLayer'] {
+  z-index: 0;
+}
+
 /* The live preview's layer: the whole page, its own stacking context over the room (z-index 0) and under the bars and the body (1). */
 .layer {
   position: absolute;

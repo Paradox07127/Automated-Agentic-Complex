@@ -1,9 +1,11 @@
-/* Edge ornaments over a whole screen, kept to the 30 px side margins and the 16 px bottom margin where no screen puts
+/* Edge ornaments on a whole screen's ground, under its content (z-index -1 in the isolated root that draws the ground) and held to the
+   window while the page scrolls; kept to the 30 px side margins and the 16 px bottom margin where no screen puts
    content (the lattice sits in the top bar's right end): the game's decoration sprites in white on dark grounds, ink on
    paper, each at the strength the game lays it. */
 .layer {
   --ink: var(--ef-hud-ink);
-  position: absolute;
+  position: fixed;
+  z-index: -1;
   inset: 0;
   overflow: hidden;
   color: var(--ef-k-w50);
@@ -162,13 +164,14 @@
 }
 
 /* The catalog shows the layer over a screen-sized stage of its tone. */
-:global([data-demo]) .layer:not([hidden]) {
+:global([data-demo^='DecoLayer-']) .layer:not([hidden]) {
   position: relative;
+  z-index: 0;
   display: block;
   height: 800px;
   background: var(--ef-canvas);
 }
 
-:global([data-demo]) .layer[data-tone='paper']:not([hidden]) {
+:global([data-demo^='DecoLayer-']) .layer[data-tone='paper']:not([hidden]) {
   background: var(--ef-paper);
 }

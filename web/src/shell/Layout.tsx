@@ -56,7 +56,6 @@ export function Layout() {
   const [action, setAction] = useState<HTMLDivElement | null>(null);
   const [bottom, setBottom] = useState<HTMLDivElement | null>(null);
   const content = useRef<HTMLDivElement>(null);
-  const slot = useMemo(() => ({ tabs, right, action, bottom, fullWindow: setFullWindow }), [tabs, right, action, bottom]);
   const routes = useVisibleRoutes();
   const shown = useRef(routes);
   shown.current = routes;
@@ -125,6 +124,15 @@ export function Layout() {
 
   useLandingFocus(guide ? null : focus, `${pathname}?${searchStr}`, still);
   const themeNow = useSystemTheme(theme);
+  // The edge ornaments: ink on paper and on 角色's light stage, white on dark grounds; 主页 draws its own watch face and 信箱 its
+  // own mailbox marks. 角色's rail runs along the right edge, so its screens have no right edge mark or lattice.
+  const stage = route?.id === 'character';
+  const ornate = route?.id !== 'home' && route?.id !== 'inbox';
+  const tone = !fullWindow && !guide && (themeNow === 'light' || stage) ? 'paper' : 'dark';
+  const slot = useMemo(
+    () => ({ tabs, right, action, bottom, fullWindow: setFullWindow, deco: ornate ? { tone, panel: stage } as const : null }),
+    [tabs, right, action, bottom, ornate, tone, stage],
+  );
   // Reduce Motion and Reduce Transparency come from the tokens' media queries.
 
   useEffect(() => {
@@ -197,10 +205,6 @@ export function Layout() {
     };
   }, [guide]);
 
-  // The edge ornaments: ink on paper and on 角色's light stage, white on dark grounds; 主页 draws its own watch face and 信箱 its
-  // own mailbox marks. 角色's rail runs along the right edge, so its screens have no right edge mark or lattice.
-  const stage = route?.id === 'character';
-  const deco = home || route?.id === 'inbox' ? null : <DecoLayer tone={!fullWindow && !guide && (themeNow === 'light' || stage) ? 'paper' : 'dark'} panel={stage} />;
   const underTop = !bare && (topLook(route?.id) === 'stage' || UNDER_TOP.has(route?.id ?? ''));
 
   return (
@@ -210,6 +214,7 @@ export function Layout() {
         {route?.id === 'home' && <div className={styles.drag} aria-hidden="true" />}
         <div className={styles.shell}>
           <main className={styles.main} data-route-id={route?.id ?? 'not-found'} data-under-top={underTop || undefined}>
+            {slot.deco && <DecoLayer {...slot.deco} />}
             {!guide && <ComputerUseBanner {...(demo === 'computer-use' ? { demo: COMPUTER_USE_DEMO } : {})} />}
             <div ref={content} className={styles.content} data-shell="content">
               <PageExit host={content} id={route?.id ?? 'not-found'}>
@@ -220,7 +225,6 @@ export function Layout() {
           </main>
           {palette && <CmdPalette routes={routes} onClose={() => setPalette(false)} />}
         </div>
-        {deco}
         {!bare && <CommandBar routes={routes} activeId={route?.id} title={route ? pageTitle(route) : ''} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} onSearch={() => setPalette(true)} />}
       </div>
       {!guide && <GuideLayer page={route?.id} still={still} demo={demo} />}

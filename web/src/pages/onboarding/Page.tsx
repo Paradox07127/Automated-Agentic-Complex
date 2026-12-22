@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { OnboardingDestination, OnboardingStep } from '../../bridge';
 import { voiceLamp, voiceSource } from '../../domain/voiceState';
 import { pad2 } from '../../../../protocol/ui-bridge/time.mts';
+import { EdgeDeco } from '../../shell/EdgeDeco';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
@@ -174,6 +175,7 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
   return (
     <div ref={root} className={styles.root} data-theme="dark" data-page="onboarding" data-step={s ? step : undefined} role="region" aria-label={t('page.region', { step: t(`steps.${C.id}.label`) })}>
       <div className={page.page}>
+        <EdgeDeco />
         <div className={styles.win}>
           <PageHeaderSlot
             // The back key goes back a step; on 角色 it leaves the guide for 主页, asking first as 跳过引导 does.

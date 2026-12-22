@@ -65,6 +65,15 @@
   padding-top: calc(var(--shell-top-h) + var(--under-top-pad, 0px));
 }
 
+/* The edge ornaments on the shell's own ground, before the page and its bottom bar; a page with a ground of its own lays them on that. */
+.main > [data-stub='DecoLayer'] {
+  z-index: auto;
+}
+
+.main:has(> .content [data-stub='DecoLayer']) > [data-stub='DecoLayer'] {
+  display: none;
+}
+
 /* Over the window's glass the ground covers only --ef-glass-alpha of it; panels and rows keep their own. */
 :global(html[data-window-glass]) .main {
   background: color-mix(in srgb, var(--ef-base) var(--ef-glass-alpha), transparent);
@@ -81,6 +90,7 @@
 
 /* Dark bottom action bar (44px) along the bottom of <main>, shown only when a page fills it. */
 .bottomBar {
+  position: relative;
   flex: none;
   display: flex;
   align-items: center;

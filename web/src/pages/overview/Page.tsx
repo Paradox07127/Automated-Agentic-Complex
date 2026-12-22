@@ -14,6 +14,7 @@ import { IconBtn, Btn, PageIssues, Region } from '../../ui';
 import { GameSeg, PowerState, StatusLamp } from '../../ui/game';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
+import { EdgeDeco } from '../../shell/EdgeDeco';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { usePlugins } from '../../shell/plugins';
 import { chatRuns } from '../../shell/switches';
@@ -159,6 +160,7 @@ export function OverviewPage() {
 
   return (
     <div className={s.page} data-page="overview">
+      <EdgeDeco />
       <PageHeaderSlot
         right={
           <span className={s.head}>
