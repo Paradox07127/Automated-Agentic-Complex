@@ -101,7 +101,7 @@ The amounts estimate what agentd can verify; they are not provider bills. Extern
 ## Redaction
 
 - agentd does not check text against original game lines at run time; the build tools check them when a character package is built.
-- Before text goes to a model it is masked (the `redact_sensitive` setting, on by default): the user's own words lose only API keys and tokens; screen content, observations and her lines sent again also lose email addresses and phone numbers. Mask counts per kind are kept for the diagnostics page.
+- Before text goes to a model it is masked (the `redact_sensitive` setting, on by default): the user's own words lose only API keys, tokens, private keys and labeled passwords, those in connection strings too; screen content, observations and her lines sent again also lose email addresses and phone numbers. Mask counts per kind are kept for the diagnostics page.
 
 ## Characters and conversation requests
 

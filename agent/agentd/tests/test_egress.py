@@ -521,7 +521,8 @@ for body in ('aB' * (n // 2), 'secret_' + 'aB' * (n // 2), 'Authorization: Token
              'Authorization: Token x ' + "'" + 'a\\\\n' * (n // 4), 'password=' + 'a<' * (n // 2), 'ghu_' * (n // 4),
              'DB' * (n // 2) + '=', 'DBPASSWORD' * (n // 10), 'Authorization: ' + 'a' * n, 'Authorization: ' + 'a\\n ' * (n // 3),
              'password=' + 'a；' * (n // 2), 'password=<' + 'a' * n, '"password":' + '\\n' * n, '+1 2' + '.2' * (n // 2),
-             '+12345678' + '.2' * (n // 2) + 'a'):
+             '+12345678' + '.2' * (n // 2) + 'a', '://a:' * (n // 5), '://' + 'a:' * (n // 2), '://a:' + '@' * n + '/',
+             '密码：' * (n // 3), '密码：' + 'a' * n + '位', '密码是' + ' ' * n, '密码："' * (n // 4), 'hf_' * (n // 3), 'glpat-' * (n // 6)):
     start = time.monotonic()
     redact(body)
     assert time.monotonic() - start < 1, body[:30]
@@ -583,6 +584,16 @@ print('linear')
         self.assertEqual(policy.observed("屏幕上 4111111111111111"), "屏幕上 [已遮蔽:银行卡]")
         self.assertEqual(policy.redactions, {"key": 0, "email": 0, "phone": 0, "private_key": 1, "card": 1,
                                              "id_card": 0, "ssn": 0})
+
+    def test_user_text_masks_a_connection_strings_password_and_keeps_the_address(self):
+        from brain.egress import EgressPolicy
+        self.assertEqual(EgressPolicy().user_text("连 postgres://admin:S3cretPw99@db.internal/prod，问题找 bob@example.com"),
+                         "连 postgres://admin:[已遮蔽:密钥]@db.internal/prod，问题找 bob@example.com")
+
+    def test_a_json_member_named_password_in_chinese_is_masked(self):
+        from brain.egress import redact
+        masked = redact(json.dumps({"密码": "菠萝 pineapple", "忘记密码": "点这里"}, ensure_ascii=False))[0]
+        self.assertEqual(json.loads(masked), {"密码": "[已遮蔽:密钥]", "忘记密码": "点这里"})
 
 class EgressPolicyTest(unittest.TestCase):
     def test_secret_member_masks_every_value_that_can_hold_one(self):

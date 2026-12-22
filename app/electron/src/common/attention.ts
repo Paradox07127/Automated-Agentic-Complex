@@ -605,16 +605,31 @@ function pythonFirstPass(text: string): string {
 // A prefixed key the first pass did not see because a letter, digit or `_` stands right before it, each in its own full
 // shape: a run of its characters long enough and holding a capital, a small letter and a digit (an AWS id a digit, a
 // Slack token a digit and a letter), so `risk-assessment2024` and `sk-folding-cube` stay. A run is taken whole, so one
-// holding the prefix again is read once.
+// holding the prefix again is read once. Google, GitLab, Hugging Face and npm keys are found only here; they may hold no
+// digit.
 const PREFIXED: [RegExp, number, RegExp[]][] = ([
   [String.raw`sk-ant-([A-Za-z0-9_-]*)`, 8, '[A-Z] [a-z] [0-9]'], [String.raw`sk-([A-Za-z0-9_-]*)`, 20, '[A-Z] [a-z] [0-9]'],
   [String.raw`gh[pousr]_([A-Za-z0-9_]*)`, 36, '[A-Z] [a-z] [0-9]'], [String.raw`github_pat_([A-Za-z0-9_]*)`, 22, '[A-Z] [a-z] [0-9]'],
   [String.raw`AKIA([A-Z0-9]{16})(?![A-Z0-9])`, 16, '[0-9]'], [String.raw`xox[abprs]-([A-Za-z0-9-]*)`, 10, '[0-9] [A-Za-z]'],
-  [String.raw`AGE-SECRET-KEY-1([0-9A-Z]+)`, 1, ''],
+  [String.raw`AGE-SECRET-KEY-1([0-9A-Z]+)`, 1, ''], [String.raw`AIza([A-Za-z0-9_-]*)`, 35, ''],
+  [String.raw`glpat-([A-Za-z0-9_-]*(?:\.[0-9a-z]{2}\.[0-9a-z]{9})?)`, 20, ''], [String.raw`hf_([A-Za-z0-9]*)`, 30, '[A-Z] [a-z]'],
+  [String.raw`npm_([A-Za-z0-9]*)`, 30, '[A-Z] [a-z]'],
 ] as const).map(([p, length, needs]) => [new RegExp(p, 'gu'), length, needs.split(' ').filter((c) => c).map((c) => new RegExp(c, 'u'))]);
 // A JWT's payload is a JSON object too.
 const JWT_HEAD = /eyJ[A-Za-z0-9_-]{8}[A-Za-z0-9_-]*/gu;
 const JWT_REST = /\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{16,}/yu;
+// The password in `scheme://user:password@host`; a raw one may hold `@`, so it runs to the last.
+const URL_PASSWORD = /(?<=[A-Za-z0-9]):\/\/[^\x00-\x20\x7f-\u{10ffff}"'#/:<>?@]*:([^\x00-\x20\x7f-\u{10ffff}"'#/<>?]+)@/dgu;
+// A Chinese password label and its value in ASCII, so `密码：请联系管理员` stays; a length like `8-16位` is no value.
+// After 是 or 为 without a colon, which prose has too, the value holds six characters or more, one a digit.
+const PASSWORD_CHAR = String.raw`(?:(?!\[已遮蔽:)[!#-&(-+\--:=?-\|~])`;
+const PASSWORD_END = `(?!${PASSWORD_CHAR}|[位个個字])`;
+const PASSWORD_QUOTED = `"([ !#-~]{4,})"|'([ -&(-~]{4,})'`;
+const CHINESE_PASSWORD = new RegExp(`(?:密码|密碼|口令)["']?${SPACE}*(?:(?:(?:是|为|為)${SPACE}*)?[:：=＝]${SPACE}*`
+  + `(?:${PASSWORD_QUOTED}|[“‘「『]?(${PASSWORD_CHAR}{4,})${PASSWORD_END})|`
+  + `(?:是|为|為)${SPACE}*(?:${PASSWORD_QUOTED}|[“‘「『]?((?=${PASSWORD_CHAR}*[0-9])${PASSWORD_CHAR}{6,})${PASSWORD_END}))`, 'dgu');
+/** The words the second pass's own rules need; a text with none of these or KEY_MARKERS, and no marker, skips it. */
+const SECOND_MARKERS = [...KEY_MARKERS, 'aiza', 'glpat-', 'hf_', 'npm_', '://', '密码', '密碼', '口令'];
 
 /** `text` with the text between markers in each span a key marker. */
 function cover(text: string, spans: [number, number][]): string {
@@ -685,6 +700,9 @@ function prefixedSpans(text: string): [number, number][] {
   return spans;
 }
 
+const passwordSpans = (text: string): [number, number][] => [URL_PASSWORD, CHINESE_PASSWORD]
+  .flatMap((pattern) => [...text.matchAll(pattern)].map((m) => m.indices!.slice(1).find((span) => span !== undefined)!));
+
 /** Whether `next` is `old` with stretches of one or more characters each replaced by a marker. */
 function replaced(old: string, next: string): boolean {
   const chunks = next.split(MARK);
@@ -726,8 +744,7 @@ const JAVASCRIPT = reading(redactFirstPass, (pattern) => pattern);
 const PYTHON = reading(pythonFirstPass, asPython);
 
 export function redactSecondPass(text: string, read: Reading = JAVASCRIPT): string {
-  // A text holding no marker and none of the key rules' words has nothing for it.
-  if (!text.includes('[已遮蔽:') && !KEY_MARKERS.some((m) => pyLower(text).includes(m))) return text;
+  if (!text.includes('[已遮蔽:') && !SECOND_MARKERS.some((m) => pyLower(text).includes(m))) return text;
   for (;;) {
     const before = text;
     text = between(text, read.first);
@@ -735,6 +752,7 @@ export function redactSecondPass(text: string, read: Reading = JAVASCRIPT): stri
     text = cover(text, afterKeySpans(text, read.after, read.next));
     text = cover(text, [...text.matchAll(read.fullWidth)].map((m) => valueSpan(m, ['named'])));
     text = cover(text, prefixedSpans(text));
+    text = cover(text, passwordSpans(text));
     if (text === before) return text;
   }
 }

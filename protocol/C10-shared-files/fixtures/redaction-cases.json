@@ -101,7 +101,22 @@
     {"name": "prose with xoxo stays", "text": "xoxo, see you", "redacted": "xoxo, see you"},
     {"name": "prose naming key prefixes stays", "text": "AKIA is the AWS prefix, eyJhbGciOi a JWT header", "redacted": "AKIA is the AWS prefix, eyJhbGciOi a JWT header"},
     {"name": "a value after a full-width colon", "text": "TOKEN：8YdeMp, next", "redacted": "TOKEN：[已遮蔽:密钥], next"},
-    {"name": "a quoted value after a full-width equals sign", "text": "api_key＝\"hunter 2\"", "redacted": "api_key＝\"[已遮蔽:密钥]\""}
+    {"name": "a quoted value after a full-width equals sign", "text": "api_key＝\"hunter 2\"", "redacted": "api_key＝\"[已遮蔽:密钥]\""},
+    {"name": "a Google API key", "text": "GEMINI AIzaSyA1234567890abcdefghijklmnopqrstuv end", "redacted": "GEMINI [已遮蔽:密钥] end"},
+    {"name": "a GitLab access token", "text": "push with glpat-AbCdEfGhIjKlMnOpQrSt now", "redacted": "push with [已遮蔽:密钥] now"},
+    {"name": "a routable GitLab access token", "text": "glpat-AbCdEfGhIjKlMnOpQrStUvWxYz0.01.0z1abcdef.", "redacted": "[已遮蔽:密钥]."},
+    {"name": "a Hugging Face token without a digit", "text": "hf_AbCdEfGhIjKlMnOpQrStUvWxYzAbCdEfGh", "redacted": "[已遮蔽:密钥]"},
+    {"name": "an npm token", "text": "//registry: npm_AbCdEfGh1234567890IjKlMnOpQrStUvWx01", "redacted": "//registry: [已遮蔽:密钥]"},
+    {"name": "names opening like a Google, GitLab, Hugging Face or npm key stay", "text": "hf_hub_download npm_config_registry glpat-short AIzaDemo", "redacted": "hf_hub_download npm_config_registry glpat-short AIzaDemo"},
+    {"name": "a password in a connection string to a host without a dot", "text": "postgres://admin:S3cretPw99@localhost:5432/prod", "redacted": "postgres://admin:[已遮蔽:密钥]@localhost:5432/prod"},
+    {"name": "a password in a connection string without a user, to an address", "text": "redis://:pw123@10.0.0.5:6379/0", "redacted": "redis://:[已遮蔽:密钥]@10.0.0.5:6379/0"},
+    {"name": "a connection string's password holding an at sign", "text": "mysql://root:p@ss@db:3306", "redacted": "mysql://root:[已遮蔽:密钥]@db:3306"},
+    {"name": "addresses without a password stay", "text": "ssh://git@github:22/x http://localhost:3000/@me https://a:<password>@host", "redacted": "ssh://git@github:22/x http://localhost:3000/@me https://a:<password>@host"},
+    {"name": "a Chinese password after 是", "text": "密码是 Abcd1234efgh", "redacted": "密码是 [已遮蔽:密钥]"},
+    {"name": "a Chinese password after 为, without a space, before Chinese text", "text": "登录密码为Abcd1234请保密", "redacted": "登录密码为[已遮蔽:密钥]请保密"},
+    {"name": "a Chinese password after a colon", "text": "账号：alice 密码：hunter，口令: tiger9; 密碼 = \"open sesame\"", "redacted": "账号：alice 密码：[已遮蔽:密钥]，口令: [已遮蔽:密钥]; 密碼 = \"[已遮蔽:密钥]\""},
+    {"name": "a Chinese password right before another marker keeps it", "text": "密码：13800138000", "redacted": "密码：[已遮蔽:电话]"},
+    {"name": "Chinese prose about passwords stays", "text": "密码是多少来着？密码：至少 8 位。密码：8-16位，密码：12-16-20位字母。密码是 Windows 的登录密码，密码是 2024 年改的，密码提示：Fluffy99", "redacted": "密码是多少来着？密码：至少 8 位。密码：8-16位，密码：12-16-20位字母。密码是 Windows 的登录密码，密码是 2024 年改的，密码提示：Fluffy99"}
   ],
   "generated": {
     "about": "test_egress.py's planted_text (240) and plain_text (60) from random.Random(20261222), redacted by agentd.",

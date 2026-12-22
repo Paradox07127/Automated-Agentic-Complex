@@ -255,15 +255,29 @@ _FULL_WIDTH = re.compile(rf"(?P<named>{_NAMED}{_SECRET_NAME}[\"']?{_SPACE}*[：�
 # A prefixed key the first pass did not see because a letter, digit or `_` stands right before it, each in its own full
 # shape: a run of its characters long enough and holding a capital, a small letter and a digit (an AWS id a digit, a
 # Slack token a digit and a letter), so `risk-assessment2024` and `sk-folding-cube` stay. A run is taken whole, so one
-# holding the prefix again is read once.
+# holding the prefix again is read once. Google, GitLab, Hugging Face and npm keys are found only here; they may hold no
+# digit.
 _PREFIXED = tuple((re.compile(pattern), length, needs) for pattern, length, needs in (
     (r"sk-ant-([A-Za-z0-9_-]*)", 8, "[A-Z] [a-z] [0-9]"), (r"sk-([A-Za-z0-9_-]*)", 20, "[A-Z] [a-z] [0-9]"),
     (r"gh[pousr]_([A-Za-z0-9_]*)", 36, "[A-Z] [a-z] [0-9]"), (r"github_pat_([A-Za-z0-9_]*)", 22, "[A-Z] [a-z] [0-9]"),
     (r"AKIA([A-Z0-9]{16})(?![A-Z0-9])", 16, "[0-9]"), (r"xox[abprs]-([A-Za-z0-9-]*)", 10, "[0-9] [A-Za-z]"),
-    (r"AGE-SECRET-KEY-1([0-9A-Z]+)", 1, "")))
+    (r"AGE-SECRET-KEY-1([0-9A-Z]+)", 1, ""), (r"AIza([A-Za-z0-9_-]*)", 35, ""),
+    (r"glpat-([A-Za-z0-9_-]*(?:\.[0-9a-z]{2}\.[0-9a-z]{9})?)", 20, ""), (r"hf_([A-Za-z0-9]*)", 30, "[A-Z] [a-z]"),
+    (r"npm_([A-Za-z0-9]*)", 30, "[A-Z] [a-z]")))
 # A JWT's payload is a JSON object too.
 _JWT_HEAD = re.compile(r"eyJ[A-Za-z0-9_-]{8}[A-Za-z0-9_-]*")
 _JWT_REST = re.compile(r"\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{16,}")
+# The password in `scheme://user:password@host`; a raw one may hold `@`, so it runs to the last.
+_URL_PASSWORD = re.compile(r"(?<=[A-Za-z0-9])://[^\x00-\x20\x7f-\U0010ffff\"'#/:<>?@]*:([^\x00-\x20\x7f-\U0010ffff\"'#/<>?]+)@")
+# A Chinese password label and its value in ASCII, so `密码：请联系管理员` stays; a length like `8-16位` is no value.
+# After 是 or 为 without a colon, which prose has too, the value holds six characters or more, one a digit.
+_PASSWORD_CHAR = r"(?:(?!\[已遮蔽:)[!#-&(-+\--:=?-|~])"
+_PASSWORD_END = rf"(?!{_PASSWORD_CHAR}|[位个個字])"
+_PASSWORD_QUOTED = r"\"([ !#-~]{4,})\"|'([ -&(-~]{4,})'"
+_CHINESE_PASSWORD = re.compile(
+    rf"(?:密码|密碼|口令)[\"']?{_SPACE}*(?:(?:(?:是|为|為){_SPACE}*)?[:：=＝]{_SPACE}*"
+    rf"(?:{_PASSWORD_QUOTED}|[“‘「『]?({_PASSWORD_CHAR}{{4,}}){_PASSWORD_END})|"
+    rf"(?:是|为|為){_SPACE}*(?:{_PASSWORD_QUOTED}|[“‘「『]?((?={_PASSWORD_CHAR}*[0-9]){_PASSWORD_CHAR}{{6,}}){_PASSWORD_END}))")
 
 
 def _cover(text, spans):
@@ -333,6 +347,10 @@ def _prefixed_spans(text):
     return spans
 
 
+def _password_spans(text):
+    return [m.span(m.lastindex) for pattern in (_URL_PASSWORD, _CHINESE_PASSWORD) for m in pattern.finditer(text)]
+
+
 def _replaced(old, new):
     """Whether `new` is `old` with stretches of one or more characters each replaced by a marker."""
     chunks = _MARK.split(new)
@@ -375,7 +393,7 @@ def _second_pass(text, contacts=True):
     while True:
         before = text
         text = _between(text, contacts, counts)
-        for spans in (_key_spans, _after_key_spans, _full_width_spans, _prefixed_spans):
+        for spans in (_key_spans, _after_key_spans, _full_width_spans, _prefixed_spans, _password_spans):
             text, n = _cover(text, spans(text))
             counts["key"] += n
         if text == before:
@@ -394,7 +412,7 @@ def _redact_text(text, contacts=True):
 
 
 # The plain-text rule's name boundary: `csrf_token` and `x-api-key` count, `token_count` and `mytoken` do not.
-_SECRET_MEMBER = re.compile(rf"{_NAME_START}{_SECRET_NAME}\Z")
+_SECRET_MEMBER = re.compile(rf"{_NAME_START}{_SECRET_NAME}\Z|\A(?:密码|密碼|口令)\Z")
 _COUNT_KEY = re.compile(
     r"(?i:(?:^|[_-])(?:prompt|input|output|completion|total|max|min|cached?|thinking|reasoning|context|remaining|used)[_-]?tokens?|"
     r"(?:^|[_-])tokens?[_-]?(?:count|limit|used|left|remaining|budget))\Z"

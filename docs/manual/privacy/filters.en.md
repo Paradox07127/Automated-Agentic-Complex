@@ -50,14 +50,15 @@ Switch the top right to **Allow List Only**, then add the entries one by one. Wh
 
 | Content | What she sees on screen and on web pages | What you type or say yourself |
 | --- | --- | --- |
-| API Keys, tokens, private keys | Covered | Covered |
+| API Keys, tokens, private keys, labeled passwords | Covered | Covered |
 | Email addresses, phone numbers | Covered | Not covered |
 | Bank card numbers, ID card numbers | Covered | Not covered |
 | US Social Security numbers | Covered | Not covered |
 
 It recognizes things by their format, and it cannot recognize everything:
 
-- Passwords written as "password: …" in Chinese, verification codes, names and addresses are **not** covered.
+- A password written as "password: abc123", or the same in Chinese, is covered. Worded another way, such as "my password is abc123", it is **not** covered.
+- Verification codes, names and addresses are **not** covered.
 - Content inside pictures is not covered, including screenshots and the view during collaboration.
 - Tasks handed to Claude Code or Codex, and files she opens directly with her own reading tools, do not go through it. Only text taken out of a PDF, Word, Excel or PowerPoint file you chose for her is covered.
 
