@@ -44,6 +44,19 @@ class TurnContextTests(unittest.TestCase):
             return
         yield from chat(session, prompt, options)
 
+    def test_a_question_whose_card_is_hidden_with_the_personal_agent_off_is_not_said_to_be_open(self):
+        from infra import plugins
+        self.fixture.script = self.ask_then_chat
+        self.prepare('整理费用，先询问用途')
+        self.fixture.script = chat
+        with patch.dict(plugins.resolved, {'personal_agent': False}):
+            self.prepare('换个话题')
+        prompt = self.sessions[-1].calls[-1]['prompt']
+        self.assertNotIn('报告用途？', prompt)
+        self.assertNotIn('Your open questions', prompt)
+        self.prepare('再换一个')
+        self.assertIn('Your open questions to the user: "报告用途？"', self.sessions[-1].calls[-1]['prompt'])
+
     def test_runtime_directives_stay_outside_observed_context_and_telemetry_is_stripped(self):
         from character.proactive_log import ProactiveLog
         self.server.proactive_log = ProactiveLog(self.db)

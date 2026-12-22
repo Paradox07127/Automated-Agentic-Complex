@@ -9,6 +9,7 @@ from brain.persona import catchphrases_in, prompt_user, render_guide_examples, r
 from character_agent.services import worklog_digest
 from character_agent.services.personal import PERSONAL_INSTRUCTIONS
 from character_agent.services.semantic import MARKER
+from infra import plugins
 from infra.platform import USER_MACHINE
 from live.language import forbids_live, outside, read_only
 from observation.privacy import saved_switch
@@ -289,7 +290,8 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
         ways = ways_directive(offered)
         if ways:
             directives.append(ways)
-    if not side and not resume_run_id and server.history:
+    # Only the personal agent's tasks page shows a question's card and takes its answer.
+    if not side and not resume_run_id and server.history and plugins.on('personal_agent'):
         asked = controller.interactions.pending_questions(server.history.conversations.active)
         if asked:
             context += '\nYour open questions to the user: ' + '; '.join('"' + q + '"' for q in asked)

@@ -53,10 +53,15 @@ class ProactiveLog:
             return self.db.execute("SELECT trigger, subject, text, shown_at FROM proactive_log WHERE channel = 'thought'"
                                    " AND trigger LIKE ? ORDER BY shown_at", (prefix + '%',)).fetchall()
 
+    def forget_texts(self, channel):
+        """The words of channel's entries go; when and why each was shown, and its outcome, stay."""
+        with self._lock, self.db:
+            self.db.execute("UPDATE proactive_log SET text = '', offer = NULL, reply = NULL WHERE channel = ?", (channel,))
+
     def recent(self, channel, count):
         """(shown_at, text) of the `count` newest entries of channel, newest first."""
         with self._lock:
-            return self.db.execute("SELECT shown_at, text FROM proactive_log WHERE channel = ? AND text IS NOT NULL"
+            return self.db.execute("SELECT shown_at, text FROM proactive_log WHERE channel = ? AND text IS NOT NULL AND text != ''"
                                    " ORDER BY shown_at DESC LIMIT ?", (channel, count)).fetchall()
 
     def feedback(self, id, value, now=None):

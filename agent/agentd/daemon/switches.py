@@ -86,6 +86,8 @@ class SwitchesMixin:
                     self.proactive.reset()
                 if self.thoughts is not None:
                     self.thoughts.forget()
+                if self.proactive_log is not None:  # a restart's thoughts would read them back as her recent ones
+                    self.proactive_log.forget_texts("thought")
                 if (worklog := self.stored_worklog()) is not None:
                     worklog.delete_permissions(set(revoked))
                 if set(revoked).intersection(('page_text','typed_text','window_text','screenshots','background_screenshots','agent_sessions')) and self.episodes is not None:

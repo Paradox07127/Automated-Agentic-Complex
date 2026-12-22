@@ -48,6 +48,21 @@ class ProactiveLoggingTest(unittest.TestCase):
         self.assertFalse(self.server.feedback("unknown", "useful"))
         self.assertFalse(self.server.feedback("t3", "ignored"))
 
+    def test_a_revocation_takes_the_shown_thoughts_words_a_restart_would_read_back(self):
+        log = self.server.proactive_log
+        log.shown("t1", "thought", "signal.turn_done", "claude:A", "SESSION SUMMARY", "OFFER", "REPLY", 1.0)
+        log.shown("l1", "line", "comment", None, "一句话", None, None, 2.0)
+        started = lambda: Thoughts(Gate(enabled=True), lambda event, data: None, FakeSemantic(),  # noqa: E731
+                                   egress=EgressPolicy(), log=log, spawn=lambda f: f())
+        self.server.thoughts = started()
+        self.assertEqual(list(self.server.thoughts._recent), ["SESSION SUMMARY"])
+        self.server.sync_privacy(revoked=("agent_sessions",))
+        self.assertEqual(list(started()._recent), [])
+        db = log.db
+        self.assertEqual(db.execute("SELECT trigger, text, offer, reply FROM proactive_log WHERE id = 't1'").fetchone(),
+                         ("signal.turn_done", "", None, None))
+        self.assertEqual(log.recent("line", 5), [(2.0, "一句话")])
+
 
 class ThoughtVoiceTest(unittest.TestCase):
     def setUp(self):

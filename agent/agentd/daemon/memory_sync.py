@@ -131,11 +131,12 @@ class MemorySyncMixin:
                 # Each request rebuilds the window's turn lists but keeps their messages.
                 self.mouth.history[:] = [t for t in self.mouth.history if not any(t[0] is e[0] for e in entries)]
 
-    def _context_changed(self, kind, *, reason="context_changed"):
+    def _context_changed(self, kind, *, reason="context_changed", since=None):
         """A cleared or corrected context item of `kind` ends the current turn whose context used it, while its
-        line is live or a speech still plays, as POST /turn/cancel would. True when a line was cut."""
+        line is live or a speech still plays, as POST /turn/cancel would. True when a line was cut.
+        since: what was seen from then on (0: all of it) was deleted too, as CharacterAgentController.cancel takes it."""
         if self.character_agent is not None:
-            self.character_agent.cancel(reason, context_kind=kind)
+            self.character_agent.cancel(reason, context_kind=kind, since=since)
         line = self._line_cancel
         live = line in self._live_lines and not line.is_set()
         line_id, kinds = self._line_context.get(line, (None, ()))

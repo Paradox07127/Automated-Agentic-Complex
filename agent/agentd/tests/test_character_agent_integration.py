@@ -419,6 +419,66 @@ class IntegrationTests(IntegrationFixture):
         self.assertIn('- Visible task (proposed)', prompt)
         self.assertIn('- Visible job (needs_review)', prompt)
 
+    def dispatched_jobs(self):
+        """A run that read a fact and one that did not, each dispatching a queued job and a finished one that said
+        something; returns (the fact, the jobs by name)."""
+        fact = self.server.memory.add('旧资料', 'asserted_by_user')
+        used = [{'source': 'memory', 'id': fact, 'version': self.server.memory.versions(fact)[-1]['version']}]
+        store, jobs, active = self.controller.store, self.controller.jobs.store, self.server.history.conversations.active
+        made = {}
+        for parent, dependencies in (('dispatcher', used), ('other', [])):
+            store.begin(parent, active, self.server.character, 0)
+            store.finish(parent, 'completed', dependencies=dependencies)
+            for state in ('queued', 'needs_review'):
+                name = parent + ' ' + state
+                payload = {'user_request': 'ASK ' + name, 'instruction': 'ORDER ' + name, 'source_run_id': parent}
+                row = made[name] = jobs.submit('TITLE ' + name, payload, conversation_id=active, source_turn_id=parent)
+                if state == 'queued': continue
+                jobs.settle(row['job_id'], state, {'reply': 'REPLY ' + name}, from_states=('queued',))
+                store.begin(row['run_id'], active, self.server.character, 0)
+                store.item({'run_id': row['run_id'], 'item_id': 'said', 'seq': 1, 'kind': 'assistant_text', 'status': 'completed',
+                            'summary': 'SAID ' + name, 'text': 'SAID ' + name})
+                store.finish(row['run_id'], 'completed')
+        return fact, made
+
+    def job_words(self, made):
+        """job name -> (state, title, reply, instruction, request, its run's words)"""
+        rows = {name: self.controller.jobs.store.get(row['job_id'], private=True) for name, row in made.items()}
+        return {name: (row['state'], row['title'], (row['result'] or {}).get('reply'), row['payload']['instruction'],
+                       row['payload']['user_request'], ''.join(i['text'] for i in self.controller.store.items(row['run_id'])))
+                for name, row in rows.items()}
+
+    def test_taken_back_words_stop_the_jobs_they_dispatched_and_leave_none_of_their_words(self):
+        fact, made = self.dispatched_jobs()
+        self.server.memory.correct(fact, '更正资料')
+        self.server._memories_changed([fact])
+        words = self.job_words(made)
+        self.assertEqual(words.pop('dispatcher queued'), ('interrupted', '', '', '', '', ''))
+        self.assertEqual(words.pop('dispatcher needs_review'), ('needs_review', '', '', '', '', ''))
+        # What another run dispatched is not the taken-back words'.
+        self.assertEqual(words, {'other queued': ('queued', 'TITLE other queued', None, 'ORDER other queued', 'ASK other queued', ''),
+                                 'other needs_review': ('needs_review', 'TITLE other needs_review', 'REPLY other needs_review',
+                                                        'ORDER other needs_review', 'ASK other needs_review', 'SAID other needs_review')})
+
+    def test_taken_back_words_blank_what_they_named_while_the_personal_agent_is_off(self):
+        fact, made = self.dispatched_jobs()
+        for ident in ('dispatcher', 'other'):
+            self.server.tasks.create('task-' + ident, 'character', str(self.root), 'TASK ' + ident, 'workspace_write')
+            with self.controller.store.lock:
+                self.controller.store.db.execute('UPDATE character_runs SET task_id=? WHERE run_id=?', ('task-' + ident, ident))
+                self.controller.store.db.commit()
+        tasks, jobs = self.server.tasks, self.controller.jobs
+        self.controller.jobs = self.controller.deliveries = self.server.tasks = None
+        try:
+            self.server.memory.correct(fact, '更正资料')
+            self.server._memories_changed([fact])
+        finally:
+            self.controller.jobs, self.server.tasks = jobs, tasks
+        self.assertEqual((tasks.get('task-dispatcher')['title'], tasks.get('task-other')['title']), ('', 'TASK other'))
+        self.assertEqual({name: words[1] for name, words in self.job_words(made).items()},
+                         {'dispatcher queued': '', 'dispatcher needs_review': '',
+                          'other queued': 'TITLE other queued', 'other needs_review': 'TITLE other needs_review'})
+
     def parent_background(self):
         release, started = threading.Event(), threading.Event()
         def work(session, prompt, options):
@@ -1348,6 +1408,20 @@ class ScopedCancelTests(unittest.TestCase):
         self.assertTrue(runtime.busy()); self.assertEqual(self.sessions['foreground'].interrupted, 0)
         self.c.observations.clear.assert_not_called(); self.c.observation_briefs.clear.assert_not_called()
         self.c.memory_journal.redact.assert_called_once_with('scope_revoked')
+
+    def test_scope_revocation_settles_the_question_that_scopes_run_waits_on(self):
+        a, b = self.scope('a'), self.scope('b')
+        for ident, scope in (('waiting-a', a), ('waiting-b', b)):
+            self.c.store.begin(ident, self.a, self.server.character, 0, scope_id=scope)
+            with self.assertRaisesRegex(ValueError, 'interaction_pending'):
+                self.c.interactions.ask(ident, [{'id': 'q', 'question': '用途？'}], valid=lambda: True,
+                                        character_id=self.server.character, scope_id=scope)
+            self.c.store.finish(ident, 'waiting_user')
+        self.assertEqual(self.request('/agent/scopes/' + a + '/revoke', {})[0], 200)
+        self.assertEqual((self.c.store.get('waiting-a')['state'], self.c.store.get('waiting-a')['result']),
+                         ('cancelled', {'error': 'scope_revoked'}))
+        self.assertEqual(self.c.store.get('waiting-b')['state'], 'waiting_user')
+        self.assertEqual([row['run_id'] for row in self.c.interactions.list()], ['waiting-b'])
 
     def test_scope_revocation_cancels_that_scopes_foreground_run(self):
         a = self.scope('a')

@@ -561,6 +561,7 @@ class ObservationService:
         at = self.clock() if at is None else at
         if type(at) not in (int,float) or not self.clock()-TEXT_KEEP_S<=at<=self.clock()+5: return None
         epoch = self.server.consent.snapshot()[1]
+        generation=self.generation  # a deletion since takes the frame with it
         permission_signature=self._permission_signature()
         character = self.character
         # Frames belong to a character; with an empty library none is current.
@@ -594,7 +595,7 @@ class ObservationService:
         input_fingerprint=self._input_fingerprint(character,origin,key,meta,sha)
         with self.lock:
             # A blacklist entry added since the first check, whose deletion may already have run, keeps the frame out.
-            if not self.allowed(requires) or self.server.consent.snapshot()[1]!=epoch or self.character!=character or not capture_valid() or hidden(): return None
+            if not self.allowed(requires) or self.server.consent.snapshot()[1]!=epoch or self.generation!=generation or self.character!=character or not capture_valid() or hidden(): return None
             if input_fingerprint:
                 existing=self.db.execute('SELECT observation_id FROM observation_input_identity WHERE fingerprint=?',(input_fingerprint,)).fetchone()
                 if existing: return existing[0]

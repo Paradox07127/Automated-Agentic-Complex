@@ -183,6 +183,15 @@ class ObservationTests(unittest.TestCase):
             self.assertEqual(self.db.execute('SELECT count(*) FROM observation_frames').fetchone()[0],0)
         finally: attention.db.close();self.server.attention=None
 
+    def test_a_frame_whose_span_is_deleted_while_it_is_sanitized_is_not_stored(self):
+        self.ready();fingerprint=self.o._input_fingerprint
+        def deleted(*args):
+            self.o.delete_since(time.time()-900);return fingerprint(*args)
+        with patch.object(self.o,'_input_fingerprint',deleted):
+            self.assertIsNone(self.source())
+        self.assertEqual(self.db.execute('SELECT count(*) FROM observation_frames').fetchone()[0],0)
+        self.assertIsNotNone(self.source())
+
     def test_continuous_events_feed_memory_and_daily_weekly_briefs(self):
         self.ready();ident=self.source();self.reply=self.finding(ident);self.o.run_once()
         events=self.o.events();self.assertTrue(events)

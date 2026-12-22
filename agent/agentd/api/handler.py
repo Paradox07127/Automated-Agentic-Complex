@@ -687,14 +687,23 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             if timeline is not None:
                 timeline.clear()
             self.server.forget_user_state()
-            if self.server.episodes is not None:
-                self.server.episodes.clear()
+            episodes = self._stored_episodes()
+            if episodes is not None:
+                episodes.clear()
                 self.server._forget_derived(None)
-                checkpoint(self.server.episodes)
-            if getattr(self.server.character_agent, "observations", None) is None and self.server.memory is not None:
+                checkpoint(episodes)
+            controller = self.server.character_agent
+            if getattr(controller, "observations", None) is not None:
+                controller.observations.clear()
+            elif self.server.memory is not None:
                 forget_rescoped(self.server.memory, None)  # screen awareness off: what its service's clear takes from the store
+            if getattr(controller, "observation_briefs", None) is not None:
+                controller.observation_briefs.clear()
+            elif self.server.memory is not None:
+                self._forget_stored_briefs()
+            self._forget_judged()
             for kind in SEEN:
-                self.server._context_changed(kind)
+                self.server._context_changed(kind, since=0)
             with self.server._write_lock:  # what was written before the +1 is cleared, what comes after it is not stored
                 self.server.trace_generation += 1
                 trace_deleted = trace.clear() if trace is not None else 0
