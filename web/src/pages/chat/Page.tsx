@@ -49,6 +49,8 @@ function frontTask(data: ChatTasks | undefined, conv: string | null): { task: Ta
   return { task, run: task ? (base.activeRuns[task.id] ?? null) : null };
 }
 
+const ENGINE_CHECKED: ReadonlySet<string> = new Set(['pi_connection_missing', 'native_login_required', 'local_runtime_missing']);
+
 export function ChatPage() {
   const { t } = useTranslation(['chat', 'common']);
   const { state, demo, still } = useDemo();
@@ -249,7 +251,8 @@ export function ChatPage() {
   // With the chat route ready, a failed reply's code is out of date for the strip: its own row says why and what to do.
   // A refused send has no such row, so its code stays until the user's own 重新检测 after it reads ready.
   const chatReady = runtime.data?.info.ready === true && runtime.data.wire.routes.chat.ready;
-  const sendError = chatReady && rechecked === failed ? null : failed?.code;
+  // agentd's ready reading checks the engine reasons itself, so for those it is enough.
+  const sendError = chatReady && (rechecked === failed || (failed?.code != null && ENGINE_CHECKED.has(failed.code))) ? null : failed?.code;
   const lineError = sendError ?? (chatReady ? null : (failed?.code ?? replies.at(-1)?.error ?? rowOf(wire.at(-1)?.turn_id)?.error_code));
   const modelError = (demo === 'nomodel' ? 'no_llm' : null) ?? lineError ?? (selected?.id === 'pi' && runtime.data?.info.error === 'pi_connection_missing' ? 'pi_connection_missing' : null);
 

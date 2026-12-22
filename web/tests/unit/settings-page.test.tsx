@@ -4,6 +4,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { beforeEach, afterEach, describe, expect, it } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
+import i18n from '../../src/i18n';
+import { ToastHost } from '../../src/shell/toast';
 import { FeaturesPage } from '../../src/pages/features/Page';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
@@ -45,6 +47,24 @@ describe(' 说话: a row under 主动 while 主动 is not chosen', () => {
       expect(seen).toContain(document.getElementById('set-speakWhen'));
     } finally {
       Element.prototype.scrollIntoView = prev;
+    }
+  });
+});
+
+describe(' 界面语言', () => {
+  it('says the change in the language just picked', async () => {
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+    render(<ToastHost />);
+    try {
+      await mount('&item=uiLang');
+      await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '界面语言' })));
+      await act(async () => void fireEvent.click(screen.getByRole('option', { name: 'English' })));
+      await waitFor(() => expect(i18n.language).toBe('en'));
+      const changed = i18n.t('settings:model.changed', { label: i18n.t('settingsItems:items.ui_language') });
+      await waitFor(() => expect(screen.getByText(changed)).toBeTruthy());
+      expect(screen.queryByText(/已更改/)).toBeNull();
+    } finally {
+      await act(() => i18n.changeLanguage('zh-Hans'));
     }
   });
 });

@@ -259,7 +259,7 @@ function KernelPick({ acp }: { acp: AcpState }) {
                     <TableCell>
                       {r.path ? (RUNSRC.find((o) => o.value === r.runtime_source)?.label ?? <Missing why="unsupported" />) : r.id === 'acp' ? <Missing why="na" /> : r.id === 'pi' && usable(r) ? t('shared.builtIn') : t('kernel.notDetected')}
                     </TableCell>
-                    <TableCell>{r.id === 'acp' ? <Missing why="na" /> : r.authenticated == null ? t('kernel.noLogin') : r.path ? (r.authenticated ? t('shared.signedIn') : t('shared.notSignedIn')) : <Missing why="na" />}</TableCell>
+                    <TableCell>{r.id === 'acp' ? <Missing why="na" /> : r.id === runtime!.selected && runtime!.error === 'pi_connection_missing' ? t('kernel.piNoConnection') : r.authenticated == null ? t('kernel.noLogin') : r.path ? (r.authenticated ? t('shared.signedIn') : t('shared.notSignedIn')) : <Missing why="na" />}</TableCell>
                     <TableCell>
                       <StatusTag state={usable(r) && why == null ? 'ok' : gated(r) ? 'idle' : 'broken'} label={status} />
                       {model.draft.kernel === r.id && <span className={styles.att}> {t('shared.notApplied')}</span>}

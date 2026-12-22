@@ -463,7 +463,7 @@
     "mask": "Redaction {{state}}",
     "off": "Off",
     "shots": "Today’s shots ›",
-    "chat": "Chat (voice and text)",
+    "chat": "Chat (voice and text; recent chats also go out when memories are sorted)",
     "agentSessions": "Agent session records",
     "tts": "Voice (text sent to be spoken)",
     "motion": "Motion descriptions",

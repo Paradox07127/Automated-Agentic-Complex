@@ -122,6 +122,23 @@ describe('a plug-in\'s details', () => {
   });
 });
 
+describe('the board in English', () => {
+  it('names the goal filters and the setup badge in English', async () => {
+    pluginsOn('voice');
+    await act(() => i18n.changeLanguage('en'));
+    try {
+      await mount('&item=plugins.voice');
+      const panel = await screen.findByRole('complementary');
+      const goals = screen.getByRole('button', { name: 'All' }).parentElement!;
+      expect(goals.getAttribute('aria-label')).not.toMatch(/\p{Script=Han}/u);
+      for (const b of within(goals).getAllByRole('button')) expect(b.textContent).not.toMatch(/\p{Script=Han}/u);
+      expect(panel.textContent).not.toMatch(/开箱即用|需自建服务|需模型账号|部署指南/);
+    } finally {
+      await act(() => i18n.changeLanguage('zh-Hans'));
+    }
+  });
+});
+
 describe('Screen Awareness\'s records while it is off', () => {
   const clearOff = async (incomplete: boolean) => {
     const real = window.agenticComplex!.agentd.request;

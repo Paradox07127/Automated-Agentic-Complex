@@ -485,6 +485,7 @@
     },
     "notDetected": "Not found",
     "noLogin": "No sign-in needed",
+    "piNoConnection": "No service provider or key set",
     "acct": {
       "dshKey": "Uses the DeepSeek API Key saved below",
       "dshLogin": "Uses the account signed in to the DeepSeek app",
@@ -748,7 +749,7 @@
     "maskSection": "Masking and Exclusions",
     "maskInfo": "While Screen Awareness is on, chats carry the names and times of today’s 5 most used apps; excluded apps are left out. The contents of private windows are not read, except the picture you choose for video motion capture.",
     "masked": "Masked this launch: <list/>; screenshot pixels aren’t masked",
-    "maskDesc": "Keys, email addresses and phone numbers; screenshot pixels aren’t masked"
+    "maskDesc": "Keys, email addresses, phone, card and ID numbers she reads from the screen and web pages are masked; in what you type or say, only keys are. Screenshot pixels aren’t masked"
   },
   "secrets": {
     "mocapFail": {

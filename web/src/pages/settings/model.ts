@@ -4,7 +4,8 @@ import { saveRefused } from '../../bridge/settings';
 import type { Severity } from '../../domain';
 import type { WireRuntimePublic } from '../../domain/wire';
 import type { WireCapabilities } from '../diag/wire';
-import i18next from '../../i18n';
+import { HTML_LANG } from '../../../../protocol/i18n/language.mts';
+import i18next, { language } from '../../i18n';
 import { clock, failure, saveModels, saveRuntime } from './api';
 import { modelsBody, modelVals, runtimeBody, runtimeVals, targetOf, type Handles, type Target, type Vals } from './fields';
 import type { Native } from './native';
@@ -250,7 +251,15 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
         if (now.current[id] === v) setLatest.current(id, old ?? null, extraOld);
         else setToast({ message: i18next.t('settings:model.undoStale', { label: labelOf(id) }) });
       };
-      setToast({ message: i18next.t('settings:model.changed', { label: labelOf(id) }), action: { label: i18next.t('common:actions.undo'), onClick: undo } });
+      const show = () => setToast({ message: i18next.t('settings:model.changed', { label: labelOf(id) }), action: { label: i18next.t('common:actions.undo'), onClick: undo } });
+      // A new display language: the shell has set `<html lang>`, and the text switches once its tables have loaded.
+      if (document.documentElement.lang !== HTML_LANG[language()]) {
+        const switched = () => {
+          i18next.off('languageChanged', switched);
+          show();
+        };
+        i18next.on('languageChanged', switched);
+      } else show();
       return true;
     },
     [commit, flash],

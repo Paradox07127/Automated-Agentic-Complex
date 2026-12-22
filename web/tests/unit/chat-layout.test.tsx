@@ -112,6 +112,24 @@ describe('chat: kernel not ready', () => {
     fireEvent.click(within(thread).getByRole('button', { name: '放弃' }));
   });
 
+  it('a send Pi refused for want of a connection leaves the notice once another engine reads ready on the page again', async () => {
+    let pi = true;
+    bridgeWith([
+      idle,
+      { method: 'GET', path: '/character/runtime', handler: () => ({ status: 200, body: pi ? { ...WIRE_RUNTIME, backend: 'pi', ready: false, error: 'pi_connection_missing' } : WIRE_RUNTIME }) },
+      { method: 'POST', path: '/conversations/:id/messages', handler: () => ({ status: 503, body: { error: 'pi_connection_missing', runtime: 'pi' } }) },
+    ]);
+    let thread = await mountDefault();
+    fireEvent.change(within(thread).getByRole('textbox', { name: '消息' }), { target: { value: '在吗' } });
+    fireEvent.keyDown(within(thread).getByRole('textbox', { name: '消息' }), { key: 'Enter' });
+    await within(thread).findByText(/无可用模型/);
+    pi = false;
+    cleanup();
+    thread = await mountDefault();
+    await waitFor(() => expect(within(thread).queryByText(/无可用模型/)).toBeNull());
+    fireEvent.click(within(thread).getByRole('button', { name: '放弃' }));
+  });
+
   it('rereads an unready runtime on its own, so a kernel that was still starting clears its notice', async () => {
     let started = false;
     bridgeWith([

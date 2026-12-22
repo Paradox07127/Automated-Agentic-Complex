@@ -154,6 +154,7 @@ export function FeatureBoard() {
   const arrange = useMemo(() => () => home, [home]);
   // The first view: every frame with its title, above the legend along the bottom (the canvas's own fit would run under it).
   const box = useRef<HTMLDivElement>(null);
+  const goals = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<CanvasView>();
   const fitted = useRef<{ w: number; h: number }>(null);
   const fit = () => {
@@ -161,10 +162,12 @@ export function FeatureBoard() {
     if (!el || el.clientWidth === 0 || (fitted.current?.w === el.clientWidth && fitted.current.h === el.clientHeight)) return;
     fitted.current = { w: el.clientWidth, h: el.clientHeight };
     const frames = [...layout(nodes, joins, wires, groups).frames.values()];
-    const whole = fitView(frames, { w: el.clientWidth, h: el.clientHeight - LEGEND_ROW }, FIT_PAD);
+    // The goal filters float over the canvas's top: the frames start below them.
+    const top = goals.current ? goals.current.offsetTop + goals.current.offsetHeight : 0;
+    const whole = fitView(frames, { w: el.clientWidth, h: el.clientHeight - LEGEND_ROW - top }, FIT_PAD);
     // Room to spare: at 100 %, from the top left, as the game's tech tree opens.
     const b = boundsOf(frames);
-    setView(whole.zoom < 1 ? whole : { x: FIT_PAD + 4 - b.x, y: FIT_PAD - b.y, zoom: 1 });
+    setView(whole.zoom < 1 ? { ...whole, y: whole.y + top } : { x: FIT_PAD + 4 - b.x, y: top + FIT_PAD - b.y, zoom: 1 });
   };
   const refit = useRef(fit);
   useLayoutEffect(() => {
@@ -220,7 +223,7 @@ export function FeatureBoard() {
       />
       <div className={styles.board} data-picked={picks ?? undefined}>
         <div ref={box} className={styles.canvas} data-guide="features-canvas">
-          <div className={styles.goalBar} role="group" aria-label={t('featureBoard.goal.label')}>
+          <div ref={goals} className={styles.goalBar} role="group" aria-label={t('featureBoard.goal.label')}>
             {(['all', 'companion', 'screen', 'coding', 'creative'] as const).map((id) => (
               <button
                 key={id}

@@ -7883,7 +7883,7 @@ export interface Resources {
       "mask": "发送前脱敏 {{state}}",
       "off": "关闭",
       "shots": "在每日简报查看今日截图 ›",
-      "chat": "对话内容（语音与文字）",
+      "chat": "对话内容（语音与文字；整理记忆时也会发出近期对话）",
       "agentSessions": "智能体会话记录",
       "tts": "语音（送去合成的文字）",
       "motion": "动作描述",
@@ -9193,6 +9193,7 @@ export interface Resources {
       },
       "notDetected": "未检测到",
       "noLogin": "无需登录",
+      "piNoConnection": "未设服务商或密钥",
       "acct": {
         "dshKey": "使用下方保存的 DeepSeek API Key",
         "dshLogin": "使用 DeepSeek 客户端中的已登录账号",
@@ -9456,7 +9457,7 @@ export interface Resources {
       "maskSection": "遮蔽与排除",
       "maskInfo": "开启屏幕感知时，对话会附带今日最常用的 5 个应用名称与用时；加入排除名单的应用不会附带。无痕窗口的内容不读取，视频动捕中你选的画面除外。",
       "masked": "本次启动已遮蔽 <list/>；截图像素不遮蔽",
-      "maskDesc": "密钥、邮箱和电话；截图像素不遮蔽"
+      "maskDesc": "{{ta}}从屏幕和网页看到的密钥、邮箱、电话、卡号和身份证号会遮住；你自己打字或说的只遮密钥。截图像素不遮蔽"
     },
     "secrets": {
       "mocapFail": {

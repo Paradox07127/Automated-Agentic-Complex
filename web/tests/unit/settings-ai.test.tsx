@@ -59,6 +59,9 @@ describe('settings › 内核 › 选择内核', () => {
     openSteps();
     expect(status('Pi')).not.toContain('已就绪');
     expect(status('Pi')).toContain(RUNTIME_ERROR.pi_connection_missing!.label);
+    const login = screen.getByRole('radio', { name: 'Pi' }).closest('tr')!.querySelectorAll('td')[4]!.textContent;
+    expect(login).not.toBe('无需登录');
+    expect(login).toBe('未设服务商或密钥');
     cleanup();
     render(
       <Harness runtime={runtimeView({ ...WIRE_RUNTIME, available_backends: [...WIRE_RUNTIME.available_backends, { id: 'acp', title: 'ACP', available: true, reason: null }] } as WireRuntimePublic)} init={{ draft: { kernel: 'acp', acpAgent: null } }}>
