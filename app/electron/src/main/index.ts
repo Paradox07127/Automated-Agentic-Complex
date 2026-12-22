@@ -585,6 +585,7 @@ const supervisor = config && new AgentdSupervisor({
     const voiceOn = state.kind === 'running' && !switcher?.busy && plan().has('pushToTalk');
     pushToTalk?.agentd(voiceOn);
     hotkeys?.talk(voiceOn && pushToTalk !== null);
+    desktop?.pushState();  // pips.voice follows agentd(voiceOn); runtimeChanged() above pushed the state before it
     syncAttentionDemand();
     // The context capture after the attention sampler.
     context?.agentd(state.kind === 'running' && plan().has('context'));

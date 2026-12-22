@@ -282,6 +282,19 @@ test('the hot key registers once agentd and the helper run, again after each hel
   assert.deepEqual(s.ops().filter((op) => op.startsWith('ptt.')), ['ptt.register', 'ptt.register', 'ptt.unregister']);
 });
 
+test('voice shows off while agentd does not run with voice (plug-in off, switching, stopped), though the helper could record', async () => {
+  const s = setup();
+  s.ptt.helper(true);
+  await s.settle(20);
+  assert.equal(s.ptt.voice, 'off', 'helper capable, agentd not yet running');
+  s.ptt.agentd(true);
+  await s.settle(20);
+  assert.equal(s.ptt.voice, 'on');
+  s.ptt.agentd(false);
+  await s.settle(20);
+  assert.equal(s.ptt.voice, 'off', 'agentd runs without the voice plug-in, or the character switches');
+});
+
 test('a saved name replaces the key; an empty one turns push-to-talk off; one that is no hot key keeps the current key', async () => {
   const s = setup();
   const keys = () => s.requests.filter(([op]) => op.startsWith('ptt.'));

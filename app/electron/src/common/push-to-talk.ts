@@ -314,9 +314,9 @@ export class PushToTalk {
     if (this.name === null) ports.log(`VOICE bad_hotkey ${name}`);
   }
 
-  /** `desktop.onState`'s `pips.voice`. */
+  /** `desktop.onState`'s `pips.voice`: off while 说话 would do nothing (agentd not running with voice, or no capable helper). */
   get voice(): 'off' | 'on' | 'denied' {
-    if (this.name === null || !this.helperCapable) return 'off';
+    if (this.name === null || !this.agentdRunning || !this.helperCapable) return 'off';
     return this.mic === 'denied' ? 'denied' : 'on';
   }
 
