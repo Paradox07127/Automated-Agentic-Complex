@@ -28,7 +28,7 @@ before(() => {
   addon = createRequire(import.meta.url)(join(dir, 'preview.node')) as MacAddon;
   fakeHost = join(dir, 'fake-host');
   execFileSync('xcrun', ['clang', '-O2', '-Wall', '-Werror', '-framework', 'CoreFoundation', '-framework', 'IOSurface',
-    join(import.meta.dirname, 'native/preview-fake-host.c'), '-o', fakeHost]);
+    join(import.meta.dirname, 'native/preview-fake-host.c'), '-o', fakeHost], { timeout: 120_000 });
 });
 
 after(() => {

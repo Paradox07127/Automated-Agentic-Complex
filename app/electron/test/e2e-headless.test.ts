@@ -93,7 +93,7 @@ class Stack {
   readonly configPath = join(this.dir, 'config.json');
   // Windows has no bash; the gate gives the host's Python as AGENTD_PYTHON.
   readonly python = process.platform === 'win32' ? process.env.AGENTD_PYTHON!
-    : execFileSync('bash', [join(REPO, 'tools/platform/agentd-python.sh')], { encoding: 'utf8' }).trim();
+    : execFileSync('bash', [join(REPO, 'tools/platform/agentd-python.sh')], { encoding: 'utf8', timeout: 30_000 }).trim();
   readonly mockHost = join(this.dir, 'mock_host');
   readonly states: string[] = [];
   /** Times the supervisor found the agentd port held by another process and scheduled its next check. */
@@ -266,7 +266,7 @@ class Stack {
     this.link?.stop();
     await this.supervisor?.stop();
     for (const script of ['agentd_e2e_launcher.py', 'mock_host.py']) {
-      try { execFileSync('/usr/bin/pkill', ['-9', '-f', `${script}.*${this.dir}`]); } catch { /* none left */ }
+      try { execFileSync('/usr/bin/pkill', ['-9', '-f', `${script}.*${this.dir}`], { timeout: 30_000 }); } catch { /* none left */ }
     }
     delete process.env.E2E_AGENTD_FAULTS;
     delete process.env.AGENTD_DEV_CATALOG;
@@ -532,7 +532,7 @@ if (process.platform === 'win32') test('Windows: from character_catalog alone th
       renderer.start();
       assert.ok(await until(40, () => link.connected && link.lastPipeline !== null), `${states}\n${avatarLog()}`);
       const command = execFileSync('powershell.exe', ['-NoProfile', '-Command',
-        `(Get-CimInstance Win32_Process -Filter "ProcessId=${renderer.pid}").CommandLine`], { encoding: 'utf8' }).trim();
+        `(Get-CimInstance Win32_Process -Filter "ProcessId=${renderer.pid}").CommandLine`], { encoding: 'utf8', timeout: 60_000 }).trim();
       t.diagnostic(`efw command line: ${command}`);
       assert.ok(command.includes(`--character-catalog ${EFW_LIBRARY}`), command);
       assert.ok(!command.includes('--package'), command);
@@ -730,7 +730,7 @@ if (process.platform === 'win32') test('Windows: the switch sends the real efw.e
       known: (id) => config.characters.some((c) => c.id === id), log }));
     link.on((e) => { if (e.kind === 'character') sw.avatar(e.event); });
     const commandLine = (pid: number) => execFileSync('powershell.exe', ['-NoProfile', '-Command',
-      `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CommandLine`], { encoding: 'utf8' }).trim();
+      `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CommandLine`], { encoding: 'utf8', timeout: 60_000 }).trim();
     const avatarLog = () => (existsSync(join(support, 'logs/avatar.log')) ? readFileSync(join(support, 'logs/avatar.log'), 'utf8') : '');
     try {
       await link.start();

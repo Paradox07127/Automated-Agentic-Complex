@@ -1019,7 +1019,7 @@ test('services.save asks before a new local command or cwd, and a no writes noth
 
 test('a saved config is private to its owner', () => {
   const windows = process.platform === 'win32';
-  const icacls = (...args: string[]) => execFileSync('icacls', args, { encoding: 'utf8' });
+  const icacls = (...args: string[]) => execFileSync('icacls', args, { encoding: 'utf8', timeout: 30_000 });
   const dir = mkdtempSync(join(tmpdir(), 'config-'));
   try {
     const path = join(dir, 'config.json');

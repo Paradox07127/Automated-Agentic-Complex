@@ -32,7 +32,7 @@ function staged(t: { after: (fn: () => void) => void }, framework: Buffer): stri
   return app;
 }
 
-const flip = (app: string) => spawnSync(process.execPath, [SCRIPT, app], { encoding: 'utf8' });
+const flip = (app: string) => spawnSync(process.execPath, [SCRIPT, app], { encoding: 'utf8', timeout: 60_000 });
 
 test('RunAsNode, NODE_OPTIONS and --inspect go off in the framework; every other byte stays', (t) => {
   const app = staged(t, wire(DEFAULTS));

@@ -12,7 +12,7 @@ export function buildFakeEfw(dir: string): string {
     `cl /nologo /std:c++17 /O2 /EHsc /W4 /WX /utf-8 /DUNICODE /D_UNICODE "${join(import.meta.dirname, 'native', 'preview-fake-efw.cpp')}"`
       + ` /Fo"${dir}\\\\" /Fe"${exe}" /link d3d11.lib dxgi.lib || exit /b 1`].join('\r\n') + '\r\n');
   try {
-    execFileSync('cmd.exe', ['/d', '/c', script], { cwd: dir, encoding: 'utf8' });
+    execFileSync('cmd.exe', ['/d', '/c', script], { cwd: dir, encoding: 'utf8', timeout: 300_000 });
   } catch (e) {
     const { stdout, stderr } = e as { stdout?: string; stderr?: string };
     throw new Error(`preview-fake-efw.cpp did not build:\n${stdout ?? ''}${stderr ?? ''}`);

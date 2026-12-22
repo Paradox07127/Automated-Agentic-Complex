@@ -227,7 +227,7 @@ test('a log whose mode cannot be set fails the agentd launch without keeping its
     const dir = mkdtempSync(join(tmpdir(), 'fd-')), support = join(dir, 's'), log = join(support, 'logs', 'agentd.log');
     mkdirSync(join(support, 'logs'), { recursive: true });
     writeFileSync(log, '');
-    execFileSync('chflags', ['uappnd', log]);
+    execFileSync('chflags', ['uappnd', log], { timeout: 30_000 });
     const configPath = join(dir, 'config.json');
     writeFileSync(configPath, JSON.stringify({ characters: [{ id: 'aster', name: '示例甲', avatar_app: join(dir, 'Avatar.app') }], agentd_dir: dir, python: process.execPath,
       agentd_port: await freePort(), support_dir: support, agentd_state_dir: join(dir, 'state') }));
@@ -243,7 +243,7 @@ test('a log whose mode cannot be set fails the agentd launch without keeping its
     } finally {
       await supervisor.stop();
       await flushLogs();
-      execFileSync('chflags', ['nouappnd', log]);
+      execFileSync('chflags', ['nouappnd', log], { timeout: 30_000 });
       rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -315,7 +315,7 @@ test('a log whose mode cannot be set fails the renderer launch without keeping i
     const { dir, support, renderer } = fakeRenderer('fd-avatar-'), log = join(support, 'logs', 'avatar.log');
     mkdirSync(join(support, 'logs'), { recursive: true });
     writeFileSync(log, '');
-    execFileSync('chflags', ['uappnd', log]);
+    execFileSync('chflags', ['uappnd', log], { timeout: 30_000 });
     try {
       const before = readdirSync('/dev/fd').length;
       renderer.start();
@@ -324,7 +324,7 @@ test('a log whose mode cannot be set fails the renderer launch without keeping i
     } finally {
       await renderer.stop();
       await flushLogs();
-      execFileSync('chflags', ['nouappnd', log]);
+      execFileSync('chflags', ['nouappnd', log], { timeout: 30_000 });
       rmSync(dir, { recursive: true, force: true });
     }
   });

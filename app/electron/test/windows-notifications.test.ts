@@ -44,7 +44,7 @@ test('the registration writes the name and an existing icon, and a refused write
 
 test('regExe writes a named value beside the default one', { skip: process.platform !== 'win32' && 'runs reg.exe' }, async () => {
   const key = `${NOTIFICATION_KEYS}\\local.agenticcomplex.test-${randomUUID()}`, registry = regExe();
-  const read = (...which: string[]) => execFileSync('reg.exe', ['query', key, ...which], { encoding: 'utf8', windowsHide: true });
+  const read = (...which: string[]) => execFileSync('reg.exe', ['query', key, ...which], { encoding: 'utf8', windowsHide: true, timeout: 30_000 });
   await registry.set(key, 'a name with spaces', 'DisplayName');
   try {
     await registry.set(key, 'default');
@@ -53,5 +53,5 @@ test('regExe writes a named value beside the default one', { skip: process.platf
   } finally {
     await registry.remove(key);
   }
-  assert.throws(() => execFileSync('reg.exe', ['query', key], { stdio: 'ignore', windowsHide: true }));
+  assert.throws(() => execFileSync('reg.exe', ['query', key], { stdio: 'ignore', windowsHide: true, timeout: 30_000 }));
 });

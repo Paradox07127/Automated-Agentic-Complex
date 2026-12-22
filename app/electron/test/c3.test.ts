@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
+import { closeSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { decodeLine, encodeLine, type Heartbeat, LineFramer, LineTooLong, MAX_LINE, Watchdog } from '../src/common/c3.ts';
@@ -241,7 +242,22 @@ test(`the shell takes a renderer line exactly when its kinds, required keys, enu
       cases.push({ label: `${label} nul in ${key}`, line: JSON.stringify(m) });
     }
   }
-  const run = spawnSync('python3', ['-I', '-c', ORACLE, REPO], { input: cases.map((c) => `${c.line}\n`).join(''), encoding: 'utf8', maxBuffer: 1 << 26 });
+  // Stdin from a file: spawnSync's input over its socketpair now and then stops short on macOS, leaving the child waiting forever.
+  const dir = mkdtempSync(join(tmpdir(), 'c3-oracle-')), linesPath = join(dir, 'lines');
+  let run: SpawnSyncReturns<string>;
+  try {
+    writeFileSync(linesPath, cases.map((c) => `${c.line}\n`).join(''));
+    const stdin = openSync(linesPath, 'r');
+    try {
+      run = spawnSync('python3', ['-I', '-c', ORACLE, REPO], { stdio: [stdin, 'pipe', 'pipe'], encoding: 'utf8', maxBuffer: 1 << 26, timeout: 60_000 });
+    } finally {
+      closeSync(stdin);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  assert.ok(run.error === undefined, (run.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT'
+    ? `the Python oracle did not finish within 60 s; its stderr:\n${run.stderr}` : `the Python oracle failed: ${run.error}\n${run.stderr}`);
   assert.equal(run.status, 0, run.stderr);
   const verdicts = run.stdout.trim().split('\n').map((l) => JSON.parse(l) as [string[], string[], Array<[string, boolean]>]);
   assert.equal(verdicts.length, cases.length);

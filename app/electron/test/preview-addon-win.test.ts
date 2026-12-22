@@ -109,7 +109,7 @@ test('the pipe serves one efw at a time: kept sends after connected, a ring\'s h
     assert.deepEqual(ops(efw).slice(0, 3), ['connected', 'view', 'load']);
     const first = got.find((g) => g.surface !== null)!;
     assert.deepEqual({ ...first.surface!, handle: null }, { handle: null, width: 256, height: 240, pixelFormat: 87, bytesPerRow: 1024, id: 3 });
-    const pixel = execFileSync(fakeEfw, ['--read', String(process.pid), String(first.surface!.handle.readBigUInt64LE())], { encoding: 'utf8' }).trim();
+    const pixel = execFileSync(fakeEfw, ['--read', String(process.pid), String(first.surface!.handle.readBigUInt64LE())], { encoding: 'utf8', timeout: 30_000 }).trim();
     assert.equal(pixel, COLOR, 'the duplicated handle is the efw\'s texture');
     assert.equal(t.send(JSON.stringify({ op: 'ack', sequence: first.sequence })), true);
     assert.ok(await spin(5000, () => got.filter((g) => g.surface !== null).length >= 2));

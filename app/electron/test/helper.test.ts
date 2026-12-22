@@ -223,7 +223,7 @@ test('a log whose mode cannot be set fails the helper launch without keeping its
     const s = setup(), log = join(s.support, 'logs', 'helper.log');
     mkdirSync(join(s.support, 'logs'), { recursive: true });
     writeFileSync(log, '');
-    execFileSync('chflags', ['uappnd', log]);
+    execFileSync('chflags', ['uappnd', log], { timeout: 30_000 });
     try {
       const before = readdirSync('/dev/fd').length;
       s.helper.start();
@@ -231,7 +231,7 @@ test('a log whose mode cannot be set fails the helper launch without keeping its
       // At most: a descriptor something else closes meanwhile is not a leak.
       assert.ok(readdirSync('/dev/fd').length <= before, `${readdirSync('/dev/fd').length} > ${before}`);
     } finally {
-      execFileSync('chflags', ['nouappnd', log]);
+      execFileSync('chflags', ['nouappnd', log], { timeout: 30_000 });
       await s.done();
     }
   });

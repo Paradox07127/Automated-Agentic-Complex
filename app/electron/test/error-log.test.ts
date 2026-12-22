@@ -27,7 +27,7 @@ test('a line whose write is under way when the process exits is still in the log
   const script = `import { appendLog } from ${JSON.stringify(log)};
 appendLog(${JSON.stringify(dir)}, 'companion', 'last words');
 queueMicrotask(() => queueMicrotask(() => process.exit(0)));`;
-  const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', timeout: 60_000 });
   assert.equal(r.status, 0, r.stderr);
   assert.match(readFileSync(join(dir, 'logs', 'companion.log'), 'utf8'), /companion: last words\n$/);
 });
