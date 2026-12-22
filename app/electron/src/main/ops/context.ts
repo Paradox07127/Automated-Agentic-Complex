@@ -77,8 +77,8 @@ export interface OpsContext {
   lookThumbs?: (Pick<LookThumbs, 'urls'> & { events: EventSource }) | null;
   /** A process's user + system CPU seconds, null when unreadable; null or absent leaves `cpuPercent` 0. */
   cpuSeconds?: ((pid: number) => number | null) | null;
-  /** agentd's local voice engine's pids, from the shell's last `/diag/state` read in this agentd run; null or absent when unknown. */
-  voicePids?: (() => VoicePids | null) | null;
+  /** agentd's local voice engine's pids, read from `/diag/state` at each call; null or absent when unknown. */
+  voicePids?: (() => Promise<VoicePids | null>) | null;
   /** The shell's ProcessHistory, one for every surface. */
   processHistory: ProcessHistory;
   /** Her appearance, layers, action switches and mod settings; null or absent without a renderer link. */

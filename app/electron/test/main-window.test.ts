@@ -1,21 +1,43 @@
 // The main window (src/main/main-window.ts) on a fake window: a close hides it for good and a quit closes it; one made ahead
-// is only shown at the first open, and one gone is made again; hidden a while, it draws one empty frame.
+// is only shown at the first open, and one gone is made again; a page whose process ended loads again, a bounded number of
+// times; hidden a while, it draws one empty frame.
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
 import type { BrowserWindow } from 'electron';
-import { closesOnceGone, hideOnClose, mainWindowOpener } from '../src/main/main-window.ts';
+import { closesOnceGone, hideOnClose, mainWindowOpener, reloadOnceGone } from '../src/main/main-window.ts';
 
-/** `close()` asks to close as the window's button does; the window is gone once `closed` was emitted. */
+/** `close()` asks to close as the window's button does; the window is gone once `closed` was emitted. `crash()` ends its
+ *  page's process; a load starts another. */
 function fakeWindow(prepared = false) {
   const calls: string[] = [];
-  let destroyed = false, minimized = false;
+  let destroyed = false, minimized = false, crashed = false;
+  const loading = () => {
+    crashed = false;
+    win.webContents.emit('did-start-loading');
+  };
   const win = Object.assign(new EventEmitter(), {
     prepared,
     calls,
     /** Resolves the page's frame that waits, if one does. */
     frame: null as (() => void) | null,
+    crash(reason = 'killed', exitCode = 9) {
+      crashed = true;
+      win.webContents.emit('render-process-gone', {}, { reason, exitCode });
+    },
     webContents: Object.assign(new EventEmitter(), {
+      url: 'http://127.0.0.1:1/main.html#/settings',
+      isCrashed: () => crashed,
+      getURL: () => win.webContents.url,
+      reload() {
+        calls.push('reload');
+        loading();
+      },
+      loadURL(url: string) {
+        calls.push(`load ${url}`);
+        loading();
+        return Promise.resolve();
+      },
       executeJavaScript(code: string) {
         calls.push(code.includes('requestAnimationFrame') ? 'four frames' : code);
         return Promise.resolve();
@@ -95,6 +117,96 @@ test('a main window whose page crashed while shown closes at its close, and the 
   assert.deepEqual(win.calls, ['show', 'destroy']);
   o.open(true);
   assert.equal(o.made.length, 2);
+});
+
+const HOME = 'http://127.0.0.1:1/main.html';
+
+test('a main window whose page process is gone loads the page again in place after the backoff\'s first delay, logged', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const win = fakeWindow(), lines: string[] = [];
+  reloadOnceGone(win, HOME, (line) => lines.push(line));
+  win.crash('killed', 9);
+  assert.deepEqual(lines, ['page gone reason=killed exit=9: loading again in 1 s']);
+  t.mock.timers.tick(999);
+  assert.deepEqual(win.calls, []);
+  t.mock.timers.tick(1);
+  assert.deepEqual(win.calls, ['reload'], 'the same window, its route kept');
+  assert.equal(win.isDestroyed(), false);
+});
+
+test('a page gone before it had an address loads the main page', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const win = fakeWindow();
+  win.webContents.url = '';
+  reloadOnceGone(win, HOME, () => {});
+  win.crash();
+  t.mock.timers.tick(1000);
+  assert.deepEqual(win.calls, [`load ${HOME}`]);
+});
+
+test('a page gone 5 times within 300 s is not loaded again: its window closes and the next open makes a new one', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const o = opener(), lines: string[] = [];
+  o.prepare();
+  const win = o.made[0]!;
+  reloadOnceGone(win, HOME, (line) => lines.push(line));
+  win.webContents.emit('did-stop-loading');
+  o.open(true);
+  for (const wait of [1, 2, 4, 8]) {
+    win.crash('crashed', 11);
+    t.mock.timers.tick(wait * 1000);
+  }
+  assert.deepEqual(win.calls, ['show', 'reload', 'reload', 'reload', 'reload']);
+  win.crash('crashed', 11);
+  assert.deepEqual(win.calls.slice(5), ['destroy']);
+  assert.equal(lines.at(-1), 'page gone reason=crashed exit=11: 5 times in 300 s, window closed');
+  assert.equal(lines.length, 5);
+  t.mock.timers.tick(60_000);
+  assert.deepEqual(win.calls.slice(5), ['destroy'], 'not loaded again');
+  o.open(true);
+  assert.equal(o.made.length, 2);
+});
+
+test('an open of a main window whose page process is gone makes a new one', () => {
+  const o = opener();
+  o.prepare();
+  const win = o.made[0]!;
+  win.webContents.emit('did-stop-loading');
+  o.open(true);
+  win.crash();
+  o.open(true);
+  assert.deepEqual(win.calls, ['show', 'destroy']);
+  assert.equal(o.made.length, 2);
+  o.made[1]!.emit('ready-to-show');
+  assert.deepEqual(o.made[1]!.calls, ['show']);
+});
+
+test('a clean exit of the page and a close of the window load nothing and log nothing', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const win = fakeWindow(), lines: string[] = [];
+  hideOnClose(win as unknown as BrowserWindow, closesOnceGone(win.webContents, () => false));
+  reloadOnceGone(win, HOME, (line) => lines.push(line));
+  win.close();
+  win.crash('clean-exit', 0);
+  t.mock.timers.tick(60_000);
+  assert.deepEqual([win.calls, lines], [['hide'], []]);
+  const closing = fakeWindow();
+  reloadOnceGone(closing, HOME, () => {});
+  closing.crash();
+  closing.destroy();
+  t.mock.timers.tick(60_000);
+  assert.deepEqual(closing.calls, ['destroy'], 'a window closed while it waits loads nothing');
+});
+
+test('a main window whose page loaded again hides at its close again', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const win = fakeWindow();
+  hideOnClose(win as unknown as BrowserWindow, closesOnceGone(win.webContents, () => false));
+  reloadOnceGone(win, HOME, () => {});
+  win.crash();
+  t.mock.timers.tick(1000);
+  win.close();
+  assert.deepEqual(win.calls, ['reload', 'hide']);
 });
 
 test('an open while the page made ahead still loads shows it once loaded', () => {

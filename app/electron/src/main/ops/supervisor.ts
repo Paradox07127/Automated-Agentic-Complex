@@ -42,12 +42,12 @@ interface UsagePorts {
 
 /** agentd, the renderer, the services that have a state and the voice engine's processes agentd names, in supervisor.state's
  *  order. */
-function supervised(ctx: UsagePorts): [ProcessChild, SlotState, number | undefined][] {
+async function supervised(ctx: UsagePorts): Promise<[ProcessChild, SlotState, number | undefined][]> {
   const services = SERVICE_IDS.flatMap((id): [ProcessChild, SlotState, number | undefined][] => {
     const v = ctx.services?.view(id);
     return !v || v.state === null ? [] : [[id, v.state, v.pid ?? undefined]];
   });
-  const pids = ctx.voicePids?.() ?? null;
+  const pids = (await ctx.voicePids?.()) ?? null;
   const voice = ([['voice', pids?.server], ['voiceText', pids?.sidecar]] as const).flatMap(
     ([child, pid]): [ProcessChild, SlotState, number | undefined][] => (pid == null ? [] : [[child, { kind: 'running' }, pid]]));
   return [['agentd', ctx.supervisor?.state() ?? { kind: 'stopped' }, ctx.supervisor?.pid()],
@@ -82,10 +82,13 @@ export class ProcessHistory {
 
   read(ctx: UsagePorts) {
     if (this.pending) return this.pending;
-    if (!ctx.helper) throw new BridgeFailure('not_implemented', 'helper');
+    const helper = ctx.helper;
+    if (!helper) throw new BridgeFailure('not_implemented', 'helper');
     const roots = new Map<number, ProcessChild | 'shell'>([[process.pid, 'shell']]);
-    for (const [child, , pid] of supervised(ctx)) if (pid !== undefined && !roots.has(pid)) roots.set(pid, child);
-    this.pending = ctx.helper.request('system.usage', { pids: [...roots.keys()] }).then((reply) => {
+    this.pending = supervised(ctx).then((children) => {
+      for (const [child, , pid] of children) if (pid !== undefined && !roots.has(pid)) roots.set(pid, child);
+      return helper.request('system.usage', { pids: [...roots.keys()] });
+    }).then((reply) => {
       if (!reply.ok) throw new BridgeFailure('failed', reply.error.code);
       return this.record(reply.result, roots);
     }).catch((error: unknown) => {
@@ -139,7 +142,7 @@ export class ProcessHistory {
 export function supervisorOps(ctx: OpsContext): Ops {
   const history = ctx.processHistory;
   return {
-    'supervisor.state': () => Object.fromEntries(supervised(ctx).map(([child, state, pid]) =>
+    'supervisor.state': async () => Object.fromEntries((await supervised(ctx)).map(([child, state, pid]) =>
       [child, { ...processState(state, pid, history.current(child, pid)), history: history.of(child) }])),
     'supervisor.usage': () => history.read(ctx),
     'supervisor.restart': ([target]) => {

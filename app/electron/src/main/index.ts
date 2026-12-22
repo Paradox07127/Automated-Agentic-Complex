@@ -86,7 +86,7 @@ import { HotkeyRecorder } from './hotkeys/record.ts';
 import { type ShellHotkeys, shellHotkeys, unregisteredHotkeys } from './hotkeys/shell.ts';
 import { interactionShell } from './interaction/shell.ts';
 import { appendLog, flushErrors, flushLogs, logPath, recordError } from './log.ts';
-import { closesOnceGone, hideOnClose, mainWindowOpener } from './main-window.ts';
+import { closesOnceGone, hideOnClose, mainWindowOpener, reloadOnceGone } from './main-window.ts';
 import { appMenu, closeShortcut, pageShortcut } from './menus/app.ts';
 import { SettingsChanges } from './menus/items.ts';
 import { type IconBitmap, iconBitmap, squareIcon } from './menus/icon.ts';
@@ -1312,9 +1312,8 @@ function makeMainWindow(prepared: boolean): BrowserWindow {
   contents.on('render-process-gone', () => {
     endMocapLive();
     page.end();
-    // Kept hidden, it would show the dead page at the next open; that open makes it again instead.
-    if (!win.isVisible()) win.destroy();
   });
+  reloadOnceGone(win, serve ? `${ORIGIN}/main.html` : webMissingPage(), (line) => appendLog(supportDir, 'companion', `main window ${line}`));
   // A hidden page would keep its live capture of the screen running; macOS leaves a hidden fullscreen window's Space black.
   hideOnClose(win, closesOnceGone(contents, () => quitting || mocapLiveActive || win.isFullScreen()));
   // Windows ends the session without `before-quit` (Electron's note on the event): a hide must not hold up its closes.
@@ -1323,7 +1322,7 @@ function makeMainWindow(prepared: boolean): BrowserWindow {
     endMocapLive();
     page.end();
     pages.delete(id);
-    mainWindow = null;
+    if (mainWindow === win) mainWindow = null;
   });
   void win.loadURL(serve ? `${ORIGIN}/main.html` : webMissingPage());
   mainWindow = win;
@@ -1407,7 +1406,11 @@ function opsContext(surface: Surface): OpsContext {
       captureSaved: notifyCaptureSaved,
     }),
     lookThumbs,
-    cpuSeconds, processHistory, voicePids: () => voicePids,
+    // agentd sends no voice_state when its voice engine restarts: each read asks it for the pids again.
+    cpuSeconds, processHistory, voicePids: async () => {
+      if (agentdState.kind === 'running') await seedTts(agentdState, false);
+      return voicePids;
+    },
     looks, switcher, mmdSync,
     placement: placer,
     preview,
@@ -1625,6 +1628,7 @@ const guide = onboardingWindow({
     guideWindow = win;
     win.on('closed', () => { if (guideWindow === win) guideWindow = null; });
     win.webContents.on('dom-ready', () => applyGuideAppearance());
+    reloadOnceGone(win, `${ORIGIN}/main.html#/onboarding`, (line) => appendLog(supportDir, 'companion', `guide window ${line}`));
     return win;
   },
   served: () => serve !== null,

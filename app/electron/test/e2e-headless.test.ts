@@ -205,15 +205,15 @@ class Stack {
   }
 
   /** What `supervisor.state` answers the main window. */
-  processes(): Record<string, Record<string, unknown>> {
+  async processes(): Promise<Record<string, Record<string, unknown>>> {
     const ctx = { processHistory: new ProcessHistory(), supervisor: { state: () => this.supervisor.state, pid: () => this.supervisor.pid,
       restart: () => { void this.supervisor.restart(); }, avatar: () => this.renderer } } as unknown as OpsContext;
-    return supervisorOps(ctx)['supervisor.state']!([], undefined as never) as Record<string, Record<string, unknown>>;
+    return supervisorOps(ctx)['supervisor.state']!([], undefined as never) as Promise<Record<string, Record<string, unknown>>>;
   }
 
   /** `supervisor.state`'s avatar and agentd states. */
-  stateTexts(): unknown[] {
-    const p = this.processes();
+  async stateTexts(): Promise<unknown[]> {
+    const p = await this.processes();
     return [p.avatar!.state, p.agentd!.state];
   }
 
@@ -313,7 +313,7 @@ e2e('[recovery] agentd starts as the configured character and rebinds the same p
   assert.ok(await stack.waitRunning(), `agentd not running: ${stack.states}`);
   assert.equal((await health(stack.port)).kind, 'ready');
   assert.equal(await stack.character(), 'aster');
-  assert.deepEqual(stack.stateTexts(), ['stopped', 'running']);
+  assert.deepEqual(await stack.stateTexts(), ['stopped', 'running']);
   assert.equal(stack.hostLaunches, 0);
 
   const old = stack.supervisor.pid!;
@@ -332,7 +332,7 @@ e2e('a port held by another process is checked again and agentd starts once it i
     assert.ok(await until(5, () => stack.supervisor.state.kind === 'portInUse'), `agentd state ${stack.states}`);
     assert.ok(await until(5, () => stack.portChecks >= 3), `held-port checks ${stack.portChecks}`);
     assert.equal(stack.agentdLaunches, 0);
-    assert.deepEqual(stack.stateTexts(), ['stopped', 'portInUse']);
+    assert.deepEqual(await stack.stateTexts(), ['stopped', 'portInUse']);
   } finally {
     await new Promise((r) => holder.close(r));
   }
@@ -357,10 +357,10 @@ e2e('[shutdown] quit stops the renderer before agentd', 120, async (stack) => {
   await stack.superviseRenderer();
   assert.ok(await until(15, () => stack.link!.connected), `no hello: ${stack.avatarStates}`);
   assert.ok(await stack.waitRunning(), `agentd not running: ${stack.states}`);
-  assert.deepEqual(stack.stateTexts(), ['running', 'running']);
+  assert.deepEqual(await stack.stateTexts(), ['running', 'running']);
   const pid = stack.link!.hello!.pid;
   await stack.avatar!.stop();
-  assert.deepEqual(stack.stateTexts(), ['stopped', 'running']);
+  assert.deepEqual(await stack.stateTexts(), ['stopped', 'running']);
   assert.ok(gone(pid), `renderer ${pid} still runs`);
   const [sent] = stack.transcripts().map((t) => t.filter((m) => m.dir === 'c2a').map((m) => m.msg));
   assert.deepEqual(sent!.at(-1), { v: 1, type: 'quit', reason: 'companion_exit' });

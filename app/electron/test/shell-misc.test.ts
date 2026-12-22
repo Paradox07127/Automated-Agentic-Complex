@@ -11,8 +11,20 @@ import { ProcessHistory, supervisorOps } from '../src/main/ops/supervisor.ts';
 function state(ctx: Partial<OpsContext>) {
   const ops = supervisorOps({ supervisor: { state: () => ({ kind: 'running' }), pid: () => process.pid, restart() {},
     avatar: () => ({ kind: 'running' }), avatarPid: () => undefined }, ...ctx } as OpsContext);
-  return () => ops['supervisor.state']!([], undefined as never) as Record<string, Record<string, unknown>>;
+  return async () => (await ops['supervisor.state']!([], undefined as never)) as Record<string, Record<string, unknown>>;
 }
+
+test('after agentd starts its voice engine again, supervisor.state names the new processes', async () => {
+  // agentd sends no voice_state for a restart of its engine: only /diag/state names the new pids.
+  let processes: { server: number | null; sidecar: number | null } = { server: 456, sidecar: 457 };
+  const read = state({ processHistory: new ProcessHistory(), voicePids: async () => processes });
+  const pids = (rows: Record<string, Record<string, unknown>>) => [rows.voice?.pid, rows.voiceText?.pid];
+  assert.deepEqual(pids(await read()), [456, 457]);
+  processes = { server: null, sidecar: null };
+  assert.deepEqual(pids(await read()), [undefined, undefined], 'exited');
+  processes = { server: 789, sidecar: 790 };
+  assert.deepEqual(pids(await read()), [789, 790], 'started again');
+});
 
 test('the helper CPU reader forgets a pid the helper no longer lists or fails for', async () => {
   let reply: FakeAnswer = { ok: true, result: { usage: [{ pid: 7, cpu_time_ns: 2e9, resident_bytes: 1 }] } };
@@ -36,7 +48,7 @@ test('both views count each PID once, including nested workers, without subtract
   });
   const history = new ProcessHistory();
   const ctx = { processHistory: history, supervisor: { state: () => ({ kind: 'running' }), pid: () => 123,
-    avatar: () => ({ kind: 'stopped' }), restart() {} }, voicePids: () => ({ server: 456, sidecar: null }),
+    avatar: () => ({ kind: 'stopped' }), restart() {} }, voicePids: async () => ({ server: 456, sidecar: null }),
     helper: { request: async (op: string, params: { pids: number[] }) => {
       assert.equal(op, 'system.usage');
       assert.deepEqual(params.pids, [process.pid, 123, 456]);
@@ -55,7 +67,7 @@ test('both views count each PID once, including nested workers, without subtract
   const next = await history.read(ctx);
   assert.equal(next.parts.find((p) => p.pid === 789)?.cpuPercent, null);
   assert.equal(next.parts.reduce((a, p) => a + (p.cpuPercent ?? 0), 0), 9.75);
-  const rows = read();
+  const rows = await read();
   assert.deepEqual([rows.agentd!.cpuPercent, rows.agentd!.memoryMB], [7.5, 3]);
   assert.deepEqual([rows.voice!.cpuPercent, rows.voice!.memoryMB], [1, 1]);
   assert.equal(rows.avatar!.cpuPercent, null);

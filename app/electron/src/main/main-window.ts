@@ -2,6 +2,7 @@
 // the same page (its route, scroll and drafts) at once. The same on macOS and Windows: the tray keeps the app running with no
 // window shown.
 import type { BrowserWindow, Rectangle } from 'electron';
+import { Backoff } from '../common/agentd.ts';
 
 /** A close of `win` hides it unless `closes()`, as while the app quits. */
 export function hideOnClose(win: Pick<BrowserWindow, 'on' | 'hide'>, closes: () => boolean): void {
@@ -12,18 +13,56 @@ export function hideOnClose(win: Pick<BrowserWindow, 'on' | 'hide'>, closes: () 
   });
 }
 
-/** `closes`, and true once the page of `contents` is gone: shown again, the window would show it dead. */
-export function closesOnceGone(contents: { on(event: 'render-process-gone', listener: () => void): unknown },
+/** `closes`, and true while the page of `contents` is gone: shown again, the window would show it dead. */
+export function closesOnceGone(contents: { on(event: 'render-process-gone' | 'did-start-loading', listener: () => void): unknown },
   closes: () => boolean): () => boolean {
   let gone = false;
   contents.on('render-process-gone', () => { gone = true; });
+  contents.on('did-start-loading', () => { gone = false; });
   return () => gone || closes();
 }
 
-interface OpenedWindow extends Pick<BrowserWindow, 'show' | 'showInactive' | 'restore' | 'isMinimized' | 'setOpacity' | 'isDestroyed'> {
+interface ReloadedWindow extends Pick<BrowserWindow, 'isDestroyed' | 'destroy'> {
+  on(event: 'closed', listener: () => void): unknown;
+  webContents: {
+    on(event: 'render-process-gone', listener: (e: unknown, details: { reason: string; exitCode: number }) => void): unknown;
+    getURL(): string;
+    reload(): void;
+    loadURL(url: string): Promise<void>;
+  };
+}
+
+/** Loads the page of `win` again, at its address or else at `home`, after its process ended other than cleanly, each
+ *  `Backoff`'s delay after the end as the child supervisors restart; once `Backoff` trips, destroys `win`, so the next open
+ *  makes a new one. Each end is logged. */
+export function reloadOnceGone(win: ReloadedWindow, home: string, log: (line: string) => void): void {
+  const backoff = new Backoff(() => Date.now() / 1000);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  win.webContents.on('render-process-gone', (_e, { reason, exitCode }) => {
+    if (reason === 'clean-exit') return;
+    const next = backoff.recordCrash(), gone = `page gone reason=${reason} exit=${exitCode}`;
+    if (next === 'tripped') {
+      log(`${gone}: ${Backoff.crashLimit} times in ${Backoff.window} s, window closed`);
+      win.destroy();
+      return;
+    }
+    log(`${gone}: loading again in ${next.retry} s`);
+    timer = setTimeout(() => {
+      if (win.isDestroyed()) return;
+      backoff.recordStart();
+      const url = win.webContents.getURL();
+      if (url === '') void win.webContents.loadURL(home);
+      else win.webContents.reload();
+    }, next.retry * 1000);
+  });
+  win.on('closed', () => clearTimeout(timer));
+}
+
+interface OpenedWindow extends Pick<BrowserWindow, 'show' | 'showInactive' | 'restore' | 'isMinimized' | 'setOpacity' | 'isDestroyed' | 'destroy'> {
   once(event: 'ready-to-show', listener: () => void): unknown;
   on(event: 'hide' | 'closed', listener: () => void): unknown;
   webContents: {
+    isCrashed(): boolean;
     once(event: 'did-stop-loading', listener: () => void): unknown;
     executeJavaScript(code: string): Promise<unknown>;
     capturePage(rect: Rectangle, options: { stayHidden: boolean }): Promise<unknown>;
@@ -120,7 +159,13 @@ export function mainWindowOpener<W extends OpenedWindow>(current: () => W | null
       if (current() === null) made(true);
     },
     open(activate) {
-      const win = current() ?? made(false);
+      let win = current();
+      // A window whose page process is gone would show it dead.
+      if (win?.webContents.isCrashed()) {
+        win.destroy();
+        win = null;
+      }
+      win ??= made(false);
       opens.get(win)!(activate);
     },
   };
