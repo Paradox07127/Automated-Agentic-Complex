@@ -253,12 +253,19 @@ export function paletteItems(
   ]
     .filter((a) => has(`${a.label} ${a.words}`))
     .map(({ words: _words, ...a }) => a);
-  // The user plug-ins' actions, the same list and rule as 快速输入's 「/」: a query that starts with an action's name hands it the words
-  // after the name, else those whose name or plug-in holds the query, with nothing typed. One whose plug-in cannot run, or that needs a
-  // line or a selection ⌘K does not have, is greyed with why.
+  // The user plug-ins' actions, the same list as 快速输入's 「/」: a query that starts with an action's name hands it the words after the
+  // name; those whose name or plug-in holds the query are listed with nothing typed. One whose plug-in cannot run, or that needs a line
+  // or a selection ⌘K does not have, is greyed with why.
   const named = pluginActions.filter((a) => q === a.label.toLowerCase() || q.startsWith(`${a.label.toLowerCase()} `));
   const pluginGroup = t('userPlugins:group');
-  const plugin: PaletteItem[] = (named.length ? named.map((a) => ({ a, typed: query.trim().slice(a.label.length).trim() })) : pluginActions.filter((a) => has(`${a.label} ${a.pluginName}`)).map((a) => ({ a, typed: '' })))
+  // The action the query names exactly, then those whose name holds the whole query (「Translate document」 for 「translate doc」), then
+  // the shorter ones the query starts with.
+  const exact = (a: PluginAction) => q === a.label.toLowerCase();
+  const plugin: PaletteItem[] = [
+    ...named.filter(exact).map((a) => ({ a, typed: '' })),
+    ...pluginActions.filter((a) => !named.includes(a) && has(`${a.label} ${a.pluginName}`)).map((a) => ({ a, typed: '' })),
+    ...named.filter((a) => !exact(a)).map((a) => ({ a, typed: query.trim().slice(a.label.length).trim() })),
+  ]
     .map(({ a, typed }) => ({
       key: a.key, group: pluginGroup, label: a.label, pluginIcon: a.icon,
       ...(a.off

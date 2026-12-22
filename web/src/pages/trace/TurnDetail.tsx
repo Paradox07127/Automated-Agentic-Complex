@@ -143,6 +143,7 @@ export function TurnDetail({ row, no, turn, st, error, emptyText, convTitle, rel
   const title = turn.input ? turn.input.split('\n')[0]! : row.head ? `${row.head}${(row.len ?? 0) > row.head.length ? '…' : ''}` : srcLabel(row.source);
   const top = longestOf(turn.steps);
   const tok = turn.tokens;
+  const input = tok ? tok.in + (tok.cache ?? 0) + (tok.write ?? 0) : 0;
   const relatedBlock: ReactNode =
     related.length > 0 ? (
       <div className={cd.related}>
@@ -189,9 +190,8 @@ export function TurnDetail({ row, no, turn, st, error, emptyText, convTitle, rel
               <span>{tr('steps.kv.firstToken')}</span>
             </div>
             <div className={d.ro}>
-              {/* `in` leaves out the cache reads, which are input too. */}
-              <b>{tok ? fmtK(tok.in + (tok.cache ?? 0) + tok.out) : '—'}</b>
-              <span>{tok && tok.cache != null && tok.in + tok.cache > 0 ? `token │ ${tr('detail.cacheShare', { pct: Math.round((tok.cache / (tok.in + tok.cache)) * 100) })}` : 'token'}</span>
+              <b>{tok ? fmtK(input + tok.out) : '—'}</b>
+              <span>{tok && tok.cache != null && input > 0 ? `token │ ${tr('detail.cacheShare', { pct: Math.round((tok.cache / input) * 100) })}` : 'token'}</span>
             </div>
             <div className={d.ro}>
               <b>{turn.cost != null ? <><small>$</small>{turn.cost.toFixed(3)}</> : '—'}</b>

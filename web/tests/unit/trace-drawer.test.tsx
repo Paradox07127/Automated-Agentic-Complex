@@ -92,8 +92,21 @@ const detail = (p: Partial<Parameters<typeof TurnDetail>[0]>) => (
 
 describe(' 运行记录 本轮详情', () => {
   it('counts cache reads into the turn\'s input: their share and the token total', () => {
-    render(detail({ turn: turnOf([], { tokens: { in: 2000, out: 500, cache: 18000 } }) }));
+    render(detail({ turn: turnOf([], { tokens: { in: 2000, out: 500, cache: 18000, write: null } }) }));
     expect(screen.getByText(/缓存 90%/)).toBeTruthy();
+    expect(screen.getByText('20.5k')).toBeTruthy();
+  });
+
+  it('counts cache writes into the turn\'s input too, read from the model\'s finish event', () => {
+    const ev = (seq: number) => ({ v: 1, event_id: `e${seq}`, trace_id: 't1', turn_id: 'u1', turn_generation: null, span_id: `s${seq}`, parent_span_id: null,
+      causation_id: null, producer: 'agentd', producer_epoch: 1, seq, t_mono_ms: seq });
+    const events = [
+      { ...ev(1), kind: 'input.received', status: 'ok', t_wall: '2026-11-24T10:00:00.000Z', attrs: { source: 'text', text: { len: 4, head: '' } } },
+      { ...ev(2), kind: 'model.finished', status: 'ok', t_wall: '2026-11-24T10:00:00.800Z',
+        attrs: { input_tokens: 2000, output_tokens: 500, cache_read_tokens: 2000, cache_write_tokens: 16000 } },
+    ];
+    render(detail({ turn: buildTurn({ row: ROW, events }) }));
+    expect(screen.getByText(/缓存 10%/)).toBeTruthy();
     expect(screen.getByText('20.5k')).toBeTruthy();
   });
 

@@ -24,6 +24,20 @@ describe('⌘K 插件 group', () => {
     expect(items('日语').find((i) => i.label === '日语翻译')?.run).toEqual({ kind: 'off', reason: '「日语翻译」要先选中一段文字，再打开快速输入' });
   });
 
+  it('keeps a longer action whose name holds the query beside the shorter one the query starts with, the longer first', () => {
+    const two = pluginsBody({ light_ai: true, screen_reading: true }, null, false, [{ ...USER_PLUGIN, actions: [
+      { id: 'short', title: { 'zh-Hans': 'Translate', en: 'Translate', ja: 'Translate' }, inputs: ['typed'] },
+      { id: 'long', title: { 'zh-Hans': 'Translate document', en: 'Translate document', ja: 'Translate document' }, inputs: ['screenshot'] },
+    ] }]) as unknown as PluginTable;
+    const items = paletteItems('Translate doc', [], undefined, {}, {}, DEFAULT_PLUGINS, { dev: false, saved: DEFAULT_PLUGINS, pi: true }, pluginActions(two));
+    const rows = items.filter((i) => i.group === '插件');
+    expect(rows.map((i) => i.label)).toEqual(['Translate document', 'Translate']);
+    expect(rows[0]!.run).toMatchObject({ kind: 'pluginAction', action: 'long', text: '' });
+    expect(rows[1]!.run).toMatchObject({ kind: 'pluginAction', action: 'short', text: 'doc' });
+    const exact = paletteItems('Translate', [], undefined, {}, {}, DEFAULT_PLUGINS, { dev: false, saved: DEFAULT_PLUGINS, pi: true }, pluginActions(two));
+    expect(exact.filter((i) => i.group === '插件').map((i) => i.label)).toEqual(['Translate', 'Translate document']);
+  });
+
   it('greys the actions of a plug-in that is off, with why', () => {
     const row = paletteItems('翻译', [], undefined, {}, {}, DEFAULT_PLUGINS, { dev: false, saved: DEFAULT_PLUGINS, pi: true }, pluginActions(table(false))).find((i) => i.label === '翻译截图')!;
     expect(row.run).toEqual({ kind: 'off', reason: '「截图翻译」已关闭' });

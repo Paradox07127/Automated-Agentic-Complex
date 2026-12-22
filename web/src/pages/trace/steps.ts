@@ -41,7 +41,8 @@ export interface Turn {
   /** The turn's length on the time axis. */
   total: number;
   ttft: number | null;
-  tokens: { in: number; out: number; cache: number | null } | null;
+  /** `in` is the input neither read from nor written to the cache; `cache` the input read from it, `write` the input written to it. */
+  tokens: { in: number; out: number; cache: number | null; write: number | null } | null;
   cost: number | null;
   model: string | null;
   stop: string | null;
@@ -313,7 +314,7 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
     steps,
     total,
     ttft: steps.find((s) => s.ttft != null)?.ttft ?? null,
-    tokens: tin != null ? { in: tin, out: tout ?? 0, cache } : null,
+    tokens: tin != null ? { in: tin, out: tout ?? 0, cache, write: finiteNumber(fa?.cache_write_tokens) } : null,
     cost,
     model: finModel ?? row.model ?? null,
     stop,
