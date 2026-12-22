@@ -449,13 +449,13 @@ describe('隐私 and 数据 through agentd', () => {
     expect(request).toHaveBeenCalledWith('DELETE', '/observation?range=1h', undefined, undefined);
     expect(screen.getByTestId('toast').textContent).toBe('已删除最近 1 小时 的屏幕观察记录（共 28 条）');
     expect(reload.mock.calls).toEqual([['purged']]);
-    expect(document.querySelector('[data-row="delact"]')?.textContent).toContain('Trace 事件');
+    expect(document.querySelector('[data-row="delact"]')?.textContent).toContain('对话轮次的执行轨迹');
     await click(screen.getByRole('button', { name: '清空' }));
     const ask = screen.getByRole('dialog');
-    expect(ask.textContent).toContain('将删除全部屏幕观察记录、操作时间线、活动摘要与衍生记忆，以及全部 Trace 事件。');
+    expect(ask.textContent).toContain('将删除全部屏幕观察记录、操作时间线、活动摘要与衍生记忆，以及全部对话轮次的执行轨迹。');
     await click(within(ask).getByRole('button', { name: '清空' }));
     expect(request).toHaveBeenCalledWith('DELETE', '/attention', undefined, undefined);
-    expect(screen.getByTestId('toast').textContent).toBe('已清空活动记录 1180 条、Trace 事件 96 条');
+    expect(screen.getByTestId('toast').textContent).toBe('已清空活动记录 1180 条、执行轨迹 96 条');
     expect(reload.mock.calls).toEqual([['purged'], ['purged']]);
   });
 });

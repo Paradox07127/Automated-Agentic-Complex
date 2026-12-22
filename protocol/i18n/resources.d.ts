@@ -318,7 +318,7 @@ export interface Resources {
       "micError": "请检查麦克风权限",
       "sent": "已收到",
       "no_live_window": "请切换至目标窗口",
-      "capture_failed": "请检查录屏权限",
+      "capture_failed": "未能获取画面，请保持窗口可见；macOS 上还请检查录屏权限",
       "failed": "未能提交，请重试",
       "acting": "处理中",
       "website": "已交给浏览器",
@@ -742,7 +742,7 @@ export interface Resources {
       "targetChangedGeometry": "目标进程、窗口或几何已改变，请重新观察",
       "userTookInput": "检测到用户操作键盘或鼠标，当前操作已停止；请先重新观察，确认用户停止输入后再继续",
       "userStopped": "用户已停止这次电脑操作；用户再次要求前不要继续",
-      "inputMonitor": "输入监听尚未就绪，暂不执行操作，请检查辅助功能或输入监控权限后重试",
+      "inputMonitor": "输入监听尚未就绪，暂不执行操作，请稍后重试；macOS 上还请检查辅助功能或输入监控权限",
       "toolFailed": "桌面工具未能完成",
       "cooldown": "操作间隔过短，请先检查执行结果",
       "onlySupports": "仅支持 {{actions}}",
@@ -759,7 +759,7 @@ export interface Resources {
       "start": "开始协作",
       "disabled": "请先在「功能」页开启实时桌面协作。",
       "paused": "屏幕读取已暂停。请先显示角色，并关闭会议模式或恢复读取后再试。",
-      "grants": "请在系统设置中允许录屏和辅助功能，才能核对隐私区域。",
+      "grants": "无法确认能否读取屏幕，因此无法核对隐私区域，协作未开始。请稍后重试；macOS 上还请在系统设置中允许录屏和辅助功能。",
       "key": "请在设置的实时桌面协作中检查独立的 API 密钥。",
       "connection": "无法连接桌面协作，请检查网络和协作设置。",
       "limit": "请检查 API 用量和余额，稍后再试。",
@@ -7625,8 +7625,8 @@ export interface Resources {
       "shotsToday": "24 小时内 {{used}}/{{limit}} 张",
       "erase": {
         "recent": "删除最近 15 分钟、1 小时或今天的屏幕观察记录，连同关联的活动摘要与衍生记忆；用到这些记录的日报和周报也会删除，需重新生成；删除后无法恢复",
-        "act": "删除全部屏幕观察记录、操作时间线、活动摘要、衍生记忆、全部日报和周报与 Trace 事件；删除后无法恢复。不清除时，截图保留 2 小时，观察到的文字保留 24 小时，工作片段保留 30 天",
-        "all": "删除记忆、对话、任务、活动记录、Trace 与日志，设置项与 API Key 保留；删除后无法恢复"
+        "act": "删除全部屏幕观察记录、操作时间线、活动摘要、衍生记忆、全部日报和周报与对话轮次的执行轨迹；删除后无法恢复。不清除时，截图保留 2 小时，观察到的文字保留 24 小时，工作片段保留 30 天",
+        "all": "删除记忆、对话、任务、活动记录、执行轨迹与日志，设置项与 API Key 保留；删除后无法恢复"
       }
     },
     "scope": {
@@ -8437,10 +8437,10 @@ export interface Resources {
       "appearanceDesc": "选择{{ta}}在桌面上显示便签和文字的样式。",
       "appearanceTip": "融入页面时，{{ta}}会参考画面选择字体、字号和颜色。说明可关闭，不会写进原文件。请在开始协作前选择。",
       "transfer": "本机画面传输",
-      "transferDesc": "视频使用 H.264 编码，发给模型的仍是选取的图片。",
+      "transferDesc": "视频在本机以 H.264 处理，发给模型的仍是选取的图片。",
       "images": "逐帧图片",
       "video": "视频",
-      "videoError": "视频采集失败。检查录屏权限，或结束协作后改用逐帧图片。",
+      "videoError": "视频采集失败，可能是共享的窗口已关闭或最小化，或显卡出错。请结束协作后改用逐帧图片；macOS 上还请检查屏幕录制权限。",
       "modelDesc": "使用所选的实时模型理解画面和请求。",
       "modelTip": "Mini 费用较低。画面和发送的文字按实际用量单独计费。语音在本机转写。",
       "connection": "协作连接",
@@ -8451,7 +8451,7 @@ export interface Resources {
       "watching": "已连接，请在浮窗中输入文字或发起语音。",
       "stopping": "正在结束协作。",
       "waiting": "已连接，需要时才会查看画面。请在浮窗中提问。",
-      "capture": "无法获取窗口画面。请检查屏幕录制权限，再重新开始协作。",
+      "capture": "无法获取屏幕画面，可能是共享的窗口已关闭或最小化，或显卡出错。请重新开始协作；macOS 上还请检查屏幕录制权限。",
       "off": "请先开启实时桌面协作并应用设置。",
       "paused": "请先显示角色并恢复屏幕观察。",
       "ended": "会话已结束。需要时可重新开始。",
@@ -8523,7 +8523,6 @@ export interface Resources {
       "notReadBackend": "尚未读取后台服务配置",
       "readBackendFailed": "未能读取后台服务配置：{{error}}。离开此页再回来即可重试",
       "readBackendNoService": "未能读取后台服务配置：后台服务尚未启用这项服务，通常是插件刚开启、后台服务还没重启。后台服务重启后会自动重新读取",
-      "accountOf": "账号 │ {{kernel}}",
       "model": "模型",
       "table": {
         "kernel": "AI 引擎",
@@ -8613,7 +8612,6 @@ export interface Resources {
         "browserMissing": "未检测到运行中的 Safari 或 Chrome。请先打开浏览器，然后重新点击「请求授权」。",
         "summary": "{{granted}} 项已授予 │ {{missing}} 项未授权",
         "allGranted": "全部已授予",
-        "platformOnly": "仅显示当前平台适用项",
         "missingDesc": "未授予以下权限将导致对应功能不可用：{{features}}",
         "desc": "各项功能所需的系统权限",
         "list": "各项权限",
@@ -8753,14 +8751,14 @@ export interface Resources {
       },
       "all": {
         "title": "清空所有活动与观察记录？",
-        "note": "将删除全部屏幕观察记录、操作时间线、活动摘要与衍生记忆，以及全部 Trace 事件。已写好的日报和周报也会全部删除。读过这些观察的回复，其任务记录和交付内容也会一并清空。",
+        "note": "将删除全部屏幕观察记录、操作时间线、活动摘要与衍生记忆，以及全部对话轮次的执行轨迹。已写好的日报和周报也会全部删除。读过这些观察的回复，其任务记录和交付内容也会一并清空。",
         "confirm": "清空"
       },
       "wipe": {
         "title": "确认删除所有本地数据？",
         "memory": "记忆、对话记录、捕捉与生成的动作",
         "tasks": "任务记录、活动与观察记录",
-        "logs": "Trace 事件与后台日志",
+        "logs": "对话轮次的执行轨迹与后台日志",
         "note": "设置项与 API Key 将予保留。",
         "confirm": "删除全部",
         "done": "已删除所有本地数据",
@@ -8795,7 +8793,7 @@ export interface Resources {
       "cleanup": "数据清理",
       "deletedRecent_other": "已删除最近 {{span}} 的屏幕观察记录（共 {{count}} 条）",
       "deleteFailed": "未能删除：{{error}}",
-      "cleared": "已清空活动记录 {{activity}} 条、Trace 事件 {{trace}} 条",
+      "cleared": "已清空活动记录 {{activity}} 条、执行轨迹 {{trace}} 条",
       "clearFailed": "未能清空：{{error}}",
       "incomplete": "有程序正在读取这些记录，本机还留着它们的副本。稍后再点一次；仍不行就重启 app 后再试",
       "clearButton": "清空",
@@ -8826,7 +8824,7 @@ export interface Resources {
       },
       "shortcutFailed": "无法更改桌面快捷方式。请检查桌面上是否有同名文件。",
       "capHide": {
-        "windows": "在录屏和屏幕共享中隐藏角色（本机仍可见）；修改后需重启角色才生效",
+        "windows": "在录屏和屏幕共享中隐藏角色（本机仍可见）；保存后角色会自动重启一次以生效",
         "mac": "检测到屏幕录制或共享时自动隐藏一次",
         "macKey": "检测到屏幕录制或共享时自动隐藏一次，按 {{key}} 重新显示",
         "subtitle": "{{ta}}与气泡不会出现在录制或共享的画面中",
@@ -8951,8 +8949,8 @@ export interface Resources {
       "who": "谁来回答",
       "account": "账号",
       "model": "模型",
-      "cost": "今日花费",
-      "costTokens": "今日 Token",
+      "cost": "今日已用费用",
+      "costTokens": "今日已用 Token",
       "costSection": "用量上限",
       "run": "运行",
       "llmSection": "自建模型接口",
@@ -9294,7 +9292,6 @@ export interface Resources {
         "choose": "选择音色"
       },
       "section": "服务",
-      "info": "仅 SSH 与本机命令模式由应用托管启停。修改后须点击底部「应用」，生效后将自动重启对应服务与后台服务。更换服务地址将清除原有的访问令牌或 API Key。",
       "field": {
         "url": "地址",
         "ssh_host": "SSH 主机",
@@ -9447,8 +9444,7 @@ export interface Resources {
       "muteInfo": "使用语音播放{{ta}}回复与主动发言。",
       "muted": "当前已静音",
       "volumeDesc": "统一调节所有角色的语音播报音量",
-      "volumeInfo": "静音状态下不播放语音。若单个角色音量偏大或偏小，可在角色页「语音 › 声线」的响度补偿中单独微调。修改自下一句语音起生效。",
-      "proactiveSection": "主动交互"
+      "volumeInfo": "静音状态下不播放语音。若单个角色音量偏大或偏小，可在角色页「语音 › 声线」的响度补偿中单独微调。修改自下一句语音起生效。"
     },
     "quiet": {
       "saveFailed": "未能保存免打扰时段：{{error}}",

@@ -6,7 +6,7 @@
     "transferDesc": "H.264 runs locally. Only selected images go to the model.",
     "images": "Images",
     "video": "Video",
-    "videoError": "Video capture failed. Check permissions or end the collaboration and select Images.",
+    "videoError": "Video capture failed. A shared window may be closed or minimized, or the graphics card hit an error. End the collaboration and select Images; on macOS, also check screen recording permission.",
     "modelDesc": "Choose the realtime model for your screen and requests.",
     "modelTip": "Mini costs less. Shared images and submitted text use separate API billing. Dictation runs on your device.",
     "connection": "Connection",
@@ -17,7 +17,7 @@
     "watching": "Connected. Type or speak in the floating panel.",
     "stopping": "Ending the collaboration.",
     "waiting": "Connected. Ask in the panel. The screen is read only when needed.",
-    "capture": "Can’t capture this window. Check screen recording permission and start again.",
+    "capture": "Can’t capture the screen. A shared window may be closed or minimized, or the graphics card hit an error. Start again; on macOS, also check screen recording permission.",
     "off": "Enable live desktop collaboration and apply changes.",
     "paused": "Show the character and resume observation first.",
     "ended": "Session ended. Start again when needed.",
@@ -90,7 +90,6 @@
     "notReadBackend": "The background service’s settings haven’t been read yet",
     "readBackendFailed": "Couldn’t read the background service’s settings: {{error}}. Leave this page and come back to try again",
     "readBackendNoService": "Couldn’t read the background service’s settings: the background service hasn’t set up this service yet, usually because the plug-in was just turned on and the background service hasn’t restarted. They’re read again by themselves once it restarts",
-    "accountOf": "Account │ {{kernel}}",
     "model": "Model",
     "table": {
       "kernel": "AI Engine",
@@ -180,7 +179,6 @@
       "browserMissing": "No running Safari or Chrome found. Open a browser first, then click Request Access again.",
       "summary": "{{granted}} granted │ {{missing}} missing",
       "allGranted": "All granted",
-      "platformOnly": "Only items for this platform are shown",
       "missingDesc": "Without these permissions, these features won’t work: {{features}}",
       "desc": "System permissions the abilities need",
       "list": "Permissions",
@@ -320,14 +318,14 @@
     },
     "all": {
       "title": "Clear all activity and observation records?",
-      "note": "Deletes all screen observations, the action timeline, activity summaries, the memories made from them, and all Trace events. Every daily and weekly report already written goes too. Replies that read these observations also have their task records and deliverables cleared.",
+      "note": "Deletes all screen observations, the action timeline, activity summaries, the memories made from them, and all chat turn steps. Every daily and weekly report already written goes too. Replies that read these observations also have their task records and deliverables cleared.",
       "confirm": "Clear"
     },
     "wipe": {
       "title": "Delete all local data?",
       "memory": "Memories, chat history, captured and generated motions",
       "tasks": "Task history, activity and observation records",
-      "logs": "Trace events and background logs",
+      "logs": "Chat turn steps and background logs",
       "note": "Settings and API Keys are kept.",
       "confirm": "Delete All",
       "done": "All local data deleted",
@@ -365,7 +363,7 @@
     "deletedRecent_one": "Deleted screen observations from the last {{span}} ({{count}} record)",
     "deletedRecent_other": "Deleted screen observations from the last {{span}} ({{count}} records)",
     "deleteFailed": "Couldn’t delete: {{error}}",
-    "cleared": "Cleared activity records: {{activity}}; Trace events: {{trace}}",
+    "cleared": "Cleared activity records: {{activity}}; chat turn steps: {{trace}}",
     "clearFailed": "Couldn’t clear: {{error}}",
     "incomplete": "another program is reading these records, so a copy of them is still on this computer. Try again in a moment; if it still fails, restart the app and try again",
     "clearButton": "Clear",
@@ -396,7 +394,7 @@
     },
     "shortcutFailed": "Couldn’t change the desktop shortcut. Check whether a file with the same name is on the desktop.",
     "capHide": {
-      "windows": "Hides the Operator from screen recordings and screen sharing (still visible on this computer); restart the Operator for changes to take effect",
+      "windows": "Hides the Operator from screen recordings and screen sharing (still visible on this computer); saving restarts the Operator once to apply it",
       "mac": "Hides once automatically when screen recording or sharing is detected",
       "macKey": "Hides once automatically when screen recording or sharing is detected; press {{key}} to show again",
       "subtitle": "The Operator and bubbles stay out of recordings and shares",
@@ -521,8 +519,8 @@
     "who": "Who Answers",
     "account": "Account",
     "model": "Model",
-    "cost": "Today's Spending",
-    "costTokens": "Today's tokens",
+    "cost": "Spent today",
+    "costTokens": "Tokens used today",
     "costSection": "Usage Limit",
     "run": "Run",
     "llmSection": "Self-Hosted Model API",
@@ -864,7 +862,6 @@
       "choose": "Choose a Voice"
     },
     "section": "Services",
-    "info": "Only SSH and Local modes are started and stopped by the app. After a change, click Apply at the bottom; the service and the background service then restart. Changing a service address clears its access token or API Key.",
     "field": {
       "url": "Address",
       "ssh_host": "SSH Host",
@@ -1018,8 +1015,7 @@
     "muteInfo": "Speaks the Operator’s replies and proactive remarks aloud.",
     "muted": "Muted now",
     "volumeDesc": "How loud the Operator speaks, the same for all Operators",
-    "volumeInfo": "Nothing is spoken while muted. If one Operator is too loud or quiet, adjust its loudness under Voice › Voice Style on the Operator page. Takes effect from the next sentence.",
-    "proactiveSection": "Proactive Interaction"
+    "volumeInfo": "Nothing is spoken while muted. If one Operator is too loud or quiet, adjust its loudness under Voice › Voice Style on the Operator page. Takes effect from the next sentence."
   },
   "quiet": {
     "saveFailed": "Couldn’t save the Do Not Disturb hours: {{error}}",
