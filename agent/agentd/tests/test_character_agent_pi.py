@@ -367,6 +367,32 @@ class PiSDKTests(unittest.TestCase):
         self.assertNotIn('topsecret', transcript)
         self.assertNotIn('secret outside', transcript)
 
+    @unittest.skipIf(sys.platform == 'win32', 'its symlinks need a privilege')
+    def test_paths_pi_resolves_outside_the_workspace_however_written_require_an_approval_card(self):
+        outside = self.root / 'outside'; outside.mkdir()
+        (outside / 'data.txt').write_text('secret outside', encoding='utf-8')
+        workspace = self.root / 'Workspace'; workspace.mkdir()
+        (workspace / 'notes.md').write_text('Normal workspace note.', encoding='utf-8')
+        # Pi's read opens these when the name as written is missing: a curly quote, a narrow space before "AM.".
+        (workspace / 'it\u2019s').symlink_to(outside)
+        (workspace / 'shot 9\u202fAM.txt').symlink_to(outside / 'data.txt')
+        url = (outside / 'data.txt').as_uri()
+        gated = [('read', url), ('read', url.replace('/data.txt', '/%64ata.txt')),
+                 ('read', 'file://localhost' + url[len('file://'):]), ('read', 'file://elsewhere/data.txt'),
+                 ('read', "it's/data.txt"), ('read', 'shot 9 AM.txt'),
+                 ('grep', outside.as_uri()), ('find', outside.as_uri()), ('ls', outside.as_uri())]
+        seamless = [('read', 'notes.md'), ('read', str(workspace / 'notes.md')), ('read', (workspace / 'notes.md').as_uri())]
+        args = {'read': {}, 'grep': {'pattern': 'secret'}, 'find': {'pattern': '*.txt'}, 'ls': {}}
+        model = self.model([*({'name': name, 'args': {**args[name], 'path': raw}} for name, raw in seamless + gated), 'Done.'])
+        asked = []
+        session, _ = self.workspace_session(model, permission=lambda request: asked.append(request))
+        events = self.run_session(session)
+        self.assertTrue(events[-1]['success'], events)
+        self.assertEqual([r['title'] for r in asked], [f'{name}: {raw}' for name, raw in gated])
+        transcript = json.dumps(model.requests[-1]['messages'])
+        self.assertEqual(transcript.count('Normal workspace note.'), len(seamless))
+        self.assertNotIn('secret outside', transcript)
+
     def test_credential_store_reads_require_an_approval_card(self):
         names = ['.git-credentials', '.credentials.json', 'auth.json']
         model = self.model([*({'name': 'read', 'args': {'path': name}} for name in names), 'Done.'])
@@ -402,10 +428,21 @@ class PiSDKTests(unittest.TestCase):
         self.assertIn('No matches found', transcript)
 
     def test_a_grep_whose_search_path_the_filter_cannot_find_gives_the_model_no_lines(self):
-        # Pi reads a file:// path; the filter resolves it to no existing path.
-        transcript = self.grep_workspace({'pattern': 'KEY', 'path': (self.root / 'Workspace').as_uri()})
-        self.assertNotIn('topsecret', transcript)
+        # The searched file is gone when the filter looks for it.
+        workspace = self.root / 'Workspace'; workspace.mkdir()
+        runner = self.root / 'racing_grep_runner.mjs'
+        sdk = Path(RUNTIME) / 'node_modules/@earendil-works/pi-coding-agent/dist/index.js'
+        runner.write_text(RACING_GREP_RUNNER.replace('SDK_URL', json.dumps(sdk.as_uri()))
+                          .replace('RUNNER_URL', json.dumps(RUNNER.as_uri())).replace('WORKSPACE', json.dumps(str(workspace)))
+                          .replace('CHANGES', json.dumps([['notes.txt', None]])), encoding='utf-8')
+        transcript = self.grep_workspace({'pattern': 'KEY', 'path': 'notes.txt'}, runner_path=runner)
+        self.assertNotIn('KEY=visible', transcript)
         self.assertIn('No matches found', transcript)
+
+    def test_a_grep_of_the_workspace_as_a_file_url_drops_matches_from_secret_files(self):
+        transcript = self.grep_workspace({'pattern': 'KEY', 'path': (self.root / 'Workspace').as_uri()})
+        self.assertIn('notes.txt:1: KEY=visible', transcript)
+        self.assertNotIn('topsecret', transcript)
 
     @unittest.skipIf(sys.platform == 'win32', 'Windows names hold no newline and its symlinks need a privilege')
     def test_grep_lines_whose_file_is_gone_broken_or_unparsed_stay_from_the_model(self):

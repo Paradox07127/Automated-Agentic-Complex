@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { randomUUID } from "node:crypto";
 
 // Match the host IPC ceiling; buffers still grow only with actual payloads.
@@ -104,14 +104,27 @@ async function callTool(name, toolCallId, args, signal) {
     emit("tool_request", { run_id: run.id, tool_call_id: toolCallId, name, args });
   });
 }
-function resolveToolPath(rawPath, cwd) {
+// The path Pi's tool opens, by Pi's rules: pi-coding-agent dist/utils/paths.js normalizePath and resolvePath, and
+// for read dist/core/tools/path-utils.js resolveReadPath. Null when Pi cannot resolve it.
+function resolveToolPath(rawPath, cwd, toolName) {
   let target = typeof rawPath === "string" && rawPath.length > 0 ? rawPath : ".";
-  if (target.startsWith("@")) target = target.slice(1);
   target = target.replace(UNICODE_SPACES, " ");
-  if (target === "~" || target.startsWith("~/") || target.startsWith("~\\")) {
-    target = path.join(os.homedir(), target.slice(1));
+  if (target.startsWith("@")) target = target.slice(1);
+  if (process.platform === "win32" && target.startsWith("/") && !target.startsWith("//") && !target.includes("\\")) {
+    const drive = /^\/(?:mnt\/|cygdrive\/)?([a-z])(?:\/(.*))?$/i.exec(target);
+    if (drive) target = `${drive[1].toUpperCase()}:\\${drive[2]?.replaceAll("/", "\\") ?? ""}`;
   }
-  return path.resolve(cwd, target);
+  if (target === "~") target = os.homedir();
+  else if (target.startsWith("~/") || (process.platform === "win32" && target.startsWith("~\\"))) {
+    target = path.join(os.homedir(), target.slice(2));
+  } else if (/^file:\/\//.test(target)) {
+    try { target = fileURLToPath(target); } catch { return null; }
+  }
+  const resolved = path.resolve(cwd, target);
+  if (toolName !== "read" || fs.existsSync(resolved)) return resolved;
+  const nfd = resolved.normalize("NFD");
+  const variants = [resolved.replace(/ (AM|PM)\./gi, "\u202F$1."), nfd, resolved.replace(/'/g, "\u2019"), nfd.replace(/'/g, "\u2019")];
+  return variants.find(variant => variant !== resolved && fs.existsSync(variant)) ?? resolved;
 }
 function realOrNearest(target) {
   let cur = path.resolve(target);
@@ -168,7 +181,8 @@ function globTargetsSecretOrEscape(value) {
 }
 function readNeedsApproval(toolName, input, cwd) {
   const rawPath = typeof input.path === "string" && input.path.length > 0 ? input.path : ".";
-  const resolved = resolveToolPath(rawPath, cwd);
+  const resolved = resolveToolPath(rawPath, cwd, toolName);
+  if (resolved === null) return true;
   const realTarget = realOrNearest(resolved);
   const realCwd = realOrNearest(cwd);
   if (!isWithin(resolved, path.resolve(cwd)) || !isWithin(realTarget, realCwd)) return true;
@@ -220,13 +234,14 @@ async function approve(event, cwd) {
     : typeof input.path === "string" ? input.path
     : typeof input.uri === "string" ? input.uri : "";
   const requestId = randomUUID();
+  // An MCP server's path argument is the server's own; only Pi's tools resolve it in the Workspace.
+  const location = !mcp && typeof input.path === "string" ? resolveToolPath(input.path, cwd, event.toolName) : null;
   const kind = mcp ? "other"
     : event.toolName === "bash" || event.toolName === "powershell" ? "execute"
     : gatedRead ? "read" : "edit";
   const frame = { run_id: run.id, request_id: requestId, title: (subject ? `${event.toolName}: ${subject}` : event.toolName).slice(0, 500),
     kind,
-    // An MCP server's path argument is the server's own; only Pi's tools resolve it in the Workspace.
-    locations: !mcp && typeof input.path === "string" ? [resolveToolPath(input.path, cwd)] : null, raw_input: input,
+    locations: location ? [location] : null, raw_input: input,
     options: PERMISSION_OPTIONS };
   const option = await new Promise(resolve => {
     const timer = setTimeout(() => finish(null), config.permission_timeout * 1000);
