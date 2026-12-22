@@ -23,7 +23,7 @@
     "storeBusy": "Another process is writing to the memory store",
     "off": {
       "projects": "Not enabled yet: {{names}}. Turn on {{all}} in Features to organize your work projects here.",
-      "recording": "Memory recording is paused, so no new work projects are organized. Turn on Recording at the top right of this page to resume.",
+      "recording": "Memory recording is paused, so no new work projects are organized. Turn on Auto Record at the top right of this page to resume.",
       "screen_awareness": "Screen Awareness isn’t on yet. Turn it on in Features › Screen Awareness to read screen context and organize work segments.",
       "light_ai": "AI Chat isn’t on yet. Turn it on in Features to record and organize personal memories."
     },
@@ -136,7 +136,7 @@
   "plate": {
     "label": "Profile: {{name}}",
     "noName": "Your name isn’t recorded yet",
-    "nameNote": "What the character calls you",
+    "nameNote": "What the Operator calls you",
     "noNameHint": "Mention it once in a chat to record it"
   },
   "power": {
@@ -220,8 +220,6 @@
     "obsSummary": "Observation summary: {{title}}",
     "obsFallback": "Screen observation segment",
     "external": "Written by an external agent tool; no chat or screen observation source",
-    "summaryChat": "Chat │ {{when}}",
-    "summaryObs": "Observation │ {{when}}",
     "quote": "“{{quote}}”"
   },
   "papers": {
@@ -360,9 +358,9 @@
     "off": "Memory is off or the background service isn’t running",
     "title": "To Confirm",
     "emptyText": "Type the sentence to remember on the right first",
-    "whereFrom": "Where the character learned it",
+    "whereFrom": "Where the Operator learned it",
     "said": "You said in a chat: “{{quote}}”",
-    "saw": "The character saw it during “{{title}}”, {{when}}.",
+    "saw": "The Operator saw it during “{{title}}”, {{when}}.",
     "newCount_one": "{{count}} of {{total}} is new",
     "newCount_other": "{{count}} of {{total}} are new",
     "from": {
@@ -390,11 +388,11 @@
       "other": "Clue"
     },
     "lead": {
-      "about": "The character wants to remember this. Once confirmed, the character will know you by it.",
-      "pref": "The character wants to remember this. Once confirmed, the character will follow this preference.",
-      "deal": "The character wants to remember this. Once confirmed, the character will keep this agreement.",
-      "exp": "The character wants to remember this. Once confirmed, the character will recall it when it comes up.",
-      "other": "The character wants to remember this. Once confirmed, the character will use it in related work."
+      "about": "The Operator wants to remember this. Once confirmed, the Operator will know you by it.",
+      "pref": "The Operator wants to remember this. Once confirmed, the Operator will follow this preference.",
+      "deal": "The Operator wants to remember this. Once confirmed, the Operator will keep this agreement.",
+      "exp": "The Operator wants to remember this. Once confirmed, the Operator will recall it when it comes up.",
+      "other": "The Operator wants to remember this. Once confirmed, the Operator will use it in related work."
     }
   }
 }

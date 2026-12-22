@@ -4627,7 +4627,7 @@ export interface Resources {
       "storeBusy": "记忆库正在被另一个进程写入",
       "off": {
         "projects": "{{names}}尚未开启。请在「功能」中同时开启{{all}}，开启后将自动整理您的工作项目。",
-        "recording": "记忆记录已暂停，当前不再整理新的工作项目。请开启本页右上角的「记录」开关以恢复。",
+        "recording": "记忆记录已暂停，当前不再整理新的工作项目。请开启本页右上角的「自动记录」开关以恢复。",
         "screen_awareness": "屏幕感知尚未开启。请在「功能 › 屏幕感知」中开启，开启后将读取屏幕内容并整理为工作片段。",
         "light_ai": "AI 对话尚未开启。请在「功能」中开启，开启后即可记录并整理个人记忆。"
       },
@@ -4819,8 +4819,6 @@ export interface Resources {
       "obsSummary": "观察摘要：{{title}}",
       "obsFallback": "屏幕观察片段",
       "external": "由外部智能体接入工具写入，无对话或屏幕观察出处",
-      "summaryChat": "对话 │ {{when}}",
-      "summaryObs": "观察 │ {{when}}",
       "quote": "「{{quote}}」"
     },
     "papers": {
