@@ -37,14 +37,14 @@ export function blockedReason(a: AvatarAction | undefined, offline: boolean, swi
   return null;
 }
 
-export function deckLine(why: string | null, blocked: string | null, play: ReturnType<typeof useMotions>['play'], oneSpeed: boolean): StageStatus | null {
+export function deckLine(why: string | null, blocked: string | null, play: ReturnType<typeof useMotions>['play']): StageStatus | null {
   if (why) return { text: why, tone: 'warn' };
   if (blocked) return { text: blocked };
   if (play?.loop) return { text: i18next.t('character:preview.looping', { label: play.label }) };
   const playing = play && i18next.t('character:preview.playing', { label: play.label });
   if (play?.clock && play.durationS != null) return { text: createElement(Fragment, null, playing, createElement(PlayTime, { clock: play.clock, durationS: play.durationS })) };
   if (play) return { text: `${playing}${play.progress != null && play.durationS != null ? timeText(play.progress, play.durationS) : ''}` };
-  return oneSpeed ? { text: i18next.t('character:preview.bgm') } : null;
+  return null;
 }
 
 /** A play the page times itself: from `t0` (ms since the epoch) over `ms`. */
@@ -177,7 +177,7 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
     send({ [a.id]: on }, true);
   };
 
-  const preview = async (a: AvatarAction, speed: ActionSpeed, loop = false) => {
+  const preview = async (a: AvatarAction, speed: ActionSpeed, loop: boolean) => {
     if (previewing) return;
     setPreviewing(true);
     const of = o.character;
@@ -190,8 +190,7 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
           return;
         }
       }
-      if (loop) await avatar.playAction(a.id, speed, { loop: true });
-      else await avatar.playAction(a.id, speed);
+      await avatar.playAction(a.id, speed, { loop });
       // The page went, or another character came, while the host was still starting it: nobody here could stop that loop.
       if (gone.current || shown.current !== of) {
         if (loop) void stop();

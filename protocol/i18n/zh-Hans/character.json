@@ -575,7 +575,6 @@
     "missing": "{{reason}} │ 不支持预览",
     "looping": "循环中 │ {{label}}",
     "playing": "桌面播放中 │ {{label}}",
-    "bgm": "含背景音乐 │ 仅支持 1× 播放",
     "hidden": "播放失败：角色仍处于隐藏状态，请先通过角色菜单显示角色",
     "unconfirmed": "播放失败：角色没有响应，请确认角色已显示后再试",
     "stopFailed": "停止失败：{{reason}}"

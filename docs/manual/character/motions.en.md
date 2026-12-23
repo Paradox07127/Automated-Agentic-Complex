@@ -27,7 +27,7 @@ The "Motion editor" on the right is an advanced feature; see [Motion Editor](mot
 
 Before you click "Desktop Preview", you can choose:
 
-- **Speed**: 0.5×, 1×, 2×. Motions with background music sometimes allow only 1×.
+- **Speed**: 0.5×, 1×, 2×.
 - **Once** or **Loop**: Loop keeps going until you click "Stop". Leaving this page also stops it.
 
 While it plays, the bottom turns into a player: you can pause and drag the progress. Speed and loop apply to this preview only and aren't saved.

@@ -9,7 +9,7 @@
   box-shadow: var(--ef-shadow-g-drop);
 }
 
-/* The top line: the name, the clock and the playback switch on a darker band, as the mockup draws it. */
+/* The top line: the name and the clock on a darker band, as the mockup draws it. */
 .ctl {
   display: flex;
   flex: none;
@@ -36,12 +36,6 @@
   font: var(--ef-fw-medium) var(--ef-fs-12h) / 1.45 var(--ef-font-num);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.mode {
-  display: flex;
-  flex: none;
-  margin-left: auto;
 }
 
 /* Labels 52 wide, then the lanes; the playhead and the seek surface span the lanes' column. */

@@ -596,7 +596,6 @@
     "missing": "{{reason}} │ Can’t be previewed",
     "looping": "Looping │ {{label}}",
     "playing": "Playing on Desktop │ {{label}}",
-    "bgm": "Has BGM │ 1× only",
     "hidden": "Couldn’t play: the Operator is still hidden. Show it from the Operator menu first.",
     "unconfirmed": "Couldn’t play: the Operator didn’t respond. Make sure the Operator is shown, then try again.",
     "stopFailed": "Couldn’t stop: {{reason}}"

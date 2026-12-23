@@ -79,7 +79,7 @@ Videos can be MP4, MOV, WebM, MKV or AVI, up to 256 MB. Only the first 15 second
 | Fast (Local) | Quick. Works on both Mac and Windows |
 | High-Precision GPU | More accurate. "Built In" doesn't have it: deploy the service yourself, best with an NVIDIA graphics card |
 
-The smaller the "Self-collisions" number, the better: it is the number of frames where parts of the body pass into each other.
+With [Developer Mode](app:settings/about/dev) on, the result also shows "Self-collisions" and "Finger distortion". Self-collisions is the number of frames where parts of the body pass into each other; smaller is better.
 
 The app keeps only the latest 8 for you to play, and clears them when the background service restarts.
 

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { getBridge, type MotionPlaylist, type PlaylistState } from '../../bridge';
+import { ONCE, type PlayModes } from '../../features/character/PlayBar';
 import { toast } from '../../shell/toast';
 import i18next from '../../i18n';
 import { refusal } from './labels';
 
-const EMPTY: MotionPlaylist = { items: [], loop: 'off', speed: 1 };
+const EMPTY: MotionPlaylist = { items: [], ...ONCE };
 const IDLE: PlaylistState = { playing: false, index: null, id: null };
 
 const said = (what: 'readFailed' | 'saveFailed' | 'stopFailed' | 'playFailed', e: unknown) => i18next.t(`mmd:setlist.${what}`, { reason: refusal(e) });
@@ -12,13 +13,11 @@ const failed = (what: 'saveFailed' | 'stopFailed' | 'playFailed') => (e: unknown
 
 export interface Setlist {
   items: string[];
-  loop: MotionPlaylist['loop'];
-  speed: MotionPlaylist['speed'];
+  modes: PlayModes;
   now: Pick<PlaylistState, 'playing' | 'id'>;
   put: (items: string[]) => void;
   move: (i: number, by: -1 | 1) => void;
-  setLoop: (loop: MotionPlaylist['loop']) => void;
-  setSpeed: (speed: MotionPlaylist['speed']) => void;
+  setModes: (m: PlayModes) => void;
   /** 连播 while idle, 停止 while the desktop plays it. */
   toggle: () => void;
   /** Why the list cannot change yet: it is being read, or its read failed; null once read. */
@@ -136,8 +135,7 @@ export function useSetlist(character: string, ids: string[], active: boolean): S
   };
   return {
     items,
-    loop: saved.loop,
-    speed: saved.speed,
+    modes: { speed: saved.speed, loop: saved.loop },
     now,
     put,
     move: (i, by) => {
@@ -145,8 +143,7 @@ export function useSetlist(character: string, ids: string[], active: boolean): S
       [next[i], next[i + by]] = [next[i + by]!, next[i]!];
       put(next);
     },
-    setLoop: (loop) => save({ ...saved, loop }),
-    setSpeed: (speed) => save({ ...saved, speed }),
+    setModes: (m) => save({ ...saved, ...m }),
     toggle: () =>
       void (now.playing
         ? getBridge().avatar.stopPlaylist().then(() => refresh.current?.(), failed('stopFailed'))

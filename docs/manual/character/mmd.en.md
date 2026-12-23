@@ -39,7 +39,7 @@ After the import, she reloads once. When it says "Imported" and the dance is in 
 
 1. Click a dance in the "Dance Library".
 2. Under "On Desktop" at the bottom left, choose where she dances.
-3. Click "Play on Desktop". To have her keep dancing, first change "Once" on the timeline to "Loop".
+3. Click "Play on Desktop". Before that you can choose the speed (0.5×, 1×, 2×), and change "Once" to "Loop" to have her keep dancing.
 
 | On Desktop | Effect |
 | --- | --- |
@@ -56,7 +56,7 @@ She can dance without this page open too: right-click her, choose "Motions › D
 
 Dances are shared by all Operators. After you switch Operators, the ones marked "Awaiting Sync" need a moment; she can dance them once they are synced. When there are many dances, use the search box, or click "Playable" to see only the ones she can dance.
 
-Open a dance to see its music offset, how many expressions and camera cuts it has, and three buttons:
+Open a dance to see its music offset, how she blinks, and three buttons ([Developer Mode](app:settings/about/dev) adds the number of expressions, the camera cuts and the field of view):
 
 | Button | Effect |
 | --- | --- |
@@ -81,7 +81,7 @@ Put several dances in a row and dance them one after another.
 
 1. Click "＋" to the right of a dance to add it.
 2. Drag, or click ◀ ▶, to change the order. Click "Remove" for ones you don't want.
-3. Choose "Repeat" and "Speed", then click "Play All".
+3. Choose the speed and how it repeats, then click "Play All".
 
 | Setting | Choices |
 | --- | --- |
