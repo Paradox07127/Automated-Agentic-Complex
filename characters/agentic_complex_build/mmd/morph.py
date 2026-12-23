@@ -1,6 +1,7 @@
-"""VMD morph tracks baked onto a package's original face controls as an endfield-original-named-facial-animation/v1 clip."""
+"""Morph and expression tracks baked onto a package's original face controls as an endfield-original-named-facial-animation/v1 clip."""
 from importlib import resources
 import json
+import re
 import unicodedata
 import numpy as np
 
@@ -14,14 +15,26 @@ def morph_key(name):
     return unicodedata.normalize('NFKC', name_key(name)).replace('〜', '~')
 
 
-def load_slots():
-    """{morph_key of an MMD morph name: slot} from morph-names.json."""
-    doc = json.loads(resources.files(__package__).joinpath('morph-names.json').read_text(encoding='utf-8'))
-    return {morph_key(name): slot for name, slot in doc['slots'].items()}
+def expression_key(name):
+    """name without width variants, case and separators, and without the mesh name VRoid's exporter may put before Fcl_."""
+    return re.sub(r'.*(?=fcl_)|[ _.-]', '', unicodedata.normalize('NFKC', name).lower())
 
 
-def resolve(face_controls, emotion_map, override, blink):
-    """{morph_key of an MMD name: [(control, weight)]}: the override's morphs first, then each slot's rule from face-slots.json;
+def load_slots(file='morph-names.json', key=morph_key):
+    """{key of a morph name: slot}."""
+    doc = json.loads(resources.files(__package__).joinpath(file).read_text(encoding='utf-8'))
+    return {key(name): slot for name, slot in doc['slots'].items()}
+
+
+def expression_slots():
+    """{expression_key: slot} of VRM's expressions, and of the morph names of VRoid, ARKit and MMD models."""
+    slots = {**load_slots(key=expression_key), **load_slots('expression-names.json', expression_key)}
+    del slots['']  # MMD's －－
+    return slots
+
+
+def resolve(face_controls, emotion_map, override, blink, slots):
+    """{name of slots: [(control, weight)]}: the override's morphs first, then each slot's rule from face-slots.json;
     only controls with bones. blink: {control: value with the eyes closed}, None leaves blinks unmapped."""
     usable = {c['name'] for c in face_controls['controls'] if c['bones']}
     poses = {p['name']: p['weights'] for p in face_controls['poses']}
@@ -35,7 +48,7 @@ def resolve(face_controls, emotion_map, override, blink):
     vowels = {g['label']: g['vowels'] for g in face_controls['lipsync_groups']}[emotion_map['default']]
     rules = json.loads(resources.files(__package__).joinpath('face-slots.json').read_text(encoding='utf-8'))['slots']
     sides = dict(both=('_L_', '_R_'), left=('_L_',), right=('_R_',))
-    for name, slot in load_slots().items():
+    for name, slot in slots.items():
         rule = rules[slot]
         if name in mapping:
             continue
@@ -50,7 +63,7 @@ def resolve(face_controls, emotion_map, override, blink):
         else:
             for pose in rule['poses']:
                 pairs = [(w['control'], w['weight'] * rule['weight']) for w in poses.get(pose, [])
-                         if w['control'].startswith(rule['controls'] + '_') and w['control'] in usable]
+                         if w['control'].startswith(rule.get('controls', '')) and w['control'] in usable]
                 if pairs:
                     mapping[name] = pairs
                     break
@@ -84,19 +97,21 @@ def fritsch_carlson(h, m):
     return d
 
 
-def bake(morph_keys, mapping, frames):
-    """(dense {control: values in [0, 1]}, mapped names, unmapped names) at frames."""
+def sampled(morph_keys, frames):
+    """{morph_key: its weight at each of frames} of a VMD's morph keys."""
     by = {}
     for key in morph_keys:
         by.setdefault(morph_key(key.name), {})[key.frame] = key.weight  # a repeated frame keeps the last key
+    return {name: np.interp(frames, sorted(keys), [keys[f] for f in sorted(keys)]) for name, keys in by.items()}
+
+
+def bake(tracks, mapping):
+    """{control: values in [0, 1]} of tracks, {name: values}."""
     dense = {}
-    mapped = sorted(by.keys() & mapping.keys())
-    for name in mapped:
-        kf = sorted(by[name])
-        values = np.interp(frames, kf, [by[name][f] for f in kf])
+    for name in sorted(tracks.keys() & mapping.keys()):
         for control, weight in mapping[name]:
-            dense[control] = dense.get(control, 0) + values * weight
-    return {c: np.clip(v, 0, 1) for c, v in dense.items()}, mapped, sorted(by.keys() - mapping.keys())
+            dense[control] = dense.get(control, 0) + tracks[name] * weight
+    return {c: np.clip(v, 0, 1) for c, v in dense.items()}
 
 
 def simplify(values, tol):

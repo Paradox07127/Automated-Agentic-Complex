@@ -114,13 +114,20 @@ class VmdImportTests(unittest.TestCase):
         report=prepare_music(source,self.root/'music/late.wav',-1,.1)
         with wave.open(str(self.root/'music/late.wav'),'rb')as w:self.assertEqual(w.readframes(4800),bytes(4800*4))
 
-    def package(self):
-        """The authored rig as a package (agentd's motion fixture)."""
+    def package(self,face=False):
+        """The authored rig as a package (agentd's motion fixture), with face an authored face of a few controls."""
         sys.path.insert(0,str(CHARACTERS.parent/'agent/agentd/tests'))
         from test_motion_tool import motion_fixture
         from support import pack
         from character_library import Package
         tree=self.root/'package';motion_fixture(tree,rig=authored_rig())
+        if face:
+            controls=['brow_happy_m_L_ctrl','eye_happy_m_L_ctrl','mouth_happy_m_ctrl','mouth_o_normal_ctrl']
+            pose=lambda name,*used:dict(name=name,weights=[dict(control=c,weight=1) for c in used])
+            for name,doc in {'original-face-controls':dict(controls=[dict(name=c,bones=[0]) for c in controls],lipsync_groups=[dict(label='normal',vowels=dict(o='o'))],
+                                                           poses=[pose('data_facialmorph_emotion_happym',*controls[:3]),pose('o',controls[3])]),
+                             'emotion-lipsync':dict(default='normal')}.items():
+                (tree/'animation'/(name+'.json')).write_text(json.dumps(doc),encoding='utf-8')
         return Package(pack(tree))
     def imported(self,package,vmd,**options):
         from agentic_complex_build.import_vmd import import_motion
@@ -144,6 +151,46 @@ class VmdImportTests(unittest.TestCase):
             with self.subTest(name),mock.patch.object(morph,'TOLERANCES',limit):
                 parts=pipeline.import_file(stage,body,'vmd',stage.overlay)
                 self.assertEqual((parts['warnings'],parts['tracks']['face'] is None),(warnings,name=='large'))
+    def vrma(self,name,expressions):
+        """31 frames of a humanoid turning its spine; each expression rises from 0 to 1."""
+        from test_bvh_import import cmu_joints
+        joints=cmu_joints();at={j[0]:i for i,j in enumerate(joints)}
+        nodes=[dict(name=n,translation=o,children=[at[j[0]] for j in joints if j[1]==n]) for n,_,o in joints]+[dict(name=n) for n in expressions]
+        angle=np.linspace(0,.4,31);zero=np.zeros(31)
+        tracks=[(at['Spine'],'rotation','VEC4',np.stack([zero,np.sin(angle),zero,np.cos(angle)],1))]
+        tracks+=[(len(joints)+i,'translation','VEC3',np.stack([np.linspace(0,1,31),zero,zero],1)) for i in range(len(expressions))]
+        blob=b'';views=[];accessors=[]
+        for kind,values in [('SCALAR',np.arange(31)/30)]+[t[2:] for t in tracks]:
+            data=values.astype('<f4').tobytes();views.append(dict(buffer=0,byteOffset=len(blob),byteLength=len(data)));blob+=data
+            accessors.append(dict(bufferView=len(accessors),componentType=5126,count=31,type=kind,min=[float(values.min())],max=[float(values.max())]))
+        sides=dict(Shoulder='Shoulder',UpperArm='Arm',LowerArm='ForeArm',Hand='Hand',UpperLeg='UpLeg',LowerLeg='Leg',Foot='Foot',Toes='ToeBase')
+        bones=dict(dict(hips='Hips',spine='Spine',neck='Neck',head='Head'),**{s.lower()+k:s+v for s in ('Left','Right') for k,v in sides.items()})
+        doc=dict(asset=dict(version='2.0'),nodes=nodes,buffers=[dict(byteLength=len(blob))],bufferViews=views,accessors=accessors,
+                 animations=[dict(samplers=[dict(input=0,output=i+1) for i in range(len(tracks))],
+                                  channels=[dict(sampler=i,target=dict(node=t[0],path=t[1])) for i,t in enumerate(tracks)])],
+                 extensionsUsed=['VRMC_vrm_animation'],extensions=dict(VRMC_vrm_animation=dict(humanoid=dict(humanBones={k:dict(node=at[v]) for k,v in bones.items()}),
+                     expressions=dict(preset={n:dict(node=len(joints)+i) for i,n in enumerate(expressions)}))))
+        text=json.dumps(doc).encode();text+=b' '*(-len(text)%4);path=self.root/name
+        path.write_bytes(struct.pack('<4s4I',b'glTF',2,28+len(text)+len(blob),len(text),0x4E4F534A)+text+struct.pack('<2I',len(blob),0x4E4942)+blob)
+        return path
+    def testVrmaExpressionsMoveHerFaceAsAVmdsMorphsDo(self):
+        from agentic_complex_build.motion_import.pipeline import import_file
+        from agentic_complex_build.package_copy import overlay_stage
+        package=self.package(face=True)
+        def imported(path):
+            stage=self.root/(path.stem+'-stage');parts=import_file(overlay_stage(package,stage),path,'auto',stage)
+            face=parts['tracks']['face'];keys=(stage/('actor/clips/'+parts['action']['clip']+'.keys')).read_bytes()
+            return parts,keys,{c['control']:c['curve']['m_Curve'] for c in json.loads((stage/face['file']).read_text(encoding='utf-8'))['curves']} if face else None
+        parts,keys,curves=imported(self.vrma('moods.vrma',['happy','oh','heart']))
+        self.assertEqual({c:(k[0]['value'],k[-1]['value']) for c,k in curves.items()},
+                         dict.fromkeys(['brow_happy_m_L_ctrl','eye_happy_m_L_ctrl','mouth_happy_m_ctrl','mouth_o_normal_ctrl'],(0,1)))
+        self.assertEqual((parts['tracks']['face']['mapped'],parts['tracks']['face']['unmapped']),(['happy','oh'],['heart']))
+        self.assertIn('expressions_not_applied',parts['warnings'])
+        plain,still,none=imported(self.vrma('plain.vrma',[]))
+        self.assertEqual((still,none),(keys,None));self.assertNotIn('expressions_not_applied',plain['warnings'])
+        dance=self.root/'dance.vmd'
+        write_vmd(Vmd(bones=[BoneKey('上半身',f,(0,0,0),(0,math.sin(f/90),0,math.cos(f/90))) for f in (0,30)],morphs=[MorphKey('お',0,0.0),MorphKey('お',30,1.0)]),dance)
+        self.assertEqual(imported(dance)[2]['mouth_o_normal_ctrl'],curves['mouth_o_normal_ctrl'])
     def testCameraKeepsItsKeysAndItsCut(self):
         body,camera=self.root/'body.vmd',self.root/'camera.vmd'
         write_vmd(Vmd(bones=[BoneKey('上半身',0,(0,0,0),(0,0,0,1)),BoneKey('上半身',60,(0,0,0),(0,0,0,1))]),body)

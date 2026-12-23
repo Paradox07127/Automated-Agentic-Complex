@@ -298,7 +298,8 @@ def neutral_first(doc, trs, frames, nodes):
 
 
 def load(path, take=0):
-    """The take on the canonical joints, its nodes mapped by name; morph weights become expressions."""
+    """The take on the canonical joints, its nodes mapped by name;
+    the morph weights are its expressions, one track for a name that several meshes carry."""
     doc, s, takes = open_take(path, take); nodes = doc.get('nodes', [])
     names = [node.get('name') or 'node %d' % k for k, node in enumerate(nodes)]
     mapping, chain, unmapped = map_skeleton(names, parents(doc))
@@ -306,16 +307,16 @@ def load(path, take=0):
     xyz, R = neutral_first(doc, s['trs'], len(s['times']), used)
     columns = {name: column[k] for name, k in mapping.items()}; fingers = finger_arrays(columns, xyz, R)
     xyz, R = canonical_arrays(columns, [column[k] for k in chain], xyz, R)
-    expressions = []
+    expressions = {}
     for node, values in s['weights'].items():
         mesh = nodes[node].get('mesh')
         targets = doc['meshes'][mesh].get('extras', {}).get('targetNames', []) if mesh is not None else []
         for i in range(values.shape[1]):
-            expressions.append(Expression('%s#%s' % (names[node], targets[i] if i < len(targets) else i), values[:, i]))
+            name = str(targets[i]) if i < len(targets) else '%s#%d' % (names[node], i)
+            expressions[name] = np.maximum(expressions.get(name, 0), np.clip(values[:, i], 0, 1))
     return MotionTake(format='gltf', source_name=Path(path).name, frame_rate=float(FPS),
                       neutral=xyz[0], xyz=xyz[1:], R=R[1:], take=take, takes=takes, source_frames=len(s['times']),
-                      fingers=fingers, expressions=tuple(expressions), unmapped=unmapped,
-                      warnings=['expressions_not_applied'] if expressions else [])
+                      fingers=fingers, expressions=tuple(Expression(*e) for e in expressions.items()), unmapped=unmapped)
 
 
 def probe(path, take=0):

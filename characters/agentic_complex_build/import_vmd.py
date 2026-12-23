@@ -379,30 +379,19 @@ def import_motion(package, vmd_path, stage, title=None, bgm=None, bgm_start=None
                     rig_origin=conv.rig.rest[conv.rig.hips,:3,3].tolist(),unity_mirror='x')
         clip['camera']=mmd_camera.document(name,sampled,to_rig)
     warnings=[]
-    inputs=package_face(package) if vmd.morphs or extra_morph else None
-    if inputs:
+    if vmd.morphs or extra_morph:
         from .mmd import morph
-        mapping=morph.resolve(*inputs)
-        dense={}; mapped=set(); unmapped=set()
-        for source in (vmd,extra_morph) if extra_morph else (vmd,):
-            found,m,u=morph.bake(source.morphs,mapping,frames)
-            for k,arr in found.items():dense[k]=np.clip(dense[k]+arr,0,1) if k in dense else arr
-            mapped.update(m);unmapped.update(u)
-        mapped,unmapped=sorted(mapped),sorted(unmapped-mapped)
-        result=morph.budgeted(dense) if mapped else None
-        if mapped and result is None:warnings.append('face_budget')
-        if result:
-            curves,_=result;slots=morph.load_slots()
-            blink=any(slots.get(x) in ('blink','blink_l','blink_r') for x in mapped)
-            clip['face']=dict(document=morph.clip_document(clip['title'],last/FPS,curves,blink),mapped=mapped,unmapped=unmapped)
+        clip['face'],full=face_clip(package,clip['title'],[morph.sampled(x.morphs,frames) for x in (vmd,extra_morph) if x],morph.load_slots())
+        if full:warnings.append('face_budget')
+    face=clip.get('face')
     def report(installed):
         [(metadata,music_info)]=installed
         return report_document(character=package.id,format='vmd',
             action=dict(id=action,clip=name,title=clip['title'],duration_s=metadata['length'],frames=len(q),has_bgm=music_info is not None),
             source=dict(name=Path(vmd_path).name,take=0,takes=1,frame_rate=float(FPS),frames=last+1,zip=None,expressions=[]),
             tracks=dict(body=dict(retarget='mmd-vmd',unmapped=[],fingers='retargeted',foot_lock=foot_ik),
-                        face=dict(facial_animation=action,file='animation/face/'+name+'.json',mapping='package' if inputs[2] is not None else 'default',
-                                  mapped=clip['face']['mapped'],unmapped=clip['face']['unmapped'],applied=True) if 'face' in clip else None,
+                        face=dict(facial_animation=action,file='animation/face/'+name+'.json',mapping=face['mapping'],mapped=face['mapped'],unmapped=face['unmapped'],
+                                  applied=True) if face else None,
                         camera=dict(file='animation/camera/'+name+'.json',source=Path(camera).name,frames=clip['camera']['frames'],
                                     cuts=clip['camera']['cuts'],perspective=all(clip['camera']['perspective']),
                                     coordinate_boundary=provenance['coordinate_boundary'],applied=False) if camera_vmd else None,
@@ -430,6 +419,26 @@ def package_face(package):
     curves=palette.get('blink',{}).get('curves')
     blink={c['control']:max(k['value'] for k in c['curve']['m_Curve']) for c in curves} if curves else None
     return read_json(controls),read_json(emotion),read_json(override) if override.is_file() else None,blink
+
+
+def face_clip(package,title,sources,slots):
+    """(clip['face'] or None when her face takes none of the names, whether it is over the clip limits) of sources, each
+    {name: its weight at every frame}; slots: the slot of each known name."""
+    import numpy as np
+    from .mmd import morph
+    inputs=package_face(package)
+    if not inputs:return None,False
+    mapping=morph.resolve(*inputs,slots)
+    names=set().union(*sources); mapped=sorted(names&mapping.keys()); dense={}
+    if not mapped:return None,False
+    for tracks in sources:
+        for k,arr in morph.bake(tracks,mapping).items():dense[k]=np.clip(dense[k]+arr,0,1) if k in dense else arr
+    result=morph.budgeted(dense)
+    if result is None:return None,True
+    curves,_=result; frames=len(next(iter(dense.values())))
+    blink=any(slots.get(x) in ('blink','blink_l','blink_r') for x in mapped)
+    return dict(document=morph.clip_document(title,(frames-1)/morph.FPS,curves,blink),mapped=mapped,unmapped=sorted(names-mapping.keys()),
+                mapping='package' if inputs[2] is not None else 'default'),False
 
 
 def load_media(root):

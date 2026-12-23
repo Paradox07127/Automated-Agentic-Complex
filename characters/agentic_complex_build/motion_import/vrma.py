@@ -48,8 +48,7 @@ def load(path, take=0):
     for kind in ('preset', 'custom'):
         for name, entry in ((extension.get('expressions') or {}).get(kind) or {}).items():
             x = np.asarray(trs[_node(entry, len(nodes))]['translation'], float)[:, 0]
-            expressions.append(Expression(kind + ':' + name, np.clip(x, 0, 1)))
-    if expressions: warnings.append('expressions_not_applied')
+            expressions.append(Expression(name, np.clip(x, 0, 1)))
     return MotionTake(format='vrma', source_name=Path(path).name, frame_rate=float(FPS),
                       neutral=xyz[0], xyz=xyz[1:], R=R[1:], take=take, takes=takes, source_frames=F, fingers=fingers,
                       expressions=tuple(expressions), warnings=warnings)

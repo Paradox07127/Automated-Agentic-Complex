@@ -79,7 +79,7 @@ App 用 `agent/agentd/motion_tool.py import` 把 VMD、BVH、glTF/GLB、VRMA、F
 
 - 身体和根位移：所有能导入的格式都导入。
 - 手指：VMD 照常重定向（`fingers: "retargeted"`）。其他格式的手指骨能映射时也重定向；映射不到时保持 rest（`fingers: "rest"`，告警 `fingers_rest`）。
-- 表情：VMD 的表情（身体 VMD 自带的，或 `--morph` 给的口型 VMD）进 `tracks.face`。glTF morph 权重和 VRMA 表情只解析，列在 `source.expressions`，不进包（告警 `expressions_not_applied`）。
+- 表情：VMD 的表情（身体 VMD 自带的，或 `--morph` 给的口型 VMD）进 `tracks.face`。VRMA 表情和 glTF morph 权重也进 `tracks.face`：`mmd/expression-names.json` 把 VRM 的预设表情（happy、angry、sad、relaxed、surprised、aa/ih/ou/ee/oh、blink）以及 VRoid、ARKit 的 morph 名对到角色的脸，MMD 的 morph 名也认。源文件的全部名字列在 `source.expressions`；对不上的列在 `tracks.face.unmapped`，告警 `expressions_not_applied`；lookLeft/Right/Up/Down 也在其中，眼睛朝哪看由她自己的注视决定。
 - 相机：VMD 相机进 `tracks.camera`；其他格式不导入相机。
 - VRMA 的 `lookAt` 忽略；VRMA 非 hips 的平移和所有缩放通道忽略（`translation_ignored`、`scale_ignored`）。
 

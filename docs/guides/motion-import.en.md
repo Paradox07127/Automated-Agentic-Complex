@@ -79,7 +79,7 @@ Coverage:
 
 - Body and root motion: imported for every importable format.
 - Fingers: VMD fingers are retargeted (`fingers: "retargeted"`). Other formats retarget fingers too when the finger bones map; otherwise they stay at rest (`fingers: "rest"`, warning `fingers_rest`).
-- Expressions: VMD expressions (the body VMD's own, or a lip-sync VMD given as `--morph`) go into `tracks.face`. glTF morph weights and VRMA expressions are only parsed and listed in `source.expressions`, not written into the package (warning `expressions_not_applied`).
+- Expressions: VMD expressions (the body VMD's own, or a lip-sync VMD given as `--morph`) go into `tracks.face`. VRMA expressions and glTF morph weights go there too: `mmd/expression-names.json` maps VRM's preset expressions (happy, angry, sad, relaxed, surprised, aa/ih/ou/ee/oh, blink) and the morph names of VRoid and ARKit onto the character's face, and MMD morph names are known as well. `source.expressions` lists every name in the file; those that match nothing are in `tracks.face.unmapped`, with the warning `expressions_not_applied`; so are lookLeft/Right/Up/Down, because her own gaze decides where the eyes look.
 - Camera: a VMD camera goes into `tracks.camera`; other formats import no camera.
 - VRMA `lookAt` is ignored; VRMA translation channels other than hips, and all scale channels, are ignored (`translation_ignored`, `scale_ignored`).
 
