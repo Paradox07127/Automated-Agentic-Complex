@@ -5,10 +5,10 @@ import { pad2 } from '../../../../protocol/ui-bridge/time.mts';
 import { getBridge, type CharacterAppearance, type CharacterLayer } from '../../bridge';
 import { AgentdCallError } from '../../bridge/agentd';
 import { ROSTER_KEY } from '../../data/roster';
-import { Btn, Dialog, ErrBar, Fold, Pill, SecHead, SRow, Switch } from '../../ui';
+import { Btn, ErrBar, Fold, Pill, SecHead, SRow, Switch } from '../../ui';
 import { FitAdd, FitCell, FootBar, MicroLabel, PanelSec, SelPlate } from '../../ui/game';
 import { useAppTheme } from './useAppTheme';
-import type { Toast } from '../../shell/feedback';
+import { Confirm, type Toast } from '../../shell/feedback';
 import { outfitImportWarning } from './labels';
 import { readModSettings, type ModSettingRow } from './modSettingsTable';
 import { failure } from './api';
@@ -271,32 +271,19 @@ export function LookPane(p: LookPaneProps) {
       )}
       {p.tab === 'mod' && !p.mods && p.modsFailed != null && <ErrBar message={t('look.modsFailed', { error: p.modsFailed })} onRetry={p.onRetryMods} />}
       {removeLook && (
-        <Dialog
-          open
+        <Confirm
           danger
+          tail="del"
           title={t('look.removeTitle', { name: removeLook.name })}
-          onClose={() => setRemoveLook(null)}
-          footer={
-            <>
-              <Btn variant="secondary" tail="close" onClick={() => setRemoveLook(null)}>
-                {t('common:actions.cancel')}
-              </Btn>
-              <Btn
-                variant="danger"
-                tail="del"
-                onClick={() => {
-                  setRemoveLook(null);
-                  setRemovingId(removeLook.id);
-                  outfit.remove(removeLook.id, removeLook.name);
-                }}
-              >
-                {t('common:actions.delete')}
-              </Btn>
-            </>
-          }
-        >
-          <p>{t('look.removeNote')}</p>
-        </Dialog>
+          note={t('look.removeNote')}
+          confirmLabel={t('common:actions.delete')}
+          onCancel={() => setRemoveLook(null)}
+          onConfirm={() => {
+            setRemoveLook(null);
+            setRemovingId(removeLook.id);
+            outfit.remove(removeLook.id, removeLook.name);
+          }}
+        />
       )}
     </section>
   );

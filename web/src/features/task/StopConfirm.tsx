@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { Task } from '../../domain';
 import i18next from '../../i18n';
-import { Btn, Dialog } from '../../ui';
+import { Confirm } from '../../shell/feedback';
 
 /** A stopped character ledger task continues from its checkpoint (http.py); a stopped job or run does not (jobs.py resume). */
 export const canContinue = (t: Task): boolean => t.job_id == null && t.target === 'character' && t.task_id != null;
@@ -21,33 +21,28 @@ export interface StopConfirmProps {
   /** 停止后能否「继续」（canContinue）；默认不能 */
   resume?: boolean;
   /** 停止 */
-  onConfirm?: () => void;
+  onConfirm: () => void;
   /** 不停止 / esc */
-  onCancel?: () => void;
+  onCancel: () => void;
 }
 
 export function StopConfirm({ open, target, resume, onConfirm, onCancel }: StopConfirmProps) {
   const { t } = useTranslation('features');
   return (
     <div data-stub="StopConfirm" hidden={!open}>
-      <Dialog
-        open={open}
-        danger
-        title={t('task.stop.titleOne', { title: target })}
-        onClose={onCancel}
-        footer={
-          <>
-            <Btn variant="secondary" tail="close" kbd="esc" onClick={onCancel}>
-              {t('task.stop.keep')}
-            </Btn>
-            <Btn variant="danger" tail="stop" onClick={onConfirm}>
-              {t('task.stop.action')}
-            </Btn>
-          </>
-        }
-      >
-        <p>{t('task.stop.body', { after: t(resume ? 'task.stop.after.all' : 'task.stop.after.none') })}</p>
-      </Dialog>
+      {open && (
+        <Confirm
+          danger
+          tail="stop"
+          kbd="esc"
+          title={t('task.stop.titleOne', { title: target })}
+          note={t('task.stop.body', { after: t(resume ? 'task.stop.after.all' : 'task.stop.after.none') })}
+          cancelLabel={t('task.stop.keep')}
+          confirmLabel={t('task.stop.action')}
+          onCancel={onCancel}
+          onConfirm={onConfirm}
+        />
+      )}
     </div>
   );
 }

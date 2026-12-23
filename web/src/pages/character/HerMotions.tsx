@@ -2,9 +2,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
-import type { Toast } from '../../shell/feedback';
+import { Confirm, type Toast } from '../../shell/feedback';
 import { motionImportReason } from '../../features/character/labels';
-import { Btn, Dialog, Empty, ErrBar, IconBtn, SecHead } from '../../ui';
+import { Btn, Empty, ErrBar, IconBtn, SecHead } from '../../ui';
 import { DarkRow, GameSeg } from '../../ui/game';
 import type { MotionsLibraryItemResponse } from '../../bridge/agentd-routes.generated';
 import { forgetHerMotion, herMotionReason, keepHerMotion, readHerMotions } from './api';
@@ -131,24 +131,7 @@ export function HerMotions(p: HerMotionsProps) {
         </div>
       )}
       {removing !== null && (
-        <Dialog
-          open
-          danger
-          title={t('herMotions.remove')}
-          onClose={() => setRemoving(null)}
-          footer={
-            <>
-              <Btn variant="secondary" tail="close" onClick={() => setRemoving(null)}>
-                {t('common:actions.cancel')}
-              </Btn>
-              <Btn variant="danger" tail="del" onClick={() => remove(removing)}>
-                {t('common:actions.delete')}
-              </Btn>
-            </>
-          }
-        >
-          <p>{t('herMotions.removeNote')}</p>
-        </Dialog>
+        <Confirm danger tail="del" title={t('herMotions.remove')} note={t('herMotions.removeNote')} confirmLabel={t('common:actions.delete')} onCancel={() => setRemoving(null)} onConfirm={() => remove(removing)} />
       )}
     </section>
   );

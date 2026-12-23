@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Btn, Dialog } from '../../ui';
+import { Confirm } from '../../shell/feedback';
 import type { MotionLibrary } from './useMotionLibrary';
 import dialog from '../../ui/Dialog.module.css';
 
@@ -22,21 +22,7 @@ export function MotionEditDialog({ edit, removeNote, onEdit, library }: { edit: 
 
   if (edit.kind === 'rename')
     return (
-      <Dialog
-        open
-        title={t('character.motionEdit.rename')}
-        onClose={close}
-        footer={
-          <>
-            <Btn variant="secondary" tail="close" onClick={close}>
-              {t('common:actions.cancel')}
-            </Btn>
-            <Btn variant="primary" disabled={!titleOk(edit.title)} disabledReason={t('character.motionImport.bad_title')} onClick={() => saveTitle(edit.title)}>
-              {t('common:actions.save')}
-            </Btn>
-          </>
-        }
-      >
+      <Confirm title={t('character.motionEdit.rename')} confirmLabel={t('common:actions.save')} off={titleOk(edit.title) ? null : t('character.motionImport.bad_title')} onCancel={close} onConfirm={() => saveTitle(edit.title)}>
         <label className={dialog.field}>
           {t('character.motionEdit.name')}
           <input
@@ -50,33 +36,20 @@ export function MotionEditDialog({ edit, removeNote, onEdit, library }: { edit: 
             }}
           />
         </label>
-      </Dialog>
+      </Confirm>
     );
   return (
-    <Dialog
-      open
+    <Confirm
       danger
+      tail="del"
       title={t('character.motionEdit.remove')}
-      onClose={close}
-      footer={
-        <>
-          <Btn variant="secondary" tail="close" onClick={close}>
-            {t('common:actions.cancel')}
-          </Btn>
-          <Btn
-            variant="danger"
-            tail="del"
-            onClick={() => {
-              close();
-              library.remove(edit.id);
-            }}
-          >
-            {t('common:actions.delete')}
-          </Btn>
-        </>
-      }
-    >
-      <p>{removeNote}</p>
-    </Dialog>
+      note={removeNote}
+      confirmLabel={t('common:actions.delete')}
+      onCancel={close}
+      onConfirm={() => {
+        close();
+        library.remove(edit.id);
+      }}
+    />
   );
 }

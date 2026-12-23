@@ -8,9 +8,9 @@ import { usePcmPlayer } from './usePcmPlayer';
 import { voiceUnsupported } from '../../domain/voiceState';
 import type { WireBreezeReference, WireBreezeTuning, WireBreezeVoice } from '../../domain/wire';
 import i18next from '../../i18n';
-import type { Toast } from '../../shell/feedback';
+import { Confirm, type Toast } from '../../shell/feedback';
 import { navigate } from '../../shell/nav';
-import { Btn, Dialog, Empty, ErrBar, Field, Fold, IconBtn, Pill, PresetField, SecHead, Skel, Slider, SRow } from '../../ui';
+import { Btn, Empty, ErrBar, Field, Fold, IconBtn, Pill, PresetField, SecHead, Skel, Slider, SRow } from '../../ui';
 import { GameSeg } from '../../ui/game';
 import { failure } from './api';
 import { useAppTheme } from './useAppTheme';
@@ -433,33 +433,23 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
           </Fold>
         </Fold>
       </div>
-      <Dialog
-        open={asking != null}
-        danger
-        title={t('breeze.deleteTitle')}
-        onClose={() => setAsking(null)}
-        footer={
-          <>
-            <Btn variant="secondary" tail="close" kbd="esc" onClick={() => setAsking(null)}>
-              {t('breeze.cancel')}
-            </Btn>
-            <Btn
-              variant="danger"
-              tail="del"
-              onClick={() => {
-                const clip = asking;
-                setAsking(null);
-                if (clip) remove(clip);
-              }}
-            >
-              {t('breeze.delete')}
-            </Btn>
-          </>
-        }
-      >
-        {asking && <p>{t('breeze.deleteNote', { text: spoken(asking) })}</p>}
-        {asking && asking.id === chosen && <ErrBar tone="warning" message={t('breeze.deleteCurrent')} />}
-      </Dialog>
+      {asking && (
+        <Confirm
+          danger
+          tail="del"
+          kbd="esc"
+          title={t('breeze.deleteTitle')}
+          note={t('breeze.deleteNote', { text: spoken(asking) })}
+          warning={asking.id === chosen ? t('breeze.deleteCurrent') : undefined}
+          cancelLabel={t('breeze.cancel')}
+          confirmLabel={t('breeze.delete')}
+          onCancel={() => setAsking(null)}
+          onConfirm={() => {
+            setAsking(null);
+            remove(asking);
+          }}
+        />
+      )}
     </>
   );
 }
