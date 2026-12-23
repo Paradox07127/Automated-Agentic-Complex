@@ -173,6 +173,11 @@ class VmdImportTests(unittest.TestCase):
         text=json.dumps(doc).encode();text+=b' '*(-len(text)%4);path=self.root/name
         path.write_bytes(struct.pack('<4s4I',b'glTF',2,28+len(text)+len(blob),len(text),0x4E4F534A)+text+struct.pack('<2I',len(blob),0x4E4942)+blob)
         return path
+    def testAnArkitNameWithItsSideAsALetterIsTheOneWithTheWord(self):
+        from agentic_complex_build.mmd import morph
+        slots=morph.expression_slots()
+        self.assertEqual([slots[morph.expression_key(n)] for n in ('eyeBlink_L','browDown_R','Face.Fcl_EYE_Close_L')],['blink_l','brow_down_r','blink_l'])
+
     def testVrmaExpressionsMoveHerFaceAsAVmdsMorphsDo(self):
         from agentic_complex_build.motion_import.pipeline import import_file
         from agentic_complex_build.package_copy import overlay_stage
@@ -186,7 +191,7 @@ class VmdImportTests(unittest.TestCase):
                          dict.fromkeys(['brow_happy_m_L_ctrl','eye_happy_m_L_ctrl','mouth_happy_m_ctrl','mouth_o_normal_ctrl'],(0,1)))
         self.assertEqual((parts['tracks']['face']['mapped'],parts['tracks']['face']['unmapped']),(['happy','oh'],['heart']))
         self.assertIn('expressions_not_applied',parts['warnings'])
-        plain,still,none=imported(self.vrma('plain.vrma',[]))
+        plain,still,none=imported(self.vrma('plain.vrma',['Neutral','Fcl_ALL_Neutral']))
         self.assertEqual((still,none),(keys,None));self.assertNotIn('expressions_not_applied',plain['warnings'])
         dance=self.root/'dance.vmd'
         write_vmd(Vmd(bones=[BoneKey('上半身',f,(0,0,0),(0,math.sin(f/90),0,math.cos(f/90))) for f in (0,30)],morphs=[MorphKey('お',0,0.0),MorphKey('お',30,1.0)]),dance)
