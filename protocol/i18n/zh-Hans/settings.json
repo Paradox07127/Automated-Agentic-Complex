@@ -60,7 +60,6 @@
       "productLogin": "在应用内登录"
     },
     "defaultAccount": "默认账号",
-    "inherit": "沿用 AI 引擎配置",
     "archive": {
       "7d": "7 天",
       "30d": "30 天",
@@ -95,8 +94,7 @@
       "thinking": "思考",
       "priced": "有目录价格",
       "unpriced": "不计价"
-    },
-    "modelDefault": "模型默认"
+    }
   },
   "api": {
     "reason": {

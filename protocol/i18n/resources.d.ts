@@ -6276,7 +6276,6 @@ export interface Resources {
         "productLogin": "在应用内登录"
       },
       "defaultAccount": "默认账号",
-      "inherit": "沿用 AI 引擎配置",
       "archive": {
         "7d": "7 天",
         "30d": "30 天",
@@ -6311,8 +6310,7 @@ export interface Resources {
         "thinking": "思考",
         "priced": "有目录价格",
         "unpriced": "不计价"
-      },
-      "modelDefault": "模型默认"
+      }
     },
     "api": {
       "reason": {
@@ -8155,7 +8153,7 @@ export interface Resources {
       "noKeyNeeded": "本机连接无需配置密钥",
       "keySavedIn": "密钥已保存于「设置 › AI 引擎 › 自建模型接口」",
       "fillIn": "请在「设置 › AI 引擎 › 自建模型接口」填写地址与 API Key",
-      "thinkInfo": "等级越高，模型推理越充分，复杂问题回答更准确，但响应耗时与 Token 用量也会相应增加。",
+      "thinkInfo": "等级越高，模型推理越充分，复杂问题回答更准确，但响应耗时与 Token 用量也会相应增加。「应用默认」在内置引擎上不做额外思考，直接回答。",
       "servedWindow": "这个模型现在一次能读 {{n}} 个 token",
       "servedWindowSmall": "太少，角色设定会送不全：在 Ollama 的设置里把上下文长度调到 16384 或更大"
     },

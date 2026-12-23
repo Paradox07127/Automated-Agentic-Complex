@@ -34,7 +34,7 @@ export const GROUP_ICON: Record<GroupId, KitGlyphName> = {
 export const groupLabel = (id: string): string => SETTING_GROUPS.find((g) => g.id === id)!.label;
 
 /** Rows that exist only while the kernel is Pi; search leaves them out for other kernels. */
-const PI_ONLY_ROWS: ReadonlySet<string> = new Set(['runsrc', 'piApproval', 'piTools', 'maxCost', 'svc', 'apiBase', 'chatModel', 'think', 'mtest', 'ctxWindow', 'maxOut', 'images', 'reasoning', 'svc_llm_presets']);
+const PI_ONLY_ROWS: ReadonlySet<string> = new Set(['runsrc', 'provider', 'piApproval', 'piTools', 'maxCost', 'svc', 'apiBase', 'chatModel', 'think', 'mtest', 'ctxWindow', 'maxOut', 'images', 'reasoning', 'svc_llm_presets']);
 
 /** Rows of the other kernels' account and model; search leaves them out for Pi. */
 const NOT_PI_ROWS: ReadonlySet<string> = new Set(['acct', 'kernelLogin', 'mainModel', 'mainEffort']);
@@ -201,7 +201,7 @@ const DELETES = new Set([...SETTINGS.filter((s) => s.revoke).map((s) => s.id), '
 
 /** The other kernels' rows, which protocol/plugins/plugins.json names by their group alone. */
 const KERNEL_BRIDGE_ROWS: Readonly<Record<string, PluginId>> = Object.fromEntries(
-  ['acpAgent', 'acct', 'kernelLogin', 'provider', 'mainModel', 'mainEffort', 'routes', ...ROUTES.flatMap((p) => Object.values(routeIds(p)))].map((id) => [id, 'harness_bridge' as const]),
+  ['acpAgent', 'acct', 'kernelLogin', 'mainModel', 'mainEffort', 'routes', ...ROUTES.flatMap((p) => Object.values(routeIds(p)))].map((id) => [id, 'harness_bridge' as const]),
 );
 
 /** Rows a plug-in owns: the `<group>.<row>` entries of its `web.settings` in protocol/plugins/plugins.json (a dotless entry names a group), and the kernel rows above. */

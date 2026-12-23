@@ -716,7 +716,7 @@
     "noKeyNeeded": "Local connections need no key",
     "keySavedIn": "The key is saved in Settings › AI Engine › Self-Hosted Model API",
     "fillIn": "Enter the address and API Key in Settings › AI Engine › Self-Hosted Model API",
-    "thinkInfo": "Higher levels reason more thoroughly and answer complex questions better, but take longer and use more tokens.",
+    "thinkInfo": "Higher levels reason more thoroughly and answer complex questions better, but take longer and use more tokens. App Default answers without extra thinking on the built-in engine.",
     "servedWindow": "This model can now read {{n}} tokens at once",
     "servedWindowSmall": "That is too few for her character notes to fit: in Ollama’s settings, raise Context length to 16384 or more"
   },

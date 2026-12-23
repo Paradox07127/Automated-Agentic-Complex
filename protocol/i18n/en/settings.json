@@ -60,7 +60,6 @@
       "productLogin": "Sign In Within the App"
     },
     "defaultAccount": "Default Account",
-    "inherit": "Use AI Engine’s Settings",
     "archive": {
       "7d": "7 days",
       "30d": "30 days",
@@ -95,8 +94,7 @@
       "thinking": "Thinking",
       "priced": "Catalog price",
       "unpriced": "Not priced"
-    },
-    "modelDefault": "Model Default"
+    }
   },
   "api": {
     "reason": {

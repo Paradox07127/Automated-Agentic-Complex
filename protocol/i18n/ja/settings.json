@@ -60,7 +60,6 @@
       "productLogin": "アプリ内でログイン"
     },
     "defaultAccount": "デフォルトのアカウント",
-    "inherit": "AIエンジンの設定に従う",
     "archive": {
       "7d": "7日",
       "30d": "30日",
@@ -95,8 +94,7 @@
       "thinking": "思考",
       "priced": "カタログ価格あり",
       "unpriced": "価格未設定"
-    },
-    "modelDefault": "モデルのデフォルト"
+    }
   },
   "api": {
     "reason": {
