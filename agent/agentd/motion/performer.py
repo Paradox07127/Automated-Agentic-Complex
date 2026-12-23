@@ -817,19 +817,35 @@ class TriedStore:
         self._offered = {}
 
     def _dir(self, package):
-        return self.root / package.id / package.version
+        return self.root / package.id
+
+    def _read(self, folder):
+        """OSError for an index it cannot read or that lacks a field: no write may replace the rows it holds."""
+        try:
+            rows = fsutil.read_json(folder / "index.json")
+        except FileNotFoundError:
+            return []
+        except ValueError as error:
+            raise OSError(f"motion library index unreadable: {folder}") from error
+        if not isinstance(rows, list) or any(not isinstance(row, dict) or not ROW_KEYS <= row.keys() for row in rows):
+            raise OSError(f"motion library index unreadable: {folder}")
+        return rows
 
     def _index(self, folder):
-        """OSError for an index it cannot read or that lacks a field: no write may replace the rows it holds."""
         if folder not in self._rows:
-            try:
-                rows = fsutil.read_json(folder / "index.json")
-            except FileNotFoundError:
-                return []
-            except ValueError as error:
-                raise OSError(f"motion library index unreadable: {folder}") from error
-            if not isinstance(rows, list) or any(not isinstance(row, dict) or not ROW_KEYS <= row.keys() for row in rows):
-                raise OSError(f"motion library index unreadable: {folder}")
+            rows = self._read(folder)
+            # Releases up to 2026-12 kept a folder and an index for each version of her package.
+            for old in [path.parent for path in folder.glob("*/index.json")]:
+                try:
+                    earlier = self._read(old)
+                except OSError:
+                    continue
+                for row in earlier:
+                    if (old / row["id"]).exists():
+                        (old / row["id"]).replace(folder / row["id"])
+                rows = sorted({row["id"]: row for row in earlier + rows}.values(), key=lambda row: row["created"])
+                self._write(folder, rows)
+                shutil.rmtree(old, ignore_errors=True)
             self._rows[folder] = rows
             if dropped := self._excess(rows):
                 self._drop(folder, rows, dropped)
@@ -867,14 +883,6 @@ class TriedStore:
             except OSError:
                 shutil.rmtree(clip, ignore_errors=True)
                 raise
-            for other in folder.parent.iterdir():
-                if other != folder and other.is_dir():
-                    try:
-                        rows = self._index(other)
-                    except OSError:
-                        continue
-                    if dropped := {row["id"] for row in rows if not row["kept"]}:
-                        self._drop(other, rows, dropped)
 
     def _write(self, folder, index):
         fsutil.atomic_write_json(folder / "index.json", index)

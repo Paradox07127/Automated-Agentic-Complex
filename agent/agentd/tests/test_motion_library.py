@@ -1,10 +1,11 @@
-"""Her motion library: generated motions kept per character and package version."""
+"""Her motion library: generated motions kept per character."""
 import json
 from pathlib import Path
 import secrets
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -35,11 +36,11 @@ class StoreTest(unittest.TestCase):
         self.store = TriedStore(self.root)
 
     def index(self):
-        return json.loads((self.root / "pkg" / "1.0.0" / "index.json").read_text(encoding="utf-8"))
+        return json.loads((self.root / "pkg" / "index.json").read_text(encoding="utf-8"))
 
     def write_index(self, rows):
-        (self.root / "pkg" / "1.0.0").mkdir(parents=True, exist_ok=True)
-        (self.root / "pkg" / "1.0.0" / "index.json").write_text(json.dumps(rows), encoding="utf-8")
+        (self.root / "pkg").mkdir(parents=True, exist_ok=True)
+        (self.root / "pkg" / "index.json").write_text(json.dumps(rows), encoding="utf-8")
         self.store = TriedStore(self.root)  # a store reads its index from disk only once
 
     def test_the_newest_loose_rows_stay_and_kept_ones_take_no_slot(self):
@@ -53,15 +54,31 @@ class StoreTest(unittest.TestCase):
         new = seed(self.store, "bows", 2)  # one loose over the limit with the second
         left = {row["id"] for row in self.index()}
         self.assertEqual(left, set(ids) - {ids[0]} | set(new))
-        self.assertFalse((self.root / "pkg" / "1.0.0" / ids[0]).exists())
-        self.assertTrue((self.root / "pkg" / "1.0.0" / ids[1] / "keys.bin").exists())
+        self.assertFalse((self.root / "pkg" / ids[0]).exists())
+        self.assertTrue((self.root / "pkg" / ids[1] / "keys.bin").exists())
+
+    def test_an_update_of_her_package_and_the_folders_of_earlier_releases_keep_every_saved_motion(self):
+        [old] = seed(self.store, "waves")
+        self.store.keep(PACKAGE, old, True)
+        folder = self.root / "pkg"
+        # Earlier releases kept a folder for each version of her package.
+        for path in list(folder.iterdir()):
+            (folder / "0.9.0").mkdir(exist_ok=True)
+            path.rename(folder / "0.9.0" / path.name)
+        self.store = TriedStore(self.root)
+        [new] = seed(self.store, "bows")
+        updated = SimpleNamespace(id="pkg", version="2.0.0")
+        for store in (self.store, TriedStore(self.root)):
+            self.assertEqual([(row["id"], row["kept"]) for row in store.rows(updated)], [(old, True), (new, False)])
+            self.assertIsNotNone(store.get(updated, old))
+        self.assertEqual(sorted(path.name for path in folder.iterdir()), sorted([old, new, "index.json"]))
 
     def test_an_index_it_cannot_read_is_never_written_over(self):
         kept_id = seed(self.store, "waves")[0]
         rows = self.index()
         rows[0]["kept"] = True
         short = [{key: value for key, value in rows[0].items() if key != "plays"}]  # a row of an older format
-        path = self.root / "pkg" / "1.0.0" / "index.json"
+        path = self.root / "pkg" / "index.json"
         for name, text in [("short row", json.dumps(short)), ("not a list", json.dumps({"rows": rows})),
                            ("not objects", json.dumps(["x"])), ("not JSON", "[{")]:
             with self.subTest(name):
