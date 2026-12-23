@@ -1,10 +1,7 @@
-// The packaged app fixture of packaged.test.ts: an app as package_app.py lays it out, and
-// the agentd seed tools as a fake `run` port.
+// The packaged app fixture of packaged.test.ts: an app as package_app.py lays it out.
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { PackagedPorts } from '../src/main/packaged.ts';
-import { packageBytes, writeLibrary } from './character-package.ts';
 import type { ShellPlatform } from '../../../protocol/ui-bridge/shell.mts';
 
 const ID = 'local.agenticcomplex.distribution-test';
@@ -18,23 +15,6 @@ export function temp(t: { after: (fn: () => void) => void }): string {
   const dir = mkdtempSync(join(tmpdir(), 'packaged-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
-}
-
-/** agentd's character tool: `compose` writes a library of one text-only character `fixture` to `--output`; `composed` counts them. */
-export function fakeTools() {
-  const tools = {
-    composed: 0,
-    ports: {
-      async run(_file: string, args: string[]) {
-        if (args.includes('compose')) {
-          tools.composed += 1;
-          writeLibrary(args[args.indexOf('--output') + 1]!, [{ id: 'fixture', entries: { 'character.json': { id: 'fixture' } } }], { default_character: 'fixture' });
-        }
-        return { status: 0, stderr: '' };
-      },
-    } satisfies PackagedPorts,
-  };
-  return tools;
 }
 
 /**
@@ -57,7 +37,6 @@ export function packagedApp(root: string, os: ShellPlatform = 'mac') {
     { id: 'agentd', entrypoints: { launcher: 'agentd_launcher.py' },
       files: { 'agentd_launcher.py': '', 'agentd/character_tool.py': '' } },
     { id: 'harness.pi', entrypoints: { node: 'node/bin/node' }, files: { 'node/bin/node': '' } },
-    { id: 'characters.fixture', entrypoints: {}, files: { 'fixture-1.0.0.acchar': packageBytes({ 'character.json': { id: 'fixture' } }) } },
   ];
   const refs: Record<string, unknown>[] = [];
   for (const part of parts) {
@@ -79,7 +58,7 @@ export function packagedApp(root: string, os: ShellPlatform = 'mac') {
   write(join(resources, 'composition.lock.json'), JSON.stringify({ schema: 'endfield-composition/v1', edition: 'portable',
     platform, created_at: '2026-11-20T00:00:00Z', host: { id: 'host', version: '1' }, components: refs }));
   const distribution = { schema: 'endfield-distribution/v3', id: ID, layout: 'portable', port: 48810,
-    buildVersion: '20261126.1', defaultCharacter: 'fixture' as string | null };
+    buildVersion: '20261126.1' };
   write(join(resources, 'distribution.json'), JSON.stringify(distribution));
   const supportBase = join(root, 'support');
   return {

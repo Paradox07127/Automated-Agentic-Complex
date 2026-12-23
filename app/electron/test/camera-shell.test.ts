@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { CAMERA_OFFERS, type ShellCamera, shellCamera } from '../src/main/camera/shell.ts';
+import { type ShellCamera, shellCamera } from '../src/main/camera/shell.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
 import { until } from './wait.ts';
@@ -26,7 +26,7 @@ test('shellCamera over HostLink: gesture saved and sent, pose lock sent again on
     let camera: ShellCamera | null = null;
     const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
       fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => logs.push(l),
-      onPoseState: (s) => camera?.poses.state(s), onCameraGesture: (g) => camera?.camera.gesture(g), offers: ['render_live', ...CAMERA_OFFERS] });
+      onPoseState: (s) => camera?.poses.state(s), onCameraGesture: (g) => camera?.camera.gesture(g) });
     camera = shellCamera({ link, configPath, avatarPid: () => 99,
       save: (values) => writeFileSync(configPath, JSON.stringify({ ...JSON.parse(readFileSync(configPath, 'utf8')), ...values })),
       restartAvatar: () => restarts.push('restart'), figure: () => link.avatarFrame, overlay: null, log: (l) => logs.push(l) });
@@ -38,16 +38,17 @@ test('shellCamera over HostLink: gesture saved and sent, pose lock sent again on
         capabilities: ['ack', 'actions', 'poses', 'camera_gesture', 'render_live', 'camera_free'] });
       // The link counts as connected at her hello; its own hello reaches her a moment later.
       assert.ok(await until(2, () => link.connected && a.got.length > 0));
-      for (const c of ['render_live', 'poses', 'camera_free', 'camera_gesture']) assert.ok((a.got[0]!.capabilities as string[]).includes(c), c);
 
       a.send({ type: 'camera_gesture', phase: 'began', dx: 0, dy: 0, zoom: 1 });
       a.send({ type: 'camera_gesture', phase: 'changed', dx: 10, dy: 0, zoom: 1.5 });
       a.send({ type: 'camera_gesture', phase: 'ended', dx: 0, dy: 0, zoom: 1 });
-      assert.ok(await until(2, () => a.got.filter((m) => m.type === 'set_render').length >= 2), `${a.types()}`);
-      const renders = a.got.filter((m) => m.type === 'set_render');
+      // 半身's box goes out at her hello, without a yaw.
+      const turns = () => a.got.filter((m) => m.type === 'set_render' && 'yaw' in (m.camera as object));
+      assert.ok(await until(2, () => turns().length >= 2), `${a.types()}`);
+      const renders = turns();
       assert.deepEqual(renders[0]!.camera, { yaw: 4, pitch: 0, zoom: 1.5, live: true });
       assert.equal(typeof renders[1]!.req, 'number');
-      assert.deepEqual(renders[1]!.camera, { yaw: 4, pitch: 0, zoom: 1.5, sway: false });
+      assert.deepEqual(renders[1]!.camera, { yaw: 4, pitch: 0, zoom: 1.5, sway: false, track: 'stage', framing: 'full' });
       const saved = JSON.parse(readFileSync(configPath, 'utf8'));
       assert.deepEqual([saved.render_camera_yaw, saved.render_camera_pitch, saved.render_camera_zoom], [4, 0, 1.5]);
 
@@ -76,7 +77,7 @@ test('shellCamera sends 半身\'s box from config.json at her hello, which no la
   const dir = mkdtempSync(join(tmpdir(), 'cam-')), configPath = join(dir, 'config.json');
   writeFileSync(configPath, JSON.stringify({ framing: 'bust', bust_head: 0.5, bust_size: 1.4, bust_rise: 0.25, bust_edge: 'fade' }));
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
-    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, offers: ['render_live', ...CAMERA_OFFERS] });
+    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {} });
   const camera = shellCamera({ link, configPath, avatarPid: () => 99, save: () => {}, restartAvatar: () => {}, figure: () => null, overlay: null, log: () => {} });
   await link.start();
   link.rendererStarted();

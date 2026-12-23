@@ -83,6 +83,8 @@ export type FailureCode =
   | 'page_exception'
   | 'switch_failed'
   | 'import_failed'
+  | 'config_unreadable'
+  | 'write_failed'
   | 'disk_full'
   | 'no_state'
   | 'no_library'

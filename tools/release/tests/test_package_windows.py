@@ -122,9 +122,7 @@ class PackageWindowsTests(unittest.TestCase):
         fake_breeze(self, self.root)
 
     def stage(self, **changes):
-        library = self.root / 'empty'
-        library.mkdir(exist_ok=True)
-        args = dict(library=library, python=self.python, harness_runtime=self.prepared,
+        args = dict(python=self.python, harness_runtime=self.prepared,
                     web_dist=self.web, electron_runtime=self.electron_runtime, electron_dir=self.electron_dir,
                     helper=self.helper, renderer=self.renderer, fbx_tool=self.fbx_tool, music_tool=self.music_tool,
                     lzfse_lib=self.lzfse_lib, image_lib=self.image_lib, fbx_model_tool=self.fbx_model_tool, output=self.output,

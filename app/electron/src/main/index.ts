@@ -55,7 +55,7 @@ import { BlacklistFile } from './attention/blacklist.ts';
 import { shellAttention } from './attention/shell.ts';
 import { shellRecorders, shellWatchers } from './attention/watchers.ts';
 import { desktopPoses } from './camera/pose.ts';
-import { CAMERA_OFFERS, shellCamera } from './camera/shell.ts';
+import { shellCamera } from './camera/shell.ts';
 import { looksCommands } from './commands/looks.ts';
 import { CardTable, propsPackage } from './commands/table.ts';
 import { composedConfig, type Composition, prepareComponents } from './components.ts';
@@ -129,7 +129,7 @@ import { loadMotionLibrary } from './preview/library.ts';
 import { activeDevice, PipeTransport } from './preview/pipe.ts';
 import { macTransport, type PreviewAddon, WindowPreview } from './preview/window.ts';
 import { LookThumbs } from './renderer/look-thumbs.ts';
-import { CAPTURE_OFFERS, HostLink, hostPipePath, hostSocketPath, MOTION_OFFERS, previewPipePath } from './renderer/link.ts';
+import { HostLink, hostPipePath, hostSocketPath, previewPipePath } from './renderer/link.ts';
 import { AvatarLooks, linkSwitchPorts, rememberedLooks } from './renderer/looks.ts';
 import { rendererReports } from './renderer/reports.ts';
 import { sendLiveRender } from './renderer/saved.ts';
@@ -276,31 +276,17 @@ const uiLanguageNow = (): UiLanguage => uiLanguage(readObject().ui_language, app
 await i18n.changeLanguage(uiLanguageNow());
 let packaged: PackagedLaunch | null = null;
 if (!explicitConfig && bootstrapError === null) {
-  // The seed tools write the library under the instance lock: a quit asked for meanwhile waits until they are done.
-  let held = false;
-  const holdQuit = (e: { preventDefault(): void }) => {
-    held = true;
-    e.preventDefault();
-  };
-  app.on('before-quit', holdQuit);
   try {
     packaged = await preparePackaged({ resources: RESOURCES, supportBase: SUPPORT_BASE, agentdStateDir: DEFAULT_AGENTD_STATE_DIR, platform: shellPlatform() },
       nodePorts, preparingWindow());
   } catch (e) {
     bootstrapError = e;
-  } finally {
-    app.off('before-quit', holdQuit);
   }
   const setAside = packaged?.configSetAside ?? null;
   if (setAside !== null) {
     void dialog.showMessageBox({ type: 'warning', message: i18n.t('appMain:configReset.title'), detail: i18n.t('appMain:configReset.detail'),
       buttons: [i18n.t('appMain:dialog.ok'), i18n.t('appMain:configReset.show')], defaultId: 0, cancelId: 0, noLink: true })
       .then(({ response }) => { if (response === 1) shell.showItemInFolder(setAside); });
-  }
-  // will-quit has no handler yet to stop children: start-up ends here, before it starts any.
-  if (held) {
-    app.quit();
-    await new Promise<never>(() => {});
   }
 }
 let composition: Composition | null = packaged?.composition ?? null;
@@ -429,7 +415,6 @@ const hostLink = config && new HostLink({
   log: hostlinkLog,
   remembered: config ? rememberedLooks(supportDir, configPath) : undefined,
   ...(readsUser && { onSurfaceTrack: (e): void => watchers?.track(e) }),
-  offers: ['pass_through', ...MOTION_OFFERS, ...CAPTURE_OFFERS, ...CAMERA_OFFERS, 'live_pose', 'room_switch', 'capture_looks'],
 });
 if (reports) hostLink?.on(reports.linkEvent);
 if (forwarding) hostLink?.on((e) => { if (e.kind === 'lost') forwarding.linkLost(); });
@@ -790,7 +775,7 @@ const pushToTalk = config && helper && agentdClient !== null && !noPushToTalk ? 
     }
     settingsChanges.changed(['voice_hotkey']);
   },
-  savedHotkey: () => readObject().voice_hotkey,
+  savedHotkey: savedVoiceHotkey,
 }) : null;
 let collaborating = false;
 const attention = config && helper && agentdClient !== null && workspaceWatch && axWatch && sharedBlacklist ? shellAttention({
@@ -1356,7 +1341,7 @@ function desktopState(): Record<string, unknown> {
     ...(live && { live: { ...live.status(), voice: collaboration?.voiceSelected() === true } }),
     plugins: PLUGIN_IDS.filter((id) => (supervisor?.plugins ?? DEFAULT_PLUGINS)[id]),
     playing: play.id, poses: camera ? desktopPoses(camera.poses) : null, playback: reports?.playback() ?? {},
-    capture: !!hostLink && hostLink.capabilities.includes('capture') && hostLink.companionCapabilities.includes('capture'),
+    capture: hostLink?.capabilities.includes('capture') === true,
   };
 }
 

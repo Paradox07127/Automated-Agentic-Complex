@@ -24,8 +24,6 @@ type SceneWindow = Pick<SurfaceWindow, 'window_id' | 'generation' | 'display_id'
 export interface WindowScene {
   display_id: number | null;
   y_down: boolean;
-  /** Depth play runs: the setting on and the renderer listing `window_play`. */
-  play: boolean;
   body: Box;
   visual: Box;
   her: Her;
@@ -122,7 +120,7 @@ export function pointedWindows(windows: readonly SurfaceWindow[], ids: readonly 
 /** What decides whether a scene changed: geometry on a SCENE.keyGrid grid; only `her` while she is dragged. */
 export function sceneKey(scene: WindowScene | null): string {
   if (scene === null) return 'null';
-  if (scene.her === 'dragging') return JSON.stringify({ her: scene.her, play: scene.play });
+  if (scene.her === 'dragging') return JSON.stringify({ her: scene.her });
   const grid = (b: Box) => [b.x, b.y, b.w, b.h].map(v => Math.round(v / SCENE.keyGrid));
   return JSON.stringify({ ...scene, body: grid(scene.body), visual: grid(scene.visual),
     attached_visible: scene.attached_visible === null ? null : Math.round(scene.attached_visible * 100),

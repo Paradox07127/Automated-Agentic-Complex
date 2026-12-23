@@ -24,9 +24,6 @@
             "y_down": {
               "type": "boolean"
             },
-            "play": {
-              "type": "boolean"
-            },
             "body": {
               "type": "object",
               "properties": {
@@ -287,7 +284,6 @@
           "required": [
             "display_id",
             "y_down",
-            "play",
             "body",
             "visual",
             "her",
@@ -315,7 +311,6 @@
       "scene": {
         "display_id": 1,
         "y_down": false,
-        "play": true,
         "body": {
           "x": 150,
           "y": 350,

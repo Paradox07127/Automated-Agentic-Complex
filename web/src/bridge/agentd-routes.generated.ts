@@ -4968,7 +4968,6 @@ export interface BehaviorWindowSceneRequestRequest {
   scene: null | {
     display_id: number | null;
     y_down: boolean;
-    play: boolean;
     body: { x: number; y: number; w: number; h: number };
     visual: { x: number; y: number; w: number; h: number };
     her: 'free' | 'dragging' | 'dropped' | 'attached';

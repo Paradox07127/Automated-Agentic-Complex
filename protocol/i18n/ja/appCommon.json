@@ -12,7 +12,6 @@
     "crashLoop_other": "{{window}} 秒以内に {{count}} 回クラッシュしました",
     "contractMismatch": "バックグラウンドサービスとアプリのバージョンが合っていません。アプリを再インストールしてください",
     "missingComponent": "{{id}} コンポーネントがありません",
-    "noLibrary": "オペレーターライブラリがありません：{{ids}} コンポーネントが不足しています",
     "notFound": "プログラムが見つかりません：{{path}}",
     "noPermission": "{{path}} を実行する権限がありません",
     "cannotRun": "{{path}} を実行できません",

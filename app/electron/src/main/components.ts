@@ -115,8 +115,6 @@ export interface Composition {
   cardTable: string | null;
   /** Components other than host that did not resolve → why. */
   missing: Record<string, Reason>;
-  /** The payloads of the `characters.` components, in lock order: what the seed library is composed of. */
-  characters: string[];
   hostRequires: Record<string, string>;
   /** The resolved components a store copy can replace: what `components.list` answers. */
   inUse: ComponentInUse[];
@@ -146,7 +144,7 @@ export function prepareComponents(options: { resources: string; platform: ShellP
     webUI: at('web-ui', (c) => c.payload), launcher: at('agentd', (c) => c.entrypoints.launcher), harnessSites: pi ? { 'harness.pi': pi.payload } : {},
     gsvServer: gsv?.server ?? null, gsvSidecar: gsv?.sidecar ?? null, breezeServer: find('voice.breeze')?.entrypoints.server ?? null,
     cardTable: find('props.cardtable')?.entrypoints.package ?? null, missing,
-    characters: components.filter((c) => c.manifest.id.startsWith('characters.')).map((c) => c.payload), hostRequires: find('host')!.manifest.requires,
+    hostRequires: find('host')!.manifest.requires,
     inUse: components.filter((c) => STORE_IDS.includes(c.manifest.id))
       .map(({ manifest: { id, version, bytes }, source }) => ({ id, version, bytes, source })),
   };

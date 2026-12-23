@@ -1,16 +1,12 @@
 // The camera and the poses as index.ts wires them to the host link.
 import { bustBoxPayload } from '../../common/camera-model.ts';
 import { configStore } from '../config-store.ts';
-import type { HostLink, OfferedCapability } from '../renderer/link.ts';
+import type { HostLink } from '../renderer/link.ts';
 import { CameraCloseupDriver, type SessionsWindow, watchSessionsShown } from './closeup.ts';
 import { shellPlatform } from '../platform/index.ts';
 import { AvatarCamera, type CameraPorts } from './gesture.ts';
 import { AvatarPoses } from './pose.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
-
-/** This shell sends `zoom`, `live`, `closeup`, the dance `track`, `framing`, 半身's `distance` and `fov`, and its box's `head`, `size`,
- *  `rise` and `edge`. */
-export const CAMERA_OFFERS: readonly OfferedCapability[] = ['camera_free', 'camera_track', 'camera_bust', 'camera_lens'];
 
 interface ShellCameraOptions extends CameraPorts {
   link: CameraPorts['link'] & Pick<HostLink, 'sendCloseup' | 'sendSetPose' | 'on'>;

@@ -3,6 +3,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import shutil
 import socket
 import subprocess
 import sys
@@ -52,7 +53,7 @@ def request(port, method, path, token=None, body=None):
 
 
 class MainStartupTest(unittest.TestCase):
-    def start(self, stale=(), **env):
+    def start(self, stale=(), args=(), **env):
         """stale: runtime file names a previous run left in the state directory."""
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -70,7 +71,7 @@ class MainStartupTest(unittest.TestCase):
         self.process = subprocess.Popen(
             [sys.executable, "-I", "-c", MAIN, "--port", str(self.port), "--state-dir", str(self.state),
              *saved_config(home, proactive_speech=False, mute=True), "--plugin-on", "screen_awareness",
-             "--plugin-on", "personal_agent", "--plugin-on", "coding_sessions", "--ledger-root", str(home / "no-ledger")],
+             "--plugin-on", "personal_agent", "--plugin-on", "coding_sessions", "--ledger-root", str(home / "no-ledger"), *args],
             env={**os.environ, "HOME": str(home), "TEST_AGENTD": str(AGENTD), **env},
             # Windows agentd stops at its stdin's EOF: the shell gives it a pipe it closes to stop it.
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -105,6 +106,20 @@ class MainStartupTest(unittest.TestCase):
                 return status, body
             time.sleep(.02)
         self.fail(f"agentd did not become ready: {body}")
+
+    def test_a_file_no_character_names_leaves_the_library_after_the_start(self):
+        library = Path(tempfile.mkdtemp()) / "character-libraries/main"
+        self.addCleanup(shutil.rmtree, library.parents[1])
+        left = library / "packages/gone/1.0.0.acchar"
+        left.parent.mkdir(parents=True)
+        left.write_bytes(b"")
+        (library / "current.json").write_text(json.dumps({"schema": "endfield-character-library/v2", "revision": 1, "characters": []}),
+                                              encoding="utf-8")
+        self.start(args=("--character-catalog", str(library / "current.json")))
+        self.ready()
+        deadline = time.monotonic() + 10
+        while left.exists() and time.monotonic() < deadline: time.sleep(.02)
+        self.assertFalse(left.exists())
 
     def test_health_answers_starting_until_recovery_finishes_and_other_routes_wait(self):
         release = Path(tempfile.mkdtemp()) / "release"

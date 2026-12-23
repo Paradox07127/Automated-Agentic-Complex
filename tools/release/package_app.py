@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Stage Agentic Complex.app, and beside it in components/ the archives of the components it leaves to download; the character
-library, which may be empty, gives only distribution.json's default character.
+"""Stage Agentic Complex.app, and beside it in components/ the archives of the components it leaves to download.
 
 Requires the locked Electron.app, the built app/electron, ac-helper and Metal binaries.
 Never writes to the installed app, primary checkout or user configuration.
@@ -19,7 +18,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(ROOT / 'agent/agentd'))
-from character_library import Library, write_json
+from character_library import write_json
 from release import release_guard
 import build_components
 import component_manifest
@@ -110,8 +109,6 @@ def stage(args):
     harness_manifest = json.loads((args.harness_runtime / 'manifest.json').read_text(encoding='utf-8'))
     harness_receipt = {key: value for key, value in harness_manifest.items() if key != 'files'}
     harness_receipt['prepared_manifest_sha256'] = digest(args.harness_runtime / 'manifest.json')
-    library = Library(args.library.resolve())
-    catalog = library.snapshot()
     out.mkdir(parents=True)
     identity = build_components.DEFAULT_ID
     product_name = args.product_name or 'Agentic Complex'
@@ -153,7 +150,7 @@ def stage(args):
         fuse_app.mkdir(); (fuse_app / 'Contents').symlink_to(host, target_is_directory=True)
         fuses = flip_fuses(fuse_app)
         for component in [*components, *downloads]: sign_payload(component_stage / component['id'] / 'payload')
-        write_json(resources / 'distribution.json', build_components.distribution(args.build_version, catalog))
+        write_json(resources / 'distribution.json', build_components.distribution(args.build_version))
         components.extend([
             dict(id='host', version=args.build_version, entrypoints={'executable': 'MacOS/AgenticComplex'},
                  provides={}, requires={'C6': '1', 'C9': '1'}, placed={path: path for path in host_paths})])
@@ -174,7 +171,7 @@ def stage(args):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    for key in ['library', 'python', 'harness-runtime', 'web-dist', 'output', 'fbx-tool', 'lzfse-lib', 'image-lib', 'fbx-model-tool']:
+    for key in ['python', 'harness-runtime', 'web-dist', 'output', 'fbx-tool', 'lzfse-lib', 'image-lib', 'fbx-model-tool']:
         parser.add_argument('--' + key, type=Path, required=True)
     parser.add_argument('--host', type=Path, help='The built metal-avatar-host; without it the app has no renderer component')
     parser.add_argument('--electron-app', type=Path, required=True, help='The locked Electron.app')

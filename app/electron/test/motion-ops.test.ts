@@ -25,7 +25,7 @@ async function shell(run: (f: { dir: string; sent: unknown[]; held: boolean[]; r
   writeFileSync(config, JSON.stringify({ mute: false, motion_overrides: CEDAR }));
   const sent: unknown[] = [], held: boolean[] = [], refuses = { with: null as Error | null };
   const switcher = { busy: false, held: false, current: null, hold: () => null, switchOutcome: async () => assert.fail('unused') };
-  const link = { hello: { capabilities: ['actions', 'ack', 'motion_overrides'] }, companionCapabilities: ['actions', 'motion_overrides'], currentCharacter: 'si', on: () => () => {},
+  const link = { hello: { capabilities: ['actions', 'ack', 'motion_overrides'] }, currentCharacter: 'si', on: () => () => {},
     setMotionOverrides: async (_character: string, overrides: unknown) => {
       sent.push(overrides);
       if (refuses.with) throw refuses.with;

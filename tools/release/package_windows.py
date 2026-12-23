@@ -4,7 +4,7 @@ Velopack release of it.
 
 Takes the official Electron win32-x64 root, app/electron after `npm run build`, ac-helper.exe, private\\renderer\\windows\\build
 (efw.exe and its product .spv), fbx-motion.exe, music-decode.exe, lzfse-decode.dll, image-decode.dll, fbx-model.exe, the web build, the prepared harness
-runtime, a CPython 3.12 base prefix, a character library, vpk, the release profile and, optionally, the UI art (as release.py's ui_art: the pages' art and the
+runtime, a CPython 3.12 base prefix, vpk, the release profile and, optionally, the UI art (as release.py's ui_art: the pages' art and the
 exe's icon). The archives of the components the app leaves to download go to <output>/components/. `vpk pack` turns the
 directory into <output>/releases/ (Setup.exe, .nupkg, portable zip, feed files); no signing. Prints one JSON line, the receipt.
 """
@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(ROOT / 'agent/agentd'))
 sys.path.insert(0, str(ROOT / 'app/packaging/windows'))
-from character_library import Library, write_json
+from character_library import write_json
 import build_components
 import publish_github
 from source_fingerprint import digest
@@ -220,7 +220,7 @@ def check_runtime_python(python, imports, *sites):
     if outside: raise ValueError('runtime_python_path_outside: ' + ', '.join(outside))
 
 
-def stage(*, library, python, harness_runtime, web_dist, electron_runtime, electron_dir, helper, renderer,
+def stage(*, python, harness_runtime, web_dist, electron_runtime, electron_dir, helper, renderer,
           fbx_tool, music_tool, lzfse_lib, image_lib, fbx_model_tool, output, build_version, vpk, profile, product_name=None, app_version=None,
           ui_art=None, channel='stable', game_ui=None, props=None):
     """Write output/Agentic Complex/ and output/symbols/, vpk pack the first into output/releases/ and
@@ -230,8 +230,6 @@ def stage(*, library, python, harness_runtime, web_dist, electron_runtime, elect
     if output.exists(): raise ValueError('output already exists')
     product_name, app_version = product_name or 'Agentic Complex', app_version or build_components.DEFAULT_APP_VERSION
     version = release_version(app_version, build_version)
-    library = Path(library).resolve()
-    catalog = Library(library).snapshot()
     output.mkdir(parents=True)
     package = output / 'Agentic Complex'; resources = package / 'resources'
     # Not mkdtemp: on Windows that directory admits only the building user, and the trees moved out of it keep its ACL.
@@ -270,7 +268,7 @@ def stage(*, library, python, harness_runtime, web_dist, electron_runtime, elect
         references = build_components.write_manifests(component_stage, components, platform=PLATFORM)
         # Same volume: the staged trees move into place instead of being copied again.
         build_components.place_components(component_stage, components, resources, package, move=True)
-        write_json(resources / 'distribution.json', build_components.distribution(build_version, catalog))
+        write_json(resources / 'distribution.json', build_components.distribution(build_version))
         host_ref = next(ref for ref in references if ref['id'] == 'host')
         build_components.component_manifest.write_lock(resources / 'composition.lock.json', 'portable', host_ref,
             [ref for ref in references if ref['id'] != 'host'], platform=PLATFORM)
@@ -285,7 +283,6 @@ def stage(*, library, python, harness_runtime, web_dist, electron_runtime, elect
     finally:
         if icon: icon.unlink()
     files = [path for path in package.rglob('*') if path.is_file()]
-    # Of the manifest's characters/ the package carries only the library's.
     shipped = resources / 'components/web-ui/payload/ui/art'
     return dict(package=package.name, files=len(files), bytes=sum(path.stat().st_size for path in files), fuses=fuses,
                 branding=branding, contents=contents(package), downloads=downloads,
@@ -296,8 +293,7 @@ def stage(*, library, python, harness_runtime, web_dist, electron_runtime, elect
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    for key, help in [('library', 'The character library (its current.json)'),
-                      ('python', 'The CPython 3.12 base prefix, the directory of python.exe'),
+    for key, help in [('python', 'The CPython 3.12 base prefix, the directory of python.exe'),
                       ('harness-runtime', 'harness_runtime.py --output'), ('web-dist', 'The vite build of web/'),
                       ('electron-runtime', 'electron_runtime.py: the unpacked root holding electron.exe'),
                       ('electron-dir', 'app/electron after npm run build'), ('helper', 'ac-helper.exe, the DLLs of HELPER_DLLS beside it'),

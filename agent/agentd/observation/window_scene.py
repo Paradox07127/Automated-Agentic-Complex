@@ -211,18 +211,14 @@ class WindowScene:
         if scene is None or scene["her"] == "dragging":
             self._reset_play()
             reply = _rest()
-            reply["drag_gesture"] = scene is not None and scene["play"] and not ctx["reduce_motion"]
+            reply["drag_gesture"] = scene is not None and not ctx["reduce_motion"]
             return reply, None, False
         if scene["her"] == "attached":
             return self._seated(scene, now)
         self._seat_since, self._seat_ended = None, False
         reply, body, windows = _rest(), scene["body"], scene["windows"]
         recheck = []
-        anchor = None
-        if scene["play"]:
-            anchor = self._depth(scene, ctx, now, reply)
-        else:
-            self._clear_play()
+        anchor = self._depth(scene, ctx, now, reply)
         mask = []
         if anchor is not None and self._behind:
             visual = _union_box(body, scene["visual"])
@@ -240,7 +236,7 @@ class WindowScene:
             self._peek(scene, ctx, now, anchor, reply, recheck)
         self._rest_hand(scene, ctx, now, reply, recheck)
         climb = None
-        if scene["play"] and anchor is not None and scene["her"] == "free" and self._behind and not scene["window_drag"] \
+        if anchor is not None and scene["her"] == "free" and self._behind and not scene["window_drag"] \
                 and not ctx["stay"] and not ctx["reduce_motion"] and anchor["window_id"] not in self._no_climb:
             climb = {"window_id": anchor["window_id"], "generation": anchor["generation"]}
         return self._done(reply, recheck), climb, False
@@ -453,7 +449,7 @@ class WindowScene:
         recheck.append(self._left(wid, now))
 
     def _rest_hand(self, scene, ctx, now, reply, recheck):
-        if (not scene["play"] or scene["her"] != "free" or ctx["reduce_motion"] or ctx["typing"]
+        if (scene["her"] != "free" or ctx["reduce_motion"] or ctx["typing"]
                 or ctx["bust"] or scene["window_drag"] or reply["covered"] or self._contact
                 or reply["why"] not in ("front", "rest")):
             self._support = None

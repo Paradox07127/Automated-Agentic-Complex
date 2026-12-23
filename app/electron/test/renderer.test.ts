@@ -255,7 +255,6 @@ test('any renderer or agentd exit nobody asked for waits to restart or fails nam
   try {
     const starts: [string, Partial<Config>, RendererLink | null][] = [
       ['no renderer component', { missingComponents: { renderer: 'componentMissing' } }, null],
-      ['no character library', { characterLibraryMissing: ['agentd', 'characters.aster'] }, null],
       ['link held by another', {}, fakeLink(s.dir, { listening: false, startFailure: { code: 'pipe_in_use', detail: 'EADDRINUSE' } }).link],
       ['link not listening', {}, fakeLink(s.dir, { listening: false }).link],
       ['no executable', { avatarExecutable: null }, null],
@@ -271,8 +270,7 @@ test('any renderer or agentd exit nobody asked for waits to restart or fails nam
         ...(failed.detail !== undefined && { detail: failed.detail }) }]], `renderer start, ${at}`);
     }
     for (const [at, over] of [['no agentd component', { missingComponents: { agentd: 'requirementUnmet' } }],
-      ['no runtime.python', { missingComponents: { 'runtime.python': 'componentMissing' } }],
-      ['no character library', { characterLibraryMissing: ['characters.aster'] }]] as [string, Partial<Config>][]) {
+      ['no runtime.python', { missingComponents: { 'runtime.python': 'componentMissing' } }]] as [string, Partial<Config>][]) {
       const seen: ChildState[] = [];
       const agentd = new AgentdSupervisor({ config: { ...s.config, ...over }, launcherScript: s.prefix[0]!, character: '', onStatus: (x) => seen.push(x) });
       agentd.start();

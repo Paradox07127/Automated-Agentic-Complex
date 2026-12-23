@@ -62,7 +62,6 @@ const played = (playId: string) => {
 const avatar: AvatarHost = {
   hello: { v: 1, type: 'hello', role: 'avatar', pid: 1, protocol: 1, capabilities: ['actions', 'ack', 'motion_overrides', 'play_chain'],
     build: { git: 'abc', renderer: 'metal' } },
-  companionCapabilities: ['actions', 'motion_overrides', 'play_chain'],
   hidden: false, currentCharacter: 'si', currentAppearance: 'default', appearances: [], layers: [], hiddenLayers: [], lastStats: null,
   lastPlacement: { v: 1, type: 'placement', x: 0, y: 0, scale: 1, display_id: 1, reason: 'start' },
   lastPipeline: { v: 1, type: 'pipeline', renderer: 'metal', character: 'si', appearance: 'default', appearance_fallback: null,
@@ -214,7 +213,7 @@ function context(surface: Surface): OpsContext {
         setTimeout(() => { (avatar as { hello: AvatarHost['hello'] }).hello = hello; }, 150);
       } },
     avatar,
-    placement: { setScale: () => {}, keepClearOfMain: () => {} },
+    placement: { setScale: async () => true, keepClearOfMain: () => {} },
     // Like the web mock: no main window draws a preview, so show answers false.
     preview: { show: async () => false, hide: () => {}, sequence: async () => {}, progress: new PushSource('progress'), view: () => {},
       control: () => {}, position: new PushSource('position'), facial: async () => false, playGenerated: async () => false,

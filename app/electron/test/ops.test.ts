@@ -249,14 +249,22 @@ test('settings.save writes only what changed, says what was not applied, and a f
   assert.deepEqual(await save({ mute: true, login: true, 'plugins.daily_brief': true, hk_quick: '⌃⌥K' }), { restart: 'backend', notApplied: [] });
   assert.deepEqual([login, hotkeys], [true, [['hotkey_quick_input', 'control+option+k']]]);
   assert.deepEqual(await save({ login: false }), { restart: 'none', notApplied: ['login'] });
-  for (const bad of [{ python: '/x' }, { appTheme: 'nope' }, { hk_quick: '⌃⌥H' }]) assert.equal(typeof errorOf(await save(bad)), 'string');
+  for (const bad of [{ python: '/x' }, { appTheme: 'nope' }, { hk_quick: '⌃⌥H' }]) {
+    const reply = await save(bad) as { error: string; message: string };
+    assert.deepEqual([reply.error, typeof reply.message], ['refused', 'string']);
+  }
   const { python, mute, plugins, settings_defaulted } = configOf(dir);
   assert.deepEqual([python, mute, plugins, settings_defaulted], ['/usr/bin/python3', true, { voice: false, daily_brief: true }, true]);
   // The mark keeps agentd from deleting shared data for a switch she never set.
   await save({ web: true });
   assert.ok(!('settings_defaulted' in configOf(dir)));
+  // The temporary file config.json is written through cannot be made.
+  const tmp = join(dir, `config.json.${process.pid}.tmp`);
+  mkdirSync(tmp);
+  assert.equal(errorOf(await save({ mute: false })), 'write_failed');
+  rmSync(tmp, { recursive: true });
   writeFileSync(join(dir, 'config.json'), 'not json');
-  assert.equal(typeof errorOf(await save({ mute: false })), 'string');
+  assert.equal(errorOf(await save({ mute: false })), 'config_unreadable');
   assert.equal(readFileSync(join(dir, 'config.json'), 'utf8'), 'not json');
 });
 

@@ -316,24 +316,17 @@
     "notListening": "在 {{seconds}} 秒内端口 {{port}} 未进入监听状态"
   },
   "settings": {
-    "configUnreadable": "无法读取配置文件 config.json，更改未保存",
-    "writeFailed": "未能写入配置文件 config.json：{{error}}",
     "shortcutFailed": "未能更新桌面快捷方式，请检查权限后重试"
   },
   "packaged": {
     "invalidDistribution": "无效的发行配置",
     "configNotJson": "配置文件不是有效的 JSON 格式，未作修改：{{path}}",
-    "webUiUnusable": "界面组件无法加载（web-ui {{reason}}）。请重新下载完整安装包；若使用便携版，请完整解压后再启动。",
-    "seedMissing": "内置角色库缺少必要组件：{{ids}}",
-    "catalogMissing": "角色目录不存在：{{path}}",
-    "catalogInvalid": "角色目录无效：{{error}}",
-    "composeFailed": "发行角色库合成失败：{{error}}"
+    "webUiUnusable": "界面组件无法加载（web-ui {{reason}}）。请重新下载完整安装包；若使用便携版，请完整解压后再启动。"
   },
   "link": {
     "missing": "该动作缺少资源文件",
     "unknownAction": "角色无此动作",
     "switching": "正在切换角色",
-    "modUnsupported": "当前版本角色不支持外观模组设置",
     "modBusy": "正在切换角色，请稍后再试",
     "modRefused": "角色未应用该组外观模组设置（当前外观可能不含开关表）",
     "overridesTooLarge": "变更项过多，超出单次传输限制，未能生效",

@@ -39,10 +39,10 @@ export class AvatarCamera {
     this.overlay = ports.overlay?.(this) ?? null;
   }
 
-  /** 调整镜头. False when the avatar does not list `camera_free` or has no figure. */
+  /** 调整镜头. False without a renderer or her figure. */
   begin(): boolean {
     const { link } = this.ports, visual = this.ports.figure();
-    if (!link.capabilities.includes('camera_free') || this.overlay === null || visual === null) return false;
+    if (!link.connected || this.overlay === null || visual === null) return false;
     const zoom = (link.lastPipeline?.render as { camera?: { closeup_zoom?: unknown } } | undefined)?.camera?.closeup_zoom;
     const { value, framing } = savedCamera(this.settings(), shellPlatform());
     this.overlay.begin(visual, value, typeof zoom === 'number' && zoom >= ZOOM[0] && zoom <= ZOOM[1] ? zoom : null, framing);

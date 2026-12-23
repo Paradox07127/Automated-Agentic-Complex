@@ -534,7 +534,7 @@ def write_downloads(stage, components, out, platform='macos-arm64'):
     return [component_index.write_archive(Path(stage) / component['id'], out, *DOWNLOADS[component['id']]) for component in components]
 
 
-def distribution(build_version, catalog):
+def distribution(build_version):
     """The app's Resources/distribution.json, as app/electron/src/main/packaged.ts reads it."""
     return dict(schema='endfield-distribution/v3', id=DEFAULT_ID, layout='portable', port=DEFAULT_PORT,
-                buildVersion=build_version, defaultCharacter=catalog.get('default_character'))
+                buildVersion=build_version)

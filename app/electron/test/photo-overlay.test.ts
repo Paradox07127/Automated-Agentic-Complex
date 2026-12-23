@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { PageSession } from '../src/common/page.ts';
 import type { ScreenInfo } from '../src/common/placement.ts';
 import { PhotoOverlayWindow, type PhotoTarget } from '../src/main/camera/photo-overlay.ts';
-import { CAPTURE_OFFERS, HostLink } from '../src/main/renderer/link.ts';
+import { HostLink } from '../src/main/renderer/link.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
 import { fakeWindow } from './fake-window.ts';
 import { until } from './wait.ts';
@@ -30,7 +30,7 @@ function overlayWith(link: PhotoTarget, captureDir: string, captureSaved: (file:
 test('over C3: photo.capture sends `capture` and answers her `captured`', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'photo-l-'));
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
-    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, cursor: () => ({ x: 1150, y: 1200 }), offers: CAPTURE_OFFERS });
+    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, cursor: () => ({ x: 1150, y: 1200 }) });
   await link.start();
   link.rendererStarted();
   const saved: string[] = [];

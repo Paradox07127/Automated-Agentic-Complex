@@ -41,8 +41,6 @@ export interface SurfacePorts {
 
 class Connection {
   readonly avatarPid: number;
-  /** Null unless she lists `surfaces`. */
-  readonly tracking: SurfaceTracking | null;
   readonly tracks = new Set<string>();
   readAt = -Infinity;
   readRequested = true;
@@ -54,6 +52,7 @@ class Connection {
   inputRevision = 0;
   inputFresh = false;
   readonly coverSurfaces = new DesktopSurfaces();
+  readonly tracking = new SurfaceTracking(this.coverSurfaces);
   coveredWindow: { window_id: number; generation: number; frame: Box } | null = null;
   /** A new object per press. */
   press: { x: number; y: number } | null = null;
@@ -78,9 +77,8 @@ class Connection {
   restart = false;
   recheckAt = Infinity;
   recheckDue = false;
-  constructor(avatarPid: number, surfaces: boolean) {
+  constructor(avatarPid: number) {
     this.avatarPid = avatarPid;
-    this.tracking = surfaces ? new SurfaceTracking(this.coverSurfaces) : null;
   }
 }
 
@@ -194,7 +192,7 @@ export class SurfaceSource {
 
   track(e: SurfaceTrackEvent): void {
     const c = this.conn;
-    if (!c?.tracking) return;
+    if (!c) return;
     if (e.kind === 'untrack') {
       c.tracking.untrack(e.trackId);
       c.tracks.delete(e.trackId);
@@ -217,7 +215,7 @@ export class SurfaceSource {
     if (!c) return;
     c.readRequested = true;
     c.readRevision += 1;
-    c.tracking?.refreshSoon();
+    c.tracking.refreshSoon();
   }
 
   private seconds(): number {
@@ -226,7 +224,7 @@ export class SurfaceSource {
 
   private linkEvent(e: LinkEvent): void {
     if (e.kind === 'hello') {
-      this.conn = new Connection(e.hello.pid, e.hello.capabilities.includes('surfaces'));
+      this.conn = new Connection(e.hello.pid);
       this.stopTick ??= this.ports.every(TICK_MS, () => this.tick());
       return;
     }
@@ -273,7 +271,7 @@ export class SurfaceSource {
     const fresh = c.inputFresh;
     const body = c.body.box;
     let interval = Infinity;
-    if (this.playing() && body) {
+    if (body) {
       // Geometry notifications need Accessibility: follow a pointer moving near her or a title bar.
       const p = this.ports.cursor();
       if (c.pointer && (p.x !== c.pointer.x || p.y !== c.pointer.y)) {
@@ -284,7 +282,7 @@ export class SurfaceSource {
       if (now < c.geometryUntil || this.pressedWindow(c, body) !== null) interval = TRACKING.trackInterval;
       else if (c.playPose.rects.length) interval = Math.min(interval, SCENE.maskedRead);
     }
-    if (c.tracks.size > 0) interval = c.tracking?.interval ?? TRACKING.trackInterval;
+    if (c.tracks.size > 0) interval = c.tracking.interval;
     if (now >= c.recheckAt) {
       c.recheckAt = Infinity;
       c.recheckDue = c.readRequested = true;
@@ -301,7 +299,7 @@ export class SurfaceSource {
         // The first read after none, or after a null scene, has nothing to differ from.
         if (c.observed) for (const [id, change] of c.coverSurfaces.changed) c.changes.set(id, change);
       }
-      for (const m of c.tracking?.tick(now, body, () => (c.inputRevision === c.readRevision ? full : null)) ?? []) {
+      for (const m of c.tracking.tick(now, body, () => (c.inputRevision === c.readRevision ? full : null))) {
         if (m.kind === 'surface' && m.update.state === 'gone') c.tracks.delete(m.update.track_id);
         this.send(m);
         if (this.conn !== c) return;
@@ -309,11 +307,7 @@ export class SurfaceSource {
     }
     this.passThrough(c, now);
     this.windowPlay(c, body, now, fresh);
-    link.setHitExclusions({ above: c.tracking?.attachedAbove ?? c.playPose.rects, passThrough: c.passThrough.rects });
-  }
-
-  private playing(): boolean {
-    return this.ports.link.capabilities.includes('window_play');
+    link.setHitExclusions({ above: c.tracking.attachedAbove ?? c.playPose.rects, passThrough: c.passThrough.rects });
   }
 
   private pressedWindow(c: Connection, body: Box): SurfaceWindow | null {
@@ -351,31 +345,30 @@ export class SurfaceSource {
   }
 
   private scene(c: Connection, body: Box | null): WindowScene | null {
-    const link = this.ports.link, input = c.input, play = this.playing();
+    const link = this.ports.link, input = c.input;
     if (c.restart) {
       c.restart = false;
       return null;
     }
-    if (!this.running || body === null || input === null || link.hidden || this.ports.systemPaused()
-      || !(play || link.capabilities.includes('opacity'))) return null;
+    if (!this.running || body === null || input === null || link.hidden || this.ports.systemPaused()) return null;
     const visual = c.visual ?? body;
     // A raised hand or swaying sleeve changes the silhouette, never the standing anchor.
     const stand = c.body.placed(c.stand);
-    if (play && stand && !c.dragging && !c.tracking?.attached) body = stand;
-    const attached = c.tracking?.attached != null;
+    if (stand && !c.dragging && !c.tracking.attached) body = stand;
+    const attached = c.tracking.attached != null;
     const her: Her = attached ? 'attached' : c.dragging ? 'dragging' : c.dropped ? 'dropped' : 'free';
     const y = this.ports.helperY;
-    const pressed = play ? this.pressedWindow(c, body) : null;
-    const above = attached ? c.tracking?.attachedAbove ?? null : null;
+    const pressed = this.pressedWindow(c, body);
+    const above = attached ? c.tracking.attachedAbove ?? null : null;
     // `all` stays the same array only over equal reads.
-    const from = [c.displayId, y, play, body.x, body.y, body.w, body.h, visual.x, visual.y, visual.w, visual.h, her, above,
+    const from = [c.displayId, y, body.x, body.y, body.w, body.h, visual.x, visual.y, visual.w, visual.h, her, above,
       pressed !== null && c.pressMoved, input.frontPid, c.coverSurfaces.all, this.pointedIds];
     if (c.built !== null && sameList(c.built.from, from)) return c.built.scene;
     // The Dock is a seat only: no window agentd covers her with, masks or pushes.
     const listed = c.coverSurfaces.all.filter((w) => w.window_id !== DOCK_WINDOW_ID);
     const windows = sceneWindows(listed, body, visual);
     const scene: WindowScene = {
-      display_id: c.displayId, y_down: y(1, 0, 0) > y(0, 0, 0), play, body, visual, her,
+      display_id: c.displayId, y_down: y(1, 0, 0) > y(0, 0, 0), body, visual, her,
       attached_visible: attached ? visibleShare(body, above ?? []) : null,
       window_drag: pressed !== null && c.pressMoved,
       front: this.front(c, input, body),
@@ -449,7 +442,7 @@ export class SurfaceSource {
     const link = this.ports.link;
     const d = this.late(now) ? restDecision : c.decision;
     let pose = restWindowPose;
-    if (this.playing() && body && c.input && !link.hidden && !this.ports.systemPaused() && !c.tracking?.attached) {
+    if (body && c.input && !link.hidden && !this.ports.systemPaused() && !c.tracking.attached) {
       const windows = c.coverSurfaces.all;
       const from = [d, windows, c.dragging, c.visual, body.x, body.y, body.w, body.h];
       if (c.posed !== null && sameList(c.posed.from, from)) pose = c.posed.pose;
@@ -473,7 +466,7 @@ export class SurfaceSource {
         }
       }
     } else c.pendingPush = null;
-    if (this.playing() && pose !== c.playPose) {
+    if (pose !== c.playPose) {
       // An equal pose is kept as the one sent, so the next tick compares by identity.
       if (JSON.stringify(pose) === JSON.stringify(c.playPose)) c.playPose = pose;
       else if (link.sendWindowPlay(pose)) c.playPose = pose;

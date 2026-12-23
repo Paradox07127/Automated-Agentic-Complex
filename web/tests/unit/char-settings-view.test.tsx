@@ -73,12 +73,15 @@ describe('CharGroup', () => {
     expect(keep.mock.lastCall).toEqual([false]);
   });
 
-  it('keeps the saved value and says so when a save is refused', async () => {
-    vi.spyOn(getBridge().settings, 'save').mockResolvedValue({ restart: 'none', notApplied: [], error: 'authored: The file couldn’t be saved.' });
+  it.each([
+    [{ error: 'write_failed' }, /^未能保存「泛光」：没能写入设置文件，这次修改没有保存.*关掉正在使用 config\.json 的程序/],
+    [{ error: 'refused', message: '「⌘M」已用于「静音」' }, /^未能保存「泛光」：「⌘M」已用于「静音」$/],
+  ])('keeps the saved value and says why when a save is refused: %o', async (refusal, words) => {
+    vi.spyOn(getBridge().settings, 'save').mockResolvedValue({ restart: 'none', notApplied: [], ...refusal });
     view('render');
     const bloom = await screen.findByRole('switch', { name: '泛光' });
     fireEvent.click(bloom);
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('未能保存「泛光」：桌面端没有接受这次修改', expect.anything()));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(words), expect.anything()));
     expect(bloom.getAttribute('aria-checked')).toBe('true');
   });
 

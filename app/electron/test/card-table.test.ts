@@ -31,7 +31,7 @@ async function withTable(capabilities: string[], body: (t: {
   const dir = mkdtempSync(join(tmpdir(), 'tbl-')), log: string[] = [], notified: string[] = [];
   const propsFile = join(dir, 'props', 'cardtable.acchar');
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' }, fps: () => ({ userFps: 60, batteryLow: true }),
-    log: (l) => log.push(l), offers: ['room_switch'] });
+    log: (l) => log.push(l) });
   let ops: ReadonlyMap<string, (args: unknown[], page: PageSession) => unknown> = new Map();
   const calls: string[] = [], pushed: unknown[] = [], posted: [string, unknown][] = [];
   const overlay = new CardsOverlayWindow({

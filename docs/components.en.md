@@ -2,7 +2,7 @@
 
 [简体中文](components.md)
 
-Agentic Complex's installer holds seven component types, with a separate `characters.<id>` component for each character. Both macOS and Windows have releases: on macOS one `Agentic Complex.app`; on Windows `tools/release/package_windows.py` assembles the `Agentic Complex\` directory, released as a Velopack `Setup.exe` and a portable zip (layout in [Windows portable directory](../tools/release/README.en.md#windows-portable-directory)), and the C11 manifests and composition locks name the platform `windows-x64`. File locations below are the macOS ones. `voice.gsv`, `props.cardtable` and `service.mocap` are not in the installer and are downloaded when needed, see [Downloadable components](#5-downloadable-components).
+Agentic Complex's installer holds six component types and no characters. Both macOS and Windows have releases: on macOS one `Agentic Complex.app`; on Windows `tools/release/package_windows.py` assembles the `Agentic Complex\` directory, released as a Velopack `Setup.exe` and a portable zip (layout in [Windows portable directory](../tools/release/README.en.md#windows-portable-directory)), and the C11 manifests and composition locks name the platform `windows-x64`. File locations below are the macOS ones. `voice.gsv`, `props.cardtable` and `service.mocap` are not in the installer and are downloaded when needed, see [Downloadable components](#5-downloadable-components).
 
 ## 1. Components
 
@@ -14,7 +14,6 @@ Agentic Complex's installer holds seven component types, with a separate `charac
 | `runtime.python` | CPython (stdlib in `python312.zip`) and agentd's Python dependencies, all with precompiled .pyc. Entrypoint `bin/agentic-complex-python`. | — | `Contents/Resources/components/<ID>/` |
 | `agentd` | agentd code (with precompiled .pyc), `content/`, `agentd_launcher.py`, and tools such as `character_tool.py` | `runtime.python` | As above |
 | `harness.pi` | Node and the Pi runtime | — | As above |
-| `characters.<id>` | One character package | — | As above |
 
 - Each component directory contains a `component.json` with its ID, version, file count and size, entrypoints, and dependencies. Host and renderer files stay at their designated paths within the app. Other components use `payload/`.
 - The browser extension in `agent/browser` is installed separately from the release.
@@ -38,8 +37,6 @@ The menu bar shows one row per subprocess. The renderer is labeled 「角色」,
 | `renderer` | 「角色」 reports a missing renderer component. | Background service and web panels |
 | `agentd` | 「后台」 reports a missing agentd component. Character and animation imports report the same missing component. | Character display |
 | `runtime.python` | 「后台」 reports missing agentd. | Character display |
-| A `characters.<id>` component, with an existing character library | — | The host continues with the existing library and logs `seed migration deferred`. |
-| `agentd`, `runtime.python`, or a `characters.<id>` component on first launch without a character library | 「角色」 and 「后台」 report that the missing `<ID>` component prevents character library setup. | Menu bar. Supply the component and relaunch to build the library. |
 | `web-ui` | The main window opens the fallback page Startup Preparation Failed: the interface component can't be used (`web-ui <reason>`), download the full installer again; the menu bar shows Config error: with the same sentence. | Only the menu bar; neither the character nor the background service starts. |
 
 The host restarts crashed subprocesses with backoff and marks them as failed after five crashes in 300 seconds. Renderer exit code 78 (package and program version mismatch) or 69 (GPU unavailable) goes directly to the failed state.
@@ -55,7 +52,6 @@ The commands below can run without other release components installed. `<python>
 | `web-ui` | Run `npm --prefix web run dev` and open `/main.html#/overview`. The fake bridge supplies host and agentd responses. | — | `web-unit`, `web-visual` |
 | `runtime.python` | `<python> -c 'import sys; print(sys.version)'` | — | Release `artifact_smoke.py` |
 | `agentd` | `<python> <agentd>/agentd_launcher.py --agentd-dir <agentd>/agentd -- --port 0 --state-dir <dir> --character-catalog <library>/current.json`. Port 0 asks the operating system to choose a port, written to `<dir>/ui-runtime.json`. Without `--character-catalog` (and without `AGENTD_DEV_CATALOG`) agentd has no library and starts without a character. Use `-- --describe` to print contract versions. | Runs without the host. | `agentd-unit` (including `test_c9_process.py`) |
-| `characters.<id>` | `<python> <agentd>/agentd/character_tool.py validate <character-package-dir>` | — | `agentd-unit` (`test_character_library.py`) |
 | Browser extension (separate from the release) | `node --test agent/browser/extension/test_*.mjs` | The native host runs and reports that agentd is unavailable. | `browser-unit` |
 
 Components exchange data through their interfaces. Check each entry point in the table, then verify that the app starts and loads the components it needs.

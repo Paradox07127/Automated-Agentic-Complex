@@ -70,7 +70,7 @@ export function interactionShell(o: InteractionOptions): Interaction {
 
   const toggle = async (key: string, row: string, on: string, off: string) => {
     const r = await o.saveSettings({ [row]: o.settings()[key] !== on ? on : off });
-    if (r.error !== undefined) throw new BridgeFailure('failed', r.error);
+    if (r.error !== undefined) throw new BridgeFailure(r.error, 'settings.save');
     o.desktop()?.pushState();
   };
 

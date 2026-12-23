@@ -33,14 +33,16 @@ export interface SettingsSnapshot {
 interface SettingsSaveResult {
   restart: 'none' | 'avatar' | 'backend';
   notApplied: SettingId[];
+  /** A failure code; the save wrote nothing. */
   error?: string;
+  /** The shell's own sentence for the user, for a value it does not take. */
+  message?: string;
 }
 
-/** What every page says when the shell refused a settings.save: a known code's sentence, else fixed words. The shell's `error`
- *  may carry an option key or a system message: logged, not shown. */
-export function saveRefused(error: string): string {
-  console.warn('settings.save refused', error);
-  return codeText(error) ?? i18next.t('shell:saveRefused');
+/** What every page says when the shell refused a settings.save. */
+export function saveRefused({ error, message }: SettingsSaveResult): string {
+  console.warn('settings.save refused', error, message);
+  return message ?? codeText(error) ?? i18next.t('shell:saveRefused');
 }
 
 /** `settings.onChange`: saved values changed, by any page, window or menu. */

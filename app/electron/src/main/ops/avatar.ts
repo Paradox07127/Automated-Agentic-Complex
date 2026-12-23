@@ -27,7 +27,7 @@ import { holdingMotions, listed, reloadAvatar } from './holding.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 /** What the ops need of the host link. */
-export type AvatarHost = Pick<HostLink, 'hello' | 'companionCapabilities' | 'hidden' | 'currentCharacter' | 'currentAppearance' | 'appearances'
+export type AvatarHost = Pick<HostLink, 'hello' | 'hidden' | 'currentCharacter' | 'currentAppearance' | 'appearances'
   | 'layers' | 'hiddenLayers' | 'lastStats' | 'lastPipeline' | 'lastPlacement' | 'stopSpeech' | 'actions' | 'playAction' | 'stopAction' | 'playListed'
   | 'setMotionOverrides' | 'playChain' | 'on' | 'controlAction' | 'actionProgress' | 'livePlays'>;
 
@@ -40,7 +40,7 @@ function avatarDetails(host: AvatarHost): Record<string, unknown> {
       fpsRequested: p.fps.requested, fpsTarget: p.fps.target, suspended: p.suspended, gpuAllocatedMB: p.gpu.allocated_mb,
       framesSubmitted: p.frames.submitted, clip: p.clip, error: p.error },
     placement: place && { x: place.x, y: place.y, scale: place.scale },
-    livePose: hello && hello.capabilities.includes('live_pose') && host.companionCapabilities.includes('live_pose') };
+    livePose: hello && hello.capabilities.includes('live_pose') };
 }
 
 /** protocol.ts `AvatarStats`; `cpuShare`: the renderer's CPU as a share of one core. */
@@ -70,14 +70,10 @@ const progressJson = (p: ActionProgress | null) => (p === null ? null : { id: p.
 /** Metrics.avatarScale. */
 const SCALES = { min: 0.5, max: 2 };
 const NO_LINK = () => i18n.t('appMain:shared.noLink');
-/** A renderer that does not list the capability. */
+/** A renderer without `actions`. */
 const UNLISTED = () => i18n.t('appMain:shared.motionsUnsupported');
 /** Said when the character a page meant is no longer the current one. */
 const CHANGED = () => i18n.t('appMain:shared.changed');
-
-/** HostLink `listing`: both sides list `capability`, and she lists each of `hers` too. */
-const listing = (host: AvatarHost, capability: string, ...hers: string[]): boolean =>
-  host.companionCapabilities.includes(capability) && [capability, ...hers].every((c) => listed(host).includes(c));
 
 /** A list without an error sends that character's stored set when it is not empty.
  *  Not retried. */
@@ -280,11 +276,11 @@ export function avatarOps(ctx: OpsContext): Ops {
       ctx.setAvatarHidden(!visible);
       return null;
     },
-    'avatar.setScale': ([scale]) => {
+    'avatar.setScale': async ([scale]) => {
       if (typeof scale !== 'number' || !Number.isFinite(scale) || scale < SCALES.min || scale > SCALES.max) {
         throw new BridgeFailure('invalid_args', 'scale 0.5...2.0');
       }
-      placement().setScale(scale);
+      if (!await placement().setScale(scale)) throw new BridgeFailure('failed', i18n.t('appMain:avatar.notConnectedNow'));
       return null;
     },
     'avatar.keepClearOfMain': ([on]) => {
@@ -413,7 +409,7 @@ export function avatarOps(ctx: OpsContext): Ops {
         ctx.log(`motion_overrides ${character} not stored: ${errorText(e)}`);
         throw new BridgeFailure('not_stored', i18n.t('appMain:avatar.overridesNotStored', { error: errorText(e) }));
       }
-      if (link.hello === null || !listing(link, 'motion_overrides', 'actions', 'ack')) throw new BridgeFailure('stored_not_applied', UNLISTED());
+      if (!listed(link).includes('actions')) throw new BridgeFailure('stored_not_applied', UNLISTED());
       return link.setMotionOverrides(character, overrides).then(
         (receipt) => ({ applied: { ...receipt.applied }, adjusted: receipt.adjusted }),
         (e: unknown) => {
@@ -427,7 +423,7 @@ export function avatarOps(ctx: OpsContext): Ops {
       const link = host();
       const character = sameCharacter(expected, characterOrFail());
       await linked(link);
-      if (!listing(link, 'play_chain', 'actions', 'ack')) throw new BridgeFailure('not_implemented', UNLISTED());
+      if (!listed(link).includes('actions')) throw new BridgeFailure('not_implemented', UNLISTED());
       // Answers once she reports the play started; an `ack` error ends it at once.
       const end = await playChain(link, character, start, speed as ActionSpeed, () => true);
       switch (end.kind) {

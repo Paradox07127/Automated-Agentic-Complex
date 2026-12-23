@@ -159,7 +159,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
       return bridge.settings.save({ [id]: v }).then(
         (res) => {
           if (res.error) {
-            notify({ message: i18next.t('onboarding:save.failed', { label: labelOf(id), reason: saveRefused(res.error) }), severity: 'danger' });
+            notify({ message: i18next.t('onboarding:save.failed', { label: labelOf(id), reason: saveRefused(res) }), severity: 'danger' });
             return false;
           }
           setVals((vals) => ({ ...vals, [id]: v }));

@@ -255,6 +255,14 @@
     "reason": "The Operator pack wasn’t imported",
     "next": "Check that the file is complete and import it again; if it still fails, open the details and copy the diagnostics"
   },
+  "config_unreadable": {
+    "reason": "The settings file can’t be read, so this change wasn’t saved",
+    "next": "Click Open Config File in Settings, correct the file, then try again"
+  },
+  "write_failed": {
+    "reason": "The settings file couldn’t be written, so this change wasn’t saved",
+    "next": "Close any program that is using config.json, then try again"
+  },
   "disk_full": {
     "reason": "The disk is full, so this change wasn’t saved",
     "next": "Free up some space, then try again"

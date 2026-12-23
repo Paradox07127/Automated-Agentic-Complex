@@ -60,6 +60,9 @@ async function audioDevices(ctx: OpsContext, op: 'mic.devices' | 'audio.outputs'
   return reply.result.devices.map((d) => ({ id: d.id, name: d.name, isDefault: d.default }));
 }
 
+/** A settings.save that wrote nothing: `error` a code of protocol/errors/errors.json, or `refused` with the sentence the page shows. */
+const refusal = (error: string, message?: string) => ({ restart: 'none', notApplied: [], error, ...(message !== undefined && { message }) });
+
 export function settingsOps(ctx: OpsContext): Ops {
   const path = ctx.config.path, platform = ctx.platform;
   const refused = () => ctx.unregisteredHotkeys?.() ?? {};
@@ -133,10 +136,10 @@ export function settingsOps(ctx: OpsContext): Ops {
       saved = load();
     } catch {
       // Saving over an unreadable file would drop every other key.
-      return { restart: 'none', notApplied: [], error: i18n.t('appMain:settings.configUnreadable') };
+      return refusal('config_unreadable');
     }
     const plan = planSave(saved, ctx.loginItem.enabled(), changes, platform, refused(), ctx.app.updateChannel);
-    if (plan.error !== undefined) return { restart: 'none', notApplied: [], error: plan.error };
+    if (plan.error !== undefined) return refusal('refused', plan.error);
     if (Object.keys(plan.write).length === 0) return { restart: 'none', notApplied: [] };
     const danced = danceOn(ctx);
     // Her own choice of a sharing switch makes the switches hers: agentd's next start takes them as the user's.
@@ -148,11 +151,9 @@ export function settingsOps(ctx: OpsContext): Ops {
         return next;
       });
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === 'ENOSPC') {
-        ctx.log(`settings save: disk_full ${errorText(e)}`);
-        return { restart: 'none', notApplied: [], error: 'disk_full' };
-      }
-      return { restart: 'none', notApplied: [], error: i18n.t('appMain:settings.writeFailed', { error: errorText(e) }) };
+      const code = (e as NodeJS.ErrnoException).code === 'ENOSPC' ? 'disk_full' : 'write_failed';
+      ctx.log(`settings save: ${code} ${errorText(e)}`);
+      return refusal(code);
     }
     // The save does not wait for the system's prompt.
     const turnedOn = Object.keys(plan.write).filter((k) => k.startsWith('plugins.') && plan.write[k] === true);
@@ -175,7 +176,7 @@ export function settingsOps(ctx: OpsContext): Ops {
     },
     'settings.schema': () => schema(platform, ctx.glassSupported ?? true),
     'settings.read': () => snapshot(load(), ctx.loginItem.enabled(),
-      ctx.avatar ? listed(ctx.avatar).includes('camera_bust') && ctx.avatar.companionCapabilities.includes('camera_bust') : false, platform,
+      ctx.avatar ? listed(ctx.avatar).includes('camera_bust') : false, platform,
       refused(), ctx.glassSupported ?? true, ctx.app.updateChannel, ctx.hotkeyRefusalCodes?.() ?? {}),
     'settings.save': ([changes]) => {
       const asked = asObject(changes);
@@ -187,7 +188,7 @@ export function settingsOps(ctx: OpsContext): Ops {
         parsed = parseChanges(asked, ctx.log, platform);
       } catch (e) {
         if (!(e instanceof Rejection)) throw e;
-        return { restart: 'none', notApplied: [], error: e.message };
+        return refusal('refused', e.message);
       }
       const task = saving.then(() => write(parsed)).then((r) => {
         if (r.restart === 'backend') ctx.supervisor?.restartSoon();

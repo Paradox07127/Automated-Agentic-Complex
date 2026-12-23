@@ -316,24 +316,17 @@
     "notListening": "{{seconds}} 秒以内にポート {{port}} で待ち受けが始まりませんでした"
   },
   "settings": {
-    "configUnreadable": "config.json を読み込めないため、保存していません",
-    "writeFailed": "config.json に書き込めませんでした：{{error}}",
     "shortcutFailed": "デスクトップのショートカットを変更できません"
   },
   "packaged": {
     "invalidDistribution": "配布設定が無効です",
     "configNotJson": "設定ファイルが有効な JSON ではないため、変更していません：{{path}}",
-    "webUiUnusable": "UIコンポーネントを使用できません：web-ui {{reason}}。完全なインストーラーを再ダウンロードしてください。ポータブル版はすべて展開してから開いてください。",
-    "seedMissing": "同梱のオペレーターライブラリにコンポーネントがありません：{{ids}}",
-    "catalogMissing": "オペレーターフォルダが存在しません：{{path}}",
-    "catalogInvalid": "オペレーターフォルダが無効です：{{error}}",
-    "composeFailed": "同梱のオペレーターライブラリを構成できませんでした：{{error}}"
+    "webUiUnusable": "UIコンポーネントを使用できません：web-ui {{reason}}。完全なインストーラーを再ダウンロードしてください。ポータブル版はすべて展開してから開いてください。"
   },
   "link": {
     "missing": "このモーションにはリソースファイルがありません",
     "unknownAction": "オペレーターにこのモーションはありません",
     "switching": "オペレーター切り替え中",
-    "modUnsupported": "このバージョンのオペレーターは外見MOD設定に対応していません",
     "modBusy": "オペレーター切り替え中です。しばらくしてからもう一度お試しください",
     "modRefused": "オペレーターはこの外見MOD設定を適用しませんでした（現在の外見にスイッチ表がない可能性があります）",
     "overridesTooLarge": "変更が多すぎて1回の送信上限を超えたため、反映されませんでした",

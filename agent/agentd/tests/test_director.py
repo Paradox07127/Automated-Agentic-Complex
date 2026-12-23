@@ -42,7 +42,7 @@ class DirectedCase(SpatialCase):
 
     def scene(self, scene):
         """The shell's window scene, her body its visual too."""
-        self.spatial.window_scene.post(1, {"play": False, "visual": dict(scene["body"]), "her": "free",
+        self.spatial.window_scene.post(1, {"visual": dict(scene["body"]), "her": "free",
                                            "attached_visible": None, "window_drag": False, "front": None,
                                            "pointed": [], **scene}, "shell")
 

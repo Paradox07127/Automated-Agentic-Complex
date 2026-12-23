@@ -68,8 +68,7 @@ def stub_app(root, fingerprint=F, hello=True, reap=True, sockets=True, library=L
     (contents / 'Info.plist').write_bytes(plistlib.dumps(dict(CFBundleIdentifier='local.agenticcomplex.smoke-stub', CFBundlePackageType='APPL',
         CFBundleExecutable='AgenticComplex', LSUIElement=True, AgenticComplexBuildFingerprint=fingerprint)))
     write(resources / 'distribution.json', json.dumps(dict(schema='endfield-distribution/v3', id='local.agenticcomplex.smoke-stub',
-        layout='portable', buildVersion='20261126.1',
-        defaultCharacter=json.loads((library / 'current.json').read_text(encoding='utf-8')).get('default_character'), port=48813)))
+        layout='portable', buildVersion='20261126.1', port=48813)))
     write(resources / 'stub-current.json', (library / 'current.json').read_text(encoding='utf-8'))
     components = resources / 'components'
     service = components / 'agentd/payload'
@@ -179,7 +178,7 @@ class ArtifactSmokeTests(unittest.TestCase):
         with tarfile.open(archives / 'harness.pi-2.0-macos-arm64.tar.gz', 'w:gz') as tar: tar.add(component, 'component')
         write(archives / 'harness.pi-macos-arm64.json', json.dumps(dict(id='harness.pi', version='2.0', platform='macos-arm64')))
         support = self.root / 'probe'
-        config = artifact_smoke.build_config(app, json.loads((app / 'Contents/Resources/distribution.json').read_text(encoding='utf-8')), support)
+        config = artifact_smoke.build_config(app, support)
         self.assertEqual((Path(config['harness_sites']['harness.pi']) / 'node/bin/node').read_text(encoding='utf-8'), 'node')
         # agentd's store deletes at its start what installed.json does not name.
         self.assertEqual(json.loads((support / 'components/installed.json').read_text(encoding='utf-8')), {'harness.pi': '2.0'})
@@ -201,7 +200,7 @@ class ArtifactSmokeTests(unittest.TestCase):
     def test_bundled_python_without_the_importer_fails_before_launch(self):
         app = stub_app(self.root)
         self.assertIsNone(artifact_smoke.content_import_error(artifact_smoke.build_config(
-            app, json.loads((app / 'Contents/Resources/distribution.json').read_text(encoding='utf-8')), self.root / 'probe')))
+            app, self.root / 'probe')))
         service = app / 'Contents/Resources/components/agentd/payload'
         (service / 'agentd/numpy.py').unlink()
         (service / 'content/import_vmd.py').unlink()

@@ -12,7 +12,6 @@
     "crashLoop_other": "{{window}} 秒内崩溃 {{count}} 次",
     "contractMismatch": "后台服务与当前应用的版本不一致，请重新安装应用",
     "missingComponent": "缺少 {{id}} 组件",
-    "noLibrary": "未找到角色库：缺少 {{ids}} 组件",
     "notFound": "未找到可执行程序：{{path}}",
     "noPermission": "缺少运行权限：{{path}}",
     "cannotRun": "无法启动程序：{{path}}",

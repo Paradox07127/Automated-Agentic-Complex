@@ -13,7 +13,6 @@
     "crashLoop_other": "Crashed {{count}} times in {{window}} s",
     "contractMismatch": "The background service doesn’t match this version of the app. Reinstall the app",
     "missingComponent": "Missing the {{id}} component",
-    "noLibrary": "No Operator library: missing the {{ids}} component",
     "notFound": "Program not found: {{path}}",
     "noPermission": "No permission to run {{path}}",
     "cannotRun": "Can’t run {{path}}",

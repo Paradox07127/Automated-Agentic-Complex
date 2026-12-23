@@ -40,7 +40,7 @@ export async function saveSettings(
     return false;
   }
   if (res.error) {
-    toast(i18next.t('character:settings.failed', { fail: text.fail, reason: saveRefused(res.error) }), { severity: 'danger' });
+    toast(i18next.t('character:settings.failed', { fail: text.fail, reason: saveRefused(res) }), { severity: 'danger' });
     return false;
   }
   toast(i18next.t('character:settings.saved', { ok: text.ok, restart: i18next.t(`character:settings.restart.${res.restart}`) }));

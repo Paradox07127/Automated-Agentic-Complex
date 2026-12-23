@@ -106,11 +106,10 @@ export class LookThumbs {
     for (const name of names) if (join(root, name) !== keep) rmSync(join(root, name), { recursive: true, force: true });
   }
 
-  /** One request at a time, only while the renderer shows her, is linked, lists capture_looks and she is not hidden. */
+  /** One request at a time, only while the renderer shows her, is linked and she is not hidden. */
   private draw(s: LookSource, dir: string, looks: { id: string; file: string }[]): void {
     const link = this.o.link;
-    if (this.running || this.failed.has(dir) || Date.now() < (this.retries.get(dir)?.at ?? 0) || !link.connected || link.hidden || link.currentCharacter !== s.character
-      || link.hello?.capabilities.includes('capture_looks') !== true) return;
+    if (this.running || this.failed.has(dir) || Date.now() < (this.retries.get(dir)?.at ?? 0) || !link.connected || link.hidden || link.currentCharacter !== s.character) return;
     this.running = true;
     mkdirSync(dir, { recursive: true });
     const mods = Object.fromEntries(looks.flatMap(({ id }) => (s.modSettings?.[id] !== undefined ? [[id, s.modSettings[id]]] : [])));

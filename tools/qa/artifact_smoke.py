@@ -93,10 +93,9 @@ def components(app, support):
             for id, directory in directories.items()}
 
 
-def compose(config, packages, default):
+def compose(config, packages):
     command = [config['python'], str(Path(config['agentd_dir']) / 'character_tool.py'), 'compose']
     for package in packages: command += ['--package', str(package)]
-    if default is not None: command += ['--default', default]
     run = subprocess.run([*command, '--output', str(Path(config['character_catalog']).parent)],
                          capture_output=True, text=True)
     if run.returncode:
@@ -120,11 +119,10 @@ def base_config(app, parts, support, port):
         system_notifications=False)
 
 
-def build_config(app, manifest, support, port=PORT):
+def build_config(app, support, port=PORT):
     parts = components(app, support)
     config = base_config(app, parts, support, port)
-    compose(config, [payload_package(parts[id][0]) for id in sorted(parts) if id.startswith('characters.')],
-            manifest['defaultCharacter'])
+    compose(config, [payload_package(parts[id][0]) for id in sorted(parts) if id.startswith('characters.')])
     return config
 
 
@@ -177,10 +175,11 @@ def agentd_from_bundle(lines, agentd_dir):
     return 'agentd does not run from %s: %s' % (inside, outside[0]) if outside else None
 
 
-def default_has_renderer(catalog, character):
-    if character is None: return False
+def default_has_renderer(catalog):
     catalog = Path(catalog)
-    row = next(row for row in json.loads(catalog.read_text(encoding='utf-8'))['characters'] if row['id'] == character)
+    library = json.loads(catalog.read_text(encoding='utf-8'))
+    if 'default_character' not in library: return False
+    row = next(row for row in library['characters'] if row['id'] == library['default_character'])
     with zipfile.ZipFile(catalog.parent / row['package']) as package:
         return 'render' in json.loads(package.read('character.json'))['components']
 
@@ -223,8 +222,8 @@ def smoke(app, fingerprint, port=PORT, label=None, status_s=90, hello_s=180, qui
         result['layout'] = manifest['layout']
         support = Path(os.path.realpath(tempfile.mkdtemp(prefix='agentic-complex-smoke-')))
         result['support_dir'] = str(support)
-        settings = build_config(app, manifest, support, port)
-        has_renderer = default_has_renderer(settings['character_catalog'], manifest['defaultCharacter'])
+        settings = build_config(app, support, port)
+        has_renderer = default_has_renderer(settings['character_catalog'])
         error = content_import_error(settings) or probe_error(
             'fbx-motion --version', [str(Path(settings['agentd_dir']).parent / 'tools/fbx-motion'), '--version'], 30)
         if error: raise SmokeFailure(error)

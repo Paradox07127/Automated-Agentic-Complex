@@ -14,7 +14,6 @@ export interface Resources {
       "crashLoop_other": "{{window}} 秒内崩溃 {{count}} 次",
       "contractMismatch": "后台服务与当前应用的版本不一致，请重新安装应用",
       "missingComponent": "缺少 {{id}} 组件",
-      "noLibrary": "未找到角色库：缺少 {{ids}} 组件",
       "notFound": "未找到可执行程序：{{path}}",
       "noPermission": "缺少运行权限：{{path}}",
       "cannotRun": "无法启动程序：{{path}}",
@@ -588,24 +587,17 @@ export interface Resources {
       "notListening": "在 {{seconds}} 秒内端口 {{port}} 未进入监听状态"
     },
     "settings": {
-      "configUnreadable": "无法读取配置文件 config.json，更改未保存",
-      "writeFailed": "未能写入配置文件 config.json：{{error}}",
       "shortcutFailed": "未能更新桌面快捷方式，请检查权限后重试"
     },
     "packaged": {
       "invalidDistribution": "无效的发行配置",
       "configNotJson": "配置文件不是有效的 JSON 格式，未作修改：{{path}}",
-      "webUiUnusable": "界面组件无法加载（web-ui {{reason}}）。请重新下载完整安装包；若使用便携版，请完整解压后再启动。",
-      "seedMissing": "内置角色库缺少必要组件：{{ids}}",
-      "catalogMissing": "角色目录不存在：{{path}}",
-      "catalogInvalid": "角色目录无效：{{error}}",
-      "composeFailed": "发行角色库合成失败：{{error}}"
+      "webUiUnusable": "界面组件无法加载（web-ui {{reason}}）。请重新下载完整安装包；若使用便携版，请完整解压后再启动。"
     },
     "link": {
       "missing": "该动作缺少资源文件",
       "unknownAction": "角色无此动作",
       "switching": "正在切换角色",
-      "modUnsupported": "当前版本角色不支持外观模组设置",
       "modBusy": "正在切换角色，请稍后再试",
       "modRefused": "角色未应用该组外观模组设置（当前外观可能不含开关表）",
       "overridesTooLarge": "变更项过多，超出单次传输限制，未能生效",
@@ -3412,6 +3404,14 @@ export interface Resources {
     "import_failed": {
       "reason": "角色包没有导入成功",
       "next": "检查文件是否完整后再导入一次；仍失败时打开详情复制诊断信息"
+    },
+    "config_unreadable": {
+      "reason": "设置文件读不出来，这次修改没有保存",
+      "next": "在「设置」里点「打开配置文件」，改好内容后再试"
+    },
+    "write_failed": {
+      "reason": "没能写入设置文件，这次修改没有保存",
+      "next": "关掉正在使用 config.json 的程序，再试一次"
     },
     "disk_full": {
       "reason": "磁盘空间不足，这次修改没有保存",

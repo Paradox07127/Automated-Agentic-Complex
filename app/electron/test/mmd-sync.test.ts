@@ -1,7 +1,12 @@
 // The shared MMD library's bake into the current character, over fake ports.
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { MmdSync, type MmdSyncResult } from '../src/common/mmd-sync.ts';
+import { shellMmdSync } from '../src/main/ops/character.ts';
+import { writeLibrary } from './character-package.ts';
 import { settle } from './wait.ts';
 
 const RESULT: MmdSyncResult = { character: 'si', version: '1.2.4', baked: ['mmd_a'], renamed: [], music: [], removed: [], failed: [] };
@@ -39,4 +44,30 @@ test('舞蹈 turned off stops the bake under way, and an edit of hers does not s
   await sync.without(async () => {});
   await settle();
   assert.deepEqual([runs, sync.state.running], [1, false]);
+});
+
+test('a launch starts no program while the dances and her package are as the last sync left them; a new dance or a new package does', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'mmd-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const catalog = writeLibrary(dir, [{ id: 'si', entries: { 'character.json': { id: 'si' } } }]);
+  mkdirSync(join(dir, 'mmd-library'));
+  const list = (text: string) => writeFileSync(join(dir, 'mmd-library', 'index.json'), text);
+  let runs = 0, failed: MmdSyncResult['failed'] = [];
+  const launch = async () => {
+    const before = runs;
+    await shellMmdSync({ catalog, runTool: async () => {
+      runs += 1;
+      return { status: 0, stderr: '', last: JSON.stringify({ ...RESULT, baked: [], failed }) };
+    }, reload: async () => {}, current: () => 'si', log: () => {} }).sync.follow('si');
+    return runs - before;
+  };
+  list('one');
+  failed = [{ id: 'mmd_a', reason: 'bake_failed', detail: '' }];
+  assert.deepEqual([await launch(), await launch()], [1, 1], 'a dance that did not go in is tried again');
+  failed = [];
+  assert.deepEqual([await launch(), await launch()], [1, 0]);
+  list('two');
+  assert.deepEqual([await launch(), await launch()], [1, 0]);
+  mkdirSync(join(dir, 'user', 'si', '1.0.0'), { recursive: true });
+  assert.deepEqual([await launch(), await launch()], [1, 0]);
 });

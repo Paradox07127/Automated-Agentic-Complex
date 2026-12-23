@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 
+from character_library import Library
 from sessions.approvals import ApprovalBroker
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
@@ -240,6 +241,8 @@ def main(secret_store=None):
           f"ui runtime: {runtime.resolve()}; character: {args.character}; "
           f"mouth: {'on' if mouth else f'off ({mouth_off})'}",
           flush=True)
+    if args.character_catalog is not None:
+        threading.Thread(target=Library.prune, args=(args.character_catalog, LOG.info), name="library-prune", daemon=True).start()
     try:
         while serving.is_alive():  # a timed join lets the main thread take signals
             serving.join(0.5)

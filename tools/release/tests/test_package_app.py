@@ -70,10 +70,7 @@ class SingleAppStageTests(unittest.TestCase):
         art = self.root / 'art'; (art / 'brand').mkdir(parents=True)
         (art / 'brand/AppIcon.icns').write_bytes(b'icon')
         (art / 'art-manifest.json').write_text(json.dumps(dict(files=[dict(file='brand/AppIcon.icns')])), encoding='utf-8')
-        # The app ships no characters: an empty directory is a library without characters.
-        library = self.root / 'library'; library.mkdir()
         self.args = SimpleNamespace(output=self.root / 'out',
-            library=library,
             python=python, harness_runtime=prepared_fixture(self.root / 'harness'),
             host=binaries / 'metal-avatar-host', build_version='20261106.5', web_dist=web, ui_art=art,
             fbx_tool=synthetic_fbx_tool(binaries), lzfse_lib=synthetic_library(binaries, 'liblzfse-decode.dylib'),
@@ -127,7 +124,6 @@ class SingleAppStageTests(unittest.TestCase):
         lock = json.loads((self.resources / 'composition.lock.json').read_text(encoding='utf-8'))
         self.assertFalse([ref['id'] for ref in lock['components'] if ref['id'].startswith('characters.')])
         distribution = json.loads((self.resources / 'distribution.json').read_text(encoding='utf-8'))
-        self.assertIsNone(distribution['defaultCharacter'])
         python = self.components / 'runtime.python'
         agentd = self.components / 'agentd'
         python_entry = json.loads((python / 'component.json').read_text(encoding='utf-8'))['entrypoints']['python']

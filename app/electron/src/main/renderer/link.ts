@@ -7,7 +7,7 @@ import { i18n } from '../../common/i18n.ts';
 import { MAX_SOCKET_PATH, runEndpoint } from '../../common/agentd.ts';
 import {
   type Actions, type AvatarHello, type BodyAction, type BodyState, type Box, boxContains, type CompanionBuild,
-  COMPANION_CAPABILITIES, companionHello, CURSOR,
+  companionHello, CURSOR,
   CursorKinematics, decodeLine, type Body, detailOf, encodeLine, type Failure, failureOf, helloFallback, type MotionOverridesReceipt,
   type PointerState, type ReactionTrigger, SPEECH_CANCEL_REASONS, TERMINAL_BEHAVIOR_PHASES,
   fpsTier, LineFramer, MAX_LINE, type Stats, type UserFps, Watchdog,
@@ -113,14 +113,6 @@ export type ActionSpeed = C2a['play_action']['speed'];
 type Command = { [K in keyof C2a]: 'req' extends keyof C2a[K] ? Omit<C2a[K], 'req'> : never }[keyof C2a];
 export interface MotionOverrides { chains: Record<string, boolean>; pools: Record<string, { clip: string; weight: number }[]>;
   blend_in: Record<string, number> }
-/** The capabilities this shell lists only when its caller says it sends their messages. */
-export type OfferedCapability = 'pass_through' | 'render_live' | 'camera_free' | 'camera_track' | 'capture'
-  | 'motion_overrides' | 'play_chain' | 'photo' | 'camera_bust' | 'camera_lens' | 'action_transport' | 'live_pose'
-  | 'room_switch' | 'capture_looks';
-/** The ops send these messages. */
-export const MOTION_OFFERS: readonly OfferedCapability[] = ['motion_overrides', 'play_chain', 'action_transport'];
-/** 拍照's window sends `capture`; `photo` lets `set_render` carry `photo`. */
-export const CAPTURE_OFFERS: readonly OfferedCapability[] = ['render_live', 'photo', 'capture'];
 /** `capture_looks`' request: each look's appearance of `character` in the package at `package` with its `overlay`, written as a
  *  `width`×`height` PNG to its absolute `file`. */
 export interface LooksRequest { package: string; overlay: string | null; character: string; width: number; height: number;
@@ -150,13 +142,13 @@ export interface LinkOptions {
   remembered?: Remembered;
   /** Scales the reply timeouts; tests shorten them with it. */
   timeScale?: number;
-  /** The pointer in C3 global points; with it the link sends `cursor` and lists `pointer`. */
+  /** The pointer in C3 global points; with it the link sends `cursor` and `pointer`. */
   cursor?(): { x: number; y: number };
   /** A mouse button is held. */
   buttonsDown?(): boolean;
-  /** `trace_epoch`, monotonic across restarts; needed with onTrace. */
+  /** `trace_epoch`, monotonic across restarts. */
   traceEpoch?(): number;
-  /** Each receiver below lists its message's capability (companionList) and gets the message without `v` and `type`. */
+  /** Each receiver below gets its message without `v` and `type`. */
   onTrace?(events: A2c['trace']['events']): void;
   onBehaviorReceipt?(receipt: Body<A2c['behavior_receipt']>): void;
   onMotionState?(state: Body<A2c['motion_state']>): void;
@@ -172,6 +164,7 @@ export interface LinkOptions {
   onSpeechCancelled?(speechId: string, reason: string): void;
   /** At a drop, `interrupted` `connection_lost` for each speech still open. */
   onPlayback?(body: Body<A2c['playback']>): void;
+  /** With it the hello lists SURFACE_CAPABILITIES. */
   onSurfaceTrack?(e: SurfaceTrackEvent): void;
   onDrop?(d: DropEvent): void;
   onDragBegin?(): void;
@@ -191,8 +184,6 @@ export interface LinkOptions {
   onMotionSettings?(character: string): void;
   /** The character when `hello.character` is omitted or empty. */
   defaultCharacter?: () => string | null;
-  /** Listed after the others, for a caller that sends their messages. */
-  offers?: readonly OfferedCapability[];
 }
 
 class Connection {
@@ -268,15 +259,6 @@ function sampleKinematics(c: Connection, t: number, p: { x: number; y: number },
 /** The largest rect protocol/C3-host-ipc/messages/rect.json takes, around the main screen's corner. */
 const EVERYWHERE: Box[] = [{ x: -50_000, y: -50_000, w: 100_000, h: 100_000 }];
 
-/** What the link lists in its hello: a receiver's capability only when the receiver is given, then `offers`. */
-function companionList(o: LinkOptions): string[] {
-  const given: [string, unknown][] = [['trace', o.onTrace], ['behavior_receipt', o.onBehaviorReceipt], ['pointer', o.cursor],
-    ['motion_requests', o.onMotionRequest], ['presentation', o.onPresentationState], ['drop', o.onDrop], ['reactions', o.onReaction],
-    ['touch', o.touchSettings], ['poses', o.onPoseState], ['camera_gesture', o.onCameraGesture], ['surfaces', o.onSurfaceTrack],
-    ['opacity', o.onSurfaceTrack], ['layering', o.onSurfaceTrack], ['window_play', o.onSurfaceTrack], ['right_drag', o.onRightDrag], ['moving', o.onMoving]];
-  return [...COMPANION_CAPABILITIES, ...given.filter(([, receiver]) => receiver !== undefined).map(([name]) => name), ...o.offers ?? []];
-}
-
 /** `m` without `v` and `type`. */
 function body<M extends A2cMessage>({ v: _v, type: _type, ...rest }: M): Body<M> {
   return rest;
@@ -321,7 +303,6 @@ export class HostLink {
   listening = false;
   /** Why a unix start did not listen: `pipe_in_use` when another process holds the socket, else `link_start_failed`. */
   startFailure: Failure | null = null;
-  readonly companionCapabilities: string[];
   private readonly requests = new Map<number, OpenRequest>();
   /** Kept across reconnects, as the next three. */
   hidden = false;
@@ -358,7 +339,6 @@ export class HostLink {
 
   constructor(options: LinkOptions) {
     this.options = options;
-    this.companionCapabilities = companionList(options);
   }
 
   get path(): string { return this.options.path; }
@@ -397,15 +377,9 @@ export class HostLink {
     this.sendPassThrough(this.passThrough);
   }
 
-  /** Both this link and `c`'s avatar list `capability`. */
-  private both(c: Connection, capability: string): boolean {
-    return c.lists(capability) && this.companionCapabilities.includes(capability);
-  }
-
-  /** The handshaken connection when both sides list each of `capabilities`; null otherwise. */
-  private listing(...capabilities: string[]): Connection | null {
-    const c = this.conn;
-    return c !== null && capabilities.every((x) => this.both(c, x)) ? c : null;
+  /** The handshaken connection when she lists `capability`; null otherwise. */
+  private listing(capability: string): Connection | null {
+    return this.conn?.lists(capability) ? this.conn : null;
   }
 
   on(listener: (e: LinkEvent) => void): () => void {
@@ -633,7 +607,7 @@ export class HostLink {
     c.hello = hello;
     c.watchdog = new Watchdog(now(), this.rendererStartedAt);
     const character = this.currentCharacter = hello.character || this.options.defaultCharacter?.() || null;
-    this.write(c, companionHello(this.options.pid, this.options.build, this.companionCapabilities, this.options.onTrace && this.options.traceEpoch?.()));
+    this.write(c, companionHello(this.options.pid, this.options.build, this.options.onSurfaceTrack !== undefined, this.options.traceEpoch?.()));
     if (this.hidden) this.command(c, { v: 1, type: 'set_visible', visible: false });
     else this.options.onAvatarShown?.();
     this.syncLinkTimers();
@@ -649,7 +623,7 @@ export class HostLink {
     this.emit({ kind: 'character', event: { kind: 'current', id: character, ...(fallback !== null && { fallback }) } });
     this.reportLooks(hello, character, true);
     // The launch arguments carried the sets of the character asked for, not of the one shown in its place.
-    if (fallback === null || !c.lists('mod_settings')) return;
+    if (fallback === null) return;
     for (const [appearance, values] of Object.entries(this.options.remembered?.modSettings(character) ?? {})) {
       this.setModSettings(character, appearance, values)
         .catch((e: Error) => this.options.log(`set_mod_settings appearance=${appearance} at hello failed: ${e.message}`));
@@ -900,14 +874,12 @@ export class HostLink {
     const c = this.conn, f = c?.body.frame;
     if (!c || !f) return;
     const t = now(), g = this.options.cursor!(), box = c.body.box, onBody = c.body.hit(g);
-    if (c.lists('pointer')) {
-      sampleKinematics(c, t, g, box, onBody);
-      const last = c.pointerSent, s = t - c.pointerAt >= CURSOR.pointerInterval ? c.kinematics.state(t) : last;
-      if (s.hoverMs !== last.hoverMs || s.near !== last.near || s.shake !== last.shake || Math.abs(s.speed - last.speed) >= CURSOR.pointerSpeedStep) {
-        c.pointerSent = s;
-        c.pointerAt = t;
-        this.write(c, { v: 1, type: 'pointer', speed: s.speed, hover_ms: s.hoverMs, near: s.near, shake: s.shake });
-      }
+    sampleKinematics(c, t, g, box, onBody);
+    const told = c.pointerSent, s = t - c.pointerAt >= CURSOR.pointerInterval ? c.kinematics.state(t) : told;
+    if (s.hoverMs !== told.hoverMs || s.near !== told.near || s.shake !== told.shake || Math.abs(s.speed - told.speed) >= CURSOR.pointerSpeedStep) {
+      c.pointerSent = s;
+      c.pointerAt = t;
+      this.write(c, { v: 1, type: 'pointer', speed: s.speed, hover_ms: s.hoverMs, near: s.near, shake: s.shake });
     }
     const grow = CURSOR.margin + CURSOR.near;
     const near = box !== null && g.x >= box.x - grow && g.x <= box.x + box.w + grow && g.y >= box.y - grow && g.y <= box.y + box.h + grow;
@@ -944,7 +916,7 @@ export class HostLink {
     return this.conn !== null && this.write(this.conn, m);
   }
 
-  /** send() when both sides list `capability`; false otherwise. */
+  /** send() when she lists `capability`; false otherwise. */
   private sendListed(capability: string, m: C2aMessage): boolean {
     return this.listing(capability) !== null && this.send(m);
   }
@@ -971,10 +943,10 @@ export class HostLink {
   }
 
   /** The anchor (`x` and `y` together), the scale and/or `ground`, points from the bottom of the visible frame up to her
-   *  floor's front line; false for an avatar that does not list `placement`. */
+   *  floor's front line; false when not sent. */
   sendSetPlacement(p: { x?: number; y?: number; scale?: number; ground?: number }, onResult?: (r: CommandResult) => void): boolean {
     const c = this.conn;
-    return c !== null && c.lists('placement') && this.command(c, { v: 1, type: 'set_placement', ...p }, onResult);
+    return c !== null && this.command(c, { v: 1, type: 'set_placement', ...p }, onResult);
   }
 
   /** Waits while the avatar restarts for her hello, at most LINK_TIMING.relink seconds. */
@@ -1062,7 +1034,7 @@ export class HostLink {
 
   /** Pauses, resumes or seeks to `at` seconds the play shown; resolves on her `ack` ok. */
   controlAction(op: TransportOp, at?: number): Promise<void> {
-    const c = this.listing('action_transport'), shown = this.shown;
+    const c = this.listing('actions'), shown = this.shown;
     if (c === null) return Promise.reject(unsupported());
     if (shown === null) return Promise.reject(new ActionFailure('not_playing', i18n.t('appMain:link.notPlaying')));
     return new Promise((resolve, reject) => {
@@ -1160,10 +1132,10 @@ export class HostLink {
     if (c === null) return false;
     const m: C2a['set_character'] = { v: 1, type: 'set_character', id };
     if (appearance !== null) m.appearance = appearance;
-    const hidden = c.lists('layers') ? this.options.remembered?.hiddenLayers(id) : null;
+    const hidden = this.options.remembered?.hiddenLayers(id);
     if (hidden) m.hidden_layers = hidden;
     // Every remembered appearance of the new character, left out when the line would not fit.
-    const mods = c.lists('mod_settings') ? this.options.remembered?.modSettings(id) ?? {} : {};
+    const mods = this.options.remembered?.modSettings(id) ?? {};
     if (Object.keys(mods).length > 0) {
       m.mod_settings = mods;
       if (Buffer.byteLength(JSON.stringify(m)) >= MAX_LINE) {
@@ -1193,9 +1165,9 @@ export class HostLink {
     return this.send({ v: 1, type: 'set_appearance', id });
   }
 
-  /** The whole hidden set, when she lists `layers`; the reply or the LINK_TIMING.appearance timeout comes as a `layers` event. */
+  /** The whole hidden set; the reply or the LINK_TIMING.appearance timeout comes as a `layers` event. */
   sendSetLayers(hidden: string[]): boolean {
-    if (!this.conn?.lists('layers')) return false;
+    if (this.conn === null) return false;
     clearTimeout(this.layersRequest?.timer);
     this.layersRequest = { hidden, timer: this.after(LINK_TIMING.appearance, () => {
       this.layersRequest = null;
@@ -1222,7 +1194,7 @@ export class HostLink {
   /** One appearance's whole set; resolves with what she draws of it. */
   async setModSettings(character: string, appearance: string, values: ModValues): Promise<ModReceipt> {
     const c = this.conn;
-    if (!c?.lists('mod_settings')) throw new ActionFailure('failed', i18n.t('appMain:link.modUnsupported'));
+    if (c === null) throw disconnected();
     const m = await this.request(c, { v: 1, type: 'set_mod_settings', character, appearance, values }, 'mod_settings', LINK_TIMING.ack,
       (why) => refusal(why, i18n.t('appMain:link.modBusy'), i18n.t('appMain:link.modRefused')));
     return { ...m, adjusted: m.adjusted ?? [] };
@@ -1243,12 +1215,11 @@ export class HostLink {
   }
 
   sendSurfaces(seq: number, windows: SurfaceWindow[]): boolean {
-    return this.sendListed('surfaces', { v: 1, type: 'surfaces', seq, windows });
+    return this.send({ v: 1, type: 'surfaces', seq, windows });
   }
 
-  /** `above` needs `layering`. */
   sendSurface(s: SurfaceUpdate): boolean {
-    return this.sendListed('window' in s && s.window.above !== undefined ? 'layering' : 'surfaces', { v: 1, type: 'surface', ...s });
+    return this.send({ v: 1, type: 'surface', ...s });
   }
 
   /** The covering window, or null when she is no longer covered. */
@@ -1257,7 +1228,7 @@ export class HostLink {
   }
 
   sendWindowPlay(pose: WindowPose): boolean {
-    return this.sendListed('window_play', { v: 1, type: 'window_play', ...pose });
+    return this.send({ v: 1, type: 'window_play', ...pose });
   }
 
   /** All current rects in global points, `[]` to clear; every screen while she takes no clicks. */
@@ -1281,42 +1252,28 @@ export class HostLink {
     if (device !== undefined && this.conn?.lists('audio_output')) this.send({ v: 1, type: 'set_audio_output', device });
   }
 
-  /** `touchSettings()` changed; sent again when both sides list `touch`, as at each hello. */
+  /** `touchSettings()` changed; sent again, as at each hello. */
   touchSettingsChanged(): void {
     const s = this.options.touchSettings;
-    if (s) this.sendListed('touch', { v: 1, type: 'touch_settings', ...s() });
+    if (s) this.send({ v: 1, type: 'touch_settings', ...s() });
   }
 
-  /** The groups in `payload`, without the fields of a capability she does not list and `yaw` within [-90, 90] without
-   *  `camera_free`; false when no camera field is left. */
   sendSetRender(payload: Record<string, unknown>, onResult?: (r: CommandResult) => void): boolean {
-    const c = this.listing('render_live');
+    const c = this.conn;
     if (c === null) return false;
     // The payload's groups come from settings (camera-model.ts), which build them untyped.
     const m = { ...payload, v: 1, type: 'set_render' } as Omit<C2a['set_render'], 'req'>;
-    if (m.camera !== undefined) {
-      const camera = { ...m.camera };
-      const drop = (capability: string, ...keys: (keyof typeof camera)[]) => { if (!this.both(c, capability)) for (const key of keys) delete camera[key]; };
-      if (!this.both(c, 'camera_free') && typeof camera.yaw === 'number') camera.yaw = Math.min(Math.max(camera.yaw, -90), 90);
-      drop('camera_free', 'zoom', 'sway', 'closeup', 'live');
-      drop('camera_track', 'track');
-      drop('camera_bust', 'framing');
-      drop('camera_lens', 'distance', 'fov', 'head', 'size', 'rise', 'cover', 'edge');
-      if (Object.keys(camera).length === 0) return false;
-      m.camera = camera;
-      // A live sample still waiting would land after this camera; its timer finds nothing and sends nothing.
-      c.cameraLivePending = null;
-    }
-    if (!this.both(c, 'photo')) delete m.photo;
+    // A live sample still waiting would land after this camera; its timer finds nothing and sends nothing.
+    if (m.camera !== undefined) c.cameraLivePending = null;
     return this.command(c, m, onResult);
   }
 
   /** A sample of a gesture in progress, without `req`; samples within LINK_TIMING.cameraLive of the last one sent merge into
-   *  the newest, which goes out then. `zoom` is 全身's; `lens`, 半身's camera and box, only when both list `camera_lens`. */
+   *  the newest, which goes out then. `zoom` is 全身's; `lens` 半身's camera and box. */
   sendCameraLive(yaw: number, pitch: number, zoom?: number, lens?: { distance: number; fov: number; head?: number; size?: number; rise?: number; cover?: boolean }): boolean {
-    const c = this.listing('render_live', 'camera_free');
+    const c = this.conn;
     if (c === null) return false;
-    const camera = { yaw, pitch, ...(zoom !== undefined && { zoom }), live: true, ...(lens !== undefined && this.both(c, 'camera_lens') && lens) };
+    const camera = { yaw, pitch, ...(zoom !== undefined && { zoom }), live: true, ...lens };
     const waiting = c.cameraLivePending !== null;
     c.cameraLivePending = { v: 1, type: 'set_render', camera };
     const flush = () => {
@@ -1334,7 +1291,7 @@ export class HostLink {
 
   /** Asks for, or ends, the conversation close-up. */
   sendCloseup(on: boolean): boolean {
-    const c = this.listing('render_live', 'camera_free');
+    const c = this.conn;
     return c !== null && this.command(c, { v: 1, type: 'set_render', camera: { closeup: on } });
   }
 
@@ -1355,13 +1312,13 @@ export class HostLink {
 
   /** The answer comes as onPresentationState. */
   sendSetPresentation(req: number, character: string, input: Omit<C2a['set_presentation'], 'v' | 'type' | 'req' | 'character'>): boolean {
-    return this.sendListed('presentation', { ...input, v: 1, type: 'set_presentation', req, character });
+    return this.send({ ...input, v: 1, type: 'set_presentation', req, character });
   }
 
   /** `character`'s whole set; resolves with what she took of it. */
   async setMotionOverrides(character: string, { chains, pools, blend_in }: MotionOverrides): Promise<MotionOverridesReceipt> {
-    const c = this.listing('motion_overrides');
-    if (!c?.lists('actions')) throw new ActionFailure('failed', i18n.t('appMain:shared.motionsUnsupported'));
+    const c = this.listing('actions');
+    if (c === null) throw new ActionFailure('failed', i18n.t('appMain:shared.motionsUnsupported'));
     const m = { v: 1, type: 'set_motion_overrides', character, chains, pools, blend_in } as const;
     if (Buffer.byteLength(JSON.stringify({ ...m, req: c.nextReq })) >= MAX_LINE) {
       this.options.log(`set_motion_overrides character=${character} not sent: over ${MAX_LINE} bytes`);
@@ -1374,8 +1331,8 @@ export class HostLink {
 
   /** The chain from `start` once; `action_played` with `chain` follows an ok `ack`. */
   playChain(playId: string, character: string, start: string, speed?: ActionSpeed, onResult?: (r: CommandResult) => void): boolean {
-    const c = this.listing('play_chain');
-    return c !== null && c.lists('actions') && this.command(c, { v: 1, type: 'play_chain', play_id: playId, character, start, speed }, onResult);
+    const c = this.listing('actions');
+    return c !== null && this.command(c, { v: 1, type: 'play_chain', play_id: playId, character, start, speed }, onResult);
   }
 
   /** Her `captured` file name and pixel size. Fails with code `unsupported`, `busy`, `failed` or `timeout`. */
@@ -1388,8 +1345,8 @@ export class HostLink {
 
   /** The ids of the looks written. Fails as capture() does. */
   async captureLooks(r: LooksRequest): Promise<string[]> {
-    const c = this.listing('capture_looks');
-    if (c === null) throw captureFailure('unsupported');
+    const c = this.conn;
+    if (c === null) throw disconnected();
     return (await this.request(c, { v: 1, type: 'capture_looks', ...r }, 'captured_looks', LINK_TIMING.looks, captureFailure)).written;
   }
 }

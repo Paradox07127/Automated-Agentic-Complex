@@ -2,7 +2,7 @@
 
 [English](components.en.md)
 
-Agentic Complex 的安装包由 7 种组件组成（`characters.<id>` 每个角色一个）。macOS 和 Windows 都有发行版：macOS 是一个 `Agentic Complex.app`；Windows 是 `tools/release/package_windows.py` 装出的 `Agentic Complex\` 目录，以 Velopack 的 `Setup.exe` 和便携 zip 发行（目录结构见 [Windows 便携版](../tools/release/README.md#windows-便携版)），C11 清单与组合锁的平台是 `windows-x64`。下文的文件位置按 macOS 写。`voice.gsv`、`props.cardtable` 和 `service.mocap` 不在安装包里，用到时下载，见[可下载组件](#5-可下载组件)。
+Agentic Complex 的安装包由 6 种组件组成，不带角色。macOS 和 Windows 都有发行版：macOS 是一个 `Agentic Complex.app`；Windows 是 `tools/release/package_windows.py` 装出的 `Agentic Complex\` 目录，以 Velopack 的 `Setup.exe` 和便携 zip 发行（目录结构见 [Windows 便携版](../tools/release/README.md#windows-便携版)），C11 清单与组合锁的平台是 `windows-x64`。下文的文件位置按 macOS 写。`voice.gsv`、`props.cardtable` 和 `service.mocap` 不在安装包里，用到时下载，见[可下载组件](#5-可下载组件)。
 
 ## 1. 组件
 
@@ -14,7 +14,6 @@ Agentic Complex 的安装包由 7 种组件组成（`characters.<id>` 每个角�
 | `runtime.python` | CPython（标准库在 `python312.zip`）和 agentd 用的 Python 依赖，都带预编译 .pyc；入口 `bin/agentic-complex-python` | — | `Contents/Resources/components/<ID>/` |
 | `agentd` | agentd 代码（带预编译 .pyc）、`content/`、`agentd_launcher.py`、`character_tool.py` 等工具 | `runtime.python` | 同上 |
 | `harness.pi` | Node 和 Pi 运行时 | — | 同上 |
-| `characters.<id>` | 一个角色包 | — | 同上 |
 
 - 每个组件目录里有 `component.json`（ID、版本、文件数和大小、入口、依赖）。host 和 renderer 的文件在 app 内原位，其余组件的文件在 `payload/` 下。
 - 浏览器扩展（`agent/browser`）不进发行产物。
@@ -38,8 +37,6 @@ Agentic Complex 的安装包由 7 种组件组成（`characters.<id>` 每个角�
 | `renderer` | 「角色」：失败：缺少 renderer 组件 | 后台、网页面板 |
 | `agentd` | 「后台」：失败：缺少 agentd 组件。导入角色包、导入动作时提示「缺少 agentd 组件」 | 角色照常显示 |
 | `runtime.python` | 「后台」：失败：缺少 agentd 组件 | 角色照常显示 |
-| 某个 `characters.<id>`，已有角色库 | 无 | 全部。宿主继续用已有的角色库，日志记 `seed migration deferred` |
-| `agentd`、`runtime.python` 或某个 `characters.<id>`，首次启动、还没有角色库 | 「角色」「后台」：失败：未找到角色库：缺少 `<ID>` 组件 | 状态栏菜单。补上组件后，下次启动自动建角色库 |
 | `web-ui` | 主窗口打开后备页「启动准备失败」：界面组件无法加载（`web-ui <原因>`），请重新下载完整安装包；状态栏菜单：配置错误：同一句 | 只有状态栏菜单；角色和后台都不启动 |
 
 子进程崩溃时按退避重启：300 秒内崩 5 次就停在「失败」。渲染器以退出码 78（角色包和程序版本不符）或 69（无法使用 GPU）退出时直接进「失败」，不重启。
@@ -55,7 +52,6 @@ Agentic Complex 的安装包由 7 种组件组成（`characters.<id>` 每个角�
 | `web-ui` | `npm --prefix web run dev`，打开 `/main.html#/overview`。假桥代替宿主和 agentd | — | `web-unit`、`web-visual` |
 | `runtime.python` | `<python> -c 'import sys; print(sys.version)'` | — | 发行时的 `artifact_smoke.py` |
 | `agentd` | `<python> <agentd>/agentd_launcher.py --agentd-dir <agentd>/agentd -- --port 0 --state-dir <目录> --character-catalog <角色库>/current.json`。端口为 0 时由系统挑，实际端口写在 `<目录>/ui-runtime.json`。不带 `--character-catalog`（也没设 `AGENTD_DEV_CATALOG`）时 agentd 没有角色库，启动后没有角色。参数换成 `-- --describe` 时只打印契约版本 | 不需要宿主 | `agentd-unit`（`test_c9_process.py` 等） |
-| `characters.<id>` | `<python> <agentd>/agentd/character_tool.py validate <角色包目录>` | — | `agentd-unit`（`test_character_library.py`） |
 | 浏览器扩展（不是发行组件） | `node --test agent/browser/extension/test_*.mjs` | native host 在 agentd 不在时照常运行，报 agentd 不在 | `browser-unit` |
 
 组件通过各自的接口交换数据。对照上表单独验证每个入口，再检查应用能否启动并加载所需组件。

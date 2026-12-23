@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { storedSwitches } from '../src/common/looks.ts';
-import { MOTION_OFFERS } from '../src/main/renderer/link.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { rendererReports } from '../src/main/renderer/reports.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
@@ -59,7 +58,7 @@ test('a motion the user turned off, a stopped speech and one cut by a lost link 
     motion_overrides: { aster: { chains: { wave: false }, pools: {}, blend_in: { nod: 0.5 } } } });
   const dir = mkdtempSync(join(tmpdir(), 'rep-'));
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' }, fps: () => ({ userFps: 60, batteryLow: true }), log: () => {},
-    offers: MOTION_OFFERS, remembered: { hiddenLayers: () => null, modSettings: () => ({}), switches: (c) => storedSwitches(state.settings, c) }, ...reports.options });
+    remembered: { hiddenLayers: () => null, modSettings: () => ({}), switches: (c) => storedSwitches(state.settings, c) }, ...reports.options });
   link.on(reports.linkEvent);
   await link.start();
   link.rendererStarted();

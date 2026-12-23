@@ -183,6 +183,8 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `page_exception` | shell | 页面出错了，部分内容可能没有显示 | 切到别的页面再回来；反复出现时复制诊断信息 | 复制诊断信息 |
 | `switch_failed` | shell | 角色没有切换成功 | 换回之前的角色，或重新导入这个角色包后再切换 | 打开日志目录 |
 | `import_failed` | shell | 角色包没有导入成功 | 检查文件是否完整后再导入一次；仍失败时打开详情复制诊断信息 | 导入角色包 |
+| `config_unreadable` | shell | 设置文件读不出来，这次修改没有保存 | 在「设置」里点「打开配置文件」，改好内容后再试 | — |
+| `write_failed` | shell | 没能写入设置文件，这次修改没有保存 | 关掉正在使用 config.json 的程序，再试一次 | — |
 | `disk_full` | shell | 磁盘空间不足，这次修改没有保存 | 腾出一些空间后再试 | — |
 | `no_state` | agentd | 后台服务尚未就绪 | 稍后重试 | — |
 | `no_library` | agentd | 后台服务没有角色库 | 导入一个角色包 | 导入角色包 |

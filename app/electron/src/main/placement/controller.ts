@@ -56,7 +56,6 @@ export class AvatarPlacer {
   private keepClear = new KeepClearState();
   private sources: KeepClearRect[] = [];
   private sourcesAt = -Infinity;
-  private scaleSetting: number | null = null;
   private keepClearOfMainOn = false;
   /** Points; null while none is saved or set. */
   private ground: number | null = null;
@@ -115,11 +114,11 @@ export class AvatarPlacer {
     return p && placementArgument(p);
   }
 
-  setScale(scale: number): void {
-    if (scale === this.scaleSetting) return;
-    const known = this.scaleSetting !== null;
-    this.scaleSetting = scale;
-    if (known) this.o.link.sendSetPlacement({ scale });
+  /** Whether she took the size. */
+  setScale(scale: number): Promise<boolean> {
+    return new Promise((resolve) => {
+      if (!this.o.link.sendSetPlacement({ scale }, (r) => resolve(r.ok))) resolve(false);
+    });
   }
 
   resizeStart(): (ResizeStart & { ground: number }) | null {
@@ -233,8 +232,6 @@ export class AvatarPlacer {
         const p: AvatarPlacement = { x: m.x, y: m.y, scale: m.scale, displayId: m.display_id };
         const anchor = this.o.space.pointFromC3(p);
         this.placement = { ...p, ...anchor, displayId: this.o.space.displayFromC3(p.displayId, p) };
-        // The size slider shows this scale, so saving it again sends nothing.
-        this.scaleSetting = p.scale;
         const character = this.o.link.currentCharacter;
         if (character !== null) {
           const name = this.key(this.placement.displayId), old = this.place(character);

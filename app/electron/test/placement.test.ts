@@ -7,6 +7,9 @@ import type { Display, Rectangle } from 'electron';
 import type { C3Message } from '../src/common/c3.ts';
 import type { A2cMessage } from '../src/common/c3.generated.ts';
 import { defaultAnchor, type ScreenInfo } from '../src/common/placement.ts';
+import { PageSession } from '../src/common/page.ts';
+import { type OpsContext, registry } from '../src/main/ops/index.ts';
+import { opsContext } from './ops-context.ts';
 import { AvatarPlacer, type PlacementLink } from '../src/main/placement/controller.ts';
 import { readPlaces, readState, saveLastCharacter } from '../src/main/placement/store.ts';
 import type { FakeAnswer } from './fake-helper.ts';
@@ -95,6 +98,25 @@ test('地面高度: saved per character on 完成, told to every new renderer an
       s.link.message({ type: 'character_changed', id: character });
       assert.deepEqual(grounds(), [ground]);
     }
+  } finally {
+    s.done();
+  }
+});
+
+test('a size she did not take is not kept: the same one goes out again', async () => {
+  const s = placer({ fromDip: () => ({ x: 0, y: 0, w: 0, h: 0 }), rectFromC3: (r) => r, rectToC3: (r) => r, pointFromC3: (p) => p,
+    pointToC3: (p) => p, displayFromC3: (id) => id, displayKey: String, rectToHelper: (r) => r, screens: () => [main] });
+  const call = registry(opsContext(s.dir, { avatar: {} as OpsContext['avatar'], placement: s.p })).get('avatar.setScale')!;
+  const set = async () => call([1.5], new PageSession(() => {}));
+  try {
+    s.link.message({ type: 'placement', x: 0, y: 0, scale: 1, display_id: 1 });
+    s.link.capabilities = [];
+    await assert.rejects(set);
+    s.link.capabilities = ['placement'];
+    s.link.answers.push({ ok: false, reason: 'busy' });
+    await assert.rejects(set);
+    await set();
+    assert.deepEqual(s.link.take(), [1.5, 1.5].map((scale) => ({ v: 1, type: 'set_placement', scale })));
   } finally {
     s.done();
   }

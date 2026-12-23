@@ -263,8 +263,6 @@ def build(args,root=ROOT):
     web=tempfile.TemporaryDirectory(prefix='aac-web-')
     ui=build_web(root,Path(web.name)/'ui')
     python=Path(subprocess.check_output(['bash',str(root/'tools/platform/agentd-python.sh')],text=True, encoding='utf-8', errors='replace').strip())
-    # The app ships no characters: an empty directory is a library without characters to package_app.py.
-    library=Path(web.name)/'library';library.mkdir()
     runtime=args.python_runtime or Path(subprocess.check_output([str(python),'-I','-c','import sys;print(sys.base_prefix)'],text=True, encoding='utf-8', errors='replace').strip())
     if args.harness_runtime:validate_runtime(harness,root,execute=True)
     else:prepare(harness,python,root)
@@ -294,7 +292,7 @@ def build(args,root=ROOT):
         *(['--product-name',profile['product_name']] if profile.get('product_name') else []),
         *(['--app-version',profile['app_version']] if profile.get('app_version') else [])]
     command=[str(python),'-I',str(root/'tools/release/package_app.py'),
-        '--library',str(library),'--output',str(output),*shell,
+        '--output',str(output),*shell,
         *(['--host',str(binary_path(renderer)/'metal-avatar-host')] if renderer.is_dir() else []),
         '--python',str(runtime),'--harness-runtime',str(harness),'--web-dist',str(ui),'--fbx-tool',str(fbx_tool),'--lzfse-lib',str(lzfse_lib),
         '--image-lib',str(image_lib),'--fbx-model-tool',str(fbx_model_tool),*(['--ui-art',str(art)] if art else []),

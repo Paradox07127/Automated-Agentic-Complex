@@ -10,7 +10,7 @@ import { InteractiveOverlay, type OverlayOptions, type Region } from '../interac
 import { watch } from '../ops/events.ts';
 import type { HostLink } from '../renderer/link.ts';
 
-export type PhotoTarget = Pick<HostLink, 'hello' | 'companionCapabilities' | 'capture' | 'on'>;
+export type PhotoTarget = Pick<HostLink, 'capabilities' | 'capture' | 'on'>;
 
 interface PhotoOverlayOptions extends OverlayOptions {
   /** The connected displays, the main one first. */
@@ -48,7 +48,7 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
     const win = this.window();
     const v = this.visible = screen.visibleFrame;
     this.state = { anchor: this.toPage(this.o.fromC3(visual))!,
-      capture: this.o.link.hello?.capabilities.includes('capture') === true && this.o.link.companionCapabilities.includes('capture') };
+      capture: this.o.link.capabilities.includes('capture') };
     this.shot = null;
     this.states.send(this.state);
     this.unlink = this.o.link.on((e) => { if (e.kind === 'lost') this.end(); });

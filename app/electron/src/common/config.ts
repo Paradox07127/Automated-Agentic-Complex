@@ -176,7 +176,6 @@ export interface Config {
   /** `voice.breeze`'s breeze-server; '' without that component. */
   breezeServer: string;
   missingComponents: Record<string, string>;
-  characterLibraryMissing: string[];
   agentdPort: number;
   supportDir: string;
   /** `plugins`, each id it leaves out at the registry's default. */
@@ -320,8 +319,6 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
     gsvSidecarScript: optional(o, 'gsv_sidecar_script', str, warnings) ?? '',
     breezeServer: optional(o, 'breeze_server', str, warnings) ?? '',
     missingComponents: optional(o, 'missing_components', stringMap, warnings) ?? {},
-    // A character_catalog that loaded is a library, also one the user set after the launch that wrote character_library_missing.
-    characterLibraryMissing: characterCatalog === null ? optional(o, 'character_library_missing', strings, warnings) ?? [] : [],
     agentdPort: required(o, 'agentd_port', int),
     supportDir: optional(o, 'support_dir', str, warnings) ?? ctx.supportDir,
     plugins: optional(o, 'plugins', plugins, warnings) ?? DEFAULT_PLUGINS,

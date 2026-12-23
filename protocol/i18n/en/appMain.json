@@ -316,24 +316,17 @@
     "notListening": "Port {{port}} didn’t start listening within {{seconds}} s"
   },
   "settings": {
-    "configUnreadable": "Can’t read config.json; nothing was saved",
-    "writeFailed": "Couldn’t write config.json: {{error}}",
     "shortcutFailed": "Can’t change the desktop shortcut"
   },
   "packaged": {
     "invalidDistribution": "Invalid distribution config",
     "configNotJson": "The config file is not valid JSON and was left unchanged: {{path}}",
-    "webUiUnusable": "The interface component can’t be used: web-ui {{reason}}. Download the full installer again; for the portable version, extract all of it before opening.",
-    "seedMissing": "The bundled Operator library is missing components: {{ids}}",
-    "catalogMissing": "The Operator folder doesn’t exist: {{path}}",
-    "catalogInvalid": "Invalid Operator folder: {{error}}",
-    "composeFailed": "Couldn’t build the bundled Operator library: {{error}}"
+    "webUiUnusable": "The interface component can’t be used: web-ui {{reason}}. Download the full installer again; for the portable version, extract all of it before opening."
   },
   "link": {
     "missing": "This motion is missing its resource files",
     "unknownAction": "The Operator doesn’t have this motion",
     "switching": "Switching Operators",
-    "modUnsupported": "This Operator version doesn’t support appearance mod settings",
     "modBusy": "Switching Operators; try again shortly",
     "modRefused": "The Operator didn’t apply these appearance mod settings (the current appearance may have no switch table)",
     "overridesTooLarge": "Too many changes for one transfer; nothing was applied",

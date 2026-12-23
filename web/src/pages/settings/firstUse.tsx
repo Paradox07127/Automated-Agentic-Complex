@@ -153,7 +153,7 @@ export async function firstUse<T>(id: FirstUseId, ask: (spec: ConfirmSpec) => vo
 
 /** Saves config.json rows from any page, and says why when it could not. */
 export async function saveChoice(changes: Vals, what: string): Promise<void> {
-  const why = await getBridge().settings.save(changes).then((r) => r.error && saveRefused(r.error), () => i18next.t('settings:api.noNative'));
+  const why = await getBridge().settings.save(changes).then((r) => r.error && saveRefused(r), () => i18next.t('settings:api.noNative'));
   if (why) toast(i18next.t('settings:model.notSaved', { what, reason: why }), { severity: 'danger' });
 }
 

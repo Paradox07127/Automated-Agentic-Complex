@@ -51,9 +51,7 @@ class CanonicalReleaseTests(unittest.TestCase):
             self.assertTrue(sources_moved(before,source_state(root)))
     def release_repo(self,root):
         self.repo(root);(root/'private/renderer/host').mkdir(parents=True)
-        catalog=root/'library/current.json';catalog.parent.mkdir(parents=True);catalog.write_text('{}', encoding='utf-8')
-        profile=dict(schema='endfield-release-config/v1',character_catalog='library/current.json',
-            ui_art='.local/art',output_root='out')
+        profile=dict(schema='endfield-release-config/v1',ui_art='.local/art',output_root='out')
         for name in [*release.source_fingerprint.RELEASE_TOOLS,'tools/qa/suites.json']:
             path=root/name;path.parent.mkdir(parents=True,exist_ok=True);path.touch()
         path=root/'app/packaging/release.json';path.parent.mkdir(parents=True);path.write_text(json.dumps(profile), encoding='utf-8')
@@ -134,17 +132,6 @@ class CanonicalReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'gate receipt.*suites'):self.build(root,self.args(gate_receipt=path))
             path.write_text(json.dumps(self.receipt(root,suites_sha256=sha('tools/qa/suites.json','private/suites.json'))), encoding='utf-8')
             with self.assertRaisesRegex(AssertionError,'before the gate receipt'):self.build(root,self.args(gate_receipt=path))
-    def test_the_packager_gets_an_empty_library_though_the_profile_names_one(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);self.release_repo(root);output=root/'out/release'
-            gate_receipt.write(self.receipt(root),store=gate_receipt.store_dir(root))
-            package,seen=self.packaging(output,'PASS'),[]
-            def run(argv,**kwargs):
-                if len(argv)>2 and 'package_app.py' in argv[2]:
-                    library=Path(argv[argv.index('--library')+1]);seen.append((library,sorted(library.iterdir())))
-                return package(argv,**kwargs)
-            with mock.patch('sys.stdout',new_callable=io.StringIO):self.build(root,self.args(output=output),run=run)
-            self.assertEqual(len(seen),1);self.assertNotEqual(seen[0][0],root/'library');self.assertEqual(seen[0][1],[])
     def packaging(self,output,smoke_result):
         """Stub of the packaging subprocesses; the artifact smoke run must name the app and the gated fingerprint."""
         images={}

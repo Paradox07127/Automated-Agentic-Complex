@@ -4,7 +4,6 @@ import { mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { CAPTURE_OFFERS, MOTION_OFFERS } from '../src/main/renderer/link.ts';
 import { HostLink, type LinkOptions } from '../src/main/renderer/link.ts';
 import { rendererReports } from '../src/main/renderer/reports.ts';
 import { FakeAvatar, linkEnd, WAIT_OUT_SCALE } from './fake-avatar.ts';
@@ -111,11 +110,11 @@ test('a message that breaks its definition or whose handling throws is dropped a
   });
 });
 
-const REQUESTS = { offers: [...MOTION_OFFERS, ...CAPTURE_OFFERS] }, CAPABILITIES = ['ack', 'actions', 'capture', 'motion_overrides', 'render_live'];
+const CAPABILITIES = ['ack', 'actions', 'capture', 'motion_overrides', 'render_live'];
 const OVERRIDES = { chains: { a_start: false }, pools: {}, blend_in: { a_start: 0.2 } };
 
 test('a capture and a motion save end with her reply, her refusal or the lost link', async () => {
-  await withLink(REQUESTS, async (link) => {
+  await withLink({}, async (link) => {
     const a = await attach(link, { capabilities: CAPABILITIES });
     let seen = 0;
     /** The next message of `type` she gets. */
@@ -153,7 +152,7 @@ test('a capture and a motion save end with her reply, her refusal or the lost li
 });
 
 test('all the page waits for ends at once when the link is lost: a play, her list, a save, a switch of character, look and layers', async () => {
-  await withLink({ offers: MOTION_OFFERS }, async (link) => {
+  await withLink({}, async (link) => {
     const a = await attach(link, { capabilities: ['ack', 'actions', 'layers'] }), failed: string[] = [];
     link.on((e) => { if ((e.kind === 'character' || e.kind === 'appearance' || e.kind === 'layers') && e.event.kind === 'failed') failed.push(`${e.kind} ${e.event.reason}`); });
     const waiting = { play: link.playAction('aster', 'wave', 1, false), list: link.actions('aster'), save: link.saveSwitches('aster', { wave: false }) };
@@ -170,7 +169,7 @@ test('all the page waits for ends at once when the link is lost: a play, her lis
 });
 
 test('quitting reports no failure of a request under way, which would start her again', async () => {
-  await withLink(REQUESTS, async (link) => {
+  await withLink({}, async (link) => {
     const a = await attach(link, { capabilities: CAPABILITIES }), answers: unknown[] = [];
     link.sendSetRender({ facing: 'front' }, (r) => answers.push(r));
     link.stop();
@@ -207,7 +206,7 @@ test('a renderer of another contract is not taken, nor anything it says before a
 });
 
 test('a motion set too long for one line is refused at once and not sent', async () => {
-  await withLink(REQUESTS, async (link) => {
+  await withLink({}, async (link) => {
     const a = await attach(link, { capabilities: CAPABILITIES });
     const chains = Object.fromEntries(Array.from({ length: 512 }, (_, i) => [`${i}`.padEnd(128, 'x'), false]));
     await assert.rejects(link.setMotionOverrides('aster', { ...OVERRIDES, chains }), { message: '变更项过多，超出单次传输限制，未能生效' });
@@ -238,7 +237,7 @@ test('the socket\'s folder is the user\'s alone: one open to others is closed, a
 });
 
 test('requests she never answers end as timeouts, a character switch too', async () => {
-  await withLink({ ...REQUESTS, timeScale: WAIT_OUT_SCALE }, async (link) => {
+  await withLink({ timeScale: WAIT_OUT_SCALE }, async (link) => {
     const a = await attach(link, { capabilities: CAPABILITIES }, 'ack, capture, motion_overrides and set_character');
     await assert.rejects(link.capture(), { code: 'timeout' });
     await assert.rejects(link.setMotionOverrides('aster', OVERRIDES), { message: '角色画面无响应' });
@@ -284,7 +283,7 @@ test('the pointer hits her only where no window covers her or lets it through, n
 });
 
 test('while she takes no clicks her renderer, which tests the pointer too, lets it through everywhere, one that connects then as well', async () => {
-  await withLink({ offers: ['pass_through'] }, async (link) => {
+  await withLink({}, async (link) => {
     const near = [{ x: 1140, y: 1190, w: 20, h: 20 }];
     const passes = (a: FakeAvatar, x: number, y: number) => ((a.last('pass_through')?.rects ?? []) as typeof near)
       .some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);

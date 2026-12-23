@@ -522,7 +522,7 @@ class Library:
 
     @classmethod
     def prune(cls, catalog, report):
-        """Delete what the catalog of a managed library no longer names, before its readers start."""
+        """Delete what the catalog of a managed library no longer names; skipped while an import writes it."""
         catalog = Path(catalog)
         root = catalog.parent
         if catalog.name != CURRENT_CATALOG or root.parent.name != "character-libraries":

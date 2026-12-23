@@ -45,7 +45,7 @@ export class CameraCloseupDriver {
     // The next hello refreshes.
     if (!link.connected) return;
     const pid = this.ports.avatarPid() ?? 0, target = this.wanted && this.ports.setting() === 'session';
-    if ((target !== this.sentOn || (target && pid !== this.sentPid)) && link.capabilities.includes('camera_free') && link.sendCloseup(target)) {
+    if ((target !== this.sentOn || (target && pid !== this.sentPid)) && link.sendCloseup(target)) {
       this.sentOn = target;
       this.sentPid = pid;
     }

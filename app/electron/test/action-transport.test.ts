@@ -4,7 +4,6 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { MOTION_OFFERS } from '../src/main/renderer/link.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
 import { until } from './wait.ts';
@@ -12,7 +11,7 @@ import { until } from './wait.ts';
 test('her progress of the play reaches the page until its end; pause and seek name the play and end with her answer', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'c3-at-'));
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
-    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, offers: [...MOTION_OFFERS] });
+    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {} });
   await link.start();
   link.rendererStarted();
   const a = new FakeAvatar(link);

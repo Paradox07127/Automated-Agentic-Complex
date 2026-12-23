@@ -1,23 +1,22 @@
 // A launch from the app bundle: the app's `Resources/distribution.json`, its components (components.ts `prepareComponents`), config.json in the support dir and
-// the seed character library. An app without distribution.json (Electron from the repo) prepares nothing.
+// the empty character library a first launch gets. An app without distribution.json (Electron from the repo) prepares nothing.
 import { spawn } from 'node:child_process';
 import {
-  chmodSync, constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync,
+  chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync,
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { i18n } from '../common/i18n.ts';
 import { componentStoreDir, ConfigError, IDS, parseConfig } from '../common/config.ts';
-import { current } from '../common/settings.ts';
 import { type Composition, prepareComponents, setComposition } from './components.ts';
 import { readCatalog } from './config.ts';
-import { renameRetrying, writeAtomic } from './files.ts';
+import { writeAtomic } from './files.ts';
 import { appendLog } from './log.ts';
 import { configStore, configText } from './config-store.ts';
 import { packagedAppDir, pythonFlags } from './platform/index.ts';
 import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
-interface Distribution { id: string; port: number; buildVersion: string; defaultCharacter: string | null }
+interface Distribution { id: string; port: number; buildVersion: string }
 
 /** `Resources/distribution.json`; null without one. Throws for one that does not decode or pass the checks. */
 function distribution(resources: string): Distribution | null {
@@ -30,15 +29,14 @@ function distribution(resources: string): Distribution | null {
     throw new ConfigError(i18n.t('appMain:packaged.invalidDistribution'));
   }
   const o = asObject(m) ?? {};
-  const { id, layout, port, buildVersion } = o, defaultCharacter = o.defaultCharacter ?? null;
+  const { id, layout, port, buildVersion } = o;
   if (layout !== 'portable'
     || typeof id !== 'string' || !/^[a-z0-9][a-z0-9.-]{0,79}$/.test(id)
     || typeof port !== 'number' || !Number.isInteger(port) || port < 1024 || port > 65535
-    || typeof buildVersion !== 'string' || !/^[0-9A-Za-z][0-9A-Za-z.-]{0,63}$/.test(buildVersion)
-    || (defaultCharacter !== null && typeof defaultCharacter !== 'string')) {
+    || typeof buildVersion !== 'string' || !/^[0-9A-Za-z][0-9A-Za-z.-]{0,63}$/.test(buildVersion)) {
     throw new ConfigError(i18n.t('appMain:packaged.invalidDistribution'));
   }
-  return { id, port, buildVersion, defaultCharacter };
+  return { id, port, buildVersion };
 }
 
 /** A packaged app's (it has `Resources/distribution.json`) `Contents`, on Windows its portable directory; else null. */
@@ -78,7 +76,7 @@ export interface PreparingView {
   close(): void;
 }
 
-/** How long the library prune may run: the launch, and a quit, wait for it. */
+/** How long the launch waits for the library prune. */
 const PRUNE_LIMIT_MS = 30_000;
 
 /** How long a launch prepares before its PreparingView opens. */
@@ -91,12 +89,12 @@ export interface PackagedLaunch {
   composition: Composition;
   /** The web-ui payload's `ui/` (its `art/` inside). */
   webRoot: string;
-  /** `config.json.unreadable` (`-2`, `-3` … beside earlier ones) when this launch found config.json no JSON object and copied it there; else null. */
+  /** `config.json.unreadable` when this launch found config.json no JSON object and copied it there; else null. */
   configSetAside: string | null;
 }
 
-/** config.json's mark on the defaults a launch wrote for a missing or unreadable file: none of its switches is the user's
- *  until her first save of a sharing switch drops it. */
+/** config.json's mark after a launch replaced a missing or unreadable file: its switches are defaults, none the user's, until
+ *  her first save of a sharing switch drops it. */
 export const DEFAULTS_MARK = 'settings_defaulted';
 
 /** Whether config.json at `path` carries DEFAULTS_MARK; false when it does not read. */
@@ -113,26 +111,16 @@ export function webRoot(resources: string, launch: PackagedLaunch | null): strin
   return existsSync(join(resources, 'components/web-ui/payload')) ? join(resources, 'components/web-ui/payload/ui') : null;
 }
 
-/** `<dir>/<name>`, else `<name>-2`, `-3` … : the first that does not exist. */
-function freePath(dir: string, name: string): string {
-  let path = join(dir, name);
-  for (let n = 2; existsSync(path); n += 1) path = join(dir, `${name}-${n}`);
-  return path;
-}
-
-/** The package file a `characters.` payload holds at its root, its only `.acchar`. */
-function payloadPackage(payload: string): string {
-  const found = readdirSync(payload).filter((name) => name.endsWith('.acchar'));
-  if (found.length !== 1) throw new ConfigError(i18n.t('appMain:packaged.composeFailed', { error: `${payload}: ${found.length} package files` }));
-  return join(payload, found[0]!);
-}
+/** Whether a character's folder in the library's `user` still holds an import's temporary folder. */
+const importStopped = (user: string): boolean => existsSync(user) && readdirSync(user, { withFileTypes: true })
+  .some((role) => role.isDirectory() && readdirSync(join(user, role.name)).some((name) => /^\.import-.*\.tmp$/.test(name)));
 
 type PackagedOptions = { resources: string; supportBase: string; agentdStateDir: string; platform: ShellPlatform };
 
 /**
- * After the instance lock: resolves the components, seeds the character library on the first launch,
- * and writes config.json: managed paths recomputed on every launch, user settings and a user's catalog kept, the old file
- * backed up first. Throws ConfigError when the components, the seed or the prospective config are unusable; config.json is
+ * After the instance lock: resolves the components, writes an empty character library on the first launch,
+ * and writes config.json: managed paths recomputed on every launch, user settings and a user's catalog kept, an unreadable
+ * file copied aside first. Throws ConfigError when the components or the prospective config are unusable; config.json is
  * unchanged then. Null without distribution.json. `agentdStateDir` is the app's own id's; another id's is `agentd-<id>` beside it.
  * `view` opens once PREPARING_DELAY_MS has passed, and is closed before this settles.
  */
@@ -150,7 +138,6 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
   const { resources, platform } = options;
   const manifest = distribution(resources);
   if (manifest === null) return null;
-  const build = manifest.buildVersion;
   const support = join(options.supportBase, manifest.id);
   // agentd's tools default to the app's own id's state dir.
   const agentdStateDir = manifest.id === IDS.appId ? options.agentdStateDir : join(dirname(options.agentdStateDir), `agentd-${manifest.id}`);
@@ -171,16 +158,8 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
     config = existing;
   } else {
     // Copied aside just before the new config replaces it, so a launch that fails leaves it in place.
-    if (original !== null) configSetAside = freePath(support, 'config.json.unreadable');
-    const defaults = current({}, null, platform).values;
-    config = {
-      agentd_port: manifest.port, characters: [],
-      ...Object.fromEntries(['voice_hotkey', 'hotkey_quick_input', 'hotkey_look', 'hotkey_toggle_avatar', 'hotkey_click_through',
-        'hotkey_radial_menu', 'hotkey_selection', 'sense_input_counts', 'share_page_text', 'share_window_text', 'share_typed_text',
-        'share_actions', 'share_agent_sessions', 'share_screenshots', 'share_background_screenshots', 'proactive_speech', 'mute',
-        'system_notifications', 'hide_on_screen_capture'].map((key) => [key, defaults[key]])),
-      [DEFAULTS_MARK]: true,
-    };
+    if (original !== null) configSetAside = join(support, 'config.json.unreadable');
+    config = { agentd_port: manifest.port, characters: [], [DEFAULTS_MARK]: true };
     // The set-aside config named the library the user's characters were imported into, which may be an earlier build's.
     const libraries = join(support, 'character-libraries');
     const kept = configSetAside === null || !existsSync(libraries) ? [] : readdirSync(libraries)
@@ -196,63 +175,17 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
   if (webUI === null) {
     throw new ConfigError(i18n.t('appMain:packaged.webUiUnusable', { reason: resolved.missing['web-ui'] }));
   }
-  const flags = pythonFlags(true, platform);
-  // The components a seed library needs but lacks.
-  const seedLacking = Object.keys(resolved.missing)
-    .filter((id) => id.startsWith('characters.') || id === 'agentd' || id === 'runtime.python').sort();
-  const seedTools = (): { agentd: string; python: string } => {
-    if (seedLacking.length > 0 || resolved.agentd === null || resolved.python === null) {
-      throw new ConfigError(i18n.t('appMain:packaged.seedMissing', { ids: seedLacking.join(' ') }));
-    }
-    return { agentd: resolved.agentd, python: resolved.python };
-  };
-  /** Why the library at `path` cannot be read; null when it can. */
-  const catalogProblem = (path: string): string | null => {
-    try {
-      return readCatalog(path, platform) === null ? i18n.t('appMain:packaged.catalogMissing', { path }) : null;
-    } catch (e) {
-      return i18n.t('appMain:packaged.catalogInvalid', { error: errorText(e) });
-    }
-  };
-  // Composes the `characters.` payloads into a new library at `output`; returns its `current.json`.
-  const compose = async (output: string): Promise<string> => {
-    const { agentd, python } = seedTools();
-    const r = await ports.run(python, [...flags, join(agentd, 'character_tool.py'), 'compose', ...resolved.characters.flatMap((p) => ['--package', payloadPackage(p)]),
-      ...(manifest.defaultCharacter === null ? [] : ['--default', manifest.defaultCharacter]), '--output', output]);
-    if (r.status !== 0) throw new ConfigError(i18n.t('appMain:packaged.composeFailed', { error: r.stderr }));
-    return join(output, 'current.json');
-  };
   if (typeof config.character_catalog === 'string' && !existsSync(config.character_catalog)) {
     appendLog(logDir(), 'companion', `ERROR config character_catalog missing: ${config.character_catalog}`);
     delete config.character_catalog;
   }
-  const library = join(support, 'character-libraries', `seed-${build}`);
-  // Every path but the first launch without a seed library drops it.
-  delete config.character_library_missing;
-  if (!Object.hasOwn(config, 'character_catalog') && !existsSync(library) && seedLacking.length > 0) {
-    // A later launch with every seed component builds it; until then the config needs one character.
-    appendLog(logDir(), 'companion', `seed library not built: ${seedLacking.join(' ')}`);
-    config.character_library_missing = seedLacking;
-    if ((Array.isArray(config.characters) ? config.characters : []).length === 0 && manifest.defaultCharacter !== null) {
-      config.characters = [{ id: manifest.defaultCharacter, name: manifest.defaultCharacter, avatar_app: avatar, avatar_args: [] }];
-    }
-  } else if (!Object.hasOwn(config, 'character_catalog')) {
+  if (!Object.hasOwn(config, 'character_catalog')) {
+    const library = join(support, 'character-libraries', `seed-${manifest.buildVersion}`, 'current.json');
     if (!existsSync(library)) {
-      const stage = freePath(support, `.characters-${build}`);
-      try {
-        const problem = catalogProblem(await compose(stage));
-        if (problem !== null) throw new ConfigError(problem);
-        mkdirSync(dirname(library), { recursive: true });
-        try {
-          renameRetrying(stage, library);
-        } catch (e) {
-          if (!existsSync(library)) throw e;
-        }
-      } finally {
-        rmSync(stage, { recursive: true, force: true });
-      }
+      mkdirSync(dirname(library), { recursive: true });
+      writeAtomic(library, JSON.stringify({ schema: 'endfield-character-library/v2', revision: 1, characters: [] }));
     }
-    config.character_catalog = join(library, 'current.json');
+    config.character_catalog = library;
   }
   // Recompute managed paths on every launch so moving the app is safe.
   config.avatar_app = avatar;
@@ -265,7 +198,7 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
   if (original !== text) {
     if (configSetAside !== null) {
       try {
-        copyFileSync(configPath, configSetAside, constants.COPYFILE_EXCL);
+        copyFileSync(configPath, configSetAside);
       } catch {
         throw new ConfigError(i18n.t('appMain:packaged.configNotJson', { path: configPath }));
       }
@@ -274,20 +207,18 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
     writeAtomic(configPath, text, 0o600);
   }
   const catalog = config.character_catalog;
-  if (typeof catalog === 'string' && basename(catalog) === 'current.json'
-    && dirname(dirname(catalog)) === join(support, 'character-libraries')
-    && resolved.python !== null && resolved.agentd !== null) {
-    const tool = join(resolved.agentd, 'character_tool.py');
-    if (existsSync(tool)) {
-      try {
-        const result = await ports.run(resolved.python, [...flags, tool, 'prune', '--catalog', catalog], PRUNE_LIMIT_MS);
-        const notice = result.stderr.trim();
-        if (notice !== '' || result.status !== 0) {
-          appendLog(logDir(), 'companion', notice || `library prune deferred: character tool exit ${result.status}`);
-        }
-      } catch (error) {
-        appendLog(logDir(), 'companion', `library prune deferred: ${errorText(error)}`);
+  // agentd prunes the library once it runs; only a stopped import's overlay has to be back in place before anything reads it.
+  if (typeof catalog === 'string' && catalog === join(support, 'character-libraries', basename(dirname(catalog)), 'current.json')
+    && resolved.python !== null && resolved.agentd !== null && importStopped(join(dirname(catalog), 'user'))) {
+    try {
+      const result = await ports.run(resolved.python,
+        [...pythonFlags(true, platform), join(resolved.agentd, 'character_tool.py'), 'prune', '--catalog', catalog], PRUNE_LIMIT_MS);
+      const notice = result.stderr.trim();
+      if (notice !== '' || result.status !== 0) {
+        appendLog(logDir(), 'companion', notice || `library prune deferred: character tool exit ${result.status}`);
       }
+    } catch (error) {
+      appendLog(logDir(), 'companion', `library prune deferred: ${errorText(error)}`);
     }
   }
   return { configPath, composition: resolved, webRoot: join(webUI, 'ui'), configSetAside };

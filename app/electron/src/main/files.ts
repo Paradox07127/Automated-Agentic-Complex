@@ -25,7 +25,7 @@ export function writeAtomic(path: string, text: string, mode?: number): void {
 
 /** `renameSync`, tried up to 5 times 100 ms apart while the file (or one in the directory) is held: on Windows a virus scanner or
  *  indexer can hold a file just written for a moment (as Chromium's ImportantFileWriter retries its ReplaceFile). */
-export function renameRetrying(from: string, to: string): void {
+function renameRetrying(from: string, to: string): void {
   for (let attempt = 1; ; attempt++) {
     try {
       renameSync(from, to);

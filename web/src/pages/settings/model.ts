@@ -134,7 +134,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
         return failed;
       }
       if (res.error) {
-        setToast({ message: i18next.t('settings:model.notSaved', { what, reason: saveRefused(res.error) }), severity: 'danger' });
+        setToast({ message: i18next.t('settings:model.notSaved', { what, reason: saveRefused(res) }), severity: 'danger' });
         return failed;
       }
       setVals((v) => ({ ...v, ...changes }));

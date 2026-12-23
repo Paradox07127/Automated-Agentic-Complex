@@ -205,9 +205,8 @@ test('the card table comes from the store copy, else the bundled one; an app wit
   assert.deepEqual(lines, []);
 });
 
-test('the renderer does not start without its component or a library, and an exit that a restart cannot help fails it at once', () => {
+test('the renderer does not start without its component, and an exit that a restart cannot help fails it at once', () => {
   assert.equal(rendererPreflight(baseConfig({ missing_components: { renderer: 'componentMissing' } }))?.kind, 'failed');
-  assert.equal(rendererPreflight(baseConfig({ character_library_missing: ['agentd'] }))?.kind, 'failed');
   assert.equal(rendererPreflight(baseConfig({ missing_components: { agentd: 'componentMissing' } })), null);
   const exit = (status: number, cause = {}) => {
     const state = rendererExit(status, null, new Backoff(() => 0), cause);

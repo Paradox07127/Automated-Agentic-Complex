@@ -174,10 +174,6 @@ export class HealthWatch {
 export function preflightFailure(config: Config, ids?: string[]): ChildState | null {
   const id = firstMissingFrom(config.missingComponents, ids);
   if (id !== undefined) return { kind: 'failed', reason: i18n.t('appCommon:child.missingComponent', { id }) };
-  // Without --character-catalog agentd reads the development sources, which a packaged app lacks.
-  if (config.characterLibraryMissing.length > 0) {
-    return { kind: 'failed', reason: i18n.t('appCommon:child.noLibrary', { ids: config.characterLibraryMissing.join(' ') }) };
-  }
   return null;
 }
 

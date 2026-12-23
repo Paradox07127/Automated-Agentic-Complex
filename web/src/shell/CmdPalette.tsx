@@ -110,7 +110,7 @@ async function flipPlugin(qc: QueryClient, id: PluginId, on: boolean, withIds: r
     }
     const r = await bridge.settings.save(await pluginChanges(qc, id, on, withIds, savedKernel));
     if (r.error) {
-      fail(saveRefused(r.error));
+      fail(saveRefused(r));
       return;
     }
     if (id === 'daily_brief' && on) dailyOnAfter(Promise.resolve(true), { notify: ({ message, ...opts }) => toast(message, opts) });

@@ -1,6 +1,6 @@
 // `character.*` and `mmd.*`: the roster with its art, switching, packages, motions, dances and outfits; `motion.tryGenerate`,
 // `mocap.*` and `voice.importPack`.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join, posix } from 'node:path';
 import { type ImportStage, MMD_SYNC_IDLE, type MmdScan, MOTION_EXTENSIONS } from '../../../../../protocol/ui-bridge/motion.mts';
@@ -39,6 +39,7 @@ import type { Ops, OpsContext, ToolResult } from './context.ts';
 import { watch } from './events.ts';
 import { holdingMotions, reloadAvatar } from './holding.ts';
 import { configStore } from '../config-store.ts';
+import { readJson, writeJson } from '../files.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 import { CATALOG_CHANGED } from '../../../../../protocol/ui-bridge/shell.mts';
 
@@ -524,13 +525,31 @@ interface ShellMmdSyncOptions {
   log(line: string): void;
 }
 
+/** What a dance sync of `character` reads: the dance list, her package, and her overlay, whose mtime every publication moves. */
+function danceStamp(catalog: string, character: string): string {
+  const { root, entries } = readCatalogDocument(catalog), entry = entries.find((e) => e.id === character);
+  const list = join(root, 'mmd-library', 'index.json');
+  return [entry?.package, entry && statSync(join(root, 'user', character, entry.version), { throwIfNoEntry: false })?.mtimeMs,
+    existsSync(list) && createHash('sha256').update(readFileSync(list)).digest('hex')].join(' ');
+}
+
 /** The sync index.ts follows the switch's current character with, and the source of `mmd.onSync`. */
 export function shellMmdSync(o: ShellMmdSyncOptions): { sync: MmdSync; events: PushSource } {
   const events = new PushSource('sync');
+  /** character → danceStamp after her last sync without a failure. */
+  const synced = join(dirname(o.catalog), 'mmd-library', 'synced.json');
+  const stamps = () => readJson(synced, asObject, o.log) ?? {};
   const sync = new MmdSync({
     run: async (character, progress, signal) => {
+      if (stamps()[character] === danceStamp(o.catalog, character)) {
+        return { character, version: '', baked: [], renamed: [], music: [], removed: [], failed: [] };
+      }
       const { last, status, stderr } = await o.runTool('motion_tool.py', mmdSyncArgs(dirname(o.catalog), character), progress, signal);
-      if (status === 0) return mmdSyncResult(last);
+      if (status === 0) {
+        const result = mmdSyncResult(last);
+        if (result.failed.length === 0) writeJson(synced, { ...stamps(), [character]: danceStamp(o.catalog, character) }, o.log);
+        return result;
+      }
       // The next sync needs the library lock a stopped tool holds until it has exited.
       if (signal.aborted) return null;
       throw new MotionFailureError(toolFailure(stderr));
