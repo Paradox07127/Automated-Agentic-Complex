@@ -551,7 +551,6 @@ class CharacterAgentController:
             except WorkspaceError:
                 return {'error': {'code': 'invalid_arguments'}}
             return self._avatar(name, args, run_id)
-        self.tools.verdict(run_id, name, self.tools.policy.desktop(name))
         if name == 'desktop_task':
             from tool_gateway.computer_toolset import run_desktop_task
             config = RuntimeSettings.route(self.settings.snapshot(), 'computer')

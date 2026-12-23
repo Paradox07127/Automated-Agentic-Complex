@@ -211,9 +211,6 @@ class ContextInputMixin:
                 finite_number(body["text_area_ratio"]) and 0 <= body["text_area_ratio"] <= 1
                 and finite_number(body["window_area"]) and body["window_area"] > 0):
             return self.json(400, {"error": "invalid_payload"})
-        count,page=body.get('snapshot_pages',1),body.get('snapshot_page',0)
-        if not 1<=count<=10000 or not 0<=page<count or count>1 and not isinstance(body.get('snapshot_id'),str):
-            return self.json(400,{'error':'invalid_observation_pages'})
         paused = self.server.screen_paused()
         result = self.server.capture.text(body, one_shot=paused or not plugins.on("screen_awareness"))
         agent = self.server.character_agent

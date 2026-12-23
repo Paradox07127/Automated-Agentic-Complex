@@ -228,7 +228,7 @@ class Gate:
             if line is None:
                 return
             category, subject = line
-            if value in ("dismissed", "dont_disturb", "less") and subject is not None:
+            if value in ("dismissed", "less") and subject is not None:
                 _put(self._dismissed, line, True)
             if value in ("less", "useful"):
                 raised = self._raised.get(category, 0.0) + (LESS_STEP if value == "less" else -LESS_STEP)

@@ -121,7 +121,7 @@ void hello(int64_t id, const json::Value& params) {
 bool commits_itself(const std::string& op) {
     static const char* const names[] = {"ax.window_text",  "ax.window_tree", "capture.window", "ocr.recognize",
                                         "control.observe", "control.act",    "control.listen", "ax.watch",
-                                        "mic.start",       "windows.nudge",  "stream.start",   "speech.fetch"};
+                                        "mic.start",       "windows.nudge",  "stream.start"};
     for (const char* name : names) {
         if (op == name) return true;
     }

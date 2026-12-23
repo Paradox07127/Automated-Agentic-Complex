@@ -120,7 +120,7 @@ class GuideTurnTest(test_server.FeedServerCase):
         said, _ = self.look()
         trace, wait, refused = self.server.character_agent.seen
         self.assertEqual(self.client.calls, [("desktop_observe", {"target": {"pid": 7, "window_id": 2},
-                                                                  "include_text": True, "fresh": True}, 2.5)])
+                                                                  "fresh": True}, 2.5)])
         self.assertEqual((trace["snapshot_id"], refused), ("snap-1", None))
         self.assertIn("\t3 button 取消", trace["controls"])
         first, second = self.clause_ids()

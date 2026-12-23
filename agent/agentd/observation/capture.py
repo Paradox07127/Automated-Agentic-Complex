@@ -174,7 +174,6 @@ class CaptureManager:
         self._rules = blacklist.rules()
         self._lock = threading.RLock()
         self.log = PrunedLog(log_path, clock)
-        self._pages = {}
         self.consent = None
         self._consent_scope = None
         self.on_image = None
@@ -190,25 +189,11 @@ class CaptureManager:
         with self._lock:
             self._expire()
             self._sync_policy()
-            count, page = body.get("snapshot_pages", 1), body.get("snapshot_page", 0)
-            if count > 1:
-                if page == 0:
-                    self._pages[window_id] = (body["snapshot_id"], body.get("request_id"), [])
-                snapshot, request_id, parts = self._pages.get(window_id, (None, None, []))
-                if snapshot != body["snapshot_id"] or len(parts) != page:
-                    self._pages.pop(window_id, None)
-                    return {"accepted": False, "reason": "stale_page"}
-                parts.append(body["text"])
-                if page == count - 1:
-                    del self._pages[window_id]
-                body = {**body, "text": "".join(parts), "request_id": request_id}
-            final = page == count - 1
             period = tuple(meta.get(k) for k in ("bundle_id", "title", "url_host"))
             answered = self.observations.get(body.get("request_id"))
             checking = answered is not None and answered["window_id"] == window_id and answered["mode"] == "text" \
                 and answered["status"] == "pending" and answered["policy_epoch"] == self.policy_epoch
             if body.get("request_id") is not None and body["source"] == "ax" and not checking:
-                self._pages.pop(window_id, None)
                 return {"accepted": False, "reason": "unknown_request"}
             if one_shot and not (checking and answered.get("_look_window")):
                 return {"accepted": False, "reason": "unknown_request"}
@@ -232,13 +217,12 @@ class CaptureManager:
             state["block"] = "incognito" if body.get("incognito") else \
                 "secure_input" if body.get("secure_input") else None
             blocked = self._blocked(window_id)
-            if (checking or body["source"] == "ocr") and (final or blocked):
+            if checking or body["source"] == "ocr":
                 self._settle(answered["request_id"], "declined" if blocked else "ready", blocked,
                              body["text"] if checking and answered.get("_look_window") and not blocked else None)
             if blocked:
-                self._pages.pop(window_id, None)
                 return {"accepted": False, "reason": blocked}
-            if one_shot or not final:
+            if one_shot:
                 return {"accepted": True}
             content = body["text"]
             digest = hashlib.sha256(f"{body['source']}\0{content}".encode()).hexdigest()
@@ -356,9 +340,7 @@ class CaptureManager:
     def named(self, body):
         """Whether body answers the user's own open ask about a window they named, which a pause does not hold back."""
         with self._lock:
-            # only a text's first page names its request
-            asked = body.get("request_id") or self._pages.get(body.get("window_id"), (None, None))[1]
-            record = self.observations.get(asked)
+            record = self.observations.get(body.get("request_id"))
             return record is not None and record["_reason"] == "look_window" and record["status"] == "pending"
 
     def image(self, request_id, window_id, image, url_host=None, keep=True):
@@ -597,12 +579,10 @@ class CaptureManager:
             self._bump()
             for record in self.observations.values():
                 record.pop("_meta", None)
-            self._pages.clear()
 
     def forget_since(self, cutoff):
         with self._lock:
             self.log.forget_since(cutoff)
-            self._pages.clear()
             # An image uploaded and not yet stored or described is of the span, whenever it was asked for.
             for request_id, record in self.observations.items():
                 if record["mode"] == "image" and record["status"] == "pending" and request_id not in self.open:
@@ -619,8 +599,6 @@ class CaptureManager:
         with self._lock:
             self._sync_policy()
             hidden = {w for w, state in self.windows.items() if hides(state["meta"])}
-            for window_id in hidden:
-                self._pages.pop(window_id, None)
             if not delete_existing:
                 return 0
             dropped = {r for r, record in self.observations.items()
@@ -670,7 +648,6 @@ class CaptureManager:
     def _bump(self):
         self.policy_epoch += 1
         self._view = None
-        self._pages.clear()
         for request_id in self.open:
             self.budget.release(request_id)
         self.open.clear()
@@ -764,7 +741,7 @@ class CaptureManager:
             focus = self.focus()
             newest = next(i for i, r in reversed(self.observations.items())
                           if r["mode"] == "image" and r["window_id"] == window_id)
-            if newest == request_id and focus is not None and focus.get("window_id") == window_id:
+            if keep and newest == request_id and focus is not None and focus.get("window_id") == window_id:
                 self._view = {"window_id": window_id, "request_id": request_id, "text": text, "ts": self.clock(),
                               "policy_epoch": self.policy_epoch}
 

@@ -83,13 +83,12 @@ class FetchTests(unittest.TestCase):
 
     def test_the_consented_site_reads_without_a_card_and_search_only_refuses_any_other(self):
         approvals, fetch = Approvals(), FakeFetch()
-        session, verdicts = turn('search', approve=approvals, fetch=fetch, consented='lake.example'), []
-        self.assertIn('content', session.call('web_fetch', {'url': 'https://LAKE.example/a'}, report=verdicts.append))
-        self.assertEqual(session.call('web_fetch', {'url': 'https://river.example/'}, report=verdicts.append),
+        session = turn('search', approve=approvals, fetch=fetch, consented='lake.example')
+        self.assertIn('content', session.call('web_fetch', {'url': 'https://LAKE.example/a'}))
+        self.assertEqual(session.call('web_fetch', {'url': 'https://river.example/'}),
                          {'error': {'code': 'site_not_allowed', 'retryable': False}})
         self.assertEqual(approvals.cards, [])
         self.assertEqual(fetch.urls, ['https://LAKE.example/a'])
-        self.assertEqual([v.method for v in verdicts], ['none', 'card'])
         # With search and fetch on, another site still asks; the consented one does not.
         both = turn('search_and_fetch', approve=approvals, fetch=fetch, consented='lake.example')
         both.call('web_fetch', {'url': 'https://lake.example/b'})

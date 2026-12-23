@@ -51,12 +51,6 @@
     },
     "window_area": {
       "type": "number"
-    },
-    "snapshot_pages": {
-      "type": "integer"
-    },
-    "snapshot_page": {
-      "type": "integer"
     }
   },
   "required": [

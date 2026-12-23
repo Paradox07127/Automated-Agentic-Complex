@@ -57,6 +57,7 @@ from test_user_plugins import EXAMPLE as PLUGIN_EXAMPLE, package
 from test_worklog_http import seed_worklog
 from plugins.store import UserPlugins  # noqa: E402
 from traces.trace_store import TraceStore  # noqa: E402
+from voice.base_model import recognizer_model  # noqa: E402
 from voice.breeze_models import BreezeModels  # noqa: E402
 from voice.credential import TtsCredential  # noqa: E402
 from voice.tuning import VoiceTuning  # noqa: E402
@@ -102,7 +103,7 @@ BAD_BODIES = {
 }
 # GET routes whose bodies need rows or files seed_reads does not make; no body of theirs is checked here.
 NOT_SEEDED = {"/components", "/live/key", "/motion/settings", "/motions/library", "/mocap/settings", "/mocap/health",
-              "/character/models", "/voice/base", "/voice/models", CHARACTER_BINDING_PATH, CHARACTER_VOICE_PATH,
+              "/character/models", "/voice/base", "/voice/models", "/recognizer/model", CHARACTER_BINDING_PATH, CHARACTER_VOICE_PATH,
               CHARACTER_VOICE_BREEZE_PATH, CHARACTER_VOICE_REFERENCES_PATH, CHARACTER_MOTION_GROUPS_PATH}
 
 SEEDS = range(4)  # random fitting bodies per route, besides its schema's examples
@@ -505,6 +506,7 @@ class C6SchemaTest(unittest.TestCase):
         server.bindings = Bindings(state, server.characters, lambda: "game")
         server.voice_tuning = VoiceTuning(state)
         server.breeze_models = BreezeModels(state / "support", lambda: None)
+        server.recognizer_model = recognizer_model(None, state / "recognizer")
         server.gsv_base = gsv_base(SimpleNamespace(state_dir=state, gsv_variant="v5turbo", privacy_config=None))
         self.errors = []
         catch = patch.object(server, "handle_error", lambda *_: self.errors.append(

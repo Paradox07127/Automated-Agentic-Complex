@@ -731,7 +731,7 @@ inline std::string params_control_act(const json::Value& value) {
         }
         if (const json::Value* field104 = value.get("action")) {
             if (!((*field104).type == json::Type::Str)) return "control.act.params.action: expected string";
-            if ((*field104).type == json::Type::Str && !((*field104).s == "press" || (*field104).s == "set_value" || (*field104).s == "type" || (*field104).s == "click" || (*field104).s == "scroll" || (*field104).s == "key" || (*field104).s == "right_click" || (*field104).s == "double_click" || (*field104).s == "drag" || (*field104).s == "select" || (*field104).s == "insert_text")) return "control.act.params.action: expected one of press, set_value, type, click, scroll, key, right_click, double_click, drag, select, insert_text";
+            if ((*field104).type == json::Type::Str && !((*field104).s == "press" || (*field104).s == "set_value" || (*field104).s == "click" || (*field104).s == "scroll" || (*field104).s == "key" || (*field104).s == "right_click" || (*field104).s == "double_click" || (*field104).s == "drag" || (*field104).s == "select" || (*field104).s == "insert_text")) return "control.act.params.action: expected one of press, set_value, click, scroll, key, right_click, double_click, drag, select, insert_text";
         }
         if (const json::Value* field105 = value.get("element_id")) {
             if (!((*field105).type == json::Type::Str)) return "control.act.params.element_id: expected string";
@@ -988,7 +988,7 @@ inline const std::vector<Op>& ops() {
         {"mic.start", Platforms::both, params_mic_start},
         {"mic.stop", Platforms::both, params_mic_stop},
         {"speech.model", Platforms::both, params_speech_model},
-        {"speech.fetch", Platforms::both, params_speech_fetch},
+        {"speech.fetch", Platforms::mac, params_speech_fetch},
         {"ptt.register", Platforms::both, params_ptt_register},
         {"ptt.unregister", Platforms::both, params_ptt_unregister},
         {"control.observe", Platforms::both, params_control_observe},
@@ -1024,7 +1024,7 @@ inline const std::vector<Event>& events() {
         {"ptt.down", Platforms::both, "ptt.register"},
         {"ptt.up", Platforms::both, "ptt.register"},
         {"ptt.typed", Platforms::both, "ptt.register"},
-        {"speech.download", Platforms::both, "speech.fetch"},
+        {"speech.download", Platforms::mac, "speech.fetch"},
         {"control.request", Platforms::both, "control.listen"},
         {"stream.video", Platforms::both, "stream.start"},
         {"stream.frame", Platforms::both, "stream.start"},

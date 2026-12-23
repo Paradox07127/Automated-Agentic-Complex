@@ -13,7 +13,6 @@ import uuid
 
 from infra.store import compact, path_of
 from observation.capture import image_size
-from character_agent.services.memory_pipeline import text_values
 from character_agent.services.worklog_digest import _content as hook_content, _line as hook_line
 from observation.privacy import delete_stored, delete_stored_since, same_scope, scope_signature
 from infra.canonical_json import digest, dump
@@ -27,8 +26,10 @@ IMAGE_KEEP_S = 2*3600
 TEXT_KEEP_S = 24*3600
 FRAME_KEEP_S = 30*86400
 PRUNE_BATCH = 500
-# Metadata a frame keeps past TEXT_KEEP_S: what SQL, the worklog's grouping and the blacklist read, and the tree's hash.
-KEPT_METADATA = ('app','bundle_id','url_host','title','window','kind','label','doc','role','subrole','ts','transport_page','nodes_sha256','nodes_count')
+# Metadata a frame keeps past TEXT_KEEP_S: what SQL, the worklog's grouping and the blacklist read.
+KEPT_METADATA = ('app','bundle_id','url_host','title','window','kind','label','doc','role','subrole','ts')
+# Frames of older versions hold a window's control tree too; no model reads it.
+UNREAD_METADATA = ('nodes','text_blocks','coverage')
 HOOK_CHARS = 4096
 HOOK_EDGE = 2048
 _CLIPPED = re.compile(r'…\[truncated \d+ chars\]…')
@@ -62,12 +63,12 @@ INTERPRETED = "SELECT old.id FROM observation_frames old JOIN observation_proces
 ORIGINS = {'native_ax':('window_text',),'local_ocr':('window_text',),
            'browser':('page_text',),'selection':('typed_text',),'input_event':('typed_text',),
            'screen_keyframe':('screenshots',)}
-PENDING_ROWS = "SELECT f.rowid,f.id,f.character_id,f.at,f.origin FROM observation_frames f INDEXED BY observation_frame_expiry LEFT JOIN observation_processed p ON p.id=f.id WHERE f.at>=? AND p.id IS NULL AND COALESCE(json_extract(f.metadata,'$.transport_page'),0)=0 AND COALESCE(json_extract(f.metadata,'$.kind'),'') NOT IN ('live_hook','agent','prompt') ORDER BY f.at DESC,f.rowid DESC"
-EXPIRE = "INSERT OR IGNORE INTO observation_processed SELECT f.id,'expired:fresh',? FROM observation_frames f LEFT JOIN observation_processed p ON p.id=f.id WHERE COALESCE(json_extract(f.metadata,'$.transport_page'),0)=0 AND f.at<? AND p.id IS NULL"
+PENDING_ROWS = "SELECT f.rowid,f.id,f.character_id,f.at,f.origin FROM observation_frames f INDEXED BY observation_frame_expiry LEFT JOIN observation_processed p ON p.id=f.id WHERE f.at>=? AND p.id IS NULL AND COALESCE(json_extract(f.metadata,'$.kind'),'') NOT IN ('live_hook','agent','prompt') ORDER BY f.at DESC,f.rowid DESC"
+EXPIRE = "INSERT OR IGNORE INTO observation_processed SELECT f.id,'expired:fresh',? FROM observation_frames f LEFT JOIN observation_processed p ON p.id=f.id WHERE f.at<? AND p.id IS NULL"
 IMAGE_EXPIRY = "UPDATE observation_content SET image=NULL WHERE rowid IN (SELECT c.rowid FROM observation_content c INDEXED BY observation_content_image WHERE c.image IS NOT NULL AND c.created_at<?1 AND NOT EXISTS (SELECT 1 FROM observation_frames f WHERE f.content_hash=c.hash AND f.at>=?1) LIMIT ?2)"
 TEXT_EXPIRY = "UPDATE observation_content SET text='' WHERE rowid IN (SELECT c.rowid FROM observation_content c INDEXED BY observation_content_text WHERE c.text!='' AND c.created_at<?1 AND NOT EXISTS (SELECT 1 FROM observation_frames f WHERE f.content_hash=c.hash AND f.at>=?1) LIMIT ?2)"
 STORE_CONTENT = "INSERT INTO observation_content VALUES(?,?,?,?) ON CONFLICT(hash) DO UPDATE SET text=excluded.text,image=excluded.image WHERE text!=excluded.text OR image IS NOT excluded.image"
-CHANGED_PENDING = "WITH pending AS MATERIALIZED (SELECT f.id FROM observation_frames f LEFT JOIN observation_processed p ON p.id=f.id WHERE f.character_id=? AND p.id IS NULL AND COALESCE(json_extract(f.metadata,'$.transport_page'),0)=0) SELECT 1 FROM pending CROSS JOIN observation_frames f ON f.id=pending.id WHERE COALESCE(json_extract(f.metadata,'$.kind'),'') NOT IN ('live_hook','agent','prompt') AND f.content_hash IS NOT (SELECT old.content_hash FROM observation_frames old JOIN observation_processed done ON done.id=old.id WHERE old.character_id=f.character_id AND old.source_key=f.source_key AND done.analysis_id!='expired:fresh' ORDER BY old.at DESC,old.id DESC LIMIT 1) LIMIT 1"
+CHANGED_PENDING = "WITH pending AS MATERIALIZED (SELECT f.id FROM observation_frames f LEFT JOIN observation_processed p ON p.id=f.id WHERE f.character_id=? AND p.id IS NULL) SELECT 1 FROM pending CROSS JOIN observation_frames f ON f.id=pending.id WHERE COALESCE(json_extract(f.metadata,'$.kind'),'') NOT IN ('live_hook','agent','prompt') AND f.content_hash IS NOT (SELECT old.content_hash FROM observation_frames old JOIN observation_processed done ON done.id=old.id WHERE old.character_id=f.character_id AND old.source_key=f.source_key AND done.analysis_id!='expired:fresh' ORDER BY old.at DESC,old.id DESC LIMIT 1) LIMIT 1"
 
 
 def judged(meta): return {**meta,'title':meta.get('title') or meta.get('window')}
@@ -95,10 +96,7 @@ def clip(value):
     return value
 
 
-def stable(meta):
-    meta={k:v for k,v in meta.items() if k not in TRANSPORT}
-    if isinstance(meta.get('coverage'),dict): meta['coverage']={k:v for k,v in meta['coverage'].items() if k!='capture_duration_ms'}
-    return meta
+def stable(meta): return {k:v for k,v in meta.items() if k not in TRANSPORT}
 
 
 def unused_without_dbstat(db):
@@ -118,7 +116,7 @@ Understanding comes from the actual body text, controls, interactions, the pictu
 Reading pages, looking at images, static comparison and meeting notes are work too; do not skip them for lack of edits. Keep cross-app tasks and interrupt-and-resume links, such as going back to the editor to keep changing the same spot after checking the docs.
 </understanding>
 <evidence_reading>
-Read the full evidence you need: a preview is an entry point for paging, not the whole body; log errors often sit at the end, so use observation_read's query/offset or observation_changes. body_ref points to an identical full body in this batch; node_changes keep control changes, and the full tree and geometry stay readable through observation_read(part=tree). A node change is not a body change.
+Read the full evidence you need: a preview is an entry point for paging, not the whole body; log errors often sit at the end, so use observation_read's query/offset or observation_changes. body_ref points to an identical full body in this batch.
 Read every image newly captured in this run with observation_image before judging it; unchanged images already analyzed can be reused. Never treat an old image as new.
 Each at is the observation time. A historical backlog is not new activity: do not let an old step overwrite a newer task result, and a new observation does not void an old revision as a historical step.
 </evidence_reading>
@@ -141,7 +139,6 @@ Return a JSON object:
 "uncertainties":["coverage gap"]}.
 At most 12 items per array. Every fact, event and task cites actual evidence, because the core checks each quote and drops a whole item whose quote does not match:
 - A text quote copies one continuous span from that observation's full body as it is, at least 4 and at most 120 characters, keeping its original language, case, spaces and punctuation; no translating, abbreviating, joining or ellipses. Prefer the part of the sentence that shows what happened.
-- A quote of a label/value from the control tree marks "part":"tree" in its evidence; the default part=text quotes the full body.
 - Image evidence is {"observation_id":"obs-id","image":true}, only for images actually read in this run.
 When no text can be quoted verbatim, leave the item out and put the gap in uncertainties.
 You only understand: no automatic actions, file writes, goals or long-term facts.
@@ -173,8 +170,9 @@ class ObservationService:
         self.next_retry = 0
         self.memo={}
         self.listeners=[]
-        self.reading=frozenset()
         self.unverified=frozenset()
+        # Pages of a window's text that an older version was still joining; the index is on this expression.
+        with self.lock, self.db: self.db.execute("DELETE FROM observation_frames WHERE COALESCE(json_extract(metadata,'$.transport_page'),0)>0")
         self._restore_permissions()
 
     @property
@@ -252,8 +250,6 @@ class ObservationService:
             keys=dict(self.db.execute("SELECT f.id,f.source_key FROM json_each(?) j JOIN observation_frames f ON f.id=j.value",(dump([i for i,_ in mine]),)).fetchall())
             last=self.db.execute(LAST_INTERPRETED,(character,)).fetchone()
         flat=lambda text:' '.join(text.split())
-        roles=lambda meta:[n.get('role') if isinstance(n,dict) else None for n in meta['nodes']] if isinstance(meta.get('nodes'),list) else None
-        count=lambda meta:len(meta['nodes']) if isinstance(meta.get('nodes'),list) else meta.get('nodes_count')
         total,seen=0,set()
         for ident,origin in mine:
             key=keys.get(ident)
@@ -267,10 +263,6 @@ class ObservationService:
                 row,base=self.get(ident),self.get(found[0]) if found else None
                 if row is None: continue
                 if base is None or any(row['metadata'].get(k)!=base['metadata'].get(k) for k in ('bundle_id','app','window_id','title','url_host','document_id')): return math.inf
-                before,after=roles(base['metadata']),roles(row['metadata'])
-                if before is not None and after is not None:
-                    if edits(before,after): return math.inf
-                elif None not in (count(base['metadata']),count(row['metadata'])) and count(base['metadata'])!=count(row['metadata']): return math.inf
                 total+=edits(flat(base['text']),flat(row['text']))
             if total>=SMALL_CHANGE_CHARS: break
         return total
@@ -345,30 +337,9 @@ class ObservationService:
         return not (self.stopped.is_set() or self.server.resetting or self.server.closing or self.server.observation_paused_now()) and self.consented(requires)
 
     def ingest_text(self, body):
-        meta={k:v for k,v in body.items() if k not in ('text','png_base64','jpeg_base64')}
-        origin='local_ocr' if body.get('source')=='ocr' else 'native_ax'
-        count,page,snapshot=body.get('snapshot_pages',1),body.get('snapshot_page',0),body.get('snapshot_id')
-        key=digest(['window',body.get('bundle_id'),body.get('process_generation') or body.get('pid'),body.get('window_id')])
-        if count==1: return self.ingest(origin,body['text'],metadata=meta,source_key=key)
-        character,epoch=self.character,self.server.consent.snapshot()[1]
-        meta['transport_page']=True
-        # Snapshot ids restart in each helper process, so a page is keyed by its window too.
-        keys=dump(['page:'+key+':'+snapshot+':'+str(i) for i in range(count)])
-        ident=self.ingest(origin,body['text'],metadata=meta,source_key='page:'+key+':'+snapshot+':'+str(page))
-        with self.lock:
-            ids=[r[0] for r in self.db.execute('SELECT id FROM observation_frames WHERE character_id=? AND source_key IN (SELECT value FROM json_each(?)) ORDER BY rowid',
-                (self.character,keys))]
-        rows=[r for ident in ids if (r:=self.get(ident)) is not None]
-        pages={r['metadata']['snapshot_page']:r for r in rows if r['metadata']['snapshot_pages']==count}
-        if len(pages)==count:
-            meta.pop('transport_page');meta['snapshot_page']=0
-            ident=self.ingest(origin,''.join(pages[i]['text'] for i in range(count)),metadata=meta,source_key=key,
-                capture_valid=lambda:self.character==character and self.server.consent.snapshot()[1]==epoch)
-            with self.lock, self.db:
-                hashes=[r[0] for r in self.db.execute('SELECT content_hash FROM observation_frames WHERE id IN (SELECT value FROM json_each(?))',(dump(ids),))]
-                self.db.execute('DELETE FROM observation_frames WHERE id IN (SELECT value FROM json_each(?))',(dump(ids),))
-                self.db.execute('DELETE FROM observation_content WHERE hash IN (SELECT value FROM json_each(?)) AND hash NOT IN (SELECT content_hash FROM observation_frames)',(dump(hashes),))
-        return ident
+        return self.ingest('local_ocr' if body['source']=='ocr' else 'native_ax',body['text'],
+            metadata={k:v for k,v in body.items() if k!='text'},
+            source_key=digest(['window',body.get('bundle_id'),body.get('pid'),body.get('window_id')]))
 
     def ingest_inputs(self, events, capture_valid=lambda:True):
         for event in events:
@@ -397,8 +368,7 @@ class ObservationService:
     def ingest_image(self, window_id, request_id, image, metadata, capture_valid=lambda:True, *, consent, budget=None):
         _,width,height=image_size(image)
         return self.ingest('screen_keyframe',metadata=metadata|{'window_id':window_id,'request_id':request_id,
-            'pixel_width':width,'pixel_height':height,
-            'coverage':{'status':'complete','scope':'window_image','reasons':[]}},image=image,
+            'pixel_width':width,'pixel_height':height},image=image,
             source_key=digest(['image',metadata.get('bundle_id'),window_id]),capture_valid=capture_valid,
             settle_image_budget=budget and (lambda:budget.sent_in_transaction(request_id)),requires=(consent,))
 
@@ -451,15 +421,6 @@ class ObservationService:
                     ident = 'obs-'+uuid.uuid4().hex
                     self.db.execute('INSERT INTO observation_frames VALUES(?,?,?,?,?,?,?,?,?,?,?)',
                         (ident,character,at,origin,source_key,revision,0,dump(requires),dump(meta),sha,previous[0] if previous else None))
-                    older=[r[0] for r in self.db.execute("SELECT id FROM observation_frames WHERE character_id=? AND source_key=? AND json_type(metadata,'$.nodes')='array'",(character,source_key)) if r[0]!=ident]
-                    if older:
-                        base=self.db.execute(INTERPRETED,(character,source_key)).fetchone() or previous
-                        keep={base[0] if base else None,*self._owner.reading}
-                        for old in older:
-                            if old in keep: continue
-                            stripped=json.loads(self.db.execute('SELECT metadata FROM observation_frames WHERE id=?',(old,)).fetchone()[0])
-                            nodes=stripped.pop('nodes')
-                            self.db.execute('UPDATE observation_frames SET metadata=? WHERE id=?',(dump({**stripped,'nodes_sha256':digest(nodes),'nodes_count':len(nodes)}),old))
                     if self.db.execute("SELECT value FROM memory_settings WHERE key='observation_permission_signature'").fetchone()!=(permission_signature,):
                         self.db.execute("INSERT OR REPLACE INTO memory_settings(key,value) VALUES('observation_permission_signature',?)",(permission_signature,))
                 if settle_image_budget is not None:
@@ -486,8 +447,7 @@ class ObservationService:
             text = row['text']
             return {'id': ident, 'character_id': self.character, 'at': float(seg), 'origin': 'timeline_summary',
                     'source_key': ident, 'revision': digest(text),
-                    'requires': [], 'metadata': {'authority': 'observed_analysis',
-                        'coverage': {'status': 'complete', 'scope': 'timeline_summary'}, 'segment': seg},
+                    'requires': [], 'metadata': {'authority': 'observed_analysis', 'segment': seg},
                     'content_hash': digest(text), 'previous_id': None, 'text': text}
         if ident in self.unverified: return None
         if isinstance(ident,str) and ident.startswith('work-'):
@@ -497,8 +457,7 @@ class ObservationService:
             body=json.loads(event[2]);text=dump(body)
             return {'id':ident,'character_id':event[0],'at':event[1],'origin':'work_event','source_key':ident,'revision':digest(body),
                 'requires':sorted({p for d in json.loads(event[3]) for p in d['requires']}),
-                'metadata':{'authority':'observed_analysis','coverage':{'status':'complete','scope':'work_event'},
-                    'title':body.get('title'),'summary':body.get('summary'),'state':body.get('state')},'content_hash':digest(body),
+                'metadata':{'authority':'observed_analysis','title':body.get('title'),'summary':body.get('summary'),'state':body.get('state')},'content_hash':digest(body),
                 'previous_id':None,'text':text}
         with self.lock:
             row = self.db.execute('SELECT f.id,f.character_id,f.at,f.origin,f.source_key,f.revision,f.requires,f.metadata,f.content_hash,f.previous_id,c.text'+(',c.image' if include_image else '')+' FROM observation_frames f JOIN observation_content c ON c.hash=f.content_hash WHERE f.id=?',(ident,)).fetchone()
@@ -517,7 +476,7 @@ class ObservationService:
         rows,seen = [],set()
         for ident in ids:
             row = self.get(ident)
-            if row is not None and not row['metadata'].get('transport_page') and row['source_key'] not in seen \
+            if row is not None and row['source_key'] not in seen \
                     and not (user and row['metadata'].get('kind') in AGENT_KINDS):
                 rows.append(row);seen.add(row['source_key'])
                 if len(rows)>=limit: break
@@ -537,17 +496,17 @@ class ObservationService:
         return True
 
     def read(self, observation_id, offset=0, max_chars=16000, query=None, part='text'):
-        if offset<0 or not 256<=max_chars<=64000 or part not in ('text','tree','metadata'): raise ValueError('invalid_observation_range')
+        if offset<0 or not 256<=max_chars<=64000 or part not in ('text','metadata'): raise ValueError('invalid_observation_range')
         ident,row = observation_id,self.get(observation_id)
         if row is None: return {'error':{'code':'source_unavailable'}}
-        text = row['text'] if part=='text' else dump(row['metadata'].get('nodes',[])) if part=='tree' else dump(row['metadata'])
+        text = row['text'] if part=='text' else dump({k:v for k,v in row['metadata'].items() if k not in UNREAD_METADATA})
         if query:
             found = text.casefold().find(query.casefold())
             if found<0: return {'observation_id':ident,'matches':[],'total_chars':len(text)}
             offset = max(0,found-500)
         return {'observation_id':ident,'revision':row['revision'],'text':text[offset:offset+max_chars],
                 'offset':offset,'total_chars':len(text),'next_offset':offset+max_chars if offset+max_chars<len(text) else None,
-                'source_sha256':row['content_hash'],'coverage':row['metadata'].get('coverage',{'status':'partial','reasons':['producer_coverage_unknown']})}
+                'source_sha256':row['content_hash']}
 
     def search(self, query='', since=None, limit=12, cursor=None, kind='all'):
         if not 1<=limit<=30 or kind not in ('all','raw','work_events','summaries') or since is not None and not math.isfinite(since): raise ValueError('invalid_observation_query')
@@ -575,7 +534,6 @@ class ObservationService:
                     candidates.extend(self.db.execute(
                         "SELECT f.id,f.at FROM observation_frames f JOIN observation_content c ON f.content_hash=c.hash "
                         "WHERE f.character_id=? AND f.at>=? AND (f.at,f.id)<(?,?) "
-                        "AND COALESCE(json_extract(f.metadata,'$.transport_page'),0)=0 "
                         "AND (?='raw' OR COALESCE(json_extract(f.metadata,'$.kind'),'') NOT IN ('live_hook','agent','prompt')) "
                         "AND (?='' OR instr(lower(c.text),lower(?))>0 "
                         "OR instr(lower(json_extract(f.metadata,'$.title')),lower(?))>0) "
@@ -601,7 +559,7 @@ class ObservationService:
                 if row is None:
                     continue
                 index = max(0, row['text'].lower().find(query.lower())-200) if query else 0
-                metadata = {k: v for k, v in row['metadata'].items() if k not in ('nodes', 'text_blocks')}
+                metadata = {k: v for k, v in row['metadata'].items() if k not in UNREAD_METADATA}
                 if metadata.get('kind') == 'live_hook' and (line := hook_line(metadata.get('role'), metadata.get('subrole'), hook_content(row))):
                     metadata['summary'] = line[1]
                 results.append({'id': ident, 'revision': row['revision'], 'origin': row['origin'], 'at': at,
@@ -650,9 +608,9 @@ class ObservationService:
         return [tool('observation_read','Read the original captured content of one observation by character range or by locating a query. '
                 'Use it when a preview is truncated, marked [Middle available via observation_read] or points to body_ref, or before quoting text you have not seen in full. '
                 'offset and max_chars (256-64000, default 16000) select the range; query jumps to about 500 characters before its first case-insensitive match '
-                '(matches: [] when absent); part is text (default, what quotes are checked against), tree (accessibility nodes; cite them with "part":"tree") or metadata. '
+                '(matches: [] when absent); part is text (default, what quotes are checked against) or metadata. '
                 'Follow next_offset until it is null to read the whole source.',
-                 {'observation_id':ident,'offset':{'type':'integer','minimum':0},'max_chars':{'type':'integer','minimum':256,'maximum':64000},'query':{'type':'string'},'part':{'type':'string','enum':['text','tree','metadata']}},('observation_id',)),
+                 {'observation_id':ident,'offset':{'type':'integer','minimum':0},'max_chars':{'type':'integer','minimum':256,'maximum':64000},'query':{'type':'string'},'part':{'type':'string','enum':['text','metadata']}},('observation_id',)),
             tool('observation_changes','Return a unified diff of one observation\'s text against the prior captured revision of the same source, '
                 'to see what changed (new log lines, an edited paragraph, a flipped test result) without rereading the body. '
                 'previous_available false means there was no earlier revision and the diff is against empty text; offset and max_chars (256-64000) page a long diff via next_offset. '
@@ -703,7 +661,7 @@ class ObservationService:
         if not current['available']: return current
         latest = self.latest(4,user=True)
         return {**current,'observed_at':max((r['at'] for r in latest),default=None),
-            'current_sources':[{'id':r['id'],'origin':r['origin'],'revision':r['revision'],'metadata':{k:v for k,v in r['metadata'].items() if k not in ('nodes','text_blocks')},
+            'current_sources':[{'id':r['id'],'origin':r['origin'],'revision':r['revision'],'metadata':{k:v for k,v in r['metadata'].items() if k not in UNREAD_METADATA},
                 'total_chars':len(r['text']),'preview':r['text'][:4000],'preview_complete':len(r['text'])<=4000} for r in latest]}
 
     def events(self, since=0, limit=100, until=math.inf):
@@ -739,28 +697,16 @@ class ObservationService:
         else:
             preview=text if len(text)<=maximum else text[:maximum//2]+'\n[Middle available via observation_read]\n'+text[-maximum//2:]
             bodies[row['content_hash']]=row['id']
-        metadata={k:v for k,v in row['metadata'].items() if k not in ('nodes','text_blocks','snapshot_id','snapshot_page','snapshot_pages','request_id','process_generation','captured_at','ts','id')}
+        metadata={k:v for k,v in row['metadata'].items() if k not in (*UNREAD_METADATA,'request_id','ts','id')}
         view={'id':row['id'],'origin':row['origin'],'at':row['at'],'metadata':metadata,
             'text':preview,'total_chars':len(text),'preview_complete':not already and not reference and len(text)<=maximum,
             'already_analyzed':already,'image_available':row['origin']=='screen_keyframe'}
         if reference: view['body_ref']=reference
-        base=None
-        if not already:
-            with self.lock: found=self.db.execute(INTERPRETED,(row['character_id'],row['source_key'])).fetchone()
-            base=found[0] if found else row['previous_id']
         if not already and not reference and len(text)>maximum and row['origin'] not in ('input_event','selection'):
-            changes=self.changes(row['id'],max_chars=4000,base=base)
+            with self.lock: found=self.db.execute(INTERPRETED,(row['character_id'],row['source_key'])).fetchone()
+            changes=self.changes(row['id'],max_chars=4000,base=found[0] if found else None)
             if changes['next_offset'] is None and len(changes['text'])<len(preview)//2:
                 view['changes']=changes
-        if not already and row['metadata'].get('nodes'):
-            old=self.get(base) if base else None
-            if old:
-                def lines(nodes):
-                    return [dump({k:v for k,v in node.items() if k not in ('id','parent','bounds')})+'\n' for node in nodes]
-                before,after=old['metadata'].get('nodes',[]),row['metadata']['nodes']
-                delta=''.join(difflib.unified_diff(lines(before),lines(after),n=1))
-                view['node_changes']={'text':delta[:4000],'total_chars':len(delta),'complete':len(delta)<=4000,
-                    'tree_changed':before!=after,'read_more':'observation_read part=tree retains full nodes and geometry'}
         return view
 
     def _evidence(self):
@@ -824,9 +770,7 @@ class ObservationService:
                         if row['id'] not in read_images: raise ValueError('observation_image_not_read')
                     else:
                         quote=evidence.get('quote')
-                        part=evidence.get('part','text')
-                        if not isinstance(quote,str) or len(quote)<4 or part not in ('text','tree') or not (
-                                quote in row['text'] if part=='text' else any(quote in text for text in text_values(row['metadata'].get('nodes',[])))):
+                        if not isinstance(quote,str) or len(quote)<4 or quote not in row['text']:
                             verbatim=False;break
                     found[row['id']]=self.dependency(row)
                 if not verbatim: continue
@@ -852,8 +796,6 @@ class ObservationService:
             epoch,character,consent,memory_epoch=self.generation,self.character,self.server.consent.snapshot()[1],self.memory.content_epoch
             valid=lambda:self.allowed() and self.server.avatar['visible'] and self.generation==epoch and self.character==character and self.server.consent.snapshot()[1]==consent and self.memory.content_epoch==memory_epoch
             rows,tasks,evidence=self._evidence()
-            # ingest keeps their trees meanwhile: one of these becomes its source's base.
-            self._owner.reading=frozenset(r['id'] for r in rows)
             if not valid() or any(r['character_id']!=character for r in rows): raise ValueError('observation_source_changed')
             if not rows: return {'state':'empty'}
             with self.lock: changed=self.db.execute(CHANGED_PENDING,(character,)).fetchone()
@@ -929,7 +871,7 @@ class ObservationService:
             self.next_retry=self.pace()+15
             raise
         finally:
-            self._owner._processing_character,self._owner.reading=None,frozenset()
+            self._owner._processing_character=None
             self.worker_lock.release()
 
     def start(self):
@@ -988,9 +930,7 @@ class ObservationService:
                     (*self.stripped,cutoff,PRUNE_BATCH)).fetchall()
                 for rowid,_,raw in rows:
                     meta=json.loads(raw)
-                    if meta.get('transport_page'): self.db.execute('DELETE FROM observation_frames WHERE rowid=?',(rowid,));continue
                     kept={k:meta[k] for k in KEPT_METADATA if k in meta}
-                    if isinstance(meta.get('nodes'),list): kept.update(nodes_sha256=digest(meta['nodes']),nodes_count=len(meta['nodes']))
                     if kept!=meta: self.db.execute('UPDATE observation_frames SET metadata=? WHERE rowid=?',(dump(kept),rowid))
                 if rows: self.stripped=(rows[-1][1],rows[-1][0])
                 self.db.commit()

@@ -41,10 +41,7 @@ const TEXTEDIT_FRONT = { pid: 702, name: 'TextEdit', app_id: 'com.apple.TextEdit
 
 /** An `ax.window_text` reply. */
 const axText = (text: string, over: Record<string, unknown> = {}) => ok({
-  snapshot_id: 'snap', matched: true, text,
-  nodes: [{ id: 0, parent: -1, role: 'AXStaticText', native_role: 'AXStaticText', value: text, bounds: { x: 1, y: 2, width: 300, height: 20 } }],
-  coverage: { status: 'complete', scope: 'visible_window', reasons: [], captured_nodes: 1, captured_chars: [...text].length },
-  ...over,
+  matched: true, text, text_rects: [{ x: 1, y: 2, width: 300, height: 20 }], ...over,
 });
 
 const TEXT_ON: ContextPolicy = { ...contextPolicy({}), allowText: true };
@@ -95,7 +92,6 @@ function setup(o: { helper?: Record<string, Answer>; policy?: ContextPolicy; bla
     user: () => state.user,
     refreshAttention: () => { refreshes += 1; },
     ownPids: () => [4000, 4001],
-    newId: () => 'ocr-snap',
     now: () => clock,
     after: (ms, fn) => {
       const t = { at: clock + ms, fn, live: true };
@@ -319,8 +315,6 @@ test('ocr request: the helper recognizes the window and the text is posted redac
   await s.request('ocr');
   const [body] = textPosts(s.posts);
   assert.equal(body?.text, 'mail [已遮蔽:邮箱]');
-  assert.equal(body?.snapshot_id, 'ocr-snap');
-  assert.deepEqual(body?.nodes, [{ id: 0, parent: -1, role: 'OCRText', value: 'mail [已遮蔽:邮箱]', bounds: [0, 0.5, 1, 0.5] }]);
   assert.ok(!JSON.stringify(textPosts(s.posts)).includes('a@b.com'));
 });
 
@@ -371,24 +365,15 @@ test('look_window and text requests: while the last beat is locked or asleep not
   }
 });
 
-test('a text of two pages: a stop, a lock or a blacklist saved after the first page sends no second one, a pause does', async () => {
-  for (const turn of ['none', 'paused', 'stop', 'blacklist', 'locked'] as const) {
-    let onPage = () => {};
-    const s = await running({ policy: WINDOW_TEXT, helper: { 'ax.window_text': axText(`${'a'.repeat(64_000)}tail`) }, post: (path) => {
-      if (path !== '/context/text') return { status: 200, body: {} };
-      onPage();
-      return { status: 202, body: { accepted: true } };
-    } });
-    s.c.start('manual');
-    onPage = () => {
-      if (turn === 'paused') s.state.user = { ...NO_ANSWER, paused: true };
-      else if (turn === 'stop') s.c.stop();
-      else if (turn === 'locked') s.c.update(sample({ locked: true }));
-      else if (turn === 'blacklist') s.state.blacklist = parseBlacklist({ mode: 'deny', bundle_ids: ['com.apple.TextEdit'] });
-    };
-    await s.request('text', 640, 'look_window');
-    assert.equal(textPosts(s.posts).length, turn === 'none' || turn === 'paused' ? 2 : 1, turn);
-  }
+test('a whole-window text goes in one post with the share of the window its text covers', async () => {
+  const text = 'a'.repeat(200_000);
+  // The left half of the 800 x 600 window at 0, 25; a rect outside it counts for nothing.
+  const s = await running({ policy: WINDOW_TEXT, helper: { 'ax.window_text': axText(text, {
+    text_rects: [{ x: 0, y: 25, width: 400, height: 600 }, { x: 900, y: 25, width: 100, height: 100 }] }) } });
+  await s.request('text', 640, 'look_window');
+  const [body, ...more] = textPosts(s.posts);
+  assert.deepEqual([body?.text === text, more.length, body?.window_area], [true, 0, 480_000]);
+  assert.ok(Math.abs((body?.text_area_ratio as number) - 0.5) < 0.02);
 });
 
 // ---- automatic reads
@@ -429,6 +414,20 @@ test('requests: a pause during the window lookup or a read drops the request bef
     assert.deepEqual(ops.slice(ops.indexOf(read!) + 1).filter((op) => reads.includes(op)), [], `${mode} ${reason}: ${ops}`);
     assert.deepEqual(s.posts.map(([path, b]) => [path, b.request_id, b.error]), [['/context/image', 'r2', 'permission_denied']], `${mode} ${reason}`);
     assert.ok(s.logs.includes('CAPTURE request_dropped id=r2 reason=paused'), `${mode} ${reason}: ${s.logs}`);
+  }
+});
+
+test('paused: the window the user asks about is read by its text or its picture, for a browser too; an excluded or private one is not', async () => {
+  const chrome = (incognito: boolean) => ({ 'windows.list': list(CHROME, TEXTEDIT), 'attention.sample': chromeFocused(CHROME),
+    'browser.front_tab': ok({ url_host: 'allowed.com', incognito, window_id: CHROME.window_id }) });
+  for (const [mode, windowId, helper, blacklist, sent] of [['text', 640, {}, NO_RULES, 'text'], ['image', 90, chrome(false), NO_RULES, 'jpeg_base64'],
+    ['image', 90, chrome(true), NO_RULES, null], ['text', 640, {}, parseBlacklist({ mode: 'deny', app_names: ['TextEdit'] }), null],
+    ['image', 640, {}, parseBlacklist({ mode: 'deny', app_names: ['TextEdit'] }), null]] as const) {
+    const s = await running({ policy: ALL_ON, helper, blacklist });
+    s.state.user = { ...NO_ANSWER, paused: true };
+    await s.request(mode, windowId, 'look_window');
+    assert.deepEqual(s.posts.map(([, b]) => 'text' in b ? 'text' : 'jpeg_base64' in b ? 'jpeg_base64' : b.error),
+      [sent ?? 'permission_denied'], `${mode} ${windowId} ${sent}`);
   }
 });
 

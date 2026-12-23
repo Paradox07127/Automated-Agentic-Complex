@@ -101,7 +101,6 @@ void control_stop();
 
 // ops_voice.cpp
 Outcome speech_model(const json::Value& params);
-Outcome speech_fetch(const json::Value& params);
 Outcome mic_devices(const json::Value& params);
 Outcome audio_outputs(const json::Value& params);
 Outcome mic_start(const json::Value& params);

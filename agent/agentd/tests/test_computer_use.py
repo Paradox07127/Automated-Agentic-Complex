@@ -220,7 +220,7 @@ class ComputerUseTest(unittest.TestCase):
         server = self.native.config.server("own:stdio", "workspace_write")
         calls = [("desktop_release", {}), ("desktop_observe", {**OBSERVE, "streaming": True}),
                  ("desktop_observe", {**OBSERVE, "fresh": True, "watch_input": True}), ("desktop_status", {"switches_only": True}),
-                 ("desktop_cancel", {})]
+                 ("desktop_cancel", {}), ("desktop_status", {})]
         requests = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}},
                     *({"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": {"name": name, "arguments": arguments}}
                       for i, (name, arguments) in enumerate(calls, 2))]
@@ -229,9 +229,9 @@ class ComputerUseTest(unittest.TestCase):
         self.assertEqual(process.returncode, 0, process.stderr)
         replies = [json.loads(line) for line in process.stdout.splitlines()][1:]
         self.assertEqual([json.loads(r["result"]["content"][0]["text"])["error"]["code"] for r in replies[:-1]],
-                         ["invalid_arguments"] * 4)
+                         ["invalid_arguments"] * 5)
         self.assertIs(replies[-1]["result"]["isError"], False)
-        self.assertEqual([(r["method"], r["params"]) for r in self.native.requests], [("desktop_cancel", {})])
+        self.assertEqual([(r["method"], r["params"]) for r in self.native.requests], [("desktop_status", {})])
 
 
 class OwnComputerWiringTest(unittest.TestCase):

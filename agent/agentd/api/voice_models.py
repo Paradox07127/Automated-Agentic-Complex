@@ -1,8 +1,21 @@
 from api.views import _incomplete
 from voice.breeze_models import Busy
+from voice.voice_provider import base_wire
 
 
 class VoiceModelsMixin:
+    def _recognizer_model(self):
+        wire = base_wire(self.server.recognizer_model, in_use=False)
+        self.json(200, {key: wire[key] for key in ("state", "fraction", "bytes_done", "bytes_total", "reason")})
+
+    def _recognizer_model_download(self, body):
+        self.server.recognizer_model.start()
+        self._recognizer_model()
+
+    def _recognizer_model_cancel(self, body):
+        self.server.recognizer_model.cancel()
+        self._recognizer_model()
+
     def _voice_models(self):
         self.json(200, self.server.breeze_models.state())
 

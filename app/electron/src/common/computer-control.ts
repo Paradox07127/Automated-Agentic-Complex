@@ -158,7 +158,7 @@ export function actParams(snapshotId: string, action: string, params: Record<str
   const { element_id, text, key, modifiers = [], start, length } = params;
   if (!elementKnown) {
     if (action === 'press') throw new ControlError('element_required', 'clickNeedsElement');
-    if (action === 'set_value' || action === 'type') throw new ControlError('invalid_text', 'textNeedsElement');
+    if (action === 'set_value') throw new ControlError('invalid_text', 'textNeedsElement');
     if (action === 'select' || element_id !== undefined) throw new ControlError('element_required', 'elementGone');
   }
   return { ...act, ...(element_id !== undefined && { element_id }), ...(text !== undefined && { text }),

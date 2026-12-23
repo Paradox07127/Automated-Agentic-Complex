@@ -1,6 +1,5 @@
 import hashlib
 import json
-import re
 import shutil
 from pathlib import Path
 import subprocess
@@ -88,7 +87,6 @@ class BuildComponentsTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.stage = self.root / 'stage'; self.stage.mkdir()
-        self.art = self.root / 'art'; (self.art / 'brand').mkdir(parents=True)
         self.gsv = fake_gsv(self, self.root)
         fake_breeze(self, self.root)
 
@@ -131,17 +129,6 @@ class BuildComponentsTests(unittest.TestCase):
                     build_components.stage_gsv(self.root / damage, 'windows-x64', '3.12.10', prepared, sys.executable)
                 for path, data in saved.items(): path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(data)
                 shutil.rmtree(self.root / 'gsv cache', ignore_errors=True)
-
-    def test_ui_art_naming_a_file_outside_the_art_directory_is_refused(self):
-        outside = self.root / 'outside.png'; outside.write_bytes(b'outside')
-        (self.art / 'link.png').symlink_to(outside)
-        for name in ('../outside.png', str(outside), 'brand/../../outside.png', 'link.png'):
-            with self.subTest(name=name):
-                (self.art / 'art-manifest.json').write_text(json.dumps(dict(files=[dict(file=name)])), encoding='utf-8')
-                target = self.root / 'ui-art'
-                with self.assertRaisesRegex(ValueError, 'UI art file outside its directory: ' + re.escape(name)):
-                    build_components.copy_ui_art(self.art, target)
-                self.assertFalse(target.exists())
 
     def test_agentd_ships_only_the_files_git_tracks(self):
         root = self.root / 'checkout'; agentd = root / 'agent/agentd'

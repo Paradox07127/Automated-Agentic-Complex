@@ -601,12 +601,12 @@ enum Control {
 
     static func checkParams(_ params: [String: Any]) throws(Outcome) {
         let action = params["action"] as! String, bytes = (params["text"] as? String)?.utf8.count, most = C12Ops.Limits.controlActTextBytes
-        if ["press", "set_value", "type", "select"].contains(action) && params["element_id"] == nil {
+        if ["press", "set_value", "select"].contains(action) && params["element_id"] == nil {
             throw .failure(code: "element_required", message: "\(action) needs an element_id from the snapshot")
         }
         switch action {
         case "press": break
-        case "set_value", "type":
+        case "set_value":
             guard let bytes, bytes <= most else { throw .failure(code: "invalid_text", message: "\(action) needs a text of at most \(most) bytes") }
         case "insert_text":
             guard let bytes, (1...most).contains(bytes) else { throw .failure(code: "invalid_text", message: "insert_text needs a text of 1 to \(most) bytes") }
@@ -708,7 +708,7 @@ enum Control {
                 }
                 return false
             }
-        case "set_value", "type":
+        case "set_value":
             let element = element!
             let text = params["text"] as! String
             guard settable(element, kAXValueAttribute) else {

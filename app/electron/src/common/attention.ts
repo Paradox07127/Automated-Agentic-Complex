@@ -390,10 +390,10 @@ const KEY = new RegExp(
   + String.raw`(?:(?<![A-Za-z0-9])|(?<=\\[nrt]))(?:(?<basic>(?i:basic)${GAP})(?<b64>[A-Za-z0-9+/]{4,}={0,2})(?![^\s,;"'<>)\]}.\-\u{80}-\u{10FFFF}])|`
   + String.raw`(?<bearer>(?i:bearer)${GAP})(?=[A-Za-z0-9._~+/_-]*?(?:[0-9]|[._~+/_-][A-Za-z0-9]))[A-Za-z0-9._~+/_-]+=*`
   + String.raw`(?![^\s,;"'<>)\]}\u{80}-\u{10FFFF}]))|`
-  + String.raw`(?<![A-Za-z0-9_])(?:sk-ant-[A-Za-z0-9_-]+|sk-[A-Za-z0-9_-]{20,}|(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+|`
+  + String.raw`(?<![A-Za-z0-9_])(?:sk-ant-[A-Za-z0-9_-]+|sk-[A-Za-z0-9_-]{20,}|xai-[A-Za-z0-9]{20,}|(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+|`
   + String.raw`AKIA[A-Z0-9]{16}(?![A-Za-z0-9])|xox[abprs]-[A-Za-z0-9-]+|AGE-SECRET-KEY-1[0-9A-Z]+|eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)`,
   'gu');
-const KEY_MARKERS = ['key', 'token', 'passwd', 'passcode', 'password', 'secret', 'authorization', 'bearer', 'basic', 'sk-', 'gh', 'github_pat_', 'akia', 'xox',
+const KEY_MARKERS = ['key', 'token', 'passwd', 'passcode', 'password', 'secret', 'authorization', 'bearer', 'basic', 'sk-', 'xai-', 'gh', 'github_pat_', 'akia', 'xox',
   'eyj', 'age-secret-key-1'];
 const UUID = '[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}';
 const ID_WEIGHTS = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2];

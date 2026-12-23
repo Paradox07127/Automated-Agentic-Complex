@@ -69,7 +69,7 @@ class SingleAppStageTests(unittest.TestCase):
             (web / page).write_text('synthetic web', encoding='utf-8')
         art = self.root / 'art'; (art / 'brand').mkdir(parents=True)
         (art / 'brand/AppIcon.icns').write_bytes(b'icon')
-        (art / 'art-manifest.json').write_text(json.dumps(dict(files=[dict(file='brand/AppIcon.icns')])), encoding='utf-8')
+        (art / 'brand/emblem.png').write_bytes(b'emblem')
         self.args = SimpleNamespace(output=self.root / 'out',
             python=python, harness_runtime=prepared_fixture(self.root / 'harness'),
             host=binaries / 'metal-avatar-host', build_version='20261106.5', web_dist=web, ui_art=art,

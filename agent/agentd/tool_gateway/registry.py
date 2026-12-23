@@ -36,7 +36,7 @@ BUILTIN = {
         "knowledge_search", "knowledge_read", "observation_changes", "observation_image", "observation_refresh",
         "lore_read")),
     **_family("desktop", ("actions",), (
-        "desktop_status", "desktop_observe", "desktop_act", "desktop_cancel", "desktop_task")),
+        "desktop_status", "desktop_observe", "desktop_act", "desktop_task")),
     **_family("desktop", ("actions", "read_only"), ("desktop_show", "desktop_wait_user")),
     **_family("embodied", ("actions", "embodied_only"), (
         "avatar_face", "avatar_motions_list", "avatar_motion", "avatar_move",

@@ -46,6 +46,11 @@ def local_support_dir(state_dir):
     return Path(state_dir).absolute().parent
 
 
+def recognizer_models_dir():
+    """Where the Windows helper looks for its speech recognition model (ops_voice.cpp's model_dir)."""
+    return user_app_dir("~/Library/Application Support/AgenticComplex/models", Path("AgenticComplex", "models"), local=True)
+
+
 def app_state_dir():
     """Under %LOCALAPPDATA% on Windows: %APPDATA% roams with the user's profile."""
     return user_app_dir(APP_STATE_DIR, Path("Agentic Complex", "agentd"), local=True)

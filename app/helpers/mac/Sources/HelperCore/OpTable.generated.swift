@@ -58,7 +58,7 @@ enum C12Ops {
         Op(name: "mic.start", platforms: .both, params: Params.micStart),
         Op(name: "mic.stop", platforms: .both, params: Params.micStop),
         Op(name: "speech.model", platforms: .both, params: Params.speechModel),
-        Op(name: "speech.fetch", platforms: .both, params: Params.speechFetch),
+        Op(name: "speech.fetch", platforms: .mac, params: Params.speechFetch),
         Op(name: "ptt.register", platforms: .both, params: Params.pttRegister),
         Op(name: "ptt.unregister", platforms: .both, params: Params.pttUnregister),
         Op(name: "control.observe", platforms: .both, params: Params.controlObserve),
@@ -711,7 +711,7 @@ enum C12Ops {
                 }
                 if let field136 = fields134["action"] {
                     guard field136 is String else { return "control.act.params.action: expected string" }
-                    if let text = field136 as? String, !["press", "set_value", "type", "click", "scroll", "key", "right_click", "double_click", "drag", "select", "insert_text"].contains(text) { return "control.act.params.action: expected one of press, set_value, type, click, scroll, key, right_click, double_click, drag, select, insert_text" }
+                    if let text = field136 as? String, !["press", "set_value", "click", "scroll", "key", "right_click", "double_click", "drag", "select", "insert_text"].contains(text) { return "control.act.params.action: expected one of press, set_value, click, scroll, key, right_click, double_click, drag, select, insert_text" }
                 }
                 if let field137 = fields134["element_id"] {
                     guard field137 is String else { return "control.act.params.element_id: expected string" }
@@ -1012,7 +1012,7 @@ enum C12Ops {
         Event(name: "ptt.down", platforms: .both, op: "ptt.register"),
         Event(name: "ptt.up", platforms: .both, op: "ptt.register"),
         Event(name: "ptt.typed", platforms: .both, op: "ptt.register"),
-        Event(name: "speech.download", platforms: .both, op: "speech.fetch"),
+        Event(name: "speech.download", platforms: .mac, op: "speech.fetch"),
         Event(name: "control.request", platforms: .both, op: "control.listen"),
         Event(name: "stream.video", platforms: .both, op: "stream.start"),
         Event(name: "stream.frame", platforms: .both, op: "stream.start"),

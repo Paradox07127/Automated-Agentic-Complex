@@ -296,13 +296,12 @@ def lists_plan(rng):
               "unwindowed": (2, lambda: {"title": rng.choice(titles)}),
               "add": (4, lambda: {"entry": entry(), "delete_existing": rng.random() < 0.3}),
               "remove": (3, lambda: {"entry": entry()}), "restore": (1, lambda: {}),
-              "mode": (1, lambda: {"mode": rng.choice(("allow", "deny"))}),
-              "in_flight": (2, lambda: {"window": window(), "entry": entry()})}
+              "mode": (1, lambda: {"mode": rng.choice(("allow", "deny"))})}
     names = [name for name, (weight, _) in makers.items() for _ in range(weight)]
     steps = [(name, makers[name][1]()) for name in (rng.choice(names) for _ in range(LISTS_STEPS))]
-    if not any(name in ("add", "in_flight") for name, _ in steps):
+    if not any(name == "add" for name, _ in steps):
         steps.insert(rng.randrange(len(steps)), ("add", makers["add"][1]()))
-    added = [args["entry"] for name, args in steps if name in ("add", "in_flight")]
+    added = [args["entry"] for name, args in steps if name == "add"]
     return steps + [("mode", {"mode": "deny"}), ("remove", {"entry": rng.choice(added)}),
                     ("observe", {"window": window()})]
 
@@ -352,8 +351,8 @@ class ListsRun:
         return {"app": window["app"], "bundle_id": f"test.{window['app']}", "window_id": self.window_id(window),
                 "title": window["title"], "url_host": window["url_host"]}
 
-    def text(self, window, text, **pages):
-        return {**self.front(window), "text": text, "source": "ax", "secure_input": False, "request_id": None, **pages}
+    def text(self, window, text):
+        return {**self.front(window), "text": text, "source": "ax", "secure_input": False, "request_id": None}
 
     def observe(self, window):
         """Seven seconds of beats on window, then its typed text, its timeline records, its text and its page."""
@@ -506,17 +505,6 @@ class ListsRun:
         self.post("/blacklist/mode", {"mode": mode})
         self.removed = self.removed or self.lists.mode == "allow" and mode == "deny"
         self.lists.mode = mode
-        return []
-
-    def in_flight(self, window, entry):
-        """A window's text in two pages with the entry added between them."""
-        first, second = marker(self.world.rng), marker(self.world.rng)
-        pages = {"snapshot_id": first, "snapshot_pages": 2}
-        self.item(first, window)
-        self.post("/context/text", self.text(window, f"前半{first}", snapshot_page=0, **pages))
-        self.add(entry, False)
-        self.item(second, window)
-        self.post("/context/text", self.text(window, f"后半{second}", snapshot_page=1, **pages))
         return []
 
     def hidden(self):

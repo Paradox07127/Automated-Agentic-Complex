@@ -611,7 +611,7 @@ class PersonalAgentRuntime:
                             if desktop_path == "live":
                                 desktop_path = None
                 elif family == "web":
-                    value = web_session.call(name, args, report=lambda verdict: self.tools.verdict(run_id, name, verdict))
+                    value = web_session.call(name, args)
                 elif family == "product_guide":
                     value = product_guide_session.call(name, args, tool_call_id)
                 elif name == "artifact_read_previous":

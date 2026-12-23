@@ -1,7 +1,9 @@
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
+import json
 from pathlib import Path
+import re
 import sys
 import tarfile
 import tempfile
@@ -87,6 +89,25 @@ class NoRequests:
         raise AssertionError(f"the import requested {request.full_url}")
 
 
+class OnlyTheMirror:
+    """An opener for which Hugging Face does not answer and hf-mirror.com is server, whose first answer breaks off at 90 %."""
+
+    def __init__(self, server):
+        self.server, self.broken = server, False
+        self.real = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    def open(self, request, timeout):
+        if request.full_url.startswith("https://huggingface.co/"):
+            raise urllib.error.URLError("timed out")
+        name = request.full_url.rsplit("/", 1)[1]
+        response = self.real.open(urllib.request.Request(self.server.url(name), headers=dict(request.header_items())), timeout=timeout)
+        if not self.broken:
+            self.broken = True
+            data = response.read()
+            return urllib.response.addinfourl(io.BytesIO(data[:len(data) * 9 // 10]), response.headers, request.full_url, response.status)
+        return response
+
+
 class BaseModelTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -163,6 +184,34 @@ class BaseModelTest(unittest.TestCase):
         self.assertEqual(self.finish(model).name, "ready")
         self.assert_files(model)
         self.assertIn(("model.bin", f"bytes={kept}-"), self.server.requests)
+
+    def test_the_recognizers_download_goes_on_where_it_broke_off_from_the_mirror_when_hugging_face_does_not_answer(self):
+        self.blobs = {"model.int8.onnx": bytes(range(256)) * 400, "tokens.txt": b"a 0"}
+        doc = {"version": "sensevoice-1", "files": [
+            {"name": name, "url": f"https://huggingface.co/repo/{name}", "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+            for name, data in self.blobs.items()]}
+        for name, data in self.blobs.items():
+            self.serve(name, data)
+        manifest = self.support.parent / "manifest.json"
+        manifest.write_text(json.dumps(doc), encoding="utf-8")
+        with mock.patch.object(base_model, "RECOGNIZER_MANIFEST", manifest), \
+                mock.patch.object(urllib.request, "build_opener", return_value=OnlyTheMirror(self.server)):
+            model = base_model.recognizer_model(lambda: "auto", self.support)
+
+        model.start()
+
+        self.assertEqual(self.finish(model).name, "ready")
+        self.assertEqual(model.root, self.support / "sensevoice-1")
+        self.assert_files(model)
+        kept = len(self.blobs["model.int8.onnx"]) * 9 // 10
+        self.assertEqual(self.server.requests, [("model.int8.onnx", None), ("model.int8.onnx", f"bytes={kept}-"), ("tokens.txt", None)])
+
+    def test_the_windows_helper_looks_for_the_recognizers_files(self):
+        manifest = base_model.recognizer_model(None).manifest
+        source = (Path(__file__).parents[3] / "app/helpers/windows/src/ops_voice.cpp").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r'\{L"([^"]+)", (\d+), "([0-9a-f]{64})"\}', source),
+                         [(f.name, str(f.bytes), f.sha256) for f in manifest.files])
+        self.assertEqual(manifest.version, "sensevoice-" + manifest.files[0].sha256[:8])
 
     def test_wrong_sha256_fails_and_leaves_no_final_file(self):
         model = self.model(self.manifest(model_bin=SHA_A))

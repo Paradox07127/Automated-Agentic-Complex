@@ -56,24 +56,12 @@ PROPS_VERSION = '1.0'
 ELECTRON_APP_FILES = ('dist/main.mjs', 'dist/preload.cjs', 'dist/native/preview.node')
 
 
-def copy_ui_art(source, target):
-    """Copy the files art-manifest.json lists but UI_ART_SKIPPED; web pages load them from ui/art/."""
-    files = {entry['file'] for entry in json.loads((source / 'art-manifest.json').read_text(encoding='utf-8'))['files']}
-    for file in files:
-        # Only a relative path with no symlink on the way.
-        if (not file or PurePosixPath(file).is_absolute() or '\\' in file or ':' in file
-                or (source.resolve() / file).resolve() != source.resolve() / file):
-            raise ValueError('UI art file outside its directory: ' + file)
-    for file in files - set(UI_ART_SKIPPED):
-        (target / file).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source / file, target / file)
-
-
 def stage_ui(web_dist, ui_art, target, game_ui=None):
     """Copy ui/ and ui-bridge/ into target and the game UI art `game_ui` into ui/game-ui/."""
     ui = target / 'ui'
     shutil.copytree(web_dist, ui)
-    if ui_art: copy_ui_art(ui_art, ui / 'art')
+    # The packagers take the app icon from the art directory; no page loads it.
+    if ui_art: shutil.copytree(ui_art, ui / 'art', ignore=shutil.ignore_patterns('AppIcon*', '.*'))
     if game_ui and Path(game_ui).is_dir(): shutil.copytree(game_ui, ui / 'game-ui')
     elif game_ui: print('no game UI art at ' + str(game_ui) + ': the app ships without the card table art', flush=True)
     (target / 'ui-bridge').mkdir()
@@ -258,8 +246,6 @@ def stage_runtime_python(stage, *, python, prepared_site):
 WINDOWS_PYTHON_SKIPPED = ('Doc', 'include', 'libs', 'Scripts', 'Tools', 'Lib/site-packages', 'Lib/test',
                           'Lib/ensurepip', 'Lib/venv', 'Lib/pydoc_data', 'Lib/lib2to3', 'tcl', 'Lib/tkinter', 'Lib/idlelib',
                           'Lib/turtledemo', 'DLLs/_tkinter.pyd', 'DLLs/tcl86t.dll', 'DLLs/tk86t.dll')
-# The app icon's sources: the packagers take the icon from the UI art directory, and no page loads them.
-UI_ART_SKIPPED = ('brand/AppIcon-1024.png', 'brand/AppIcon.icns')
 
 
 def stage_runtime_python_windows(stage, *, python, prepared_site):

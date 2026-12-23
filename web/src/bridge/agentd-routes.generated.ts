@@ -234,6 +234,15 @@ export interface VoiceModelsResponse {
   current: string | null;
 }
 
+/** protocol/C6-agentd-api/schemas/recognizer-model.json */
+export interface RecognizerModelResponse {
+  state: 'absent' | 'downloading' | 'verifying' | 'ready' | 'failed';
+  fraction: number | null;
+  bytes_done: number | null;
+  bytes_total: number;
+  reason: string | null;
+}
+
 /** protocol/C6-agentd-api/schemas/components.json */
 export interface ComponentsResponse {
   store: {
@@ -3704,6 +3713,7 @@ export interface AgentdResponses {
   'GET /characters/:character_id/voice/references': VoiceReferencesResponse;
   'GET /voice/base': VoiceBaseResponse;
   'GET /voice/models': VoiceModelsResponse;
+  'GET /recognizer/model': RecognizerModelResponse;
   'GET /components': ComponentsResponse;
   'GET /release-mail': ReleaseMailResponse;
   'GET /play/blackjack': PlayBlackjackResponse;
@@ -3816,6 +3826,8 @@ export interface AgentdResponses {
   'POST /voice/base/retry': VoiceBaseResponse;
   'POST /voice/base/cancel': VoiceBaseResponse;
   'POST /voice/base/import': VoiceBaseResponse;
+  'POST /recognizer/model/download': RecognizerModelResponse;
+  'POST /recognizer/model/cancel': RecognizerModelResponse;
   'POST /voice/models/download': VoiceModelsResponse;
   'POST /voice/models/cancel': VoiceModelsResponse;
   'POST /voice/models/import': VoiceModelsImportResponse;
@@ -4282,8 +4294,6 @@ export interface ContextTextRequestRequest {
   url_host?: string | null;
   text_area_ratio?: number;
   window_area?: number;
-  snapshot_pages?: number;
-  snapshot_page?: number;
 }
 
 /** protocol/C6-agentd-api/schemas/context-image-request.json */
@@ -4307,7 +4317,7 @@ export interface MemoryFactsRequestRequest {
 }
 
 /** protocol/C6-agentd-api/schemas/feedback-request.json */
-export interface FeedbackRequestRequest { line_id: string; value: 'useful' | 'dont_disturb' | 'dismissed' | 'less' }
+export interface FeedbackRequestRequest { line_id: string; value: 'useful' | 'dismissed' | 'less' }
 
 /** protocol/C6-agentd-api/schemas/blacklist-request.json */
 export type BlacklistRequestRequest = { list: 'allow'; field: 'bundle_ids' | 'app_names' | 'domains'; value: string } | {

@@ -4,6 +4,7 @@ from daemon.optional import start_optional
 from infra import paths, plugins
 from infra.secrets import ModelError
 from observation.privacy import saved_value
+from voice.base_model import recognizer_model
 from voice.breeze_models import BreezeModels
 from voice.providers.breeze_cpp_proc import BreezeSpeed
 from voice.providers.gsv_cpp_proc import VoiceSpeed
@@ -12,7 +13,6 @@ from voice.speech import TEXT_LANGUAGES
 from voice.tuning import request_fields, speech_gain
 from voice.voice_provider import (ENGINE_INFO, SERVICES, NoVoice, EngineVoice, gsv_base, make_provider,
                                   without_character)
-
 
 def use_voice(server, args, cid):
     server.voice_kind = None
@@ -76,8 +76,9 @@ def start(server, args, secret_store):
                                                      or paths.TTS_TOKEN_FILE.with_name(f"{service}-token"), secret_store)
                               for service in SERVICES.values()}
     server.voice_speed = voice_speed(args, state_dir)
-    server.breeze_models = BreezeModels(paths.local_support_dir(state_dir),
-                                        lambda: saved_value(args.privacy_config, "voice_model_source"),
+    source = lambda: saved_value(args.privacy_config, "voice_model_source")
+    server.recognizer_model = recognizer_model(source)
+    server.breeze_models = BreezeModels(paths.local_support_dir(state_dir), source,
                                         on_current=lambda path: follow_breeze_model(server, path))
     server.gsv_base = gsv_base(args)
     if not voice_on:

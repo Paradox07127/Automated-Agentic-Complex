@@ -31,9 +31,6 @@ def text(window, body, source="ax", **extra):
     return {**window, "text": body, "source": source, "secure_input": False, "request_id": None, **extra}
 
 
-def pages(window, parts, request_id=None, source="ax", snapshot="s1"):
-    return [text(window, part, source=source, request_id=request_id if i == 0 else None, snapshot_id=snapshot,
-                 snapshot_page=i, snapshot_pages=len(parts)) for i, part in enumerate(parts)]
 
 
 class FakeVision:
@@ -235,17 +232,17 @@ class CaptureTest(unittest.TestCase):
                 self.assertEqual(m.result(body["request_id"]), "cancelled")
 
     def test_nothing_begun_before_a_cancel_delete_password_field_or_hidden_document_is_kept_after_it(self):
-        """Any interleaving of pages, cancels, deletions, password fields, hidden or switched documents and uploads: no
-        page of a snapshot begun before one of those is accepted after it, window_text() is a whole snapshot of the
-        document it names, and no upload under way across a deletion or a password field is stored."""
-        ops = ("page", "page", "page", "start", "cancel", "secure", "delete", "hide", "switch", "upload")
+        """Any interleaving of texts, cancels, deletions, password fields, hidden or switched documents and uploads: no
+        text asked for before one of those is accepted after it, window_text() is a text of the document it names, and no
+        upload under way across a deletion or a password field is stored."""
+        ops = ("text", "text", "text", "ask", "cancel", "secure", "delete", "hide", "switch", "upload")
         SEEDS, STEPS = range(25), 40
         for seed in SEEDS:
             rng, steps, self.now, self.feed = random.Random(seed), [], T0, Feed()
             Path(self.tmp.name, "blacklist.json").unlink(missing_ok=True)
             m = self.manager(FakeVision(), share_text=True)
             safari, docs = {"window_id": 5, "app": "Safari", "bundle_id": "com.apple.Safari"}, iter(range(1000))
-            self.focus, snap, whole = {**safari, "title": f"doc{next(docs)}"}, None, {}  # whole: text -> its title
+            self.focus, asked, whole = {**safari, "title": f"doc{next(docs)}"}, None, {}  # whole: text -> its title
 
             def revoke(kind):
                 if kind == "secure":
@@ -254,8 +251,8 @@ class CaptureTest(unittest.TestCase):
                 else:
                     m.forget_since(T0)
                 whole.clear()
-                if snap:
-                    snap["revoked"] = True
+                if asked:
+                    asked["revoked"] = True
 
             def on_image(window_id, request_id, image, meta, *, consent, budget, capture_valid):
                 if revoking:
@@ -264,36 +261,30 @@ class CaptureTest(unittest.TestCase):
                 return "frame" if capture_valid() else None
             m.on_image = on_image
 
-            def start(count, request=None):
-                return {"id": f"s{self.now}", "title": self.focus["title"], "sent": 0, "revoked": False,
-                        "request": request, "parts": [f"<{self.now}:{i}>" + "x" * 120 for i in range(count)]}
-
-            def send(snap):
-                page = pages(self.focus, snap["parts"], snap["request"], snapshot=snap["id"])[snap["sent"]]
-                snap["sent"] += 1
-                accepted = m.text(page)["accepted"]
-                self.assertFalse(accepted and snap["revoked"], f"seed {seed}: {steps}")
-                if accepted and snap["sent"] == len(snap["parts"]):
-                    whole["".join(snap["parts"])] = snap["title"]
+            def send(asked):
+                content = f"<{self.now}>" + "x" * 250
+                accepted = m.text(text(self.focus, content, request_id=asked and asked["request"]))["accepted"]
+                self.assertFalse(accepted and asked and asked["revoked"], f"seed {seed}: {steps}")
+                if accepted:
+                    whole[content] = self.focus["title"]
             for _ in range(STEPS):
                 op = rng.choice(ops)
                 steps.append(op)
                 self.now += 1
-                if op == "start" or op == "page" and (snap is None or snap["sent"] == len(snap["parts"])):
-                    _, asked = m.look(window_id=5) if rng.random() < 0.5 else (None, {})
-                    snap = start(rng.randint(1, 3), asked.get("request_id"))
-                if op in ("start", "page"):
-                    if snap["sent"] < len(snap["parts"]):
-                        send(snap)
-                elif op == "cancel" and snap and snap["request"]:
-                    m.cancel(snap["request"], "turn_stopped")
-                    snap["revoked"] = True
+                if op == "ask":
+                    # Refused while the window's last known document is hidden.
+                    request = m.look(window_id=5)[1].get("request_id")
+                    asked = request and {"request": request, "revoked": False}
+                elif op == "text":
+                    send(asked)
+                    asked = None
+                elif op == "cancel" and asked:
+                    m.cancel(asked["request"], "turn_stopped")
+                    asked["revoked"] = True
                 elif op in ("secure", "delete"):
-                    if op == "secure" and rng.random() < 0.5:  # a snapshot begins while the password field is up
+                    if op == "secure" and rng.random() < 0.5:  # a text comes while the password field is up
                         m.secure_input(True)
-                        snap = start(2)
-                        snap["revoked"] = True
-                        send(snap)
+                        send({"request": None, "revoked": True})
                     revoke(op)
                 elif op in ("hide", "switch"):
                     if op == "hide":
@@ -301,9 +292,7 @@ class CaptureTest(unittest.TestCase):
                         Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")).add(
                             "title_patterns", f"^{self.focus['title']}$")
                         m.forget_hidden(hides)
-                        if snap:
-                            snap["revoked"] = True
-                    self.focus, snap = {**safari, "title": f"doc{next(docs)}"}, None
+                    self.focus, asked = {**safari, "title": f"doc{next(docs)}"}, None
                 elif op == "upload":
                     _, body = m.look()
                     revoking, stored = rng.choice((None, "secure", "delete")), []
@@ -472,10 +461,10 @@ class CaptureServerTest(unittest.TestCase):
         self.assertEqual(self.server.look(window=window, image=False)[0], 202)  # open when the pause begins
         self.server.set_paused_until(time.time() + 600)
         first = self.requests()[-1]
-        parts = pages({**window, "url_host": None}, ["前半", "后半"], first["request_id"], snapshot="s")
-        for page in parts:
-            self.assertEqual(self.post("/context/text", page), (202, {"accepted": True}))
-        self.assertEqual(self.server.capture.observation(first["request_id"])["text"], "前半后半")
+        text = {**window, "text": "窗口里的字", "source": "ax"}
+        self.assertEqual(self.post("/context/text", text), (200, {"paused": True}))
+        self.assertEqual(self.post("/context/text", {**text, "request_id": first["request_id"]}), (202, {"accepted": True}))
+        self.assertEqual(self.server.capture.observation(first["request_id"])["text"], "窗口里的字")
         status, asked = self.server.look(window=window)
         self.assertEqual(status, 202, asked)
         picture = {"window_id": 9, "png_base64": base64.b64encode(png()).decode()}

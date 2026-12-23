@@ -814,21 +814,16 @@ def window_text_checks(exe, checks, trusted):
             return (helper.request({'v': PROTOCOL, 'id': n, 'op': 'ax.window_text', 'params': params}) or {}).get('result', {})
 
         result = ask({'pid': pid, 'level': 'window'})
-        coverage = result.get('coverage', {})
-        fields = [node for node in result.get('nodes', []) if node['role'] == 'AXTextField']
         lines = result.get('text', '').split('\n')
-        checks.expect(result.get('matched') is True and coverage.get('status') == 'complete' and 'next_cursor' not in coverage
-                      and [node.get('value') for node in fields] == [long_value] and lines[0].startswith('0 window')
-                      and any(line.endswith(f'text field, Value: {long_value}') for line in lines)
-                      and coverage.get('captured_nodes') == len(result.get('nodes', [])),
+        checks.expect(result.get('matched') is True and lines[0].startswith('0 window')
+                      and [line.endswith(f'text field, Value: {long_value}') for line in lines if ' text field' in line] == [True]
+                      and len(result.get('text_rects', [])) > 0,
                       'one ax.window_text read gives the window\'s tree with a long field value whole and no password field',
                       f'answer {shape(result)!r:.300}')
         result = ask({'pid': pid, 'level': 'focused'})
-        nodes = result.get('nodes', [])
-        head = result.get('text', '').split('\n')[0]
-        checks.expect(len(nodes) == 1 and nodes[0].get('role') == 'AXTextField' and nodes[0].get('value') is None
-                      and head.startswith('0 text field') and 'Value:' not in head
-                      and result.get('coverage', {}).get('status') == 'complete',
+        lines = result.get('text', '').split('\n')
+        checks.expect(lines[0].startswith('0 text field') and 'Value:' not in lines[0]
+                      and all(line.startswith('selected text: ') for line in lines[1:]),
                       'ax.window_text at the focused level gives the focused field\'s line without its value',
                       f'answer {shape(result)!r:.300}')
         # Stopped, the window's app lets each AX message wait out its 250 ms; the first one puts it on the skip list.

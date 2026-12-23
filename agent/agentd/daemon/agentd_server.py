@@ -348,6 +348,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.egress = None
         self.usage = None
         self.breeze_models = None
+        self.recognizer_model = None
         self.vram_handoff = None
         self.trace = None
         self.desk = None

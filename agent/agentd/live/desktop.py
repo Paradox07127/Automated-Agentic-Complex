@@ -1021,7 +1021,6 @@ class Desktop:
         if not self.current():
             raise Refused("interrupted")
         tools = self.controller.tools
-        tools.verdict(self.key.run_id, method, tools.policy.desktop(method))
         started = time.monotonic()
         result = tools.desktop.call(self.key, method, params, timeout=5, is_current=self.current)
         if self.journal:
@@ -1055,7 +1054,7 @@ class Desktop:
 
     def observe(self):
         return self._call("desktop_observe", target=self.target, fresh=True, streaming=True,
-                          watch_input=True, include_text=True)
+                          watch_input=True)
 
     def perform(self, action):
         if self.read_only:

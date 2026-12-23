@@ -180,7 +180,7 @@ if __name__ == '__main__':
     parser.add_argument('--product-name', help='The app name; default Agentic Complex')
     parser.add_argument('--app-version', help='CFBundleShortVersionString; default ' + build_components.DEFAULT_APP_VERSION)
     parser.add_argument('--build-version', required=True)
-    parser.add_argument('--ui-art', type=Path, help='UI art directory with art-manifest.json')
+    parser.add_argument('--ui-art', type=Path, help='UI art directory')
     parser.add_argument('--game-ui', type=Path, help='The game UI art directory, shipped as the pages\' game-ui/')
     parser.add_argument('--props', type=Path, help='The card table\'s props package file, the props.cardtable component\'s')
     args = parser.parse_args()

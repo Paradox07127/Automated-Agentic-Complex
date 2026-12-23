@@ -226,7 +226,6 @@ def build(args,root=ROOT):
     notary=None if args.skip_notarization else profile.get('notary_keychain_profile')
     # A profile's ui_art names the art directory; null or absent ships without UI art and without an app icon.
     art=None if profile.get('ui_art') is None else root/profile['ui_art']
-    if art is not None and not (art/'art-manifest.json').is_file():raise ValueError('UI art missing: '+str(art)+'. Render it with tools/release/render_ui_art.py.')
     if art is not None and not (art/'brand/AppIcon.icns').is_file():raise ValueError('App icon missing: '+str(art/'brand/AppIcon.icns')+'. Render it with tools/release/render_ui_art.py.')
     game_ui=None if profile.get('game_ui') is None else root/profile['game_ui']
     props=None if profile.get('props') is None else root/profile['props']

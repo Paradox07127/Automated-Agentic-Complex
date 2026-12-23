@@ -35,17 +35,6 @@ class ApprovalPolicy:
             return Verdict("native_panel", reason="computer_use_on")
         return Verdict("card", reason="computer_use_off")
 
-    def desktop(self, name):
-        if name in ("desktop_status", "desktop_cancel", "desktop_show"):
-            return Verdict("none", reason="no_window_access")
-        return Verdict("native_panel", reason="companion_checks")
-
-    def web(self, name, host=None, allowed=frozenset()):
-        if name == "web_search":
-            return Verdict("none", reason="search_query")
-        if host in allowed:
-            return Verdict("none", reason="host_allowed_in_run")
-        return Verdict("card", reason="new_host")
 
 
 POLICY = ApprovalPolicy()

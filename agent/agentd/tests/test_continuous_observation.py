@@ -45,7 +45,7 @@ class ObservationTests(unittest.TestCase):
 
     def source(self,text='Compile failed: missing RenderTarget declaration',key='editor',**extra):
         return self.o.ingest('native_ax',text,source_key=key,metadata={'app':'Xcode','bundle_id':'fixture.editor','window_id':7,
-            'coverage':{'status':'complete','scope':'window'},**extra})
+            **extra})
 
     def finding(self,ident,quote='Compile failed',key='render-fix',state='blocked'):
         ev=[{'observation_id':ident,'quote':quote}]
@@ -88,7 +88,7 @@ class ObservationTests(unittest.TestCase):
     def test_forgetting_a_frame_drops_the_carried_task_that_cites_it(self):
         # An hour old, so the second batch no longer reads it as a current source.
         self.ready();first=self.o.ingest('native_ax','Compile failed: missing RenderTarget declaration',source_key='editor',
-            at=time.time()-3600,metadata={'app':'Xcode','coverage':{'status':'complete','scope':'window'}})
+            at=time.time()-3600,metadata={'app':'Xcode'})
         self.reply=self.finding(first);self.o.run_once()
         second=self.source('Build succeeded; tests not run',key='terminal',app='Terminal')
         self.reply=self.finding(second,'Build succeeded',key='deploy',state='result_observed');self.o.run_once()
@@ -101,10 +101,10 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(self.db.execute('SELECT count(*) FROM observation_work_events').fetchone()[0],0)
 
     def test_a_window_read_while_interpreting_goes_with_the_analysis_when_forgotten(self):
-        self.ready();now=time.time();meta={'coverage':{'status':'complete','scope':'window'}}
+        self.ready();now=time.time()
         # Too old to be pending or a current source: only the model's own read reaches them.
-        old=self.o.ingest('native_ax','Vault deploy key rotated',source_key='old-editor',at=now-3*3600,metadata={'app':'Xcode',**meta})
-        self.o.ingest('native_ax','Grocery list: milk',source_key='notes',at=now-3*3600,metadata={'app':'Notes',**meta})
+        old=self.o.ingest('native_ax','Vault deploy key rotated',source_key='old-editor',at=now-3*3600,metadata={'app':'Xcode'})
+        self.o.ingest('native_ax','Grocery list: milk',source_key='notes',at=now-3*3600,metadata={'app':'Notes'})
         result=self.finding(self.source('Build succeeded; tests not run',key='terminal',app='Terminal'),'Build succeeded',key='deploy',state='result_observed')
         def factory(definitions):
             def script(session,prompt,options):
@@ -128,7 +128,7 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(len(calls),1)
         now[0]+=700
         hidden=self.o.ingest('native_ax','Private ledger text '*30,source_key='ledger',metadata={'app':'Ledger','bundle_id':'x.ledger',
-            'window_id':9,'coverage':{'status':'complete','scope':'window'}})
+            'window_id':9})
         attention.blacklist.add('app_names','Ledger')
         self.o.forget_hidden(lambda w:entry_hides('app_names','Ledger',w),False)
         self.assertIsNone(self.o.get(hidden))
@@ -263,8 +263,9 @@ class ObservationTests(unittest.TestCase):
         self.assertIsNone(stored(image)[1]);self.assertEqual(self.o.image(image)['error']['code'],'image_unavailable')
         self.assertEqual(stored(text)[0],body)
         at(TEXT_KEEP_S-1);self.assertEqual(stored(text)[0],body);self.assertIn('nodes',stored(text)[2])
+        self.assertNotIn('row 1',dump([self.o.context(),self.o.search(),self.o.read(text,part='metadata'),self.o._evidence()[2]]))
         at(TEXT_KEEP_S+1)
-        self.assertEqual(stored(text),('',None,{'app':'Xcode','bundle_id':'fixture.editor','title':'Private title','nodes_sha256':hashlib.sha256(dump(nodes).encode()).hexdigest(),'nodes_count':3}))
+        self.assertEqual(stored(text),('',None,{'app':'Xcode','bundle_id':'fixture.editor','title':'Private title'}))
         self.assertEqual(stored(image)[2],{'app':'Canvas','bundle_id':'fixture.canvas','title':'Private board'})
         self.assertEqual(stored(hook),('',None,{'kind':'live_hook','app':'claude','label':'s1','doc':'/repo','role':'tool_end','subrole':'Bash','ts':now}))
         self.assertEqual((self.o.get(text)['text'],self.o.get(text)['content_hash']),('',content_hash))
@@ -275,6 +276,13 @@ class ObservationTests(unittest.TestCase):
         at(FRAME_KEEP_S+1)
         self.assertIsNone(stored(image));self.assertIsNone(stored(hook));self.assertEqual(stored(text)[0],'')
         self.assertIsNone(self.db.execute('SELECT 1 FROM observation_content WHERE hash=?',(hashlib.sha256(png).hexdigest(),)).fetchone())
+
+    def test_a_start_drops_the_pages_of_a_text_an_older_version_was_still_joining(self):
+        self.ready();whole=self.source()
+        self.o.ingest('native_ax','half of a window',source_key='page:0',metadata={'app':'Xcode','transport_page':True})
+        started=ObservationService(self.c)
+        self.assertEqual([i['id'] for i in started.search()['items']],[whole])
+        self.assertEqual(self.db.execute("SELECT count(*) FROM observation_content WHERE text LIKE 'half%'").fetchone()[0],0)
 
     def test_quiet_ending_between_check_and_commit_does_not_deadlock_memory_lock(self):
         self.ready()

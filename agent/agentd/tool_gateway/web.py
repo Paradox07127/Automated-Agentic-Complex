@@ -18,7 +18,6 @@ from fsutil import atomic_write_json
 from infra.secrets import setting_secret
 from infra.set_aside import load_json
 from tool_gateway import net_guard
-from tool_gateway.policy import POLICY
 from tool_gateway.registry import tool, tool_error
 
 LOG = logging.getLogger(__name__)
@@ -256,35 +255,33 @@ class WebTurn:
         body = self.observed(text).replace("</external_content", "<\\/external_content")
         return f'<external_content source={json.dumps(self.observed(source), ensure_ascii=False)}>\n{body}\n</external_content>'
 
-    def call(self, name, args, report=lambda verdict: None):
+    def call(self, name, args):
         if name not in self.names:
             return tool_error("tool_not_available")
         if not _valid(args, (SEARCH_TOOL if name == "web_search" else FETCH_TOOL)["input_schema"]):
             return tool_error("invalid_arguments")
         try:
-            return self._search(args, report) if name == "web_search" else self._fetch(args, report)
+            return self._search(args) if name == "web_search" else self._fetch(args)
         except WebError as error:
             return tool_error(error.code, **error.detail)
 
-    def _search(self, args, report):
-        report(POLICY.web("web_search"))
+    def _search(self, args):
         query = self.observed(args["query"])
         results = search(self.backend, query, args.get("count", 5), transport=self.transport)
         return {"query": query, "provider": self.backend.provider, "trust": "external_untrusted", "notice": NOTICE,
                 "results": [{key: self.observed(value) for key, value in item.items()} for item in results]}
 
-    def _fetch(self, args, report):
+    def _fetch(self, args):
         url = self.observed(args["url"])
         try:
             host = net_guard.host(url)
         except net_guard.NetGuardError as error:
             raise WebError(error.code) from error
         with self._lock:
-            verdict = POLICY.web("web_fetch", host, self.allowed)
-        report(verdict)
-        if verdict.method == "card" and not self.ask:
+            allowed = host in self.allowed
+        if not allowed and not self.ask:
             raise WebError("site_not_allowed")
-        if verdict.method == "card":
+        if not allowed:
             outcome = self.approve(localized(FETCH_CARD, self.language).format(host=host), {"url": url, "host": host})
             if outcome != "allowed":
                 raise WebError(REFUSED[outcome])

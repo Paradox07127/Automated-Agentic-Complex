@@ -19,7 +19,7 @@ const code = (fn: () => unknown): string => {
 
 test('an act on an element the snapshot has not got, or outside the window, is refused; a scroll goes at most 600', () => {
   for (const [action, params, why] of [
-    ['press', { element_id: 'e9' }, 'element_required'], ['type', { element_id: 'e9', text: 'x' }, 'invalid_text'],
+    ['press', { element_id: 'e9' }, 'element_required'], ['set_value', { element_id: 'e9', text: 'x' }, 'invalid_text'],
     ['key', { element_id: 'e9', key: 'a' }, 'element_required'], ['click', { x: T.frame.width, y: 10 }, 'invalid_point'],
     ['click', { x: -1, y: 10 }, 'invalid_point'], ['drag', { x: 1, y: 1, to_x: 1, to_y: T.frame.height }, 'invalid_point'],
   ] as const) assert.equal(code(() => actParams('o', action, params, T.frame, false)), why, action);

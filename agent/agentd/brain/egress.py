@@ -39,7 +39,7 @@ _KEY = re.compile(
     r"(?![^\s,;\"'<>)\]}.\-\x80-\U0010ffff])|"
     rf"(?P<bearer>(?i:bearer){_GAP})(?=[A-Za-z0-9._~+/_-]*?(?:[0-9]|[._~+/_-][A-Za-z0-9]))[A-Za-z0-9._~+/_-]+=*"
     r"(?![^\s,;\"'<>)\]}\x80-\U0010ffff]))|"
-    r"(?<![A-Za-z0-9_])(?:sk-ant-[A-Za-z0-9_-]+|sk-[A-Za-z0-9_-]{20,}|"
+    r"(?<![A-Za-z0-9_])(?:sk-ant-[A-Za-z0-9_-]+|sk-[A-Za-z0-9_-]{20,}|xai-[A-Za-z0-9]{20,}|"
     r"(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+|"
     r"AKIA[A-Z0-9]{16}(?![A-Za-z0-9])|xox[abprs]-[A-Za-z0-9-]+|AGE-SECRET-KEY-1[0-9A-Z]+|"
     r"eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)"

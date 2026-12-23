@@ -33,8 +33,8 @@ EXECUTABLE = 'Agentic Complex.exe'
 HELPER = 'ac-helper.exe'
 # Where the helper and the renderer go in the portable directory, so that its top holds only the exe a user starts.
 BIN = 'bin'
-# The speech runtime ac-helper.exe loads from its own directory, where build.bat puts it (app/helpers/windows/third_party.ps1).
-HELPER_DLLS = ('sherpa-onnx-c-api.dll', 'onnxruntime.dll')
+# The speech runtime and the voice activity model ac-helper.exe loads from its own directory, where build.bat puts it (app/helpers/windows/third_party.ps1).
+HELPER_FILES = ('sherpa-onnx-c-api.dll', 'onnxruntime.dll', 'silero_vad.onnx')
 # Their licence texts (sherpa-onnx v2.0.2; ONNX Runtime 1.28.2, the build that release carries), copied into licenses\.
 HELPER_LICENSES = ROOT / 'app/helpers/windows/licenses'
 RENDERER = 'efw.exe'
@@ -101,8 +101,8 @@ def stage_host(host, electron_runtime, electron_dir, helper, product_name, app_v
     build_components.stage_electron_app(host / 'resources/app', electron_dir, VELOPACK_SDK_FILES, product_name, app_version)
     (host / BIN).mkdir()
     shutil.copy2(helper, host / BIN / HELPER)
-    for name in HELPER_DLLS:
-        if not (Path(helper).parent / name).is_file(): raise ValueError('helper_dll_missing: ' + name)
+    for name in HELPER_FILES:
+        if not (Path(helper).parent / name).is_file(): raise ValueError('helper_file_missing: ' + name)
         shutil.copy2(Path(helper).parent / name, host / BIN / name)
     shutil.copytree(HELPER_LICENSES, host / 'licenses')
     for name, source in RENDERER_LICENSES.items(): shutil.copy2(source, host / 'licenses' / name)
@@ -286,8 +286,7 @@ def stage(*, python, harness_runtime, web_dist, electron_runtime, electron_dir, 
     shipped = resources / 'components/web-ui/payload/ui/art'
     return dict(package=package.name, files=len(files), bytes=sum(path.stat().st_size for path in files), fuses=fuses,
                 branding=branding, contents=contents(package), downloads=downloads,
-                ui_art=ui_art and dict(files=sum(path.is_file() for path in shipped.rglob('*')),
-                                       manifest_sha256=digest(Path(ui_art) / 'art-manifest.json')),
+                ui_art=ui_art and dict(files=sum(path.is_file() for path in shipped.rglob('*'))),
                 pack_id=PACK_ID, version=version, releases=releases)
 
 
@@ -296,7 +295,7 @@ if __name__ == '__main__':
     for key, help in [('python', 'The CPython 3.12 base prefix, the directory of python.exe'),
                       ('harness-runtime', 'harness_runtime.py --output'), ('web-dist', 'The vite build of web/'),
                       ('electron-runtime', 'electron_runtime.py: the unpacked root holding electron.exe'),
-                      ('electron-dir', 'app/electron after npm run build'), ('helper', 'ac-helper.exe, the DLLs of HELPER_DLLS beside it'),
+                      ('electron-dir', 'app/electron after npm run build'), ('helper', 'ac-helper.exe, HELPER_FILES beside it'),
                       ('renderer', 'private\\renderer\\windows\\build: efw.exe and its .spv'),
                       ('fbx-tool', 'fbx-motion.exe'),
                       ('music-tool', 'music-decode.exe, which characters\\agentic_complex_build\\motion_import\\native\\build_music.bat builds'),
@@ -307,7 +306,7 @@ if __name__ == '__main__':
                       ('output', 'A new directory; Agentic Complex\\ is written in it'),
                       ('profile', "The release config, as release.py's profile")]:
         parser.add_argument('--' + key, type=Path, required=True, help=help)
-    parser.add_argument('--ui-art', type=Path, help='The UI art: art-manifest.json, the files it lists and ' + ICON_SOURCE)
+    parser.add_argument('--ui-art', type=Path, help='The UI art directory, with ' + ICON_SOURCE)
     parser.add_argument('--game-ui', type=Path, help="The game UI art directory, as release.py's game_ui")
     parser.add_argument('--props', type=Path, help="The card table's props package file, as release.py's props")
     parser.add_argument('--build-version', required=True, help='Dot-separated numbers, greater for each later build: the prerelease of the version vpk packs')

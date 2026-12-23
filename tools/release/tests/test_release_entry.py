@@ -58,7 +58,7 @@ class CanonicalReleaseTests(unittest.TestCase):
         (root/'app/packaging/entitlements').mkdir();(root/'app/packaging/entitlements/main.plist').write_text('main entitlements', encoding='utf-8')
         path=root/release.DMG_BACKGROUND;path.parent.mkdir(parents=True);shutil.copyfile(release.ROOT/release.DMG_BACKGROUND,path)
         self.git(root,'add','.');self.git(root,'commit','-m','release fixture')
-        art=root/'.local/art';(art/'brand').mkdir(parents=True);(art/'art-manifest.json').write_text('{}', encoding='utf-8');(art/'brand/AppIcon.icns').write_text('icon', encoding='utf-8')
+        art=root/'.local/art';(art/'brand').mkdir(parents=True);(art/'brand/AppIcon.icns').write_text('icon', encoding='utf-8')
     def receipt(self,root,profile='commit',**fields):
         def sha(*names):
             h=hashlib.sha256()

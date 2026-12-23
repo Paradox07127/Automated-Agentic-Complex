@@ -7,7 +7,6 @@
     "value": {
       "enum": [
         "useful",
-        "dont_disturb",
         "dismissed",
         "less"
       ]
