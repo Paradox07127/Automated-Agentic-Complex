@@ -31,19 +31,12 @@ class FactInUnheardPart(HistoryServerCase):
         fact_id = memory.add("今天测试都过了", "asserted_by_user")
         self.server.mouth = ths.ScriptedMouth(self.fake, memory=memory, character="aster")
         self.cut_line("今天测试都过了吗")
-        first = self.rows()[0]
-        print("\nROW1", first["state"], repr(first["reply"]), repr(first["raw_reply"]))
-        print("USES", self.store().execute("SELECT line_id, mode FROM fact_uses").fetchall(), "line1", first["turn_id"])
         self.fake.chunks, self.fake.delay = REPLY, 0.0
         self.line("今天测试都过了吗，再说一句")
         status, _ = self.request("DELETE", f"/memory/facts/{fact_id}?expected_version=1&cascade=")
         self.assertEqual(status, 200)
         self.assertTrue(wait_for(lambda: self.rows()[-1]["state"] == "cancelled"))
         rows = self.rows()
-        for r in rows:
-            print("AFTER", r["turn_id"][:8], r["state"], repr(r["reply"]), repr(r["raw_reply"]))
-        page = self.request("GET", f"/conversations/{self.server.history.conversations.active}/turns")[1]["turns"]
-        print("PAGE", [(t["state"], t["reply"]) for t in page])
         self.assertFalse(any("测试都过了" in (r["reply"] or "") + (r["raw_reply"] or "") for r in rows))
 
 
@@ -76,21 +69,12 @@ class CutWhileStreamingFact(tps.PlaybackCase):
         with patch.object(self.relay, "end_utterance", receipts_first):
             self.assertEqual(self.request("POST", "/turn/cancel", {"reason": "barge_in"})[0], 202)
             self.assertTrue(wait_for(lambda: not self.server._live_lines))
-        line1 = body["line_id"]
-        [row] = [r for r in self.rows() if r["turn_id"] == line1]
-        print("\nROW1", row["state"], repr(row["reply"]), repr(row["raw_reply"]))
-        print("USES", self.store().execute("SELECT line_id, mode FROM fact_uses WHERE line_id=?", (line1,)).fetchall())
         self.fake.chunks, self.fake.delay = tps.REPLY, 0.0
         self.line("今天测试都过了吗，再说一句")
         self.assertTrue(wait_for(lambda: not self.server._live_lines))
         self.assertEqual(self.request("DELETE", f"/memory/facts/{fact_id}?expected_version=1&cascade=")[0], 200)
         import time; time.sleep(0.5)
         rows = self.rows()
-        for r in rows:
-            print("AFTER", r["turn_id"] == line1, r["state"], repr(r["reply"]), repr(r["raw_reply"]))
-        page = self.request("GET", f"/conversations/{self.server.history.conversations.active}/turns")[1]["turns"]
-        print("PAGE", [(t["state"], t["reply"][:30]) for t in page])
-        kn = [r for r in self.server.history.page(stored=True)[0]]
         self.assertFalse(any("测试都过了" in (r["reply"] or "") + (r["raw_reply"] or "") for r in rows))
 
 

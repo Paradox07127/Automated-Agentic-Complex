@@ -417,7 +417,8 @@ class ServerTest(unittest.TestCase):
                         "destination": "localSettings"}
                 result = {}
                 hook = threading.Thread(target=lambda: result.update(zip(("status", "body"), self.hook(
-                    "claude", "PermissionRequest", tool_name=tool, tool_input={"command": "npm test"},
+                    "claude", "PermissionRequest", tool_name=tool,
+                    tool_input={"command": "npm test", "file_path": "notes.txt"},
                     permission_suggestions=[rule]))))
                 hook.start()
                 card = self.wait_for_approval()
