@@ -84,7 +84,6 @@ class SpeechMixin:
         cwd = body.get("cwd")
         if cwd is not None and not (_is_dir(cwd) and os.path.isabs(cwd)):
             return 400, {"error": "invalid_payload", "field": "cwd"}
-        verify_cmd = body.get("verify_cmd")
         voice_timing = body.get("voice_timing")
         if voice_timing is not None:
             keys = ("pressed_ms", "released_ms", "final_ms")
@@ -119,8 +118,8 @@ class SpeechMixin:
             return 400, {"error": str(error)}
         if reply_to is not None:
             self.server.inbox.drop_unread(reply_to["id"])
-        return self.server.say(text, source, not no_memory, look, cwd, verify_cmd,
-                               voice_timing=voice_timing, surface=surface, quote=quote, reply_to=reply_to,
+        return self.server.say(text, source, not no_memory, look, voice_timing=voice_timing,
+                               surface=surface, quote=quote, reply_to=reply_to,
                                look_window=look_window, read_url=read_url, **options)
 
     def _speech_cancel(self, body):

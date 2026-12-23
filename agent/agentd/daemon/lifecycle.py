@@ -21,18 +21,16 @@ from personal.history import History
 from personal.worklog import WorkLog
 
 CLEARED = "0" * 32  # the conversation id a chat clear's pending deletion goes under: no conversation has it
-# What the replay keeps of a cleared line's end: that it ended, for a stream still showing it, and none of what it said.
+# what the replay keeps of a cleared line's end, for a stream still showing it: none of what it said
 LINE_END = ("seq", "line_id", "run_id", "conversation_id", "final", "generation", "cancelled", "lane")
 
 
 def line_end(data):
-    """A cleared line's end as the replay keeps it."""
     return {**{key: data[key] for key in LINE_END if key in data}, "text_delta": "", "intents": [], "points": []}
 
 
 def forget_agent_files(state_dir, ledger=True, workspace=True):
-    """The character agent's run ledger (ledger) and workspace index (workspace) emptied, each where its file is; the
-    deliverables beside the index stay."""
+    """The run ledger and the workspace index emptied; the deliverables beside the index stay."""
     from character_agent.services.store import RunStore
     from character_agent.services.workspace import WorkspaceService
     path = paths.runs_db(state_dir)
@@ -46,9 +44,8 @@ def forget_agent_files(state_dir, ledger=True, workspace=True):
 
 
 def derived_stores(stack, state_dir, errors=None, attention=None, timeline=None):
-    """(attention, timeline): each one given, else opened into stack from its file in state_dir, None without the file."""
+    """(attention, timeline): each one given, else opened into stack from its file, None without the file."""
     from observation.attention import AttentionStore
-    from observation.blacklist import Blacklist
     from observation.timeline import Timeline
     if attention is None and paths.attention_db(state_dir).is_file():
         attention = stack.enter_context(closing(AttentionStore(paths.attention_db(state_dir),
@@ -60,8 +57,7 @@ def derived_stores(stack, state_dir, errors=None, attention=None, timeline=None)
 
 
 def clear_derived(state_dir, deleted, files, errors=None, attention=None, timeline=None):
-    """The attention tables and the timeline emptied, each store given, else opened from its file in state_dir (None:
-    the given ones only); their deleted rows go into deleted, their files into files (table -> file)."""
+    """Deleted rows go into deleted, their files into files (table -> file); state_dir None: the given stores only."""
     with ExitStack() as dormant:
         if state_dir is not None:
             attention, timeline = derived_stores(dormant, state_dir, errors, attention, timeline)
@@ -74,7 +70,6 @@ def clear_derived(state_dir, deleted, files, errors=None, attention=None, timeli
 
 
 def truncate_logs(state_dir, logs):
-    """The capture and judge logs in state_dir that are files and not named in logs emptied, their names added to logs."""
     for name in (paths.CAPTURE_LOG, paths.CAPTURE_JUDGE_LOG, paths.PROACTIVE_JUDGE_LOG):
         path = Path(state_dir) / name
         if name not in logs and path.is_file():
@@ -84,7 +79,6 @@ def truncate_logs(state_dir, logs):
 
 
 def usable(path):
-    """Whether the SQLite file at path opens and passes PRAGMA quick_check."""
     try:
         with closing(sqlite3.connect(path)) as db:
             return db.execute("PRAGMA quick_check").fetchone()[0] == "ok"
@@ -93,31 +87,27 @@ def usable(path):
 
 
 def reset_local_data(state_dir):
-    """POST /reset's deletion in state_dir with no agentd running (`--reset-local-data`). A store file that does not open
-    or fails quick_check is deleted with its -wal and -shm instead, and agentd creates it again empty. (status, body):
-    200 with /reset's body and removed_corrupt, those files relative to state_dir; 500 with /reset's error body."""
+    """With no agentd running; a store that does not open or fails quick_check is deleted with its -wal and -shm."""
     state_dir = Path(state_dir)
     stores = (paths.agentd_db(state_dir), paths.runs_db(state_dir), paths.character_files(state_dir) / paths.WORKSPACE_DB,
               paths.attention_db(state_dir), paths.timeline_db(state_dir))
     corrupt = [path for path in stores if path.is_file() and not usable(path)]
-    # This agentd can neither read nor classify a user store a newer one wrote, so it goes whole, like a corrupt one.
-    user_store = paths.agentd_db(state_dir)
+    user_store, lifecycle = paths.agentd_db(state_dir), None
     if user_store.is_file() and user_store not in corrupt:
         with closing(sqlite3.connect(user_store)) as db:
+            # a user store a newer agentd wrote cannot be read or classified, so it goes whole, like a corrupt one
             if db.execute("PRAGMA user_version").fetchone()[0] > USER_VERSION:
                 corrupt.append(user_store)
-    lifecycle = None
-    if paths.agentd_db(state_dir).is_file() and paths.agentd_db(state_dir) not in corrupt:
-        with closing(sqlite3.connect(paths.agentd_db(state_dir))) as db:
-            try:
-                lifecycle = DataLifecycle([db])
-            except ValueError:
-                return 500, {"error": "reset_schema_unclassified"}
+            else:
+                try:
+                    lifecycle = DataLifecycle([db])
+                except ValueError:
+                    return 500, {"error": "reset_schema_unclassified"}
     for path in corrupt:
         for suffix in ("", "-wal", "-shm"):
             Path(f"{path}{suffix}").unlink(missing_ok=True)
     deleted, files = {}, {}
-    # Empty the run ledger before the shared transaction discards pending conversation deletions.
+    # empty the run ledger before the shared transaction discards pending conversation deletions
     forget_agent_files(state_dir)
     if lifecycle is not None:
         deleted.update(lifecycle.counts())
@@ -144,8 +134,7 @@ def reset_local_data(state_dir):
 
 class LifecycleMixin:
     def shutdown_cleanly(self, timeout=5.0):
-        """Once: stop taking tasks, retire pending approvals, stop own sessions within timeout, stop serving.
-        A later caller returns when the first one has finished."""
+        """A later caller returns when the first one has finished."""
         with self._closing_lock:
             first, self.closing = not self.closing, True
         if not first:
@@ -159,7 +148,7 @@ class LifecycleMixin:
             if self.sessions is not None:
                 self.sessions.close(timeout)
             self._wait_for_closing_turns(deadline)
-            # A closing turn still writes through the controller until it ends.
+            # a closing turn still writes through the controller until it ends
             if self.character_agent is not None:
                 self.character_agent.close()
             self.shutdown()
@@ -168,14 +157,14 @@ class LifecycleMixin:
             if self.session_logs is not None:
                 self.session_logs.stop()
                 self.session_logs.join(2.0)
-            # The spatial poll reads attention: it ends before attention closes.
+            # the spatial poll reads attention: it ends before attention closes
             self._stopped.set()
             self.spatial.wake()
             if self.spatial_thread is not None:
                 self.spatial_thread.join(2.0)
             if self.tally is not None:
                 self.tally.close()  # writes the open spans' durations it batches
-            # The tick thread expires the timeline and the summary thread writes it: both end before it closes.
+            # the tick thread expires the timeline and the summary thread writes it: both end before it closes
             self._ticker.join(2.0)
             if self.summarizer is not None and self.summarizer.thread is not None:
                 self.summarizer.thread.join(2.0)
@@ -185,7 +174,7 @@ class LifecycleMixin:
             self._shut.set()
 
     def _cancel_closing_turns(self):
-        # An admitted line registers under this lock before starting its worker.
+        # an admitted line registers under this lock before starting its worker
         with self._switch_lock:
             look_pending = self._look is not None and self.capture is not None \
                 and self.capture.result(self._look) == "pending"
@@ -199,23 +188,19 @@ class LifecycleMixin:
             time.sleep(0.01)
 
     def stored_history(self):
-        """The chat history to read or delete: the open one; with chat off, one over the store for this caller alone,
-        which creates no conversation; None without either."""
+        """With chat off, one over the store for this caller alone, creating no conversation; None without either."""
         if self.history is not None or self.memory is None:
             return self.history
         return History(self.memory.db, lock=self.memory.lock, character_id=None)
 
     def stored_worklog(self):
-        """The work memory to delete from: the open one; with the daily brief off, one over the store for this caller
-        alone; None without either."""
+        """With the daily brief off, one over the store for this caller alone; None without either."""
         if self.worklog is not None or self.memory is None:
             return self.worklog
         return WorkLog(self.memory.db, lambda: self.character, lock=self.memory.lock)
 
     def stored_blacklist(self):
-        """The lists the stored episodes and work memory are read through: observation's; without observation, the
-        state directory's file, which still names what the user hides, read and never written; None for a server with
-        no state directory."""
+        """Without observation, the state directory's file, never written; None without a state directory."""
         if self.attention is not None:
             return self.attention.blacklist
         if self.state_dir is None:
@@ -225,29 +210,26 @@ class LifecycleMixin:
         return self._read_blacklist
 
     def stored_proactive_log(self):
-        """The thought log to delete from: the open one; with light AI off, one over the store for this caller alone;
-        None without either."""
+        """With light AI off, one over the store for this caller alone; None without either."""
         if self.proactive_log is not None or self.memory is None:
             return self.proactive_log
         return ProactiveLog(self.memory.db, lock=self.memory.lock)
 
     def forget_observed_runs(self, since, reason):
-        """With no character agent, what its cancel takes when the observation stored from since on goes (0: all of it):
-        the words of the runs since that read it or the line context, their tasks' titles, the memory runs' details."""
+        """With no character agent, what its cancel takes when observation from since on goes (0: all of it)."""
         from character_agent.services.knowledge import DERIVED
         from character_agent.services.store import RunStore
         with ExitStack() as dormant:
             affected = set()
             if self.state_dir is not None and paths.runs_db(self.state_dir).is_file():
-                runs = dormant.enter_context(closing(RunStore(paths.runs_db(self.state_dir))))  # the ledger it left
+                runs = dormant.enter_context(closing(RunStore(paths.runs_db(self.state_dir))))
                 with runs.lock:
                     rows = runs.db.execute("SELECT run_id,dependencies,task_id FROM character_runs WHERE ended_at IS NULL"
                                            " OR ended_at>=?", (since,)).fetchall()
                 seen = {run_id for run_id, kinds in tuple(self._line_context.values()) if set(kinds) & set(SEEN)}
                 affected = {(run_id, task_id) for run_id, raw, task_id in rows
                             if run_id in seen or any(d.get("source") in DERIVED for d in json.loads(raw))}
-                # As the agent's cancel: the runs that went on from them by their checkpoints, then the titles, work-memory
-                # cards and delivery titles those runs named, and the runs of a job one of them dispatched.
+                # the runs that went on from them by their checkpoints, then the titles those runs named
                 from types import SimpleNamespace
                 from character_agent.integration import CharacterAgentController as Agent
                 dormant_agent = SimpleNamespace(store=runs, jobs=None, server=self)
@@ -261,15 +243,14 @@ class LifecycleMixin:
         with lock:
             db.executemany("UPDATE tasks SET title='' WHERE task_id=?", [(task_id,) for _, task_id in affected if task_id])
             db.commit()
-        with self.memory.lock:  # as MemoryJournal.redact
+        with self.memory.lock:
             self.memory.content_epoch += 1
             self.memory.db.execute("UPDATE memory_agent_runs SET detail=NULL,redacted_reason=? WHERE detail IS NOT NULL",
                                    (reason,))
             self.memory.db.commit()
 
     def clear_history(self):
-        """/memory?scope=history|all, in /reset's order: the live turn ends, then nothing a line
-        from before stores lands, then the rows, the mouth's window and the trace go. The rows deleted."""
+        """In /reset's order: the live turn ends, nothing older lands, then the rows, the window and the trace go."""
         self.cancel_turn("client_cancel")
         with self._write_lock:
             self.history_generation += 1
@@ -281,31 +262,29 @@ class LifecycleMixin:
             runs = getattr(self.character_agent, 'store', None)
             if runs is None and self.state_dir is not None and paths.runs_db(self.state_dir).is_file():
                 from character_agent.services.store import RunStore
-                runs = dormant.enter_context(closing(RunStore(paths.runs_db(self.state_dir))))  # the ledger chat left
+                runs = dormant.enter_context(closing(RunStore(paths.runs_db(self.state_dir))))
             with (runs.lock if runs is not None else nullcontext()):
-                # The run ids History.clear forgot, recorded in its commit as a pending deletion that a start finishes
-                # (conversation_deletion.recover) should this process end before the ledger forgets them too.
+                # in History.clear's commit: a start finishes the deletion should this process end first
                 pending = conversation_deletion.PENDING + CLEARED
                 deleted = history.clear(pending=pending)
                 with history.lock:
                     run_ids = set(json.loads(history.db.execute("SELECT value FROM conversation_settings WHERE key=?",
                                                                 (pending,)).fetchone()[0])["run_ids"])
                 if runs is not None:
-                    # Its id makes the ledger flush this before the record goes, as for a conversation's deletion.
+                    # its id makes the ledger flush this before the record goes
                     runs.forget_runs(run_ids, conversation_id=CLEARED if run_ids else None)
                 with history.lock, history.db:
                     history.db.execute("DELETE FROM conversation_settings WHERE key=?", (pending,))
         self.stack_view.forget_runs(run_ids, self.feed)
         if self.memory is not None:
-            with self.memory.lock:  # the memory runs' copies of what was said, as MemoryJournal.redact
+            with self.memory.lock:
                 self.memory.content_epoch += 1
-                # The page words context_changed; it has no wording for a cleared history yet.
+                # the page has no wording for a cleared history yet
                 self.memory.db.execute("UPDATE memory_agent_runs SET detail=NULL,redacted_reason='context_changed'"
                                        " WHERE detail IS NOT NULL")
                 self.memory.db.commit()
         unread_gone = self.inbox.forget_unread()
-        # Off the replay a reconnecting client gets: the cleared lines and unread views; a line's end stays, as line_end
-        # gives it, for a stream still showing that line.
+        # the cleared lines and unread views go from the replay a reconnecting client gets; a line's end stays
         def scrub(item):
             data = item["data"]
             if item.get("event") == "inbox" and data.get("unread") is not None:
@@ -323,7 +302,7 @@ class LifecycleMixin:
         if self.trace is not None:
             self.trace.clear()
             checkpoint(self.trace)
-        # Every stored trace event went, so their copies on /diag/stream's replay, word heads and all, go too.
+        # the copies on /diag/stream's replay go too
         self.diag.redact(lambda item: None if item.get("event") in ("trace", "decision") else item)
         checkpoint(history)
         if not unread_gone:  # a restart would bring them back: the clear is not done
@@ -331,8 +310,7 @@ class LifecycleMixin:
         return deleted
 
     def reset(self, timeout=5.0):
-        """POST /reset:stop the writers, clear the user's data in every store, then count each cleared table
-        on a fresh connection. (status, body); 409 while another reset runs."""
+        """409 while another reset runs."""
         if not self._reset_lock.acquire(blocking=False):
             return 409, {"error": "resetting"}
         try:
@@ -344,7 +322,7 @@ class LifecycleMixin:
                     runs = getattr(self.character_agent, 'store', None)
                     runs_path = paths.runs_db(self.state_dir) if self.state_dir is not None else None
                     conversation_deletion.recover(domain.db, domain.lock, runs_path, runs=runs)
-                self.switch = None  # an open switch is aborted
+                self.switch = None
             with self._feedback_lock:
                 self._proactive_lines.clear()
                 self._feedback_seen.clear()
@@ -353,7 +331,7 @@ class LifecycleMixin:
             deadline = time.monotonic() + timeout
             self.cancel_turn("client_cancel")
             self._wait_for_closing_turns(deadline)  # a cancelled line still records its row
-            # Cards first: a dispatch allowed while sessions stop would start one the reset never stops.
+            # cards first: a dispatch allowed while sessions stop would start one the reset never stops
             self.broker.cancel_all(reason="reset")
             if self.sessions is not None:
                 self.sessions.stop_all(max(0.0, deadline - time.monotonic()))
@@ -368,31 +346,22 @@ class LifecycleMixin:
                 self._cut_lines.clear()
                 self._window_ops.clear()
             connections = [owner.db for owner in (self.history, self.memory, self.trace, self.state, self.rituals,
-                                                 self.proactive_log)
+                                                  self.proactive_log, self.capture and self.capture.budget)
                            if owner is not None]
-            connections += [self.sessions.store] if self.sessions is not None and self.sessions.store is not None else []
-            connections.append(self.receipts_db)
-            if self.capture is not None and self.capture.budget.db is not None:
-                connections.append(self.capture.budget.db)
+            connections += [self.receipts_db, self.sessions and self.sessions.store]
             try:
                 lifecycle = DataLifecycle(connections)
             except ValueError:
                 return 500, {"error": "reset_schema_unclassified"}
             before = lifecycle.counts()
             deleted, files = {}, {}  # table -> rows deleted, table -> its SQLite file
-            if self.history is not None:
-                deleted["history_turns"], files["history_turns"] = self.history.clear(), path_of(self.history.db)
-            if self.sessions is not None and self.sessions.store is not None:
-                deleted["own_sessions"], files["own_sessions"] = self.sessions.clear(), path_of(self.sessions.store)
-            if self.trace is not None:
-                deleted["trace_events"], files["trace_events"] = self.trace.clear(), path_of(self.trace.db)
+            for owner in (self.history, self.sessions, self.trace, self.rituals):
+                if owner is not None:
+                    owner.clear()
             if self.memory is not None:
-                deleted["facts"], files["facts"] = self.memory.clear("all"), path_of(self.memory.db)
+                self.memory.clear("all")
             if self.state is not None:
-                files["character_state"] = path_of(self.state.db)
-                deleted["character_state"] = self.clear_state(everyone=True)
-            if self.rituals is not None:
-                self.rituals.clear()
+                self.state.clear(everyone=True)
             if self.episodes is not None:  # its generation drops an episode still being written
                 self.episodes.clear()
             self._ritual_kinds = []
@@ -402,10 +371,9 @@ class LifecycleMixin:
                 self.desk.reset(lifecycle.clear)
             else:
                 lifecycle.clear()
-            if self.character_agent is not None:
-                deleted.update(self.character_agent.data_counts())
             controller = self.character_agent
             if controller is not None:
+                deleted.update(controller.data_counts())
                 controller.forget()
             if self.state_dir is not None:
                 forget_agent_files(self.state_dir, ledger=controller is None,
@@ -445,8 +413,7 @@ class LifecycleMixin:
             if self.proactive is not None:
                 self.proactive.reset()
             self.gate.reset()
-            # Nothing is placed until the reset is numbered: an announcement a follower placed in between would put its
-            # headline after the reset in the replay.
+            # until the reset is numbered: a headline placed before would follow it in the replay
             self.stack_view.clear(math.inf)
             try:
                 self.inbox.clear(math.inf)
@@ -477,8 +444,7 @@ class LifecycleMixin:
         self.spatial.wake()
         ticker = getattr(self, '_ticker', None)
         if ticker is threading.current_thread():
-            # A ticker-originated shutdown cannot join itself or release the
-            # objects still in its stack. Let another thread wait for its exit.
+            # the ticker cannot join itself: another thread waits for its exit
             threading.Thread(target=self.server_close, name='agentd-close', daemon=True).start()
             return
         deadline = time.monotonic() + 2.0

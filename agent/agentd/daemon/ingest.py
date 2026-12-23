@@ -16,12 +16,8 @@ FOCUS_ENDS = {"done": "session_done", "error": "session_error"}  # focus session
 
 class IngestMixin:
     def ingest(self, event, retire=None, hidden=False):
-        """registry.ingest of a hook event; the focus session turning done or error is an event of her state and her react;
-        a session turning done or error without becoming the focus intent is a session_reaction on /events;
-        any session the registry records done fires the reminders waiting for it; a session starting a turn, ending one
-        or waiting on the user is a trigger of her thoughts, unless hidden, a session the blacklist hides by its title."""
         registry = self.registry
-        with registry.cv:  # the intents after seq are this event's: the focus it moved to, if it moved
+        with registry.cv:  # the intents after seq are this event's
             if registry.superseded(event):
                 return
             if retire is not None:
@@ -45,8 +41,7 @@ class IngestMixin:
                     "event" not in i and (i["display_session"], i["state"]) == (after.display_id, after.state)
                     for i in registry.intents_since(seq)):
                 occurrence = registry.occurrence_of(after)
-                # the stage that consumes a focus terminal consumes this one: it names no clip, so there is no head-only
-                # showing of it on the quiet stage
+                # it names no clip, so the quiet stage has no head-only showing of it
                 if not registry.withheld(occurrence):
                     registry.publish_event("session_reaction", {
                         "display_session": after.display_id, "state": after.state,
@@ -62,30 +57,21 @@ class IngestMixin:
             for kind in ended:
                 self.behavior.event(kind)
         signals = self.signals
-        # The coding-session consent, pause and blacklist hold both a signal and a thought naming the session, and
-        # without screen awareness there are neither.
         allowed = not hidden and self.attention is not None and self._signals_allowed(event.to_dict())
         handled = signals is not None and allowed and signals.on_transition(was, row, event)
         if turned and allowed and not handled and self.thoughts is not None:
             self.thoughts.notice(turned, {"session_id": after.display_id, "state": after.state})
 
     def _signals_allowed(self, row):
-        """row: an event or registry session dict. Whether the coding-session consent, pause, secure input and the
-        lists (_session_hidden) let her name its session."""
+        """Whether consent, pause, secure input and the lists let her name the session of row."""
         if self.observation_paused() or self.resetting or not self.consent.snapshot()[0]["agent_sessions"]:
             return False
-        attention = self.attention
-        if attention is not None:
-            with attention.lock:
-                if attention._secure:
-                    return False
+        if self.attention is not None and self.attention.secure_input():
+            return False
         return not self._session_hidden(row)
 
     def _session_hidden(self, row):
-        """Whether the lists hide row's session, an event or registry session dict: by its app and each name it goes by
-        (a "title" in row, the name /rename gave it, its kept title), or by a title rule naming its folder or project, as
-        the work log reads it. One the session logs hid stays hidden, and so does every one while no lists can be read;
-        without screen awareness the stored lists still name what the user hides."""
+        """Every session is hidden while no lists can be read."""
         source, session_id, cwd = row["source"], row["session_id"], row.get("cwd")
         logs = self.session_logs
         if logs is not None and logs.hidden(source, session_id):
@@ -103,10 +89,7 @@ class IngestMixin:
                    for w in windows) or any(lists.hides_text(text, rules) for text in (cwd, cwd and project(cwd)) if text)
 
     def observe_agent_event(self, event, body, logged=False):
-        """An observe-only event from a hook, or from a session log when logged: record_agent_event, then ingest with
-        the cards it answers retired. A logged event of an own session is dropped, its own hooks or app-server report
-        it; one of a session the blacklist hides (_log_hidden) is ingested only, and none goes in during a reset or
-        shutdown or once the logs stopped. Whether it went in."""
+        """A logged event of an own session is dropped: its own hooks report it. Whether the event went in."""
         if logged and (self.resetting or self.closing or self.own_session(event)):
             return False
         titled = self.registry.title_generation  # before the check, so a revocation in between drops the title
@@ -124,9 +107,7 @@ class IngestMixin:
         return True
 
     def _log_hidden(self, event, named, prompt):
-        """Whether the blacklist hides a logged event's session by its title: the name /rename gave it, else its kept
-        title, else this prompt; a session hidden by its prompt, which is not kept, stays hidden while the logs are
-        read."""
+        """A session hidden by its prompt, which is not kept, stays hidden while the logs are read."""
         logs = self.session_logs
         if logs is not None and logs.hidden(event.source, event.session_id):
             return True
@@ -140,15 +121,12 @@ class IngestMixin:
         return True
 
     def title_hidden(self, source, title):
-        """Whether the lists hide source's coding session by this title, all of them while no lists can be read;
-        SessionLogs asks it of a /rename name."""
+        """All of them while no lists can be read."""
         lists = self.stored_blacklist()
         return lists is None or lists.hides({"app": source, "bundle_id": None, "url_host": None, "title": clean_title(title)})
 
     def _log_title(self, event, named, prompt, generation):
-        """After the event put its session in the registry: the session's title, the name /rename gave it or else its
-        first readable human prompt; kept only with typed_text, outside a pause, without secure input and while no
-        forget_titles() came after generation was read."""
+        """Kept only with typed_text, outside a pause and without secure input."""
         if (named or prompt) is None or not self.consent.snapshot()[0]["typed_text"] or self.observation_paused():
             return
         attention = self.attention
@@ -157,7 +135,6 @@ class IngestMixin:
         self.registry.set_title(event.key, named or prompt, named=named is not None, generation=generation)
 
     def own_session(self, event):
-        """True for an event of a Claude or Codex session this app runs itself."""
         manager = self.sessions
         if manager is None:
             return False
@@ -180,10 +157,7 @@ class IngestMixin:
         return []
 
     def record_agent_event(self, event, body):
-        """A hook event into events_raw under its session's title:a prompt the user sent as "prompt", its text
-        only with typed_text; a prompt something else sent, a finished tool, a stop and a wait for the user as
-        "agent". Without coding-session sharing nothing is read or stored; other kinds, and anything while paused,
-        store nothing."""
+        """Prompt text only with typed_text; nothing without coding-session sharing or while paused."""
         attention = self.attention
         generation = attention and attention.typed_generation  # before consent, so a revocation in between drops the text
         agent_generation = attention and attention.agent_generation  # and drops the row
@@ -208,7 +182,7 @@ class IngestMixin:
                                                         "value": value}
         observations=getattr(self.character_agent,'observations',None)
         if event.kind == "prompt_submit":
-            # Markup is what Claude Code injects (task notifications, command output).
+            # markup is what Claude Code injects (task notifications, command output)
             origin = "subagent" if event.source == "codex" and isinstance(body.get("agent_id"), str) and body["agent_id"] \
                 else "system" if prompt.lstrip().startswith("<") else "unknown"
             attention.ingest_events(
@@ -229,15 +203,13 @@ class IngestMixin:
         if observations: observations.ingest_hook(event,body,typed_generation=generation,title=row["window"])
 
     def _spans(self, spans, until):
-        """spans with the open one ended now, [now, until] added unless until is None, and those older than RAW_PAST gone."""
         now = self.clock()
         if spans and spans[-1][1] > now:
             spans[-1][1] = now
         return [span for span in spans if span[1] >= now - RAW_PAST] + ([] if until is None else [[now, until]])
 
     def load_receipts(self, db, lock):
-        """At start: the newest finished receipts kept in db answer repeats of their keys; new ones are kept there,
-        under lock, db's store lock. A request still running when agentd stopped has none, so its repeat runs again."""
+        """A request still running when agentd stopped has no receipt, so its repeat runs again."""
         self._receipts_lock = lock
         with self._receipts_lock:
             rows = db.execute("SELECT key, request, answer FROM (SELECT rowid AS n, * FROM idempotency_receipts"
@@ -250,7 +222,7 @@ class IngestMixin:
 
 
 def _session_window(row):
-    """An event or registry session dict as the events_raw window the blacklist judges."""
+    """The events_raw window the blacklist judges."""
     title = row.get("title")
     return {"app": row["source"], "bundle_id": (row.get("origin") or {}).get("bundle_id"),
             "window": title and title[:RAW_TEXT["window"]], "doc": row.get("cwd") and row["cwd"][:RAW_TEXT["doc"]],

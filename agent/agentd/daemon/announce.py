@@ -4,7 +4,7 @@ import time
 
 from infra import plugins
 from infra.loop_failures import LoopFailures
-from brain.language import SUPPORTED
+from brain.language import SUPPORTED, localized
 from character import dispatch_report
 from daemon.turns import TEXT_HOLD_MAX_MS, TEXT_HOLD_MS
 from observation.privacy import saved_value
@@ -12,22 +12,20 @@ from observation.summary import Summarizer
 from personal.commitments import awaited
 from traces.trace_store import new_trace_id
 from voice.speech import TEXT_LANGUAGES
-from brain.language import localized
 
 LOG = logging.getLogger(__name__)
-# The ticks' steps and the schedule submissions must not stop the loop or the announcement that ran them.
+# a step's failure must not stop the loop or the announcement that ran it
 FAILURES = LoopFailures(LOG)
-DIAG_EVERY = 1.0  # seconds between checks for a changed /diag/state while a stream is open
 ANNOUNCE_TTL = 15.0  # seconds an announcement waits in its slot for speech to end
 COUNTED = ("said",)  # the gate reason a slot's own admission sets off
-# Announcement kinds that end what they report on; every other kind is progress.
+# kinds that end what they report on; every other kind is progress
 TERMINAL = frozenset({"dispatch_done", "dispatch_returned", "dispatch_review", "dispatch_failed", "dispatch_closed",
                       "session_failed", "task_expired", "task_interrupted", "reminder_set", "reminder_due",
                       "reminder_missed"})
-RITUAL_EVERY = 30.0  # seconds between checks for pending rituals the clock alone changed (see ritual_check)
-EXPIRE_EVERY = 60.0  # seconds between timeline expiries, which otherwise run only when the timeline opens
+RITUAL_EVERY = 30.0  # seconds; pending rituals can change by the clock alone
+EXPIRE_EVERY = 60.0  # seconds; the timeline otherwise expires only when it opens
 JOB_REPORT_WITHIN = 24 * 3600.0  # seconds after a conversation job ends that she still tells its result
-# Announcement headlines by reply language code; "harness" (None) takes the Chinese ones.
+# by reply language code; "harness" (None) takes the Chinese ones
 HEADLINES = {
     'zh-Hans': {'task_expired': '「{title}」尚未开始即已过期', 'task_interrupted': '「{title}」因服务重启而中断',
                 'missed_wait': '未触发的提醒：{text}（等待 {awaited} 超过 24 小时）', 'missed_time': '未触发的提醒：{text}（原定时间：{time}）',
@@ -43,13 +41,12 @@ HEADLINES = {
 
 
 class AnnounceMixin:
-    _schedules = None  # schedules_store()'s store, kept so its next due time outlives a tick
+    _schedules = None
     _reports_marker = None  # the jobs and schedules _schedules_due last reported on
-    _reports_retry_at = 0.0  # time.monotonic() when a report held back by then is tried again with nothing changed
+    _reports_retry_at = 0.0  # time.monotonic() when a report held back by then is tried again
 
     def reply_language_code(self):
-        """The code of the language fixed text is in: the reply language the user picked, else the display language
-        under "auto" or while no character agent runs; None (Chinese) under "harness"."""
+        """The picked reply language, else the display language; None (Chinese) under "harness"."""
         agent = self.character_agent
         setting = None if agent is None else agent.settings.snapshot()['reply_language']
         if setting in (None, 'auto'):
@@ -57,8 +54,7 @@ class AnnounceMixin:
         return setting if setting in SUPPORTED else None
 
     def reply_language_now(self):
-        """The language she replies in now (zh-Hans, en or ja), the one "auto" pinned included; None under "harness"
-        or while no character agent runs."""
+        """The one "auto" pinned included; None under "harness" or without a character agent."""
         agent = self.character_agent
         return None if agent is None else agent.reply_language.current(agent.settings.snapshot()['reply_language'])
 
@@ -66,66 +62,61 @@ class AnnounceMixin:
         return localized(HEADLINES, self.reply_language_code())
 
     def _tick_loop(self, interval):
-        checked = ritual_checked = privacy_checked = time.monotonic()
-        presentation_checked = expired = package_checked = 0.0
+        second = expiry = 0.0  # time.monotonic() when each is due
+        ritual = time.monotonic() + RITUAL_EVERY
         summaries = self.summarizer = Summarizer(self) if plugins.on("screen_awareness") else None
         while not self._stopped.wait(interval):
-            now_mono = time.monotonic()
+            now, controller = time.monotonic(), self.character_agent
             self._quiet_due()
-            if self._sync_privacy_due or now_mono - privacy_checked >= 1.0:
-                self._sync_privacy_due = False
-                privacy_checked = now_mono
-                self.sync_privacy()
-            if now_mono - presentation_checked >= .5:
-                presentation_checked = now_mono
-                controller = self.character_agent
-                if controller is not None:
-                    controller.refresh_presentation()
-                    if controller.observation_briefs is not None:
-                        with FAILURES("observation_briefs.tick"):
-                            controller.observation_briefs.tick()
-                else:
-                    self.registry.set_role_focus(None, generation=self.turn_generation)
+            if now >= second:
+                second = now + 1.0
+                self.sync_privacy()  # each second: a lost notification would leave a revoked permission in force
+                if controller is not None and controller.observation_briefs is not None:
+                    with FAILURES("observation_briefs.tick"):
+                        controller.observation_briefs.tick()
+                if self.sessions is not None:
+                    self.sessions.reap()
+                if self._diag_clients:
+                    with FAILURES("diag_check"):
+                        self._diag_check()
+                if now >= ritual:
+                    ritual = now + RITUAL_EVERY
+                    with FAILURES("ritual_check"):
+                        self.ritual_check()
+                with FAILURES("commitments_due"):
+                    if self._commitments_waiting():
+                        self._commitments_due()
+                with FAILURES("schedules_due"):
+                    marker = self._schedules_waiting() if plugins.on("personal_agent") else None
+                    if marker is not None:
+                        self._schedules_due(marker)
+                if self.timeline is not None and now >= expiry:
+                    expiry = now + EXPIRE_EVERY
+                    with FAILURES("timeline.expire"):
+                        self.timeline.expire(self.clock())
+                if summaries is not None:
+                    with FAILURES("summaries.tick"):
+                        summaries.tick()
+                if self.desk is not None:
+                    with FAILURES("desk.tick"):
+                        self.desk.tick()
+                if self.avatar["visible"]:  # a package changed while she is hidden waits until she is shown
+                    with FAILURES("motion_package"):
+                        self._motion_package_due()
+                self._focus_due()
+            if controller is not None:
+                controller.refresh_presentation()
+            else:
+                self.registry.set_role_focus(None, generation=self.turn_generation)
             if self.signals is not None:
                 self.signals.tick(self.clock())
             self.registry.tick()
-            if self.sessions is not None:
-                self.sessions.reap()
-            if summaries and self.capture is not None and not self.screen_paused() and not self.resetting:
+            if summaries is not None and self.capture is not None and not self.screen_paused() and not self.resetting:
                 self.capture.tick()
-            if self._diag_clients and now_mono - checked >= DIAG_EVERY:
-                checked = now_mono
-                with FAILURES("diag_check"):
-                    self._diag_check()
-            if now_mono - ritual_checked >= RITUAL_EVERY:
-                ritual_checked = now_mono
-                with FAILURES("ritual_check"):
-                    self.ritual_check()
-            with FAILURES("commitments_due"):
-                if self._commitments_waiting():
-                    self._commitments_due()
-            with FAILURES("schedules_due"):
-                marker = self._schedules_waiting() if plugins.on("personal_agent") else None
-                if marker is not None:
-                    self._schedules_due(marker)
-            if self.timeline is not None and now_mono - expired >= EXPIRE_EVERY:
-                expired = now_mono
-                with FAILURES("timeline.expire"):
-                    self.timeline.expire(self.clock())
-            with FAILURES("summaries.tick"):
-                if summaries: summaries.tick()
-            with FAILURES("desk.tick"):
-                if self.desk is not None:
-                    self.desk.tick()
             if self.switch is not None:
                 self._switch_due()
-            if now_mono - package_checked >= 1.0:
-                package_checked = now_mono
-                with FAILURES("motion_package"):
-                    self._motion_package_due()
             if self._gift_pending is not None:
                 self._gift_due()
-            self._focus_due()
             if self._announce_slots or self._ended:
                 self._announce_due()
 
@@ -139,16 +130,13 @@ class AnnounceMixin:
         return store
 
     def _commitments_waiting(self):
-        """Whether _commitments_due has anything to do: an approval is waiting, a reminder can be due, or the user's dance
-        that kept due ones unsaid is over."""
         commitments = self.commitments
         return commitments is not None and (bool(self.broker.pending())
                                             or commitments.next_due() <= commitments.clock()
                                             or bool(self._danced) and not self.spatial.dancing())
 
     def _schedules_waiting(self):
-        """None when _schedules_due has nothing to do: no schedule is due, neither the jobs nor the schedules changed
-        since it last ran, and no report it left untold is due to be tried again; else the marker to pass it."""
+        """None when _schedules_due has nothing to do, else the marker to pass it."""
         controller, store = self.character_agent, self.schedules_store()
         if controller is None or controller.jobs is None or store is None:
             return None
@@ -206,21 +194,18 @@ class AnnounceMixin:
             raise
 
     def _schedules_due(self, marker):
-        """marker: _schedules_waiting()'s, kept until the jobs or schedules change; only a due schedule is claimed."""
-        controller = self.character_agent
-        if self.resetting or self.closing or controller is None or controller.jobs is None:
-            return
+        """marker: _schedules_waiting()'s, kept until the jobs or schedules change."""
         store = self.schedules_store()
-        if store is None:
+        if self.resetting or self.closing:
             return
         runs = store.due() if store.next_due() <= store.clock() else ()
         for run in runs:
             with FAILURES("submit_schedule"):  # each failed submission is recorded; other schedules still run
                 self._submit_schedule(store, run)
-        # Kept before the reports: a claimed line that ends unvoiced meanwhile clears it (_unvoiced).
+        # before the reports: a claimed line that ends unvoiced meanwhile clears it (_unvoiced)
         self._reports_marker, self._reports_retry_at = marker, float("inf")
         if any([self._schedule_reports(store), self._job_reports(store)]):
-            # Held back (quiet, hidden, another character's): the gate's state changes without a marker of its own.
+            # held back by the gate, whose state changes without a marker of its own
             self._reports_retry_at = time.monotonic() + RITUAL_EVERY
 
     def _schedules_session_done(self, announcement):
@@ -241,116 +226,91 @@ class AnnounceMixin:
                 self._submit_schedule(store, run)
 
     def _schedule_reports(self, store):
-        """Once across restarts (the delivery's told event), like _job_reports; an unbound schedule's result goes to
-        the active conversation. True when a report is left untold that a later tick may tell without a job or
-        schedule changing."""
-        controller = self.character_agent
-        deliveries = controller.deliveries
-        untold = False
+        """An unbound schedule's result goes to the active conversation. True when one is left untold for now."""
+        jobs, untold = self.character_agent.jobs.store, False
         for run in store.jobs():
-            key = 'schedule-report-' + run['run_id']
-            with self._announce_lock:
-                if key in self._reported_tasks or run['run_id'] in store.settled:
-                    continue
-            job = controller.jobs.store.get(run['job_id'], private=True)
-            if not job or job['state'] not in ('succeeded', 'needs_review', 'failed'):
+            if run['run_id'] in store.settled:
                 continue
-            delivery = deliveries.produce(job['run_id'])
-            if delivery is None:
-                untold = True
+            job, item = jobs.get(run['job_id'], private=True), store.get(run['schedule_id'])
+            if not job or item is None:
                 continue
-            if delivery['redacted'] or deliveries.was_told(delivery['delivery_id']):
-                with self._announce_lock:
-                    store.settled.add(run['run_id'])
-                continue
-            item = store.get(run['schedule_id'])
-            if item is None:
-                continue
-            character = (job.get('payload') or {}).get('character_id')
             conversation_id = job.get('conversation_id')
-            _, epoch = self.sync_privacy()
 
-            def recheck(character=character, epoch=epoch, ident=run['schedule_id'], conversation_id=conversation_id):
-                return self._report_allowed(epoch, character, controller) \
-                    and (self.history is None or conversation_id in (None, self.history.conversations.active)) \
-                    and store.get(ident) is not None
+            def valid(ident=run['schedule_id'], conversation_id=conversation_id):
+                return store.get(ident) is not None \
+                    and (self.history is None or conversation_id in (None, self.history.conversations.active))
 
-            if not recheck():
-                untold = True
-                continue
-            kind = {'succeeded': 'dispatch_done', 'needs_review': 'dispatch_review'}.get(job['state'], 'dispatch_failed')
-            result = job.get('result') or {}
-            task = {'task_id': result.get('task_id') or job['job_id'], 'title': item['title'],
-                    'target': 'local background job', 'cwd': ''}
-            instruction, material, reason = dispatch_report.build(task, {'kind': kind, 'headline': job['state'],
-                                                                        'detail': delivery['summary'] or result.get('error')},
-                                                                 self.user_title())
-            if not self._claim_report(key, instruction, recheck, reason=reason, material=material,
-                                      conversation_id=conversation_id, resume_run_id=job['run_id'],
-                                      on_voiced=lambda ident=delivery['delivery_id']: deliveries.told(ident)):
-                untold = True
+            def build(delivery, job=job, item=item):
+                kind = {'succeeded': 'dispatch_done', 'needs_review': 'dispatch_review'}.get(job['state'],
+                                                                                    'dispatch_failed')
+                result = job.get('result') or {}
+                task = {'task_id': result.get('task_id') or job['job_id'], 'title': item['title'],
+                        'target': 'local background job', 'cwd': ''}
+                ended = {'kind': kind, 'headline': job['state'], 'detail': delivery['summary'] or result.get('error')}
+                return dispatch_report.build(task, ended, self.user_title())
+
+            told = self._tell_job('schedule-report-' + run['run_id'], job, valid, build)
+            if told is None:
+                store.settled.add(run['run_id'])
+            untold |= told is False
         return untold
 
     def _job_reports(self, store):
-        """A job handed off in a conversation, ended: one line of hers in that conversation, once across restarts
-        (the delivery's told event); _reported_tasks only keeps two ticks of this process from claiming it twice.
-        True when one is left untold that a later tick may tell without a job changing."""
-        controller = self.character_agent
-        deliveries = controller.deliveries
-        untold = False
+        """A job handed off in a conversation: one line of hers there. True when one is left untold for now."""
+        jobs, untold = self.character_agent.jobs.store, False
         scheduled = {run['job_id'] for run in store.jobs()}
-        for job in reversed(controller.jobs.store.results_since(self.clock() - JOB_REPORT_WITHIN)):
-            if job['state'] not in ('succeeded', 'needs_review', 'failed') or not job['conversation_id'] \
-                    or not (job.get('payload') or {}).get('source_run_id') or job['job_id'] in scheduled:
+        for job in reversed(jobs.results_since(self.clock() - JOB_REPORT_WITHIN)):
+            source = (job.get('payload') or {}).get('source_run_id')
+            if not job['conversation_id'] or not source or job['job_id'] in scheduled:
                 continue
-            key = 'job-report-' + job['job_id']
-            with self._announce_lock:
-                if key in self._reported_tasks:
-                    continue
-            delivery = deliveries.produce(job['run_id'])
-            if delivery is None:
-                untold = True
-                continue
-            if delivery['redacted'] or deliveries.was_told(delivery['delivery_id']):
-                continue
-            payload = job.get('payload') or {}
-            character = payload.get('character_id')
-            _, epoch = self.sync_privacy()
 
-            def recheck(character=character, epoch=epoch, ident=job['job_id']):
-                return self._report_allowed(epoch, character, controller) \
-                    and controller.jobs.store.get(ident) is not None
+            def build(delivery, job=job, source=source):
+                handoff = None
+                if self.history is not None:
+                    try:
+                        turns = self.history.conversations.turns(job['conversation_id'], limit=200, model=True)['turns']
+                    except ValueError:
+                        return None  # its conversation is gone
+                    handoff = next((turn['reply'] for turn in reversed(turns)
+                                    if turn['turn_id'] == source and turn['reply']), None)
+                return dispatch_report.build_job(job, handoff, delivery, self.user_title())
 
-            if not recheck():
-                untold = True
-                continue
-            handoff = None
-            if payload.get('source_run_id') and self.history is not None:
-                try:
-                    turns = self.history.conversations.turns(job['conversation_id'], limit=200, model=True)['turns']
-                except ValueError:
-                    continue  # its conversation is gone
-                handoff = next((turn['reply'] for turn in reversed(turns)
-                                if turn['turn_id'] == payload['source_run_id'] and turn['reply']), None)
-            instruction, material, reason = dispatch_report.build_job(job, handoff, delivery, self.user_title())
-            if not self._claim_report(key, instruction, recheck, reason=reason, material=material,
-                                      conversation_id=job['conversation_id'], resume_run_id=job['run_id'],
-                                      on_voiced=lambda ident=delivery['delivery_id']: deliveries.told(ident)):
-                untold = True
+            untold |= self._tell_job('job-report-' + job['job_id'], job,
+                                     lambda ident=job['job_id']: jobs.get(ident) is not None, build) is False
         return untold
 
-    def _report_allowed(self, epoch, character, controller):
-        """The recheck terms of a job's report. A result the user asked for: the gate's be-quiet reasons hold it back,
-        its budget does not."""
-        _, current_epoch = self.sync_privacy()
-        return current_epoch == epoch and character == self.character and not self.resetting \
-            and not self.closing and self.quiet_until is None and not self._text_only('announce') \
-            and self.character_agent is controller \
-            and self.gate.check('job_report', level='P1') in (None, *COUNTED)
+    def _tell_job(self, key, job, valid, build):
+        """Once across restarts (the delivery's told event). None: told or redacted; False: untold, a later tick may."""
+        if key in self._reported_tasks or job['state'] not in ('succeeded', 'needs_review', 'failed'):
+            return True
+        controller = self.character_agent
+        deliveries = controller.deliveries
+        delivery = deliveries.produce(job['run_id'])
+        if delivery is None:
+            return False
+        if delivery['redacted'] or deliveries.was_told(delivery['delivery_id']):
+            return None
+        character = (job.get('payload') or {}).get('character_id')
+        _, epoch = self.sync_privacy()
+
+        def recheck():
+            # The user asked for this result: the gate's be-quiet reasons hold it back, its budget does not.
+            _, current_epoch = self.sync_privacy()
+            return current_epoch == epoch and character == self.character and not self.resetting \
+                and not self.closing and self.quiet_until is None and not self._text_only('announce') \
+                and self.character_agent is controller \
+                and self.gate.check('job_report', level='P1') in (None, *COUNTED) and valid()
+
+        report = build(delivery) if recheck() else ()
+        if not report:
+            return report is None
+        instruction, material, reason = report
+        return self._claim_report(key, instruction, recheck, reason=reason, material=material,
+                                  conversation_id=job.get('conversation_id'), resume_run_id=job['run_id'],
+                                  on_voiced=lambda: deliveries.told(delivery['delivery_id']))
 
     def _claim_report(self, key, instruction, recheck, line_id=None, **claim):
-        """claim_line for line_id (default key) with key reserved in _reported_tasks, freed when the claim fails.
-        True when it is claimed now or key was reserved already."""
+        """key stays reserved in _reported_tasks unless the claim fails. True when it is claimed or was reserved."""
         with self._announce_lock:
             if key in self._reported_tasks:
                 return True
@@ -364,8 +324,11 @@ class AnnounceMixin:
                 with self._announce_lock:
                     self._reported_tasks.discard(key)
 
+    def _occupied(self):
+        """Nothing of hers may start: a reset, a character switch, live collaboration, a line or her voice."""
+        return self.resetting or self.switch is not None or self.live.active() or self.busy() or bool(self._live_lines)
+
     def _announce_due(self):
-        """One tick: expired slots are dropped; with speech idle the oldest slotted announcement is voiced."""
         with self._announce_lock:
             now = self.clock()
             for key in [key for key, (at, *_) in self._announce_slots.items() if now - at >= ANNOUNCE_TTL]:
@@ -384,13 +347,13 @@ class AnnounceMixin:
                 self._voice_announcement(seq, headline, kind)
 
     def _absent(self):
-        """The screen is locked or the system asleep: nothing is voiced, P0 included. A user away from the keys still hears it."""
+        """Nothing is voiced then, P0 included; a user only away from the keys still hears it."""
         return self.user_now.snapshot()["presence"] in ("locked", "asleep")
 
     def announce(self, announcement, held=None):
         """held: why an announcement that would be voiced now shows only its card (dancing)."""
         self._quiet_due()
-        # A P0 the dance holds in its slot is recorded unsaid now and said by _announce_due once voiced.
+        # a P0 the dance holds is recorded unsaid now and said by _announce_due
         danced = announcement["level"] == "P0" and self.spatial.dancing() and self.speech is not None \
             and not self._text_only("announce") and not self.closing
         if announcement.get("silent"):
@@ -424,11 +387,9 @@ class AnnounceMixin:
             with FAILURES("schedules_session_done"):
                 self._schedules_session_done(announcement)
         if speak and announcement["kind"] == "focus_done":
-            # Said as her line, so its words also show beside her and stay in the conversation; while her mouth is
-            # taken it is voiced as any other announcement.
+            # as her line its words also show and stay in the conversation; while her mouth is taken it is voiced below
             with self._slot_lock, self._switch_lock:
-                if not (self.resetting or self.switch is not None or self.live.active()
-                        or self.busy() or self._live_lines) \
+                if not self._occupied() \
                         and self.start_line(f"announce-{item['seq']}", "The focus session ended; she told its recap.",
                                             source="announce", scripted=("focus_done", announcement["headline"])) is not False:
                     return True
@@ -453,8 +414,7 @@ class AnnounceMixin:
             if terminal:
                 self._ended[key] = now
             self._announce_slots.pop(key, None)
-            # Voiced like a mouth line; only P0 cuts a speech still playing, the rest wait in their key's slot.
-            # While a character switch is open every one waits.
+            # only P0 cuts a speech still playing; while a character switch is open every one waits
             if danced or self.spatial.dancing() or self.switch is not None \
                     or announcement["level"] != "P0" and (self.speech.busy() or self.live.active()):
                 self._announce_slots[key] = (now, item["seq"], announcement["headline"], announcement["kind"],
@@ -503,27 +463,23 @@ class AnnounceMixin:
             self._text_announcement(seq, headline, kind)
             return
         utterance = self._begin_utterance(f"announce-{seq}", self.turn_generation, None, "clause_end")
-        # A headline is in the fixed text's language, whatever "auto" pinned the replies to.
+        # a headline is in the fixed text's language, whatever "auto" pinned the replies to
         self._speaking = self.speech.add_clause(utterance, headline, text_language=text_language
                                                 or TEXT_LANGUAGES[self.reply_language_code() or "zh-Hans"])
         self.speech.end_utterance(utterance)
 
     def _text_announcement(self, seq, headline, kind):
         # The host does not return to a session pose after a text line, so she greets only while idle.
-        if kind == "reminder_due" and self.avatar["visible"] and not self.spatial.dancing() \
-                and getattr(self.spatial, "_table", None) is None and self.registry.snapshot()["focus"]["state"] == "idle":
-            self._show_announcement(seq, headline)
-
-    def _show_announcement(self, seq, headline):
-        """An announcement shown only as text: the host's body greets it as a text-only line, in the current turn."""
+        if kind != "reminder_due" or not self.avatar["visible"] or self.spatial.dancing() \
+                or self.spatial._table is not None or self.registry.snapshot()["focus"]["state"] != "idle":
+            return
         line_id, generation, trace_id = f"announce-{seq}", self.turn_generation, new_trace_id()
         self._text_line(line_id, generation, trace_id)
         self._clause_intent(line_id, "greet", None, generation, trace_id, None)
         self._text_line(line_id, generation, trace_id, min(TEXT_HOLD_MAX_MS, TEXT_HOLD_MS * len(headline)))
 
     def _dispatch_finished(self, announcement):
-        """dispatch.finished in the dispatch card's trace, once: for the first turn its own session ends, or for the
-        card itself when no session started."""
+        """dispatch.finished once: for the first turn its own session ends, or without a session for the card itself."""
         origin = self._origin(announcement)
         with self._decision_lock:
             known = origin in self._decision_traces
@@ -533,7 +489,7 @@ class AnnounceMixin:
                 self._decision_traces.pop(origin, None)
 
     def _origin(self, announcement):
-        """The decision key an announcement comes from: its own origin, else its own session's dispatch card."""
+        """Its own origin, else its own session's dispatch card."""
         origin = announcement.get("origin")
         if origin is None:
             session = self.sessions.sessions.get(announcement.get("session_id")) if self.sessions is not None else None
@@ -541,7 +497,6 @@ class AnnounceMixin:
         return origin
 
     def recover_tasks(self):
-        """At startup: one announcement per task the restart cut off (tasks.recover)."""
         for task_id, state in self.tasks.recover():
             task = self.tasks.get(task_id)
             kind, level = {"expired": ("task_expired", "P2"), "interrupted": ("task_interrupted", "P1")}[state]
@@ -553,14 +508,8 @@ class AnnounceMixin:
     _danced = ()  # (feed seq, commitment_revisions) of each due card the user's dance kept unsaid
 
     def _commitments_due(self):
-        """One tick: a reminder the system slept through is missed as after a restart; every reminder now due in one
-        announcement, so no P0 cuts another; during quiet a silent card, and with 提醒 set to 不提示 only its entry in
-        最近消息.
-        While the user's play plays a dance a due reminder it would voice shows only its card, and the first tick after
-        the dance says those the user has neither completed nor snoozed meanwhile, once."""
+        """One announcement for every reminder now due, so no P0 cuts another; quiet and 不提示 keep it silent."""
         self._quiet_due()
-        if self.commitments is None:
-            return
         dancing = self.spatial.dancing()
         if self._danced and not dancing:
             self._say_danced()
@@ -581,8 +530,7 @@ class AnnounceMixin:
         headline = words["due"].format(items=words["separator"].join(i["text"] for i in items))
         held = "dancing" if dancing and not silent and not self._absent() and self.speech is not None \
             and not self._text_only("announce") and not self.closing else None
-        # Outside commitments.lock, the store's lock: the announcement takes _decision_lock and _write_lock,
-        # whose holders wait on the store.
+        # outside commitments.lock, the store's: the announcement takes _decision_lock and _write_lock
         delivered = self._announce_commitment("reminder_due", "P0", headline,
                                               items[0]["id"], silent=silent,
                                               commitment_revisions={i["id"]: i["revision"] for i in items}, held=held)
@@ -593,15 +541,14 @@ class AnnounceMixin:
             for item in items:
                 if current.get(item["id"]) != item["revision"]:
                     continue  # the user cancelled, completed or snoozed it meanwhile
-                # A repeating one re-arms even unheard, or it would stay triggered and never come again.
+                # a repeating one re-arms even unheard, or it would never come again
                 if delivered or silent or item["repeat"] is not None:
                     done = self.commitments.fulfill(item["id"], "silent_card" if silent else None)
                     action = "rescheduled" if done["state"] == "armed" else "fulfilled"
                     self.feed.publish("commitment", {"action": action, "commitment": done})
 
     def recover_commitments(self, commitments=None):
-        """At startup: one announcement per reminder the restart missed (commitments.recover).
-        commitments: the store to recover and then serve; None recovers self.commitments."""
+        """commitments: the store to recover and then serve; None recovers self.commitments."""
         commitments = commitments or self.commitments
         missed = commitments.recover()
         self.commitments = commitments  # only now may a tick see it, or an overdue reminder would be said as due
@@ -614,14 +561,14 @@ class AnnounceMixin:
                 silent=self._reminders_off())
 
     def focus_start(self, minutes):
-        """POST /focus: the session's public(); ValueError as Focus.start."""
+        """ValueError as Focus.start."""
         started = self.focus.start(minutes)
         self.gate.focus = True
         self.user_now.set_overrides(focus_timer=True)
         return started
 
     def focus_stop(self):
-        """DELETE /focus: ends it early with its recap; False when none runs."""
+        """False when none runs."""
         session = self.focus.stop()
         if session is not None:
             self._focus_ended(session)
@@ -643,8 +590,7 @@ class AnnounceMixin:
         return saved_value(self.privacy_config, "notify_reminder") == "silent"
 
     def _announce_commitment(self, kind, level, headline, origin, silent=False, commitment_revisions=None, held=None):
-        """silent: never voiced (quiet mode or 不提示); commitment_revisions: the triggered revision of each reminder;
-        held: as announce's."""
+        """commitment_revisions: the triggered revision of each reminder; held: as announce's."""
         return self.announce({"ts": time.time(), "level": level, "kind": kind, "headline": headline, "project": None,
                               "session_id": None, "detail": None, "origin": origin,
                               **({"silent": True} if silent else {}),
@@ -652,11 +598,10 @@ class AnnounceMixin:
                              held=held)
 
     def _say_danced(self):
-        """The due cards the user's dance kept unsaid, said in one line on their last card: each reminder the user has
-        neither completed, snoozed nor cancelled since; with 提醒 now 不提示, quiet, locked or no voice for it none is."""
+        """Said in one line on their last card, without those the user has completed, snoozed or cancelled since."""
         danced, self._danced = self._danced, ()
         revisions = {c: revision for _, due in danced for c, revision in due.items()}
-        # Its firing: still triggered, settled by seen alone, or a repeating one its card re-armed.
+        # its firing: still triggered, settled by seen alone, or a repeating one its card re-armed
         items = [c for c in self.commitments.list() if c["id"] in revisions and c["handled_at"] is None
                  and (c["state"], c["revision"] - revisions[c["id"]]) in (("triggered", 0), ("fulfilled", 1), ("armed", 1))]
         if not items or self._reminders_off() or self.quiet_until is not None or self._absent() or self.speech is None \

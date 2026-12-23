@@ -7,12 +7,13 @@ import time
 from character.proactive import WANT_COMMENT
 from daemon.error_record import failure
 from infra.errors_generated import ERRORS
+from sessions.registry import remember
 from traces.trace_format import ENDS, HEAD_MAX
 from traces.trace_store import DECISION_KINDS, DECISION_PREFIXES, new_span_id, new_trace_id
 from infra.localtime import ms_since, wall
 
 LOG = logging.getLogger(__name__)
-DECISION_TRACES = 256  # decision keys whose events can still find their trace (see _decision)
+DECISION_TRACES = 256
 TRACE_CODE = re.compile(r"[a-zA-Z0-9_-]{1,100}")
 
 
@@ -22,8 +23,6 @@ def trace_error(code):
 
 class TracingMixin:
     def _trace(self, kind, trace_id, **fields):
-        """TraceStore.emit; the event_id, or None without a store or when the store refuses the event.
-        A stored event also goes to /diag/stream, its texts as {len, head} only."""
         turn, now = self._turn_trace, time.monotonic()
         if turn is not None and turn["trace_id"] == trace_id:
             if kind == "context.assembled":
@@ -54,17 +53,12 @@ class TracingMixin:
         return event_id
 
     def _decision(self, kind, attrs, key, status="ok", trace_id=None):
-        """on_decision of the gate, the judges, the behavior tick, the broker and the dispatcher:
-        the events of one key share a trace, each caused by the one before. trace_id: the turn trace a key's first
-        event opens in (an approval card opened in a turn); None opens a new trace. A failure here is logged and
-        never reaches the caller, whose decision a record does not change."""
+        """The events of one key share a trace. A failure here never reaches the caller."""
         try:
             with self._decision_lock:
-                found = self._decision_traces.pop(key, None) \
+                found = self._decision_traces.get(key) \
                     or {"trace_id": trace_id or new_trace_id(), "last": None, "at": time.monotonic()}
-                self._decision_traces[key] = found
-                while len(self._decision_traces) > DECISION_TRACES:
-                    self._decision_traces.popitem(last=False)
+                remember(self._decision_traces, key, found, DECISION_TRACES)
                 event_id = self._trace(kind, found["trace_id"], causation_id=found["last"], attrs=attrs, status=status,
                                        duration_ms=ms_since(found["at"]) if kind in ENDS else None)
                 found["last"] = event_id or found["last"]
@@ -79,10 +73,7 @@ class TracingMixin:
 
     def _open_trace(self, line_id, generation, source, text, trace_id=None, causation=None, remember=True,
                     voice_timing=None, gift=None, detached=False):
-        """A new line's trace with its root input.received; it becomes the turn a cancel lands in.
-        trace_id, causation: an existing trace to continue, and its last event.
-        remember False (「这一轮不记」): the turn's words stay out of its trace and its history row.
-        voice_timing: see say; None leaves it out of input.received."""
+        """trace_id, causation: an existing trace to continue, and its last event."""
         trace = {"trace_id": trace_id or new_trace_id(), "turn_id": line_id, "generation": generation,
                  "span": new_span_id(), "observation": new_span_id(), "last": causation, "cancel": None,
                  "done": False, "source": source, "marks": [], "reset": self.reset_generation,
@@ -96,7 +87,7 @@ class TracingMixin:
         return trace
 
     def _current(self, trace):
-        """True while no reset and no chat clear has come since the trace opened."""
+        """No reset and no chat clear has come since the trace opened."""
         if trace["reset"] != self.reset_generation or trace["history"] != self.history_generation:
             return False
         topic = trace.get("conversation_id")
@@ -113,12 +104,11 @@ class TracingMixin:
         return self.reset_generation, self.history_generation, self.trace_generation
 
     def _step(self, trace, kind, span, **fields):
-        """One agentd event of this turn, caused by the turn's previous one; spans hang under the root."""
         with self._write_lock:
             if not self._traced(trace):
                 return None
             if (not trace["remember"] or self._erased.get(trace["turn_id"])) and fields.get("texts"):
-                # Only the lengths: TraceStore would keep the text and its head; an erased line's words went with a fact.
+                # only the lengths: TraceStore would keep the text and its head
                 fields["attrs"] = {**(fields.get("attrs") or {}),
                                    **{key: {"len": len(full), "head": ""} for key, full in fields.pop("texts").items()}}
             event_id = self._trace(kind, trace["trace_id"], turn_id=trace["turn_id"],
@@ -143,12 +133,11 @@ class TracingMixin:
                        attrs={**attrs, "outcome": outcome, "error_code": trace_error(error)})
 
     def _turn_settled(self, trace, state, started, error=None, outcome=None, message=None, detail=None):
-        """error: the exception or code the turn failed with (see error_record.failure); message: what it was, when
-        error is already a code; detail: the provider's own text for it, without credentials."""
+        """error: the exception or code the turn failed with; detail: the provider's own text, without credentials."""
         status = "failed" if state == "failed" else "cancelled" if state in ("cancelled", "interrupted") else "ok"
         code, text = failure(error) if error is not None else (None, None)
         message = message or text
-        # Before the trace writes: a refused trace write must not lose the failed turn's record.
+        # before the trace writes: a refused one must not lose the failed turn's record
         if status == "failed":
             self.errors.record(code or "unknown", f"{trace['source']} turn failed: {message or 'unknown'}", detail=detail,
                                turn_id=trace["turn_id"], trace_id=trace["trace_id"],

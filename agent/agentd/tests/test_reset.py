@@ -95,6 +95,9 @@ class ScheduleResetTest(unittest.TestCase):
 
                 def stop_all(self, timeout):
                     seen.append(card.status)  # an allow on a card still pending here would start a session
+
+                def clear(self):
+                    pass
             server.sessions = Sessions()
             status, body = server.reset()
             self.assertEqual(status, 200, body)

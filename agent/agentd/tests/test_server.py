@@ -449,7 +449,7 @@ class FakeMouth:
 class MouthReply:
     """The server's mouth double as a character agent's reply: the line streams the mouth, and what the line sets
     on its reply (dispatch_allowed) reaches the mouth. Its stream gets the context prepare assembled."""
-    final_item_id = None
+    final_item_id, guide_actions = None, ()
 
     def __init__(self, mouth, material):
         self.__dict__.update(_mouth=mouth, _material=material)

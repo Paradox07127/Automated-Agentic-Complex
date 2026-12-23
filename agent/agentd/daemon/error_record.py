@@ -20,7 +20,6 @@ Codes (every `code` a record carries):
 - `permission_denied`: the shell reports a missing system grant; `message` names the grant.
 - `blacklist_pattern_invalid`, `blacklist_unreadable`: blacklist.json has a bad title pattern (every titled window is
   hidden until it is fixed), or cannot be read.
-CODES lists them all but a route's own reply code.
 """
 from datetime import datetime, timezone
 import json
@@ -36,21 +35,10 @@ MESSAGE_MAX, DETAIL_MAX = 300, 500
 FILE = "agentd-error.jsonl"
 SLUG = re.compile(r"[a-z][a-z0-9_]{0,99}")
 RESTARTED = "restarted_mid_reply"
-# Each needs a row in protocol/errors/errors.json; `cli_exit_` stands for every `cli_exit_<n>`. `unknown` has no row:
-# readers show their own fallback for a code the table lacks. The turn codes past `cli_exit_` are the ones
-# classify_failure and HarnessError name.
-CODES = ("http_4xx", "http_5xx", "internal_error", "context_window_too_small", "speech_failed", "tts_token_missing", "permission_denied",
-         "blacklist_pattern_invalid", "blacklist_unreadable",
-         "timeout", "auth_expired", "rate_limited", "network", "cli_exit_",
-         "quota_exhausted", "refusal", "tool_failed", "provider_overloaded", "provider_error", "access_denied",
-         "context_too_long", "model_unavailable", "request_rejected", "select_model", "run_timeout", "run_busy", "runner_disconnected",
-         "runner_not_running", "sdk_startup_timeout", "sdk_unavailable", "pi_runtime_unavailable", "tool_unavailable",
-         "unknown_tool", "frame_too_large", "model_tools_unsupported", "local_model_offline", RESTARTED)
 
 
 def failure(error):
-    """(code, message) of a failed turn. error: the exception, or the code its reply carried (an exception class name
-    or agentd's own slug), or None."""
+    """(code, message) of a failed turn; error: the exception, its class name, agentd's own code, or None."""
     status = None
     if isinstance(error, BaseException):
         code = getattr(error, "code", None)
@@ -81,7 +69,7 @@ def failure(error):
 
 
 def exception_detail(error):
-    """`<class>: <first line> at <file>:<line> <function> < ...`, the innermost frame first, cut to DETAIL_MAX."""
+    """`<class>: <first line> at <file>:<line> <function> < ...`, the innermost frame first."""
     from brain.egress import redact
     first = str(error).splitlines()[0] if str(error) else ""
     if first:
@@ -92,7 +80,7 @@ def exception_detail(error):
 
 
 def appender(path):
-    """A write for ErrorLog that appends to path (0600), creating its folder; a failed write is dropped."""
+    """A write for ErrorLog that appends to path (0600); a failed write is dropped."""
     path = Path(path)
 
     def write(line):
@@ -109,9 +97,7 @@ def appender(path):
 
 
 class ErrorLog:
-    """The first record of a (component, code, message) is written at once; its repeats are one line with their count
-    once its minute is over, and while they go on, one line a minute. Records carrying a non-empty turn_id bypass
-    folding and are written at once. flush() is called at least once a minute."""
+    """The first record is written at once, its repeats as one count a minute; one with a turn_id is never folded."""
 
     def __init__(self, write, clock=time.time):
         self.write, self.clock = write, clock
@@ -138,7 +124,6 @@ class ErrorLog:
         self._line(record, at, 1)
 
     def flush(self, everything=False):
-        """Writes the count of each minute that is over; every held count with everything, as at exit."""
         at, lines = self.clock(), []
         with self.lock:
             for key, held in list(self.open.items()):

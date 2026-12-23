@@ -1,6 +1,4 @@
-"""The desktop's 未读 (her lines and thoughts the bubble put away unseen) and 最近消息 (the last announcements, read or
-not), with the feed `inbox` event that carries both after each change. Kept in a state-dir file under the shell's
-launch id: an agentd restart keeps them, a new app launch starts empty."""
+"""未读 and 最近消息, kept in a file under the shell's launch id: an agentd restart keeps them, a new launch does not."""
 import logging
 import os
 import re
@@ -13,12 +11,11 @@ from fsutil import atomic_write_json, read_json
 LOG = logging.getLogger(__name__)
 UNREAD_LIMIT = 5
 RECENT_LIMIT = 20
-FEED_ID = re.compile(r"announce-\d+")  # an id this run's feed seq names; a restored one gets its run's mark
+FEED_ID = re.compile(r"announce-\d+")  # an id this run's feed seq names
 
 
 def forget_set_aside(path):
-    """The copies of the state file at path that were set aside as unreadable go; returns those that stayed, or the
-    folder when it cannot be listed."""
+    """The copies of path set aside as unreadable go; returns those that stayed, or a folder that cannot be listed."""
     if path is None:
         return []
     try:
@@ -28,7 +25,6 @@ def forget_set_aside(path):
     except OSError:
         return [path.parent]
     left = []
-    # The names keep and Focus give a set-aside copy: <name>.unreadable, then <name>.unreadable-2, -3 …
     aside_name = re.compile(re.escape(path.name) + r"\.unreadable(-\d+)?")
     for aside in (path.parent / name for name in names if aside_name.fullmatch(name)):
         try:
@@ -40,22 +36,20 @@ def forget_set_aside(path):
 
 class Inbox:
     def __init__(self, publish, clock=time.time):
-        """publish(event, data): the /feed publish."""
         self._publish = publish
         self._clock = clock
         self._lock = threading.Lock()
         self._path = None
-        self._held = False  # the file did not read and stayed in place: it is not written over this run
+        self._held = False  # the file did not open and stays: it is not written over this run
         self._launch = None
         self._run = secrets.token_hex(4)
         self._unread = []  # {kind, id, text}, newest first
         self._recent = []  # {id, text, at, session_id, unread}, newest first; at in epoch seconds
-        self._progress = {}  # announce slot -> ids of its entries since its last terminal, oldest first
-        self._cleared = 0  # the feed seq of the last clear: a follower may still hold announcements up to it
+        self._progress = {}  # announce slot -> ids of its entries since its last terminal
+        self._cleared = 0  # the feed seq of the last clear: the follower may still hold announcements up to it
 
     def keep(self, path, launch):
-        """main gives it its state-dir file and the shell's launch id (None for an agentd the shell did not start): what
-        the file holds for that launch comes back, anything else is dropped."""
+        """launch: None for an agentd the shell did not start."""
         damaged = False
         try:
             saved = read_json(path)
@@ -90,13 +84,11 @@ class Inbox:
             self._save()
 
     def view(self):
-        """`GET /desktop/inbox` and the feed `inbox` event."""
         with self._lock:
             return self._view()
 
     def announced(self, data):
-        """A feed `announce`: it leads 最近消息, unread; a terminal one takes back the entries its slot posted since the
-        last one."""
+        """A terminal one takes back the entries its slot posted since the last one."""
         ident = f"announce-{data['seq']}"
         slot = data.get("session_id") or data.get("project") or data["kind"]
         with self._lock:
@@ -115,7 +107,6 @@ class Inbox:
             self._changed()
 
     def add_unread(self, item):
-        """Her line or thought {kind, id, text} put away unseen; the view after."""
         with self._lock:
             entry = {"kind": item["kind"], "id": item["id"], "text": item["text"]}
             self._unread = [entry, *(x for x in self._unread if x["id"] != entry["id"])][:UNREAD_LIMIT]
@@ -123,7 +114,6 @@ class Inbox:
             return self._view()
 
     def open_unread(self):
-        """Takes the newest unread out to show again; None with none."""
         with self._lock:
             if not self._unread:
                 return None
@@ -132,7 +122,6 @@ class Inbox:
             return item
 
     def drop_unread(self, ident):
-        """The user answered the line or thought ident."""
         with self._lock:
             kept = [x for x in self._unread if x["id"] != ident]
             if len(kept) != len(self._unread):
@@ -140,16 +129,13 @@ class Inbox:
                 self._changed()
 
     def forget_unread(self):
-        """DELETE /memory?scope=history|all: her unread lines and thoughts go with the chat they were part of, and the
-        files set aside as unreadable, which may hold them. False when a file was not written or deleted and may still
-        hold them."""
+        """False when a file may still hold them."""
         with self._lock:
             self._unread = []
             saved = self._changed()
             return not forget_set_aside(self._path) and saved
 
     def read(self, ident):
-        """Marks 最近消息's entry ident read; the session it names, None without one or when it is gone."""
         with self._lock:
             entry = next((x for x in self._recent if x["id"] == ident), None)
             if entry is None:
@@ -165,8 +151,7 @@ class Inbox:
             self._changed()
 
     def clear(self, seq):
-        """POST /reset: both lists and the file go, with those set aside as unreadable, and no announcement the feed
-        numbered up to seq comes in after. Returns the set-aside files that stayed."""
+        """Returns the set-aside files that stayed."""
         with self._lock:
             self._cleared = seq
             self._unread, self._recent, self._progress = [], [], {}
@@ -177,10 +162,10 @@ class Inbox:
             return left
 
     def follow(self, feed, stopped):
-        """Takes each `announce` the feed publishes from now until stopped is set; main runs it on its own thread."""
+        """main runs it on its own thread."""
         seq = feed.seq
         while not stopped.is_set():
-            feed.wait(seq, 1.0)
+            feed.wait(seq, None)
             for item in feed.since(seq):
                 seq = item["seq"]
                 if item.get("event") == "announce":

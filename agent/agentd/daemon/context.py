@@ -16,26 +16,28 @@ from api.views import _window_id
 RECALL = re.compile(r"刚才(那|的)?(个)?(网)?页|上一页|之前(那|的)(个)?(网)?页")  # asks about an earlier page
 USER_KINDS = RAW_KINDS + ("prompt",)  # events_raw kinds of the user's own doing; "agent" rows stay out of the state
 APPROVAL_RECENT = 600.0  # seconds a decided or retired card stays in the mouth's context
-APPROVAL_SHOWN = 3  # at most this many of them, the latest
-# a card's end as the mouth reads it: the card's decision, or how it left pending without one
+APPROVAL_SHOWN = 3
+# a card's end: its decision, or how it left pending without one
 APPROVAL_RESULTS = {"allow": "approved", "allow_session": "approved (and the same kind for this session)", "deny": "denied",
                     "native": "answered in the agent's own dialog", "expired": "expired unanswered",
                     "tool_event": "handled on the agent's side", "agent_stopped": "withdrawn, the session stopped",
                     "session_ended": "withdrawn, the session ended"}
-TASKS_SHOWN = 3  # the latest tasks in the mouth's context
-# a task's state as the mouth reads it
+TASKS_SHOWN = 3
 TASK_STATES = {"proposed": "awaiting approval", "approved": "running", "running": "running", "waiting_user": "waiting for an answer",
                "returned": "to verify", "verifying": "to verify", "succeeded": "done", "failed": "failed",
                "needs_review": "awaiting the user's review", "expired": "expired", "denied": "cancelled", "cancelled": "cancelled",
                "interrupted": "interrupted", "accepted": "accepted by the user", "rejected": "sent back by the user"}
 SOURCES = {"prompt": "a prompt to an AI", "search": "a search box", "field": "an input field"}  # where on_mind was typed
-FRONT_WINDOW_CHARS = 3000  # characters of the front window's text in the mouth's context
+FRONT_WINDOW_CHARS = 3000
+INTERRUPTED = "The user cut off your last line: answer what they say now, without repeating the cut-off line."
+
+
 class ContextMixin:
     _scene = None  # the scene spatial_situation() last read, for situation()
     _presence = None  # (presence, clock time) of user_now's presence as situation() first saw it
 
     def situation(self):
-        """For the Director's body activity: states, counts and an app category only, never titles or text."""
+        """States, counts and an app category only, never titles or text."""
         window = self.attention.focus() if self.attention is not None else None
         declared = self.attention.app_category(window) if window is not None else None
         if declared is not None:
@@ -45,11 +47,9 @@ class ContextMixin:
         presence = {"present": "active", "unknown": "unknown"}.get(user["presence"], "afk")
         if self._presence is None or self._presence[0] != presence:
             self._presence = (presence, now)
-        # An absence began at the last input.
+        # an absence began at the last input
         since = user["absence"]["since"] if presence == "afk" else self._presence[1]
-        jobs = getattr(self.character_agent, "jobs", None)  # none without a character agent or its jobs
-        # the state her body shows, as spatial_situation() gives it; the Director takes the need of the user and
-        # fullscreen from spatial_situation()
+        jobs = getattr(self.character_agent, "jobs", None)
         return {"hour": datetime.datetime.now().hour, "focus_state": focus["state"],
                 "pending": len(self.broker.pending()), "presence": presence,
                 "presence_s": now - since, "category": category(window),
@@ -59,7 +59,6 @@ class ContextMixin:
                 "typing": user["typing"]}
 
     def spatial_situation(self):
-        """For the spatial behaviors:see Spatial's observe(). Its scene goes to the thoughts too."""
         scene = self._scene = self.activity()
         if self.thoughts is not None:
             self.thoughts.observe(scene)
@@ -96,10 +95,7 @@ class ContextMixin:
         return situation
 
     def context(self, said=None, look=None, refused=None, used=None, now=None, window=True, directives=None):
-        """said: the user's line; look: the request_id of this line's look; refused: why its look was refused.
-        used: a list that gets (type, observation_id) of each source the text draws on. now: the turn's aware local time.
-        window: whether the front window's text goes in; False when the turn's observation context holds that text.
-        directives: optional list receiving runtime directives so callers can keep them outside material_only blocks."""
+        """used gets (type, observation_id) of each source; window False: the observation context holds it."""
         if used is not None:
             used.append(("sessions", None))
         from daemon.main import named_sessions, session_judge  # daemon.main imports this module
@@ -114,7 +110,7 @@ class ContextMixin:
             if shared else str(len(snapshot["sessions"]))
         shown = snapshot['focus']['display_session']
         focus = f"{names.get(shown, 'her own work' if str(shown).startswith('role:') else 'none')} " if shared else ""
-        interrupted = self._interrupted()
+        interrupted = INTERRUPTED if self.speech is not None and self.speech.interrupted() else ""
         if directives is not None and interrupted:
             directives.append(interrupted)
             interrupted = ""
@@ -126,9 +122,7 @@ class ContextMixin:
         return "\n".join(line for line in lines if line)
 
     def _approvals_context(self, snapshot, titles, shown):
-        """Each pending card as it reads, and how the cards of the last APPROVAL_RECENT seconds ended. titles: the
-        session titles session_names may use, or None; shown(card): session_judge's, a card of a session it hides
-        stays out."""
+        """titles: None without typed_text; shown(card): not of a session the user hides."""
         def card(r, limit):
             if r["kind"] == "dispatch":
                 d = r["dispatch"] or {}
@@ -158,26 +152,16 @@ class ContextMixin:
         return text
 
     def _tasks_context(self):
-        """The latest TASKS_SHOWN tasks and how each stands; "" without any."""
         latest = self.tasks.list(limit=TASKS_SHOWN) if self.tasks is not None else []
-        if not latest:
-            return ""
-        return "Recent tasks: {}".format("; ".join(f"\"{t['title']}\" {TASK_STATES[t['state']]}" for t in latest))
-
-    def _interrupted(self):
-        if self.speech is not None and self.speech.interrupted():
-            return "The user cut off your last line: answer what they say now, without repeating the cut-off line."
-        return ""
-
+        tasks = "; ".join(f"\"{t['title']}\" {TASK_STATES[t['state']]}" for t in latest)
+        return tasks and f"Recent tasks: {tasks}"
     def activity(self):
-        """ActivityContext of the live stores with the user's correction, or None without attention.
-        A correction that no longer holds is dropped here."""
+        """A correction that no longer holds is dropped here."""
         if self.attention is None:
             return None
         correction = self.correction
         inputs = activity.snapshot(self.attention, self.registry, self.capture, self.sessions,
                                    self.user_now.snapshot(), self.gate.fullscreen)
-        # The continuous interpreter's fresh tasks; none without its service or its consent.
         service = getattr(self.character_agent, "observations", None)
         understanding = service.understanding() if service else None
         inputs["interpreted"] = activity.interpreted(understanding, service.get, inputs["now"]) if service else []
@@ -200,9 +184,7 @@ class ContextMixin:
                 "before_away": before and {**self._consented_state(before), "ts": before["ts"]}, "now": self._now()}
 
     def _now(self):
-        """The timeline's now state (observation.now.shown) as consent allows; None without a timeline or while observation
-        is paused. Without page_text it keeps the app, the times and the kinds of the actions, but no title, page, target
-        or selected text; typed text only with typed_text."""
+        """Without page_text no title, page, target or selected text; typed text only with typed_text."""
         if self.timeline is None or self.observation_paused():
             return None
         now = self.timeline.now()
@@ -223,21 +205,19 @@ class ContextMixin:
             self.user_state.clear()
 
     def _consented_state(self, current):
-        """mode, state and evidence; thread only with page_text, on_mind and blocker only with typed_text."""
         page, typed = self.page_text_allowed(), self.consent.snapshot()[0]["typed_text"]
         return {"mode": current["mode"], "state": current["state"], "evidence": current["evidence"],
                 "thread": current["thread"] if page else None, "on_mind": current["on_mind"] if typed else None,
                 "blocker": current["blocker"] if typed else None}
 
     def _attention_context(self, said=None, look=None, refused=None, used=None, window=True, directives=None):
-        """window: whether the front window's text goes in (see context)."""
         self.sync_privacy()
         note = used.append if used is not None else lambda _: None
         text = self._screen_context(said, note, directives=directives) if self.attention is not None else ""
         if refused is not None:
             text += f"\nCould not see the user's window this time (reason: {refused})"
         elif look is not None:
-            # Only this line's own observation answers it; an older view never stands in.
+            # only this line's own observation answers it; an older view never stands in
             seen = self.capture.observation(look) or {"status": "unknown", "reason": None, "text": None}
             if seen["status"] == "cancelled" and seen["reason"] == "controls_read":
                 pass  # the turn holds the window's controls in place of its view
@@ -294,7 +274,6 @@ class ContextMixin:
         summary = self.attention.summary(today, clock_now, "app")
         top = ", ".join(f"{i['key']} {round(i['seconds'] / 60)} min" for i in summary["items"][:5])
         text += f"\nActive today: {round(summary['active_s'] / 60)} min; most used: {top}" if summary["items"] else ""
-        # How long since a break, for her own call on a drink or a rest.
         runs = self.attention.afk_runs(today, clock_now)
         away = [run for run in runs if run[2] == "afk"]
         if away:

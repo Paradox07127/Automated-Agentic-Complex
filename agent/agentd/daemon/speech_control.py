@@ -6,18 +6,16 @@ import time
 from daemon.constants import SPEECH_TRACES, LINE_ENTRIES
 from personal.memory import mentions
 from voice.speech import PLAYER_GONE, PLAYING
+from sessions.registry import remember
 from traces.trace_store import new_span_id
 from infra.localtime import ms_since, wall
 
 LOG = logging.getLogger(__name__)
 
-# Each cut of a turn or its speech, as _cut runs it. by: cancel.requested by, None for no trace; line: the current
-# line ends, and its model stream; look: its pending look is cancelled (a superseded look still takes its image, as
-# a later line can use the view); new_turn: turn_generation moves; speech: "immediate", or
-# "policy" (the old utterance's own interrupt_policy); relay_reason: the relay's and speech_cancelled's reason, None
-# for the caller's; notify: speech_cancelled "always" (speech_id null with nothing to stop), on a "cut", or on an
-# "immediate_cut" (the old utterance was immediate); slots: the announcement slots empty; warm: a cold TTS starts.
-# A P0 announcement cuts outside this table: by the old utterance's policy, with no event and no new generation.
+# Each cut of a turn or its speech, as _cut runs it. by: cancel.requested's by, None for no trace; look: its pending
+# look is cancelled; speech: "immediate" or the old utterance's own "policy"; relay_reason None: the caller's; notify:
+# speech_cancelled "always", on a "cut", or on an "immediate_cut" (the old utterance was immediate); warm: a cold TTS
+# starts. A P0 announcement cuts outside this table: no event and no new generation.
 _ENDS_TURN = {"line": True, "look": True, "new_turn": True, "speech": "immediate", "relay_reason": "client_cancel",
               "notify": "always", "slots": False, "warm": False}
 _SPEECH_ONLY = {"by": None, "line": False, "look": False, "new_turn": False, "speech": "immediate",
@@ -35,17 +33,15 @@ CUTS = {"barge_in": {**_ENDS_TURN, "by": "ptt", "slots": True, "warm": True},
         "tap": {**_SPEECH_ONLY, "relay_reason": None},
         "barge_in_keep": {**_ENDS_TURN, "by": "ptt", "line": False, "new_turn": False, "slots": True, "warm": True},
         "stop_keep": {**_ENDS_TURN, "by": "stop_command", "line": False, "new_turn": False, "slots": True}}
-# A user's stop while the role's foreground run works: only her speech and the side line end (see _keeping).
+# a user's stop while the role's foreground run works: only her speech and the side line end
 KEEPS = {"barge_in": "barge_in_keep", "client_cancel": "stop_keep", "stop": "stop_keep"}
-# How long a user's stop waits for the lines it ended to end their harness runs; a harness that ignores its
-# interrupt is closed within it (transport stream).
+# a harness that ignores its interrupt is closed within it (transport stream)
 STOP_WAIT, STOP_POLL = 5.0, 0.02
 
 
 class SpeechControlMixin:
     def playback(self, speech_id, state, sample, rate, reason):
-        """POST /speech/playback: (applied, why). A user's interrupt of a line's speech leaves her only what was heard
-        of it (_settle)."""
+        """A user's interrupt of a line's speech leaves her only what was heard of it (_settle)."""
         applied, why = self.speech.receipt(speech_id, state, sample, rate, reason)
         if applied:
             clause = self.speech.clause_ref(speech_id) if state == "ended" else None
@@ -62,8 +58,7 @@ class SpeechControlMixin:
         if applied and state == "ended" and utterance_id is not None \
                 and (any(clause["state"] == "cancelled" for clause in self.speech.utterance(utterance_id))
                      or self.speech.was_cut(utterance_id) or self.speech.turn_of(speech_id) in self._cut_lines):
-            # A clause_end cut let this clause play to its end; the clauses it dropped send no receipt. One whose end
-            # comes after any cut was heard whole, after a line already settled by a later clause's receipt.
+            # a clause_end cut lets this clause play to its end, and the clauses it dropped send no receipt
             self._dropped((self.speech.turn_of(speech_id), utterance_id, None))
         if not applied or state != "interrupted" or reason in PLAYER_GONE \
                 and not (utterance_id is not None and self.speech.was_cut(utterance_id)):
@@ -73,14 +68,12 @@ class SpeechControlMixin:
         return applied, why
 
     def _settle(self, line_id, heard):
-        """A cut line keeps only what was heard of it in the mouth's window and as the reply her model reads in the
-        history (History.interrupt); the page keeps the reply it showed."""
+        """The mouth's window and the reply her model reads keep only what was heard; the page keeps it all."""
         if line_id.startswith("announce-"):
             return
         heard = heard if heard.strip() else ""
-        self._heard[line_id] = heard  # before the row: a line still streaming applies it once written
-        while len(self._heard) > LINE_ENTRIES:
-            self._heard.popitem(last=False)
+        # before the row: a line still streaming applies it once written
+        remember(self._heard, line_id, heard, LINE_ENTRIES)
         with self._write_lock:  # a retract or a clear pops the line first, and nothing brings it back after that
             cut = self._cut_lines.pop(line_id, None) if heard else None
             if cut is not None:
@@ -113,11 +106,10 @@ class SpeechControlMixin:
                     return
                 past = self.mouth.history
                 at = next((n for n, turn in enumerate(past) if turn[0] is entry[0]), 0)
-                # Held as a line cut while it streamed: a later receipt can still say some of it was heard.
-                self._cut_lines[line_id] = (entry[0], [turn[0] for turn in past[:at]], self._line_facts(line_id),
-                                            self.history.conversations.active if self.history else None)
-                while len(self._cut_lines) > LINE_ENTRIES:
-                    self._cut_lines.popitem(last=False)
+                # a later receipt can still say some of it was heard
+                remember(self._cut_lines, line_id,
+                         (entry[0], [turn[0] for turn in past[:at]], self._line_facts(line_id),
+                          self.history.conversations.active if self.history else None), LINE_ENTRIES)
                 self._window_ops.append(("drop", entry, None))
             self._window_changed()
             return
@@ -132,7 +124,7 @@ class SpeechControlMixin:
     def retire_foreground(self):
         controller = self.character_agent
         if controller is not None:
-            # Retire only the foreground runtime; background jobs retain their leases.
+            # only the foreground runtime; background jobs retain their leases
             with controller._lock:
                 runtime, controller.runtime = controller.runtime, None
                 controller._runtime_config = None
@@ -156,27 +148,22 @@ class SpeechControlMixin:
         return self.history.window(character, mouth.max_turns, names, with_ids=True)
 
     def load_window(self):
-        """At startup: the mouth's window, read back from the history; a deleted fact or a receipt finds each of its
-        turns by line_id, as it finds a turn spoken since."""
+        """A deleted fact or a receipt finds each of its turns by line_id, as it finds a turn spoken since."""
         turns = self._read_window(self.character, self.mouth)
         self.mouth.history = [turn for _, turn in turns]
         with self._write_lock:
             self._line_entries.update(turns)
 
     def _keep_turn(self, line_id, user, earlier, heard):
-        """A line the user cut while it streamed enters the mouth's window as heard, right after the last turn still
-        there of earlier (the user messages of the window's turns before it, oldest first), so ahead of any newer
-        turn. The caller holds _write_lock; the window takes the turn in _apply_window_ops."""
+        """It enters the window right after the last turn of earlier still there. The caller holds _write_lock."""
         if self.mouth is None:
             return
         entry = [user, {"role": "assistant", "content": heard}]
         self._window_ops.append(("keep", entry, earlier))
-        self._line_entries[line_id] = entry
-        while len(self._line_entries) > LINE_ENTRIES:
-            self._line_entries.popitem(last=False)
+        remember(self._line_entries, line_id, entry, LINE_ENTRIES)
 
     def _window_changed(self):
-        """_apply_window_ops now, unless a line holds _mouth_lock (the caller's own line too): it applies them."""
+        """A line that holds _mouth_lock, the caller's own too, applies them itself."""
         if self._mouth_lock.acquire(blocking=False):
             try:
                 self._apply_window_ops()
@@ -184,10 +171,10 @@ class SpeechControlMixin:
                 self._mouth_lock.release()
 
     def _apply_window_ops(self):
-        """The queued window changes, in order. The caller holds _mouth_lock and not _write_lock."""
+        """The caller holds _mouth_lock and not _write_lock."""
         with self._write_lock:
             ops, self._window_ops = self._window_ops, []
-        if not ops or self.mouth is None:  # test doubles of Mouth have no history
+        if not ops or self.mouth is None:
             return
         past = self.mouth.history
         for op, entry, earlier in ops:
@@ -195,17 +182,17 @@ class SpeechControlMixin:
                 past[:] = [turn for turn in past if turn[0] is not entry[0]]
                 continue
             if op == "heard":
-                # The mouth rebuilds each turn's list for every request but keeps its message objects.
+                # the mouth rebuilds each turn's list for every request but keeps its message objects
                 for turn in past:
                     if turn[0] is entry[0]:
                         turn[1] = entry[1]
                 continue
-            # With none of earlier left in the window, only turns newer than this one are.
+            # with none of earlier left in the window, only turns newer than this one are
             at = next((n + 1 for n in range(len(past) - 1, -1, -1) if any(past[n][0] is user for user in earlier)), 0)
             past.insert(at, entry)
 
     def _line_facts(self, line_id):
-        """(fact_id, version, text as used) of each fact injected into line_id; [] once a newer line used facts."""
+        """[] once a newer line used facts."""
         turn = self._turn_facts if self._turn_facts and self._turn_facts["line_id"] == line_id else None
         if turn is None:
             return []
@@ -213,27 +200,23 @@ class SpeechControlMixin:
                 if turn["texts"].get(fact_id)]
 
     def _dropped(self, voiced):
-        """After a cut: a line with a clause that got no `ended` receipt is settled now by its receipts, as the avatar host
-        sends no end receipt for a clause it never started. voiced: a _voiced tuple or None."""
+        """Settles a cut line by its receipts now: a clause the host never started sends none. voiced: _voiced."""
         if voiced is None:
             return
         turn_id, utterance_id, _ = voiced
-        # Receipts are the record only while a renderer reads the speech stream, and only for a line ended while the
-        # user still heard it (was_cut): one that ran its course keeps its words without them too (TTS failed, nothing
-        # played it, the renderer went away).
+        # receipts are the record only while a renderer reads the stream, and only for a line cut while still heard
         if not self.speech_readers or not self.speech.was_cut(utterance_id):
             return
         played = [clause["played"] for clause in self.speech.utterance(utterance_id)]
-        # A clause the renderer started still sends its end receipt, and playback() settles the line then.
+        # a clause the renderer started still sends its end receipt, and playback() settles the line then
         if any(state in PLAYING for state in played):
             return
-        # A line cut while it streamed said more than its clauses, so it is settled even when each one ended; so is
-        # one settled before the end receipt of a clause came.
+        # a line cut while it streamed said more than its clauses, so it is settled even when each one ended
         if any(state != "ended" for state in played) or turn_id in self._cut_lines or turn_id in self._heard:
             self._settle(turn_id, self.speech.heard_utterance(utterance_id))
 
     def _begin_utterance(self, turn_id, generation, trace_id, policy):
-        """A new utterance on the relay; the one before it ends by its own policy."""
+        """The one before it ends by its own policy."""
         with self._voiced_lock:
             before = self._voiced
             utterance_id = self.speech.begin_utterance(turn_id, generation, trace_id, policy)
@@ -242,12 +225,11 @@ class SpeechControlMixin:
         return utterance_id
 
     def _cancel_speech(self, reason, immediate=False):
-        """The relay's cut: the speech_id cut, True when only clauses still to come were, else False."""
+        """The speech_id cut, True when only clauses still to come were, else False."""
         return self.speech is not None and self.speech.cancel(reason, immediate)
 
     def _speech_cancelled(self, speech_id, reason):
-        """C1 `speech_cancelled` on /events. speech_id: anything but a str is sent as null,
-        and so is utterance_id when it is no clause."""
+        """speech_id: anything but a str is sent as null."""
         speech_id = speech_id if isinstance(speech_id, str) else None
         self.registry.publish_event("speech_cancelled", {
             "session_epoch": self.speech.epoch if self.speech is not None else None,
@@ -256,9 +238,7 @@ class SpeechControlMixin:
             "reason": reason})
 
     def _clause_intent(self, line_id, intent, emotion, generation, trace_id, clause):
-        """`clause_intent` on /events, and its gesture chosen now. emotion: an EMOTIONS name or None.
-        clause: the relay's clause_ref, None for a line shown only as text. While the user's play plays a dance it
-        carries no intent or emotion for her."""
+        """clause None: a line shown only as text. While she dances it carries no intent or emotion."""
         clause = clause or dict.fromkeys(("utterance_id", "clause_id", "spoken_text_revision"))
         if self.spatial.dancing():
             intent, emotion = "none", None
@@ -268,7 +248,7 @@ class SpeechControlMixin:
         self.spatial.motion_clause((clause["utterance_id"], clause["clause_id"]), intent)
 
     def _text_line(self, line_id, generation, trace_id, hold_ms=None):
-        """C1 `text_line` on /events: started while hold_ms is None, else ended, the host speaking hold_ms more."""
+        """Started while hold_ms is None, else ended, the host speaking hold_ms more."""
         ended = {} if hold_ms is None else {"hold_ms": hold_ms}
         self.registry.publish_event("text_line", {"line_id": line_id, "turn_generation": generation,
                                                   "trace_id": trace_id, "state": "ended" if ended else "started",
@@ -283,8 +263,7 @@ class SpeechControlMixin:
             return self.turn_generation
 
     def cancel_turn(self, reason, generation=None, line_id=None):
-        """End the whole turn (line, look, speech) as CUTS[reason]: see _cut.
-        line_id: ("stale_line", None) unless it names a line still live (accepted, not ended) or speaking."""
+        """("stale_line", None) unless line_id is None or names a line still live or speaking."""
         with self._turn_lock:
             if line_id is not None:
                 lines = [c for c in (self._line_cancel, *self._side_lines) if c in self._live_lines and not c.is_set()]
@@ -296,9 +275,7 @@ class SpeechControlMixin:
             return self._cut(reason, generation)
 
     def _keeping(self, kind, line_id=None):
-        """kind, or its KEEPS row while the role's foreground run works: talking over her spares that run, and so does a
-        stop that names another line (a side line, one still speaking) or, naming none, comes while a side line answers
-        beside it; that side line ends."""
+        """kind, or its KEEPS row when the role's foreground run is spared: the stop names or means a side line."""
         if self.character_agent is None or not self.character_agent.busy():
             return kind
         if line_id is not None:
@@ -308,16 +285,14 @@ class SpeechControlMixin:
         return KEEPS[kind] if kind == "barge_in" or spare else kind
 
     def stop_turn(self, kind, generation=None, line_id=None):
-        """A user's stop: cancel_turn of kind as _keeping gives it, then ("not_stopped",) when the harness run of a
-        line it ended still runs STOP_WAIT seconds later."""
+        """("not_stopped",) when the harness run of a line it ended still runs STOP_WAIT seconds later."""
         with self._turn_lock:
             kind = self._keeping(kind, line_id)
-            # One an earlier stop already cut counts too: a stop repeated after not_stopped waits for it again.
+            # one an earlier stop already cut counts too: a stop repeated after not_stopped waits for it again
             ending = {c.line_id for c in ([self._line_cancel] if CUTS[kind]["line"] else []) + list(self._side_lines)
                       if c in self._live_lines}
             result = self.cancel_turn(kind, generation, line_id)
             if result[0] == "stale_line" and line_id in ending and self._harness_runs({line_id}):
-                # An earlier stop cut it and its run goes on: this one waits for that run again.
                 result = "cancelled", self.turn_generation, {"line": False, "speech": False, "observation": False}
         deadline = time.monotonic() + STOP_WAIT
         while result[0] == "cancelled" and self._harness_runs(ending):
@@ -327,7 +302,7 @@ class SpeechControlMixin:
         return result
 
     def _harness_runs(self, line_ids):
-        """Whether the harness run of one of line_ids (a line's run is named after it) still runs."""
+        """A line's run is named after it."""
         agent = self.character_agent
         if agent is None or not line_ids:
             return False
@@ -336,7 +311,7 @@ class SpeechControlMixin:
         return any(runtime is not None and (runtime._active or {}).get("run_id") in line_ids for runtime in runtimes)
 
     def _end_sides(self, reason):
-        """Each side line ends, with its harness run; True when one was still running."""
+        """True when a side line was still running."""
         sides = tuple(self._side_lines)
         cut = any(side in self._live_lines and not side.is_set() for side in sides)
         for side in sides:
@@ -354,18 +329,16 @@ class SpeechControlMixin:
             if speech: self._speech_cancelled(speech, 'client_cancel')
 
     def _cut(self, kind, generation=None, reason=None):
-        """Run the CUTS row of kind: ("stale", current) when generation is not the current one, else ("cancelled",
-        the generation after it, {"line", "speech", "observation"}: whether each was really cut).
-        reason: the relay's reason of a row whose relay_reason is None."""
+        """reason: the relay's reason of a row whose relay_reason is None. ("stale", current) for an old generation."""
         row = CUTS[kind]
         reason = reason or row["relay_reason"]
-        # Held throughout: a line that starts meanwhile is not the one this cut ends.
+        # held throughout: a line that starts meanwhile is not the one this cut ends
         with self._turn_lock:
             if generation is not None and generation != self.turn_generation:
                 return "stale", self.turn_generation
             self.guide.clear(kind)
             if kind in KEEPS.values():
-                # The spared run goes on off the user's desktop; a cut line's run ends with its leases (cancel below).
+                # the spared run goes on off the user's desktop
                 self.character_agent.tools.desktop.stop(kind)
             sides = row["line"] or kind in KEEPS.values()
             if row["by"] is not None:
@@ -380,7 +353,7 @@ class SpeechControlMixin:
             if sides:
                 cut = self._end_sides(reason) or cut
             voiced = self._voiced
-            # Before the generation moves: a clause_end stream must be kept before its relay sees the new one.
+            # before the generation moves: a clause_end stream must be kept before its relay sees the new one
             speech = self._cancel_speech(reason, immediate=row["speech"] == "immediate")
             if row["line"] or speech:
                 self._dropped(voiced)
@@ -405,10 +378,7 @@ class SpeechControlMixin:
                                                        "observation": observation}
 
     def _cancel_requested(self, by, lines):
-        """cancel.requested for the current turn, once, while its line runs or a speech still plays.
-        Called before the generation moves, so the line's cancel.acked comes after it. A cut by anything but
-        "system" is the user's: each live line of lines (the cancel events it ends) keeps what was heard of it
-        (see _run_line)."""
+        """Once, before the generation moves; a cut by anything but "system" keeps what was heard of each live line."""
         if by != "system":
             self._user_cut.update(line for line in lines if line in self._live_lines)
         trace = self._turn_trace
@@ -431,10 +401,8 @@ class SpeechControlMixin:
                                   attrs={"speech_id": speech_id, "clause_id": self.speech.clause_of(speech_id),
                                          "line_id": line_id})
             self._speaking = speech_id
-            speech = self._speech_traces[speech_id] = {"trace": trace, "span": span, "at": time.monotonic(),
-                                                       "last": event_id}
-            while len(self._speech_traces) > SPEECH_TRACES:
-                self._speech_traces.popitem(last=False)
+            speech = {"trace": trace, "span": span, "at": time.monotonic(), "last": event_id}
+            remember(self._speech_traces, speech_id, speech, SPEECH_TRACES)
             early = self._early_speech.pop(speech_id, [])
             for kind, attrs, at in early:
                 self._tts_event(speech, kind, speech_id, attrs, at)
@@ -443,7 +411,6 @@ class SpeechControlMixin:
         self.spatial.motion({"kind": "voice", "on": self.speech.busy()})
 
     def on_speech_event(self, kind, speech_id, attrs):
-        """SpeechRelay.on_event: its first audio and end go into the voiced line's trace as producer tts."""
         at, now = time.monotonic(), wall(time.time())
         self.voice.on_speech(kind, attrs)
         if kind == "speech.first_audio":
@@ -464,10 +431,9 @@ class SpeechControlMixin:
             self._tts_last = {"result": "cancelled" if attrs.get("cancelled") else "complete", "at": now}
         with self._speech_trace_lock:
             speech = self._speech_traces.get(speech_id)
-            if speech is None:  # speak() has not returned yet, or no line's speech (an announcement)
-                self._early_speech.setdefault(speech_id, []).append((kind, attrs, at))
-                while len(self._early_speech) > SPEECH_TRACES:
-                    self._early_speech.popitem(last=False)
+            if speech is None:  # its line's trace is not there yet, or it is no line's speech (an announcement)
+                remember(self._early_speech, speech_id,
+                         [*self._early_speech.get(speech_id, ()), (kind, attrs, at)], SPEECH_TRACES)
             else:
                 self._tts_event(speech, kind, speech_id, attrs, at)
         if attrs.get("failed"):  # its text is all the user gets of it; _speech_requested sees an early one

@@ -20,16 +20,15 @@ PHASES = {"input.received": "received", "observation.requested": "waiting_observ
           "model.first_token": "streaming", "speech.requested": "synthesizing", "speech.first_audio": "playing",
           "playback.started": "playing", "playback.ended": "ended", "playback.interrupted": "ended",
           "cancel.acked": "ended"}
-# context item type -> seconds it stays current, from the module that drops it
+# seconds a context item stays current
 FRESH = {"view": VIEW_FRESH, "page": PAGE_FRESH, "selection": SELECTION_FRESH, "window_text": WINDOW_TEXT_FRESH}
 REJECTED = ("declined", "unavailable", "expired", "failed")  # observation states that gave nothing
-# Fields that change with the clock alone: they do not move a block's updated_at.
+# fields the clock alone changes: they do not move a block's updated_at
 DIAG_VOLATILE = {"phases_ms", "dwell_s", "waited_ms"}
 NO_PERMISSION = {"secure_input", "blacklisted", "incognito", "permission_denied"}
 
 
 def _shown(value, with_text):
-    """A text value in /diag/state: {len, head}, plus the whole text only with with_text=1."""
     if value is None:
         return None
     shown = {"len": len(value), "head": value[:HEAD_MAX]}
@@ -37,7 +36,6 @@ def _shown(value, with_text):
 
 
 def _stable(value):
-    """value without DIAG_VOLATILE fields, to tell a real change from the clock moving."""
     if isinstance(value, dict):
         return {k: _stable(v) for k, v in value.items() if k not in DIAG_VOLATILE}
     if isinstance(value, list):
@@ -46,12 +44,11 @@ def _stable(value):
 
 
 def _settled_at(record):
-    """When a capture observation ended; a cancelled one keeps no time, so its request time stands in."""
+    """A cancelled observation keeps no time, so its request time stands in."""
     return record["observed_at"] or (record["expires_at"] if record["status"] == "expired" else record["requested_at"])
 
 
 def _why(state, detail):
-    """no_permission,capture_failed, not_connected, expired or unavailable."""
     if state == "declined" or detail in NO_PERMISSION:
         return "no_permission"
     if state == "failed":
@@ -63,8 +60,6 @@ def _why(state, detail):
 
 class DiagnosticsMixin:
     def diag_state(self, with_text=False):
-        """GET /diag/state:the control panel's blocks, each with when its data last changed.
-        Text values are {len, head}; with_text adds the whole text."""
         observation, records = self._diag_observation()
         scene = self.activity()
         blocks = {"hooks": self._diag_hooks(), "turn": self._diag_turn(), "mouth_voice": self._diag_voice(), "gate": self.gate.diag(),
@@ -91,7 +86,6 @@ class DiagnosticsMixin:
         return shown
 
     def _diag_check(self):
-        """A state item on /diag/stream when some block's data changed since the last one."""
         state = self.diag_state()
         changed = tuple(block["updated_at"] for block in state.values())
         if changed != self._diag_sent:
@@ -139,8 +133,7 @@ class DiagnosticsMixin:
                 "speech_failed": self._speech_failed}
 
     def _diag_hooks(self):
-        """Whether the Claude Code settings hold our approval hook for this agentd (None: no file to check, or one this
-        tool cannot read), and when the last hook came in."""
+        """installed None: no file to check, or one this tool cannot read."""
         url = f"http://127.0.0.1:{self.server_port}"
 
         def installed(path):
@@ -176,14 +169,13 @@ class DiagnosticsMixin:
                 "misses": proactive and proactive.misses, "factor": proactive and proactive.factor}
 
     def _diag_rituals(self):
-        """The kinds a tap may say now, and the rituals said to the end today."""
         if self.rituals is None:
             return {"pending": [], "today": []}
         return {"pending": self.rituals.pending(),
                 "today": [{**entry, "at": wall(entry["at"])} for entry in self.rituals.today()]}
 
     def _diag_observation(self):
-        """(the observation block, the capture's observation records; None without a capture)."""
+        """The records are None without a capture."""
         capture = self.capture
         if capture is None:
             return {"pending": [], "recent": [], "policy_epoch": None, **self.observation_state()}, None
@@ -206,10 +198,9 @@ class DiagnosticsMixin:
                 "redactions": dict(self.egress.redactions) if self.egress is not None else None}
 
     def _diag_connections(self):
-        # The local engine's GsvCppProcesses or BreezeCppProcesses; a pid is null while that process does not run.
         processes = getattr(self.voice, "processes", None)
         status = processes.status() if processes is not None else None
-        credential = self.tts_credentials.get(SERVICES.get(self.voice_kind))  # the token of the interface in use
+        credential = self.tts_credentials.get(SERVICES.get(self.voice_kind))
         models, handoff = self.breeze_models, self.vram_handoff
         return {"agentd": {"started_at": wall(self._started_at), "epoch": self.registry.epoch},
                 "tts": {"configured": self.speech is not None, **(self._tts_last or {"result": None, "at": None}),
@@ -217,8 +208,6 @@ class DiagnosticsMixin:
                         "token_set": credential is not None and credential.saved(),
                         "processes": {"server": status and status.server_pid,
                                       "sidecar": status and status.sidecar_pid},
-                        # The current Breeze model's id under breeze_cpp, and whether local motion generation holds
-                        # the graphics card with it unloaded.
                         "breeze_model": models.state()["current"]
                         if models is not None and self.voice_kind == "breeze_cpp" else None,
                         "unloaded": handoff is not None and handoff.unloaded()},
@@ -234,8 +223,6 @@ class DiagnosticsMixin:
                 "unsupported": state["unsupported"], "body_state": self.body_state.diag()}
 
     def _diag_context(self, with_text, scene, records):
-        """What the mouth was given last and until when, what she can see now, the latest refusal and why.
-        scene: activity()'s; records: _diag_observation()'s."""
         attention, capture, now = self.attention, self.capture, time.time()
         assembled_at, items = self._assembled or (None, [])
         shown = []
@@ -268,7 +255,6 @@ class DiagnosticsMixin:
                             "page_text": connected(self.page_text_allowed() and self._browser_at is not None)}}
 
     def _rejected(self, records):
-        """The latest observation that gave nothing; reason says why. records: _diag_observation()'s."""
         found = [self._refused] if self._refused else []
         capture = self.capture
         if capture is not None:
