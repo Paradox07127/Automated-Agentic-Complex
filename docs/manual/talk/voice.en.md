@@ -99,6 +99,7 @@ With its “Built In” mode there is one more row, “Synthesis Mode”. “Fas
 | --- | --- | --- |
 | [Operator Voice Output](app:features/mute) | When off, only text is shown, and what she is saying stops at once | On |
 | [Voice Volume](app:features/voice_volume) | Takes effect from the next line | 100% |
+| [Sound Output](app:features/soundOutput) | Where her voice, footsteps and dance music play; when it is not connected, the system default is used until it is back | System default |
 | [Microphone](app:features/micDevice) | Which microphone to use; when it is not connected, the system default is used | System default |
 | [Sounds in Speech](app:features/voiceInlineSounds) | Breeze adds laughs and sighs to what she says | On |
 | [Emotion Strength, Loudness Adjustment](app:character/voice) | In “Voice Style”, set for each Operator | 1.5, 0 |

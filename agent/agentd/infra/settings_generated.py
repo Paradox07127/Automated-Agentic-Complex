@@ -275,6 +275,7 @@ SETTINGS = [{'key': 'launch_at_login', 'kind': 'toggle', 'default': True, 'resta
   'default': 1,
   'restart': 'none'},
  {'key': 'mic_device', 'kind': 'text', 'default': '', 'restart': 'none'},
+ {'key': 'sound_output_device', 'kind': 'text', 'default': '', 'restart': 'none'},
  {'key': 'proactive_speech', 'kind': 'toggle', 'default': True, 'restart': 'none'},
  {'key': 'voice_provider',
   'kind': 'choice',

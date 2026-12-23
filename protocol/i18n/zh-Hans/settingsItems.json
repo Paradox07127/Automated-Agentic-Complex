@@ -71,6 +71,7 @@
     "mute": "静音（仅文字回复）",
     "voice_volume": "语音音量",
     "mic_device": "麦克风",
+    "sound_output_device": "声音输出设备",
     "proactive_speech": "主动交互",
     "voice_provider": "语音合成",
     "gsv_variant": "合成档位",

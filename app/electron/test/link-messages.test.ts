@@ -76,6 +76,26 @@ test('a renderer that connects again is hidden, paused and dressed as the one be
   });
 });
 
+test('the chosen sound output goes to each renderer that takes it, and again when it is changed', async () => {
+  let device = 'usb';
+  await withLink({ soundOutput: () => device }, async (link) => {
+    for (const pid of [99, 100]) {
+      const a = await attach(link, { pid, capabilities: ['audio_output'] });
+      assert.ok(await until(1, () => a.last('set_audio_output')?.device === device));
+      device = '';
+      link.soundOutputChanged();
+      assert.ok(await until(1, () => a.last('set_audio_output')?.device === ''));
+      device = 'usb';
+      a.close();
+      assert.ok(await until(2, () => !link.connected));
+    }
+    const old = await attach(link, {});
+    link.soundOutputChanged();
+    assert.equal(old.last('set_audio_output'), undefined);
+    old.close();
+  });
+});
+
 test('a message that breaks its definition or whose handling throws is dropped and the link keeps reading; she speaks until the speech ends', async () => {
   await withLink({ onPlayback: (p) => { if (p.speech_id === 'bad') throw new TypeError('not a list'); } }, async (link) => {
     const a = await attach(link, { capabilities: ['playback'] });

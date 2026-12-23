@@ -18,6 +18,7 @@ First tell which case it is, then read on:
 1. Open [Features › Voice](app:features/plugins.voice). Check that “Voice” and [Operator Voice Output](app:features/mute) are both on, and that [Voice Volume](app:features/voice_volume) is not 0. On a slower computer, the app turns Voice off by itself the first time it starts.
 2. See what [Voice status](app:features/tts) says, and follow the table below.
 3. Go to [Operator › Voice](app:character/voice) and click “Preview” in the “Audio Log”. If you hear it, voice works.
+4. If you hear the preview but not her on the desktop, check that [Sound Output](app:features/soundOutput) is the right device.
 
 | Voice status says | What to do |
 | --- | --- |

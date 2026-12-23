@@ -56,9 +56,8 @@ export interface DeletionPreview {
   counts: Record<string, number>;
 }
 
-/** An audio input `settings.microphones` lists: an id that stays across plugs and restarts, the system's name, and whether the system
- *  records from it by default. */
-export interface MicDevice {
+/** An audio device: an id that stays across plugs and restarts, the system's name, and whether it is the system's default. */
+export interface AudioDevice {
   id: string;
   name: string;
   isDefault: boolean;
@@ -78,8 +77,9 @@ export interface SettingsOps {
   /** Counts for the danger dialog of a destructive setting; deletes nothing. */
   previewDestructive(id: SettingId): Promise<DeletionPreview>;
   validateHotkey(id: SettingId, combo: string): Promise<HotkeyCheck>;
-  /** The audio inputs now, read without opening one; empty while the platform helper does not answer. */
-  microphones(): Promise<MicDevice[]>;
+  /** The audio inputs and outputs now, read without opening one; rejects while the platform helper does not answer. */
+  microphones(): Promise<AudioDevice[]>;
+  speakers(): Promise<AudioDevice[]>;
   recordHotkey(id: SettingId): Promise<string | null>;
   wipeLocalData(): Promise<void>;
   /** Pushes the ids whose saved value the native side changed outside the settings pages; read them again. */

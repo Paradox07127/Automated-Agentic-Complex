@@ -48,6 +48,16 @@ function wipeLocalFiles(supportDir: string): number {
   return count;
 }
 
+/** protocol.ts `AudioDevice[]`: the helper's devices, read without opening one; throws while it does not answer. */
+async function audioDevices(ctx: OpsContext, op: 'mic.devices' | 'audio.outputs') {
+  const reply = await ctx.helper?.request(op, {});
+  if (!reply?.ok) {
+    if (reply) ctx.log(`helper ${op} failed code=${reply.error.code}`);
+    throw new BridgeFailure('unavailable', 'the helper did not answer');
+  }
+  return reply.result.devices.map((d) => ({ id: d.id, name: d.name, isDefault: d.default }));
+}
+
 export function settingsOps(ctx: OpsContext): Ops {
   const path = ctx.config.path, platform = ctx.platform;
   const refused = () => ctx.unregisteredHotkeys?.() ?? {};
@@ -88,6 +98,7 @@ export function settingsOps(ctx: OpsContext): Ops {
       case 'actionSwitch': setSwitch(effect.id, effect.on); break;
       case 'appearance': ctx.saved?.appearance?.(); break;
       case 'weather': ctx.saved?.weather?.(); break;
+      case 'soundOutput': ctx.saved?.soundOutput?.(); break;
       case 'language': ctx.saved?.language?.();
     }
     return [];
@@ -210,16 +221,8 @@ export function settingsOps(ctx: OpsContext): Ops {
       if ('error' in check) throw new BridgeFailure('invalid_hotkey', String(combo));
       return check;
     },
-    /** protocol.ts `MicDevice[]`: the helper's `mic.devices`, which opens no input; throws while the helper does not answer. */
-    'settings.microphones': async () => {
-      if (!ctx.helper) throw new BridgeFailure('unavailable', 'the helper did not answer');
-      const reply = await ctx.helper.request('mic.devices', {});
-      if (!reply.ok) {
-        ctx.log(`helper mic.devices failed code=${reply.error.code}`);
-        throw new BridgeFailure('unavailable', 'the helper did not answer');
-      }
-      return reply.result.devices.map((d) => ({ id: d.id, name: d.name, isDefault: d.default }));
-    },
+    'settings.microphones': () => audioDevices(ctx, 'mic.devices'),
+    'settings.speakers': () => audioDevices(ctx, 'audio.outputs'),
     /** The page's key caps of the next hot key pressed, or null; not saved. */
     'settings.recordHotkey': async ([id], page) => {
       if (typeof id !== 'string' || !isHotkeyRow(id)) throw new BridgeFailure('unknown_setting', String(id));

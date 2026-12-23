@@ -1390,6 +1390,7 @@ function opsContext(surface: Surface): OpsContext {
   const savedRender = {
     /** The link reads the switches from config.json again. */
     touch: () => { hostLink?.touchSettingsChanged(); },
+    soundOutput: () => { hostLink?.soundOutputChanged(); },
     /** `keys`: the changed live render settings. */
     renderLive: (keys: string[]) => sendLiveRender(hostLink, readObject(configPath), keys, () => { void renderer?.restart(); },
       (line) => appendLog(config?.supportDir ?? supportDir, 'companion', line)),

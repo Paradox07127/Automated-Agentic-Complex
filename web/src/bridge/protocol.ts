@@ -65,6 +65,7 @@ export interface Capabilities {
   actionLoop: boolean;
   /** The platform helper's `hello.ops` has the feature's ops (app/electron/src/common/bridge.ts `HELPER_BIT_OPS`), or no list is known. */
   helperPushToTalk: boolean;
+  helperSoundOutputs: boolean;
   helperWindowText: boolean;
   helperTypedText: boolean;
   helperActionTimeline: boolean;

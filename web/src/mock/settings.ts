@@ -29,6 +29,7 @@ const ROWS: Row[] = [
   ['mute', 'speak', 'mute', false, 'none'],
   ['voice_volume', 'speak', 'voice_volume', 1, 'none', { min: 0, max: 1, step: 0.05, format: 'percent' }],
   ['micDevice', 'speak', 'mic_device', '', 'none'],
+  ['soundOutput', 'speak', 'sound_output_device', '', 'none'],
   ['proactive', 'speak', 'interaction_preset', 'balanced', 'none', ['quiet', 'balanced', 'active']],
   ['speakUp', 'speak', 'proactive_speech', true, 'none'],
   ['n_done', 'general', 'notify_done', 'card', 'none', NOTIFY],

@@ -85,6 +85,7 @@ const REGISTRY_ROWS: [string, string, string][] = [
   ['mute', 'speak', 'mute'],
   ['voice_volume', 'speak', 'voice_volume'],
   ['micDevice', 'speak', 'mic_device'],
+  ['soundOutput', 'speak', 'sound_output_device'],
   ['proactive', 'speak', 'interaction_preset'],
   ['speakUp', 'speak', 'proactive_speech'],
   ['n_done', 'general', 'notify_done'],
@@ -496,7 +497,9 @@ type SaveEffect =
   /** One of APPEARANCE_KEYS changed. */
   | { kind: 'appearance' }
   /** `render_weather` changed. */
-  | { kind: 'weather' };
+  | { kind: 'weather' }
+  /** `sound_output_device` changed. */
+  | { kind: 'soundOutput' };
 
 /** The keys a running agentd takes from config.json without a restart. */
 const AGENTD_LIVE_KEYS = ['mute', 'proactive_speech', 'interaction_preset', 'redact_sensitive', 'share_page_text', 'share_window_text',
@@ -585,6 +588,7 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
   if (APPEARANCE_KEYS.some((k) => changed.includes(k))) effects.push({ kind: 'appearance' });
   if (changed.includes('ui_language')) effects.push({ kind: 'language' });
   if (changed.includes('render_weather')) effects.push({ kind: 'weather' });
+  if (changed.includes('sound_output_device')) effects.push({ kind: 'soundOutput' });
   const backend = changed.some((k) => rowByKey(k)?.item.restart === 'backend');
   return { write, effects, restart: backend ? 'backend' : restartAvatar ? 'avatar' : 'none' };
 }

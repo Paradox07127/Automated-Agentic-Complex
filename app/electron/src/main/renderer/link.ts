@@ -182,6 +182,8 @@ export interface LinkOptions {
   /** Each change, and false when the link that said true ends. */
   onMoving?(moving: boolean): void;
   touchSettings?(): TouchSettings;
+  /** config.json `sound_output_device`; empty: the system's default. */
+  soundOutput?(): string;
   /** Each `set_action_switches` and `set_motion_overrides` written, with the character it is for. */
   onMotionSettings?(character: string): void;
   /** The character when `hello.character` is omitted or empty. */
@@ -637,6 +639,7 @@ export class HostLink {
     this.syncLinkTimers();
     this.fpsSettingsChanged();
     this.touchSettingsChanged();
+    this.soundOutputChanged();
     this.options.log(`hello character=${character ?? ''} capabilities=${hello.capabilities.join(',')}`);
     const fallback = helloFallback(hello);
     if (fallback !== null) this.options.log(`hello fallback requested=${fallback.requested} code=${fallback.code} detail=${fallback.detail ?? ''}`);
@@ -1268,6 +1271,12 @@ export class HostLink {
 
   sendLivePose(pose: LivePosePayload): boolean {
     return this.sendListed('live_pose', { v: 1, type: 'live_pose', ...pose });
+  }
+
+  /** `soundOutput()` changed; sent to a renderer that lists `audio_output`, as at each hello. */
+  soundOutputChanged(): void {
+    const device = this.options.soundOutput?.();
+    if (device !== undefined && this.conn?.lists('audio_output')) this.send({ v: 1, type: 'set_audio_output', device });
   }
 
   /** `touchSettings()` changed; sent again when both sides list `touch`, as at each hello. */

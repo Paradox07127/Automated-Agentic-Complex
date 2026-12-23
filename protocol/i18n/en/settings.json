@@ -757,6 +757,7 @@
     "hk_ptt": "voice shortcut",
     "hk_talk": "voice shortcut talk",
     "micDevice": "microphone mic input device recording headset hold to talk",
+    "soundOutput": "sound speaker headphones output device playback bluetooth where sound plays",
     "hk_quick": "shortcut input",
     "hk_look": "screenshot shortcut read",
     "hk_hide": "shortcut",

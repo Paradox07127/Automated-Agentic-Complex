@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBridge, type MicDevice } from '../../../bridge';
+import { getBridge, type AudioDevice } from '../../../bridge';
 import { activateVoiceModel, downloadVoiceModel, resetVoice, retryVoiceBase } from '../../../bridge/agentd';
 import { downloadSize, voiceLamp, voiceSource, voiceState, VOICE_PROVIDERS, type Voice } from '../../../domain/voiceState';
 import { failure } from '../api';
@@ -15,38 +15,70 @@ import { SetRow } from '../SetRow';
 import { useBreezeModels } from './BreezeModels';
 import { defaultModel, jobRuns } from './breezeLibrary';
 
-/** 麦克风: the input 按住说话 records, read from the shell when the page opens and again as the list opens. */
-function MicDeviceRow() {
+/** 跟随系统 and the devices `read` lists, read when the page opens, when one is plugged in or out, and again as the list opens. A saved
+ *  device that is not there stays in the list and says so. */
+function useDevices(id: 'micDevice' | 'soundOutput', read: () => Promise<AudioDevice[]>) {
   const { t } = useTranslation('settingsGroups');
-  const { model, perms, goRow } = useSettings();
-  const c = useControls();
-  const bridge = getBridge();
-  const [inputs, setInputs] = useState<MicDevice[] | null>(null);
-  // The names seen while the page is open, for a saved input that is then unplugged.
+  const { model } = useSettings();
+  const [devices, setDevices] = useState<AudioDevice[] | null>(null);
+  // The names seen while the page is open, for a saved device that is then unplugged.
   const [names, setNames] = useState<Record<string, string>>({});
   const [readFailed, setReadFailed] = useState(false);
+  const latest = useRef(read);
+  latest.current = read;
   const reread = useCallback(() => {
-    void bridge.settings.microphones().then((list) => {
-      setInputs(list);
+    void latest.current().then((list) => {
+      setDevices(list);
       setReadFailed(false);
       setNames((n) => ({ ...n, ...Object.fromEntries(list.map((d) => [d.id, d.name])) }));
     }, (e) => {
-      console.error('listing microphones failed', e);
-      // Unknown, not empty: a saved input must not read as unplugged.
-      setInputs(null);
+      console.error(`listing the devices of ${id} failed`, e);
+      // Unknown, not empty: a saved device must not read as unplugged.
+      setDevices(null);
       setReadFailed(true);
     });
-  }, [bridge]);
-  useEffect(reread, [reread]);
-  const saved = String(model.value('micDevice') ?? '');
-  const system = inputs?.find((d) => d.isDefault);
+  }, [id]);
+  useEffect(() => {
+    reread();
+    navigator.mediaDevices?.addEventListener('devicechange', reread);
+    return () => navigator.mediaDevices?.removeEventListener('devicechange', reread);
+  }, [reread]);
+  const saved = String(model.value(id) ?? '');
+  const system = devices?.find((d) => d.isDefault);
+  const gone = saved !== '' && devices != null && !devices.some((d) => d.id === saved);
   const options = [
     { value: '', label: system ? t('micDevice.system', { name: system.name }) : t('micDevice.systemUnnamed') },
-    ...(inputs ?? []).map((d) => ({ value: d.id, label: d.name || d.id })),
-    ...(saved && !inputs?.some((d) => d.id === saved)
-      ? [{ value: saved, label: inputs ? t('micDevice.missing', { name: names[saved] ?? saved }) : (names[saved] ?? saved) }]
+    ...(devices ?? []).map((d) => ({ value: d.id, label: d.name || d.id })),
+    ...(saved && !devices?.some((d) => d.id === saved)
+      ? [{ value: saved, label: gone ? t('micDevice.missing', { name: names[saved] ?? saved }) : (names[saved] ?? saved) }]
       : []),
   ];
+  return { options, reread, readFailed };
+}
+
+/** 声音输出设备: what her voice, footsteps and dance music play on. */
+function SoundOutputRow() {
+  const { t } = useTranslation('settingsGroups');
+  const c = useControls();
+  const { options, reread, readFailed } = useDevices('soundOutput', getBridge().settings.speakers);
+  return (
+    <SetRow
+      id="soundOutput"
+      title={labelOf('soundOutput')}
+      subtitle={readFailed ? t('soundOutput.readFailed') : undefined}
+      desc={t('soundOutput.desc')}
+      indent
+      control={<span onFocus={reread}>{c.select('soundOutput', options)}</span>}
+    />
+  );
+}
+
+/** 麦克风: the input 按住说话 records. */
+function MicDeviceRow() {
+  const { t } = useTranslation('settingsGroups');
+  const { perms, goRow } = useSettings();
+  const c = useControls();
+  const { options, reread, readFailed } = useDevices('micDevice', getBridge().settings.microphones);
   const mic = perms.find((p) => p.kind === 'microphone')?.state;
   const denied = mic === 'denied';
   const none = useNoMicrophone();
@@ -132,6 +164,7 @@ export function VoiceRows({ children }: { children?: ReactNode }) {
         indent
         control={c.slider('voice_volume')}
       />
+      <SoundOutputRow />
       <MicDeviceRow />
       {/* What speaks now, read only: 语音合成's card below picks it. */}
       <SetRow

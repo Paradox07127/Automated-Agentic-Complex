@@ -66,6 +66,7 @@
         "mute": false,
         "voice_volume": 1,
         "micDevice": "",
+        "soundOutput": "",
         "speakUp": false,
         "sysnotify": false,
         "capHide": true,
@@ -246,6 +247,17 @@
       {
         "id": "BuiltInMicrophoneDevice",
         "name": "MacBook Pro Microphone",
+        "isDefault": true
+      }
+    ]
+  },
+  {
+    "op": "settings.speakers",
+    "surface": "main",
+    "value": [
+      {
+        "id": "BuiltInSpeakerDevice",
+        "name": "MacBook Pro Speakers",
         "isDefault": true
       }
     ]

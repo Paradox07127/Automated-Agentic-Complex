@@ -363,6 +363,10 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         { id: 'AppleUSBAudioEngine:Generic:USB Headset:1100000:2', name: 'USB 耳机', isDefault: false },
         { id: 'AirPodsPro-input', name: 'AirPods Pro', isDefault: false },
       ],
+      speakers: async () => [
+        { id: 'BuiltInSpeakerDevice', name: 'MacBook Pro 扬声器', isDefault: true },
+        { id: 'AirPodsPro-output', name: 'AirPods Pro', isDefault: false },
+      ],
       recordHotkey: async () => null,
       wipeLocalData: done,
       desktopShortcut: async () => null,

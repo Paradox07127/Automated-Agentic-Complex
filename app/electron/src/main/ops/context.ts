@@ -162,7 +162,7 @@ export interface OpsContext {
    *  `renderLiveSaved`: renderer/saved.ts; `appearance`: the 外观 rows onto the main window; `weather`: renderer/weather.ts;
    *  `language`: 界面语言 onto the menus and every page); absent without one. */
   saved?: { fps(): void; hotkey(key: string, name: string): void; touch?(): void; renderLive?(keys: string[]): void; appearance?(): void;
-    weather?(): void; language?(): void } | null;
+    weather?(): void; language?(): void; soundOutput?(): void } | null;
   /** The display language config.json's `ui_language` resolves to now; absent is zh-Hans. */
   uiLanguage?(): UiLanguage;
   /** Native changes to saved settings (`settings.onChange`). */

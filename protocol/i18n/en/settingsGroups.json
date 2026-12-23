@@ -1096,6 +1096,10 @@
     "key": "API Key",
     "pasteKey": "Paste the key"
   },
+  "soundOutput": {
+    "desc": "Her voice, footsteps and dance music play on this device",
+    "readFailed": "Couldn’t read the list of sound devices, so only System default is offered. Open this list again to retry"
+  },
   "micDevice": {
     "desc": "Which microphone hold-to-talk listens through",
     "info": "If the chosen microphone isn't connected, the system default is used. Changes apply from the next time you hold to talk; the microphone is on only while you hold.",

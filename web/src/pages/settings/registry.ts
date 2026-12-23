@@ -86,6 +86,7 @@ const RAW: Raw[] = [
   ['mute', 'perm', 'chat'],
   ['voice_volume', 'perm', 'chat', 'settingsItems:items.voice_volume'],
   ['micDevice', 'perm', 'chat', 'settingsItems:items.mic_device'],
+  ['soundOutput', 'perm', 'chat', 'settingsItems:items.sound_output_device'],
   ['tts', 'perm', 'chat', 'settings:feature.rows.tts'],
   ['uiLang', 'general', 'language', 'settingsItems:items.ui_language'],
   ['replyLang', 'general', 'language'],
@@ -389,7 +390,7 @@ export const rowOf = (id: string): string => WRITTEN_BY[id] ?? id;
 /** The rows each plug-in's card on 功能 holds under 细项 (its switch is the card itself). */
 const CARD_ROWS: Readonly<Partial<Record<PluginId, readonly string[]>>> = {
   light_ai: ['speakWhen', 'quiet_hours'],
-  voice: ['mute', 'voice_volume', 'micDevice', 'tts', 'svc_tts', 'voiceProvider', 'gsvVariant', 'voiceModelSource', 'voiceInlineSounds', 'svc_tts_api', 'svc_tts_openai', 'svc_tts_breeze'],
+  voice: ['mute', 'voice_volume', 'soundOutput', 'micDevice', 'tts', 'svc_tts', 'voiceProvider', 'gsvVariant', 'voiceModelSource', 'voiceInlineSounds', 'svc_tts_api', 'svc_tts_openai', 'svc_tts_breeze'],
   screen_awareness: ['wintext', 'web', 'typing', 'actions', 'bgshot'],
   screen_reading: ['shot'],
   computer_use: ['shot'],
@@ -442,11 +443,11 @@ export function searchSettings(q: string): RegEntry[] {
   return REGISTRY.map(onShell).filter((r) => `${r.label} ${r.section} ${r.keywords}`.toLowerCase().includes(needle));
 }
 
-type HelperBit = 'helperPushToTalk' | 'helperWindowText' | 'helperTypedText' | 'helperActionTimeline' | 'helperSelectedText';
+type HelperBit = 'helperPushToTalk' | 'helperSoundOutputs' | 'helperWindowText' | 'helperTypedText' | 'helperActionTimeline' | 'helperSelectedText';
 
 /** Rows whose feature needs platform helper ops: the capability bit that says the running helper has them. */
 const ROW_HELPER: Readonly<Record<string, HelperBit>> = {
-  hk_ptt: 'helperPushToTalk', hk_talk: 'helperPushToTalk', micDevice: 'helperPushToTalk', wintext: 'helperWindowText',
+  hk_ptt: 'helperPushToTalk', hk_talk: 'helperPushToTalk', micDevice: 'helperPushToTalk', soundOutput: 'helperSoundOutputs', wintext: 'helperWindowText',
   typing: 'helperTypedText', actions: 'helperActionTimeline', hk_sel: 'helperSelectedText',
 };
 

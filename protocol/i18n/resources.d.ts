@@ -7819,6 +7819,7 @@ export interface Resources {
       "hk_ptt": "语音 快捷键",
       "hk_talk": "语音 快捷键 说话",
       "micDevice": "麦克风 话筒 输入设备 录音 耳机 按住说话",
+      "soundOutput": "声音 扬声器 音箱 耳机 播放 输出设备 从哪里出声 蓝牙",
       "hk_quick": "快捷键 输入",
       "hk_look": "截图 快捷键 识读",
       "hk_hide": "快捷键",
@@ -9462,6 +9463,10 @@ export interface Resources {
       "key": "API 密钥",
       "pasteKey": "粘贴密钥"
     },
+    "soundOutput": {
+      "desc": "她说话、脚步声和舞蹈音乐从这个设备播放",
+      "readFailed": "没能读取声音设备列表，下拉里只有跟随系统。再打开此列表重试"
+    },
     "micDevice": {
       "desc": "选择语音输入时使用的麦克风设备",
       "info": "若所选麦克风未连接，将自动回退至系统默认设备。修改自下次语音输入起生效；麦克风仅在录音期间启用。",
@@ -9546,6 +9551,7 @@ export interface Resources {
       "mute": "静音（仅文字回复）",
       "voice_volume": "语音音量",
       "mic_device": "麦克风",
+      "sound_output_device": "声音输出设备",
       "proactive_speech": "主动交互",
       "voice_provider": "语音合成",
       "gsv_variant": "合成档位",

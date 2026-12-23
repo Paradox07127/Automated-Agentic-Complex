@@ -71,6 +71,7 @@
     "mute": "ミュート（テキストのみで返答）",
     "voice_volume": "ボイス音量",
     "mic_device": "マイク",
+    "sound_output_device": "音声の出力先",
     "proactive_speech": "自発的な交流",
     "voice_provider": "音声合成",
     "gsv_variant": "合成モード",

@@ -624,6 +624,12 @@ export const SETTINGS = [
     "restart": "none"
   },
   {
+    "key": "sound_output_device",
+    "kind": "text",
+    "default": "",
+    "restart": "none"
+  },
+  {
     "key": "proactive_speech",
     "kind": "toggle",
     "default": true,

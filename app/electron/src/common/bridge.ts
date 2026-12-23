@@ -31,7 +31,7 @@ interface Sender { mainFrame: boolean; origin: string }
 
 /** The helper ops each `host:helper` capability bit needs. */
 const HELPER_BIT_OPS: Readonly<Record<string, readonly string[]>> = {
-  helperPushToTalk: ['ptt.register', 'mic.start'], helperWindowText: ['ax.window_text'], helperTypedText: ['ax.watch'],
+  helperPushToTalk: ['ptt.register', 'mic.start'], helperSoundOutputs: ['audio.outputs'], helperWindowText: ['ax.window_text'], helperTypedText: ['ax.watch'],
   helperActionTimeline: ['input.actions', 'ax.window_tree'], helperSelectedText: ['ax.selected_text'],
 };
 

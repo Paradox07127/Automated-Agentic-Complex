@@ -147,6 +147,7 @@ export function rendererReports(o: ReportPorts) {
       },
       onMotionStroke: (token: string) => o.stroke(token),
       touchSettings: () => touchSettings(o.settings(), shellPlatform()),
+      soundOutput: () => (o.settings().sound_output_device as string | undefined) ?? '',
       onMotionSettings: (id: string) => {
         character = id;
         deliverMotion();
