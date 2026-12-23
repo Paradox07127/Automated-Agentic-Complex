@@ -12,8 +12,9 @@ import { Btn, Field, KV, Pill, Select, SRow, StatusTag, Switch } from '../../ui'
 import { FeatureIcon } from '../../ui/game';
 import { useSettings } from '../settings/ctx';
 import { SettleSlider } from '../settings/SettleSlider';
-import { costText, entriesOf, iconOf, nameOf, outboundOf, type FeatureEntry } from './entries';
+import { costText, effectOf, entriesOf, iconOf, nameOf, outboundOf, type FeatureEntry } from './entries';
 import { PermNeed } from './Detail';
+import { PluginForm } from './PluginForm';
 import { TAG_TONE, type FeatureGraph, type FeatureItem } from './graph';
 import styles from './board.module.css';
 
@@ -91,6 +92,7 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
   const { busy, save, refresh } = useSavePlugin(p.id);
   const [asking, setAsking] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [editing, setEditing] = useState(false);
   const name = nameOf(p.id, p);
   const state = graph.nodes.find((n) => n.id === p.id)!.state;
   const broken = p.state === 'broken';
@@ -115,7 +117,7 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
   const need: Array<{ key: string; value: ReactNode }> = [
     {
       key: t('detail.from'),
-      value: [t('install.file'), p.author, p.version].filter((x): x is string => !!x).map((x) => (
+      value: [t(p.prompt == null ? 'install.file' : 'detail.made'), p.author, p.version].filter((x): x is string => !!x).map((x) => (
         <span key={x} className={styles.chip}>
           {x}
         </span>
@@ -158,7 +160,7 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
               <Pill tone={TAG_TONE[state]}>{broken ? t('detail.brokenTag') : t(`settings:featureBoard.tagState.${state}`)}</Pill>
               {blocked && <StatusTag state="blocked" label={t(`settings:feature.state.${p.state as 'missing_account' | 'missing_prerequisite'}`, { n: p.unmet.length })} />}
             </h3>
-            <p className={styles.what}>{broken ? t('detail.broken', { reason: p.reason ?? '' }) : (p.reason === 'state_unreadable' && codeText(p.reason)) || localized(p.description)}</p>
+            <p className={styles.what}>{broken ? t('detail.broken', { reason: p.reason ?? '' }) : (p.reason === 'state_unreadable' && codeText(p.reason)) || effectOf(entry)}</p>
           </div>
         </header>
         {blocked && (
@@ -175,7 +177,7 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
 
         {!broken && (
           <>
-            <h4 className={styles.sec}>{t('settings:featureBoard.settings')}</h4>
+            {p.prompt == null && <h4 className={styles.sec}>{t('settings:featureBoard.settings')}</h4>}
             {p.settings.length ? (
               <div className={styles.rows}>
                 {p.settings.map((row) => (
@@ -183,7 +185,7 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
                 ))}
               </div>
             ) : (
-              <p className={styles.none}>{t('settings:featureBoard.noSettings')}</p>
+              p.prompt == null && <p className={styles.none}>{t('settings:featureBoard.noSettings')}</p>
             )}
             {entries.length > 0 && (
               <>
@@ -209,6 +211,11 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
         <Btn size="sm" variant="secondary" onClick={() => setAsking(true)}>
           {t('detail.remove')}
         </Btn>
+        {p.prompt != null && (
+          <Btn size="sm" variant="secondary" onClick={() => setEditing(true)}>
+            {t('detail.edit')}
+          </Btn>
+        )}
         {!broken &&
           (p.on ? (
             <Btn variant="secondary" size="lg" minWidth={180} tail="close" disabled={busy} onClick={() => void save({ on: false })}>
@@ -220,6 +227,7 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
             </Btn>
           ))}
       </div>
+      {editing && <PluginForm plugin={p} on={on} onClose={() => setEditing(false)} onSaved={() => setEditing(false)} />}
       {asking && (
         <Confirm danger tail="del" busy={removing} title={t('detail.removeTitle', { name })} note={t('detail.removeBody')} confirmLabel={t('detail.removeConfirm')} onCancel={() => setAsking(false)} onConfirm={() => void remove()} />
       )}

@@ -58,7 +58,8 @@ export interface UserPlugin {
   description: Localized | null;
   author: string | null;
   version: string | null;
-  source: 'file';
+  /** What one made in the app asks, for its form; null for an imported one. */
+  prompt: string | null;
   settings: readonly UserPluginSetting[];
   actions: readonly UserPluginAction[];
   state: 'off' | 'missing_prerequisite' | 'missing_account' | 'usable' | 'broken';
@@ -86,7 +87,7 @@ export interface PluginAction {
   pluginName: string;
   icon: string | null;
   inputs: readonly ActionInput[];
-  /** The plug-in's name and what the action reads. */
+  /** The plug-in's name, unless the action's is the same, and what the action reads. */
   hint: string;
   /** The plug-in is switched on (it may still lack what it needs: `off` says). */
   on: boolean;
@@ -113,7 +114,7 @@ export function pluginActions(table: PluginTable | undefined): PluginAction[] {
       const reads = a.inputs.map((i) => i18next.t(`userPlugins:input.${i}`)).join(i18next.t('userPlugins:listSep'));
       return {
         key: `plugin-${p.id}-${a.id}`, plugin: p.id, action: a.id, label: localized(a.title), pluginName, icon: p.icon, inputs: a.inputs,
-        hint: reads ? i18next.t('userPlugins:hint', { name: pluginName, reads }) : pluginName, on: p.on, off,
+        hint: p.prompt != null ? reads : reads ? i18next.t('userPlugins:hint', { name: pluginName, reads }) : pluginName, on: p.on, off,
       };
     });
   });
@@ -148,6 +149,9 @@ export function usePluginTableRead(want: boolean): { table: PluginTable | undefi
   };
 }
 
-/** The hint of the action a line ran, by its `<id>.<action>` (agentd's `turn_accepted` `plugin`). */
-export const actionHint = (table: PluginTable | undefined, ran: string): string | null =>
-  pluginActions(table).find((a) => `${a.plugin}.${a.action}` === ran)?.hint ?? null;
+/** The plug-in a line ran and what it read, by its `<id>.<action>` (agentd's `turn_accepted` `plugin`). */
+export function actionHint(table: PluginTable | undefined, ran: string): string | null {
+  const a = pluginActions(table).find((x) => `${x.plugin}.${x.action}` === ran);
+  if (!a || a.label !== a.pluginName) return a?.hint ?? null;
+  return a.hint ? i18next.t('userPlugins:hint', { name: a.label, reads: a.hint }) : a.label;
+}

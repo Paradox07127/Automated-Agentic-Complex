@@ -260,7 +260,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 - 作用：所有插件画在一张画布上，分区排列，前置条件用连线表示，旁边是详情。拖开的位置存在 localStorage `ef.features.places`。
 - 入口：`main.html#/features`；`order` 75，快捷键 `⌘6`。
-- 数据：agentd `/observation/paused`、`POST /plugins/install`、`POST /plugins/install/:token`、`PUT /plugins/:id`、`DELETE /plugins/:id`；`/character/runtime` 经 `pages/settings`（`SettingsBody`、`useSettings`）；插件表经 `shell/pluginTable.ts` 读 `/plugins`；桥 `desktop.onState`、`logs.sources`、`files.pickFile`、`files.pickFolder`。
+- 数据：agentd `/observation/paused`、`POST /plugins`、`POST /plugins/install`、`POST /plugins/install/:token`、`PUT /plugins/:id`、`DELETE /plugins/:id`；`/character/runtime` 经 `pages/settings`（`SettingsBody`、`useSettings`）；插件表经 `shell/pluginTable.ts` 读 `/plugins`；桥 `desktop.onState`、`logs.sources`、`files.pickFile`、`files.pickFolder`。
 - 测试：单测 `features-canvas`、`features-detail`、`features-user-plugins`、`plugins-gating`、`power-pages`；e2e `keyboard`；`e2e:smoke`。
 
 ### `pages/home/`（主页）

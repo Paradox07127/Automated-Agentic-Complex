@@ -62,7 +62,7 @@ export const iconOf = (icon: string | null): [FeatureIconName, number] => SPRITE
 
 const builtin = (id: string) => !id.includes('.');
 
-export const effectOf = (e: FeatureEntry): string => (e.user ? localized(e.user.description) : tKey(`settings:featureBoard.effect.${e.id as PluginId}`));
+export const effectOf = (e: FeatureEntry): string => (e.user ? localized(e.user.description ?? e.user.prompt) : tKey(`settings:featureBoard.effect.${e.id as PluginId}`));
 
 export const nameOf = (id: string, user?: UserPlugin | null): string =>
   user ? localized(user.name) : builtin(id) ? i18next.t(`plugins:${id as PluginId}`) : id;

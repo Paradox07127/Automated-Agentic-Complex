@@ -276,6 +276,19 @@
   cursor: pointer;
 }
 
+/* 新建插件: each name before its control, the names in one column. */
+.form {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--ef-sp-12);
+}
+
+.form > span:has(+ [data-multi]) {
+  align-self: start;
+  padding-top: var(--ef-sp-8);
+}
+
 /* The one key, kept clear of the last section. */
 .act {
   display: flex;

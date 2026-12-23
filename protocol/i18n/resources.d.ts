@@ -10281,6 +10281,18 @@ export interface Resources {
       "account": "AI 引擎还没就绪",
       "broken": "「{{name}}」读不了"
     },
+    "form": {
+      "key": "新建插件…",
+      "title": "新建插件",
+      "editTitle": "编辑「{{name}}」",
+      "name": "名字",
+      "prompt": "问法",
+      "reads": "带上",
+      "none": "不带",
+      "window": "最前面的窗口",
+      "empty": "先写好名字和问法",
+      "saveWith": "保存并打开{{names}}"
+    },
     "import": {
       "key": "导入插件…",
       "folder": "导入插件文件夹…",
@@ -10315,10 +10327,11 @@ export interface Resources {
     },
     "detail": {
       "from": "来自",
+      "made": "自己写的",
       "computed": "按它用到的输入算出",
       "remove": "移除插件…",
       "removeTitle": "移除「{{name}}」？",
-      "removeBody": "会删掉它的设置和存的密钥，不能撤销。",
+      "removeBody": "会连它的设置一起删掉，不能撤销。",
       "removeConfirm": "移除",
       "removed": "已移除「{{name}}」",
       "removeFailed": "没能移除：{{reason}}。插件还在，可以稍后再试",
@@ -10329,7 +10342,8 @@ export interface Resources {
       "quickValue": "打「/」列出的「{{names}}」",
       "palette": "命令面板",
       "paletteValue": "「{{names}}」",
-      "namesSep": "」「"
+      "namesSep": "」「",
+      "edit": "编辑…"
     },
     "quick": {
       "needTyped": "「{{name}}」要你在后面打一句话再发",

@@ -40,7 +40,7 @@
 | 改她的性格、称呼和说话方式 | [总览、设定和语音面板](manual/character/profile.md) |
 | 调画质、镜头，给她拍照 | [画质、帧率、光照和天气](manual/look/picture.md)、[全身、半身和拍照](manual/look/camera.md) |
 | 设提醒、陪你专注、看她记住了什么 | [提醒](manual/talk/reminders.md)、[陪你专注](manual/talk/focus.md)、[记忆](manual/talk/memory.md) |
-| 导入插件，多几个一键的问法 | [自定义插件](manual/tasks/plugins.md) |
+| 新建或导入插件，多几个一键的问法 | [自定义插件](manual/tasks/plugins.md) |
 | 免打扰，选通知怎么送达 | [通知送达和免打扰](manual/basics/notifications.md) |
 | 管隐私和本地数据 | [排除名单与脱敏](manual/privacy/filters.md)、[本地数据](manual/privacy/local-data.md) |
 

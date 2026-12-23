@@ -38,7 +38,7 @@ These need no switch. The linked pages are in Chinese.
 | Change her personality, what she calls you, and how she speaks | [Her profile and voice](manual/character/profile.md) |
 | Set picture quality and the camera, take a photo of her | [Picture quality](manual/look/picture.md), [camera and photos](manual/look/camera.md) |
 | Set reminders, focus together, see what she remembers | [Reminders](manual/talk/reminders.md), [focus](manual/talk/focus.md), [memory](manual/talk/memory.md) |
-| Import plug-ins for one-press questions | [Your own plug-ins](manual/tasks/plugins.md) |
+| Make or import plug-ins for one-press questions | [Your own plug-ins](manual/tasks/plugins.md) |
 | Turn on Do Not Disturb, choose how you are notified | [Notifications](manual/basics/notifications.md) |
 | Look after your privacy and local data | [Exclusions and masking](manual/privacy/filters.md), [local data](manual/privacy/local-data.md) |
 

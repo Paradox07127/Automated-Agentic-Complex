@@ -60,6 +60,7 @@
   {"method": "GET", "path": "/tasks", "class": "read", "surfaces": ["main"], "plugin": "personal_agent", "response": "tasks.json"},
   {"method": "GET", "path": "/capabilities", "class": "read", "surfaces": ["main", "onboarding"], "response": "capabilities.json"},
   {"method": "GET", "path": "/plugins", "class": "read", "surfaces": ["main", "stack", "onboarding"], "response": "plugins-table.json"},
+  {"method": "POST", "path": "/plugins", "class": "write", "surfaces": ["main"], "response": "plugin-user.json"},
   {"method": "POST", "path": "/plugins/install", "class": "write", "surfaces": ["main"], "response": "plugins-install.json"},
   {"method": "POST", "path": "^/plugins/install/([0-9a-f]{32})$", "class": "write", "surfaces": ["main"], "templates": ["/plugins/install/:token"], "response": "plugins-install-done.json"},
   {"method": "PUT", "path": "^/plugins/([^/]{1,96})$", "class": "write", "surfaces": ["main"], "templates": ["/plugins/:plugin_id"], "response": "plugin-user.json"},

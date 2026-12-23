@@ -7,9 +7,18 @@ target: {"page":"features"}
 related: quick-input, screen-reading, ai-chat
 ---
 
-Give the Operator a few one-click questions, such as “Translate this screen” or “Make the selected text more polite”. The app comes with no plug-ins. You import them yourself.
+Give the Operator a few one-click questions, such as “Translate this screen” or “Make the selected text more polite”. The app comes with no plug-ins. You can make your own, or import ones made by others.
 
-A plug-in is a set of written questions, plus a few settings you can adjust. It is not a program, and it runs no code on your computer.
+A plug-in is a set of written questions, and an imported one can add a few settings you can adjust. It is not a program, and it runs no code on your computer.
+
+## Make one
+
+1. Open the [Features](app:features) page and click “New plug-in…” at the top right.
+2. Fill in “Name” and “Question”. The name is what you look for after typing `/`. The question is what is sent to her.
+3. Under “Send with it”, choose what goes along: “Nothing”, “Selected text” or “Front window”.
+4. Click “Save”. If something goes along and Read My Screen is off, the button says “Save and turn on Read My Screen”.
+
+Once saved, it works at once. It appears under “Custom Plug-ins” on the Features page.
 
 ## Import
 
@@ -60,9 +69,10 @@ On the [Features](app:features) page, click the plug-in. Its details are on the 
 
 | What you want | How |
 | --- | --- |
-| Change its settings | Change them directly. They take effect at once. A text box is saved only after you click somewhere else |
+| Change one you made | Click “Edit…”, make the change, then click “Save” |
+| Change the settings of an imported one | Change them directly. They take effect at once. A text box is saved only after you click somewhere else |
 | Stop using it for now | Click “Turn Off”. The settings are kept |
-| Update | Import the new version again. Settings the new version still knows are kept, the rest go back to defaults, and it turns on by itself after installing |
+| Update an imported one | Import the new version again. Settings the new version still knows are kept, the rest go back to defaults, and it turns on by itself after installing |
 | Remove | Click “Remove plug-in…” |
 
 > [!WARNING]
@@ -87,13 +97,13 @@ For a plug-in from someone you do not know, read the “Sends out” row careful
 
 | Message | What to do |
 | --- | --- |
-| No plug-in action is on | Import one first, or turn it on on the Features page |
+| No plug-in action is on | Make or import one first, or turn it on on the Features page |
 | “…” needs a line typed after it | Write the content after the action name, then press Enter |
 | “…” needs selected text: select some, then open quick input | Close the input box, select the text, and press {key:hk_sel}. |
 | The attached text is marked “Too long; only the beginning is kept” | At most 7900 characters are read at once. The rest is not sent to her. Select it in several parts and use the action on each |
 | She says she cannot see the window | That window has no readable text. Turn on [Attach Screenshots](app:features/shot) and try again |
 | The AI engine is not ready yet | Connect a model first. See [AI Chat](../talk/ai-chat.md) |
-| Unreadable | The plug-in’s files are broken or missing. Import it again |
+| Unreadable | The plug-in’s files are broken or missing. Import it again, or remove one you made and make it anew |
 
 **Import failed**: most likely the plug-in’s manifest has an error, or the package is incomplete or too large. Ask the plug-in author to check it against the format in the second half of this page on the documentation site.
 
@@ -101,7 +111,7 @@ For a plug-in from someone you do not know, read the “Sends out” row careful
 
 ## Write your own plug-in
 
-Make a folder with a `plugin.json` in it, and that is a plug-in.
+To add settings, put several actions in one plug-in, or give it to others, write the file yourself. Make a folder with a `plugin.json` in it, and that is a plug-in.
 
 ```json
 {

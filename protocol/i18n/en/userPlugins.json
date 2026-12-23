@@ -12,6 +12,18 @@
     "account": "The AI engine is not ready yet",
     "broken": "“{{name}}” cannot be read"
   },
+  "form": {
+    "key": "New plug-in…",
+    "title": "New plug-in",
+    "editTitle": "Edit “{{name}}”",
+    "name": "Name",
+    "prompt": "Question",
+    "reads": "Send with it",
+    "none": "Nothing",
+    "window": "Front window",
+    "empty": "Write a name and a question first",
+    "saveWith": "Save and turn on {{names}}"
+  },
   "import": {
     "key": "Import plug-in…",
     "folder": "Import plug-in folder…",
@@ -46,10 +58,11 @@
   },
   "detail": {
     "from": "From",
+    "made": "Written by you",
     "computed": "Worked out from the inputs it uses",
     "remove": "Remove plug-in…",
     "removeTitle": "Remove “{{name}}”?",
-    "removeBody": "Its settings and saved keys are deleted. This cannot be undone.",
+    "removeBody": "Its settings are deleted too. This cannot be undone.",
     "removeConfirm": "Remove",
     "removed": "Removed “{{name}}”",
     "removeFailed": "Not removed: {{reason}}. The plug-in is still installed; try again later",
@@ -60,7 +73,8 @@
     "quickValue": "“{{names}}” in the “/” list",
     "palette": "Command palette",
     "paletteValue": "“{{names}}”",
-    "namesSep": "”, “"
+    "namesSep": "”, “",
+    "edit": "Edit…"
   },
   "quick": {
     "needTyped": "“{{name}}” needs a line typed after it",

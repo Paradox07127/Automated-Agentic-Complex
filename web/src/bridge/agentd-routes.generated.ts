@@ -1362,7 +1362,7 @@ export interface PluginsTableResponse {
     description: Record<string, string> | null;
     author: string | null;
     version: string | null;
-    source: string;
+    prompt: string | null;
     settings: Array<{
       key: string;
       kind: 'select';
@@ -1415,7 +1415,7 @@ export interface PluginsTableResponse {
     description: unknown;
     author: unknown;
     version: unknown;
-    source: string;
+    prompt: string | null;
     settings: unknown[];
     actions: unknown[];
     state: string;
@@ -1423,6 +1423,83 @@ export interface PluginsTableResponse {
     unmet: unknown[];
   }>;
 }
+
+/** protocol/C6-agentd-api/schemas/plugin-user.json */
+export type PluginUserResponse = {
+  id: string;
+  kind: 'user';
+  icon: string | null;
+  section: string;
+  default: boolean;
+  requires: string[];
+  permissions: string[];
+  outbound: string[];
+  cost: string;
+  on: boolean;
+  name: Record<string, string>;
+  description: Record<string, string> | null;
+  author: string | null;
+  version: string | null;
+  prompt: string | null;
+  settings: Array<{
+    key: string;
+    kind: 'select';
+    title: Record<string, string>;
+    description: Record<string, string> | null;
+    options: Array<{ value: string; label: Record<string, string> } | { value: string; label: string }>;
+    default: string;
+    value: string;
+  } | {
+    key: string;
+    kind: 'switch';
+    title: Record<string, string>;
+    description: unknown;
+    default: boolean;
+    value: boolean;
+  } | {
+    key: string;
+    kind: 'slider';
+    title: Record<string, string>;
+    description: unknown;
+    min: number;
+    max: number;
+    step: number;
+    default: number;
+    value: number;
+  } | {
+    key: string;
+    kind: 'text';
+    title: Record<string, string>;
+    description: unknown;
+    default: string;
+    value: string;
+  }>;
+  actions: Array<{ id: string; title: Record<string, string>; inputs: string[] }>;
+  state: string;
+  reason: unknown;
+  unmet: string[];
+} | {
+  id: string;
+  kind: 'user';
+  icon: unknown;
+  section: string;
+  default: boolean;
+  requires: unknown[];
+  permissions: unknown[];
+  outbound: unknown[];
+  cost: string;
+  on: boolean;
+  name: string;
+  description: unknown;
+  author: unknown;
+  version: unknown;
+  prompt: string | null;
+  settings: unknown[];
+  actions: unknown[];
+  state: string;
+  reason: string | null;
+  unmet: unknown[];
+};
 
 /** protocol/C6-agentd-api/schemas/plugins-install.json */
 export interface PluginsInstallResponse {
@@ -1442,7 +1519,7 @@ export interface PluginsInstallResponse {
     description: Record<string, string> | null;
     author: string | null;
     version: string | null;
-    source: string;
+    prompt: string | null;
     settings: Array<{
       key: string;
       kind: 'select';
@@ -1501,7 +1578,7 @@ export type PluginsInstallDoneResponse = { cancelled: true } | {
     description: Record<string, string> | null;
     author: string | null;
     version: string | null;
-    source: string;
+    prompt: string | null;
     settings: Array<{
       key: string;
       kind: 'select';
@@ -1554,90 +1631,13 @@ export type PluginsInstallDoneResponse = { cancelled: true } | {
     description: unknown;
     author: unknown;
     version: unknown;
-    source: string;
+    prompt: string | null;
     settings: unknown[];
     actions: unknown[];
     state: string;
     reason: string | null;
     unmet: unknown[];
   };
-};
-
-/** protocol/C6-agentd-api/schemas/plugin-user.json */
-export type PluginUserResponse = {
-  id: string;
-  kind: 'user';
-  icon: string | null;
-  section: string;
-  default: boolean;
-  requires: string[];
-  permissions: string[];
-  outbound: string[];
-  cost: string;
-  on: boolean;
-  name: Record<string, string>;
-  description: Record<string, string> | null;
-  author: string | null;
-  version: string | null;
-  source: string;
-  settings: Array<{
-    key: string;
-    kind: 'select';
-    title: Record<string, string>;
-    description: Record<string, string> | null;
-    options: Array<{ value: string; label: Record<string, string> } | { value: string; label: string }>;
-    default: string;
-    value: string;
-  } | {
-    key: string;
-    kind: 'switch';
-    title: Record<string, string>;
-    description: unknown;
-    default: boolean;
-    value: boolean;
-  } | {
-    key: string;
-    kind: 'slider';
-    title: Record<string, string>;
-    description: unknown;
-    min: number;
-    max: number;
-    step: number;
-    default: number;
-    value: number;
-  } | {
-    key: string;
-    kind: 'text';
-    title: Record<string, string>;
-    description: unknown;
-    default: string;
-    value: string;
-  }>;
-  actions: Array<{ id: string; title: Record<string, string>; inputs: string[] }>;
-  state: string;
-  reason: unknown;
-  unmet: string[];
-} | {
-  id: string;
-  kind: 'user';
-  icon: unknown;
-  section: string;
-  default: boolean;
-  requires: unknown[];
-  permissions: unknown[];
-  outbound: unknown[];
-  cost: string;
-  on: boolean;
-  name: string;
-  description: unknown;
-  author: unknown;
-  version: unknown;
-  source: string;
-  settings: unknown[];
-  actions: unknown[];
-  state: string;
-  reason: string | null;
-  unmet: unknown[];
 };
 
 /** protocol/C6-agentd-api/schemas/plugins-removed.json */
@@ -3648,6 +3648,7 @@ export interface AgentdResponses {
   'GET /tasks': TasksResponse;
   'GET /capabilities': CapabilitiesResponse;
   'GET /plugins': PluginsTableResponse;
+  'POST /plugins': PluginUserResponse;
   'POST /plugins/install': PluginsInstallResponse;
   'POST /plugins/install/:token': PluginsInstallDoneResponse;
   'PUT /plugins/:plugin_id': PluginUserResponse;
@@ -3885,6 +3886,9 @@ export interface EmptyRequestRequest {  }
 
 /** protocol/C6-agentd-api/schemas/stack-card-presented-request.json */
 export interface StackCardPresentedRequestRequest { posted: boolean }
+
+/** protocol/C6-agentd-api/schemas/plugins-request.json */
+export interface PluginsRequestRequest { plugin_id?: string; name: string; prompt: string; reads: 'none' | 'selection' | 'screenshot' }
 
 /** protocol/C6-agentd-api/schemas/plugins-install-request.json */
 export interface PluginsInstallRequestRequest { path: string }
@@ -4747,6 +4751,7 @@ export interface AgentdRequests {
   'POST /desktop/inbox/read': DesktopInboxReadRequestRequest;
   'POST /stack/cards/:card_id/collapse': EmptyRequestRequest;
   'POST /stack/cards/:card_id/presented': StackCardPresentedRequestRequest;
+  'POST /plugins': PluginsRequestRequest;
   'POST /plugins/install': PluginsInstallRequestRequest;
   'POST /plugins/install/:token': PluginsInstallDecisionRequest;
   'PUT /plugins/:plugin_id': PluginPutRequestRequest;
