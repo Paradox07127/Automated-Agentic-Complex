@@ -1,13 +1,13 @@
 {
  "agent/agentd": {
-  "generated": 2989,
+  "generated": 2995,
   "product": 84843,
   "test": 47315
  },
  "app/electron": {
   "generated": 1036,
   "product": 42211,
-  "test": 18471
+  "test": 18475
  },
  "app/helpers/mac": {
   "generated": 1088,
@@ -37,7 +37,7 @@
   "test": 280
  },
  "protocol": {
-  "generated": 2164,
+  "generated": 2190,
   "product": 2603,
   "test": 228
  },
@@ -154,6 +154,27 @@
    "from": 47313,
    "to": 47315,
    "why": "the gift route's shape test no longer starts a kernel Windows then keeps the folder of"
+  },
+  {
+   "area": "agent/agentd",
+   "kind": "generated",
+   "from": 2989,
+   "to": 2995,
+   "why": "the collaboration's picture transfer and capture limit are saved settings"
+  },
+  {
+   "area": "app/electron",
+   "kind": "test",
+   "from": 18471,
+   "to": 18475,
+   "why": "the collaboration's picture transfer and capture limit are saved settings"
+  },
+  {
+   "area": "protocol",
+   "kind": "generated",
+   "from": 2164,
+   "to": 2190,
+   "why": "the collaboration's picture transfer and capture limit are saved settings"
   }
  ]
 }
