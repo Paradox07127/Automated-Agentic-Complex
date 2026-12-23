@@ -38,8 +38,10 @@ export function SecHead({ title, no, count, info, hue = 'white', right, micro, v
     </>
   );
   const bracket = variant === 'band';
+  // A chapter of the task list is read with its count.
+  const counted = (variant === 'mission' && count != null) || undefined;
   const counter = count != null && (
-    <span className={styles.count}>
+    <span className={styles.count} aria-hidden={counted}>
       {bracket && <span aria-hidden="true">[</span>}
       {count}
       {bracket && <span aria-hidden="true">]</span>}
@@ -68,7 +70,9 @@ export function SecHead({ title, no, count, info, hue = 'white', right, micro, v
       ) : (
         <>
           {pre}
-          <h3 className={styles.title}>{title}</h3>
+          <h3 className={styles.title} aria-label={counted && `${title} ${count}`}>
+            {title}
+          </h3>
           {tip}
           {counter}
         </>
