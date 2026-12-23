@@ -109,6 +109,9 @@ class TurnContextTests(unittest.TestCase):
         ident = text.split('id page:')[1].split()[0]
         ident = 'page:' + ident
         self.assertIn('the first text', json.dumps(read()))
+        with patch.object(attention, 'clock', lambda: now + 3 * 3600):  # a task that read it may go on after a late answer
+            self.assertNotIn('"First"', prompt('and later'))
+            self.assertIn('the first text', json.dumps(read()))
         with patch.object(self.server, 'observation_paused', lambda: True):
             self.assertNotIn('"First"', prompt('again'))
             self.assertNotIn('the first text', json.dumps(read()))

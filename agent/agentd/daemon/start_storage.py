@@ -1,7 +1,10 @@
+from contextlib import ExitStack
+
 from character.desk_log import DeskLog
 from character.focus import Focus
 from character.proactive_log import ProactiveLog
 from daemon.error_record import RESTARTED
+from daemon.lifecycle import derived_stores
 from infra import paths, plugins
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
@@ -72,9 +75,13 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
     if light or plugins.on("daily_brief"):
         server.episodes = Episodes(store_db, lock=store_lock, blacklist=lists)
         server.episodes.reindex()
+    worklog = WorkLog(store_db, lambda: server.character, lock=store_lock, blacklist=lists)
+    if store_db.execute("SELECT 1 FROM observation_briefs UNION ALL SELECT 1 FROM observation_brief_failures").fetchone():
+        # Whatever the switches: ObservationService, made after this, and a privacy sync take what the reports name.
+        with ExitStack() as dormant:
+            _, timeline = derived_stores(dormant, state_dir, errors, attention, server.timeline)
+            worklog.carry_reports(timeline, server.episodes or Episodes(store_db, lock=store_lock, blacklist=lists))
     if plugins.on("daily_brief"):
-        worklog = WorkLog(store_db, lambda: server.character, lock=store_lock, blacklist=lists)
-        worklog.carry_reports(server.timeline, server.episodes)  # before a privacy sync can reach the store
         server.worklog = worklog
         server.worklog.on_gone = lambda: server.feed.publish("observation_brief", {"state": "deleted"})
     if plugins.on("personal_agent"):

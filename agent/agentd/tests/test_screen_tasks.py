@@ -9,7 +9,7 @@ from support import budget_store, deny_blacklist
 import test_server
 from brain.egress import EgressPolicy
 from character_agent.integration import CharacterAgentController
-from character_agent.services.observation import REJECT_KEEP, TASK_FRESH, TASK_KEEP
+from character_agent.services.observation import TASK_FRESH, TASK_KEEP
 from infra.store import open_store
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
@@ -111,8 +111,10 @@ class ScreenTasksTest(test_server.FeedServerCase):
         self.assertEqual([(t["title"], t["progress"]) for t in self.page()], [("修 CI", "跑完一次")])
         given = self.asked[-1]["tasks"]
         self.assertEqual([t["title"] for t in given["current"] + given["rejected"]], ["修 CI", "挑耳机"])
-        self.observations.clock = lambda: T0 + REJECT_KEEP + 2 * SEGMENT_S
-        self.assertEqual(self.observations._task_state()[1:], ([], {}))
+        for n in range(2, 170, 40):  # 28 hours of work on it, past what a rejected task stays away
+            self.summarize(n, task("render", "working"))
+        self.assertEqual([t["title"] for t in self.page()], ["修 CI"])
+        self.assertEqual(self.asked[-1]["tasks"]["rejected"], [])
 
     def test_tasks_go_with_what_they_were_made_from(self):
         def gone(how, left=()):

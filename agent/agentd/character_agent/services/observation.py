@@ -37,7 +37,7 @@ HOOK_CHARS = 4096
 HOOK_EDGE = 2048
 _CLIPPED = re.compile(r'…\[truncated \d+ chars\]…')
 TASK_KEEP = 8*3600  # seconds a task is shown after the last summary that worked on it
-REJECT_KEEP = 24*3600  # seconds a task the user rejected stays away
+REJECT_KEEP = 24*3600  # seconds a task the user rejected stays away, and a title of theirs stays without work on its task
 TASK_FRESH = 300  # seconds after its end a summary still tells what the user does now
 TASKS = 32  # kept at most
 PICTURES = 4  # of its ten minutes a summary may read
@@ -524,6 +524,7 @@ class ObservationService:
             for item in changed[:MAX_TASKS]:
                 correction=corrections.get(item['key'])
                 if correction and correction['action']=='reject' or item['key'] in {t['key'] for t in made}: continue
+                if correction: correction['at']=now  # the user's title stays while the task goes on
                 made.append({'key':item['key'][:100],'state':item['state'],'at':end,'segments':sources,'title':correction['text'] if correction else clean(item['title']),
                     'progress':clean(item['progress']),'next_step':clean(item['next_step'])})
             if not made: return

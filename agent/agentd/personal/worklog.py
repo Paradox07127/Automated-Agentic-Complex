@@ -345,6 +345,5 @@ class WorkLog:
             self.db.executemany("DELETE FROM session_summaries WHERE id = ?", [(i,) for i in sessions])
             self.db.executemany("DELETE FROM task_cards WHERE id = ?", [(i,) for i in tasks])
             self.db.executemany("DELETE FROM day_summaries WHERE id = ?", [(i,) for i in days])
-            self.db.execute("DELETE FROM observation_briefs")  # with the daily brief off, reports of an earlier version not carried over yet
         self.generation += 1
         return sessions + tasks + days

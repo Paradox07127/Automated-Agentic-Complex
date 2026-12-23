@@ -28,7 +28,7 @@ TOP = 20
 WEB_PULSE = 80.0  # ActivityWatch's web watcher pulsetime; the extension beats every 60 s
 TEXT_MAX = 2000
 SELECTION_FRESH = 600.0  # seconds a selection may reach the mouth
-PAGE_KEPT = 7200.0  # seconds a page left behind stays readable
+PAGE_KEPT = 7200.0  # seconds she is told of a page left behind
 PAGE_FRESH = 600.0  # seconds the current page's text may reach the mouth
 BUCKETS = {"app": "window", "title": "window", "domain": "window"}
 KEYS = {"app": "app", "title": "title", "domain": "url_host"}
@@ -347,10 +347,9 @@ class AttentionStore:
         return self._on_page("page", PAGE_FRESH)
 
     def page(self, rowid):
-        """The page recent_page() gave as rowid, while it may still be read, else None."""
+        """The page recent_page() gave as rowid, while it is stored and may be read, else None."""
         with self.lock:
-            row = self.db.execute("SELECT ts, url_host, title, text FROM context WHERE id = ? AND kind = 'page' AND ts >= ?",
-                                  (rowid, self.clock() - PAGE_KEPT)).fetchone()
+            row = self.db.execute("SELECT ts, url_host, title, text FROM context WHERE id = ? AND kind = 'page'", (rowid,)).fetchone()
         return None if row is None or self._withheld(row) else dict(zip(("ts", "url_host", "title", "text"), row))
 
     def recent_page(self, since):
