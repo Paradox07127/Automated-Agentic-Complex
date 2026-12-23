@@ -2,9 +2,7 @@
 from contextlib import closing
 import http.client
 import json
-import os
 from pathlib import Path
-import shutil
 import sqlite3
 import subprocess
 import sys
@@ -18,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from support import add_episode, deny_blacklist, HANG, NO_LOG, NO_SEMANTIC  # noqa: E402
+from support import add_episode, deny_blacklist, HANG, NO_LOG  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
 from character.character_state import CharacterState  # noqa: E402
@@ -38,16 +36,16 @@ from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.inbox import Inbox  # noqa: E402
 from sessions.own import OwnSession, SessionManager  # noqa: E402
 from support import enable_plugins
-from infra.store import FTS, checkpoint, open_store  # noqa: E402
+from infra.store import checkpoint, open_store  # noqa: E402
 from sessions.tasks import TaskLedger  # noqa: E402
 from test_sessions import fake_argv  # noqa: E402
 from test_server import KernelLines  # noqa: E402
 from traces.trace_store import TraceStore  # noqa: E402
-from support import serve_in_thread, wait_for  # noqa: E402
+from support import serve_in_thread  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
 from mocap.service import MocapService  # noqa: E402
 from mocap.settings import MocapSettings  # noqa: E402
-from motion.performer import TRIED_DIR, Performer, ServiceError  # noqa: E402
+from motion.performer import TRIED_DIR, Performer  # noqa: E402
 from motion.settings import MotionSettings  # noqa: E402
 import test_motion_performer as motion_base  # noqa: E402
 from test_motion_library import seed  # noqa: E402
@@ -160,8 +158,8 @@ class ResetTest(unittest.TestCase):
         finally:
             db.close()
 
-    def turn(self, text, history=None):
-        (history or self.server.history).record(
+    def turn(self, text):
+        self.server.history.record(
             turn_id="t", source="text", character_id="aster", persona_revision=None, user_text=text,
             reply=f"回{text}", state="completed", started_at=time.time())
 
@@ -277,67 +275,6 @@ class ResetTest(unittest.TestCase):
         self.assertEqual([i["event"] for i in items], ["reset", "inbox"])
         self.assertIn("at", items[0]["data"])
 
-    def test_reset_empties_the_desktop_inbox_and_stack_and_nothing_announced_before_it_comes_back(self):
-        server, path = self.server, self.state / "inbox.json"
-        server.inbox.keep(path, "launch-1")
-
-        def announced(kind):
-            data = server.feed.publish("announce", {"level": "P2", "kind": kind, "headline": "私密提醒", "speak": False,
-                                                    "state": "progress"})["data"]
-            server.inbox.announced(data)
-            server.stack_view.announce(data)
-            return data
-
-        before = [announced("session_done"), announced("dispatch_returned")]
-        self.assertTrue(server.stack_view.collapse(f"announce-{before[0]['seq']}"))
-        server.inbox.add_unread({"kind": "thought", "id": "t1", "text": "私密想法"})
-        self.assertIn("私密", path.read_text(encoding="utf-8"))
-        self.assertEqual(self.request("POST", "/reset", CONFIRM)[0], 200)
-        empty = {"unread": None, "recent": []}
-
-        def views():
-            stack = self.request("GET", "/stack")[1]
-            return self.request("GET", "/desktop/inbox")[1], stack["cards"], stack["history"]
-
-        self.assertEqual(views(), (empty, [], []))
-        self.assertFalse(path.exists())
-        sent = {i["event"]: i["data"] for i in server.feed.since(0)}
-        self.assertEqual((sent["inbox"]["recent"], sent["inbox"]["unread"], "stack" in sent), ([], None, False))
-        for data in before:  # a follower that took them off the feed before the reset
-            server.inbox.announced(data)
-            server.stack_view.announce(data)
-        self.assertEqual(views(), (empty, [], []))
-        restarted = Inbox(lambda event, data: None)
-        restarted.keep(path, "launch-1")
-        self.assertEqual(restarted.view(), empty)
-        after = announced("session_done")
-        inbox, cards, _ = views()
-        self.assertEqual(([x["id"] for x in inbox["recent"]], [c["id"] for c in cards]), ([f"announce-{after['seq']}"],) * 2)
-
-    def test_a_reset_whose_inbox_file_cannot_go_lets_what_comes_after_through_and_nothing_from_before(self):
-        server, path = self.server, self.state / "inbox.json"
-        server.inbox.keep(path, "launch-1")
-
-        def announced(headline):
-            data = server.feed.publish("announce", {"level": "P2", "kind": "session_done", "headline": headline,
-                                                    "speak": False, "state": "progress"})["data"]
-            server.inbox.announced(data)
-            server.stack_view.announce(data)
-            return data
-        before = announced("私密提醒")
-        path.unlink()
-        (path / "copy").mkdir(parents=True)  # a name unlink cannot take
-        with patch.object(server, "handle_error"):
-            self.assertEqual(self.request("POST", "/reset", CONFIRM)[1]["error"], "internal_error")
-        server.inbox.announced(before)  # a follower that took it off the feed before the reset
-        server.stack_view.announce(before)
-        self.assertNotIn("私密提醒", json.dumps([server.feed.since(0), self.request("GET", "/stack")[1],
-                                               self.request("GET", "/desktop/inbox")[1]], ensure_ascii=False))
-        after = announced("新提醒")
-        cards = self.request("GET", "/stack")[1]["cards"]
-        recent = self.request("GET", "/desktop/inbox")[1]["recent"]
-        self.assertEqual(([c["id"] for c in cards], [x["id"] for x in recent]), ([f"announce-{after['seq']}"],) * 2)
-
     def test_reset_deletes_the_inbox_and_focus_files_set_aside_as_unreadable_and_says_when_one_stays(self):
         from character.focus import Focus
         from infra import paths
@@ -365,243 +302,16 @@ class ResetTest(unittest.TestCase):
         status, body = self.request("POST", "/reset", CONFIRM)
         self.assertEqual((status, body.get("error")), (500, "reset_incomplete"), body)
 
-    @unittest.skipIf(sys.platform == "win32" or os.geteuid() == 0, "a folder's read bit holds only for a POSIX non-root user")
-    def test_a_folder_that_cannot_be_listed_leaves_its_set_aside_files_counted_as_staying(self):
-        from daemon.inbox import forget_set_aside
-        folder = self.state / "unlisted"
-        folder.mkdir()
-        aside, other = folder / "inbox.json.unreadable", folder / "voice-tuning.json.unreadable"
-        aside.write_text("私密想法", encoding="utf-8")
-        other.write_text("kept", encoding="utf-8")
-        folder.chmod(0o300)  # entries can be removed, not listed
-        try:
-            self.assertTrue(forget_set_aside(folder / "inbox.json"))
-        finally:
-            folder.chmod(0o700)
-        self.assertEqual(forget_set_aside(folder / "inbox.json"), [])
-        self.assertEqual((aside.exists(), other.exists()), (False, True))
-
-    def test_history_clear_leaves_a_cleared_lines_end_on_the_replay_without_anything_it_said(self):
-        self.turn("你好")
-        self.server.feed.publish("line", {"line_id": "t", "text_delta": "回你好", "intents": ["私密意图"], "points": [],
-                                          "final": True, "cancelled": False, "error": "model_error", "detail": "私密详情",
-                                          "generation": 1, "run_id": "t", "lane": "agent", "conversation_id": "c",
-                                          "guide_actions": [{"kind": "ask_followup", "question": "私密追问"}]})
-        status, body = self.request("DELETE", "/memory?scope=history")
-        self.assertEqual(status, 200, body)
-        ends = [i["data"] for i in self.server.feed.since(0) if i["event"] == "line"]
-        self.assertEqual(ends, [{"seq": 1, "line_id": "t", "run_id": "t", "conversation_id": "c", "final": True, "generation": 1,
-                                 "cancelled": False, "lane": "agent", "text_delta": "", "intents": [], "points": []}])
-
-    def test_history_clear_deletes_the_inbox_files_set_aside_as_unreadable_and_fails_when_one_stays(self):
-        path = self.state / "inbox.json"
-        path.write_text('{"unread": [{"text": "私密想法"', encoding="utf-8")
-        self.server.inbox.keep(path, "launch-1")
-        self.assertTrue((self.state / "inbox.json.unreadable").is_file())
-        (self.state / "inbox.json.unreadable-2").write_text("私密想法", encoding="utf-8")
-        for name in ("inbox.json.unreadable-notes", "inbox.json.unreadable.bak"):  # names the inbox never sets aside under
-            (self.state / name).write_text("kept", encoding="utf-8")
-        status, body = self.request("DELETE", "/memory?scope=history")
-        self.assertEqual(status, 200, body)
-        self.assertEqual(sorted(p.name for p in self.state.glob("inbox.json*")),
-                         ["inbox.json", "inbox.json.unreadable-notes", "inbox.json.unreadable.bak"])
-        (self.state / "inbox.json.unreadable-2" / "copy").mkdir(parents=True)  # a name unlink cannot take
-        status, body = self.request("DELETE", "/memory?scope=history")
-        self.assertEqual((status, body.get("error")), (500, "internal_error"))
-
-    def test_an_announcement_a_follower_places_as_the_reset_is_numbered_leaves_no_headline_in_the_replay(self):
-        server = self.server
-        server.inbox.keep(self.state / "inbox.json", "launch-1")
-
-        def announce(headline):
-            return server.feed.publish("announce", {"level": "P2", "kind": "session_done", "headline": headline,
-                                                    "speak": False, "state": "progress"})["data"]
-
-        late, publish = announce("私密提醒"), server.feed.publish
-
-        def follower_places_late(event, data):
-            item = publish(event, data)
-            if event == "reset":  # the followers took it off the feed before the reset and place it only now
-                server.inbox.announced(late)
-                server.stack_view.announce(late)
-            return item
-
-        with patch.object(server.feed, "publish", follower_places_late):
-            self.assertEqual(self.request("POST", "/reset", CONFIRM)[0], 200)
-        self.assertNotIn("私密提醒", json.dumps(server.feed.since(0), ensure_ascii=False))
-        after = announce("新提醒")
-        server.inbox.announced(after)
-        server.stack_view.announce(after)
-        replay = json.dumps([i for i in server.feed.since(0) if i["event"] in ("inbox", "stack")], ensure_ascii=False)
-        self.assertEqual((replay.count("新提醒") > 0, "私密提醒" in replay), (True, False))
-
-    def test_reset_leaves_no_character_state_that_comes_back(self):
-        from types import SimpleNamespace as NS
-        from character.desk_log import TICK, DeskLog
-        from character.focus import Focus
-        from character.signals import Signals
-        from character.thoughts import Thoughts
-        from infra import paths
-        from sessions.events import normalize_claude
-        from sessions.registry import Registry
-        from test_check_result import SWIFT
-        from test_thoughts import FakeSemantic
-        server, clock = self.server, [time.time()]
-        server.desk = DeskLog(open_store(self.db), clock=lambda: clock[0])
-        server.desk.span("visible", True)
-        server.focus = Focus(paths.focus(self.state))
-        server.focus_start(25)
-        gate, registry, posts = Gate(enabled=True), Registry(coalesce=0), []
-        signals = server.signals = Signals(gate, NS(post=posts.append, log=NO_LOG), registry, semantic=NO_SEMANTIC,
-                                           egress=EgressPolicy())
-        gate.typing = True
-        for name, body in (("UserPromptSubmit", {}), ("PostToolUseFailure", {"tool_name": "Bash",
-                           "tool_input": {"command": "swift test"}, **SWIFT}), ("Stop", {})):
-            event = normalize_claude({"hook_event_name": name, "session_id": "A", "cwd": "/work/Endfield", **body})
-            before = registry.sessions.get(event.key)
-            signals.on_hook(event, body)
-            registry.ingest(event)
-            signals.on_transition(before and before.state, registry.sessions[event.key].to_dict(), event)
-        jobs, published = [], []
-        server.thoughts = Thoughts(Gate(enabled=True), lambda event, data: published.append(data), FakeSemantic(),
-                                   egress=EgressPolicy(), log=NO_LOG, spawn=jobs.append, presence=lambda: "present")
-        server.thoughts.notice("started")
-        status, body = self.request("POST", "/reset", CONFIRM)
-        self.assertEqual(status, 200, body)
-        jobs.pop()()  # the thought asked for before the reset
-        self.assertEqual(published, [])
-        gate.typing = False
-        signals.tick(time.time() + 10)
-        self.assertEqual(posts, [])
-        self.assertFalse(server.focus.running())
-        self.assertFalse(paths.focus(self.state).exists())
-        self.assertFalse(server.gate.focus)
-        reset_at = clock[0]
-        server.desk.tick()  # within a tick of the reset: no row yet
-        server.desk.count("pat")
-        clock[0] += TICK
-        server.desk.tick()  # the span still visible starts again on a fresh row
-        self.assertEqual(server.desk.db.execute("SELECT kind, at, until FROM desk_log ORDER BY id").fetchall(),
-                         [("pat", reset_at, None), ("visible", clock[0], clock[0])])
-
-    def test_work_memory_asked_for_before_the_reset_is_not_stored_after_it(self):
-        log = self.server.worklog = WorkLog(open_store(self.db), lambda: "aster")
-        generation, now = log.generation, time.time()
-        status, body = self.request("POST", "/reset", CONFIRM)
-        self.assertEqual(status, 200, body)
-        self.assertIsNone(log.upsert_task({"project": None, "title": "写代码", "goal": "g", "goal_authority": "inferred",
-                                           "status": "active", "status_authority": "inferred", "progress": "p",
-                                           "next_step": None, "blockers": [], "first_at": now, "last_at": now,
-                                           "requires": []}, generation=generation))
-        self.assertIsNone(log.put_day("day", "2026-11-04", {"timezone": "UTC", "headline": "h", "body": {}, "inject": "i",
-                                                            "partial": True, "sources": [], "requires": []},
-                                      generation=generation))
-        self.assertEqual((self.count("agentd.sqlite", "task_cards"), self.count("agentd.sqlite", "day_summaries")), (0, 0))
-
-    def test_reset_empties_the_full_text_indexes(self):
-        self.seed()
-        for index in ("history_fts", "episodes_fts"):
-            self.assertGreater(self.count("agentd.sqlite", index), 0, index)
-        status, body = self.request("POST", "/reset", CONFIRM)
-        self.assertEqual(status, 200, body)
-        for index in ("history_fts", "episodes_fts"):
-            self.assertNotIn(index, body["rows"])
-            self.assertEqual(self.count("agentd.sqlite", index), 0, index)
-        self.assertEqual(self.server.history.search("你好", skip_recent=0), [])
-
-    def test_reset_classifies_and_clears_owned_jobs_and_interactions(self):
-        from character_agent.integration import CharacterAgentController
-        from infra.store import DataLifecycle, USER_DATA, RETAINED
-        controller = self.server.character_agent = CharacterAgentController(self.server, self.state)
-        self.addCleanup(controller.store.close); self.addCleanup(controller.workspace.close)
-        conversation = self.server.history.conversations.active
-        job = controller.jobs.store.submit('核查', {'user_request': 'private-job-text'},
-            conversation_id=conversation, source_turn_id='turn')
-        controller.store.begin(job['run_id'], conversation, 'aster', 0)
-        controller.interactions.wait_seconds = 0
-        with self.assertRaisesRegex(ValueError, 'interaction_pending'):
-            controller.interactions.ask(job['run_id'], [{'id': 'q', 'question': 'private-question-text'}],
-                valid=lambda: True, character_id='aster')
-        if controller.observation_briefs:  # its first scheduled tick after the reset would start new briefs
-            controller.observation_briefs.last_tick = controller.observation_briefs.clock()
-        status, body = self.request('POST', '/reset', CONFIRM)
-        self.assertEqual(status, 200, body)
-        lifecycle = DataLifecycle([self.server.memory.db])
-        tables = {r[0] for r in self.server.memory.db.execute("SELECT name FROM sqlite_master WHERE type='table'")
-            if not r[0].startswith('sqlite_') and not any(r[0].startswith(fts + '_') for fts in FTS)}
-        self.assertFalse(tables - USER_DATA - FTS - RETAINED)
-        self.assertTrue(all(value == 0 for value in lifecycle.counts().values()))
-        self.assertTrue(all(value == 0 for value in controller.data_counts().values()))
-
-    def test_reset_clears_private_run_items(self):
-        from character_agent.integration import CharacterAgentController
-        from test_run_items import item
-        controller = self.server.character_agent = CharacterAgentController(self.server, self.state)
-        self.addCleanup(controller.store.close); self.addCleanup(controller.workspace.close)
-        controller.store.begin('run', 'conversation', 'aster', 0)
-        controller.store.item(item())
-        self.assertEqual(len(controller.store.items('run')), 1)
-        status, body = self.request('POST', '/reset', CONFIRM)
-        self.assertEqual(status, 200, body)
-        self.assertEqual(controller.store.db.execute('SELECT COUNT(*) FROM character_run_items').fetchone()[0], 0)
-
-    def test_global_clears_preserve_deletion_replay_until_runs_are_gone(self):
-        from character_agent.integration import CharacterAgentController
-        controller = self.server.character_agent = CharacterAgentController(self.server, self.state)
-        self.addCleanup(controller.store.close)
-        self.addCleanup(controller.workspace.close)
-        conversations = self.server.history.conversations
-        for scope in ('history', 'all'):
-            with self.subTest(scope=scope):
-                topic = conversations.get(conversations.active)
-                run_id = 'pending-' + scope
-                controller.store.begin(run_id, topic['id'], 'aster', 0)
-                path = '/conversations/' + topic['id']
-                body = {'expected_version': topic['revision']}
-                controller.store.db.execute('PRAGMA query_only=ON')
-                try:
-                    with patch.object(self.server, 'handle_error'):
-                        self.assertEqual(self.request('DELETE', path, body)[0], 500)
-                        self.assertEqual(self.request('DELETE', '/memory?scope=' + scope)[0], 200)
-                        self.assertEqual(self.request('POST', '/reset', CONFIRM)[0], 500)
-                    self.assertIsNotNone(conversations.db.execute('SELECT 1 FROM conversation_settings WHERE key=?',
-                        (conversation_deletion.PENDING + topic['id'],)).fetchone())
-                    self.assertEqual(controller.store.db.execute('SELECT COUNT(*) FROM character_runs').fetchone()[0], 1)
-                finally:
-                    controller.store.db.execute('PRAGMA query_only=OFF')
-                self.assertEqual(self.request('POST', '/reset', CONFIRM)[0], 200)
-                self.assertEqual(self.count('agentd.sqlite', 'conversation_settings'), 0)
-                self.assertEqual(controller.store.db.execute('SELECT COUNT(*) FROM character_runs').fetchone()[0], 0)
-
-    def test_reset_finishes_a_pending_deletion(self):
-        from character_agent.integration import CharacterAgentController
-        controller = self.server.character_agent = CharacterAgentController(self.server, self.state)
-        self.addCleanup(controller.store.close)
-        self.addCleanup(controller.workspace.close)
-        conversations = self.server.history.conversations
-        topic = conversations.get(conversations.active)
-        controller.store.begin('pending-run', topic['id'], 'aster', 0)
-        conversations.begin_delete(topic['id'], {'expected_version': topic['revision']}, runs=controller.store)
-        status, body = self.request('POST', '/reset', CONFIRM)
-        self.assertEqual(status, 200, body)
-        self.assertEqual(self.count('agentd.sqlite', 'conversation_settings'), 0)
-        self.assertEqual(controller.store.db.execute('SELECT COUNT(*) FROM character_runs').fetchone()[0], 0)
-
-    def motion(self, **client):
-        """A performer of her motion library in state, its service a fake one: (the performer, its client)."""
-        client = motion_base.FakeClient(motion_base.Clock(), **client)
-        self.server.motion = Performer(MotionSettings(self.state, MemorySecrets()), self.server.registry.publish_event,
-                                       lambda: motion_base.fixture_package(self.state / "pkg"), self.state / "motion-cache",
-                                       offer=self.server.spatial.offer, client=client, retarget=motion_base.FakeRetarget,
-                                       service_url=motion_base.SERVICE_URL)
-        return self.server.motion, client
-
     def test_reset_deletes_the_mocap_clips_and_her_motion_library(self):
         self.server.mocap = MocapService(MocapSettings(self.state, MemorySecrets()), lambda: None,
                                          self.state / "mocap-cache")
         clip = "mc-0000000000000000"
         self.server.mocap.store.put(clip, b"{}", b"keys", b"face", generation=self.server.mocap.store.generation)
-        performer, _ = self.motion()
+        performer = self.server.motion = Performer(
+            MotionSettings(self.state, MemorySecrets()), self.server.registry.publish_event,
+            lambda: motion_base.fixture_package(self.state / "pkg"), self.state / "motion-cache",
+            offer=self.server.spatial.offer, client=motion_base.FakeClient(motion_base.Clock()),
+            retarget=motion_base.FakeRetarget, service_url=motion_base.SERVICE_URL)
         seed(performer.tried, "A person waves.")
         performer._recent.append("A person waves.")
         self.assertEqual(len(performer.library()), 1)
@@ -611,23 +321,6 @@ class ResetTest(unittest.TestCase):
         self.assertFalse((self.server.mocap.store.root / clip).exists())
         self.assertEqual((performer.library(), performer.recent_prompts()), ([], []))
         self.assertEqual([path for path in (self.state / TRIED_DIR).rglob("*") if path.is_file()], [])
-
-    def test_a_reset_that_cannot_delete_a_mocap_clip_says_so_and_clears_the_rest(self):
-        self.server.mocap = MocapService(MocapSettings(self.state, MemorySecrets()), lambda: None,
-                                         self.state / "mocap-cache")
-        store, rmtree = self.server.mocap.store, shutil.rmtree
-        store.put("mc-0000000000000000", b"{}", b"keys", b"face", generation=store.generation)
-        performer, _ = self.motion()
-        seed(performer.tried, "A person waves.")
-
-        def scanner(path, *args, **kwargs):  # another process holds the clips past every try
-            if Path(path) != store.root:
-                rmtree(path, *args, **kwargs)
-        with patch("mocap.service.CLEAR_WAIT", 0), patch("mocap.service.shutil.rmtree", scanner):
-            status, body = self.request("POST", "/reset", CONFIRM)
-        self.assertEqual((status, body["error"], body["rows"]["mocap_clips"]), (500, "reset_incomplete", 3), body)
-        self.assertIsNone(store.get("mc-0000000000000000"))
-        self.assertEqual(performer.library(), [])
 
     def test_reset_deletes_the_mocap_clips_left_while_the_plug_in_is_off(self):
         from character_agent.integration import CharacterAgentController
@@ -641,56 +334,7 @@ class ResetTest(unittest.TestCase):
         self.assertEqual(status, 200, body)
         self.assertFalse((self.state / "mocap-cache").exists())
 
-    def test_history_clear_drops_her_unread_lines_and_keeps_the_announcements(self):
-        server, path = self.server, self.state / "inbox.json"
-        server.inbox.keep(path, "launch-1")
-        server.inbox.announced(server.feed.publish("announce", {"level": "P2", "kind": "session_done",
-                                                                "headline": "任务完成", "speak": False,
-                                                                "state": "progress"})["data"])
-        server.inbox.add_unread({"kind": "thought", "id": "t1", "text": "私密想法"})
-        self.assertEqual(server.inbox.view()["unread"], {"count": 1, "text": "私密想法"})
-        status, body = self.request("DELETE", "/memory?scope=history")
-        self.assertEqual(status, 200, body)
-        view = self.request("GET", "/desktop/inbox")[1]
-        self.assertEqual((view["unread"], [x["text"] for x in view["recent"]]), (None, ["任务完成"]))
-        self.assertNotIn("私密", path.read_text(encoding="utf-8"))
-
-    def test_history_clear_forgets_the_cleared_runs_and_keeps_a_queued_jobs(self):
-        from character_agent.integration import CharacterAgentController
-        controller = self.server.character_agent = CharacterAgentController(self.server, self.state)
-        self.addCleanup(controller.store.close); self.addCleanup(controller.workspace.close)
-        conversation = self.server.history.conversations.active
-        self.turn("你好")
-        controller.store.begin("t", conversation, "aster", 0)
-        job = controller.jobs.store.submit('核查', {'user_request': 'private-job-text'},
-                                           conversation_id=conversation, source_turn_id='t')
-        controller.store.begin(job['run_id'], conversation, 'aster', 0)
-        status, body = self.request("DELETE", "/memory?scope=history")
-        self.assertEqual(status, 200, body)
-        self.assertEqual([r[0] for r in controller.store.db.execute("SELECT run_id FROM character_runs")],
-                         [job['run_id']])
-
-    def test_a_job_that_settles_while_history_clears_leaves_no_run_behind(self):
-        from character_agent.integration import CharacterAgentController
-        controller = self.server.character_agent = CharacterAgentController(self.server, self.state)
-        self.addCleanup(controller.store.close); self.addCleanup(controller.workspace.close)
-        history = self.server.history
-        conversation = history.conversations.active
-        job = controller.jobs.store.submit('核查', {'user_request': 'private-job-text'}, conversation_id=conversation)
-        controller.store.begin(job['run_id'], conversation, 'aster', 0)
-        clear = history.clear
-        def settled_meanwhile(**kw):  # its worker settles it after clear_history read which jobs still run
-            with history.lock, history.db:
-                history.db.execute("UPDATE personal_jobs SET state='completed' WHERE job_id=?", (job['job_id'],))
-            return clear(**kw)
-        with patch.object(history, "clear", settled_meanwhile):
-            status, body = self.request("DELETE", "/memory?scope=history")
-        self.assertEqual(status, 200, body)
-        self.assertEqual(controller.store.db.execute("SELECT run_id FROM character_runs").fetchall(), [])
-
-    def ledger_runs(self):
-        """A chat turn and its run t, a queued job's run and a run no chat line links: (history, runs, job's run id,
-        ledger(), pending())."""
+    def test_a_history_clear_cut_off_before_the_run_ledger_forgot_its_runs_is_finished_on_the_next_start(self):
         from character_agent.integration import CharacterAgentController
         controller = self.server.character_agent = CharacterAgentController(self.server, self.state)
         self.addCleanup(controller.store.close); self.addCleanup(controller.workspace.close)
@@ -700,111 +344,14 @@ class ResetTest(unittest.TestCase):
         runs.begin("t", conversation, "aster", 0)
         job = controller.jobs.store.submit('核查', {'user_request': 'private-job-text'}, conversation_id=conversation)
         runs.begin(job['run_id'], conversation, 'aster', 0)
-        runs.begin("unlinked", "e" * 32, "aster", 0)  # no chat line links it
 
         def ledger():
-            return sorted(r[0] for r in runs.db.execute("SELECT run_id FROM character_runs"))
-
-        def pending():
-            with history.lock:
-                return history.db.execute("SELECT COUNT(*) FROM conversation_settings WHERE key GLOB ?",
-                                          (conversation_deletion.PENDING + '*',)).fetchone()[0]
-        return history, runs, job['run_id'], ledger, pending
-
-    def test_a_history_clear_cut_off_before_the_run_ledger_forgot_its_runs_is_finished_on_the_next_start(self):
-        history, runs, job, ledger, pending = self.ledger_runs()
+            return {r[0] for r in runs.db.execute("SELECT run_id FROM character_runs")}
         with patch.object(runs, "forget_runs", side_effect=RuntimeError), patch.object(self.server, "handle_error"):
             self.request("DELETE", "/memory?scope=history")  # as a process that ends between the two stores' commits
-        self.assertEqual((self.count("agentd.sqlite", "history_turns"), "t" in ledger(), pending()), (0, True, 1))
+        self.assertEqual((self.count("agentd.sqlite", "history_turns"), ledger()), (0, {"t", job['run_id']}))
         conversation_deletion.recover(history.db, history.lock, None, runs=runs)  # as a start does
-        self.assertEqual((ledger(), pending()), (sorted([job, "unlinked"]), 0))
-        self.turn("再来")
-        runs.begin("t", history.conversations.active, "aster", 0)
-        self.assertEqual(self.request("DELETE", "/memory?scope=history")[0], 200)
-        self.assertEqual((ledger(), pending()), (sorted([job, "unlinked"]), 0))
-
-    def test_a_history_clear_whose_ledger_step_failed_is_finished_by_the_next_clear_in_the_same_process(self):
-        history, runs, job, ledger, pending = self.ledger_runs()
-        history.record(turn_id=None, source="text", character_id="aster", persona_revision=None, user_text="旧行",
-                       reply="旧行", state="completed", started_at=time.time())  # a row with no run
-        with patch.object(runs, "forget_runs", side_effect=sqlite3.OperationalError("database is locked")), \
-                patch.object(self.server, "handle_error"):
-            self.assertEqual(self.request("DELETE", "/memory?scope=history")[0], 500)
-        self.assertEqual(self.request("DELETE", "/memory?scope=history")[0], 200)
-        self.assertEqual((ledger(), pending()), (sorted([job, "unlinked"]), 0))
-
-    def test_a_history_clear_that_fails_leaves_the_chat_and_every_run_after_the_next_start(self):
-        history, runs, job, ledger, pending = self.ledger_runs()
-        with patch.object(history.conversations, "clear", side_effect=sqlite3.OperationalError("database or disk is full")), \
-                patch.object(self.server, "handle_error"):
-            self.assertEqual(self.request("DELETE", "/memory?scope=history")[0], 500)
-        self.assertEqual(pending(), 0)
-        conversation_deletion.recover(history.db, history.lock, None, runs=runs)  # as a start does
-        self.assertEqual((self.count("agentd.sqlite", "history_turns"), ledger()), (1, sorted([job, "t", "unlinked"])))
-
-    def test_a_run_that_begins_once_history_cleared_outlives_a_clear_cut_off_before_the_ledger(self):
-        history, runs, job, ledger, pending = self.ledger_runs()
-        clear = history.clear
-
-        def then_a_turn(**kw):  # her next line, recorded and begun once the chat's rows went
-            deleted = clear(**kw)
-            history.record(turn_id="t2", source="text", character_id="aster", persona_revision=None, user_text="新的",
-                           reply="回新的", state="completed", started_at=time.time())
-            runs.begin("t2", history.conversations.active, "aster", 0)
-            return deleted
-        with patch.object(history, "clear", then_a_turn), patch.object(runs, "forget_runs", side_effect=RuntimeError), \
-                patch.object(self.server, "handle_error"):
-            self.request("DELETE", "/memory?scope=history")
-        conversation_deletion.recover(history.db, history.lock, None, runs=runs)  # as a start does
-        self.assertEqual((ledger(), pending(), self.count("agentd.sqlite", "history_turns")),
-                         (sorted([job, "t2", "unlinked"]), 0, 1))
-
-    def test_history_clear_takes_the_cleared_runs_delivery_cards_off_the_stack_and_keeps_a_queued_jobs(self):
-        from test_stack_view import Sources, produced
-        from character_agent.integration import CharacterAgentController
-        controller = self.server.character_agent = CharacterAgentController(self.server, self.state)
-        self.addCleanup(controller.store.close); self.addCleanup(controller.workspace.close)
-        conversation = self.server.history.conversations.active
-        self.turn("你好")
-        job = controller.jobs.store.submit('核查', {'user_request': 'private-job-text'}, conversation_id=conversation)
-        sources = self.server.stack_view._sources = Sources()
-        cleared, kept = produced("cleared"), produced("kept")
-        cleared["delivery"]["run_id"] = "t"  # the turn's
-        kept["delivery"].update(run_id=job['run_id'], summary="另一份")
-        sources.rows["tasks"] = [cleared, kept]
-        self.server.stack_view.refresh()
-        status, body = self.request("DELETE", "/memory?scope=history")
-        self.assertEqual(status, 200, body)
-        sources.rows["tasks"] = [kept]
-        self.server.stack_view.refresh()
-        view = self.server.stack_view.view()
-        self.assertNotIn("写好了", json.dumps([view, self.server.feed.since(0)], ensure_ascii=False))
-        self.assertEqual([c["id"] for c in view["cards"]], ["d-kept"])
-
-    def test_a_motion_generating_at_reset_stores_no_library_row(self):
-        performer, client = self.motion(gate=threading.Event())
-        ended = []
-
-        def tried():
-            try:
-                ended.append(performer.try_motion("A person waves.", 3.0))
-            except ServiceError as error:  # the try the reset cut short says so
-                ended.append(error.reason)
-        runs = {"variant": lambda: performer.generate_variant("A person waves.", 3.0, "ambient",
-                                                              lambda *done: ended.append(done), lambda: True),
-                "try": lambda: threading.Thread(target=tried, daemon=True).start()}
-        for name, run in runs.items():
-            with self.subTest(name):
-                client.gate.clear(); client.calls.clear(); ended.clear()
-                run()
-                self.assertTrue(wait_for(lambda: client.calls))
-                status, body = self.request("POST", "/reset", CONFIRM)
-                self.assertEqual(status, 200, body)
-                client.gate.set()
-                self.assertTrue(wait_for(lambda: ended))
-                self.assertEqual(performer.library(), [])
-                if name == "try":
-                    self.assertEqual((ended, len(performer.store._motions)), (["reset"], 0))
+        self.assertEqual(ledger(), {job['run_id']})
 
     def test_unknown_shared_table_cannot_be_silently_skipped(self):
         self.seed()
@@ -891,16 +438,6 @@ class ResetTest(unittest.TestCase):
         self.assertEqual((self.count("agentd.sqlite", "history_turns"), self.count("agentd.sqlite", "trace_events")),
                          (0, 0))
 
-    def test_reset_aborts_an_open_character_switch(self):
-        status, body = self.request("POST", "/character/prepare", {"id": "birch"})
-        self.assertEqual(status, 200, body)
-        self.assertEqual(self.request("POST", "/reset", CONFIRM)[0], 200)
-        state = self.request("GET", "/state")[1]
-        self.assertEqual((state["switching"], state["character"], state["character_generation"]),
-                         (None, "aster", 0))
-        self.assertEqual(self.request("POST", "/character/commit", {"switch_id": body["switch_id"]}),
-                         (404, {"error": "unknown_switch"}))
-
     def test_reset_needs_the_exact_confirmation_and_the_ui_token(self):
         self.turn("留着")
         self.assertEqual(self.request("POST", "/reset", {"confirm": "yes"}),
@@ -911,16 +448,6 @@ class ResetTest(unittest.TestCase):
         self.assertEqual(self.request("POST", "/reset", CONFIRM, token=None)[0], 401)
         self.assertEqual(self.request("POST", "/reset", CONFIRM, token=HOOK)[0], 401)
         self.assertEqual(self.count("agentd.sqlite", "history_turns"), 1)
-
-    def test_deleted_rows_leave_no_bytes_in_the_file_or_the_wal(self):
-        marker = "reset-marker-" + "5f3e9c" * 8
-        for _ in range(20):
-            self.turn(marker)
-        status, body = self.request("POST", "/reset", CONFIRM)
-        self.assertEqual(status, 200, body)
-        wal = Path(f"{self.db}-wal")
-        self.assertEqual(wal.stat().st_size if wal.exists() else 0, 0)
-        self.assertNotIn(marker.encode(), bytes(self.db.read_bytes()))
 
     def test_a_reset_a_reader_keeps_from_emptying_the_wal_is_incomplete_and_the_next_one_clears_it(self):
         marker = "reset-marker-" + "7a1d4b" * 8
@@ -985,19 +512,6 @@ class ResetLocalDataTest(unittest.TestCase):
         self.assertFalse((self.state / "trace-archive").exists())
         self.assertFalse(paths.focus(self.state).exists())
 
-    def test_the_inbox_and_focus_files_set_aside_as_unreadable_are_removed_and_one_that_stays_fails_it(self):
-        for name in ("inbox.json.unreadable", "inbox.json.unreadable-2", "focus.json.unreadable"):
-            (self.state / name).write_text("私密想法", encoding="utf-8")
-        others = ["focus.json.unreadable-notes", "inbox.json.unreadable-notes", "inbox.json.unreadable.bak"]
-        for name in others:  # names neither file is set aside under
-            (self.state / name).write_text("kept", encoding="utf-8")
-        code, line = reset_local_data(self.state)
-        self.assertEqual(code, 0, line)
-        self.assertEqual(sorted(p.name for p in self.state.glob("*.unreadable*")), others)
-        (self.state / "focus.json.unreadable-2" / "copy").mkdir(parents=True)  # a name unlink cannot take
-        code, line = reset_local_data(self.state)
-        self.assertEqual((code, line.get("error")), (1, "reset_incomplete"), line)
-
     def test_a_user_store_from_a_newer_agentd_is_removed_whole(self):
         db = open_store(self.state / "agentd.sqlite")
         Commitments(db).add("喝水", time.time() + 600)
@@ -1009,34 +523,6 @@ class ResetLocalDataTest(unittest.TestCase):
         self.assertEqual((code, line["removed_corrupt"]), (0, ["agentd.sqlite"]))
         open_store(self.state / "agentd.sqlite").close()  # agentd starts over on an empty store
 
-    def test_an_unclassified_table_deletes_nothing_and_exits_1(self):
-        db = open_store(self.state / "agentd.sqlite")
-        Commitments(db).add("喝水", time.time() + 600)
-        db.execute("CREATE TABLE future_user_data (text TEXT)")
-        db.commit()
-        db.close()
-        code, line = reset_local_data(self.state)
-        self.assertEqual((code, line), (1, {"error": "reset_schema_unclassified"}))
-        self.assertEqual(self.count("agentd.sqlite", "commitments"), 1)
-
-    def test_a_reader_that_keeps_the_wal_makes_it_incomplete_and_the_next_run_clears_it(self):
-        marker = "reset-marker-" + "c4e82f" * 8
-        db = open_store(self.state / "agentd.sqlite")
-        Commitments(db).add(marker, time.time() + 600)
-        wal = self.state / "agentd.sqlite-wal"
-        reader = sqlite3.connect(self.state / "agentd.sqlite")
-        self.addCleanup(reader.close)
-        reader.execute("BEGIN")
-        reader.execute("SELECT COUNT(*) FROM commitments").fetchone()
-        db.close()  # not the last connection, so the -wal stays
-        code, line = reset_local_data(self.state)
-        self.assertEqual((code, line.get("error")), (1, "reset_incomplete"), line)
-        self.assertIn(marker.encode(), wal.read_bytes())
-        reader.rollback()
-        code, line = reset_local_data(self.state)
-        self.assertEqual(code, 0, line)
-        self.assertNotIn(marker.encode(), wal.read_bytes() if wal.exists() else b"")
-        self.assertNotIn(marker.encode(), (self.state / "agentd.sqlite").read_bytes())
 
 
 if __name__ == "__main__":

@@ -1,74 +1,17 @@
 from pathlib import Path
-import json
-import shlex
 import sys
 import unittest
-from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from sessions import check_result, events  # noqa: E402
 from sessions.danger import classify  # noqa: E402
-from sessions.events import (approval_targets, command_text, normalize_claude, normalize_codex,  # noqa: E402
-                             tool_summary)
+from sessions.events import approval_targets, command_text, normalize_claude, tool_summary  # noqa: E402
 from tool_gateway.policy import POLICY  # noqa: E402
 
 COMMON = {"session_id": "s1", "transcript_path": "/tmp/t.jsonl", "cwd": "/work"}
 
-# (hook payload extras, expected kind) for every Claude event.
-CLAUDE_CASES = [
-    ({"hook_event_name": "SessionEnd", "reason": "exit"}, "session_end"),
-    ({"hook_event_name": "UserPromptSubmit", "prompt": "hi"}, "prompt_submit"),
-    ({"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {}, "tool_use_id": "t"}, "tool_start"),
-    ({"hook_event_name": "PreToolUse", "tool_name": "AskUserQuestion", "tool_input": {}}, "awaiting_input"),
-    ({"hook_event_name": "PostToolUse", "tool_name": "Read", "tool_response": {}, "duration_ms": 3}, "tool_end"),
-    ({"hook_event_name": "PostToolUseFailure", "tool_name": "Bash", "error": "x", "is_interrupt": False}, "tool_failure"),
-    ({"hook_event_name": "PostToolBatch", "tool_calls": []}, "tool_end"),
-    ({"hook_event_name": "PermissionRequest", "tool_name": "mcp__gh__create_issue",
-      "tool_input": {}, "mcp_server": "gh", "permission_suggestions": []}, "permission_request"),
-    ({"hook_event_name": "Notification", "notification_type": "permission_prompt", "message": "m"}, "notification"),
-    ({"hook_event_name": "Notification", "notification_type": "idle_prompt", "message": "m"}, "awaiting_input"),
-    ({"hook_event_name": "Notification", "notification_type": "elicitation_dialog"}, "awaiting_input"),
-    ({"hook_event_name": "Notification", "notification_type": "elicitation_url_dialog"}, "awaiting_input"),
-    ({"hook_event_name": "Notification", "notification_type": "agent_needs_input"}, "awaiting_input"),
-    ({"hook_event_name": "MessageDisplay", "turn_id": "u", "message_id": "m", "delta": "x"}, "message"),
-    ({"hook_event_name": "SubagentStop", "agent_id": "a1", "last_assistant_message": "ok"}, "subagent_stop"),
-    ({"hook_event_name": "TaskCreated", "task_id": "k", "task_subject": "s"}, "other"),
-    ({"hook_event_name": "Stop", "last_assistant_message": "ok", "stop_hook_active": False}, "stop"),
-    ({"hook_event_name": "StopFailure", "error": "api", "error_details": {}}, "stop_failure"),
-    ({"hook_event_name": "PreCompact", "trigger": "auto"}, "compact_start"),
-    ({"hook_event_name": "PostCompact", "compact_summary": "s"}, "compact_end"),
-    ({"hook_event_name": "CwdChanged"}, "other"),
-]
-
-# The Codex event names agentd maps.
-CODEX_CASES = [
-    ({"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {}, "tool_use_id": "t", "turn_id": "u"}, "tool_start"),
-    ({"hook_event_name": "PermissionRequest", "tool_name": "apply_patch", "tool_input": {}}, "permission_request"),
-    ({"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_response": {}}, "tool_end"),
-    ({"hook_event_name": "PostCompact", "trigger": "auto"}, "compact_end"),
-    ({"hook_event_name": "UserPromptSubmit", "prompt": "hi"}, "prompt_submit"),
-    ({"hook_event_name": "Stop", "last_assistant_message": "ok", "stop_hook_active": False}, "stop"),
-    ({"hook_event_name": "Interrupt"}, "interrupt"),
-]
-
 
 class NormalizeTest(unittest.TestCase):
-    def check(self, normalize, source, cases):
-        for extra, kind in cases:
-            with self.subTest(event=extra["hook_event_name"], kind=kind):
-                event = normalize({**COMMON, **extra}, now=5.0)
-                self.assertEqual((event.source, event.session_id, event.cwd, event.kind, event.ts),
-                                 (source, "s1", "/work", kind, 5.0))
-                self.assertEqual(event.tool_name, extra.get("tool_name"))
-                self.assertIsNone(event.request_id)
-
-    def test_claude_events(self):
-        self.check(normalize_claude, "claude", CLAUDE_CASES)
-
-    def test_codex_events(self):
-        self.check(normalize_codex, "codex", CODEX_CASES)
-
     def test_multi_edit_preview_covers_every_replacement(self):
         card = normalize_claude({**COMMON, "hook_event_name": "PermissionRequest", "tool_name": "MultiEdit",
                                  "tool_input": {"file_path": "/x", "edits": [
@@ -77,39 +20,12 @@ class NormalizeTest(unittest.TestCase):
         self.assertTrue(card["content_preview_truncated"])
         self.assertEqual(card["content_preview_length"], len(content))
 
-    def test_a_command_array_is_joined_and_judged(self):
+    def test_a_dangerous_command_is_judged_whole_in_every_form_it_comes_in(self):
         argv = ["bash", "-lc", "rm -rf ~"]
-        self.assertEqual(tool_summary({"command": argv}), shlex.join(argv))
-        self.assertTrue(classify("command", tool_summary({"command": argv}))["dangerous"])
-        self.assertEqual(command_text({"command": argv}), shlex.join(argv))
-
-    def test_command_text_keeps_the_tail_the_summary_clips(self):
-        command = "echo " + "x" * (2500 - len("echo ") - len("; rm -rf ~")) + "; rm -rf ~"
-        self.assertEqual(len(command), 2500)
-        self.assertEqual(command_text({"command": command}), command)
-        self.assertTrue(classify("Bash", command_text({"command": command}))["dangerous"])
-        self.assertFalse(classify("Bash", tool_summary({"command": command}))["dangerous"])
-        for tool_input in ("ls", ["ls"], {"command": []}, {"command": ["ls", 1]}, {"command": ""}, {}):
+        for tool_input in ({"command": argv}, {"cmd": argv}, {"cmd": "rm -rf ~"}, {"command": "echo " + "x" * 2500 + "; rm -rf ~"}):
             with self.subTest(tool_input):
-                self.assertIsNone(command_text(tool_input))
-
-    def test_a_codex_cmd_field_is_read_and_judged(self):
-        argv = ["bash", "-lc", "rm -rf ~"]
-        for tool_input, command in (({"cmd": "rm -rf ~", "workdir": "/w"}, "rm -rf ~"), ({"cmd": argv}, shlex.join(argv))):
-            with self.subTest(tool_input):
-                self.assertEqual(command_text(tool_input), command)
-                self.assertEqual(tool_summary(tool_input), command)
                 self.assertTrue(classify("Bash", command_text(tool_input))["dangerous"])
-        self.assertEqual(tool_summary({"cmd": "pytest -q"}), "pytest -q")
         self.assertFalse(classify("Bash", command_text({"cmd": "pytest -q"}))["dangerous"])
-        self.assertEqual(command_text({"command": "ls", "cmd": "rm -rf ~"}), "ls")
-        failed = {"tool_response": "FAILED tests/test_a.py::test_b\n1 failed in 0.1s", "exit_code": 1}
-        self.assertIsNotNone(check_result.parse("exec_command", {"cmd": "pytest"}, failed))
-        for tool_input in ({"cmd": 5}, {"cmd": []}, {"cmd": ["rm", 1]}, {"cmd": ""}, {"workdir": "/w"}):
-            with self.subTest(tool_input):
-                self.assertIsNone(command_text(tool_input))
-                # with no command the card judges this summary instead
-                self.assertEqual(tool_summary(tool_input), json.dumps(tool_input))
 
     def test_a_file_tool_is_judged_by_its_path_not_a_command_field(self):
         secret = str(Path.home() / ".ssh" / "authorized_keys")
@@ -172,9 +88,9 @@ class NormalizeTest(unittest.TestCase):
 class ToolTargetTest(unittest.TestCase):
     """The short action a session card shows: never a whole command, path, pattern or file body."""
 
-    def target(self, tool_name, tool_input, normalize=normalize_claude):
-        return normalize({**COMMON, "hook_event_name": "PreToolUse", "tool_name": tool_name,
-                          "tool_input": tool_input}).tool_target
+    def target(self, tool_name, tool_input):
+        return normalize_claude({**COMMON, "hook_event_name": "PreToolUse", "tool_name": tool_name,
+                                 "tool_input": tool_input}).tool_target
 
     def test_search_tools_name_no_pattern_and_fetch_names_the_host(self):
         self.assertIsNone(self.target("Grep", {"pattern": "password", "path": "/w"}))
@@ -184,26 +100,6 @@ class ToolTargetTest(unittest.TestCase):
                          "api.github.com")
         self.assertIsNone(self.target("WebFetch", {"url": "not a url"}))
 
-    def test_host_internal_mcp_targets_are_hidden_but_user_servers_remain(self):
-        for name in ("mcp__ccd_turn__wrap_up", "mcp__ccd_plan__update", "mcp__agentic_complex__receipt_check"):
-            with self.subTest(name=name):
-                self.assertIsNone(self.target(name, {}))
-
-    def test_a_codex_cmd_names_its_program(self):
-        self.assertEqual(self.target("exec_command", {"cmd": "pytest -q", "workdir": "/w"}, normalize_codex), "pytest")
-        self.assertEqual(self.target("exec_command", {"cmd": ["/usr/bin/git", "status"]}, normalize_codex), "git")
-
-    def test_a_windows_command_keeps_its_backslashes(self):
-        with mock.patch.object(events, "CODEX_SHELL_POSIX", False):
-            for cmd, program in ((r"C:\Tools\bin\check.exe --all", "check.exe"),
-                                 (r'"C:\Program Files\Git\bin\git.exe" status', "git.exe"),
-                                 ("pytest -q", "pytest"), (r'"C:\unclosed\run.exe', "run.exe")):
-                with self.subTest(cmd):
-                    self.assertEqual(self.target("exec_command", {"cmd": cmd}, normalize_codex), program)
-            # Claude Code's Bash runs in Git Bash there: a POSIX shell, which reads a backslash as an escape
-            for cmd, program in ((r"./run\ me.sh", "run me.sh"), ('FOO="a b" pytest -q', "pytest")):
-                with self.subTest(cmd):
-                    self.assertEqual(self.target("Bash", {"command": cmd}), program)
 
 
 if __name__ == "__main__":

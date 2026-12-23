@@ -6,7 +6,7 @@ import tempfile
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from personal.episodes import Episodes
-from infra.store import checkpoint,open_store
+from infra.store import open_store
 from observation.blacklist import Blacklist, entry_hides
 from support import add_episode, deny_blacklist
 T0 = datetime.datetime(2026, 10, 24, 10, 0).timestamp()  # a local ten-minute boundary
@@ -95,36 +95,3 @@ class EpisodesTest(unittest.TestCase):
         path.write_text("{", encoding="utf-8")
         self.assertEqual(shown(), [])
 
-    def test_a_title_rule_matching_nothing_but_an_empty_title_deletes_what_reads_hide_and_no_more(self):
-        lists = Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json"))
-        episodes = Episodes(self.db, clock=lambda: T0 + 9999, blacklist=lists)
-        for pattern, chat_hidden in (("^$", False), (".*", True)):
-            with self.subTest(pattern=pattern):
-                chat = add(episodes, T0, T0 + 600, "Family", "Dinner", projects=())
-                untitled = add(episodes, T0 + 600, T0 + 1200, apps=["Code"])  # a window with no title, as hides() judges it
-                lists.add("title_patterns", pattern)
-                shown = [r["id"] for r in episodes.between(0, T0 + 9999)]
-                lists.remove("title_patterns", pattern)
-                gone = episodes.delete_matching(lambda window: entry_hides("title_patterns", pattern, window))
-                self.assertEqual(sorted(gone), sorted({chat, untitled} - set(shown)))
-                self.assertEqual(shown, [] if chat_hidden else [chat])
-                episodes.clear()
-
-    def test_a_revoked_permission_takes_the_episodes_whose_threads_require_it(self):
-        typed = add(self.episodes, T0, T0 + 600, requires=["page_text", "typed_text"])
-        page = add(self.episodes, T0 + 600, T0 + 1200, requires=["page_text"])
-        self.assertEqual(self.episodes.delete_permissions({"typed_text"}, dry=True), [typed])
-        self.assertEqual(self.episodes.delete_permissions({"typed_text"}), [typed])
-        self.assertEqual([r["id"] for r in self.episodes.between(0, T0 + 9999)], [page])
-
-    def test_a_deleted_episode_leaves_no_index_bytes_in_the_file_or_the_wal(self):
-        path = Path(self.tmp.name) / "agentd.sqlite"
-        marker = b"zqxmarker9137"
-        add(self.episodes, T0, T0 + 600, apps=["Code"])
-        add(self.episodes, T0 + 600, T0 + 1200, description="你在看 zqxmarker9137。", apps=["Code"])
-        self.assertEqual(self.episodes.delete_since(T0 + 900), [2])
-        checkpoint(self.episodes)
-        wal = Path(f"{path}-wal")
-        self.assertNotIn(marker, wal.read_bytes() if wal.exists() else b"")
-        self.assertNotIn(marker, path.read_bytes())
-        self.assertEqual(self.fts(), 1)

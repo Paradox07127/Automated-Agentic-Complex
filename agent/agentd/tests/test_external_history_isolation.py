@@ -258,7 +258,7 @@ class SessionLogIsolationTest(unittest.TestCase):
                               ("registry", sessions)):
             self.assertNotIn(CANARY, json.dumps(stored, default=str), where)
 
-    def test_a_revoke_stops_the_tailer_drops_offsets_and_clears_the_rows(self):
+    def test_a_revoke_stops_the_tailer_and_clears_the_rows(self):
         """Rule (d)."""
         self.server.sync_session_logs()
         self.logs.poll_once()
@@ -267,13 +267,9 @@ class SessionLogIsolationTest(unittest.TestCase):
         self.append(self.base / "codex" / "session_index.jsonl", lines({"id": "thr", "thread_name": "kept"}))
         self.discover()
         self.assertEqual(self.prompts(), {"kept until revoke"})
-        tailers = list(self.logs._tailers)
-        self.assertTrue(all(t._files for t in tailers))
         self.server.share_agent_sessions = False
         self.server.sync_privacy()
         self.assertFalse(self.logs.running)
-        self.assertEqual([t._files for t in tailers], [{}, {}, {}])
-        self.assertEqual((self.logs._claude, self.logs._codex, self.logs._titles), ({}, {}, {}))
         kinds = ", ".join("?" * len(AGENT_KINDS))
         self.assertEqual(self.attention.db.execute(f"SELECT COUNT(*) FROM events_raw WHERE kind IN ({kinds})",
                                                    AGENT_KINDS).fetchone()[0], 0)

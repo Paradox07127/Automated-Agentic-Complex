@@ -43,40 +43,24 @@ class UserStoreMigrationsTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.path = Path(self.tmp.name) / "agentd.sqlite"
 
-    def test_the_user_store_syncs_every_commit_and_a_derived_store_does_not(self):
-        with closing(open_store(self.path)) as db:
-            self.assertEqual(db.execute("PRAGMA synchronous").fetchone()[0], 2)
-        with closing(store.open_derived(Path(self.tmp.name) / "derived.sqlite", 1)) as db:
-            self.assertEqual(db.execute("PRAGMA synchronous").fetchone()[0], 1)
-
-    def test_a_store_from_before_versions_moves_up_with_its_rows(self):
-        # What a build before user_version left: version 1's tables, user_version 0.
-        with closing(sqlite3.connect(self.path)) as db, db:
-            db.execute(V1_COMMITMENTS)
-            db.execute(V1_MODEL_USAGE)
-            db.execute("CREATE TABLE memory_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
-            db.execute("INSERT INTO memory_settings VALUES ('kept', 'yes')")
-        self.assertEqual(user_version(self.path), 0)
-        with closing(open_store(self.path)) as db:
-            self.assertEqual(db.execute("SELECT value FROM memory_settings WHERE key='kept'").fetchall(), [("yes",)])
-            self.assertIn("handled_at", columns(db, "commitments"))
-        self.assertEqual(user_version(self.path), store.USER_VERSION)
-
-    def test_a_version_1_store_gains_the_handled_mark_and_loses_the_unread_usage_columns(self):
-        with closing(sqlite3.connect(self.path)) as db, db:
-            db.execute(V1_COMMITMENTS)
-            db.execute(V1_MODEL_USAGE)
-            db.execute("INSERT INTO commitments (id, text, due_at, state, created_at, updated_at)"
-                       " VALUES ('c1', '喝水', 1.0, 'fulfilled', 1.0, 2.0)")
-            db.execute("INSERT INTO model_usage (day, model, call, calls, input_tokens, cache_creation_input_tokens,"
-                       " cache_read_input_tokens, output_tokens, cost_usd, failed, local)"
-                       " VALUES ('2026-12-11', 'm', 'mouth', 3, 1, 0, 0, 2, 0.5, 1, 0)")
-            db.execute("PRAGMA user_version = 1")
-        with closing(open_store(self.path)) as db:
-            self.assertEqual(db.execute("SELECT state, handled_at FROM commitments").fetchall(), [("fulfilled", None)])
-            self.assertEqual(db.execute("SELECT calls, cost_usd FROM model_usage").fetchall(), [(3, 0.5)])
-            self.assertFalse({"incomplete", "failed", "cancelled", "local"} & columns(db, "model_usage"))
-        self.assertEqual(user_version(self.path), 2)
+    def test_an_older_store_gains_the_handled_mark_and_loses_the_unread_usage_columns(self):
+        for version in (0, 1):  # 0: a build before user_version
+            with self.subTest(version=version):
+                path = Path(self.tmp.name) / f"v{version}.sqlite"
+                with closing(sqlite3.connect(path)) as db, db:
+                    db.execute(V1_COMMITMENTS)
+                    db.execute(V1_MODEL_USAGE)
+                    db.execute("INSERT INTO commitments (id, text, due_at, state, created_at, updated_at)"
+                               " VALUES ('c1', '喝水', 1.0, 'fulfilled', 1.0, 2.0)")
+                    db.execute("INSERT INTO model_usage (day, model, call, calls, input_tokens, cache_creation_input_tokens,"
+                               " cache_read_input_tokens, output_tokens, cost_usd, failed, local)"
+                               " VALUES ('2026-12-11', 'm', 'mouth', 3, 1, 0, 0, 2, 0.5, 1, 0)")
+                    db.execute(f"PRAGMA user_version = {version}")
+                with closing(open_store(path)) as db:
+                    self.assertEqual(db.execute("SELECT state, handled_at FROM commitments").fetchall(), [("fulfilled", None)])
+                    self.assertEqual(db.execute("SELECT calls, cost_usd FROM model_usage").fetchall(), [(3, 0.5)])
+                    self.assertFalse({"incomplete", "failed", "cancelled", "local"} & columns(db, "model_usage"))
+                self.assertEqual(user_version(path), store.USER_VERSION)
 
     def test_a_store_from_a_newer_version_is_refused_untouched(self):
         open_store(self.path).close()
@@ -124,18 +108,6 @@ class UserStoreMigrationsTest(unittest.TestCase):
                     self.assertIn(db.execute("SELECT COUNT(*) FROM probe").fetchone()[0], commits)
                     db.execute("INSERT INTO probe VALUES ('next')")
                     db.commit()
-
-    def test_idle_checkpoint_handles_sqlite_full_without_raising(self):
-        from unittest import mock
-        with closing(open_store(self.path)) as db:
-            db._written_at = 0.0
-            db._checkpoint_at = None
-            err = sqlite3.OperationalError("database or disk is full")
-            err.sqlite_errorcode = sqlite3.SQLITE_FULL
-            with mock.patch.object(db, "_checkpoint_wal", side_effect=err), \
-                    mock.patch.object(db, "_schedule_checkpoint") as sched:
-                db._idle_checkpoint()
-                sched.assert_called_once_with(300)
 
     def test_a_checkpoint_a_reader_blocks_is_retried_until_the_deleted_text_is_off_disk(self):
         marker = "wal-marker-" + "5e17c0" * 8

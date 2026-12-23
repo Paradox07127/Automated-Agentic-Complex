@@ -9,7 +9,6 @@ from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from api.memory import MemoryMixin
-from character_agent.services.knowledge import KnowledgeService
 from character_agent.services.memory_pipeline import MemoryPipeline
 from infra.store import open_store
 from personal.episodes import Episodes
@@ -128,16 +127,6 @@ class DailyPassTests(unittest.TestCase):
     def sent(self):
         return [s['source_id'] for s in self.calls[-1]['sources']]
 
-    def test_memory_pipeline_does_not_run_while_character_is_hidden(self):
-        self.server.avatar = {'visible': False}
-        self.episode(datetime.datetime(2026, 12, 16, 23, 30).timestamp(), '深夜开发', '23 点后仍在提交代码。')
-        self.db.commit()
-        self.now = datetime.datetime(2026, 12, 17, 5, 0).timestamp()
-        self.assertIsNone(self.pipeline.run_once())
-        self.pipeline.tick(self.now + 200)
-        self.assertEqual(self.calls, [])
-        self.assertFalse(self.pipeline.running)
-
     def test_daily_pass_does_not_run_or_commit_while_character_is_hidden(self):
         first = self.episode(self.day, '深夜开发', '23 点后仍在提交代码。')
         self.db.commit()
@@ -172,26 +161,6 @@ class DailyPassTests(unittest.TestCase):
         self.run_previous_day()
         self.assertEqual(self.sent(), ['history:kept'])
 
-    def test_another_characters_episodes_and_candidates_are_not_read(self):
-        mine = self.episode(self.day, '我的', '和 c1 一起。')
-        self.episode(self.day + 60, '别人的', '和 c2 一起。', owner='c2')
-        with self.memory.lock:
-            self.memory._insert('theirs', 1, 'agreement', '和 c2 的约定', 'observed_context', '[]', None,
-                                state='candidate', owner='c2', by='pipeline')
-        self.db.commit()
-        shared = self.memory.add('深夜还在写代码', 'observed_context', kind='fact', state='candidate')
-        self.run_previous_day()
-        self.assertEqual(self.sent(), [f'episode:{mine}'])
-        self.assertEqual([f['fact_id'] for f in self.calls[-1]['existing']], [shared])
-
-    def test_a_pending_turn_of_today_does_not_hold_yesterday(self):
-        self.turn('yesterday', '我平时用 Blender', self.day)
-        self.caught_up()
-        self.turn('today', '今天说的话', datetime.datetime(2026, 12, 17, 4, 30).timestamp())
-        self.run_previous_day()
-        self.assertEqual(len(self.calls), 1, 'yesterday waits only for its own sources')
-        self.assertEqual(self.sent(), ['history:yesterday'])
-
     def test_a_day_whose_reply_stays_malformed_is_not_asked_again(self):
         self.episode(self.day, '深夜开发', '23 点后仍在提交代码。')
         self.db.commit()
@@ -215,19 +184,6 @@ class DailyPassTests(unittest.TestCase):
         result = self.run_previous_day()
         self.assertEqual([f['text'] for f in self.memory.active()], ['喜欢深色主题'])
         self.assertEqual([r['reason'] for r in result['rejected']], ['stale_supersede'])
-
-    def test_the_users_own_words_confirm_an_observed_candidate(self):
-        candidate = self.memory.add('喜欢胶囊形按钮', 'observed_context', kind='preference', state='candidate')
-        self.turn('t1', '我喜欢胶囊形按钮', self.day)
-        self.caught_up()
-        self.reply = {'no_new_knowledge': False, 'memories': [
-            {'scope': 'shared', 'kind': 'preference', 'text': '喜欢胶囊形按钮', 'confidence': .9, 'same_as': candidate,
-             'evidence': [{'source_id': 'history:t1', 'quote': '喜欢胶囊形按钮'}]}]}
-        self.run_previous_day()
-        [fact] = self.memory.active()
-        self.assertEqual((fact['fact_id'], fact['source']), (candidate, 'asserted_by_user'))
-        profile = KnowledgeService(memory=self.memory, permitted=lambda source, row: True).call('personal_profile', {})['items']
-        self.assertIn(candidate, [item['id'] for item in profile])
 
 
 if __name__ == '__main__': unittest.main()

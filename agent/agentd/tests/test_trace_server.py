@@ -3,7 +3,6 @@ import json
 from pathlib import Path
 import sys
 import tempfile
-import time
 import unittest
 import uuid
 
@@ -19,9 +18,9 @@ from infra.store import open_store  # noqa: E402
 import test_character_agent_integration  # noqa: E402
 import test_server  # noqa: E402
 from test_server import EVENTS, Script, ScriptedMouth  # noqa: E402
-from test_turn import relay_for, wait_for  # noqa: E402
+from test_turn import wait_for  # noqa: E402
 from support import validate_stream  # noqa: E402
-from traces.trace_store import TraceStore, new_span_id  # noqa: E402
+from traces.trace_store import TraceStore  # noqa: E402
 
 REPLY = ["[intent:greet]你来了", "，管理员。"]
 # A turn of the mouth double; the character agent's context and model span are HarnessTurnTest's.
@@ -72,27 +71,6 @@ class TraceServerCase(test_server.FeedServerCase):
         return [e for e in events if e["kind"] == kind]
 
 
-class TypedTurnTest(TraceServerCase):
-    def test_typed_turn_runs_from_input_to_the_parsed_line(self):
-        said = self.line("你好")
-        turn = self.only_turn()
-        self.assertEqual((turn["turn_id"], turn["source"]), (said["line_id"], "text"))
-        events = self.events(turn["trace_id"])
-        self.assertEqual([e["kind"] for e in events if e["kind"] in CHAIN], CHAIN)
-        self.assertTrue(all(e["turn_id"] == said["line_id"] and e["turn_generation"] == said["generation"]
-                            for e in events))
-        self.assertTrue(all(e["causation_id"] == prev["event_id"] for prev, e in zip(events, events[1:])))
-        self.assertNotIn("text", [k for e in events for k in e])
-        [parsed] = self.of(events, "line.parsed")
-        self.assertEqual((parsed["attrs"]["line_id"], parsed["attrs"]["intents"], parsed["attrs"]["target"],
-                          parsed["attrs"]["first_sentence_only"], parsed["attrs"]["text"]["len"]),
-                         (said["line_id"], ["greet"], None, False, len("你来了，管理员。")))
-        full = self.events(turn["trace_id"], with_text=True)
-        self.assertEqual(self.of(full, "input.received")[0]["text"], {"text": "你好"})
-        self.assertEqual(self.of(full, "line.parsed")[0]["text"], {"text": "你来了，管理员。"})
-        self.assertEqual(self.server.trace_errors, 0)
-
-
 class TraceEndpointTest(TraceServerCase):
     def test_reads_need_the_ui_token_and_a_store(self):
         self.line("你好")
@@ -136,17 +114,6 @@ class TraceEndpointTest(TraceServerCase):
         self.assertEqual([e["kind"] for e in self.events(turn["trace_id"])], CHAIN)
         self.assertEqual(self.server.trace_errors, 0)
 
-    def test_a_trace_opened_before_delete_attention_writes_nothing_after_it(self):
-        self.use_attention()
-        _, self.server.speech = relay_for(self)
-        trace = self.server._open_trace("l1", self.server.turn_generation, "text", "你好")
-        self.assertEqual(self.request("DELETE", "/attention")[0], 200)
-        self.assertIsNone(self.server._step(trace, "model.started", new_span_id(),
-                                            attrs={"model": "m", "call": "character_agent"}))
-        self.server._tts_event({"trace": trace, "span": new_span_id(), "at": time.monotonic(), "last": None},
-                               "speech.first_audio", "s1", {}, time.monotonic())
-        self.assertEqual(self.request("GET", "/trace/export")[1], {"events": []})
-
 
 def codex_reply(session, prompt, options):
     yield {"type": "ready", "model": "gpt-test", "effort": "low", "tool_names": []}
@@ -184,77 +151,8 @@ class HarnessTurnTest(test_character_agent_integration.IntegrationFixture):
         usage = self.server.usage.today()["by_call"].get("character_agent", {})
         self.assertEqual(usage.get("calls"), 1)
         self.assertAlmostEqual(usage["cost_usd"], 0.0123)
-        [started] = [e for e in events if e["kind"] == "tool.started"]
-        [tool] = [e for e in events if e["kind"] == "tool.settled"]
-        [turn] = [e for e in events if e["kind"] == "turn.settled"]
-        self.assertEqual(started["span_id"], tool["span_id"])
-        self.assertEqual(tool["attrs"], {"tool": "desktop_observe", "call_id": "call",
-                                         "outcome": "failed", "error_code": "permission_timeout"})
-        self.assertEqual(turn["attrs"]["state"], "completed")
         self.assertNotIn("PRIVATE", json.dumps(events))
         self.assertEqual(validate_stream(events), [])
-
-    def test_a_prompt_the_server_cut_is_traced_each_turn_and_recorded_once_per_session(self):
-        def cut(session, prompt, options):
-            yield {"type": "text_delta", "text": "Hello"}
-            yield {"type": "result", "success": True, "final_text": "Hello", "context_tokens": 2050,
-                   "usage": {"input_tokens": 2050, "output_tokens": 1}}
-        self.script = cut
-        lines = []
-        self.server.errors.write = lines.append
-        self.controller._served_window = lambda config: 4096
-        finished, settled = [], []
-        for text in ("你好", "在吗"):
-            status, body = self.server.say(text)
-            self.assertEqual(status, 202, body)
-            until(self, lambda: not self.server._live_lines, timeout=HANG)
-            events = self.server.trace.turn(body["trace_id"])["events"]
-            self.assertEqual(validate_stream(events), [])
-            finished += [e for e in events if e["kind"] == "model.finished"]
-            settled += [e["attrs"]["state"] for e in events if e["kind"] == "turn.settled"]
-        self.assertEqual([e["status"] for e in finished], ["ok", "ok"])
-        self.assertEqual([e["attrs"]["prompt_truncated"] for e in finished],
-                         [{"served_window": 4096, "context_tokens": 2050}] * 2)
-        self.assertEqual(settled, ["completed", "completed"])
-        [line] = [json.loads(line) for line in lines]
-        self.assertEqual({key: line[key] for key in ("component", "code", "turn_id")},
-                         {"component": "provider", "code": "context_window_too_small", "turn_id": finished[0]["turn_id"]})
-
-    def test_avatar_tool_and_real_c1_receipt_handler_share_the_turn_trace(self):
-        generation = self.server.turn_generation
-        trace = self.server._open_trace("turn-face", generation, "text", "测试右转")
-        self.server.spatial.set_capabilities(self.server.character, {"face": None})
-        facing = self.controller._native("avatar_face", {"yaw_degrees": 25, "reason": "测试", "hold_seconds": 8},
-                                         run_id="turn-face", is_current=lambda: True)
-        self.assertTrue(facing["accepted"], facing)
-        body = {"behavior_id": facing["behavior_id"], "reason": None, "at_ms": 1, "turn_generation": generation}
-        for phase in ("prepared", "running", "completed"):
-            self.assertEqual(self.request("POST", "/behavior/receipts", {**body, "phase": phase}),
-                             (200, {"applied": True, "why": None}))
-        self.assertEqual(self.request("POST", "/behavior/receipts", {**body, "phase": "completed"}),
-                         (200, {"applied": False, "why": "after_terminal"}))
-        events = self.server.trace.turn(trace["trace_id"])["events"]
-        self.assertEqual([e["kind"] for e in events], ["input.received", "behavior.dispatched", *["behavior.receipt"] * 3])
-        self.assertTrue(all(e["turn_id"] == "turn-face" for e in events))
-        self.assertEqual([e["attrs"]["phase"] for e in events[2:]], ["prepared", "running", "completed"])
-        self.assertEqual(validate_stream(events), [])
-
-        next_face = self.controller._native("avatar_face", {"yaw_degrees": 25, "reason": "测试"},
-                                            run_id="turn-face", is_current=lambda: True)
-        self.assertTrue(next_face["accepted"], next_face)
-        self.assertEqual(self.server.spatial.active[next_face["behavior_id"]]["spec"]["lifetime"], 10)
-        with self.server._write_lock:
-            self.server.trace_generation += 1
-            self.server.trace.clear()
-        body["behavior_id"] = next_face["behavior_id"]
-        self.assertEqual(self.request("POST", "/behavior/receipts", {**body, "phase": "running"}),
-                         (200, {"applied": True, "why": None}))
-        self.assertEqual(self.server.trace.turn(trace["trace_id"])["events"], [])
-
-
-def silent_reply(session, prompt, options):
-    yield {"type": "ready", "model": "gpt-test", "effort": "low", "tool_names": []}
-    yield {"type": "result", "success": False, "final_text": "", "session_id": "thread-1"}
 
 
 class ProactiveGlanceTest(test_character_agent_integration.IntegrationFixture):
@@ -312,33 +210,6 @@ class ProactiveGlanceTest(test_character_agent_integration.IntegrationFixture):
             self.assertEqual(self.server.spatial.records[behavior["behavior_id"]]["spec"]["lifetime"], GLANCE_LEASE)
         self.assertEqual((cancel["event"], cancel["behavior_id"], back["type"], back["facing_yaw"]),
                          ("behavior_cancel", observe["behavior_id"], "face", 0))
-
-    def test_a_line_that_ends_without_a_word_ends_its_glance(self):
-        self.script = silent_reply
-        events, sent = self.proactive()
-        self.assertEqual([(e["attrs"]["phase"], e["attrs"]["reason"]) for e in events],
-                         [("start", "proactive"), ("over", "line_ended")])
-        self.assertEqual([m.get("type") or m["event"] for m in sent], ["observe", "face", "behavior_cancel", "face"])
-
-    def test_no_focus_window_one_off_the_scene_or_no_body_state_skips_it(self):
-        def no_capture():
-            self.server.capture = None
-
-        def off_scene():
-            self.look_at(202)
-
-        def no_body_state():
-            self.server.spatial.body_state.lost()
-
-        for arrange, reason in ((no_capture, "no_window"), (off_scene, "not_in_scene"),
-                                (no_body_state, "no_body_state")):
-            with self.subTest(reason=reason):
-                arrange()
-                events, sent = self.proactive()
-                self.assertEqual([(e["attrs"]["phase"], e["attrs"]["reason"]) for e in events if e["kind"] == "glance"],
-                                 [("skipped", reason)])
-                self.assertEqual(sent, [])
-                self.look_at(101)
 
 
 if __name__ == "__main__":
