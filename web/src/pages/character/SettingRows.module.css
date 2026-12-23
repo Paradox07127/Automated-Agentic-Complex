@@ -1,4 +1,4 @@
-/* `.row` is the character pane's SRow on 外观, 声线, 设定 and 模组设置, `.plate` a group of them; `.marks` the 行为 and 画面 rows' marks on the settings page. */
+/* `.row` is the character pane's SRow on 外观, 声线 and 模组设置, `.plate` a group of them; `.marks` the 行为 and 画面 rows' marks on the settings page. */
 
 /* The settings page's 330 control column; a narrower panel narrows it and keeps the title at least 140 px. */
 .row {
@@ -19,7 +19,7 @@
   box-shadow: inset 3px 0 0 var(--ef-danger-text), inset 0 0 0 1px var(--ef-slab-rim);
 }
 
-/* 声线 and 设定: a group's rows on one plate on the window's theme, split by hairlines; the stripes and contour once, at its top. */
+/* 声线: a group's rows on one plate on the window's theme, split by hairlines; the stripes and contour once, at its top. */
 .plate {
   display: flex;
   flex: none;

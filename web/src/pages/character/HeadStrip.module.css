@@ -85,14 +85,7 @@
 }
 
 /* Compact (925 × 515 and alike): the keys nearer the corner. */
-@container op (max-width: 1100px) {
-  .keys {
-    bottom: 10px;
-    left: calc(var(--strip) + 14px);
-  }
-}
-
-@container op (max-height: 560px) {
+@container op (max-width: 1100px) or (max-height: 560px) {
   .keys {
     bottom: 10px;
     left: calc(var(--strip) + 14px);

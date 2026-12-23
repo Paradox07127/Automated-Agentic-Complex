@@ -19,7 +19,6 @@ import { Btn, Empty, ErrBar, Field, Fold, IconBtn, PresetField, SecHead, Select,
 import { DarkRow, FootBar, GameSeg, LoadBar, PowerState, StatusLamp } from '../../ui/game';
 import { MODELS_KEY } from '../settings/groups/BreezeModels';
 import { BreezeVoice, failText, refsKey, voiceKey } from './BreezeVoice';
-import { SaveNote } from './Commit';
 import { useAppTheme } from './useAppTheme';
 import { Panel } from './Panel';
 import { readFail, useCharSettings } from './settings';
@@ -753,7 +752,9 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
               <>
                 {changed > 0 && (
                   <span className={styles.note}>
-                    <SaveNote n={changed} />
+                    <span>
+                      <Trans t={t} i18nKey="commit.changed" count={changed} components={{ num: <span className={styles.num} /> }} />
+                    </span>
                   </span>
                 )}
                 <Btn size="sm" disabled={saving || changed === 0} disabledReason={t('voice.noChanges')} onClick={drop}>

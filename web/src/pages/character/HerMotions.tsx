@@ -6,7 +6,8 @@ import type { Toast } from '../../shell/feedback';
 import { motionImportReason } from '../../features/character/labels';
 import { Btn, Dialog, Empty, ErrBar, IconBtn, SecHead } from '../../ui';
 import { DarkRow, GameSeg } from '../../ui/game';
-import { forgetHerMotion, herMotionReason, keepHerMotion, readHerMotions, type HerMotion } from './api';
+import type { MotionsLibraryItemResponse } from '../../bridge/agentd-routes.generated';
+import { forgetHerMotion, herMotionReason, keepHerMotion, readHerMotions } from './api';
 import { failed } from './operatorScene';
 import styles from './HerMotions.module.css';
 import { useKeptError } from '../../data/keptError';
@@ -47,8 +48,8 @@ export function HerMotions(p: HerMotionsProps) {
     if (lost) p.onSelect(null);
   }, [lost]);
 
-  const show = (m: HerMotion) => {
-    p.onSelect({ id: m.id, seconds: m.seconds, prompt: m.prompt });
+  const show = (m: MotionsLibraryItemResponse) => {
+    p.onSelect({ id: m.id, seconds: m.length_s, prompt: m.prompt });
     void getBridge().avatar.preview.playGenerated(m.id).catch((e: unknown) => {
       failed(t('generate.play'), p.toast)(e);
       again();
@@ -59,11 +60,11 @@ export function HerMotions(p: HerMotionsProps) {
     setBusyId((cur) => (cur === id ? null : cur));
     again();
   };
-  const keep = (m: HerMotion) => {
+  const keep = (m: MotionsLibraryItemResponse) => {
     setBusyId(m.id);
     void keepHerMotion(m.id, !m.kept).catch((e: unknown) => fail(m.kept ? 'unkeep' : 'keep', herMotionReason(e))).finally(settled(m.id));
   };
-  const add = (m: HerMotion) => {
+  const add = (m: MotionsLibraryItemResponse) => {
     setAddingId(m.id);
     void getBridge().character.addHerMotion(p.character, m.id, m.prompt).then((r) => {
       if (!r.ok) return fail('add', motionImportReason(r.reason, r.detail));
@@ -110,7 +111,7 @@ export function HerMotions(p: HerMotionsProps) {
               <DarkRow
                 compact
                 title={<span title={m.prompt}>{m.prompt}</span>}
-                sub={`${t(`herMotions.source.${m.source}`)} │ ${t('generate.seconds', { seconds: m.seconds.toFixed(1) })}`}
+                sub={`${t(`herMotions.source.${m.source}`)} │ ${t('generate.seconds', { seconds: m.length_s.toFixed(1) })}`}
                 selected={p.selected === m.id}
                 onPress={p.off == null ? () => show(m) : undefined}
                 end={

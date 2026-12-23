@@ -3,6 +3,7 @@
 import type { WireVoiceBaseModel, WireVoiceModel, WireVoiceModelJob, WireVoiceModels } from '../domain/wire';
 import { shellPlatform } from '../bridge/platformText';
 import type { MockResponse, MockRoute } from './types';
+import { bad, ok } from './respond';
 import { hashQuery } from '../ui/pageQuery';
 
 const CATALOG: WireVoiceModel[] = [
@@ -21,12 +22,11 @@ function opening(): WireVoiceModels {
 
 let lib: WireVoiceModels | null = null;
 const now = (): WireVoiceModels => (lib ??= opening());
-const ok = (): MockResponse => ({ status: 200, body: now() });
 const set = (patch: Partial<WireVoiceModels>, models = now().models): MockResponse => {
   lib = { ...now(), ...patch, models };
-  return ok();
+  return ok(now());
 };
-const busy = (): MockResponse | null => (now().job && now().job!.state !== 'failed' ? { status: 409, body: { error: 'busy' } } : null);
+const busy = (): MockResponse | null => (now().job && now().job!.state !== 'failed' ? bad('busy', 409) : null);
 const idOf = (body: unknown): string => String((body as { id?: unknown } | null)?.id ?? '');
 
 const BASE_BYTES = 2_636_117_526;
@@ -44,7 +44,7 @@ let base: WireVoiceBaseModel | null = null;
 const baseNow = (): WireVoiceBaseModel => (base ??= baseOpening());
 const baseSet = (patch: Partial<WireVoiceBaseModel>): MockResponse => {
   base = { ...baseNow(), ...patch };
-  return { status: 200, body: base };
+  return ok(base);
 };
 const baseRuns = () => baseNow().state === 'downloading' || baseNow().state === 'verifying';
 const baseStart = (fraction: number): MockResponse =>
@@ -56,20 +56,20 @@ export const routes: MockRoute[] = [
   { method: 'POST', path: '/voice/base/retry', handler: () => baseStart(0.05) },
   { method: 'POST', path: '/voice/base/cancel', handler: () => baseSet(baseAbsent) },
   { method: 'POST', path: '/voice/base/import', handler: () => baseStart(0.1) },
-  { method: 'DELETE', path: '/voice/base', handler: () => (baseRuns() ? { status: 409, body: { error: 'busy' } } : baseSet(baseAbsent)) },
+  { method: 'DELETE', path: '/voice/base', handler: () => (baseRuns() ? bad('busy', 409) : baseSet(baseAbsent)) },
   {
     method: 'DELETE',
     path: '/voice/base/old/:version',
     handler: ({ params }) =>
-      params.version === baseNow().version ? { status: 409, body: { error: 'current' } } : baseSet({ old: baseNow().old.filter((o) => o.version !== params.version) }),
+      params.version === baseNow().version ? bad('current', 409) : baseSet({ old: baseNow().old.filter((o) => o.version !== params.version) }),
   },
-  { method: 'GET', path: '/voice/models', handler: ok },
+  { method: 'GET', path: '/voice/models', handler: () => ok(now()) },
   {
     method: 'POST',
     path: '/voice/models/download',
     handler: ({ body }) => {
       const m = now().models.find((x) => x.id === idOf(body));
-      if (!m) return { status: 404, body: { error: 'unknown_model' } };
+      if (!m) return bad('unknown_model', 404);
       return busy() ?? set({ job: { id: m.id, source: 'huggingface', fraction: 0.05, bytes: Math.round(0.05 * m.bytes), state: 'downloading', reason: null } });
     },
   },
@@ -79,7 +79,7 @@ export const routes: MockRoute[] = [
     path: '/voice/models/import',
     handler: () => {
       const job: WireVoiceModelJob = { id: 'imported-1', source: null, fraction: 0.1, bytes: 310_000_000, state: 'importing', reason: null };
-      return busy() ?? (set({ job }), { status: 202, body: { job } });
+      return busy() ?? (set({ job }), ok({ job }, 202));
     },
   },
   {

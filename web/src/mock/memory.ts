@@ -2,7 +2,7 @@ import type { WireEpisode, WireFact } from '../domain/wire';
 import { isoWithOffset } from '../domain/units';
 import type { MockResponse, MockRoute } from './types';
 import { bad, obj, ok } from './respond';
-import { CHARACTER, E3, F1, F5 } from './fixtures/ids';
+import { CHARACTER, E3 } from './fixtures/ids';
 import {
   MINUTE,
   NOW,
@@ -11,10 +11,13 @@ import {
   WIRE_EPISODES,
   WIRE_FACTS,
   WIRE_MEMORY_PAUSED,
+  WIRE_MEMORY_RUNS,
+  WIRE_SPARSE_FACTS,
+  WIRE_SPARSE_MEMORY_RUNS,
   isoAt,
+  memoryRunDetail,
   TODAY,
 } from './fixtures';
-import { V31_FACTS, V31_RUNS, V31_SPARSE_FACTS, V31_SPARSE_RUNS, v31RunDetail } from './memory-v31';
 import { addVersion, factVersionRoutes, versionsOf } from './factVersions';
 import { factCascadeRoutes } from './factCascade';
 import { hashQuery } from '../ui/pageQuery';
@@ -23,61 +26,6 @@ import { hashQuery } from '../ui/pageQuery';
 // this module's copy, so a demo shows what it just did; a reload starts from the fixtures again.
 
 const NOW_S = NOW / 1000;
-
-/** `GET /memory/runs` rows of both purposes, newest first (ca/memory_service.py list()); memory_extract ends committed or no_new_knowledge. */
-const RUNS = (
-  [
-    ['memory_extract', 'committed'],
-    ['conversation', 'completed'],
-    ['memory_extract', 'no_new_knowledge'],
-    ['conversation', 'failed'],
-    ['memory_extract', 'committed'],
-    ['conversation', 'completed'],
-    ['conversation', 'cancelled'],
-    ['memory_extract', 'no_new_knowledge'],
-    ['conversation', 'completed'],
-    ['memory_extract', 'committed'],
-  ] as const
-).map(([purpose, state], i) => ({
-  run_id: `mrun-${String(i).padStart(2, '0')}`,
-  backend: 'codex',
-  model: 'gpt-5-mini',
-  character_id: CHARACTER,
-  started_at: NOW_S - (i + 1) * 1800,
-  finished_at: NOW_S - (i + 1) * 1800 + 42,
-  state,
-  prompt_version: `${purpose}-v2`,
-  redacted_reason: null,
-}));
-
-/** The memory journal keys an `agent_run:` evidence ref by the chat line it read (integration.py), not by a task's run id. */
-const EXTRACT_RUN = 'turn-305';
-const TASK_RUN_REF = 'agent_run:run-8d03';
-
-/** Detail kept for a run (memory_service.py `get`): the failed and cancelled ones are past the 48 h window. */
-function runDetail(id: string) {
-  const extract = id === EXTRACT_RUN;
-  const run = extract ? { ...RUNS[0]!, run_id: id } : RUNS.find((r) => r.run_id === id);
-  if (!run) return null;
-  const gone = run.state === 'failed' || run.state === 'cancelled';
-  const said = run.prompt_version.startsWith('conversation') ? '按项目分组，不要按日期。' : '';
-  const proposals =
-    run.state === 'no_new_knowledge'
-      ? []
-      : extract
-        ? [{ proposal: { operation: 'add', text: '周报按项目分组', evidence_quote: '按项目分组，不要按日期。' }, receipt: { outcome: 'candidate', fact_id: F1, version: 1 } }]
-        : [{ proposal: { operation: 'add', text: '按项目分组', evidence_quote: '按项目分组' }, receipt: { outcome: 'stored', fact_id: 'f0run', version: 1 } }];
-  return {
-    ...run,
-    input_sha256: 'a3f1c9',
-    detail: gone ? null : { user_input: said, request: said ? JSON.stringify({ user: said, facts: [] }) : '', request_truncated: false, proposals, output: said ? '好，我按目录把提交归到 4 个项目里重写。' : null },
-    redacted_reason: gone ? 'expired' : null,
-    events: [
-      { seq: 1, at: run.started_at + 1, event: 'context', mode: 'memory', references: [] },
-      ...proposals.map((p, i) => ({ seq: i + 2, at: run.started_at + 20, event: 'proposal', operation: 'add', outcome: p.receipt.outcome, reason: null })),
-    ],
-  };
-}
 
 /** `GET /episodes/{id}/evidence` (server.py `_episode_evidence`, character kernel): the source items the run read, each as JSON, and its receipt. */
 function evidenceOf(e: WireEpisode) {
@@ -94,21 +42,9 @@ function evidenceOf(e: WireEpisode) {
   };
 }
 
-/** The memory page's own demos (`#/memory…`) read the prototype set; ⌘K on other pages and unit tests keep the shared fixtures,
- *  but 主页's `demo=palette` the facts the mockup's ⌘K finds for 「周报」. */
-type SetKey = 'base' | 'v31' | 'sparse' | 'palette';
-const setKey = (): SetKey => {
-  const hash = globalThis.location?.hash ?? '';
-  if (!/^#\/memory(?:[?/]|$)/.test(hash)) return hashQuery().get('demo') === 'palette' ? 'palette' : 'base';
-  return hashQuery().get('demo') === 'sparse' ? 'sparse' : 'v31';
-};
-const BASE = WIRE_FACTS.map((f) => ({ ...f, evidence: f.evidence.map((ref) => (ref === TASK_RUN_REF ? `agent_run:${EXTRACT_RUN}` : ref)) }));
-const store: Record<SetKey, WireFact[]> = {
-  base: BASE,
-  palette: BASE.filter((f) => f.fact_id !== F5).map((f) => (f.fact_id === F1 ? { ...f, text: '周报按项目分组，不按日期' } : { ...f })),
-  v31: V31_FACTS.map((f) => ({ ...f })),
-  sparse: V31_SPARSE_FACTS.map((f) => ({ ...f })),
-};
+/** The memory page's `demo=sparse` has its own few facts and runs. */
+const setKey = () => (/^#\/memory(?:[?/]|$)/.test(globalThis.location?.hash ?? '') && hashQuery().get('demo') === 'sparse' ? 'sparse' : 'full');
+const store = { full: WIRE_FACTS.map((f) => ({ ...f })), sparse: WIRE_SPARSE_FACTS.map((f) => ({ ...f })) };
 const facts = () => store[setKey()];
 const setFacts = (next: WireFact[]) => void (store[setKey()] = next);
 /** server.py `_memory_read`: active facts, then candidates, with state on every row. */
@@ -230,16 +166,14 @@ export const routes: MockRoute[] = [
     path: '/memory/runs',
     handler: ({ query }) => {
       const limit = Number(query.get('limit') ?? '50');
-      // `?demo=usage_cap`: a daily usage cap holds back the next consolidation.
-      const paused = hashQuery().get('demo') === 'usage_cap' ? 'usage_cap' : null;
-      return ok({ runs: { base: RUNS, palette: RUNS, v31: V31_RUNS, sparse: V31_SPARSE_RUNS }[setKey()].slice(0, limit), paused });
+      return ok({ runs: { full: WIRE_MEMORY_RUNS, sparse: WIRE_SPARSE_MEMORY_RUNS }[setKey()].slice(0, limit), paused: null });
     },
   },
   {
     method: 'GET',
     path: '/memory/runs/:id',
     handler: ({ params }) => {
-      const run = runDetail(params.id ?? '') ?? v31RunDetail(params.id ?? '');
+      const run = memoryRunDetail(params.id ?? '');
       return run ? ok(run) : bad('unknown_memory_run', 404);
     },
   },

@@ -6,7 +6,6 @@ import { vi } from 'vitest';
 import type { AgentdResponse, StreamEvent } from '../../src/bridge/protocol';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
-import { resetSchedules } from '../../src/mock/schedules';
 import { TasksPage } from '../../src/pages/tasks/Page';
 import { ToastHost } from '../../src/shell/toast';
 
@@ -15,7 +14,6 @@ type Answer = AgentdResponse<unknown> | Promise<AgentdResponse<unknown>> | null;
 
 /** Fake bridge with the normal mock and a quiet feed that `emit` speaks on; `override` may answer a request instead. */
 export function installBridge(override: (method: string, path: string, body: unknown) => Answer = () => null) {
-  resetSchedules();
   const bridge = createFakeBridge({ surface: 'main', still: true });
   const real = bridge.agentd.request.bind(bridge.agentd);
   const calls: Call[] = [];

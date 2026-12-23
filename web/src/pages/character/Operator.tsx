@@ -29,7 +29,7 @@ import { PersonaPane, type PersonaOpen } from './PersonaPane';
 import { Rail, type RailItem } from './Rail';
 import { failed, firstPick, useSceneReport, type SceneReport } from './operatorScene';
 import { herMotionReason, playHerMotion } from './api';
-import { GO, go } from './Side';
+import { go, goTo } from './Side';
 import { Stage, StageSkel, type StageMode } from './Stage';
 import { VoicePane } from './VoicePane';
 import { Transport, useActionTransport } from '../../features/character/Transport';
@@ -41,7 +41,7 @@ import { useLayers } from './useLayers';
 import { useLook, useRosterFollowsLook } from './useLook';
 import { useOutfitImport } from './useOutfitImport';
 import { useSectionSwitch } from './useSectionSwitch';
-import type { SwitchState } from './useSwitch';
+import { pendingHead, type SwitchState } from './useSwitch';
 import styles from './Operator.module.css';
 import plateStyles from './NamePlate.module.css';
 
@@ -411,39 +411,32 @@ export function Operator(p: OperatorProps) {
       commit: deck && (onGenerate ? (
         <Commit
           {...saves}
-          simple
           now={her?.prompt ?? null}
-          speed="1"
-          onSpeed={setSpeed}
-          oneSpeed
           blocked={herBlocked}
           onPlay={() => her && playHer(her.id)}
-          loop={false}
-          onLoop={setLoop}
-          canLoop={false}
           looping={m.play?.loop === true}
           onStop={() => void m.stop()}
-          progress={null}
-          clock={null}
         />
       ) : (
         <Commit
           {...saves}
           now={pane === 'motion' && motionTab === 'motion' ? (motion?.label ?? null) : null}
-          speed={oneSpeed ? '1' : speed}
-          onSpeed={setSpeed}
-          oneSpeed={oneSpeed}
           blocked={blocked}
           hidden={hidden}
           onPlay={() => motion && void m.preview(motion, (oneSpeed ? 1 : Number(speed)) as ActionSpeed, loop)}
-          loop={loop}
-          onLoop={setLoop}
-          canLoop={canLoop}
           looping={m.play?.loop === true}
           onStop={() => void m.stop()}
-          progress={play && !play.loop ? play.progress : null}
-          clock={play && !play.loop ? play.clock : null}
-          transport={play && transport.progress?.id === play.id ? <Transport progress={transport.progress} onControl={transport.control} seeking={transport.seeking} /> : null}
+          player={{
+            speed: oneSpeed ? '1' : speed,
+            onSpeed: setSpeed,
+            oneSpeed,
+            loop,
+            onLoop: setLoop,
+            canLoop,
+            progress: play && !play.loop ? play.progress : null,
+            clock: play && !play.loop ? play.clock : null,
+            transport: play && transport.progress?.id === play.id ? <Transport progress={transport.progress} onControl={transport.control} seeking={transport.seeking} /> : null,
+          }}
         />
       )),
     },
@@ -465,8 +458,7 @@ export function Operator(p: OperatorProps) {
   const who = {
     roster: p.roster,
     current: p.current,
-    // A switch from the tray has no target here: '' locks every head.
-    pending: p.sw.state.phase === 'running' ? p.sw.state.target.id : switching ? '' : null,
+    pending: pendingHead(p.sw.state, switching),
     offline: p.offline,
     importing,
     rereading: p.rereading === true,
@@ -553,7 +545,7 @@ export function Operator(p: OperatorProps) {
         unsaved={unsaved.length > 0}
         onGo={(item) => {
           drawer.show();
-          GO[item]();
+          goTo(item);
         }}
         onMmd={toMmd}
         onCurrent={drawer.toggle}

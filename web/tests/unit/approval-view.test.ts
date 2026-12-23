@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { fromInteraction } from '../../src/domain';
 import { roleView } from '../../src/features/approval';
-import { NOW, WIRE_INTERACTION_APPROVAL } from '../../src/mock/fixtures';
+import { NOW } from '../../src/mock/fixtures';
+import { WIRE_INTERACTION_APPROVAL } from './interactionApproval';
 
 const view = (data: object) => roleView(fromInteraction({ ...WIRE_INTERACTION_APPROVAL, data: { ...WIRE_INTERACTION_APPROVAL.data!, ...data } }, NOW));
 

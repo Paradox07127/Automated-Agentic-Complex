@@ -39,7 +39,7 @@ export function BehaviorView({ tabs }: { tabs: ReactNode }) {
       return s;
     },
   });
-  const log = useQuery({ queryKey: ['character', 'history', '24h'], queryFn: () => readHistory('24h', appNow()) });
+  const log = useQuery({ queryKey: ['character', 'history', '24h'], queryFn: () => readHistory(appNow()) });
   const beats = useQuery({ queryKey: ['character', 'beats', range], queryFn: () => readBeats(startOf(range, appNow())) });
   // The chart's end moves when a read comes back, not on every redraw: a redraw then rewrites none of the chart.
   const reads = [cs, log, beats].map((q) => `${q.dataUpdatedAt}:${q.errorUpdatedAt}`).join();

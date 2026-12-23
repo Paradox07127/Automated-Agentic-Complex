@@ -98,11 +98,13 @@
   white-space: nowrap;
 }
 
-@container op (max-width: 1100px) {
+@container op (max-width: 1100px) or (max-height: 560px) {
   .state {
     margin-top: 10px;
   }
+}
 
+@container op (max-width: 1100px) {
   .srow {
     min-height: 52px;
   }
@@ -122,11 +124,5 @@
   .node + .node::before {
     width: 8px;
     margin: 0 3px;
-  }
-}
-
-@container op (max-height: 560px) {
-  .state {
-    margin-top: 10px;
   }
 }

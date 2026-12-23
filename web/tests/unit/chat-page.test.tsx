@@ -2,9 +2,10 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest';
 import type { AvatarState } from '../../src/bridge';
 import type { MockRoute } from '../../src/mock';
-import { NOW, WIRE_CONVERSATIONS, WIRE_INTERACTION_APPROVAL, WIRE_RUNS } from '../../src/mock/fixtures';
+import { NOW, WIRE_CONVERSATIONS, WIRE_RUNS } from '../../src/mock/fixtures';
 import { C1, T1 } from '../../src/mock/fixtures/ids';
 import { WIRE_TASK_ROWS } from '../../src/mock/fixtures/wire/work';
+import { WIRE_INTERACTION_APPROVAL } from './interactionApproval';
 import { chatBridge, mountChat, press, sendLive, takesLines, topics, type } from './chatPage';
 import { pluginsReset } from './plugins';
 

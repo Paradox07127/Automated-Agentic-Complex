@@ -15,10 +15,7 @@ import {
   type WireStatePoint,
 } from '../../domain';
 
-type StateRange = '24h' | '7d';
-
-const SPAN_MS: Record<StateRange, number> = { '24h': 24 * 3600_000, '7d': 7 * 24 * 3600_000 };
-/** agentd's upper bound; a week at one row a minute can still pass it, and then the oldest rows are left out. */
+/** agentd's upper bound. */
 const HISTORY_LIMIT = 5000;
 
 const noState = (e: unknown) => e instanceof AgentdCallError &&
@@ -34,9 +31,9 @@ export async function readState(): Promise<CharacterState | null> {
   }
 }
 
-/** GET /character/state/history for the range ending at `now`, oldest first; empty without a state. */
-export async function readHistory(range: StateRange, now: number): Promise<StatePoint[]> {
-  const since = msToEpochSec(now - SPAN_MS[range]);
+/** GET /character/state/history for the 24 h ending at `now`, oldest first; empty without a state. */
+export async function readHistory(now: number): Promise<StatePoint[]> {
+  const since = msToEpochSec(now - 24 * 3600_000);
   try {
     const r = await get<{ items: WireStatePoint[] }>(`/character/state/history?since=${since}&limit=${HISTORY_LIMIT}`);
     return r.items.map(fromStatePoint);
@@ -57,25 +54,11 @@ export async function readRunningTasks(): Promise<Array<{ title: string }>> {
   return r.tasks.map((row) => fromTaskRow(row)).filter((t) => t.status === 'running');
 }
 
-type HerMotionSource = 'chat' | 'ambient' | 'try';
-
-export interface HerMotion {
-  id: string;
-  prompt: string;
-  source: HerMotionSource;
-  seconds: number;
-  kept: boolean;
-}
-
-type WireHerMotion = MotionsLibraryItemResponse;
-
-const herMotion = (w: WireHerMotion): HerMotion => ({ id: w.id, prompt: w.prompt, source: w.source, seconds: w.length_s, kept: w.kept });
-
 /** GET /motions/library: newest first; `recentLimit` is how many not-kept ones agentd keeps. */
 export const readHerMotions = () =>
-  get<MotionsLibraryResponse>('/motions/library').then((r) => ({ rows: r.motions.map(herMotion), recentLimit: r.recent_limit }));
+  get<MotionsLibraryResponse>('/motions/library').then((r) => ({ rows: r.motions, recentLimit: r.recent_limit }));
 
-export const keepHerMotion = (id: string, kept: boolean) => put<WireHerMotion>(`/motions/library/${seg(id)}`, { kept }).then(herMotion);
+export const keepHerMotion = (id: string, kept: boolean) => put<MotionsLibraryItemResponse>(`/motions/library/${seg(id)}`, { kept });
 
 export const forgetHerMotion = (id: string) => del<void>(`/motions/library/${seg(id)}`);
 

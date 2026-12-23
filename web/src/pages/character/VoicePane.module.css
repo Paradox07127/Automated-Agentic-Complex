@@ -131,6 +131,11 @@
   overflow-wrap: normal;
 }
 
+.num {
+  font-family: var(--ef-font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
 /* The compact pane's control column is as wide as its control: a cap keeps 接口's title readable beside it. */
 @container op (max-width: 1100px) or (max-height: 560px) {
   .iface {

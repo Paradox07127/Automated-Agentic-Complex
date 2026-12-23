@@ -14,11 +14,10 @@ export const T2 = `task:${T2_LEDGER}` as const;
 export const T7 = `task:${T7_LEDGER}` as const;
 export const T8 = `task:${T8_LEDGER}` as const;
 
-/** External sessions (display_session `<source>:<session id>`) and their web-only task rows. */
+/** External sessions (display_session `<source>:<session id>`). */
 export const S_5E10 = 'claude:5e10c3a2-7b9d-4f1e-8a6c-2d4e6f8a0b1c';
 export const S_9A41 = 'codex:9a41b7e2-3c5d-4e6f-9a0b-1c2d3e4f5a6b';
 export const S_D0C2 = 'claude:d0c24f6a-8b1c-4d3e-9f5a-7b9c1d3e5f70';
-export const T5 = `ext:${S_5E10}` as const;
 
 /** Own coding session of T2 (`own:<12hex>`); its approval cards carry this id as session_id and display_session (own.py:618-621). */
 export const S_C07A = 'own:c07a1b2c3d4e';
@@ -30,7 +29,6 @@ export const A3 = 'a3a7e9d1f2c4b6e8';
 
 /** `/agent/interactions` request ids (32 hex). */
 export const Q1 = 'b1c2d3e4f5a60718293a4b5c6d7e8f90';
-export const Q_APPROVAL = 'b2d3e4f5a60718293a4b5c6d7e8f9012';
 
 /** Deliveries (`delivery-<32hex>`). */
 export const DLV_T1_V1 = 'delivery-d1e1a0b9c8d7e6f5a4b3c2d1e0f9a8b1';
@@ -49,15 +47,6 @@ export const C8 = 'c8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c8';
 export const G1 = 'a9e1b2c3d4e5f60718293a4b5c6d7e01';
 export const G2 = 'a9e2c3d4e5f6071829304a5b6c7d8e02';
 
-export const F1 = 'f1a0c2e4b6d84f1a9c3e5b7d9f1a3c51';
-export const F2 = 'f2b1d3f5c7e94a2b8d4f6c8e0a2b4d62';
-export const F3 = 'f3c2e4a6d8f05b3c9e5a7d9f1b3c5e73';
-export const F4 = 'f4d3f5b7e9a16c4d0f6b8e0a2c4d6f84';
-export const F5 = 'f5e4a6c8f0b27d5e1a7c9f1b3d5e7a95';
-export const F6 = 'f6f5b7d9a1c38e6f2b8d0a2c4e6f8ba6';
-export const F7 = 'f7a6c8e0b2d49f7a3c9e1b3d5f7a9cb7';
-export const F8 = 'f8b7d9f1c3e5a08b4d0f2c4e6a8b0dc8';
-
 /** Today's episodes (int ids; the domain keeps `String(id)`). */
 export const E1 = 1201;
 export const E2 = 1202;
@@ -69,7 +58,11 @@ export const E5 = 1205;
 export const CODE_REVIEW = 'task:1b2c3d4e5f6a7b81';
 export const CODE_FAILED = 'task:2c3d4e5f6a7b8c92';
 
-/** Fact id in agentd's 32-hex form for a prototype key (`a3` → `f31a3…`). */
+/** Fact id in agentd's 32-hex form for a fixture key (`a3` → `f31a3…`). */
 export const v31Id = (key: string) => `f31${key}`.padEnd(32, '0');
+export const F1 = v31Id('c1');
+export const F2 = v31Id('a3');
+export const F4 = v31Id('c3');
+export const F6 = v31Id('p1');
 
 export const CHARACTER = 'si';

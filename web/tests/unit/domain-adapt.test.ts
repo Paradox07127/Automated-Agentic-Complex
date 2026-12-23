@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fromCodingReview, fromLedgerTask, fromRuntimePublic, fromSession, fromTaskRow, isCodingReview, mergeTasks, turnsToMessages } from '../../src/domain/adapt';
 import { WIRE_LEDGER, WIRE_RUNTIME, WIRE_SESSIONS, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
-import { T1, T2, T5, T7 } from '../../src/mock/fixtures/ids';
+import { S_5E10, T1, T2, T7 } from '../../src/mock/fixtures/ids';
 import { turnState } from '../../src/pages/chat/stream';
 import { WIRE_TURNS } from './chatTurns';
 
@@ -28,7 +28,7 @@ describe('tasks', () => {
   it('a task that agentd lists in two places is one row', () => {
     const all = mergeTasks(WIRE_TASK_ROWS.map((r) => fromTaskRow(r)), WIRE_LEDGER.map(fromLedgerTask), WIRE_SESSIONS.map(fromSession));
     expect(all.filter((t) => t.id === T2)).toHaveLength(1);
-    expect(all.filter((t) => t.id === T5)).toHaveLength(1);
+    expect(all.filter((t) => t.id === `ext:${S_5E10}`)).toHaveLength(1);
     const run = { ...ledger, task_id: 'character-run-8d03', target: 'character' };
     const job = { ...WIRE_TASK_ROWS.find((r) => r.canonical_task_id === T1)!, task_id: run.task_id };
     expect(mergeTasks([fromTaskRow(job, run)], [fromLedgerTask(run)], []).map((t) => t.id)).toEqual([T1]);

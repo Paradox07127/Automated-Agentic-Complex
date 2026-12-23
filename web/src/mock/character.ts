@@ -7,10 +7,7 @@ import { hashQuery } from '../ui/pageQuery';
 
 // Character page endpoints in agentd's shapes (server.py:1407-1415, 4649-4662, 4102-4111).
 
-/**
- * Causes for jumps in STATE_LOG that the fixture leaves unexplained: the 13:40 mood drop and the
- * 7-day dips. The backend keeps the newest 8, so the oldest 7-day dip has none.
- */
+/** The 13:40 mood drop of STATE_LOG, and dips of the days before it. */
 const EXTRA_CAUSES: WireCharacterState['causes'] = [
   { attr: 'valence', cause: 'dispatch_failed', delta: -0.1, at: isoWithOffset(at(13, 40)) },
   { attr: 'valence', cause: 'task_failed', delta: -0.12, at: isoWithOffset(NOW - (56 - 39) * 3 * HOUR) },
@@ -19,7 +16,7 @@ const EXTRA_CAUSES: WireCharacterState['causes'] = [
 
 const CAUSE_LIMIT = 8;
 
-/** `GET /character/state` with every log jump explained, newest 8 causes; `activity` is a real DOING key. */
+/** `GET /character/state`, newest 8 causes; `activity` is a real DOING key. */
 const WIRE_STATE_WITH_CAUSES: WireCharacterState = {
   ...WIRE_CHARACTER_STATE,
   activity: 'sit',
@@ -80,9 +77,7 @@ export const routes: MockRoute[] = [
       if (noState()) return NO_STATE;
       const since = Number(query.get('since') ?? '-Infinity');
       const limit = Number(query.get('limit') ?? '1000');
-      // The fixture keeps a fine day and a coarse week; a range longer than a day reads the week.
-      const all = since < msToEpochSec(NOW) - 25 * 3600 ? STATE_LOG.d7 : STATE_LOG.d24;
-      const rows = hashQuery().get('demo') === 'sparse' ? all.filter((p) => p.at >= SPARSE_FROM) : all;
+      const rows = hashQuery().get('demo') === 'sparse' ? STATE_LOG.filter((p) => p.at >= SPARSE_FROM) : STATE_LOG;
       return ok({ items: rows.filter((p) => p.at >= since).slice(-limit) });
     },
   },

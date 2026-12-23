@@ -24,16 +24,9 @@ const caps = (name: string) => name.replace('right_option', '右⌥').replace('c
 const itemLabel = (key: string) => tKey(itemKey(key));
 const optionLabel = (key: string, value: string) => tKey(optionKey(key, value));
 
-/** Rows the demo lists elsewhere than the table, by the row each group follows: 恢复默认设置 names what it changes in this order. */
-const FOLLOWING: Readonly<Record<string, readonly string[]>> = {
-  sysnotify: ['uiLang'], switchTitle: ['avatar_click'], 'beh.push': ['beh.lean'], 'rnd.lightStrength': ['rnd.ground'], 'rnd.closeup': ['rnd.track'],
-  'beh.inertia': ['beh.physics', 'beh.importedPhysics', 'beh.clothLightness', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround'], 'rnd.texture': ['rnd.quality', 'rnd.sharpen'],
-};
-const MOVED = Object.values(FOLLOWING).flat();
-
 const DEMO_SCHEMA: SchemaRow[] = [
   ...PLUGINS.map((p): Setting => ({ key: pluginKey(p.id), id: pluginKey(p.id), group: 'plugins', kind: 'toggle', default: p.default, restart: 'backend' })),
-  ...SETTINGS.filter((s) => !MOVED.includes(s.id)).flatMap((s) => [s, ...(FOLLOWING[s.id] ?? []).map((id) => SETTINGS.find((r) => r.id === id)!)]),
+  ...SETTINGS,
 ].map((s) => ({
   id: s.id,
   group: s.group,

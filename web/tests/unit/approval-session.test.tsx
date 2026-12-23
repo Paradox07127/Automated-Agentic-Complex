@@ -2,9 +2,10 @@ import { cleanup, fireEvent, render, screen, renderHook } from '@testing-library
 import { afterEach, expect, it, vi } from 'vitest';
 import { fromInteraction, type Approval } from '../../src/domain';
 import { ApprovalCard, roleView } from '../../src/features/approval';
-import { APPROVALS, NOW, pick, WIRE_INTERACTION_APPROVAL } from '../../src/mock/fixtures';
+import { APPROVALS, NOW, pick } from '../../src/mock/fixtures';
 import { A1, A2 } from '../../src/mock/fixtures/ids';
 import { useCountdown } from '../../src/ui/useCountdown';
+import { WIRE_INTERACTION_APPROVAL } from './interactionApproval';
 
 afterEach(cleanup);
 

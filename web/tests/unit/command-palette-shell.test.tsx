@@ -106,11 +106,11 @@ it('search reads no tasks, sessions or conversations while their plug-ins are of
 });
 
 it('Enter on the full name of a plug-in action runs it, though the manual has the same words', async () => {
-  const mine = { ...STAGED_PLUGIN, actions: [{ id: 'go', title: '提醒', inputs: [] }] };
+  const mine = { ...STAGED_PLUGIN, actions: [{ id: 'go', title: '静音', inputs: [] }] };
   const spy = serve((m, path) => (m === 'GET' && path === '/plugins' ? { status: 200, body: pluginsBody({ light_ai: true }, null, false, [mine]) } : m === 'POST' ? { status: 202, body: {} } : null));
-  const { input } = mount('提醒');
+  const { input } = mount('静音');
   await waitFor(() => expect(document.querySelector('[data-group="使用手册"]')).toBeTruthy());
-  await screen.findByRole('option', { name: /^提醒 *礼貌改写/ });
+  await screen.findByRole('option', { name: /^静音 *礼貌改写/ });
   await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
   expect(posts(spy, `/plugins/${mine.id}/actions/go`)).toHaveLength(1);
 });

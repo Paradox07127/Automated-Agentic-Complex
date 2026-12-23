@@ -1,5 +1,6 @@
 // GET /characters/:character_id/profile (character/profile_routes.py): `si` and `voice_a` have game data; `cedar`'s package has none.
 import { CHARACTERS } from './fixtures';
+import { bad, ok } from './respond';
 import type { MockRoute } from './types';
 
 const PROFILES: Record<string, { fields: Array<{ key: string; label: string; value: string | null }>; records: string[] }> = {
@@ -36,8 +37,7 @@ export const routes: MockRoute[] = [
     path: '/characters/:character_id/profile',
     handler: ({ params }) => {
       const id = params.character_id ?? '';
-      if (!CHARACTERS.some((c) => c.id === id)) return { status: 404, body: { error: 'unknown_character' } };
-      return { status: 200, body: PROFILES[id] ?? { fields: [], records: [] } };
+      return CHARACTERS.some((c) => c.id === id) ? ok(PROFILES[id] ?? { fields: [], records: [] }) : bad('unknown_character', 404);
     },
   },
 ];

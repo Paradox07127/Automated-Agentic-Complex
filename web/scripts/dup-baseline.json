@@ -2,8 +2,6 @@
  "src/features/approval/ApprovalCard.module.css src/features/approval/CmdBlock.module.css f3272d2f301438cc",
  "src/features/character/Transport.tsx src/pages/mmd/Timeline.tsx a746b48e3a2144b1",
  "src/features/fix/LookPanel.module.css src/guide/Guide.module.css 7095460fad2870bd",
- "src/pages/character/LookPane.tsx src/pages/tasks/SessionMenu.tsx 573cfb51dd68a38a",
- "src/pages/character/OperatorPart1.css src/pages/character/OperatorPart1.css af3e98a54b9e657f",
  "src/pages/character/Stage.module.css src/pages/character/Stage.module.css 5e4c69e88b82b8b8",
  "src/pages/character/graph/GraphInspector.tsx src/pages/character/graph/GraphInspector.tsx dcab19f579630254",
  "src/pages/character/graph/GraphInspector.tsx src/pages/character/graph/GraphInspector.tsx fc8f6583469ace53",

@@ -1,8 +1,10 @@
-import type { WireDelivery, WireLedgerTask, WireRun, WireRunItem, WireTaskRow } from '../domain';
+import type { WireDelivery, WireLedgerTask, WireRun, WireRunItem } from '../domain';
 import {
   atS,
+  ledgerRow,
   NOW,
   TASKS,
+  taskRow,
   WIRE_DELIVERIES,
   WIRE_GOALS,
   WIRE_INTERACTIONS,
@@ -56,21 +58,18 @@ const itemsOf = (runId: string): WireRunItem[] | null => {
 const rowOf = (cid: string) => WIRE_TASK_ROWS.find((r) => r.canonical_task_id === cid) ?? null;
 
 const CODE_LEDGER: WireLedgerTask[] = [
-  {
+  ledgerRow({
     task_id: CODE_REVIEW.slice('task:'.length),
     target: 'codex',
     cwd: '/Users/me/demo-app/app',
     title: '给快速输入加「这一轮不记」开关',
     mode: 'workspace_write',
     state: 'needs_review',
-    verify_cmd: null,
-    session_id: null,
     created_at: atS(13, 40),
     updated_at: atS(13, 58),
     result: { exit_code: null, output_tail: null, reason: 'no_verify_cmd', delivery_id: 'delivery-d439477959f613d1dcc65d3caa7701ac' },
-    requested_by: null,
-  },
-  {
+  }),
+  ledgerRow({
     task_id: CODE_FAILED.slice('task:'.length),
     target: 'claude',
     cwd: '/Users/me/demo-app/app',
@@ -78,10 +77,8 @@ const CODE_LEDGER: WireLedgerTask[] = [
     mode: 'workspace_write',
     state: 'failed',
     verify_cmd: 'swift test --filter SupervisorTests',
-    session_id: null,
     created_at: atS(11, 20),
     updated_at: atS(11, 41),
-    requested_by: null,
     result: {
       exit_code: 1,
       output_tail: [
@@ -94,30 +91,10 @@ const CODE_LEDGER: WireLedgerTask[] = [
       reason: null,
       delivery_id: 'delivery-516d123071c5ed9ba2a6645937a14fed',
     },
-  },
+  }),
 ];
 /** The ledger rows as `/agent/tasks` lists them (deliveries.py `_canonical`). */
-const CODE_ROWS: WireTaskRow[] = CODE_LEDGER.map((l) => ({
-  canonical_task_id: `task:${l.task_id}`,
-  task_id: l.task_id,
-  job_id: null,
-  goal_id: null,
-  run_id: null,
-  source_run_id: null,
-  parent_run_id: null,
-  conversation_id: null,
-  character_id: null,
-  generation: 0,
-  run_count: 0,
-  title: l.title,
-  state: l.state,
-  created_at: l.created_at,
-  updated_at: l.updated_at,
-  delivery: null,
-  revision: 0,
-  verification_source: null,
-  redacted: false,
-}));
+const CODE_ROWS = CODE_LEDGER.map(({ task_id, title, state, created_at, updated_at }) => taskRow({ canonical_task_id: `task:${task_id}`, title, state, created_at, updated_at }));
 const codeDemo = (query: URLSearchParams) => query.get('demo') === 'code-review';
 
 /** jobs.py job_record without the private payload, as POST /agent/jobs and the resume routes return it. */

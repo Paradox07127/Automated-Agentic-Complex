@@ -1,4 +1,4 @@
-// The fixtures live on 2026-10-29 with "now" frozen at 14:32:10 local time (the prototype's 14:32 plus the newest trace turn).
+// The fixtures live on 2026-10-29 with "now" frozen at 14:32:10 local time.
 import { isoWithOffset } from '../../domain/units';
 
 export { SECOND, MINUTE, HOUR, DAY } from '../../domain/units';
@@ -20,7 +20,7 @@ export const NOW = at(14, 32, 10);
 
 export const TODAY = isoAt(0, 0).slice(0, 10);
 
-/** Deterministic PRNG (same generator as the prototype) so every run of the fixtures is identical. */
+/** Deterministic PRNG so every run of the fixtures is identical. */
 export function seeded(seed: number): () => number {
   let s = seed;
   return () => {

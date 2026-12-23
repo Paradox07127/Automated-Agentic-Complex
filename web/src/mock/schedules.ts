@@ -11,7 +11,7 @@ const schedulesFixture = schedulesSchema.examples[0]!;
 const FIXTURE = schedulesFixture.schedules[0] as WireSchedule;
 const { next_run_at: NEXT_S, created_at: BASE_S } = schedulesFixture.schedules[0]!;
 
-const INITIAL_SCHEDULES: readonly WireSchedule[] = [
+let schedules: WireSchedule[] = [
   FIXTURE,
   {
     schedule_id: 'schedule-2',
@@ -32,14 +32,7 @@ const INITIAL_SCHEDULES: readonly WireSchedule[] = [
   },
 ];
 
-let schedules: WireSchedule[] = [];
-let seq = 0;
-
-export function resetSchedules(): void {
-  schedules = INITIAL_SCHEDULES.map((s) => ({ ...s, trigger: { ...s.trigger } }));
-  seq = 3;
-}
-resetSchedules();
+let seq = 3;
 
 const nextRunAt = (trigger: ScheduleTrigger, enabled: boolean) => (!enabled || trigger.kind === 'session_done' ? null : NEXT_S);
 const find = (id: string | undefined) => schedules.find((s) => s.schedule_id === id);

@@ -5,13 +5,18 @@ import { DeckBar, GameSeg } from '../../ui/game';
 import { useClock, type PlayClock } from './useMotions';
 import styles from './Commit.module.css';
 
-export function SaveNote({ n }: { n: number }) {
-  const { t } = useTranslation('character');
-  return (
-    <span>
-      <Trans t={t} i18nKey="commit.changed" count={n} components={{ num: <span className={styles.num} /> }} />
-    </span>
-  );
+/** The speed, mode and progress of a play the page drives. */
+interface Player {
+  speed: string;
+  onSpeed: (s: string) => void;
+  oneSpeed: boolean;
+  loop: boolean;
+  onLoop: (loop: boolean) => void;
+  canLoop: boolean;
+  /** 0–1 of the desktop play, the yellow line on the deck's top edge; null draws none. */
+  progress: number | null;
+  clock: PlayClock | null;
+  transport: ReactNode;
 }
 
 interface CommitProps {
@@ -23,30 +28,21 @@ interface CommitProps {
   onUndo: () => void;
   onSave: () => void;
   now?: string | null;
-  simple?: boolean;
-  speed: string;
-  onSpeed: (s: string) => void;
-  oneSpeed: boolean;
   /** Why the preview cannot run; null when it can. */
   blocked: string | null;
   hidden?: boolean;
   onPlay: () => void;
-  loop: boolean;
-  onLoop: (loop: boolean) => void;
-  canLoop: boolean;
   looping: boolean;
   onStop: () => void;
-  /** 0–1 of the desktop play, the yellow line on the deck's top edge; null draws none. */
-  progress: number | null;
-  clock?: PlayClock | null;
-  transport?: ReactNode;
+  /** Absent for her own motions, which agentd plays once at 1×. */
+  player?: Player;
 }
 
 const SPEEDS = ['0.5', '1', '2'].map((s) => ({ value: s, label: `${s}×` }));
 
-export function Commit(p: CommitProps) {
+export function Commit({ player, ...p }: CommitProps) {
   const { t } = useTranslation(['character', 'common']);
-  const progress = useClock(p.clock) ?? p.progress;
+  const progress = useClock(player?.clock) ?? player?.progress ?? null;
   const n = p.changes.length;
   const off = p.blocked != null;
   const lock = { disabled: p.lock != null, disabledReason: p.lock ?? undefined };
@@ -75,7 +71,7 @@ export function Commit(p: CommitProps) {
     t('commit.noSel')
   );
   const saving = n > 0 && !p.offline;
-  const variant = p.simple || saving ? 'ghost' : 'primary';
+  const variant = !player || saving ? 'ghost' : 'primary';
   const key = p.looping ? (
     <Btn variant={variant} size="deck" tail="stop" onClick={p.onStop}>
       {t('common:actions.stop')}
@@ -100,18 +96,18 @@ export function Commit(p: CommitProps) {
           </>
         ) : (
           <>
-            {!p.simple &&
-              (p.transport || (
+            {player &&
+              (player.transport || (
                 <>
-                  <GameSeg label={t('commit.speed')} width={126} value={p.speed} onChange={p.onSpeed} disabled={off || p.oneSpeed} options={SPEEDS} />
+                  <GameSeg label={t('commit.speed')} width={126} value={player.speed} onChange={player.onSpeed} disabled={off || player.oneSpeed} options={SPEEDS} />
                   <GameSeg
                     label={t('commit.mode')}
                     width={96}
-                    value={p.loop ? 'loop' : 'once'}
-                    onChange={(v) => p.onLoop(v === 'loop')}
+                    value={player.loop ? 'loop' : 'once'}
+                    onChange={(v) => player.onLoop(v === 'loop')}
                     options={[
                       { value: 'once', label: t('commit.once') },
-                      { value: 'loop', label: t('commit.loop'), disabled: !p.canLoop, title: p.canLoop ? undefined : t('commit.noLoop') },
+                      { value: 'loop', label: t('commit.loop'), disabled: !player.canLoop, title: player.canLoop ? undefined : t('commit.noLoop') },
                     ]}
                   />
                 </>

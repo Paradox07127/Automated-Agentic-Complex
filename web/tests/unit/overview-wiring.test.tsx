@@ -8,12 +8,13 @@ import { createDispatcher } from '../../src/bridge/fake/agentd';
 import { createQueryClient } from '../../src/data/queryClient';
 import { fromInteraction, sortPending, type Approval, type Question } from '../../src/domain';
 import { mockRoutes, type MockRoute } from '../../src/mock';
-import { NOW, WIRE_CHARACTER_STATE, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_INTERACTION_APPROVAL, WIRE_INTERACTIONS, WIRE_RUNTIME } from '../../src/mock/fixtures';
-import { A1, A2, A3, DLV_T1_V2, Q1, Q_APPROVAL } from '../../src/mock/fixtures/ids';
+import { NOW, WIRE_CHARACTER_STATE, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_INTERACTIONS, WIRE_RUNTIME } from '../../src/mock/fixtures';
+import { A1, A2, A3, DLV_T1_V2, Q1 } from '../../src/mock/fixtures/ids';
 import { overviewOf, readRole, readSnapshot, type OverviewSnapshot } from '../../src/pages/overview/load';
 import { useOverview } from '../../src/pages/overview/useOverview';
 import { useOverviewActions } from '../../src/pages/overview/useOverviewActions';
 import { toast as pushToast } from '../../src/shell/toast';
+import { WIRE_INTERACTION_APPROVAL } from './interactionApproval';
 import { pluginsOn, pluginsReset } from './plugins';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
@@ -94,7 +95,7 @@ describe('overview writes', () => {
     expect(spy).toHaveBeenCalledWith('POST', `/approvals/${A2}/decision`, { generation: 7, decision: 'allow' }, undefined);
     const q = fromInteraction(WIRE_INTERACTION_APPROVAL, NOW) as Question;
     act(() => void hook.result.current.onAnswer(q, '拒绝'));
-    expect(spy).toHaveBeenCalledWith('POST', `/agent/interactions/${Q_APPROVAL}/answer`, { expected_version: 1, answers: { decision: ['拒绝'] } }, undefined);
+    expect(spy).toHaveBeenCalledWith('POST', `/agent/interactions/${WIRE_INTERACTION_APPROVAL.request_id}/answer`, { expected_version: 1, answers: { decision: ['拒绝'] } }, undefined);
   });
 
   it('a 409 on a decision says it was settled elsewhere and reads again', async () => {

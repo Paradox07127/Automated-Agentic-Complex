@@ -17,10 +17,11 @@
     "src/surfaces": 11112,
     "src/ui": 11737,
     "styles": 47906,
-    "tests": 18308,
+    "tests": 18821,
     "texts": 35261
   },
   "reasons": [
-    "src/design: +8 lines, reduceMotion.ts sets the one attribute that replaced the media blocks of 78 style sheets."
+    "src/design: +8 lines, reduceMotion.ts sets the one attribute that replaced the media blocks of 78 style sheets.",
+    "tests: +162 lines, keyboard.spec.ts and small-window.spec.ts; no test had where the focus goes when a control leaves, nor cut texts in a 900 px window."
   ]
 }

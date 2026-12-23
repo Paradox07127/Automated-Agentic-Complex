@@ -14,6 +14,7 @@
    raised by what lifts her off the bottom. */
 .page[data-stage-span] > [data-training-room] {
   --room-rail: 118px;
+  --room-panel: var(--panel-w);
   --room-deck: 0px;
   --room-slot: 26px;
   --room-stage-l: 8px;
@@ -25,10 +26,6 @@
 
 .page[data-stage-span='deck'] > [data-training-room] {
   --room-deck: 60px;
-}
-
-.page[data-stage-span] > [data-training-room] {
-  --room-panel: var(--panel-w);
 }
 
 /* The panel is a drawer over the stage there (OperatorPart1.css). */

@@ -112,7 +112,7 @@ const deliveryOf = (deliveryId: string) => WIRE_DELIVERIES.find((d) => d.deliver
 
 // ---- tasks ----
 
-const row = (r: Partial<WireTaskRow> & Pick<WireTaskRow, 'canonical_task_id' | 'title' | 'state' | 'created_at' | 'updated_at'>): WireTaskRow => {
+export const taskRow = (r: Partial<WireTaskRow> & Pick<WireTaskRow, 'canonical_task_id' | 'title' | 'state' | 'created_at' | 'updated_at'>): WireTaskRow => {
   const d = r.delivery ?? null;
   return {
     task_id: r.canonical_task_id.startsWith('task:') ? hex(r.canonical_task_id) : null,
@@ -135,10 +135,10 @@ const row = (r: Partial<WireTaskRow> & Pick<WireTaskRow, 'canonical_task_id' | '
 
 /** `GET /agent/tasks` page, newest first (deliveries.py `_canonical`): jobs plus every ledger row as `task:<id>`. */
 export const WIRE_TASK_ROWS: WireTaskRow[] = [
-  row({ canonical_task_id: id.T8, title: '给 agentd 的 /feed line 加 lane 字段', state: 'approved', created_at: atS(14, 32, 10), updated_at: atS(14, 32, 10) }),
-  row({ canonical_task_id: id.T3, title: '汇总 10 月开销表', state: 'running', goal_id: id.G2, run_id: 'run-9c1e', created_at: atS(14, 26), updated_at: atS(14, 30) }),
-  row({ canonical_task_id: id.T2, title: '修 HostLink 断线重连', state: 'running', created_at: atS(14, 20), updated_at: atS(14, 31, 38) }),
-  row({
+  taskRow({ canonical_task_id: id.T8, title: '给 agentd 的 /feed line 加 lane 字段', state: 'approved', created_at: atS(14, 32, 10), updated_at: atS(14, 32, 10) }),
+  taskRow({ canonical_task_id: id.T3, title: '汇总 10 月开销表', state: 'running', goal_id: id.G2, run_id: 'run-9c1e', created_at: atS(14, 26), updated_at: atS(14, 30) }),
+  taskRow({ canonical_task_id: id.T2, title: '修 HostLink 断线重连', state: 'running', created_at: atS(14, 20), updated_at: atS(14, 31, 38) }),
+  taskRow({
     canonical_task_id: id.T1,
     title: '整理本周提交周报',
     state: 'needs_review',
@@ -150,7 +150,7 @@ export const WIRE_TASK_ROWS: WireTaskRow[] = [
     created_at: atS(14, 14),
     updated_at: atS(14, 26),
   }),
-  row({
+  taskRow({
     canonical_task_id: id.T4,
     title: '生成 Metal 渲染基准报告',
     state: 'succeeded',
@@ -160,11 +160,11 @@ export const WIRE_TASK_ROWS: WireTaskRow[] = [
     created_at: atS(10, 40),
     updated_at: atS(11, 2),
   }),
-  row({ canonical_task_id: id.T6, title: '下载资源索引', state: 'failed', run_id: 'run-0f11', created_at: atS(10, 12), updated_at: atS(10, 15) }),
-  row({ canonical_task_id: id.T7, title: '清理旧截图缓存', state: 'interrupted', created_at: atS(22, 31) - YESTERDAY_S, updated_at: atS(22, 40) - YESTERDAY_S }),
+  taskRow({ canonical_task_id: id.T6, title: '下载资源索引', state: 'failed', run_id: 'run-0f11', created_at: atS(10, 12), updated_at: atS(10, 15) }),
+  taskRow({ canonical_task_id: id.T7, title: '清理旧截图缓存', state: 'interrupted', created_at: atS(22, 31) - YESTERDAY_S, updated_at: atS(22, 40) - YESTERDAY_S }),
 ];
 
-const ledger = (l: Pick<WireLedgerTask, 'task_id' | 'target' | 'cwd' | 'title' | 'state' | 'created_at' | 'updated_at'> & Partial<WireLedgerTask>): WireLedgerTask => ({
+export const ledgerRow = (l: Pick<WireLedgerTask, 'task_id' | 'target' | 'cwd' | 'title' | 'state' | 'created_at' | 'updated_at'> & Partial<WireLedgerTask>): WireLedgerTask => ({
   mode: 'read_only',
   verify_cmd: null,
   session_id: null,
@@ -175,9 +175,9 @@ const ledger = (l: Pick<WireLedgerTask, 'task_id' | 'target' | 'cwd' | 'title' |
 
 /** `GET /tasks` ledger rows (tasks.py COLUMNS): only coding tasks dispatched from a card; external sessions are not here. */
 export const WIRE_LEDGER: WireLedgerTask[] = [
-  ledger({ task_id: id.T8_LEDGER, target: 'claude', cwd: '~/demo-app/agent', title: '给 agentd 的 /feed line 加 lane 字段', state: 'approved', created_at: atS(14, 32, 10), updated_at: atS(14, 32, 10) }),
-  ledger({ task_id: id.T2_LEDGER, target: 'codex', cwd: '~/demo-app/app', title: '修 HostLink 断线重连', state: 'running', session_id: id.S_C07A, mode: 'workspace_write', created_at: atS(14, 20), updated_at: atS(14, 31, 38) }),
-  ledger({ task_id: id.T7_LEDGER, target: 'claude', cwd: '~/Library/Caches', title: '清理旧截图缓存', state: 'interrupted', created_at: atS(22, 31) - YESTERDAY_S, updated_at: atS(22, 40) - YESTERDAY_S }),
+  ledgerRow({ task_id: id.T8_LEDGER, target: 'claude', cwd: '~/demo-app/agent', title: '给 agentd 的 /feed line 加 lane 字段', state: 'approved', created_at: atS(14, 32, 10), updated_at: atS(14, 32, 10) }),
+  ledgerRow({ task_id: id.T2_LEDGER, target: 'codex', cwd: '~/demo-app/app', title: '修 HostLink 断线重连', state: 'running', session_id: id.S_C07A, mode: 'workspace_write', created_at: atS(14, 20), updated_at: atS(14, 31, 38) }),
+  ledgerRow({ task_id: id.T7_LEDGER, target: 'claude', cwd: '~/Library/Caches', title: '清理旧截图缓存', state: 'interrupted', created_at: atS(22, 31) - YESTERDAY_S, updated_at: atS(22, 40) - YESTERDAY_S }),
 ];
 
 /** `GET /agent/goals` (jobs.py:75). Tasks join a goal through their row's goal_id. */
@@ -259,21 +259,14 @@ export const WIRE_APPROVALS: WireApproval[] = [
   }),
 ];
 
-const interaction = (i: Partial<WireInteraction> & Pick<WireInteraction, 'request_id' | 'run_id' | 'kind' | 'created_at'>): WireInteraction => ({
-  state: 'pending',
-  revision: 1,
-  data: null,
-  answer: null,
-  expires_at: 0,
-  conversation_id: null,
-  generation: 0,
-  ...i,
-});
-
 /** `GET /agent/interactions` requests. Q1 has no deadline (expires_at 0), so cards show「不限时 · 等了 4 分钟」. */
 export const WIRE_INTERACTIONS: WireInteraction[] = [
-  interaction({
+  {
     request_id: id.Q1,
+    state: 'pending',
+    revision: 1,
+    answer: null,
+    expires_at: 0,
     run_id: 'run-8d03',
     kind: 'question',
     conversation_id: id.C1,
@@ -287,27 +280,8 @@ export const WIRE_INTERACTIONS: WireInteraction[] = [
       user_text: '帮我整理这周的提交，出一份周报',
       job_id: id.T1.slice('job:'.length),
     },
-  }),
-];
-
-/** A character exact-call approval (`kind: approval`) with its preview; not in the pending list, used by adapter tests. */
-export const WIRE_INTERACTION_APPROVAL: WireInteraction = interaction({
-  request_id: id.Q_APPROVAL,
-  run_id: 'run-9c1e',
-  kind: 'approval',
-  conversation_id: null,
-  created_at: atS(14, 31),
-  expires_at: atS(14, 34),
-  data: {
-    questions: [{ id: 'decision', question: '允许写入 ~/Documents/开销/10 月.xlsx？', options: [{ label: '允许' }, { label: '拒绝' }] }],
-    preview: { path: '~/Documents/开销/10 月.xlsx' },
-    preview_text: '{\n  "path": "~/Documents/开销/10 月.xlsx"\n}',
-    character_id: id.CHARACTER,
-    scope_id: null,
-    user_text: '',
-    job_id: id.T3.slice('job:'.length),
   },
-});
+];
 
 // ---- sessions ----
 

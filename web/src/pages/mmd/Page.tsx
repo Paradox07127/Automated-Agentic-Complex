@@ -18,7 +18,7 @@ import { useSceneReport, type SceneReport } from '../character/operatorScene';
 import { Panel } from '../character/Panel';
 import { Rail } from '../character/Rail';
 import { saveSettings, useCharSettings } from '../character/settings';
-import { GO } from '../character/Side';
+import { goTo } from '../character/Side';
 import { stageFrame } from '../character/useInspect';
 import type { SwitchState } from '../character/useSwitch';
 import { Off } from '../memory/Power';
@@ -434,7 +434,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
           </Panel>
         </>
       )}
-      <Rail value="mmd" onGo={(item) => GO[item]()} onCurrent={() => setDrawer((d) => !d)} />
+      <Rail value="mmd" onGo={goTo} onCurrent={() => setDrawer((d) => !d)} />
       {edit && <MotionEditDialog edit={edit} removeNote={t('page.removeNote')} onEdit={setEdit} library={library} />}
       {mmdImport.pending && <ImportDialog key={mmdImport.pending.token} token={mmdImport.pending.token} scan={mmdImport.pending.scan} onImport={mmdImport.confirm} onCancel={mmdImport.cancel} onPickAudio={mmdImport.pickAudio} />}
       {media && (

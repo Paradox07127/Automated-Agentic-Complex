@@ -47,17 +47,7 @@
 }
 
 /* Compact (925 × 515 and alike): a narrower name column and rail, shorter rail cells. */
-@container op (max-width: 1100px) {
-  .op > * {
-    --rail-w: 64px;
-    --rail-inset: 8px;
-    --rail: 72px;
-    --gap: 12px;
-    --info-w: min(196px, calc(30cqw - var(--strip) - 20px));
-  }
-}
-
-@container op (max-height: 560px) {
+@container op (max-width: 1100px) or (max-height: 560px) {
   .op > * {
     --rail-w: 64px;
     --rail-inset: 8px;
@@ -68,14 +58,7 @@
 }
 
 /* English and Japanese rail names do not fit 64 px: the rail stays wider there. */
-@container op (max-width: 1100px) {
-  .op:not(:lang(zh)) > * {
-    --rail-w: 84px;
-    --rail: 92px;
-  }
-}
-
-@container op (max-height: 560px) {
+@container op (max-width: 1100px) or (max-height: 560px) {
   .op:not(:lang(zh)) > * {
     --rail-w: 84px;
     --rail: 92px;

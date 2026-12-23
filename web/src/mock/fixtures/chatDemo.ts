@@ -1,6 +1,4 @@
-// Chat page demos `full` and `sparse` (prototype chat.js CH_TR / CH_TR_SP): turn traces with the fields agentd does
-// not send yet (judge choices on user turns, cache tokens and cost, motion length, observed window),
-// and the facts those turns used.
+// Chat page demos `full` and `sparse`: turn traces with fields agentd does not send, and the facts those turns used.
 import type { TraceEvent } from '../../bridge/traceEvents';
 import type { WireConversation, WireTraceTurn, WireTurn } from '../../domain/wire';
 import { at, atS, DAY } from './clock';
@@ -47,7 +45,7 @@ interface Proto {
   res?: string;
 }
 
-/** [span family, kind at start, kind at end, t0, duration] of a 3.4 s turn, scaled to the turn (prototype TI_TPL). */
+/** [span family, kind at start, kind at end, t0, duration] of a 3.4 s turn, scaled to the turn. */
 const TPL: Array<[string, string, string, number, number]> = [
   ['input', '', 'input.received', 0, 40],
   ['ctx', 'context.started', 'context.assembled', 40, 380],
@@ -155,7 +153,7 @@ export const CHAT_DEMO: Record<'full' | 'sparse', ChatDemoSource> = {
   },
 };
 
-/** The chat v2 prototype's topic 「应龙特勤队见面会」 (proto.js t2): bold, a list, inline code, a drawn picture and a link. */
+/** A topic with bold, a list, inline code, a drawn picture and a link. */
 export const MEETUP = 'ca0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d';
 
 /** A training-ground sketch drawn for the demo; `(` `)` are escaped so the markdown link target stays whole. */

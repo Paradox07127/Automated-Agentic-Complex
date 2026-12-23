@@ -31,7 +31,7 @@ import { ROSTER_KEY, useRoster } from '../../data/roster';
 import { useMotionImport } from './useMotionImport';
 import { useMotionLibrary } from '../../features/character/useMotionLibrary';
 import { useImportState } from '../../features/character/useImportState';
-import { useSwitch, type SwitchState } from './useSwitch';
+import { pendingHead, useSwitch, type SwitchState } from './useSwitch';
 import styles from './Page.module.css';
 import { useAgentdConnection } from '../../data/agentdConnection';
 import { CATALOG_CHANGED } from '../../../../protocol/ui-bridge/shell.mts';
@@ -426,8 +426,7 @@ export function CharacterPage() {
         <MmdPage
           key={replaced}
           shell={{
-            // A switch from the tray has no target here: '' locks every head.
-            pending: sw.state.phase === 'running' ? sw.state.target.id : switching ? '' : null,
+            pending: pendingHead(sw.state, switching),
             onPick: (c) => sw.request(c, cur, name),
             onImport: () => packages.start(),
             sw: sw.state,

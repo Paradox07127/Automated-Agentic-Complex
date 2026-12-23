@@ -1,23 +1,4 @@
 /* 角色页「模组开关」: a title bar per category and its setting rows (SRow), the rollback bar; the rows scroll above the foot bar. */
-.mods {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-  min-height: 0;
-}
-
-.scroll {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden auto;
-}
-
 .group {
   display: flex;
   flex-direction: column;
@@ -26,7 +7,6 @@
   margin-top: 4px;
   scroll-margin-top: 4px;
 }
-
 
 /* The row holds focus for the keys; SettingRows.module.css `.row` draws the focus frame. */
 .slot {

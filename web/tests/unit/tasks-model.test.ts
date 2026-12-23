@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { fromGoal, stoppable } from '../../src/domain';
-import { ACTIVE_RUNS, APPROVALS, DELIVERIES, NOW, QUESTIONS, SESSIONS, TASKS, WIRE_GOALS } from '../../src/mock/fixtures';
+import { indexActiveRuns } from '../../src/domain/adapt';
+import { APPROVALS, DELIVERIES, NOW, QUESTIONS, SESSIONS, TASKS, WIRE_GOALS, WIRE_RUNS } from '../../src/mock/fixtures';
 import type { TasksBase } from '../../src/data/tasksBase';
 import { deriveView, emptyLocal, pendingOf, stopMark } from '../../src/pages/tasks/model';
 import { A2, S_C07A, T1, T2, T3 } from '../../src/mock/fixtures/ids';
 
 const GOALS = WIRE_GOALS.map(fromGoal);
+const ACTIVE_RUNS = indexActiveRuns(WIRE_RUNS, TASKS);
 
 const base: TasksBase = {
   tasks: TASKS,

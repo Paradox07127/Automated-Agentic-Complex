@@ -10,6 +10,7 @@ import { bridgeFailure } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { SHOWN_NAMES, type ModSettingRow } from './modSettingsTable';
 import { previewLookChanged } from '../../features/character/usePreview';
+import pane from './LookPane.module.css';
 import head from './ModCard.module.css';
 import rowStyles from './SettingRows.module.css';
 import styles from './ModSettings.module.css';
@@ -243,8 +244,8 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
   const anyMoved = settings.some(moved);
 
   return (
-    <div ref={root} className={styles.mods} role="group" aria-label={t('mods.label')} data-off={off || undefined} onKeyDown={onKey}>
-      <div className={styles.scroll}>
+    <div ref={root} className={`${pane.look} ${styles.mods}`} role="group" aria-label={t('mods.label')} data-off={off || undefined} onKeyDown={onKey}>
+      <div className={pane.scroll}>
         {failedRead && <ErrBar message={t('mods.readFailed', { error: failedRead })} onRetry={() => setReads((n) => n + 1)} />}
         {failBar(null)}
         <FilterChips

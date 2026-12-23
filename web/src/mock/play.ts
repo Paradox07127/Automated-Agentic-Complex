@@ -4,6 +4,7 @@
 // POST /play/blackjack/shop picks from it.
 import type { Action, WireCard, WireEvent, WireGame, WireSide, Who } from '../surfaces/desktop/cards/api';
 import type { MockRoute } from './types';
+import { bad, ok } from './respond';
 import { hashQuery } from '../ui/pageQuery';
 
 const SUITS = ['spades', 'hearts', 'diamonds', 'clubs'] as const;
@@ -257,14 +258,14 @@ function current(): Game | null {
 const body = () => ({ game: structuredClone(current()?.snapshot() ?? null) });
 
 export const routes: MockRoute[] = [
-  { method: 'GET', path: '/play/blackjack', handler: () => ({ status: 200, body: body() }) },
+  { method: 'GET', path: '/play/blackjack', handler: () => ok(body()) },
   {
     method: 'POST',
     path: '/play/blackjack/start',
     handler: () => {
       current();
       seat(new Game());
-      return { status: 200, body: body() };
+      return ok(body());
     },
   },
   {
@@ -273,7 +274,7 @@ export const routes: MockRoute[] = [
     handler: () => {
       current();
       seat(null);
-      return { status: 200, body: body() };
+      return ok(body());
     },
   },
   {
@@ -281,10 +282,10 @@ export const routes: MockRoute[] = [
     path: '/play/blackjack/shop',
     handler: (req) => {
       const g = current();
-      if (!g) return { status: 409, body: { error: 'no_game' } };
-      if ((req.body as { action: string }).action !== 'pick' || !g.patch.pending) return { status: 409, body: { error: 'illegal_action' } };
+      if (!g) return bad('no_game', 409);
+      if ((req.body as { action: string }).action !== 'pick' || !g.patch.pending) return bad('illegal_action', 409);
       g.patch.pending = null;
-      return { status: 200, body: body() };
+      return ok(body());
     },
   },
   {
@@ -293,9 +294,9 @@ export const routes: MockRoute[] = [
     handler: (req) => {
       const { action } = req.body as { action: Action };
       const g = current();
-      if (!g) return { status: 409, body: { error: 'no_game' } };
-      if (!g.step(action)) return { status: 409, body: { error: 'illegal_action' } };
-      return { status: 200, body: body() };
+      if (!g) return bad('no_game', 409);
+      if (!g.step(action)) return bad('illegal_action', 409);
+      return ok(body());
     },
   },
 ];

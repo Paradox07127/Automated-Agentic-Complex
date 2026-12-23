@@ -1,11 +1,10 @@
 // Mock endpoints for the mocap add-on (`agent/agentd/mocap/settings.py` and `routes.py`).
 import type { MocapHealth, MocapSource } from '../pages/settings/api';
-import { ok } from './respond';
+import { ok, tokenSettings } from './respond';
 import type { MockRoute } from './types';
 
-let settings: Omit<MocapSource, 'token_set'> = { engine: 'auto', anime_style: true, include_hands: true, include_face: true };
-let token = '';
-const pub = (): MocapSource => ({ ...settings, token_set: token !== '' });
+const settings: Omit<MocapSource, 'token_set'> = { engine: 'auto', anime_style: true, include_hands: true, include_face: true };
+const source = tokenSettings('/mocap/settings', settings);
 
 const health = (): MocapHealth => ({
   ok: true,
@@ -14,20 +13,7 @@ const health = (): MocapHealth => ({
   available_backends: ['instant', 'gemx_fah'],
   device: 'coreml',
   busy: false,
-  ...pub(),
+  ...source.read(),
 });
 
-export const routes: MockRoute[] = [
-  { method: 'GET', path: '/mocap/settings', handler: () => ok(pub()) },
-  { method: 'GET', path: '/mocap/health', handler: () => ok(health()) },
-  {
-    method: 'PUT',
-    path: '/mocap/settings',
-    handler: ({ body }) => {
-      const { token: typed = token, ...sent } = body as Partial<typeof settings> & { token?: string };
-      token = typed;
-      settings = { ...settings, ...sent };
-      return ok(pub());
-    },
-  },
-];
+export const routes: MockRoute[] = [...source.routes, { method: 'GET', path: '/mocap/health', handler: () => ok(health()) }];

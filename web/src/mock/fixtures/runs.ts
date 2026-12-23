@@ -1,9 +1,6 @@
-import type { ActiveRun, TaskKey } from '../../domain';
-import { indexActiveRuns } from '../../domain/adapt';
 import type { WireRun } from '../../domain/wire';
 import { at, MINUTE, NOW, SECOND, seeded } from './clock';
-import { C2, C3, T1, T3 } from './ids';
-import { TASKS } from './tasks';
+import { C2, C3 } from './ids';
 import { run, WIRE_TASK_RUNS } from './wire/runs';
 
 /**
@@ -33,19 +30,3 @@ function conversationRuns(count: number): WireRun[] {
 
 /** `GET /agent/runs`: exactly the 50 the backend returns, oldest first. */
 export const WIRE_RUNS: WireRun[] = [...conversationRuns(45), ...WIRE_TASK_RUNS].sort((a, b) => a.started_at - b.started_at);
-
-const planOf = (taskId: TaskKey) => {
-  const t = TASKS.find((x) => x.id === taskId);
-  return t && t.steps.length > 0 ? { revision: 2, steps: t.steps } : null;
-};
-
-/** What presence and `/feed` agent_run / plan events add to a live run: agentd's run rows carry no phase, tool or plan. */
-const LIVE: Partial<Record<TaskKey, Partial<ActiveRun>>> = {
-  [T1]: { state: 'running_tool', phase: 'tool', since: at(14, 31, 30), tool: 'Bash · python 统计', plan: planOf(T1) },
-  [T3]: { state: 'running_tool', phase: 'tool', since: at(14, 31, 18), tool: 'read_file', plan: planOf(T3) },
-};
-
-/** Live runs by task id (`/agent/runs` running or waiting_user rows, joined to their task rows). */
-export const ACTIVE_RUNS: Record<string, ActiveRun> = Object.fromEntries(
-  Object.entries(indexActiveRuns(WIRE_RUNS, TASKS)).map(([k, r]) => [k, { ...r, ...LIVE[k as TaskKey] }]),
-);

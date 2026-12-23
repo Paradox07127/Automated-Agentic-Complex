@@ -1,17 +1,15 @@
 // The motion source switch and her motion library in agentd's shapes (agent/agentd/motion/settings.py, routes.py).
 import type { MotionSource } from '../pages/settings/api';
 import { NOW } from './fixtures';
-import { bad, ok } from './respond';
+import { bad, ok, tokenSettings } from './respond';
 import type { MockRoute } from './types';
 
 const unknown = bad('unknown_motion', 404);
 
-let settings: Pick<MotionSource, 'backend' | 'ambient' | 'parameters'> = { backend: 'game', ambient: false, parameters: {} };
-let token = '';
-
-const RANGES = { steps: { min: 1, max: 10, default: 8 }, text_weight: { min: 0, max: 5, default: 2 }, path_weight: { min: 0, max: 5, default: 2 } };
-
-const pub = (): MotionSource => ({ ...settings, token_set: token !== '', ranges: RANGES });
+const source: Omit<MotionSource, 'token_set'> = {
+  backend: 'game', ambient: false, parameters: {},
+  ranges: { steps: { min: 1, max: 10, default: 8 }, text_weight: { min: 0, max: 5, default: 2 }, path_weight: { min: 0, max: 5, default: 2 } },
+};
 
 /** agentd's recent_limit: the not-kept motions it holds. */
 const RECENT_MAX = 10;
@@ -31,17 +29,7 @@ const LIBRARY = [
 const find = (id: string | undefined) => LIBRARY.find((m) => m.id === id);
 
 export const routes: MockRoute[] = [
-  { method: 'GET', path: '/motion/settings', handler: () => ok(pub()) },
-  {
-    method: 'PUT',
-    path: '/motion/settings',
-    handler: ({ body }) => {
-      const { token: typed = token, ...sent } = body as Partial<typeof settings> & { token?: string };
-      token = typed;
-      settings = { ...settings, ...sent };
-      return ok(pub());
-    },
-  },
+  ...tokenSettings('/motion/settings', source).routes,
   { method: 'GET', path: '/motions/library', handler: () => ok({ motions: LIBRARY.map((m) => ({ ...m })), recent_limit: RECENT_MAX }) },
   {
     method: 'PUT',

@@ -45,11 +45,6 @@
   color: var(--ef-text-2);
 }
 
-.num {
-  font-family: var(--ef-font-ui);
-  font-variant-numeric: tabular-nums;
-}
-
 /* The panel is a drawer over the stage (OperatorPart1.css): the deck takes the stage's width, so every control fits. */
 @container op (max-width: 1040px) {
   .deck {
