@@ -374,8 +374,8 @@ class CharacterAgentController:
             if backend != base["backend"]:
                 carried = {**engine_defaults(backend), "model": base["models_by_backend"].get(backend, ""),
                            "models_by_backend": {**base["models_by_backend"], base["backend"]: base["model"]}}
-            elif backend == "acp" and data.get("acp_agent", base["acp_agent"]) != base["acp_agent"]:
-                carried = engine_defaults(backend)
+            if data.get("acp_agent", base["acp_agent"]) != base["acp_agent"]:
+                carried = {**(engine_defaults(backend) if backend == "acp" else {}), **carried, "acp_launcher": "local"}
             return RuntimeSettings.validate({**base, **carried, **data})
         with self._lock:
             old = self.settings.snapshot()

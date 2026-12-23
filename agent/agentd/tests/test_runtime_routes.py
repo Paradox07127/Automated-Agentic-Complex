@@ -156,8 +156,8 @@ class RuntimeRouteTests(unittest.TestCase):
                 with self.subTest(was=was, now=name):
                     self.put({**picked[was], **own, 'model': was + '-model', 'effort': 'high'})
                     now = self.put({**switch, 'model': ''})
-                    self.assertEqual([now[key] for key in ('backend', 'auth_source', 'provider', 'effort', 'acp_launcher')],
-                                     [name, 'existing_login', '', None, 'local'])
+                    self.assertEqual([now[key] for key in ('backend', 'auth_source', 'provider', 'effort')], [name, 'existing_login', '', None])
+                    self.assertEqual(self.put({'backend': was})['acp_launcher'], now['acp_launcher'], 'the agent keeps how it is launched')
         self.put({**picked['acp'], **engines['acp'], 'model': 'its-own'})
         self.assertEqual([self.put({'acp_agent': 'goose'})[key] for key in ('auth_source', 'model', 'acp_launcher')], ['existing_login', '', 'local'])
 

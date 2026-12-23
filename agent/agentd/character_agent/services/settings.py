@@ -27,9 +27,9 @@ EFFORTS = (None, "low", "medium", "high", "xhigh", "max")
 
 
 def engine_defaults(backend):
-    """What a switch to an engine, or to another ACP agent, starts from: everything that belongs to the one before."""
+    """What a switch to an engine, or to another ACP agent, starts from. How an ACP agent is launched goes with the agent, not here."""
     return {"runtime_source": "bundled" if backend == "pi" else "local", "executable": None, "auth_source": "existing_login",
-            "provider": "", "model": "", "effort": None, "acp_launcher": "local"}
+            "provider": "", "model": "", "effort": None}
 
 
 def _agent_problem(config):
@@ -211,6 +211,8 @@ class RuntimeSettings:
                 engine["acp_agent"] = entry["acp_agent"]
             if any(config[key] != picked for key, picked in engine.items()):
                 value.update(engine_defaults(entry["backend"]), **engine)
+            if value["acp_agent"] != config["acp_agent"]:
+                value["acp_launcher"] = "local"
             if entry["model"] is not None:
                 value["model"] = entry["model"]
         value["_turn_effort"] = effort
