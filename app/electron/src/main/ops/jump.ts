@@ -1,6 +1,5 @@
 // Carries out a JumpPlan through the platform helper (`apps.running`, `apps.activate`, `console.focus`) and Claude Desktop's
-// route; the answer is the jump's text, `JUMPED` on success. On Windows an app is the running process with its exe name or
-// under its install folder.
+// route; the answer is the jump's text, `JUMPED` on success.
 import { execFile } from 'node:child_process';
 import { accessSync, constants } from 'node:fs';
 import { glob, readFile } from 'node:fs/promises';
@@ -69,45 +68,15 @@ async function activate(ctx: OpsContext, params: Record<string, unknown>): Promi
   return r.ok && r.result.activated;
 }
 
-/** A Windows app a session runs in: its exe names (lower case, as the helper's `app_id` and `apps.running` paths end) and
- *  the folders it installs in. */
-interface WindowsApp { name: string; exes: string[]; dirs: string[] }
-
-const JETBRAINS_EXES = ['idea64.exe', 'pycharm64.exe', 'webstorm64.exe', 'goland64.exe', 'clion64.exe', 'rider64.exe', 'phpstorm64.exe',
-  'rubymine64.exe', 'datagrip64.exe', 'rustrover64.exe'];
-
-/** The Windows app for the bundle id agentd records (Claude Desktop's for a desktop session), or Windows Terminal's
- *  package family name; null for any other. */
-function windowsApp(bundleId: string): WindowsApp | null {
-  const { localAppData: local, programFiles: programs } = windowsFolders(process.env);
-  if (bundleId.startsWith('com.jetbrains.')) {
-    // Toolbox installs each IDE in its own folder under LocalAppData\Programs, beside other apps: there its exe name finds it.
-    return { name: 'JetBrains', exes: JETBRAINS_EXES, dirs: [win32.join(programs, 'JetBrains')] };
-  }
-  switch (bundleId) {
-    case 'com.microsoft.VSCode':
-      return { name: 'VS Code', exes: ['code.exe'], dirs: [win32.join(local, 'Programs', 'Microsoft VS Code'), win32.join(programs, 'Microsoft VS Code')] };
-    case 'com.todesktop.230313mzl4w4u92':
-      return { name: 'Cursor', exes: ['cursor.exe'], dirs: [win32.join(local, 'Programs', 'cursor')] };
-    case DESKTOP_BUNDLE:
-      return { name: 'Claude Desktop', exes: ['claude.exe'], dirs: [win32.join(local, 'AnthropicClaude')] };
-    case 'Microsoft.WindowsTerminal':
-      // A Store package under WindowsApps, which only its exe name finds.
-      return { name: 'Windows Terminal', exes: ['windowsterminal.exe'], dirs: [] };
-    default:
-      return null;
-  }
-}
-
-/** Activates the first running process of `app` that has a window; `refused` when Windows kept each one behind the window
- *  in front. */
-async function activateWindowsApp(ctx: OpsContext, app: WindowsApp): Promise<'activated' | 'refused' | 'not_running'> {
-  const dirs = app.dirs.map((d) => `${d.toLowerCase()}\\`);
+/** Activates the first running Claude Desktop on Windows that has a window, known by its exe name or its install folder;
+ *  `refused` when Windows kept each one behind the window in front. */
+async function activateWindowsDesktop(ctx: OpsContext): Promise<'activated' | 'refused' | 'not_running'> {
+  const dir = `${win32.join(windowsFolders(process.env).localAppData, 'AnthropicClaude').toLowerCase()}\\`;
   let refused = false;
   const running = await helperReply(ctx, 'apps.running', { regular_only: true });
   for (const a of running.ok ? running.result.apps : []) {
     const path = a.path?.toLowerCase() ?? '';
-    if (!app.exes.includes(win32.basename(path)) && !app.exes.includes(String(a.app_id).toLowerCase()) && !dirs.some((d) => path.startsWith(d))) continue;
+    if (win32.basename(path) !== 'claude.exe' && String(a.app_id).toLowerCase() !== 'claude.exe' && !path.startsWith(dir)) continue;
     const r = await helperReply(ctx, 'apps.activate', { pid: a.pid }, ['process_gone']);
     if (r.ok && r.result.activated) return 'activated';
     if (r.ok && r.result.pid !== null) refused = true;  // it has a window
@@ -136,12 +105,15 @@ async function focusConsole(ctx: OpsContext, pid: number): Promise<string> {
   return r.result.window === 'terminal' && r.result.tab_selected === false ? i18n.t('appMain:jump.tabNotSelected') : JUMPED;
 }
 
-/** The app of `bundleId`: by its id on macOS, among the running processes on Windows. */
-async function activateApp(ctx: OpsContext, bundleId: string, name = bundleId): Promise<string> {
-  const app = ctx.platform === 'windows' ? windowsApp(bundleId) : null;
-  const activated = app ? await activateWindowsApp(ctx, app) : (await activate(ctx, { app_id: bundleId })) ? 'activated' : 'not_running';
+/** The macOS app of `bundleId`. */
+const activateApp = async (ctx: OpsContext, bundleId: string, name = bundleId): Promise<string> =>
+  (await activate(ctx, { app_id: bundleId })) ? JUMPED : i18n.t('appMain:jump.notRunning', { name });
+
+async function activateDesktop(ctx: OpsContext): Promise<string> {
+  if (ctx.platform !== 'windows') return activateApp(ctx, DESKTOP_BUNDLE, 'Claude Desktop');
+  const activated = await activateWindowsDesktop(ctx);
   if (activated === 'refused') return i18n.t('appMain:jump.foregroundRefused');
-  return activated === 'activated' ? JUMPED : i18n.t('appMain:jump.notRunning', { name: app?.name ?? name });
+  return activated === 'activated' ? JUMPED : i18n.t('appMain:jump.notRunning', { name: 'Claude Desktop' });
 }
 
 export async function jump(ctx: OpsContext, plan: JumpPlan): Promise<string> {
@@ -155,7 +127,7 @@ export async function jump(ctx: OpsContext, plan: JumpPlan): Promise<string> {
           return JUMPED;
         } catch { /* activates Desktop below */ }
       }
-      const text = await activateApp(ctx, DESKTOP_BUNDLE, 'Claude Desktop');
+      const text = await activateDesktop(ctx);
       return text === JUMPED ? i18n.t('appMain:jump.desktopActivated') : text;
     }
     case 'activateBundle':
