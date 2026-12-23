@@ -485,7 +485,7 @@ class SpokenTextTest(unittest.TestCase):
                                ("gsv_cpp", chinese), ("gsv_api", chinese)):
             with self.subTest(provider=provider):
                 relay = SpeechRelay(None, 1, "voice", "zh", engine=lambda _: SimpleNamespace(provider=provider))
-                self.assertEqual(relay._request(written).text, said)
+                self.assertEqual(relay.request(written).text, said)
 
 
 class BreezePacingTest(unittest.TestCase):
