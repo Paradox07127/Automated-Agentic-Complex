@@ -20,7 +20,7 @@ interface ShellMenusOptions {
   link: Pick<HostLink, 'hidden' | 'connected' | 'clickThroughAll'> | null;
   setHidden(hidden: boolean): void;
   switcher: Pick<CharacterSwitch, 'busy' | 'switchOutcome'> | null;
-  observation: Pick<ObservationControl, 'state' | 'quietUntil' | 'load'> | null;
+  observation: Pick<ObservationControl, 'state' | 'load'> | null;
   pushToTalk: Pick<PushToTalk, 'speaking'> | null;
   desktop(): Pick<DesktopAssembly, 'resetOffsets'> | null;
   placer(): Pick<AvatarPlacer, 'resetPosition'> | null;
@@ -65,8 +65,7 @@ export function shellMenus(o: ShellMenusOptions): ShellMenus {
       ...o.processes(),
       pendingApprovals: pending, recording: o.pushToTalk?.speaking ?? false, avatarHidden: link?.hidden ?? false,
       switching: switcher?.busy ?? false,
-      observationPaused: observation?.state.pausedUntil != null, meetingMode: observation?.state.meeting ?? false,
-      clickThroughAll: link?.clickThroughAll ?? false, quietUntil: observation?.quietUntil() ?? null,
+      clickThroughAll: link?.clickThroughAll ?? false, quiet: observation?.state.quiet ?? false,
     }), pending, themedTrayIcon()));
   };
 

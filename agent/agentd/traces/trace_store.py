@@ -37,7 +37,7 @@ DAILY_CAP = 50000
 DROPPED_EVERY = 1000
 KEPT_KINDS = {"input.received", "gate.decided", "judge.decided", "behavior.ticked", "behavior.receipt", "egress.checked", "trace.dropped",
               "proactive.feedback", "signal.changed", "stage.changed", "director.level", "behavior.dispatched",
-              "pause.changed", "meeting.changed", "glance"}
+              "quiet.changed", "glance"}
 KEPT_PREFIXES = ("dispatch.", "approval.", "cancel.")
 _UNCAPPED_KINDS = sorted({*KEPT_KINDS, *ENDS})
 _UNCAPPED = " OR ".join([f"kind IN ({', '.join('?' * len(_UNCAPPED_KINDS))})",

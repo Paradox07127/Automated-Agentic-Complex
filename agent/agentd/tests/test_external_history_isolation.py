@@ -149,7 +149,7 @@ class SessionLogIsolationTest(unittest.TestCase):
         self.append(self.codex_dir / "rollout-live.jsonl", codex_meta("thr") + codex_prompt("u0", "already there"))
         cases = {"consent": lambda: setattr(self.server, "share_agent_sessions", False),
                  "plugin": lambda: plugins.resolved.update(coding_sessions=False),
-                 "paused": lambda: self.server.set_paused_until(self.server.clock() + 60)}
+                 "paused": lambda: self.server.set_quiet_until(self.server.clock() + 60)}
         for name, switch_off in cases.items():
             with self.subTest(name), mock.patch.dict(plugins.resolved):
                 switch_off()
@@ -169,7 +169,7 @@ class SessionLogIsolationTest(unittest.TestCase):
                 self.assertEqual(self.logged, [])
                 self.assertFalse(self.logs.running)
             self.server.share_agent_sessions = True
-            self.server.set_paused_until(None)
+            self.server.set_quiet_until(None)
         stop = self.watch()
         self.server.sync_session_logs()
         self.discover()

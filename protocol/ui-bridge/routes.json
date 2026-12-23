@@ -237,8 +237,6 @@
   {"method": "POST", "path": "/agent/jobs", "surfaces": ["main", "stack"], "plugin": "personal_agent", "response": "agent-job.json"},
   {"method": "POST", "path": "^/agent/jobs/([a-f0-9]{32})/(cancel|resume)$", "surfaces": ["main", "stack"], "plugin": "personal_agent", "templates": ["/agent/jobs/:job_id/cancel", "/agent/jobs/:job_id/resume"], "response": "agent-job-action.json"},
   {"method": "POST", "path": "/mocap/capture", "surfaces": [], "plugin": "motion_capture"},
-  {"method": "PUT", "path": "/observation/paused", "surfaces": ["main"], "plugin": "screen_awareness", "response": "observation-paused.json"},
-  {"method": "PUT", "path": "/observation/meeting", "surfaces": ["main", "stack"], "response": "observation-meeting-state.json"},
   {"method": "PUT", "path": "/observation/quiet", "surfaces": ["main", "stack"], "response": "observation-quiet.json"},
   {"method": "PUT", "path": "/proactive/settings", "surfaces": ["main", "onboarding"], "plugin": "light_ai", "response": "proactive-settings.json"},
   {"method": "PUT", "path": "/motion/settings", "surfaces": ["main"], "plugin": "motion_generation", "response": "motion-settings.json"},

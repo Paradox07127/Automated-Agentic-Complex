@@ -77,18 +77,14 @@ class StackViewTest(unittest.TestCase):
     def cards(self):
         return {c["id"]: c for c in self.view.view()["cards"]}
 
-    def test_a_card_is_silent_in_the_fixed_quiet_hours_and_sounds_again_after_them(self):
-        now = datetime.datetime.now()
-        minute = now.hour * 60 + now.minute
+    def test_a_card_is_silent_under_do_not_disturb_and_sounds_again_after_it(self):
         gate = Gate()
-        server = types.SimpleNamespace(gate=gate, privacy_config=None, quiet_until=None, avatar={"visible": True})
+        server = types.SimpleNamespace(gate=gate, privacy_config=None, avatar={"visible": True})
         view = StackView(lambda *_: None, self.sources, lambda: notify(server), self.inbox, clock=lambda: self.now)
         self.sources.rows["approvals"] = [approval()]
         saved = {**dict.fromkeys(NOTIFY_KEYS.values(), "sound"), "system_notifications": True}
         with patch("api.stack.saved_settings", return_value=saved):
-            for quiet, mode in ((((minute - 60) % 1440, (minute + 60) % 1440), "card"),
-                                (((minute + 120) % 1440, (minute + 180) % 1440), "sound")):
-                gate.set_quiet(True, [list(quiet)])
+            for gate.dnd, mode in ((True, "card"), (False, "sound")):
                 view.refresh()
                 self.assertEqual([c["presentation"]["mode"] for c in view.view()["cards"]], [mode])
                 self.assertEqual(notify(server), {"modes": dict.fromkeys(NOTIFY_KEYS, mode), "system": True, "hidden": False})

@@ -188,11 +188,8 @@
       "lane": "この日の出来事を時間ごとの棒の下に表示"
     },
     "quiet": {
-      "band": "観察の状態：観察の一時停止と会議中の通知オフ",
-      "sum": {
-        "pause": "観察の一時停止 {{count}} 回 · {{time}}",
-        "meeting": "会議中のおやすみ {{count}} 回 · {{time}}"
-      }
+      "band": "サイレントの時間",
+      "sum_other": "サイレント {{count}} 回 · {{time}}"
     },
     "masked": {
       "total": "伏せ字 {{count}} 回",
@@ -312,9 +309,7 @@
       },
       "confirm": "確認待ち"
     },
-    "quiet": {
-      "pause": "観察停止 {{time}}"
-    },
+    "quiet": "サイレント {{time}}",
     "seat": "ウィンドウの上に座った",
     "away": "離席 {{time}}"
   }

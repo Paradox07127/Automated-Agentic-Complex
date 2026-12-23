@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 const STATE: DesktopState = {
-  freeRoam: false, quietUntil: null, dock: { open: false, side: 'right', compact: false },
+  freeRoam: false, quiet: false, quietUntil: null, dock: { open: false, side: 'right', compact: false },
   characters: [{ id: 'voice_a', name: '示例甲' }], screens: [], hotkeys: {},
   pips: { voice: 'on' },
   plugins: ['light_ai', 'dance'],
@@ -150,19 +150,29 @@ describe('her wheel', () => {
     expect(writes(request)).toEqual([]);
   });
 
-  it('结束免打扰 ends quiet and 开会, and says so when observation is still paused', async () => {
-    const { action, request, notice, press } = await wheelOn({ meeting: true, plugins: ['screen_awareness'], pausedUntil: Date.now() + 60_000 });
-    action.mockRejectedValue({ code: 'unconfirmed', detail: 'paused_until' });
+  it('免打扰 starts for a time or until it is ended, and its one key ends either', async () => {
+    const { request, notice, press, push, open } = await wheelOn();
+    await press('2', '1');
+    const [[path, timed]] = writes(request) as [[string, { on: boolean; until: number }]];
+    expect(path).toBe('/observation/quiet');
+    expect(timed.on).toBe(true);
+    expect(timed.until - Date.now() / 1000).toBeCloseTo(30 * 60, -1);
+    await waitFor(() => expect(notice).toHaveBeenLastCalledWith(expect.stringMatching(/^免打扰已开启 │ \d\d:\d\d 恢复$/)));
+    await open();
+    await press('2', '5');
+    expect(writes(request)[1]).toEqual(['/observation/quiet', { on: true }]);
+    await waitFor(() => expect(notice).toHaveBeenLastCalledWith('免打扰已开启 │ 直到你结束'));
+    await push({ ...STATE, quiet: true });
+    await open();
     await press('2');
-    expect(writes(request)).toEqual([['/observation/quiet', { until: null }], ['/observation/meeting', { on: false }]]);
-    expect(action.mock.calls).toEqual([['resumeObservation']]);
-    await waitFor(() => expect(notice).toHaveBeenCalledWith('免打扰未能结束 │ 请重试'));
+    expect(writes(request)[2]).toEqual(['/observation/quiet', { on: false }]);
+    await waitFor(() => expect(notice).toHaveBeenLastCalledWith('免打扰已结束'));
   });
 
   it('a 免打扰 request on its way takes no second one, and its answer does not close a wheel opened since', async () => {
     const { request, notice, close, press, open, wheel } = await wheelOn();
     let answer = () => {};
-    request.mockImplementation(() => new Promise((r) => { answer = () => r({ status: 200, body: { quiet_until: null } } as never); }));
+    request.mockImplementation(() => new Promise((r) => { answer = () => r({ status: 200, body: { quiet: true, quiet_until: null } } as never); }));
     await press('2', '1');
     await open();
     await press('2', '2');
@@ -171,13 +181,6 @@ describe('her wheel', () => {
     await waitFor(() => expect(notice).toHaveBeenCalled());
     expect(close).not.toHaveBeenCalled();
     expect(wheel()).toBeTruthy();
-  });
-
-  it('暂停观察 pauses observation and says when it ends', async () => {
-    const { action, notice, press } = await wheelOn({ plugins: ['screen_awareness'] });
-    await press('2', '6');
-    expect(action.mock.calls).toEqual([['pauseObservation']]);
-    await waitFor(() => expect(notice).toHaveBeenCalledWith(expect.stringMatching(/^已暂停观察 │ \d\d:\d\d 恢复$/)));
   });
 
   it('自定义时长 starts 免打扰 only for whole minutes 1–1440', async () => {

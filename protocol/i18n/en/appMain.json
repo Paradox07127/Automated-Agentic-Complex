@@ -432,7 +432,7 @@
     "cost": "Images from this scope are sent to your real-time model only when needed and incur separate API charges. Change the scope under Features › Live Desktop Collaboration › Collaboration Scope, and end anytime from the Quick Wheel or collaboration bar.",
     "start": "Start Collaborating",
     "disabled": "Enable Live Desktop Collaboration on the Features page first.",
-    "paused": "Screen reading is paused. Show the Operator and exit meeting mode or resume reading first.",
+    "paused": "Screen reading is paused. Show the Operator and end Do Not Disturb first.",
     "grants": "Couldn’t confirm screen access, so private fields can’t be checked and collaboration didn’t start. Try again shortly; on macOS, also allow screen recording and accessibility in system settings.",
     "key": "Check the separate API Key for live collaboration in Settings.",
     "connection": "Could not connect. Check your network and collaboration settings.",

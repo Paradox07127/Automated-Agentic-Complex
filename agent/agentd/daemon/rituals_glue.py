@@ -242,13 +242,11 @@ class RitualsGlueMixin:
             return True
 
     def polls_paused(self):
-        self._quiet_due()
         return self.resetting or self.switch is not None
 
     def _text_only(self, source):
-        self._quiet_due()
         return not self.character_voice_enabled or self.muted or not self.avatar["visible"] and source not in ("text", "voice", "gift") \
-            or source in ("ritual", "tap") and (self.gate.meeting or self.gate.meeting_manual)
+            or source in ("ritual", "tap") and (self.gate.meeting or self.gate.dnd)
 
     def busy(self):
         return self._mouth_lock.locked() or self._streaming_lines > 0 or (self.speech is not None and self.speech.busy()) or \

@@ -270,16 +270,11 @@ it('舞蹈 lists the place she dances once, beside its switch, and a feature\'s 
   expect(labels().filter((l) => /^任务/.test(l))).toHaveLength(1);
 });
 
-it.each([
-  ['quiet time', { quietUntil: Date.now() + 600_000 }],
-  ['a meeting', { meeting: true }],
-  ['a pause of 观察', { pausedUntil: Date.now() + 600_000, plugins: ['screen_awareness'] }],
-] as const)('while %s holds, 免打扰 ends it and resumes 观察, as her wheel does', async (_, held) => {
-  vi.spyOn(getBridge().desktop, 'action').mockRejectedValue({ code: 'not_implemented' });
-  vi.spyOn(getBridge().desktop, 'onState').mockImplementation((cb) => (cb(state(held as Parameters<typeof state>[0])), () => {}));
+it('while 免打扰 is on, its row ends it', async () => {
+  vi.spyOn(getBridge().desktop, 'onState').mockImplementation((cb) => (cb(state({ quiet: true })), () => {}));
   const spy = serve();
   mount('免打扰');
   await choose(/^结束免打扰/);
   await waitFor(() => expect(lastToast()?.[0]).toBe('免打扰已结束'));
-  expect(spy.mock.calls.flatMap(([, p, body]) => (p.startsWith('/observation/') ? [[p, body]] : []))).toEqual([['/observation/quiet', { until: null }], ['/observation/meeting', { on: false }], ['/observation/paused', { minutes: 0 }]]);
+  expect(spy.mock.calls.flatMap(([, p, body]) => (p.startsWith('/observation/') ? [[p, body]] : []))).toEqual([['/observation/quiet', { on: false }]]);
 });

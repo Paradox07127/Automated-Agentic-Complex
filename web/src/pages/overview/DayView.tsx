@@ -111,14 +111,13 @@ function kpis({ day, isToday, onErrors, onCost, go }: DayViewProps): Kpi[] {
 function HourPanel({ day, day0, avg, events }: Pick<DayViewProps, 'day' | 'avg' | 'events'> & { day0: number }) {
   const f = day.focus;
   const frac = (ms: number) => Math.max(0, Math.min(1, (ms - day0) / DAY));
-  const quiet: Span[] = f.quiet.map((q) => ({ kind: q.kind, a: frac(secToMs(q.start)), b: frac(secToMs(q.end)) }));
+  const quiet: Span[] = f.quiet.map((q) => ({ a: frac(secToMs(q.start)), b: frac(secToMs(q.end)) }));
   const marks: LaneMark[] = events.filter((e) => LANE_KINDS.has(e.kind)).map((e) => ({ key: e.key, at: frac(e.at), kind: e.kind, title: `${formatClock(e.at)} ${e.title}` }));
   // Without 屏幕感知 the bars are her minutes on the desktop by stance, in place of yours at the computer.
   const stack = f.enabled ? hourStack(f.categories, day.items.fg.hours) : stanceStack(day.her.state_hours);
   const hours = f.enabled ? day.items.fg.hours : stack!.rows.map(sum);
   const mean = f.enabled ? avg : null;
   const band = f.enabled ? stanceBand(day.her.state_hours) : null;
-  const quietOf = (kind: 'pause' | 'meeting') => f.quiet.filter((q) => q.kind === kind);
   const masked = day.items.mask;
   const legend = (stack || band || mean) && (
     <>
@@ -139,13 +138,12 @@ function HourPanel({ day, day0, avg, events }: Pick<DayViewProps, 'day' | 'avg' 
     <StatPanel title={t('hour.title')} right={legend} className={s.main}>
       <HourChart hours={hours} stack={stack} band={band} avg={mean} marks={marks} quiet={quiet} label={t(f.enabled ? 'hour.table' : 'hour.herTable')} />
       <div className={s.foot}>
-        {f.enabled &&
-          (['pause', 'meeting'] as const).map((kind) => (
-            <span key={kind}>
-              <i className={s.chip} data-kind={kind} />
-              {t(`quiet.sum.${kind}`, { count: quietOf(kind).length, time: dur(sum(quietOf(kind).map((q) => (q.end - q.start) / 60))) })}
-            </span>
-          ))}
+        {f.enabled && (
+          <span>
+            <i className={s.chip} />
+            {t('quiet.sum', { count: f.quiet.length, time: dur(sum(f.quiet.map((q) => (q.end - q.start) / 60))) })}
+          </span>
+        )}
         {masked.enabled && (
           <span>
             {t('masked.total', { count: masked.today })}

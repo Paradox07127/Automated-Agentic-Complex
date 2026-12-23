@@ -98,9 +98,8 @@ export function dayEvents({ day, done, pending, convs, dev }: EventInput): DayEv
   for (const m of day.memories) {
     out.push({ key: `mem:${m.at}`, at: secToMs(m.at), kind: 'mem', who: t('who.mem'), title: m.text, note: m.pending ? t('note.confirm') : '', open: { page: 'memory', view: 'about' } });
   }
-  // A meeting holds observation by itself; only a pause the user asked for is theirs to list.
-  for (const q of day.focus.quiet.filter((x) => x.kind === 'pause')) {
-    out.push({ key: `you:${q.kind}:${q.start}`, at: secToMs(q.start), kind: 'you', who: t('who.you'), title: t(`quiet.${q.kind}`, { time: dur((q.end - q.start) / 60) }), note: t('note.until', { time: formatClock(secToMs(q.end)) }) });
+  for (const q of day.focus.quiet) {
+    out.push({ key: `you:quiet:${q.start}`, at: secToMs(q.start), kind: 'you', who: t('who.you'), title: t('quiet', { time: dur((q.end - q.start) / 60) }), note: t('note.until', { time: formatClock(secToMs(q.end)) }) });
   }
   for (const [a, b] of day.focus.away) {
     out.push({ key: `away:${a}`, at: secToMs(a), kind: 'away', who: t('who.away'), title: t('away', { time: dur((b - a) / 60) }), note: '' });

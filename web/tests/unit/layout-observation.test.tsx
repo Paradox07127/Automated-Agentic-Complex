@@ -1,4 +1,4 @@
-// A pause from the menu bar: the record pages read what agentd keeps again.
+// 免打扰 turned on or off: the record pages read what agentd keeps again.
 import { QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, render, screen } from '@testing-library/react';
@@ -17,12 +17,12 @@ afterEach(() => {
 });
 
 const STATE: DesktopState = {
-  freeRoam: false, quietUntil: null, meeting: false, pausedUntil: null,
+  freeRoam: false, quiet: false, quietUntil: null,
   dock: { open: false, side: 'right', compact: false }, characters: [], screens: [], hotkeys: {},
   pips: { voice: 'on' }, plugins: [],
 };
 
-it('reads what agentd recorded again after the pause changed from the menu bar: 流水线 shows the pause from it', async () => {
+it('reads what agentd recorded again after 免打扰 changed: 流水线 shows it', async () => {
   const bridge = createFakeBridge({ surface: 'main', still: true });
   window.agenticComplex = bridge;
   let send: (s: DesktopState) => void = () => {};
@@ -42,8 +42,7 @@ it('reads what agentd recorded again after the pause changed from the menu bar: 
   );
   await screen.findByRole('navigation', { name: '主导航' });
   await act(async () => send(STATE));
-  await act(async () => send({ ...STATE, meeting: true }));
   const n = diag.mock.calls.length;
-  await act(async () => send({ ...STATE, meeting: true, pausedUntil: Date.now() + 600_000 }));
+  await act(async () => send({ ...STATE, quiet: true }));
   await vi.waitFor(() => expect(diag).toHaveBeenCalledTimes(n + 1));
 });

@@ -180,9 +180,9 @@ class TimelineServerTest(unittest.TestCase):
                          (200, {"stored": len(sample["records"]), "dropped": 0}))
 
     def test_records_from_an_ended_pause_are_dropped(self):
-        self.assertEqual(self.request("PUT", "/observation/paused", {"minutes": 1})[0], 200)
+        self.assertEqual(self.request("PUT", "/observation/quiet", {"on": True})[0], 200)
         self.now += 10
-        self.assertEqual(self.request("PUT", "/observation/paused", {"minutes": 0})[0], 200)
+        self.assertEqual(self.request("PUT", "/observation/quiet", {"on": False})[0], 200)
         self.now += 10
         self.assertEqual(self.post(self.record(15), self.record()), (200, {"stored": 1, "dropped": 1}))
 

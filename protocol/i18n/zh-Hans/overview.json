@@ -188,11 +188,8 @@
       "lane": "这一天的事在每小时柱下的标记"
     },
     "quiet": {
-      "band": "观察状态：暂停观察和会议免打扰的时段",
-      "sum": {
-        "pause": "暂停观察 {{count}} 次 · {{time}}",
-        "meeting": "会议免打扰 {{count}} 次 · {{time}}"
-      }
+      "band": "免打扰的时段",
+      "sum_other": "免打扰 {{count}} 次 · {{time}}"
     },
     "masked": {
       "total": "发送前脱敏 {{count}} 处",
@@ -312,9 +309,7 @@
       },
       "confirm": "等你确认"
     },
-    "quiet": {
-      "pause": "暂停观察 {{time}}"
-    },
+    "quiet": "免打扰 {{time}}",
     "seat": "坐到窗口顶上",
     "away": "离开电脑 {{time}}"
   }

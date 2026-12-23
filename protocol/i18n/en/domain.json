@@ -328,7 +328,7 @@
       "meeting_ends": "Meeting ends",
       "fullscreen_ends": "Full screen ends",
       "focus_ends": "Focus ends",
-      "quiet_hours_end": "Do Not Disturb hours end",
+      "dnd_ends": "Do Not Disturb ends",
       "user_turn": "You next talk to the Operator",
       "subject_changes": "A new topic comes up",
       "scene_changes": "The current screen can be interrupted",

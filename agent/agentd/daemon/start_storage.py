@@ -49,7 +49,7 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
         server.tasks.on_change = lambda t: server.feed.publish("task", {"task_id": t["task_id"], "state": t["state"]})
     server.ledger_root = args.ledger_root
     server.memory = memory
-    server.load_pause()
+    server.load_quiet()
     server.focus = Focus(paths.focus(state_dir), clock=lambda: server.clock(),
                          language=lambda: server.character_agent.semantic.reply() if server.character_agent else None)
     server.gate.focus = server.focus.running()

@@ -3,10 +3,6 @@
 
 export const DESKTOP_ACTIONS = [
   'look', 'hide', 'show', 'clickThroughAll',
-  /** Her wheel's 暂停观察 1 小时: agentd keeps the pause from the desktop panels. */
-  'pauseObservation',
-  /** Her wheel's 结束免打扰: the pause ends now. */
-  'resumeObservation',
   'gift', 'freeRoam', 'resetPosition',
   /** Her wheel's 调整大小: the resize frame on her. */
   'resize',

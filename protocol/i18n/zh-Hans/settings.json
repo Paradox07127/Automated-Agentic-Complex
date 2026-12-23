@@ -979,7 +979,7 @@
     "webSearchKey": "所选搜索服务的 API 密钥；填好后按回车或点别处即保存",
     "voiceMode": "选择该语音合成服务的运行方式",
     "lookScale": "调节桌面角色在屏幕上的显示大小",
-    "quietRange": "该时段内{{ta}}不会主动发起交互"
+    "quietRange": "这段时间自动免打扰"
   },
   "feature": {
     "liveKey": "需要密钥",
@@ -1118,7 +1118,7 @@
       "screen_awareness": {
         "tabs": "「回顾」「项目」页签",
         "key": "「回顾」键",
-        "ring": "「免打扰 › 暂停观察」（暂停 1 小时）",
+        "ring": "「免打扰」（期间不看屏幕）",
         "brief": "「时间」页签与排除名单"
       },
       "screen_reading": {
@@ -1187,11 +1187,6 @@
     "stops": "关闭后，{{names}}也将同步停用。",
     "turnOn": "开启",
     "turnOff": "关闭",
-    "observePause": "暂停观察 1 小时",
-    "observeResume": "继续观察（暂停到 {{time}}）",
-    "observePauseFailed": "没有暂停观察：{{reason}}。请稍后再试",
-    "observeResumeFailed": "没有继续观察：{{reason}}。请稍后再试",
-    "observeHeld": "观察仍暂停到 {{time}}：免打扰开着。要现在就观察，右键点她，选「结束免打扰」",
     "cliPath": "命令行程序路径",
     "turnOnWith": "连同{{names}}一起开启",
     "pickKernel": "前往 AI 引擎选择",

@@ -209,7 +209,7 @@ interface ColumnInput {
   ritual: Ritual | null;
   /** The renderer's last `stats.gpu_load`: the GPU is under high load from other programs or from her picture settings. */
   gpuLoad: 'background' | 'settings' | null;
-  /** 免打扰, 开会 or observation's pause holds: the moon shows, first, as the one state mark that ends what it tells. */
+  /** 免打扰 is on: the moon shows, first, as the one state mark that ends what it tells. */
   quiet: boolean;
 }
 

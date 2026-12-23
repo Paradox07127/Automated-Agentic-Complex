@@ -62,7 +62,7 @@ test('a page reaches only its own routes, and names a file only by the handle th
   assert.equal(code('GET', '/trace/turns?since=2026-11-20T10%3A00%3A00%2B08%3A00'), 'ok');
   // `new URL` reads `%2e%2e` as `..` and `\` as `/`.
   for (const path of ['/schedules/%2e%2e\\character\\runtime', '/a/../health', '//health', '/schedules/.']) assert.equal(code('PUT', path), 'invalid_path', path);
-  assert.equal(code('PUT', '/observation/paused', 'stack'), 'surface_not_allowed');
+  assert.equal(code('PUT', '/motion/settings', 'stack'), 'surface_not_allowed');
   assert.ok(isExportPath('/trace/turns/t-1?with_text=1') && isExportPath('/memory/export?owner=own%3Aa%2Fb'));
   for (const path of ['/trace/turns/%2e%2e\\%2e%2e\\memory', '/memory', '/memory/export?owner=a&scope=all']) assert.ok(!isExportPath(path), path);
 

@@ -331,7 +331,7 @@ class ObservationService:
         return all(permissions.get(p,False) for p in requires) if requires else any(permissions.get(p,False) for p in ('window_text','page_text','typed_text','agent_sessions','screenshots','background_screenshots'))
 
     def allowed(self, requires=()):
-        return not (self.stopped.is_set() or self.server.resetting or self.server.closing or self.server.observation_paused_now()) and self.consented(requires)
+        return not (self.stopped.is_set() or self.server.resetting or self.server.closing or self.server.observation_paused()) and self.consented(requires)
 
     def ingest_text(self, body):
         return self.ingest('local_ocr' if body['source']=='ocr' else 'native_ax',body['text'],

@@ -34,7 +34,7 @@ export interface UserAnswer {
   absence: { id: string; since: number } | null;
   revision: number;
   typing: boolean;
-  /** agentd's screen intake is off: the user paused observation, or she is hidden. */
+  /** agentd's screen intake is off: 免打扰 is on, or she is hidden. */
   paused: boolean;
 }
 
@@ -163,7 +163,7 @@ export class AttentionSampler {
     return this.answer !== null && !this.answer.paused;
   }
 
-  /** The shell saw agentd's screen intake pause (she is hidden, or observation is paused): reading stops now, not at the
+  /** The shell saw agentd's screen intake pause (she is hidden, or 免打扰 is on): reading stops now, not at the
    *  next answer. */
   pauseIntake(): void {
     // Bumped before any answer too: the first answer may come to a beat sent before the pause.

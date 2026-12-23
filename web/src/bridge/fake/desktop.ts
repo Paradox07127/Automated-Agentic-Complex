@@ -72,6 +72,7 @@ export function createFakeDesktop(
   const state = (): DesktopState => {
     return {
       freeRoam: false,
+      quiet: demo() === 'quiet',
       quietUntil: demo() === 'quiet' ? Date.now() + 45 * 60_000 : null,
       dock: { open: query().get('dock') !== 'closed', side: 'right', compact: false },
       characters: CHARACTERS.map((c) => ({ id: c.id, name: c.name })),

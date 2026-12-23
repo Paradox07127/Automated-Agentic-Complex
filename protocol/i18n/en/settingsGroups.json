@@ -14,7 +14,7 @@
     "waiting": "Connected. Ask in the panel. The screen is read only when needed.",
     "capture": "Can’t capture the screen. A shared window may be closed or minimized, or the graphics card hit an error. Start again; on macOS, also check screen recording permission.",
     "off": "Enable live desktop collaboration and apply changes.",
-    "paused": "Show the character and resume observation first.",
+    "paused": "Show the character and end Do Not Disturb first.",
     "ended": "Session ended. Start again when needed.",
     "key": "Check the OpenAI API Key for collaboration.",
     "needKey": "Save a separate OpenAI API Key here first.",
@@ -1021,7 +1021,7 @@
   },
   "quiet": {
     "saveFailed": "Couldn’t save the Do Not Disturb hours: {{error}}",
-    "desc": "No proactive interaction during these hours",
+    "desc": "Do Not Disturb turns on by itself: no speaking up, no screen watching, reminders only as cards",
     "add": "Add Time Range",
     "range": "Range {{n}}",
     "rangeStart": "Range {{n}} start",

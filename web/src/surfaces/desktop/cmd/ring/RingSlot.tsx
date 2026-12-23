@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { getBridge, type AvatarAction, type DesktopCommand } from '../../../../bridge';
 import type { ShownDesktopState } from '../../hooks/useDesktopState';
 import type { WheelPress } from '../../../../ui/game/GameWheel';
-import { actionItems, danceItems, giftOff, liveLabel, placeItems, playItems, poseItems, quietHeld, quietItems, viewItems, wheelItems, type CmdItem, type CmdLevel } from '../actions';
+import { actionItems, danceItems, giftOff, liveLabel, placeItems, playItems, poseItems, quietItems, viewItems, wheelItems, type CmdItem, type CmdLevel } from '../actions';
 import { CommandRing } from './CommandRing';
 import { QuietCustom } from './QuietCustom';
 import { runCmdAction, type RunItem } from './run';
@@ -102,9 +102,8 @@ export function RingSlot({ state, command, close }: { state: ShownDesktopState |
     setPress(undefined);
     setCustom(false);
   };
-  // Quiet, 开会 or the pause turned on elsewhere: 免打扰's level and its card start nothing more, and 02 ends it on the first level.
-  const held = quietHeld(state, Date.now());
-  const on = held.quiet || held.meeting || held.paused;
+  // 免打扰 turned on elsewhere: its level and card start nothing more, and 02 ends it on the first level.
+  const on = state?.quiet === true;
   useEffect(() => {
     if (!on) return;
     setLevel((l) => (l === 'quiet' ? null : l));
@@ -122,7 +121,7 @@ export function RingSlot({ state, command, close }: { state: ShownDesktopState |
       };
     const motions = actionItems(state, setlist, names);
     const levels: Record<CmdLevel, (CmdItem | null)[]> = {
-      play: playItems(state), quiet: quietItems(state), view: viewItems(state), place: placeItems(state),
+      play: playItems(state), quiet: quietItems(), view: viewItems(state), place: placeItems(state),
       poses: poseItems(state), dances: danceItems(state, setlist, names), actions: motions,
     };
     const [en, name] = OPENED_BY[level];

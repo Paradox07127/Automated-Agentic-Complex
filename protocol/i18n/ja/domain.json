@@ -324,7 +324,7 @@
       "meeting_ends": "会議が終わる",
       "fullscreen_ends": "全画面が終わる",
       "focus_ends": "集中が終わる",
-      "quiet_hours_end": "サイレント時間が終わる",
+      "dnd_ends": "サイレントが終わる",
       "user_turn": "次にオペレーターに話しかけたとき",
       "subject_changes": "新しい話題が出る",
       "scene_changes": "現在の画面に割り込める",

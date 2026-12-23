@@ -117,11 +117,8 @@ export interface MenuBarStatus {
   recording: boolean;
   avatarHidden: boolean;
   switching: boolean;
-  observationPaused: boolean;
-  meetingMode: boolean;
   clickThroughAll: boolean;
-  /** Epoch seconds; null when quiet is off. */
-  quietUntil: number | null;
+  quiet: boolean;
 }
 
 export function processStatus(configFailed: boolean, agentd: ChildState, avatar: ChildState, shown: ChildState[]):
@@ -135,7 +132,7 @@ export function processStatus(configFailed: boolean, agentd: ChildState, avatar:
 }
 
 export type MenuBarIconState = 'normal' | 'pendingApproval' | 'recording' | 'error' | 'restarting' | 'hidden' | 'switching'
-  | 'observationPaused' | 'meetingMode' | 'clickThroughAll' | 'quiet';
+  | 'clickThroughAll' | 'quiet';
 
 export function iconState(s: MenuBarStatus): MenuBarIconState {
   if (s.recording) return 'recording';
@@ -145,10 +142,7 @@ export function iconState(s: MenuBarStatus): MenuBarIconState {
   if (s.restarting) return 'restarting';
   if (s.switching) return 'switching';
   if (s.clickThroughAll) return 'clickThroughAll';
-  // Quiet turns meeting and pause on too.
-  if (s.quietUntil !== null) return 'quiet';
-  if (s.meetingMode) return 'meetingMode';
-  if (s.observationPaused) return 'observationPaused';
+  if (s.quiet) return 'quiet';
   if (s.avatarHidden) return 'hidden';
   return 'normal';
 }

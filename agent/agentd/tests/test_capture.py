@@ -458,7 +458,7 @@ class CaptureServerTest(unittest.TestCase):
         self.server.character_agent.observations = SimpleNamespace(ingest_text=kept.append)
         window = {"window_id": 9, "app": "Chrome", "bundle_id": "com.google.Chrome", "title": "Docs"}
         self.assertEqual(self.server.look(window=window, image=False)[0], 202)  # open when the pause begins
-        self.server.set_paused_until(time.time() + 600)
+        self.server.set_quiet_until(time.time() + 600)
         first = self.requests()[-1]
         text = {**window, "text": "窗口里的字", "source": "ax"}
         self.assertEqual(self.post("/context/text", text), (200, {"paused": True}))

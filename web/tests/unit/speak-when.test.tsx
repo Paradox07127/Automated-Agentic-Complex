@@ -65,6 +65,13 @@ describe('会不会主动找你', () => {
 });
 
 describe('a level and the rows under it', () => {
+  it('仅响应对话 keeps 免打扰时段, which also silences reminders and stops her watching', async () => {
+    quiet.enabled = true;
+    await start(false, false);
+    await click(screen.getByRole('switch', { name: '免打扰时段' }));
+    expect(request).toHaveBeenCalledWith('PUT', '/proactive/settings', { quiet_enabled: false }, undefined);
+  });
+
   it('adds, edits and deletes ranges, sending the whole list each time; the last one cannot be deleted', async () => {
     quiet.enabled = true;
     await start(false, true);

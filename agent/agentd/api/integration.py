@@ -40,8 +40,6 @@ def route(h, method, path):
 
 def _speakable(server, kind):
     speak, reason = server.gate.admit(kind, "P2")
-    if speak and server.quiet_until is not None:
-        speak, reason = False, "quiet"
     if speak and not server.avatar["visible"]:
         speak, reason = False, "hidden"
     if speak and server.muted:
@@ -53,7 +51,7 @@ def _speakable(server, kind):
 
 def _recheck(server, kind):
     def recheck():
-        return not server.resetting and not server.closing and server.quiet_until is None \
+        return not server.resetting and not server.closing \
             and server.gate.check(kind, level="P2") in (None, *COUNTED)
     return recheck
 

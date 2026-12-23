@@ -13,7 +13,7 @@ export interface StateResponse {
   switching: { to: string } | null;
   turn_generation: number;
   reply_language: string | null;
-  observation: { paused_until: string | null; quiet_until: string | null; meeting: boolean; off: boolean };
+  observation: { quiet: boolean; quiet_until: string | null; off: boolean };
   avatar: { visible: boolean; reason: string | null; since: string };
 }
 
@@ -888,7 +888,7 @@ export interface DiagStateResponse {
   gate: {
     enabled: boolean;
     quiet_hours: Array<number[]>;
-    quiet_now: boolean;
+    dnd: boolean;
     meeting: boolean;
     focus: boolean;
     typing: boolean;
@@ -913,9 +913,8 @@ export interface DiagStateResponse {
     policy_epoch: number | null;
     pending: Array<{ request_id: string; window_id: number; mode: string; reason: string | null; waited_ms: number }>;
     recent: Array<{ request_id: string; mode: string; state: string; reason: string | null; at: string }>;
-    paused_until: string | null;
+    quiet: boolean;
     quiet_until: string | null;
-    meeting: boolean;
     off: boolean;
     updated_at: string;
   };
@@ -3335,14 +3334,8 @@ export type AgentJobActionResponse = { job_id: string; cancelled: boolean } | {
   generation: number;
 };
 
-/** protocol/C6-agentd-api/schemas/observation-paused.json */
-export interface ObservationPausedResponse { paused_until: string | null }
-
-/** protocol/C6-agentd-api/schemas/observation-meeting-state.json */
-export interface ObservationMeetingStateResponse { meeting: boolean }
-
 /** protocol/C6-agentd-api/schemas/observation-quiet.json */
-export interface ObservationQuietResponse { quiet_until: string | null }
+export interface ObservationQuietResponse { quiet: boolean; quiet_until: string | null }
 
 /** protocol/C6-agentd-api/schemas/motions-library-item.json */
 export interface MotionsLibraryItemResponse {
@@ -3755,8 +3748,6 @@ export interface AgentdResponses {
   'POST /agent/jobs': AgentJobResponse;
   'POST /agent/jobs/:job_id/cancel': AgentJobActionResponse;
   'POST /agent/jobs/:job_id/resume': AgentJobActionResponse;
-  'PUT /observation/paused': ObservationPausedResponse;
-  'PUT /observation/meeting': ObservationMeetingStateResponse;
   'PUT /observation/quiet': ObservationQuietResponse;
   'PUT /proactive/settings': ProactiveSettingsResponse;
   'PUT /motion/settings': MotionSettingsResponse;
@@ -4411,14 +4402,8 @@ export interface MocapCaptureRequestRequest {
   max_seconds?: number;
 }
 
-/** protocol/C6-agentd-api/schemas/observation-paused-request.json */
-export interface ObservationPausedRequestRequest { minutes: number }
-
-/** protocol/C6-agentd-api/schemas/observation-meeting.json */
-export interface ObservationMeetingRequest { on: boolean }
-
 /** protocol/C6-agentd-api/schemas/observation-quiet-request.json */
-export interface ObservationQuietRequestRequest { until: number | null }
+export interface ObservationQuietRequestRequest { on: boolean; until?: number }
 
 /** protocol/C6-agentd-api/schemas/proactive-settings-request.json */
 export interface ProactiveSettingsRequestRequest { quiet_enabled?: boolean; quiet_ranges?: Array<number[]> }
@@ -4803,8 +4788,6 @@ export interface AgentdRequests {
   'POST /agent/jobs/:job_id/cancel': AgentJobActionRequestRequest;
   'POST /agent/jobs/:job_id/resume': AgentJobActionRequestRequest;
   'POST /mocap/capture': MocapCaptureRequestRequest;
-  'PUT /observation/paused': ObservationPausedRequestRequest;
-  'PUT /observation/meeting': ObservationMeetingRequest;
   'PUT /observation/quiet': ObservationQuietRequestRequest;
   'PUT /proactive/settings': ProactiveSettingsRequestRequest;
   'PUT /motion/settings': MotionSettingsRequestRequest;

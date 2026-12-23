@@ -1,5 +1,6 @@
 """The guide (character/guide.py): what of a turn's control snapshot she frames on screen, as feed `annotations` events."""
 from pathlib import Path
+import math
 import sys
 import unittest
 
@@ -142,8 +143,8 @@ class GuideTurnTest(test_server.FeedServerCase):
             self.server.playback(speech_id, "started", 0, 32000, None)
         self.assertEqual(self.annotations(), [])
 
-    def test_in_a_meeting_or_quiet_the_look_reads_no_controls_and_frames_nothing(self):
-        self.server.set_meeting(True)
+    def test_under_do_not_disturb_the_look_reads_no_controls_and_frames_nothing(self):
+        self.server.set_quiet_until(math.inf)
         self.server.capture.vision = None
         self.look()
         self.assertEqual(self.client.calls, [])
@@ -194,7 +195,7 @@ class GuideTurnTest(test_server.FeedServerCase):
                 return super().call(method, params, **options)
         for name, interrupt, undo in (
                 ("hidden", lambda: server.set_avatar(False, "user"), lambda: server.set_avatar(True, "user")),
-                ("paused", lambda: server.set_paused_until(server.clock() + 600), lambda: server.set_paused_until(None))):
+                ("paused", lambda: server.set_quiet_until(server.clock() + 600), lambda: server.set_quiet_until(None))):
             with self.subTest(name):
                 self.client = server.guide.client = Interrupted(observed(window_id=2))
                 self.client.interrupt = interrupt

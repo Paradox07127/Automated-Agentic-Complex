@@ -408,7 +408,7 @@ class ObservationTests(unittest.TestCase):
         if worker.is_alive(): lock.release();worker.join(2)
         self.assertEqual(len(done),1,'ingest hung on memory.lock')
         self.assertIsNotNone(done[0])
-        self.assertFalse(self.server.observation_paused());self.assertIsNone(self.server.quiet_until)
+        self.assertFalse(self.server.observation_paused())
 
 
 if __name__=='__main__':unittest.main()

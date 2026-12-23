@@ -18,8 +18,6 @@ import { AgentdCallError, get } from '../bridge/agentd';
 import type { CapabilitiesResponse } from '../bridge/agentd-routes.generated';
 import { dropRecordReads } from '../data/accessReset';
 import { agentdUp } from '../data/agentdUp';
-import { DIAG_STATE_KEY } from '../data/diag';
-import { reread } from '../data/queryClient';
 import { failureText } from '../domain/errorText';
 import { OPEN_HELP } from '../features/help';
 import type { CodexOpenDetail } from '../features/codex/types';
@@ -110,14 +108,12 @@ export function Layout() {
     };
   }, []);
 
-  // Quiet, 开会 and the pause changed on her wheel, in search or from the menu bar: `/diag/state`,
-  // which says what she does under them, is read again. A pause also changes what the record pages show of it.
+  // 免打扰 changed: what she does under it and what the record pages show of it are read again.
   const qc = useQueryClient();
   useEffect(() => {
     let last: DesktopState | null = null;
     return getBridge().desktop.onState((s) => {
-      if (last && (s.pausedUntil ?? null) !== (last.pausedUntil ?? null)) dropRecordReads(qc);
-      else if (last && (s.quietUntil !== last.quietUntil || (s.meeting === true) !== (last.meeting === true))) void reread(qc, { queryKey: DIAG_STATE_KEY });
+      if (last && (s.quiet !== last.quiet || s.quietUntil !== last.quietUntil)) dropRecordReads(qc);
       last = s;
     });
   }, [qc]);

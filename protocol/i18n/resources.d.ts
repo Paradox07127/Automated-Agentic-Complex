@@ -684,7 +684,7 @@ export interface Resources {
       "cost": "仅在需要查看时，才会将上述范围的画面发送至所选实时模型，画面与请求按 API 用量单独计费。可在「功能 › 实时桌面协作 › 协作范围」更改范围，并随时通过快捷轮盘或协作栏结束协作。",
       "start": "开始协作",
       "disabled": "请先在「功能」页开启实时桌面协作。",
-      "paused": "屏幕读取已暂停。请先显示角色，并关闭会议模式或恢复读取后再试。",
+      "paused": "屏幕读取已暂停。请先显示角色并结束免打扰，再试一次。",
       "grants": "无法确认能否读取屏幕，因此无法核对隐私区域，协作未开始。请稍后重试；macOS 上还请在系统设置中允许录屏和辅助功能。",
       "key": "请在设置的实时桌面协作中检查独立的 API 密钥。",
       "connection": "无法连接桌面协作，请检查网络和协作设置。",
@@ -2339,7 +2339,7 @@ export interface Resources {
         "speaking": "用户正在语音输入",
         "typing": "用户正在输入，仅播报重要提醒",
         "fullscreen": "前台处于全屏状态，仅播报重要提醒",
-        "quietHours": "免打扰时段中"
+        "dnd": "免打扰中"
       },
       "waitsFor": "等待{{what}}",
       "today": "今天主动发言",
@@ -2757,7 +2757,7 @@ export interface Resources {
         "meeting_ends": "会议结束",
         "fullscreen_ends": "退出全屏",
         "focus_ends": "专注结束",
-        "quiet_hours_end": "免打扰时段结束",
+        "dnd_ends": "免打扰结束",
         "user_turn": "下次发起对话",
         "subject_changes": "出现新话题",
         "scene_changes": "当前画面可以打断",
@@ -4180,7 +4180,7 @@ export interface Resources {
       "unquieted": "已恢复提及：{{text}}",
       "reinforced": "已存在该条记忆，已强化权重",
       "added": "已新增 1 条记忆 │ 来源「用户陈述」",
-      "paused": "已暂停记录新记忆，既有记忆仍正常使用。屏幕观察不受影响；要暂停观察，右键点{{ta}}，选「免打扰 › 暂停观察」",
+      "paused": "已暂停记录新记忆，既有记忆仍正常使用。屏幕观察不受影响；不想让{{ta}}看屏幕，请到「功能」关闭「屏幕感知」",
       "resumed": "已恢复记忆记录",
       "exportedOne": "已导出 {{who}} 的记忆",
       "exportedAll": "已导出全部记忆",
@@ -5846,11 +5846,8 @@ export interface Resources {
         "lane": "这一天的事在每小时柱下的标记"
       },
       "quiet": {
-        "band": "观察状态：暂停观察和会议免打扰的时段",
-        "sum": {
-          "pause": "暂停观察 {{count}} 次 · {{time}}",
-          "meeting": "会议免打扰 {{count}} 次 · {{time}}"
-        }
+        "band": "免打扰的时段",
+        "sum_other": "免打扰 {{count}} 次 · {{time}}"
       },
       "masked": {
         "total": "发送前脱敏 {{count}} 处",
@@ -5970,9 +5967,7 @@ export interface Resources {
         },
         "confirm": "等你确认"
       },
-      "quiet": {
-        "pause": "暂停观察 {{time}}"
-      },
+      "quiet": "免打扰 {{time}}",
       "seat": "坐到窗口顶上",
       "away": "离开电脑 {{time}}"
     }
@@ -7195,7 +7190,7 @@ export interface Resources {
       "webSearchKey": "所选搜索服务的 API 密钥；填好后按回车或点别处即保存",
       "voiceMode": "选择该语音合成服务的运行方式",
       "lookScale": "调节桌面角色在屏幕上的显示大小",
-      "quietRange": "该时段内{{ta}}不会主动发起交互"
+      "quietRange": "这段时间自动免打扰"
     },
     "feature": {
       "liveKey": "需要密钥",
@@ -7334,7 +7329,7 @@ export interface Resources {
         "screen_awareness": {
           "tabs": "「回顾」「项目」页签",
           "key": "「回顾」键",
-          "ring": "「免打扰 › 暂停观察」（暂停 1 小时）",
+          "ring": "「免打扰」（期间不看屏幕）",
           "brief": "「时间」页签与排除名单"
         },
         "screen_reading": {
@@ -7403,11 +7398,6 @@ export interface Resources {
       "stops": "关闭后，{{names}}也将同步停用。",
       "turnOn": "开启",
       "turnOff": "关闭",
-      "observePause": "暂停观察 1 小时",
-      "observeResume": "继续观察（暂停到 {{time}}）",
-      "observePauseFailed": "没有暂停观察：{{reason}}。请稍后再试",
-      "observeResumeFailed": "没有继续观察：{{reason}}。请稍后再试",
-      "observeHeld": "观察仍暂停到 {{time}}：免打扰开着。要现在就观察，右键点她，选「结束免打扰」",
       "cliPath": "命令行程序路径",
       "turnOnWith": "连同{{names}}一起开启",
       "pickKernel": "前往 AI 引擎选择",
@@ -7459,7 +7449,7 @@ export interface Resources {
       "waiting": "已连接，需要时才会查看画面。请在浮窗中提问。",
       "capture": "无法获取屏幕画面，可能是共享的窗口已关闭或最小化，或显卡出错。请重新开始协作；macOS 上还请检查屏幕录制权限。",
       "off": "请先开启实时桌面协作并应用设置。",
-      "paused": "请先显示角色并恢复屏幕观察。",
+      "paused": "请先显示角色并结束免打扰。",
       "ended": "会话已结束。需要时可重新开始。",
       "key": "请检查协作专用的 OpenAI API Key。",
       "needKey": "请先在这里保存协作专用的 OpenAI API Key。",
@@ -8462,7 +8452,7 @@ export interface Resources {
     },
     "quiet": {
       "saveFailed": "未能保存免打扰时段：{{error}}",
-      "desc": "在以下时段内不主动发起交互",
+      "desc": "到时自动开启免打扰：不主动说话、不看屏幕，提醒只出卡片",
       "add": "添加时段",
       "range": "时段 {{n}}",
       "rangeStart": "时段 {{n}} 开始",
@@ -9099,10 +9089,6 @@ export interface Resources {
       "load": "显卡负载高",
       "quiet": "免打扰中",
       "quietTip": "点击结束免打扰",
-      "meeting": "开会中",
-      "meetingTip": "点击结束开会免打扰",
-      "observePaused": "观察已暂停",
-      "observePausedTip": "点击恢复桌面观察",
       "muted": "已静音",
       "mutedTip": "已静音：点击前往「功能」开启「角色语音输出」",
       "loadBackground": "其他程序显卡占用较高，画面可能卡顿",
@@ -9241,15 +9227,13 @@ export interface Resources {
       "resizeDesc": "拖动或输入比例，调整大小与地面高度",
       "quietEnd": "结束免打扰",
       "quietEndDesc": "恢复主动交互",
-      "observeResumeDesc": "恢复桌面观察",
       "quiet": "免打扰",
       "halfHour": "30 分钟",
       "hour": "1 小时",
       "morning": "至明早 7 点",
       "custom": "自定义时长",
-      "meeting": "开会",
-      "meetingDesc": "直至手动结束",
-      "pauseObserve": "暂停观察",
+      "untilEnded": "直到我结束",
+      "untilEndedDesc": "一直免打扰，由你结束",
       "until": "{{time}} 恢复",
       "customTitle": "免打扰时长",
       "customBox": "免打扰时长（分钟）",
@@ -9276,11 +9260,8 @@ export interface Resources {
       "giftDesc": "播放{{ta}}收礼动作",
       "receipt": {
         "quietOn": "免打扰已开启 │ {{time}} 恢复",
-        "meetingOn": "免打扰已开启 │ 开会中，直至手动结束",
-        "observePaused": "已暂停观察 │ {{time}} 恢复",
+        "quietOnUntilEnded": "免打扰已开启 │ 直到你结束",
         "quietEnd": "免打扰已结束",
-        "quietEndUnconfirmed": "免打扰未能结束 │ 请重试",
-        "observeResumed": "已恢复观察",
         "roamOff": "已关闭自由活动",
         "roamOn": "已开启自由活动",
         "fullBody": "已切换为全身",
@@ -9308,7 +9289,7 @@ export interface Resources {
       "collaborate": "协作",
       "stopShare": "结束协作",
       "shareHint": "按已设范围开始 │ 单独按量计费",
-      "sharePaused": "请先结束免打扰、开会或暂停",
+      "sharePaused": "请先结束免打扰",
       "shareHidden": "请先显示桌面角色",
       "actionsUnread": "没有读到{{ta}}的动作列表，暂时不能送礼物。关掉轮盘再打开会重新读取"
     },

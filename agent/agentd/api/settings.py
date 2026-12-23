@@ -148,9 +148,8 @@ class SettingsMixin:
         body = self.body()
         if not body:
             return self.json(400, {"error": "invalid_payload"})
-        gate = self.server.gate
-        on, ranges = gate.quiet_settings
-        gate.set_quiet(body.get("quiet_enabled", on), body.get("quiet_ranges", ranges))
+        on, ranges = self.server.gate.quiet_settings
+        self.server.set_quiet_hours(body.get("quiet_enabled", on), body.get("quiet_ranges", ranges))
         self._proactive_settings_get()
 
     def _plain_settings(self):

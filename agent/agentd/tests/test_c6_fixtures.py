@@ -101,7 +101,7 @@ BAD_BODIES = {
     "session-start-request.json": ({"target": "gemini", "cwd": "/tmp", "prompt": "p"}, "target"),
     "reset-request.json": ({"confirm": "yes"}, "confirm"),
     "commitment-snooze-request.json": ({"minutes": 1441}, "minutes"),
-    "observation-quiet-request.json": ({"until": float("inf")}, "until"),
+    "observation-quiet-request.json": ({"on": True, "until": float("inf")}, "until"),
 }
 # GET routes whose bodies need rows or files seed_reads does not make; no body of theirs is checked here.
 NOT_SEEDED = {"/components", "/live/key", "/motion/settings", "/motions/library", "/mocap/settings", "/mocap/health",

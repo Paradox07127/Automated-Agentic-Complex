@@ -986,7 +986,7 @@
     "webSearchKey": "The key for the search service you picked; saved when you press Enter or click elsewhere",
     "voiceMode": "Where this voice service runs",
     "lookScale": "How large the Operator appears on your desktop",
-    "quietRange": "The Operator won’t start a conversation during this time"
+    "quietRange": "Do Not Disturb turns on by itself during this time"
   },
   "feature": {
     "liveKey": "Key needed",
@@ -1125,7 +1125,7 @@
       "screen_awareness": {
         "tabs": "The Recap and Projects tabs",
         "key": "The Recap key",
-        "ring": "Do Not Disturb › Pause Observing (1 hour)",
+        "ring": "Do Not Disturb (no screen watching while it is on)",
         "brief": "The Time tab and the exclusion list"
       },
       "screen_reading": {
@@ -1194,11 +1194,6 @@
     "stops": "Turning it off stops {{names}} too.",
     "turnOn": "Turn On",
     "turnOff": "Turn Off",
-    "observePause": "Pause Observing for 1 Hour",
-    "observeResume": "Resume Observing (Paused Until {{time}})",
-    "observePauseFailed": "Observing wasn't paused: {{reason}}. Please try again in a moment",
-    "observeResumeFailed": "Observing didn't resume: {{reason}}. Please try again in a moment",
-    "observeHeld": "Observing stays paused until {{time}}: Do Not Disturb is on. To observe now, right-click her and pick End DND",
     "cliPath": "Command-Line Program Path",
     "turnOnWith": "Turn on with {{names}}",
     "pickKernel": "Pick an engine on AI Engine",

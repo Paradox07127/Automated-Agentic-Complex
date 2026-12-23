@@ -166,9 +166,8 @@ class ObservationBriefs:
         return self.settings()
 
     def allowed(self):
-        # The pure pause read: valid() runs this under memory.lock.
         return not self.stopped.is_set() and not self.server.closing and not self.server.resetting \
-            and not self.server.observation_paused_now()
+            and not self.server.observation_paused()
 
     def _source(self, kind, ident):
         with self.lock: before = self._stored_hash(kind,ident)

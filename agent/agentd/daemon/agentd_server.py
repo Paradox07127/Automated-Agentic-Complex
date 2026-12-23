@@ -259,11 +259,8 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.motion_lane = MotionLane(self._trace, cleared=lambda: self.trace.cleared if self.trace is not None else 0)
         self.user_now = UserNow(clock=lambda: self.clock(), lane=self.motion_lane)
         self.coarse_logged = None
-        self.paused_until = None  # clock time the pause ends, or None
-        self.quiet_until = None
-        self._quiet_meeting = False
-        self._pauses = []  # [start, end] of each in the last RAW_PAST seconds, for events sent after it
-        self._meetings = []
+        self.quiet_until = None  # clock time do not disturb ends, math.inf until it is ended, or None while it is off
+        self._quiets = []  # [start, end] of each in the last RAW_PAST seconds, for events sent after it
         self._hides = []
         self.correction = None  # {"activity", "until", "focus_id"}, or None
         self.user_state = UserState()

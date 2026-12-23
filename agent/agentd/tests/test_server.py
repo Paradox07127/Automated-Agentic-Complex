@@ -790,7 +790,7 @@ class AnnounceSlotTest(unittest.TestCase):
         self.server.speech.playing = False
         self.server._announce_due()
         self.assertEqual(self.spoken(), [(f"announce-{a['seq']}", "A 门禁失败")])
-        self.assertEqual(self.request("PUT", "/observation/meeting", {"on": True})[0], 200)
+        self.assertEqual(self.request("PUT", "/observation/quiet", {"on": True})[0], 200)
         for _ in range(3):
             self.server._announce_due()
         self.assertEqual(self.spoken(), [(f"announce-{a['seq']}", "A 门禁失败")])
@@ -979,7 +979,7 @@ class AttentionServerTest(FeedServerCase):
     def coding_sessions(self):
         """Sessions and typed text shared, the blacklist hiding titles with "bank" and "payroll": vault-ledger (finished)
         hidden by its first prompt, payroll-sync (waiting) by the title it kept, garden-notes (finished) shown."""
-        self.request("PUT", "/observation/paused", {"minutes": 0})
+        self.request("PUT", "/observation/quiet", {"on": False})
         self.server.attention.blacklist.path.write_text(json.dumps({**DEFAULTS, "mode": "deny"}), encoding="utf-8")
         self.server.share_agent_sessions = self.server.share_typed_text = True
         hidden = set()
@@ -1001,7 +1001,7 @@ class AttentionServerTest(FeedServerCase):
 
     def test_mouth_context_lists_no_coding_session_while_paused_or_with_unreadable_rules(self):
         unreadable = lambda: self.server.attention.blacklist.path.write_text("{", encoding="utf-8")  # noqa: E731
-        for case, hide in (("paused", lambda: self.request("PUT", "/observation/paused", {"minutes": 5})),
+        for case, hide in (("paused", lambda: self.request("PUT", "/observation/quiet", {"on": True})),
                            ("unreadable blacklist", unreadable)):
             with self.subTest(case):
                 self.coding_sessions()
@@ -1098,17 +1098,12 @@ class RawEventsServerTest(ObservedCase):
         return self.server.attention.db.execute(
             "SELECT kind, app, doc, url_host, value, value_len FROM events_raw ORDER BY ts, id").fetchall()
 
-    def test_a_meeting_drops_events_sent_after_it_ends(self):
-        meeting = lambda on: self.request("PUT", "/observation/meeting", {"on": on})  # noqa: E731
-        self.assertEqual(meeting(True), (200, {"meeting": True}))
+    def test_do_not_disturb_drops_events_sent_after_it_ends(self):
+        self.assertEqual(self.request("PUT", "/observation/quiet", {"on": True})[0], 200)
         self.now += 10
         self.assertEqual(self.post(self.event()), (200, {"paused": True}))
-        self.assertEqual(self.request("PUT", "/observation/paused", {"minutes": 1})[0], 200)
-        self.now += 10
-        self.assertEqual(self.request("PUT", "/observation/paused", {"minutes": 0})[0], 200)
-        self.now += 10
-        self.assertEqual(self.post(self.event()), (200, {"paused": True}))  # the pause ended, the meeting did not
-        self.assertEqual(meeting(False), (200, {"meeting": False}))
+        self.now += 20
+        self.assertEqual(self.request("PUT", "/observation/quiet", {"on": False})[0], 200)
         self.now += 1
         self.assertEqual(self.post(self.event(25), self.event(6), self.event()), (200, {"stored": 1, "dropped": 2}))
         self.assertEqual(len(self.rows()), 1)
@@ -1214,10 +1209,10 @@ class ObservationControlTest(ObservedCase):
 
     def test_pause_stores_nothing_refuses_looks_and_ends_by_itself(self):
         self.assertEqual(self.beat(self.now, "Code", "x"), (200, {}))
-        status, body = self.request("PUT", "/observation/paused", {"minutes": 60})
+        status, body = self.request("PUT", "/observation/quiet", {"on": True, "until": self.now + 3600})
         self.assertEqual(status, 200)
         self.assertEqual(self.request("GET", "/state")[1]["observation"],
-                         {"paused_until": body["paused_until"], "quiet_until": None, "meeting": False, "off": False})
+                         {"quiet": True, "quiet_until": body["quiet_until"], "off": False})
         stored = len(self.server.attention.events("window"))
         self.now += 1
         page = {"type": "page", "ts": self.now, "url_host": "github.com", "title": "PR", "text": "正文"}
@@ -1237,12 +1232,12 @@ class ObservationControlTest(ObservedCase):
         self.assertEqual(len(attention_context(self.server.attention)), 1)
         self.assertEqual(self.server.look()[0], 202)
         self.assertEqual(self.request("GET", "/state")[1]["observation"],
-                         {"paused_until": None, "quiet_until": None, "meeting": False, "off": False})
+                         {"quiet": False, "quiet_until": None, "off": False})
 
-    def test_hidden_stores_nothing_and_leaves_the_users_pause_as_it_is(self):
+    def test_hidden_stores_nothing_and_leaves_do_not_disturb_as_it_is(self):
         shown = lambda visible: self.request("PUT", "/avatar/visibility", {"visible": visible, "reason": "user"})[0]  # noqa: E731
         page = {"type": "page", "ts": self.now, "url_host": "github.com", "title": "PR", "text": "正文"}
-        observation = {"paused_until": None, "quiet_until": None, "meeting": False, "off": False}
+        observation = {"quiet": False, "quiet_until": None, "off": False}
         self.assertEqual(shown(False), 200)
         self.assertEqual(self.beat(self.now, "Code", "x"), (200, {"paused": True}))
         self.assertEqual(self.browser(page), (200, {"paused": True}))
@@ -1253,39 +1248,19 @@ class ObservationControlTest(ObservedCase):
                          (409, {"error": "paused", "reason": "paused", "status": "unavailable"}))
         self.assertEqual((self.server.attention.events("window"), self.server.capture.observations), ([], {}))
         self.assertEqual(self.request("GET", "/state")[1]["observation"], observation)
-        # The user's own pause outlives her showing again, and its end does not resume observation while she is hidden.
-        paused_until = self.request("PUT", "/observation/paused", {"minutes": 60})[1]["paused_until"]
+        # Do not disturb outlives her showing again, and its end does not resume observation while she is hidden.
+        self.assertEqual(self.request("PUT", "/observation/quiet", {"on": True})[0], 200)
         self.assertEqual(shown(True), 200)
-        self.assertEqual(self.request("GET", "/state")[1]["observation"], {**observation, "paused_until": paused_until})
+        self.assertEqual(self.request("GET", "/state")[1]["observation"], {**observation, "quiet": True})
         self.assertEqual(self.beat(self.now, "Code", "x"), (200, {"paused": True}))
         self.assertEqual(shown(False), 200)
-        self.assertEqual(self.request("PUT", "/observation/paused", {"minutes": 0})[0], 200)
+        self.assertEqual(self.request("PUT", "/observation/quiet", {"on": False})[0], 200)
         self.assertEqual(self.beat(self.now, "Code", "x"), (200, {"paused": True}))
         self.assertEqual(shown(True), 200)
         self.assertEqual(self.beat(self.now, "Code", "x"), (200, {}))
         self.assertEqual(len(self.server.attention.events("window")), 1)
         self.assertTrue(self.request("GET", "/context/browser/policy", token=HOOK)[1]["enabled"])
         self.assertEqual(self.request("GET", "/state")[1]["observation"], observation)
-
-    def test_a_pause_outlives_a_restart_until_it_ends(self):
-        db = Path(self.tmp.name) / "agentd.sqlite"
-        self.server.memory = Memory(open_store(db))
-
-        def restarted():
-            server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
-            self.addCleanup(server.server_close)
-            server.clock, server.memory = self.server.clock, Memory(open_store(db))
-            server.load_pause()  # as main() does once the memory is open
-            return server.observation_state()["paused_until"]
-
-        status, body = self.request("PUT", "/observation/paused", {"minutes": 60})
-        self.assertEqual(status, 200)
-        self.assertEqual(restarted(), body["paused_until"])
-        self.now += 3600
-        self.assertIsNone(restarted())
-        self.now -= 3600
-        self.assertEqual(self.request("PUT", "/observation/paused", {"minutes": 0}), (200, {"paused_until": None}))
-        self.assertIsNone(restarted())
 
     def test_blacklist_delete_takes_every_stored_spelling_of_the_host(self):
         file = Path(self.tmp.name) / "blacklist.json"

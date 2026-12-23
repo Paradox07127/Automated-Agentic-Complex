@@ -59,12 +59,11 @@ class AnnounceMixin:
         second = expiry = 0.0  # time.monotonic() when each is due
         ritual = time.monotonic() + RITUAL_EVERY
         summaries = self.summarizer = Summarizer(self) if plugins.on("screen_awareness") else None
-        while not self._stopped.wait(interval if self.avatar["visible"] or self.quiet_until is not None
-                                     or self._announce_slots else 2 * interval):
+        while not self._stopped.wait(interval if self.avatar["visible"] or self._announce_slots else 2 * interval):
             now, controller = time.monotonic(), self.character_agent
-            self._quiet_due()
             if now >= second:
                 second = now + 1.0
+                self.quiet_tick()
                 self.sync_privacy()  # each second: a lost notification would leave a revoked permission in force
                 if controller is not None and controller.observation_briefs is not None:
                     with FAILURES("observation_briefs.tick"):
@@ -293,7 +292,7 @@ class AnnounceMixin:
         def recheck():
             _, current_epoch = self.sync_privacy()
             return current_epoch == epoch and character == self.character and not self.resetting \
-                and not self.closing and self.quiet_until is None and not self._text_only('announce') \
+                and not self.closing and not self._text_only('announce') \
                 and self.character_agent is controller \
                 and self.gate.check('job_report', level='P1') in (None, *COUNTED) and valid()
 
@@ -343,7 +342,6 @@ class AnnounceMixin:
         return self.user_now.snapshot()["presence"] in ("locked", "asleep")
 
     def announce(self, announcement, held=None):
-        self._quiet_due()
         danced = announcement["level"] == "P0" and self.spatial.dancing() and self.speech is not None \
             and not self._text_only("announce") and not self.closing
         if announcement.get("silent"):
@@ -435,7 +433,7 @@ class AnnounceMixin:
         def recheck():
             permissions, current_epoch = self.sync_privacy()
             return permissions['agent_sessions'] and current_epoch == epoch and eligible(self.tasks.get(task_id)) \
-                and not self.closing and not self.resetting and self.quiet_until is None \
+                and not self.closing and not self.resetting and not self.gate.dnd \
                 and not self._text_only('announce') and (not self._absent() if announcement['level'] == 'P0' else
                     self.gate.check(announcement['kind'], level=announcement['level']) in (None, *COUNTED))
 
@@ -491,12 +489,11 @@ class AnnounceMixin:
     _danced = ()
 
     def _commitments_due(self):
-        self._quiet_due()
         dancing = self.spatial.dancing()
         if self._danced and not dancing:
             self._say_danced()
         off = self._reminders_off()
-        silent = off or self.quiet_until is not None
+        silent = off or self.gate.dnd
         waits = [a["window_s"] - a["seconds_left"] for a in self.broker.pending()]
         if waits:
             self.commitments.fire("approval_waiting", {"minutes": max(waits) / 60})
@@ -578,7 +575,7 @@ class AnnounceMixin:
         revisions = {c: revision for _, due in danced for c, revision in due.items()}
         items = [c for c in self.commitments.list() if c["id"] in revisions and c["handled_at"] is None
                  and (c["state"], c["revision"] - revisions[c["id"]]) in (("triggered", 0), ("fulfilled", 1), ("armed", 1))]
-        if not items or self._reminders_off() or self.quiet_until is not None or self._absent() or self.speech is None \
+        if not items or self._reminders_off() or self.gate.dnd or self._absent() or self.speech is None \
                 or self._text_only("announce") or self.closing:
             return
         words = self._headlines()

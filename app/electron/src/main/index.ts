@@ -1318,7 +1318,7 @@ function desktopState(): Record<string, unknown> {
   return {
     clickThroughAll: hostLink?.clickThroughAll ?? false, freeRoam: !stayInPlace(s),
     framing: s.framing === 'bust' ? 'bust' : 'full',
-    quietUntil: observation?.quietUntil() ?? null, meeting: observation?.meeting() ?? false, pausedUntil: observation?.pausedUntil() ?? null,
+    quiet: observation?.state.quiet ?? false, quietUntil: observation?.state.quietUntil ?? null,
     showPresence: s.desktop_presence !== false, showHoverHints: s.desktop_hover_hints !== false, ...desktopBubble(s, shellPlatform()),
     characters: (config?.characters ?? []).map((c) => ({ id: c.id, name: c.name })),
     screens: screen.getAllDisplays().map((d) => ({ id: String(d.id), name: d.label, current: String(d.id) === (placer?.currentScreen() ?? null) })), hotkeys: desktopHotkeys(s, shellPlatform()),
@@ -1524,8 +1524,6 @@ function startDesktop(): void {
       ...(collaborate && { collaborate }),
       look: () => { void context?.look(); },
       setHidden: (hidden) => { setAvatarHidden(hidden); },
-      pauseObservation: async () => { await observation?.pause(60); },
-      resumeObservation: async () => { await observation?.resume(); },
       // 半身 stands on the bottom of her screen again as well.
       resetPosition: () => {
         placer?.resetPosition();
