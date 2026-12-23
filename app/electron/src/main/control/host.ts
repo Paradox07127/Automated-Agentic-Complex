@@ -21,7 +21,7 @@ import { decodeWindows } from '../../common/screen-context.ts';
 import { writeAtomic } from '../files.ts';
 import { shellPlatform, windowsFolders } from '../platform/index.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
-import type { HelperOp, HelperResults } from '../helper/ops.generated.ts';
+import type { HelperOp, HelperResults } from '../../common/ops.generated.ts';
 
 export interface ControlPorts {
   /** `signal`'s abort sends C12 `cancel` for the request in flight; `watcher`: HelperSupervisor.request's. */

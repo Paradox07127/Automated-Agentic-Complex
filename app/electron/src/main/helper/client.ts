@@ -3,7 +3,7 @@
 import spec from '../../../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
 import { isObject, parseJson } from '../../common/json.ts';
 import type { HelperAnswer, HelperError, HelperFailure } from '../../common/push-to-talk.ts';
-import { isHelperResult, type HelperOp } from './ops.generated.ts';
+import { isHelperResult, type HelperOp } from '../../common/ops.generated.ts';
 
 export const PROTOCOL = spec.protocol;
 export const MAX_LINE_BYTES = spec.max_line_bytes;

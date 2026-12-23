@@ -10,7 +10,7 @@ import type { HelperAnswer, HelperError } from '../../common/push-to-talk.ts';
 import { windowsFolders } from '../platform/index.ts';
 import { desktopSessionsDir, jumpActivation } from '../platform/jump.ts';
 import type { OpsContext } from './context.ts';
-import type { HelperOp } from '../helper/ops.generated.ts';
+import type { HelperOp } from '../../common/ops.generated.ts';
 
 export const JUMPED = 'jumped';
 const DESKTOP_BUNDLE = 'com.anthropic.claudefordesktop';

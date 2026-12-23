@@ -1,7 +1,7 @@
 // Computer control's rules: what the plug-ins allow, the socket request and answer shapes, and what each request asks of
 // the platform helper.
 import spec from '../../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
-import type { HelperResults } from '../main/helper/ops.generated.ts';
+import type { HelperResults } from './ops.generated.ts';
 import { hideAlso, hides, isBrowser, PRIVATE_KEY, PUTTY_KEY, type RawWindow, type Rect, redactText } from './attention.ts';
 import { readGate, type ReadState } from './capture-rules.ts';
 import { i18n, tKey } from './i18n.ts';

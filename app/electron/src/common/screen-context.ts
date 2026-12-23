@@ -1,5 +1,5 @@
 import { MAX_SAY } from '../../../../protocol/ui-bridge/desktop.mts';
-import type { C12ClipItem, C12Window, HelperResults } from '../main/helper/ops.generated.ts';
+import type { C12ClipItem, C12Window, HelperResults } from './ops.generated.ts';
 import { type AttentionSample, type BlacklistRules, hides, isBrowser, mayBePrivate, type RawWindow, type Rect, redactText } from './attention.ts';
 import { type CaptureWindow, captureBlockReason, isSecureNode, readGate } from './capture-rules.ts';
 import { i18n } from './i18n.ts';

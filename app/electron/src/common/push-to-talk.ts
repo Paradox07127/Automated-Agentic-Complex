@@ -13,7 +13,7 @@ import { markNow, type TurnMarks } from './turn-marks.ts';
 import type { UiLanguage } from '../../../../protocol/i18n/language.mts';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
-import type { HelperOp, HelperResults } from '../main/helper/ops.generated.ts';
+import type { HelperOp, HelperResults } from './ops.generated.ts';
 
 export interface HelperError { code: string; message: string; retryable?: boolean }
 export type HelperFailure = { ok: false; error: HelperError };

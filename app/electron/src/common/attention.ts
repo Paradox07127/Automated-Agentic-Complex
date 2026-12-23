@@ -1,6 +1,6 @@
 // The attention heartbeat's rules: the platform helper's `attention.sample` reading in, the bodies of agentd's `POST /context/attention` and `POST /user/coarse` and the derived scene state out.
 import { asObject, finiteNumber } from '../../../../protocol/ui-bridge/values.mts';
-import type { C12AudioClient, C12InputCounters, C12InputIdles, HelperResults } from '../main/helper/ops.generated.ts';
+import type { C12AudioClient, C12InputCounters, C12InputIdles, HelperResults } from './ops.generated.ts';
 import type { HelperAnswer } from './push-to-talk.ts';
 
 /** `attention.sample`'s result. */

@@ -5,7 +5,7 @@ import { stateText } from '../../common/agentd.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { SlotState } from '../../common/runtime.ts';
 import type { Ops, OpsContext } from './context.ts';
-import type { HelperResults } from '../helper/ops.generated.ts';
+import type { HelperResults } from '../../common/ops.generated.ts';
 import { SERVICE_IDS, type ServiceId } from '../../../../../protocol/ui-bridge/shell.mts';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 

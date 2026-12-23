@@ -110,7 +110,7 @@ import { helperStatus, readGrant } from './ops/permissions.ts';
 import { saveSettings } from './ops/settings.ts';
 import { coalescedRestart, ProcessHistory, processState } from './ops/supervisor.ts';
 import { activeToolCount, runAgentdTool, stopTools as stopRunningTools } from './ops/tools.ts';
-import type { HelperOp } from './helper/ops.generated.ts';
+import type { HelperOp } from '../common/ops.generated.ts';
 import { HelperSupervisor } from './helper/supervisor.ts';
 import { WorkspaceWatch } from './helper/workspace.ts';
 import {

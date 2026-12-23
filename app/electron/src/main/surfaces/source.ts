@@ -17,7 +17,7 @@ import {
 } from '../../common/surfaces.ts';
 import type { LinkEvent, SurfaceTrackEvent } from '../renderer/link.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
-import type { HelperOp } from '../helper/ops.generated.ts';
+import type { HelperOp } from '../../common/ops.generated.ts';
 
 /** The link's tick. */
 const TICK_MS = 1000 / 60;

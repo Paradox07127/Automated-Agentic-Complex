@@ -8,7 +8,7 @@ import {
 import { decodeApps } from '../../common/computer-control.ts';
 import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 import { screenModeDecidesFullscreen } from '../platform/index.ts';
-import type { C12Screen } from '../helper/ops.generated.ts';
+import type { C12Screen } from '../../common/ops.generated.ts';
 import type { AxWatchMux } from './ax-watch.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
 

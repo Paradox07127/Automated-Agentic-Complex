@@ -8,7 +8,7 @@ import { exitCause, running, spawnWithLog, stopChild } from '../child.ts';
 import { appendLog, logPath, prepareLogs, recordError } from '../log.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import { HelperConnection, type HelperEvent, localError, PROTOCOL } from './client.ts';
-import type { HelperOp } from './ops.generated.ts';
+import type { HelperOp } from '../../common/ops.generated.ts';
 
 /** Seconds. */
 const HELPER_TIMING = {

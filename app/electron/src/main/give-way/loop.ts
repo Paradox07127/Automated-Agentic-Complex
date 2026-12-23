@@ -6,7 +6,7 @@ import type { KeepClearRect } from '../../common/keepclear.ts';
 import type { Point } from '../../common/placement.ts';
 import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
-import type { HelperOp } from '../helper/ops.generated.ts';
+import type { HelperOp } from '../../common/ops.generated.ts';
 
 export interface GiveWayPorts {
   helper: HelperPort;
