@@ -235,7 +235,7 @@ def route(handler, method, path):
             return reply(202, {"task_id": task[1], "cancellation_requested": True})
         with controller.store.lock:
             runs = [row[0] for row in controller.store.db.execute(
-                'SELECT run_id FROM character_runs WHERE task_id=? ORDER BY started_at DESC', (task[1],))]
+                'SELECT run_id FROM character_runs WHERE task_id=? ORDER BY started_at DESC,rowid DESC', (task[1],))]
         for background in filter(None, map(controller.jobs.store.by_run, runs)):
             return reply(202, controller.job_runner.resume_job(background['job_id'], text=body.get('text', '')))
         if controller.busy():
