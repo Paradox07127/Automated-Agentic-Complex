@@ -175,7 +175,9 @@ class CharacterMixin:
         with self._her_motions(body["character_id"]) as spatial:
             if spatial is None:
                 return
-            if body["switches"].keys() - spatial.chooser.switches.keys():
+            pack = spatial.chooser.pack
+            known = {r["id"] for r in pack.actions} | pack.rules.keys()
+            if any(not on and i not in known for i, on in body["switches"].items()):
                 return self.json(400, {"error": "unknown_action"})
             adjusted = self.server.motion_edits.put(body["character_id"], spatial, body["switches"])
             self.json(200, {"switches": spatial.chooser.switches, "adjusted": adjusted})

@@ -57,8 +57,8 @@ type LayersEvent =
 export interface Remembered {
   hiddenLayers(character: string): string[] | null;
   modSettings(character: string): Record<string, ModValues>;
-  /** Her `look_cursor` and `drag_sway`; agentd keeps her motions' switches. */
-  switches(character: string): Record<string, boolean> | null;
+  /** The settings among her motions, `look_cursor` and `drag_sway`; agentd keeps her motions' switches. */
+  switches(): Record<string, boolean>;
 }
 
 /** `code` is the bridge error code. */
@@ -974,7 +974,7 @@ export class HostLink {
       else if (m.error === undefined) w.resolve(m);
       else w.reject(new ActionFailure('failed', m.error === 'too_large' ? i18n.t('appMain:link.listTooLong') : i18n.t('appMain:link.notSaved')));
     }
-    const stored = m.error === undefined ? this.options.remembered?.switches(m.character) : null;
+    const stored = m.error === undefined ? this.options.remembered?.switches() : null;
     if (stored) this.saveSwitches(m.character, stored).catch((e: unknown) => this.options.log(`switches of ${m.character} not sent: ${errorText(e)}`));
   }
 
@@ -1178,7 +1178,10 @@ export class HostLink {
 
   /** Sends the character's whole table with `changes`, unless it already has them; ends with her answer, at most LINK_TIMING.reply later. */
   async saveSwitches(character: string, changes: Record<string, boolean>): Promise<void> {
-    const latest = this.latestActions.get(character), switches = { ...latest?.switches, ...changes };
+    const latest = this.latestActions.get(character);
+    // agentd's table also names chains by their first clip, which are no actions of hers.
+    const mine = latest ? Object.entries(changes).filter(([id]) => Object.hasOwn(latest.switches, id)) : Object.entries(changes);
+    const switches = { ...latest?.switches, ...Object.fromEntries(mine) };
     if (latest && sameTable(latest.switches, switches)) return;
     if (!this.capabilities.includes('actions') || !this.send({ v: 1, type: 'set_action_switches', character, switches })) throw unsupported();
     if (latest) this.latestActions.set(character, { ...latest, switches });

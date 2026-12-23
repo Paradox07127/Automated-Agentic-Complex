@@ -470,6 +470,7 @@ class MotionPrefsServerTest(ServerCase):
         self.assertEqual((reply["switches"]["touch_tap"], reply["switches"]["idle_stretch"]), (False, True))
         self.assertEqual(self.snapshot()["reactions"]["click"], whole_body("nod"))
         self.assertEqual(self.switch(no_such=False), (400, {"error": "unknown_action"}))
+        self.assertFalse(self.switch(crouch=False)[1]["switches"]["crouch"])  # a chain that no action holds
         self.assertEqual(self.request("PUT", self.SWITCHES, {"character_id": "aster", "switches": {"touch_tap": True}}),
                          (409, {"error": "character_changed"}))
         spatial.reload_motion(self.chooser(me))

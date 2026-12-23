@@ -262,14 +262,16 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   const mine = guardCharacter(() => character);
   const imports = fakeImports(() => character);
   const outfit = fakeOutfit(() => character, avatar, hashQuery().get('outfit') === 'waiting');
+  const motionSwitches: Record<string, Record<string, boolean>> = {};
+  const switchRoute: MockRoute = { method: 'GET', path: '/behavior/action_switches', handler: () => ({ status: 200, body: { switches: motionSwitches[character] ?? {}, adjusted: [],
+    clips: Object.fromEntries(MOTIONS.map((a) => [a.id, a.clips ?? []])), titles: {} } }) };
   const importing = fakeCharacterImport(imports.progressed, still, hashQuery);
-  const request = createDispatcher([...mockRoutes, ...chat, ...motionGroupRoutes, ...releaseMailRoutes(), ...voiceRoutes(), capabilities, ...pluginRoutes, ...liveRoutes, ...inboxRoutes((inbox) => listeners.forEach((l) => l({ event: 'inbox', id: null, data: JSON.stringify(inbox) }))), ...importing.routes, ...(opts.routes ?? [])], () => character);
+  const request = createDispatcher([...mockRoutes, ...chat, ...motionGroupRoutes, ...releaseMailRoutes(), ...voiceRoutes(), capabilities, ...pluginRoutes, ...liveRoutes, ...inboxRoutes((inbox) => listeners.forEach((l) => l({ event: 'inbox', id: null, data: JSON.stringify(inbox) }))), switchRoute, ...importing.routes, ...(opts.routes ?? [])], () => character);
   // One list for every character, as native's `motion_playlist`.
   let playlist: MotionPlaylist = { items: [], loop: 'off', speed: 1 };
   let playing: number | null = null;
   // The hidden outfit layers last set by `avatar.setLayers`, per character as native keeps them.
   const hiddenLayers: Record<string, string[]> = {};
-  const motionSwitches: Record<string, Record<string, boolean>> = {};
   let tries = 0;
   const saved: Record<SettingId, SettingValue> = {};
   const services = fakeServices();

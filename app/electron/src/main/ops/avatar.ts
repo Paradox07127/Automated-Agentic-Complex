@@ -8,7 +8,7 @@ import { BridgeFailure } from '../../common/bridge.ts';
 import type { ActionPlayed, ActionRow, Stats } from '../../common/c3.ts';
 import { decodePlaylist, motionID, SPEEDS } from '../../common/character.ts';
 import { isObject } from '../../common/json.ts';
-import { modValues } from '../../common/looks.ts';
+import { modValues, SETTING_ROWS, settingRows } from '../../common/looks.ts';
 import { chainArgs, chainFailure, chainRefused, chainRejected, chainReply, playChainArg } from '../../common/motion-chain.ts';
 import {
   loadOverrides, overridesArg, overridesEmpty, storeOverrides,
@@ -16,6 +16,7 @@ import {
 import type { OpAnswer } from '../../common/op-types.ts';
 import type { EventSource } from '../../common/page.ts';
 import { PlaylistPlayer } from '../../common/playlist.ts';
+import { withSettings } from '../../common/settings.ts';
 import { configStore } from '../config-store.ts';
 import {
   ActionFailure, type ActionProgress, type ActionSpeed, type HostLink, type LinkEvent, type TransportOp,
@@ -58,7 +59,7 @@ const NO_LINK = () => i18n.t('appMain:shared.noLink');
 /** A renderer without `actions`. */
 const UNLISTED = () => i18n.t('appMain:shared.motionsUnsupported');
 /** agentd's switches of her motions. */
-const SWITCHES = '/behavior/action_switches';
+export const SWITCHES = '/behavior/action_switches';
 const OFFLINE = () => new BridgeFailure('offline', 'agentd is unreachable');
 /** Said when the character a page meant is no longer the current one. */
 const CHANGED = () => i18n.t('appMain:shared.changed');
@@ -259,7 +260,7 @@ export function avatarOps(ctx: OpsContext): PageOps {
       const character = current(), table = await host().actions(character);
       const kept = await ctx.agentd?.json('GET', `${SWITCHES}?character_id=${encodeURIComponent(character)}`).catch(() => null);
       const own = kept?.status === 200 ? kept.body as unknown as { switches: Record<string, boolean>; clips: Record<string, string[]>; titles: Record<string, string> } : null;
-      const switches = { ...table.switches, ...own?.switches };
+      const switches = { ...table.switches, ...own?.switches, ...settingRows(configStore.read(ctx.config.path) ?? {}) };
       return table.actions.map((a) => {
         const row: OpAnswer<'avatar.actions'>[number] = { id: a.id, label: own?.titles[a.id] ?? a.name, enabled: switches[a.id] ?? a.default_enabled ?? true, section: a.section,
           trigger: a.trigger === '' ? null : a.trigger, durationS: a.duration,
@@ -323,18 +324,31 @@ export function avatarOps(ctx: OpsContext): PageOps {
       if (!isObject(raw) || !Object.values(raw).every((v) => typeof v === 'boolean')) {
         throw new BridgeFailure('invalid_args', 'switches');
       }
+      const changes = raw as Record<string, boolean>;
       // Each save waits for the one before it, so she gets the table agentd answered last.
       const task = switchSaving.then(async () => {
         const link = host(), character = sameCharacter(expected, current());
+        const mirror = (table: Record<string, boolean>) => {
+          link.saveSwitches(character, table).catch((e: unknown) => ctx.log(`switches of ${character} not sent: ${errorText(e)}`));
+        };
+        const rows = Object.fromEntries(Object.entries(changes).filter(([id]) => Object.hasOwn(SETTING_ROWS, id)));
+        if (Object.keys(rows).length > 0) {
+          const values = Object.fromEntries(Object.entries(rows).map(([id, on]) => [SETTING_ROWS[id]!, on]));
+          configStore.update(ctx.config.path, (doc) => withSettings(doc, values));
+          ctx.settingsChanged?.(Object.keys(values));
+          mirror(rows);
+        }
+        const motions = Object.fromEntries(Object.entries(changes).filter(([id]) => !Object.hasOwn(rows, id)));
+        if (Object.keys(motions).length === 0) return { switches: rows, adjusted: [] };
         if (!ctx.agentd) throw OFFLINE();
-        const { status, body } = await ctx.agentd.json('PUT', SWITCHES, { character_id: character, switches: raw }).catch(() => { throw OFFLINE(); });
+        const { status, body } = await ctx.agentd.json('PUT', SWITCHES, { character_id: character, switches: motions }).catch(() => { throw OFFLINE(); });
         if (status !== 200) {
           const e = agentdError(status, body);
           throw new BridgeFailure(e.code, e.detail ?? '');
         }
         const { switches, adjusted } = body as unknown as OpAnswer<'avatar.setActionSwitches'>;
-        link.saveSwitches(character, switches).catch((e: unknown) => ctx.log(`switches of ${character} not sent: ${errorText(e)}`));
-        return { switches, adjusted };
+        mirror(switches);
+        return { switches: { ...switches, ...rows }, adjusted };
       });
       switchSaving = task.catch(() => {});
       return task;

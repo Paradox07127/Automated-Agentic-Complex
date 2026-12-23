@@ -3711,8 +3711,7 @@ export interface Resources {
       },
       "adjusted": {
         "required": "核心必需动作",
-        "missing": "缺少资源",
-        "last_in_section": "分区内至少保留一项"
+        "missing": "缺少资源"
       },
       "switchStage": {
         "prepare": "卸载",
@@ -4875,10 +4874,6 @@ export interface Resources {
       "replace": "替换",
       "insertAfter": "在其后插入"
     },
-    "chainDetail": {
-      "whenDrawn": "所有动作池触发时",
-      "switchLabel": "所有动作池触发「{{name}}」时"
-    },
     "editBar": {
       "noChanges": "当前无修改",
       "rebuild": "重建",
@@ -5241,7 +5236,7 @@ export interface Resources {
       "fromBase": "从{{name}}进来",
       "toRole": "接「{{role}}」",
       "toBase": "回到{{name}}",
-      "cantRemove": "不能从图里拿掉：抽这条链的触发里有改不了的，或拿掉后会变空的。要它不再播放，请关掉「所有动作池触发时」",
+      "cantRemove": "不能从图里拿掉：抽这条链的触发里有改不了的，或拿掉后会变空的。要它不再播放，请关掉「动作开关」",
       "gameFixed": "游戏自带，不能改",
       "ownTunable": "你的片段，可以调",
       "speed": "速度",

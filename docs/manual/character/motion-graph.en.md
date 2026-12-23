@@ -57,7 +57,7 @@ Click a motion box, and its settings appear on the right:
 | Replace, Insert before | Swap out this clip, or add one before it. Not for the first clip | All clips |
 | Insert After | Add a clip with a similar pose after it | All clips |
 | What starts this chain | Change its weight in each trigger | Triggers you can change |
-| Motion switches | When off, no trigger draws it. It is the same switch as under "On / Off" in [Motions](motions.md), and takes effect at once without saving | Except the ones marked "Required" |
+| Motion switches | When off, no trigger draws it. Takes effect at once without saving. For a motion that is also under "On / Off" in [Motions](motions.md), it is the same switch | Except the ones marked "Required" |
 | Remove from graph | Takes this chain out of the triggers you can change. The motion itself stays | |
 
 **Fill a missing transition**: click the red "Missing transition", choose one under "Matching transition clips", and click "Insert". When the gap is at the very start of a chain, you can't insert there; you can only take the chain out of the trigger, or use a trigger whose pose fits.

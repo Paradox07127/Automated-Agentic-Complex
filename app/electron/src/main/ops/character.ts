@@ -34,7 +34,7 @@ import { lastAppearance } from '../renderer/looks.ts';
 import { LiveFollow } from '../stream/follow.ts';
 import { type CatalogEntry, loadCatalogCharacter, readCatalogDocument, readCatalogEntry, readEntryJson } from '../catalog.ts';
 import type { CharacterPackage } from '../character-package.ts';
-import type { AvatarHost } from './avatar.ts';
+import { type AvatarHost, SWITCHES } from './avatar.ts';
 import type { OpsContext, PageOps, ToolResult } from './context.ts';
 import type { OpAnswer } from '../../common/op-types.ts';
 import type { ImportedMotion, MmdDetail, PackageCleanup } from '../../../../../web/src/bridge/protocol.ts';
@@ -1215,6 +1215,9 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (expected === null || action === null) throw new BridgeFailure('bad_args', 'character.removeMotion');
       return edit(expected, async (her) => {
         await run(ctx, 'motion_tool', ['remove', ...her, `--action=${action}`]);
+        // Forgets its switch, so the same motion imported again is on.
+        await ctx.agentd?.json('PUT', SWITCHES, { character_id: expected, switches: { [action]: true } })
+          .catch((e: unknown) => ctx.log(`switch of ${action} not forgotten: ${errorText(e)}`));
         return { id: action };
       });
     },

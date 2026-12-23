@@ -7,17 +7,18 @@ import { test } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { handle } from '../src/common/bridge.ts';
 import type { C3Message } from '../src/common/c3.ts';
-import { storedModSettings } from '../src/common/looks.ts';
+import { foldSettingRows, storedModSettings } from '../src/common/looks.ts';
 import { PageSession } from '../src/common/page.ts';
 import { CharacterSwitch, type SwitchPorts } from '../src/common/switch.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { avatarOps } from '../src/main/ops/avatar.ts';
 import { characterOps } from '../src/main/ops/character.ts';
-import type { OpsContext } from '../src/main/ops/index.ts';
+import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { readState } from '../src/main/placement/store.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { AvatarLooks, linkSwitchPorts, type LooksOptions, rememberedLooks } from '../src/main/renderer/looks.ts';
 import { FakeAvatar, linkEnd, WAIT_OUT_SCALE } from './fake-avatar.ts';
+import { opsContext } from './ops-context.ts';
 import { sleep, until } from './wait.ts';
 
 const APPEARANCES = [{ id: 'default', name: '默认' }, { id: 'summer', name: '夏装', kind: 'imported' }];
@@ -214,19 +215,14 @@ test('a switch sends her remembered looks and keeps the other state.json and con
   }
 });
 
-test('a config.json that does not parse is never written over: saveSwitch and saveModSettings throw', async () => {
+test('a config.json that does not parse is never written over: saveModSettings throws', async () => {
   const support = mkdtempSync(join(tmpdir(), 'looks-unreadable-'));
   try {
     const configPath = join(support, 'config.json'), bad = '{"services":{},';
     writeFileSync(configPath, bad);
-    const sent: unknown[] = [];
     const receipt = { req: null, character: 'aster', appearance: 'summer', values: { coat: 1 }, adjusted: [] };
-    const link = { currentCharacter: 'aster',
-      saveSwitches: async (character: string, switches: Record<string, boolean>) => { sent.push([character, switches]); },
-      setModSettings: async () => receipt } as unknown as LooksOptions['link'];
+    const link = { currentCharacter: 'aster', setModSettings: async () => receipt } as unknown as LooksOptions['link'];
     const looks = new AvatarLooks({ link, supportDir: support, configPath, log: () => {} });
-    await assert.rejects(looks.saveSwitch('aster', 'look_cursor', false));
-    assert.deepEqual(sent, [], 'the switch that was not stored is not sent');
     await assert.rejects(looks.saveModSettings('aster', 'summer', { coat: 1 }));
     assert.equal(readFileSync(configPath, 'utf8'), bad);
     assert.deepEqual(looks.modSettings('aster'), {}, 'a read takes the unreadable file as empty');
@@ -248,7 +244,7 @@ test('avatar.setActionSwitches: agentd answers each save, she gets the table it 
     table = { ...table, ...body!.switches, idle: true };
     return { status: 200, body: { switches: table, adjusted: 'idle' in body!.switches ? [{ id: 'idle', reason: 'required' }] : [] } };
   } };
-  const ops = new Map(Object.entries(avatarOps({ surface: 'main', routes, avatar, agentd } as unknown as OpsContext))), page = new PageSession(() => {});
+  const ops = new Map(Object.entries(avatarOps({ surface: 'main', routes, avatar, agentd, config: { path: join(tmpdir(), 'no-config.json') } } as unknown as OpsContext))), page = new PageSession(() => {});
   const call = (op: string, ...args: unknown[]) => handle('main', { mainFrame: true, origin: ORIGIN }, { op, args }, ops, page);
   const set = (...args: unknown[]) => call('avatar.setActionSwitches', ...args);
   const replies = await Promise.all([set('aster', { wave: false }), set('aster', { idle: false })]);
@@ -263,4 +259,36 @@ test('avatar.setActionSwitches: agentd answers each save, she gets the table it 
   avatar.currentCharacter = 'birch';
   assert.equal((await switched).ok, false, 'the change is not made for the character that came meanwhile');
   assert.deepEqual([table.wave, mirrored.length], [false, 2]);
+});
+
+test('看向鼠标 among her motions and 注视鼠标指针 in the settings are one setting, for her and after a restart', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'look-row-')), path = join(dir, 'config.json');
+  const sent: unknown[] = [], told: string[][] = [];
+  const row = { name: '', section: 'touch', trigger: '', duration: 0, missing: null, required_reason: null };
+  const avatar = { currentCharacter: 'aster', on: () => () => {}, actions: async () => ({ switches: { look_cursor: true, drag_sway: true }, actions: [{ ...row, id: 'look_cursor' }, { ...row, id: 'drag_sway' }] }),
+    saveSwitches: async (_character: string, switches: unknown) => { sent.push(switches); } };
+  // agentd is not reached for them.
+  const ops = registry(opsContext(dir, { avatar, settingsChanged: (keys: string[]) => told.push(keys) } as unknown as Partial<OpsContext>)), page = new PageSession(() => {});
+  const call = (op: string, ...args: unknown[]) => handle('main', { mainFrame: true, origin: ORIGIN }, { op, args }, ops, page);
+  const shown = async () => {
+    const r = await call('avatar.actions');
+    return r.ok && (r.value as { enabled: boolean }[]).map((a) => a.enabled);
+  };
+  try {
+    writeFileSync(path, JSON.stringify({ look_at_cursor: false }));
+    assert.deepEqual(await shown(), [false, true]);
+    assert.deepEqual(await call('avatar.setActionSwitches', 'aster', { look_cursor: true }), { ok: true, value: { switches: { look_cursor: true }, adjusted: [] } });
+    assert.deepEqual([JSON.parse(readFileSync(path, 'utf8')), told, sent], [{ look_at_cursor: true }, [['look_at_cursor']], [{ look_cursor: true }]]);
+    assert.equal((await call('settings.save', { 'beh.mouse': false })).ok, true);
+    assert.deepEqual([sent.at(-1), await shown()], [{ look_cursor: false }, [false, true]]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('跟随鼠标 switched off for a character before is off in the settings, and her motions keep their switches', () => {
+  const config = { look_at_cursor: true, action_switches: { aster: { wave: false, look_cursor: false, drag_sway: true }, birch: { look_cursor: true } } };
+  const next = foldSettingRows(config);
+  assert.deepEqual(next, { look_at_cursor: false, action_switches: { aster: { wave: false } } });
+  assert.equal(foldSettingRows(next!), null);
 });

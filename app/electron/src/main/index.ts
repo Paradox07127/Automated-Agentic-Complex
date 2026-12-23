@@ -20,6 +20,7 @@ import { DesktopPlay, dictation, mainDesktopAction } from '../common/desktop-act
 import { avatarHovered } from '../common/desktop-hover.ts';
 import { remindersRoute } from '../common/stack-cards.ts';
 import type { KeepClearRect } from '../common/keepclear.ts';
+import { foldSettingRows } from '../common/looks.ts';
 import type { Point } from '../common/placement.ts';
 import {
   componentStoreDir, type Config, IDS, launchCharacter, startupCharacter, statusTitle,
@@ -305,6 +306,11 @@ function childCharacter(c: Config): string {
 const config = ((): Config => {
   try {
     if (bootstrapError !== null) throw bootstrapError;
+    try {
+      configStore.update(configPath, foldSettingRows);
+    } catch (e) {
+      companionLog(`WARN config: her two settings stay with her motions: ${errorText(e)}`);
+    }
     const loaded = readConfig(), selected = startupCharacter(loaded, lastCharacter(supportDir));
     if (loaded.damagedCharacters?.includes(selected)) blockedStartup = selected;
     startupCheck = blockedStartupRole(loaded, selected, startupTool(loaded), companionLog);

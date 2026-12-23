@@ -138,7 +138,7 @@ REGISTRY = (
     Route("GET", CHARACTER_MOTION_GROUPS_PATH, UI, ("main",),
           templates=("/characters/:character_id/motion-groups",), owner=CHARACTER_MOTION_GRAPH,
           response="motion-groups.json"),
-    Route("GET", "/behavior/action_switches", UI, (), action="_action_switches_get",
+    Route("GET", "/behavior/action_switches", UI, ("main",), action="_action_switches_get",
           response="behavior-action-switches.json"),
     Route("GET", CHARACTER_MOD_SETTINGS_PATH, UI, ("main",),
           templates=("/characters/:character_id/mod-settings",), owner=CHARACTER_MOD_SETTINGS,

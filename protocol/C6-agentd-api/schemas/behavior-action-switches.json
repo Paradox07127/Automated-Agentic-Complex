@@ -6,7 +6,7 @@
       "additionalProperties": {
         "type": "boolean"
       },
-      "description": "every action of the character → on"
+      "description": "every action of the character → on; and the first clip of a chain no action holds → on, when that chain is off or was just switched"
     },
     "adjusted": {
       "type": "array",

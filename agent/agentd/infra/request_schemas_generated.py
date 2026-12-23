@@ -111,9 +111,14 @@ REQUEST_SCHEMAS = {'agent-artifact-revert-request.json': {'type': 'object',
                                                                        'maxProperties': 192,
                                                                        'propertyNames': {'minLength': 1,
                                                                                          'maxBytes': 128},
-                                                                       'description': 'action id → on, only '
-                                                                                      'the ones the user '
-                                                                                      'changed'}},
+                                                                       'description': 'action id, or the '
+                                                                                      'first clip of a chain '
+                                                                                      'no action holds → on, '
+                                                                                      'only the ones the '
+                                                                                      'user changed; on for '
+                                                                                      'an action she no '
+                                                                                      'longer has forgets '
+                                                                                      'it'}},
                                            'required': ['character_id', 'switches'],
                                            'additionalProperties': False},
  'behavior-body-action-request.json': {'type': 'object',

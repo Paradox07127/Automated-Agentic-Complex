@@ -19,7 +19,7 @@
   {"method": "GET", "path": "/play/blackjack", "surfaces": ["main", "stack"], "plugin": "card_game", "response": "play-blackjack.json"},
   {"method": "GET", "path": "^/characters/([a-z0-9_-]{1,64})/motion-graph$", "surfaces": ["main"], "templates": ["/characters/:character_id/motion-graph"]},
   {"method": "GET", "path": "^/characters/([a-z0-9_-]{1,64})/motion-groups$", "surfaces": ["main"], "templates": ["/characters/:character_id/motion-groups"], "response": "motion-groups.json"},
-  {"method": "GET", "path": "/behavior/action_switches", "surfaces": [], "response": "behavior-action-switches.json"},
+  {"method": "GET", "path": "/behavior/action_switches", "surfaces": ["main"], "response": "behavior-action-switches.json"},
   {"method": "GET", "path": "^/characters/([a-z0-9_-]{1,64})/mod-settings$", "surfaces": ["main"], "templates": ["/characters/:character_id/mod-settings"], "response": "character-mod-settings.json"},
   {"method": "GET", "path": "^/characters/([a-z0-9_-]{1,64})/profile$", "surfaces": ["main"], "templates": ["/characters/:character_id/profile"], "response": "character-profile.json"},
   {"method": "GET", "path": "/approvals", "surfaces": ["main"], "plugins": ["personal_agent", "coding_sessions", "external_access"], "response": "approvals.json"},

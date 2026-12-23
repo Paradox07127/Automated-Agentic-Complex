@@ -38,7 +38,7 @@ export interface GraphCtx {
   nameOf: (clip: string) => string;
   groupTitle: (id: string) => string;
   entriesOf: (p: Pool) => MotionPoolEntry[];
-  /** The action whose switch stops the chain, if one does. */
+  /** The action whose switch stops the chain; the chain itself when no action holds it. */
   actionOf: (chain: string) => AvatarAction | undefined;
   isOn: (a: AvatarAction) => boolean;
   onSwitch: (a: AvatarAction, on: boolean) => void;

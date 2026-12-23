@@ -271,7 +271,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 说话开始时，正在播的一次性片段先播完，再换说话的基础姿态；说话手势在叠加层照常播。
 - 她坐着、扶着窗沿或在短距离走动时，回复的全身动作不演，这一轮的提示也不要求模型写 `[motion:]`。
 - 她的身体能不能用，以渲染器的 `body_state` 为准：`blocks` 含 `body_locked:give_way` 时，凡要她身体的提议都按 `give_way` 拒；选段器的取景在 `blocks` 含 `framing_fixed` 时为半身，否则（包括没有 `body_state` 时）为全身；她原地转身（holder `turn`）时选段器的片段照常下发。
-- 动作开关只存一份：`<状态目录>/motion-edits/<角色>.json`（`motion/edits.py`），经 `GET`、`PUT /behavior/action_switches` 读写，动作页和动作编排用的都是它。关掉的动作所在的链不再被抽到；`required` 的动作不能关。
+- 动作开关只存一份：`<状态目录>/motion-edits/<角色>.json`（`motion/edits.py`），经 `GET`、`PUT /behavior/action_switches` 读写，动作页和动作编排用的都是它。关掉的动作所在的链不再被抽到；`required` 的动作不能关。不属于任何动作的链按它的第一个片段单独记。角色包里暂时没有的动作，开关留着。`look_cursor`、`drag_sway` 两行是设置 `look_at_cursor`、`drag_inertia`，由外壳存在 config.json。
 - 循环片段每播完一圈，渲染器回一条 `cycle_end`，Spatial 用它对齐时间，不写进 `trace_events`。
 - 渲染器回报的 `unsupported`、她是否在说话、是否在让路，各由 Spatial 判断一次，Director 直接问 Spatial。
 
