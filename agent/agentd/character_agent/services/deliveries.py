@@ -235,12 +235,6 @@ class DeliveryService:
         self._emit(value)
         return value
 
-    @staticmethod
-    def _version(value, revision, generation):
-        if value['revision'] != revision or value['generation'] != generation:
-            raise DeliveryError('delivery_version_changed')
-        if value['redacted']: raise DeliveryError('delivery_revoked')
-
     def opened(self, ident, artifact_id):
         with self.lock:
             value = self._row(ident)
