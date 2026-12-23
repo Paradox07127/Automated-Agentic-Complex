@@ -146,8 +146,10 @@ def sample_clip(root, clip, rest, times, nodes):
     raw = (root/clip['keys']['file']).read_bytes()
     curves = clip.get('curves')
     if raw[:8] == keys_v2.MAGIC2:
-        curves = keys_v2.curve_table(raw, clip.get('curve_wrap', [])) if curves is None else curves
-        raw = keys_v2.decode(raw)
+        # A table in the clip's own JSON describes the keys of every node.
+        only = set(nodes) if curves is None else None
+        curves = keys_v2.curve_table(raw, clip.get('curve_wrap', []), only) if curves is None else curves
+        raw = keys_v2.decode(raw, only)
     need(isinstance(curves, list), 'missing_clip_curves')
     need(raw[:8] == keys_v2.MAGIC1, 'unknown_key_payload')
     keys = np.frombuffer(raw, keys_v2.KEY, offset=8)

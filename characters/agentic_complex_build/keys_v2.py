@@ -173,8 +173,8 @@ def encode(efkey001, clip, lzfse=False):
     return header+b''.join(table)+stored
 
 
-def decode(efkey002):
-    """Rebuild the EFKEY001 bytes the clip JSON's curve offsets refer to."""
+def decode(efkey002, nodes=None):
+    """Rebuild the EFKEY001 bytes the clip JSON's curve offsets refer to; with nodes, those of curve_table(…, nodes)."""
     need(len(efkey002) >= HEADER.size and efkey002[:8] == MAGIC2, 'not an EFKEY002 payload')
     _, codec, frame_count, rate, _, count, raw_bytes, in_weight, out_weight = HEADER.unpack_from(efkey002)
     end = HEADER.size+ENTRY.size*count
@@ -193,6 +193,10 @@ def decode(efkey002):
                  & ((kind != CONST) | (n == 1)) & ((layout != UNIFORM) | (n == frame_count)) & ((kind <= EXPLICIT) | (n > 1))),
           'invalid curve table entry')
     need((size[-1] if count else 0) == raw_bytes, 'payload has bytes outside the curve table')
+    if nodes is not None:
+        kept = np.isin(table['node'], list(nodes))
+        kind, n, offset, layout, tangents = (values[kept] for values in (kind, n, offset, layout, tangents))
+        count = len(n)
     data = np.frombuffer(payload, np.uint8)
 
     def at(where, dtype):
@@ -219,8 +223,9 @@ def decode(efkey002):
     return MAGIC1+keys.tobytes()
 
 
-def curve_table(efkey002, wrap):
-    """Describe decoded EFKEY001 curve offsets when the runtime clip stores its table in EFKEY002."""
+def curve_table(efkey002, wrap, nodes=None):
+    """Describe decoded EFKEY001 curve offsets when the runtime clip stores its table in EFKEY002; with nodes (a set), of
+    their curves alone."""
     need(efkey002[:8] == MAGIC2 and len(efkey002) >= HEADER.size, 'invalid EFKEY002 header')
     need(len(wrap) == 2, 'invalid EFKEY002 curve_wrap')
     count = HEADER.unpack_from(efkey002)[5]
@@ -229,6 +234,7 @@ def curve_table(efkey002, wrap):
     for index in range(count):
         node, attribute, component, _, n, _ = ENTRY.unpack_from(efkey002, HEADER.size + ENTRY.size * index)
         need(attribute < len(ATTRIBUTES) and component < (4 if attribute == 1 else 3), 'invalid EFKEY002 channel')
+        if nodes is not None and node not in nodes: continue
         curves.append(dict(node=node, attribute=ATTRIBUTES[attribute], component=component,
                            offset=offset, count=n, stride=28, pre_wrap=wrap[0], post_wrap=wrap[1]))
         offset += 28*n
