@@ -69,8 +69,10 @@ export function shellHotkeys(o: ShellHotkeysOptions): ShellHotkeys {
   }
   register('hotkey_quick_input', () => o.quickInput()?.());
   let talkName = nameOf('hotkey_talk'), talkOn = false;
-  keys.register('hotkey_talk', '', () => o.talk());
+  // Claimed for a moment, so that the one notification names it too; `talk` holds it while voice can record.
+  keys.register('hotkey_talk', saved['plugins.voice'] === false ? '' : talkName, () => o.talk());
   keys.tell();
+  keys.update('hotkey_talk', '');
   return {
     saved: (key, name) => {
       if (key === 'hotkey_talk') talkName = name;

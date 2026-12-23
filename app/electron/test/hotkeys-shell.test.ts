@@ -51,6 +51,20 @@ test('refused keys give one notification with every name, none again when the ke
   again.hotkeys.stop();
 });
 
+test('按一下说话\'s taken key is told at launch in the one notification with the others, before agentd runs, and not again once it does', () => {
+  const settings = { hotkey_quick_input: 'control+option+f3', hotkey_talk: 'control+option+f4' };
+  const s = setup(settings, {}, new Set(['Control+Alt+F3', 'Control+Alt+F4']));
+  assert.equal(s.notices.length, 1);
+  for (const key of Object.keys(settings)) assert.ok(s.notices[0]!.includes(itemLabel(key)), s.notices[0]);
+  s.hotkeys.talk(false);
+  s.hotkeys.talk(true);
+  assert.deepEqual([s.notices.length, s.hotkeys.failed()], [1, settings]);
+  s.hotkeys.stop();
+  const off = setup({ hotkey_talk: 'control+option+f2', 'plugins.voice': false }, {}, new Set(['Control+Alt+F2']));
+  assert.deepEqual(off.notices, [], 'voice is off: its key does nothing');
+  off.hotkeys.stop();
+});
+
 test('a recording releases every key and takes them back; a key saved meanwhile registers then, or is told as taken', () => {
   let opened = 0;
   const s = setup({ hotkey_quick_input: 'control+option+f5' }, { quickInput: () => () => { opened += 1; } });
