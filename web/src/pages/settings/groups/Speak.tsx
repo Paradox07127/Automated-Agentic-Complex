@@ -8,7 +8,7 @@ import type { VisualStateKey } from '../../../domain/states';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import type { DiagView } from '../diag';
-import { Btn, StatusTag, Switch, useCountdown } from '../../../ui';
+import { Btn, StatusTag, Switch } from '../../../ui';
 import { useNoMicrophone } from '../perms';
 import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
@@ -108,10 +108,9 @@ export function VoiceRows({ children }: { children?: ReactNode }) {
   const resetLive = reset && reset.from === diag.voice;
   const voice = resetLive ? reset.voice : diag.voice;
   const source = resetLive ? reset.source : diag.voiceSource;
-  const retryLeft = useCountdown(voice?.retryAfterS ?? null);
   const reconnect = () => {
     const from = diag.voice;
-    setReset({ from, voice: { state: 'probing', retryAfterS: null, reason: null }, source: diag.voiceSource });
+    setReset({ from, voice: { state: 'probing', reason: null }, source: diag.voiceSource });
     void resetVoice().then(
       (r) => setReset({ from, voice: voiceState(r.tts), source: r.tts }),
       (e) => {
@@ -142,7 +141,7 @@ export function VoiceRows({ children }: { children?: ReactNode }) {
   const library = useBreezeModels(noModel);
   const models = library.models;
   const offer = noModel && models && !models.current && !jobRuns(models.job) ? defaultModel(models) : undefined;
-  const lamp: [VisualStateKey, string] | null = noModel ? ['waiting', t('breeze.noModel')] : voice ? voiceLamp(voice, retryLeft) : null;
+  const lamp: [VisualStateKey, string] | null = noModel ? ['waiting', t('breeze.noModel')] : voice ? voiceLamp(voice) : null;
 
   return (
     <>

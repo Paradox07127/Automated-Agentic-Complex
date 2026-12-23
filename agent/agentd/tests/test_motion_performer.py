@@ -8,19 +8,21 @@ import threading
 import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import c1_files  # noqa: E402
 from infra.secrets import MemorySecrets
 from daemon.agentd_server import AgentdServer  # noqa: E402
+from daemon.start_motion import HandedOff  # noqa: E402
 from motion.performer import Performer, ServiceError  # noqa: E402
 from motion.settings import MotionSettings  # noqa: E402
 import support  # noqa: E402
 from support import wait_for  # noqa: E402
 import test_server  # noqa: E402
 from test_spatial import BODY  # noqa: E402
+from voice.providers.breeze_cpp_proc import Device  # noqa: E402
 
 UI, EVENTS = support.UI, "events-token"
 SERVICE_URL = "http://127.0.0.1:48830"  # --motion-url
@@ -178,6 +180,46 @@ class PerformerTest(MotionCase):
         performer.start([("waves her right hand happily", 3.0)], 4, "trace-2", True, True)  # the library's
         performer.start([("waves her right hand happily", 3.0)], 4, "trace-3")
         self.assertEqual([spec.get("asked") for spec in offered], [True, True, None])
+
+    def handed_off(self):
+        """(a performer whose service shares a small graphics card with her voice, the set that is not empty while she
+        speaks)."""
+        performer, speaking = self.performer(), {"a line"}
+        server = SimpleNamespace(voice=SimpleNamespace(processes=Mock()), voice_kind="breeze_cpp",
+                                 speaking=lambda: bool(speaking))
+        performer.client = HandedOff(self.client, server, lambda: [Device("GPU", "Vulkan0", "RTX 3070", 7.0, 8.0)])
+        self.enterContext(patch("motion.performer.OWED_POLL", 0.01, create=True))
+        return performer, speaking
+
+    def test_a_motion_refused_while_she_speaks_is_made_afterwards_and_used_the_next_time(self):
+        performer, speaking = self.handed_off()
+        for _ in range(2):
+            performer.start([("twirls slowly", 3.0)], 4, "turn-1")
+            self.assertTrue(wait_for(lambda: self.traced))
+            self.assertEqual([(kind, attrs["reason"]) for kind, _, attrs in self.traced], [("motion.fallback", "busy")])
+            self.traced.clear()
+        time.sleep(0.1)
+        self.assertEqual((self.client.calls, performer.library()), ([], []))
+        speaking.clear()
+        self.assertTrue(wait_for(performer.library))
+        self.assertTrue(wait_for(lambda: not performer.generating()))
+        speaking.add("the next line")
+        performer.start([("twirls slowly", 3.0)], 4, "turn-2")
+        self.assertEqual([(kind, attrs.get("cached")) for kind, _, attrs in self.traced], [("motion.published", True)])
+        self.assertEqual((len(self.client.calls), len(performer.library())), (1, 1))
+
+    def test_a_motion_refused_while_she_speaks_is_not_made_after_a_stop_or_when_the_turn_is_not_remembered(self):
+        performer, speaking = self.handed_off()
+        performer.start([("twirls slowly", 3.0)], 4, "turn-1", remember=False)
+        self.assertTrue(wait_for(lambda: len(self.traced) == 1))
+        for cut in ("stop", "switch"):
+            count = len(self.traced)
+            performer.start([("bows deeply", 3.0)], self.server.turn_generation, "turn-2")
+            self.assertTrue(wait_for(lambda: len(self.traced) > count))
+            self.server._cut(cut)
+        speaking.clear()
+        time.sleep(0.2)
+        self.assertEqual((self.client.calls, performer.library()), ([], []))
 
     def test_a_motion_she_does_is_recorded_as_done_when_the_library_cannot_be_trimmed(self):
         performer = self.performer()

@@ -616,8 +616,6 @@ REGISTRY = (
           templates=("/voice/models/:model_id",), action="_voice_models_delete", response="voice-models.json"),
     Route("DELETE", "/voice/base", UI, ("main", "stack"), action="_voice_base_delete",
           response="voice-base.json"),
-    Route("DELETE", re.compile(r"^/voice/base/old/([^/]{1,64})$"), UI, ("main", "stack"),
-          templates=("/voice/base/old/:version",), action="_voice_base_delete_old", response="voice-base.json"),
     Route("DELETE", re.compile(r"^/characters/([a-z0-9_-]{1,64})/voice/references/([^/]{1,64})$"), UI, ("main",),
           templates=("/characters/:character_id/voice/references/:clip_id",),
           action="_voice_references_delete", response="character-voice-breeze-saved.json"),

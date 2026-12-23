@@ -20,7 +20,7 @@ const PARAMETERS = [
   { id: 'motionPathWeight', key: 'path_weight', text: 'pathWeight', int: false },
 ] as const;
 
-const MOTION_FAIL = ['no_service', 'ensure_failed', 'unsupported_motion_format', 'invalid_motion_skeleton', 'invalid_motion_format', 'retarget_failed'] as const;
+const MOTION_FAIL = ['busy', 'no_service', 'unsupported_motion_format', 'invalid_motion_skeleton', 'invalid_motion_format', 'retarget_failed'] as const;
 
 const motionOwn = (r: string): string | null => {
   if (r === 'http_503') return i18next.t('settingsGroups:secrets.motionFail.busy');

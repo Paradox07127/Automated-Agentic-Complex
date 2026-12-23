@@ -270,8 +270,6 @@
     "startFailed": "Failed to start: {{why}}",
     "unreachableBecause": "Can’t connect: {{why}}",
     "noAnswer": "The voice service did not answer; make sure it is running and its address is right",
-    "retryIn_one": "{{text}} │ retry in {{count}} second",
-    "retryIn_other": "{{text}} │ retry in {{count}} seconds",
     "speaks": "Speaks Aloud",
     "speaksVia": "Speaks Aloud │ {{name}}",
     "short": {

@@ -415,10 +415,6 @@
     "reason": "The model service on this computer isn’t running",
     "next": "Start it (for example Ollama or LM Studio), then test the connection again in Settings › AI Engine"
   },
-  "llm_ensure_failed": {
-    "reason": "The Self-Hosted Model API didn’t start",
-    "next": "Check the self-hosted service in Settings › AI Engine, then try again"
-  },
   "context_window_too_small": {
     "reason": "This model can read only a little at once, so her character notes and tool descriptions were cut off",
     "next": "In Ollama’s settings, raise Context length to 16384 or more, then test the connection again in Settings › AI Engine"

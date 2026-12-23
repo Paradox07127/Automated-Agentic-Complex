@@ -269,7 +269,6 @@
     "startFailed": "起動失敗：{{why}}",
     "unreachableBecause": "接続できません：{{why}}",
     "noAnswer": "音声サービスから応答がありません。起動していてアドレスが正しいか確認してください",
-    "retryIn_other": "{{text}} │ {{count}}秒後に再試行できます",
     "speaks": "音声あり",
     "speaksVia": "音声あり │ {{name}}",
     "short": {

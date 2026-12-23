@@ -101,12 +101,12 @@ export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
         updatedAt: qc.getQueryState(DIAG_STATE_KEY)?.dataUpdatedAt,
       });
     };
-    setTts({ state: 'probing', retry_after_s: null });
+    setTts({ state: 'probing' });
     resetVoice().then(
       (r) => {
         setTts(r.tts);
         const toSettings = { severity: 'warning', action: { label: t('common:actions.goToSettings'), onClick: () => go(VOICE_SETTINGS) } } as const;
-        const [tone, text] = voiceLamp(voiceState(r.tts), null);
+        const [tone, text] = voiceLamp(voiceState(r.tts));
         if (tone === 'ok') {
           toast(t('now.voiceReconnected'), { severity: 'success' });
         } else if (r.tts.state === 'unreachable') {

@@ -73,7 +73,7 @@ export function statusCells(rt: RuntimeSnapshot | null, dev: boolean): StatusCel
   return [
     cell(t('surfaces:console.cell.agentd'), PROCESS[rt.processes.agentd.state], { page: 'diag', item: 'agentd' }),
     cell(t('common:nav.operator'), PROCESS[rt.processes.avatar.state], { page: 'diag', item: 'avatar' }),
-    { name: t('plugins:voice'), tone: TTS_TONE[rt.tts.state], label: voiceText(rt.tts.state, rt.tts.retry_after_s, rt.tts.reason), to: { page: 'features', item: 'tts' } },
+    { name: t('plugins:voice'), tone: TTS_TONE[rt.tts.state], label: voiceText(rt.tts.state, rt.tts.reason), to: { page: 'features', item: 'tts' } },
     ...(helperState ? [cell(t('surfaces:console.cell.helper'), helperState, { page: 'diag' })] : []),
   ];
 }

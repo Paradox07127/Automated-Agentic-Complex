@@ -141,13 +141,13 @@ def _remove_tree(path):
         shutil.rmtree(path)
 
 
-def _tree_bytes(path):
-    """The sizes of the regular files under path, reached through no link."""
-    total = 0
-    for top, dirs, names in os.walk(path):
-        dirs[:] = [d for d in dirs if _real_dir(Path(top) / d)]
-        total += sum(info.st_size for info in (os.lstat(Path(top) / n) for n in names) if stat.S_ISREG(info.st_mode))
-    return total
+def _remove_version(root):
+    """_remove_tree of a version's folder, its marker last: with a file left it reads as absent and is found again."""
+    if _real_dir(root):
+        atomic_write_json(root / MARKER, {"files": []})
+        for path in [path for path in root.iterdir() if path.name != MARKER]:
+            _remove_tree(path)
+    _remove_tree(root)
 
 
 def _candidates(folder, files):
@@ -173,11 +173,13 @@ def _plain_member(member):
 
 class BaseModel:
     """The base model's files under root. hf_source(): the voice_model_source setting, which picks the host of the files
-    on Hugging Face; None keeps the manifest's urls."""
+    on Hugging Face; None keeps the manifest's urls. drops_old: root is one version's folder and those beside it are
+    earlier versions, removed once this one is ready."""
     on_change = None  # callable(): state() may have changed, called as a download or copy starts, moves on and ends
 
-    def __init__(self, root, manifest, opener=None, free_space=None, hf_source=None):
+    def __init__(self, root, manifest, opener=None, free_space=None, hf_source=None, drops_old=False):
         self.root = Path(root)
+        self._drops_old = drops_old
         self.manifest = manifest
         self._hf_source = hf_source
         self._opener = opener
@@ -217,15 +219,18 @@ class BaseModel:
         if self._worker.left() is not None:
             self.start()
         else:
-            self._drop_retired()
+            self._drop_old()
 
-    def _drop_retired(self):
-        """Removes RETIRED's files once every file in use is there."""
-        if self.state().name != "ready":
+    def _drop_old(self):
+        """Removes RETIRED's files and the versions earlier manifests left beside root, once every file in use is there."""
+        if not self._drops_old or self.state().name != "ready":
             return
-        for path in self.retired():
+        for path in self.retired() + [marker.parent for marker in self.root.parent.glob(f"*/{MARKER}")]:
             try:
-                _remove_tree(path)
+                if path.parent != self.root.parent:
+                    _remove_tree(path)
+                elif not os.path.samefile(path, self.root):
+                    _remove_version(path)
             except OSError as error:
                 LOG.warning("%s stays: %s", path, error)
 
@@ -250,31 +255,9 @@ class BaseModel:
             _remove_tree(self.root)
         return True
 
-    def old(self):
-        """[{"version", "bytes", "modified"}] of the other version directories beside root, which an earlier manifest left;
-        modified: the directory's mtime in epoch seconds."""
-        try:
-            entries = sorted(self.root.parent.iterdir())
-        except FileNotFoundError:
-            return []
-        return [{"version": path.name, "bytes": _tree_bytes(path), "modified": int(os.lstat(path).st_mtime)} for path in entries
-                if path.name != self.root.name and _NAME.fullmatch(path.name) and _real_dir(path)]
-
-    def delete_old(self, version):
-        """Removes the version directory beside root; ValueError when version is no plain name or root's own,
-        FileNotFoundError when there is no such directory, another OSError when a file stays."""
-        if not _NAME.fullmatch(version) or version == self.root.name:
-            raise ValueError(f"{version!r} is not an old version")
-        path = self.root.parent / version
-        if not _real_dir(path):
-            raise FileNotFoundError(version)
-        if self.root.exists() and os.path.samefile(path, self.root):  # another spelling on a case-insensitive filesystem
-            raise ValueError(f"{version!r} is not an old version")
-        _remove_tree(path)
-
     def _end(self, phase, error):
         self._set(State("failed", reason=error) if error else phase)
-        self._drop_retired()
+        self._drop_old()
 
     def _download_all(self, source):
         if all(self._done(f) for f in self.manifest.files):

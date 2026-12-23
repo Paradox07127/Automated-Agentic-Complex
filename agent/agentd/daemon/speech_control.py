@@ -29,6 +29,7 @@ CUTS = {"barge_in": {**_ENDS_TURN, "by": "ptt", "slots": "own", "warm": True},
         "barge_in_keep": {**_ENDS_TURN, "by": "ptt", "line": False, "new_turn": False, "slots": "own", "warm": True},
         "stop_keep": {**_ENDS_TURN, "by": "stop_command", "line": False, "new_turn": False, "slots": True}}
 KEEPS = {"barge_in": "barge_in_keep", "client_cancel": "stop_keep", "stop": "stop_keep"}
+FORGETS_MOTIONS = {"client_cancel", "stop", "stop_keep", "switch", "context_cleared"}
 STOP_WAIT, STOP_POLL = 5.0, 0.02
 HOLD_S = 10.0  # seconds a hold lasts after the shell last asked for it
 
@@ -276,6 +277,8 @@ class SpeechControlMixin:
                 self.speech.release()
             if row["new_turn"]:
                 self._new_turn()
+            if kind in FORGETS_MOTIONS and self.motion is not None:
+                self.motion.forget_owed()
             if {"always": True, "cut": bool(speech),
                     "immediate_cut": bool(speech) and voiced is not None and voiced[2] == "immediate"}[row["notify"]]:
                 self._speech_cancelled(speech, reason)
@@ -285,8 +288,6 @@ class SpeechControlMixin:
                 with self._announce_lock:
                     self._announce_slots.clear()
             if row["warm"] and not self.muted:
-                if self.tts_ensurer is not None:
-                    self.tts_ensurer.request()
                 if self.voice is not None:
                     self.voice.wake()
             looks = ({self._look, *self._looks} - {None}) if row["look"] else set()

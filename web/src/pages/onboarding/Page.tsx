@@ -84,7 +84,7 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
   const finish = (completed: boolean) => o.finish(completed).then((ended) => ended && leave());
   const askSkip = () => {
     const { voice, voiceSource: source } = g.ctx.diag;
-    const reads = voiceOn && o.current?.voice && g.ctx.model.value('mute') !== true && v.test.state !== 'bad' && voice != null && voiceLamp(voice, null)[0] === 'ok';
+    const reads = voiceOn && o.current?.voice && g.ctx.model.value('mute') !== true && v.test.state !== 'bad' && voice != null && voiceLamp(voice)[0] === 'ok';
     const voiceName = reads ? voiceSource(source?.provider ?? 'none') : null;
     g.ctx.model.ask({
       title: t('skip.title'),

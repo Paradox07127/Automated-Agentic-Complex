@@ -261,9 +261,8 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
   const tts = p.d?.connections.tts;
   const v = h?.voice.state ?? 'unknown';
   const voiceIssue = p.issues.find((i) => i.id === 'voice');
-  const retry = h?.voice.retryAfterS;
   const reason = h?.voice.reason;
-  const said = voiceText(v, null, reason);
+  const said = voiceText(v, reason);
   const voiceRow: Row = {
     key: 'voice',
     icon: 'voice',
@@ -280,7 +279,7 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
             stateLabel: t('common:status.cantConnect'),
             why: [
               tts?.result && tts.result !== 'complete' && tts.result !== 'cancelled' ? ttsText(tts.result) : voiceIssue?.detail,
-              retry ? t('diag:overview.voice.retryIn', { count: Math.ceil(retry) }) : t('diag:overview.voice.textOnly'),
+              t('diag:overview.voice.textOnly'),
             ]
               .filter(Boolean)
               .join(' │ '),
@@ -292,11 +291,11 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
           }
         : {
             state: (v === 'ready' ? 'ok' : v === 'probing' ? 'waiting' : 'idle') as VisualStateKey,
-            stateLabel: v === 'ready' ? t('common:status.ready') : reason ? voiceShort(v, reason) : voiceText(v, null),
+            stateLabel: v === 'ready' ? t('common:status.ready') : reason ? voiceShort(v, reason) : voiceText(v),
             why:
               v === 'off'
                 ? reason && reason !== 'not_configured' ? said : CAP_REASON.no_tts
-                : said !== voiceText(v, null)
+                : said !== voiceText(v)
                   ? said
                   : tts?.at ? t('diag:overview.voice.lastLine', { time: formatClock(Date.parse(tts.at)) }) : said,
           }),

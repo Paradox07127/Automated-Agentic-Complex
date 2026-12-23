@@ -36,29 +36,6 @@
     },
     "in_use": {
       "type": "boolean"
-    },
-    "old": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "version": {
-            "type": "string"
-          },
-          "bytes": {
-            "type": "integer"
-          },
-          "modified": {
-            "type": "integer"
-          }
-        },
-        "required": [
-          "version",
-          "bytes",
-          "modified"
-        ],
-        "additionalProperties": false
-      }
     }
   },
   "required": [
@@ -68,8 +45,7 @@
     "bytes_total",
     "reason",
     "version",
-    "in_use",
-    "old"
+    "in_use"
   ],
   "additionalProperties": false,
   "examples": [
@@ -80,14 +56,7 @@
       "bytes_total": 10,
       "reason": null,
       "version": "v1",
-      "in_use": false,
-      "old": [
-        {
-          "version": "v0",
-          "bytes": 12,
-          "modified": 1797807296
-        }
-      ]
+      "in_use": false
     }
   ]
 }

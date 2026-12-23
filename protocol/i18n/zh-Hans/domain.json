@@ -269,7 +269,6 @@
     "startFailed": "启动失败：{{why}}",
     "unreachableBecause": "无法连接：{{why}}",
     "noAnswer": "语音服务没有响应，请确认它已启动、地址填写正确",
-    "retryIn_other": "{{text}} │ {{count}} 秒后可重试",
     "speaks": "会出声",
     "speaksVia": "会出声 │ {{name}}",
     "short": {

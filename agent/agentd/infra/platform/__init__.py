@@ -88,8 +88,8 @@ if sys.platform == "win32":
                                         dir_lock_path, interrupt_socket, launch_desktop_app, lock_dir, lock_file,
                                         machine_memory, make_private_dir, make_private_tree, new_group_options,
                                         on_stop_signals, open_private_file, own_memory, owned_by_current_user,
-                                        private_mode, read_ac_power, release_group, secret_store, serve_ipc,
-                                        set_private_mode, signal_group, start_menu_programs, stop_own_group,
+                                        port_program, private_mode, read_ac_power, release_group, secret_store,
+                                        serve_ipc, set_private_mode, signal_group, start_menu_programs, stop_own_group,
                                         store_app_folders, sync_directory, track_group, unlock_file, user_app_dir,
                                         watch_parent)
 
@@ -121,10 +121,10 @@ else:
                                       dir_lock_path, interrupt_socket, launch_desktop_app, lock_dir, lock_file,
                                       machine_memory, make_private_dir, make_private_tree, new_group_options,
                                       on_stop_signals, open_private_file, own_memory, owned_by_current_user,
-                                      private_ipc_endpoint, private_mode, read_ac_power, release_group, secret_store,
-                                      serve_ipc, set_private_mode, signal_group, start_menu_programs, stop_own_group,
-                                      store_app_folders, sync_directory, track_group, unlock_file, user_app_dir,
-                                      watch_parent)
+                                      port_program, private_ipc_endpoint, private_mode, read_ac_power, release_group,
+                                      secret_store, serve_ipc, set_private_mode, signal_group, start_menu_programs,
+                                      stop_own_group, store_app_folders, sync_directory, track_group, unlock_file,
+                                      user_app_dir, watch_parent)
 
     long_path = plain_path = name_alias = os.fspath
     shell_quote, reread_timezone = shlex.quote, time.tzset

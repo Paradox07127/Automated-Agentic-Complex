@@ -7,13 +7,6 @@ from fsutil import atomic_write_json
 LOG = logging.getLogger("daemon.main")
 
 
-def ensurer(args, service):
-    """None without both of its arguments."""
-    from infra.service_ensure import ServiceEnsurer
-    host, script = getattr(args, f"{service}_ensure_host"), getattr(args, f"{service}_ensure_script")
-    return ServiceEnsurer(service, host, script) if host and script else None
-
-
 def service_endpoint(args, service):
     return {"url": getattr(args, f"{service}_url") or ""}
 

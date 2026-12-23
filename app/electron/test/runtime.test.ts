@@ -9,7 +9,7 @@ test('a page gets the snapshot at once and then only changes; a new agentd run f
   runtime.set({ gender: 'female', processes: processes('running') });
   runtime.events.subscribe((e) => seen.push(JSON.parse(e.data)));
   assert.equal(seen.at(-1)?.character.gender, 'female');
-  runtime.set({ tts: { phase: 'ready', reason: null, retryAfterS: null } });
+  runtime.set({ tts: { phase: 'ready', reason: null } });
   runtime.set({ processes: processes('running') });
   assert.deepEqual(seen.map((s) => s.tts.state), ['unknown', 'ready']);
   runtime.set({ processes: processes('starting') });

@@ -850,12 +850,6 @@
                 "null"
               ]
             },
-            "retry_after_s": {
-              "type": [
-                "number",
-                "null"
-              ]
-            },
             "token_set": {
               "type": "boolean"
             },
@@ -919,7 +913,6 @@
             "provider",
             "state",
             "reason",
-            "retry_after_s",
             "token_set",
             "processes",
             "breeze_model",
@@ -1963,7 +1956,6 @@
           "provider": "none",
           "state": "off",
           "reason": "not_configured",
-          "retry_after_s": null,
           "token_set": false,
           "processes": {
             "server": null,

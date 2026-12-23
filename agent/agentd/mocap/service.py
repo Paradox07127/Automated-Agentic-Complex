@@ -10,14 +10,12 @@ import threading
 import time
 from urllib.parse import urlencode
 
-from infra import service_ensure
 from infra.service_http import ServiceError, call
 
 KEPT = 8
 HEALTH_TIMEOUT = 3.0
 ANALYZE_TIMEOUT = 120.0
 LIVE_TIMEOUT = 10.0
-HEALTH_ENSURE = 30.0
 MAX_CLIP_BYTES = 64 * 1024 * 1024
 MAX_HEALTH_BYTES = 64 * 1024
 MAX_FRAME_BYTES = 1024 * 1024
@@ -143,13 +141,12 @@ def _is_finite_number(v):
 
 
 class MocapService:
-    def __init__(self, settings, package, clips_dir, fit_dir, *, service_url=None, ensurer=None, installed=None,
+    def __init__(self, settings, package, clips_dir, fit_dir, *, service_url=None, installed=None,
                  retarget=default_retarget):
         self.settings = settings
         self.package = package
         self.fit_dir = fit_dir
         self.service_url = service_url
-        self.ensurer = ensurer
         self.installed = installed
         self.client = MocapClient()
         self.store = MocapStore(clips_dir)
@@ -165,7 +162,7 @@ class MocapService:
             self.installed.close()
 
     @contextmanager
-    def _service(self, timeout=service_ensure.TIMEOUT):
+    def _service(self):
         if not self.available():
             raise ServiceError("no_service")
         if self.installed is not None:
@@ -174,10 +171,6 @@ class MocapService:
                     raise ServiceError("ensure_failed")
                 yield url
             return
-        if self.ensurer is not None:
-            self.ensurer.request()
-            if not self.ensurer.wait_ready(timeout):
-                raise ServiceError("ensure_failed")
         yield self.service_url
 
     def _retarget_for(self, package):
@@ -191,7 +184,7 @@ class MocapService:
         if not self.available():
             return {"ok": False, "configured": False, "reason": "no_service", **pub}
         try:
-            with self._service(HEALTH_ENSURE) as url:
+            with self._service() as url:
                 remote = self.client.health(url, self.settings.token())
         except ServiceError as err:
             return {"ok": False, "configured": True, "reason": err.reason, **pub}

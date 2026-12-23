@@ -222,7 +222,6 @@ The Fix column lists the actions the interface offers for the code. `cli_exit_<n
 | `request_rejected` | provider | The model service didn’t accept the content or settings of this request | Try again; if it keeps happening, switch models in Settings › AI Engine | Open AI Engine settings |
 | `model_tools_unsupported` | provider | The selected model doesn’t support tool calls, so the character can’t use it | Switch to a model that supports tool calls in Settings › AI Engine | Open AI Engine settings |
 | `local_model_offline` | provider | The model service on this computer isn’t running | Start it (for example Ollama or LM Studio), then test the connection again in Settings › AI Engine | Test model connection again |
-| `llm_ensure_failed` | provider | The Self-Hosted Model API didn’t start | Check the self-hosted service in Settings › AI Engine, then try again | Open AI Engine settings |
 | `context_window_too_small` | provider | This model can read only a little at once, so her character notes and tool descriptions were cut off | In Ollama’s settings, raise Context length to 16384 or more, then test the connection again in Settings › AI Engine | Test model connection again |
 | `no_llm` | agentd | No chat model is available yet | Sign in or set up a model in Settings › AI Engine, then try again | Open AI Engine settings, Test model connection again |
 | `select_model` | agentd | No model has been chosen for chat yet | Choose a model in Settings › AI Engine, then try again | Open AI Engine settings |

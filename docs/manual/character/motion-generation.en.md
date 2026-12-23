@@ -168,9 +168,12 @@ While idle, she makes at most one motion every 10 minutes, and stops while 4 of 
 | The generated motion could not be adapted to this Operator | Say it another way, with a simpler motion |
 | Favorites are full | Remove some favorites you don't use |
 
-**She only does her existing motions while chatting**: see whether "Live Motion Generation in Chat" is on. If it is, the service is most likely too slow and took over 4 seconds.
+**She only does her existing motions while chatting**: see whether "Live Motion Generation in Chat" is on. If it is, there are two possible reasons:
 
-**Her speech slows down while generating (Windows)**: a graphics card with about 8 GB of video memory can't hold both the built-in Breeze voice and motion generation. While generating, the voice gives up its video memory first, and loads back afterwards.
+- The service is too slow and took over 4 seconds.
+- A Windows computer with about 8 GB of video memory can't hold both the built-in Breeze voice and motion generation on this computer. While she speaks she uses only the motions she has. When she is done, the new ones she wanted are made and put in her library, ready for the next time.
+
+**Her next line comes a little later after a motion was generated (Windows)**: on a graphics card with about 8 GB of video memory, the voice gives up its video memory while this computer generates a motion, and loads again when she next speaks. This doesn't happen when the motion generation service runs on another computer.
 
 <!-- web -->
 

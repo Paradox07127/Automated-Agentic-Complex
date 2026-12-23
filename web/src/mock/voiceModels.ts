@@ -30,7 +30,7 @@ const idOf = (body: unknown): string => String((body as { id?: unknown } | null)
 
 const BASE_BYTES = 2_636_117_526;
 const BASE_READY: WireVoiceBaseModel = {
-  state: 'ready', fraction: 1, bytes_done: BASE_BYTES, bytes_total: BASE_BYTES, reason: null, version: 'gsv-v5-9bee803', in_use: false, old: [],
+  state: 'ready', fraction: 1, bytes_done: BASE_BYTES, bytes_total: BASE_BYTES, reason: null, version: 'gsv-v5-9bee803', in_use: false,
 };
 
 let base = BASE_READY;
@@ -49,12 +49,6 @@ export const routes: MockRoute[] = [
   { method: 'POST', path: '/voice/base/cancel', handler: () => baseSet(baseAbsent) },
   { method: 'POST', path: '/voice/base/import', handler: () => baseStart(0.1) },
   { method: 'DELETE', path: '/voice/base', handler: () => (baseRuns() ? bad('busy', 409) : baseSet(baseAbsent)) },
-  {
-    method: 'DELETE',
-    path: '/voice/base/old/:version',
-    handler: ({ params }) =>
-      params.version === base.version ? bad('current', 409) : baseSet({ old: base.old.filter((o) => o.version !== params.version) }),
-  },
   { method: 'GET', path: '/voice/models', handler: () => ok(now()) },
   {
     method: 'POST',

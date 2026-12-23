@@ -15,7 +15,7 @@ from voice.providers.gsv_cpp_proc import GsvCppStatus
 from voice.providers.local_engine import CHUNK, HEALTH_S, REASON_CHARS, LocalEngine, LocalStream, refused
 from voice.providers.local_proc import READY
 from voice.reasons_generated import BAD_STREAM, UNREACHABLE, UNSUPPORTED_NO_REFERENCE
-from voice.speech import auth_headers, connect, endpoint, get, read_capped, with_ensurer
+from voice.speech import auth_headers, connect, endpoint, get, read_capped
 from voice.tuning import BREEZE_INSTRUCTIONS, breeze_clause_cfg
 
 SAMPLE_RATE = 24000  # the stream's PCM is 24 kHz mono s16le
@@ -264,12 +264,6 @@ class _Stream(LocalStream):
 
 
 class _ApiStream(_Stream):
-    def _open(self):
-        """_Stream's, except that a server it cannot reach is started through the relay's ensurer and asked once
-        more."""
-        return with_ensurer(self.engine.endpoint.ensurer, self.request.expires_at_ms, lambda: self._closed,
-                            super()._open, lambda: (self._close_conn(), self._unserialize()))
-
     def _speak(self, server, found):
         """_Stream's, registering the reference again once when the server answers 404: it restarted and forgot the
         voice ids it gave."""

@@ -447,7 +447,7 @@ class SwitchTest(Case):
         server, args = self.agentd()
         vars(args).update(character="pelica", voice_provider="gsv_cpp", breeze_server=None, privacy_config=None,
                           **{f"{service}_{name}": None for service in voice_provider.SERVICES.values()
-                             for name in ("url", "ensure_host", "ensure_script", "token_file")})
+                             for name in ("url", "token_file")})
         server.state_dir, self.base.resume = self.state_dir, lambda: None
         self.enterContext(mock.patch.object(start_voice, "gsv_base", lambda args: self.base))
         self.enterContext(mock.patch.object(voice_provider, "gsv_base", lambda args: self.base))

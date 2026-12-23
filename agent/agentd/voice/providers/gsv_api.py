@@ -7,7 +7,7 @@ from voice.providers.base import AudioChunk, EngineError, SocketStream
 from voice.providers.gsv_cpp import read_wav_header
 from voice.providers.local_engine import CHUNK, HEALTH_S, STREAM_S
 from voice.reasons_generated import BAD_STREAM, UNREACHABLE
-from voice.speech import CONNECT_S, auth_headers, connect, get, read_capped, with_ensurer
+from voice.speech import CONNECT_S, auth_headers, connect, get, read_capped
 
 LANGUAGES = ("zh", "ja")  # the text languages /tts is asked for
 RATES = range(8000, 192001)  # sample rates a header may name
@@ -69,17 +69,15 @@ class HttpStream(SocketStream):
     """One clause's requests to the relay's service, each on a new connection. _exchange() makes them and returns the
     clause's AudioChunks, None when closed first."""
 
-    def __init__(self, endpoint, expires_at_ms):
+    def __init__(self, endpoint):
         super().__init__()
-        self.endpoint, self.expires_at_ms = endpoint, expires_at_ms
+        self.endpoint = endpoint
         self._response = None  # the last response, which holds the socket once the service ends its body by closing
         self._chunks = None  # the clause's AudioChunks once requested
 
     def _next(self):
         if self._chunks is None:
-            # close() leaves an ensuring stream to the closed check after it.
-            self._chunks = with_ensurer(self.endpoint.ensurer, self.expires_at_ms, lambda: self._closed,
-                                        self._exchange, lambda: self._attach(None)) or iter(())
+            self._chunks = self._exchange() or iter(())
         return next(self._chunks)
 
     def _release(self):
@@ -111,7 +109,7 @@ class HttpStream(SocketStream):
 
 class _Stream(HttpStream):
     def __init__(self, engine, request):
-        super().__init__(engine.endpoint, request.expires_at_ms)
+        super().__init__(engine.endpoint)
         self.engine, self.request = engine, request
 
     def _exchange(self):

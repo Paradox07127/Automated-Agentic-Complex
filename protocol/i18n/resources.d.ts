@@ -2132,7 +2132,6 @@ export interface Resources {
       "reasonPrefix": {
         "notConfigured": "语音合成服务未配置完整",
         "unsupported": "当前角色不支持语音",
-        "ensure": "语音服务未能启动",
         "baseNotReady": "语音底模未就绪",
         "engineFailed": "语音引擎异常",
         "engineUnresponsive": "语音引擎无响应",
@@ -2212,13 +2211,12 @@ export interface Resources {
       "voice": {
         "go": "功能 › 语音状态",
         "gone": "后台服务未运行，无法读取语音状态",
-        "retryIn_other": "{{count}} 秒后自动重试，期间仅展示文字回复",
         "textOnly": "当前仅展示文字回复",
         "reconnect": "重新连接",
         "lastLine": "上一句 {{time}}"
       },
       "service": {
-        "why": "由应用托管的隧道或本地进程"
+        "why": "由应用托管的本地进程"
       },
       "flow": {
         "turns": "轮",
@@ -2614,7 +2612,6 @@ export interface Resources {
       "startFailed": "启动失败：{{why}}",
       "unreachableBecause": "无法连接：{{why}}",
       "noAnswer": "语音服务没有响应，请确认它已启动、地址填写正确",
-      "retryIn_other": "{{text}} │ {{count}} 秒后可重试",
       "speaks": "会出声",
       "speaksVia": "会出声 │ {{name}}",
       "short": {
@@ -3163,10 +3160,6 @@ export interface Resources {
     "local_model_offline": {
       "reason": "本机的模型服务没有运行",
       "next": "先启动它（如 Ollama、LM Studio），再到设置的「AI 引擎」页重新测试连接"
-    },
-    "llm_ensure_failed": {
-      "reason": "未能启动自建模型接口",
-      "next": "在设置的「AI 引擎」页检查自建服务后再试"
     },
     "context_window_too_small": {
       "reason": "这个模型一次能读的内容太少，角色设定和工具说明没有送全",
@@ -7974,7 +7967,6 @@ export interface Resources {
       "motionFail": {
         "busy": "服务繁忙",
         "no_service": "未配置动作生成服务",
-        "ensure_failed": "未能启动动作生成服务",
         "unsupported_motion_format": "服务未声明兼容的动作格式",
         "invalid_motion_skeleton": "骨架格式无效",
         "invalid_motion_format": "返回值非有效动作数据",
@@ -8092,14 +8084,10 @@ export interface Resources {
         "verifying": "核对中",
         "replace": "替换",
         "more": "更多",
-        "old": "旧版本",
         "deleteTitle": "删除 GPT-SoVITS 底模 {{version}}？",
         "deleteInUse": "当前正在使用该底模。删除后{{ta}}将仅以文字回复，直至重新下载或导入。",
         "replaceTitle": "替换 GPT-SoVITS 底模 {{version}}？",
         "replaceNote": "将先删除现有文件，再从所选文件夹重新导入。",
-        "deleteOldTitle": "删除旧版本 {{version}}？",
-        "deleteOldNote": "将释放约 {{size}} 磁盘空间。旧版本删除后不可重新下载，当前版本不受影响。",
-        "oldTitle": "{{family}} │ {{date}}",
         "deleteFailed": "删除底模失败：{{error}}"
       },
       "unsaved": "未保存"

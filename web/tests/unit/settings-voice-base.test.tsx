@@ -16,9 +16,8 @@ const RECORDS = { tts_api: OFF, tts_openai: OFF, tts_breeze: OFF, motion: OFF, m
 const RUNTIMES = { tts_api: null, tts_openai: null, tts_breeze: null, motion: null, mocap: null, llm: null };
 const READY: WireVoiceBaseModel = {
   state: 'ready', fraction: 1, bytes_done: 2_636_117_526, bytes_total: 2_636_117_526, reason: null, version: 'gsv-v5-9bee803', in_use: true,
-  old: [{ version: 'gsv-v4-0a1b2c3', bytes: 1_234_000_000, modified: Date.UTC(2026, 11, 3, 12) / 1000 }],
 };
-const ABSENT: WireVoiceBaseModel = { ...READY, state: 'absent', fraction: null, bytes_done: null, old: [] };
+const ABSENT: WireVoiceBaseModel = { ...READY, state: 'absent', fraction: null, bytes_done: null };
 
 /** The base model agentd holds; each write below changes it as speech.py's routes do. */
 let base: WireVoiceBaseModel;
@@ -35,7 +34,6 @@ beforeEach(() => {
     if (method !== 'GET') writes.push([method, path, body]);
     if (path === '/voice/base/retry' || path === '/voice/base/import') base = { ...base, state: 'downloading', fraction: 0.42 };
     if (path === '/voice/base/cancel' || (method === 'DELETE' && path === '/voice/base')) base = ABSENT;
-    if (path.startsWith('/voice/base/old/')) base = { ...base, old: [] };
     return Promise.resolve({ status: 200, body: base });
   }) as AgenticComplexBridge['agentd']['request']);
 });
@@ -61,19 +59,15 @@ async function draw() {
   await waitFor(() => row('当前版本'));
 }
 
-it('deletes the base model and an old version only after a confirm, which says she falls silent without the one in use', async () => {
+it('deletes the base model only after a confirm, which says she falls silent without the one in use', async () => {
   base = READY;
   await draw();
-  await click(screen.getByRole('button', { name: /旧版本/ }));
-  await click(row('v4 │ 12月3日').getByRole('button', { name: '删除' }));
-  expect(writes).toEqual([]);
-  await click(dialog('删除旧版本 v4 │ 12月3日？').getByRole('button', { name: '删除' }));
   await click(row('当前版本').getByRole('button', { name: '删除' }));
   const ask = dialog('删除 GPT-SoVITS 底模 gsv-v5-9bee803？');
   expect(ask.getByText(/删除后角色将仅以文字回复/)).toBeTruthy();
-  expect(writes).toEqual([['DELETE', '/voice/base/old/gsv-v4-0a1b2c3', undefined]]);
+  expect(writes).toEqual([]);
   await click(ask.getByRole('button', { name: '删除' }));
-  expect(writes.at(-1)).toEqual(['DELETE', '/voice/base', undefined]);
+  expect(writes).toEqual([['DELETE', '/voice/base', undefined]]);
 });
 
 it('replaces the base model after a confirm: deletes it, then imports the folder picked', async () => {

@@ -131,12 +131,18 @@ class PreviewTest(RouteCase):
             self.server.bindings = Bindings(self.state_dir, self.server.characters, lambda: "game", voice_provider="breeze_api")
             relay = self.server.speech = SpeechRelay("http://127.0.0.1:9/breeze", 1, "voice", "zh",
                 engine=lambda relay: BreezeApiEngine(relay, self.server.voice_tuning, None))
-            asked = []
-            with mock.patch("api.speech.engine_preview", lambda engine, request: asked.append(request) or {}):
+            asked, speaking = [], []
+
+            def preview(engine, request):
+                asked.append(request)
+                speaking.append(self.server.speaking())
+                return {}
+            with mock.patch("api.speech.engine_preview", preview):
                 body = {"character": "aster", "text": "下午 3:20 见", "tuning": EMPTY}
                 for chosen in ({"emotion": "happy"}, {}):
                     self.assertEqual(self.request("POST", "/voice/preview", body | chosen)[0], 200)
                 self.assertEqual(self.request("POST", "/voice/preview", {**body, "emotion": "bored"})[0], 400)
+        self.assertEqual((speaking, self.server.speaking()), ([True, True], False))
         happy, calm = asked
         said = [speech_fields({**EMPTY_BREEZE, "emotion_strength": strength}, happy) for strength in (1, 1.5, 3)]
         self.assertEqual([fields["cfg_scale"] for fields in said], ["1", "1.5", "3"])
