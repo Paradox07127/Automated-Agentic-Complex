@@ -928,6 +928,7 @@ export interface DiagStateResponse {
       fraction?: number | null;
       bytes_total?: number | null;
       sources?: string[];
+      retired?: boolean;
     };
     browser: { last_message_at: string | null };
     avatar: { speech_readers: number };

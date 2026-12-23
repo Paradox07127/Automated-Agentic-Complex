@@ -927,6 +927,9 @@
               "items": {
                 "type": "string"
               }
+            },
+            "retired": {
+              "type": "boolean"
             }
           },
           "required": [

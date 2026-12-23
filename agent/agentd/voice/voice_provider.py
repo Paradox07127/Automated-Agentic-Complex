@@ -45,8 +45,9 @@ class VoiceState:
     last_ok: float | None = None  # monotonic time of the last success
     retry_after: float | None = None  # monotonic end of the ensurer's negative cache
     fraction: float | None = None  # the base model's share on disk while it downloads
-    bytes_total: int | None = None  # the absent base model's size
+    bytes_total: int | None = None  # what the absent base model's download brings
     sources: tuple[str, ...] | None = None  # the host names the absent base model downloads from, sorted
+    retired: bool = False  # the absent base model takes the place of one no longer offered
 
     def wire(self, now):
         left = None if self.retry_after is None or self.retry_after <= now else round(self.retry_after - now, 1)
@@ -54,7 +55,7 @@ class VoiceState:
         if self.reason == "base_downloading":
             out["fraction"] = self.fraction
         if self.reason == "base_absent":
-            out["bytes_total"], out["sources"] = self.bytes_total, list(self.sources)
+            out.update(bytes_total=self.bytes_total, sources=list(self.sources), retired=self.retired)
         return out
 
 
@@ -65,7 +66,7 @@ def _to(s, state, now, reason=None, **changes):
 
 
 def _shown(s):
-    return s.state, s.reason, s.retry_after, s.fraction, s.bytes_total, s.sources
+    return s.state, s.reason, s.retry_after, s.fraction, s.bytes_total, s.sources, s.retired
 
 
 class NoVoice:
@@ -202,9 +203,9 @@ class EngineVoice:
                 return _to(s, "cold", now, "base_downloading",
                            fraction=s.fraction if base.fraction is None else round(base.fraction, 2))
             if base.name == "absent":
-                files = self.base.manifest.files
-                return _to(s, "cold", now, "base_absent", fraction=None, bytes_total=sum(f.bytes for f in files),
-                           sources=tuple(sorted({urlsplit(f.url).hostname for f in files})))
+                return _to(s, "cold", now, "base_absent", fraction=None, bytes_total=self.base.missing_bytes(),
+                           sources=tuple(sorted({urlsplit(f.url).hostname for f in self.base.manifest.files})),
+                           retired=bool(self.base.retired()))
             if base.name == "failed":
                 return _to(s, "unreachable", now, f"base_failed:{base.reason}", fraction=None)
             return _to(s, "unknown", now, fraction=None) if (s.reason or "").startswith("base_") else s
@@ -218,9 +219,9 @@ class EngineVoice:
 
 def base_wire(base, in_use):
     """GET /voice/base body. in_use: whether the running engine runs from base; old: the versions an earlier manifest
-    left beside it."""
+    left beside it. bytes_total: what a download brings while the model is absent, else its size."""
     state = base.state()
-    total = sum(f.bytes for f in base.manifest.files)
+    total = base.missing_bytes() if state.name == "absent" else sum(f.bytes for f in base.manifest.files)
     fraction = 1.0 if state.name == "ready" else state.fraction
     return {"state": state.name, "fraction": fraction, "bytes_done": None if fraction is None else round(fraction * total),
             "bytes_total": total, "reason": state.reason, "version": base.manifest.version,

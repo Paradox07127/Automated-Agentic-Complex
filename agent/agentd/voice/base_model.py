@@ -194,6 +194,14 @@ class BaseModel:
                 return self._phase
         return State("ready") if all(self._done(f) for f in self.manifest.files) else State("absent")
 
+    def missing_bytes(self):
+        """The bytes of the files a download would bring."""
+        return sum(f.bytes for f in self.manifest.files if not self._fetched(f))
+
+    def retired(self):
+        """RETIRED's paths under root."""
+        return [found for pattern in RETIRED for found in self.root.glob(pattern)]
+
     def start(self, source=None):
         """Downloads the missing files on a background thread, or with source (a folder) copies them from the files
         found under it without any request; does nothing while one runs."""
@@ -215,7 +223,7 @@ class BaseModel:
         """Removes RETIRED's files once every file in use is there."""
         if self.state().name != "ready":
             return
-        for path in [found for pattern in RETIRED for found in self.root.glob(pattern)]:
+        for path in self.retired():
             try:
                 _remove_tree(path)
             except OSError as error:

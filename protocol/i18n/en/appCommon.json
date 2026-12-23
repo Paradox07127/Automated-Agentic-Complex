@@ -203,6 +203,7 @@
     "base": {
       "ask": "Download Voice Synthesis Model",
       "askText": "About {{size}}, from {{sources}}. Until then the Operator replies in text only.",
+      "askTextRetired": "The “Detailed” tier was removed, and this model replaces it: about {{size}}, from {{sources}}. Until then the Operator replies in text only.",
       "downloading": "Downloading Voice Synthesis Model",
       "downloadingText": "Replies in text until the download finishes",
       "failed": "Voice Synthesis Model Download Failed",

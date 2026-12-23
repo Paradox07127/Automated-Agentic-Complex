@@ -41,6 +41,12 @@ class FakeBase:
     def old(self):
         return []
 
+    def missing_bytes(self):
+        return 100
+
+    def retired(self):
+        return ["gsv-v5dev-dit-f16all.gguf"]
+
     def state(self):
         return self.now
 
@@ -79,6 +85,8 @@ class ServerBaseGateTest(FeedServerCase):
         _, first = self.said("你好")
         self.assertEqual((self.base.starts, self.server.voice.state().reason), (0, "base_absent"))
         self.assertEqual({line["speak"] for line in first}, {False})
+        wire = self.server.voice.state().wire(0)
+        self.assertEqual((wire["bytes_total"], wire["retired"]), (100, True))
         self.assertEqual(self.request("POST", "/voice/base/retry")[1]["state"], "downloading")
         self.base.now = State("downloading", fraction=0.4)
         self.said("还在吗")

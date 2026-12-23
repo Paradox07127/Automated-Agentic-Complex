@@ -204,6 +204,7 @@ export interface Resources {
       "base": {
         "ask": "需要下载语音合成模型",
         "askText": "约 {{size}}（来源：{{sources}}），下载完成前{{ta}}将仅以文字回复。",
+        "askTextRetired": "「细腻」档已移除，由这个模型代替：约 {{size}}（来源：{{sources}}），下载完成前{{ta}}将仅以文字回复。",
         "downloading": "正在下载语音合成模型",
         "downloadingText": "下载完成前以文字回复",
         "failed": "语音合成模型下载失败",

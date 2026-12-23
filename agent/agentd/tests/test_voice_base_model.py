@@ -342,6 +342,13 @@ class BaseModelTest(unittest.TestCase):
         self.model().resume()
         self.assertEqual(left(), kept, "a start with a whole base removes it too")
 
+    def test_a_download_brings_only_what_is_missing(self):
+        model = self.model()
+        model.start()
+        self.assertEqual((self.finish(model).name, model.missing_bytes()), ("ready", 0))
+        (model.root / "config.json").unlink()
+        self.assertEqual((self.model().state().name, self.model().missing_bytes()), ("absent", len(self.blobs["config.json"])))
+
     def test_another_spelling_of_the_current_version_is_not_deleted_as_old(self):
         model = self.model()
         model.root.mkdir(parents=True)
