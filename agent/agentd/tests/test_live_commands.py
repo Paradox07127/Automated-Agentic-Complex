@@ -1,5 +1,6 @@
 """Fault injection at the native boundary, with a real lease and a streaming provider."""
 from pathlib import Path
+import subprocess
 import sys
 import threading
 import time
@@ -274,11 +275,172 @@ class StreamParsing(unittest.TestCase):
                 self.assertEqual(press(goal, "Disable notifications", "0"), (True, False))
                 self.assertEqual(press(goal, "Disable notifications"), (True, True))
         self.assertEqual(press('Turn off "Disable notifications"', "Disable notifications"), (False, False))
+        # A switch named only as a condition's subject is not asked to change; a name next to CJK text is still a name.
+        for goal in ("If Wi-Fi is off, turn on Bluetooth", "Turn on Bluetooth if Wi-Fi is off", "Wi-FiがオフならBluetoothをオンにして"):
+            with self.subTest(goal=goal):
+                self.assertEqual(press(goal, "Wi-Fi", "0"), (False, True))
+                self.assertEqual(press(goal, "Wi-Fi"), (True, True))
+        self.assertEqual(press("Wi-Fiがオフならオンにして", "Wi-Fi", "0"), (True, False))
+        self.assertEqual(press("Disable notificationsをオンにして", "Disable notifications", "0"), (True, False))
+        self.assertEqual(press("Disable notificationsをオンにして", "Disable notifications"), (True, True))
         # A click selects a radio button; it does not flip it.
-        for goal in ("Click Basic", "点 Basic", "Basicをクリックして"):
+        for goal in ("Click Basic", "点 Basic", "Basicをクリックして", "点Basic"):
             with self.subTest(goal=goal):
                 self.assertEqual(press(goal, "Basic", role="AXRadioButton", labels=("Basic", "Advanced")), (True, True))
                 self.assertEqual(press(goal, "Basic", "0", role="AXRadioButton", labels=("Basic", "Advanced")), (True, False))
+        # Everything but this switch, not this switch, a condition word left unread: nothing is pressed.
+        for goal, name, state in (("Turn off everything except Wi-Fi", "Wi-Fi", "1"), ("Wi-Fi以外都关掉", "Wi-Fi", "1"),
+                                  ("Turn Wi-Fi off, not Bluetooth", "Bluetooth", "1"),
+                                  ("Wi-Fiは触らずにBluetoothをオフにして", "Wi-Fi", "1"),
+                                  ("If Wi-Fi is on, leave it, otherwise turn on Bluetooth", "Bluetooth", "0"),
+                                  ("Wi-FiがオフでなければBluetoothをオンにして", "Bluetooth", "1"),
+                                  ("Wi-Fi开着就关掉Bluetooth", "Bluetooth", "1"), ("Wi-Fi开着的时候关掉Bluetooth", "Bluetooth", "1"),
+                                  ("Turn off Wi-Fi", "Bluetooth", "1")):
+            with self.subTest(goal=goal, name=name), self.assertRaises(Refused):
+                press(goal, name, state)
+        self.assertEqual(press("Leave Wi-Fi as it is and turn off Bluetooth", "Wi-Fi"), (True, True))
+        self.assertEqual(press("Leave Wi-Fi as it is and turn off Bluetooth", "Bluetooth"), (False, False))
+
+    def test_every_reading_of_a_request_stays_linear_on_a_long_request(self):
+        code = """import time
+from live import desktop, effects, tables
+from live.language import click_words
+n = 50000
+data = [["Origin", "Destination", "Sales"], ["Paris", "Rome", "10"], ["Rome", "Paris", "20"]]
+view = dict(selected_text="hi", tree="1 check box Bold, Value: 0", elements=[dict(element_id="1", role="AXCheckBox",
+            enabled=True, actions=["AXPress"], bounds=dict(x=1, y=1, width=50, height=20))])
+for goal in ("Enable bold if it is disabled, " * (n // 31), "Wi-Fi关闭的话" * (n // 9), "Aがオフなら" * (n // 6),
+             "leave Wi-Fi " * (n // 12), "Click Bold for " * (n // 15), "Click Cancel " * (n // 13), "点" * n, "a" * n,
+             "x" + " " * n + "x", "，" * n, "显示「" + "x" * n, '"' + "x " * (n // 2)):
+    for name, read in (("switch_wanted", lambda: desktop.switch_wanted("Wi-Fi", False, goal, "AXSwitch", {"Wi-Fi", "Bluetooth"})),
+                       ("format_action", lambda: desktop.format_action(view, "bold", True, goal + " bold")),
+                       ("desired_state", lambda: desktop.desired_state("bold", goal)),
+                       ("clicks_other", lambda: [desktop.clicks_other(label, click_words(goal)) for label in ("Cancel", "Delete (All)", "取消会议")]),
+                       ("explicit_result", lambda: desktop.explicit_result(goal)), ("Effects", lambda: effects.Effects(goal)),
+                       ("focus_rows", lambda: tables.focus_rows(data, goal))):
+        start = time.monotonic()
+        try:
+            read()
+        except desktop.Refused:
+            pass
+        assert time.monotonic() - start < 1, (name, goal[:30])
+print('linear')
+"""
+        result = subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).resolve().parents[1],
+                                text=True, capture_output=True, timeout=60, encoding="utf-8")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_mukou_said_to_a_switch_turns_it_off_and_a_kept_state_is_that_state(self):
+        a, b = "Disable notifications", "通知を無効"
+
+        def press(goal, name, states):
+            view = dict(elements=[control("1", "AXSwitch", 50), control("2", "AXSwitch", 100)],
+                        tree=f"1 switch {a}, Value: {states[0]}\n2 switch {b}, Value: {states[1]}")
+            try:
+                action = resolve(Command("click", (name,), 1, 1), dict(width=800, height=520, bounds=BOUNDS), view, goal)
+            except Refused:
+                return "refused"
+            return action.switch, action.already
+        # 無効にして asks the named switch off, as 有効にして asks it on; its own name saying 無効 asks nothing.
+        for goal in (f"{a}を無効にして", f"{a}を無効化して", f"{a}を無効にする", f"{a}は無効にしてください", f"{a}と{b}を無効にして"):
+            with self.subTest(goal=goal):
+                self.assertEqual((press(goal, a, "10"), press(goal, a, "00")), ((False, False), (False, True)))
+        for goal in (f"{b}を有効にして", f"{b}をオンにして"):
+            with self.subTest(goal=goal):
+                self.assertEqual((press(goal, b, "00"), press(goal, b, "01")), ((True, False), (True, True)))
+        # A 無効 tested, negated, asked about or beside an on is no direction.
+        self.assertEqual((press(f"{a}が無効なら有効にして", a, "00"), press(f"{a}が無効なら有効にして", a, "10")),
+                         ((True, False), (True, True)))
+        for goal in (f"{b}が無効なら{a}を無効にして", f"{b}が有効なら{a}を無効にして"):
+            with self.subTest(goal=goal):
+                self.assertEqual((press(goal, a, "00"), press(goal, a, "10")), ("refused", "refused"))
+        for goal in (f"{a}を無効にしないで", f"{a}を無効にすると？", f"{a}を無効にしてから{b}を有効にして", f"{a}を無効にすべきか教えて",
+                     f"{a}は無効のまま"):
+            with self.subTest(goal=goal):
+                self.assertEqual((press(goal, a, "00"), press(goal, a, "10")), ("refused", "refused"))
+        # 让/保持 … 开着 and 把 … 关着 ask that state; a negated, asked or conditional one does not.
+        for goal, on in ((f"让{a}开着", True), (f"保持{a}开着", True), (f"让{a}一直开着", True), (f"把{a}关着", False)):
+            with self.subTest(goal=goal):
+                self.assertEqual((press(goal, a, "00"), press(goal, a, "10")), ((on, not on), (on, on)))
+        for goal in (f"别让{a}开着", f"{a}开着吗", f"{a}关着就打开", f"让{a}和{b}开着"):
+            with self.subTest(goal=goal):
+                self.assertEqual((press(goal, a, "00"), press(goal, a, "10")), ("refused", "refused"))
+
+    def test_a_condition_on_another_switch_or_a_direction_not_read_presses_nothing(self):
+        a, b = "Disable notifications", "Turn off animations"
+
+        def press(goal, name, states):
+            view = dict(elements=[control("1", "AXSwitch", 50), control("2", "AXSwitch", 100)],
+                        tree=f"1 switch {a}, Value: {states[0]}\n2 switch {b}, Value: {states[1]}")
+            try:
+                action = resolve(Command("click", (name,), 1, 1), dict(width=800, height=520, bounds=BOUNDS), view, goal)
+            except Refused:
+                return "refused"
+            return action.switch, action.already
+        # A condition on the other switch is not judged, holding or not; the switch it names is not pressed.
+        for goal in (f"{a}がオフなら{b}をオンにして", f"如果{a}关着就打开{b}", f"打开{b}，如果{a}是关着的话"):
+            for states in ("10", "00"):
+                with self.subTest(goal=goal, states=states):
+                    self.assertEqual(press(goal, b, states), "refused")
+            with self.subTest(goal=goal, name=a):
+                self.assertEqual(press(goal, a, "10"), (True, True))
+        for goal, expected in ((f"{a}关闭的话就打开{b}", {"00": (False, True), "10": (True, True), "11": (True, True)}),
+                               (f"如果{a}没开，打开{b}", {"00": "refused", "10": "refused", "11": "refused"})):
+            for states, result in expected.items():
+                with self.subTest(goal=goal, states=states):
+                    self.assertEqual(press(goal, a, states), result)
+                    self.assertEqual(press(goal, b, states), "refused")
+        # Words before the condition in its clause, or a subject too long to read, leave it a condition all the same.
+        for goal in (f"Hey if {a} is on, turn off {b}", f"麻烦你如果{a}开着，关掉{b}",
+                     f"設定画面の上の方にある長い名前の項目の{a}がオンなら、{b}をオフにして"):
+            for states in ("01", "11"):
+                with self.subTest(goal=goal, states=states):
+                    self.assertEqual(press(goal, b, states), "refused")
+        goal = f"如果设置页面最上面那个名字很长很长的项目{a}是关闭的，就打开它"
+        self.assertEqual((press(goal, a, "00"), press(goal, a, "10")), ("refused", "refused"))
+        goal = f"{a}が有効なら{b}を無効にして"
+        self.assertEqual(press(goal, b, "00"), "refused")
+        self.assertEqual(press(goal, a, "00"), (False, True))
+        # Each direction word in the switch's own clause reads right or refuses; none falls back to on.
+        for goal, off, on in ((f"{b}をオフにして", (False, True), (False, False)), (f"{b}をオンにして", (True, False), (True, True)),
+                              (f"{b}を有効にして", (True, False), (True, True)), (f"{b}を無効にして", (False, True), (False, False)),
+                              (f"{b}を無効にしてください", (False, True), (False, False)), (f"{b}は無効", "refused", "refused"),
+                              (f"让{b}关着", (False, True), (False, False)), (f"让{b}开着", (True, False), (True, True)),
+                              (f"{b}没开", "refused", "refused"), (f"{b}没关", "refused", "refused"), (b, "refused", "refused"),
+                              (f"{b}的设置", "refused", "refused")):
+            with self.subTest(goal=goal):
+                self.assertEqual((press(goal, b, "00"), press(goal, b, "01")), (off, on))
+        # Nor does such a clause borrow the direction of the clause beside it.
+        for goal in (f"{b}没关，打开{a}", f"{b}关着，打开{a}", f"{b}は無効のまま、{a}はオンにして"):
+            with self.subTest(goal=goal):
+                self.assertEqual((press(goal, b, "00"), press(goal, b, "01")), ("refused", "refused"))
+
+    def test_a_style_condition_tests_the_state_and_asks_nothing(self):
+        def press(goal, state, label="Bold"):
+            view = dict(elements=[control("1", "AXCheckBox", 50), control("2", "AXCheckBox", 100)],
+                        tree=f"1 check box Bold, Value: {state}\n2 check box Italic, Value: 0", selected_text="hi")
+            action = resolve(Command("click", (label,), 1, 1), dict(width=800, height=520, bounds=BOUNDS), view, goal)
+            return action.toggle, action.already
+        for goal in ("Enable bold if it is disabled", "Turn on bold if it's off", "如果加粗是关着的就打开加粗",
+                     "太字がオフなら太字にして"):
+            with self.subTest(goal=goal):
+                self.assertEqual(press(goal, "1"), (("bold", True), True))
+                self.assertEqual(press(goal, "0"), (("bold", True), False))
+        for goal in ("Disable bold if it is enabled", "Turn off bold if it is on", "如果加粗开着就关闭加粗"):
+            with self.subTest(goal=goal):
+                self.assertEqual(press(goal, "1"), (("bold", False), False))
+                self.assertEqual(press(goal, "0"), (("bold", False), True))
+        # A condition that does not hold asks no change; one on something else, or naming the style only in it, is
+        # not read.
+        self.assertEqual(press("Enable bold if it is enabled", "0"), (("bold", True), True))
+        self.assertEqual(press("太字を有効にして", "0"), (("bold", True), False))
+        # 無効 is not read as on, and a style the request does not name is not pressed beside one it does.
+        for goal, label in (("Make the title bold if dark mode is disabled", "Bold"), ("Enable italic if bold is disabled", "Bold"),
+                            ("Enable italic if bold is disabled", "Italic"), ("Wi-Fi 关闭的话就加粗", "Bold"),
+                            ("太字を無効にして", "Bold"), ("如果加粗是关着的就打开加粗", "Italic"), ("Make it bold", "Italic")):
+            for state in ("0", "1"):
+                with self.subTest(goal=goal, label=label, state=state), self.assertRaises(Refused):
+                    press(goal, state, label)
 
     def test_rebuilt_editor_selection_needs_both_unchanged_context_and_new_text(self):
         def view(i, value, selection):

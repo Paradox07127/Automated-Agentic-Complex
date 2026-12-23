@@ -173,7 +173,7 @@ def check_intent(command, goal, granted=False):
 
 
 def explicit_result(goal):
-    match = re.search(r"""(?:显示|看到|出现|shows?|see|表示)\s*[「“‘"']([^」”’"'\n]{1,80})[」”’"']""",
+    match = re.search(r"""(?:显示|看到|出现|shows?|see|表示)\s*[「『“‘"'`]([^」』”’"'`\n]{1,80})[」』”’"'`]""",
                       goal or "", re.I)
     return match[1] if match else None
 
@@ -413,6 +413,36 @@ def _named(items, title):
     return [c for c in items if name and (c.role in _PRESS or c.pressable) and canonical(c.label) == name]
 
 
+_CLICK_NAME = r"(?:(?<![a-z])(?:click|press|tap)\s+(?:on\s+)?(?:the\s+)?|点(?:击)?|按(?:下)?)(?:一下)?\s*[「『“‘\"'\x60]?"
+_HALT = re.compile(_CLICK_NAME + r"(?:cancel|stop|取消|停止|キャンセル|ストップ)(?![a-z])|"
+                   r"(?:キャンセル|ストップ)[」』”’\"'\x60]?\s*を\s*(?:クリック|押)", re.I)
+# A button titled wholly in one language answers a click on its name in another, said as the whole name.
+_SAME_NAME = (("cancel", "取消", "キャンセル"), ("stop", "停止", "ストップ"))
+_WHOLE_NAME = r"[」』”’\"'\x60]?(?=\s*(?:$|[^\w\s]|(?:button|and|then|for|please|now)\b|按钮|键|ボタン|を))"
+
+
+def clicks_other(label, request):
+    """The request clicks a name this label is not: one that only starts it (Cancel is not Cancel Meeting, 取消 not
+    取消会议), or a Cancel or Stop, which grants only the controls it clicks by name. Access keys and trailing marks
+    (Save…) are no part of a name."""
+    label = re.sub(r"[\W_]+$", "", _ACCESS_KEY.sub(lambda m: " " if m[0] == "&&" else "", label)).strip()
+
+    def clicked(name, end=None):
+        part = r"\s*".join(map(re.escape, name.split()))
+        end = end or (r"(?![A-Za-z0-9_])" if name[-1:].isascii() else "")
+        return bool(name) and bool(re.search(_CLICK_NAME + part + end + "|" + part + r"[」』”’\"'\x60]?\s*を\s*(?:クリック|押)",
+                                             request, re.I))
+    if _HALT.search(request):
+        same = next((g for g in _SAME_NAME if label.casefold() in g), ())
+        return not clicked(label) and not any(clicked(name, _WHOLE_NAME) for name in same if name != label.casefold())
+    if canonical(label) in canonical(request):
+        return False
+    # Ends of words, and between CJK characters after the second; a Japanese verb ending (承諾する) is the same name.
+    return any(clicked(label[:cut.start()]) for cut in re.finditer(
+        r"(?<=[^\W_])(?=[\W_])|(?<=[\u3040-\u9fff]{2})(?=[\u3040-\u9fff])", label)
+        if not re.fullmatch(r"(?:する|します)", label[cut.start():]))
+
+
 def peak_target(view, frame, goal, bars):
     """Bind a single measured plot to its visible native title, never to later button text."""
     if not bars or view.get("truncated"):
@@ -530,8 +560,9 @@ _OFF = re.compile(r"取消|关闭|关掉|去掉|停用|禁用|解除|移除|去�
 
 
 def desired_state(kind, goal):
-    """On unless the clause naming the style asks it off; with no such clause, unless the request does."""
-    clauses = re.split(r",|，|;|；|、|\band\b|并|然后", outside(goal), flags=re.I)
+    """On unless the clause naming the style asks it off; with no such clause, unless the request does. The state a
+    condition tests (if it is disabled) asks nothing."""
+    clauses = re.split(r",|，|;|；|、|\band\b|并|然后", _CONDITION.sub(" ", outside(goal)), flags=re.I)
     named = [s for s in clauses if any(format_at(name, s) is not None for name in FORMATS.get(kind, ()))]
     return not any(_OFF.search(s) for s in named or clauses)
 
@@ -545,10 +576,11 @@ _CONDITION = re.compile(
     r"(?:如果|要是|假如|若是?)(?P<zh>[^，,；;。]{0,20}?)(?:是|处于|已经|已|还|现在)*(?P<zneg>没有?|未)?"
     r"(?P<zs>关闭|关着|关掉|关上|禁用|开着|打开|开启|启用)(?:(?:的|着|状态)+(?:的话)?|的话|(?=\s*[就，,]))|"
     r"(?P<zneg2>没有?|未)?(?P<zs2>关闭|关着|关掉|关上|禁用|开着|打开|开启|启用)(?:的|着|状态)*的话|"
-    r"(?P<ja>[^、。，,]{0,20}?)\s*(?:が|は)\s*(?P<js>オフ|オン|無効|有効)\s*(?:の場合|なら|だったら|になっていたら)", re.I)
+    r"(?P<ja>[^、。，,]{0,20}?)(?:が|は)\s*(?P<js>オフ|オン|無効|有効)\s*(?:の場合|なら|だったら|になっていたら)", re.I)
 _PRONOUN = re.compile(r"\b(?:it|them|this|that)\b|它|それ|これ", re.I)
 # A condition left after the state conditions are read: one this code cannot judge.
-_IF = re.compile(r"\b(?:if|when|whenever|unless)\b|如果|要是|假如|若|なら|たら|場合", re.I)
+_IF = re.compile(r"\b(?:if|when|whenever|unless|otherwise)\b|如果|要是|假如|若|否则|的时候|[开关]着\s*就|なら|たら|場合|なければ",
+                 re.I)
 
 
 def _tested(m):
@@ -560,6 +592,20 @@ def _tested(m):
     return ((m["zs"] or m["zs2"]) in ("开着", "打开", "开启", "启用")) != bool(m["zneg"] or m["zneg2"])
 
 
+def _subjects(words):
+    """Each _CONDITION match in words with where its subject starts: 关闭的话 takes the words before it in its clause,
+    back to the previous condition at most, so a long request is read in one pass."""
+    found, last = [], 0
+    for m in _CONDITION.finditer(words):
+        start = m.start()
+        if m["zs2"]:
+            seps = [s.end() for s in re.finditer(r"[,，;；。、]", words[last:start])]
+            start = last + seps[-1] if seps else last
+        found.append((m, start))
+        last = m.start()
+    return found
+
+
 def switch_wanted(label, state, goal, role=None, others=()):
     """The state the request asks of this switch, from the clauses naming it, or saying "it" right after one: their own
     off, toggle, on or click, else those of the nearest clause before (after) them that has one ("turn off Wi-Fi and
@@ -567,51 +613,110 @@ def switch_wanted(label, state, goal, role=None, others=()):
     not a radio button, and not under a condition this cannot read. The switch's own name is never an instruction."""
     words = _LITERAL.sub(lambda m: " \x00 " if canonical(m[0][1:-1]) == canonical(label) else " … ", goal or "")
     name = re.escape(label.strip())
+    # An ASCII name ends at an ASCII letter or digit, so one written next to CJK text (点Basic, Wi-Fiをオフ) is found.
     if name:
-        words = re.sub(r"(?<!\w)" + name + r"(?!\w)" if label.isascii() else name, " \x00 ", words, flags=re.I)
+        words = re.sub(r"(?<![A-Za-z0-9_])" + name + r"(?![A-Za-z0-9_])" if label.isascii() else name, " \x00 ", words,
+                       flags=re.I)
     for other in sorted(others, key=len, reverse=True):
         if other.strip() and canonical(other) != canonical(label):
             o = re.escape(other.strip())
-            words = re.sub(r"(?<!\w)" + o + r"(?!\w)" if other.isascii() else o, " … ", words, flags=re.I)
-    conditions = []
-
-    def condition(m):
-        conditions.append((m["who"] or m["zh"] or m["ja"] or "", _tested(m)))
-        return f" {conditions[-1][0]} \x01{len(conditions) - 1}\x01 "
-    words = _CONDITION.sub(condition, words)
+            words = re.sub(r"(?<![A-Za-z0-9_])" + o + r"(?![A-Za-z0-9_])" if other.isascii() else o, " … ", words,
+                           flags=re.I)
+    matched = _subjects(words)
+    # Named only as a condition's subject, beside something else named and with no "it" back to it, the switch is asked
+    # nothing (If Wi-Fi is off, turn on Bluetooth).
+    bare, end = [], 0
+    for m, start in matched:
+        bare += [words[end:max(start, end)], " "]
+        end = max(end, m.end())
+    bare = "".join(bare) + words[end:]
+    if "\x00" not in bare and "…" in bare and not _PRONOUN.search(bare):
+        return state
+    conditions, subjects, parts, end = [], [], [], 0
+    for i, (m, start) in enumerate(matched):
+        who = m["who"] or m["zh"] or m["ja"] or ""
+        conditions.append((who, _tested(m)))
+        subjects.append(words[start:m.start()] if m["zs2"] else who)
+        parts += [words[end:m.start()], f" {who} \x01{i}\x01 "]
+        end = m.end()
+    words = "".join(parts) + words[end:]
+    # A condition this cannot read, where a switch named beside this one may be what it tests, judges nothing here.
+    if "…" in words and _IF.search(re.sub(r"\x01\d+\x01", " ", words)):
+        raise Refused("read_only")
     clauses = re.split(r",|，|;|；|、|\band\b|并|然后", words, flags=re.I)
-    own = []
+    own, at_of, marks = [], {}, []
     for i, s in enumerate(clauses):
         if "\x00" in s or own and own[-1] == i - 1 and _PRONOUN.search(s):
             own.append(i)
+        marks.append(re.findall(r"\x01(\d+)\x01", s))
+        at_of.update((int(k), i) for k in marks[-1])
+    # Not named, beside another switch or style that is, this switch is asked nothing (only bold named, Italic clicked).
+    if not own and ("…" in words or any(format_at(n, words) is not None for names in FORMATS.values() for n in names)):
+        raise Refused("read_only")
     for i, (who, wanted) in enumerate(conditions):
-        at = next(k for k, s in enumerate(clauses) if f"\x01{i}\x01" in s)
-        alone = not clauses[at].replace(f"\x01{i}\x01", "").replace(who, "").strip()
+        at = at_of[i]
+        alone = len(marks[at]) == 1 and not clauses[at].replace(f"\x01{i}\x01", "").replace(who, "").strip()
+        # A condition on anything but this switch (another switch, the page), over this switch's clause, is one this
+        # cannot judge (If Wi-Fi is off, turn on Bluetooth; 打开蓝牙，如果 Wi-Fi 关着的话).
+        subject = subjects[i].strip()
+        # Words before it in its clause (Hey if Wi-Fi is on, 麻烦你如果…) leave the condition alone in it all the same.
+        before, _, after = clauses[at].partition(f"\x01{i}\x01")
+        lone = len(marks[at]) == 1 and not after.strip() and "\x00" not in before and "…" not in before.replace(who, "")
+        if subject and "\x00" not in subject and not _PRONOUN.fullmatch(subject) and \
+                (at in own or (alone or lone) and at + 1 in own or at == len(clauses) - 1 and at - 1 in own):
+            raise Refused("read_only")
         if wanted != state and ("\x00" in who or (not who.strip() or _PRONOUN.fullmatch(who.strip())) and
                                 (at in own or alone and at + 1 in own)):
             return state
 
     def asked(s):
         s = re.sub(r"\b(?:click|press|tap) on\b", "click", s, flags=re.I)
+        # Asked to stay in a state (让 Wi-Fi 开着, 把 Wi-Fi 关着), the switch is asked that state; one asked of a negation,
+        # a question or a condition is not.
+        keep = re.fullmatch(r"\s*(?:请|帮我)?\s*(?:让|保持|把)\s*\x00\s*(?:一直|继续)?\s*([开关])着\s*(?:吧|就好|就行)?[。！!]?\s*", s)
+        if keep:
+            return keep[1] == "开"
+        # 無効にして, 無効化して, 無効にする said to the switch turn it off; 無効 in a negation (無効にしないで), a question,
+        # or with an on in the same clause, and any other 無効 (無効のまま) is not read as a direction.
+        if re.search(r"無効", s) and not re.search(r"(?:没有?|未)\s*(?:打开|开启|启用|开|关闭|关掉|关上|关|禁用)|[开关]着", s) and \
+                re.fullmatch(r"(?:\s*(?:と|、|,)\s*…)*\s*(?:を|は)?\s*無効\s*(?:化|に)\s*(?:して(?:ください|下さい|ね|よ)?|する|しろ)?[。！!]?\s*",
+                             s.partition("\x00")[2]) and "\x00" in s and not re.search(r"有効|オン|[?？]", s) and \
+                not s.partition("\x00")[0].strip():
+            return False
+        # A state said of the switch (没开, 关着) and 無効 are not read as a direction here.
+        if re.search(r"(?:没有?|未)\s*(?:打开|开启|启用|开|关闭|关掉|关上|关|禁用)|[开关]着|無効", s):
+            raise Refused("read_only")
         if _OFF.search(s) or re.search(r"\boff\b", s, re.I):
             return False
         if re.search(r"切换|\btoggle\b", s, re.I):
             return "toggle"
-        if _ON.search(s):
+        if _ON.search(s) or "有効" in s:
             return True
         return "click" if _CLICK_WORDS.search(s) else None
-    if any(re.search(r"\bleave\b[^,，;；]*\x00[^,，;；]*\balone\b|不要动\s*\x00|别动\s*\x00|\x00\s*(?:は|を)?そのまま", clauses[i], re.I)
-           for i in own):
+    if any(re.search(r"\bleave\b", s.partition("\x00")[0], re.I) and
+           re.search(r"\b(?:alone|as it is|as is)\b", s.partition("\x00")[2], re.I) or
+           re.search(r"不要动\s*\x00|别动\s*\x00|\x00\s*(?:は|を)?そのまま", s) for s in (clauses[i] for i in own)):
         return state
+    # Everything but this switch, or not this one (Turn off everything except Wi-Fi, Wi-Fiは触らずに): not read here.
+    if any(re.search(r"(?:\b(?:except|not)\s+(?:for\s+)?(?:the\s+)?|除了\s*)$", s.partition("\x00")[0], re.I) or
+           re.match(r"\s*(?:以外|之外|除外|(?:は|を)?触らず)", s.partition("\x00")[2])
+           for s in (clauses[i] for i in own) if "\x00" in s):
+        raise Refused("read_only")
     found = [w for w in map(asked, (clauses[i] for i in own) if own else clauses) if w is not None]
+    # A condition left unread (a subject too long for _CONDITION) whose clauses ask both ways judges nothing here.
+    if own and False in found and True in found and any(re.search(r"\b(?:if|when|whenever)\b|如果|要是|假如|若|なら|たら|場合",
+                                                                   re.sub(r"\x01\d+\x01", " ", clauses[i]), re.I) for i in own):
+        raise Refused("read_only")
     if own and not found:
         nearest = [k for k in range(own[0] - 1, -1, -1)] + [k for k in range(own[-1] + 1, len(clauses))]
         found = next(([w] for k in nearest if (w := asked(clauses[k])) is not None), [])
     for w in (False, "toggle", True):
         if w in found:
             return not state if w == "toggle" else w
-    flips = own and "click" in found and role != "AXRadioButton" and not _IF.search(words)
-    return not state if flips else True
+    # A click flips a named switch and selects a named radio button; with no direction read, nothing is asked.
+    if own and not _IF.search(words) and (role == "AXRadioButton" or "click" in found):
+        return True if role == "AXRadioButton" else not state
+    raise Refused("read_only")
 
 
 def format_controls(view, kind):
@@ -624,7 +729,8 @@ def format_action(view, kind, desired, goal):
     if not view.get("selected_text"):
         raise Refused("focus")
     remove = not desired_state(kind, goal)
-    if desired == remove or not desired and kind in ("left", "right", "center"):
+    # desired_state does not read 無効 as off: a request saying it turns no style on.
+    if desired == remove or not desired and kind in ("left", "right", "center") or not remove and "無効" in outside(goal):
         raise Refused("read_only")
     matches = format_controls(view, kind)
     if not matches:
@@ -634,8 +740,20 @@ def format_action(view, kind, desired, goal):
     target = matches[0]
     if not target.enabled or not target.rect or not target.pressable or toggled(target) is None:
         raise Refused("disabled")
+    # A condition is read only on this style's own state, with the style still named outside it; a condition on
+    # anything else is not judged here.
+    words, held = outside(goal), True
+    matched = _subjects(words)
+    if matched and not format_requested(kind, _CONDITION.sub(" ", words)):
+        raise Refused("read_only")
+    for m, start in matched:
+        who = words[start:m.start()] if m["zs2"] else m["who"] or m["zh"] or m["ja"] or ""
+        if who.strip() and not _PRONOUN.fullmatch(who.strip()) and \
+                not any(format_at(name, who) is not None for name in FORMATS[kind]):
+            raise Refused("read_only")
+        held = held and _tested(m) == toggled(target)
     return Action({"action": "press", "element_id": target.id}, target.rect, target.label,
-                  already=toggled(target) == desired, toggle=(kind, desired))
+                  already=not held or toggled(target) == desired, toggle=(kind, desired))
 
 
 def toggle_verified(action, before, after):
@@ -952,6 +1070,8 @@ def resolve(command, frame, view, goal):
             direct = mentioned(view, goal)
             if direct and button not in direct:
                 raise Refused("read_only")
+            if clicks_other(button.label, click_words(goal)):
+                raise Refused("not_found")
             loose = mentioned(view, goal, lines=True)
             desired = None
             if button.role in _TOGGLES and op == "click":
@@ -977,6 +1097,8 @@ def resolve(command, frame, view, goal):
             direct = {c.id for c in mentioned(view, goal)}
             if direct and not any(c.id in direct for c in hits):
                 raise Refused("read_only")
+            if _HALT.search(click_words(goal)) and all(clicks_other(s, click_words(goal)) for c in hits for s in says(c)):
+                raise Refused("not_found")
             loose = {c.id for c in mentioned(view, goal, lines=True)}
             box, review = None, not ok or bool(loose) and not any(c.id in loose for c in hits)
         # Both helpers send a double click as two clicks without a look between them.

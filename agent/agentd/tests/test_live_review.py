@@ -103,6 +103,59 @@ class Review(unittest.TestCase):
             for goal in (f"点击{label}", f"click {label}", "帮我继续这个流程", "continue this flow"):
                 self.assertTrue(resolve(click(label), FRAME, v, goal).review, (label, goal))
 
+    def test_a_clicked_name_is_never_a_longer_label_that_starts_with_it(self):
+        for goal, label in (("Click Cancel", "Cancel Meeting"), ("Press the Cancel button", "Cancel subscription"),
+                            ('Click "Cancel"', "Cancel Meeting"), ("Click Send", "Send Now"), ("点取消", "取消会议"),
+                            ("点击取消", "取消订阅"), ("キャンセルをクリックして", "キャンセル会議"),
+                            ("はいをクリック", "はい、お願いします"), ("Click Save", "Save Changes")):
+            with self.subTest(goal=goal, label=label):
+                v = view((0, "AXWindow", "App", ""), (1, "AXButton", label, ""))
+                with self.assertRaises(Refused) as refused:
+                    resolve(click(label), FRAME, v, goal)
+                self.assertEqual(refused.exception.code, "not_found")
+        # A Cancel or Stop clicked by name grants no control the request does not name, by title or by point.
+        for goal, label in (("Click Cancel", "Save"), ("Click the Stop button", "OK"), ("点击取消", "确定"),
+                            ("キャンセルをクリックして", "はい"), ("Click Cancel and save", "Save"),
+                            ("Press the Cancel button, then stop", "Stop")):
+            with self.subTest(goal=goal, label=label):
+                with self.assertRaises(Refused) as refused:
+                    resolve(click(label), FRAME, view((0, "AXWindow", "App", ""), (1, "AXButton", label, "")), goal)
+                self.assertEqual(refused.exception.code, "not_found")
+        with self.assertRaises(Refused) as refused:
+            resolve(click("Cancel", 400, 300), FRAME, canvas("AXStaticText", "", "Save"), "Click Cancel")
+        self.assertEqual(refused.exception.code, "not_found")
+        self.assertEqual(resolve(click("Cancel", 400, 300), FRAME, canvas("AXStaticText", "", "Cancel"), "Click Cancel")
+                         .params["action"], "click")
+        # The name itself, the whole longer name, and a label that only adds marks are pressed as before.
+        for goal, label, labels in (("Click Cancel", "Cancel", ("Cancel", "Cancel Meeting")),
+                                    ("Click Cancel Meeting", "Cancel Meeting", ("Cancel Meeting",)),
+                                    ("点取消", "取消", ("取消", "取消会议")), ("Click Print", "Print…", ("Print…",)),
+                                    ("Click Cancelled orders", "Cancelled orders", ("Cancelled orders",)),
+                                    ("点确定", "确定(Y)", ("确定(Y)",)), ("承諾をクリック", "承諾する", ("承諾する",)),
+                                    ("Click Cancel, then click OK", "OK", ("OK",)), ("Click Stop", "Stop…", ("Stop…",))):
+            with self.subTest(goal=goal, label=label):
+                v = view((0, "AXWindow", "App", ""), *((1, "AXButton", name, "") for name in labels))
+                self.assertEqual(resolve(click(label), FRAME, v, goal).params["action"], "press")
+
+    def test_cancel_and_stop_answer_their_name_in_another_language_only_as_the_whole_name(self):
+        for goal, label in (("点取消", "Cancel"), ("点击取消按钮", "Cancel"), ("Click Cancel", "取消"), ("キャンセルを押して", "Cancel"),
+                            ("点停止", "Stop"), ("Click Stop", "ストップ"), ("点「取消」", "キャンセル"), ("Click the Cancel button", "取消(C)")):
+            with self.subTest(goal=goal, label=label):
+                self.assertEqual(resolve(click(label), FRAME, button(label), goal).params["action"], "press")
+        for goal, label in (("点取消", "Cancel Subscription"), ("点取消", "取消订阅"), ("点取消会议", "Cancel"), ("点取消吧", "Cancel"),
+                            ("Click Cancel Meeting", "取消"), ("Click Stop Sharing", "停止"), ("点停止", "Cancel"),
+                            ("Click Stop", "止める"), ("点取消", "Save")):
+            with self.subTest(goal=goal, label=label):
+                with self.assertRaises(Refused):
+                    resolve(click(label), FRAME, button(label), goal)
+
+    def test_an_ascii_name_before_cjk_text_ends_at_the_last_ascii_letter(self):
+        self.assertEqual(resolve(click("Cancel"), FRAME, button("Cancel"), "点Cancel按钮").params["action"], "press")
+        self.assertEqual(resolve(click("Delete"), FRAME, button("Delete"), "点Delete按钮").params["action"], "press")
+        for goal, label in (("点Delete按钮", "Delete (All)"), ("点Cancel按钮", "Cancel Subscription")):
+            with self.subTest(goal=goal, label=label), self.assertRaises(Refused):
+                resolve(click(label), FRAME, button(label), goal)
+
     def test_an_acknowledgement_is_reviewed_only_in_a_risky_context(self):
         plain = view((0, "AXWindow", "App", ""), (1, "AXSheet", "", ""), (2, "AXStaticText", "", "Changes saved"),
                      (2, "AXButton", "OK", ""), (2, "AXButton", "确定", ""), (2, "AXButton", "继续", ""))
@@ -263,7 +316,6 @@ CARD = [
     (click("OKする"), "OKをクリック", sheet("このファイルを削除しますか？", "OKする"), True),
     (click("了解"), "了解をクリック", sheet("このファイルを削除しますか？", "了解"), True),
     (click("承諾する"), "承諾をクリック", sheet("このファイルを削除しますか？", "承諾する"), True),
-    (click("はい、お願いします"), "はいをクリック", sheet("このファイルを削除しますか？", "はい、お願いします"), True),
     (click("好的OK"), "点好的", sheet("永久删除此文件？", "好的OK"), True),
     (click("确定(Y)"), "点确定", sheet("永久删除此文件？", "确定(Y)"), True),
     (click("确定(Y)"), "点确定", sheet("设置已保存", "确定(Y)"), False),

@@ -252,7 +252,7 @@ def focus_rows(data, goal):
         return None
     names = {h.casefold() for h in headers}
     # "Header = value" binds the value to that column alone, and to the whole value.
-    bound = set()
+    bound, rest = set(), goal
     for col, header in enumerate(headers):
         named = _name(header) + r"\s*(?:==?|等于|为|是)\s*[\"'「“]?"
         if not re.search(named, goal, re.I):
@@ -261,7 +261,10 @@ def focus_rows(data, goal):
                   re.search(named + re.escape(row[col]) + r"(?![A-Za-z0-9_]|\.\d)", goal, re.I)}
         if len(values) != 1:
             return None
-        bound.add((col, values.pop()))
+        value = values.pop()
+        bound.add((col, value))
+        # The words that bound it filter nothing else; the same value said again elsewhere still does.
+        rest = re.sub(named + re.escape(value) + r"(?![A-Za-z0-9_]|\.\d)", " ", rest, flags=re.I)
     if len(bound) > 1:
         return None
     matches = set(bound)
@@ -274,15 +277,15 @@ def focus_rows(data, goal):
                 if len(value) == 1 and headers[col].casefold() not in goal.casefold():
                     continue
                 sign = r"(?<![\-−.])" if _numeric(value) else ""
-                literal = re.search(r"(?<![A-Za-z0-9_])" + sign + re.escape(value) + r"(?![A-Za-z0-9_]|\.\d)", goal, re.I)
+                literal = re.search(r"(?<![A-Za-z0-9_])" + sign + re.escape(value) + r"(?![A-Za-z0-9_]|\.\d)", rest, re.I)
             else:
                 # One character names a row only in a column of distinct values.
-                literal = (len(value) > 1 or len({r[col] for r in body}) == len(body)) and value in goal
+                literal = (len(value) > 1 or len({r[col] for r in body}) == len(body)) and value in rest
             if literal:
                 matches.add((col, value.casefold()))
     # "for North", "North 的": a qualifier that names no header and no value cannot be dropped.
     words = re.findall(r"\b(?:for|of)\s+(?:the\s+)?([^\s,，.。?？!！]+)", goal, re.I) + \
-        re.findall(r"([^\s\d,，.。?？!！的の]+)\s*(?:的|(?<![こそあど])の)", goal)
+        re.findall(r"(?<![^\s\d,，.。?？!！的の])([^\s\d,，.。?？!！的の]+)\s*(?:的|(?<![こそあど])の)", goal)
     known = names | {value for _, value in matches}
     if any(not any(k in word.casefold() for k in known) and not re.fullmatch(
             r"this|these|that|those|all|each|every|it|them|visible|columns?|tables?|rows?|values?|numbers?|cells?|items?|"

@@ -6,7 +6,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from infra.platform import SHORTCUT_MODIFIER
 from live.commands import Command
-from live.desktop import Action, Refused, check_intent
+from live.desktop import Action, Refused, check_intent, explicit_result
 from live.effects import Effects
 from live.intent import needs_view, no_view
 from live.language import forbids_action, forbids_save, forbids_send, needs_save, read_only
@@ -177,6 +177,12 @@ class Saves(unittest.TestCase):
 
 
 class ClickGrammar(unittest.TestCase):
+    def test_the_result_to_see_may_sit_in_any_quote(self):
+        for goal in ("填好后确认显示『完成』", "Check the page shows `Done`", 'Check the page shows "Done"', "确认显示「完成」"):
+            with self.subTest(goal=goal):
+                self.assertIn(explicit_result(goal), ("完成", "Done"))
+        self.assertIsNone(explicit_result("Check the page shows Done"))
+
     def test_a_value_with_an_escaped_quote_gets_no_form_route(self):
         self.assertEqual(form_route(r'Fill Name with "Ada \"Q\"", then click Apply. Check the page shows "Ready".'), ())
 

@@ -38,14 +38,18 @@ def _edits(text):
     carry no quotes, so "Change the title to Hello" stays an edit."""
     plain = outside(text)
     return needs_edit(text) and (bool(quoted_values(text)) or not _SWITCH.search(plain.strip()) or
-                                 needs_edit(_SETTING.sub(" ", plain)))
+                                 needs_edit(_SETTING.sub(" ", plain)) or needs_edit(_SWITCH.sub(" ", plain.strip())))
 
 
 def _unnamed(text):
     """Text without clicked or opened names that only contain a style word, such as "Bold Fonts folder"."""
     def name(match):
         label = re.sub(r"\s+(?:button|icon|control)$", "", match[2], flags=re.I)
-        return match[0] if formatting(label) else match[1] + " … "
+        if formatting(label):
+            return match[0]
+        # A style button named before "for", "with" or "at" (Click Bold for the selection) is still that style.
+        head = re.match(r"(.+?)\s+(?:for|with|at)\b", match[2], re.I)
+        return match[1] + head[1] + " … " if head and formatting(head[1]) else match[1] + " … "
     return _TARGET.sub(name, text)
 
 

@@ -136,10 +136,32 @@ class ConsentAndEffects(unittest.TestCase):
                 effects = Effects(goal)
                 self.assertEqual((effects.edit, effects.styles), (False, ()))
                 self.assertFalse(effects.missing())
+        # An edit beside a pressed Enter is still an edit, and a style button named before a phrase is still a style.
+        for goal in ("Change the title to Hello and press Enter, then save", "Type hello and press Enter, then save"):
+            with self.subTest(goal=goal):
+                effects = Effects(goal)
+                self.assertTrue(effects.edit and effects.save)
+                with self.assertRaises(Refused):
+                    list(effects.before(Command("key", (SHORTCUT_MODIFIER + "+s",), 1, 1)))
         for goal, styles in (("Make the title bold", ("bold",)), ("Click the Bold button", ("bold",)),
+                             ("Click Bold for the selection and save", ("bold",)), ("Click Italic for the title", ("italic",)),
                              ("Click Align Center, then Italic", ("center", "italic"))):
             with self.subTest(goal=goal):
                 self.assertEqual(Effects(goal).styles, styles)
+        # A clicked name that only goes on with for, with or at past a word that is no style asks no style of its own.
+        for goal in ("Click Bold Fonts folder with the mouse", "Open the Italic Sans font for the title"):
+            with self.subTest(goal=goal):
+                self.assertEqual(Effects(goal).styles, ())
+        for goal, kind in (("Make it bold and italic, then click Share with Center team", "center"),
+                           ("Make it bold and italic, then click Share with Left team", "left"),
+                           ("Make it bold and italic, then click Email at Right time", "right")):
+            with self.subTest(goal=goal):
+                effects = Effects(goal)
+                self.assertEqual(effects.styles, ("bold", "italic"))
+                with self.assertRaises(Refused):
+                    list(effects.before(Command("format", (kind, True), 1, 1)))
+                self.assertEqual(list(effects.before(Command("format", ("bold", True), 1, 1))),
+                                 [Command("format", ("bold", True), 1, 1)])
         for goal in ('Set Name to "Ada"', 'Change the selected text to “Foo”', 'Enter "42" in Age',
                      "Replace the selection with hello", "修改选中的标题"):
             with self.subTest(goal=goal):
@@ -361,6 +383,14 @@ class ReadTable(unittest.TestCase):
         self.assertIsNone(tables.focus_rows(data, "sum Sales where Region = North for Q3"))
         self.assertEqual(tables.focus_rows(data, "sum Sales where Region = North"),
                          ([data[0], data[1], data[2]], "Region"))
+        # The bound value standing in another column is the same words, not a second filter; said again, it is one.
+        trips = [["Origin", "Destination", "Sales"], ["Paris", "Rome", "10"], ["Rome", "Paris", "20"]]
+        self.assertEqual(tables.focus_rows(trips, "sum Sales where Origin = Paris"), ([trips[0], trips[1]], "Origin"))
+        self.assertIsNone(tables.focus_rows(trips, "sum Sales where Origin = Paris and Destination Paris"))
+        self.assertIsNone(tables.focus_rows(trips, "sum Sales where Origin = Paris to Rome"))
+        trips = [["出发", "到达", "销量"], ["巴黎", "罗马", "10"], ["罗马", "巴黎", "20"]]
+        self.assertEqual(tables.focus_rows(trips, "出发为巴黎的销量总和"), ([trips[0], trips[1]], "出发"))
+        self.assertIsNone(tables.focus_rows(trips, "出发为巴黎、到达巴黎的销量总和"))
 
     def test_a_detached_minus_sign_never_reads_as_a_positive_number(self):
         _, items = self.rows()
