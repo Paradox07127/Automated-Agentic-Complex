@@ -144,7 +144,12 @@ def _joined(s, m, other, other_effect):
         return True
     if re.match(_EFFECT_JA, m[0]):
         before = re.sub(r"(?:まだ|絶対に|決して|もう|一切|今は)+\s*$", "", s[:m.start()])
-        if before.strip() and not re.search(r"(?:(?:て|で|ください)\s*[、,，]|[。！!？?])\s*$", before):
+        # A bare て-form ends its clause too (入力して送信しないで), unless the clause lists a word (編集とPDFにして保存);
+        # the と quoting what is typed (Bobと入力して) lists nothing.
+        # A negation the prohibitions do not read (閉じないで, 消さずに) keeps the clause joined.
+        bare = re.search(r"(?:て|んで|ください)\s*$", before) and not re.search(r"ない|ず|ません|禁止|だめ|ダメ|やめ", before) and \
+            not re.search(r"[やも]|と(?!\s*(?:入力|書|記入))", re.split(r"[、,，。！!？?]", before)[-1])
+        if before.strip() and not bare and not re.search(r"(?:(?:て|で|ください)\s*[、,，]|[。！!？?])\s*$", before):
             return True
     return bool(re.search(other_effect, m[0], re.I) and not other.search(m[0]))
 

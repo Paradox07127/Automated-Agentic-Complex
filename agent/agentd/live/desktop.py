@@ -615,15 +615,13 @@ def switch_wanted(label, state, goal, role=None, others=()):
     Bluetooth"). A condition on this switch's state that does not hold asks for no change. A bare click flips a switch,
     not a radio button, and not under a condition this cannot read. The switch's own name is never an instruction."""
     words = _LITERAL.sub(lambda m: " \x00 " if canonical(m[0][1:-1]) == canonical(label) else " … ", goal or "")
-    name = re.escape(label.strip())
-    # An ASCII name ends at an ASCII letter or digit, so one written next to CJK text (点Basic, Wi-Fiをオフ) is found.
-    if name:
-        words = re.sub(r"(?<![A-Za-z0-9_])" + name + r"(?![A-Za-z0-9_])" if label.isascii() else name, " \x00 ", words,
-                       flags=re.I)
-    for other in sorted(others, key=len, reverse=True):
-        if other.strip() and canonical(other) != canonical(label):
-            o = re.escape(other.strip())
-            words = re.sub(r"(?<![A-Za-z0-9_])" + o + r"(?![A-Za-z0-9_])" if other.isascii() else o, " … ", words,
+    # Longest name first, so this switch's name inside another's (Wi-Fi in Wi-Fi Calling) is that other switch.
+    names = [(label, " \x00 ")] + [(o, " … ") for o in others if canonical(o) != canonical(label)]
+    for other, mark in sorted(names, key=lambda n: len(n[0].strip()), reverse=True):
+        o = re.escape(other.strip())
+        # An ASCII name ends at an ASCII letter or digit, so one written next to CJK text (点Basic, Wi-Fiをオフ) is found.
+        if o:
+            words = re.sub(r"(?<![A-Za-z0-9_])" + o + r"(?![A-Za-z0-9_])" if other.isascii() else o, mark, words,
                            flags=re.I)
     matched = _subjects(words)
     # Named only as a condition's subject, beside something else named and with no "it" back to it, the switch is asked
@@ -699,9 +697,17 @@ def switch_wanted(label, state, goal, role=None, others=()):
         if _ON.search(s) or "有効" in s:
             return True
         return "click" if _CLICK_WORDS.search(s) else None
-    if any(re.search(r"\bleave\b", s.partition("\x00")[0], re.I) and
+    if any(re.search(r"\b(?:leave|keep)\b", s.partition("\x00")[0], re.I) and
            re.search(r"\b(?:alone|as it is|as is)\b", s.partition("\x00")[2], re.I) or
-           re.search(r"不要动\s*\x00|别动\s*\x00|\x00\s*(?:は|を)?そのまま", s) for s in (clauses[i] for i in own)):
+           re.search(r"\b(?:don['’]?t|do not|never)\s+(?:touch|change)\s+(?:the\s+)?\x00|(?:不要|别)(?:动|碰)\s*\x00|"
+                     r"\x00\s*(?:(?:不要|别)(?:动|碰)|(?:保持|维持)?\s*(?:不变|原样|原状))|"
+                     r"\x00\s*(?:には|に|は|を)?\s*(?:そのまま|触らないで|触れないで|いじらないで)", s)
+           for s in (clauses[i] for i in own)):
+        return state
+    # This switch in a list left alone (leave Wi-Fi and AirDrop alone), which the clauses split apart.
+    listed = re.search(r"\b(?:leave|keep)\s+(?:the\s+)?(?:(?:…|\x00)\s*(?:,|，|、|&|\band\b|\bor\b)\s*(?:the\s+)?)+(?:…|\x00)\s+"
+                       r"(?:alone|as it is|as is|as they are)\b", words, re.I)
+    if listed and "\x00" in listed[0]:
         return state
     # Everything but this switch, or not this one (Turn off everything except Wi-Fi, Wi-Fiは触らずに): not read here.
     if any(re.search(r"(?:\b(?:except|not)\s+(?:for\s+)?(?:the\s+)?|除了\s*)$", s.partition("\x00")[0], re.I) or
