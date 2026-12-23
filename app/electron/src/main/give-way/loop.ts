@@ -1,10 +1,10 @@
-import { type AttentionSample, decodeRect, type HelperY, type ReflexState } from '../../common/attention.ts';
-import { decodeFocus, decodeRects, feedRects, type Focus, fromHelper, FullscreenHider } from '../../common/give-way.ts';
+import { type AttentionSample, fromHelper, type HelperY, type Rect, type ReflexState } from '../../common/attention.ts';
+import { feedRects, FullscreenHider } from '../../common/give-way.ts';
 import type { KeepClearRect } from '../../common/keepclear.ts';
 import type { Point } from '../../common/placement.ts';
 import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
-import type { HelperOp } from '../../common/ops.generated.ts';
+import type { C12Focus, HelperOp } from '../../common/ops.generated.ts';
 
 interface GiveWayPorts {
   helper: HelperPort;
@@ -37,7 +37,7 @@ export class GiveWay {
   private unsubWorkspace: (() => void) | null = null;
   private lastDialogKey: string | null = null;
   private lastDialogAt = 0;
-  private lastDialogButtons: ReturnType<typeof decodeRects> = [];
+  private lastDialogButtons: Rect[] = [];
 
   constructor(ports: GiveWayPorts) {
     this.ports = ports;
@@ -139,7 +139,7 @@ export class GiveWay {
     if (!this.running || request !== this.screenRequest) return;
     if (!this.answered('screens.list', r)) return;
     const main = r.result.screens.find((s) => s.primary);
-    this.mainHeight = decodeRect(main?.frame)?.height ?? null;
+    this.mainHeight = main?.frame.height ?? null;
   }
 
   private handOn(rects: KeepClearRect[]): void {
@@ -164,8 +164,8 @@ export class GiveWay {
       if (mainHeight === null || !this.current(revision) || !target) return;
       const seen = this.answered('ax.overlays', overlays);
       const f = target.focus && fromHelper(target.focus.frame, mainHeight, this.ports.helperY);
-      const rects = feedRects({ ...target, banners: seen ? decodeRects(overlays.result.banners) : [],
-        ime: seen ? decodeRects(overlays.result.ime) : [], reflex: this.ports.reflex() }, mainHeight, this.ports.helperY,
+      const rects = feedRects({ ...target, banners: seen ? overlays.result.banners : [],
+        ime: seen ? overlays.result.ime : [], reflex: this.ports.reflex() }, mainHeight, this.ports.helperY,
         f ? this.ports.unitAt({ x: f.x + f.w / 2, y: f.y + f.h / 2 }) : 1);
       if (JSON.stringify(rects) !== JSON.stringify(this.rects)) this.handOn(rects);
     } finally {
@@ -178,7 +178,7 @@ export class GiveWay {
   }
 
   /** `app_pid` is there even without a focused control; Windows leaves it out and the focus's pid stands in. */
-  private async focus(revision: number): Promise<{ focus: Focus | null; buttons: ReturnType<typeof decodeRects> } | null> {
+  private async focus(revision: number): Promise<{ focus: C12Focus | null; buttons: Rect[] } | null> {
     const r = await this.ports.helper.request('ax.focused', {});
     if (!this.current(revision)) return null;
     if (!this.answered('ax.focused', r)) {
@@ -193,7 +193,7 @@ export class GiveWay {
     }
     const own = this.ports.ownPids();
     const app = r.result.app_pid;
-    const decoded = decodeFocus(r.result.focus), focus = decoded && !own.includes(decoded.pid) ? decoded : null;
+    const found = r.result.focus, focus = found && !own.includes(found.pid) ? found : null;
     const pid = 'app_pid' in r.result ? (typeof app === 'number' && !own.includes(app) ? app : null) : focus?.pid ?? null;
     if (pid === null) {
       this.clearButtons();
@@ -210,7 +210,7 @@ export class GiveWay {
       this.clearButtons();
       return { focus, buttons: [] };
     }
-    const buttons = decodeRects(b.result.buttons);
+    const buttons = b.result.buttons;
     this.lastDialogKey = key;
     this.lastDialogAt = now;
     this.lastDialogButtons = buttons;

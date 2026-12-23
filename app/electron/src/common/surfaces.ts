@@ -1,8 +1,8 @@
 // Rects are C3 global points unless marked CG (the helper's: y down from the main display's top left).
-import type { HelperY } from './attention.ts';
+import { fromHelper, type HelperY } from './attention.ts';
 import { type Box, boxContains, boxGrow, boxIntersection, boxUnion } from './c3.ts';
 import type { C2a } from './c3.generated.ts';
-import { finite, isObject } from './json.ts';
+import type { C12Rect, HelperResults } from './ops.generated.ts';
 import { maxX, maxY, sameRect } from './placement.ts';
 
 export type SurfaceWindow = NonNullable<C2a['surface']['window']>;
@@ -32,39 +32,17 @@ const sameRects = (a: readonly Box[] | null, b: readonly Box[] | null) =>
   a === b || (a !== null && b !== null && sameList(a, b, sameRect));
 const flip = (b: Box, mainHeight: number, y: HelperY): Box => ({ x: b.x, y: y(b.y, b.h, mainHeight), w: b.w, h: b.h });
 
-function helperRect(v: unknown): Box | null {
-  if (!isObject(v) || ![v.x, v.y, v.width, v.height].every(finite)) return null;
-  return { x: v.x as number, y: v.y as number, w: v.width as number, h: v.height as number };
+export function readScreens({ screens }: HelperResults['screens.list'], y: HelperY): { screens: SurfaceScreen[]; mainHeight: number } {
+  const mainHeight = screens.find((s) => s.primary)?.frame.height ?? 0;
+  const at = (r: C12Rect) => fromHelper(r, mainHeight, y);
+  return { screens: screens.map((s) => ({ displayId: s.display_id, frame: at(s.frame), visible: at(s.visible), dock: s.dock ? at(s.dock) : null })), mainHeight };
 }
 
-export function readScreens(result: Record<string, unknown>, y: HelperY): { screens: SurfaceScreen[]; mainHeight: number } {
-  const list = Array.isArray(result.screens) ? result.screens.filter(isObject) : [];
-  const mainHeight = helperRect(list.find((s) => s.primary === true)?.frame)?.h ?? 0;
-  const screens = list.flatMap((s) => {
-    const frame = helperRect(s.frame), visible = helperRect(s.visible), dock = helperRect(s.dock);
-    if (!finite(s.display_id) || frame === null || visible === null) return [];
-    return [{ displayId: s.display_id, frame: flip(frame, mainHeight, y), visible: flip(visible, mainHeight, y), dock: dock && flip(dock, mainHeight, y) }];
-  });
-  return { screens, mainHeight };
-}
+export const readWindows = ({ windows }: HelperResults['windows.list']): RawWindow[] => windows.map(({ window_id, pid, layer = 0, alpha = 1, bounds: b }) =>
+  ({ id: window_id, pid, layer, alpha, bounds: { x: b.x, y: b.y, w: b.width, h: b.height } }));
 
-export function readWindows(result: Record<string, unknown>): RawWindow[] {
-  const list = Array.isArray(result.windows) ? result.windows.filter(isObject) : [];
-  return list.flatMap((w) => {
-    const bounds = helperRect(w.bounds);
-    if (!Number.isInteger(w.window_id) || !Number.isInteger(w.pid) || bounds === null) return [];
-    return [{ id: w.window_id as number, pid: w.pid as number, layer: finite(w.layer) ? w.layer : 0, alpha: finite(w.alpha) ? w.alpha : 1, bounds }];
-  });
-}
-
-export function readHitChain(result: Record<string, unknown>, mainHeight: number, y: HelperY): UnderlayElement[] {
-  const list = Array.isArray(result.chain) ? result.chain.filter(isObject) : [];
-  return list.map((e) => {
-    const frame = helperRect(e.frame);
-    return { role: typeof e.role === 'string' ? e.role : null, subrole: typeof e.subrole === 'string' ? e.subrole : null,
-      frame: frame && flip(frame, mainHeight, y) };
-  });
-}
+export const readHitChain = ({ chain }: HelperResults['ax.hit_chain'], mainHeight: number, y: HelperY): UnderlayElement[] =>
+  chain.map(({ role, subrole, frame }) => ({ role, subrole, frame: frame && fromHelper(frame, mainHeight, y) }));
 
 /** Sizes in points. */
 const SURFACE_LIMITS = { minSize: 80, minSegment: 40, maxWindows: 32, maxSegments: 8 } as const;

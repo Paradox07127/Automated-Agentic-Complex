@@ -1,12 +1,10 @@
-import { CHIP_COLUMN, CHIP_PANEL, CONSOLE_LIFT } from '../../../../protocol/ui-bridge/desktop.mts';
+import { CHIP_COLUMN, CHIP_PANEL, CONSOLE_LIFT, type DockReason, type PanelSide } from '../../../../protocol/ui-bridge/desktop.mts';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
-import { boxContains, boxUnion } from './c3.ts';
+import { boxContains, boxGrow, boxUnion } from './c3.ts';
+import { gap } from './keepclear.ts';
 import { maxX, maxY, midX, midY, type Point, type Rect, type ScreenInfo } from './placement.ts';
 
 export type PanelKind = 'bubble' | 'chip' | 'dock' | 'cmd' | 'console';
-export type DockReason = 'hidden' | 'fullscreen' | 'offscreen' | 'stale' | 'noroom';
-/** `split`, the dock's only: its frame spans her, a column of buttons at each end. */
-export type PanelSide = 'left' | 'right' | 'above' | 'below' | 'corner' | 'menubar' | 'status' | 'mouse' | 'split';
 
 export interface CardInsets { left: number; right: number; top: number; bottom: number }
 
@@ -106,10 +104,6 @@ const CONSOLE_DROP = 4;
 
 export const inset = (r: Rect, d: number): Rect => ({ x: r.x + d, y: r.y + d, w: r.w - 2 * d, h: r.h - 2 * d });
 
-function keepOut(body: Rect, unit: number): Rect {
-  return inset(body, -KEEP_OUT_MARGIN * unit);
-}
-
 function torsoAndFace(body: Rect, head: Rect, bust: Bust | null): { torso: Rect; face: Rect } {
   const tall = bust ? (bust.face[1] - bust.face[0]) * body.h / (FACE.to - FACE.from) : body.h;
   const box = (from: number, to: number, half: number): Rect =>
@@ -123,9 +117,9 @@ export function keepOutOf(kind: PanelKind, body: Rect, head: Rect, scale: number
   const m = KEEP_OUT_MARGIN * unit;
   if (kind === 'dock') {
     const { torso: t, face: f } = torsoAndFace(body, head, bust);
-    return inset(boxUnion(t, f), -m);
+    return boxGrow(boxUnion(t, f), m);
   }
-  const k = keepOut(body, unit);
+  const k = boxGrow(body, m);
   if (kind !== 'bubble' && kind !== 'chip') return k;
   const a = Math.max(FACE_HALF_WIDTH * scale, bust ? torsoAndFace(body, head, bust).face.w / 2 : 0);
   if (!face) return { x: midX(head) - a, y: k.y, w: 2 * a, h: k.h };
@@ -386,7 +380,7 @@ class Pass {
     const { w, h } = size, v = this.v, { body, reserved } = this.input;
     const tr = { x: maxX(v) - w, y: maxY(v) - h, w, h }, tl = { x: v.x, y: maxY(v) - h, w, h }, br = { x: maxX(v) - w, y: v.y, w, h };
     const console = this.request('console');
-    const avoid = [body && keepOut(body, this.u), this.out.bubble?.frame, this.out.dock?.frame, console && this.consoleFrame(console)]
+    const avoid = [body && boxGrow(body, KEEP_OUT_MARGIN * this.u), this.out.bubble?.frame, this.out.dock?.frame, console && this.consoleFrame(console)]
       .filter((x): x is Rect => !!x);
     const free = (f: Rect, areas: readonly Rect[]) => !areas.some((a) => overlaps(f, a));
     const clear = reserved.length > 0 ? [tr, tl, br, { ...br, x: v.x }].find((f) => free(f, avoid) && free(f, reserved)) : undefined;
@@ -394,10 +388,8 @@ class Pass {
   }
 
   placed(f: Rect, side: PanelSide, r: PanelRequest): PanelPlacement {
-    const head = this.headOf(r.kind), c = cardIn(r.cardInsets, f);
-    const far = !!head && Math.hypot(Math.max(c.x - midX(head), 0, midX(head) - maxX(c)), Math.max(c.y - midY(head), 0, midY(head) - maxY(c)))
-      > FAR_DISTANCE * this.u;
-    return { frame: f, side, docked: null, far };
+    const head = this.headOf(r.kind);
+    return { frame: f, side, docked: null, far: !!head && gap(head, cardIn(r.cardInsets, f)) > FAR_DISTANCE * this.u };
   }
 
   /** `r`'s card `GAP` out from `side` of the keep-out `k`: beside it with its top at `top`, above or below it centred on `mx`,

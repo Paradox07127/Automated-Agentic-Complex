@@ -166,7 +166,7 @@ class Stack {
 
   async character(): Promise<string | null | undefined> {
     try {
-      return (await new AgentdClient(this.runtimePath).state()).character;
+      return (await new AgentdClient(this.runtimePath).json('GET', '/state')).body?.character as string | null | undefined;
     } catch {
       return undefined;
     }

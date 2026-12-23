@@ -5,6 +5,7 @@ import type { HelperResults } from './ops.generated.ts';
 import { hideAlso, hides, isBrowser, PRIVATE_KEY, PUTTY_KEY, type RawWindow, type Rect, redactText } from './attention.ts';
 import { readGate, type ReadState } from './capture-rules.ts';
 import { i18n, tKey } from './i18n.ts';
+import { cut } from './json.ts';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 
 export type ControlPermission = 'observation' | 'text' | 'image' | 'control';
@@ -205,7 +206,7 @@ export function targetJSON(t: ControlTarget): Record<string, unknown> {
 }
 
 /** Redacted, at most 512 characters. */
-export const safeText = (s: string): string => [...redactText(s)].slice(0, 512).join('');
+export const safeText = (s: string): string => cut(redactText(s), 512);
 
 type Observed = HelperResults['control.observe'];
 

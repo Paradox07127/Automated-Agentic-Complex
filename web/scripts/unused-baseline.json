@@ -10,7 +10,6 @@
  "src/bridge/character.ts: VoicePackImportResult",
  "src/bridge/components.ts: WireComponentIndex",
  "src/bridge/components.ts: WireInstalledComponent",
- "src/bridge/desktop.ts: CollaborationState",
  "src/bridge/desktop.ts: DesktopDock",
  "src/bridge/desktop.ts: DesktopPoses",
  "src/bridge/guide.ts: GuideState",

@@ -24,21 +24,6 @@ export function decodeRuntime(v: unknown): Runtime {
   return { baseUrl: v.base_url, uiToken: v.ui_token };
 }
 
-/** The part of `GET /state` the main process reads. */
-export interface AgentdState {
-  /** null when agentd runs without a character (an empty library), or from an agentd that leaves it out. */
-  character: string | null;
-  /** The character a switch in progress goes to; null when none is. */
-  switchingTo: string | null;
-}
-
-export function decodeState(v: unknown): AgentdState {
-  if (!isObject(v)) throw new Error('/state: expected an object');
-  const character = v.character ?? null;
-  if (character !== null && typeof character !== 'string') throw new Error('/state: character is not a string');
-  return { character, switchingTo: isObject(v.switching) && typeof v.switching.to === 'string' ? v.switching.to : null };
-}
-
 export interface SSEEvent {
   event: string;
   id?: string;

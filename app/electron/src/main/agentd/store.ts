@@ -1,14 +1,13 @@
 // The app's one `GET /feed` connection: its state, every event, and a reload after each `gap` or `reset`.
 import { Backoff } from '../../common/agentd.ts';
 import type { SSEEvent } from '../../common/c6.ts';
-import type { EventFeed } from '../../common/feed.ts';
-import type { Cancel, StreamEvent } from '../../common/page.ts';
+import type { Cancel, EventSource, StreamEvent } from '../../common/page.ts';
 import { FeedClient, FeedStatusError } from './client.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 export type Connection = 'offline' | 'connected' | 'unauthorized';
 
-export class AgentStore implements EventFeed {
+export class AgentStore implements EventSource {
   connection: Connection = 'offline';
   private readonly feed: FeedClient;
   private readonly log: (line: string) => void;
@@ -25,9 +24,13 @@ export class AgentStore implements EventFeed {
     this.log = log;
   }
 
-  subscribe(onEvent: (e: StreamEvent) => void): Cancel {
+  subscribe(onEvent: (e: StreamEvent) => void, onReload?: () => void): Cancel {
     this.subscribers.add(onEvent);
-    return () => { this.subscribers.delete(onEvent); };
+    const reloads = onReload && this.onReload(onReload);
+    return () => {
+      this.subscribers.delete(onEvent);
+      reloads?.();
+    };
   }
 
   onReload(onReload: () => void): Cancel {

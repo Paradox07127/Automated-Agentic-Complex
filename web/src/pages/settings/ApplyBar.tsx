@@ -25,7 +25,7 @@ export function ApplyBar({ group = null, features = false }: { group?: GroupId |
   const [rt] = useRuntimeSnapshot();
   // Without its config the shell never starts agentd, and `stopped` stays.
   const agentd = rt?.processes.agentd.state;
-  const starting = rt?.phase !== 'config_failed' && (agentd === 'stopped' || agentd === 'starting');
+  const starting = !rt?.config_error && (agentd === 'stopped' || agentd === 'starting');
   const [begun, setBegun] = useState(false);
   const [late, setLate] = useState(false);
   const reaching = agentdOff && begun && agentd === 'running';

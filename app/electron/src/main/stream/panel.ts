@@ -9,7 +9,7 @@ import { PanelDictation, type DictationPorts } from './dictation.ts';
 import { panelLocation } from './entry.ts';
 import { isolated } from './media.ts';
 import type { SharedVoicePress } from '../../common/push-to-talk.ts';
-import type { CollaborationState } from './summary.ts';
+import type { CollaborationState } from '../../../../../protocol/ui-bridge/desktop.mts';
 
 // Never load web content or expose the general application bridge on this surface.
 // One row at rest; a card or a reply takes a line above it and a draft grows the input, both upwards from the bottom edge.

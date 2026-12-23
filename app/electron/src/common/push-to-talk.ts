@@ -7,7 +7,7 @@ import type { AttentionSample } from './attention.ts';
 import type { AgentdApi } from './c6.ts';
 import { postSay } from './desktop-say.ts';
 import { i18n } from './i18n.ts';
-import { oneOf, parseJson } from './json.ts';
+import { cut, oneOf, parseJson } from './json.ts';
 import { canonicalHotkey, hotkeyCaps } from './settings.ts';
 import { markNow, type TurnMarks } from './turn-marks.ts';
 import type { UiLanguage } from '../../../../protocol/i18n/language.mts';
@@ -150,7 +150,7 @@ const CHINESE_GAP = new RegExp(`(?<=${CHINESE}) (?=${CHINESE})`, 'gu');
 /** Whitespace collapsed, none between Chinese characters, trimmed and cut to the 2000 code points `POST /say` takes. */
 export function normalizeTranscript(s: string): string {
   const out = s.replace(/\p{White_Space}+/gu, ' ').replace(CHINESE_GAP, '').trim();
-  return [...out].slice(0, MAX_SAY).join('').trim();
+  return cut(out, MAX_SAY).trim();
 }
 
 const LOCALES = new Map([['zh-Hans', 'zh-CN'], ['en', 'en-US'], ['ja', 'ja-JP']]);

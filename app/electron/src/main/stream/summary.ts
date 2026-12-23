@@ -1,18 +1,6 @@
 // Only these fields reach the desktop panels: no action token, request, audio, image or proposal.
+import type { CollaborationState } from '../../../../../protocol/ui-bridge/desktop.mts';
 import { RESPONDING_PHASES } from '../../common/capture.ts';
-
-export interface CollaborationState {
-  on: boolean;
-  scope: 'display' | 'desktop' | 'window';
-  phase: 'idle' | 'starting' | 'waiting' | 'sharing' | 'listening' | 'transcribing' | 'responding' | 'acting'
-    | 'review' | 'manual' | 'practice' | 'dormant' | 'waking' | 'reconnecting' | 'paused' | 'stopped' | 'failed';
-  receiving: boolean;
-  pending: 0 | 1;
-  fps: 30 | 60;
-  video: boolean;
-  ended: string | null;
-  capture_error?: string;
-}
 
 const phases: CollaborationState['phase'][] = ['review', 'manual', 'practice', 'acting', 'listening', 'transcribing', 'responding',
   'dormant', 'waking', 'reconnecting'];

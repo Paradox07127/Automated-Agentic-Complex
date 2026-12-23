@@ -1,7 +1,8 @@
 // Her camera as the user moves it: ⌘ drag, ⌘ wheel or pinch on her (`camera_gesture`) and 调整镜头's camera mode go out as live
 // values and are saved to config.json at the end.
 import type { Box } from '../../common/c3.ts';
-import { type CameraValue, cameraSettings, committed, type Framing, gestured, savedCamera, ZOOM } from '../../common/camera-model.ts';
+import type { CameraValue } from '../../../../../protocol/ui-bridge/desktop.mts';
+import { cameraSettings, committed, type Framing, gestured, savedCamera, ZOOM } from '../../common/camera-model.ts';
 import { configStore } from '../config-store.ts';
 import type { CameraGesture, HostLink } from '../renderer/link.ts';
 import { shellPlatform } from '../platform/index.ts';

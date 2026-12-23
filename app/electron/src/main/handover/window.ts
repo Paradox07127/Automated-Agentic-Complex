@@ -1,5 +1,5 @@
 import type { HelperY } from '../../common/attention.ts';
-import { pointWindow, type WindowCommand } from '../../common/handover.ts';
+import type { WindowCommand } from '../../common/handover.ts';
 import { i18n } from '../../common/i18n.ts';
 import { isObject } from '../../common/json.ts';
 import type { Point } from '../../common/placement.ts';
@@ -28,8 +28,9 @@ export async function dragRelease(o: WindowPorts, at: Point, excludedPids: reado
   const found = await o.helper.request('windows.at_point', { point: { x: at.x, y: o.helperY(at.y, 0, o.mainHeight()) },
     exclude_pids: [...excludedPids], layer0_only: true, include_titles: true });
   if (!allowed()) return say(i18n.t('appCommon:handover.textOff'));
-  const window = found.ok ? pointWindow(found.result) : null;
-  if (window) o.desktop()?.openQuickInput({ kind: 'window', ...window });
+  const window = found.ok ? found.result.window : null;
+  if (window) o.desktop()?.openQuickInput({ kind: 'window', windowId: window.window_id, pid: window.pid, title: window.title ?? null,
+    app: window.app_name ?? null, bundleId: window.app_id ?? null });
   else say(i18n.t('appCommon:handover.noWindow'));
 }
 

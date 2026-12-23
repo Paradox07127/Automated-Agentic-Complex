@@ -66,3 +66,57 @@ export const CONSOLE_LIFT = 12;
 
 /** The wheel's page is a square of this many CSS px. */
 export const WHEEL_BOX = 520;
+
+export type DockReason = 'hidden' | 'fullscreen' | 'offscreen' | 'stale' | 'noroom';
+/** Where a panel stands to her; `split`, the dock's only: its frame spans her, a column of buttons at each end. */
+export type PanelSide = 'left' | 'right' | 'above' | 'below' | 'corner' | 'menubar' | 'status' | 'mouse' | 'split';
+
+export interface CollaborationState {
+  on: boolean;
+  scope: 'display' | 'desktop' | 'window';
+  phase: 'idle' | 'starting' | 'waiting' | 'sharing' | 'listening' | 'transcribing' | 'responding' | 'acting'
+    | 'review' | 'manual' | 'practice' | 'paused' | 'stopped' | 'failed' | 'dormant' | 'waking' | 'reconnecting';
+  receiving: boolean;
+  pending: 0 | 1;
+  fps: 30 | 60;
+  video: boolean;
+  ended: string | null;
+  capture_error?: string;
+}
+
+/** The camera of the framing config.json holds: degrees and a zoom of 1 to 4. */
+export interface CameraValue {
+  yaw: number;
+  pitch: number;
+  /** Only in full. */
+  zoom?: number;
+  /** 半身's camera distance in metres, 0.5 to 3; only in bust. */
+  distance?: number;
+  /** 半身's vertical field of view in degrees, 20 to 60; only in bust. */
+  fov?: number;
+  /** 半身: her head's height in her box, 0.4 to 0.75 of it; only in bust. */
+  head?: number;
+  /** 半身: her box's size over 全身's, 0.5 to 2; only in bust. */
+  size?: number;
+  /** 半身: her box's bottom above her screen's, 0 to 0.7 of the screen's height; only in bust. */
+  rise?: number;
+  /** 半身: her box laid out on her whole screen, over the taskbar or Dock, instead of its visible part; only in bust. */
+  cover?: boolean;
+}
+
+interface PageRect { x: number; y: number; width: number; height: number }
+
+/** Where the renderer draws her, in the page (CSS px, top-left origin). */
+export interface CardsSeat {
+  /** Her head; her HP stands over it. */
+  head: PageRect;
+  /** Her cards on the table; her points stand under them. */
+  hand: PageRect;
+}
+
+/** Her own line (`line_id`) or a thought (thought id), as the bubble showed it. */
+export interface UnreadItem {
+  kind: 'line' | 'thought';
+  id: string;
+  text: string;
+}

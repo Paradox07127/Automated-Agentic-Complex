@@ -9,7 +9,7 @@ const config = (o: Record<string, unknown> = {}) => parseConfig(JSON.stringify({
 }), { supportDir: '/support', agentdStateDir: '/state', catalog: () => null, platform: 'mac' });
 
 test('an agentd that answers nothing for 15 s or is not ready within 90 s is killed; one that is still starting is not', () => {
-  const starting = { kind: 'starting' as const, stage: 'memory', degraded: [] }, silent = { kind: 'unreachable' as const };
+  const starting = { kind: 'starting' as const, stage: 'memory' }, silent = { kind: 'unreachable' as const };
   const hung = new HealthWatch();
   assert.equal(hung.observe(starting, 4).action, 'wait');
   assert.equal(hung.observe(silent, 18.9).action, 'wait');

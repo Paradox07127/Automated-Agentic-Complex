@@ -6,6 +6,7 @@ import type { Failure } from './c3.ts';
 import type { AgentdApi } from './c6.ts';
 import { componentStoreDir, type Config, firstMissingFrom, launchAgentdDir, serviceInUse } from './config.ts';
 import { i18n } from './i18n.ts';
+import { utf8Bytes } from './json.ts';
 import { PLUGIN_IDS } from './plugins.ts';
 import { firstVoice, type SettingValue, voiceUnset } from './settings.ts';
 import type { UiLanguage } from '../../../../protocol/i18n/language.mts';
@@ -125,17 +126,16 @@ export function restartDelay(state: ChildState): number | null {
 }
 
 export type Health =
-  | { kind: 'ready'; degraded: string[]; c6Contract?: string }
-  | { kind: 'starting'; stage: string; degraded: string[] }
+  | { kind: 'ready'; c6Contract?: string }
+  | { kind: 'starting'; stage: string }
   | { kind: 'unreachable' };
 
 /** A `GET /health` body: `{"status":"ok"}` is ready, `{"status":"starting","stage":…}` starting, anything else unreachable. */
 export function parseHealth(body: unknown): Health {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return { kind: 'unreachable' };
   const b = body as Record<string, unknown>;
-  const degraded = Array.isArray(b.degraded) && b.degraded.every((x) => typeof x === 'string') ? b.degraded as string[] : [];
-  if (b.status === 'ok') return typeof b.c6_contract === 'string' ? { kind: 'ready', degraded, c6Contract: b.c6_contract } : { kind: 'ready', degraded };
-  if (b.status === 'starting') return { kind: 'starting', stage: typeof b.stage === 'string' ? b.stage : '', degraded };
+  if (b.status === 'ok') return typeof b.c6_contract === 'string' ? { kind: 'ready', c6Contract: b.c6_contract } : { kind: 'ready' };
+  if (b.status === 'starting') return { kind: 'starting', stage: typeof b.stage === 'string' ? b.stage : '' };
   return { kind: 'unreachable' };
 }
 
@@ -170,9 +170,9 @@ export class HealthWatch {
   }
 }
 
-/** Why agentd does not start at all with this config, before the port check; null when it may. */
-export function preflightFailure(config: Config): ChildState | null {
-  const id = firstMissingFrom(config.missingComponents);
+/** Why agentd, or with `ids` the renderer, does not start at all with this config; null when it may. */
+export function preflightFailure(config: Config, ids?: string[]): ChildState | null {
+  const id = firstMissingFrom(config.missingComponents, ids);
   if (id !== undefined) return { kind: 'failed', reason: i18n.t('appCommon:child.missingComponent', { id }) };
   // Without --character-catalog agentd reads the development sources, which a packaged app lacks.
   if (config.characterLibraryMissing.length > 0) {
@@ -222,11 +222,11 @@ export function fnv1a64(s: string): string {
 export function runEndpoint(supportDir: string, name: string, platform: ShellPlatform, uid: number): string {
   if (platform === 'windows') return `\\\\.\\pipe\\agentic-complex-${fnv1a64(supportDir.toLowerCase())}-${name}`;
   const original = `${supportDir}/run/${name}.sock`;
-  if (new TextEncoder().encode(original).length <= MAX_SOCKET_PATH) return original;
+  if (utf8Bytes(original) <= MAX_SOCKET_PATH) return original;
   return `/tmp/agentic-complex-${uid}-${fnv1a64(supportDir.replace(/\/+$/, ''))}/${name}.sock`;
 }
 
-/** `control.listen`'s endpoint, the same for the helper and agentd: runEndpoint's `computer-control`. */
+/** `control.listen`'s endpoint, the same for the helper and agentd. */
 export function controlEndpoint(supportDir: string, platform: ShellPlatform, uid: number): string {
   return runEndpoint(supportDir, 'computer-control', platform, uid);
 }

@@ -160,25 +160,21 @@ function fakeDetails(): AvatarDetails {
 }
 
 function runtimeSnapshot(
-  revision: number,
   processes: Record<SupervisorTarget, ProcessState>,
-  avatar: AvatarState,
+  hidden: boolean,
   character: string,
   services: RuntimeSnapshot['services'],
 ): RuntimeSnapshot {
   const process = (p: ProcessState | null) => ({
-    state: p ? 'running' as const : 'stopped' as const, pid: p?.pid ?? null, backoff: null, reason: null, stage: null, code: null, detail: null,
+    state: p ? 'running' as const : 'stopped' as const, pid: p?.pid ?? null, backoff: null, reason: null, code: null, detail: null,
   });
   return {
-    revision,
-    phase: 'interactive',
     config_error: null,
     processes: { agentd: process(processes.agentd), avatar: process(processes.avatar) },
-    character: { current: character, shown: character, agentd: character, pending: null, switching: false, failure: null },
-    visibility: { hidden: !avatar.visible, reason: null, fullscreen_hidden: false, click_through_all: avatar.clickThroughAll },
-    tts: { provider: 'none', state: 'off', reason: 'not_configured', retry_after_s: null },
+    character: { current: character, shown: character, switching: false },
+    visibility: { hidden },
+    tts: { state: 'off', reason: 'not_configured', retry_after_s: null },
     services,
-    degraded: [],
   };
 }
 
@@ -283,13 +279,9 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     ...demoPermissions(hashQuery().get('perms')),
   };
   const runtimeListeners = new Set<(s: RuntimeSnapshot) => void>();
-  let revision = 1;
-  const runtimeNow = () => runtimeSnapshot(revision, processes, avatar, character, services.runtime());
+  const runtimeNow = () => runtimeSnapshot(processes, !avatar.visible, character, services.runtime());
   // As the shell's replayed push: still freezes timers and streams, not state, so a change goes out then too.
-  const publish = () => {
-    revision += 1;
-    runtimeListeners.forEach((l) => l(runtimeNow()));
-  };
+  const publish = () => runtimeListeners.forEach((l) => l(runtimeNow()));
 
   return gate({
     surface: opts.surface,

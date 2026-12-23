@@ -1,10 +1,11 @@
 // The front app's focus, value, selection and window changes as `POST /context/events` batches.
 import {
   ActivityCoalescer, type ActivityElement, type ActivityEvent, type ActivityPolicy, appElement, captureWindow, decodeElement,
-  filterEvent, str,
+  filterEvent,
 } from '../../common/activity.ts';
 import { type AttentionSample, type BlacklistRules, hides } from '../../common/attention.ts';
 import { BoundedQueue } from '../../common/bounded-queue.ts';
+import { str } from '../../common/json.ts';
 import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 import type { AxWatchMux } from '../attention/ax-watch.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';

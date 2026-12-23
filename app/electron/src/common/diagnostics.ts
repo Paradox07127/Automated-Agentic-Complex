@@ -1,6 +1,7 @@
 // 复制诊断信息: version, build, platform, process states, error codes and counts; no free text (no log line, detail,
 // reason, window title or path), so it can be shared as it is. Reading the logs is the caller's.
 import { i18n } from './i18n.ts';
+import { isObject, parseJson } from './json.ts';
 import type { SlotState } from './runtime.ts';
 
 /** companion.log has no level field: an error line says so in words (`=failed(`, `… failed:`, `KILL`), or carries a
@@ -43,13 +44,8 @@ export function stateCode(s: SlotState): string {
 export function errorCodeCounts(text: string): string[] {
   const seen = new Map<string, { count: number; last: string }>();
   for (const l of lines(text)) {
-    let r: Record<string, unknown>;
-    try {
-      r = JSON.parse(l) as Record<string, unknown>;
-    } catch {
-      continue;
-    }
-    if (typeof r !== 'object' || r === null || typeof r.code !== 'string') continue;
+    const r = parseJson(l);
+    if (!isObject(r) || typeof r.code !== 'string') continue;
     const key = `${String(r.component)} ${r.code}`, t = typeof r.t === 'string' ? r.t : '?';
     const prior = seen.get(key) ?? { count: 0, last: '' };
     seen.set(key, { count: prior.count + (typeof r.count === 'number' && r.count > 1 ? r.count : 1), last: t > prior.last ? t : prior.last });

@@ -82,7 +82,7 @@ const LAUNCH_KEYS: ReadonlySet<string> = new Set(['avatar_app', 'avatar_executab
 
 // MARK: hot keys
 
-const HOTKEY_KEYS = new Set(['space', ...'abcdefghijklmnopqrstuvwxyz', ...'0123456789', ...Array.from({ length: 12 }, (_, i) => `f${i + 1}`)]);
+export const HOTKEY_KEYS: ReadonlySet<string> = new Set(['space', ...'abcdefghijklmnopqrstuvwxyz', ...'0123456789', ...Array.from({ length: 12 }, (_, i) => `f${i + 1}`)]);
 const MODIFIER_CAPS: [string, string][] = [['⌃', 'control'], ['⌥', 'option'], ['⇧', 'shift'], ['⌘', 'command']];
 
 /** Lower case, full modifier names in a fixed order, each once; null for a name it refuses. `right_control` is Windows's
@@ -109,8 +109,7 @@ export function webHotkey(name: string, platform: ShellPlatform): string | null 
   if (canonical === 'right_option') return '右⌥';
   if (canonical === 'right_control') return '右⌃';
   const caps = canonical.split('+').map((p) => ({ control: '⌃', option: '⌥', command: '⌘', shift: '⇧', space: 'Space' } as Record<string, string>)[p] ?? p.toUpperCase());
-  const mods = new Set(['⌃', '⌥', '⌘', '⇧']);
-  return caps.filter((c) => mods.has(c)).join('') + caps.filter((c) => !mods.has(c)).join('');
+  return caps.join('');
 }
 
 const WINDOWS_CAPS: Readonly<Record<string, string>> = { '⌃': 'Ctrl', '⌥': 'Alt', '⇧': 'Shift', '⌘': 'Win' };
@@ -153,8 +152,7 @@ function hotkeyName(combo: string, rightOption: boolean, platform: ShellPlatform
   }
   const key = rest.join('').toLowerCase();
   const fn = /^f([1-9]|1[0-2])$/.test(key);
-  const single = rest.length === 1 && /^[a-z0-9]$/.test(key);
-  if (key !== 'space' && !single && !fn) return null;
+  if (!HOTKEY_KEYS.has(key)) return null;
   if (!fn && !['control', 'option', 'command'].some((m) => held.has(m))) return null;
   // The Windows helper refuses the Win key: the system keeps it.
   if (platform === 'windows' && held.has('command')) return null;
@@ -429,8 +427,7 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
     const taken = hotkeys.find((r) => r.key !== row.key && next[r.key] === name);
     const other = mainWindowKey(name, platform) ?? (taken && itemLabel(taken.key));
     if (other !== undefined) {
-      const caps = webHotkey(name, platform) ?? name;
-      return { write: {}, effects: [], restart: 'none', error: i18n.t('settingsItems:messages.hotkeyTaken', { keys: platform === 'windows' ? windowsCaps(caps) : caps, other }) };
+      return { write: {}, effects: [], restart: 'none', error: i18n.t('settingsItems:messages.hotkeyTaken', { keys: hotkeyCaps(name, platform), other }) };
     }
   }
   const changed = Object.keys(next).filter((k) => old[k] !== next[k]);

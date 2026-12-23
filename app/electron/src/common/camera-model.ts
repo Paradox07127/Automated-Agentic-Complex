@@ -1,15 +1,11 @@
 // Her camera: config.json's keys, 调整镜头's camera mode, and the `set_render` groups of the saved settings.
+import type { CameraValue } from '../../../../protocol/ui-bridge/desktop.mts';
 import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
 import { current, type SettingValue, settingValues } from './settings.ts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** config.json `framing`: each has its own camera. */
 export type Framing = 'full' | 'bust';
-
-/** `zoom` is 全身's only; 半身's only: `distance` in metres, `fov` in vertical degrees, `head` her head's height in her box as a
- *  share of it, `size` her box's size over 全身's, `rise` its bottom above her screen's as a share of the screen's height, `cover`
- *  her box laid out on her whole screen, over the taskbar or Dock, instead of its visible part. */
-export interface CameraValue { yaw: number; pitch: number; zoom?: number; distance?: number; fov?: number; head?: number; size?: number; rise?: number; cover?: boolean }
 
 type Field = keyof CameraValue;
 

@@ -339,7 +339,7 @@ it('says it is not running, and lets it be restarted, when the shell could not r
     return () => {};
   });
   render(<Harness d={d} agentdOff><ApplyBar /></Harness>);
-  act(() => push({ ...snap, phase: 'config_failed', config_error: 'bad json', processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'stopped' } } }));
+  act(() => push({ ...snap, config_error: 'bad json', processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'stopped' } } }));
   expect(screen.getByText('后台服务未运行')).toBeTruthy();
   expect(screen.queryByText('后台服务正在启动')).toBeNull();
   expect(screen.getByRole('button', { name: '重启后台服务' }).getAttribute('aria-busy')).not.toBe('true');

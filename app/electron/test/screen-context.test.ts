@@ -17,8 +17,8 @@ const rules = parseBlacklist({ mode: 'deny', incognito: true, bundle_ids: ['com.
 const policy = (over: Partial<ContextPolicy> = {}) => ({ ...contextPolicy({}), ...over });
 
 const observation = (text = 'hello', roles: string[] = ['AXStaticText']): Observation => ({
-  snapshotId: 's1', text, nodes: roles.map((role, id) => ({ id, parent: -1, role, label: null, value: null, selection: null, bounds: null })),
-  coverage: { status: 'complete', scope: 'visible_window', reasons: [], capturedNodes: roles.length, capturedChars: text.length },
+  snapshotId: 's1', text, nodes: roles.map((role, id) => ({ id, parent: -1, role })),
+  coverage: { status: 'complete', scope: 'visible_window', reasons: [], captured_nodes: roles.length, captured_chars: text.length },
 });
 
 // ---- Consent

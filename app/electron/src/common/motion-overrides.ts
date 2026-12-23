@@ -1,7 +1,7 @@
 // One character's whole motion override set as config.json `motion_overrides` keeps it
 // (`{character: {chains, pools, blend_in, notes?}}`) and `avatar.motionOverrides.*` carry it.
 import { MOTION_OVERRIDES } from './c3.ts';
-import { isObject, utf8Bytes } from './json.ts';
+import { isKey, isObject } from './json.ts';
 
 interface PoolEntry { clip: string; weight: number }
 
@@ -19,7 +19,7 @@ export interface StoredOverrides {
 const NOTE_LENGTH = 500;
 
 const graphemes = new Intl.Segmenter();
-const key = (v: unknown): v is string => typeof v === 'string' && v !== '' && utf8Bytes(v) <= MOTION_OVERRIDES.keyBytes;
+const key = (v: unknown) => isKey(v, MOTION_OVERRIDES.keyBytes);
 
 /** A `{chains, pools, blend_in, notes?}` object within MOTION_OVERRIDES; null when any part is not. Other keys are ignored. */
 function parseOverrides(value: unknown): StoredOverrides | null {

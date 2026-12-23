@@ -26,7 +26,7 @@ import { rendererPreflight } from '../common/components.ts';
 import {
   componentStoreDir, type Config, IDS, launchCharacter, startupCharacter, statusTitle,
 } from '../common/config.ts';
-import { FeedSource, SharedSource } from '../common/feed.ts';
+import { SharedSource } from '../common/feed.ts';
 import { Inbox, processStatus } from '../common/menus.ts';
 import { hookCommand } from '../common/onboarding.ts';
 import { configStore } from './config-store.ts';
@@ -319,7 +319,7 @@ function recompose(c: Config): Config {
   if (composition.cardTable !== table) void renderer?.restart();
   return composedConfig(c, composition);
 }
-const runtime = new RuntimeCoordinator(Date.now);
+const runtime = new RuntimeCoordinator();
 const runtimeEvents = new PushSource('runtime');
 runtime.observe((s) => runtimeEvents.send(runtimeJson(s)));
 let blockedStartup: string | null = null;
@@ -522,7 +522,6 @@ const supervisor = config && new AgentdSupervisor({
       const ready = blockedStartup === null ? switcher?.agentdReady() : Promise.resolve();
       void ready?.then(() => {
         if (agentdState !== state) return;
-        runtime.send({ kind: 'agentdReady' });
         pushToTalk?.refreshLocale();
       });
       void Promise.all([ready, shellStarted]).then(() => mainOpener.prepare());
@@ -550,7 +549,6 @@ const supervisor = config && new AgentdSupervisor({
     if (state.kind !== 'running' || !supervisor?.plugins.motion_capture) endLiveFollows();
     recorders?.agentd(state.kind === 'running');
   },
-  onHealth: (stage, degraded) => runtime.send({ kind: 'agentdHealth', stage, degraded }),
 });
 const agentdRestart = supervisor && coalescedRestart((full) => { void supervisor.restart(); restartServices('backend', full ? undefined : 'changed'); });
 /** shellPlan of the plug-ins agentd runs with: a 重启后台 after a plug-in changed applies it to what starts with agentd. */
@@ -708,7 +706,6 @@ function syncTalk(switching: boolean): void {
   desktop?.pushState();
 }
 const store = runtimePath === null ? null : new AgentStore(runtimePath, undefined, companionLog);
-const feedSource = store && new FeedSource(store);
 /** voice_state events seen; a /diag/state read that one overtook is dropped. */
 let voiceStates = 0;
 store?.subscribe((e) => {
@@ -1018,10 +1015,7 @@ const live = config && helper && agentdClient !== null && sharedBlacklist && att
   },
   notice: (code, request) => collaboration?.notice(code, request),
   panelFocused: () => collaboration?.holdingFocus() ?? false,
-  feed: (onEvent, onReload) => {
-    const events = store.subscribe(onEvent), reloads = store.onReload(onReload);
-    return () => { events(); reloads(); };
-  },
+  feed: (onEvent, onReload) => store.subscribe(onEvent, onReload),
   enabled: () => supervisor?.plugins.screen_live ?? false,
   blacklist: () => sharedBlacklist.rules(),
   ownPids: collaborationPids,
@@ -1245,7 +1239,7 @@ function opsContext(surface: Surface): OpsContext {
     surface, routes, platform: shellPlatform(), glassSupported: glassOnSystem,
     config: { path: configPath, supportDir: config?.supportDir ?? null, devResources: config?.devResources ?? null,
       agentdStateDir: config?.agentdStateDir ?? null },
-    agentd: agentdClient, store, feedSource,
+    agentd: agentdClient, store, feedSource: store,
     diag: diagSource,
     components: () => composition?.inUse ?? null,
     supervisor: supervisor && agentdRestart && {
@@ -1435,8 +1429,7 @@ function runtimeChanged(): void {
   runtime.send({ kind: 'child', name: 'agentd', state: agentdState, pid: supervisor?.pid ?? null });
   runtime.send({ kind: 'child', name: 'avatar', state: rendererState, pid: renderer?.pid ?? null });
   for (const service of services?.values() ?? []) runtime.send({ kind: 'service', id: service.id, view: service.view });
-  runtime.send({ kind: 'visibility', view: { hidden: hostLink?.hidden ?? false, reason: visibility.reason,
-    fullscreenHidden: watchers?.fullscreenHidden ?? false, clickThroughAll: hostLink?.clickThroughAll ?? false } });
+  runtime.send({ kind: 'visibility', hidden: hostLink?.hidden ?? false });
   menus.refreshIcon();
   desktop?.pushState();
 }
@@ -1566,7 +1559,7 @@ function startDesktop(): void {
       return context.lookTarget();
     },
     ...(turnMarks && { marks: turnMarks }),
-    feed: feedSource,
+    feed: store,
     mouseDowns: presses,
     notifier: new SystemNotifier({ supported: () => Notification.isSupported(), create: (c) => new Notification(c),
       notificationPath: (id) => desktop?.source.notificationPath(id) ?? null, openMain: openMainAt, recent: inbox,

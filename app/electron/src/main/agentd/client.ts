@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { buffer, json as jsonBody } from 'node:stream/consumers';
 import { Backoff, type Health, parseHealth } from '../../common/agentd.ts';
-import { type AgentdApi, type AgentdState, decodeRuntime, decodeState, feedStreamEdge, type SSEEvent, SSEParser } from '../../common/c6.ts';
+import { type AgentdApi, decodeRuntime, feedStreamEdge, type SSEEvent, SSEParser } from '../../common/c6.ts';
 import { parseJson } from '../../common/json.ts';
 import { sleep } from '../../common/sleep.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
@@ -90,10 +90,7 @@ function send(url: URL, method: string, headers: Record<string, string>, idleTim
 /** ui-runtime.json's `base_url` as the origin every request goes to: http on 127.0.0.1 or [::1] with a port, and nothing
  *  else, so the token never leaves this machine's agentd. */
 function loopbackOrigin(baseUrl: string): string {
-  let url: URL | null = null;
-  try {
-    url = new URL(baseUrl);
-  } catch { /* refused below */ }
+  const url = URL.parse(baseUrl);
   if (url === null || url.protocol !== 'http:' || (url.hostname !== '127.0.0.1' && url.hostname !== '[::1]') || url.port === ''
     || url.username !== '' || url.password !== '' || url.pathname !== '/' || url.search !== '' || url.hash !== '') {
     throw new Error('ui-runtime.json: base_url is not http on 127.0.0.1 or [::1] with a port');
@@ -165,12 +162,6 @@ export class AgentdClient implements AgentdApi {
     url.protocol = 'ws:';
     // Node's own option; the DOM type has none.
     return new WebSocket(url, { headers: { Authorization: auth } } as unknown as string[]);
-  }
-
-  async state(): Promise<AgentdState> {
-    const reply = await this.request('GET', '/state');
-    if (reply.status !== 200) throw new Error(`/state: HTTP ${reply.status}`);
-    return decodeState(JSON.parse(reply.body.toString('utf8')));
   }
 
   /** One event-stream connection, sending `lastEventId` as `Last-Event-ID`; rejects with `FeedStatusError` on another

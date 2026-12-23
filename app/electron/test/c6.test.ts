@@ -45,7 +45,7 @@ test('requests carry the ui_token; a 401 reads ui-runtime.json again and retries
   await withRuntime(async (dir, write) => {
     write(fake.url, 'old');
     const client = new AgentdClient(join(dir, 'ui-runtime.json'));
-    assert.deepEqual(await client.state(), { character: null, switchingTo: null });
+    assert.equal((await client.request('GET', '/state')).status, 200);
     token = 'new';
     assert.equal((await client.request('POST', '/speech/cancel', {})).status, 401);
     // The file changed: the next request reads it before sending.

@@ -7,7 +7,7 @@ import { i18n } from '../src/common/i18n.ts';
 import { SCHEME } from '../src/common/ui.ts';
 import type { DictationPorts } from '../src/main/stream/dictation.ts';
 import { CollaborationPanel } from '../src/main/stream/panel.ts';
-import type { CollaborationState } from '../src/main/stream/summary.ts';
+import type { CollaborationState } from '../../../protocol/ui-bridge/desktop.mts';
 
 export type Command =
   | { op: 'show' }

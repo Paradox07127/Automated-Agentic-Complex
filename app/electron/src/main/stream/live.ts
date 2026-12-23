@@ -1,7 +1,8 @@
 // User-initiated collaboration only. Full desktop uses the shared media reader; a user explicitly
 // sharing a single front window uses the helper's isolated per-window stream.
 import { createHash } from 'node:crypto';
-import { collaborationState, type CollaborationState } from './summary.ts';
+import type { CollaborationState } from '../../../../../protocol/ui-bridge/desktop.mts';
+import { collaborationState } from './summary.ts';
 import { FrameReader } from './frame-reader.ts';
 import { sameBounds, WindowNotes, type WindowImage } from './window-notes.ts';
 import { FrameChanges, type DecodePixels } from './changes.ts';

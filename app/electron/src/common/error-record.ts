@@ -1,5 +1,6 @@
 // `<support>/logs/error.jsonl`: one JSON line per error the shell sees, with a stable `code` (docs/architecture/shell.md
 // 「错误记录」), and repeats within a minute folded into a count. No prompt text, tool input, op arguments or secrets.
+import { cut } from './json.ts';
 
 type ErrorComponent = 'shell' | 'renderer-link' | 'bridge' | 'page' | 'agentd' | 'host' | 'helper' | 'tts';
 
@@ -37,8 +38,6 @@ interface ErrorRecord extends ErrorInput {
 
 /** `windowMs`: repeats of a (component, code, message) within it fold into one count line; message and detail are cut to these. */
 export const ERROR_LOG = { windowMs: 60_000, maxMessage: 300, maxDetail: 500 } as const;
-
-const cut = (text: string, max: number) => [...text].slice(0, max).join('');
 
 /** The first occurrence of a (component, code, message) is written at once; its repeats are one line with their count when
  *  its minute is over, and while they go on, one line a minute. `flush` is to be called at least once a minute. */

@@ -200,10 +200,9 @@ export class StackSource implements EventSource {
   }
 
   subscribe(onEvent: (e: StreamEvent) => void): Cancel {
-    const s = (e: StreamEvent) => onEvent(e);
-    this.subscribers.add(s);
-    s(this.event());
-    return () => { this.subscribers.delete(s); };
+    this.subscribers.add(onEvent);
+    onEvent(this.event());
+    return () => { this.subscribers.delete(onEvent); };
   }
 
   focusNow(): void {

@@ -1,26 +1,9 @@
 // `camera.*`: the 调整镜头 overlay page's state and input; only that page is served.
+import type { CameraValue } from '../../../protocol/ui-bridge/desktop.mts';
 import type { Region } from './desktop';
 import type { Unsubscribe } from './protocol';
 
-/** The camera of the framing config.json holds: degrees and a zoom of 1 to 4. */
-export interface CameraValue {
-  yaw: number;
-  pitch: number;
-  /** Only in full. */
-  zoom?: number;
-  /** 半身's camera distance in metres, 0.5 to 3; only in bust. */
-  distance?: number;
-  /** 半身's vertical field of view in degrees, 20 to 60; only in bust. */
-  fov?: number;
-  /** 半身: her head's height in her box, 0.4 to 0.75 of it; only in bust. */
-  head?: number;
-  /** 半身: her box's size over 全身's, 0.5 to 2; only in bust. */
-  size?: number;
-  /** 半身: her box's bottom above her screen's, 0 to 0.7 of the screen's height; only in bust. */
-  rise?: number;
-  /** 半身: her box laid out on her whole screen, over the taskbar or Dock, instead of its visible part; only in bust. */
-  cover?: boolean;
-}
+export type { CameraValue };
 
 export interface CameraOverlayState {
   /** The receiving area over her, in page points. */

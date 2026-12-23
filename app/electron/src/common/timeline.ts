@@ -1,5 +1,6 @@
 import { type BlacklistRules, redactText } from './attention.ts';
 import { type CaptureWindow, captureBlockReason, isSecureNode } from './capture-rules.ts';
+import { str } from './json.ts';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 
 export type TimelineKind = 'window' | 'click' | 'context_menu' | 'shortcut' | 'submit' | 'text_input' | 'selection';
@@ -30,8 +31,6 @@ export interface TimelineRecord {
   text: string | null;
   tree: TimelineTree | null;
 }
-
-const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
 /** An `input.action`'s `target`, whose `label` is AXTitle, else AXDescription, else the placeholder. */
 export function toTarget(raw: unknown): TimelineTarget | null {

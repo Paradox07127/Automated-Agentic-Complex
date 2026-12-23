@@ -1,7 +1,7 @@
 // The values of `character.*` and `mmd.*`: character.list entries, motion_tool's lines and failures, config.json `motion_playlist`.
 import { BridgeFailure } from './bridge.ts';
 import { characterDefinitionFromObject } from './config.ts';
-import { isObject, utf8Bytes } from './json.ts';
+import { isKey, isObject, parseJson } from './json.ts';
 
 type Json = Record<string, unknown>;
 
@@ -39,11 +39,7 @@ export function importCounts(outfits: unknown, motions: unknown, mmd: unknown, b
 }
 
 /** An action, appearance or character id of 1–64 UTF-8 bytes, else null. */
-export function motionID(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
-  const bytes = utf8Bytes(value);
-  return bytes >= 1 && bytes <= 64 ? value : null;
-}
+export const motionID = (value: unknown): string | null => (isKey(value, 64) ? value : null);
 
 /** A trimmed title of 1–64 characters, else null. */
 export function motionTitle(value: unknown): string | null {
@@ -62,13 +58,10 @@ const REASONS = new Set(['too_many_actions', 'too_many_media', 'bad_vmd', 'too_l
 /** A tool's failure: its last stderr line `{reason, detail}` with a reason of `reasons` (any reason for null; motion_tool's by
  *  default), else `internal` with the stderr's end. */
 export function toolFailure(stderr: string, reasons: ReadonlySet<string> | null = REASONS): MotionFailure {
-  const last = stderr.split(/\r?\n/).filter((l) => l !== '').at(-1) ?? '';
-  try {
-    const line: unknown = JSON.parse(last);
-    if (isObject(line) && typeof line.reason === 'string' && (reasons === null || reasons.has(line.reason))) {
-      return { reason: line.reason, detail: typeof line.detail === 'string' ? line.detail : '' };
-    }
-  } catch { /* not a failure line */ }
+  const line = parseJson(stderr.split(/\r?\n/).filter((l) => l !== '').at(-1) ?? '');
+  if (isObject(line) && typeof line.reason === 'string' && (reasons === null || reasons.has(line.reason))) {
+    return { reason: line.reason, detail: typeof line.detail === 'string' ? line.detail : '' };
+  }
   return { reason: 'internal', detail: stderr.slice(-2000).trim() };
 }
 

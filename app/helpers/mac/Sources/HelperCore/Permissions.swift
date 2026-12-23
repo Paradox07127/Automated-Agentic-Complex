@@ -32,9 +32,6 @@ enum Permissions {
             "microphone": microphone(),
             "automation": automation(),
             "inputMonitoring": inputMonitoring(),
-            // Local SpeechAnalyzer modules use the microphone grant. SFSpeechRecognizer's server
-            // permission does not apply and requesting it can terminate a helper launched by another app.
-            "speech": "notApplicable",
             "notifications": notifications(),
             "browserAutomation": Browser.automation(),
         ]

@@ -1,3 +1,4 @@
+import type { UnreadItem } from '../../../../protocol/ui-bridge/desktop.mts';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { asObject, errorText, finiteNumber } from '../../../../protocol/ui-bridge/values.mts';
 import type { ChildState } from './agentd.ts';
@@ -8,8 +9,6 @@ import type { StreamEvent } from './page.ts';
 export interface MenuOption { id: string; name: string }
 
 interface MenuAnnouncement { id: string; text: string; time: string; unread: boolean }
-
-export interface UnreadItem { kind: 'line' | 'thought'; id: string; text: string }
 
 export function unreadItem(v: unknown): UnreadItem | null {
   const o = asObject(v);

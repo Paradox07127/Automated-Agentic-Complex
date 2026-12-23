@@ -1,5 +1,4 @@
-// C3 as the Companion speaks it: the NDJSON framing, the messages this shell reads
-// and sends, the Companion's hello and the heartbeat watchdog. Sockets and processes are src/main's.
+// C3 as the Companion speaks it: the framing, the messages, its hello and the heartbeat watchdog.
 import errors from '../../../../protocol/errors/errors.json' with { type: 'json' };
 import type { A2c, C2a } from './c3.generated.ts';
 import { isObject, parseJson, utf8Bytes } from './json.ts';
@@ -48,11 +47,7 @@ export type Actions = A2c['actions'];
 export type ActionRow = Actions['actions'][number];
 export type ActionPlayed = A2c['action_played'];
 
-/**
- * What this shell always lists in its `hello`: it reads global hit capsules, watches heartbeats, reads and drives
- * actions and asks her to walk clear of its main window. A capability is added
- * here with the code that honours it.
- */
+/** What this shell always lists in its `hello`. */
 export const COMPANION_CAPABILITIES = ['capsules_global', 'watchdog', 'actions', 'keep_clear', 'action_loop', 'layers', 'mod_settings'];
 
 /** The message as one line with its `\n`; throws when it would exceed MAX_LINE bytes. */
@@ -113,7 +108,7 @@ export class LineFramer {
 }
 
 /** `traceEpoch` goes on the line when `capabilities` lists `trace`. */
-export function companionHello(pid: number, build: CompanionBuild, capabilities: string[] = COMPANION_CAPABILITIES,
+export function companionHello(pid: number, build: CompanionBuild, capabilities: string[],
   traceEpoch?: number): C2a['hello'] {
   const hello: C2a['hello'] = { v: 1, type: 'hello', role: 'companion', pid, protocol: PROTOCOL, capabilities, build };
   if (capabilities.includes('trace')) hello.trace_epoch = traceEpoch;

@@ -52,15 +52,10 @@
       "processes.*.pid",
       "processes.*.backoff",
       "processes.*.reason",
-      "processes.*.stage",
       "processes.*.code",
       "processes.*.detail",
       "character.current",
       "character.shown",
-      "character.agentd",
-      "character.pending",
-      "character.failure",
-      "visibility.reason",
       "tts.reason",
       "tts.retry_after_s",
       "services.*.state",
@@ -68,8 +63,6 @@
       "services.*.detail"
     ],
     "value": {
-      "revision": 1,
-      "phase": "interactive",
       "config_error": null,
       "processes": {
         "agentd": {
@@ -77,7 +70,6 @@
           "pid": 1,
           "backoff": null,
           "reason": null,
-          "stage": null,
           "code": null,
           "detail": null
         },
@@ -86,7 +78,6 @@
           "pid": 1,
           "backoff": null,
           "reason": null,
-          "stage": null,
           "code": null,
           "detail": null
         }
@@ -94,19 +85,12 @@
       "character": {
         "current": "si",
         "shown": "si",
-        "agentd": "si",
-        "pending": null,
-        "switching": false,
-        "failure": null
+        "switching": false
       },
       "visibility": {
-        "hidden": false,
-        "reason": null,
-        "fullscreen_hidden": false,
-        "click_through_all": false
+        "hidden": false
       },
       "tts": {
-        "provider": "none",
         "state": "off",
         "reason": "not_configured",
         "retry_after_s": null
@@ -161,8 +145,7 @@
           "detail": null,
           "reachable": null
         }
-      },
-      "degraded": []
+      }
     }
   },
   {

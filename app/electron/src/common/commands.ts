@@ -1,6 +1,6 @@
 // agentd's `/feed` `looks` event.
 import { motionID } from './character.ts';
-import { isObject } from './json.ts';
+import { isObject, parseJson } from './json.ts';
 import { modValues, type ModValues } from './looks.ts';
 
 /** agentd's `/feed` `looks` event: her own change of appearance, layers or one appearance's mod switches. */
@@ -20,12 +20,7 @@ const layerIds = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) 
 /** Null for another event, or one with any part that does not decode: none of it is carried out. */
 export function feedLooks(e: { event: string; data: string }): FeedLooks | null {
   if (e.event !== 'looks') return null;
-  let v: unknown;
-  try {
-    v = JSON.parse(e.data);
-  } catch {
-    return null;
-  }
+  const v = parseJson(e.data);
   if (!isObject(v) || !Object.keys(v).every((k) => LOOKS_KEYS.includes(k))) return null;
   const { seq, request_id: requestId, appearance, layers, mod_settings: mods } = v;
   if (!Number.isInteger(seq) || typeof requestId !== 'string' || !/^[0-9a-f]{16}$/.test(requestId)) return null;

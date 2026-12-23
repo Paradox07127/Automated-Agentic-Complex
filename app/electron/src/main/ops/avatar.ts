@@ -15,7 +15,7 @@ import { isObject } from '../../common/json.ts';
 import {
   type AppearanceOption, type LayerOption, type ModReceipt, modValues, type ModValues, type SwitchReply,
 } from '../../common/looks.ts';
-import { chainArgs, chainFailure, chainProposal, chainRefused, chainRejected, chainReply, playChainArg } from '../../common/motion-chain.ts';
+import { chainArgs, chainFailure, chainRefused, chainRejected, chainReply, playChainArg } from '../../common/motion-chain.ts';
 import {
   loadOverrides, overridesArg, overridesEmpty, overridesJson, sentOverrides, storeOverrides,
 } from '../../common/motion-overrides.ts';
@@ -344,9 +344,9 @@ export function avatarOps(ctx: OpsContext): Ops {
     }
   };
 
-  const motionChain = (check: boolean) => async ([value]: unknown[]) => {
-    const proposal = chainProposal(value);
-    if (proposal === null) throw new BridgeFailure('invalid_args', '{schema, character, package_key, edits: 1+ of set, replace, insert or blend, or a lone restore}');
+  const motionChain = (check: boolean) => async ([proposal]: unknown[]) => {
+    // The tool refuses a proposal that breaks its shape or names a clip she lacks.
+    if (!isObject(proposal)) throw new BridgeFailure('invalid_args', '{schema, character, package_key, edits}');
     const link = ctx.avatar, sw = ctx.switcher;
     if (!ctx.library?.catalog || !link || !sw) throw new BridgeFailure('failed', NO_LINK());
     if (check) return runChain(proposal, characterOrFail(), true);

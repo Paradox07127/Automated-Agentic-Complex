@@ -1,29 +1,11 @@
-import { type AttentionSample, decodeRect, type HelperY, type Rect as HelperRect, type ReflexState } from './attention.ts';
-import { asObject, finiteNumber } from '../../../../protocol/ui-bridge/values.mts';
+import { type AttentionSample, fromHelper, type HelperY, type Rect as HelperRect, type ReflexState } from './attention.ts';
 import type { KeepClearRect } from './keepclear.ts';
-import type { Rect } from './placement.ts';
+import type { C12Focus } from './ops.generated.ts';
 
 /** Points. A field over `fieldMax` is a document view, of which only the caret counts. */
 const FEED = { fieldMax: { w: 800, h: 160 }, caretGrow: { w: 60, h: 8 } } as const;
 
-export function fromHelper(r: HelperRect, mainHeight: number, y: HelperY): Rect {
-  return { x: r.x, y: y(r.y, r.height, mainHeight), w: r.width, h: r.height };
-}
-
-export interface Focus { pid: number; frame: HelperRect; caret: HelperRect | null; editable: boolean }
-
-export function decodeFocus(v: unknown): Focus | null {
-  const o = asObject(v);
-  const frame = o && decodeRect(o.frame);
-  if (!o || !frame || finiteNumber(o.pid) === null) return null;
-  return { pid: o.pid as number, frame, caret: decodeRect(o.caret), editable: o.editable === true };
-}
-
-export function decodeRects(v: unknown): HelperRect[] {
-  return Array.isArray(v) ? v.map(decodeRect).filter((x): x is HelperRect => x !== null) : [];
-}
-
-interface FeedReading { focus: Focus | null; buttons: HelperRect[]; banners: HelperRect[]; ime: HelperRect[]; reflex: ReflexState | null }
+interface FeedReading { focus: C12Focus | null; buttons: HelperRect[]; banners: HelperRect[]; ime: HelperRect[]; reflex: ReflexState | null }
 
 export function feedRects(r: FeedReading, mainHeight: number, y: HelperY, unit: number): KeepClearRect[] {
   const out: KeepClearRect[] = [];
@@ -40,7 +22,7 @@ export function feedRects(r: FeedReading, mainHeight: number, y: HelperY, unit: 
   out.push(...r.banners.map((b): KeepClearRect => ({ kind: 'banner', frame: at(b) })));
   out.push(...r.ime.map((b): KeepClearRect => ({ kind: 'ime', frame: at(b) })));
   const x = r.reflex;
-  if (x) out.push({ kind: x.kind, frame: { x: x.rect.x, y: x.rect.y, w: x.rect.width, h: x.rect.height } });
+  if (x) out.push({ kind: x.kind, frame: x.rect });
   return out;
 }
 

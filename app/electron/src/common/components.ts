@@ -1,8 +1,7 @@
 // C11 composition locks and component manifests, and what a missing component does to the renderer (docs/components.md §4).
-import { type Backoff, type ChildState, crashState, failedState } from './agentd.ts';
+import { type Backoff, type ChildState, crashState, failedState, preflightFailure } from './agentd.ts';
 import type { Failure } from './c3.ts';
 import type { Config } from './config.ts';
-import { i18n } from './i18n.ts';
 import { finite, isObject, parseJson } from './json.ts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
@@ -92,13 +91,7 @@ export function dropUnmet(lock: Lock, loaded: Manifest[], failures: ComponentFai
 }
 
 /** Why the renderer does not start with this config; null when it may. */
-export function rendererPreflight(config: Config): ChildState | null {
-  if (Object.hasOwn(config.missingComponents, 'renderer')) return { kind: 'failed', reason: i18n.t('appCommon:child.missingComponent', { id: 'renderer' }) };
-  if (config.characterLibraryMissing.length > 0) {
-    return { kind: 'failed', reason: i18n.t('appCommon:child.noLibrary', { ids: config.characterLibraryMissing.join(' ') }) };
-  }
-  return null;
-}
+export const rendererPreflight = (config: Config): ChildState | null => preflightFailure(config, ['renderer']);
 
 /** The renderer's state after it exits: 78 (the package does not load), 69 (no usable Metal device) and 71 (Vulkan cannot run)
  * fail without a restart. `cause` is the failure it gave; without its code the exit status's generic one stands. */

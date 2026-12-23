@@ -1,5 +1,6 @@
 import { type AttentionWindow, type BlacklistRules, mayBePrivate, redactText } from './attention.ts';
 import { type CaptureWindow, captureBlockReason, isSecureNode } from './capture-rules.ts';
+import { cut, int, str } from './json.ts';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 
 type ActivityKind = 'app' | 'window' | 'focus' | 'value' | 'selection';
@@ -25,7 +26,7 @@ export interface ActivityEvent {
   edits: number | null;
 }
 
-/** Read from the helper's `ax_element`. `key` is the helper's `element_key` (the element's `CFHash`), or, where the helper does not give one (Windows), a key made from what the element reads. */
+/** `key` is the helper's `element_key`, or, where it gives none (Windows), one made from what the element reads. */
 export interface ActivityElement {
   key: string;
   pid: number;
@@ -55,9 +56,6 @@ function elementEvent(e: ActivityElement, kind: ActivityKind, ts: number): Activ
     role: e.role, subrole: e.subrole, label: e.label, value: null, value_len: null, shrink: null, edits: null };
 }
 
-export const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
-const int = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) ? v : null);
-
 /** An `ax.notification`'s `element` as the focused element of the watched app; null when the
  *  helper could not read one. The key is `element_key`, else the element's pid, roles and label. */
 export function decodeElement(raw: unknown, pid: number, app: string | null, bundleId: string | null): ActivityElement | null {
@@ -72,7 +70,6 @@ export function decodeElement(raw: unknown, pid: number, app: string | null, bun
 }
 
 interface ValueGroup { element: ActivityElement; first: number; last: number; shrink: number; edits: number }
-type Pending = { event: ActivityEvent } | { group: ValueGroup; closedAt: number };
 
 /** Turns AX notifications into few events. Every event leaves through `tick`, stamped with the time it was closed, so a
  *  batch stays in time order. Times in Unix seconds. */
@@ -81,7 +78,7 @@ export class ActivityCoalescer {
   static readonly VALUE_MAX_SPAN = 10;
   static readonly SELECTION_QUIET = 0.8;
 
-  private outbox: Pending[] = [];
+  private outbox: ActivityEvent[] = [];
   private group: ValueGroup | null = null;
   private focusedKey: string | null = null;
   private knownLength: number | null = null;
@@ -96,13 +93,13 @@ export class ActivityCoalescer {
     this.lastApp = { pid: e.pid, bundleId: e.bundleId };
     this.lastWindow = null;
     this.lastFocus = null;
-    this.outbox.push({ event: elementEvent(e, 'app', ts) });
+    this.outbox.push(elementEvent(e, 'app', ts));
   }
 
   window(e: ActivityElement, ts: number): void {
     if (this.lastWindow && this.lastWindow.title === e.windowTitle && this.lastWindow.doc === e.doc) return;
     this.lastWindow = { title: e.windowTitle, doc: e.doc };
-    this.outbox.push({ event: elementEvent(e, 'window', ts) });
+    this.outbox.push(elementEvent(e, 'window', ts));
   }
 
   focus(e: ActivityElement, ts: number): void {
@@ -112,7 +109,7 @@ export class ActivityCoalescer {
     this.lastFocus = { key: e.key, role: e.role, label: e.label };
     if (this.focusedKey !== e.key) this.knownLength = e.valueLength;
     this.focusedKey = e.key;
-    this.outbox.push({ event: elementEvent(e, 'focus', ts) });
+    this.outbox.push(elementEvent(e, 'focus', ts));
   }
 
   /** `e.valueLength` is the length right after the change. */
@@ -149,21 +146,10 @@ export class ActivityCoalescer {
       const last = this.lastSelection;
       if (text !== '' && (last === null || last.key !== pending.element.key || last.text !== text)) {
         this.lastSelection = { key: pending.element.key, text };
-        const event = elementEvent(pending.element, 'selection', now);
-        event.value = text;
-        event.value_len = [...text].length;
-        this.outbox.push({ event });
+        this.outbox.push({ ...elementEvent(pending.element, 'selection', now), value: text, value_len: [...text].length });
       }
     }
-    const out = this.outbox.map((p) => {
-      if ('event' in p) return p.event;
-      const event = elementEvent(p.group.element, 'value', p.closedAt);
-      event.value = p.group.element.value;
-      event.value_len = p.group.element.valueLength;
-      event.shrink = p.group.shrink;
-      event.edits = p.group.edits;
-      return event;
-    });
+    const out = this.outbox;
     this.outbox = [];
     return out;
   }
@@ -171,8 +157,9 @@ export class ActivityCoalescer {
   /** Into the outbox in time order: a run closed at its last edit can be older than events queued since. */
   private close(ts: number): void {
     if (!this.group) return;
-    const after = this.outbox.findIndex((p) => ('event' in p ? p.event.ts : p.closedAt) > ts);
-    this.outbox.splice(after === -1 ? this.outbox.length : after, 0, { group: this.group, closedAt: ts });
+    const { element, shrink, edits } = this.group, after = this.outbox.findIndex((e) => e.ts > ts);
+    this.outbox.splice(after === -1 ? this.outbox.length : after, 0,
+      { ...elementEvent(element, 'value', ts), value: element.value, value_len: element.valueLength, shrink, edits });
     this.group = null;
   }
 }
@@ -180,9 +167,6 @@ export class ActivityCoalescer {
 const WINDOW_MAX = 256;
 const DOC_MAX = 512;
 const LABEL_MAX = 120;
-
-/** Counted in code points, as agentd counts. */
-const prefix = (s: string, n: number) => [...s].slice(0, n).join('');
 
 /** The sampled front window's state with the event's own window title, which may be
  *  newer than the sample's. A browser shares one pid across windows, so the sample is trusted only when the titles agree. */
@@ -217,8 +201,8 @@ export function filterEvent(e: ActivityEvent, window: CaptureWindow, rules: Blac
     out.label = out.label === null ? null : redactText(out.label);
     out.value = out.value === null ? null : redactText(out.value);
   }
-  out.window = out.window === null ? null : prefix(out.window, WINDOW_MAX);
-  out.doc = out.doc === null ? null : prefix(out.doc, DOC_MAX);
-  out.label = out.label === null ? null : prefix(out.label, LABEL_MAX);
+  out.window = out.window === null ? null : cut(out.window, WINDOW_MAX);
+  out.doc = out.doc === null ? null : cut(out.doc, DOC_MAX);
+  out.label = out.label === null ? null : cut(out.label, LABEL_MAX);
   return out;
 }

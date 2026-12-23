@@ -1,14 +1,15 @@
-import { WHEEL_BOX } from '../../../../protocol/ui-bridge/desktop.mts';
+import { type DockReason, type PanelSide, type UnreadItem, WHEEL_BOX } from '../../../../protocol/ui-bridge/desktop.mts';
+import { boxContains } from './c3.ts';
 import { type AnchorInput, AnchorTracker, shift } from './desktop-anchor.ts';
 import type { SelectionCommand } from './desktop-hotkey.ts';
 import type { WindowCommand } from './handover.ts';
+import { gap } from './keepclear.ts';
 import {
-  anchorPayload, type AnchorPayload, type Bust, cardIn, type CardInsets, type DockReason, EDGE, facingInset, fallbackInsets, type FollowState, GAP,
-  headTop, inset, keepOutOf, type LayoutInput, layoutScreen, overlaps, place, type PanelKind, type PanelPlacement, type PanelRequest, type PanelSide,
+  anchorPayload, type AnchorPayload, type Bust, cardIn, type CardInsets, EDGE, facingInset, fallbackInsets, type FollowState, GAP,
+  headTop, inset, keepOutOf, type LayoutInput, layoutScreen, overlaps, place, type PanelKind, type PanelPlacement, type PanelRequest,
   type SideMemory, type UserOffset, userOffset, wheelFrame,
 } from './desktop-layout.ts';
 import { contains, maxX, maxY, midX, midY, offset, type Point, type Rect, sameRect, type ScreenInfo } from './placement.ts';
-import type { UnreadItem } from './menus.ts';
 import { sameList } from './surfaces.ts';
 
 export interface FollowPanel {
@@ -89,11 +90,6 @@ function depth(a: Rect, b: Rect): number {
   return Math.max(0, Math.min(Math.min(maxX(a), maxX(b)) - Math.max(a.x, b.x), Math.min(maxY(a), maxY(b)) - Math.max(a.y, b.y)));
 }
 
-function distance(a: Rect, b: Rect): number {
-  const dx = Math.max(0, b.x - maxX(a), a.x - maxX(b)), dy = Math.max(0, b.y - maxY(a), a.y - maxY(b));
-  return Math.sqrt(dx * dx + dy * dy);
-}
-
 function attachEdge(f: Rect, side: PanelSide): Rect {
   switch (side) {
     case 'right': return { x: f.x, y: f.y, w: 0, h: f.h };
@@ -134,7 +130,7 @@ export class DesktopFollow {
   private reserved: Rect[] = [];
 
   reserve(areas: Rect[]) {
-    if (areas.length === this.reserved.length && areas.every((r, i) => sameRect(r, this.reserved[i]))) return;
+    if (sameList(areas, this.reserved, sameRect)) return;
     this.reserved = areas;
     for (const kind of ['bubble', 'chip'] as const) {
       if (this.applied[kind] && !this.pins[kind]) this.placeNow.add(kind);
@@ -462,7 +458,7 @@ export class DesktopFollow {
     const slot = this.defaultSlot(kind, live), u = this.unit;
     if (slot && Math.hypot(frame.x - slot.x, maxY(frame) - maxY(slot)) <= SNAP_DISTANCE * u) {
       this.offsets.clear(kind);
-    } else if (distance(frame, live) > PIN_DISTANCE * u) {
+    } else if (gap(frame, live) > PIN_DISTANCE * u) {
       this.offsets.clear(kind);
       this.pins[kind] = { topLeft: { x: frame.x, y: maxY(frame) }, screen: this.lastInput?.screen ?? null };
     } else {
@@ -590,7 +586,7 @@ export class DesktopFollow {
     if (shift(box, this.followed) > followRadius(box.h, this.unit)) return true;
     const head = this.head(box);
     if (this.faceSince !== null && now - this.faceSince >= FACE_HOLD) return true;
-    const screen = screens.find((s) => head.x >= s.frame.x && head.x < maxX(s.frame) && head.y >= s.frame.y && head.y < maxY(s.frame));
+    const screen = screens.find((s) => boxContains(s.frame, head));
     if (!screen) return false;
     const u = this.unit, v = inset(screen.visibleFrame, EDGE * u);
     for (const p of this.attached(shown)) {
@@ -616,7 +612,7 @@ export class DesktopFollow {
     for (const p of this.attached(shown)) {
       if (p.kind === 'bubble' && face && overlaps(p.card, face)) return true;
       const edge = attachEdge(p.card, p.side);
-      if (distance(this.head(live), edge) - distance(this.head(followed), edge) > far) return true;
+      if (gap(this.head(live), edge) - gap(this.head(followed), edge) > far) return true;
     }
     return false;
   }

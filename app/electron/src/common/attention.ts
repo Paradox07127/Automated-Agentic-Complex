@@ -1,6 +1,9 @@
 // The attention heartbeat's rules: the platform helper's `attention.sample` reading in, the bodies of agentd's `POST /context/attention` and `POST /user/coarse` and the derived scene state out.
 import { asObject, finiteNumber } from '../../../../protocol/ui-bridge/values.mts';
 import type { C12AudioClient, C12InputCounters, C12InputIdles, HelperResults } from './ops.generated.ts';
+import type { Box } from './c3.ts';
+import { contains } from './capture.ts';
+import { cut } from './json.ts';
 import type { HelperAnswer } from './push-to-talk.ts';
 
 /** `attention.sample`'s result. */
@@ -937,17 +940,12 @@ export function redactText(text: string): string {
   return READ_APART.test(text) ? hideAlso(text, out, redactSecondPass(pythonFirstPass(text), PYTHON)) : out;
 }
 
-/** `window` and `displays` in helper (CG global) coordinates. A zoomed window leaves the menu bar out, so it doesn't count. */
-function coversDisplay(window: Rect, displays: readonly Rect[]): boolean {
-  return displays.some((d) => d.x >= window.x && d.y >= window.y && d.x + d.width <= window.x + window.width
-    && d.y + d.height <= window.y + window.height);
-}
-
 /** `screenModeDecides` (the platform's `screenModeDecidesFullscreen`): Windows's helper tells a maximized window from a
  *  fullscreen one, which bounds alone cannot where no taskbar is shown. Without a screen_mode the bounds decide. */
 function fullscreen(bounds: Rect | null, mode: RawAttention['screen_mode'], displays: readonly Rect[], screenModeDecides: boolean): boolean {
   if (screenModeDecides && mode !== null) return mode === 'fullscreen' || mode === 'exclusive';
-  return bounds !== null && coversDisplay(bounds, displays);
+  // A zoomed window leaves the menu bar out, so it doesn't count.
+  return bounds !== null && displays.some((d) => contains(bounds, d));
 }
 
 /** Whether the front process plays audio, null when unknown. */
@@ -1179,8 +1177,7 @@ export function attentionPayload(s: AttentionSample, rules: BlacklistRules, ownP
     front = { app: s.front.app, bundle_id: s.front.bundleId };
   } else {
     const w = s.front ?? { app: null, bundleId: null, pid: null, windowId: null, title: null, urlHost: null };
-    // agentd truncates by code points, so the title is cut the same way.
-    const title = w.title === null ? null : [...(redact ? redactText(w.title) : w.title)].slice(0, TITLE_MAX).join('');
+    const title = w.title === null ? null : cut(redact ? redactText(w.title) : w.title, TITLE_MAX);
     front = { app: w.app, bundle_id: w.bundleId, pid: w.pid, window_id: w.windowId, title, url_host: w.urlHost };
     if (w.category != null) front.category = w.category;
     if (s.secureInput) delete front.title;
@@ -1237,11 +1234,9 @@ export const appKitY: HelperY = (top, height, mainHeight) => mainHeight - top - 
 export const helperY: HelperY = (top) => top;
 
 /** A rect in helper coordinates in C3 global points; `mainHeight` is the main display's height. */
-function toAppKit(r: Rect, mainHeight: number, y: HelperY): Rect {
-  return { x: r.x, y: y(r.y, r.height, mainHeight), width: r.width, height: r.height };
-}
+export const fromHelper = (r: Rect, mainHeight: number, y: HelperY): Box => ({ x: r.x, y: y(r.y, r.height, mainHeight), w: r.width, h: r.height });
 
-export interface ReflexState { kind: 'video' | 'game'; rect: Rect }
+export interface ReflexState { kind: 'video' | 'game'; rect: Box }
 
 /** "video" while the front app plays one, "game" for a games-category app or a fullscreen window that kept the GPU busy for
  *  3 beats; null otherwise. Rects in C3 global points. */
@@ -1259,9 +1254,9 @@ export class Reflex {
   update(s: AttentionSample, mainHeight: number | null, videoRect: Rect | null): ReflexState | null {
     this.gpuBeats = s.fullscreen === true && (s.frontGpu ?? 0) >= Reflex.GAME_GPU ? this.gpuBeats + 1 : 0;
     if (mainHeight === null) return null;
-    const frame = s.frontBounds && toAppKit(s.frontBounds, mainHeight, this.y);
+    const frame = s.frontBounds && fromHelper(s.frontBounds, mainHeight, this.y);
     if (s.frontVideo === true && s.front?.pid != null) {
-      const rect = videoRect ? toAppKit(videoRect, mainHeight, this.y) : frame;
+      const rect = videoRect ? fromHelper(videoRect, mainHeight, this.y) : frame;
       if (rect) return { kind: 'video', rect };
     }
     if (frame && (s.front?.category?.endsWith('games') === true || this.gpuBeats >= 3)) return { kind: 'game', rect: frame };

@@ -243,9 +243,6 @@ export interface SupervisorOptions extends ChildOptions {
   c6Contract?: string;
   /** Seconds between checks of an agentd port held by another process; TIMING.portRecheck when absent. */
   portRecheck?: number;
-  /** /health's stage and degraded subsystems while starting, each time either changes;
-   *  then, just after `running`, a null stage with the ready reply's degraded list. */
-  onHealth?: (stage: string | null, degraded: string[]) => void;
   /** Electron `session.resolveProxy`, asked before each launch; absent: agentd keeps the inherited proxy variables. */
   resolveProxy?: (url: string) => Promise<string>;
 }
@@ -341,7 +338,7 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
     // The watch runs on seconds this launch was probed: a gap between two probes longer than one ever takes is a system
     // sleep, in which neither agentd nor the shell ran.
     const launchGen = this.generation, watch = new HealthWatch();
-    let stage: string | null = null, degraded: string[] = [], awake = 0, read = seconds();
+    let awake = 0, read = seconds();
     const probe = async () => {
       const reply = await health(port);
       if (launchGen !== this.generation) return;
@@ -357,14 +354,7 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
           return;
         }
         this.setState({ kind: 'running' });
-        // After `running`: a state change clears the stage and degraded already reported for this run.
-        if (reply.kind === 'ready') this.options.onHealth?.(null, reply.degraded);
         return;
-      }
-      if (reply.kind === 'starting' && (reply.stage !== stage || reply.degraded.join('\n') !== degraded.join('\n'))) {
-        stage = reply.stage;
-        degraded = reply.degraded;
-        this.options.onHealth?.(stage, degraded);
       }
       if (step.action === 'kill') {
         this.kill(step.reason);

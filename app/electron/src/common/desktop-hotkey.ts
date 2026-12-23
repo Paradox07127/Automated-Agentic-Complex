@@ -1,6 +1,6 @@
 import { i18n } from './i18n.ts';
 import type { SelectionDecision } from './screen-context.ts';
-import { canonicalHotkey, hotkeyCaps } from './settings.ts';
+import { canonicalHotkey, HOTKEY_KEYS, hotkeyCaps } from './settings.ts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 const PARTS: Record<string, string> = { control: 'Control', option: 'Alt', shift: 'Shift', command: 'Command', space: 'Space' };
@@ -95,14 +95,9 @@ export class GlobalHotkeys {
 
 export interface KeyInput { type: string; code: string; control: boolean; alt: boolean; shift: boolean; meta: boolean }
 
-const CODE_KEYS = new Map<string, string>([['Space', 'space'],
-  ...[...'abcdefghijklmnopqrstuvwxyz'].map((c): [string, string] => [`Key${c.toUpperCase()}`, c]),
-  ...[...'0123456789'].map((d): [string, string] => [`Digit${d}`, d]),
-  ...Array.from({ length: 12 }, (_, i): [string, string] => [`F${i + 1}`, `f${i + 1}`])]);
-
 export function recordedHotkey(input: KeyInput): string | null {
-  const key = CODE_KEYS.get(input.code);
-  if (key === undefined) return null;
+  const key = input.code.replace(/^(Key|Digit)/, '').toLowerCase();
+  if (!HOTKEY_KEYS.has(key)) return null;
   const fn = key.length > 1 && key.startsWith('f');
   if (!fn && !input.control && !input.alt && !input.meta) return null;
   const held = ([[input.control, 'control'], [input.alt, 'option'], [input.shift, 'shift'], [input.meta, 'command']] as const)

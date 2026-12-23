@@ -1,5 +1,6 @@
 // 调整大小's resize mode: one uniform scale with her foot's midpoint fixed, and the height of her standing line. Rects are in
 // the placement space (y up).
+import { placementBox } from './desktop-anchor.ts';
 import { type Point, type Rect, sameRect, type ScreenInfo, screenUnderFoot } from './placement.ts';
 
 type ResizePhase = 'editing' | 'committed' | 'cancelled';
@@ -118,11 +119,7 @@ export interface ResizeStart {
  *  per point at a point. */
 export function resizeStart(placement: { x: number; y: number; scale: number } | null, windowFrame: Rect | null,
   screens: ScreenInfo[], unitAt: (p: Point) => number): ResizeStart | null {
-  // The anchor is the bottom centre; scale 1 is 540×780 pt.
-  const unit = placement ? unitAt(placement) : 1;
-  const frame = placement
-    ? { x: placement.x - 270 * placement.scale * unit, y: placement.y, w: 540 * placement.scale * unit, h: 780 * placement.scale * unit }
-    : windowFrame;
+  const frame = placement ? placementBox(placement.x, placement.y, placement.scale * unitAt(placement)) : windowFrame;
   if (!frame) return null;
   const screen = screenUnderFoot(frame, screens);
   if (!screen) return null;

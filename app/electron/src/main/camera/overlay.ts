@@ -3,7 +3,8 @@
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure, type Handler } from '../../common/bridge.ts';
 import type { Box } from '../../common/c3.ts';
-import { cameraArea, CameraMode, type CameraValue, type Framing } from '../../common/camera-model.ts';
+import type { CameraValue } from '../../../../../protocol/ui-bridge/desktop.mts';
+import { cameraArea, CameraMode, type Framing } from '../../common/camera-model.ts';
 import { placementToCss } from '../../common/desktop-layout.ts';
 import type { PageSession } from '../../common/page.ts';
 import { type ScreenInfo, screenUnderFoot } from '../../common/placement.ts';

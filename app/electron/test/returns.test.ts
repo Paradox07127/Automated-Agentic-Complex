@@ -87,7 +87,7 @@ const avatar: AvatarHost = {
 const UNCLASSIFIED = new Set(['GET /cx-b-unknown']);
 
 /** The shell's snapshot after agentd and the renderer came up; `runtimeEvents` is fed as index.ts feeds it. */
-const coordinator = new RuntimeCoordinator(Date.now);
+const coordinator = new RuntimeCoordinator();
 const runtimeEvents = new PushSource('runtime');
 coordinator.observe((s) => runtimeEvents.send(runtimeJson(s)));
 coordinator.send({ kind: 'child', name: 'agentd', state: { kind: 'running' }, pid: 1 });

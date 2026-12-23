@@ -3,15 +3,13 @@ import type { C12ClipItem, C12Window, HelperResults } from './ops.generated.ts';
 import { type AttentionSample, type BlacklistRules, hides, isBrowser, mayBePrivate, type RawWindow, type Rect, redactText } from './attention.ts';
 import { type CaptureWindow, captureBlockReason, isSecureNode, readGate } from './capture-rules.ts';
 import { i18n } from './i18n.ts';
+import { cut, int, parseJson, str } from './json.ts';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 
 type Obj = Record<string, unknown>;
-const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
-const int = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) ? v : null);
 
 /** Counted in Unicode scalars, as agentd counts. */
 export const scalarCount = (s: string): number => [...s].length;
-const prefix = (s: string, n: number) => [...s].slice(0, n).join('');
 const blank = (s: string) => s.trim() === '';
 
 type ScreenContextLevel = 'status' | 'focused' | 'window';
@@ -181,36 +179,27 @@ export interface FeedRequest { seq: number; requestId: string; windowId: number;
 
 export function feedRequest(e: { event: string; data: string }): FeedRequest | null {
   if (e.event !== 'request') return null;
-  let o: Obj | null;
-  try {
-    o = asObject(JSON.parse(e.data));
-  } catch {
-    return null;
-  }
+  const o = asObject(parseJson(e.data));
   if (!o) return null;
   const seq = int(o.seq), windowId = int(o.window_id), requestId = str(o.request_id), mode = str(o.mode), reason = str(o.reason);
   if (seq === null || windowId === null || requestId === null || mode === null || reason === null) return null;
   return { seq, requestId, windowId, mode, reason };
 }
 
-/** `bounds` is `[x, y, width, height]`. */
-interface ObservationNode {
-  id: number; parent: number; role: string; label: string | null; value: string | null; selection: string | null; bounds: number[] | null;
-}
+/** `bounds` is `[x, y, width, height]`; in its wire names, what the node lacks undefined, so JSON leaves it out. */
+interface ObservationNode { id: number; parent: number; role: string; label?: string; value?: string; selection?: string; bounds?: number[] }
 
 /** What was actually read, not what a transport page fits. */
 interface ObservationCoverage {
-  status: string; scope: string; reasons: string[]; capturedNodes: number; capturedChars: number;
+  status: string; scope: string; reasons: string[]; captured_nodes: number; captured_chars: number;
 }
 
 export interface Observation { snapshotId: string; text: string; nodes: ObservationNode[]; coverage: ObservationCoverage }
 
-const rectArray = (r: Rect | null | undefined) => (r ? [r.x, r.y, r.width, r.height] : null);
-
 /** An `ax.window_text` answer: the text and the node texts redacted when `redact`, password-like
  *  nodes (and what hangs under them) left out, the counts taken after both. */
 export function axObservation(result: HelperResults['ax.window_text'], redact: boolean): { matched: boolean; observation: Observation } {
-  const safe = (v: string | null | undefined) => (v == null ? null : redact ? redactText(v) : v);
+  const safe = (v: string | null | undefined) => (v == null ? undefined : redact ? redactText(v) : v);
   const dropped = new Set<number>();
   const nodes: ObservationNode[] = [];
   for (const n of result.nodes) {
@@ -219,13 +208,13 @@ export function axObservation(result: HelperResults['ax.window_text'], redact: b
       continue;
     }
     nodes.push({ id: n.id, parent: n.parent, role: n.role, label: safe(n.label), value: safe(n.value), selection: safe(n.selection),
-      bounds: rectArray(n.bounds) });
+      bounds: n.bounds ? [n.bounds.x, n.bounds.y, n.bounds.width, n.bounds.height] : undefined });
   }
   const text = safe(result.text)!, { status, scope, reasons } = result.coverage;
   return {
     matched: result.matched,
     observation: { snapshotId: result.snapshot_id, text, nodes,
-      coverage: { status, scope, reasons, capturedNodes: nodes.length, capturedChars: scalarCount(text) } },
+      coverage: { status, scope, reasons, captured_nodes: nodes.length, captured_chars: scalarCount(text) } },
   };
 }
 
@@ -233,13 +222,13 @@ export function axObservation(result: HelperResults['ax.window_text'], redact: b
  *  boxes are normalized with the origin at the top left; agentd reads them with the origin at the bottom left. */
 export function ocrObservation(result: HelperResults['ocr.recognize'], snapshotId: string, redact: boolean): Observation {
   const safe = (v: string) => (redact ? redactText(v) : v);
-  const nodes = result.lines.map(({ text, bounds: b }, id): ObservationNode => ({ id, parent: -1, role: 'OCRText', label: null, value: safe(text),
-    selection: null, bounds: [b.x, 1 - b.y - b.height, b.width, b.height] }));
+  const nodes = result.lines.map(({ text, bounds: b }, id): ObservationNode => ({ id, parent: -1, role: 'OCRText', value: safe(text),
+    bounds: [b.x, 1 - b.y - b.height, b.width, b.height] }));
   const text = safe(result.text);
   return {
     snapshotId, text, nodes,
     coverage: { status: 'partial', scope: 'window_image_ocr_normalized_bottom_left', reasons: ['ocr_can_miss_visual_content'],
-      capturedNodes: nodes.length, capturedChars: scalarCount(text) },
+      captured_nodes: nodes.length, captured_chars: scalarCount(text) },
   };
 }
 
@@ -255,20 +244,6 @@ function textPages(text: string): string[] {
 
 export const TITLE_MAX = 512;
 
-/** A node's null fields are left out. */
-function nodeJson(n: ObservationNode): Obj {
-  const out: Obj = { id: n.id, parent: n.parent, role: n.role };
-  if (n.label !== null) out.label = n.label;
-  if (n.value !== null) out.value = n.value;
-  if (n.selection !== null) out.selection = n.selection;
-  if (n.bounds !== null) out.bounds = n.bounds;
-  return out;
-}
-
-function coverageJson(c: ObservationCoverage): Obj {
-  return { status: c.status, scope: c.scope, reasons: c.reasons, captured_nodes: c.capturedNodes, captured_chars: c.capturedChars };
-}
-
 /** The pages of `POST /context/text`, and the signature an automatic read is deduplicated by; null
  *  when the window has no id or is blocked. The title is redacted when `redact` and cut to 512 scalars; `observation` is
  *  redacted already. */
@@ -276,19 +251,17 @@ export function contextTextBodies(w: CaptureWindow, source: 'ax' | 'ocr', reques
   observation: Observation, redact: boolean, rules: BlacklistRules, ownPids: readonly number[]): { bodies: Obj[]; signature: string } | null {
   const windowId = w.window.windowId;
   if (windowId === null || captureBlockReason(w, rules, ownPids) !== null) return null;
-  const title = w.window.title === null ? null : prefix(redact ? redactText(w.window.title) : w.window.title, TITLE_MAX);
+  const title = w.window.title === null ? null : cut(redact ? redactText(w.window.title) : w.window.title, TITLE_MAX);
   // The nodes' structure only: a frame whose bounds alone moved is not sent again.
   const signature = `${title ?? ''}\u0000${observation.text}\u0000${observation.nodes.length}\u0000${observation.nodes.map((n) => n.role).join('\u0001')}`;
   const pages = textPages(observation.text);
-  const coverage = coverageJson(observation.coverage);
-  const nodes = observation.nodes.map(nodeJson);
   const bodies = pages.map((page, index) => {
     const body: Obj = {
       window_id: windowId, app: w.window.app ?? '', bundle_id: w.window.bundleId, title, text: page, source,
       secure_input: w.secureInput, incognito: w.incognito ?? true, url_host: w.window.urlHost,
       request_id: index === 0 ? requestId : null,
       // agentd keeps the metadata of the page that completes its snapshot, the last one sent.
-      coverage, nodes: index === pages.length - 1 ? nodes : [], snapshot_id: observation.snapshotId,
+      coverage: observation.coverage, nodes: index === pages.length - 1 ? observation.nodes : [], snapshot_id: observation.snapshotId,
       snapshot_page: index, snapshot_pages: pages.length,
     };
     if (w.window.pid !== null) body.pid = w.window.pid;
@@ -409,7 +382,7 @@ function selectionMessage(reason: string): string {
 }
 
 function clip(text: string, source: SelectionRead['source']): SelectionRead {
-  return scalarCount(text) > SELECTION_LIMIT ? { source, text: prefix(text, SELECTION_LIMIT), truncated: true } : { source, text, truncated: false };
+  return scalarCount(text) > SELECTION_LIMIT ? { source, text: cut(text, SELECTION_LIMIT), truncated: true } : { source, text, truncated: false };
 }
 
 /** `axText`, `recheck` and `clipboard` are called only once the checks before them pass, each at most once. `recheck`

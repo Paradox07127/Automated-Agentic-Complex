@@ -135,17 +135,17 @@ process.kill(process.pid, 'SIGKILL');` });
 });
 
 test('a system sleep while agentd starts does not count as its start time, so it is not killed on waking', async (t) => {
-  const stages: (string | null)[] = [];
   // The wall clock alone jumps, as in a sleep.
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
-  await withAgentd(async ({ supervisor, launches }) => {
+  await withAgentd(async ({ dir, supervisor, launches }) => {
     supervisor.start();
-    for (let i = 0; i < 1000 && stages.length === 0; i += 1) await sleep(10);
-    assert.deepEqual(stages, ['store']);
+    const log = logPath(join(dir, 's'), 'companion'), probed = () => existsSync(log) && readFileSync(log, 'utf8').includes('agentd stage=store');
+    for (let i = 0; i < 1000 && !probed(); i += 1) await sleep(10);
+    assert.ok(probed());
     t.mock.timers.setTime(Date.now() + 3600_000);
     await sleep(500);
     assert.deepEqual([supervisor.state.kind, launches().length], ['starting', 1]);
-  }, { health: { status: 'starting', stage: 'store', degraded: [] }, options: { onHealth: (stage) => stages.push(stage) } });
+  }, { health: { status: 'starting', stage: 'store', degraded: [] } });
 });
 
 test('an agentd of another C6 version is stopped and fails without a restart', async () => {

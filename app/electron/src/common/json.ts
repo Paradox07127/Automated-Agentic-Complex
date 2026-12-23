@@ -17,5 +17,14 @@ export function parseJson(text: string): unknown {
   }
 }
 
+export const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+export const int = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) ? v : null);
+
+/** The first `n` Unicode scalars, counted as agentd counts. */
+export const cut = (s: string, n: number): string => [...s].slice(0, n).join('');
+
+/** A string of 1 to `max` UTF-8 bytes. */
+export const isKey = (v: unknown, max = 128): v is string => typeof v === 'string' && v !== '' && utf8Bytes(v) <= max;
+
 /** A number that is not NaN or infinite. */
 export const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);

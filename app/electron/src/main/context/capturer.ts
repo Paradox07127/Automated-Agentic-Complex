@@ -69,14 +69,14 @@ type ObservationNode = Observation['nodes'][number];
  *  over a grid of cells whose centre a node's box holds; null when no node has bounds. A node with children is a
  *  container, whose label names it rather than shows on screen. */
 function textAreaRatio(nodes: readonly ObservationNode[], window: Rect): number | null {
-  if (!nodes.some((n) => n.bounds !== null) || window.width <= 0 || window.height <= 0) return null;
+  if (!nodes.some((n) => n.bounds) || window.width <= 0 || window.height <= 0) return null;
   const parents = new Set(nodes.map((n) => n.parent));
   const cols = Math.ceil(window.width / TEXT_AREA_CELL), rows = Math.ceil(window.height / TEXT_AREA_CELL);
   const covered = new Uint8Array(cols * rows);
   // The first cell whose centre is at or after `at`, `at` measured from the window's edge.
   const cell = (at: number, count: number) => Math.min(count, Math.max(0, Math.ceil(at / TEXT_AREA_CELL - 0.5)));
   for (const n of nodes) {
-    if (n.bounds === null || parents.has(n.id) || !(n.label?.trim() || n.value?.trim())) continue;
+    if (!n.bounds || parents.has(n.id) || !(n.label?.trim() || n.value?.trim())) continue;
     const [x, y, width, height] = n.bounds;
     const c0 = cell(x - window.x, cols), c1 = cell(x + width - window.x, cols);
     const r0 = cell(y - window.y, rows), r1 = cell(y + height - window.y, rows);
@@ -537,7 +537,7 @@ export class ContextCapturer {
         const target = await this.frontAfterRead(window, '-');
         if (!target || this.ports.user().paused) return;
         const result = await this.sendText(target, 'ax', null, observation, generation, area);
-        if (result !== null) this.ports.log(`CAPTURE text window=${windowId} source=ax chars=${observation.coverage.capturedChars} result=${resultText(result)}`);
+        if (result !== null) this.ports.log(`CAPTURE text window=${windowId} source=ax chars=${observation.coverage.captured_chars} result=${resultText(result)}`);
       }, generation);
     } finally {
       this.reading = false;

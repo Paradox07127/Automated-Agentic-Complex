@@ -2,6 +2,7 @@
 // from `start()` until `close()`. The page draws the user's hand at the bottom of the screen and the keys, and plays the game
 // through agentd itself; clicks pass through all of it but the keys it reports. A press elsewhere is the app's under it and
 // leaves the window up. `seat()` tells the page where she sits. Frames are in the placement space (y up) unless named page.
+import type { CardsSeat } from '../../../../protocol/ui-bridge/desktop.mts';
 import type { Handler } from '../common/bridge.ts';
 import type { Box } from '../common/c3.ts';
 import { placementToCss } from '../common/desktop-layout.ts';
@@ -10,14 +11,6 @@ import { type Rect, type ScreenInfo, screenUnderFoot } from '../common/placement
 import { PushSource } from '../common/push.ts';
 import { InteractiveOverlay, type OverlayOptions, type Region } from './interactive-overlay.ts';
 import { watch } from './ops/events.ts';
-
-/** `cards.onSeat`: where the renderer draws her, in the page (CSS px, top-left origin). */
-interface CardsSeat {
-  /** Her head; the page puts her HP over it. */
-  head: Region;
-  /** Her cards on the table; the page puts her points under them. */
-  hand: Region;
-}
 
 /** No `presses`: a press outside the keys must not take the table down. */
 interface CardsOverlayOptions extends Omit<OverlayOptions, 'presses'> {

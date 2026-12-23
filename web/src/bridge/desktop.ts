@@ -1,17 +1,18 @@
 // Desktop panel types and the `desktop` ops of the bridge, re-exported by protocol.ts.
 import type { PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 import type { AnnotationStyle, PageAnnotation } from '../../../protocol/ui-bridge/annotations.mts';
-import type { DesktopActionName } from '../../../protocol/ui-bridge/desktop.mts';
+import type { CollaborationState, DesktopActionName, DockReason, PanelSide, UnreadItem } from '../../../protocol/ui-bridge/desktop.mts';
 import type { AnchorState, ProcessState, Rect, Unsubscribe } from './protocol';
 
+export type { DockReason, UnreadItem };
+
 export type DesktopPanel = 'cmd' | 'console' | 'bubble' | 'chip' | 'dock';
-export type DockReason = 'hidden' | 'fullscreen' | 'offscreen' | 'stale' | 'noroom';
 
 /** Where the native layout put this panel relative to her; pushed only when it changes. */
 export interface DesktopAnchor {
   panel: DesktopPanel;
   state: AnchorState;
-  side: 'left' | 'right' | 'above' | 'below' | 'corner' | 'menubar' | 'status' | 'mouse' | 'split';
+  side: PanelSide;
   docked: DockReason | null;
   /** More than 240pt from her head: the page draws an edge caret toward her. */
   far: boolean;
@@ -69,19 +70,6 @@ export type DesktopCommand =
   /** The held right button that opened the wheel, in the wheel page's CSS px; `ms` since it went down. */
   | { kind: 'ringPointer'; phase: 'move'; x: number; y: number }
   | { kind: 'ringPointer'; phase: 'up'; x: number; y: number; ms: number };
-
-export interface CollaborationState {
-  on: boolean;
-  scope: 'display' | 'desktop' | 'window';
-  phase: 'idle' | 'starting' | 'waiting' | 'sharing' | 'listening' | 'transcribing' | 'responding' | 'acting'
-    | 'review' | 'manual' | 'practice' | 'paused' | 'stopped' | 'failed' | 'dormant' | 'waking' | 'reconnecting';
-  receiving: boolean;
-  pending: 0 | 1;
-  fps: 30 | 60;
-  video: boolean;
-  ended: string | null;
-  capture_error?: string;
-}
 
 export interface DesktopState {
   live?: CollaborationState & { voice: boolean };
@@ -194,11 +182,4 @@ export interface DesktopOps {
   action(name: DesktopActionName, arg?: string): Promise<void>;
   /** One line, at most 200 characters, that her bubble shows for a few seconds as a `notice` command. */
   notice(text: string): void;
-}
-
-/** Her own line (`line_id`) or a thought (thought id), as the bubble showed it. */
-export interface UnreadItem {
-  kind: 'line' | 'thought';
-  id: string;
-  text: string;
 }

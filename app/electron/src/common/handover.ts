@@ -1,8 +1,5 @@
 import { BGM_EXTENSIONS, CHARACTER_DROP_EXTENSIONS, extensionOf } from './imports.ts';
-import { isObject } from './json.ts';
 import type { DropItem } from './stack-cards.ts';
-
-type Json = Record<string, unknown>;
 
 const AUDIO_EXTENSIONS = new Set(BGM_EXTENSIONS);
 
@@ -34,12 +31,3 @@ export function dropEventItems(items: Record<string, string>[]): DropItem[] {
 }
 
 export type WindowCommand = { kind: 'window'; windowId: number; pid: number; app: string | null; bundleId: string | null; title: string | null };
-
-interface PointWindow { windowId: number; pid: number; title: string | null; app: string | null; bundleId: string | null }
-
-export function pointWindow(result: Json): PointWindow | null {
-  const w = result.window;
-  if (!isObject(w) || typeof w.window_id !== 'number' || typeof w.pid !== 'number') return null;
-  return { windowId: w.window_id, pid: w.pid, title: typeof w.title === 'string' ? w.title : null,
-    app: typeof w.app_name === 'string' ? w.app_name : null, bundleId: typeof w.app_id === 'string' ? w.app_id : null };
-}

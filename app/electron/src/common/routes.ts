@@ -1,7 +1,7 @@
 // `agentd.request`'s checks before it sends, and picked file handles in place of paths.
 import { MAX_SCOPE_FILES } from '../../../../protocol/ui-bridge/shell.mts';
 import type { Surface } from './bridge.ts';
-import { isObject } from './json.ts';
+import { isObject, utf8Bytes } from './json.ts';
 
 /** One entry of protocol/ui-bridge/routes.json; a `path` starting with `^` is a pattern. */
 export interface Route { method: string; path: string; class: string; surfaces: string[] }
@@ -12,7 +12,7 @@ const METHODS: ReadonlySet<string> = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DE
  *  `new URL(baseUrl + path)` keeps it as it is (no `#`, `%2e` or `.` segment, `\`, or character it would percent-encode),
  *  so the path checked is the path sent. */
 function isWellFormed(path: string): boolean {
-  if (!path.startsWith('/') || new TextEncoder().encode(path).length > 2048 || /\/\/|\.\.|;/.test(path.split('?')[0]!)) return false;
+  if (!path.startsWith('/') || utf8Bytes(path) > 2048 || /\/\/|\.\.|;/.test(path.split('?')[0]!)) return false;
   const url = URL.parse(`http://h${path}`);
   return url !== null && url.pathname + url.search === path;
 }
