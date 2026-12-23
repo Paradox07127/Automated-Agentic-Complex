@@ -85,5 +85,5 @@ it('shows a notice only on the versions it names', async () => {
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   const { result } = renderHook(() => useCodex(), { wrapper });
   await waitFor(() => expect(result.current.status).toBe('success'));
-  expect(result.current.codex.notices.filter((n) => n.date === '2100-01-01').map((n) => n.id)).toEqual(['all', 'this']);
+  expect(result.current.notices.filter((n) => n.date === '2100-01-01').map((n) => n.id)).toEqual(['all', 'this']);
 });

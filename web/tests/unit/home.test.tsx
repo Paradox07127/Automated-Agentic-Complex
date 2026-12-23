@@ -9,7 +9,7 @@ import { rereadOnCharacterSwitch } from '../../src/data/characterSwitch';
 import { createQueryClient } from '../../src/data/queryClient';
 import { RELEASE_MAIL_KEY } from '../../src/data/releaseMail';
 import { runtimeKey } from '../../src/data/runtime';
-import { BUILTIN_NOTICES } from '../../src/features/codex/data';
+import { BUILTIN_NOTICES } from '../../src/features/codex/notices';
 import { OPEN_HELP } from '../../src/features/help';
 import { APPROVALS, pick } from '../../src/mock/fixtures';
 import { A2, A3 } from '../../src/mock/fixtures/ids';
