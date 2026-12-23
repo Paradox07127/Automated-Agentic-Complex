@@ -69,6 +69,11 @@ class SpokenZhTest(unittest.TestCase):
             self.assertEqual(shaper("每 10s 刷新，in 30s"), "每 10秒 刷新，in 30秒")
             self.assertEqual(shaper("10s 到 30s 的广告"), "10秒 到 30秒 的广告")
             self.assertEqual(shaper("倒计时 10s，30s 后"), "倒计时 10秒，30秒 后")
+            # A wait or a decade said before it outweighs any word after it but a timer or a music word.
+            self.assertEqual(shaper("等 30s 的游戏加载结束，只要 30s 的动画"), "等 30秒 的游戏加载结束，只要 30秒 的动画")
+            self.assertEqual(shaper("the 90s left its mark, late 80s each"), "the 90年代 left its mark, late 80年代 each")
+            self.assertEqual(shaper("mix of 90s music"), "mix of 90年代 music")
+            self.assertEqual(shaper("90s的日剧"), "90年代的日剧")
 
 
 class SpokenBreezeTest(unittest.TestCase):

@@ -8,16 +8,18 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import acceptance
+from tool_gateway.computer_use import validate
 
 FIXTURE = "local.agenticcomplex.controlfixture"
 
 
 class FakeClient:
-    """Answers desktop_status with windows; records every call."""
+    """Answers desktop_status with windows; records every call after the real client's argument check."""
     def __init__(self, windows):
         self.windows, self.calls = windows, []
 
-    def call(self, method, params):
+    def call(self, method, params, *, internal=False):
+        validate(method, params, internal=internal)
         self.calls.append((method, params))
         if method == "desktop_status":
             return {"enabled": True, "ax_trusted": True, "windows": self.windows}

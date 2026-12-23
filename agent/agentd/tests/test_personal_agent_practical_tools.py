@@ -153,11 +153,16 @@ class ReminderToolsTests(unittest.TestCase):
 
     def test_snooze_and_reschedule_take_a_time_from_now_as_create_does(self):
         for action in ('snooze', 'reschedule'):
-            with self.subTest(action):
-                item = self.store.add('喝水', self.now + 600)
-                self.now += 7
-                result = self.update(item, action, due_in_seconds=900)
-                self.assertEqual(result.get('reminder', {}).get('due_at'), self.now + 900, result)
+            for repeat in (None, 'daily'):
+                with self.subTest(action, repeat=repeat):
+                    item = self.store.add('喝水', self.now + 600, repeat=repeat)
+                    self.now += 7
+                    result = self.update(item, action, due_in_seconds=900)
+                    if repeat is None:
+                        self.assertEqual(result.get('reminder', {}).get('due_at'), self.now + 900, result)
+                    self.now += 1  # a retry of the same call later in its run replays the first answer
+                    self.assertEqual(self.update(item, action, due_in_seconds=900), result)
+                    self.assertEqual(self.store._get(item['id'])['due_at'], result['reminder']['due_at'])
         item = self.store.add('喝水', self.now + 600)
         created = self.turn().call('reminder_create', {'text': '喝水', 'due_in_seconds': 0})['error']['code']
         for action, args, code in (('snooze', {'due_in_seconds': 0}, created),

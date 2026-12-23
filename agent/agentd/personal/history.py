@@ -381,11 +381,13 @@ class Conversations:
             rows = [dict(zip(COLUMNS, row)) for row in cursor.fetchall()]
         return {'turns': list(reversed(rows[:limit])), 'before': rows[limit - 1]['id'] if len(rows) > limit else None}
 
-    def turn(self, ident, turn_id, states=None):
-        """The newest row of turn_id in conversation ident as turns() shows it, or None; states limits its state."""
+    def turn(self, ident, turn_id, states=None, model=False):
+        """The newest row of turn_id in conversation ident as turns() shows it, or None; states limits its state.
+        model: reply is MODEL_REPLY, what her model reads of it."""
         among = "" if states is None else " AND h.state IN (" + ",".join("?" * len(states)) + ")"
+        columns = SHOWN.replace("h.reply", MODEL_REPLY) if model else SHOWN
         with self.lock:
-            row = self.db.execute("SELECT " + SHOWN + " FROM history_turns h JOIN conversation_turns t ON t.event_id=h.event_id"
+            row = self.db.execute("SELECT " + columns + " FROM history_turns h JOIN conversation_turns t ON t.event_id=h.event_id"
                                   " WHERE t.conversation_id=? AND h.turn_id=? AND h." + FINISHED + among +
                                   " ORDER BY h.id DESC LIMIT 1",
                                   (ident, turn_id, self.history._running(), *(states or ()))).fetchone()

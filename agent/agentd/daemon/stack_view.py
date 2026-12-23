@@ -408,8 +408,14 @@ class StackView:
         elif a["kind"] == "reminder_missed":
             card = {"id": ident, "kind": "notice", "variant": "reminder", "title": a["headline"]}
         elif kind == "reminder":
-            # A reminder the store no longer lists counts as not repeating.
-            repeat = {c["id"]: c["repeat"] for c in self._sources.commitments() or ()} if due else {}
+            # A reminder the store no longer lists, or cannot be read for, counts as not repeating.
+            try:
+                repeat = {c["id"]: c["repeat"] for c in self._sources.commitments() or ()} if due else {}
+            except Unavailable:
+                repeat = {}
+            except Exception:
+                LOG.warning("stack: reminders not read for announcement %s", a["seq"], exc_info=True)
+                repeat = {}
             card = {"id": ident, "kind": "notice", "variant": "reminder", "title": a["headline"], "commitment_revisions": due,
                     "repeats": any(repeat.get(c) is not None for c in due)}
             if a.get("origin") is not None:

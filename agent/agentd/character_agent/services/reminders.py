@@ -144,7 +144,8 @@ class ReminderTurn:
                         if args['action'] == 'reschedule' and current and current['repeat']:
                             due = occurrence(due, current['repeat'], now)
                         move = store.postpone if args['action'] == 'snooze' else store.snooze
-                        item = move(ident, due, expected_revision=args['expected_revision'], request_key=key)
+                        item = move(ident, due, expected_revision=args['expected_revision'], request_key=key,
+                                    due_in=args.get('due_in_seconds'))
                         action = 'snoozed'
                 receipt_revision = item['revision']
                 latest = store._get(item['id'])

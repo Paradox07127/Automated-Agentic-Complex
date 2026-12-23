@@ -114,6 +114,15 @@ class TurnContextTests(unittest.TestCase):
             self.assertNotIn(checked, material)
         self.assertNotIn('Your last turn of your body', prompt)
 
+    def test_replying_to_a_line_the_user_cut_off_quotes_only_what_was_heard(self):
+        self.server.history.record(turn_id='cut-line', source='text', character_id='aster', persona_revision='v1',
+                                   user_text='讲讲', reply='前半句听到了。后半句没念出来。', raw_reply='前半句听到了。',
+                                   state='interrupted', started_at=time.time())
+        self.prepare('接着说', reply_to={'kind': 'line', 'id': 'cut-line'})
+        prompt = self.sessions[-1].calls[-1]['prompt']
+        self.assertIn('Your line the user is replying to: "前半句听到了。"', prompt)
+        self.assertNotIn('后半句没念出来', prompt)
+
     def test_observed_windows_kept_before_masking_pass_the_current_egress(self):
         # Stored while sensitive-text masking was off: the frames hold the raw address and phone.
         observed = {'available': True, 'tasks': [{'id': 'hyp-1', 'title': '回复 alice@example.com', 'state': 'waiting',

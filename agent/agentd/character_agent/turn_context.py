@@ -321,7 +321,8 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
         if not replied and trace['reply_to']['kind'] == 'line' and server.history:
             # Her answers are not in proactive_log: the line_id is the turn_id of its row in this conversation.
             conversations = server.history.conversations
-            row = conversations.turn(conversations.active, trace['reply_to']['id'], states=('completed', 'interrupted'))
+            row = conversations.turn(conversations.active, trace['reply_to']['id'], states=('completed', 'interrupted'),
+                                     model=True)
             replied = row and row['reply']
         if replied:
             context += '\nYour line the user is replying to: "' + replied + '"'

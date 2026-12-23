@@ -40,9 +40,12 @@ _SYMBOL = re.compile(r"[♠♥♣♦]|([★☆])\1*")
 _EMOJI = re.compile("[\U0001F000-\U0001FAFF☀-➿️‍]")
 _CURRENCY = re.compile(r"([$¥￥€£])\s?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(元?)")
 # 1990s and '90s are decades; a bare 30s is seconds unless what is beside it names a decade. Judged in this order:
-# what follows says seconds, what follows says decade, what precedes says seconds, what precedes says decade,
-# joined to a decade (80s 和 90s), then 的 or の before a word; otherwise seconds.
+# a timer or music word after it, what precedes says seconds, what precedes says decade, any other word after it
+# that says seconds, then decade, joined to a decade (80s 和 90s); otherwise seconds.
 _DECADE = re.compile(r"(?<![A-Za-z0-9.])(['’]?)(\d{3}0|\d0)s(?![A-Za-z])")
+_TIMER_AFTER = re.compile(r"\s?(?:(?i:timeout|delay|wait|timer|interval|countdown)(?![a-z])|超时|延迟|等待|倒计时)")
+_MUSIC_AFTER = re.compile(r"\s?(?:(?i:music|songs?|(?:rock|pop(?![- ]?up)|jazz|style|fashion)(?![a-z]))"
+                          r"|的?(?:歌|音乐|摇滚|流行|风格)|の(?:音楽|曲|歌))")
 _SECONDS_AFTER = re.compile(r"\s?(?:(?i:timeout|delay|wait|timer|interval|countdown|cooldown|later|ago|left|remaining"
                             r"|long|each|per|max|tops)(?![a-z])|超时|延迟|等待|倒计时|后|之后|以后|过后|内|之内|以内|左右"
                             r"|上下|就|才|再|一次|一下|以上|以下|後|待|の(?:動画|待ち|タイマー|遅延|間隔|CM)"
@@ -56,7 +59,7 @@ _DECADE_AFTER = re.compile(r"\s?(?:(?i:music|songs?|(?:rock|pop(?![- ]?up)|jazz|
                            r"|nostalgia|anime|cartoons?|hip[- ]?hop|r&b|grunge|disco|punk|tv|television|sitcoms?|shows?"
                            r"|bands?|hits|vibes?|aesthetics?|icons?|classics?|culture|trends?|clothes|clothing|outfits?|era"
                            r"|generation|childhood)(?![a-z]))"
-                           r"|的?(?:歌|音乐|摇滚|流行|风格|电影|港片|老歌|金曲|动画|动漫|漫画|电视剧|偶像|明星|文化|审美|时尚"
+                           r"|的?(?:歌|音乐|摇滚|流行|风格|电影|港片|老歌|金曲|动画|动漫|漫画|电视剧|日剧|韩剧|美剧|港剧|偶像|明星|文化|审美|时尚"
                            r"|服装|穿搭|发型|复古|怀旧|经典|游戏|歌手|乐队|港风|爵士|迪斯科|朋克|嘻哈|那会儿|那时候|时期|出生)"
                            r"|の(?:音楽|曲|歌|映画|アニメ|ドラマ|ファッション|アイドル|ゲーム)|っぽい)")
 _DECADE_BEFORE = re.compile(r"(?i:\b(?:the|late|early|mid))[\s-]$")
@@ -110,14 +113,18 @@ def _decades(text):
         before, after = text[:m.start()], text[m.end():]
         if m[1] or len(m[2]) == 4:
             decade.append(True)
-        elif _SECONDS_AFTER.match(after):
+        elif _TIMER_AFTER.match(after):
             decade.append(False)
-        elif _DECADE_AFTER.match(after):
+        elif _MUSIC_AFTER.match(after):
             decade.append(True)
         elif _SECONDS_BEFORE.search(before):
             decade.append(False)
+        elif _DECADE_BEFORE.search(before):
+            decade.append(True)
+        elif _SECONDS_AFTER.match(after):
+            decade.append(False)
         else:
-            decade.append(True if _DECADE_BEFORE.search(before) else None)
+            decade.append(True if _DECADE_AFTER.match(after) else None)
     changed = True
     while changed:
         changed = False

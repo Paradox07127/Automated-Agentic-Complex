@@ -4,6 +4,7 @@ notifications, and the routes' bodies against their schemas."""
 import io
 import json
 from pathlib import Path
+import sqlite3
 import sys
 import threading
 import unittest
@@ -388,6 +389,23 @@ class StackViewTest(unittest.TestCase):
         self.sources.rows["commitments"] = []
         self.view.announce(announce(7, kind="reminder_due", origin="c1", commitment_revisions={"c1": 2}))
         self.assertFalse(self.cards()["announce-7"]["repeats"])
+
+    def test_a_due_reminder_placed_while_its_store_cannot_be_read_still_shows_and_the_follow_goes_on(self):
+        feed, stopped = Feed(), threading.Event()
+        view = StackView(feed.publish, self.sources, lambda: self.settings, clock=lambda: self.now)
+        self.sources.rows["commitments"] = sqlite3.OperationalError("database is locked")
+        thread = threading.Thread(target=view.follow, args=(feed, stopped), daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, support.HANG)
+        self.addCleanup(stopped.set)
+        with self.assertLogs("daemon.stack_view", "WARNING") as logged:
+            feed.publish("announce", announce(5, kind="reminder_due", origin="c1", commitment_revisions={"c1": 2}))
+            support.until(self, lambda: "announce-5" in {c["id"] for c in view.view()["cards"]})
+        self.assertTrue(any("announcement 5" in line for line in logged.output), logged.output)
+        self.assertFalse({c["id"]: c for c in view.view()["cards"]}["announce-5"]["repeats"])
+        self.assertTrue(thread.is_alive())
+        feed.publish("announce", announce(6))
+        support.until(self, lambda: "announce-6" in {c["id"] for c in view.view()["cards"]})
 
     def test_a_due_announcement_replaces_the_listed_reminder_it_covers_and_leaves_once_handled(self):
         commitment = {"id": "c1", "revision": 2, "text": "交周报", "due_at": 990.0, "state": "triggered", "handled_at": None,

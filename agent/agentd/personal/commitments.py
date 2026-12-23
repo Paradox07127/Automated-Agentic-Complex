@@ -366,8 +366,10 @@ class Commitments:
             return self._handled(commitment_id, now)
         return self._idempotent(request_key, request, write)
 
-    def snooze(self, commitment_id, due_at, *, expected_revision=None, request_key=None):
-        request = {"operation": "reschedule", "id": commitment_id, "due_at": due_at, "revision": expected_revision}
+    def snooze(self, commitment_id, due_at, *, expected_revision=None, request_key=None, due_in=None):
+        """due_in: as add's."""
+        request = {"operation": "reschedule", "id": commitment_id,
+                   **({"due_at": due_at} if due_in is None else {"due_in": due_in}), "revision": expected_revision}
 
         def write():
             now, item = self.clock(), self._get(commitment_id)
@@ -378,14 +380,16 @@ class Commitments:
             return self._handled(commitment_id, now)
         return self._idempotent(request_key, request, write)
 
-    def postpone(self, commitment_id, due_at, *, expected_revision=None, request_key=None):
+    def postpone(self, commitment_id, due_at, *, expected_revision=None, request_key=None, due_in=None):
         """Its delivered occurrence said again at due_at: as snooze, except that a repeating one goes on at its series'
         own time after that."""
-        request = {"operation": "postpone", "id": commitment_id, "due_at": due_at, "revision": expected_revision}
+        request = {"operation": "postpone", "id": commitment_id,
+                   **({"due_at": due_at} if due_in is None else {"due_in": due_in}), "revision": expected_revision}
         with self.lock:
             item = self._get(commitment_id)
             if item is None or item["repeat"] is None:
-                return self.snooze(commitment_id, due_at, expected_revision=expected_revision, request_key=request_key)
+                return self.snooze(commitment_id, due_at, expected_revision=expected_revision, request_key=request_key,
+                                   due_in=due_in)
 
             def write():
                 series, now = self._series(commitment_id) or item["due_at"], self.clock()
