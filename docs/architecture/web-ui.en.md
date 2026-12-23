@@ -93,7 +93,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: the one door to the shell and agentd. `protocol.ts` holds the bridge types and capability bits. `agentd.ts` wraps agentd requests. `agentd-routes.generated.ts` is the generated route table. Each area has typed helpers. `fake/` is the fake bridge.
 - Entry: `main.tsx` and `stack.tsx` call `loadFakeBridge()` first. After that, code calls `getBridge()` from `bridge/index.ts`: the native bridge when `window.agenticComplex` exists, else the fake bridge.
 - Data: `protocol/tools/gen_routes.py` writes the route table and also `protocol/ui-bridge/routes.json` from `agent/agentd/route_registry.py`. The fake bridge dispatches in `bridge/fake/agentd.ts`; its example endpoint is in `bridge/fake/endpoints.ts`. The page clock is `appNow()` in `bridge/clock.ts`.
-- Tests: unit `agentd-calls`, `agentd-routes`, `agentd-connection`, `agentd-errors`, `bridge-shared-streams`, `platform-text`, `fake-character-import`, `wire-fixtures`; `npm run check:routes`.
+- Tests: unit `agentd-calls`, `agentd-routes`, `agentd-connection`, `agentd-errors`, `bridge-shared-streams`, `platform-text`, `wire-fixtures`; `npm run check:routes`.
 
 ### `charts/`
 
@@ -156,7 +156,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: the shared error notice `ErrorNotice` and `errText`.
 - Entry: library, imported from `features/error/index.ts`.
 - Data: calls neither agentd nor the bridge.
-- Tests: unit `error-notice`, `agentd-errors`, `trace-views`; `ErrorNotice.demos.tsx` in the catalog.
+- Tests: unit `error-notice`, `agentd-errors`; `ErrorNotice.demos.tsx` in the catalog.
 
 ### `features/fix/`
 
@@ -198,7 +198,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: task composites `RejectBox`, `StopConfirm`, the task action type `TaskAction` (`actions.ts`) and the decision failure codes (`decideFail.ts`).
 - Entry: library, imported from `features/task/index.ts`.
 - Data: calls neither agentd nor the bridge. The pages carry out each `TaskAction`.
-- Tests: unit `stopped-task-features`, `task-views`; `RejectBox` and `StopConfirm` in the catalog.
+- Tests: `RejectBox` and `StopConfirm` in the catalog.
 
 ### `features/trace/`
 
@@ -233,21 +233,21 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: demo data for the browser only. Most `mock/*.ts` files export `routes: MockRoute[]`, and `index.ts` collects them with `m.routes ?? []`. The files without `routes` (such as `types.ts`, `respond.ts`, `runtime.ts`, `plugins.ts` and `onboarding.ts`) hold helpers or shared data. `mock/fixtures/` holds the fixed `NOW`, `PENDING` and `pick()`.
 - Entry: the fake bridge loads it when `window.agenticComplex` is absent. The demo boundary keeps it out of the `vite build --mode app` bundle.
 - Data: it is the data. Each route must be in `protocol/ui-bridge/routes.json`.
-- Tests: unit `demo-fidelity`, `wire-fixtures`, `route-contract`, `check-boundary`; `npm run check:routes`, `npm run check:boundary`.
+- Tests: unit `wire-fixtures`, `route-contract`, `check-boundary`; `npm run check:routes`, `npm run check:boundary`.
 
 ### `pages/character/` (Character)
 
 - Does: the character roster, looks and outfits, package import, motions, voice, persona, settings and the MMD pane.
 - Entry: `main.html#/character`; `order` 15, hotkey `⌘4`. The MMD pane mounts `MmdPage` from `pages/mmd`.
 - Data: agentd `/character/state`, `/character/state/history`, `/agent/tasks`, `/motions/library` (`api.ts`), `/character/runtime` (`PackageImport.tsx`); per character `/characters/:id/binding` (`PersonaPane.tsx`), `/characters/:id/mod-settings` (`modSettingsTable.ts`), `/characters/:id/voice` (`VoicePane.tsx`), `/characters/:id/voice/breeze` and `/characters/:id/voice/references` (`BreezeVoice.tsx`), `/characters/:id/profile` (`Operator.tsx`), `/characters/:id/motion-graph` (`graph/graph.ts`); bridge `avatar.*`, `character.*`, `files.pickFile`, `settings.save`, `settings.onChange`, `services.read`, `supervisor.restart`, `app.action`; `data/agentdConnection`, `data/characterSwitch`, `data/roster`, `data/runtimeSnapshot`.
-- Tests: unit `character-*` (except `character-labels` and `character-switch-reread`, which do not import this page), `char-*`, `motion-*`, `settings-simplify`, `her-motions`, `head-strip`, `mod-settings`, `model-import`, `outfit-import`, `package-import`; e2e `character`, `character-chain`, `character-fit`, `character-strip-grip`, `narrow-page-overlaps`, `nav`; `e2e:smoke`.
+- Tests: unit `character-*` (except `character-labels` and `character-switch-reread`, which do not import this page), `char-*`, `motion-*`, `her-motions`, `head-strip`, `mod-settings`, `model-import`, `outfit-import`, `package-import`; e2e `character`, `character-chain`, `character-fit`, `character-strip-grip`, `narrow-page-overlaps`, `nav`; `e2e:smoke`.
 
 ### `pages/chat/` (Chat)
 
 - Does: the conversation list, the message stream, the composer and side replies.
 - Entry: `main.html#/chat`; `order` 20, hotkey `⌘2`. `pluginsAny` is `light_ai`, `harness_bridge`; `ChatGate` in `Gate.tsx` opens it.
 - Data: agentd `/state`, `/chat/prewarm`, `/agent/jobs`, `/conversations`, `/agent/scopes`, `/agent/tasks`, `/agent/runs`, `/agent/interactions`, `/tasks`, `/trace/turns` (`useTurnData.ts`, for the turn tags and 轮次详情 (turn detail)), `/feed`, and `/model/settings` through `readModels` in `pages/settings/api.ts`; bridge `agentd.connection`, `feed.subscribe`, `files.pickFile`, `files.release`, `character.switchTo`, `desktop.action`, `desktop.onState`, `avatar.onState`, `logs.errors`; localStorage `ef.chat.seenTurns.<id>` (`useChatData.ts`).
-- Tests: unit `chat-*` (except `chat-messages-rich`, which tests `features/message`), `backend-readouts`; e2e `chat`, `fix-card`, `head-strip-scroll`, `shortcuts`, `guide`; `e2e:smoke`.
+- Tests: unit `chat-*` (except `chat-messages-rich`, which tests `features/message`); e2e `chat`, `fix-card`, `head-strip-scroll`, `shortcuts`, `guide`; `e2e:smoke`.
 
 ### `pages/diag/` (Diagnostics)
 
@@ -289,14 +289,14 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: the MMD pane of the Character page: stage preview, timeline, desktop play bar, dance library and the video mocap tab.
 - Entry: no `route.ts`. `pages/character/Page.tsx` mounts `MmdPage`; the URL is `main.html#/character?pane=mmd`.
 - Data: bridge `mmd.list`, `mmd.detail`, `mmd.dropScan`, `mmd.scan`, `mmd.importScan`, `mmd.setMedia`, `mmd.pickScanAudio`, `avatar.playAction`, `avatar.stopAction`, `avatar.playPlaylist`, `avatar.stopPlaylist`, `avatar.playlistState`, `avatar.onActionProgress`, `avatar.preview`, `avatar.actions`, `avatar.details`, `character.getPlaylist`, `character.setPlaylist`, `files.pickFile`, `mocap.startLive`, `mocap.stopLive`, `mocap.pushFrame`, `mocap.captureVideo`, `mocap.listSources`; agentd `/components` (`MocapTry.tsx`); `data/roster`.
-- Tests: unit `mmd-page`, `mmd-import`, `mocap`, `character-playlist`, `dance-switch`, `import-progress`, `action-transport`; e2e that open it with `character?pane=mmd`: `narrow-pages`, `narrow-page-overlaps`, `character-fit`, `light-text`, `layout-rules`, `overflow-guard`.
+- Tests: unit `mmd-page`, `mmd-import`, `mocap`, `character-playlist`, `dance-switch`, `action-transport`; e2e that open it with `character?pane=mmd`: `narrow-pages`, `narrow-page-overlaps`, `character-fit`, `light-text`, `layout-rules`, `overflow-guard`.
 
 ### `pages/observe/`
 
 - Does: observation parts: the list, one item, hide and generate of observation briefs; episode detail and evidence; brief health. It has no page of its own.
 - Entry: no `route.ts`. `pages/overview` (`DayView.tsx`, `DayTimeline.tsx`, `useEpisodeSheet.ts`) and `pages/pipeline` import it.
 - Data: agentd `/task-understanding`, `POST /task-understanding/:id/correct`, `/blacklist`, `/context/activity`, `DELETE /context/items/:type`, `/observation/briefs`, `GET`/`DELETE /observation/briefs/:id`, `GET /episodes/:id/evidence`, `DELETE /episodes/:id`; bridge `feed.subscribe`; `data/accessReset`, `data/blacklist`, `data/diag`, `data/memory`.
-- Tests: unit `observe-actions`, `observe-briefs-feed`, `observe-model`, `briefs`; no direct e2e.
+- Tests: unit `observe-actions`, `observe-briefs-feed`, `briefs`; no direct e2e.
 
 ### `pages/onboarding/` (First setup)
 
@@ -310,35 +310,35 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: a stats page like Screen Time, for one day, 7 days or 30 days. The URL holds `range=` and `date=`. The page shows observation briefs and the episode timeline.
 - Entry: `main.html#/overview`; `order` 10, hotkey `⌘1`. `plugin` is `daily_brief`; `OverviewGate` in `Gate.tsx` opens it.
 - Data: agentd `/brief/day`, `/brief/range`, `/memory/sessions`, `/agent/snapshot`, `/agent/runs`, `/sessions`, `/diag/state`, `/attention/summary`, `/conversations/:id/turns` (`loadBrief.ts`); bridge `feed.subscribe`, `supervisor.restart`, `agentd.connection`, `character.list`; `data/conversations`, `data/diag`, `data/episodes`, `data/memory`, `data/roster`, `data/runTools`, `data/runtime`.
-- Tests: unit `overview-day`, `overview-header`, `overview-stats`, `overview-trace-fixes`, `overview-wiring`, `episode-sheet`, `brief-stats`, `today`; e2e `overview`, `today`, `command-palette`, `computer-use-banner`, `nav`, `shell-appearance`, `narrow-shared-ui`; `e2e:smoke`.
+- Tests: unit `overview-wiring`, `episode-sheet`, `today`; e2e `overview`, `today`, `command-palette`, `computer-use-banner`, `nav`, `shell-appearance`, `narrow-shared-ui`; `e2e:smoke`.
 
 ### `pages/pipeline/`
 
 - Does: the Pipeline tab of the Memory page, for developers. The stations 观察 → 理解 → 整理 → 记忆库 (observe, understand, sort, memory store) stand in one line; pick one to see its detail.
 - Entry: no `route.ts`. `pages/memory/Page.tsx` mounts `PipelineView`.
 - Data: agentd `/summary/runs`, `/memory/runs`, `/diag/observations/:id` (`ObsRecord.tsx`); bridge `clipboard.writeText`; it uses the data and actions of `pages/observe`; `data/diag`, `data/episodes`, `data/memory`.
-- Tests: unit `pipeline-model`, `pipeline-page`; e2e `light-text` opens `memory?view=pipeline`.
+- Tests: unit `pipeline-page`; e2e `light-text` opens `memory?view=pipeline`.
 
 ### `pages/settings/` (Settings)
 
 - Does: grouped settings rows; each group is one file in `groups/` (such as `General`, `Model`, `Kernel`, `Speak`, `Services`, `Keys`, `Components`, `Data`, `About`). The page has search, an apply bar, a leave guard and a game-style arrow-key cursor.
 - Entry: `main.html#/settings`; `order` 80, hotkey `⌘,`.
 - Data: most agentd requests go through `pages/settings/api.ts`, such as `/character/runtime`, `/live/*`, `/model/settings`, `/model/catalog`, `/motion/settings`, `/mocap/settings`; `groups/Components.tsx`, `groups/BreezeModels.tsx`, `groups/WebAccess.tsx`, `groups/SpeakService.tsx` and `useSettingsData.ts` send the rest themselves; the load readings come through `features/usage` (bridge `supervisor.usage`); bridge `services.read`, `services.save`, `components.list`, `files.pickFile`, `files.pickFolder`, `desktop.action`, `capabilities.*`; localStorage `ef.settings.pendingRestart` (`pendingRestart.ts`) and `ef.settings.voiceRunMode` (`groups/Services.tsx`); `data/accessReset`, `data/agentdConnection`, `data/blacklist`, `data/diag`, `data/runtime`, `data/runtimeSnapshot`.
-- Tests: unit `settings-*` (except `settings-controls`, which tests `ui/`, and `settings-simplify`, which tests the Character page), `char-settings-*`, `speak-when`, `companion-proactive`, `process-readings`, `kernel-routes`, `kernel-steps`, `pi-settings`, `load-readouts`, `readouts-devmode`, `model-hooks`, `feature-state`; e2e `settings`, `settings-foot-tone`, `shortcuts`, `narrow-shared-ui`; `e2e:smoke`.
+- Tests: unit `settings-*` (except `settings-controls`, which tests `ui/`, and , which tests the Character page), `char-settings-*`, `speak-when`, `companion-proactive`, `process-readings`, `kernel-routes`, `kernel-steps`, `pi-settings`, `load-readouts`, `readouts-devmode`, `model-hooks`, `feature-state`; e2e `settings`, `settings-foot-tone`, `shortcuts`, `narrow-shared-ui`; `e2e:smoke`.
 
 ### `pages/tasks/` (Tasks)
 
 - Does: the tabs 进行中 (Running), 定时 (Scheduled) and 已完成 (Done). The list is on the left, the detail on the right, and the actions in the bottom bar. The URL holds `tab=`, `sel=` and `create=`.
 - Entry: `main.html#/tasks`; `order` 40, hotkey `⌘5`. `pluginsAny` is `personal_agent`, `coding_sessions`; `TasksGate` in `Gate.tsx` opens it.
 - Data: agentd `/sessions`, `/sessions/:id/lines`, `/desktop/sessions/seen`, `/agent/artifacts/revert`, `/agent/jobs`, `/commitments`, `/agent/scopes`, `/schedules`, `/feed`; per task it reads `/agent/tasks/:id/steps`, `/agent/tasks/:id/files`, `/agent/runs`, `/agent/runs/:id/items` (`useTasksData.ts`); the actions send `/tasks/:id/cancel|continue|accept|reject`, `/agent/tasks/:id/accept|reject`, `/agent/runs/:id/cancel`, `/agent/interactions/:id/dismiss` (`actions.ts`) and `/agent/deliveries/:id/presented|viewed|opened` (`deliveryCalls.ts`); `/character/runtime` through `data/runtime`; bridge `feed.subscribe`, `files.pickFolder`, `clipboard.writeText`, `open.artifact`, `open.jumpToSession`, `open.revealInFinder`, `capabilities.nativeFilePicker`, `capabilities.revealInFinder`; `data/conversations`, `data/runTools`, `data/runtime`, `data/tasksBase`.
-- Tests: unit `tasks-drafts`, `tasks-load`, `tasks-model`, `tasks-page-fixes`, `tasks-session-lines`, `tasks-steps`, `tasks-wiring`, `task-detail`, `task-views`, `schedules`, `plugin-off`, `plugin-prerequisites`; e2e `task-detail`, `coding-task-review`, `window-dismiss`, `narrow-shared-ui`; `e2e:smoke`.
+- Tests: unit `tasks-drafts`, `tasks-load`, `tasks-model`, `tasks-wiring`, `task-detail`, `schedules`, `plugin-off`, `plugin-prerequisites`; e2e `task-detail`, `coding-task-review`, `window-dismiss`, `narrow-shared-ui`; `e2e:smoke`.
 
 ### `pages/trace/`
 
 - Does: the Diagnostics tabs 对话轮次 (turns), 事件线 (event line) and 日志 (logs).
 - Entry: no `route.ts`. `pages/diag/Page.tsx` mounts `TraceView`.
 - Data: agentd `/trace/turns`, `/trace/turns/:id?with_text=1`, `/agent/runs/:id/items` (`trace/data.ts`); the rows of the turn list come from `useTraceRows` in `pages/chat/useTurnData.ts` (`/trace/turns?since=…`); the event line reads `/trace/events` (`bridge/traceEvents.ts`); it also uses `useDiagStream` from `pages/diag`; bridge `logs.sources`, `logs.read`, `app.info`, `app.action`, `clipboard.writeText`; `data/conversations`.
-- Tests: unit `trace-views`, `trace-drawer`, `trace-lanes`, `log-poll`, `log-report`, `trace-events`, `trace-page`; e2e that open it with `diag?tab=turns|lanes|logs`: `narrow-shared-ui`, `light-text`, `layout-rules`, `overflow-guard`.
+- Tests: unit `log-poll`, `log-report`, `trace-page`; e2e that open it with `diag?tab=turns|lanes|logs`: `narrow-shared-ui`, `light-text`, `layout-rules`, `overflow-guard`.
 
 ### `shell/`
 

@@ -93,7 +93,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 - 作用：通往外壳和 agentd 的唯一入口。`protocol.ts` 是桥的类型和能力位。`agentd.ts` 包装 agentd 请求。`agentd-routes.generated.ts` 是生成的路由表。各区域有带类型的辅助函数。`fake/` 是假桥。
 - 入口：`main.tsx` 和 `stack.tsx` 先调 `loadFakeBridge()`。之后各处用 `bridge/index.ts` 的 `getBridge()`：有 `window.agenticComplex` 就用原生桥，否则用假桥。
 - 数据：`protocol/tools/gen_routes.py` 从 `agent/agentd/route_registry.py` 生成路由表，也生成 `protocol/ui-bridge/routes.json`。假桥在 `bridge/fake/agentd.ts` 分发请求，示例端点在 `bridge/fake/endpoints.ts`。页面时钟是 `bridge/clock.ts` 的 `appNow()`。
-- 测试：单测 `agentd-calls`、`agentd-routes`、`agentd-connection`、`agentd-errors`、`bridge-shared-streams`、`platform-text`、`fake-character-import`、`wire-fixtures`；`npm run check:routes`。
+- 测试：单测 `agentd-calls`、`agentd-routes`、`agentd-connection`、`agentd-errors`、`bridge-shared-streams`、`platform-text`、`wire-fixtures`；`npm run check:routes`。
 
 ### `charts/`
 
@@ -156,7 +156,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 - 作用：共享的错误提示 `ErrorNotice` 和 `errText`。
 - 入口：库，从 `features/error/index.ts` 导入。
 - 数据：不调 agentd，也不调桥。
-- 测试：单测 `error-notice`、`agentd-errors`、`trace-views`；组件目录里的 `ErrorNotice.demos.tsx`。
+- 测试：单测 `error-notice`、`agentd-errors`；组件目录里的 `ErrorNotice.demos.tsx`。
 
 ### `features/fix/`
 
@@ -198,7 +198,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 - 作用：任务复合件：`RejectBox`、`StopConfirm`、任务动作的类型 `TaskAction`（`actions.ts`）和决定失败的代码（`decideFail.ts`）。
 - 入口：库，从 `features/task/index.ts` 导入。
 - 数据：不调 agentd，也不调桥。`TaskAction` 由页面执行。
-- 测试：单测 `stopped-task-features`、`task-views`；组件目录里的 `RejectBox`、`StopConfirm`。
+- 测试：组件目录里的 `RejectBox`、`StopConfirm`。
 
 ### `features/trace/`
 
@@ -233,21 +233,21 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 - 作用：只给浏览器演示用的数据。多数 `mock/*.ts` 导出 `routes: MockRoute[]`，`index.ts` 用 `m.routes ?? []` 收集。不导出 `routes` 的文件（如 `types.ts`、`respond.ts`、`runtime.ts`、`plugins.ts`、`onboarding.ts`）放辅助代码或共享数据。`mock/fixtures/` 有固定的 `NOW`、`PENDING` 和 `pick()`。
 - 入口：没有 `window.agenticComplex` 时经假桥加载。演示边界把它挡在 `vite build --mode app` 的包外。
 - 数据：它本身就是数据。每条路由必须在 `protocol/ui-bridge/routes.json` 里。
-- 测试：单测 `demo-fidelity`、`wire-fixtures`、`route-contract`、`check-boundary`；`npm run check:routes`、`npm run check:boundary`。
+- 测试：单测 `wire-fixtures`、`route-contract`、`check-boundary`；`npm run check:routes`、`npm run check:boundary`。
 
 ### `pages/character/`（角色）
 
 - 作用：角色名册、外观和服装、角色包导入、动作、语音、人设、设置和 MMD 面板。
 - 入口：`main.html#/character`；`order` 15，快捷键 `⌘4`。MMD 面板挂 `pages/mmd` 的 `MmdPage`。
 - 数据：agentd `/character/state`、`/character/state/history`、`/agent/tasks`、`/motions/library`（`api.ts`）、`/character/runtime`（`PackageImport.tsx`）；每个角色的 `/characters/:id/binding`（`PersonaPane.tsx`）、`/characters/:id/mod-settings`（`modSettingsTable.ts`）、`/characters/:id/voice`（`VoicePane.tsx`）、`/characters/:id/voice/breeze` 和 `/characters/:id/voice/references`（`BreezeVoice.tsx`）、`/characters/:id/profile`（`Operator.tsx`）、`/characters/:id/motion-graph`（`graph/graph.ts`）；桥 `avatar.*`、`character.*`、`files.pickFile`、`settings.save`、`settings.onChange`、`services.read`、`supervisor.restart`、`app.action`；`data/agentdConnection`、`data/characterSwitch`、`data/roster`、`data/runtimeSnapshot`。
-- 测试：单测 `character-*`（`character-labels`、`character-switch-reread` 除外，它们不导入本页）、`char-*`、`motion-*`、`settings-simplify`、`her-motions`、`head-strip`、`mod-settings`、`model-import`、`outfit-import`、`package-import`；e2e `character`、`character-chain`、`character-fit`、`character-strip-grip`、`narrow-page-overlaps`、`nav`；`e2e:smoke`。
+- 测试：单测 `character-*`（`character-labels`、`character-switch-reread` 除外，它们不导入本页）、`char-*`、`motion-*`、`her-motions`、`head-strip`、`mod-settings`、`model-import`、`outfit-import`、`package-import`；e2e `character`、`character-chain`、`character-fit`、`character-strip-grip`、`narrow-page-overlaps`、`nav`；`e2e:smoke`。
 
 ### `pages/chat/`（对话）
 
 - 作用：对话列表、消息流、输入框和旁支回复。
 - 入口：`main.html#/chat`；`order` 20，快捷键 `⌘2`。`pluginsAny` 是 `light_ai`、`harness_bridge`，经 `Gate.tsx` 的 `ChatGate` 打开。
 - 数据：agentd `/state`、`/chat/prewarm`、`/agent/jobs`、`/conversations`、`/agent/scopes`、`/agent/tasks`、`/agent/runs`、`/agent/interactions`、`/tasks`、`/trace/turns`（`useTurnData.ts`，轮次标签和「轮次详情」）、`/feed`，`/model/settings` 经 `pages/settings/api.ts` 的 `readModels`；桥 `agentd.connection`、`feed.subscribe`、`files.pickFile`、`files.release`、`character.switchTo`、`desktop.action`、`desktop.onState`、`avatar.onState`、`logs.errors`；localStorage `ef.chat.seenTurns.<id>`（`useChatData.ts`）。
-- 测试：单测 `chat-*`（`chat-messages-rich` 除外，它测 `features/message`）、`backend-readouts`；e2e `chat`、`fix-card`、`head-strip-scroll`、`shortcuts`、`guide`；`e2e:smoke`。
+- 测试：单测 `chat-*`（`chat-messages-rich` 除外，它测 `features/message`）；e2e `chat`、`fix-card`、`head-strip-scroll`、`shortcuts`、`guide`；`e2e:smoke`。
 
 ### `pages/diag/`（诊断）
 
@@ -289,14 +289,14 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 - 作用：角色页的 MMD 面板：舞台预览、时间线、桌面播放条、舞蹈库和视频动捕页签。
 - 入口：没有 `route.ts`。`pages/character/Page.tsx` 挂 `MmdPage`，URL 是 `main.html#/character?pane=mmd`。
 - 数据：桥 `mmd.list`、`mmd.detail`、`mmd.dropScan`、`mmd.scan`、`mmd.importScan`、`mmd.setMedia`、`mmd.pickScanAudio`、`avatar.playAction`、`avatar.stopAction`、`avatar.playPlaylist`、`avatar.stopPlaylist`、`avatar.playlistState`、`avatar.onActionProgress`、`avatar.preview`、`avatar.actions`、`avatar.details`、`character.getPlaylist`、`character.setPlaylist`、`files.pickFile`、`mocap.startLive`、`mocap.stopLive`、`mocap.pushFrame`、`mocap.captureVideo`、`mocap.listSources`；agentd `/components`（`MocapTry.tsx`）；`data/roster`。
-- 测试：单测 `mmd-page`、`mmd-import`、`mocap`、`character-playlist`、`dance-switch`、`import-progress`、`action-transport`；e2e 用 `character?pane=mmd` 打开它：`narrow-pages`、`narrow-page-overlaps`、`character-fit`、`light-text`、`layout-rules`、`overflow-guard`。
+- 测试：单测 `mmd-page`、`mmd-import`、`mocap`、`character-playlist`、`dance-switch`、`action-transport`；e2e 用 `character?pane=mmd` 打开它：`narrow-pages`、`narrow-page-overlaps`、`character-fit`、`light-text`、`layout-rules`、`overflow-guard`。
 
 ### `pages/observe/`
 
 - 作用：观察相关的部件：观察简报的列表、单条、隐藏和生成，片段详情和证据，简报健康度。它自己没有页面。
 - 入口：没有 `route.ts`。`pages/overview`（`DayView.tsx`、`DayTimeline.tsx`、`useEpisodeSheet.ts`）和 `pages/pipeline` 导入它。
 - 数据：agentd `/task-understanding`、`POST /task-understanding/:id/correct`、`/blacklist`、`/context/activity`、`DELETE /context/items/:type`、`/observation/briefs`、`GET`/`DELETE /observation/briefs/:id`、`GET /episodes/:id/evidence`、`DELETE /episodes/:id`；桥 `feed.subscribe`；`data/accessReset`、`data/blacklist`、`data/diag`、`data/memory`。
-- 测试：单测 `observe-actions`、`observe-briefs-feed`、`observe-model`、`briefs`；没有直接的 e2e。
+- 测试：单测 `observe-actions`、`observe-briefs-feed`、`briefs`；没有直接的 e2e。
 
 ### `pages/onboarding/`（首次设置）
 
@@ -310,35 +310,35 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 - 作用：类似屏幕使用时间的统计页，分一天、7 天、30 天。URL 带 `range=` 和 `date=`。页内嵌入观察简报和片段时间线。
 - 入口：`main.html#/overview`；`order` 10，快捷键 `⌘1`。`plugin` 是 `daily_brief`，经 `Gate.tsx` 的 `OverviewGate` 打开。
 - 数据：agentd `/brief/day`、`/brief/range`、`/memory/sessions`、`/agent/snapshot`、`/agent/runs`、`/sessions`、`/diag/state`、`/attention/summary`、`/conversations/:id/turns`（`loadBrief.ts`）；桥 `feed.subscribe`、`supervisor.restart`、`agentd.connection`、`character.list`；`data/conversations`、`data/diag`、`data/episodes`、`data/memory`、`data/roster`、`data/runTools`、`data/runtime`。
-- 测试：单测 `overview-day`、`overview-header`、`overview-stats`、`overview-trace-fixes`、`overview-wiring`、`episode-sheet`、`brief-stats`、`today`；e2e `overview`、`today`、`command-palette`、`computer-use-banner`、`nav`、`shell-appearance`、`narrow-shared-ui`；`e2e:smoke`。
+- 测试：单测 `overview-wiring`、`episode-sheet`、`today`；e2e `overview`、`today`、`command-palette`、`computer-use-banner`、`nav`、`shell-appearance`、`narrow-shared-ui`；`e2e:smoke`。
 
 ### `pages/pipeline/`
 
 - 作用：记忆页的「管线」页签，给开发者用。观察 → 理解 → 整理 → 记忆库几站排成一行，选一站看详情。
 - 入口：没有 `route.ts`。`pages/memory/Page.tsx` 挂 `PipelineView`。
 - 数据：agentd `/summary/runs`、`/memory/runs`、`/diag/observations/:id`（`ObsRecord.tsx`）；桥 `clipboard.writeText`；复用 `pages/observe` 的数据和动作；`data/diag`、`data/episodes`、`data/memory`。
-- 测试：单测 `pipeline-model`、`pipeline-page`；e2e `light-text` 打开 `memory?view=pipeline`。
+- 测试：单测 `pipeline-page`；e2e `light-text` 打开 `memory?view=pipeline`。
 
 ### `pages/settings/`（设置）
 
 - 作用：分组的设置行，每组是 `groups/` 下的一个文件（如 `General`、`Model`、`Kernel`、`Speak`、`Services`、`Keys`、`Components`、`Data`、`About`）。页面有搜索、应用栏、离开提示和游戏式的方向键光标。
 - 入口：`main.html#/settings`；`order` 80，快捷键 `⌘,`。
 - 数据：多数 agentd 请求经 `pages/settings/api.ts`，如 `/character/runtime`、`/live/*`、`/model/settings`、`/model/catalog`、`/motion/settings`、`/mocap/settings`；其余由 `groups/Components.tsx`、`groups/BreezeModels.tsx`、`groups/WebAccess.tsx`、`groups/SpeakService.tsx` 和 `useSettingsData.ts` 自己发；负载读数经 `features/usage`（桥 `supervisor.usage`）；桥 `services.read`、`services.save`、`components.list`、`files.pickFile`、`files.pickFolder`、`desktop.action`、`capabilities.*`；localStorage `ef.settings.pendingRestart`（`pendingRestart.ts`）和 `ef.settings.voiceRunMode`（`groups/Services.tsx`）；`data/accessReset`、`data/agentdConnection`、`data/blacklist`、`data/diag`、`data/runtime`、`data/runtimeSnapshot`。
-- 测试：单测 `settings-*`（`settings-controls` 测 `ui/`，`settings-simplify` 测角色页，除外）、`char-settings-*`、`speak-when`、`companion-proactive`、`process-readings`、`kernel-routes`、`kernel-steps`、`pi-settings`、`load-readouts`、`readouts-devmode`、`model-hooks`、`feature-state`；e2e `settings`、`settings-foot-tone`、`shortcuts`、`narrow-shared-ui`；`e2e:smoke`。
+- 测试：单测 `settings-*`（`settings-controls` 测 `ui/`， 测角色页，除外）、`char-settings-*`、`speak-when`、`companion-proactive`、`process-readings`、`kernel-routes`、`kernel-steps`、`pi-settings`、`load-readouts`、`readouts-devmode`、`model-hooks`、`feature-state`；e2e `settings`、`settings-foot-tone`、`shortcuts`、`narrow-shared-ui`；`e2e:smoke`。
 
 ### `pages/tasks/`（任务）
 
 - 作用：页签「进行中」「定时」「已完成」。左边是列表，右边是详情，底栏放动作。URL 带 `tab=`、`sel=`、`create=`。
 - 入口：`main.html#/tasks`；`order` 40，快捷键 `⌘5`。`pluginsAny` 是 `personal_agent`、`coding_sessions`，经 `Gate.tsx` 的 `TasksGate` 打开。
 - 数据：agentd `/sessions`、`/sessions/:id/lines`、`/desktop/sessions/seen`、`/agent/artifacts/revert`、`/agent/jobs`、`/commitments`、`/agent/scopes`、`/schedules`、`/feed`；每个任务读 `/agent/tasks/:id/steps`、`/agent/tasks/:id/files`、`/agent/runs`、`/agent/runs/:id/items`（`useTasksData.ts`）；动作发 `/tasks/:id/cancel|continue|accept|reject`、`/agent/tasks/:id/accept|reject`、`/agent/runs/:id/cancel`、`/agent/interactions/:id/dismiss`（`actions.ts`）和 `/agent/deliveries/:id/presented|viewed|opened`（`deliveryCalls.ts`）；`/character/runtime` 经 `data/runtime`；桥 `feed.subscribe`、`files.pickFolder`、`clipboard.writeText`、`open.artifact`、`open.jumpToSession`、`open.revealInFinder`、`capabilities.nativeFilePicker`、`capabilities.revealInFinder`；`data/conversations`、`data/runTools`、`data/runtime`、`data/tasksBase`。
-- 测试：单测 `tasks-drafts`、`tasks-load`、`tasks-model`、`tasks-page-fixes`、`tasks-session-lines`、`tasks-steps`、`tasks-wiring`、`task-detail`、`task-views`、`schedules`、`plugin-off`、`plugin-prerequisites`；e2e `task-detail`、`coding-task-review`、`window-dismiss`、`narrow-shared-ui`；`e2e:smoke`。
+- 测试：单测 `tasks-drafts`、`tasks-load`、`tasks-model`、`tasks-wiring`、`task-detail`、`schedules`、`plugin-off`、`plugin-prerequisites`；e2e `task-detail`、`coding-task-review`、`window-dismiss`、`narrow-shared-ui`；`e2e:smoke`。
 
 ### `pages/trace/`
 
 - 作用：诊断页的「对话轮次」「事件线」「日志」页签。
 - 入口：没有 `route.ts`。`pages/diag/Page.tsx` 挂 `TraceView`。
 - 数据：agentd `/trace/turns`、`/trace/turns/:id?with_text=1`、`/agent/runs/:id/items`（`trace/data.ts`）；轮次列表的行来自 `pages/chat/useTurnData.ts` 的 `useTraceRows`（`/trace/turns?since=…`）；「事件线」读 `/trace/events`（`bridge/traceEvents.ts`）；另用 `pages/diag` 的 `useDiagStream`；桥 `logs.sources`、`logs.read`、`app.info`、`app.action`、`clipboard.writeText`；`data/conversations`。
-- 测试：单测 `trace-views`、`trace-drawer`、`trace-lanes`、`log-poll`、`log-report`、`trace-events`、`trace-page`；e2e 用 `diag?tab=turns|lanes|logs` 打开它：`narrow-shared-ui`、`light-text`、`layout-rules`、`overflow-guard`。
+- 测试：单测 `log-poll`、`log-report`、`trace-page`；e2e 用 `diag?tab=turns|lanes|logs` 打开它：`narrow-shared-ui`、`light-text`、`layout-rules`、`overflow-guard`。
 
 ### `shell/`
 
