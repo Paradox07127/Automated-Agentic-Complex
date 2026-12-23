@@ -81,6 +81,19 @@ test('a config.json that is no JSON is replaced only by a launch that works, whi
   assert.equal(readJSON(configPath).character_catalog, library);
 });
 
+test('a config.json without agentd_port, or with one of the wrong type, still opens the app\'s pages, says why and loads once it is put right', async (t) => {
+  const app = packagedApp(temp(t)), { configPath } = (await preparePackaged(app.options, NO_TOOL))!, saved = { ...readJSON(configPath), mute: true };
+  for (const agentd_port of [undefined, '48810']) {
+    writeFileSync(configPath, JSON.stringify({ ...saved, agentd_port }));
+    const { webRoot, composition, configSetAside } = (await preparePackaged(app.options, NO_TOOL))!;
+    assert.deepEqual([existsSync(join(webRoot, 'main.html')), configSetAside], [true, null]);
+    assert.throws(() => loadConfig(configPath, 'mac', composition.paths), (e) => e instanceof ConfigError && e.message.includes('agentd_port'));
+    writeFileSync(configPath, JSON.stringify({ ...readJSON(configPath), agentd_port: 48810 }));
+    assert.equal(loadConfig(configPath, 'mac', composition.paths).agentdPort, 48810);
+    assert.deepEqual(readJSON(configPath), { ...saved, agentd_port: 48810 });
+  }
+});
+
 test('an update keeps the user\'s settings and folders, and carries over what an earlier version wrote', async (t) => {
   const root = temp(t), app = packagedApp(root);
   const { configPath } = (await preparePackaged(app.options, NO_TOOL))!, { settings_defaulted: _, ...first } = readJSON(configPath);
