@@ -25,3 +25,14 @@ test('DesktopPlay: a play from its `started` until a final receipt of it or the 
   // Nothing plays: nothing to stop.
   p.stop(() => assert.fail('sent'), []);
 });
+
+test("the main window's talk key starts and stops the recording", async () => {
+  const calls: string[] = [];
+  const run = mainDesktopAction(async (phase) => {
+    calls.push(phase);
+    return null;
+  });
+  await run(['talk', 'start'], null);
+  await run(['talk', 'stop'], null);
+  assert.deepEqual(calls, ['start', 'stop']);
+});
