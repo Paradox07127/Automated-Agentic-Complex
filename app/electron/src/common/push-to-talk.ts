@@ -88,7 +88,7 @@ const TRIAL_BAR_HEIGHT = 20;
 const NEEDED_OPS = ['ptt.register', 'ptt.unregister', 'speech.model', 'speech.fetch', 'mic.start', 'mic.stop'];
 
 /** The helper connection's own failures: they do not say which key the helper holds. */
-const UNSURE = ['helper_timeout', 'protocol_error', 'helper_exited'] as const;
+export const UNSURE = ['helper_timeout', 'protocol_error', 'helper_exited'] as const;
 
 /** `tap` on start: 按一下说话's press, whose recording ends on the silence the helper hears. */
 export type SharedVoicePress = (action: 'start' | 'stop' | 'discard', cancelled?: () => void, options?: { tap: boolean }) => void;

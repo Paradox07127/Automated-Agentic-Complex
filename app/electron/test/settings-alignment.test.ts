@@ -1,7 +1,8 @@
 // planSave (settings.ts): the agentd revokes a narrowing save brings, and the write that clears a refused hot key.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { current, planSave, type SettingValue } from '../src/common/settings.ts';
+import { i18n } from '../src/common/i18n.ts';
+import { current, parseChanges, planSave, Rejection, type SettingValue } from '../src/common/settings.ts';
 
 test('a save that narrows window text or screenshot consent revokes them in agentd', () => {
   const revokes = (saved: Record<string, SettingValue>, changes: Record<string, SettingValue>) =>
@@ -23,4 +24,10 @@ test('clearing a hot key the system refused writes the clear, and the row no lon
   assert.deepEqual(planSave({}, null, { hotkey_quick_input: '' }, 'mac', quick).write, { hotkey_quick_input: '' });
   // Saving the refused name again still counts as a change.
   assert.deepEqual(planSave({}, null, quick, 'mac', quick).write, quick);
+});
+
+test('a text row refuses a value that is not text with its own rule, not the proxy address rule', () => {
+  assert.deepEqual(parseChanges({ micDevice: 'BuiltInMicrophoneDevice' }, () => {}, 'mac'), { mic_device: 'BuiltInMicrophoneDevice' });
+  assert.throws(() => parseChanges({ micDevice: 5 }, () => {}, 'mac'), (e: unknown) => e instanceof Rejection
+    && e.message.endsWith(i18n.t('appCommon:config.textRule')) && !e.message.includes(i18n.t('settingsItems:messages.proxyRule')));
 });

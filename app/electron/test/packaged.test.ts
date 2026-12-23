@@ -162,7 +162,7 @@ test('a config.json that is not JSON and cannot be copied aside stops the launch
   assert.equal(readFileSync(path, 'utf8'), '{"mute": tru');
 });
 
-test('a Windows portable directory: its shell exe beside resources and bin, the component Python run with -I -B, captures hide her', async (t) => {
+test('a Windows portable directory: its shell exe beside resources and bin, the component Python run with -I -B in UTF-8 mode, captures hide her', async (t) => {
   const app = packagedApp(temp(t), 'windows'), tools = fakeTools();
   assert.equal(packagedContents(app.resources), app.contents);
   const launch = (await preparePackaged(app.options, tools.ports))!;
@@ -175,8 +175,8 @@ test('a Windows portable directory: its shell exe beside resources and bin, the 
   assert.equal(saved.python, join(app.bundle, 'runtime.python/payload/python.exe'));
   assert.equal(launch.webRoot, join(app.bundle, 'web-ui/payload/ui'));
   const tool = join(app.bundle, 'agentd/payload/agentd/character_tool.py');
-  assert.deepEqual(tools.calls[0]!.args.slice(0, 3), ['-I', '-B', tool]);
-  assert.deepEqual(tools.pruneCalls, [{ file: saved.python, args: ['-I', '-B', tool, 'prune', '--catalog', saved.character_catalog] }]);
+  assert.deepEqual(tools.calls[0]!.args.slice(0, 5), ['-I', '-B', '-X', 'utf8', tool]);
+  assert.deepEqual(tools.pruneCalls, [{ file: saved.python, args: ['-I', '-B', '-X', 'utf8', tool, 'prune', '--catalog', saved.character_catalog] }]);
   await assert.rejects(() => preparePackaged({ ...app.options, platform: 'mac' }, tools.ports),
     (e) => e instanceof ConfigError && e.message === '组件无法使用：composition.lock.json lockInvalid');
 });

@@ -681,7 +681,9 @@ test('screen awareness off: the log gets no coarse values, only a failed coarse 
   status = 503;
   await t.second();
   await t.second();
-  assert.deepEqual(t.logs, ['ATTENTION coarse failed code=503']);
+  status = 0;
+  await t.second();
+  assert.deepEqual(t.logs, ['ATTENTION coarse failed code=503', 'ATTENTION coarse failed code=0 (agentd unreachable)']);
   assert.ok(t.logs.every((l) => !/fullscreen|camera|mic|speaking/.test(l)));
 });
 

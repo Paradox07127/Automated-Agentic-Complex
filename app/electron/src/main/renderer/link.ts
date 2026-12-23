@@ -535,7 +535,7 @@ export class HostLink {
 
   private async listen(): Promise<void> {
     const path = this.options.path;
-    if (Buffer.byteLength(path) > MAX_SOCKET_PATH) throw new Error(i18n.t('appMain:link.socketPathTooLong', { max: MAX_SOCKET_PATH, path }));
+    if (Buffer.byteLength(path) > MAX_SOCKET_PATH) throw new Error(i18n.t('appCommon:child.linkPathTooLong', { max: MAX_SOCKET_PATH, path }));
     const dir = dirname(path);
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     // A symlinked or foreign socket directory would let another user reach or replace the socket.

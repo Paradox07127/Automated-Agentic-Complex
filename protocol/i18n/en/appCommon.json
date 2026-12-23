@@ -11,13 +11,13 @@
   "child": {
     "crashLoop_one": "Crashed {{count}} time in {{window}} s",
     "crashLoop_other": "Crashed {{count}} times in {{window}} s",
-    "contractMismatch": "agentd contract version mismatch: {{got}} ≠ {{want}}",
-    "none": "none",
+    "contractMismatch": "The background service doesn’t match this version of the app. Reinstall the app",
     "missingComponent": "Missing the {{id}} component",
     "noLibrary": "No Operator library: missing the {{ids}} component",
     "notFound": "Program not found: {{path}}",
     "noPermission": "No permission to run {{path}}",
-    "cannotRun": "Can’t run {{path}}"
+    "cannotRun": "Can’t run {{path}}",
+    "linkPathTooLong": "The file path used to connect to the Operator view is longer than the system allows ({{max}} bytes): {{path}}"
   },
   "config": {
     "service": {
@@ -35,7 +35,8 @@
     "gsvVariant": "Field {{path}} is not v5turbo or v5dev",
     "missingField": "Missing field {{key}}",
     "badJson": "Invalid JSON",
-    "catalogNeedsHost": "The Operator view program can’t be found, so the settings couldn’t be loaded and no Operator can be shown. Reinstall the app, then try again"
+    "catalogNeedsHost": "The Operator view program can’t be found, so the settings couldn’t be loaded and no Operator can be shown. Reinstall the app, then try again",
+    "textRule": "Must be text"
   },
   "computerControl": {
     "messages": {
@@ -63,7 +64,8 @@
     "title": "Quick Input Shortcut Not Registered",
     "voiceTitle": "Hold to Talk Shortcut Not Registered",
     "invalid": "{{name}} isn’t a valid shortcut; change it in Settings › Shortcuts",
-    "taken": "{{name}} may be in use by another app; pick another in Settings › Shortcuts"
+    "taken": "{{name}} may be in use by another app; pick another in Settings › Shortcuts",
+    "pending": "Not sure yet whether the shortcut {{keys}} is working; try pressing it"
   },
   "diagnostics": {
     "platform": "Platform {{os}}",

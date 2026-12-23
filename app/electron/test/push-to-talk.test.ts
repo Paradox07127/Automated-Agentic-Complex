@@ -423,7 +423,7 @@ test('a refused key leaves config.json alone once it names another key; the key 
   assert.equal(s.ptt.voice, 'on');
 });
 
-test('a key the helper refuses for want of a grant says so on its settings row with the way to grant it; another refusal keeps the old words; a later register clears both', async () => {
+test('a key the helper refuses for want of a grant says so on its settings row with the way to grant it; another refusal keeps the old words; an unanswered register says it is unconfirmed; a later register clears them', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'ptt-grant-')), path = join(dir, 'config.json');
   writeFileSync(path, JSON.stringify({ voice_hotkey: 'right_option' }));
   let answer = err('permission_denied');
@@ -456,6 +456,10 @@ test('a key the helper refuses for want of a grant says so on its settings row w
     answer = err('permission_denied');
     await restartHelper();
     assert.deepEqual((await read()).actions, { hk_ptt: ['open_permissions'] });
+    // A reply that does not say whether the key took is not told as taken by another app.
+    answer = err('helper_timeout');
+    await restartHelper();
+    assert.deepEqual(await read(), { status: i18n.t('appCommon:hotkey.pending', { keys: '右⌥' }), actions: undefined });
     // The grant given and the helper started again.
     answer = ok({ registered: true });
     await restartHelper();

@@ -388,9 +388,10 @@ export function helperExecutable(appDir: string, platform: NodeJS.Platform = pro
 }
 
 /** The flags before the script for the component Python: a packaged Windows app's is a plain python.exe, while the macOS
- *  `runtime.python` entrypoint is a wrapper that adds `-I -B` itself. */
+ *  `runtime.python` entrypoint is a wrapper that adds `-I -B` itself. UTF-8 mode everywhere, so a file opened without an
+ *  encoding is not read in the Windows code page. */
 export function pythonFlags(packaged: boolean, platform: ShellPlatform = shellPlatform()): string[] {
-  return packaged && platform === 'windows' ? ['-I', '-B'] : [];
+  return [...packaged && platform === 'windows' ? ['-I', '-B'] : [], '-X', 'utf8'];
 }
 
 /** The open panel's properties for files or a folder: macOS's one panel takes both; Windows's takes either, so `folder` picks. */

@@ -1,10 +1,11 @@
 // `settings.*` over config.json: the rows the web pages edit, by web id, with the items behind them. Reading and writing the file is
 // the caller's.
-import { isObject } from './json.ts';
+import { isObject, oneOf } from './json.ts';
 import { itemKey, optionKey } from '../../../../protocol/i18n/settings-keys.mts';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { QUALITY_ROWS, QUALITY_TIERS, qualityPreset, type QualityTier } from '../../../../protocol/settings/quality.mts';
 import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
+import { UNSURE } from './push-to-talk.ts';
 import { contextPolicy, revokedKinds } from './screen-context.ts';
 import { i18n, tKey } from './i18n.ts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
@@ -381,7 +382,8 @@ export function snapshot(saved: Record<string, SettingValue>, login: boolean | n
     return true;
   };
   for (const [id, name] of Object.entries(state.unregistered)) {
-    if (!ungranted(id, name)) statuses[id] = i18n.t('settingsItems:messages.unregisteredHotkey', { keys: caps(name) });
+    if (ungranted(id, name)) continue;
+    statuses[id] = i18n.t(oneOf(UNSURE, refusedCodes[rowById(id)!.item.key] ?? '') ?'appCommon:hotkey.pending' : 'settingsItems:messages.unregisteredHotkey', { keys: caps(name) });
   }
   for (const [id, name] of Object.entries(state.kept)) {
     if (ungranted(id, name)) continue;
@@ -451,7 +453,7 @@ function parseValue(raw: unknown, row: Row, platform: ShellPlatform): SettingVal
       : i18n.t('settingsItems:messages.hotkeyRuleRightOption')) : i18n.t('settingsItems:messages.hotkeyRule');
   }
   else if (c.kind === 'slider') allowed = i18n.t('settingsItems:messages.range', { min: c.min.toFixed(1), max: c.max.toFixed(1) });
-  else if (c.kind === 'text') allowed = i18n.t('settingsItems:messages.proxyRule');
+  else if (c.kind === 'text') allowed = i18n.t('appCommon:config.textRule');
   else allowed = i18n.t('settingsItems:messages.boolRule');
   const shown = c.kind === 'hotkey' && platform === 'windows' ? windowsCaps : (s: string) => s;
   throw new Rejection(i18n.t('settingsItems:messages.cannotSet', { label: itemLabel(key), value: shown(describe(raw)), allowed: shown(allowed) }));

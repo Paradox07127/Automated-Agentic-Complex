@@ -42,7 +42,7 @@ export function linkSwitchPorts(o: {
   agentd: Pick<AgentdApi, 'json'> | null;
   agentdRunning(): boolean; restartAvatar(id: string): void; renderable(id: string): boolean; known(id: string): boolean; log(line: string): void;
 }): SwitchPorts {
-  const agentd = agentdSwitchPorts(o.agentd ?? { json: async () => { throw new Error(i18n.t('appMain:looks.agentdUnset')); } });
+  const agentd = agentdSwitchPorts(o.agentd ?? { json: async () => { throw new Error(i18n.t('appCommon:look.offline')); } });
   return {
     ...agentd, agentdRunning: o.agentdRunning, restartAvatar: o.restartAvatar, renderable: o.renderable, known: o.known,
     setCharacter: (id) => o.link.sendSetCharacter(id, lastAppearance(o.supportDir, id)),

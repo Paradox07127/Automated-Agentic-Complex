@@ -55,7 +55,7 @@ test('a ready agentd whose c6_contract is not the host\'s C6 fails without a res
   };
   try {
     assert.deepEqual(await run('v2', () => portAvailable(port)),
-      ['starting', 'failed(agentd 契约版本不符：v2 ≠ v1)', 'port free true', 'launches 1']);
+      ['starting', 'failed(后台服务与当前应用的版本不一致，请重新安装应用)', 'port free true', 'launches 1']);
     assert.deepEqual(await run('v1', async () => !(await portAvailable(port))), ['starting', 'running', 'port free false', 'launches 1']);
   } finally {
     rmSync(dir, { recursive: true, force: true });

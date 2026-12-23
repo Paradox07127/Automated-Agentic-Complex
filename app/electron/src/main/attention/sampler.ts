@@ -465,7 +465,7 @@ export class AttentionSampler {
         coarseSent = true;
         this.loggedCoarse = null;
       } else {
-        if (status !== this.loggedCoarse) this.ports.log(`ATTENTION coarse failed code=${status}`);
+        if (status !== this.loggedCoarse) this.ports.log(`ATTENTION coarse failed code=${status}${status === 0 ? ' (agentd unreachable)' : ''}`);
         this.loggedCoarse = status;
       }
     } finally {

@@ -420,3 +420,9 @@ test('avatar.setActionSwitches: two overlapping saves keep both changes; an id t
   assert.deepEqual(saved.at(-1), { wave: false, idle: false });
   assert.deepEqual(await call('aster', { toString: true }), { ok: false, error: { code: 'invalid_args', detail: 'unknown action' } });
 });
+
+test('without agentd a switch fails saying the background service is not running', async () => {
+  const ports = linkSwitchPorts({ link: { sendSetCharacter: () => true }, supportDir: tmpdir(), agentd: null, agentdRunning: () => false,
+    restartAvatar: () => {}, renderable: () => true, known: () => true, log: () => {} });
+  assert.deepEqual(await ports.prepare('aster'), { kind: 'failed', reason: '后台服务未运行' });
+});

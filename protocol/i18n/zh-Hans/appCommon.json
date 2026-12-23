@@ -10,13 +10,13 @@
   "downloadError": "下载出错",
   "child": {
     "crashLoop_other": "{{window}} 秒内崩溃 {{count}} 次",
-    "contractMismatch": "agentd 契约版本不符：{{got}} ≠ {{want}}",
-    "none": "无",
+    "contractMismatch": "后台服务与当前应用的版本不一致，请重新安装应用",
     "missingComponent": "缺少 {{id}} 组件",
     "noLibrary": "未找到角色库：缺少 {{ids}} 组件",
     "notFound": "未找到可执行程序：{{path}}",
     "noPermission": "缺少运行权限：{{path}}",
-    "cannotRun": "无法启动程序：{{path}}"
+    "cannotRun": "无法启动程序：{{path}}",
+    "linkPathTooLong": "连接角色画面要用的文件路径超过 {{max}} 字节，系统不支持：{{path}}"
   },
   "config": {
     "service": {
@@ -34,7 +34,8 @@
     "gsvVariant": "字段 {{path}} 不是 v5turbo 或 v5dev",
     "missingField": "缺少字段 {{key}}",
     "badJson": "JSON 无效",
-    "catalogNeedsHost": "找不到角色画面程序，所以无法读取配置、无法显示角色。请重新安装应用后重试"
+    "catalogNeedsHost": "找不到角色画面程序，所以无法读取配置、无法显示角色。请重新安装应用后重试",
+    "textRule": "须为一段文字"
   },
   "computerControl": {
     "messages": {
@@ -62,7 +63,8 @@
     "title": "快速输入快捷键注册失败",
     "voiceTitle": "按住语音输入快捷键注册失败",
     "invalid": "{{name}} 不是有效的快捷键格式，请前往「设置 › 快捷键」修改",
-    "taken": "{{name}} 可能已被其他应用占用，请前往「设置 › 快捷键」更换"
+    "taken": "{{name}} 可能已被其他应用占用，请前往「设置 › 快捷键」更换",
+    "pending": "还没能确认快捷键「{{keys}}」是否已生效，可以先按一下试试"
   },
   "diagnostics": {
     "platform": "平台 {{os}}",

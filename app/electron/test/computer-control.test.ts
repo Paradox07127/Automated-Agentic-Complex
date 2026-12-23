@@ -198,3 +198,23 @@ test('controlTokenPath: sibling .token for Unix sockets and LocalAppData run dir
     'C:\\Users\\me\\AppData\\Local\\Agentic Complex\\run\\cc-test.token',
   );
 });
+
+test("the card shows the user's words, not the agent's argument names or orders, for a refusal written for the agent", () => {
+  try {
+    for (const lng of UI_LANGUAGES) {
+      void i18n.changeLanguage(lng);
+      const failed = tKey('appMain:control.failed', { lng });
+      for (const e of [new ControlError('invalid_scroll', 'deltaInteger'), new ControlError('invalid_target', 'positiveInteger', { key: 'pid' }),
+        new ControlError('action_refused', 'selectUnsupported')]) {
+        assert.equal(e.shown(), failed, `${lng} ${e.message}`);
+      }
+      const stopped = new ControlError('stopped', 'userStopped');
+      assert.equal(stopped.shown(), tKey('appMain:controlError.actionStopped', { lng }), lng);
+      // The agent still reads its own words.
+      assert.equal(stopped.message, tKey('appMain:controlError.userStopped', { lng: 'zh-Hans' }));
+      assert.equal(new ControlError('stale_snapshot', 'observationStale').shown(), tKey('appMain:controlError.observationStale', { lng }), lng);
+    }
+  } finally {
+    void i18n.changeLanguage('zh-Hans');
+  }
+});

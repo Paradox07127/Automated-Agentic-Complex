@@ -58,9 +58,10 @@ export class ControlError extends Error {
   }
 }
 
-/** The card's words in place of the agent's for the target refusals that name window_id, bundle_id or pid. */
+/** The card's words in place of the agent's for the refusals that name its arguments or tell it what to do next. */
 const SHOWN: Record<string, string> = {
   windowLookalike: 'control.sameWindows', windowAmbiguous: 'control.failed', targetRunningApp: 'control.failed', targetRequired: 'control.failed',
+  deltaInteger: 'control.failed', positiveInteger: 'control.failed', selectUnsupported: 'control.failed', userStopped: 'controlError.actionStopped',
 };
 
 /** How long a snapshot stays valid, and how many are kept. */

@@ -142,7 +142,8 @@ export function parseHealth(body: unknown): Health {
 /** A ready agentd's `c6_contract` against the host manifest's `requires.C6` (`1` there is `v1` in /health); null when they agree. */
 export function contractFailure(got: string | undefined, required: string): ChildState | null {
   const want = `v${required}`;
-  return got === want ? null : { kind: 'failed', reason: i18n.t('appCommon:child.contractMismatch', { got: got ?? i18n.t('appCommon:child.none'), want }) };
+  return got === want ? null
+    : { kind: 'failed', reason: i18n.t('appCommon:child.contractMismatch'), detail: `c6_contract ${got ?? 'none'}, host requires ${want}` };
 }
 
 type HealthStep =

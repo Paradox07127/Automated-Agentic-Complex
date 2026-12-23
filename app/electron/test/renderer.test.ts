@@ -462,7 +462,7 @@ test('host link: a socket that cannot be listened on is pipe_in_use when another
     const long = new HostLink({ path: join(dir, 'x'.repeat(120)), transport: 'unix', pid: 1, build: { git: 't' }, fps: () => ({ userFps: 60, batteryLow: true }), log: () => {} });
     await long.start();
     assert.equal(long.startFailure?.code, 'link_start_failed');
-    assert.match(long.startFailure?.detail ?? '', /socket 路径超过 103 字节/);
+    assert.equal(long.startFailure?.detail, `连接角色画面要用的文件路径超过 103 字节，系统不支持：${join(dir, 'x'.repeat(120))}`);
   } finally {
     listen.mock.restore();
     rmSync(dir, { recursive: true, force: true });

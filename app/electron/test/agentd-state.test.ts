@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { agentdArguments, agentdEnv, Backoff, type ChildState, controlEndpoint, crashState, HealthWatch, launchFailure,
+import { agentdArguments, agentdEnv, Backoff, type ChildState, contractFailure, controlEndpoint, crashState, HealthWatch, launchFailure,
   preflightFailure, stateText } from '../src/common/agentd.ts';
 import { parseConfig } from '../src/common/config.ts';
 import { processState } from '../src/main/ops/supervisor.ts';
@@ -51,6 +51,14 @@ test('missing components and a missing library fail before launch', () => {
   assert.equal(launchFailure('ENOENT', '/p'), '未找到可执行程序：/p');
   assert.equal(launchFailure('EACCES', '/p'), '缺少运行权限：/p');
   assert.equal(launchFailure('EIO', '/p'), '无法启动程序：/p');
+});
+
+test('a contract mismatch tells the user to reinstall in plain words; the versions go to the detail', () => {
+  assert.equal(contractFailure('v1', '1'), null);
+  assert.deepEqual(contractFailure('v2', '1'),
+    { kind: 'failed', reason: '后台服务与当前应用的版本不一致，请重新安装应用', detail: 'c6_contract v2, host requires v1' });
+  assert.deepEqual(contractFailure(undefined, '1'),
+    { kind: 'failed', reason: '后台服务与当前应用的版本不一致，请重新安装应用', detail: 'c6_contract none, host requires v1' });
 });
 
 test('agentd connects only to the selected voice service and keeps each credential path separate', () => {
@@ -111,8 +119,9 @@ test("the helper's control.listen and agentd get one endpoint: a socket in <supp
   assert.deepEqual(args.slice(at, at + 2), ['--computer-control-socket', win]);
 });
 
-test('a packaged Windows app runs its plain python.exe with -I -B before the launcher; the macOS wrapper adds them itself', () => {
-  assert.deepEqual([pythonFlags(true, 'windows'), pythonFlags(false, 'windows'), pythonFlags(true, 'mac')], [['-I', '-B'], [], []]);
+test('a packaged Windows app runs its plain python.exe with -I -B before the launcher; the macOS wrapper adds them itself; every Python runs in UTF-8 mode', () => {
+  assert.deepEqual([pythonFlags(true, 'windows'), pythonFlags(false, 'windows'), pythonFlags(true, 'mac'), pythonFlags(false, 'mac')],
+    [['-I', '-B', '-X', 'utf8'], ['-X', 'utf8'], ['-X', 'utf8'], ['-X', 'utf8']]);
   const ctx = { launcherScript: '/r/agentd_launcher.py', parentPid: 42, character: '', platform: 'mac' as const, uid: 501 };
   assert.deepEqual(agentdArguments(config(), { ...ctx, pythonFlags: ['-I', '-B'] }).slice(0, 4), ['-I', '-B', '/r/agentd_launcher.py', '--agentd-dir']);
   assert.equal(agentdArguments(config(), ctx)[0], '/r/agentd_launcher.py');
