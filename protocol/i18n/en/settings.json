@@ -150,11 +150,13 @@
       "sign_in_expired": "The sign-in waited too long and expired; sign in again",
       "unknown_profile": "This sign-in profile can’t be found",
       "model_list_unavailable": "This model service gave no usable model list; enter the model ID yourself",
-      "semantic_incomplete": "The model didn’t return a complete answer"
+      "semantic_incomplete": "The model didn’t return a complete answer",
+      "model_error": "The reply was malformed or cut off; try another model"
     },
     "noNative": "The settings service isn’t responding",
     "offline": "Background service not running",
-    "refused": "The background service didn’t accept this change"
+    "refused": "The background service didn’t accept this change",
+    "testFailed": "The test didn’t finish, and the reason isn’t known; test again"
   },
   "perms": {
     "neededGranted": "All needed permissions granted",
@@ -320,7 +322,7 @@
       "scheme": "The URL must start with http:// or https://",
       "parts": "The URL can’t contain a user name, password, query or fragment",
       "loopback": "Local and SSH modes need a loopback address with a port",
-      "https": "Use https:// here: unencrypted http:// only works on this computer or the local network",
+      "https": "Use https:// here: plain http:// only works on this computer or the local network",
       "sshHost": "Enter the SSH host",
       "command": "Enter the start command"
     },

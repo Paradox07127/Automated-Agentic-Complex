@@ -316,6 +316,23 @@ describe('模型提供方 before the model settings are read', () => {
     expect(tag.textContent).toBe('未能连通：无法连接模型服务');
     expect(within(row('mtest')!).getByText(raw)).toBeTruthy();
   });
+
+  it('a test whose reply came back malformed or cut off, or failed for a reason the page has no words for, is never called a refused change', async () => {
+    render(<Harness d={d}><PiSections /></Harness>);
+    const tagFor = async (code: string, detail: string) => {
+      request.mockImplementationOnce(async () => ({ status: 400, body: { error: code, detail }, error: { code, detail } }) as never);
+      await click(screen.getByRole('button', { name: '测试' }));
+      return within(row('mtest')!).getByText(/未能连通/).textContent;
+    };
+    const garbled = await tagFor('model_error', 'compatible/test-garbled via http://127.0.0.1:48933/v1: Error reading response: malformed server-sent event JSON.');
+    expect(garbled).toBe(`未能连通：${i18n.t('settings:api.reason.model_error')}`);
+    expect(garbled).toContain('格式');
+    for (const code of ['stream_idle_timeout', 'max_turns']) {
+      const said = await tagFor(code, 'x');
+      expect(said, code).not.toContain('未接受此项修改');
+      expect(said, code).toBe(`未能连通：${i18n.t('settings:api.testFailed')}`);
+    }
+  });
 });
 
 describe('刷新列表', () => {

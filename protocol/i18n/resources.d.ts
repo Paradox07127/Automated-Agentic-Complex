@@ -7231,11 +7231,13 @@ export interface Resources {
         "sign_in_expired": "登录超时已失效，请重新发起登录",
         "unknown_profile": "未找到对应的登录配置",
         "model_list_unavailable": "当前模型服务未提供可用模型列表，请手动填写模型 ID",
-        "semantic_incomplete": "模型未返回完整响应"
+        "semantic_incomplete": "模型未返回完整响应",
+        "model_error": "模型服务的回复格式不对或中途断了，请换个模型再试"
       },
       "noNative": "设置服务无响应",
       "offline": "后台服务未运行",
-      "refused": "后台服务未接受此项修改"
+      "refused": "后台服务未接受此项修改",
+      "testFailed": "测试没有完成，原因无法识别，请再测一次"
     },
     "perms": {
       "neededGranted": "已启用功能所需权限均已授予",

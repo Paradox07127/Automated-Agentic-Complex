@@ -172,18 +172,18 @@ const REASON = [
   'account_mismatch', 'auth_unavailable', 'sign_in_denied', 'sign_in_expired', 'unknown_profile', 'invalid_identity',
   'invalid_registration', 'invalid_revocation_endpoint', 'invalid_token_response', 'invalid_provider', 'invalid_pi_provider',
   'invalid_model', 'invalid_api_key', 'invalid_context_window', 'invalid_supports_images', 'invalid_reasoning',
-  'invalid_reasoning_effort', 'invalid_acp_agent',
+  'invalid_reasoning_effort', 'invalid_acp_agent', 'model_error',
 ] as const;
 const isReason = (code: string): code is (typeof REASON)[number] => (REASON as readonly string[]).includes(code);
 
 /** The reason for a failed call (offline, a conflict, or the backend's reason), then the cause as the service
- *  reported it, untranslated, when agentd sent one. */
-export function failure(e: unknown): { text: string; reason: string; conflict: boolean } {
+ *  reported it, untranslated, when agentd sent one. `unknown`: the reason for a code nothing here names. */
+export function failure(e: unknown, unknown: string = i18next.t('settings:api.refused')): { text: string; reason: string; conflict: boolean } {
   const plain = (reason: string, conflict = false) => ({ text: reason, reason, conflict });
   if (!(e instanceof AgentdCallError)) return plain(i18next.t('settings:api.noNative'));
   if (e.code === 'offline') return plain(i18next.t('settings:api.offline'));
   if (isConflict(e)) return plain(conflictText(), true);
   const reason = serverFaultText(e) ?? (isReason(e.code) ? i18next.t(`settings:api.reason.${e.code}`) : null) ?? codeText(e.code) ??
-    RUNTIME_ERROR[e.code]?.label ?? i18next.t('settings:api.refused');
+    RUNTIME_ERROR[e.code]?.label ?? unknown;
   return { text: e.detail ? `${reason}\n${e.detail}` : reason, reason, conflict: false };
 }

@@ -182,7 +182,7 @@ function useServiceDraft(id: ServiceId, record: ServiceRecord, disabled: boolean
             value={draft[key]}
             disabled={disabled}
             spellCheck={false}
-            onFocus={key === 'url' && id.startsWith('tts') ? (e) => e.currentTarget.select() : undefined}
+            onFocus={key === 'url' ? (e) => e.currentTarget.select() : undefined}
             onChange={(v) => put({ [key]: v })}
           />
         }

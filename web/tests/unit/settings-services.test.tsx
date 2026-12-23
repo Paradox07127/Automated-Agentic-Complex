@@ -515,6 +515,17 @@ describe('settings › 服务 wired to services.* and app.runtime', () => {
     expect((screen.getByRole('textbox', { name: `${LLM} 地址` }) as HTMLInputElement).value).toBe('https://llm.example:8000/v1');
   });
 
+  it('selects the whole model service address when clicked into, so typing replaces it', async () => {
+    await bridge().services.save('llm', { ...OFF, mode: 'url', url: 'http://127.0.0.1:48932/v1' });
+    await mount();
+    const url = screen.getByRole('textbox', { name: `${LLM} 地址` }) as HTMLInputElement;
+    fireEvent.mouseDown(url);
+    act(() => url.focus());
+    fireEvent.mouseUp(url);
+    fireEvent.click(url);
+    expect([url.selectionStart, url.selectionEnd]).toEqual([0, url.value.length]);
+  });
+
   it('saves an OpenAI 兼容接口 address typed with the /v1 a provider gives without it, as agentd adds /v1 itself', async () => {
     native = { ...native, saved: { ...native.saved, voiceProvider: 'openai_speech' } };
     await bridge().services.save('tts_openai', { ...OFF, mode: 'url', url: 'http://127.0.0.1:8880' });
