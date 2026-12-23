@@ -52,6 +52,7 @@ export interface DesktopOptions {
     dragging: boolean };
   avatarHidden(): boolean;
   frontFullscreen(): boolean;
+  systemNotes(): boolean;
   remindersRoute(): string;
   covers(): Rect[];
   reserved(): Rect[];
@@ -143,11 +144,15 @@ export class DesktopAssembly {
   private presenceWanted = false;
   private presenceShown: boolean | null = null;
   private openCards = new Set<string>();
+  /** What is stuck until the user answers: agentd's count (`asked`) and a collaboration step to confirm. */
+  private waiting = 0;
+  private asked = 0;
+  onWaiting: (n: number) => void = () => {};
 
   constructor(options: DesktopOptions) {
     this.o = options;
     this.source = new StackSource({ request: options.request, avatarHidden: options.avatarHidden,
-      frontFullscreen: options.frontFullscreen, remindersRoute: options.remindersRoute, playSound: options.playSound, notifier: options.notifier });
+      frontFullscreen: options.frontFullscreen, systemNotes: options.systemNotes, remindersRoute: options.remindersRoute, playSound: options.playSound, notifier: options.notifier });
     const panel = (kind: PanelKind) => {
       const url = options.url(`/${kind}`), shared = SHARED.has(kind);
       const p: DesktopPanel = new DesktopPanel({
@@ -247,7 +252,9 @@ export class DesktopAssembly {
     } else if (presenceShown && this.presenceShown === false && this.started && !this.o.avatarHidden()) this.startPanel('chip');
     this.presenceShown = presenceShown;
     if (this.started) this.wakeForNotice();
-    this.state.send({ ...state, dock, unread: this.o.unread(), away: this.awaySent });
+    const live = state.live as { on: boolean; pending: number } | undefined, waiting = this.asked + (live?.on && live.pending ? 1 : 0);
+    if (waiting !== this.waiting) this.onWaiting(this.waiting = waiting);
+    this.state.send({ ...state, dock, waiting, unread: this.o.unread(), away: this.awaySent });
   }
 
   private userAway(): boolean { return this.o.systemPaused() || this.o.idleSeconds() >= AWAY_S; }
@@ -257,8 +264,9 @@ export class DesktopAssembly {
     this.pushState();
   }
 
-  notice(text: string): void {
-    this.tellBubble({ kind: 'notice', text });
+  /** What failed; `receipt`: what worked, which no system notification repeats. */
+  notice(text: string, receipt = false): void {
+    if (receipt || !this.source.noteFailure(text)) this.tellBubble({ kind: 'notice', text });
   }
 
   bringToFront(): void {
@@ -268,7 +276,16 @@ export class DesktopAssembly {
 
   agentd(running: boolean): void {
     if (running) this.source.start(this.o.feed);
-    else this.source.stop();
+    else {
+      this.source.stop();
+      this.setAsked(0);
+    }
+  }
+
+  private setAsked(count: number): void {
+    if (count === this.asked) return;
+    this.asked = count;
+    this.pushState();
   }
 
   stop(): void {
@@ -541,7 +558,9 @@ export class DesktopAssembly {
   /** The feed's replay keeps only the newest presence; the older ones come without their value. */
   private presenceEvent(data: string): void {
     const presence = JSON.parse(data);
-    if (!this.presenceWanted || !('role' in presence)) return;
+    if (!('role' in presence)) return;
+    // The menu bar shows the count with every panel closed too.
+    if (!this.presenceWanted) return this.setAsked(presence.pending.waiting);
     this.presenceRead = null;
     this.takePresence(presence);
     this.presencePolling();
@@ -550,6 +569,7 @@ export class DesktopAssembly {
   private takePresence(presence: Record<string, unknown>): void {
     this.failingSince = null;
     this.presence.send(presence);
+    this.setAsked((presence.pending as { waiting: number }).waiting);
     if (!this.panels.chip.loaded && this.chipWanted()) this.startPanel('chip');
   }
 
@@ -603,7 +623,7 @@ export class DesktopAssembly {
       ...this.o.actions,
       quickInput: (scope) => this.openQuickInput(scope ? { kind: 'scope', ...scope } : undefined),
       resetBoxes: () => this.resetOffsets(),
-      openStack: () => (this.source.pendingCount === 0 ? this.notice(i18n.t('appMain:desktop.nothingPending')) : this.bringToFront()),
+      openStack: () => this.bringToFront(),
       openUnread: () => {
         void this.o.request('POST', '/desktop/inbox/unread/open').then((reply) => {
           const item = reply.status === 200 ? unreadItem(asObject(parseJson(reply.body))?.item) : null;
@@ -699,9 +719,9 @@ export class DesktopAssembly {
         this.o.log(`ui: ${message}`);
         return null;
       }],
-      ['desktop.notice', ([text]) => {
+      ['desktop.notice', ([text, receipt]) => {
         if (typeof text !== 'string' || text.trim() === '' || [...text].length > 200) throw new BridgeFailure('invalid_args', 'a line of at most 200 characters');
-        this.notice(text);
+        this.notice(text, receipt === true);
         return null;
       }],
       ['desktop.action', async (args, page) => {

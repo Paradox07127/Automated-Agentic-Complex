@@ -116,7 +116,7 @@ class AnnounceMixin:
             if self.signals is not None:
                 self.signals.tick(self.clock())
             self.registry.tick()
-            if summaries is not None and self.capture is not None and not self.screen_paused() and not self.resetting:
+            if summaries is not None and self.capture is not None and not self.screen_paused():
                 self.capture.tick()
             if self.switch is not None:
                 self._switch_due()
@@ -183,7 +183,7 @@ class AnnounceMixin:
 
         def current():
             saved = store.get(item['schedule_id'])
-            return not self.resetting and not self.closing and self.character_agent is controller \
+            return not self.closing and self.character_agent is controller \
                 and saved is not None and (manual or saved['enabled']) \
                 and all(saved[key] == item[key] for key in ('instruction', 'trigger', 'conversation_id', 'scope_id'))
 
@@ -205,7 +205,7 @@ class AnnounceMixin:
 
     def _schedules_due(self, marker):
         store = self.schedules_store()
-        if self.resetting or self.closing:
+        if self.closing:
             return
         runs = store.due() if store.next_due() <= store.clock() else ()
         for run in runs:
@@ -217,7 +217,7 @@ class AnnounceMixin:
             self._reports_retry_at = time.monotonic() + RITUAL_EVERY
 
     def _schedules_session_done(self, announcement):
-        if self.resetting or self.closing:
+        if self.closing:
             return
         store = self.schedules_store()
         if store is None:
@@ -297,7 +297,7 @@ class AnnounceMixin:
 
         def recheck():
             _, current_epoch = self.sync_privacy()
-            return current_epoch == epoch and character == self.character and not self.resetting \
+            return current_epoch == epoch and character == self.character \
                 and not self.closing and not self._text_only('announce') \
                 and self.character_agent is controller \
                 and self.gate.check('job_report', level='P1') in (None, *COUNTED) and valid()
@@ -325,7 +325,7 @@ class AnnounceMixin:
                     self._reported_tasks.discard(key)
 
     def _occupied(self):
-        return self.resetting or self.switch is not None or self.live.active() or self.busy() or bool(self._live_lines)
+        return self.switch is not None or self.live.active() or self.busy() or bool(self._live_lines)
 
     def _announce_due(self):
         with self._announce_lock:
@@ -335,7 +335,7 @@ class AnnounceMixin:
             for key in [key for key, at in self._ended.items() if now - at >= ANNOUNCE_TTL]:
                 del self._ended[key]
             if not self._announce_slots or self.speech is None or self._text_only("announce") or self.closing \
-                    or self.resetting or self.switch is not None or self.speech.busy() \
+                    or self.switch is not None or self.speech.busy() \
                     or self.spatial.dancing() or self.live.active():
                 return
             _, seq, headline, kind, level, danced = self._announce_slots.pop(next(iter(self._announce_slots)))
@@ -439,7 +439,7 @@ class AnnounceMixin:
         def recheck():
             permissions, current_epoch = self.sync_privacy()
             return permissions['agent_sessions'] and current_epoch == epoch and eligible(self.tasks.get(task_id)) \
-                and not self.closing and not self.resetting and not self.gate.dnd \
+                and not self.closing and not self.gate.dnd \
                 and not self._text_only('announce') and (not self._absent() if announcement['level'] == 'P0' else
                     self.gate.check(announcement['kind'], level=announcement['level']) in (None, *COUNTED))
 

@@ -456,12 +456,6 @@ class KernelLines:
             if abort is not None:
                 abort()
 
-    def forget(self):
-        pass
-
-    def data_counts(self):
-        return {}
-
     def close(self):
         pass
 

@@ -33,7 +33,7 @@ class TurnContextTests(unittest.TestCase):
     def prepare(self, text, **trace):
         self.index += 1
         answer = self.c.prepare('turn-' + str(self.index), text, threading.Event(),
-                                self.server.turn_generation, 'text', {'remember': True, 'reset': -1, **trace})
+                                self.server.turn_generation, 'text', {'remember': True, 'history': -1, **trace})
         self.assertIsNone(answer.error)
         return answer
 
@@ -136,7 +136,7 @@ class TurnContextTests(unittest.TestCase):
 
     def tap(self, line_id):
         answer = self.c.prepare(line_id, '', threading.Event(), self.server.turn_generation, 'tap',
-                                {'remember': True, 'reset': -1})
+                                {'remember': True, 'history': -1})
         self.assertIsNone(answer.error)
         return answer
 
@@ -151,7 +151,7 @@ class TurnContextTests(unittest.TestCase):
         self.assertEqual([len(session.calls) for session in self.sessions], [2, 1])
 
     def test_cleared_history_ends_the_resident_session(self):
-        self.assert_a_new_resident_session_after(self.c.forget)
+        self.assert_a_new_resident_session_after(self.server.clear_history)
 
     def test_another_conversation_ends_the_resident_session(self):
         def switch():
@@ -167,7 +167,7 @@ class TurnContextTests(unittest.TestCase):
         from brain.persona import cue
         self.said(cue('back', '管理员 came back.', 'Welcome them back.'), 'token=42，测试还开着。')
         answer = self.c.prepare('opening-1', cue('back', '管理员 came back.', 'Welcome them back.'), threading.Event(),
-                                self.server.turn_generation, 'proactive', {'remember': True, 'reset': -1})
+                                self.server.turn_generation, 'proactive', {'remember': True, 'history': -1})
         self.assertIsNone(answer.error)
         tail = [s for s in self.sessions if s.calls][-1].calls[-1]['prompt'].split('</observed_context>', 1)[1]
         self.assertNotIn('token=42', tail)

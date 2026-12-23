@@ -150,7 +150,7 @@ class JobRunner:
         s, p = self.server, job['payload']
         config, cid = p['config'], p['character_id']
         config = RuntimeSettings.route(config, 'background')
-        current = lambda: not cancel.is_set() and not s.resetting and not s.closing and s.consent.snapshot()[1] == p['consent_epoch'] \
+        current = lambda: not cancel.is_set() and not s.closing and s.consent.snapshot()[1] == p['consent_epoch'] \
             and self.controller.jobs.store.get(job['job_id']) is not None
         card, motion = bound(s.characters.load_card(cid), effective(s, cid),
                              service_available=motion_service_available(s))

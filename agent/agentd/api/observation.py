@@ -192,6 +192,8 @@ class ObservationMixin:
         if body["delete_existing"]:
             deleted["events"], deleted["context"] = attention.delete_hidden(hides)
             self.server.forget_user_state()
+            if self.server.memory is not None:
+                self.server.forget_run_details("observations_deleted")
             if (worklog := self.server.stored_worklog()) is not None:
                 worklog.delete_matching(hides)
             if self.server.episodes is not None:

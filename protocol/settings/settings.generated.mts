@@ -163,8 +163,13 @@ const TABLE = [
     "key": "hide_on_screen_capture",
     "id": "capHide",
     "page": "general/desktop",
-    "kind": "toggle",
-    "default": true,
+    "kind": "choice",
+    "options": [
+      "always",
+      "together",
+      "never"
+    ],
+    "default": "always",
     "restart": "none"
   },
   {
@@ -384,7 +389,7 @@ const TABLE = [
       "game",
       "page"
     ],
-    "default": "game",
+    "default": "page",
     "restart": "none"
   },
   {

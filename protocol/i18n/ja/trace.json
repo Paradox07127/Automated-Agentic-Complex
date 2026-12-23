@@ -173,8 +173,7 @@
       "voiceBreeze": "Breeze エンジン",
       "voice": "GPT-SoVITS エンジン",
       "voiceText": "音声テキスト処理",
-      "ui": "インターフェース",
-      "motion": "モーション"
+      "ui": "インターフェース"
     },
     "level": {
       "err": "エラー",

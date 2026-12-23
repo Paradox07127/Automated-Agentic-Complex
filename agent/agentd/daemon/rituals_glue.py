@@ -72,7 +72,7 @@ class RitualsGlueMixin:
                     scripted = self._scripted_line(event)
                 if scripted is None:
                     return 200, {"kind": None}
-            if self.resetting or self.busy() or self._live_lines:
+            if self.busy() or self._live_lines:
                 speaking = self._mouth_lock.locked() or self._streaming_lines > 0 or (self.speech is not None and self.speech.busy())
                 working = not speaking and (bool(self._live_lines) or
                                             self.character_agent is not None and self.character_agent.busy())
@@ -203,8 +203,6 @@ class RitualsGlueMixin:
 
     def feedback(self, line_id, value):
         with self._feedback_lock:
-            if self.resetting:
-                return False
             if line_id in self._proactive_lines:
                 channel = "line"
                 if line_id in self._feedback_seen:
@@ -228,7 +226,7 @@ class RitualsGlueMixin:
             return True
 
     def polls_paused(self):
-        return self.resetting or self.switch is not None
+        return self.switch is not None
 
     def _text_only(self, source):
         return not self.character_voice_enabled or self.muted or not self.avatar["visible"] and source not in ("text", "voice", "gift") \

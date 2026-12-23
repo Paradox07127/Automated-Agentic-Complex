@@ -21,7 +21,7 @@ interface InteractionOptions {
     actions(character: string): Promise<Actions>;
     playAction(character: string, id: string, speed: number, loop: boolean): Promise<void>;
   } | null;
-  desktop(): { readonly quickInputOpen: boolean; openQuickInput(): void; notice(text: string): void; pushState(): void } | null;
+  desktop(): { readonly quickInputOpen: boolean; openQuickInput(): void; closeQuickInput(): void; notice(text: string): void; pushState(): void } | null;
   openChat(): void;
   onContextMenu(at: { x: number; y: number }, held: boolean): void;
   onRingPointer(phase: 'move' | 'up', at: { x: number; y: number }): void;
@@ -36,6 +36,8 @@ interface Interaction {
 
 export function interactionShell(o: InteractionOptions): Interaction {
   let clicks = 0, asking = false, run: ReturnType<typeof setTimeout> | undefined;
+  /** The last left click opened 快速输入: a double click's first half, unless the user meant it. */
+  let opened = false;
 
   const claimRitual = async (count: number | null, region: string | null): Promise<string | null> => {
     const now = Date.now();
@@ -48,6 +50,12 @@ export function interactionShell(o: InteractionOptions): Interaction {
   };
 
   const leftClicked = (region: string | null) => {
+    const desktop = o.desktop();
+    if (o.settings().avatar_click === 'quick_input' && desktop) {
+      opened = !desktop.quickInputOpen;
+      if (opened) desktop.openQuickInput();
+      return;
+    }
     clicks += 1;
     clearTimeout(run);
     run = setTimeout(() => {
@@ -61,8 +69,6 @@ export function interactionShell(o: InteractionOptions): Interaction {
           if (failure !== null) o.desktop()?.notice(failure);
         });
       }
-      const desktop = o.desktop();
-      if (o.settings().avatar_click === 'quick_input' && desktop && !desktop.quickInputOpen) desktop.openQuickInput();
     }, RUN_END_MS);
   };
 
@@ -86,6 +92,8 @@ export function interactionShell(o: InteractionOptions): Interaction {
       if (e.kind === 'left') leftClicked(e.region);
       else if (e.kind === 'double') {
         clicks = Math.max(clicks - 1, 0);
+        if (opened) o.desktop()?.closeQuickInput();
+        opened = false;
         o.openChat();
       } else rightClicked(e.at, false);
     },

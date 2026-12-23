@@ -274,7 +274,7 @@ class TurnsMixin:
                    conversation_id=None, resume_run_id=None, scripted=None, on_voiced=None):
         """Callers check busy() first. material: observed text for this line's live context only; history never keeps it."""
         with self._switch_lock:
-            if self.closing or self.resetting or self.spatial.dancing():
+            if self.closing or self.spatial.dancing():
                 return False
             with self._feedback_lock:
                 if source == "proactive":
@@ -892,8 +892,6 @@ class TurnsMixin:
             # applying a revocation may emit cancellation traces, which also take _write_lock
             stale = self.closing if empty_failure else self._stale(cancel, generation)
             with self._write_lock:
-                if trace["reset"] != self.reset_generation:
-                    return
                 run_id = trace.get("run_id")
                 self.feed.publish("line", {"line_id": trace["turn_id"], "text_delta": text, "intents": intents,
                                            "final": final,

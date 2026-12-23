@@ -36,7 +36,7 @@ import { type LookWindow, PushToTalk, replyLocale, voiceFrontWindow } from '../c
 import { afterSeconds, sleep } from '../common/sleep.ts';
 import { startInstalls } from '../common/start-installs.ts';
 import { agentdTts, diagTts, diagVoicePids, RuntimeState, type ServiceView } from '../common/runtime.ts';
-import { current, desktopBubble, desktopHotkeys, settingValues, stayInPlace } from '../common/settings.ts';
+import { captureMode, current, desktopBubble, desktopHotkeys, settingValues, stayInPlace } from '../common/settings.ts';
 import { type CharacterHold, CharacterSwitch } from '../common/switch.ts';
 import { ORIGIN, SCHEME } from '../common/ui.ts';
 import { AgentdClient, FeedClient } from './agentd/client.ts';
@@ -377,7 +377,7 @@ const reports = rendererReports({
   withBodyState: forwarding.withBodyState,
 });
 const drops = new DropHandover({
-  desktop: () => desktop && { addDrop: (items, truncated) => desktop!.source.addDrop(items, truncated), notice: (text) => desktop!.notice(text) },
+  desktop: () => desktop && { addDrop: (items, truncated) => desktop!.source.addDrop(items, truncated), notice: (text, receipt) => desktop!.notice(text, receipt) },
   importMotion: (files) => importMotion(mainCtx!, async () => files),
   dance: (paths) => opsDance(mainCtx!, openMainAt)(paths),
 });
@@ -923,8 +923,10 @@ const helperDisplays = traits().helperSharesDisplays ? new HelperDisplays({
   screens: () => screen.getAllDisplays().map(d => ({ id: d.id, bounds: captureBounds(screen, d.bounds) })),
   log: companionLog,
 }) : null;
-const avatarExcluded = () => traits().rendererExcludesCapture && readObject().hide_on_screen_capture !== false;
-protectOverlays(avatarExcluded);
+const avatarExcluded = () => traits().rendererExcludesCapture && captureMode(readObject(), shellPlatform()) === 'always';
+/** Her panels can also leave the picture for the length of a shared look. */
+const overlaysExcluded = () => avatarExcluded() || (captureMode(readObject(), shellPlatform()) === 'together' && live?.status().on === true);
+protectOverlays(overlaysExcluded);
 const frames: FrameHub | null = sharedBlacklist && new FrameHub({
   reader: helperDisplays ?? media, displays: helperDisplays ? () => helperDisplays.displays() : displays, screens: displays, cursorScreen, helper,
   blacklist: () => sharedBlacklist.rules(),
@@ -963,6 +965,7 @@ const live = sharedBlacklist && attention ? new LiveStream({
     collaboration.state(status);
     hostLink.actingThrough = status.phase === 'acting';
     overlays.annotation?.prepareAction(status.phase === 'acting' && status.receiving && !hostLink.hidden);
+    protectOverlays(overlaysExcluded);
     desktop?.pushState();
   },
   notice: (code, request) => collaboration.notice(code, request),
@@ -1022,7 +1025,7 @@ const settingsChanges = new SettingsChanges();
 settingsChanges.subscribe(() => {
   attention?.refresh();
   desktop?.pushState();
-  protectOverlays(avatarExcluded);
+  protectOverlays(overlaysExcluded);
 });
 const hotkeyRecorder = new HotkeyRecorder({ helper, platform: shellPlatform(), pause: (on) => pushToTalk?.pause(on) });
 let hideReason: string | null = null;
@@ -1466,6 +1469,7 @@ function startDesktop(): void {
     sample: () => placer?.anchorSample() ?? { now: performance.now() / 1000, body: null, bodyAt: null, visual: null, placement: null, dragging: false },
     avatarHidden: () => hostLink.hidden,
     frontFullscreen: () => attention?.frontFullscreen ?? false,
+    systemNotes: () => readObject().system_notifications !== false,
     remindersRoute: () => remindersRoute(pluginsNow()),
     covers: () => (hostLink.coveredBy ?? []).map((b) => space.rectFromC3(b)),
     reserved: () => collaborationAreas().map(area => area.frame),
@@ -1519,7 +1523,7 @@ function startDesktop(): void {
   });
   drops.desktopReady();
   desktop.start();
-  desktop.source.onCount = (n) => menus.pendingApprovalsChanged(n);
+  desktop.onWaiting = (n) => menus.waitingChanged(n);
   desktop.source.onVoiceDownload = () => void pushToTalk?.download();
   if (agentdState.kind === 'running') desktop.agentd(true);
 }

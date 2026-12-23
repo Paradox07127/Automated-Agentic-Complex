@@ -75,17 +75,14 @@
     },
     "offlineCap": "未接続",
     "offlineTip": "バックグラウンドサービスが復旧しませんでした。クリックで診断を開く",
-    "waiting_other": "承認待ち {{count}} 件",
+    "waiting_other": "未対応 {{count}} 件",
     "reminders_other": "リマインダー {{count}} 件",
     "unread_other": "未読 {{count}} 件",
     "watching": "デスクトップを観察中",
     "focus": "集中 残り {{minutes}} 分",
     "background_other": "バックグラウンドタスク {{count}} 件",
-    "load": "GPUの負荷が高い",
     "quiet": "サイレント中",
-    "quietTip": "クリックでサイレントを終了",
     "muted": "ミュート中",
-    "mutedTip": "ミュート中：クリックで「機能」を開き「オペレーターの音声出力」をONにします",
     "loadBackground": "ほかのアプリがGPUを多く使っていて、動きがカクつくことがあります",
     "loadSettings": "画質がGPUの負荷を超えています。「設定 › グラフィック」で下げられます",
     "moodDoing": "{{mood}}：{{doing}}",
@@ -191,9 +188,6 @@
     "quitWarn": "バックグラウンドサービスとデスクトップのオペレーターも停止します",
     "quit": "終了",
     "keys": "よく使う項目",
-    "waiting": {
-      "reviews": "レビュー待ち"
-    },
     "process": {
       "running": "稼働",
       "starting": "起動中",

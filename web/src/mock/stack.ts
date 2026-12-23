@@ -17,7 +17,7 @@ const danger = () => ({
 export const routes: MockRoute[] = [
   { method: 'GET', path: '/stack', handler: () => {
     const cards = hashQuery().get('demo') === 'confirm-danger' ? [danger()] : [];
-    return ok({ cards, pending_count: cards.length, notes: [], now: NOW });
+    return ok({ cards, notes: [], now: NOW });
   } },
   { method: 'POST', path: '/stack/cards/:card_id/collapse', handler: () => ok({ ok: true }) },
 ];

@@ -10,7 +10,7 @@ import { savedCamera } from '../../common/camera-model.ts';
 import type { Config } from '../../common/config.ts';
 import { modArgument, storedModSettings } from '../../common/looks.ts';
 import { savedAppearance, savedHiddenLayers } from '../../common/placement.ts';
-import { current, settingValues } from '../../common/settings.ts';
+import { captureMode, current, settingValues } from '../../common/settings.ts';
 import { ChildSupervisor, seconds } from '../agentd/supervisor.ts';
 import { errorLineFailure } from '../child.ts';
 import { recordError } from '../log.ts';
@@ -122,8 +122,8 @@ export function rendererArguments(o: LaunchInput): string[] {
   if (o.placement) args.push('--agentic-complex-placement', o.placement);
   if (settings.battery_low_fps === false) args.push('--agentic-complex-battery-low-fps', '0');
   args.push(...renderArguments(settings, o.captureDir));
-  // The renderer excludes itself from capture only when passed 1; unsaved is on, as the settings page shows it.
-  if (traits(platform).rendererExcludesCapture) args.push('--agentic-complex-hide-on-screen-capture', settings.hide_on_screen_capture !== false ? '1' : '0');
+  // The renderer excludes itself from capture only when passed 1, for as long as it runs.
+  if (traits(platform).rendererExcludesCapture) args.push('--agentic-complex-hide-on-screen-capture', captureMode(settings, platform) === 'always' ? '1' : '0');
   args.push(...(config.characters.find((c) => c.id === character)?.avatarArgs ?? []));
   if (o.props) args.push('--agentic-complex-props', o.props);
   if (o.socketPath !== null) args.push('--agentic-complex-host-socket', o.socketPath);

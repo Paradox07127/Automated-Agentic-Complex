@@ -114,6 +114,11 @@
     "bust_cover_taskbar": "Cover the Taskbar"
   },
   "options": {
+    "hide_on_screen_capture": {
+      "always": "Always",
+      "together": "Only When Looking Together",
+      "never": "Never"
+    },
     "live_appearance": {
       "game": "Game",
       "page": "Match page"

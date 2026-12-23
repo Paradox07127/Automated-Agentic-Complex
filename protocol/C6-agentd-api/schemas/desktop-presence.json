@@ -150,28 +150,10 @@
             "additionalProperties": false
           }
         },
-        "results": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "title": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "title"
-            ],
-            "additionalProperties": false
-          }
-        },
         "questions_more": {
           "type": "number"
         },
         "approvals_more": {
-          "type": "number"
-        },
-        "results_more": {
           "type": "number"
         },
         "reminders": {
@@ -193,19 +175,17 @@
             "additionalProperties": false
           }
         },
-        "observed_waiting": {
-          "type": "number"
+        "waiting": {
+          "type": "integer"
         }
       },
       "required": [
         "questions",
         "approvals",
-        "results",
         "questions_more",
         "approvals_more",
-        "results_more",
         "reminders",
-        "observed_waiting"
+        "waiting"
       ],
       "additionalProperties": false
     },
@@ -343,21 +323,15 @@
             "title": "Read: file"
           }
         ],
-        "results": [
-          {
-            "title": "整理周报"
-          }
-        ],
         "questions_more": 0,
         "approvals_more": 0,
-        "results_more": 0,
         "reminders": [
           {
             "due_at": 1793520000.0,
             "state": "armed"
           }
         ],
-        "observed_waiting": 0
+        "waiting": 2
       },
       "ritual": {
         "kind": "report",

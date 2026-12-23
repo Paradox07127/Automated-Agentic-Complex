@@ -130,7 +130,7 @@ class SettingsMixin:
             self.server.spatial.set_capabilities(character, caps)
             if body["body_state"] is not None:
                 with self.server._write_lock:
-                    self.server.spatial.body_report(body["body_state"], traced=not self.server.resetting)
+                    self.server.spatial.body_report(body["body_state"])
         return self.json(200, {"character_id": character, "capabilities": caps})
 
     def _switches_put(self):
@@ -244,6 +244,3 @@ class SettingsMixin:
         if last > today or (today - first).days > 90:
             return self.json(400, {"error": "date_out_of_range"})
         return self.json(200, brief_range(self.server, first, last, now))
-
-    def _reset(self, body):
-        self.json(*self.server.reset())

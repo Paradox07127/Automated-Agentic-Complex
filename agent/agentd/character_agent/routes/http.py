@@ -20,9 +20,9 @@ CONTINUE_TEXT = {"zh-Hans": "请继续这项任务，并检查结果。",
 
 
 def _guard(server):
-    """The (status, body) refusing every request while resetting, closing or without a controller; else None."""
-    if server.resetting or server.closing:
-        return 503, {"error": "resetting" if server.resetting else "shutting_down"}
+    """The (status, body) refusing every request while closing or without a controller; else None."""
+    if server.closing:
+        return 503, {"error": "shutting_down"}
     if server.character_agent is None:
         return 503, {"error": "character_runtime_unavailable"}
     return None
@@ -209,8 +209,8 @@ def route(handler, method, path):
         if path == "/agent/scopes":
             def create():
                 with server._write_lock:
-                    if server.resetting or server.closing:
-                        return 503, {"error": "resetting" if server.resetting else "shutting_down"}
+                    if server.closing:
+                        return 503, {"error": "shutting_down"}
                     return 201, controller.workspace.create_scope(**body)
             h._idempotent(create, body)
             return True

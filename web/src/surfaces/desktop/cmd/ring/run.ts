@@ -16,32 +16,32 @@ type RunState = Pick<DesktopState, 'live' | 'freeRoam' | 'framing'> | null;
 
 const MINUTE = 60_000;
 
-/** Runs `item`; resolves with the line her bubble then shows, or null for none. */
-export async function runCmdAction(item: RunItem, state: RunState): Promise<string | null> {
+/** Runs `item` and tells her bubble what came of it, where there is something to tell. */
+export async function runCmdAction(item: RunItem, state: RunState): Promise<void> {
   const t = i18next.t;
   const { desktop, avatar, window } = getBridge();
   try {
     switch (item.id) {
       case 'collaborate':
         // The shell starts it on the saved scope.
-        if (state?.live?.on || state?.live?.phase === 'starting') return null;
+        if (state?.live?.on || state?.live?.phase === 'starting') return;
         await desktop.action('collaborate');
-        return null;
+        return;
       case 'stopShare':
         await desktop.action('collaborate', 'stop');
-        return null;
+        return;
       case 'goChat':
       case 'goMmd':
       case 'goGenerate':
       case 'goMocap':
       case 'goFeatures':
         window.openMain(navRoute(item.to!));
-        return null;
+        return;
       case 'playCards': {
         // agentd's start deals a new game over one already on the table; an ended one stays there until then.
         const g = (await readTable()).game;
         if (g === null || g.phase === 'game_over') await startGame();
-        return null;
+        return;
       }
       case 'hide':
       case 'photo':
@@ -49,43 +49,44 @@ export async function runCmdAction(item: RunItem, state: RunState): Promise<stri
       case 'adjustCamera':
       case 'gift':
         await desktop.action(item.id);
-        return null;
+        return;
       case 'quietFor': {
         const until = item.minutes == null ? nextMorning(Date.now()) : Date.now() + item.minutes * MINUTE;
         await setQuiet(until);
-        return until === Infinity ? t('surfaces:ring.receipt.quietOnUntilEnded') : t('surfaces:ring.receipt.quietOn', { time: formatClock(until) });
+        return desktop.notice(until === Infinity ? t('surfaces:ring.receipt.quietOnUntilEnded') : t('surfaces:ring.receipt.quietOn', { time: formatClock(until) }), true);
       }
       case 'quietEnd':
         await setQuiet(null);
-        return t('surfaces:ring.receipt.quietEnd');
+        return desktop.notice(t('surfaces:ring.receipt.quietEnd'), true);
       case 'home':
         await desktop.action('resetPosition');
         await desktop.action('resetBoxes');
-        return null;
+        return;
       case 'roam':
         await desktop.action('freeRoam');
-        return t(state?.freeRoam ? 'surfaces:ring.receipt.roamOff' : 'surfaces:ring.receipt.roamOn');
+        return desktop.notice(t(state?.freeRoam ? 'surfaces:ring.receipt.roamOff' : 'surfaces:ring.receipt.roamOn'), true);
       case 'framing':
         await desktop.action('framing');
-        return t(state?.framing === 'bust' ? 'surfaces:ring.receipt.fullBody' : 'surfaces:ring.receipt.bust');
+        return desktop.notice(t(state?.framing === 'bust' ? 'surfaces:ring.receipt.fullBody' : 'surfaces:ring.receipt.bust'), true);
       case 'stop':
         await desktop.action('stopPlay');
-        return t('surfaces:ring.receipt.stopped');
+        return desktop.notice(t('surfaces:ring.receipt.stopped'), true);
       case 'dance':
       case 'playlist': {
         if (item.play !== undefined) {
           await avatar.playAction(item.play, 1);
-          return null;
+          return;
         }
         // The list plays on from this dance with its own loop setting.
         const r = await avatar.playPlaylist({ start: item.start ?? 0 });
-        return r.ok ? null : t('surfaces:ring.receipt.danceFailed', { name: item.label, reason: t(r.reason === 'empty' ? 'surfaces:ring.receipt.notInSetlist' : 'surfaces:ring.receipt.noResponse') });
+        if (!r.ok) desktop.notice(t('surfaces:ring.receipt.danceFailed', { name: item.label, reason: t(r.reason === 'empty' ? 'surfaces:ring.receipt.notInSetlist' : 'surfaces:ring.receipt.noResponse') }));
+        return;
       }
       case 'pose':
         await desktop.action('pose', item.pose ?? undefined);
-        return null;
+        return;
     }
   } catch (e) {
-    return t('surfaces:ring.receipt.failed', { name: item.label, reason: reasonOrOff(e) });
+    desktop.notice(t('surfaces:ring.receipt.failed', { name: item.label, reason: reasonOrOff(e) }));
   }
 }

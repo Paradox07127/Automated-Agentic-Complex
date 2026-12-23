@@ -1,14 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getBridge } from '../../bridge';
-import { shellPlatform } from '../../bridge/platformText';
 import type { LogSourceInfo } from '../../bridge/logs';
 import { bridgeFailure } from '../../domain/errorText';
 import type { LogLevel, LogLine, LogSourceId } from '../../../../protocol/ui-bridge/shell.mts';
 import i18next from '../../i18n';
 
-const LOG_IDS: LogSourceId[] = ['agentd', 'companion', 'avatar', 'helper', 'services', 'voiceBreeze', 'voice', 'voiceText', 'ui', 'motion'];
-/** The sources this system has: the Windows renderer writes no motion journal. */
-export const logIds = () => LOG_IDS.filter((id) => id !== 'motion' || shellPlatform() !== 'windows');
+export const LOG_IDS: LogSourceId[] = ['agentd', 'companion', 'avatar', 'helper', 'services', 'voiceBreeze', 'voice', 'voiceText', 'ui'];
 export const logName = (id: LogSourceId) => i18next.t(`trace:logs.source.${id}`);
 export const levelName = (l: LogLevel) => i18next.t(`trace:logs.level.${l}`);
 
@@ -60,7 +57,7 @@ export function useLogs(enabled: boolean, poll: boolean, at: string | null = nul
     cursor.current = null;
     // Only a `failed` detail is a sentence the shell wrote for the user; anything else falls back to the view's own words.
     const fail = (e: unknown) => live && setState((s) => ({ ...s, status: 'error', error: (e as { code?: string } | null)?.code === 'failed' ? bridgeFailure(e).detail : null }));
-    void Promise.all([bridge.logs.sources(), ...logIds().map((id) => bridge.logs.read({ sources: [id] }))])
+    void Promise.all([bridge.logs.sources(), ...LOG_IDS.map((id) => bridge.logs.read({ sources: [id] }))])
       .then(([info, ...reads]) => {
         if (!live) return;
         loadedRound.current = round;
@@ -85,7 +82,7 @@ export function useLogs(enabled: boolean, poll: boolean, at: string | null = nul
       if (pending || !cursor.current) return;
       pending = true;
       try {
-        const r = await bridge.logs.read({ sources: logIds(), after: cursor.current, includeSources: true });
+        const r = await bridge.logs.read({ sources: LOG_IDS, after: cursor.current, includeSources: true });
         if (!live) return;
         cursor.current = { ...cursor.current, ...r.cursor };
         const fresh = add(r.lines);

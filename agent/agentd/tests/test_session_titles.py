@@ -157,11 +157,6 @@ class SessionLogTitleTest(unittest.TestCase):
         self.assertFalse(self.logs.running)
         self.assertEqual(self.server.registry.sessions, {})
 
-    def test_nothing_a_log_gains_goes_in_during_a_reset(self):
-        self.server.resetting = True
-        self.write(self.claude_dir / "s.jsonl", claude("s", "during reset"))
-        self.assertEqual(self.server.registry.sessions, {})
-
 
 if __name__ == "__main__":
     unittest.main()

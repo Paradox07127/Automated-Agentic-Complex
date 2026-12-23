@@ -35,7 +35,8 @@ const DEMO_SCHEMA: SchemaRow[] = [
   kind: s.kind === 'choice' || s.kind === 'dropdown' ? 'select' : s.kind,
   ...(s.kind === 'choice' || s.kind === 'dropdown'
     ? {
-        options: s.options.map((value) => ({
+        // The fake shell is a Mac, which offers no `together`.
+        options: s.options.filter((v) => v !== 'together').map((value) => ({
           value,
           get label() {
             return optionLabel(s.key, value);

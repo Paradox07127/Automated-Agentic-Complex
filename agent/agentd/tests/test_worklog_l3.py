@@ -153,7 +153,7 @@ class ChatInjectionTest(ServerFixture):
 
     def prompt(self, text, remember=True, **options):
         answer = self.c.prepare('turn-' + text, text, threading.Event(), self.server.turn_generation, 'text',
-                                {'remember': remember, 'reset': -1}, **options)
+                                {'remember': remember, 'history': -1}, **options)
         self.assertIsNone(answer.error)
         return self.sessions[-1].calls[-1]['prompt']
 

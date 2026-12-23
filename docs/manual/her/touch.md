@@ -43,7 +43,7 @@ related: move, quick-input, usage-cap
 | [捏脸互动](app:settings/behavior/beh.pinch) | 按住脸颊拖动 | 关 |
 | [注视鼠标指针](app:settings/behavior/beh.mouse) | 视线跟着鼠标 | 开 |
 | [唤醒或解锁时问候](app:settings/behavior/beh.greet) | 你离开一阵再回来时，她看你一眼或打招呼，见[她平时会做什么](behavior.md) | 开 |
-| [点击角色](app:settings/behavior/avatar_click) | 选「打开快速输入」后，点她还会弹出输入框 | 角色互动 |
+| [点击角色](app:settings/behavior/avatar_click) | 选「打开快速输入」后，点她马上弹出输入框，她不说话。连点两下仍然打开对话 | 角色互动 |
 | [悬浮快捷键提示](app:settings/behavior/beh.hint) | 停在她身上时浮出按键 | 开 |
 
 ## 常见问题

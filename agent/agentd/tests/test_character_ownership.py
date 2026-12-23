@@ -97,7 +97,7 @@ class OwnershipTest(unittest.TestCase):
                 self.assertEqual({row['id'] for row in rows}, expected)
             self.server.set_character(cid)
             turn = self.c.prepare('prompt-' + cid, 'tea', threading.Event(), self.server.turn_generation,
-                                  'text', {'remember': True, 'reset': -1})
+                                  'text', {'remember': True, 'history': -1})
             self.assertIsNone(turn.error)
             # The profile is in the system prompt, the related facts in the turn's material.
             call = self.sessions[-1].calls[-1]

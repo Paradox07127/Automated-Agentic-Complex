@@ -118,16 +118,14 @@ def snapshot(server, now=None):
                 and now - row['updated_at'] < DESKTOP_DONE_SECONDS:
             shown.append({'id': row['id'], 'status': status, 'own_app': row['own_app'], 'updated_at': row['updated_at']})
     shown.sort(key=lambda s: (STATUSES.index(s['status']), -s['updated_at'], s['id']))
-    deliveries = getattr(controller, 'deliveries', None)
-    results = [{'title': row['title'], 'since': row['produced_at']}
-               for row in (deliveries.pending(character_id=character_id) if deliveries else ())]
     waiting = [row['since'] for row in questions + approvals]
     pending = {}
-    for kind, rows in (('questions', questions), ('approvals', approvals), ('results', results)):
+    for kind, rows in (('questions', questions), ('approvals', approvals)):
         pending[kind], pending[kind + '_more'] = _titled(rows)
     reminders = _reminders(server.commitments, now) if server.commitments is not None else []
     pending['reminders'] = reminders[:REMINDERS_SHOWN]
-    pending['observed_waiting'] = observed_waiting
+    # what is stuck until the user answers; an approval and the session it holds are one
+    pending['waiting'] = max(len(waiting), sum(s['status'] == 'needs_you' and not s['own_app'] for s in shown)) + observed_waiting
     ritual = None
     if server.rituals is not None:
         server.ritual_check()  # brings /feed up to date first, so both name the same kind and since
@@ -158,7 +156,7 @@ class PresenceFeed:
 
     def check(self, now=None):
         server = self.server
-        if server.resetting or server.closing:
+        if server.closing:
             return None
         value = snapshot(server, now)
         shown = {k: v for k, v in value.items() if k != 'sampled_at'}

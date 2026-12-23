@@ -57,7 +57,7 @@ def reminder(**extra):
 
 class Sources:
     def __init__(self):
-        self.rows = {"approvals": [], "coding": [], "questions": [], "tasks": [], "commitments": []}
+        self.rows = {"approvals": [], "questions": [], "tasks": [], "commitments": []}
 
     def __getattr__(self, name):
         def read():
@@ -135,18 +135,10 @@ class StackViewTest(unittest.TestCase):
         self.view.refresh()
         self.sources.rows["approvals"] = Unavailable("down")
         self.view.refresh()
-        self.assertEqual((list(self.cards()), self.view.view()["pending_count"]), (["a1"], 1))
+        self.assertEqual(list(self.cards()), ["a1"])
         self.sources.rows["approvals"] = []
         self.view.refresh()
-        self.assertEqual((self.cards(), self.view.view()["pending_count"]), ({}, 0))
-
-    def test_what_waits_without_a_card_is_counted(self):
-        self.sources.rows["questions"] = [asked("a", kind="question"), asked("b")]
-        self.sources.rows["coding"] = [{"task_id": "t1", "state": "needs_review", "target": "codex"},
-                                       {"task_id": "t2", "state": "running", "target": "codex"}]
-        self.sources.rows["tasks"] = [{**produced(), "state": "succeeded"}]
-        self.view.refresh()
-        self.assertEqual((list(self.cards()), self.view.view()["pending_count"]), (["b" * 32, "r-delivery-1"], 4))
+        self.assertEqual(self.cards(), {})
 
     def test_a_revoked_delivery_leaves_the_stack_its_notification_and_the_feed(self):
         self.settings["system"] = True
@@ -213,16 +205,12 @@ class StackViewTest(unittest.TestCase):
         self.view.refresh()  # as after a restart: no second alert
         self.assertEqual(self.cards(), {})
 
-    def test_a_finished_session_takes_its_progress_off_the_tray_and_the_desk_and_nothing_from_before_a_reset_comes_back(self):
-        def shown():
-            return [c["id"] for c in self.view.view()["cards"]], [x["id"] for x in self.inbox.view()["recent"]]
+    def test_a_finished_session_takes_its_progress_off_the_tray_and_the_desk(self):
         self.view.announce(announce(1, session_id="s1"))
         self.view.announce(announce(2, session_id="s2"))
         self.view.announce(announce(3, session_id="s1", state="terminal"))
-        self.assertEqual(shown(), (["announce-2", "announce-3"], ["announce-3", "announce-2"]))
-        self.view.clear(5)
-        self.view.announce(announce(4))
-        self.assertEqual(shown(), ([], []))
+        self.assertEqual([c["id"] for c in self.view.view()["cards"]], ["announce-2", "announce-3"])
+        self.assertEqual([x["id"] for x in self.inbox.view()["recent"]], ["announce-3", "announce-2"])
 
     def test_a_missed_reminder_is_a_reminder_card_that_waits_to_be_shown(self):
         self.sources.rows["commitments"] = [{"id": "c1", "text": "开会", "state": "armed", "revision": 1}]
@@ -262,7 +250,6 @@ class RoutesTest(unittest.TestCase):
         self.server.stack_view.announce(announce(7, state="terminal", session_id="s1"))
         view = self.request("GET", "/stack", schema="stack.json")
         self.assertEqual([c["kind"] for c in view["cards"]], ["approval", "notice"])
-        self.assertEqual(view["pending_count"], 1)
         ident = view["cards"][0]["id"]
         self.assertEqual(self.request("POST", f"/stack/cards/{ident}/collapse", {}, "ok.json"), {"ok": True})
         self.assertTrue(self.request("GET", "/stack")["cards"][0]["collapsed"])

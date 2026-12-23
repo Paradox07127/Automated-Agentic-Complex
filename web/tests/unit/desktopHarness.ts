@@ -8,7 +8,7 @@ import type { DesktopPresence } from '../../src/surfaces/desktop/tags/presence';
 type Answer = AgentdResponse<unknown> | (() => Promise<AgentdResponse<unknown>>);
 
 const READS: Record<string, unknown> = {
-  '/stack': { cards: [], pending_count: 0, notes: [], now: 0 },
+  '/stack': { cards: [], notes: [], now: 0 },
   '/character/runtime': { web_access: 'search', routes: { chat: { ready: true, error: null } } },
 };
 
@@ -19,7 +19,7 @@ export const state = (extra: Partial<DesktopState> = {}): DesktopState => ({
 
 /** `pending` of agentd's `/desktop/presence`, nothing waiting but `rows`. */
 export const pendingOf = (rows: Partial<DesktopPresenceResponse['pending']>): DesktopPresenceResponse['pending'] => ({
-  questions: [], approvals: [], results: [], questions_more: 0, approvals_more: 0, results_more: 0, reminders: [], observed_waiting: 0, ...rows,
+  questions: [], approvals: [], questions_more: 0, approvals_more: 0, reminders: [], waiting: 0, ...rows,
 });
 
 /** The shell and agentd a desktop page runs against: `push` is what they send it, `answers` what agentd replies by

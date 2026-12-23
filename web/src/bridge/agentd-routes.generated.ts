@@ -1084,12 +1084,10 @@ export interface DesktopPresenceResponse {
   pending: {
     questions: Array<{ title: string }>;
     approvals: Array<{ title: string | null }>;
-    results: Array<{ title: string }>;
     questions_more: number;
     approvals_more: number;
-    results_more: number;
     reminders: Array<{ due_at: number; state: string }>;
-    observed_waiting: number;
+    waiting: number;
   };
   ritual: { kind: string; since: number } | null;
   agent: { state: string; since: number | null };
@@ -1202,7 +1200,6 @@ export interface StackResponse {
       };
     };
   }>;
-  pending_count: number;
   notes: string[];
   now: number;
 }
@@ -2887,9 +2884,6 @@ export interface BlacklistDefaultsResponse { added: number }
 /** protocol/C6-agentd-api/schemas/blacklist-mode.json */
 export interface BlacklistModeResponse { mode: 'allow' | 'deny' }
 
-/** protocol/C6-agentd-api/schemas/reset.json */
-export interface ResetResponse { deleted: Record<string, number>; rows: Record<string, number> }
-
 /** protocol/C6-agentd-api/schemas/behavior-applied.json */
 export interface BehaviorAppliedResponse { applied: boolean; why: string | null }
 
@@ -3599,7 +3593,6 @@ export interface AgentdResponses {
   'POST /blacklist': BlacklistAddResponse;
   'POST /blacklist/defaults': BlacklistDefaultsResponse;
   'POST /blacklist/mode': BlacklistModeResponse;
-  'POST /reset': ResetResponse;
   'POST /behavior/receipts': BehaviorAppliedResponse;
   'POST /behavior/unit_states': BehaviorAppliedResponse;
   'POST /behavior/window_scene': BehaviorWindowSceneResponse;
@@ -4049,9 +4042,6 @@ export type BlacklistRequestRequest = { list: 'allow'; field: 'bundle_ids' | 'ap
 
 /** protocol/C6-agentd-api/schemas/blacklist-mode.json */
 export interface BlacklistModeRequest { mode: 'allow' | 'deny' }
-
-/** protocol/C6-agentd-api/schemas/reset-request.json */
-export interface ResetRequestRequest { confirm: 'delete all local data' }
 
 /** protocol/C6-agentd-api/schemas/behavior-receipts-request.json */
 export interface BehaviorReceiptsRequestRequest {
@@ -4644,7 +4634,6 @@ export interface AgentdRequests {
   'POST /feedback': FeedbackRequestRequest;
   'POST /blacklist': BlacklistRequestRequest;
   'POST /blacklist/mode': BlacklistModeRequest;
-  'POST /reset': ResetRequestRequest;
   'POST /behavior/receipts': BehaviorReceiptsRequestRequest;
   'POST /behavior/unit_states': BehaviorUnitStatesRequestRequest;
   'POST /behavior/motion_state': BehaviorMotionStateRequestRequest;

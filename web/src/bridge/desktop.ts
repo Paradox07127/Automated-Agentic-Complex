@@ -84,6 +84,8 @@ export interface DesktopState {
   freeRoam: boolean;
   /** config.json `framing`; 自由活动 is for full only. */
   framing?: 'full' | 'bust';
+  /** How many things are stuck until the user answers: the column's mark, the menu bar and its popover show this one. */
+  waiting?: number;
   /** 免打扰, by hand or by 免打扰时段: she neither speaks up nor looks at the screen. */
   quiet: boolean;
   /** Epoch ms it ends; null while it is off or lasts until it is ended. */
@@ -175,6 +177,7 @@ export interface DesktopOps {
    * 快速输入 in the bubble; its optional `arg`, `{"scopeId", "files"}` as JSON, opens it with that drop scope.
    */
   action(name: DesktopActionName, arg?: string): Promise<void>;
-  /** One line, at most 200 characters, that her bubble shows for a few seconds as a `notice` command. */
-  notice(text: string): void;
+  /** One line, at most 200 characters, that her bubble shows for a few seconds as a `notice` command. A failure (no `receipt`)
+   *  while she is hidden or an app is full screen goes to a system notification instead. */
+  notice(text: string, receipt?: boolean): void;
 }

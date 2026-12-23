@@ -61,7 +61,6 @@
       "invalid_cursor": "The list position is no longer valid; refresh",
       "task_hypothesis_changed": "The guess about this task has changed; refresh and try again",
       "unauthorized": "The background service denied access; try restarting the app",
-      "resetting": "The background service is resetting; try again later",
       "shutting_down": "The background service is shutting down; wait a moment or restart the app",
       "character_runtime_unavailable": "The AI engine hasn’t started yet; check again in Settings › AI Engine or restart the background service",
       "delivery_store_unavailable": "Task delivery records aren’t available right now; try again later",

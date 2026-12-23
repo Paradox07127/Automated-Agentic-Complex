@@ -4,7 +4,6 @@ import { voiceText } from '../../../../domain/voiceState';
 import i18next from '../../../../i18n';
 import type { NavTarget } from '../../../../shell/nav';
 import type { DesktopPresence } from '../../tags/presence';
-import { pendingCount } from '../actions';
 
 /** What waits on the user, as the popover's row says it: the first one's kind and title, and how many in all. */
 interface Waiting {
@@ -13,15 +12,14 @@ interface Waiting {
   total: number;
 }
 
-/** Approvals first, then her questions, then results to look at (the order the brief's 待处理 decides them in). */
+/** Approvals first, then her questions (the order the brief's 待处理 decides them in). */
 const KINDS = [
   ['approvals', 'common:status.awaitingApproval'],
   ['questions', 'common:status.awaitingAnswer'],
-  ['results', 'surfaces:console.waiting.reviews'],
 ] as const;
 
-export function waitingOf(presence: DesktopPresence | null, live?: DesktopState['live']): Waiting | null {
-  const total = pendingCount(presence, live);
+export function waitingOf(presence: DesktopPresence | null, state: DesktopState | null): Waiting | null {
+  const total = state?.waiting ?? 0, live = state?.live;
   if (live?.on && live.pending) return { kind: i18next.t('surfaces:live.focus'),
     title: i18next.t(live.phase === 'manual' ? 'surfaces:live.manual' : 'surfaces:live.review'), total };
   for (const [key, kind] of KINDS) {

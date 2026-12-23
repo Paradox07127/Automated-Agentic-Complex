@@ -370,14 +370,6 @@ class SessionsTest(unittest.TestCase):
         self.assertEqual(self.archive(first, session, archived=False), 200)
         self.assertEqual(shown(first), expected)
 
-    def test_clear_deletes_the_stored_sessions_and_lines(self):
-        path = Path(self.tmp.name) / "agentd.db"
-        manager = self.stored_manager(path)
-        session = self.stored_session(manager)
-        manager.add_line(session, "user", "第一问")
-        manager.clear()
-        self.assertIsNone(self.stored_manager(path).lines(session.session_id, 0))
-
     def test_codex_file_change_to_a_shell_start_file_is_marked_dangerous(self):
         log, go = self.scripted("fileChangeRc")
         broker = self.server.broker

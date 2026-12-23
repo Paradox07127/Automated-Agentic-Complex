@@ -47,7 +47,7 @@ related: filters, memory, copy-diagnostics, install
 | 你授权过的文件夹，要重新授权 | 她已经写好交给你的文件 |
 | 运行记录和日志 | |
 
-正在运行的任务会停下。
+正在运行的任务会停下，后台服务会自动重启。
 
 > [!WARNING]
 > 删除后不能恢复。想留一份记忆，先在[记忆](app:memory)页的「管理」里导出。

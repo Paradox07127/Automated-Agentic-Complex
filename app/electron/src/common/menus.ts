@@ -94,7 +94,7 @@ export const MENU_STATE_DEFAULTS: MenuState = {
 };
 
 export const MENU_ROUTES = {
-  home: '/home', conversation: '/chat', diag: '/diag', turns: '/diag?tab=turns', character: '/character', settings: '/settings',
+  home: '/home', conversation: '/chat', diag: '/diag', turns: '/diag?tab=turns', character: '/character', settings: '/settings', inbox: '/inbox',
   update: '/settings?group=about&item=update&focus=set-update',
 } as const;
 

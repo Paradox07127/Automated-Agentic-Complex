@@ -87,9 +87,8 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
   const go = (item: RunItem) => {
     const stop = item.id === 'stopShare';
     if (out && !stop) return;
-    const done = runCmdAction(item, state).then((text) => {
+    const done = runCmdAction(item, state).then(() => {
       if (!stop) out = null;
-      if (text) bridge.desktop.notice(text);
       if (open.current) close();
     });
     if (stop) return;

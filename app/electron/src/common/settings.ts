@@ -61,6 +61,12 @@ export const ROWS: readonly Setting[] = [
 ];
 
 const defaultOf = (row: Setting, platform: ShellPlatform): SettingValue => (platform === 'windows' ? row.windowsDefault : undefined) ?? row.default;
+/** 录屏或共享屏幕时把她藏起来, which was a switch: off (false) reads as `together`. Only Windows tells `together` from `never`:
+ *  a Mac's shared look leaves her out by itself. */
+export const captureMode = (saved: Record<string, unknown>, platform: ShellPlatform): 'always' | 'together' | 'never' => {
+  const mode = saved.hide_on_screen_capture;
+  return mode === 'never' ? mode : mode === false || mode === 'together' ? (platform === 'windows' ? 'together' : 'never') : 'always';
+};
 const QUALITY_KEYS = Object.values(QUALITY_ROWS);
 const tierOf = (values: Record<string, SettingValue>): string =>
   Object.entries(QUALITY_TIERS).find(([, rows]) => QUALITY_KEYS.every((k) => rows[k] === values[k]))?.[0] ?? 'custom';
@@ -169,7 +175,7 @@ export function schema(platform: ShellPlatform, glass = true): OpAnswer<'setting
     const label = platform === 'windows' && row.windowsTitle ? tKey(`settingsItems:itemsWindows.${row.key}`) : itemLabel(row.key);
     const entry = { id: row.id, label, default: webValue(row, def, platform), restart: row.restart, ...(row.revoke && { destructive: true }) };
     if (row.kind === 'choice' || row.kind === 'dropdown') {
-      return { ...entry, kind: 'select', options: row.options.map((value) => ({ value, label: optionLabel(row.key, value) })) };
+      return { ...entry, kind: 'select', options: row.options.filter((v) => v !== 'together' || platform === 'windows').map((value) => ({ value, label: optionLabel(row.key, value) })) };
     }
     return row.kind === 'slider' ? { ...entry, kind: row.kind, min: row.min, max: row.max, step: row.step, format: row.format } : { ...entry, kind: row.kind };
   });
@@ -213,6 +219,7 @@ export function current(saved: Record<string, SettingValue>, login: boolean | nu
       values[key] = stored !== undefined && accepts(row, stored) ? stored : fallback;
     }
   }
+  values.hide_on_screen_capture = captureMode(saved, platform);
   // 画质总档 never saved, or a stored tier its rows no longer match, reads as the tier its rows match.
   if (saved.render_quality === undefined || !accepts(rowByKey('render_quality')!, saved.render_quality)
     || (values.render_quality !== 'custom' && tierOf(values) !== values.render_quality)) values.render_quality = tierOf(values);
@@ -430,7 +437,7 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
     effects.push({ kind: 'hotkeys', saved: [...hotkeysChanged, ...retries].map((k) => [k, next[k] as string]) });
   }
   const restartAvatar = changed.some((k) => rowByKey(k)?.restart === 'avatar')
-    || (platform === 'windows' && changed.includes('hide_on_screen_capture'));
+    || (platform === 'windows' && (old.hide_on_screen_capture === 'always') !== (next.hide_on_screen_capture === 'always'));
   if (restartAvatar) effects.push({ kind: 'restartAvatar' });
   const changedLive = (live: Setting['live']) => ROWS.filter((r) => r.live === live && changed.includes(r.key)).map((r) => r.key);
   const live = changedLive('renderer');

@@ -64,7 +64,7 @@ class IngestMixin:
         return self._signals_open() and not self._session_hidden(row)
 
     def _signals_open(self):
-        if self.observation_paused() or self.resetting or not self.consent.snapshot()[0]["agent_sessions"]:
+        if self.observation_paused() or not self.consent.snapshot()[0]["agent_sessions"]:
             return False
         return self.attention is None or not self.attention.secure_input()
 
@@ -92,7 +92,7 @@ class IngestMixin:
         return hidden
 
     def observe_agent_event(self, event, body, logged=False):
-        if logged and (self.resetting or self.closing or self.own_session(event)):
+        if logged and (self.closing or self.own_session(event)):
             return False
         titled = self.registry.title_generation  # before the check, so a revocation in between drops the title
         logs = self.session_logs

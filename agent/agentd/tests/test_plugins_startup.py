@@ -25,13 +25,10 @@ def probe():
     from character_agent.harness.discovery import DiscoveryService
     from character_agent.services.jobs import JobStore
     from character_agent.services.semantic import SemanticService
-    from character_agent.services.workspace import WorkspaceService
     from daemon.main import AgentdServer, main
     from infra import paths, plugins
     from motion.performer import Performer
     from infra.store import open_store
-    from observation.attention import AttentionStore
-    from observation.blacklist import Blacklist
     from personal.memory import Memory
     from test_plugin_routes import request
 
@@ -45,14 +42,6 @@ def probe():
             History(db, character_id="birch").record(
                 turn_id=os.urandom(8).hex(), source="text", character_id="birch", persona_revision="1", user_text="I drink tea at nine",
                 reply="Noted", state="completed", started_at=time.time() - 1200)
-
-    directory = state / "character-agent" / "files"
-    if os.environ.get("TEST_PLUGIN_RESET"):
-        with closing(AttentionStore(paths.attention_db(state), Blacklist(paths.blacklist(state)))) as attention:
-            attention.db.execute("INSERT INTO events_raw (ts, kind) VALUES (?, 'test')", (attention.clock(),))
-            attention.db.commit()
-        with closing(WorkspaceService(directory)) as workspace:
-            workspace.create_scope(files=[str(paths.__file__)])
 
     asked = []  # every model call asked for
     ask = SemanticService.run
@@ -96,13 +85,6 @@ def probe():
             snapshot["attention_db"] = paths.attention_db(state).exists()
             snapshot["privacy_rules"] = paths.blacklist(state).exists()
             snapshot["ambient_capture"] = server.capture is not None
-        if os.environ.get("TEST_PLUGIN_RESET"):
-            status, answer = server.reset()
-            assert status == 200, answer
-            with closing(WorkspaceService(directory)) as workspace, closing(AttentionStore(
-                    paths.attention_db(state), Blacklist(paths.blacklist(state)))) as attention:
-                snapshot["remaining"] = [len(workspace.list_scopes()),
-                                         attention.db.execute("SELECT COUNT(*) FROM events_raw").fetchone()[0]]
         if os.environ.get("TEST_CONTEXT"):
             now = time.time()
             for i in range(121):
@@ -243,10 +225,6 @@ class PluginStartupTest(unittest.TestCase):
             self.assertNotIn(item, off)
         self.assertNotIn("Editor", off)
         self.assertEqual([item in state["context_break_muted"] for item in items], [True, True, False])
-
-    def test_reset_clears_data_from_disabled_plugins(self):
-        state = self.snapshot("--plugin-off", "light_ai", TEST_PLUGIN_RESET="1")
-        self.assertEqual(state["remaining"], [0, 0])
 
     def test_live_alone_initializes_window_privacy_without_observers(self):
         state = self.snapshot("--plugin-on", "screen_live", "--plugin-off", "screen_awareness",

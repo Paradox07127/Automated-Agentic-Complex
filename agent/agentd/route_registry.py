@@ -429,8 +429,6 @@ REGISTRY = (
           response="blacklist-defaults.json"),
     Route("POST", "/blacklist/mode", UI, ("main",), action="_blacklist_mode", request="blacklist-mode.json",
           response="blacklist-mode.json"),
-    Route("POST", "/reset", UI, (), action="_reset", request="reset-request.json",
-          response="reset.json"),
     Route("POST", "/behavior/receipts", UI, (), action="_behavior_receipt",
           request="behavior-receipts-request.json", response="behavior-applied.json", neutral=True),
     Route("POST", "/behavior/unit_states", UI, (), action="_unit_state",

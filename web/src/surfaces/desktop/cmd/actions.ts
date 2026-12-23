@@ -7,7 +7,6 @@ import type { PluginId } from '../../../../../protocol/plugins/plugins.generated
 import i18next from '../../../i18n';
 import type { NavTarget } from '../../../shell/nav';
 import type { GameWheelItem } from '../../../ui/game/GameWheel';
-import { count, type DesktopPresence } from '../tags/presence';
 
 export type CmdActionId =
   | 'goChat' | 'resize' | 'quiet' | 'quietEnd' | 'hide' | 'photo' | 'home' | 'view' | 'place' | 'roam' | 'actions' | 'stop'
@@ -186,7 +185,3 @@ export function poseItems(s: DesktopState | null): CmdItem[] {
   ];
 }
 
-/** 待处理 in the console: questions, approvals and results in agentd's `/desktop/presence`, counting the rows past the first 3. */
-export function pendingCount(presence: DesktopPresence | null, live?: DesktopState['live']): number {
-  return (live?.on && live.pending ? 1 : 0) + count(presence, 'questions') + count(presence, 'approvals') + count(presence, 'results');
-}

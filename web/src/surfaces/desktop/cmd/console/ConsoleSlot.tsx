@@ -57,7 +57,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   const offline = process != null && process !== 'running';
   const configError = runtime?.config_error ?? null;
   const tight = maxHeight !== undefined && maxHeight < TIGHT_BELOW;
-  const waiting = offline ? null : waitingOf(presence, state?.live);
+  const waiting = offline ? null : waitingOf(presence, state);
   const unread = useMessages().messages?.filter((m) => m.unread) ?? [];
   const character = state?.character ?? null;
   const newsHeight = tight ? 62 : 70;
@@ -172,11 +172,9 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
                   end={<span className={styles.more}>{waiting.total > 1 && t('console.more', { count: waiting.total - 1 })}<Icon name="chev" size={16} /></span>} />
               </div>
             )}
-            {unread.length > 0 && (
-              <NewsBanner box={{ width: INNER, height: newsHeight }}
-                items={unread.map((r) => ({ id: r.id, kind: t('console.news'), title: r.text, at: formatClock(r.at * 1000), go: () => openAnnouncement(r.id) }))}
-                count={unread.length} onReadAll={markAllRead} onAll={() => go({ page: 'inbox' })} />
-            )}
+            <NewsBanner box={{ width: INNER, height: newsHeight }}
+              items={unread.map((r) => ({ id: r.id, kind: t('console.news'), title: r.text, at: formatClock(r.at * 1000), go: () => openAnnouncement(r.id) }))}
+              count={unread.length} onReadAll={markAllRead} onAll={() => go({ page: 'inbox' })} />
             <Keys go={go} />
           </>
         )}

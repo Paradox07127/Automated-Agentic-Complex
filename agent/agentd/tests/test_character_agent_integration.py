@@ -276,7 +276,6 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(read(), before)
 
     def test_taken_back_words_leave_no_task_or_job_title_in_any_reader(self):
-        from api.stack import ServerSources
         fact, used = self.read_fact()
         store, jobs, active = self.controller.store, self.controller.jobs.store, self.server.history.conversations.active
         def run(ident, title=None, dependencies=()):
@@ -315,7 +314,6 @@ class IntegrationTests(IntegrationFixture):
         prompt = self.sessions[-1].calls[-1]['prompt']
         with patch.dict(plugins.resolved, {'personal_agent': True}):
             readers = {'model context': prompt, '/tasks': json.dumps(self.request('GET', '/tasks')[1], ensure_ascii=False),
-                       'coding': json.dumps(ServerSources(self.server).coding(), ensure_ascii=False),
                        'work memory': json.dumps(work.tasks(), ensure_ascii=False)}
         for reader, text in readers.items():
             with self.subTest(reader=reader):
@@ -545,14 +543,6 @@ class IntegrationTests(IntegrationFixture):
         self.assertNotIn('<main_session>', system)
         self.assertNotIn('task_plan', system)
         self.assertNotIn('app_', system)  # no tool of the app guide is offered here
-
-    def test_forget_clears_private_runs_and_scopes_but_preserves_user_files(self):
-        self.line()
-        self.controller.workspace.create_scope([str(self.inputs)], str(self.root/'out'))
-        self.controller.forget()
-        self.assertEqual(self.controller.store.list(), [])
-        self.assertEqual(self.controller.workspace.list_scopes(), [])
-        self.assertTrue((self.inputs/'info.md').is_file())
 
     def test_product_question_is_answered_through_authenticated_http(self):
         def script(session, prompt, options):

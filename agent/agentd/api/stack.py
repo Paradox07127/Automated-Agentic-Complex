@@ -45,11 +45,6 @@ class ServerSources:
             return None
         return self.server.broker.pending()
 
-    def coding(self):
-        if not plugins.on("personal_agent") or self.server.tasks is None:
-            return None
-        return self.server.tasks.list()
-
     def questions(self):
         if not any(map(plugins.on, ("light_ai", "harness_bridge"))):
             return None
@@ -62,7 +57,7 @@ class ServerSources:
         if not plugins.on("personal_agent"):
             return None
         controller = self.server.character_agent
-        if controller is None or self.server.resetting or self.server.closing:
+        if controller is None or self.server.closing:
             raise Unavailable("character_runtime_unavailable")
         rows, cursor = [], None
         try:

@@ -215,11 +215,6 @@ class JobStore:
         with self.lock:
             self.db.execute('UPDATE personal_job_events SET delivered=1 WHERE event_id=?', (event_id,)); self.db.commit()
 
-    def clear(self):
-        with self.lock:
-            for table in ('personal_job_leases', 'personal_job_events', 'personal_job_runs', 'personal_jobs', 'personal_goals'): self.db.execute('DELETE FROM ' + table)
-            self.db.commit()
-
     def _review_result(self, ident, run_id, generation, state, decision, now):
         """Under the delivery's shared-store transaction."""
         row = self.db.execute('SELECT run_id,generation,state,result FROM personal_jobs WHERE job_id=?', (ident,)).fetchone()

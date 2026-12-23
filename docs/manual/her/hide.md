@@ -23,13 +23,16 @@ related: menu-icon, click-through, avatar-missing
 
 ## 录屏和共享屏幕时
 
-[录屏或共享屏幕时把她藏起来](app:settings/general/capHide)默认开着，两个系统的效果不一样：
+[录屏或共享屏幕时把她藏起来](app:settings/general/capHide)默认是「一直」，两个系统的效果不一样：
 
 | Mac | Windows |
 | --- | --- |
 | 一开始录，她就消失；录完自己回来 | 你照样看得见她，但录下来和共享出去的画面里没有她 |
 
-想把她也录进去，关掉这个开关。Mac 上也可以录的时候按 {key:hk_hide} 叫她出来，她会留着。
+> [!NOTE]
+> Windows 上这只管画面，她的声音还是会录进去。录屏前请先打开[免打扰](../basics/notifications.md)。
+
+想把她也录进去，改成「不隐藏」。Windows 上还可以选「仅一起看屏幕时」。Mac 上也可以录的时候按 {key:hk_hide} 叫她出来，她会留着。
 
 前面有全屏的应用时，她不会藏起来，只是安静下来，见[和窗口互动](../look/window-play.md)。不想看到她，就按 {key:hk_hide}。Windows 上独占全屏的游戏可能会盖住她。
 

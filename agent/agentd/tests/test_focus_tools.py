@@ -58,7 +58,7 @@ class FocusToolTests(integration.IntegrationFixture):
 
     def test_her_own_lines_cannot_start_a_focus_session(self):
         results = self.using(('focus_start', {'minutes': 25}))
-        trace = {'remember': True, 'reset': None, 'history': None}
+        trace = {'remember': True, 'history': None}
         self.controller.prepare('gift-1', 'hello', threading.Event(), self.server.turn_generation, 'gift', trace)
         self.assertEqual(results[0]['error']['code'], 'tool_not_allowed_in_mode')
         self.assertFalse(self.server.focus.running())

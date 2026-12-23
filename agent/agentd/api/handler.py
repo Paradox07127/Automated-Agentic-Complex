@@ -204,12 +204,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         value = self.headers.get("Authorization", "")
         return value.startswith("Bearer ") and hmac.compare_digest(value[7:].encode(), token.encode())
 
-    def _resetting(self):
-        if not self.server.resetting:
-            return False
-        self.json(503, {"error": "resetting"})
-        return True
-
     def body(self):
         if self._read_body:
             return self._read_body[0]
@@ -273,8 +267,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         if self.server.no_character and route.needs_character:
             return self.json(409, {"error": "no_character"})
         if self.command != "GET":
-            if path not in ("/reset", "/interaction/gift") and self._resetting():
-                return
             if path not in ("/integrations/hooks/disconnect", "/context/privacy/sync"):
                 self.server.sync_privacy()
         if self.command == "POST":
@@ -303,7 +295,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
     def _browser_policy(self):
         attention = self.server.attention
         enabled = (attention is not None and not self.server.screen_paused()
-                   and not self.server.resetting and attention.browser_capture_allowed())
+                   and attention.browser_capture_allowed())
         policy = {"enabled": enabled, "text_enabled": enabled and self.server.page_text_allowed()}
         if enabled and self.server.live.active() and plugins.on("computer_use"):
             policy["live"] = True
@@ -385,7 +377,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self._summary_runs(day)
 
     def _desktop_presence(self):
-        if self.server.resetting or self.server.closing:
+        if self.server.closing:
             return self.json(503, {"error": "presence_unavailable"})
         from observation.desktop_presence import snapshot
         return self.json(200, snapshot(self.server))
@@ -396,7 +388,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         updated = body.get('updated_at')
         if updated is not None and not finite_number(updated):
             return self.json(400, {'error': 'invalid_session'})
-        if self.server.resetting or self.server.closing:
+        if self.server.closing:
             return self.json(503, {'error': 'presence_unavailable'})
         from observation.desktop_presence import acknowledge
         seen = acknowledge(self.server, body['session_id'], updated)

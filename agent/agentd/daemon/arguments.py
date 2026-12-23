@@ -99,7 +99,7 @@ def parse_args(argv=None):
     parser.add_argument("--describe", action="store_true",
                         help="print one JSON line with the contract versions and exit, touching no port or state dir")
     parser.add_argument("--reset-local-data", action="store_true",
-                        help="POST /reset's deletion in --state-dir while no agentd runs; prints its JSON body as one "
+                        help="deletes the user's data in --state-dir while no agentd runs; prints a JSON body as one "
                         "line and exits, 1 when it failed; the other arguments are not checked")
     args = parser.parse_args(argv)
     if args.reset_local_data:

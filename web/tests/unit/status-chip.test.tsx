@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChipRoot } from '../../src/surfaces/desktop/ChipRoot';
 import type { DesktopPresence } from '../../src/surfaces/desktop/tags/presence';
-import { desktopHarness, pendingOf, state } from './desktopHarness';
+import { desktopHarness, state } from './desktopHarness';
 import { stubMatchMedia } from './mediaStub';
 
 stubMatchMedia();
@@ -38,8 +38,9 @@ it('marks agentd as away, and opens 诊断 once it did not come back', async () 
 it('marks an approval that waits and opens it', async () => {
   const h = mount();
   const action = vi.spyOn(h.bridge.desktop, 'action').mockResolvedValue();
-  await h.push.presence({ pending: pendingOf({ approvals: [{ title: 'Edit: a' }] }) });
-  await press('待批准 1 项');
+  await h.push.presence({});
+  await h.push.state(state({ waiting: 1 }));
+  await press('待处理 1 项');
   expect(action).toHaveBeenCalledWith('openStack');
 });
 
@@ -51,20 +52,35 @@ it('shows while she records and while she watches the desktop', async () => {
   screen.getByRole('img', { name: '观察桌面' });
 });
 
-it('ends 免打扰 on a click', async () => {
+it('leaves what she does and her other states to her face, whose tip tells them all', async () => {
   const h = mount();
-  const put = vi.spyOn(h.bridge.agentd, 'request');
-  await h.push.presence({});
-  await h.push.state(state({ quiet: true }));
-  await press('免打扰中');
-  expect(put).toHaveBeenCalledWith('PUT', '/observation/quiet', { on: false }, undefined);
+  const t = Date.now() / 1000;
+  await h.push.presence({ sampled_at: t, role: { state: 'running_tool', tool: 'read', run_id: 'r1', since: t, background: [{ run_id: 'b', title: null }], body: { activity: null, mood: null } },
+    sessions: [{ id: 's1', status: 'done', own_app: false, updated_at: t }], focus: { until: t + 90 }, voice: { muted: true } });
+  await h.push.state(state({ quiet: true, gpuLoad: 'background' }));
+  expect(screen.getAllByRole('img')).toHaveLength(1);
+  fireEvent.mouseEnter(screen.getByRole('img').closest('[data-item]')!);
+  expect(screen.getByRole('tooltip').textContent!.split('\n')).toEqual(
+    ['在处理任务：读取文件中', '免打扰中', '已静音', '专注 剩余 2 分钟', '后台任务 1 个', '其他程序显卡占用较高，画面可能卡顿']);
 });
 
-it('counts only the approvals her bubble does not show', async () => {
+it('keeps the marks, and only them, while her hover buttons are open', async () => {
   const h = mount();
-  await h.push.presence({ pending: pendingOf({ approvals: [{ title: 'Edit: a' }, { title: null }] }) });
+  await h.push.presence({ observation: { active: true } });
+  await h.push.state(state({ waiting: 1, dock: { open: true, side: 'right', compact: false } }));
+  screen.getByRole('button', { name: '待处理 1 项' });
+  screen.getByRole('img', { name: '观察桌面' });
+  expect(screen.queryByRole('img', { name: '平静' })).toBeNull();
+});
+
+it('marks nothing while her bubble shows all that waits, else the whole count, as the menu bar', async () => {
+  const h = mount();
+  await h.push.presence({});
+  await h.push.state(state({ waiting: 1 }));
   await h.push.cards({ id: 'a1', kind: 'approval', at: 1, item: { id: 'a1' } } as never);
-  screen.getByRole('button', { name: '待批准 1 项' });
+  expect(screen.queryByRole('button', { name: /待处理/ })).toBeNull();
+  await h.push.state(state({ waiting: 2 }));
+  screen.getByRole('button', { name: '待处理 2 项' });
 });
 
 it('lights the eye for a moment when she reads the screen once', async () => {
@@ -80,7 +96,7 @@ it('shows while the screen is shared with her, and when that waits for the user'
   const live = { on: true, scope: 'desktop', phase: 'sharing', receiving: true, pending: 0, fps: 30, video: true, ended: null, voice: false } as const;
   await h.push.state(state({ live }));
   screen.getByRole('button', { name: '所有屏幕 │ 正在协作' });
-  await h.push.state(state({ live: { ...live, pending: 1 } }));
+  await h.push.state(state({ live: { ...live, pending: 1 }, waiting: 1 }));
   screen.getByText('等待确认');
 });
 

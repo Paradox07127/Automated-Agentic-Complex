@@ -197,7 +197,7 @@ class CharacterAgentController:
             if not route['ready']: raise KernelNotReady(route['error'], route['backend'])
         config = dict(config or self.settings.snapshot())
         _, epoch = self.server.sync_privacy()
-        if not valid() or self.server.resetting or self.server.closing: raise ValueError('run_cancelled')
+        if not valid() or self.server.closing: raise ValueError('run_cancelled')
         require_conversation = conversation_id is not _INFER_CONVERSATION and conversation_id is not None
         if conversation_id is _INFER_CONVERSATION:
             source = self.store.get(source_run_id) if source_run_id else None
@@ -493,10 +493,8 @@ class CharacterAgentController:
         if source in ('observations','task_context') and self.observations:
             return self.observations.allowed()
         if source == 'briefs':
-            return not server.resetting and not server.observation_paused()
+            return not server.observation_paused()
         if source == "task_context": source = "behavior"
-        if server.resetting:
-            return False
         if source in ("history", "commitments"):
             return True
         if source in ('sessions', 'tasks', 'days'):
@@ -534,7 +532,7 @@ class CharacterAgentController:
     def knowledge(self, temporary=False, character_id=None):
         s = self.server
         permitted = (lambda source, row=None: source == "memory" and
-                     (row is None or row.get("source") in ("asserted_by_user", "confirmed_by_user")) and not s.resetting) if temporary else self._permitted
+                     (row is None or row.get("source") in ("asserted_by_user", "confirmed_by_user"))) if temporary else self._permitted
         return KnowledgeService(s.memory, s.history, s.episodes, s.commitments,
             egress=s.egress, permitted=permitted, character_id=character_id or s.character, behavior_context=self._behavior,
             task_understanding=(lambda: self.observations.task_understanding_context(character_id))
@@ -622,7 +620,7 @@ class CharacterAgentController:
         trace_id = trace['trace_id'] if trace else new_trace_id()
         asked = trace is not None and trace['source'] in ('text', 'voice')
         linkage = {'trace_turn_id': run_id,
-                   'trace_epoch': (trace['reset'], trace['history'], trace['trace_generation'])} if trace else {}
+                   'trace_epoch': (trace['history'], trace['trace_generation'])} if trace else {}
         if name == 'avatar_face':
             refused = server.glance(trace, new_span_id())
             return {'accepted': False, 'reason': refused} if refused else {'accepted': True}
@@ -761,7 +759,7 @@ class CharacterAgentController:
         phase, outcome = event.get('phase'), event.get('outcome')
         kind = 'task_failed' if phase == 'failed' or phase == 'completed' and outcome == 'failed' else \
             'task_verified' if phase == 'completed' and outcome == 'succeeded' else None
-        if kind is None or self.server.state is None or self.server.resetting or self.server.closing or self.server.switch:
+        if kind is None or self.server.state is None or self.server.closing or self.server.switch:
             return
         with self._presentation_lock:
             if event['run_id'] in self._role_outcomes:
@@ -810,8 +808,7 @@ class CharacterAgentController:
         with self._presentation_lock:
             try:
                 def identity():
-                    return (self.server.character, self.server.turn_generation, bool(self.server.resetting),
-                            bool(self.server.closing), bool(self.server.switch))
+                    return (self.server.character, self.server.turn_generation, bool(self.server.closing), bool(self.server.switch))
                 before = identity()
                 focus = None if any(before[2:]) else project(self.store, before[0])
                 if before != identity():
@@ -1182,40 +1179,11 @@ class CharacterAgentController:
             if run_id: self.tools.desktop.release(run_id, "user_cancelled_task")
             return run_id is not None
 
-    def forget(self):
-        self.interactions.invalidate()
-        self.cancel("history_cleared")
-        self._foreground_request = ''
-        self.memory_journal.clear()
-        if self.deliveries: self.deliveries.forget()
-        if self.observation_briefs: self.observation_briefs.clear()
-        if self.observations: self.observations.clear()
-        if self.jobs: self.jobs.store.clear()
-        if self.runtime:
-            self.runtime.forget()
-        else:
-            self.store.forget()
-        self._drop_embodied()
-        if self.workspace: self.workspace.forget()
-        self.drop_default_scope(self.settings.snapshot()["scope_id"])
-
     def drop_default_scope(self, scope_id):
         with self._lock:
             config = self.settings.snapshot()
             if scope_id and config["scope_id"] == scope_id:
                 self.settings.save({**config, "scope_id": None})
-
-    def data_counts(self):
-        counts = {}
-        with self.store.lock:
-            for table in ("character_runs", "character_run_events", "character_effects", "character_checkpoints", "character_interactions"):
-                counts[table] = self.store.db.execute("SELECT COUNT(*) FROM " + table).fetchone()[0]
-        if self.workspace is None:
-            return counts
-        with self.workspace.lock:
-            for table in ("scopes", "expectations", "cancelled_runs", "artifacts", "effects"):
-                counts["character_workspace_" + table] = self.workspace.db.execute("SELECT COUNT(*) FROM " + table).fetchone()[0]
-        return counts
 
     def close(self):
         with self._lock:
@@ -1333,7 +1301,7 @@ class CharacterAgentController:
         server = self.server
         _, consent_epoch = server.sync_privacy()
         consent_epoch = server._line_consent.get(cancel, consent_epoch)
-        current = lambda: not cancel.is_set() and server.turn_generation == generation and not server.resetting \
+        current = lambda: not cancel.is_set() and server.turn_generation == generation \
             and server.consent.snapshot()[1] == consent_epoch
         main = runtime is None
         resident = not main and runtime is self._embodied

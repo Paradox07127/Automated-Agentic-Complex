@@ -8,13 +8,13 @@ import styles from './StatusMark.module.css';
 /** 圆标里的形状 */
 export type MarkShape =
   | 'waiting' | 'error' | 'reminder' | 'unread' | 'report' | 'morning' | 'birthday' | 'plug'
-  | 'quiet' | 'muted' | 'listening' | 'working' | 'watching' | 'focus' | 'background' | 'load' | 'done';
+  | 'listening' | 'working' | 'watching';
 
 /** A shape the pages draw too. */
 const icon = (name: IconName) => <path d={ICON_PATHS[name]} fill="currentColor" stroke="none" />;
 
 /** The status column's game sprites (board .d-ico) and their edge in px. */
-const SPRITE = { waiting: ['mission', 18], quiet: ['icon_hide', 20], muted: ['icon_profile_voice', 18] } as const satisfies Partial<Record<MarkShape, readonly [KitGlyphName, number]>>;
+const SPRITE = { waiting: ['mission', 18] } as const satisfies Partial<Record<MarkShape, readonly [KitGlyphName, number]>>;
 
 // The other shapes, on a 24 grid.
 const SHAPE: Record<Exclude<MarkShape, keyof typeof SPRITE>, ReactNode> = {
@@ -43,29 +43,12 @@ const SHAPE: Record<Exclude<MarkShape, keyof typeof SPRITE>, ReactNode> = {
     </>
   ),
   watching: icon('eye'),
-  focus: (
-    <>
-      <circle cx="12" cy="13.5" r="7.5" />
-      <path d="M12 13.5V9.5M9.5 2.5h5M12 2.5v3.5M18.3 6.8l1.6-1.6" />
-    </>
-  ),
-  background: <path d="M12 3.5 21 8l-9 4.5L3 8zM3 12l9 4.5 9-4.5M3 16l9 4.5 9-4.5" />,
-  load: (
-    <>
-      <path d="M4.6 18.3A8.5 8.5 0 1 1 19.4 18.3" />
-      <path d="M17.5 7.5A8.5 8.5 0 0 1 20.4 15.5" strokeWidth="3" />
-      <path d="M12 14 16.6 10.1" />
-      <circle cx="12" cy="14" r="1.8" fill="currentColor" stroke="none" />
-    </>
-  ),
-  done: icon('check'),
 };
 
 /** 状态圆标（游戏主界面右上图标列 bg_blackbtn + StateNode 胶囊） */
 export interface StatusMarkProps {
   shape: MarkShape;
   label: string;
-  state?: boolean;
   /** 胶囊里的字；不给不画胶囊 */
   cap?: string;
   count?: number;
@@ -75,11 +58,11 @@ export interface StatusMarkProps {
   onClick?: () => void;
 }
 
-export function StatusMark({ shape, label, state, cap, count, mirror, flash, onClick }: StatusMarkProps) {
+export function StatusMark({ shape, label, cap, count, mirror, flash, onClick }: StatusMarkProps) {
   const body = (
     <>
       <span className={styles.disc}>
-        {shape === 'waiting' || shape === 'quiet' || shape === 'muted' ? (
+        {shape === 'waiting' ? (
           <KitGlyph name={SPRITE[shape][0]} size={SPRITE[shape][1]} />
         ) : (
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-shape={shape} data-spin={shape === 'working' ? '' : undefined}
@@ -88,7 +71,7 @@ export function StatusMark({ shape, label, state, cap, count, mirror, flash, onC
           </svg>
         )}
         {count != null && count > 0 && (
-          <span className={state ? styles.note : styles.badge} aria-hidden="true">
+          <span className={styles.badge} aria-hidden="true">
             {capCount(count)}
           </span>
         )}

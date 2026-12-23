@@ -148,7 +148,6 @@
     "frontWindow": "Front window"
   },
   "desktop": {
-    "nothingPending": "Nothing to handle right now",
     "notReady": "The desktop overlays aren’t ready yet",
     "tableNotOpened": "The card table couldn’t open: {{why}}",
     "tableWhy": {

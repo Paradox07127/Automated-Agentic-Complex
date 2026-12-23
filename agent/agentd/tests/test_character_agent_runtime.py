@@ -184,7 +184,7 @@ class RuntimeTests(unittest.TestCase):
         reply = self.run_agent('run-2', scope_id=None, resume_run_id='run-1')
         self.assertIsNone(reply.error)
         self.assertEqual(self.runtime.store.get('run-2')['state'], 'completed')
-        self.runtime.forget()
+        self.runtime.store.forget()
         for table in ('character_checkpoints', 'character_interactions'):
             self.assertEqual(self.runtime.store.db.execute('SELECT COUNT(*) FROM ' + table).fetchone()[0], 0)
 
@@ -508,52 +508,3 @@ class RuntimeTests(unittest.TestCase):
             with self.subTest(acts=acts):
                 self.assertEqual(self.tasks.get(reply.task_id)['state'], state)
                 self.assertEqual(reply.text == 'complete', state != 'failed')
-
-    def test_reset_during_task_creation_cannot_recreate_private_goal(self):
-        """A reset may wait for a short admitted write; it must win over every late write."""
-        entered, release, reset_started, reset_done = (threading.Event() for _ in range(4))
-        original = self.tasks.create
-        replies, failures = [], []
-
-        def held_write(*args, **kwargs):
-            entered.set()
-            if not release.wait(3):
-                raise AssertionError('write barrier timed out')
-            return original(*args, **kwargs)
-
-        def reset():
-            try:
-                reset_started.set()
-                self.runtime.forget()
-                self.workspace.forget()
-                with self.tasks.lock:
-                    self.tasks.db.execute('DELETE FROM task_events')
-                    self.tasks.db.execute('DELETE FROM tasks')
-                    self.tasks.db.commit()
-            except Exception as error:
-                failures.append(error)
-            finally:
-                reset_done.set()
-
-        def script(session, prompt, options):
-            yield from session.use(options, 'task_plan', {'title': 'synthetic private user goal', 'outputs': []})
-            yield {'type': 'result', 'success': True, 'final_text': 'complete'}
-
-        self.script = script
-        with patch.object(self.tasks, 'create', held_write):
-            worker = threading.Thread(target=lambda: replies.append(self.run_agent(scope_id=None)), daemon=True)
-            worker.start()
-            self.assertTrue(entered.wait(2))
-            resetter = threading.Thread(target=reset, daemon=True)
-            resetter.start()
-            self.assertTrue(reset_started.wait(1))
-            # Reset waits for the admitted write; without the fence it completes here and the write survives it.
-            reset_done.wait(0.15)
-            release.set()
-            worker.join(3); resetter.join(3)
-        self.assertFalse(worker.is_alive())
-        self.assertFalse(resetter.is_alive())
-        self.assertEqual(failures, [])
-        self.assertEqual(self.runtime.store.list(), [])
-        self.assertEqual(self.tasks.list(), [])
-        self.assertEqual(self.runtime.tools.ledger.effects('run-1'), [])

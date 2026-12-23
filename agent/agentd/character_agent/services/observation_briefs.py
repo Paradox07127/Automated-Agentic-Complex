@@ -166,7 +166,7 @@ class ObservationBriefs:
         return self.settings()
 
     def allowed(self):
-        return not self.stopped.is_set() and not self.server.closing and not self.server.resetting \
+        return not self.stopped.is_set() and not self.server.closing \
             and not self.server.observation_paused()
 
     def _source(self, kind, ident):

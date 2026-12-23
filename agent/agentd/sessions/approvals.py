@@ -84,7 +84,6 @@ class ApprovalBroker:
         self.cv = threading.Condition()
         self._generation = itertools.count(1)
         self._requests = OrderedDict()
-        self._forgotten_at = None
         self.on_decision = None
 
     def open(self, source, session_id, tool_name=None, agent_id=None, *, window=None, **card):
@@ -191,16 +190,11 @@ class ApprovalBroker:
             self.cv.notify_all()
             return cancelled
 
-    def forget(self):
-        with self.cv:
-            self._forgotten_at = self.clock()
-
     def recent(self, seconds):
         with self.cv:
             now = self.clock()
             return [{**r.to_dict(now), "decision": r.decision, "ago_s": now - r.ended, "ended_by": r.ended_by}
-                    for r in self._requests.values() if r.ended is not None and now - r.ended <= seconds
-                    and (self._forgotten_at is None or r.ended > self._forgotten_at)]
+                    for r in self._requests.values() if r.ended is not None and now - r.ended <= seconds]
 
     def _report(self, kind, request, **attrs):
         if kind != "approval.opened" and request.ended is None:

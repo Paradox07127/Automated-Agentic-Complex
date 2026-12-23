@@ -388,13 +388,6 @@ class WorkLog:
             return self._delete(*([ident for ident, in self.db.execute(f"SELECT id FROM {table}").fetchall()
                                    if self._hidden(hides, table, ident) is True] for table in TABLES))
 
-    def clear(self):
-        with self.lock:
-            with self.db:
-                deleted = {table: self.db.execute(f"DELETE FROM {table}").rowcount for table in TABLES}
-            self.generation += 1
-        return deleted
-
     def _task(self, task_id):
         row = self.db.execute(f"{SELECT_TASK} WHERE t.id = ? AND t.character_id = ?",
                               (task_id, self.character())).fetchone()

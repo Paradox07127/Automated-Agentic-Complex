@@ -25,7 +25,7 @@ from infra.localtime import wall
 from infra.store import open_store
 from personal.episodes import Episodes
 from personal.memory import Memory
-from personal.worklog import WorkLog
+from personal.worklog import TABLES, WorkLog
 from support import serve_in_thread
 from test_server import KernelLines
 
@@ -247,9 +247,11 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
         s=self.server
         with self.attention.lock:
             self.attention.db.execute('DELETE FROM events_raw');self.attention.db.execute('DELETE FROM context');self.attention.db.commit()
-        s.episodes.clear();self.work.clear()
+        s.episodes.clear()
         with s.memory.lock:
-            delete_stored(s.memory.db);s.memory.db.execute('DELETE FROM observation_briefs');s.memory.db.commit()
+            delete_stored(s.memory.db)
+            for table in TABLES: s.memory.db.execute(f'DELETE FROM {table}')
+            s.memory.db.execute('DELETE FROM observation_briefs');s.memory.db.commit()
 
     @staticmethod
     def scope(saved):

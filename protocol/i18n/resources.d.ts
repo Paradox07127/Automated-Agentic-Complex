@@ -144,8 +144,7 @@ export interface Resources {
         "ambiguous_approval": "存在多项待批准请求，请在对应卡片上操作",
         "no_task": "当前没有运行中的任务",
         "ambiguous_task": "存在多个运行中的任务，请前往每日简报或任务页停止",
-        "shutting_down": "后台服务正在退出，消息未发送",
-        "resetting": "正在清除本地数据，消息未发送"
+        "shutting_down": "后台服务正在退出，消息未发送"
       }
     },
     "selection": {
@@ -210,7 +209,8 @@ export interface Resources {
       "lookReceipt": "正在识读：{{title}}",
       "drop": "拖给{{ta}}",
       "dropItems_other": "{{count}} 项",
-      "offline": "后台服务未运行"
+      "offline": "后台服务未运行",
+      "speechFailed": "语音播报失败，点击查看语音设置"
     },
     "mask": {
       "privateKey": "[已遮蔽:私钥]",
@@ -373,7 +373,6 @@ export interface Resources {
       "frontWindow": "前台窗口"
     },
     "desktop": {
-      "nothingPending": "当前没有待处理事项",
       "notReady": "桌面悬浮层尚未就绪",
       "tableNotOpened": "牌桌没能打开：{{why}}",
       "tableWhy": {
@@ -2457,7 +2456,6 @@ export interface Resources {
         "invalid_cursor": "列表分页位置已失效，请刷新",
         "task_hypothesis_changed": "该任务推断已变更，请刷新后重试",
         "unauthorized": "后台服务拒绝访问，请尝试重启应用",
-        "resetting": "后台服务正在重置，请稍后重试",
         "shutting_down": "后台服务正在退出，请稍候或重启应用",
         "character_runtime_unavailable": "AI 引擎尚未启动，请前往「设置 › AI 引擎」重新检测或重启后台服务",
         "delivery_store_unavailable": "任务交付记录暂不可用，请稍后重试",
@@ -4519,6 +4517,7 @@ export interface Resources {
       "hide": "隐藏角色",
       "recent": "最近消息",
       "markAllRead": "全部标为已读",
+      "allRecent": "查看全部",
       "resetPosition": "重置角色位置",
       "resetPanels": "重置桌面浮窗",
       "characters": "切换角色",
@@ -7640,7 +7639,7 @@ export interface Resources {
         "memory": "记忆、对话记录、捕捉与生成的动作",
         "tasks": "任务记录、活动与观察记录",
         "logs": "对话轮次的执行轨迹与后台日志",
-        "note": "设置项与 API Key 将予保留。",
+        "note": "设置项与 API Key 将予保留。后台服务会自动重启。",
         "confirm": "删除全部",
         "done": "已删除所有本地数据",
         "failed": "未能删除所有本地数据：{{reason}}。请关闭其他占用本应用数据的程序后重试；反复失败时在「关于」复制诊断信息"
@@ -7706,7 +7705,7 @@ export interface Resources {
       },
       "shortcutFailed": "无法更改桌面快捷方式。请检查桌面上是否有同名文件。",
       "capHide": {
-        "windows": "在录屏和屏幕共享中隐藏角色（本机仍可见）；保存后角色会自动重启一次以生效",
+        "windows": "在录屏和屏幕共享中隐藏角色（本机仍可见），只管画面，{{ta}}的声音仍会录进去：录屏前请先打开免打扰。改成或改掉「一直」时，角色会自动重启一次",
         "mac": "检测到屏幕录制或共享时自动隐藏一次",
         "macKey": "检测到屏幕录制或共享时自动隐藏一次，按 {{key}} 重新显示",
         "subtitle": "{{ta}}与气泡不会出现在录制或共享的画面中",
@@ -8510,6 +8509,11 @@ export interface Resources {
       "bust_cover_taskbar": "盖住任务栏"
     },
     "options": {
+      "hide_on_screen_capture": {
+        "always": "一直",
+        "together": "仅一起看屏幕时",
+        "never": "不隐藏"
+      },
       "live_appearance": {
         "game": "游戏风格",
         "page": "融入页面"
@@ -8936,17 +8940,14 @@ export interface Resources {
       },
       "offlineCap": "未接入",
       "offlineTip": "后台服务没有恢复，点击打开诊断",
-      "waiting_other": "待批准 {{count}} 项",
+      "waiting_other": "待处理 {{count}} 项",
       "reminders_other": "提醒 {{count}} 条",
       "unread_other": "未读 {{count}} 条",
       "watching": "观察桌面",
       "focus": "专注 剩余 {{minutes}} 分钟",
       "background_other": "后台任务 {{count}} 个",
-      "load": "显卡负载高",
       "quiet": "免打扰中",
-      "quietTip": "点击结束免打扰",
       "muted": "已静音",
-      "mutedTip": "已静音：点击前往「功能」开启「角色语音输出」",
       "loadBackground": "其他程序显卡占用较高，画面可能卡顿",
       "loadSettings": "当前画质超出显卡负载，可在「设置 › 画面」调低",
       "moodDoing": "{{mood}}：{{doing}}",
@@ -9052,9 +9053,6 @@ export interface Resources {
       "quitWarn": "后台服务与桌面角色将一并停止",
       "quit": "退出",
       "keys": "常用入口",
-      "waiting": {
-        "reviews": "待复核"
-      },
       "process": {
         "running": "运行中",
         "starting": "启动中",
@@ -9892,8 +9890,7 @@ export interface Resources {
         "voiceBreeze": "Breeze 引擎",
         "voice": "GPT-SoVITS 引擎",
         "voiceText": "语音文本前端",
-        "ui": "界面",
-        "motion": "动作"
+        "ui": "界面"
       },
       "level": {
         "err": "错误",

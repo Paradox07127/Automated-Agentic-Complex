@@ -78,7 +78,7 @@ class Server:
 
     def __init__(self, timeline, config, now, store):
         self.timeline, self.privacy_config, self.now = timeline, config, now
-        self.resetting = self.closing = self.paused = False
+        self.closing = self.paused = False
         self.visible = True
         self.usage = UsageMeter(store, clock=self.clock)
         self.character_agent = SimpleNamespace(semantic=SimpleNamespace(run=self.run, usage=None))

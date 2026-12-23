@@ -261,17 +261,21 @@ class Pass {
     return f ? this.placed(f, side, r) : this.noRoom(r);
   }
 
-  /** Under the bubble's hover row on its side, or beside her head without one, else above her. */
+  /** Under the bubble's hover row on its side, or beside her head without one. With her hover buttons in the way over the
+   *  bubble, or over the buttons. Else above her. */
   chip(r: PanelRequest, k: Rect, head: Rect): PanelPlacement {
     const by = this.out.bubble;
     if (!by || by.docked !== null) {
-      const p = this.column(r, k, head);
-      return p.side === 'left' || p.side === 'right' ? p : this.above(r, k, head);
+      const p = this.column(r, k, head), f = this.overDock(r, p.frame, p.side);
+      return (p.side === 'left' || p.side === 'right') && this.overDock(r, f, p.side) === f && !this.blocked(r, f)
+        ? this.placed(f, p.side, r) : this.above(r, k, head);
     }
     if (by.side === 'left' || by.side === 'right') {
       const f = this.beside(by.side, r, k, maxY(head), midX(head)), b = this.request('bubble')!;
       const y = cardIn(b.cardInsets, by.frame).y - (ACTS_ROW + GAP) * b.pixelsPerCss + r.cardInsets.top - r.size.h;
-      if (f && y >= this.v.y && !this.blocked(r, { ...f, y })) return this.placed({ ...f, y }, by.side, r);
+      if (f && y >= this.v.y && !this.blocked(r, { ...f, y }) && this.overDock(r, { ...f, y }, by.side).y === y) return this.placed({ ...f, y }, by.side, r);
+      const over = maxY(cardIn(b.cardInsets, by.frame)) + GAP * this.u - r.cardInsets.bottom;
+      if (f && this.out.dock && over + r.size.h <= maxY(this.v) && !this.blocked(r, { ...f, y: over })) return this.placed({ ...f, y: over }, by.side, r);
     }
     return this.above(r, k, head);
   }
@@ -288,18 +292,24 @@ class Pass {
     return under && !covers(under) ? this.placed(under, 'below', r) : this.noRoom(r);
   }
 
-  /** A bubble's card that meets the dock's column on its side moves up over it. */
-  liftBubble(): void {
-    const b = this.out.bubble, d = this.out.dock!, r = this.request('bubble'), dr = this.request('dock')!;
-    if (!b || (b.side !== 'left' && b.side !== 'right') || d.docked !== null || (d.side !== b.side && d.side !== 'split') || !r || r.pin) return;
+  /** `f` moved up over the dock's column on `side` when its card meets it. */
+  overDock(r: PanelRequest, f: Rect, side: PanelSide): Rect {
+    const d = this.out.dock, dr = this.request('dock');
+    if (!d || !dr || d.docked !== null || (side !== 'left' && side !== 'right') || (d.side !== side && d.side !== 'split')) return f;
     let dock = cardIn(dr.cardInsets, d.frame);
     if (d.side === 'split') {
       const w = dr.size.w - dr.cardInsets.left - dr.cardInsets.right;
-      dock = b.side === 'left' ? { ...dock, w } : { ...dock, x: maxX(dock) - w, w };
+      dock = side === 'left' ? { ...dock, w } : { ...dock, x: maxX(dock) - w, w };
     }
-    if (!overlaps(cardIn(r.cardInsets, b.frame), dock)) return;
-    const f = { ...b.frame, y: Math.min(maxY(dock) + GAP * this.u - r.cardInsets.bottom, maxY(this.v) - b.frame.h) };
-    this.out.bubble = this.blocked(r, f) ? this.noRoom(r) : this.placed(f, b.side, r);
+    if (!overlaps(cardIn(r.cardInsets, f), dock)) return f;
+    return { ...f, y: Math.min(maxY(dock) + GAP * this.u - r.cardInsets.bottom, maxY(this.v) - f.h) };
+  }
+
+  liftBubble(): void {
+    const b = this.out.bubble, r = this.request('bubble');
+    if (!b || !r || r.pin) return;
+    const f = this.overDock(r, b.frame, b.side);
+    if (f !== b.frame) this.out.bubble = this.blocked(r, f) ? this.noRoom(r) : this.placed(f, b.side, r);
   }
 
   dragged(r: PanelRequest, o: UserOffset, k: Rect, head: Rect): Rect | null {

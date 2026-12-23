@@ -91,7 +91,7 @@ related: screen-reading, computer-use
 | --- | --- |
 | [协作范围](app:features/liveScope) | 「鼠标所在的屏幕」（默认）；「当前窗口」只看最前面的窗口；「所有屏幕」。下次开始时生效 |
 | [协作模型](app:features/liveModel) | 「Realtime 2.1」（默认）；「Realtime 2.1 Mini」费用较低 |
-| [桌面说明风格](app:features/liveAppearance) | 「游戏风格」（默认）；「融入页面」让字体和颜色接近旁边的内容。开始前选好 |
+| [桌面说明风格](app:features/liveAppearance) | 「融入页面」（默认）让字体和颜色接近旁边的内容；「游戏风格」用游戏的样子。开始前选好 |
 
 ## 隐私与费用
 

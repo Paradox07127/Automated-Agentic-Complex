@@ -85,6 +85,7 @@ class PrivacyWipeTest(unittest.TestCase):
     bytes of what they remove."""
     setUp = test_reset.ResetTest.setUp
     tearDown = test_reset.ResetTest.tearDown
+    stop = test_reset.ResetTest.stop
     request = test_reset.ResetTest.request
     turn = test_reset.ResetTest.turn
 

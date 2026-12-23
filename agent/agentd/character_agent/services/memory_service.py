@@ -97,12 +97,6 @@ class MemoryJournal:
         result["events"] = [{"seq": seq, "at": at, "event": event, **json.loads(meta)} for seq, at, event, meta in events]
         return result
 
-    def clear(self):
-        with self.memory.lock:
-            self.memory.db.execute("DELETE FROM memory_agent_events")
-            self.memory.db.execute("DELETE FROM memory_agent_runs")
-            self.memory.db.commit()
-
     def redact(self, reason):
         with self.memory.lock:
             self.memory.content_epoch += 1

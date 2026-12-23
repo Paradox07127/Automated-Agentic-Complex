@@ -100,7 +100,6 @@ BAD_BODIES = {
     "blacklist-mode.json": ({"mode": "block"}, "mode"),
     "approval-decision-request.json": ({"decision": "allow", "generation": 1, "note": "x"}, "note"),
     "session-start-request.json": ({"target": "gemini", "cwd": "/tmp", "prompt": "p"}, "target"),
-    "reset-request.json": ({"confirm": "yes"}, "confirm"),
     "commitment-snooze-request.json": ({"minutes": 1441}, "minutes"),
     "observation-quiet-request.json": ({"on": True, "until": float("inf")}, "until"),
 }
@@ -468,8 +467,7 @@ class C6SchemaTest(unittest.TestCase):
             self.addCleanup(change.stop)
         Sandbox.folders = tuple({os.path.realpath(root), os.path.realpath(tempfile.gettempdir())})
         before, found = set(threading.enumerate()), []
-        # POST /reset empties the seed the other routes read.
-        for route in sorted((r for r in REGISTRY if r.method != "GET"), key=lambda r: r.path == "/reset"):
+        for route in (r for r in REGISTRY if r.method != "GET"):
             for template in route.templates or (route.path,):
                 key = f"{route.method} {template}"
                 values = {**SAMPLES, **self.params, **self.route_params.get(template, {}),

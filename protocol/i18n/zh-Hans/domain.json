@@ -61,7 +61,6 @@
       "invalid_cursor": "列表分页位置已失效，请刷新",
       "task_hypothesis_changed": "该任务推断已变更，请刷新后重试",
       "unauthorized": "后台服务拒绝访问，请尝试重启应用",
-      "resetting": "后台服务正在重置，请稍后重试",
       "shutting_down": "后台服务正在退出，请稍候或重启应用",
       "character_runtime_unavailable": "AI 引擎尚未启动，请前往「设置 › AI 引擎」重新检测或重启后台服务",
       "delivery_store_unavailable": "任务交付记录暂不可用，请稍后重试",

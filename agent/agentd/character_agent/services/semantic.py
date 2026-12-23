@@ -172,7 +172,7 @@ class SemanticService:
         conversation = purpose == 'memory_extract' and any(
             source.get('kind') == 'conversation' for source in evidence['sources'])
         with self.lock: epoch = self.epoch
-        queued_current = lambda: valid() and epoch == self.epoch and not s.closing and not s.resetting
+        queued_current = lambda: valid() and epoch == self.epoch and not s.closing
         paused = lambda: purpose == 'memory_extract' and s.feed.publish('memory',{'action':'paused'})
         if meter and not meter.admit(purpose):
             meter.attempt(purpose,'usage_cap',conversation=conversation)
@@ -217,7 +217,7 @@ class SemanticService:
             selected_character=s.character
             if character_id is not None and purpose not in ('observation_interpret', 'memory_extract'): raise ValueError('invalid_semantic_character')
             cid = character_id or selected_character
-            current = lambda: valid() and epoch == self.epoch and not s.closing and not s.resetting \
+            current = lambda: valid() and epoch == self.epoch and not s.closing \
                 and s.character == selected_character and s.consent.snapshot()[1] == consent \
                 and session_part(RuntimeSettings.route(c.settings.snapshot(), row.route)) == built
             if not current(): raise ValueError('semantic_cancelled')

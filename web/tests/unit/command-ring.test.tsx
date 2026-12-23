@@ -168,16 +168,16 @@ describe('her wheel', () => {
     expect(path).toBe('/observation/quiet');
     expect(timed.on).toBe(true);
     expect(timed.until - Date.now() / 1000).toBeCloseTo(30 * 60, -1);
-    await waitFor(() => expect(notice).toHaveBeenLastCalledWith(expect.stringMatching(/^免打扰已开启 │ \d\d:\d\d 恢复$/)));
+    await waitFor(() => expect(notice).toHaveBeenLastCalledWith(expect.stringMatching(/^免打扰已开启 │ \d\d:\d\d 恢复$/), true));
     await open();
     await press('2', '5');
     expect(writes(request)[1]).toEqual(['/observation/quiet', { on: true }]);
-    await waitFor(() => expect(notice).toHaveBeenLastCalledWith('免打扰已开启 │ 直到你结束'));
+    await waitFor(() => expect(notice).toHaveBeenLastCalledWith('免打扰已开启 │ 直到你结束', true));
     await push({ ...STATE, quiet: true });
     await open();
     await press('2');
     expect(writes(request)[2]).toEqual(['/observation/quiet', { on: false }]);
-    await waitFor(() => expect(notice).toHaveBeenLastCalledWith('免打扰已结束'));
+    await waitFor(() => expect(notice).toHaveBeenLastCalledWith('免打扰已结束', true));
   });
 
   it('a 免打扰 request on its way takes no second one, and its answer does not close a wheel opened since', async () => {

@@ -8,7 +8,7 @@ from route_registry import CONVERSATION_ACTION_PATH, CONVERSATION_PATH, CONVERSA
 
 
 def conversations_snapshot(server, character):
-    if server.resetting or server.closing:
+    if server.closing:
         return 503, {'error': 'unavailable'}
     if server.history is None:
         return 503, NO_HISTORY
@@ -31,7 +31,7 @@ def route(h, method, path):
     conversation = path.split('/')[1:] + [None] if any(p.fullmatch(path) for p in (
         CONVERSATION_PATH, CONVERSATION_TURNS_PATH, CONVERSATION_ACTION_PATH)) else None
     reply, server = h.json, h.server
-    if server.resetting or server.closing: return reply(503, {'error': 'unavailable'})
+    if server.closing: return reply(503, {'error': 'unavailable'})
     try:
         if session:
             if server.sessions is None: return reply(503, {'error': 'no_sessions'})
@@ -100,7 +100,7 @@ def route(h, method, path):
                 return reply(200, controller.interactions.resume_answer(answered))
             return reply(*server.say(body['text'], conversation_id=ident, **options))
         with server._switch_lock:
-            if server.resetting or server.closing:
+            if server.closing:
                 return reply(503, {'error': 'unavailable'})
             if path == '/conversations':
                 character = body.get('character_id', server.character)

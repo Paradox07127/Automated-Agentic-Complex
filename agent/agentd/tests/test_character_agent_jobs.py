@@ -131,12 +131,6 @@ class JobTests(unittest.TestCase):
         for worker in workers: worker.join()
         self.assertEqual(len(set(claimed)), 2)
 
-    def test_clear_removes_all_private_records(self):
-        self.job()
-        self.store.clear()
-        self.assertEqual(self.store.list(), [])
-        self.assertEqual(self.store.pending_events(), [])
-
     def test_a_job_waiting_for_an_answer_frees_its_worker_and_resumes_after_two_hours(self):
         first, second = self.job('question'), self.job('other')
         c = self.coordinator = JobCoordinator(self.store, lambda job, cancel: {

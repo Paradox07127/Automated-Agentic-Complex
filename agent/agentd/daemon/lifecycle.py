@@ -1,7 +1,6 @@
 from contextlib import closing, ExitStack
 import json
 import logging
-import math
 from pathlib import Path
 import shutil
 import sqlite3
@@ -13,7 +12,6 @@ from daemon.constants import SEEN
 from daemon.inbox import forget_set_aside
 from infra import paths
 from infra.store import USER_VERSION, DataLifecycle, checkpoint, compact, count_rows, path_of
-from infra.localtime import wall
 from motion.performer import TRIED_DIR
 from observation.blacklist import Blacklist
 from personal.history import History
@@ -28,17 +26,21 @@ def line_end(data):
     return {**{key: data[key] for key in LINE_END if key in data}, "text_delta": "", "intents": []}
 
 
-def forget_agent_files(state_dir, ledger=True, workspace=True):
+def forget_agent_files(state_dir):
+    from character_agent.services.settings import RuntimeSettings
     from character_agent.services.store import RunStore
     from character_agent.services.workspace import WorkspaceService
     path = paths.runs_db(state_dir)
-    if ledger and path.is_file():
+    if path.is_file():
         with closing(RunStore(path)) as store:
             store.forget()
     directory = paths.character_files(state_dir)
-    if workspace and (directory / paths.WORKSPACE_DB).is_file():
+    if (directory / paths.WORKSPACE_DB).is_file():
         with closing(WorkspaceService(directory)) as service:
             service.forget()
+    settings = RuntimeSettings(state_dir)
+    if settings.data["scope_id"]:  # its folder went with the workspace
+        settings.save({**settings.data, "scope_id": None})
 
 
 def derived_stores(stack, state_dir, errors=None, attention=None, timeline=None):
@@ -54,11 +56,10 @@ def derived_stores(stack, state_dir, errors=None, attention=None, timeline=None)
     return attention, timeline
 
 
-def clear_derived(state_dir, deleted, files, errors=None, attention=None, timeline=None):
-    """Deleted rows go into deleted, their files into files (table -> file); state_dir None: the given stores only."""
+def clear_derived(state_dir, deleted, files):
+    """Deleted rows go into deleted, their files into files (table -> file)."""
     with ExitStack() as dormant:
-        if state_dir is not None:
-            attention, timeline = derived_stores(dormant, state_dir, errors, attention, timeline)
+        attention, timeline = derived_stores(dormant, state_dir)
         if attention is not None:
             cleared = attention.clear_tables()
             deleted.update(cleared)
@@ -229,6 +230,10 @@ class LifecycleMixin:
         with lock:
             db.executemany("UPDATE tasks SET title='' WHERE task_id=?", [(task_id,) for _, task_id in affected if task_id])
             db.commit()
+        self.forget_run_details(reason)
+
+    def forget_run_details(self, reason):
+        """What her runs were sent and answered; a run still going stores none of it when it ends."""
         with self.memory.lock:
             self.memory.content_epoch += 1
             self.memory.db.execute("UPDATE memory_agent_runs SET detail=NULL,redacted_reason=? WHERE detail IS NOT NULL",
@@ -249,11 +254,7 @@ class LifecycleMixin:
             run_ids = history.clear(runs)
         self.stack_view.forget_runs(run_ids)
         if self.memory is not None:
-            with self.memory.lock:
-                self.memory.content_epoch += 1
-                self.memory.db.execute("UPDATE memory_agent_runs SET detail=NULL,redacted_reason='context_changed'"
-                                       " WHERE detail IS NOT NULL")
-                self.memory.db.commit()
+            self.forget_run_details("context_changed")
         unread_gone = self.inbox.forget_unread()
         def scrub(item):
             data = item["data"]
@@ -275,123 +276,6 @@ class LifecycleMixin:
         checkpoint(history)
         if not unread_gone:  # a restart would bring them back: the clear is not done
             raise OSError("the inbox file still holds her unread lines")
-
-    def reset(self, timeout=5.0):
-        if not self._reset_lock.acquire(blocking=False):
-            return 409, {"error": "resetting"}
-        try:
-            with self._switch_lock:  # a claim already admitted registers its line before reset clears the index
-                self.resetting = True
-                self.switch = None
-            if self.trace is not None:
-                self.trace.paused = True  # a model run that ends late traces its usage after the rows are gone
-            with self._feedback_lock:
-                self._proactive_lines.clear()
-                self._feedback_seen.clear()
-                if self.proactive is not None:
-                    self.proactive.reset_feedback()
-            deadline = time.monotonic() + timeout
-            self.cancel_turn("client_cancel")
-            self._wait_for_closing_turns(deadline)  # a cancelled line still records its row
-            # cards first: a dispatch allowed while sessions stop would start one the reset never stops
-            self.broker.cancel_all(reason="reset")
-            if self.sessions is not None:
-                self.sessions.stop_all(max(0.0, deadline - time.monotonic()))
-            self.broker.forget()
-            self.focus.stop()  # before the trace clears: user_now traces the timer's end
-            self.gate.focus = False
-            self.user_now.set_overrides(focus_timer=False)
-            with self._announce_lock:
-                self._reported_tasks.clear()
-            with self._write_lock:  # a line still running past the deadline stores nothing from here
-                self.reset_generation += 1
-                self._cut_lines.clear()
-            connections = [owner.db for owner in (self.history, self.memory, self.trace, self.state, self.rituals,
-                                                  self.proactive_log, self.capture and self.capture.budget)
-                           if owner is not None]
-            connections += [self.receipts_db, self.sessions and self.sessions.store]
-            try:
-                lifecycle = DataLifecycle(connections)
-            except ValueError:
-                return 500, {"error": "reset_schema_unclassified"}
-            before = lifecycle.counts()
-            deleted, files = {}, {}
-            for owner in (self.history, self.sessions, self.trace):
-                if owner is not None:
-                    owner.clear()
-            if self.memory is not None:
-                self.memory.clear("all")
-            if self.state is not None:
-                self.state.clear(everyone=True)
-            if self.episodes is not None:
-                self.episodes.clear()
-            self._ritual_kinds = []
-            if self.worklog is not None:
-                self.worklog.clear()
-            if self.desk is not None:
-                self.desk.reset(lifecycle.clear)
-            else:
-                lifecycle.clear()
-            controller = self.character_agent
-            if controller is not None:
-                deleted.update(controller.data_counts())
-                controller.forget()
-            if self.state_dir is not None:
-                forget_agent_files(self.state_dir, ledger=controller is None,
-                                   workspace=controller is None or controller.workspace is None)
-            deleted.update(before)
-            clear_derived(self.state_dir, deleted, files, self.errors, self.tally, self.timeline)
-            self.forget_user_state()
-            kept = [path for path in set(files.values()) | lifecycle.paths if not compact(path)]
-            if self.capture is not None:
-                self.capture.clear()
-            if self.mocap is not None:
-                self.mocap.store.clear()
-            elif self.state_dir is not None:
-                shutil.rmtree(Path(self.state_dir) / "mocap-cache", ignore_errors=True)
-            if self.motion is not None:
-                self.motion.clear_library()
-            self._heard.clear()
-            self._turn_facts = self._assembled = self._refused = self.correction = None
-            with self._receipts_lock:
-                self._receipts.clear()
-            with self._announce_lock:
-                self._announce_slots.clear()
-                self._ended.clear()
-            with self._decision_lock:
-                self._decision_traces.clear()
-            if self.thoughts is not None:  # before the feed resets, so a thought it publishes is cleared too
-                self.thoughts.forget()
-            if self.signals is not None:
-                self.signals.reset()
-            if self.proactive is not None:
-                self.proactive.reset()
-            self.gate.reset()
-            # until the reset is numbered: a headline placed before would follow it in the replay
-            try:
-                self.stack_view.clear(math.inf)
-            finally:  # an inbox file that stays still leaves the replay emptied and no infinite cutoff behind
-                for buffer in (self.feed, self.diag, self.speech and self.speech.lines):
-                    if buffer is not None:
-                        buffer.reset()
-                seq = self.feed.publish("reset", {"at": wall(time.time())})["seq"]
-                kept += self.stack_view.clear(seq) + forget_set_aside(self.focus.path)
-            rows = {table: count_rows(path, table) for table, path in files.items()}
-            rows.update(lifecycle.counts())
-            if self.mocap is not None and self.mocap.store.left:
-                rows["mocap_clips"] = self.mocap.store.left
-            if self.character_agent is not None:
-                rows.update(self.character_agent.data_counts())
-            if any(rows.values()) or kept:
-                LOG.error("reset incomplete: rows left in %s; files left: %s",
-                          [table for table, count in rows.items() if count], [Path(path).name for path in kept])
-                return 500, {"error": "reset_incomplete", "rows": rows}
-            return 200, {"deleted": deleted, "rows": rows}
-        finally:
-            if self.trace is not None:
-                self.trace.paused = False
-            self.resetting = False
-            self._reset_lock.release()
 
     def serve_forever(self, poll_interval=0.5):
         self._served = True  # shutdown() waits for ever on a server that never served

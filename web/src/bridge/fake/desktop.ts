@@ -87,6 +87,7 @@ export function createFakeDesktop(
       pips: { voice: 'on' },
       plugins: PLUGINS.filter((p) => pluginState(demoPlugins(query().get('plugins')))[p.id]).map((p) => p.id),
       capture: true,
+      waiting: presence().pending.waiting,
       unread: null,
     };
   };
@@ -100,16 +101,13 @@ export function createFakeDesktop(
     const row = ({ title }: { title: string }) => ({ title });
     const questions = of('question');
     const approvals = of('approval');
-    const results = of('review');
     const pending: DesktopPresenceResponse['pending'] = {
       questions: questions.slice(0, 3).map(row),
       approvals: approvals.slice(0, 3).map(row),
-      results: results.slice(0, 3).map(row),
       reminders: [],
       questions_more: Math.max(0, questions.length - 3),
       approvals_more: Math.max(0, approvals.length - 3),
-      results_more: Math.max(0, results.length - 3),
-      observed_waiting: 0,
+      waiting: questions.length + approvals.length,
     };
     return {
       sampled_at: NOW / 1000,

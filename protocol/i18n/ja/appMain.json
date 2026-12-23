@@ -148,7 +148,6 @@
     "frontWindow": "最前面のウィンドウ"
   },
   "desktop": {
-    "nothingPending": "今は対応が必要なものはありません",
     "notReady": "デスクトップ表示の準備ができていません",
     "tableNotOpened": "カードテーブルを開けませんでした：{{why}}",
     "tableWhy": {

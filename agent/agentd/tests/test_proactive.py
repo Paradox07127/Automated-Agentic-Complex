@@ -122,7 +122,6 @@ class WorkResultTest(unittest.TestCase):
                                                                    "state": "result_observed", "evidence": []}]))
         self.assertEqual(len(self.backend.states), 1)
         self.p.reset()
-        self.gate.reset()
         self.gate.user = user
         self.gate.wake("typing_stops")
         self.assertEqual((self.lines, self.materials), ([], []))

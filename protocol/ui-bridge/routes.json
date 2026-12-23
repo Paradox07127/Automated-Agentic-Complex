@@ -183,7 +183,6 @@
   {"method": "POST", "path": "/blacklist", "surfaces": ["main"], "plugin": "screen_awareness", "response": "blacklist-add.json"},
   {"method": "POST", "path": "/blacklist/defaults", "surfaces": ["main"], "plugin": "screen_awareness", "response": "blacklist-defaults.json"},
   {"method": "POST", "path": "/blacklist/mode", "surfaces": ["main"], "plugin": "screen_awareness", "response": "blacklist-mode.json"},
-  {"method": "POST", "path": "/reset", "surfaces": [], "response": "reset.json"},
   {"method": "POST", "path": "/behavior/receipts", "surfaces": [], "response": "behavior-applied.json"},
   {"method": "POST", "path": "/behavior/unit_states", "surfaces": [], "response": "behavior-applied.json"},
   {"method": "POST", "path": "/behavior/motion_state", "surfaces": []},

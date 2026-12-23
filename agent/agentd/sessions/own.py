@@ -506,7 +506,6 @@ class SessionManager:
         self.on_change = lambda event: None
         self.on_codex_done = lambda session_id: None
         self.closed = False
-        self.resetting = False
         # Absolute: claude runs with the project as cwd, where a relative --settings would not resolve.
         self.state_dir = state_dir.resolve()
         self.settings_paths = {mode: self.state_dir / f"own-claude-settings-{mode}.json" for mode in MODES}
@@ -562,7 +561,7 @@ class SessionManager:
             desktop.release_session(self.computer_control, session.session_id, reason)
 
     def save(self, session):
-        # A session stop_all forgot may still report its end; its row stays deleted.
+        # A deleted session may still report its end; its row stays deleted.
         if self.sessions.get(session.session_id) is not session:
             return
         with self.lock, self.store.lock:
@@ -618,7 +617,7 @@ class SessionManager:
 
     def message(self, session_id, text):
         with self.lock:
-            if self.closed or self.resetting:
+            if self.closed:
                 return "closed"
             session = self.sessions.get(session_id)
             if session is None: return "unknown"
@@ -864,25 +863,6 @@ class SessionManager:
         with self.lock:
             self.closed = True
         self._stop(timeout)
-
-    def stop_all(self, timeout=5.0):
-        with self.lock:
-            self.resetting = True
-        try:
-            self._stop(timeout)
-        finally:
-            with self.lock:
-                self.sessions.clear()
-                self.resetting = False
-
-    def clear(self):
-        with self.lock, self.store.lock:
-            deleted = self.store.execute("DELETE FROM own_sessions").rowcount
-            self.store.execute("DELETE FROM own_session_lines")
-            self.store.execute("DELETE FROM session_management")
-            self.store.commit()
-            self._drop_computer_configs()
-        return deleted
 
     def _stop(self, timeout):
         deadline = time.monotonic() + timeout

@@ -35,7 +35,7 @@ When she finishes a task by herself in the background, she mentions it in the ch
 
 ## Use System Notifications
 
-"Use System Notifications" is on by default. When you have hidden her, or a full-screen app is in front, Completed, Error and Reminder are delivered as Mac or Windows notifications instead. Clicking a notification opens what it is about.
+"Use System Notifications" is on by default. When you have hidden her, or a full-screen app is in front, Completed, Error and Reminder are delivered as Mac or Windows notifications instead. Clicking a notification opens what it is about. Something you ask her on the desktop that then fails is told the same way.
 
 On a Mac, the first time you turn this switch on, the system asks whether to allow notifications. If you choose not to allow them, you have to turn them on again in System Settings; see [Permissions](../start/permissions.md).
 
@@ -51,7 +51,7 @@ With "Use System Notifications" off, you may not be told about Completed and Err
 1. Right-click her, or press {key:hk_wheel}, to open the Quick Wheel.
 2. Click "DND" and choose how long.
 
-When a moon icon appears next to her, it is on.
+When the menu bar icon changes to its Do Not Disturb look, it is on. Hold the mouse over the face beside her and it says so too.
 
 | Option | Until | Effect |
 | --- | --- | --- |
@@ -60,7 +60,7 @@ When a moon icon appears next to her, it is on.
 | Custom | 1 to 1440 minutes | Same as above |
 | Until I End It | Until you click "End DND" | Same as above |
 
-To end it early, click the moon icon, click "End DND" on the wheel, or press {key:hk_cmdk} in the main window and choose "End DND".
+To end it early, click "End DND" on the wheel, or press {key:hk_cmdk} in the main window and choose "End DND".
 
 After the app restarts, Do Not Disturb continues until its planned end, or until you end it.
 
@@ -76,7 +76,7 @@ Do Not Disturb only covers her coming to you. When you ask her something, she an
 1. Turn on the "Do Not Disturb Hours" switch in [Features › AI Chat](app:features/quiet_hours). Once on, it already has a range of 22:00–08:00; you can change its start and end times directly.
 2. To add another range, click "Add Time Range" (up to 8 ranges). A range can cross midnight.
 
-When a range starts, Do Not Disturb turns on by itself: the moon lights up, she doesn't start conversations, reminders show only as cards, and she doesn't observe the screen. When the range ends, it turns off by itself. The switch is off by default.
+When a range starts, Do Not Disturb turns on by itself: she doesn't start conversations, reminders show only as cards, and she doesn't observe the screen. When the range ends, it turns off by itself. The switch is off by default.
 
 - If you end it early, it stays off until the next range starts.
 - If you change the times during a range, the end moves with them. If you turn the switch off, the Do Not Disturb that a range turned on ends at once.
@@ -101,4 +101,4 @@ With the default settings:
 
 **Cards still pop up during Do Not Disturb**: Do Not Disturb only removes the sound. If you don't want to see the cards, set that type to "No Alert".
 
-**She never starts a conversation**: check whether there is a moon icon next to her. If so, Do Not Disturb is on; click it to end it.
+**She never starts a conversation**: check whether the menu bar icon shows Do Not Disturb. If it does, click "End DND" on the quick wheel.

@@ -53,13 +53,6 @@ class DeskLog:
                     self._running[kind] = self._start(kind, now)
             self.db.commit()
 
-    def reset(self, clear):
-        """Running spans go on without a row until the next tick: a later insert could take a deleted row's id."""
-        with self.lock:
-            clear()
-            self._running = dict.fromkeys(self._running)
-            self._ticked = self.clock()
-
     def running(self):
         with self.lock:
             return {row for row in self._running.values() if row is not None}

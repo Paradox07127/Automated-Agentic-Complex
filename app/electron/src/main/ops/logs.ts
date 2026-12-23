@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { parseJson } from '../../common/json.ts';
-import { ERROR_FILES, isLogSource, LOG_SOURCES, logSources, parseLog, type RawLine } from '../../common/log-line.ts';
+import { ERROR_FILES, isLogSource, LOG_SOURCES, parseLog, type RawLine } from '../../common/log-line.ts';
 import { logPath, webLogs } from '../log.ts';
 import type { OpAnswer } from '../../common/op-types.ts';
 import type { PageOps, OpsContext } from './context.ts';
@@ -69,7 +69,7 @@ export function logsOps(ctx: OpsContext): PageOps {
       const support = supportDir();
       return {
         dirs: { support: join(support, 'logs'), web: webLogs(support) },
-        sources: logSources(ctx.platform).map((s) => logInfo(s, statFile(pathOf(support, s)))),
+        sources: LOG_SOURCES.map((s) => logInfo(s, statFile(pathOf(support, s)))),
       };
     },
     // `after` holds the cursor a source's last read returned: lines written since; without one, the file's last lines.

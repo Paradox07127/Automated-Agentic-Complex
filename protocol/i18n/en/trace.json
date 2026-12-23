@@ -180,8 +180,7 @@
       "voiceBreeze": "Breeze Engine",
       "voice": "GPT-SoVITS Engine",
       "voiceText": "Voice Text Frontend",
-      "ui": "Interface",
-      "motion": "Motion"
+      "ui": "Interface"
     },
     "level": {
       "err": "Error",

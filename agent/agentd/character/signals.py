@@ -114,22 +114,12 @@ class Signals:
         self._repeat_checked = None  # clock time
         self._category_days = {}
         self._repeat_running = False
-        self._generation = 0
         self._seed()
 
     def _seed(self):
         for trigger, _, _, at in self.thoughts.log.thoughts_from('signal.'):
             reason = trigger.removeprefix('signal.')
             self._category_days[CATEGORIES.get(reason, reason)] = datetime.date.fromtimestamp(at)
-
-    def reset(self):
-        with self._lock:
-            self._generation += 1
-            self._turns.clear()
-            self._seen.clear()
-            self._held = self._held_at = None
-            self._day, self._count = None, 0
-            self._category_days.clear()
 
     def _own(self, sid):
         return sid.startswith('own:') or self.sessions is not None and self.sessions.own_id(sid) != sid
@@ -377,7 +367,7 @@ class Signals:
         if any(self.gate.check(category, moment, 'P2', value=VALUES.get(category, 1.0)) is not None
                for category in ('repeat', 'thought')):
             return
-        version, generation = self._version(), self._generation
+        version = self._version()
         summaries = [s for n in range(7)
                      for s in self.worklog.sessions_on((moment.date() - datetime.timedelta(days=n)).isoformat())
                      if s['state'] == 'completed' and self._summary_allowed(s)]
@@ -386,11 +376,11 @@ class Signals:
             return
         self._repeat_day, self._repeat_checked = moment.date(), None
         self._repeat_running = True
-        self.spawn(lambda: self._find_repeat(summaries, version, generation))
+        self.spawn(lambda: self._find_repeat(summaries, version))
 
-    def _find_repeat(self, summaries, version, generation):
+    def _find_repeat(self, summaries, version):
         def valid():
-            return generation == self._generation and version == self._version() \
+            return version == self._version() \
                 and all(self._summary_allowed(s) for s in summaries)
         try:
             language = self.semantic.reply()
@@ -413,8 +403,7 @@ class Signals:
                 if found['cadence'] == 'daily' else (None, None)
             text = localized(REPEAT, language).format(days=days, what=what)
             with self._lock:
-                if generation == self._generation:
-                    self._emit('repeat', row, text, offer, reply, now=now)
+                self._emit('repeat', row, text, offer, reply, now=now)
         finally:
             with self._lock:
                 self._repeat_running = False
