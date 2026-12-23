@@ -366,11 +366,7 @@ class FeedTest(FeedServerCase):
 class FakeMouth:
     def __init__(self, chunks, delay=0.0, error=None):
         self.chunks, self.delay, self.error, self.calls = chunks, delay, error, []
-        self.refreshed, self.binding = 0, None
         self.max_turns = 8
-
-    def refresh_system(self, binding=None, *, service_available=True):
-        self.refreshed, self.binding = self.refreshed + 1, binding
 
     def pick_facts(self, *_args, **_kwargs):
         return {"trusted": [], "low_trust": []}
@@ -495,7 +491,7 @@ def picked_facts(memory, query, derived=False, character_id=None):
 
 
 class ScriptedMouth(Mouth):
-    """A Mouth (persona, lore) whose stream plays a Script; window: the turns the line was prepared with.
+    """A Mouth (lore) whose stream plays a Script; window: the turns the line was prepared with.
     memory: a memory.Memory whose facts the line picks (picked_facts), as the character agent's reply carries them."""
     model = "scripted-model"
 

@@ -338,8 +338,7 @@
       "subject_changes": "A new topic comes up",
       "scene_changes": "The current screen can be interrupted",
       "unmuted": "Unmuted",
-      "proactive_on": "Proactive Interaction turned on",
-      "companion_on": "Companion mode turned on"
+      "proactive_on": "Proactive Interaction turned on"
     }
   },
   "phase": {

@@ -81,7 +81,7 @@ for body in (%s):
              'DB' * (n // 2) + '=', 'DBPASSWORD' * (n // 10), 'Authorization: ' + 'a' * n, 'Authorization: ' + 'a\\n ' * (n // 3),
              'password=' + 'a；' * (n // 2), 'password=<' + 'a' * n, '"password":' + '\\n' * n, '+1 2' + '.2' * (n // 2),
              '+12345678' + '.2' * (n // 2) + 'a', '://a:' * (n // 5), '://' + 'a:' * (n // 2), '://a:' + '@' * n + '/',
-             '密码：' * (n // 3), '密码：' + 'a' * n + '位', '密码是' + ' ' * n, '密码："' * (n // 4), 'hf_' * (n // 3), 'glpat-' * (n // 6),
+             '密码：' * (n // 3), '密码：' + 'a' * n + '位', '密码是' + ' ' * n, '密钥：' * (n // 3), 'パスワード：' + 'a' * n + '位', 'api key ' * (n // 8), 'gsk_' * (n // 4), '密码："' * (n // 4), 'hf_' * (n // 3), 'glpat-' * (n // 6),
              '１－' * (n // 2), 'a+1' * (n // 3), 'password=a，' + '[已遮蔽:电话]' * (n // 9)""",
              """'password:\\n' * (n // 10), 'password:' + '\\n' * n + ',', 'token:\\n' + 'a' * n, '密码：\\n' + 'a' * n + '位',
              'Authorization:\\nToken a' + ' ' * n, '- token:\\n  "' + 'a' * n, 'PuTTY-User-Key-File-2:' * (n // 22),

@@ -1065,9 +1065,6 @@
   "speakWhen": {
     "asked": "Only When Asked",
     "speakUp": "Proactive Remarks",
-    "companionOnFailed": "Couldn’t turn on proactive hints: {{error}}",
-    "companionOffFailed": "Couldn’t turn off proactive hints: {{error}}",
-    "withSaveFailed": "Couldn’t save “{{names}}”; {{message}}",
     "descActive": "Offers hints when it sees something it can help with or a related thought",
     "descAsked": "Replies only when you start a chat; task results and reminders still arrive",
     "info": "Balanced: speaks up only when it matters more. Frequent: a lower bar, more proactive comments and more proactive actions. In both, the same thing isn’t brought up again until you speak. Both need Features › Screen Awareness on. To stay fully silent, turn off “{{mute}}” above.",

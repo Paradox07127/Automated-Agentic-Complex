@@ -82,7 +82,7 @@ def _asked_walk(spec):
 
 
 def _autonomous(spec):
-    return spec["trigger"]["source"] in ("tick", "receipt") or spec["trigger"]["event"] == "focus_change"
+    return spec["trigger"]["source"] == "tick" or spec["trigger"]["event"] == "focus_change"
 
 
 def _own_side(screen_right, facing_yaw):

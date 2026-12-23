@@ -53,7 +53,6 @@ class ProactiveTest(unittest.TestCase):
                                     Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")), clock=lambda: self.now)
         self.addCleanup(self.store.close)
         self.gate = Gate(enabled=True, spawn=lambda f: f())
-        self.gate.set_companion(True)
         self.backend, self.published, self.lines, self.busy = WantBackend(), [], [], False
         self.materials = []
         self.p = Proactive(self.store, self.gate, lambda event, data: self.published.append((event, data)),
@@ -86,12 +85,10 @@ class ProactiveTest(unittest.TestCase):
     def nudges(self, kind):
         return [data for event, data in self.published if event == "nudge" and data["kind"] == kind]
 
-    def test_companion_off_dwell_calls_no_judge_and_sends_no_nudge(self):
-        self.gate = self.p.gate = Gate(enabled=True)
-        self.gate.set_companion(False)
+    def test_a_dwell_with_proactive_speech_off_calls_no_judge_and_says_nothing(self):
+        self.gate = self.p.gate = Gate(enabled=False)
         self.run_for(DWELL + 65, CODE)
         self.assertEqual(self.backend.states, [])
-        self.assertEqual(self.nudges("comment"), [])
         self.assertEqual(self.lines, [])
 
     def test_no_judge_for_a_blacklisted_window(self):
@@ -154,7 +151,6 @@ class ProactiveServerTest(test_server.FeedServerCase):
         self.server.mouth = test_server.FakeMouth(["好久", "没动了。"])
         self.server.character_agent = test_server.KernelLines(self.server)
         self.server.gate = Gate(enabled=True)
-        self.server.gate.set_companion(True)
 
     def proactive(self, **changes):
         """The server's Proactive as main() builds it, but for changes, on this thread."""
@@ -225,7 +221,6 @@ class ProactiveServerTest(test_server.FeedServerCase):
         self.server.share_agent_sessions = self.server.share_typed_text = True
         self.server.mouth = EchoMouth([])
         self.server.gate = Gate(enabled=True)
-        self.server.gate.set_companion(True)
         hidden = set()
         self.server.session_logs = types.SimpleNamespace(
             running=True, title=lambda source, session_id: None, hidden=lambda *key: key in hidden,

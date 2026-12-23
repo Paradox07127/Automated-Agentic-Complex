@@ -22,7 +22,6 @@
  "src/bridge/settings.ts: SettingsSnapshot",
  "src/bridge/stackCards.ts: StackHistoryEntry",
  "src/data/episodes.ts: readEpisodes",
- "src/data/releaseMail.ts: CODEX_UPDATES_KEY",
  "src/data/tasksBase.ts: classify",
  "src/domain/context.ts: TurnStage",
  "src/domain/index.ts: isoToMsOrNull",

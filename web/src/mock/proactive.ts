@@ -3,7 +3,7 @@ import type { ProactiveStats } from '../pages/settings/api';
 import { ok } from './respond';
 import type { MockRoute } from './types';
 
-let settings = { companion_mode: false, quiet_enabled: false, quiet_ranges: [[22 * 60, 8 * 60]] };
+let settings = { quiet_enabled: false, quiet_ranges: [[22 * 60, 8 * 60]] };
 
 const STATS: ProactiveStats = {
   comment: { shown: 5, replied: 2, accepted: 0, feedback: 1 },

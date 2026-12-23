@@ -68,7 +68,7 @@ class OrchestrationTurn:
         ident = {'type': 'string', 'minLength': 1, 'maxLength': 128}
         page = {'offset': {'type': 'integer', 'minimum': 0, 'maximum': 90}, 'limit': {'type': 'integer', 'minimum': 1, 'maximum': 10}}
         minute = {'type': 'integer', 'minimum': 0, 'maximum': 1439}
-        settings = {'companion_mode': {'type': 'boolean', 'description': 'Whether you may speak up on your own.'},
+        settings = {'proactive_speech': {'type': 'boolean', 'description': 'Whether you may speak up on your own.'},
                     'quiet_enabled': {'type': 'boolean', 'description': 'Whether quiet hours hold your own lines.'},
                     'quiet_ranges': {'type': 'array', 'maxItems': 8, 'description': 'The whole list of quiet hours as [start, end] '
                         'local minutes of the day, e.g. [[1350, 435]] for 22:30 to 07:15; start and end differ.',
@@ -95,7 +95,7 @@ class OrchestrationTurn:
         if not jobs:
             return base
         return [*base,
-            tool('settings_read', 'Read the settings you may change with settings_update: companion mode (speaking up on your own), '
+            tool('settings_read', 'Read the settings you may change with settings_update: whether you may speak up on your own, '
                  'quiet hours, muted line kinds with the kinds allowed, the observation pause and quiet ends, and the reply language '
                  'with the values allowed. Other settings are not readable or changeable here.'),
             tool('settings_update', 'Change one or more of the settings settings_read returns when the user asks; give only those to change. '
@@ -315,7 +315,7 @@ class OrchestrationTurn:
         c = self.controller
         gate, observed = c.server.gate, c.server.observation_state()
         on, ranges = gate.quiet_settings
-        return {'companion_mode': gate.companion, 'quiet_enabled': on, 'quiet_ranges': ranges, 'muted': sorted(gate.muted),
+        return {'proactive_speech': gate.enabled, 'quiet_enabled': on, 'quiet_ranges': ranges, 'muted': sorted(gate.muted),
                 'mutable_kinds': list(MUTABLE), 'paused_until': observed['paused_until'], 'quiet_until': observed['quiet_until'],
                 'reply_language': c.settings.snapshot()['reply_language'], 'reply_languages': list(reply_language.SETTINGS)}
 
@@ -327,8 +327,8 @@ class OrchestrationTurn:
             raise ValueError('invalid_quiet_ranges')
         server = c.server
         gate = server.gate
-        if 'companion_mode' in args:
-            gate.set_companion(args['companion_mode'])
+        if 'proactive_speech' in args:
+            server.set_speaks_up(args['proactive_speech'])
         if 'quiet_enabled' in args or 'quiet_ranges' in args:
             on, ranges = gate.quiet_settings
             gate.set_quiet(args.get('quiet_enabled', on), args.get('quiet_ranges', ranges))

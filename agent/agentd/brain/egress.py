@@ -7,12 +7,12 @@ import re
 import threading
 
 
-_SECRET_WORD = r"client[_-]?secret|secret|private[_-]?key|access[_-]?key|api[_-]?key"
+_SECRET_WORD = r"client[_-]?secret|secret key|secret|private[ _-]?key|access[ _-]?key|api[ _-]?key"
 _SECRET_NAME = (rf"(?i:(?:{_SECRET_WORD})"
                 rf"(?:(?:[_-]|(?-i:(?<=[a-z0-9])(?=[A-Z])))"
                 rf"(?!(?:{_SECRET_WORD})(?-i:(?![A-Za-z0-9])|(?<=[a-z0-9])(?=[A-Z])))"
                 r"(?-i:[A-Z]+[a-z0-9]*|[a-z0-9]+))*+|"
-                r"access[_-]?token|refresh[_-]?token|token|passwd|password|authorization)")
+                r"access[_-]?token|refresh[_-]?token|token|passwd|passcode|password|authorization)")
 _NAME_START = r"(?:(?<![A-Za-z0-9])|(?<=[a-z0-9])(?=[A-Z]))"
 _NAMED = r"(?:(?<![A-Za-z0-9])[\"']?|(?<=[a-z0-9])(?=[A-Z]))"
 _SPACE = r"[ \t\u00a0\u2000-\u200a\u202f\u3000]"
@@ -293,15 +293,16 @@ _PREFIXED = tuple((re.compile(pattern), length, needs) for pattern, length, need
     (r"AKIA([A-Z0-9]{16})(?![A-Z0-9])", 16, "[0-9]"), (r"xox[abprs]-([A-Za-z0-9-]*)", 10, "[0-9] [A-Za-z]"),
     (r"AGE-SECRET-KEY-1([0-9A-Z]+)", 1, ""), (r"AIza([A-Za-z0-9_-]*)", 35, ""), (r"xai-([A-Za-z0-9]*)", 20, "[0-9]"),
     (r"glpat-([A-Za-z0-9_-]*(?:\.[0-9a-z]{2}\.[0-9a-z]{9})?)", 20, ""), (r"hf_([A-Za-z0-9]*)", 30, "[A-Z] [a-z]"),
-    (r"npm_([A-Za-z0-9]*)", 30, "[A-Z] [a-z]")))
+    (r"npm_([A-Za-z0-9]*)", 30, "[A-Z] [a-z]"), (r"(?:gsk_|pplx-)([A-Za-z0-9_-]*)", 20, "[A-Z] [a-z] [0-9]")))
 _JWT_HEAD = re.compile(r"eyJ[A-Za-z0-9_-]{8}[A-Za-z0-9_-]*")
 _JWT_REST = re.compile(r"\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{16,}")
 _URL_PASSWORD = re.compile(r"(?<=[A-Za-z0-9])://[^\x00-\x20\x7f-\U0010ffff\"'#/:<>?@]*:([^\x00-\x20\x7f-\U0010ffff\"'#/<>?]+)@")
 _PASSWORD_CHAR = r"(?:(?!\[已遮蔽:)[!#-&(-+\--:=?-|~])"
 _PASSWORD_END = rf"(?!{_PASSWORD_CHAR}|[位个個字])"
 _PASSWORD_QUOTED = r"\"([ !#-~]{4,})\"|'([ -&(-~]{4,})'"
+_PASSWORD_LABEL = "(?:密码|密碼|口令|密钥|密鑰|秘钥|金钥|令牌|パスワード|暗証番号)"
 _CHINESE_PASSWORD = re.compile(
-    rf"(?:密码|密碼|口令)[\"']?{_SPACE}*(?:(?:(?:是|为|為){_SPACE}*)?[:：=＝]{_SPACE}*"
+    rf"{_PASSWORD_LABEL}[\"']?{_SPACE}*(?:(?:(?:是|为|為){_SPACE}*)?[:：=＝]{_SPACE}*"
     rf"(?:{_PASSWORD_QUOTED}|[“‘「『]?({_PASSWORD_CHAR}{{4,}}){_PASSWORD_END})|"
     rf"(?:是|为|為){_SPACE}*(?:{_PASSWORD_QUOTED}|[“‘「『]?((?={_PASSWORD_CHAR}*[0-9]){_PASSWORD_CHAR}{{6,}}){_PASSWORD_END}))")
 _LINE_BREAK = rf"[\"']?{_SPACE}*[:=：＝]{_SPACE}*(?:\r?\n{_SPACE}*)+"
@@ -310,7 +311,7 @@ _LINE_NAME = (r"(?:(?<![A-Za-z0-9_])(?!gh[pousr]_|github_pat_)[A-Za-z0-9_]+"
               r"(?i:password|passwd|secret|token|access[_-]?key|api[_-]?key|private[_-]?key|authorization))")
 _LINE_TOKEN = r"[^\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000,;\"'}]"
 _NEXT_LINE = tuple(re.compile(pattern) for pattern in (
-    rf"(?:密码|密碼|口令){_LINE_BREAK}(?:{_PASSWORD_QUOTED}|[“‘「『]?({_PASSWORD_CHAR}{{4,}}){_PASSWORD_END})",
+    rf"{_PASSWORD_LABEL}{_LINE_BREAK}(?:{_PASSWORD_QUOTED}|[“‘「『]?({_PASSWORD_CHAR}{{4,}}){_PASSWORD_END})",
     rf"(?:{_NAMED}|(?<![A-Za-z0-9_])[A-Za-z0-9_]+)(?i:authorization){_LINE_BREAK}(?!(?i:bearer|basic){_GAP})"
     r"([A-Za-z][A-Za-z0-9_-]*[ \t]+[^ \t\r\n](?:[^\r\n]*[^ \t\r\n])?)",
     rf"(?:{_NAMED}{_SECRET_NAME}|{_LINE_NAME}){_LINE_BREAK}(?:\"((?=[^\"\r\n]*[0-9])[^\"\r\n]{{4,}})\"|'((?=[^'\r\n]*[0-9])[^'\r\n]{{4,}})'|"
@@ -507,7 +508,7 @@ def _redact_text(text, contacts=True):
     return masked, {kind: counts[kind] + added[kind] for kind in KINDS}
 
 
-_SECRET_MEMBER = re.compile(rf"{_NAME_START}{_SECRET_NAME}\Z|\A(?:密码|密碼|口令)\Z")
+_SECRET_MEMBER = re.compile(rf"{_NAME_START}{_SECRET_NAME}\Z|\A{_PASSWORD_LABEL}\Z")
 _COUNT_KEY = re.compile(
     r"(?i:(?:^|[_-])(?:prompt|input|output|completion|total|max|min|cached?|thinking|reasoning|context|remaining|used)[_-]?tokens?|"
     r"(?:^|[_-])tokens?[_-]?(?:count|limit|used|left|remaining|budget))\Z"

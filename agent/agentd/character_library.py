@@ -328,8 +328,9 @@ class Package:
         need(card.get("name") == self.name and (game is None or game.get("id") == self.id and game.get("name") == self.name),
              "component_identity_mismatch")
         from brain.lorebook import Lorebook
-        from brain.persona import render_persona
+        from brain.persona import check_card, render_persona
         try:
+            check_card(card)
             render_persona(card)
             Lorebook(self.resolve(self.lore_ref))
         except (KeyError, TypeError, ValueError) as error:

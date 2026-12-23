@@ -106,7 +106,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 - 作用：跨页共享的 agentd 查询和 React Query 配置。agentd 恢复后重读失败的查询，换角色后重读，访问权限变化时重置。
 - 入口：库。`main.tsx` 调 `createQueryClient`、`refetchFailedWhenAgentdUp`、`rereadOnCharacterSwitch`、`resetOnAccessChange`。
-- 数据：agentd `/feed`、`/blacklist`、`/conversations`、`/diag/state`、`/episodes`、`/memory`、`/release-mail`、`/codex/updates`、`/agent/tasks` 等；桥 `agentd.connection`、`app.info`、`app.onRuntime`、`character.list`、`feed.subscribe`。
+- 数据：agentd `/feed`、`/blacklist`、`/conversations`、`/diag/state`、`/episodes`、`/memory`、`/release-mail`、`/agent/tasks` 等；桥 `agentd.connection`、`app.info`、`app.onRuntime`、`character.list`、`feed.subscribe`。
 - 测试：单测 `agentd-up-refetch`、`query-client-offline`、`character-switch-reread`、`runtime-query`、`runTools`、`release-mail-data`、`shared-reads-fresh`、`kept-error`。
 
 ### `design/`

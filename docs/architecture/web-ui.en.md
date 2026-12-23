@@ -106,7 +106,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: agentd queries shared across pages, and the React Query setup. It reads failed queries again when agentd comes back, reads again after a character switch, and resets when access changes.
 - Entry: library. `main.tsx` calls `createQueryClient`, `refetchFailedWhenAgentdUp`, `rereadOnCharacterSwitch` and `resetOnAccessChange`.
-- Data: agentd `/feed`, `/blacklist`, `/conversations`, `/diag/state`, `/episodes`, `/memory`, `/release-mail`, `/codex/updates`, `/agent/tasks` and others; bridge `agentd.connection`, `app.info`, `app.onRuntime`, `character.list`, `feed.subscribe`.
+- Data: agentd `/feed`, `/blacklist`, `/conversations`, `/diag/state`, `/episodes`, `/memory`, `/release-mail`, `/agent/tasks` and others; bridge `agentd.connection`, `app.info`, `app.onRuntime`, `character.list`, `feed.subscribe`.
 - Tests: unit `agentd-up-refetch`, `query-client-offline`, `character-switch-reread`, `runtime-query`, `runTools`, `release-mail-data`, `shared-reads-fresh`, `kept-error`.
 
 ### `design/`

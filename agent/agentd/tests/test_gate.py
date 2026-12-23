@@ -1,12 +1,16 @@
 import datetime
+import json
 from pathlib import Path
 import sys
 import tempfile
+import threading
+from types import SimpleNamespace
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from character.gate import LESS_STEP, Gate  # noqa: E402
+from daemon.switches import fold_companion_mode  # noqa: E402
 from infra.store import open_store  # noqa: E402
 
 NOON = datetime.datetime(2026, 10, 18, 12, 0, 0)
@@ -14,9 +18,7 @@ NOON = datetime.datetime(2026, 10, 18, 12, 0, 0)
 
 class GateTest(unittest.TestCase):
     def gate(self, **config):
-        gate = Gate(enabled=True, **{"spawn": lambda fn: fn(), **config})
-        gate.set_companion(True)
-        return gate
+        return Gate(enabled=True, **{"spawn": lambda fn: fn(), **config})
 
     def test_a_dismissed_subject_is_not_offered_again_and_less_raises_the_bar_of_its_category(self):
         g = self.gate()
@@ -49,6 +51,12 @@ class GateTest(unittest.TestCase):
         g.meeting_manual = True
         self.assertEqual(g.admit("gate_fail", "P1", NOON), (False, "meeting"))
         g.focus = g.meeting_manual = False
+        g.stage = "quiet"
+        self.assertEqual(g.admit("gate_fail", "P1", NOON), (True, None))
+        self.assertEqual(g.admit("comment", "P2", NOON), (False, "quiet"))
+        g.stage = "offstage"
+        self.assertEqual(g.admit("gate_fail", "P1", NOON), (False, "offstage"))
+        g.stage = "normal"
         self.assertEqual(g.admit("comment", "P2", NOON), (True, None))
 
 
@@ -66,7 +74,6 @@ class GateStoreTest(unittest.TestCase):
     def test_a_muted_kind_is_held_back_until_unmuted_also_after_a_restart(self):
         self.restarted().set_muted({"comment"})
         g = self.restarted()
-        g.set_companion(True)
         self.assertEqual(g.admit("comment", "P2", NOON), (False, "muted"))
         self.assertEqual(g.check("comment", NOON), "muted")
         self.assertEqual(g.admit("back", "P2", NOON), (True, None))
@@ -74,13 +81,29 @@ class GateStoreTest(unittest.TestCase):
         g.set_muted(set())
         self.assertIsNone(self.restarted().check("comment", NOON))
 
+    def test_a_stored_companion_switch_that_was_off_turns_proactive_speech_off_once(self):
+        config = self.path.with_name("config.json")
+        for stored, on, saved in (("false", True, False), ("true", True, True), ("false", False, False)):
+            with self.subTest(stored=stored, on=on):
+                config.write_text(json.dumps({"proactive_speech": on, "mute": True}), encoding="utf-8")
+                db = open_store(self.path)
+                self.addCleanup(db.close)
+                db.execute("INSERT INTO proactive_settings (key, value) VALUES ('companion_mode', ?)", (stored,))
+                db.commit()
+                args = SimpleNamespace(proactive=on, privacy_config=str(config))
+                fold_companion_mode(args, db, threading.RLock())
+                self.assertEqual((args.proactive, json.loads(config.read_text(encoding="utf-8"))),
+                                 (saved, {"proactive_speech": saved, "mute": True}))
+                again = SimpleNamespace(proactive=True, privacy_config=str(config))
+                fold_companion_mode(again, db, threading.RLock())
+                self.assertTrue(again.proactive)
+
     def test_quiet_hours_hold_lines_in_each_range_also_after_a_restart(self):
         g = self.restarted()
         self.assertIsNone(g.check("comment", NOON.replace(hour=23)))  # off at first
         ranges = [[22 * 60, 8 * 60], [12 * 60, 13 * 60]]
         g.set_quiet(True, ranges)
         g = self.restarted()
-        g.set_companion(True)
         self.assertEqual(g.quiet_settings, (True, ranges))
         for hour, minute, reason in ((23, 0, "quiet_hours"), (7, 59, "quiet_hours"), (8, 0, None),
                                      (12, 30, "quiet_hours"), (13, 0, None)):

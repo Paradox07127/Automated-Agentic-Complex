@@ -92,11 +92,7 @@ class CharacterSwitchMixin:
         return True
 
     def _new_mouth(self, cid):
-        if self.mouth_factory is None:
-            return None
-        mouth = self.mouth_factory(cid)
-        mouth.refresh_system(effective(self, cid), service_available=motion_service_available(self))
-        return mouth
+        return None if self.mouth_factory is None else self.mouth_factory(cid)
 
     def _leave_table(self, reason):
         if self.card_table is not None:

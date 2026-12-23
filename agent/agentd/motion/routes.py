@@ -1,4 +1,4 @@
-from character.binding import effective, motion_service_available
+from character.binding import effective
 from motion import performer
 from route_registry import MOTION_FILE_PATH, MOTION_LIBRARY_PATH, MOTION_LIBRARY_PLAY_PATH, MOTION_LIBRARY_TABLE_PATH, \
     MOTION_TRACKS_PATH
@@ -97,10 +97,7 @@ def route(h, method, path):
         h.json(200, {**motion.settings.public(), "ranges": motion.ranges()})
     else:
         body = h.body()
-        was = motion.settings.backend
         status, reply = motion.settings.update(body, motion.ranges())
-        if status == 200 and motion.settings.backend != was and h.server.mouth is not None:
-            h.server.mouth.refresh_system(effective(h.server), service_available=motion_service_available(h.server))
         if status == 200:
             motion.prewarm(effective(h.server)["motion"]["driver"])
         h.json(status, {**reply, "ranges": motion.ranges()} if status == 200 else reply)

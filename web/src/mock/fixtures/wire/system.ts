@@ -145,7 +145,6 @@ export const WIRE_DIAG_BUDGET: WireDiagBudget = {
 /** `/diag/state` gate block; waiting lists only categories with refused lines. */
 export const WIRE_DIAG_GATE: WireDiagGate = {
   enabled: true,
-  companion_mode: true,
   quiet_hours: [[22 * 60, 8 * 60]],
   quiet_now: false,
   meeting: false,

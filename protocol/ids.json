@@ -39,7 +39,7 @@
     "ports.motion": ["motion/server.py", "app/electron/src/common/config.ts"],
     "urls.tts": ["app/electron/src/common/config.ts"],
     "urls.update_repo": ["agent/agentd/brain/release_mail.py", "app/electron/build.mjs", "tools/release/publish_github.py"],
-    "urls.docs_site": ["agent/agentd/brain/codex_sync.py"],
+    "urls.docs_site": ["agent/agentd/brain/release_mail.py"],
     "ports.dev.console": ["tools/dev/dev_console.py"],
     "ports.dev.agentd": ["tools/dev/dev_console.py"],
     "ports.dev.web": ["tools/dev/dev_console.py"]

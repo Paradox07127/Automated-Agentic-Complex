@@ -15,6 +15,7 @@ from live import provider
 from live.commands import Command, Lines
 from live.desktop import Refused, resolve
 from live.journal import Journal
+from brain.request_bounds import wants_confirmation  # noqa: E402
 from live.session import LiveSessions
 from live import turn as turns
 from live.turn import message
@@ -398,6 +399,40 @@ class DesktopStream(unittest.TestCase):
         self.emit("click", "发送")
         self.done()
         self.assertEqual(self.dispatches, ["2"])
+
+    def test_a_request_to_ask_first_cards_an_ordinary_press_and_a_fill(self):
+        def answered(phase, sent):
+            review = self.notice("review")
+            self.assertEqual(self.dispatches, [])
+            self.assertEqual(self.live.input(dict(session_id=self.session, phase=phase, mode="act", token=review["token"]), None)[0], 200)
+            self.done()
+            self.assertEqual(self.dispatches, sent)
+
+        self.actions = {"1": "保存", "2": "Save"}
+        for goal, title in (("先问我，再点保存", "保存"), ("点保存，不过先问我一下", "保存"), ("点保存，确认后再做", "保存"),
+                            ("Click Save, but ask me first", "Save"), ("Click Save after I confirm", "Save")):
+            with self.subTest(goal=goal):
+                self.events.clear()
+                self.request(goal)
+                self.emit("click", title)
+                answered("decline", [])
+        for phase, sent in (("decline", []), ("confirm", ["1"])):
+            with self.subTest(phase=phase):
+                self.events.clear()
+                self.form()
+                self.request('Fill Name with "Ada", but ask me first')
+                self.emit("fill", "Ada")
+                answered(phase, sent)
+
+    def test_the_words_ask_first_inside_a_quote_or_a_plain_request_card_nothing(self):
+        self.assertFalse(wants_confirmation("在备注填入「先问我」，再点保存"))
+        self.assertFalse(wants_confirmation("点确认后再点保存"))
+        self.after = lambda _: dict(verified=True)
+        self.request("点保存草稿")
+        self.emit("click", "保存草稿")
+        self.done()
+        self.assertEqual(self.dispatches, ["1"])
+        self.assertFalse(any(d.get("code") == "review" for _, d in self.events))
 
     def test_delegation_uses_only_a_confirmed_user_request_and_no_screen_or_chat_history(self):
         goal = "请在后台整理以下会议要点，周三评估，周五复盘"

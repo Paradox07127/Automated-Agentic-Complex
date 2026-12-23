@@ -27,7 +27,7 @@ LINE_END = ("seq", "line_id", "run_id", "conversation_id", "final", "generation"
 
 
 def line_end(data):
-    return {**{key: data[key] for key in LINE_END if key in data}, "text_delta": "", "intents": [], "points": []}
+    return {**{key: data[key] for key in LINE_END if key in data}, "text_delta": "", "intents": []}
 
 
 def forget_agent_files(state_dir, ledger=True, workspace=True):

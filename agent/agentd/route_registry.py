@@ -65,7 +65,6 @@ CHARACTER_PROFILE = "character.profile_routes"
 CHARACTER_LOOKS = "character.looks"
 INTEGRATION_HTTP = "api.integration"
 COMPONENTS = "api.components"
-CODEX = "api.codex"
 RELEASE_MAIL = "api.release_mail"
 PLAY = "api.play"
 LIVE = "live.routes"
@@ -133,7 +132,6 @@ REGISTRY = (
     Route("GET", "/voice/models", UI, "read", ("main", "stack", "onboarding"), action="_voice_models",
           response="voice-models.json"),
     Route("GET", "/components", UI, "read", ("main",), owner=COMPONENTS, response="components.json"),
-    Route("GET", "/codex/updates", UI, "read", ("main",), owner=CODEX, response="codex-updates.json"),
     Route("GET", "/release-mail", UI, "read", ("main",), owner=RELEASE_MAIL, response="release-mail.json"),
     Route("GET", "/play/blackjack", UI, "read", ("main", "stack"), owner=PLAY, response="play-blackjack.json"),
     Route("GET", CHARACTER_MOTION_GRAPH_PATH, UI, "read", ("main",),
@@ -362,7 +360,6 @@ REGISTRY = (
           action="_voice_models_activate", request="voice-model-request.json", response="voice-models.json"),
     Route("POST", "/components/refresh", UI, "write", ("main",), owner=COMPONENTS, response="components.json",
           no_body=True),
-    Route("POST", "/codex/sync", UI, "write", ("main",), owner=CODEX, response="codex-sync.json"),
     Route("POST", "/release-mail/sync", UI, "write", ("main",), owner=RELEASE_MAIL,
           request="release-mail-sync-request.json", response="release-mail-sync.json"),
     Route("POST", "/release-mail/read", UI, "write", ("main",), owner=RELEASE_MAIL,

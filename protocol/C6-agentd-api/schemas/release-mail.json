@@ -40,6 +40,32 @@
         "additionalProperties": false
       }
     },
+    "notices": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "body",
+          "date"
+        ]
+      }
+    },
     "read": {
       "type": "array",
       "items": {
@@ -55,6 +81,7 @@
   },
   "required": [
     "releases",
+    "notices",
     "read",
     "checked_at"
   ],
@@ -72,6 +99,15 @@
           "body": "修复了语音的杂音。\n\nFixed the noise in her voice."
         }
       ],
+      "notices": [
+        {
+          "id": "n1",
+          "title": "新版图鉴",
+          "body": "补了三篇条目。",
+          "level": "info",
+          "date": "2026-12-20"
+        }
+      ],
       "read": [
         "release:v0.1.0-20261101.36000",
         "notice:n1"
@@ -80,6 +116,7 @@
     },
     {
       "releases": [],
+      "notices": [],
       "read": [],
       "checked_at": null
     }

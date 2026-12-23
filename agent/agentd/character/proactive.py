@@ -186,9 +186,6 @@ class Proactive:
     def _now(self):
         return datetime.datetime.fromtimestamp(self.clock())
 
-    def _companion_off(self, kind):
-        return self.gate.check(kind, self._now()) == "companion_off"
-
     def _says_yes(self, question, state, key, valid):
         """The judge's answer to question when it is yes, else None."""
         judged = self.judge.ask(state, [{**question, "text": question["text"].format(user_title=self.user())}], key=key,
@@ -362,8 +359,6 @@ class Proactive:
         return speak
 
     def _stuck(self):
-        if self._companion_off("stuck"):
-            return
         scene = self.activity()
         now = self.monotonic()
         stuck = scene is not None and scene.get("state") == "stuck"
@@ -455,15 +450,13 @@ class Proactive:
         subject = f"result:{event['task_key']}"
         reason = self.gate.check("comment", self._now(), subject=subject, value=self._value("result")) \
             if self._may_interrupt(scene) else "cannot_interrupt"
-        if reason == "companion_off":
-            return
         if reason is not None:
             self.gate.refuse("comment", LEVEL, reason, key, subject, retry)
             self._nudge("comment", None, None, False, reason)
             return
         state = {"trigger": "result_observed", "hour": self._now().hour, "activity": scene and scene["activity"]}
         judged = self._says_yes(WANT_RESULT, state, key, self._judge_valid)
-        if judged is None or self._resets != resets or self._companion_off("comment"):
+        if judged is None or self._resets != resets:
             return
 
         def recheck():
@@ -518,8 +511,6 @@ class Proactive:
 
     def _dwell(self, body):
         self._present = self.presence() == "present"
-        if self._companion_off("comment"):
-            return
         run = self.store.dwell()
         if run is None:
             return
@@ -547,8 +538,6 @@ class Proactive:
 
     def _comment(self, start, seconds, data):
         now = self.clock()
-        if self._companion_off("comment"):
-            return
         key = secrets.token_hex(6)
         scene = self.activity()
 
@@ -575,7 +564,7 @@ class Proactive:
                  "hour": self._now().hour, "activity": scene and scene["activity"],
                  "actions": [a["kind"] for a in done], "idle_s": round(now - done[-1]["ts"]) if done else None}
         judged = self._says_yes(WANT_COMMENT, state, key, lambda: same_run() and self._judge_valid())
-        if judged is None or self._companion_off("comment"):
+        if judged is None:
             return
 
         def recheck():

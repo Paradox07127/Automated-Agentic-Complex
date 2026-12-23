@@ -6,7 +6,7 @@ import threading
 
 from character.interactions import PRESETS
 
-WAITS_FOR = {"disabled": "proactive_on", "companion_off": "companion_on", "muted": "unmuted",
+WAITS_FOR = {"disabled": "proactive_on", "muted": "unmuted",
              "meeting": "meeting_ends", "offstage": "stage_normal", "quiet": "stage_normal", "focus": "focus_ends",
              "user_speaking": "user_speech_ends", "typing": "typing_stops", "fullscreen": "fullscreen_ends",
              "quiet_hours": "quiet_hours_end", "said": "user_turn", "dismissed": "subject_changes",
@@ -46,7 +46,6 @@ def _put(kept, key, value):
 
 
 class Gate:
-    COMPANION = ("comment", "stuck")
     enabled = _Fact("proactive_on", bool)
     user_speaking = _Fact("user_speech_ends", _off)
     fullscreen = _Fact("fullscreen_ends", _off)
@@ -77,7 +76,6 @@ class Gate:
         self.state_scale = state_scale
         self.on_decision = None
         self.db = db
-        self._companion = None  # None: on with proactive speech
         self._db_lock = threading.RLock() if db_lock is None else db_lock
         if db is not None:
             today = datetime.date.today()
@@ -89,8 +87,6 @@ class Gate:
                 stored = dict(db.execute("SELECT key, value FROM proactive_settings").fetchall())
                 self._raised = {key.removeprefix("bar."): float(value) for key, value in stored.items()
                                 if key.startswith("bar.")}
-            if "companion_mode" in stored:
-                self._companion = stored["companion_mode"] == "true"
             if "quiet_minute_ranges" in stored:
                 self.quiet_settings = stored["quiet_enabled"] == "true", json.loads(stored["quiet_minute_ranges"])
 
@@ -102,17 +98,6 @@ class Gate:
 
     def _set(self, **settings):
         self._store(("INSERT OR REPLACE INTO proactive_settings (key, value) VALUES (?, ?)", list(settings.items())))
-
-    @property
-    def companion(self):
-        return self.enabled if self._companion is None else self._companion
-
-    def set_companion(self, on):
-        with self._settings_lock:
-            self._set(companion_mode="true" if on else "false")
-            self._companion = on
-        if on:
-            self.wake("companion_on")
 
     @property
     def quiet(self):
@@ -242,7 +227,7 @@ class Gate:
             waiting = {}
             for (category, _), (event, _) in self._waiting.items():
                 waiting.setdefault(category, []).append(event)
-        return {"enabled": self.enabled, "companion_mode": bool(self.companion),
+        return {"enabled": self.enabled,
                 "quiet_hours": self.quiet, "quiet_now": self._in_quiet_hours(now),
                 "meeting": self.meeting or self.meeting_manual, "focus": self.focus, "typing": self.typing,
                 "stage": self.stage, "fullscreen": self.fullscreen, "user_speaking": self.user_speaking,
@@ -266,8 +251,6 @@ class Gate:
         with self._settings_lock:
             if not self.enabled:
                 return "disabled"
-            if category in self.COMPANION and not self.companion:
-                return "companion_off"
             if category in self.muted and level != "P1":
                 return "muted"
             reason = self.user_reason(level)
@@ -286,7 +269,7 @@ class Gate:
         """The reason for what the user is doing or where she stands, or None."""
         if self.meeting or self.meeting_manual:
             return "meeting"
-        if self.stage in ("offstage", "quiet"):
+        if self.stage == "offstage" or self.stage == "quiet" and level != "P1":
             return self.stage
         if self.focus and level != "P1":
             return "focus"

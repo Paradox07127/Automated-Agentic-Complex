@@ -137,7 +137,7 @@ class SettingsMixin:
 
     def _proactive_settings_get(self):
         on, ranges = self.server.gate.quiet_settings
-        self.json(200, {"companion_mode": self.server.gate.companion, "quiet_enabled": on, "quiet_ranges": ranges})
+        self.json(200, {"quiet_enabled": on, "quiet_ranges": ranges})
 
     def _proactive_settings_put(self):
         body = self.body()
@@ -147,8 +147,6 @@ class SettingsMixin:
                 and all(len(r) == 2 and minute(r[0]) and minute(r[1]) and r[0] != r[1] for r in body["quiet_ranges"])):
             return self.json(400, {"error": "invalid_payload"})
         gate = self.server.gate
-        if "companion_mode" in body:
-            gate.set_companion(body["companion_mode"])
         if "quiet_enabled" in body or "quiet_ranges" in body:
             on, ranges = gate.quiet_settings
             gate.set_quiet(body.get("quiet_enabled", on), body.get("quiet_ranges", ranges))

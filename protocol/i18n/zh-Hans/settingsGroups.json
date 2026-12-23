@@ -1060,9 +1060,6 @@
   "speakWhen": {
     "asked": "仅响应对话",
     "speakUp": "主动发言",
-    "companionOnFailed": "未能开启主动提示：{{error}}",
-    "companionOffFailed": "未能关闭主动提示：{{error}}",
-    "withSaveFailed": "未能保存「{{names}}」；{{message}}",
     "descActive": "检测到可辅助的场景或关联思考时主动提示",
     "descAsked": "仅在您发起对话时回复；任务结果与已设提醒仍正常送达",
     "info": "均衡：只说较有价值的话。高频：门槛更低，主动发言更多，走动等主动动作也更频繁。两档下同一件事在你再次开口前都不会重复提起。两档都需开启「功能 › 屏幕感知」。如需完全静音，请关闭上方「{{mute}}」。",

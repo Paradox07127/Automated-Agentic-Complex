@@ -39,7 +39,6 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '/voice/base', templates: ['/voice/base'], class: 'read', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice', response: 'voice-base.json' },
   { method: 'GET', path: '/voice/models', templates: ['/voice/models'], class: 'read', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice', response: 'voice-models.json' },
   { method: 'GET', path: '/components', templates: ['/components'], class: 'read', surfaces: ['main'], response: 'components.json' },
-  { method: 'GET', path: '/codex/updates', templates: ['/codex/updates'], class: 'read', surfaces: ['main'], response: 'codex-updates.json' },
   { method: 'GET', path: '/release-mail', templates: ['/release-mail'], class: 'read', surfaces: ['main'], response: 'release-mail.json' },
   { method: 'GET', path: '/play/blackjack', templates: ['/play/blackjack'], class: 'read', surfaces: ['main', 'stack'], plugin: 'card_game', response: 'play-blackjack.json' },
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/motion-graph$', templates: ['/characters/:character_id/motion-graph'], class: 'read', surfaces: ['main'] },
@@ -167,7 +166,6 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/voice/models/import', templates: ['/voice/models/import'], class: 'write', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice', request: 'voice-models-import-request.json', response: 'voice-models-import.json' },
   { method: 'POST', path: '/voice/models/activate', templates: ['/voice/models/activate'], class: 'write', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice', request: 'voice-model-request.json', response: 'voice-models.json' },
   { method: 'POST', path: '/components/refresh', templates: ['/components/refresh'], class: 'write', surfaces: ['main'], response: 'components.json', noBody: ['/components/refresh'] },
-  { method: 'POST', path: '/codex/sync', templates: ['/codex/sync'], class: 'write', surfaces: ['main'], response: 'codex-sync.json' },
   { method: 'POST', path: '/release-mail/sync', templates: ['/release-mail/sync'], class: 'write', surfaces: ['main'], request: 'release-mail-sync-request.json', response: 'release-mail-sync.json' },
   { method: 'POST', path: '/release-mail/read', templates: ['/release-mail/read'], class: 'write', surfaces: ['main'], request: 'release-mail-read-request.json', response: 'release-mail-read.json' },
   { method: 'POST', path: '/components/install', templates: ['/components/install'], class: 'write', surfaces: ['main'], request: 'components-install-request.json', response: 'components.json' },
@@ -577,13 +575,6 @@ export interface ComponentsResponse {
   }>;
 }
 
-/** protocol/C6-agentd-api/schemas/codex-updates.json */
-export interface CodexUpdatesResponse {
-  checked_at: string | null;
-  notices: Array<{ id: string; title: string; body: string; date: string }>;
-  source: 'builtin' | 'cache';
-}
-
 /** protocol/C6-agentd-api/schemas/release-mail.json */
 export interface ReleaseMailResponse {
   releases: Array<{
@@ -595,6 +586,7 @@ export interface ReleaseMailResponse {
     url: string;
     body: string;
   }>;
+  notices: Array<{ id: string; title: string; body: string; date: string }>;
   read: string[];
   checked_at: string | null;
 }
@@ -1221,7 +1213,6 @@ export interface DiagStateResponse {
   };
   gate: {
     enabled: boolean;
-    companion_mode: boolean;
     quiet_hours: Array<number[]>;
     quiet_now: boolean;
     meeting: boolean;
@@ -1239,7 +1230,6 @@ export interface DiagStateResponse {
   proactive: {
     focus: { category: string; dwell_s: number } | null;
     next_judge_at: string | null;
-    held: 'companion_off' | null;
     last_judge: { backend: string; answers: Array<{ id: string; value: boolean; prob: number }>; at: string } | null;
     misses: number | null;
     factor: number | null;
@@ -2273,7 +2263,7 @@ export interface DeletedResponse { deleted: true }
 export interface ScheduleRunResponse { job_id: string }
 
 /** protocol/C6-agentd-api/schemas/proactive-settings.json */
-export interface ProactiveSettingsResponse { companion_mode: boolean; quiet_enabled: boolean; quiet_ranges: Array<number[]> }
+export interface ProactiveSettingsResponse { quiet_enabled: boolean; quiet_ranges: Array<number[]> }
 
 /** protocol/C6-agentd-api/schemas/proactive-stats.json */
 export type ProactiveStatsResponse = Record<string, { shown: number; replied: number; accepted: number; feedback: number }>;
@@ -3464,18 +3454,6 @@ export interface VoiceModelsImportResponse {
   };
 }
 
-/** protocol/C6-agentd-api/schemas/codex-sync.json */
-export interface CodexSyncResponse {
-  ok: boolean;
-  offline?: boolean;
-  updated?: boolean;
-  skipped?: boolean;
-  reason?: string;
-  checked_at: string | null;
-  notices: Array<{ id: string; title: string; body: string; date: string }>;
-  source: 'builtin' | 'cache';
-}
-
 /** protocol/C6-agentd-api/schemas/release-mail-sync.json */
 export interface ReleaseMailSyncResponse {
   ok: boolean;
@@ -3489,6 +3467,7 @@ export interface ReleaseMailSyncResponse {
     url: string;
     body: string;
   }>;
+  notices: Array<{ id: string; title: string; body: string; date: string }>;
   read: string[];
   checked_at: string | null;
 }
@@ -4279,7 +4258,6 @@ export interface AgentdResponses {
   'GET /voice/base': VoiceBaseResponse;
   'GET /voice/models': VoiceModelsResponse;
   'GET /components': ComponentsResponse;
-  'GET /codex/updates': CodexUpdatesResponse;
   'GET /release-mail': ReleaseMailResponse;
   'GET /play/blackjack': PlayBlackjackResponse;
   'GET /characters/:character_id/motion-groups': MotionGroupsResponse;
@@ -4397,7 +4375,6 @@ export interface AgentdResponses {
   'POST /voice/models/import': VoiceModelsImportResponse;
   'POST /voice/models/activate': VoiceModelsResponse;
   'POST /components/refresh': ComponentsResponse;
-  'POST /codex/sync': CodexSyncResponse;
   'POST /release-mail/sync': ReleaseMailSyncResponse;
   'POST /release-mail/read': ReleaseMailReadResponse;
   'POST /components/install': ComponentsResponse;
@@ -4680,7 +4657,7 @@ export interface VoiceModelRequestRequest { id: string }
 export interface VoiceModelsImportRequestRequest { path: string }
 
 /** protocol/C6-agentd-api/schemas/release-mail-sync-request.json */
-export interface ReleaseMailSyncRequestRequest { force?: boolean }
+export interface ReleaseMailSyncRequestRequest { source: 'releases' | 'notices'; force?: boolean }
 
 /** protocol/C6-agentd-api/schemas/release-mail-read-request.json */
 export interface ReleaseMailReadRequestRequest { ids: string[] }
@@ -5138,7 +5115,7 @@ export interface ObservationMeetingRequest { on: boolean }
 export interface ObservationQuietRequestRequest { until: number | null }
 
 /** protocol/C6-agentd-api/schemas/proactive-settings-request.json */
-export interface ProactiveSettingsRequestRequest { companion_mode?: boolean; quiet_enabled?: boolean; quiet_ranges?: Array<number[]> }
+export interface ProactiveSettingsRequestRequest { quiet_enabled?: boolean; quiet_ranges?: Array<number[]> }
 
 /** protocol/C6-agentd-api/schemas/motion-settings-request.json */
 export type MotionSettingsRequestRequest = {

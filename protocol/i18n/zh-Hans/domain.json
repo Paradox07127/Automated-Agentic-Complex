@@ -334,8 +334,7 @@
       "subject_changes": "出现新话题",
       "scene_changes": "当前画面可以打断",
       "unmuted": "取消静音",
-      "proactive_on": "开启主动发言",
-      "companion_on": "开启陪伴模式"
+      "proactive_on": "开启主动发言"
     }
   },
   "phase": {

@@ -485,6 +485,7 @@ class IntegrationTests(IntegrationFixture):
         system = self.sessions[-1].calls[-1]['system_prompt']
         self.assertNotIn('<main_session>', system)
         self.assertNotIn('task_plan', system)
+        self.assertNotIn('app_', system)  # no tool of the app guide is offered here
 
     def test_forget_clears_private_runs_and_scopes_but_preserves_user_files(self):
         self.line()
@@ -553,6 +554,8 @@ class IntegrationTests(IntegrationFixture):
         call = self.sessions[1].calls[0]
         self.assertIn('整理资料 TASK', call['prompt'])
         self.assertNotIn('<main_session>', call['system_prompt'])
+        self.assertIn('app_guide_action', call['system_prompt'])
+        self.assertNotIn('app_config_propose', call['system_prompt'])
         self.assertEqual(results['task_plan']['error']['code'], 'tool_not_allowed_in_mode')
         self.gates['TASK'].set()
         until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=HANG)

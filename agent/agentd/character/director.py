@@ -6,7 +6,7 @@ import math
 import c1
 from character.behavior import POINTS
 from character.character_state import INTENSITY
-from character.routine import ACTS, draw
+from character.routine import ACTS
 from observation.body_state import settled
 from observation.facing_decisions import GLANCE_FACES, GLANCE_LEASE
 from observation.session_focus import ACCOMPANY, ATTEND
@@ -34,10 +34,6 @@ TICKED = {"idle": (("full_body",), ("speech_start",)),
           "sit": (("full_body", "contact"), ("target_gone", "user_drag")),
           "hold_window_edge": (("full_body", "contact"), ("target_gone", "user_drag")),
           "climb_window_top": (("full_body", "contact"), ("user_typing", "target_gone", "user_drag"))}
-SIT_VARIANTS = {"reading": "read", "watching_video": "tea", "editing_code": "still", "comparing_sources": "still",
-                "build_failed": "still", "waiting_approval": "still"}
-SITS = ("tea", "read", "still", None)  # None: the plain sit
-SIT_MATCH = 4.0
 CLIMB_SETTLE = 1.5  # seconds the rim must have been near
 CLIMB_LEASE = 6.0  # the Companion only renews while the edge remains usable
 POSTURE = ("full_body", "contact")
@@ -191,9 +187,7 @@ class Director:
         self.parked = lambda on: None
         self.arrived = lambda place, on_way=False, unit=False, why=None: None
         self._rows = set()
-        # the routine activity she plays: {name, id: its behavior, end: clock time of the loop boundary it ends at}
-        self._plan = None
-        self._loop_end = None  # clock time of that end while the last poll waits for it
+        self._loop_end = None  # clock time of her routine plan's end while the last poll waits for it
         self._facts = None
         self._waiting = None
         # scope -> (_key or None for any, why, context): an intent in scope is held back while _lasts
@@ -329,8 +323,9 @@ class Director:
         self._rows.discard(behavior_id)
         if outcome in ("rejected", "blocked", "lost", "expired"):
             self._unsend(record)
-        if outcome in ("rejected", "blocked") and self._plan is not None and behavior_id == self._plan["id"]:
-            self.routine.withdraw(self._plan["name"])
+        if outcome in ("rejected", "blocked") and self.routine.plan is not None \
+                and behavior_id == self.routine.plan["id"]:
+            self.routine.withdraw()
         if outcome == "rejected" and record["spec"]["trigger"]["source"] == "tick" and "motion" in record["spec"]:
             self._fidget_owed = True
         if outcome == "interrupted" and reason == "covered" and record["behavior"]["type"] in SEATED \
@@ -352,12 +347,16 @@ class Director:
         record = self.port.active.get(behavior_id)
         return None if record is None or record.get("exiting") else record
 
+    def _playing(self):
+        """The running record of her routine plan's behavior, or None."""
+        return self.routine.plan and self._running(self.routine.plan["id"])
+
     def _hand_over(self, old, new):
         if old in self._rows:
             self._rows.discard(old)
             self._rows.add(new)
-        if self._plan is not None and self._plan["id"] == old:
-            self._plan["id"] = new
+        if self.routine.plan is not None and self.routine.plan["id"] == old:
+            self.routine.plan["id"] = new
 
     def _unit_ended(self, record, reason):
         outcome, guiding = record["outcome"], self._guiding
@@ -388,11 +387,8 @@ class Director:
 
     def on_blocked(self, record, reason, s, now):
         self._latch(record["spec"], reason)
-        if self.level in ("routine", "idle") and self._level(s) == "routine" \
-                and record.get("ended") is None and not self.port.performing():
-            spec = self._pick(s, now, "receipt", f"blocked:{reason}", record["behavior"]["type"])
-            if spec is not None:
-                self._offer(spec, s, now)
+        if self._level(s) == "routine" and record.get("ended") is None:
+            self.on_loop(now, s)
 
     def poll(self, s, now, facts=None):
         self._loop_end = None
@@ -458,7 +454,7 @@ class Director:
             if not self._climb_from_cover(s, now):
                 self._follow_routine(s, now, False, facts, seated, thinking)
             self._typing_nod()
-            if self._plan is None and not any(r["spec"]["trigger"]["source"] == "tick"
+            if self.routine.plan is None and not any(r["spec"]["trigger"]["source"] == "tick"
                                               for r in self.port.active.values()):
                 self.level = "idle"
         if self.level != previous:
@@ -509,7 +505,7 @@ class Director:
         if level == "hard":
             return f"{hard[0]}:{hard[1]}"
         if level == "routine":
-            return "routine" if self._plan is None else "routine:" + self._plan["name"]
+            return "routine" if self.routine.plan is None else "routine:" + self.routine.plan["name"]
         return {"held": "body_taken", "offstage": "stage", "quiet": "stage", "returned": "return", "guide": "pointing",
                 "attend": "needs_user", "idle": "nothing_runs"}[level]
 
@@ -540,14 +536,9 @@ class Director:
         kind, target, variant = spec["type"], spec["target"], spec.get("variant")
         if self.port.running_key(_key(spec)):
             return "running"
-        if self.port.unsupported(kind, target, variant, _asked(spec)):
-            return "unsupported"
-        if self.port.busy_on(kind, target, now, _key(spec)):
-            return "busy"
-        if kind in SEATED and now - self._dropped_at < AFTER_DROP_STAND:
-            return "dropped"
-        if kind in SEATED and now < self._stand_until:
-            return "stood"
+        why = self._barred(kind, target, now, variant, _asked(spec), _key(spec))
+        if why is not None:
+            return why
         scopes = [("sent", slot)] if slot is not None else []
         scopes += [("intent", _identity(spec)), ("target", _target_key(kind, target))]
         for scope in scopes:
@@ -559,6 +550,15 @@ class Director:
                 return why
             del self._latched[scope]
         return None
+
+    def _barred(self, kind, target, now, variant=None, asked=None, key=None):
+        if self.port.unsupported(kind, target, variant, asked):
+            return "unsupported"
+        if self.port.busy_on(kind, target, now, key):
+            return "busy"
+        if kind in SEATED and now - self._dropped_at < AFTER_DROP_STAND:
+            return "dropped"
+        return "stood" if kind in SEATED and now < self._stand_until else None
 
     def _latch(self, spec, reason):
         kind, target = spec["type"], spec["target"]
@@ -605,9 +605,10 @@ class Director:
         if hard is not None:
             name, cause = hard
         else:
-            act = self._plan and ACTS.get(self._plan["name"])
+            plan = self.routine.plan
+            act = plan and ACTS.get(plan["name"])
             name = act.activity if act and act.activity else "relax" if facts["presence"] == "active" else "idle"
-            cause = "routine:" + self._plan["name"] if act and act.activity else "default"
+            cause = "routine:" + plan["name"] if act and act.activity else "default"
         mood = self.behavior.mood()
         shot = self._one_shot
         if shot is not None and (self.level not in SHOTS or not self.port.acting(shot["name"])):
@@ -660,7 +661,7 @@ class Director:
                 or now - hint[1] < CLIMB_SETTLE or now - hint[2] > CLIMB_LEASE
                 or self.port.stage() != "normal" or self.port.body_taken() or self.port.performing() or _speech(s)
                 or self._meeting or s.get("activity") in ("switching", "gaming")
-                or self._plan is not None and self._plan["name"] != "idle"
+                or self.routine.plan is not None and self.routine.plan["name"] != "idle"
                 or any(set(r["behavior"]["channels"]) & {"full_body", "contact"}
                        and (r["behavior"]["type"] != "idle" or r["behavior"]["priority"] > 0 or r.get("exiting"))
                        for r in self.port.active.values())
@@ -673,14 +674,8 @@ class Director:
         admitted, _, behavior_id = self._offer(
             _spec(kind, target, "tick", "window_rim", 0, channels, exits, 0.55, 90.0), s, now)
         if admitted:
-            self._take_up(now, "window_top", behavior_id)
+            self.routine.take(now, "window_top", behavior_id)
         return admitted
-
-    def _take_up(self, now, name, behavior_id):
-        if self._plan is not None:
-            self.routine.end(now, self._plan["name"])
-        self.routine.take(now, name)
-        self._plan = {"name": name, "id": behavior_id, "end": None}
 
     def _edge_walk(self, s, now):
         edge = self._edge
@@ -1040,14 +1035,11 @@ class Director:
                     self._hand_over(behavior["behavior_id"], renewal)
 
     def _free(self, s, now, kind, target):
-        if self.port.unsupported(kind, target) or self.port.forbidden(kind, target, s["typing"]) \
+        if self._barred(kind, target, now) or self.port.forbidden(kind, target, s["typing"]) \
                 or self._target_held(kind, target) \
                 or kind in PARKED and self._edge is not None \
                 or self.port.switches.get("hold_free_walks") \
                 and (kind in PARKED or kind == "sit" and target is not None) \
-                or self.port.busy_on(kind, target, now) \
-                or kind in SEATED and now - self._dropped_at < AFTER_DROP_STAND \
-                or kind in SEATED and now < self._stand_until \
                 or not self._reachable(kind, target):
             return False
         channels = set(TICKED[kind][0])
@@ -1076,31 +1068,7 @@ class Director:
         latch = self._latched.get(("target", _target_key(kind, target)))
         return latch is not None and self._lasts(latch[1], latch[2], None)
 
-    def _pick(self, s, now, source, event, prefer=None):
-        if self._meeting or s.get("activity") == "switching":
-            return None
-        choices = self._choices(s, now)
-        kinds = [kind for kind in TICKED if choices[kind]]
-        if not kinds:
-            return None
-        if prefer in kinds:
-            kind = prefer
-        elif s.get("activity") == "reading" and "observe" in kinds:
-            kind = "observe"
-        elif self.state is None:
-            kind = self.rng.choice(kinds)
-        else:
-            kind = draw(self.rng, dict(zip(kinds, self.state.weights(kinds))))
-        target = self.rng.choice(choices[kind])
-        lifetime = 600.0 if kind == "sit" else self.rng.uniform(60.0, 180.0)
-        variant = None
-        if kind == "sit":
-            matched = SIT_VARIANTS.get(s.get("activity"))
-            order = sorted(SITS, key=lambda v: v != matched)
-            variant = draw(self.rng, {v: SIT_MATCH if v == matched else 1.0 for v in order})
-        return self._tick_spec(kind, target, source, event, lifetime, variant)
-
-    def _tick_spec(self, kind, target, source, event, lifetime, variant):
+    def _tick_spec(self, kind, target, event, lifetime, variant):
         channels, exits = TICKED[kind]
         if kind == "hold_window_edge":
             channels = ("full_body", f"{target['side']}_hand", "contact")
@@ -1108,7 +1076,7 @@ class Director:
         if variant is not None and (not self.port.capable(kind, target, variant)
                                     or self.port.unsupported(kind, target, variant)):
             variant = None
-        return _spec(kind, target, source, event, 0, channels, exits, round(self.rng.uniform(*intensity), 2), lifetime,
+        return _spec(kind, target, "tick", event, 0, channels, exits, round(self.rng.uniform(*intensity), 2), lifetime,
                      variant=variant)
 
     def _choices(self, s, now):
@@ -1153,21 +1121,20 @@ class Director:
 
     def _follow_routine(self, s, now, paused, facts, seated, keep_seat=False):
         present = facts is None or facts["presence"] == "active"
-        plan = self._plan
+        plan = self.routine.plan
         if plan is not None:
-            record = self._running(plan["id"])
+            record = self._playing()
             if record is not None:
-                if self.routine.doing(now) == plan["name"] or keep_seat and record["behavior"]["type"] in SEATED:
+                if self.routine.doing(now) or keep_seat and record["behavior"]["type"] in SEATED:
                     plan["end"] = None
                     return
-                if plan["end"] is None and self.routine.over(plan["name"]):
+                if plan["end"] is None:
                     plan["end"] = now + (self.port.loop_left() or 0.0)
-                if plan["end"] is not None and now < plan["end"]:
+                if now < plan["end"]:
                     self._loop_end = plan["end"]
                     return
                 self.port.cancel(record, "expired", "_follow_routine")
-            self.routine.end(now, plan["name"])
-            self._plan = None
+            self.routine.end(now)
         if paused or self._meeting or s.get("activity") == "switching" or self.port.performing():
             return
         working = s["session"] is not None and s["state"] in ACCOMPANY
@@ -1188,22 +1155,22 @@ class Director:
             return
         name, act, seconds = picked
         target = self.rng.choice(choices[act.kind])
-        spec = self._tick_spec(act.kind, target, "tick", f"routine:{name}", seconds + LOOP_WAIT, act.variant)
+        spec = self._tick_spec(act.kind, target, f"routine:{name}", seconds + LOOP_WAIT, act.variant)
         admitted, reason, behavior_id = self._offer(spec, s, now)
         if not admitted:
-            self.routine.end(now, name)
+            self.routine.end(now)
             self._waiting = moment, spec if reason == "busy" else None
             return
-        self._plan = {"name": name, "id": behavior_id, "end": None}
+        self.routine.plan["id"] = behavior_id
 
     def on_loop(self, now, s):
         if self._loop_end is not None and now >= self._loop_end:
             self._loop_end = None
-            record = self._running(self._plan["id"])
+            record = self._playing()
             if record is not None:
                 self.port.cancel(record, "expired", "on_loop")
         if self.level in ("routine", "idle") and not self.port.body_taken() \
-                and (self._plan is None or self._running(self._plan["id"]) is None):
+                and self._playing() is None:
             self._follow_routine(s, now, False, self._facts, self.port.posture() in SEATED_POSTURES)
 
     def _moment(self, s, working, seated, present):
@@ -1235,4 +1202,4 @@ class Director:
                 _spec("short_walk", target, "user", "focus_change", 0, channels, exits,
                       round(self.rng.uniform(0.4, 0.7), 2), self.rng.uniform(60.0, 180.0)), s, now)
             if admitted:
-                self._take_up(now, "walk", behavior_id)
+                self.routine.take(now, "walk", behavior_id)

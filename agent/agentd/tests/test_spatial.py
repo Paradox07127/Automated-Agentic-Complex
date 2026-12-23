@@ -241,6 +241,21 @@ class ReceiptTest(SpatialCase):
         self.assertEqual(self.shape()[-1][:3], ("short_walk", "step", ("tick", "routine:walk")))
         self.assertEqual(self.receipts(self.ids()[-1]), [("prepared", None), ("running", None)])
 
+    def test_what_replaces_a_blocked_activity_plays_on(self):
+        for seed in range(6):
+            with self.subTest(seed=seed):
+                self.setUp()
+                self.use(random.Random(seed))
+                self.spatial.director.routine = Routine(rng=self.rng)  # her real one
+                self.step()
+                [first] = self.sent
+                self.receipt(first["behavior_id"], "blocked", "target_gone")
+                self.assertLessEqual(len(self.sent), 2)
+                self.step()
+                self.step()
+                self.assertEqual(len(self.sent), 2)
+                self.assertEqual([i for i, _, _ in self.cancels()], [])
+
 
 def perform(generation):
     """A Performer's game action as it hands it to Spatial.offer."""

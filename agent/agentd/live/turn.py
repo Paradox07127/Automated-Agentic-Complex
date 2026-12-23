@@ -1,5 +1,6 @@
 """Dispatch one foreground reply in order, off the WebSocket reader. A new user turn revokes this lease."""
 from contextlib import contextmanager
+from dataclasses import replace
 import json
 import logging
 import queue
@@ -23,7 +24,7 @@ from live.effects import Effects, save_key
 from live.geometry import projection, unchanged
 from live.guidance import ANNOUNCE, DONE, Practice, line, localized, narrated, progress
 from live.intent import app_names, proposed_homepage, search_for
-from brain.request_bounds import NAVIGATION, forbids_save, outside
+from brain.request_bounds import NAVIGATION, forbids_save, outside, wants_confirmation
 from live.record import ACCEPTED, DISPATCHING, REFUSED, UNKNOWN, VERIFIED, begin
 from live.steps import ClickSteps, page_advanced, page_changed
 from live.provider import Say
@@ -353,12 +354,19 @@ class Turn:
         self.journal.step("receipt", **{key: entry[key] for key in ("op", "sent", "verified", "reason") if key in entry})
         self.live.session.feedback(self.revision, [dict(e) for e in self.receipts])
 
+    def _resolve(self, command, frame, view):
+        """The action of command on view; any step still to do needs a card when the user wants to be asked first."""
+        action = self._copy_title(frame, self.receipts[-1]) if copies_title(self.goal) else \
+            resolve(command, frame, view, self.goal)
+        return replace(action, review=True) if wants_confirmation(self.goal) and not action.already else action
+
     def _review(self, action, command, frame):
         # Never re-resolve the proposal on another control after a panel click.
         name = localized(self.owner._language(), *{
             "insert_text": ("替换选区或在光标处输入", "Replace selection or insert", "選択範囲を置換または入力"),
             "set_value": ("填写并替换原内容", "Replace field contents", "入力欄の内容を置換"),
             "key": ("按键", "Press keys", "キーを押す"), "drag": ("拖动", "Drag", "ドラッグ"),
+            "scroll": ("滚动", "Scroll", "スクロール"),
             "right_click": ("右键点击", "Right-click", "右クリック"), "double_click": ("双击", "Double-click", "ダブルクリック"),
         }.get(action.params["action"], ("点击", "Click", "クリック")))
         editable = action.params.get("text")
@@ -381,7 +389,7 @@ class Turn:
         self.desktop.acquire()
         after = self.desktop.view
         if not same_review(before, after, action) or \
-                resolve(command, frame, after, self.goal) != action:
+                self._resolve(command, frame, after) != action:
             raise Refused("target_changed")
 
         if editable is not None and self.review_text != editable:
@@ -553,10 +561,10 @@ class Turn:
             if op not in ("fill", "insert"):
                 raise Refused("read_only")
             receipt["op"] = "fill"
-            action = self._copy_title(frame, receipt)
+            action = self._resolve(command, frame, old)
         else:
             try:
-                action = resolve(command, frame, old, self.goal)
+                action = self._resolve(command, frame, old)
             except Refused as exc:
                 # After a verified press a control may mount on the next paint: resolve again, never resend.
                 prior = self.receipts[-2] if len(self.receipts) > 1 else None
@@ -566,7 +574,7 @@ class Turn:
                     latest = self.desktop.observe()
                     if not same_edit(old, latest):
                         raise Refused("target_changed") from None
-                    action = resolve(command, frame, latest, self.goal)
+                    action = self._resolve(command, frame, latest)
                     if action.title not in self.goal:
                         raise Refused("target_changed") from None
                     old = latest
@@ -597,7 +605,7 @@ class Turn:
                                       changed=edit_changes(old, latest), rebound=rebound)
                     if not rebound:
                         raise Refused("target_changed")
-                refreshed = resolve(command, frame, latest, self.goal)
+                refreshed = self._resolve(command, frame, latest)
                 if refreshed != action:
                     raise Refused("target_changed")
                 old = latest
@@ -677,7 +685,7 @@ class Turn:
             try:
                 self._quiet()
                 latest = self.desktop.observe()
-                if not same_review(old, latest, action) or resolve(command, frame, latest, self.goal) != action:
+                if not same_review(old, latest, action) or self._resolve(command, frame, latest) != action:
                     raise Refused("target_changed") from None
                 still_shown()
                 self.live.timings.note(self.revision, "retries")

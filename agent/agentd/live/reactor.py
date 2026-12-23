@@ -318,7 +318,7 @@ class Reactor:
                         del self._pending[key]
 
     def _send(self, text, final, cancelled=False):
-        self._publish("line", {"line_id": self._line, "text_delta": text, "intents": [], "points": [], "final": final,
+        self._publish("line", {"line_id": self._line, "text_delta": text, "intents": [], "final": final,
                                "speak": self._utterance is not None, "utterance_id": self._utterance,
                                "cancelled": cancelled, "error": None, "generation": None, "reason": None,
                                "remembered": False, "run_id": None, "lane": "character", "conversation_id": None})

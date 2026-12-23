@@ -1,20 +1,11 @@
-import json
-
-from brain.persona import render_persona
-from character.binding import bound
 from brain.lorebook import Lorebook
 
 
 class Mouth:
-    def __init__(self, persona, lore, max_turns=8, motion_phrases=None):
-        self.card = json.loads(persona.read_text(encoding="utf-8"))
+    def __init__(self, lore, max_turns=8, motion_phrases=None):
         self.motion_phrases = motion_phrases
-        self.refresh_system()
         self.lore = Lorebook(lore) if lore else None
         self.max_turns = max_turns
-
-    def refresh_system(self, binding=None, *, service_available=True):
-        render_persona(*bound(self.card, binding, service_available=service_available), self.motion_phrases)
 
     def pick_lore(self, text):
         """Once per turn: selecting twice would advance the sticky and cooldown counters twice."""

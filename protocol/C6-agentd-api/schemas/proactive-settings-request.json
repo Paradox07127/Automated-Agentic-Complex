@@ -1,9 +1,6 @@
 {
   "type": "object",
   "properties": {
-    "companion_mode": {
-      "type": "boolean"
-    },
     "quiet_enabled": {
       "type": "boolean"
     },

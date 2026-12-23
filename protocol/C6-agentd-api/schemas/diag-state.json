@@ -175,9 +175,6 @@
         "enabled": {
           "type": "boolean"
         },
-        "companion_mode": {
-          "type": "boolean"
-        },
         "quiet_hours": {
           "type": "array",
           "items": {
@@ -232,7 +229,6 @@
       },
       "required": [
         "enabled",
-        "companion_mode",
         "quiet_hours",
         "quiet_now",
         "meeting",
@@ -275,12 +271,6 @@
           "type": [
             "string",
             "null"
-          ]
-        },
-        "held": {
-          "enum": [
-            "companion_off",
-            null
           ]
         },
         "last_judge": {
@@ -345,7 +335,6 @@
       "required": [
         "focus",
         "next_judge_at",
-        "held",
         "last_judge",
         "misses",
         "factor",
@@ -1801,7 +1790,6 @@
       },
       "gate": {
         "enabled": false,
-        "companion_mode": false,
         "quiet_hours": [
           [
             1320,
@@ -1835,7 +1823,6 @@
           "dwell_s": 240.0
         },
         "next_judge_at": "2026-11-03T04:31:36.372-05:00",
-        "held": null,
         "last_judge": {
           "backend": "rules",
           "answers": [

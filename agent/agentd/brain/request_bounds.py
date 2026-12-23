@@ -82,6 +82,14 @@ def forbids_live(text):
     return bool(_NO_LIVE.search(outside(text)))
 
 
+_ASK_FIRST = re.compile(r"先问我|问我一下再|(?<![点按击])确认后再|我确认了再|\bask me first\b|\bask (?:me )?before\b|"
+                        r"\bafter i confirm\b|先に聞いて|確認してから", re.I)
+
+
+def wants_confirmation(text):
+    return bool(_ASK_FIRST.search(outside(text)))
+
+
 _PRESS_BEFORE = re.compile(r"(?:点(?:击)?|按(?:下)?|click|press)(?:一下|[两二三四五六七八九十2-9][次下])?$", re.I)
 _PRESS_AFTER = re.compile(r"を(?:[2-9二三四五六七八九十]回)?(?:クリック|押し)")
 

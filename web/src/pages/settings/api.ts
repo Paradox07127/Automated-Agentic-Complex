@@ -115,9 +115,8 @@ export const installAcpAgent = (agent_id: string) => post<AcpInstall>('/characte
 export type ProactiveStats = ProactiveStatsResponse;
 /** A quiet range: [start, end) in local minutes of the day 0-1439, start != end; start > end crosses midnight. */
 export type QuietRange = [number, number];
-/** companion_mode without a stored choice follows 主动说话; quiet_ranges hold proactive speech back only while quiet_enabled. */
+/** quiet_ranges hold proactive speech back only while quiet_enabled. */
 export interface ProactiveSettings {
-  companion_mode: boolean;
   quiet_enabled: boolean;
   quiet_ranges: QuietRange[];
 }

@@ -162,11 +162,10 @@ class DiagnosticsMixin:
     def _diag_proactive(self):
         run = self.attention.dwell() if self.attention is not None else None
         proactive = self.proactive
-        held = "companion_off" if self.gate.check("comment") == "companion_off" else None
         asks = run is not None and proactive is not None and proactive.judge is not None and proactive._asked != run[0]
         return {"focus": run and {"category": category(run[2]), "dwell_s": round(run[1], 1)},
-                "next_judge_at": wall(run[0] + DWELL) if asks and held is None else None,
-                "held": held, "last_judge": self._last_judge,
+                "next_judge_at": wall(run[0] + DWELL) if asks else None,
+                "last_judge": self._last_judge,
                 "misses": proactive and proactive.misses, "factor": proactive and proactive.factor}
 
     def _diag_rituals(self):

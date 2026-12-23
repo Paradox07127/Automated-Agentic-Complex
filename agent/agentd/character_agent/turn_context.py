@@ -109,6 +109,16 @@ def ways_directive(offered):
     return WAYS_NOTE.format(act=act, act_example=example)
 
 
+def app_help(offered):
+    return (
+        ("When the user asks what you or this app can do, how to set up or use a feature, model or service, or why something is not working, "
+         "call app_capabilities_read, app_docs_search/app_docs_read or app_diagnostics_read first instead of guessing. "
+         "Answer briefly in character and use app_guide_action to attach clickable jump, tour or codex cards" +
+         ("; when they explicitly ask you to change a safe setting or switch, use app_config_propose (it asks them to confirm first)"
+          if "app_config_propose" in offered else "") + ". " if "app_guide_action" in offered else "") +
+        "Never ask the user to paste API keys, tokens or passwords into chat; guide them to the settings page instead.")
+
+
 def foreground_instructions(offered):
     verify = ", ".join(name for name in ("artifact_verify", "desktop_verify") if name in offered)
     receipts = "; ".join(part for part in (verify, "avatar_facing_status" if "avatar_facing_status" in offered else "") if part)
@@ -156,6 +166,7 @@ def foreground_instructions(offered):
          if "desktop_live" in offered else "") +
         "- Report the result first (done and where, or where stuck), citing only tool results; never state or guess a background result before it "
         "ends; name failed or unchecked parts and the next step.\n"
+        "- " + app_help(offered) + "\n"
         "</main_session>")
 
 
@@ -413,9 +424,10 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     sounds = breeze and saved_switch(server.privacy_config, "voice_inline_sounds")
     spoken_zh = server.speech is not None and not server.muted and not breeze
     system = render_persona(card, motion, phrases, embodied=embodied, own_model=own_model,
-                            sounds=controller.reply_language.current(setting) if sounds else None, spoken_zh=spoken_zh) + \
+                            sounds=controller.reply_language.current(setting) if sounds else None, spoken_zh=spoken_zh,
+                            on_event=mode == "embodied_only") + \
         ("" if mode == "embodied_only" else "\n\n" + PERSONAL_INSTRUCTIONS) + \
-        ("\n" + SIDE_INSTRUCTIONS if side else "" if mode == "embodied_only" else "\n" + foreground_instructions(offered))
+        ("\n" + SIDE_INSTRUCTIONS + "\n" + app_help(offered) if side else "" if mode == "embodied_only" else "\n" + foreground_instructions(offered))
     if not trace.get("remember", True):
         system += ("\nThis is a temporary conversation: nothing enters long-term memory, so propose no memory changes, write no files, "
                    "take no desktop actions and start no background work; only answer and read existing knowledge. If the user wants "

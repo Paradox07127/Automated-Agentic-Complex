@@ -334,8 +334,7 @@
       "subject_changes": "新しい話題が出る",
       "scene_changes": "現在の画面に割り込める",
       "unmuted": "ミュート解除",
-      "proactive_on": "自発的な交流をONにする",
-      "companion_on": "コンパニオンモードをONにする"
+      "proactive_on": "自発的な交流をONにする"
     }
   },
   "phase": {

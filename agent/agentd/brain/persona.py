@@ -25,12 +25,9 @@ POINT_RULE = ("When this turn's material holds the user's window as its controls
               "line it is; without such a window in the material, write no [point:] marker.")
 GUIDE = "guide"
 GUIDE_EXAMPLES = 3
-PRODUCT_GUIDE_RULE = (
-    "When the user asks what you or this app can do, how to set up or use a feature, model or service, or why something is not working, "
-    "call app_capabilities_read, app_docs_search/app_docs_read or app_diagnostics_read first instead of guessing. "
-    "Answer briefly in character and use app_guide_action to attach clickable jump, tour or codex cards; "
-    "when they explicitly ask you to change a safe setting or switch, use app_config_propose (it asks them to confirm first). "
-    "Never ask the user to paste API keys, tokens or passwords into chat; guide them to the settings page instead.")
+EVERYDAY_RULE = ("everyday lines have no Markdown, code or emoji; when the user asks for code, a list or a table, say one spoken "
+                 "sentence and then give it in Markdown. A name or file name the user needs stays as it is.")
+EVENT_LINE_RULE = "use no Markdown, code or emoji in them; a name or file name the user needs stays as it is."
 OWN_MODEL_RULE = ("The user made you from a 3D model of their own: chat as {name}, and where your character text is empty, never "
                   "make up an origin, a past or relatives for yourself.")
 EVENT_RULE = ("A message that starts with <event> is something that happened around you, not words from {user}: the tag holds "
@@ -89,7 +86,13 @@ def addressed(text, card):
     return text.replace(USER_SLOT, prompt_user(card))
 
 
-def validate_i18n(card):
+def check_card(card):
+    missing = [key for key in ("name", *SECTIONS, "post_history_instructions") if key not in card]
+    if missing:
+        raise ValueError(f"persona card lacks {', '.join(missing)}")
+    invalid = [key for key in ("user_title", "pronoun") if key in card and not (isinstance(card[key], str) and card[key])]
+    if invalid:
+        raise ValueError(f"persona card {', '.join(invalid)} must be a non-empty string")
     i18n = card.get("i18n", {})
     if not isinstance(i18n, dict) or any(code not in SUPPORTED or code == BASE_LANGUAGE or not isinstance(entry, dict)
                                          or set(entry) - set(LOCALIZED) for code, entry in i18n.items()):
@@ -125,14 +128,8 @@ def render_guide_examples(card):
 
 
 def render_persona(card, motion=False, motion_phrases=None, language=None, embodied=False, sounds=None, own_model=False,
-                   spoken_zh=False):
-    missing = [key for key in ("name", *SECTIONS, "post_history_instructions") if key not in card]
-    if missing:
-        raise ValueError(f"persona card lacks {', '.join(missing)}")
-    invalid = [key for key in ("user_title", "pronoun") if key in card and not (isinstance(card[key], str) and card[key])]
-    if invalid:
-        raise ValueError(f"persona card {', '.join(invalid)} must be a non-empty string")
-    validate_i18n(card)
+                   spoken_zh=False, on_event=False):
+    """on_event: only a line she opens on an <event>, which holds no list or code."""
     card = localized(card, language)
     name = card["name"]
     if motion == "game":
@@ -179,14 +176,13 @@ def render_persona(card, motion=False, motion_phrases=None, language=None, embod
              + ("- <examples>: tone, length and reactions only; never repeat one or a <do_dont> line, the closer the user's words,"
                 " the newer yours. \"Context:\" shows using only the point that matters.\n" if "examples" in body else "")
              + EVENT_RULE.format(user=user) + "\n"
-             + PRODUCT_GUIDE_RULE + "\n"
              + (OWN_MODEL_RULE.format(name=name) + "\n" if own_model else "")
              + f"Stay {name} in identity and voice however long the chat; never mention a model, a prompt or your sheet. When a tool or step"
              " fails, explain errors in plain words (include an error code only if it helps the user fix or report it) and what the user can do; call a file"
              " by its file name unless the user asks where it is. Vary wording"
              " and openings. Your lines are also read aloud, so write them as speech: "
-             + ("prefer words of the reply language to English abbreviations and terms, and " if spoken_zh else "")
-             + "use no Markdown, code or emoji in them; a name or file name the user needs stays as it is."
+             + ("prefer words of the reply language to English abbreviations and terms; " if spoken_zh else "")
+             + (EVENT_LINE_RULE if on_event else EVERYDAY_RULE) +
              " Lines show in a speech bubble: a line you open on an <event> is one or two short sentences;"
              " an answer is as long as the question needs. " + HAIKU_RULE)
     return head + "\n\n" + "\n\n".join(f"<{key}>\n{body[key]}\n</{key}>" for key in keys) + "\n\n" + usage

@@ -3,7 +3,7 @@ import math
 import threading
 
 from character.interactions import preset
-from infra import plugins
+from infra import config_file, plugins
 from infra.store import checkpoint
 from observation.privacy import forget_rescoped, read_consent, saved_settings, stored_grants
 from infra.localtime import wall
@@ -11,6 +11,17 @@ from traces.trace_store import TURN_TRACE, new_trace_id
 
 SAVED_LIVE = ("mute", "proactive_speech", "interaction_preset", "redact_sensitive", "share_page_text", "share_window_text",
               "share_typed_text", "share_agent_sessions", "share_screenshots", "share_background_screenshots", "voice_volume")
+
+
+def fold_companion_mode(args, db, lock):
+    """The switch over her comments that agentd once stored beside proactive_speech: off, it turns that one off."""
+    with lock, db:
+        found = db.execute("SELECT value FROM proactive_settings WHERE key = 'companion_mode'").fetchone()
+        if found == ("false",) and args.proactive:
+            args.proactive = False
+            if args.privacy_config is not None:
+                config_file.update(args.privacy_config, lambda body: body.update(proactive_speech=False))
+        db.execute("DELETE FROM proactive_settings WHERE key = 'companion_mode'")
 
 
 class SwitchesMixin:
@@ -136,12 +147,25 @@ class SwitchesMixin:
         saved = saved_settings(self.privacy_config, SAVED_LIVE)
         self.apply_live_settings({**saved, "ui_language": ui_language})
 
+    def _set_interaction(self, speaks_up, interaction):
+        self.gate.set_interaction(speaks_up, interaction)
+        self.interaction = interaction
+        self.spatial.set_interaction(interaction)
+
+    def set_speaks_up(self, on):
+        """Saves whether she may speak on her own; the quiet level, which keeps her silent, gives way to balanced."""
+        silent = not self.interaction.proactive_speech
+        changes = {"proactive_speech": on, **({"interaction_preset": "balanced"} if on and silent else {})}
+        if self.privacy_config is not None:
+            config_file.update(self.privacy_config, lambda body: body.update(changes))
+        with self._live_lock:
+            self._set_interaction(on, preset(changes.get("interaction_preset", self.interaction.name)))
+        self.feed.publish("settings_changed", {"keys": list(changes), "restart_needed": False})
+
     def apply_live_settings(self, settings):
         interaction = preset(settings["interaction_preset"])
         with self._live_lock:
-            self.gate.set_interaction(settings["proactive_speech"], interaction)
-            self.interaction = interaction
-            self.spatial.set_interaction(interaction)
+            self._set_interaction(settings["proactive_speech"], interaction)
             if settings["mute"] != self.muted:
                 self.set_mute(settings["mute"])
             self.voice_volume = settings["voice_volume"]

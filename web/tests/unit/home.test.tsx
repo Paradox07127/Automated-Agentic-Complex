@@ -145,7 +145,7 @@ describe('home update check', () => {
     const bridge = getBridge();
     const snapshot = await bridge.settings.read();
     const request = vi.spyOn(bridge.agentd, 'request');
-    const syncs = () => request.mock.calls.map(([, path]) => path).filter((path) => path === '/release-mail/sync' || path === '/codex/sync');
+    const syncs = () => request.mock.calls.filter(([, path]) => path === '/release-mail/sync').map(([, , body]) => (body as { source: string }).source);
     const visit = async (update: boolean) => {
       let answer = () => {};
       vi.spyOn(bridge.settings, 'read').mockReturnValue(new Promise((resolve) => {
@@ -164,7 +164,7 @@ describe('home update check', () => {
     expect(syncs()).toEqual([]);
     cleanup();
     await visit(true);
-    await vi.waitFor(() => expect(syncs().sort()).toEqual(['/codex/sync', '/release-mail/sync']));
+    await vi.waitFor(() => expect(syncs().sort()).toEqual(['notices', 'releases']));
   });
 });
 

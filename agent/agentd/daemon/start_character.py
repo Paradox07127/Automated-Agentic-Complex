@@ -1,4 +1,4 @@
-from character.binding import Bindings, effective, motion_service_available
+from character.binding import Bindings, effective
 from character.character_state import CharacterState
 from components.index import Index as ComponentIndex
 from daemon.optional import start_optional
@@ -14,8 +14,6 @@ def start(server, args, store_db, mouth):
     server.component_index = ComponentIndex(args.component_index, COMPONENT_PLATFORM)
     start_optional(server, "components", server.component_store.clean)
     server.character_voice_enabled = args.character is not None and server.bindings.voice(args.character) is not None
-    if mouth is not None:
-        mouth.refresh_system(effective(server), service_available=motion_service_available(server))
     if plugins.on("motion_generation"):
         server.motion.prewarm(server.motion.settings.backend if args.character is None else effective(server)["motion"]["driver"])
     if args.character is not None:

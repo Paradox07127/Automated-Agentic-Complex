@@ -38,16 +38,15 @@ OBSERVED = {"ready": "ok", "declined": "ok", "unavailable": "ok", "cancelled": "
 
 
 def _marked(markers, chunk):
-    text, intents, points, emotions, at, felt = "", [], [], [], [], []
+    text, intents, emotions, at, felt = "", [], [], [], []
     for part in re.split(r"(?<=\])", chunk):
         found = markers.feed(part)
         text += found[0]
         intents += found[1]
-        points += found[2]
-        emotions += found[3]
+        emotions += found[2]
         at += [(len(text), intent) for intent in found[1]]
-        felt += [(len(text), emotion) for emotion in found[3]]
-    return (text, intents, points, emotions), at, felt
+        felt += [(len(text), emotion) for emotion in found[2]]
+    return (text, intents, emotions), at, felt
 
 
 def _kept(source, text):
@@ -446,7 +445,7 @@ class TurnsMixin:
             trace['final_item_id'] = None
             trace['guide_actions'] = []
             self._record(trace, source, text, "", "failed", time.time())
-            self._line(trace, "", [], [], cancel, generation, source, final=True, error=code, privacy_failed=not privacy_ready)
+            self._line(trace, "", [], cancel, generation, source, final=True, error=code, privacy_failed=not privacy_ready)
         finally:
             try:
                 over = trace.pop("glance_over", None)
@@ -564,7 +563,7 @@ class TurnsMixin:
                 if self._stale(cancel, generation):  # stopped while waiting: no paid model call
                     state = "cancelled"
                     self._record(trace, source, text, "", state, started_at)
-                    self._line(trace, "", [], [], cancel, generation, source, final=True, reason=reason)
+                    self._line(trace, "", [], cancel, generation, source, final=True, reason=reason)
                     self._cancel_acked(trace)
                     return
             markers, error, spoken, raw, intents = MarkerStream(), None, [], [], []
@@ -713,7 +712,7 @@ class TurnsMixin:
                     if self._stale(cancel, generation):
                         break
                     raw.append(delta)
-                    piece, at, at_felt = _marked(markers, delta) if scripted is None else ((delta, [], [], []), [], [])
+                    piece, at, at_felt = _marked(markers, delta) if scripted is None else ((delta, [], []), [], [])
                     seen = shown_text.feed(piece[0])
                     if not delivered(seen):
                         break
@@ -729,7 +728,7 @@ class TurnsMixin:
                     felt += [(sum(map(len, spoken)) + offset, emotion) for offset, emotion in at_felt]
                     spoken.append(piece[0])
                     intents += piece[1]
-                    self._line(trace, seen, *piece[1:3], cancel, generation, source, reason=reason)
+                    self._line(trace, seen, piece[1], cancel, generation, source, reason=reason)
                     clauses = splitter.feed(piece[0], at_felt)
                     voice(clauses)  # first: show's cue reads the clauses it cut
                     show(seen)
@@ -797,7 +796,7 @@ class TurnsMixin:
             if utterance is None and (intents or felt) and state == "completed" \
                     and (not shown_intent or shown_none and intents) and not self._stale(cancel, generation):
                 self._clause_intent(line_id, *shown_cue(True), generation, trace["trace_id"], None)
-            self._line(trace, shown_text.feed(tail[0]) + shown_text.close(), *tail[1:3], cancel, generation, source,
+            self._line(trace, shown_text.feed(tail[0]) + shown_text.close(), tail[1], cancel, generation, source,
                        final=True, error=error, reason=reason)
             if trace.get("snapshot_id"):
                 if state == "completed":
@@ -906,10 +905,10 @@ class TurnsMixin:
             return True
         return cancel.is_set() or self.turn_generation != generation
 
-    def _line(self, trace, text, intents, points, cancel, generation, source, final=False, error=None,
+    def _line(self, trace, text, intents, cancel, generation, source, final=False, error=None,
               reason=None, *, privacy_failed=False):
-        if text or intents or points or final:
-            empty_failure = privacy_failed and final and error is not None and not (text or intents or points)
+        if text or intents or final:
+            empty_failure = privacy_failed and final and error is not None and not (text or intents)
             # applying a revocation may emit cancellation traces, which also take _write_lock
             stale = self.closing if empty_failure else self._stale(cancel, generation)
             with self._write_lock:
@@ -917,7 +916,7 @@ class TurnsMixin:
                     return
                 run_id = trace.get("run_id")
                 self.feed.publish("line", {"line_id": trace["turn_id"], "text_delta": text, "intents": intents,
-                                           "points": points, "final": final,
+                                           "final": final,
                                            "speak": self.speech is not None and not trace.get("held") and not self._text_only(source),
                                            "utterance_id": trace.get("utterance_id"),
                                            "cancelled": stale or cancel.is_set() or self.turn_generation != generation, "error": error,

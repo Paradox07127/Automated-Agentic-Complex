@@ -16,25 +16,30 @@ def parse_command(text):
 def run(chunks):
     stream = MarkerStream()
     out = [stream.feed(chunk) for chunk in chunks] + [stream.close()]
-    return "".join(o[0] for o in out), [i for o in out for i in o[1]], [p for o in out for p in o[2]]
+    return "".join(o[0] for o in out), [i for o in out for i in o[1]]
 
 
 class MarkerStreamTest(unittest.TestCase):
     def test_marker_split_across_chunks(self):
         self.assertEqual(run(["好的", "[int", "ent:acknow", "ledge]", "，马上。"]),
-                         ("好的，马上。", ["acknowledge"], []))
+                         ("好的，马上。", ["acknowledge"]))
 
     def test_unclosed_bracket_is_flushed_as_text_but_a_cut_marker_is_dropped(self):
-        self.assertEqual(run(["结尾[intent:of"]), ("结尾", [], []))
-        self.assertEqual(run(["结尾[emotion:", "hap"]), ("结尾", [], []))
-        self.assertEqual(run(["结尾[注"]), ("结尾[注", [], []))
-        self.assertEqual(run(["[" + "很长" * 40]), ("[" + "很长" * 40, [], []))
+        self.assertEqual(run(["结尾[intent:of"]), ("结尾", []))
+        self.assertEqual(run(["结尾[emotion:", "hap"]), ("结尾", []))
+        self.assertEqual(run(["结尾[注"]), ("结尾[注", []))
+        self.assertEqual(run(["[" + "很长" * 40]), ("[" + "很长" * 40, []))
 
     def test_whitelisted_emotion_is_lifted_out_and_an_unknown_one_dropped(self):
         stream = MarkerStream()
-        self.assertEqual(stream.feed("[intent:greet][emotion:happy]你好[emotion:sul"), ("你好", ["greet"], [], ["happy"]))
-        self.assertEqual(stream.feed("ky]哼。[emotion:bored]"), ("哼。", [], [], ["sulky"]))
-        self.assertEqual(stream.close(), ("", [], [], []))
+        self.assertEqual(stream.feed("[intent:greet][emotion:happy]你好[emotion:sul"), ("你好", ["greet"], ["happy"]))
+        self.assertEqual(stream.feed("ky]哼。[emotion:bored]"), ("哼。", [], ["sulky"]))
+        self.assertEqual(stream.close(), ("", [], []))
+
+    def test_a_point_marker_names_a_numbered_control_and_any_other_place_is_dropped(self):
+        stream = MarkerStream()
+        self.assertEqual(stream.feed("看[point:#12]这里[point:100,200]和[point:Safari]。")[0], "看这里和。")
+        self.assertEqual(stream.elements, [(1, "12")])
 
 
 class ParseCommandTest(unittest.TestCase):

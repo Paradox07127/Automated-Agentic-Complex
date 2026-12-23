@@ -21,6 +21,7 @@ from daemon.arguments import parse_args
 from daemon.error_record import FILE as ERROR_FILE, WINDOW_S, ErrorLog, appender
 from daemon.optional import start_optional
 from daemon.remote_services import clear_moved_credentials, ensurer, record_endpoint, service_endpoint
+from daemon.switches import fold_companion_mode
 from traces.trace_store import TURN_TRACE
 from character.gate import Gate
 from character.interactions import preset
@@ -119,6 +120,7 @@ def main(secret_store=None):
     except NewerStoreError as error:
         refuse(error.code, error)
     store_lock = store_db._idle_lock
+    fold_companion_mode(args, store_db, store_lock)
     memory = Memory(store_db, lock=store_lock)
     from models.model_backends import ModelSettings
     from brain.provider import Mouth
@@ -149,8 +151,7 @@ def main(secret_store=None):
         except ValueError:
             return []
         return catalog.phrases(catalog.playable(root))
-    factory = lambda cid: Mouth(persona=repository.card_file(cid), lore=repository.lore_file(cid),
-                                motion_phrases=motion_phrases(cid))  # noqa: E731
+    factory = lambda cid: Mouth(lore=repository.lore_file(cid), motion_phrases=motion_phrases(cid))  # noqa: E731
     chat = light or plugins.on("harness_bridge")
     mouth = factory(args.character) if chat and args.character is not None else None
     mouth_off = "no_character" if args.character is None else "plugin_off"

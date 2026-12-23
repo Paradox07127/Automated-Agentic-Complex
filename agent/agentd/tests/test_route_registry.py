@@ -85,12 +85,12 @@ class ProactiveRoutesTest(unittest.TestCase):
             self.server.server_port = 48810
             try:
                 ranges = [[22 * 60, 8 * 60], [12 * 60 + 30, 13 * 60]]
-                stored = {"companion_mode": False, "quiet_enabled": True, "quiet_ranges": ranges}
+                stored = {"quiet_enabled": True, "quiet_ranges": ranges}
                 self.assertEqual(self.request("PUT", "/proactive/settings", stored), (200, stored))
                 self.assertEqual(self.request("PUT", "/proactive/settings", {"quiet_ranges": [[1440, 1]]})[0], 400)
                 for token in (None, "hook-token", "events-token"):
                     self.assertEqual(self.request("GET", "/proactive/settings", token=token)[0], 401)
-                    self.assertEqual(self.request("PUT", "/proactive/settings", {"companion_mode": True}, token=token)[0], 401)
+                    self.assertEqual(self.request("PUT", "/proactive/settings", {"quiet_enabled": False}, token=token)[0], 401)
                 self.assertEqual(self.request("GET", "/proactive/settings"), (200, stored))
                 self.assertEqual(Gate(db=db).quiet_settings, (True, ranges))
             finally:

@@ -345,12 +345,13 @@ export function hides(rules: BlacklistRules, w: AttentionWindow, ownPids: readon
 
 // agentd's key pattern (brain/egress.py _KEY) written for JavaScript: no conditionals, and a possessive run as a lookahead
 // and its backreference.
-// A secret, private, access or API key name may carry more parts: `SECRET_KEY`, `api_key_v2`, `secretKey`.
+// A secret, private, access or API key name may carry more parts: `SECRET_KEY`, `api_key_v2`, `secretKey`; before a
+// separator it may be two words, `API key: …`.
 // A part is an uppercase run then a lowercase one, so a long name splits only one way. A part that is itself a whole
 // secret word ends the name there: the match starts again at that word, and a run of them is not rescanned from each.
-const SECRET_WORD = 'client[_-]?secret|secret|private[_-]?key|access[_-]?key|api[_-]?key';
+const SECRET_WORD = 'client[_-]?secret|secret key|secret|private[ _-]?key|access[ _-]?key|api[ _-]?key';
 const NAME_PART = String.raw`(?:(?:[_-]|(?-i:(?<=[a-z0-9])(?=[A-Z])))(?!(?:${SECRET_WORD})(?-i:(?![A-Za-z0-9])|(?<=[a-z0-9])(?=[A-Z])))(?-i:[A-Z]+[a-z0-9]*|[a-z0-9]+))`;
-const SECRET_NAME = String.raw`(?i:(?:${SECRET_WORD})(?=(?<parts>${NAME_PART}*))\k<parts>|access[_-]?token|refresh[_-]?token|token|passwd|password|authorization)`;
+const SECRET_NAME = String.raw`(?i:(?:${SECRET_WORD})(?=(?<parts>${NAME_PART}*))\k<parts>|access[_-]?token|refresh[_-]?token|token|passwd|passcode|password|authorization)`;
 // A name starts at a word boundary or at a camel-case hump, as in agentd: `authToken`, `appSecret`, not `mytoken`.
 const NAMED = String.raw`(?:(?<![A-Za-z0-9])["']?|(?<=[a-z0-9])(?=[A-Z]))`;
 // A no-break, thin or ideographic space counts as a space around the colon. After a quoted name a quoted value may stand
@@ -392,7 +393,7 @@ const KEY = new RegExp(
   + String.raw`(?<![A-Za-z0-9_])(?:sk-ant-[A-Za-z0-9_-]+|sk-[A-Za-z0-9_-]{20,}|(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+|`
   + String.raw`AKIA[A-Z0-9]{16}(?![A-Za-z0-9])|xox[abprs]-[A-Za-z0-9-]+|AGE-SECRET-KEY-1[0-9A-Z]+|eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)`,
   'gu');
-const KEY_MARKERS = ['key', 'token', 'passwd', 'password', 'secret', 'authorization', 'bearer', 'basic', 'sk-', 'gh', 'github_pat_', 'akia', 'xox',
+const KEY_MARKERS = ['key', 'token', 'passwd', 'passcode', 'password', 'secret', 'authorization', 'bearer', 'basic', 'sk-', 'gh', 'github_pat_', 'akia', 'xox',
   'eyj', 'age-secret-key-1'];
 const UUID = '[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}';
 const ID_WEIGHTS = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2];
@@ -668,19 +669,21 @@ const PREFIXED: [RegExp, number, RegExp[]][] = ([
   [String.raw`AKIA([A-Z0-9]{16})(?![A-Z0-9])`, 16, '[0-9]'], [String.raw`xox[abprs]-([A-Za-z0-9-]*)`, 10, '[0-9] [A-Za-z]'],
   [String.raw`AGE-SECRET-KEY-1([0-9A-Z]+)`, 1, ''], [String.raw`AIza([A-Za-z0-9_-]*)`, 35, ''], [String.raw`xai-([A-Za-z0-9]*)`, 20, '[0-9]'],
   [String.raw`glpat-([A-Za-z0-9_-]*(?:\.[0-9a-z]{2}\.[0-9a-z]{9})?)`, 20, ''], [String.raw`hf_([A-Za-z0-9]*)`, 30, '[A-Z] [a-z]'],
-  [String.raw`npm_([A-Za-z0-9]*)`, 30, '[A-Z] [a-z]'],
+  [String.raw`npm_([A-Za-z0-9]*)`, 30, '[A-Z] [a-z]'], [String.raw`(?:gsk_|pplx-)([A-Za-z0-9_-]*)`, 20, '[A-Z] [a-z] [0-9]'],
 ] as const).map(([p, length, needs]) => [new RegExp(p, 'gu'), length, needs.split(' ').filter((c) => c).map((c) => new RegExp(c, 'u'))]);
 // A JWT's payload is a JSON object too.
 const JWT_HEAD = /eyJ[A-Za-z0-9_-]{8}[A-Za-z0-9_-]*/gu;
 const JWT_REST = /\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{16,}/yu;
 // The password in `scheme://user:password@host`; a raw one may hold `@`, so it runs to the last.
 const URL_PASSWORD = /(?<=[A-Za-z0-9]):\/\/[^\x00-\x20\x7f-\u{10ffff}"'#/:<>?@]*:([^\x00-\x20\x7f-\u{10ffff}"'#/<>?]+)@/dgu;
-// A Chinese password label and its value in ASCII, so `密码：请联系管理员` stays; a length like `8-16位` is no value.
+// A Chinese or Japanese label of a password or a key, and its value in ASCII, so `密码：请联系管理员` stays; a length like `8-16位` is no value.
 // After 是 or 为 without a colon, which prose has too, the value holds six characters or more, one a digit.
 const PASSWORD_CHAR = String.raw`(?:(?!\[已遮蔽:)[!#-&(-+\--:=?-\|~])`;
 const PASSWORD_END = `(?!${PASSWORD_CHAR}|[位个個字])`;
 const PASSWORD_QUOTED = `"([ !#-~]{4,})"|'([ -&(-~]{4,})'`;
-const CHINESE_PASSWORD = new RegExp(`(?:密码|密碼|口令)["']?${SPACE}*(?:(?:(?:是|为|為)${SPACE}*)?[:：=＝]${SPACE}*`
+const PASSWORD_LABELS = ['密码', '密碼', '口令', '密钥', '密鑰', '秘钥', '金钥', '令牌', 'パスワード', '暗証番号'];
+const PASSWORD_LABEL = `(?:${PASSWORD_LABELS.join('|')})`;
+const CHINESE_PASSWORD = new RegExp(`${PASSWORD_LABEL}["']?${SPACE}*(?:(?:(?:是|为|為)${SPACE}*)?[:：=＝]${SPACE}*`
   + `(?:${PASSWORD_QUOTED}|[“‘「『]?(${PASSWORD_CHAR}{4,})${PASSWORD_END})|`
   + `(?:是|为|為)${SPACE}*(?:${PASSWORD_QUOTED}|[“‘「『]?((?=${PASSWORD_CHAR}*[0-9])${PASSWORD_CHAR}{6,})${PASSWORD_END}))`, 'dgu');
 // A label that ends its line, and the value on the next, rule for rule agentd's _NEXT_LINE: `Password:` over `hunter2`.
@@ -693,7 +696,7 @@ const LINE_NAME = String.raw`(?:(?<![A-Za-z0-9_])(?!gh[pousr]_|github_pat_)[A-Za
   + String.raw`(?i:password|passwd|secret|token|access[_-]?key|api[_-]?key|private[_-]?key|authorization))`;
 const LINE_TOKEN = `[^${PY_SPACE},;"'}]`;
 const NEXT_LINE = [
-  `(?:密码|密碼|口令)${LINE_BREAK}(?:${PASSWORD_QUOTED}|[“‘「『]?(${PASSWORD_CHAR}{4,})${PASSWORD_END})`,
+  `${PASSWORD_LABEL}${LINE_BREAK}(?:${PASSWORD_QUOTED}|[“‘「『]?(${PASSWORD_CHAR}{4,})${PASSWORD_END})`,
   String.raw`(?:${NAMED}|(?<![A-Za-z0-9_])[A-Za-z0-9_]+)(?i:authorization)${LINE_BREAK}(?!(?i:bearer|basic)${GAP})`
     + String.raw`([A-Za-z][A-Za-z0-9_-]*[ \t]+[^ \t\r\n](?:[^\r\n]*[^ \t\r\n])?)`,
   String.raw`(?:${NAMED}${SECRET_NAME}|${LINE_NAME})${LINE_BREAK}(?:"((?=[^"\r\n]*[0-9])[^"\r\n]{4,})"|'((?=[^'\r\n]*[0-9])[^'\r\n]{4,})'|`
@@ -702,7 +705,7 @@ const NEXT_LINE = [
     + String.raw`(?:"((?:\\[\s\S]|[^"\\])*)(?:"|\\?$)|'((?:\\[\s\S]|[^'\\])*)(?:'|\\?$)|([!#-&(-+\--|~]+)(?<!:)(?=${SPACE}*(?:\r?\n|$)))`,
 ];
 /** The words the second pass's own rules need; a text with none of these or KEY_MARKERS, and no marker, skips it. */
-const SECOND_MARKERS = [...KEY_MARKERS, 'aiza', 'xai-', 'glpat-', 'hf_', 'npm_', '://', '密码', '密碼', '口令'];
+const SECOND_MARKERS = [...KEY_MARKERS, 'aiza', 'glpat-', 'hf_', 'npm_', 'xai-', 'gsk_', 'pplx-', '://', ...PASSWORD_LABELS];
 // Read once the rules above leave nothing more, rule for rule agentd's _LAST_AUTHORIZATION. On the line after
 // Authorization: a credential of any shape behind Bearer or Basic, or behind the key marker a scheme word alone on its
 // line became; else the first value there of any shape. A word ending in `:` is the next field. After a full-width `:` or

@@ -40,7 +40,7 @@ export const DIAG_STATE: WireDiagState = {
   ),
   gate: stamp(WIRE_DIAG_GATE, WIRE_DIAG_GATE.updated_at!),
   proactive: stamp(
-    { focus: { category: 'coding', dwell_s: 840 }, next_judge_at: isoAt(14, 35), held: null, last_judge: { backend: 'haiku', answers: [{ id: 'want_comment', value: false, prob: 0.9 }], at: isoAt(14, 31, 2) }, misses: 1, factor: 1 },
+    { focus: { category: 'coding', dwell_s: 840 }, next_judge_at: isoAt(14, 35), last_judge: { backend: 'haiku', answers: [{ id: 'want_comment', value: false, prob: 0.9 }], at: isoAt(14, 31, 2) }, misses: 1, factor: 1 },
     isoAt(14, 31, 2),
   ),
   observation: stamp(

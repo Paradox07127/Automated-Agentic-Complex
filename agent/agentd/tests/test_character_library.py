@@ -258,6 +258,16 @@ class CharacterLibraryTests(unittest.TestCase):
             outfit_tool.locked(library, library.package("fixture"), build)
         self.assertTrue((library.package("fixture").root / "provenance/vmd-dance.json").is_file())
 
+    def test_a_package_whose_card_makes_no_prompt_does_not_open(self):
+        for change in ({"tone_rules": None}, {"user_title": ""}, {"knowledge": {}}, {"i18n": {"en": {"name": 1}}}):
+            with self.subTest(change):
+                root = self.root / next(iter(change))
+                text_fixture(root)
+                card = read_json(root / "persona/card.json") | change
+                write_json(root / "persona/card.json", {k: v for k, v in card.items() if v is not None})
+                with self.assertRaisesRegex(PackageError, "invalid_persona_or_lore"):
+                    Package(pack(root))
+
     def test_the_protocol_package_and_installed_library_open_the_same_persona(self):
         packed = Package(pack(PROTOCOL / "package", self.root / ("fixture" + SUFFIX)))
         installed = Library(PROTOCOL / "library").package(packed.id)
