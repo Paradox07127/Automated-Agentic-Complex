@@ -130,7 +130,7 @@
     grid-template-rows: auto minmax(0, 1fr);
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
-    padding: 64px 20px 14px 30px;
+    padding: 64px var(--ef-sp-24) 14px var(--ef-sp-24);
   }
 
   .step[data-step='1'] {
@@ -147,7 +147,7 @@
 
   .foot > [data-stub='FootBar'] {
     min-height: 56px;
-    padding: 0 var(--ef-sp-20) 0 var(--ef-sp-32);
+    padding: 0 var(--ef-sp-24);
   }
 }
 

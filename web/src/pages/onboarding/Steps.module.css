@@ -279,9 +279,9 @@
   cursor: default;
 }
 
-/* Longer than zh's one line: wraps centered, six CJK characters a line, at Japanese phrase breaks where it can. */
+/* Longer than zh's one line: wraps centered inside the card's side margins, at Japanese phrase breaks where it can. */
 .addTx {
-  max-width: 6.5em;
+  max-width: min(12em, calc(100% - var(--ef-sp-24)));
   font-size: var(--ef-fs-body);
   font-weight: var(--ef-fw-regular);
   text-align: center;
