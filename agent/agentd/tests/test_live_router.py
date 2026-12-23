@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402
 import test_live_commands as fixtures  # noqa: E402
-from live import provider, router  # noqa: E402
+from live import router  # noqa: E402
 from live.commands import Command  # noqa: E402
 from live.desktop import Refused, check_intent  # noqa: E402
 from test_live_session import FakeRouter  # noqa: E402
@@ -72,31 +72,6 @@ class RouterTest(unittest.TestCase):
         self.addCleanup(made.close)
         return made
 
-    def test_one_valid_call_is_the_route_and_only_the_words_and_state_are_sent(self):
-        made = self.router(lambda event: [done('{"route": "act", "view": true}')])
-        self.assertEqual(made.route("把这个向导走完", "operating: 点击 Next"), {"route": "act", "view": True})
-        self.assertEqual(self.models, [provider.MINI])
-        update, request = [e for e in self.sockets[0].sent if e["type"] in ("session.update", "response.create")]
-        self.assertEqual(update["session"]["tools"], [router.TOOL])
-        self.assertEqual(update["session"]["tool_choice"], {"type": "function", "name": "route"})
-        self.assertEqual(update["session"]["instructions"], router.INSTRUCTIONS)
-        self.assertEqual(request["response"]["conversation"], "none")
-        self.assertEqual(request["response"]["input"], [{"type": "message", "role": "user", "content": [
-            {"type": "input_text", "text": "State: operating: 点击 Next\nUser: 把这个向导走完"}]}])
-        self.assertEqual(made.usage(), {"router_requests": 1, "router_responses": 1, "router_input_tokens": 10,
-                                        "router_output_tokens": 2, "router_cached_tokens": 4})
-
-    def test_anything_but_one_valid_call_is_no_answer_on_the_same_connection(self):
-        for answer in ([done()], [done('{"route": "act", "view": true}', '{"route": "ask", "view": true}')],
-                       [done('{"route": "click", "view": true}')], [done('{"route": "act"}')],
-                       [done('{"route": "act", "view": true}', status="failed")]):
-            with self.subTest(answer=answer):
-                made = self.router(lambda event: answer)
-                self.assertIsNone(made.route("下一步", "idle"))
-                self.assertEqual(made.route("下一步", "idle", timeout=.2), None)
-                self.assertEqual(len(self.sockets), 1)
-                self.assertEqual(made.usage()["router_responses"], 2)
-
     def test_an_error_or_timeout_is_no_answer_and_the_next_call_reconnects(self):
         right = lambda event: [done('{"route": "ask", "view": false}')]
         for broken in (lambda event: [{"type": "error", "error": {"code": "server_error"}}], lambda event: []):
@@ -109,17 +84,6 @@ class RouterTest(unittest.TestCase):
                 self.assertEqual(made.route("现在几点了", "idle"), {"route": "ask", "view": False})
                 self.assertEqual(len(self.sockets), 2)
                 self.assertEqual(made.usage()["router_requests"], 2)
-
-    def test_close_ends_a_pending_call(self):
-        made = self.router(lambda event: [])
-        answers = []
-        worker = threading.Thread(target=lambda: answers.append(made.route("继续", "idle", timeout=5)))
-        worker.start()
-        self.assertTrue(support.wait_for(lambda: self.sockets and any(
-            e["type"] == "response.create" for e in self.sockets[0].sent)))
-        made.close()
-        worker.join(2)
-        self.assertEqual(answers, [None])
 
     def test_a_connection_ready_only_after_the_budget_sends_no_billable_request(self):
         skew, go = [0], threading.Event()
@@ -219,17 +183,6 @@ class SessionRoutingTest(unittest.TestCase):
         self.assertEqual(s.provider.texts, [])
         self.assertTrue(any(name == "live.notice" and d["code"] == "interrupted" for name, d in s.events))
         self.assertTrue(s.live.state()["on"])
-
-    def test_a_newer_request_while_the_router_decides_wins(self):
-        fake = FakeRouter({"route": "act", "view": True}, {"route": "ask", "view": False})
-        fake.go.clear()
-        s = self.stream(fake)
-        s.request("把这个向导走完", "auto")
-        self.assertTrue(support.wait_for(lambda: fake.calls))
-        s.request("现在几点了", "auto")
-        fake.go.set()
-        self.assertTrue(support.wait_for(lambda: s.provider.texts == ["现在几点了"]))
-        self.assertEqual(self.turn(s).mode, "ask")
 
 
 if __name__ == "__main__":

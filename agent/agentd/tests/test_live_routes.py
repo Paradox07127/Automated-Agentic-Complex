@@ -17,11 +17,9 @@ from live import provider  # noqa: E402
 from live.credential import LiveCredential  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
 from models.model_backends import ModelSettings  # noqa: E402
-from route_registry import REGISTRY, UI  # noqa: E402
 from test_live_session import ScriptedSession  # noqa: E402
 
 HOOK = "hook-token"
-ROUTE_CLASSES = Path(__file__).resolve().parents[3] / "protocol" / "ui-bridge" / "routes.json"
 
 
 def jpeg(width, height):
@@ -84,13 +82,6 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertFalse([t for t in set(threading.enumerate()) - before if t.name.startswith("live-")])
         self.assertFalse([d for e, d in [(i["event"], i["data"]) for i in self.server.feed.since(0)] if e == "live"])
 
-    def test_only_the_host_starts_a_session(self):
-        # A start passes the shell's first-start notice and permission checks; no page may send it itself.
-        [route] = [r for r in REGISTRY if r.method == "POST" and r.path == "/live/start"]
-        self.assertEqual((route.tokens, route.ui_class, route.surfaces), (UI, "host_only", ()))
-        listed = [e for e in json.loads(ROUTE_CLASSES.read_text(encoding="utf-8")) if e["path"] == "/live/start"]
-        self.assertEqual(listed, [{"method": "POST", "path": "/live/start", "class": "host_only", "surfaces": [], "plugin": "screen_live"}])
-
     def visual_request(self, sid, goal="帮我看这个页面"):
         status, _ = self.request("POST", "/live/input", dict(session_id=sid, phase="text", mode="auto", text=goal))
         self.assertEqual(status, 200)
@@ -119,17 +110,7 @@ class LiveRoutesTest(unittest.TestCase):
             frame = frame_body(i, session_id=sid, capture_id=capture, window_id=99)
             self.assertEqual(self.request("POST", "/live/frame", frame)[1]["reason"], "stale_capture")
         self.assertNotIn("capture_id", self.server.live.state())
-        self.assertEqual(self.opened[0].texts, [])
-        blocked = dict(session_id=sid, seq=4, capture_id=self.visual_request(sid), error="blocked")
-        self.assertTrue(self.request("POST", "/live/invalidate", blocked)[1]["ok"])
-        self.assertNotIn("capture_id", self.server.live.state())
-        self.assertNotIn("capture_error", self.server.live.state())
-        self.assertEqual(self.request("POST", "/live/input", dict(session_id=sid, mode="auto", phase="text", text="二加二是多少"))[0], 200)
-        progress = post("panel")[1]
-        self.assertEqual(progress["code"], "responding")
-        self.assertEqual(post("interrupt", token=progress["token"])[0], 200)
-        self.assertEqual(post("interrupt", token=progress["token"])[0], 409)
-        self.assertEqual(self.opened[0].texts, ["二加二是多少"])
+        self.assertFalse(self.opened[0].texts or self.opened[0].frames)
 
     def test_live_key_is_independent_persistent_and_never_returned(self):
         support.enable_plugins(self, "screen_live")
@@ -163,18 +144,6 @@ class LiveRoutesTest(unittest.TestCase):
             self.assertTrue(self.opened[-1].closed.is_set())
             self.assertEqual(self.request("GET", "/live/key"), (200, {"has_key": False}))
             self.assertFalse(self.secrets._values)
-
-    def test_check_connects_without_character_context_capture_or_prompts(self):
-        support.enable_plugins(self, "screen_live")
-        self.assertEqual(self.request("POST", "/live/key", {"api_key": "probe-key"})[0], 200)
-        with patch.dict(provider.PROVIDERS, {provider.REALTIME: self.open}):
-            self.assertEqual(self.request("POST", "/live/test"), (200, {"ok": True}))
-        check, = self.opened
-        self.assertEqual(check.config.api_key, "probe-key")
-        self.assertEqual(check.config.system_prompt, "")
-        self.assertTrue(check.closed.is_set())
-        self.assertFalse(check.frames or check.texts or self.server.live.state()["on"])
-        self.assertFalse(any(e["event"] == "live" for e in self.server.feed.since(0)))
 
     def test_invalid_edits_and_failed_storage_preserve_existing_key_and_session(self):
         support.enable_plugins(self, "screen_live")

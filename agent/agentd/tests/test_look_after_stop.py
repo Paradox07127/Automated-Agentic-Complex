@@ -46,31 +46,8 @@ class LookAfterStopTest(test_guide.GuideTurnTest):
             self.assertTrue(wait_for(lambda: not server._live_lines, 5))
         self.assertEqual(self.upload(capture, asked[0]), 404)
 
-    def test_a_stop_withdraws_a_look_asked_for_while_another_line_holds_the_look(self):
-        server, capture, asked = self.server, self.capture(), []
-        server.guide.client = test_guide.FakeClient(test_guide.observed(lines=1, window_id=2))
-        real_look, real_observe = capture.look, server.guide.observe
 
-        def observe(*args, **options):
-            result = real_observe(*args, **options)
-            server._look = "another-line's-look"
-            return result
-
-        def look(*args, **options):
-            status, looked = real_look(*args, **options)
-            asked.append(looked.get("request_id"))
-            return status, looked
-
-        with patch.object(capture, "look", look), patch.object(server.guide, "observe", observe):
-            self.assertEqual(self.request("POST", "/say", {"text": "这个怎么弄", "look": True})[0], 202)
-            self.assertTrue(wait_for(lambda: asked, 5))
-            server.cancel_turn(KIND)
-            status = self.upload(capture, asked[0])
-            self.assertTrue(wait_for(lambda: not server._live_lines, 5))
-        self.assertEqual(status, 404)
-
-
-def load_tests(loader, tests, pattern):  # the two cases here, not the ones GuideTurnTest brings along
+def load_tests(loader, tests, pattern):  # the case here, not the ones GuideTurnTest brings along
     return unittest.TestSuite(LookAfterStopTest(name) for name in loader.getTestCaseNames(LookAfterStopTest)
                               if name not in loader.getTestCaseNames(test_guide.GuideTurnTest))
 

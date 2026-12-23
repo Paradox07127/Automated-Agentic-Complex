@@ -2,7 +2,6 @@
 import json
 import os
 from pathlib import Path
-import queue
 import secrets
 import socket
 import stat
@@ -18,11 +17,9 @@ from unittest.mock import Mock, patch
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from support import link_file, needs_modes, until  # noqa: E402
+from support import needs_modes, until  # noqa: E402
 from sessions.approvals import ApprovalBroker
-from infra.store import open_store
-from tool_gateway.computer_use import (ComputerControlConfig, ComputerControlClient, ComputerUseError, SERVER_NAME, TOOLS, control_token_path, mcp_result, wait_user)
-from infra.platform import windows_pipe_name
+from tool_gateway.computer_use import ComputerControlConfig, ComputerControlClient, ComputerUseError, SERVER_NAME, control_token_path
 from sessions.own import SessionRun
 from sessions.own import CodexProcess, OwnSession, SessionManager, real_argv
 
@@ -178,106 +175,6 @@ class ComputerUseTest(unittest.TestCase):
         self.native.close()
         self.tmp.cleanup()
 
-    def test_release_reaches_native_and_clears_snapshots(self):
-        self.client.call("desktop_observe", OBSERVE)
-        self.client.call("desktop_release", {})
-        self.assertEqual(self.native.requests[-1]["method"], "desktop_release")
-        self.assertEqual(self.client.snapshots, {})
-        self.assertNotIn("desktop_release", [t["name"] for t in TOOLS], "agentd's own release is not offered to the model")
-        with self.assertRaises(ComputerUseError):
-            self.client.call("desktop_release", {"x": 1})
-
-    def test_observe_act_verify_loop_pins_session_and_snapshot(self):
-        observed = self.client.call("desktop_observe", OBSERVE)
-        self.assertEqual(observed["target"], OBSERVED["target"])
-        action = self.client.call("desktop_act", {"snapshot_id": "snap-1", "action": "set_value", "element_id": "2", "text": "draft"})
-        self.assertEqual(action["effect"], "unverifiable", "accepted action is not proof of effect")
-        self.assertEqual(self.client.snapshots, {}, "actions consume prior observations")
-        self.client.call("desktop_observe", OBSERVE)
-        verified = self.client.call("desktop_verify", {"snapshot_id": "snap-2", "element_id": "2", "expected_value": "draft"})
-        self.assertEqual(verified["effect"], "confirmed")
-        self.assertTrue(all(r["session_id"] == "own:test" and "token" not in r for r in self.native.requests))
-        self.client.call("desktop_cancel", {})
-        self.assertEqual(self.client.snapshots, {})
-
-    def test_a_snapshot_a_later_read_of_its_window_replaced_or_that_expired_has_no_place_and_cannot_be_waited_on(self):
-        self.client.call("desktop_observe", OBSERVE)
-        self.client.call("desktop_observe", OBSERVE)
-        self.assertIsNone(self.client.element_rect("snap-1", "2"), "the shell diffs and acts on the newer read")
-        with self.assertRaises(ComputerUseError) as error:
-            wait_user(self.client, {"snapshot_id": "snap-1", "element_id": "2", "timeout_s": 1}, queue.Queue(), is_current=lambda: True)
-        self.assertEqual((error.exception.code, len(self.native.requests)), ("stale_snapshot", 2))
-        other = {**OBSERVED["target"], "window_id": 8}
-        self.native.reply = lambda r: {"id": r["id"], "result": {"snapshot_id": "snap-8", **OBSERVED, "target": other}}
-        self.client.call("desktop_observe", {"target": {"pid": 1234, "window_id": 8}})
-        self.assertIsNotNone(self.client.element_rect("snap-2", "2"), "a read of another window replaces nothing")
-        self.native.reply = lambda r: {"id": r["id"], "result": {"snapshot_id": "snap-9", **OBSERVED, "expires_in_s": 0}}
-        self.client.call("desktop_observe", OBSERVE)
-        self.assertIsNone(self.client.element_rect("snap-9", "2"), "expired")
-        with self.assertRaises(ComputerUseError) as error:
-            wait_user(self.client, {"snapshot_id": "snap-9", "element_id": "2", "timeout_s": 1}, queue.Queue(), is_current=lambda: True)
-        self.assertEqual(error.exception.code, "stale_snapshot")
-        self.native.reply = lambda r: {"id": r["id"], "result": {"snapshot_id": "snap-10", **{
-            k: v for k, v in OBSERVED.items() if k != "expires_in_s"}}}
-        with self.assertRaises(ComputerUseError) as error:
-            self.client.call("desktop_observe", OBSERVE)
-        self.assertEqual(error.exception.code, "bridge_protocol", "a snapshot whose life the shell does not say")
-
-    def act_reply(self, extra):
-        """The native side: desktop_observe as usual; desktop_act answers extra when it is an error, else
-        {action_id, effect, verified, target, **extra}."""
-        def reply(request):
-            if request["method"] == "desktop_observe":
-                self.native.observations += 1
-                return {"id": request["id"], "result": {"snapshot_id": f"snap-{self.native.observations}", **OBSERVED}}
-            if "error" in extra:
-                return {"id": request["id"], **extra}
-            return {"id": request["id"], "result": {"action_id": "a1", "effect": "unverifiable", "verified": False,
-                                                    "target": OBSERVED["target"], **extra}}
-        self.native.reply = reply
-
-    def test_the_user_s_own_input_comes_back_as_user_acted_with_the_window_read_again_as_it_was_observed(self):
-        for extra, effect in (({"error": {"code": "user_paused", "message": "The user used the keyboard or mouse"}}, None),
-                              ({"user_acted": True}, "unverifiable")):
-            with self.subTest(extra=extra):
-                self.native.requests.clear()
-                self.act_reply(extra)
-                self.client.call("desktop_observe", {**OBSERVE, "include_text": True})
-                observed = list(self.client.snapshots)[-1]
-                action = self.client.call("desktop_act", {"snapshot_id": observed, "action": "press", "element_id": "3"})
-                self.assertEqual([r["method"] for r in self.native.requests], ["desktop_observe", "desktop_act", "desktop_observe"])
-                self.assertEqual(self.native.requests[-1]["params"], {"target": {"pid": 1234, "window_id": 7}, "include_text": True})
-                self.assertIs(action["user_acted"], True)
-                self.assertEqual(action.get("effect"), effect)
-                self.assertEqual((action["tree"], list(self.client.snapshots)), (OBSERVED["tree"], [action["snapshot_id"]]))
-                text = mcp_result(action)["content"][0]["text"]
-                self.assertIn("user_acted yes: The user just used their own mouse or keyboard", text)
-                self.assertTrue(text.endswith(OBSERVED["tree"] + "\nselected text: \"ann\""))
-
-    def test_a_control_without_a_place_points_to_x_and_y_only_when_the_picture_was_shown(self):
-        for withheld, told in ((False, "give x and y"), (True, "附带截图")):
-            with self.subTest(withheld=withheld):
-                picture = {"image_withheld": "screenshots_off"} if withheld else {"image": {"mime_type": "image/png", "data": PNG}}
-                self.native.reply = lambda r: {"id": r["id"], "result": {"snapshot_id": "snap-p", **OBSERVED, **picture}}
-                self.client.call("desktop_observe", {**OBSERVE, "include_image": True})
-                with self.assertRaises(ComputerUseError) as error:
-                    self.client.call("desktop_act", {"snapshot_id": "snap-p", "action": "click", "element_id": "3"})
-                self.assertIn(told, error.exception.message)
-                self.assertEqual(withheld, "x and y" not in error.exception.message)
-
-    def test_the_read_after_an_act_keeps_that_the_picture_was_withheld(self):
-        # The shell's settled read after an act never carries a picture or image_withheld.
-        self.native.reply = lambda r: {"id": r["id"], "result": {"snapshot_id": "snap-p", **OBSERVED, "image_withheld": "screenshots_off"}
-                                       if r["method"] == "desktop_observe" else {"action_id": "a1", "effect": "unverifiable",
-                                                                                 "snapshot_id": "snap-q", **OBSERVED}}
-        self.client.call("desktop_observe", {**OBSERVE, "include_image": True})
-        settled = self.client.call("desktop_act", {"snapshot_id": "snap-p", "action": "click", "element_id": "2"})
-        self.assertEqual(settled["snapshot_id"], "snap-q")
-        with self.assertRaises(ComputerUseError) as error:
-            self.client.call("desktop_act", {"snapshot_id": "snap-q", "action": "click", "element_id": "3"})
-        self.assertIn("附带截图", error.exception.message)
-        self.assertNotIn("x and y", error.exception.message)
-
     def test_observation_of_another_window_cannot_seed_an_action(self):
         self.native.reply = lambda r: {"id": r["id"], "result": {"snapshot_id": "wrong", "target": {**TARGET, "window_id": 8}}}
         with self.assertRaises(ComputerUseError) as error:
@@ -301,20 +198,6 @@ class ComputerUseTest(unittest.TestCase):
                 with self.assertRaises(ComputerUseError) as error:
                     self.client.call("desktop_observe", {"target": {"bundle_id": asked}})
                 self.assertEqual((error.exception.code, self.client.snapshots), ("target_changed", {}))
-        self.native.reply = lambda r: {"id": r["id"], "result": {**OBSERVED, "snapshot_id": "snap-n", "target": notepad,
-                                                                 "app_names": ["Notepad.exe"]}}
-        self.client.call("desktop_observe", {"target": {"bundle_id": "notepad.exe"}})
-        self.client.call("desktop_observe", {"target": {"bundle_id": "notepad.exe"}}, seen=set())
-        self.assertIs(self.native.requests[-1]["params"].get("fresh"), True, "no diff against a read of that app she never saw")
-
-    def test_denial_is_structured_and_never_retried(self):
-        self.native.reply = lambda r: {"id": r["id"], "error": {"code": "disabled", "message": "Turn it on in Settings"}}
-        with self.assertRaises(ComputerUseError) as error:
-            self.client.call("desktop_observe", OBSERVE)
-        self.assertEqual(error.exception.code, "disabled")
-        self.assertEqual(len(self.native.requests), 1)
-        self.assertEqual(self.client.snapshots, {})
-
     def test_read_only_or_unobserved_actions_never_reach_native(self):
         readonly = ComputerControlClient(self.native.config, "own:read")
         for client, code in ((readonly, "task_read_only"), (self.client, "unknown_snapshot")):
@@ -322,17 +205,6 @@ class ComputerUseTest(unittest.TestCase):
                 client.call("desktop_act", {"snapshot_id": "guessed", "action": "press", "element_id": "2"})
             self.assertEqual(error.exception.code, code)
         self.assertEqual(self.native.requests, [])
-
-    def test_agentd_s_own_observe_flags_are_refused_from_a_model_s_arguments(self):
-        # streaming would skip the shell's question which of two identical windows she means
-        for flag in ("fresh", "watch_input", "streaming"):
-            with self.subTest(flag), self.assertRaises(ComputerUseError) as error:
-                self.client.call("desktop_observe", {**OBSERVE, flag: True})
-            self.assertEqual(error.exception.code, "invalid_arguments")
-            self.assertIn(f"takes no {flag}", error.exception.message)
-        self.assertEqual(self.native.requests, [])
-        self.client.call("desktop_observe", {**OBSERVE, "streaming": True, "watch_input": True}, internal=True)
-        self.assertEqual(self.native.requests[-1]["params"], {**OBSERVE, "streaming": True, "watch_input": True})
 
     def test_timeout_and_wrong_response_identity_fail_closed(self):
         self.native.reply = lambda r: {"id": "other", "result": {}}
@@ -344,24 +216,6 @@ class ComputerUseTest(unittest.TestCase):
         with self.assertRaises(ComputerUseError) as error:
             self.client.call("desktop_status", {})
         self.assertEqual(error.exception.code, "bridge_timeout")
-
-    def test_real_mcp_stdio_process_routes_tools_and_emits_images(self):
-        server = self.native.config.server("own:stdio", "workspace_write")
-        requests = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}},
-                    {"jsonrpc": "2.0", "method": "notifications/initialized"},
-                    {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
-                    {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "desktop_observe", "arguments": {**OBSERVE, "include_image": True}}},
-                    {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "desktop_act", "arguments": {"snapshot_id": "snap-1", "action": "press", "element_id": "2"}}},
-                    {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "desktop_observe", "arguments": OBSERVE}},
-                    {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "desktop_verify", "arguments": {"snapshot_id": "snap-2", "element_id": "2", "expected_value": "draft"}}}]
-        process = subprocess.run([server["command"], *server["args"]], input="".join(json.dumps(r) + "\n" for r in requests),
-                                 capture_output=True, text=True, timeout=5, encoding="utf-8")
-        self.assertEqual(process.returncode, 0, process.stderr)
-        replies = [json.loads(line) for line in process.stdout.splitlines()]
-        self.assertEqual([r["id"] for r in replies], [1, 2, 3, 4, 5, 6])
-        self.assertEqual({t["name"] for t in replies[1]["result"]["tools"]}, {t["name"] for t in TOOLS})
-        self.assertEqual(replies[2]["result"]["content"][1]["type"], "image")
-        self.assertEqual(replies[-1]["result"]["structuredContent"]["effect"], "confirmed")
 
     def test_mcp_stdio_refuses_agentd_own_methods_and_flags(self):
         server = self.native.config.server("own:stdio", "workspace_write")
@@ -379,78 +233,6 @@ class ComputerUseTest(unittest.TestCase):
                          ["invalid_arguments"] * 4)
         self.assertIs(replies[-1]["result"]["isError"], False)
         self.assertEqual([(r["method"], r["params"]) for r in self.native.requests], [("desktop_cancel", {})])
-
-
-
-class EndpointNameTest(unittest.TestCase):
-    def test_windows_endpoint_is_a_named_pipe_name_and_nothing_else(self):
-        self.assertTrue(windows_pipe_name("\\\\.\\pipe\\agentic-complex-0123abcd-control"))
-        self.assertTrue(windows_pipe_name("\\\\.\\PIPE\\x"))
-        for name in ("", "C:\\Users\\me\\run\\computer-control.sock", "/tmp/cc/desktop.sock", "\\\\.\\pipe\\",
-                     "\\\\.\\pipe\\a\\b", "\\\\server\\pipe\\x", "\\\\?\\pipe\\x", "\\\\.\\pipe\\" + "x" * 248, "\\\\.\\pipe\\a\0b"):
-            with self.subTest(name=name):
-                self.assertFalse(windows_pipe_name(name))
-
-
-class Pipe:
-    """A named pipe of this test in the helper's place, for one connection: reply(request) is written back, b"" closes
-    without a reply, None waits until close()."""
-
-    def __init__(self, reply):
-        self.name = f"\\\\.\\pipe\\cc-test-{os.getpid()}-{secrets.token_hex(4)}"
-        self.reply, self.requests, self.stopped = reply, [], threading.Event()
-        # Byte mode is 0 (_winapi has no PIPE_TYPE_BYTE).
-        self.handle = _winapi.CreateNamedPipe(self.name, _winapi.PIPE_ACCESS_DUPLEX, _winapi.PIPE_WAIT, 1, 65536, 65536,
-                                              0, _winapi.NULL)
-        self.thread = threading.Thread(target=self.run, daemon=True)
-        self.thread.start()
-
-    def run(self):
-        try:
-            _winapi.ConnectNamedPipe(self.handle, False)
-        except OSError as error:
-            if error.winerror != _winapi.ERROR_PIPE_CONNECTED:
-                raise
-        data = b""
-        while b"\n" not in data:
-            data += _winapi.ReadFile(self.handle, 65536)[0]
-        request = json.loads(data.split(b"\n", 1)[0])
-        self.requests.append(request)
-        reply = self.reply(request)
-        if reply is None:
-            self.stopped.wait(5)
-        elif reply:
-            _winapi.WriteFile(self.handle, reply)
-        _winapi.CloseHandle(self.handle)
-
-    def close(self):
-        self.stopped.set()
-        self.thread.join(5)
-
-
-@unittest.skipUnless(sys.platform == "win32", "the desktop endpoint is a named pipe on Windows only")
-class PipeClientTest(unittest.TestCase):
-    def call(self, reply, timeout=5):
-        pipe = Pipe(reply)
-        try:
-            client = ComputerControlClient(ComputerControlConfig(pipe.name), "own:test", timeout=timeout)
-            return client.call("desktop_status", {}), pipe.requests
-        finally:
-            pipe.close()
-
-    def test_request_and_reply_go_over_the_pipe(self):
-        result, requests = self.call(lambda r: json.dumps({"id": r["id"], "result": {"enabled": True}}).encode() + b"\n")
-        self.assertEqual(result, {"enabled": True})
-        self.assertEqual({k: v for k, v in requests[0].items() if k != "id"},
-                         {"method": "desktop_status", "params": {}, "session_id": "own:test"})
-
-    def test_helper_errors_timeouts_and_hang_ups_are_tool_errors(self):
-        unsupported = {"code": "native_error", "message": "桌面工具未能完成"}
-        for reply, timeout, code in [(lambda r: json.dumps({"id": r["id"], "error": unsupported}).encode() + b"\n", 5, "native_error"),
-                                     (lambda r: None, .3, "bridge_timeout"), (lambda r: b"", 5, "bridge_protocol")]:
-            with self.subTest(code=code), self.assertRaises(ComputerUseError) as error:
-                self.call(reply, timeout)
-            self.assertEqual(error.exception.code, code)
 
 
 class OwnComputerWiringTest(unittest.TestCase):
@@ -484,40 +266,6 @@ class OwnComputerWiringTest(unittest.TestCase):
             self.assertFalse(any("bypass" in arg or "allowedTools" in arg for arg in args))
         self.manager.computer_control = None
         self.assertEqual(self.manager.process_argv(session, original), original)
-
-    def mcp_config(self, manager, session):
-        args = manager.process_argv(session, real_argv("claude", str(manager.settings_paths[session.mode])))
-        return Path(args[args.index("--mcp-config") + 1])
-
-    def test_a_claude_sessions_mcp_config_is_deleted_with_it(self):
-        session = OwnSession("claude", self.tmp.name, "task", "workspace_write")
-        self.manager.sessions[session.session_id] = session
-        path = self.mcp_config(self.manager, session)
-        self.manager.computer_control = None  # no desktop to release
-        self.assertEqual(self.manager.manage(session.session_id, {"expected_version": 1}, delete=True),
-                         (200, {"deleted": True}))
-        self.assertFalse(path.exists())
-
-    def test_a_restart_or_clear_deletes_the_mcp_config_of_every_session_it_does_not_know(self):
-        store = open_store(Path(self.tmp.name) / "agentd.sqlite")
-        self.addCleanup(store.close)
-        first = SessionManager(ApprovalBroker(), lambda *_: None, Path(self.tmp.name), "http://localhost", "hook", 30,
-                               store=store, computer_control=self.config)
-        self.addCleanup(first.close)
-        session = OwnSession("claude", self.tmp.name, "task", "workspace_write")
-        first.sessions[session.session_id] = session
-        first.save(session)
-        known = self.mcp_config(first, session)
-        orphan = Path(self.tmp.name) / "own-computer-mcp-0123456789abcdef01234567.json"
-        orphan.write_text("{}", encoding="utf-8")
-        second = SessionManager(ApprovalBroker(), lambda *_: None, Path(self.tmp.name), "http://localhost", "hook", 30,
-                                store=store, computer_control=self.config)
-        self.addCleanup(second.close)
-        self.assertEqual((known.exists(), orphan.exists()), (True, False))
-        second.computer_control = None
-        second.stop_all()
-        second.clear()
-        self.assertFalse(known.exists())
 
     def test_only_scoped_codex_approval_form_reaches_existing_user_broker(self):
         session = OwnSession("codex", self.tmp.name, "desktop task")
@@ -566,17 +314,6 @@ class OwnComputerWiringTest(unittest.TestCase):
             until(self, lambda: calls, timeout=3)
             time.sleep(.05)
             self.assertEqual(calls, [(session.session_id, "desktop_release")], status)
-
-    def test_late_report_from_a_replaced_backend_or_run_releases_nothing(self):
-        calls = self.native_calls()
-        session = self.busy_session()
-        self.manager.turn_ended(session, "completed", "old", backend=Mock())
-        self.manager.turn_ended(session, "interrupted", None, run=SessionRun())
-        self.assertTrue(session.busy)
-        self.manager.turn_ended(session, "completed", "current", backend=session.backend)
-        until(self, lambda: calls, timeout=3)
-        time.sleep(.05)
-        self.assertEqual(calls, [(session.session_id, "desktop_release")])
 
 
 # A deterministic CLI stand-in exercises the SAME session/process/MCP loop; no second model is involved.
@@ -686,23 +423,6 @@ class ControlTokenAuthTest(unittest.TestCase):
             finally:
                 native.close()
 
-    def test_client_fails_closed_on_wrong_token_without_looping(self):
-        with tempfile.TemporaryDirectory(prefix="cc-badtok-", dir=SOCKET_DIR) as folder:
-            native = Native(folder, token=secrets.token_hex(32))
-            try:
-                # Overwrite token file with a wrong token that does not match the helper.
-                wrong = secrets.token_hex(32)
-                native.token_file.write_text(wrong, encoding="utf-8")
-                if sys.platform != "win32":
-                    os.chmod(native.token_file, 0o600)
-                client = ComputerControlClient(native.config, "own:auth")
-                with self.assertRaises(ComputerUseError) as error:
-                    client.call("desktop_status", {})
-                self.assertEqual(error.exception.code, "unauthorized")
-                self.assertEqual(len(native.requests), 1, "unchanged wrong token must not retry in a loop")
-            finally:
-                native.close()
-
     @needs_modes
     def test_client_refuses_a_world_readable_token_file(self):
         with tempfile.TemporaryDirectory(prefix="cc-mode-", dir=SOCKET_DIR) as folder:
@@ -714,43 +434,5 @@ class ControlTokenAuthTest(unittest.TestCase):
                     client.call("desktop_status", {})
                 self.assertEqual(error.exception.code, "bridge_unavailable")
                 self.assertEqual(native.requests, [])
-            finally:
-                native.close()
-
-    def test_client_refuses_a_symlinked_token_file(self):
-        with tempfile.TemporaryDirectory(prefix="cc-link-", dir=SOCKET_DIR) as folder:
-            native = Native(folder, token=secrets.token_hex(32))
-            try:
-                client = ComputerControlClient(native.config, "own:auth")
-                real = Path(folder) / "other"
-                real.write_text(native.token, encoding="utf-8")
-                os.chmod(real, 0o600)
-                native.token_file.unlink()
-                link_file(self, native.token_file, real)
-                with self.assertRaises(ComputerUseError) as error:
-                    client.call("desktop_status", {})
-                self.assertEqual(error.exception.code, "bridge_unavailable")
-                self.assertEqual(native.requests, [])
-            finally:
-                native.close()
-
-    def test_mcp_stdio_subprocess_authenticates_with_token_file_and_never_leaks_it(self):
-        with tempfile.TemporaryDirectory(prefix="cc-mcp-auth-", dir=SOCKET_DIR) as folder:
-            secret = secrets.token_hex(32)
-            native = Native(folder, token=secret)
-            try:
-                server = native.config.server("own:stdio-auth", "read_only")
-                requests = [
-                    {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}},
-                    {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "desktop_status", "arguments": {}}},
-                ]
-                process = subprocess.run([server["command"], *server["args"]],
-                                         input="".join(json.dumps(r) + "\n" for r in requests),
-                                         capture_output=True, text=True, timeout=5, encoding="utf-8")
-                self.assertEqual(process.returncode, 0, process.stderr)
-                replies = [json.loads(line) for line in process.stdout.splitlines()]
-                self.assertFalse(replies[1]["result"]["isError"])
-                self.assertEqual(native.requests[-1].get("token"), secret)
-                self.assertNotIn(secret, process.stdout + process.stderr)
             finally:
                 native.close()

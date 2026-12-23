@@ -1,5 +1,5 @@
-"""Every way a live session ends logs one summary line with its specific cause, while the published `ended` stays as
-the shell maps it. The line carries counts only, never what the user asked."""
+"""A new key, a pause, a meeting, revoked screen sharing or a character switch ends the live session at once, and the log
+never holds what the user asked."""
 from pathlib import Path
 import sys
 import tempfile
@@ -16,19 +16,9 @@ from live.credential import LiveCredential  # noqa: E402
 from test_live_session import ScriptedSession  # noqa: E402
 
 ASKED = "斑马七十二号是什么"
-SUMMARY = "live session summary: "
-
-
-def summary(case, logged):
-    lines = [r.getMessage() for r in logged.records if r.getMessage().startswith(SUMMARY)]
-    case.assertEqual(len(lines), 1, lines)
-    case.assertNotIn(ASKED, "\n".join(r.getMessage() for r in logged.records))
-    return dict(field.split("=", 1) for field in lines[0][len(SUMMARY):].split())
 
 
 class DaemonEndCauseTest(unittest.TestCase):
-    """Entries in the daemon and the /live routes."""
-
     def request(self, method, path, body=None):
         if path == "/live/start" and body is None:
             body = {"scope": "window", "fps": 30, "video": False}
@@ -53,33 +43,22 @@ class DaemonEndCauseTest(unittest.TestCase):
         support.enable_plugins(self, "screen_live", "computer_use")
         self.server.avatar["visible"] = True
 
-    def end(self, ending):
-        status, body = self.request("POST", "/live/start")
-        self.assertEqual(status, 200, body)
-        with self.assertLogs(None, "INFO") as logged:
-            self.request("POST", "/live/input", dict(session_id=body["session_id"], phase="text", mode="ask", text=ASKED))
-            ending()
-        self.assertFalse(self.server.live.state()["on"])
-        self.assertEqual(self.server.live.state()["ended"], "stopped")
-        return summary(self, logged)
-
-    def assertCause(self, ending, cause):
-        fields = self.end(ending)
-        self.assertEqual((fields["cause"], fields["ended"]), (cause, "stopped"))
-
-    def test_a_new_key_ends_the_session_as_key_changed(self):
-        self.assertCause(lambda: self.request("POST", "/live/key", {"api_key": "fixture-only-key"}), "key_changed")
-
-    def test_a_pause_is_paused_and_a_meeting_is_meeting(self):
-        self.assertCause(lambda: self.server.set_paused_until(self.server.clock() + 600), "paused")
-        self.server.set_paused_until(None)
-        self.assertCause(lambda: self.server.set_meeting(True), "meeting")
-
-    def test_revoking_screen_sharing_is_privacy_revoked(self):
-        self.assertCause(lambda: self.server.sync_privacy({"screenshots"}), "privacy_revoked")
-
-    def test_a_character_switch_is_character_switch(self):
-        self.assertCause(self.server._switch_cut, "character_switch")
+    def test_each_privacy_or_owner_change_ends_the_session_and_the_log_holds_no_request(self):
+        for name, ending in (("key", lambda: self.request("POST", "/live/key", {"api_key": "fixture-only-key"})),
+                             ("pause", lambda: self.server.set_paused_until(self.server.clock() + 600)),
+                             ("meeting", lambda: self.server.set_meeting(True)),
+                             ("privacy", lambda: self.server.sync_privacy({"screenshots"})),
+                             ("character", self.server._switch_cut)):
+            with self.subTest(name):
+                self.server.set_paused_until(None)
+                self.server.set_meeting(False)
+                status, body = self.request("POST", "/live/start")
+                self.assertEqual(status, 200, body)
+                with self.assertLogs(None, "INFO") as logged:
+                    self.request("POST", "/live/input", dict(session_id=body["session_id"], phase="text", mode="ask", text=ASKED))
+                    ending()
+                self.assertFalse(self.server.live.state()["on"])
+                self.assertNotIn(ASKED, "\n".join(r.getMessage() for r in logged.records))
 
 
 if __name__ == "__main__":

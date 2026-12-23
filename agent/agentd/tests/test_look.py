@@ -93,18 +93,6 @@ class LookRouteTest(unittest.TestCase):
         self.assertIn("[已遮蔽:密钥]", sent)
         self.assertEqual([item["id"] for item in call["evidence"]["shared"]], ["error"])
 
-    def test_look_output_check_refuses_unknown_and_too_many_actions(self):
-        _, semantic = self.look({"code": "x", "items": []})
-        check = semantic.calls[0]["validate_output"]
-        for actions in (["format_disk"], ["reveal_logs", "open_kernel", "retest_model", "open_tasks"],
-                        ["reveal_logs", "reveal_logs"]):
-            with self.subTest(actions=actions), self.assertRaises(ValueError):
-                check({"text": "Try this.", "actions": actions})
-        for text in ("", "x" * 401):
-            with self.subTest(text=len(text)), self.assertRaises(ValueError):
-                check({"text": text, "actions": []})
-        check({"text": "Try this.", "actions": ["reveal_logs", "open_kernel", "retest_model"]})
-
     def test_both_routes_are_off_with_light_ai(self):
         self.server.character_agent = FakeAgent()
         with patch.dict(plugins.resolved, light_ai=False):

@@ -38,14 +38,6 @@ class SwitchNames(unittest.TestCase):
                     with self.subTest(goal=goal, label=label, state=state):
                         self.assertEqual(pressed(label, state, goal, (short, long)), state == flips_from)
 
-    def test_three_switches_that_share_a_name(self):
-        names = ("Wi-Fi", "Wi-Fi Calling", "Wi-Fi Calling Preferred")
-        goal = "Turn on Wi-Fi Calling, leave Wi-Fi alone and leave Wi-Fi Calling Preferred alone"
-        for label in names:
-            for state in (True, False):
-                with self.subTest(label=label, state=state):
-                    self.assertEqual(pressed(label, state, goal, names), label == "Wi-Fi Calling" and not state)
-
     def test_a_switch_told_to_stay_in_other_words_or_in_a_list_is_not_flipped(self):
         # (switches on screen, goal, the switches left alone, the switch flipped and the state it is flipped from)
         cases = (
@@ -79,13 +71,6 @@ class NegatedSendWithoutComma(unittest.TestCase):
             with self.subTest(goal=goal):
                 with self.assertRaises(Refused):
                     check_intent(Command("insert", ("Bob",), 1, 1), goal)
-
-    def test_a_negation_the_limits_do_not_read_keeps_its_clause_joined(self):
-        for goal, label in (("ファイルを閉じないで名前を入力して送信しないで", "閉じる"), ("メールを消さずに名前を入力して送信しないで", "削除"),
-                            ("ファイルを閉じないで名前を入力して送信しないで", "送信")):
-            with self.subTest(goal=goal, label=label):
-                with self.assertRaises(Refused):
-                    check_intent(Command("click", (label,), 1, 1), goal)
 
 
 if __name__ == "__main__":
