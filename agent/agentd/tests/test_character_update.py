@@ -119,6 +119,13 @@ class CharacterUpdateTests(unittest.TestCase):
         self.assertEqual((self.update("1.0.3", bones=3), self.records()), (["雨衣"], [("mod_a", "雨衣", None)]))
         self.assertEqual((outfit_tool.unkept(self.library, "fixture"), tree(self.index.parent)), (["雨衣"], ["imports.json"]))
 
+    def test_a_text_only_package_lets_the_outfit_wait(self):
+        self.dress()
+        root = self.package("1.0.1").with_suffix("")
+        definition = read_json(root / "character.json"); definition["components"].pop("render"); write_json(root / "character.json", definition)
+        self.assertEqual(self.library.install(pack(root), replace=True)[1], ["雨衣"])
+        self.assertEqual((self.update("1.0.2"), self.worn()), ([], ["mod_a"]))
+
     def test_a_package_in_place_of_a_damaged_one_keeps_the_outfit(self):
         self.dress()
         for version in ("1.0.0", "1.0.1"):

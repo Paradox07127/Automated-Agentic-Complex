@@ -222,10 +222,11 @@ def carry(library, package, previous, record):
     appearance = record["appearance"]
     entry, source = made_dir(library, package.id, appearance) / "entry.json", source_dir(library, package.id, appearance)
     try:
+        if not package.render_enabled: fail("unsupported_character", "text-only")
         if previous is None and not entry.is_file(): fail("not_imported", "no file of it is kept")
         with undone(package.overlay): graft(package, previous or SimpleNamespace(root=entry.parent, native_entry=read_json(entry)), appearance)
     except IMPORT_ERRORS:
-        if source.is_dir():
+        if source.is_dir() and package.render_enabled:
             with undone(package.overlay): make(package, source, record)
             return
         if previous is not None: keep_made(library, previous, appearance)

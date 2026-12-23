@@ -301,6 +301,29 @@ class MotionToolTests(unittest.TestCase):
         self.assertEqual((replaced(authored_rig()), links()), (([], 0), {}))
 
     @needs_numpy
+    def test_a_text_only_package_lets_what_she_had_wait_for_the_next_with_a_body(self):
+        from character_library import MOTION_MAP, read_json
+        from support import pack
+        from test_bvh_import import cmu_bvh_text
+        from test_vmd_import import authored_rig
+        import motion_tool
+        library, motion = self.installed()
+        (self.root / "wave.bvh").write_text(cmu_bvh_text(), encoding="utf-8")
+        wave = motion("import", "--source", self.root / "wave.bvh")["action"]
+        dance = motion("import", "--source", self.vmd())["action"]["id"]
+        self.assertEqual(self.main(library, "chain", "--proposal", self.proposal(library, dict(op="set", clip="idle", hold=2.5, exit=wave["clip"])))[0], 0)
+        definition = json.loads((self.root / "fixture/character.json").read_bytes())
+        definition["components"].pop("render")
+        (self.root / "fixture/character.json").write_text(json.dumps(dict(definition, version="2.0.0")), encoding="utf-8")
+        with self.no_graph(), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(library.install(pack(self.root / "fixture"), replace=True)[1:], (["wave"], 2))
+            self.assertEqual(library.install(self.newer(rig=authored_rig()), replace=True)[1:], ([], 0))
+        self.assertEqual(self.main(library, "mmd-sync"), (0, ""))
+        package = library.package("fixture")
+        self.assertLessEqual({wave["id"], dance}, {row["id"] for row in motion_tool.animation_rows(package)})
+        self.assertEqual(read_json(package.root / MOTION_MAP)["clips"]["idle"], {"exit": wave["clip"], "hold_seconds": 2.5})
+
+    @needs_numpy
     def test_another_version_in_place_of_a_damaged_package_takes_its_chain_edits(self):
         from character_library import MOTION_MAP, read_json
         from test_vmd_import import authored_rig

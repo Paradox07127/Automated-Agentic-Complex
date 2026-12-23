@@ -1198,7 +1198,7 @@ def carry(library, base, previous, chained, progress):
     known = {e["appearance"]: e for e in live["outfit"]}
     unknown = [e for e in outfit_tool.records(previous) if e["appearance"] not in known] if previous is not None else []
     records["outfit"]["imports"] += unknown; known.update((e["appearance"], e) for e in unknown)
-    actions = {row["id"] for row in read_json(motion_tool.pack_folder(base)[1] / "animation/actions.json")["actions"]} if live["motion"] else ()
+    actions = {row["id"] for row in read_json(motion_tool.pack_folder(base)[1] / "animation/actions.json")["actions"]} if live["motion"] and base.render_enabled else ()
     outfits = [e for a, e in known.items() if a not in held]
     takes = [e for e in live["motion"] if e["format"] != "vmd" and e["action"] not in actions]
     for n, entry in enumerate(outfits):
@@ -1211,6 +1211,7 @@ def carry(library, base, previous, chained, progress):
         progress(n / len(outfits + takes))
         file = lambda key: sources / entry[key]["file"] if entry[key] else None  # noqa: E731
         try:
+            need(base.render_enabled, "text_only")
             with outfit_tool.undone(base.overlay):
                 action = motion_tool.motion_import(".pipeline").import_file(
                     base, file("source"), entry["format"], base.overlay, take=entry["take"], title=entry["title"], bgm=file("bgm"),
