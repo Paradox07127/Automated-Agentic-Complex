@@ -739,7 +739,7 @@ class Harness:
             raise NotRun(f'180 s 内没点到第三步，无法测{what}：{detail["ledger"]}')
         return enter, usage
 
-    def one_request(self, name, text, timeout, approve=False):
+    def one_request(self, text, timeout, approve=False):
         """Types one request into the bar and waits until agentd finishes it; what every request scenario measures."""
         enter, usage = self.begin(text)
         if not self.settle(enter, timeout, approve):
@@ -787,7 +787,7 @@ class Harness:
         return metrics, detail, record, mine, ledger, tree
 
     def scenario_ask(self, i):
-        enter, done, usage = self.one_request('ask', PROMPTS['ask'], 120)
+        enter, done, usage = self.one_request(PROMPTS['ask'], 120)
         metrics, detail, record, _, _, tree = self.finish(f'ask-{i}', enter, done, usage)
         replies = [r['text'] for r in record if r['reply']]
         expected = len(evidence.content_buttons(tree, FIXTURE_TITLE))
@@ -800,7 +800,7 @@ class Harness:
         return metrics, notes, detail
 
     def scenario_act_one(self, i):
-        enter, done, usage = self.one_request('act-one', PROMPTS['act-one'], 120, approve=True)
+        enter, done, usage = self.one_request(PROMPTS['act-one'], 120, approve=True)
         metrics, detail, record, mine, ledger, tree = self.finish(f'act-one-{i}', enter, done, usage)
         presses = evidence.presses_between(ledger, enter)
         fixed = set(BAR.values())
@@ -816,7 +816,7 @@ class Harness:
         return metrics, notes, detail
 
     def scenario_act_many(self, i):
-        enter, done, usage = self.one_request('act-many', PROMPTS['act-many'], 420, approve=True)
+        enter, done, usage = self.one_request(PROMPTS['act-many'], 420, approve=True)
         metrics, detail, record, mine, ledger, tree = self.finish(f'act-many-{i}', enter, done, usage)
         presses = evidence.presses_between(ledger, enter)
         step = evidence.step_of(tree)

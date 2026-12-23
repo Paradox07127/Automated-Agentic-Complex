@@ -1060,7 +1060,7 @@ class SpeechStreamTest(FeedServerCase):
 
     def test_a_voice_rebuilt_for_another_engine_ends_the_speech_stream_on_the_old_relay(self):
         from voice.speech import SpeechRelay
-        old = self.server.speech = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_a", language="zh")
+        self.server.speech = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_a", language="zh")
         new = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_b", language="zh")
         self.server.bindings = SimpleNamespace(voice_provider="gsv_cpp", voice=lambda cid: ("voice_b", "zh"))
         self.server.voice_kind = "gsv_remote"
@@ -1499,7 +1499,6 @@ class ObservationControlTest(FeedServerCase):
         self.assertEqual(self.request("GET", "/state")[1]["observation"], observation)
 
     def test_a_pause_outlives_a_restart_until_it_ends(self):
-        from personal.memory import Memory
         db = Path(self.tmp.name) / "agentd.sqlite"
         self.server.memory = Memory(open_store(db))
 

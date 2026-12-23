@@ -14,13 +14,11 @@ import support
 
 import c1  # noqa: E402
 import c1_files  # noqa: E402
-from character import routine  # noqa: E402
 from character.routine import ACTS, FILLER_ACT, Routine  # noqa: E402
 from sessions.registry import Registry  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.error_record import ErrorLog  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
-from character import director  # noqa: E402
 from observation import spatial  # noqa: E402
 from observation.spatial import Spatial  # noqa: E402
 from test_server import EVENTS, HOOK, UI  # noqa: E402

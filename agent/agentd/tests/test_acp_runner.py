@@ -40,8 +40,7 @@ class RunnerProcess:
         test.addCleanup(self.stop)
         threading.Thread(target=self.read, daemon=True).start()
         self.config = {"agent_command": [sys.executable, "-I", "-B", str(FAKE)],
-                       "agent_env": {"FAKE_ACP_SCRIPT": script, "FAKE_ACP_SYSTEM_PROMPT": "append",
-                                     "FAKE_ACP_LOG": self.log, **(agent_env or {})},
+                       "agent_env": {"FAKE_ACP_SCRIPT": script, "FAKE_ACP_LOG": self.log, **(agent_env or {})},
                        "state_dir": os.path.join(self.dir.name, "state"), "model": "fake-large",
                        "session_meta": {"endfield": {"character": "test"}}, "tool_timeout": 10, **config}
         self.send({"type": "init", "config": self.config, "system_prompt": SYSTEM_PROMPT, "tools": TOOLS})
@@ -152,7 +151,7 @@ class AcpRunnerTest(unittest.TestCase):
         self.assertIsNone(c8.check(runner.lines))
 
     def test_bridge_tool_title_with_a_native_kind_is_asked(self):
-        runner, _ = self.native_runner("own_tool", agent_env={"FAKE_ACP_OWN_KIND": "execute"})
+        runner, _ = self.native_runner("own_tool")
         runner.next("ready")
         runner.query("run-1")
         request, _ = runner.next("permission_request")
@@ -161,7 +160,7 @@ class AcpRunnerTest(unittest.TestCase):
         runner.next("result")
         self.assertEqual(self.permission_answers(runner), {"call_own": "reject-once"})
         runner.close()
-        restricted = RunnerProcess(self, "own_tool", agent_env={"FAKE_ACP_OWN_KIND": "execute"})
+        restricted = RunnerProcess(self, "own_tool")
         restricted.next("ready")
         restricted.query("run-1")
         _, frames = restricted.next("result")

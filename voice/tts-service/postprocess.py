@@ -1,5 +1,5 @@
 """`fix` post-processing in numpy only: 5-12 kHz tonal-line suppression and tail trim.
-Reproduces the librosa 0.10 STFT/RMS and scipy.ndimage median_filter/binary_opening defaults; test_postprocess compares it with the librosa original."""
+Reproduces the librosa 0.10 STFT/RMS and scipy.ndimage median_filter/binary_opening defaults."""
 import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view as windows
 N_FFT=2048;HOP=512

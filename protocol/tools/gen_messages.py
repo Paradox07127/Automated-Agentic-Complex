@@ -266,7 +266,7 @@ class Gen:
             props = merged_properties(node)
             extra = node.get("additionalProperties")
             if not props and isinstance(extra, dict):
-                entry = self.entry_struct(f"{cname}_entry", node.get("propertyNames"), extra)
+                entry = self.entry_struct(f"{cname}_entry", extra)
                 return ([f"const {entry}* {field};", f"size_t {field}_count;"],
                         [f"{{ const pc::Json& m = {src}; {entry}* e = a.make<{entry}>(m.fields.size()); size_t i = 0;",
                          f"  for (const auto& kv : m.fields) {{ fill_{entry}(kv.first, kv.second, e[i++], a); }}",
@@ -318,7 +318,7 @@ class Gen:
                           + "".join(line + "\n" for line in body) + "}\n")
         return name
 
-    def entry_struct(self, name, key_node, value_node):
+    def entry_struct(self, name, value_node):
         """One key and value of a map object."""
         d, f = self.slot(f"{name}_value", "value", value_node, "o.value")
         self.entries.add(name)

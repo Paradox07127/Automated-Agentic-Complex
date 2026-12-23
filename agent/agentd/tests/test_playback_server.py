@@ -43,13 +43,6 @@ class PlaybackCase(HistoryServerCase):
         utterance = self.relay._utterance
         self.assertTrue(utterance is None or utterance.finished.wait(5.0))
 
-    def spoken_line(self):
-        """A line said, sent to TTS and fully synthesized; its speech_id."""
-        self.line("你好")
-        self.assertTrue(wait_for(lambda: not self.server._live_lines))
-        self.collect(self.relay, 1)
-        return self.tts.bodies[-1][1]["speech_id"]
-
 
 class CutLineFactTest(PlaybackCase):
     """A cut line kept as heard leaves with a fact its heard part said, once a newer line used other facts."""

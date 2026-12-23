@@ -20,7 +20,6 @@ from infra import schema  # noqa: E402
 MAX_LINE = 65536
 MAX_MOTION_REQUEST_LINE = 4096
 MESSAGES = {d: {p.stem: schema.load(p) for p in sorted((HERE / "messages" / d).glob("*.json"))} for d in ("a2c", "c2a")}
-MOD_TABLE = schema.load(HERE / "messages" / "mod_table.json")
 ERRORS = json.loads((HERE.parent / "errors" / "errors.json").read_text(encoding="utf-8"))
 # What a renderer reports for a character it did not load (character_change_failed.reason, hello.fallback.code).
 CHARACTER_CHANGE_FAILED_REASONS = {e["code"] for e in ERRORS["errors"] if e["component"] in ("renderer", "library")}
@@ -141,18 +140,6 @@ def check_capability(m, direction, caps):
         return []
     needs = dict.fromkeys(schema.needs(MESSAGES[direction][m["type"]], m))
     return [f"{m['type']} needs {n!r} in this side's hello.capabilities" for n in needs if n not in caps]
-
-
-def check_mod_settings_arg(text):
-    """The JSON value of --agentic-complex-mod-settings: set_character's mod_settings table."""
-    if len(text.encode("utf-8")) > MAX_LINE:
-        return [f"--agentic-complex-mod-settings longer than {MAX_LINE} bytes"]
-    try:
-        value = json.loads(text, parse_constant=reject_constant)
-    except ValueError as e:
-        return [f"--agentic-complex-mod-settings is not JSON ({e.__class__.__name__})"]
-    return [f"--agentic-complex-mod-settings{'.' + path if path else ''}: {what}"
-            for path, what in schema.problems(MOD_TABLE, value)]
 
 
 def check_lines(raw, direction, session):

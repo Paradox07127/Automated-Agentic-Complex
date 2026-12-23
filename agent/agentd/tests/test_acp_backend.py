@@ -41,8 +41,8 @@ class AcpHarnessCase(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
 
-    def agent(self, script, **env):
-        return support.program(self.bin, "claude-agent-acp", FAKE, FAKE_ACP_SCRIPT=script, FAKE_ACP_LOG=self.log, **env)
+    def agent(self, script):
+        return support.program(self.bin, "claude-agent-acp", FAKE, FAKE_ACP_SCRIPT=script, FAKE_ACP_LOG=self.log)
 
     def agent_log(self, event):
         with open(self.log, encoding="utf-8") as f:

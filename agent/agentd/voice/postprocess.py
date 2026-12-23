@@ -1,5 +1,4 @@
-"""The TTS service's `fix` for the local gsv.cpp engine's PCM: a copy of voice/tts-service/postprocess.py (numpy only);
-test_voice_postprocess checks it against that file."""
+"""The TTS service's `fix` for the local gsv.cpp engine's PCM: a copy of voice/tts-service/postprocess.py (numpy only)."""
 import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view as windows
 

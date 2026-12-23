@@ -472,7 +472,7 @@ class Director:
             self._focus_walk(s, now)
             if not self._climb_from_cover(s, now):
                 self._follow_routine(s, now, False, facts, seated, thinking)
-            self._typing_nod(s, now)
+            self._typing_nod()
             if self._plan is None and not any(r["spec"]["trigger"]["source"] == "tick"
                                               for r in self.port.active.values()):
                 self.level = "idle"
@@ -1020,7 +1020,7 @@ class Director:
         if self.level in GLANCE_LEVELS and face is not None and face["reason"] in GLANCE_FACES:
             self.port.face_user(s, face)
 
-    def _typing_nod(self, s, now):
+    def _typing_nod(self):
         if not self._meeting and self._one_shot is None and not self.port.performing() and self.routine.urge_nod():
             self.port.gesture("acknowledge")
 
@@ -1205,7 +1205,7 @@ class Director:
         if paused or self._meeting or s.get("activity") == "switching" or self.port.performing():
             return  # it changes port.active when it ends, which the next _moment sees
         working = s["session"] is not None and s["state"] in ACCOMPANY
-        moment = self._moment(s, working, seated, present, now)
+        moment = self._moment(s, working, seated, present)
         waiting = self._waiting
         if waiting is not None and waiting[0] == moment and (waiting[1] is None or self.port.busy_on(
                 waiting[1]["type"], waiting[1]["target"], now, _key(waiting[1]))):
@@ -1241,7 +1241,7 @@ class Director:
                 and (self._plan is None or self._running(self._plan["id"]) is None):
             self._follow_routine(s, now, False, self._facts, self.port.posture() in SEATED_POSTURES)
 
-    def _moment(self, s, working, seated, present, now):
+    def _moment(self, s, working, seated, present):
         """What decides whether her routine can start something."""
         return (self.port.body_state.read()[1],
                 tuple(i for i, r in self.port.active.items() if not r["spec"].get("chosen")), self.port.stage(),

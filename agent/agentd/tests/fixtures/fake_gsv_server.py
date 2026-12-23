@@ -5,19 +5,10 @@ The first argument picks the program: "server" or "sidecar". Environment:
 FAKE_GSV_RECORD     a file that gets one JSON line per start, {"who", "pid", "argv", "at"}, and per /tts request
                     ("tts", with its "body") and per stream the client left ("tts-disconnected"); "at" is time.time()
 FAKE_GSV_DEVICES    what --list-devices prints
-FAKE_GSV_LIST_S     seconds --list-devices takes before it records and prints
 FAKE_GSV_SERVER_EXIT  set: the server prints a load error and exits 1, as when the default voice fails to load
-FAKE_GSV_SIDECAR_NEVER_READY  set: the sidecar's /health keeps saying ready: false
-FAKE_GSV_SIDECAR_WARM_FILE  a file: the sidecar's /health says ready: false until it exists, as while it warms its
-                    Chinese front end
-FAKE_GSV_SIDECAR_WARM_FAIL  set: the sidecar's warm-up thread dies of a missing module and its /health keeps saying
-                    ready: false, each one logged after the traceback as text_sidecar.py logs them
-FAKE_GSV_TTS_STATUS  an HTTP status /tts answers with a sidecar error instead of audio
-FAKE_GSV_TTS_EMPTY  set: the stream ends after its WAV header, as when synthesis fails once streaming
 FAKE_GSV_TTS_FAIL   set: synthesis fails after the first segment; the stream counts it in /metrics' errors and then
                     ends as a whole one does (gsv_server.cpp:1150-1157)
-FAKE_GSV_TTS_HOLD   set: the stream keeps sending segments until the client disconnects
-FAKE_GSV_HIDE_VOICES  set: a rescan finds no voice under <models>/voices"""
+FAKE_GSV_TTS_HOLD   set: the stream keeps sending segments until the client disconnects"""
 import argparse
 import glob
 import http.client
@@ -151,22 +142,7 @@ def sidecar(argv):
     args = parser.parse_args(argv)
     record("sidecar")
     watch_parent(args.parent_pid)
-    never = os.environ.get("FAKE_GSV_SIDECAR_NEVER_READY")
-    warm_file = os.environ.get("FAKE_GSV_SIDECAR_WARM_FILE")
-    warm_fail = os.environ.get("FAKE_GSV_SIDECAR_WARM_FAIL")
-    if warm_fail:
-        def warm():
-            raise ModuleNotFoundError("No module named 'cn2an'")
-        thread = threading.Thread(target=warm, name="Thread-2 (warm)")
-        thread.start()
-        thread.join()
-
-    def health():
-        if warm_fail:
-            print('[sidecar] "GET /health HTTP/1.1" 200 -', flush=True)
-        return {"ok": True, "ready": not never and not warm_fail and (not warm_file or os.path.exists(warm_file)),
-                "warm_ms": 0.0}
-    serve(args.port, health)
+    serve(args.port, lambda: {"ok": True, "ready": True, "warm_ms": 0.0})
 
 
 def server(argv):
@@ -189,7 +165,6 @@ def server(argv):
             sys.exit(2)
         i += 1
     if list_devices:
-        time.sleep(float(os.environ.get("FAKE_GSV_LIST_S", "0")))
         record("list-devices")
         print(os.environ.get("FAKE_GSV_DEVICES", "ggml devices (0):"))
         return
@@ -212,8 +187,6 @@ def server(argv):
 
     def scan():
         """The voices under <models>/voices/*/manifest.json by their "name" (svc_core.h:466-523)."""
-        if os.environ.get("FAKE_GSV_HIDE_VOICES"):
-            return {"default"}
         names = {"default"}
         for path in glob.glob(os.path.join(values["--models"], "voices", "*", "manifest.json")):
             with open(path, encoding="utf-8") as file:
@@ -252,9 +225,6 @@ def server(argv):
             return
         body = json.loads(handler.rfile.read(int(handler.headers["Content-Length"])))
         record("tts", body=body)
-        status = os.environ.get("FAKE_GSV_TTS_STATUS")
-        if status:
-            return error(handler, int(status), "sidecar", "text sidecar unreachable")
         ref = os.path.abspath(body.get("ref_audio_path", ""))
         if not any(ref.startswith(os.path.join(os.path.abspath(path), "")) for path in allow):  # gsv_server.cpp:334-336
             return error(handler, 403, "forbidden", "ref_audio_path is not under an allowed directory")
@@ -274,17 +244,16 @@ def server(argv):
             handler.wfile.flush()
         try:
             chunk(wav_stream_header())
-            if not os.environ.get("FAKE_GSV_TTS_EMPTY"):
-                index = 0
-                deadline = time.monotonic() + 20
-                while index < SEGMENTS or os.environ.get("FAKE_GSV_TTS_HOLD") and time.monotonic() < deadline:
-                    chunk(segment_pcm(index))
-                    index += 1
-                    if os.environ.get("FAKE_GSV_TTS_FAIL"):
-                        errors += 1
-                        break
-                    if os.environ.get("FAKE_GSV_TTS_HOLD"):
-                        time.sleep(0.05)
+            index = 0
+            deadline = time.monotonic() + 20
+            while index < SEGMENTS or os.environ.get("FAKE_GSV_TTS_HOLD") and time.monotonic() < deadline:
+                chunk(segment_pcm(index))
+                index += 1
+                if os.environ.get("FAKE_GSV_TTS_FAIL"):
+                    errors += 1
+                    break
+                if os.environ.get("FAKE_GSV_TTS_HOLD"):
+                    time.sleep(0.05)
             chunk(b"")
         except OSError:  # the client left: gsv_server stops at the next segment boundary (svc_core.h:1505,1531)
             record("tts-disconnected")

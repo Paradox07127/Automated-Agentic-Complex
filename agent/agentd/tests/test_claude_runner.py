@@ -27,10 +27,10 @@ TOOLS = [{"name": "fixture_read", "description": "Read a fixture",
 SYSTEM_PROMPT = "-Synthetic personal assistant."
 
 
-def fake_cli(directory, script="normal", **env):
+def fake_cli(directory, script="normal"):
     """An executable `claude` in `directory` that runs the fake with its script; the runner passes no test env on."""
     log = os.path.join(directory, "cli.jsonl")
-    return support.program(directory, "claude", FAKE, FAKE_CLAUDE_SCRIPT=script, FAKE_CLAUDE_LOG=log, **env), log
+    return support.program(directory, "claude", FAKE, FAKE_CLAUDE_SCRIPT=script, FAKE_CLAUDE_LOG=log), log
 
 
 def cli_log(log, event):

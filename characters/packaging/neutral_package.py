@@ -41,7 +41,7 @@ def attachment(target, load):return dict(target=target, load=load, store='store'
 
 def vertex_adapter(p, product):
     """The Mac fullscreen VS: product kernels keep their source VS with the Y complement; original fullscreen draws run the Unity
-    helper VS, except in passes that test depth/stencil (frame_build native_resolve), which run their compiled source VS."""
+    helper VS, except in passes that test depth/stencil, which run their compiled source VS."""
     if product:return PRODUCT_VS
     return None if 'depth' in p or 'stencil' in p else HELPER_VS
 

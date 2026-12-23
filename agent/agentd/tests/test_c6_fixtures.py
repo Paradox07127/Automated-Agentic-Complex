@@ -100,10 +100,10 @@ BAD_BODIES = {
     "session-start-request.json": ({"target": "gemini", "cwd": "/tmp", "prompt": "p"}, "target"),
     "reset-request.json": ({"confirm": "yes"}, "confirm"),
 }
-# GET routes whose bodies test_c6_schemas_ip1e and test_c6_schemas_ip1d check on servers seeded for them.
-SEEDED_ELSEWHERE = {"/components", "/live/key", "/motion/settings", "/motions/library", "/mocap/settings", "/mocap/health",
-                    "/character/models", "/voice/base", "/voice/models", CHARACTER_BINDING_PATH, CHARACTER_VOICE_PATH,
-                    CHARACTER_VOICE_BREEZE_PATH, CHARACTER_VOICE_REFERENCES_PATH, CHARACTER_MOTION_GROUPS_PATH}
+# GET routes whose bodies need rows or files seed_reads does not make; no body of theirs is checked here.
+NOT_SEEDED = {"/components", "/live/key", "/motion/settings", "/motions/library", "/mocap/settings", "/mocap/health",
+              "/character/models", "/voice/base", "/voice/models", CHARACTER_BINDING_PATH, CHARACTER_VOICE_PATH,
+              CHARACTER_VOICE_BREEZE_PATH, CHARACTER_VOICE_REFERENCES_PATH, CHARACTER_MOTION_GROUPS_PATH}
 
 SEEDS = range(4)  # random fitting bodies per route, besides its schema's examples
 STRINGS = ("", " ", "a", "周报", "回答先给结论", "hello world", "x" * 300, "🙂", "line\nbreak")
@@ -247,7 +247,7 @@ class C6SchemaTest(unittest.TestCase):
     def setUp(self):
         enable_plugins(self)
         self.tmp = tempfile.TemporaryDirectory()
-        # A cleanup, so it runs after the cleanups that close the stores seed_reads and seed_diagnostics open in it.
+        # A cleanup, so it runs after the cleanups that close the stores seed_reads opens in it.
         self.addCleanup(self.tmp.cleanup)
         state = Path(self.tmp.name)
         # One signed-in profile, so the array item is compared too.
@@ -602,7 +602,7 @@ class C6SchemaTest(unittest.TestCase):
         self.assertEqual(request(self.server, "POST", "/user/coarse", unread)[0], 200)  # the helper read no input time
 
     def test_get_bodies_match_schemas(self):
-        backed = [r for r in REGISTRY if r.method == "GET" and r.response is not None and r.path not in SEEDED_ELSEWHERE]
+        backed = [r for r in REGISTRY if r.method == "GET" and r.response is not None and r.path not in NOT_SEEDED]
         self.assertTrue(backed)
         self.seed_reads()
         for route in backed:

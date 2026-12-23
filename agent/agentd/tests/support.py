@@ -109,19 +109,17 @@ HANG = 60.0  # s: a bound only a hang reaches; waits for work that ends on its o
 class BreezeServer:
     """A breeze-server double on a loopback port, its routes under prefix. With a token every route answers 401 without
     it; GET /health answers health; POST /v1/voices registers its clip as voice v<n>; POST /v1/audio/speech answers 404
-    for a voice_id it does not know (always_404: for every one), else streams pcm in HTTP chunks of the sizes in splits,
-    then its last chunk unless drop is set. While hold is set the stream waits after each chunk until go. conflicts: the
-    next speech requests answered 409, as while a cut one still runs; refused counts them. forget() drops every voice,
-    as a restart does. requests lists each (method, path, Authorization header); voices each registration's (ref_text,
+    for a voice_id it does not know, else streams pcm in HTTP chunks of the sizes in splits,
+    then its last chunk. While hold is set the stream waits after each chunk until go. forget() drops every voice, as a
+    restart does. requests lists each (method, path, Authorization header); voices each registration's (ref_text,
     clip bytes); speeches each speech request's fields."""
 
-    def __init__(self, test, token=None, prefix="", port=0, pcm=b"\x01\x02" * 64, splits=None):
+    def __init__(self, test, token=None, prefix="", pcm=b"\x01\x02" * 64, splits=None):
         import email
         import email.policy
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-        self.prefix, self.pcm, self.splits, self.drop, self.always_404 = prefix, pcm, splits or [len(pcm)], False, False
+        self.prefix, self.pcm, self.splits = prefix, pcm, splits or [len(pcm)]
         self.health = {"status": "ok", "sample_rate": 24000, "loaded": True}
-        self.conflicts = self.refused = 0
         self.requests, self.voices, self.speeches, self.known = [], [], [], set()
         self.hold, self.go = threading.Event(), threading.Event()
         owner = self
@@ -177,12 +175,8 @@ class BreezeServer:
                     return self.answer(200, {"id": f"v{len(owner.voices)}"})
                 if route != "/v1/audio/speech":
                     return self.answer(404, {"error": "not found"})
-                if owner.conflicts:
-                    owner.conflicts -= 1
-                    owner.refused += 1
-                    return self.answer(409, {"error": "busy"})
                 owner.speeches.append(fields)
-                if owner.always_404 or fields["voice_id"] not in owner.known:
+                if fields["voice_id"] not in owner.known:
                     return self.answer(404, {"error": "unknown voice_id"})
                 self.send_response(200)
                 self.send_header("Transfer-Encoding", "chunked")
@@ -198,14 +192,11 @@ class BreezeServer:
                         self.wfile.flush()
                         if owner.hold.is_set():
                             owner.go.wait(10)
-                    if owner.drop:
-                        self.close_connection = True
-                        return
                     self.wfile.write(b"0\r\n\r\n")
                 except OSError:
                     pass
 
-        self.httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.httpd.handle_error = lambda request, address: None  # a client that leaves mid-stream
         self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}{prefix}"
         serve_in_thread(self.httpd)

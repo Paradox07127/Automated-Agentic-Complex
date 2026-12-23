@@ -1,6 +1,6 @@
 """Stand-in for `codex app-server` (JSON-RPC lines on stdio, no "jsonrpc" field) in tests.
 
-"慢" streams deltas until turn/interrupt; "写文件" sends a commandExecution approval request first."""
+"写文件" sends a commandExecution approval request first."""
 import json
 import queue
 import sys
@@ -32,18 +32,6 @@ def complete(thread, turn, status, text):
 
 def run_turn(thread, turn, text):
     emit({"method": "turn/started", "params": {"threadId": thread, "turn": {"id": turn, "status": "inProgress"}}})
-    if "慢" in text:
-        for i in range(200):
-            emit({"method": "item/agentMessage/delta", "params": {"threadId": thread, "turnId": turn,
-                                                                  "itemId": "m1", "delta": f"第{i}段"}})
-            try:
-                msg = inbox.get(timeout=0.05)
-            except queue.Empty:
-                continue
-            if msg and msg["method"] == "turn/interrupt":
-                emit({"id": msg["id"], "result": {}})
-                return complete(thread, turn, "interrupted", None)
-        return complete(thread, turn, "completed", "慢慢说完了")
     if "写文件" in text:
         emit({"method": "item/started", "params": {"threadId": thread, "turnId": turn, "item": {
             "type": "commandExecution", "id": "c1", "command": "touch x.txt"}}})

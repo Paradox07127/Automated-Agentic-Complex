@@ -1,7 +1,6 @@
 """Stand-in for `claude -p --input-format stream-json --output-format stream-json` in tests.
 
-"慢" streams until interrupted; "等" streams nothing until interrupted; "写文件" asks agentd's PermissionRequest hook
-from --settings first."""
+"写文件" asks agentd's PermissionRequest hook from --settings first."""
 import json
 import queue
 import sys
@@ -37,9 +36,9 @@ def ask_permission():
     return decision.get("hookSpecificOutput", {}).get("decision", {}).get("behavior", "deny")
 
 
-def result(text, reason="completed"):
+def result(text):
     emit({"type": "result", "subtype": "success", "is_error": False, "result": text,
-          "session_id": session, "terminal_reason": reason})
+          "session_id": session, "terminal_reason": "completed"})
 
 
 threading.Thread(target=read, daemon=True).start()
@@ -51,30 +50,7 @@ while True:
         continue
     text = message["message"]["content"]
     emit({"type": "system", "subtype": "init", "session_id": session})
-    if "慢" in text:
-        interrupted = False
-        for i in range(200):
-            emit({"type": "assistant", "message": {"content": [{"type": "text", "text": f"第{i}段"}]}})
-            try:
-                control = inbox.get(timeout=0.05)
-            except queue.Empty:
-                continue
-            if control and control.get("type") == "control_request":
-                emit({"type": "control_response", "response": {"subtype": "success",
-                                                               "request_id": control["request_id"]}})
-                if control["request"]["subtype"] == "interrupt":
-                    interrupted = True
-                    break
-        result("", "aborted_streaming" if interrupted else "completed")
-    elif "等" in text:
-        while (control := inbox.get()) is not None and control.get("type") == "control_request":
-            emit({"type": "control_response", "response": {"subtype": "success", "request_id": control["request_id"]}})
-            if control["request"]["subtype"] == "interrupt":
-                break
-        if control is None:
-            break
-        result("", "aborted_streaming")
-    elif "写文件" in text:
+    if "写文件" in text:
         emit({"type": "assistant", "message": {"content": [
             {"type": "tool_use", "name": "Write", "input": {"file_path": "x.txt", "content": "hi"}}]}})
         behavior = ask_permission()

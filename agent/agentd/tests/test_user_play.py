@@ -13,7 +13,6 @@ from test_spatial import BODY, SpatialCase  # noqa: E402
 USER_ENDED = {"behavior_id": None, "origin": "user", "phase": "ended", "resting": True, "busy": False, "clip": "wave"}
 DANCE = "imported_vmd_demo"  # an imported MMD dance's clip
 CAPS = {"short_walk": None, "sit": None, "climb_window_top": None}
-STAGE_BOX = {**CAPS, "climb_window_top": "stage_box"}  # the renderer's report once a dance plays centred on its stage
 
 
 def start_play(sp, clip):

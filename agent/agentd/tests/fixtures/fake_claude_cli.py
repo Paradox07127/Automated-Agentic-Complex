@@ -3,41 +3,22 @@
 
 It answers control requests; mcp_set_servers starts its agentic_complex server and sends system/init (model
 claude-fake-1, the MCP tools, the built-in agents and plugin the real CLI lists) before its reply. Each turn starts with
-system/init again, as the real CLI's does, its tools the MCP tools plus FAKE_CLAUDE_EXTRA_TOOLS comma-separated, and the
-JSON object FAKE_CLAUDE_INIT_FIELDS over its other fields. FAKE_CLAUDE_SCRIPT picks the turn:
+system/init again, as the real CLI's does. FAKE_CLAUDE_SCRIPT picks the turn:
 normal  streams "Hello ", calls the first MCP tool as toolu_1, streams "world", then a result with usage and cost;
-auth    the CLI's authentication_failed notice and an is_error result;
-rate    the CLI's rate_limit notice and an is_error result with api_error_status 429;
-permission  asks the --permission-prompt-tool about a Bash call and answers with the behavior it returned;
-hook    sends a PostToolUse hook_callback for the first hook initialize registered (or "hook_0") and answers with the
-        reply's additionalContext, or "refused" when the reply is an error.
-FAKE_CLAUDE_LOG names a JSON-lines file that records argv, cwd and pid, the MCP tool replies and each stdin message.
-Without mcp_set_servers it starts no MCP server. The initialize reply lists MODELS and an account whose tokenSource is
-FAKE_CLAUDE_TOKEN_SOURCE (unset: none given, as a signed-in CLI answers; "none": signed out).
+permission  asks the --permission-prompt-tool about a Bash call and answers with the behavior it returned.
+FAKE_CLAUDE_LOG names a JSON-lines file that records the permission tool's replies.
 """
 import json
 import os
-import queue
 import subprocess
 import sys
 import threading
 
 SCRIPT = os.environ.get("FAKE_CLAUDE_SCRIPT", "normal")
 LOG = os.environ.get("FAKE_CLAUDE_LOG")
-EXTRA_TOOLS = [name for name in os.environ.get("FAKE_CLAUDE_EXTRA_TOOLS", "").split(",") if name]
-INIT_FIELDS = json.loads(os.environ.get("FAKE_CLAUDE_INIT_FIELDS") or "{}")
 SESSION = "11111111-2222-3333-4444-555555555555"
 write_lock = threading.Lock()
-state = {"mcp": None, "tools": [], "costs": 0.0, "hooks": None, "replies": queue.Queue()}
-EFFORTS = ["low", "medium", "high", "xhigh", "max"]
-MODELS = [{"value": "default", "resolvedModel": "claude-fake-1", "displayName": "Default (recommended)",
-           "supportsEffort": True, "supportedEffortLevels": EFFORTS},
-          {"value": "opus", "resolvedModel": "claude-fake-2", "displayName": "Opus", "supportsEffort": True,
-           "supportedEffortLevels": EFFORTS},
-          {"value": "sonnet", "resolvedModel": "claude-fake-1", "displayName": "Sonnet", "supportsEffort": True,
-           "supportedEffortLevels": ["low", "medium", "high", "max"]},
-          {"value": "claude-fake-1", "resolvedModel": "claude-fake-1", "displayName": "Fake 1", "supportsEffort": None,
-           "supportedEffortLevels": None}]
+state = {"mcp": None, "tools": [], "costs": 0.0}
 
 
 def log(event, **fields):
@@ -56,9 +37,9 @@ def stream(event):
     send({"type": "stream_event", "event": event, "parent_tool_use_id": None, "uuid": os.urandom(8).hex()})
 
 
-def assistant(message_id, content, **extra):
+def assistant(message_id, content):
     send({"type": "assistant", "message": {"id": message_id, "type": "message", "role": "assistant",
-          "model": extra.pop("model", "claude-fake-1"), "content": content}, "parent_tool_use_id": None, **extra})
+          "model": "claude-fake-1", "content": content}, "parent_tool_use_id": None})
 
 
 def text_message(message_id, text, stop=True):
@@ -101,19 +82,19 @@ def result(**fields):
           "modelUsage": {"claude-fake-1": {"inputTokens": 12, "outputTokens": 8}}, **fields})
 
 
-def init(extra=(), **fields):
+def init():
     send({"type": "system", "subtype": "init", "cwd": os.getcwd(), "model": "claude-fake-1", "permissionMode": "dontAsk",
-          "tools": ["mcp__agentic_complex__" + t["name"] for t in state["tools"]] + list(extra),
+          "tools": ["mcp__agentic_complex__" + t["name"] for t in state["tools"]],
           "mcp_servers": [{"name": "agentic_complex", "status": "connected"}], "apiKeySource": "none",
           "slash_commands": [], "skills": [], "agents": ["general-purpose", "Explore"],
-          "plugins": [{"name": "cc-plugin-agents-md", "path": "builtin", "source": "cc-plugin-agents-md@builtin"}], **fields})
+          "plugins": [{"name": "cc-plugin-agents-md", "path": "builtin", "source": "cc-plugin-agents-md@builtin"}]})
 
 
-def turn(prompt):
-    init(EXTRA_TOOLS, **INIT_FIELDS)
+def turn():
+    init()
     if SCRIPT == "normal":
         text_message("msg_1", "Hello ", stop=False)
-        name = state["tools"][0]["name"] if state["tools"] else "missing"
+        name = state["tools"][0]["name"]
         call = {"type": "tool_use", "id": "toolu_1", "name": "mcp__agentic_complex__" + name, "input": {"path": "notes.txt"}}
         stream({"type": "content_block_start", "index": 1, "content_block": {**call, "input": {}}})
         stream({"type": "content_block_delta", "index": 1,
@@ -123,57 +104,27 @@ def turn(prompt):
         stream({"type": "message_delta", "delta": {"stop_reason": "tool_use"}})
         stream({"type": "message_stop"})
         reply = state["mcp"].call("tools/call", {"name": name, "arguments": call["input"]})
-        log("tool_result", reply=reply)
         send({"type": "user", "message": {"role": "user", "content": [
-            {"type": "tool_result", "tool_use_id": "toolu_1", "content": (reply or {}).get("result", {}).get("content")}]},
+            {"type": "tool_result", "tool_use_id": "toolu_1", "content": reply["result"]["content"]}]},
             "parent_tool_use_id": None})
         text_message("msg_2", "world")
         result(result="world")
-    elif SCRIPT == "auth":
-        notice = "Invalid API key · Please run /login"
-        assistant("msg_err", [{"type": "text", "text": notice}], model="<synthetic>", error="authentication_failed")
-        result(is_error=True, result=notice, stop_reason="stop_sequence")
-    elif SCRIPT == "rate":
-        notice = "API Error: Request rejected (429) · you have been rate limited"
-        assistant("msg_err", [{"type": "text", "text": notice}], model="<synthetic>", error="rate_limit")
-        result(is_error=True, result=notice, api_error_status=429)
     elif SCRIPT == "permission":
-        argv = state["argv"]
-        tool = argv[argv.index("--permission-prompt-tool") + 1].removeprefix("mcp__agentic_complex__")
+        tool = sys.argv[sys.argv.index("--permission-prompt-tool") + 1].removeprefix("mcp__agentic_complex__")
         reply = state["mcp"].call("tools/call", {"name": tool, "arguments": {
             "tool_name": "Bash", "input": {"command": "ls"}, "tool_use_id": "toolu_p"}})
         log("permission_reply", reply=reply)
         behavior = json.loads(reply["result"]["content"][0]["text"])["behavior"]
         text_message("msg_1", behavior)
         result(result=behavior)
-    elif SCRIPT == "hook":
-        ids = [i for matcher in (state["hooks"] or {}).get("PostToolUse", []) for i in matcher["hookCallbackIds"]]
-        send({"type": "control_request", "request_id": "cli_1", "request": {
-            "subtype": "hook_callback", "callback_id": ids[0] if ids else "hook_0", "tool_use_id": "toolu_1",
-            "input": {"hook_event_name": "PostToolUse", "tool_name": "Read", "tool_input": {"file_path": "notes.txt"},
-                      "tool_response": "fixture", "tool_use_id": "toolu_1"}}})
-        reply = state["replies"].get(timeout=10)
-        log("hook_reply", reply=reply)
-        text = reply["response"]["hookSpecificOutput"]["additionalContext"] if reply["subtype"] == "success" else "refused"
-        text_message("msg_1", text)
-        result(result=text)
 
 
 def main():
-    argv = state["argv"] = sys.argv[1:]
-    log("argv", argv=argv, cwd=os.getcwd(), pid=os.getpid())
     for line in sys.stdin:
         message = json.loads(line)
-        log("stdin", message=message)
-        if message.get("type") == "control_response":
-            state["replies"].put(message["response"])
-        elif message.get("type") == "control_request":
+        if message.get("type") == "control_request":
             subtype = message["request"].get("subtype")
-            if subtype == "initialize":
-                state["hooks"] = message["request"].get("hooks")
-            account = {"apiProvider": "firstParty", "tokenSource": os.environ.get("FAKE_CLAUDE_TOKEN_SOURCE")}
-            response = {"commands": [], "models": MODELS, "account": account, "pid": os.getpid(),
-                        "claude_code_version": "2.1.327-fake"} if subtype == "initialize" else {}
+            response = {"claude_code_version": "2.1.327-fake"} if subtype == "initialize" else {}
             if subtype == "mcp_set_servers":
                 state["mcp"] = Mcp(message["request"]["servers"]["agentic_complex"])
                 state["mcp"].call("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
@@ -184,7 +135,7 @@ def main():
             send({"type": "control_response", "response": {"subtype": "success", "request_id": message["request_id"],
                                                            "response": response}})
         elif message.get("type") == "user":
-            threading.Thread(target=turn, args=(message["message"]["content"],), daemon=True).start()
+            threading.Thread(target=turn, daemon=True).start()
 
 
 if __name__ == "__main__":
