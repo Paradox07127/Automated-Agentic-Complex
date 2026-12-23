@@ -730,14 +730,18 @@ class LiveSessions:
             if phase == "presence":
                 return 200, {"ok": True}
             if live.reopening and (phase == "text" or phase == "interrupt" and "input" not in data):
-                stopped = phase == "interrupt" or stops(data["text"].strip())
-                if stopped and live.lost and live.lost[0]:
-                    live.lost[0] = live.held = None
+                if phase == "text" and not stops(data["text"].strip()):
+                    live.held = data, egress
+                    return 200, {"ok": True}
+                if live.held or live.queued or live.routing or live.lost and live.lost[0]:
+                    if live.lost:
+                        live.lost[0] = None
+                    live.held = None
                     live.drop_queue()
                     self._notice(live, "interrupted")
-                elif phase == "text":
-                    live.held = data, egress
-                return 200, {"ok": True}
+                    return 200, {"ok": True}
+                if phase == "interrupt":
+                    return 200, {"ok": True}
             if phase in ("nudge", "interrupt") and live.waiting:
                 if not live.notice or live.notice.get("token") != data["token"]:
                     return 409, {"error": "stale_turn"}

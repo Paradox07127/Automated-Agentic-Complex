@@ -930,7 +930,7 @@ const frames: FrameHub | null = sharedBlacklist && new FrameHub({
   reader: helperDisplays ?? media, displays: helperDisplays ? () => helperDisplays.displays() : displays, screens: displays, cursorScreen, helper,
   blacklist: () => sharedBlacklist.rules(),
   drawing: () => overlays.annotation?.drawingWindow ?? null,
-  panelBounds: () => collaboration.bounds(),
+  panelBounds: () => collaboration.bounds(), panelWindow: () => collaboration.windowId(),
   avatar: () => {
     const pid = renderer.pid, windowId = hostLink.avatarWindowNumber;
     if (!pid || !windowId) return null;

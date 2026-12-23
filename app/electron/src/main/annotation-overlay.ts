@@ -13,6 +13,7 @@ import { type RawWindow, readWindows } from '../common/surfaces.ts';
 import type { HelperAnswer, HelperPort } from '../common/push-to-talk.ts';
 import { InteractiveOverlay, type OverlayOptions, within } from './interactive-overlay.ts';
 import { watch } from './ops/events.ts';
+import { sourceWindowId } from './stream/frames.ts';
 import { handleAnnotations } from './wiring.ts';
 import type { AnnotationStyle } from '../../../../protocol/ui-bridge/annotations.mts';
 import type { PageOps } from './ops/context.ts';
@@ -78,9 +79,7 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
    * The compositor may still hold an earlier label after the list changes. */
   get drawingWindow(): number | null {
     if (!this.open || this.hadText || !this.win || this.win.isDestroyed()) return null;
-    const match = /^window:(\d+):\d+$/.exec(this.win.getMediaSourceId());
-    const id = Number(match?.[1]);
-    return Number.isSafeInteger(id) && id > 0 ? id : null;
+    return sourceWindowId(this.win.getMediaSourceId()) || null;
   }
 
   /** Load the transparent page while a visual action is being planned. Until a mark actually

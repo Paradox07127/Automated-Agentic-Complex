@@ -53,6 +53,7 @@ interface Ports {
   /** The shell's dedicated text-free drawing canvas. No other overlay qualifies. */
   drawing(): number | null;
   panelBounds(): Rect | null;
+  panelWindow(): number | null;
   avatar(): DesktopFrame['target'];
   /** Asks the capture to leave out `windowIds` and returns those of them that every shown picture already leaves out:
    *  no pixel of them to mask. macOS leaves any window out (ScreenCaptureKit); Windows only her player surface (display affinity). */
@@ -109,6 +110,8 @@ interface Snapshot {
   refusal: string;
   /** Taken while the panel held the focus, under `barFocusSafe` in place of `focusClear`. */
   panel: boolean;
+  /** The last sample has the panel in front, also for a moment after its focus ended: the window behind it is not known. */
+  behindPanel: boolean;
   page: string | null;
   /** What the picture is painted over with: the parts of the refused windows that show and are not left out. */
   masks: Rect[];
@@ -257,7 +260,8 @@ async function snapshot(p: Ports, look: Look, retryCanvas = true): Promise<Snaps
   const page = front && mayBePrivate(front.bundleId) ? JSON.stringify([tab.host, front.title, frontTitle]) : null;
   const kept = page !== null && target !== null && target.windowId === front!.windowId && frontTitle
     ? { app: front!.bundleId, windowId: target.windowId, title: frontTitle, state: tab } : null;
-  return { panel: barFocused, masks, whole, blocked, allowed: only || rules.mode === 'allow' ? visible : undefined, only: !!only, refusal, target, windows, page, tab: kept };
+  const bar = p.panelWindow(), behindPanel = !target && bar !== null && front?.windowId === bar;
+  return { panel: barFocused, behindPanel, masks, whole, blocked, allowed: only || rules.mode === 'allow' ? visible : undefined, only: !!only, refusal, target, windows, page, tab: kept };
 }
 
 /** What whole-screen motion paints over: her figure, our panel and what shows of our windows, or she would follow herself. */
@@ -276,7 +280,7 @@ const MOTION_READS = 5;
 
 const WINDOW_SOURCE = /^window:(\d+)(?::|$)/;
 
-function motionWindowId(id: string): number | null {
+export function sourceWindowId(id: string): number | null {
   const m = WINDOW_SOURCE.exec(id);
   return m && Number(m[1]);
 }
@@ -356,8 +360,14 @@ export class FrameHub {
           throw e;
         });
         if (!view || view.panel !== this.p.panelFocused()) return null;
-        // While the panel holds the focus the page of the browser window worked on cannot be read: the last picture stands.
-        if (view.panel && this.focus && !view.target && view.windows.some(w => w.windowId === this.focus!.windowId)) return null;
+        if (view.behindPanel) {
+          // The last picture stands while the window it was taken of is there.
+          if (this.focus && !view.windows.some(w => w.windowId === this.focus!.windowId)) {
+            this.focus = null;
+            lost('');
+          }
+          return null;
+        }
         const previous = canvas;
         canvas = this.p.drawing();
         // The compositor can list the old surface after destroy(). Discard that list and
@@ -497,9 +507,9 @@ export class FrameHub {
     const list = await this.p.helper.request('windows.list', {});
     if (!list.ok || this.closed()) return [];
     const pids = this.p.ownPids();
-    const ours = new Set([...own.map(motionWindowId), ...decodeWindows(list.result).filter(w => pids.includes(w.pid)).map(w => w.windowId)]);
+    const ours = new Set([...own.map(sourceWindowId), ...decodeWindows(list.result).filter(w => pids.includes(w.pid)).map(w => w.windowId)]);
     return sources.filter(s => {
-      const n = motionWindowId(s.id);
+      const n = sourceWindowId(s.id);
       return n === null || !ours.has(n);
     });
   }
@@ -516,7 +526,7 @@ export class FrameHub {
     this.motion = ticket;
     try {
       // A display change ends motion (screensChanged), so the screen found now stays its tile.
-      if (motionWindowId(id) === null) {
+      if (sourceWindowId(id) === null) {
         ticket.tile = (await this.p.screens()).find(s => s.id === id) ?? null;
         if (!ticket.tile) throw new Error('stream_ended');
       }

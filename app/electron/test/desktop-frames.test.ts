@@ -20,7 +20,7 @@ function fixture(panelBounds: () => typeof target | null = () => null) {
     rules: parseBlacklist({ mode: 'deny', bundle_ids: ['secret'] }), screenReads: 0, secure: (): boolean | null => false,
     displays: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }], ops: [] as string[], avatarExcluded: false,
     screens: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }],
-    front: { front: { windowId: 42, pid: 10, bundleId: 'editor' } } as AttentionSample,
+    front: { front: { windowId: 42, pid: 10, bundleId: 'editor' } } as AttentionSample, bar: null as number | null,
     browserTab: { ok: true, result: { url_host: 'example.com', incognito: false } } as { ok: true; result: Record<string, unknown> } | { ok: false; error: { code: string; message: string } } };
   const hub = new FrameHub({
     reader: {
@@ -48,7 +48,7 @@ function fixture(panelBounds: () => typeof target | null = () => null) {
       if (op === 'ax.focused' && h.focused) return { ok: true, result: h.focused };
       return { ok: true, result: { focus_clear: h.focusClear, secure_input: op === 'attention.sample' ? h.secure() : false, locked: h.locked } };
     } },
-    ownPids: () => [process.pid, 271], drawing: () => h.drawing, avatar: () => h.avatar, uncaptured: ids => { h.asked.push(ids); return ids.filter(id => h.leftOut.includes(id)); }, avatarExcluded: () => h.avatarExcluded, panelBounds,
+    ownPids: () => [process.pid, 271], drawing: () => h.drawing, avatar: () => h.avatar, uncaptured: ids => { h.asked.push(ids); return ids.filter(id => h.leftOut.includes(id)); }, avatarExcluded: () => h.avatarExcluded, panelBounds, panelWindow: () => h.bar,
     panelFocused: () => h.panel, paused: () => h.paused, hidden: () => h.hidden,
     blacklist: () => h.rules,
     front: () => h.front,
@@ -291,25 +291,66 @@ test('another page in the same browser window is another view', async () => {
   } finally { stop(); }
 });
 
-test('while the panel holds the focus a browser it cannot check keeps its last picture; after it the page is checked again', async () => {
-  const { h, share, requests } = fixture();
+/** The bar's own window in front, as a Windows sample names it while the bar has the focus. */
+const bar = { front: { windowId: 9, pid: process.pid, bundleId: 'local.agenticcomplex.companion' } } as AttentionSample;
+
+test('the window worked on keeps its last picture while the bar holds the focus and until a newer sample names it again', async () => {
   const chrome = { ...foreground, pid: 12, window_id: 55, app_id: 'com.google.Chrome', app_name: 'Google Chrome' };
-  h.windows = [chrome];
-  const browser = { front: { windowId: 55, pid: 12, bundleId: 'com.google.Chrome' } } as AttentionSample;
-  h.front = browser;
-  h.browserTab = { ok: true, result: { url_host: 'example.com', incognito: false, window_id: 55 } };
+  for (const [worked, bundleId] of [[chrome, 'com.google.Chrome'], [foreground, 'editor']] as const) {
+    const { h, share } = fixture();
+    h.windows = [worked];
+    h.bar = 9;
+    const front = h.front = { front: { windowId: worked.window_id, pid: worked.pid, bundleId } } as AttentionSample;
+    h.browserTab = { ok: true, result: { url_host: 'example.com', incognito: false, window_id: 55 } };
+    h.focused = { focus: { pid: process.pid }, app_pid: process.pid };
+    const events: unknown[] = [], done = Promise.withResolvers<void>();
+    let back = false;
+    const stop = share(async frame => {
+      events.push(frame.target?.windowId);
+      if (back) return done.resolve();
+      if (events.length > 1) return;
+      h.panel = true;
+      h.front = bar;
+      setTimeout(() => { h.panel = false; }, 250);
+      setTimeout(() => { back = true; h.front = front; }, 450);
+    }, reason => events.push(reason));
+    try {
+      await done.promise;
+      assert.deepEqual([...new Set(events)], [worked.window_id], bundleId);
+    } finally { stop(); }
+  }
+});
+
+test('sharing that begins with the bar in front sends no picture before the window behind it is known', async () => {
+  const { h, share } = fixture();
+  const editor = h.front, events: unknown[] = [], done = Promise.withResolvers<void>();
+  h.panel = true;
+  h.bar = 9;
+  h.front = bar;
+  h.focused = { focus: { pid: process.pid }, app_pid: process.pid };
+  setTimeout(() => { h.panel = false; }, 150);
+  setTimeout(() => { h.front = editor; }, 350);
+  const stop = share(async frame => { events.push(frame.target?.windowId); done.resolve(); }, reason => events.push(reason));
+  try {
+    await done.promise;
+    assert.deepEqual(events, [42]);
+  } finally { stop(); }
+});
+
+test('the window worked on closing while the bar is in front ends the view at once', async () => {
+  const { h, share } = fixture();
+  h.bar = 9;
   h.focused = { focus: { pid: process.pid }, app_pid: process.pid };
   const events: unknown[] = [], done = Promise.withResolvers<void>();
   const stop = share(async frame => {
-    events.push([frame.target?.windowId, !!frame.gap, requests.length]);
-    if (events.length > 1) return done.resolve();
+    events.push(frame.target?.windowId);
     h.panel = true;
-    h.front = { front: { windowId: 9, pid: process.pid, bundleId: 'local.agenticcomplex.companion' } } as AttentionSample;
-    setTimeout(() => { h.panel = false; h.front = browser; }, 350);
-  }, reason => events.push(reason));
+    h.front = bar;
+    h.windows = [privateWindow];
+  }, reason => { events.push(reason); setTimeout(done.resolve, 250); });
   try {
     await done.promise;
-    assert.deepEqual(events, [[55, false, 1], [55, true, 2]]);
+    assert.deepEqual(events, [42, 'view_changed']);
   } finally { stop(); }
 });
 

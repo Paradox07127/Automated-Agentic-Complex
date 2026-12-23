@@ -7,6 +7,7 @@ import { captureBounds, releaseKeyWindow } from '../platform/index.ts';
 import type { MacAddon } from '../preview/window.ts';
 import { PanelDictation, type DictationPorts } from './dictation.ts';
 import { panelLocation } from './entry.ts';
+import { sourceWindowId } from './frames.ts';
 import { isolated } from './media.ts';
 import type { SharedVoicePress } from '../../common/push-to-talk.ts';
 import type { CollaborationState } from '../../../../../protocol/ui-bridge/desktop.mts';
@@ -242,6 +243,7 @@ export class CollaborationPanel {
       height: Math.max(grown.y + grown.height, now.y + now.height) - y });
   }
   frame() { return this.open()?.getBounds() ?? null; }
+  windowId() { return sourceWindowId(this.open()?.getMediaSourceId() ?? ''); }
   /** The panel at `height` with its bottom edge where it was left, kept inside the work area of its display. */
   private extent(win: BrowserWindow, height: number): Rectangle {
     const now = win.getBounds(), was = this.placed;

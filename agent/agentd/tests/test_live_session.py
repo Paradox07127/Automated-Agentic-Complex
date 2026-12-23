@@ -1043,6 +1043,26 @@ class ReconnectTest(unittest.TestCase):
         self.assertEqual(fresh.texts, [])
         self.assertEqual((notices, s.live._live.turn), (["interrupted"], None))
 
+    def test_a_stop_while_a_sleeping_session_reconnects_drops_the_waiting_request_and_ends_it_only_without_one(self):
+        for asked, stop, on in ((True, dict(phase="text", text="停"), True), (True, dict(phase="interrupt", token="t"), True),
+                                (False, dict(phase="text", text="停"), False)):
+            with self.subTest(asked=asked, stop=stop["phase"]):
+                s, gate = self.stream(), threading.Event()
+                s.router.always = ASK
+                opened = self.connections(s, gate)
+                s.live._live.active -= IDLE_SECONDS
+                s.live.expire()
+                s.provider.emit(Ended("connection_lost"), wait=False)
+                self.assertTrue(support.wait_for(lambda: s.live._live.offline))
+                sent = [dict(phase="text", text="讲个笑话")] if asked else [dict(phase="presence")]
+                for data in (*sent, stop):
+                    self.assertEqual(s.live.input(dict(data, session_id=s.session, mode="auto"), None)[0], 200)
+                gate.set()
+                self.assertTrue(support.wait_for(lambda: opened and (opened[0].closed.is_set() or s.live._live and not s.live._live.reopening)))
+                support.settle(self, "live-wake", "live-route")
+                self.assertEqual((s.live.state()["on"], opened[0].texts), (on, []))
+                self.assertEqual([d["code"] for e, d in s.events if e == "live.notice"][-1:] == ["interrupted"], on)
+
     def test_only_the_last_text_typed_while_it_reconnects_runs_and_never_the_request_a_stop_cut(self):
         s = self.stream()
         s.router.always = ASK
