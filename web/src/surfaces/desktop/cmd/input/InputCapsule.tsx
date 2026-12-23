@@ -2,7 +2,7 @@ import type { KeyboardEventHandler, ReactNode, Ref } from 'react';
 import styles from './InputCapsule.module.css';
 
 /** 白色输入胶囊 */
-export interface InputCapsuleProps {
+interface InputCapsuleProps {
   size: 'lg' | 'sm';
   value: string;
   onChange: (text: string) => void;

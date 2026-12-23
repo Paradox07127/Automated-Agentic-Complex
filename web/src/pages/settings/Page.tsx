@@ -21,7 +21,7 @@ import { pluginKey, usePlugins } from '../../shell/plugins';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { Banner, Btn, ErrBar, Region, SRowFootScope, useKeepFocus } from '../../ui';
 import { Ground, PageMark } from '../../ui/game';
-import { startClip } from '../../ui/ToggleClip';
+import { startClip } from '../../ui/fx/ToggleClip';
 import { ApplyBar } from './ApplyBar';
 import { runtimeView, SettingsCtx, type PageReset, type Reloadable, type SettingsCtxValue } from './ctx';
 import type { Target } from './fields';

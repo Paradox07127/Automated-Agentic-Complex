@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import i18next from '../../i18n';
+import i18next from '../../../i18n';
 import styles from './MoodMark.module.css';
-import mark from './StatusMark.module.css';
+import mark from '../../../ui/game/StatusMark.module.css';
 
 /** Her face at the top of the status column (MoodMark): her state first, else her body's activity and mood. */
 export type MoodKey = 'troubled' | 'asking' | 'thinking' | 'busy' | 'asleep' | 'normal' | 'happy' | 'sad' | 'surprised' | 'sleepy' | 'low';

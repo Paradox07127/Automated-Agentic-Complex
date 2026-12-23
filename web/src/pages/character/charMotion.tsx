@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import { gameClips, type GameClip } from '../../design/gameClips.generated';
 import { useGameClip } from '../../ui';
 import { animate, fxCalm } from '../../ui/fx';
-import { runsEnd } from '../../ui/ToggleClip';
+import { runsEnd } from '../../ui/fx/ToggleClip';
 
 /** Up to this operator width the detail panel is a drawer over the stage (Operator.module.css). */
 const DRAWER_MAX = 1040;

@@ -1,10 +1,9 @@
 import type { ReactNode } from 'react';
-import { KitGlyph } from './KitGlyph';
-import { PickBox } from './PickBar';
+import { KitGlyph, PickBox } from '../../ui/game';
 import styles from './PkgRow.module.css';
 
 /** 角色包列表的标题行（样机 .cr-pkh） */
-export interface PkgHeadProps {
+interface PkgHeadProps {
   back: ReactNode;
   title: string;
   total?: ReactNode;
@@ -13,7 +12,7 @@ export interface PkgHeadProps {
 
 export function PkgHead({ back, title, total, children }: PkgHeadProps) {
   return (
-    <div className={styles.head} data-stub="PkgHead">
+    <div className={styles.top} data-stub="PkgHead">
       {back}
       <h2>{title}</h2>
       <i className={styles.line} aria-hidden="true" />
@@ -24,7 +23,7 @@ export function PkgHead({ back, title, total, children }: PkgHeadProps) {
 }
 
 /** 角色包一行（样机 .cr-pk） */
-export interface PkgRowProps {
+interface PkgRowProps {
   /** 头像（CharacterArt）；损坏的包不给，画警示图标 */
   head?: ReactNode;
   mark?: ReactNode;
@@ -76,7 +75,7 @@ export function PkgRow({ head, mark, name, en, version, sub, own, tags, size, ac
     </>
   );
   return (
-    <li className={styles.row} data-stub="PkgRow" data-bad={bad || undefined} data-picked={pick?.checked || undefined}>
+    <li className={styles.pkg} data-stub="PkgRow" data-bad={bad || undefined} data-picked={pick?.checked || undefined}>
       {pick ? (
         <label className={styles.all}>
           <input type="checkbox" className={styles.box} checked={pick.checked} aria-label={pick.label} onChange={pick.onChange} />

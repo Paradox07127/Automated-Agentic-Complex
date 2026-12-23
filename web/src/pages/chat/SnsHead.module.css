@@ -1,5 +1,5 @@
 /* Friend-chat title strip (.c-hd). */
-.hd {
+.band {
   position: relative;
   display: flex;
   flex: none;
@@ -18,7 +18,7 @@
   color: var(--ef-k-ink-gs);
 }
 
-:global(html[data-kit]) .hd::before {
+:global(html[data-kit]) .band::before {
   content: '';
   position: absolute;
   top: calc(50% - 15px);

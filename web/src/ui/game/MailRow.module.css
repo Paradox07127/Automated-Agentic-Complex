@@ -45,13 +45,7 @@
 
 .spin [data-spin] {
   transform-origin: 6px 6px;
-  animation: mr-spin var(--ef-dur-g-spin) linear infinite;
-}
-
-@keyframes mr-spin {
-  to {
-    transform: rotate(360deg);
-  }
+  animation: var(--spin) var(--ef-dur-g-spin) linear infinite;
 }
 
 /* Four characters top to bottom (手掛かり) keep 8 px from both ends of the block. */

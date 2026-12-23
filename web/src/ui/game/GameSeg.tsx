@@ -1,6 +1,6 @@
 import { useRef, type CSSProperties, type KeyboardEvent } from 'react';
 import { useCompact } from '../compact';
-import { useToggleClip } from '../ToggleClip';
+import { useToggleClip } from '../fx/ToggleClip';
 import { MicroLabel } from './Marks';
 import styles from './GameSeg.module.css';
 

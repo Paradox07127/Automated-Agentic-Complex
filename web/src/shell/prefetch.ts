@@ -1,6 +1,6 @@
 // Code the main window needs later, loaded ahead while the main thread is idle: modules load and run their top level, nothing
 // renders. A load that fails is thrown again where the code is used, into that place's error boundary.
-import { runsEnd } from '../ui/ToggleClip';
+import { runsEnd } from '../ui/fx/ToggleClip';
 import { getPlugins } from './plugins';
 import { routeOff } from './switches';
 import type { PageRoute } from './types';

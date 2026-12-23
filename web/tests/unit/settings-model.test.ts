@@ -73,9 +73,8 @@ it('her voice output going on asks first where it would be slow, 语音 itself d
     path === '/capabilities?voice_speed=1' ? Promise.resolve({ status: 200, body: { voice_slow: true } }) : request(method, path, body)) as typeof request);
   await bridge.settings.save({ mute: true, 'plugins.voice': false });
   const save = vi.spyOn(bridge.settings, 'save');
-  const native = { ...await demoNative(), ...await bridge.settings.read() };
-  const { result } = renderHook(() => useSettingsModel({ native, runtime: null, models: null }), { wrapper });
-  await waitFor(() => expect(result.current.value('mute')).toBe(true));
+  const result = await savedModel();
+  expect(result.current.value('mute')).toBe(true);
   await act(async () => void result.current.set('plugins.voice', true));
   await waitFor(() => expect(save).toHaveBeenCalledWith({ 'plugins.voice': true }));
   await act(async () => void result.current.set('mute', false));

@@ -4,7 +4,7 @@ import { memo, useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../../design/gameClips.generated';
 import { Btn, Icon, Pill, pickTracks, Row as Cell, SecHead, useCountdown, useGameClip } from '../../ui';
-import { ClockTag, KitGlyph } from '../../ui/game';
+import { KitGlyph } from '../../ui/game';
 import type { WireCommitment } from '../overview/wire';
 import { useRowIn } from './motion';
 import { reminderWhen } from './reminders';
@@ -73,7 +73,12 @@ function Countdown({ seconds }: { seconds: number }) {
   const { t } = useTranslation('tasks');
   const left = useCountdown(seconds) ?? 0;
   const text = minSec(left);
-  return <ClockTag label={t('rows.left', { time: text })}>{text}</ClockTag>;
+  const label = t('rows.left', { time: text });
+  return (
+    <span className={`${styles.countdown} num`} data-stub="ClockTag" title={label} aria-label={label}>
+      {text}
+    </span>
+  );
 }
 
 interface RowProps {

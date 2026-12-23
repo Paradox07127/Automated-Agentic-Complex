@@ -140,7 +140,7 @@
   color: var(--ef-text-2);
   font: 400 12px/18px var(--ef-font-sans);
   text-align: center;
-  animation: cell-fade var(--ef-dur-g-panel-out) var(--ef-ease-g-fade) 83ms both;
+  animation: var(--fade-in) var(--ef-dur-g-panel-out) var(--ef-ease-g-fade) 83ms both;
 }
 
 /* A failed reply's cause as the model service wrote it: its own full-width line under the reason, selectable to copy. */
@@ -205,12 +205,6 @@
 .endText {
   display: inline-block;
   margin-right: 100px;
-}
-
-@keyframes cell-fade {
-  from {
-    opacity: 0;
-  }
 }
 
 @keyframes typing-dot {

@@ -19,3 +19,46 @@
     left: var(--ef-sp-16);
   }
 }
+
+/* The file pages' name plate on the light training room, white in both themes. */
+.file {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--ef-g-btn-hover);
+}
+
+.name {
+  max-width: 100%;
+  margin: 0 0 var(--ef-sp-4);
+  overflow: hidden;
+  font: var(--ef-fw-medium) calc(var(--ef-fs-watermark) - var(--ef-sp-4)) / 1.1 var(--ef-font-sans);
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 3px var(--ef-k-b50);
+  white-space: nowrap;
+}
+
+.voice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ef-sp-6);
+  max-width: 100%;
+  height: var(--ef-h-sm);
+  padding: 0 var(--ef-sp-12) 0 var(--ef-sp-8);
+  overflow: hidden;
+  border-radius: calc(var(--ef-h-sm) / 2);
+  background: color-mix(in srgb, var(--ef-kit-key) 84%, transparent);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 1 var(--ef-font-sans);
+  white-space: nowrap;
+}
+
+:global(html[data-kit]) .voice::before {
+  content: '';
+  flex: none;
+  width: 15px;
+  height: 15px;
+  background: currentcolor;
+  mask: url('/game-ui/kit/icon_settings_audio.png') center / contain no-repeat;
+}

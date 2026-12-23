@@ -40,12 +40,6 @@
   }
 }
 
-@keyframes rc-light {
-  from {
-    opacity: 0;
-  }
-}
-
 .plate,
 .light {
   --rc-grow: 0px;
@@ -84,7 +78,7 @@
   opacity: 1;
   animation:
     rc-hover var(--rc-hover) var(--ef-ease-g-fade),
-    rc-light var(--rc-hover) var(--ef-ease-g-fade);
+    var(--fade-in) var(--rc-hover) var(--ef-ease-g-fade);
 }
 
 /* Selected plate (CellSelected/Bg): grows from the right edge (--size-x -55 → 0 in menucell_selectbtn_in) to the cell's width. */

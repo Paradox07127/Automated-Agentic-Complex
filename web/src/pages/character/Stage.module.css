@@ -35,13 +35,7 @@
   left: 50%;
   width: min(78%, 760px);
   transform: translate(-50%, -50%);
-  animation: cell-fade var(--ef-dur-g-cell-in) var(--ef-ease-g-fade) both;
-}
-
-@keyframes cell-fade {
-  from {
-    opacity: 0;
-  }
+  animation: var(--fade-in) var(--ef-dur-g-cell-in) var(--ef-ease-g-fade) both;
 }
 
 /* Name block: the left column on 总览, low beside the 拍照 panel. */
@@ -150,25 +144,13 @@
   background: color-mix(in srgb, var(--ef-on-accent) 88%, transparent);
   color: var(--ef-text-1);
   pointer-events: auto;
-  animation: ovl-in var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
+  animation: var(--fade-in) var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
 }
 
 /* The switch veil fades out after the switch ends (useExitFade). */
 .ovl[data-closing] {
   pointer-events: none;
-  animation: ovl-out var(--ef-dur-g-panel-out) var(--ef-ease-g-exit) forwards;
-}
-
-@keyframes ovl-in {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes ovl-out {
-  to {
-    opacity: 0;
-  }
+  animation: var(--fade-out) var(--ef-dur-g-panel-out) var(--ef-ease-g-exit) forwards;
 }
 
 /* The running switch: the loading line alone under its two lines, without the bar's own words. */
@@ -176,7 +158,6 @@
 .ovlNotice {
   width: min(60%, 420px);
 }
-
 
 /* 未接入 over the stage: the board in the middle, the stage's own frame around it. */
 .power {

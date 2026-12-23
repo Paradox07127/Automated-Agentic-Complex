@@ -1,9 +1,8 @@
 import type { HTMLAttributes, ReactNode } from 'react';
 import type { VisualStateKey } from '../../domain/states';
 import { stateVisual } from '../../domain/status';
-import { Icon, type IconName } from '../Icon';
-import { MicroLabel } from './Marks';
-import { StatusLamp } from './StatusLamp';
+import { Icon, type IconName } from '../../ui';
+import { MicroLabel, StatusLamp } from '../../ui/game';
 import styles from './DeviceRow.module.css';
 
 /** 行右端的去处 */
@@ -36,7 +35,7 @@ export function DeviceRow({ icon, name, sub, state, stateLabel, why, actions, re
   return (
     <div
       {...rest}
-      className={styles.row}
+      className={styles.device}
       data-stub="DeviceRow"
       data-tone={tone}
       data-child={child}

@@ -27,7 +27,7 @@
 - 英文标签用 Title Case。
 - 键盘焦点环是 `base.css` 里的一条双线（`--ef-focus`：深色底黄色，浅色底墨色），底色两种主题都一样的部件只改这个变量。
 - 贴图：零件只有一套外观，就是游戏贴图的外观。形状、尺寸和颜色写在基本规则里；引用 `url('/game-ui/kit/<名字>.png')` 的声明写在 `:global(html[data-kit])` 下，带贴图的构建里 `<html>` 有这个属性。没有贴图的构建（包括公开版）里零件是平面方块，图标由 `KitGlyph` 换成线条图标。要着色的单色贴图用 `mask` 加颜色令牌。
-- 游戏件贴图：白色模板在页面同源的 `game-ui/kit/` 下。带 `game-ui/` 时，外壳交出页面前给 `<html>` 加 `data-kit`；浏览器里的预览由 `vite.config.ts` 加。只有 `src/ui/**` 能写 `html[data-kit]` 和 `/game-ui/kit/`，页面只经 ui 部件用贴图；没有贴图时部件是平面方块。
+- 游戏件贴图：白色模板在页面同源的 `game-ui/kit/` 下。带 `game-ui/` 时，外壳交出页面前给 `<html>` 加 `data-kit`；浏览器里的预览由 `vite.config.ts` 加。没有贴图时部件是平面方块。
 
 ## 文字用量
 
@@ -258,7 +258,7 @@ scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
 - 作用：所有插件画在一张画布上，分区排列，前置条件用连线表示，旁边是详情。拖开的位置存在 localStorage `ef.features.places`。
 - 入口：`main.html#/features`；`order` 75，快捷键 `⌘6`。
 - 数据：agentd `POST /plugins`、`POST /plugins/install`、`POST /plugins/install/:token`、`PUT /plugins/:id`、`DELETE /plugins/:id`；`/character/runtime` 经 `pages/settings`（`SettingsBody`、`useSettings`）；插件表经 `shell/pluginTable.ts` 读 `/plugins`；桥 `desktop.onState`、`logs.sources`、`files.pickFile`、`files.pickFolder`。
-- 测试：单测 `features-canvas`、`features-detail`、`features-user-plugins`、`plugins-gating`、`power-pages`；e2e `keyboard`；`e2e:smoke`。
+- 测试：单测 `features-detail`、`features-user-plugins`、`power-pages`；e2e `keyboard`；`e2e:smoke`。
 
 ### `pages/home/`（主页）
 
@@ -279,7 +279,7 @@ scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
 - 作用：页签「档案」（默认）、「项目」、「回顾」。
 - 入口：`main.html#/memory`；`order` 30，快捷键 `⌘3`。`pluginsAny` 是 `light_ai`、`daily_brief`、`screen_awareness`。
 - 数据：agentd `/memory`、`/memory/tasks`、`/memory/paused`、`/memory/export`、`/memory/runs`、`/memory/facts`、`/episodes`、`/observation/sources`；桥 `feed.subscribe`、`files.saveAgentdExport`、`settings.onChange`；`data/accessReset`、`data/episodes`、`data/memory`、`data/roster`。
-- 测试：单测 `memory-page`、`plugins-gating`、`power-shell-pages`、`home-list`；e2e `light-text`、`guide`；`e2e:smoke`。
+- 测试：单测 `memory-page`、`power-shell-pages`、`home-list`；e2e `light-text`、`guide`；`e2e:smoke`。
 
 ### `pages/mmd/`
 
@@ -314,7 +314,7 @@ scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
 - 作用：分组的设置行，每组是 `groups/` 下的一个文件（如 `General`、`Model`、`Kernel`、`Speak`、`Services`、`Keys`、`Components`、`Data`、`About`）。页面有搜索、底栏和游戏式的方向键光标；每行一改就保存。
 - 入口：`main.html#/settings`；`order` 80，快捷键 `⌘,`。
 - 数据：多数 agentd 请求经 `pages/settings/api.ts`，如 `/character/runtime`、`/live/*`、`/model/settings`、`/model/catalog`、`/motion/settings`、`/mocap/settings`；其余由 `groups/Components.tsx`、`groups/BreezeModels.tsx`、`groups/WebAccess.tsx`、`groups/SpeakService.tsx` 和 `useSettingsData.ts` 自己发；负载读数经 `features/usage`（桥 `supervisor.usage`）；桥 `services.read`、`services.save`、`components.list`、`files.pickFile`、`files.pickFolder`、`desktop.action`、`capabilities.*`；localStorage `ef.settings.pendingRestart`（`pendingRestart.ts`）和 `ef.settings.voiceRunMode`（`groups/Services.tsx`）；`data/accessReset`、`data/blacklist`、`data/diag`、`data/runtime`、`data/runtimeSnapshot`、`data/settings`。
-- 测试：单测 `settings-*`（`settings-controls` 除外，它测 `ui/`）、`char-settings-*`、`speak-when`、`kernel-routes`、`kernel-steps`、`pi-settings`、`model-hooks`；e2e `settings`；`e2e:smoke`。
+- 测试：单测 `settings-*`（`settings-controls` 除外，它测 `ui/`）、`char-settings-*`、`speak-when`、`kernel-routes`、`pi-settings`、`model-hooks`；e2e `settings`；`e2e:smoke`。
 
 ### `pages/tasks/`（任务）
 
@@ -335,7 +335,7 @@ scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
 - 作用：主窗口的框架：布局、命令栏、底栏、⌘K 面板、hash 路由（TanStack Router）、页面注册表、导航和页标题、演示参数 `useDemo`、提示条、快捷键、插件开关、开发者模式、系统主题、`LanguageRoot`、`ErrorPage` 和 `ComputerUseBanner`。
 - 入口：`main.html` 加载 `main.tsx`，它调 `shell/router.ts` 的 `createAppRouter()`。`shell/registry.ts` 用 `import.meta.glob` 收集 `pages/*/route.ts`。
 - 数据：agentd `/agent/tasks`、`/tasks`、`/sessions`、`/memory`、`/conversations`（⌘K 搜索），`/observation/quiet`、`/character/runtime`、`/capabilities`、`/say`、`/agent/jobs`、`/agent/jobs/:id/cancel`、`/agent/runs/:id/cancel`、`/tasks/:id/cancel`、`POST /plugins/:id/actions/:action`（⌘K 动作），`/capabilities`（`Layout.tsx`，结果交给 `plugins.ts`；静音或免打扰变化时，它让主页重读 `/diag/state`），`/plugins`（`pluginTable.ts`）；桥 `window.onRoute`、`desktop.onState`、`app.look`、`app.lookTarget`、`app.openQuickInput`、`app.setDevMode`、`app.onRuntime`、`computerUse.stop`、`avatar.stopSpeech`、`clipboard.writeText`；localStorage `ef.devMode`（`shell/devMode.ts`）；URL 参数见「URL 状态」。
-- 测试：单测 `shell-chrome`、`shell-live-state`、`command-palette-shell`、`cmdpalette-keys`、`layout-capabilities`、`layout-lazy`、`layout-observation`、`error-page`、`toast-undo`、`native-route`、`computer-use-banner`、`plugins-gating`；e2e `nav`、`command-palette`、`shell-appearance`、`computer-use-banner`。
+- 测试：单测 `shell-chrome`、`shell-live-state`、`command-palette-shell`、`layout`、`error-page`、`native-route`、`computer-use-banner`；e2e `nav`、`command-palette`、`shell-appearance`、`computer-use-banner`。
 
 ### `surfaces/desktop/`：各面板
 
@@ -434,10 +434,10 @@ scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
 
 ### `ui/`
 
-- 作用：基础组件（`ui/index.ts`，如 `Btn`、`Dialog`、`Field`、`Menu`、`Select`、`Table`、`Tabs`、`Toast`）。子目录 `ui/game` 是游戏式部件，`ui/canvas` 是画布、节点、连线、小地图和缩放条，`ui/fx` 是动效，`ui/kit` 是游戏件贴图。另有钩子 `useRegion`、`useCountdown` 和折叠块 `Fold`。
+- 作用：基础组件（`ui/index.ts`，如 `Btn`、`Dialog`、`Field`、`Menu`、`Select`、`Table`、`Tabs`、`Toast`）。子目录 `ui/game` 是游戏式部件，`ui/canvas` 是画布、节点、连线、小地图和缩放条，`ui/fx` 是动效，`ui/kit` 是游戏件贴图。另有钩子 `useRegion`、`useCountdown` 和折叠块 `Fold`。只有一个页面用的部件写在那个页面的目录里。
 - 入口：库，从 `ui/index.ts`、`ui/game/index.ts`、`ui/canvas/index.ts`、`ui/fx/index.ts` 导入。
 - 数据：不调 agentd，也不调桥。`Fold` 把展开状态存在 sessionStorage `ef.fold:<页面><id>`。
-- 测试：单测 `ui-controls`、`ui-overlays`、`region`、`orbit-pad`、`canvas-interaction`、`game-kit`、`kit-load`、`shared-frame`、`toast-undo`、`settings-controls`；e2e `light-text`；`npm run check`。
+- 测试：单测 `ui-controls`、`ui-overlays`、`region`、`orbit-pad`、`canvas-interaction`、`game-kit`、`kit-load`、`shared-frame`、`settings-controls`；e2e `light-text`；`npm run check`。
 
 ## 加页面
 

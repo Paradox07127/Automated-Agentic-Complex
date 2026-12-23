@@ -13,6 +13,7 @@
  { "file": "src/pages/settings/SearchResults.module.css", "selector": ".row", "reason": "Missing form: a clickable settings row (the SRow plate as one button with a crumb line and a trailing chevron)." },
  { "file": "src/pages/settings/groups.module.css", "selector": ".xchip", "reason": "Missing form: a removable chip (text and a close key inside the tag)." },
  { "file": "src/pages/chat/Messages.module.css", "selector": ".tag", "reason": "Missing form: a mission Pill that follows the theme's mission accent; Pill tone=mission is the kit blue in both themes." },
+ { "file": "src/pages/chat/SnsHead.module.css", "selector": ".key button", "reason": "Missing form: a MoreKey on the title band's dark 32 px disc." },
  { "file": "src/pages/diag/Proc.module.css", "selector": ".row", "reason": "Missing form: a tall statistic row with a name plate and a chart column." },
  { "file": "src/pages/diag/ErrorPanel.module.css", "selector": ".head", "reason": "Missing form: an ExpandRow tone with a red left bar and no red fill, over a five-column grid." },
  { "file": "src/features/character/Transport.module.css", "selector": ".key", "reason": "Missing form: a translucent HUD round IconBtn with a pause icon." },

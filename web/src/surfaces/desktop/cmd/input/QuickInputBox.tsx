@@ -4,8 +4,9 @@ import { type SayRequest, type SayResult } from '../../../../bridge';
 import { failureText } from '../../../../domain/errorText';
 import i18next from '../../../../i18n';
 import { Btn, ErrBar, IconBtn } from '../../../../ui';
-import { InputCapsule, PowerState, type PowerStateProps } from '../../../../ui/game';
+import { PowerState, type PowerStateProps } from '../../../../ui/game';
 import { MAX_MESSAGE } from '../../../../../../protocol/ui-bridge/desktop.mts';
+import { InputCapsule } from './InputCapsule';
 import styles from './QuickInputBox.module.css';
 
 export type SayFailure = Extract<SayResult, { ok: false }>;

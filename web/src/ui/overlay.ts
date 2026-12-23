@@ -1,6 +1,6 @@
 import { useLayoutEffect, type RefObject } from 'react';
 import type { GameClip } from '../design/gameClips.generated';
-import { runsEnd, startClip } from './ToggleClip';
+import { runsEnd, startClip } from './fx/ToggleClip';
 
 /** Element the main-window shell provides so a dialog covers the whole window, sidebar included. */
 export const MODAL_ROOT_ID = 'ef-modal-root';

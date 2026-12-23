@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import styles from './SnsHead.module.css';
 
 /** 好友沟通的标题带（.c-hd） */
-export interface SnsHeadProps {
+interface SnsHeadProps {
   title: string;
   meta: string;
   menu: ReactNode;
@@ -10,7 +10,7 @@ export interface SnsHeadProps {
 
 export function SnsHead({ title, meta, menu }: SnsHeadProps) {
   return (
-    <div className={styles.hd} data-stub="SnsHead">
+    <div className={styles.band} data-stub="SnsHead">
       <i className={styles.hatch} aria-hidden="true" />
       <b className={styles.name} title={title}>
         {title}

@@ -1,12 +1,12 @@
 import { useLayoutEffect, useRef } from 'react';
 import { gameClips } from '../../design/gameClips.generated';
-import { Icon } from '../Icon';
-import { startClip } from '../ToggleClip';
-import { KitGlyph, type KitGlyphName } from './KitGlyph';
+import { Icon } from '../../ui';
+import { startClip } from '../../ui/fx/ToggleClip';
+import { KitGlyph, type KitGlyphName } from '../../ui/game';
 import styles from './RailCell.module.css';
 
 /** 最右竖栏格（游戏 CharInfo 菜单格） */
-export interface RailCellProps {
+interface RailCellProps {
   label: string;
   icon: KitGlyphName;
   current?: boolean;

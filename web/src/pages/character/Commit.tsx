@@ -1,7 +1,6 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { StatusTag } from '../../ui';
-import { DeckBar } from '../../ui/game';
 import { PlayBar, type PlayModes } from '../../features/character/PlayBar';
 import { useClock, type PlayClock } from './useMotions';
 import styles from './Commit.module.css';
@@ -48,7 +47,13 @@ export function Commit({ player, ...p }: CommitProps) {
   const transport = player?.transport;
   return (
     <div className={styles.deck} data-commit="" data-switch="band">
-      <DeckBar label={t('commit.preview')} now={now} progress={progress} looping={p.looping}>
+      <div role="group" aria-label={t('commit.preview')} className={styles.bar} data-stub="DeckBar" data-theme="dark">
+        {p.looping ? (
+          <i className={styles.prog} data-looping="" aria-hidden="true" />
+        ) : (
+          progress != null && <i className={styles.prog} style={{ '--p': Math.min(1, Math.max(0, progress)) } as CSSProperties} aria-hidden="true" />
+        )}
+        <span className={styles.now}>{now}</span>
         {transport}
         <PlayBar
           modes={transport ? undefined : player?.modes}
@@ -60,7 +65,7 @@ export function Commit({ player, ...p }: CommitProps) {
           onPlay={p.onPlay}
           onStop={p.onStop}
         />
-      </DeckBar>
+      </div>
     </div>
   );
 }

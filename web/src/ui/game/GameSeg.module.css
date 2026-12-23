@@ -49,12 +49,6 @@
   min-width: max-content;
 }
 
-@keyframes gs-hover {
-  from {
-    opacity: 0;
-  }
-}
-
 /* At rest the layer has no colour (it keeps the last one through the fade-out), so the track paints only its own ground. */
 .track::after {
   content: '';
@@ -75,7 +69,7 @@
   transition:
     opacity var(--ef-dur-g-btn) linear,
     background-color var(--ef-dur-g-btn) linear;
-  animation: gs-hover var(--ef-dur-g-btn) var(--ef-ease-g-fade);
+  animation: var(--fade-in) var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
 .track:where(:has(.opt:active))::after {

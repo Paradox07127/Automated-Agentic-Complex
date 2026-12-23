@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
-import { gameClips, type GameClip } from '../design/gameClips.generated';
-import { playOnce } from './fx/motion';
-import { keyframes, targets } from './fx/useGameClip';
+import { gameClips, type GameClip } from '../../design/gameClips.generated';
+import { playOnce } from './motion';
+import { keyframes, targets } from './useGameClip';
 
 /** Plays a game clip once on the `[data-g]` nodes under root (root included); each run drops at its end, so the CSS state at rest is the end frame.
  *  Returns the runs it started: none when calm or when no node under root carries a track key. */

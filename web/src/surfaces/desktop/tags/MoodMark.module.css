@@ -1,11 +1,5 @@
 .face {
-  animation: mm-in 150ms var(--ef-ease-g-fade) both;
-}
-
-@keyframes mm-in {
-  from {
-    opacity: 0;
-  }
+  animation: var(--fade-in) 150ms var(--ef-ease-g-fade) both;
 }
 
 /* Lines only: a rule's stroke would beat the dots' stroke="none" and swell them. */

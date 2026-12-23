@@ -1,6 +1,6 @@
 /* Package list title (.cr-pkh): back key, title, a rule to the total, keys. */
 /* The keys go under the title, at the right, when both do not fit on one line. */
-.head {
+.top {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -10,7 +10,7 @@
   min-height: 40px;
 }
 
-.head > h2 {
+.top > h2 {
   margin: 0;
   color: var(--ef-k-ink-dark);
   font: var(--ef-fw-medium) var(--ef-fs-title-1) / 1.2 var(--ef-font-sans);
@@ -35,7 +35,7 @@
 }
 
 /* One package (.cr-pk): head, name and version (--pkg-cols, set by the list), contents 150, tags, size 64. */
-.row {
+.pkg {
   position: relative;
   display: grid;
   /* The tags keep their width and take what is left; a narrow window shrinks the name, version and contents, whose words end in …. */
@@ -50,13 +50,13 @@
   list-style: none;
 }
 
-.row:hover,
-.row:focus-within {
+.pkg:hover,
+.pkg:focus-within {
   background: var(--ef-k-trk);
   box-shadow: inset 0 0 0 1px var(--ef-k-w60), var(--ef-shadow-g-drop);
 }
 
-.row[data-picked] {
+.pkg[data-picked] {
   background: var(--ef-k-lrow);
   box-shadow: inset 0 0 0 1px var(--ef-accent), var(--ef-shadow-g-drop);
 }
@@ -120,7 +120,7 @@ button.who:not([aria-disabled='true']):hover .nm b {
   object-fit: cover;
 }
 
-.row[data-bad] .hd {
+.pkg[data-bad] .hd {
   background: var(--ef-k-ink-555);
   color: var(--ef-new-mark);
 }
@@ -146,7 +146,7 @@ button.who:not([aria-disabled='true']):hover .nm b {
   white-space: nowrap;
 }
 
-.row[data-bad] .nm b {
+.pkg[data-bad] .nm b {
   color: var(--ef-k-w70);
 }
 
@@ -214,17 +214,17 @@ button.who:not([aria-disabled='true']):hover .nm b {
   transform: translateY(-50%);
 }
 
-.row:not(:hover, :focus-within) .acts:not(:has([aria-disabled='true'])) {
+.pkg:not(:hover, :focus-within) .acts:not(:has([aria-disabled='true'])) {
   visibility: hidden;
 }
 
-.row:not([data-bad]):is(:hover, :focus-within) .tg:has(+ .sz ~ .acts) {
+.pkg:not([data-bad]):is(:hover, :focus-within) .tg:has(+ .sz ~ .acts) {
   visibility: hidden;
 }
 
 /* A damaged package keeps 重新导入 in its tags: its keys end at the empty contents column's right edge instead, which a narrow
    row moves left with the shrunk columns, and reach left over its 「—」 version when wider. */
-.row[data-bad] .acts {
+.pkg[data-bad] .acts {
   /* An absolutely positioned item's auto end line would be the row's padding edge. */
   grid-column: 4 / 5;
   right: 0;
@@ -255,7 +255,7 @@ button.who:not([aria-disabled='true']):hover .nm b {
   background: var(--ef-k-lrow-lead);
 }
 
-.row[data-picked] .lead {
+.pkg[data-picked] .lead {
   background: var(--ef-accent);
 }
 

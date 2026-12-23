@@ -9,13 +9,7 @@
 }
 
 .fade {
-  animation: fade var(--ef-dur-g-panel-in) var(--fade-ease, var(--ef-ease-g-enter)) both;
-}
-
-@keyframes fade {
-  from {
-    opacity: 0;
-  }
+  animation: var(--fade-in) var(--ef-dur-g-panel-in) var(--fade-ease, var(--ef-ease-g-enter)) both;
 }
 
 .slide {
