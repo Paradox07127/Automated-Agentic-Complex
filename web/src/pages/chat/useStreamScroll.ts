@@ -16,12 +16,15 @@ export function useStreamScroll(scroller: RefObject<HTMLDivElement | null>, aim:
     };
     place();
     let pinned = true;
+    // Anchoring's own scroll would unpin the bottom; once the user is higher up it holds the text still while rows above take their size.
+    el.style.overflowAnchor = 'none';
     // Our own scroll's event lands a frame later, after growth; only a position we did not set can unpin. The bottom always pins.
     let lastSet = el.scrollTop;
     let frame = 0;
     const onScroll = () => {
       const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 2;
       if (bottom || el.scrollTop !== lastSet) pinned = bottom;
+      el.style.overflowAnchor = pinned ? 'none' : '';
     };
     const ro = new ResizeObserver(() => {
       if (!pinned || frame) return;
@@ -40,11 +43,21 @@ export function useStreamScroll(scroller: RefObject<HTMLDivElement | null>, aim:
       ro.disconnect();
       cancelAnimationFrame(frame);
       el.removeEventListener('scroll', onScroll);
+      el.style.overflowAnchor = '';
     };
   }, [aimed, conv]);
   useEffect(() => {
     const box = scroller.current;
     const mark = box?.querySelector<HTMLElement>('[data-kind="ai"][data-sel]');
-    if (box && mark) box.scrollTop += mark.getBoundingClientRect().top - box.getBoundingClientRect().top - (box.clientHeight - mark.offsetHeight) / 2;
+    if (!box || !mark) return;
+    // The rows around it take their real heights over the first frames after the jump, and would push it out of view.
+    let left = 10;
+    let frame = 0;
+    const place = () => {
+      box.scrollTop += mark.getBoundingClientRect().top - box.getBoundingClientRect().top - (box.clientHeight - mark.offsetHeight) / 2;
+      if (--left > 0) frame = requestAnimationFrame(place);
+    };
+    place();
+    return () => cancelAnimationFrame(frame);
   }, [aimed ? aim : null, conv]);
 }

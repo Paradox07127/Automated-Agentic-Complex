@@ -1,4 +1,4 @@
-import { Fragment, memo, useEffect, type KeyboardEvent, type RefObject } from 'react';
+import { Fragment, memo, useEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Message, Question } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
@@ -102,6 +102,26 @@ export interface MessageListProps extends Pick<TextMessageProps, 'roleName' | 'h
   onExample?: (text: string) => void;
 }
 
+/** One day's rows, skipped whole at the height they have while far off screen. The day is laid out again well before it comes near:
+ *  its rows then take their real heights one by one, which scroll anchoring holds the text still for; a day at once it does not. */
+function Day({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current!;
+    const near = new IntersectionObserver(([e]) => {
+      if (!e!.isIntersecting) el.style.containIntrinsicBlockSize = `${el.offsetHeight}px`;
+      el.style.contentVisibility = e!.isIntersecting ? '' : 'auto';
+    }, { scrollMargin: '3000px 0px' });
+    near.observe(el);
+    return () => near.disconnect();
+  }, []);
+  return (
+    <div ref={ref} className={msg.day}>
+      {children}
+    </div>
+  );
+}
+
 /** The conversation stream, with a time line after a long quiet. */
 export function MessageList(p: MessageListProps) {
   const { t, i18n } = useTranslation(['chat', 'common']);
@@ -115,8 +135,14 @@ export function MessageList(p: MessageListProps) {
   const first: boolean[] = [];
   let prevAt: number | null = null;
   let lastSpeaker: string | null = null;
-  for (const m of messages) {
+  const days: { day: string; from: number }[] = [];
+  let latest = 0;
+  for (const [i, m] of messages.entries()) {
     const at = ('at' in m ? m.at : null) ?? null;
+    // Never back to an earlier day, whose key is taken.
+    latest = Math.max(latest, at ?? 0);
+    const day = new Date(latest).toDateString();
+    if (day !== days.at(-1)?.day) days.push({ day, from: i });
     const quiet = at != null && prevAt != null && at - prevAt >= GAP_MS;
     prevAt = at ?? prevAt;
     gap.push(quiet ? at : null);
@@ -176,12 +202,22 @@ export function MessageList(p: MessageListProps) {
   const keys = keysOf(messages);
   return (
     <>
-      {messages.map((m, i) => (
-        <Fragment key={keys[i]}>
-          {gap[i] != null && <TimeLine at={gap[i]} nowDay={nowDay} lang={i18n.language} />}
-          {row(m, i)}
-        </Fragment>
-      ))}
+      {days.map(({ day, from }, d) => {
+        const to = days[d + 1]?.from;
+        return (
+          <Day key={day}>
+            {messages.slice(from, to).map((m, k) => {
+              const i = from + k;
+              return (
+                <Fragment key={keys[i]}>
+                  {gap[i] != null && <TimeLine at={gap[i]} nowDay={nowDay} lang={i18n.language} />}
+                  {row(m, i)}
+                </Fragment>
+              );
+            })}
+          </Day>
+        );
+      })}
     </>
   );
 }

@@ -63,8 +63,6 @@
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  /* Page.tsx pins the stream to the bottom itself; anchoring's own scroll would unpin it. */
-  overflow-anchor: none;
   padding: var(--ef-sp-6) 0 var(--ef-sp-24);
 }
 
