@@ -249,6 +249,8 @@ class Commitments:
     def due(self):
         now = self.clock()
         with self.lock, self.db:
+            # Its rows may be gone without a write here (daemon/lifecycle.py clears the tables).
+            self._next = None
             return [self._move(commitment_id, "triggered", now) for commitment_id, in self.db.execute(
                 "SELECT id FROM commitments WHERE state = 'armed' AND due_at <= ? ORDER BY due_at", (now,)).fetchall()]
 

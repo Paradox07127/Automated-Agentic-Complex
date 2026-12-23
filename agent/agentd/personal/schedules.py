@@ -220,6 +220,7 @@ class Schedules:
     def due(self):
         now = self.clock()
         with self.lock, self.db:
+            self._next = None
             self._rezone(now)
             runs = [self._claim_due(item, now, missed=now - item['next_run_at'] > GRACE)
                     for item in self._items(' WHERE enabled=1 AND next_run_at<=? ORDER BY next_run_at', now)]
