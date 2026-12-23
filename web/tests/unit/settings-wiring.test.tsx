@@ -312,16 +312,9 @@ describe('hot keys', () => {
     expect(save).toHaveBeenCalledWith({ hk_hide: '⌃⌥J' });
   });
 
-  it('saves nothing when the shell says the combo is taken', async () => {
-    vi.spyOn(window.agenticComplex!.settings, 'validateHotkey').mockResolvedValue({ ok: false, conflictWith: '切换全局鼠标穿透' });
-    const { save } = await record('⌃⌥P');
-    expect(screen.getByTestId('toast').textContent).toContain('⌃⌥P 已被「切换全局鼠标穿透」占用');
-    expect(save).not.toHaveBeenCalled();
-  });
-
-  // On Windows the main window's ⌘2 is Ctrl+2, which a recording returns as ⌃2.
-  it.each([['mac', '⌘F', '⌘F 已被「搜索设置」占用'], ['windows', '⌃2', 'Ctrl+2 已被「']] as const)("refuses a combo the main window's own keys use on %s", async (platform, combo, said) => {
+  it.each([['mac', '⌘F', '⌘F 已被「搜索设置」占用'], ['windows', '⌃2', 'Ctrl+2 已被「搜索设置」占用']] as const)('saves nothing when the shell says the combo is taken on %s', async (platform, combo, said) => {
     window.agenticComplex = { ...window.agenticComplex!, platform };
+    vi.spyOn(window.agenticComplex.settings, 'validateHotkey').mockResolvedValue({ ok: false, conflictWith: '搜索设置' });
     const { save } = await record(combo);
     expect(screen.getByTestId('toast').textContent).toContain(said);
     expect(save).not.toHaveBeenCalled();

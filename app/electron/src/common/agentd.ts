@@ -60,6 +60,8 @@ export const TIMING = {
   portRecheck: 30,
   /** Between /health probes while agentd starts: `running` follows ready by half of it on average. */
   probeInterval: 0.05,
+  /** Between looks at the system's proxy while agentd runs; no event tells of a change. */
+  proxyCheck: 30,
   /** agentd's SIGTERM cleanup stops its session process groups in up to 5 s; SIGKILL before that orphans them. */
   agentdStop: 6,
 } as const;
@@ -293,6 +295,10 @@ export function agentdEnv(config: Config, base: Record<string, string | undefine
   const env = Object.fromEntries(Object.entries(base).filter(([k]) => !PROXY_VARS.includes(k.toUpperCase())));
   return { ...env, ...caps, HTTP_PROXY: proxy, HTTPS_PROXY: proxy, NO_PROXY: [...new Set(direct)].join(',') };
 }
+
+/** The proxy variables of `env`, as `PUT /network/proxies` takes them. */
+export const proxyVariables = (env: Record<string, string | undefined>): Record<string, string> =>
+  Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => e[1] !== undefined && PROXY_VARS.includes(e[0].toUpperCase())));
 
 /** A first launch's 语音 by the machine: while config.json never held it, asks agentd whether her voice would be slow here
  *  (`GET /capabilities?voice_speed=1`, which lists the GPUs once) and saves `firstVoice`'s value, read against config.json

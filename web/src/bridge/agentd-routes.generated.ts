@@ -4368,6 +4368,28 @@ export interface BehaviorCapabilitiesRequestRequest {
     'sit/rest'?: string | null;
     'perform/chain'?: string | null;
   };
+  body_state: {
+    rev: number;
+    at_ms: number;
+    holder: 'agent' | 'local' | 'user' | 'drag' | 'pose' | 'give_way' | 'seat' | 'window_seat' | 'edge' | 'walk' | 'turn' | null;
+    blocks: Array<'local_holds' | 'body_locked:pose' | 'body_locked:give_way' | 'user_plays' | 'framing_fixed' | 'framing_locked' | 'dragging'>;
+    places: {
+      floor_seat: boolean;
+      window_tops: Array<{ window_id: number; generation: number; why: string | null; sit: boolean; climb: boolean }>;
+      edges: Array<{ window_id: number; generation: number; why: string | null; side: 'left' | 'right'; reach: boolean }>;
+      walk: { left_pt: number; right_pt: number; free_left: number; free_right: number };
+      stage?: {
+        x_m: number;
+        depth_m: number;
+        near_m: number;
+        far_m: number;
+        width_m: number;
+        z0_m: number;
+        least_m: number;
+      };
+    };
+    facing_yaw?: number;
+  } | null;
 }
 
 /** protocol/C6-agentd-api/schemas/behavior-motion-prefs-request.json */
@@ -4394,6 +4416,9 @@ export interface BehaviorSwitchesRequest {
 
 /** protocol/C6-agentd-api/schemas/settings-changed-request.json */
 export interface SettingsChangedRequestRequest { ui_language: 'zh-Hans' | 'en' | 'ja' }
+
+/** protocol/C6-agentd-api/schemas/network-proxies-request.json */
+export type NetworkProxiesRequestRequest = Record<string, string>;
 
 /** protocol/C6-agentd-api/schemas/avatar-visibility-request.json */
 export interface AvatarVisibilityRequestRequest { visible: boolean; reason?: string | null }
@@ -4705,6 +4730,7 @@ export interface AgentdRequests {
   'PUT /behavior/motion_prefs': BehaviorMotionPrefsRequestRequest;
   'PUT /behavior/switches': BehaviorSwitchesRequest;
   'POST /settings/changed': SettingsChangedRequestRequest;
+  'PUT /network/proxies': NetworkProxiesRequestRequest;
   'PUT /avatar/visibility': AvatarVisibilityRequestRequest;
   'PUT /character/state/switch': CharacterStateSwitchRequest;
   'PUT /memory/paused': MemoryPausedRequest;

@@ -5,27 +5,25 @@ import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { refetchFailedWhenAgentdUp } from '../../src/data/agentdUp';
 import { createQueryClient } from '../../src/data/queryClient';
 
-const snap = (state: RuntimeSnapshot['processes']['agentd']['state']) =>
-  ({ processes: { agentd: { state } } }) as unknown as RuntimeSnapshot;
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
 function follow() {
   const client = createQueryClient();
   let push: (s: RuntimeSnapshot) => void = () => {};
   refetchFailedWhenAgentdUp(client, (cb) => ((push = cb), () => {}));
-  return { client, push: (state: Parameters<typeof snap>[0]) => push(snap(state)) };
+  return { client, push: (agentd_connection: RuntimeSnapshot['agentd_connection']) => push({ agentd_connection } as RuntimeSnapshot) };
 }
 
 it('reads again a page query that failed while agentd was starting once agentd runs', async () => {
   const { client, push } = follow();
   let up = false;
   const observer = new QueryObserver(client, { queryKey: ['brief', 'day'], queryFn: async () => { if (!up) throw new Error('unreachable'); return 'brief'; } });
-  push('starting');
+  push('offline');
   const off = observer.subscribe(() => {});
   await settle();
   expect(observer.getCurrentResult().status).toBe('error');
   up = true;
-  push('running');
+  push('connected');
   await settle();
   expect(observer.getCurrentResult().data).toBe('brief');
   off();
@@ -38,9 +36,9 @@ it('reads again a page query still on its way to the agentd that stopped', async
     queryKey: ['brief', 'day'],
     queryFn: () => new Promise<string>((resolve, reject) => answers.push((ok) => (ok ? resolve('brief') : reject(new Error('unreachable'))))),
   });
-  push('backoff');
+  push('offline');
   const off = observer.subscribe(() => {});
-  push('running');
+  push('connected');
   answers[0]!(false);
   await settle();
   answers.at(-1)!(true);

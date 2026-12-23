@@ -186,7 +186,7 @@ export function settingsOps(ctx: OpsContext): PageOps {
       if (other !== undefined) throw new BridgeFailure('op_not_allowed', `settings.save ${other}`);
       let parsed: Record<string, SettingValue>;
       try {
-        parsed = parseChanges(asked, ctx.log, platform);
+        parsed = parseChanges(asked, platform);
       } catch (e) {
         if (!(e instanceof Rejection)) throw e;
         return refusal('refused', e.message);

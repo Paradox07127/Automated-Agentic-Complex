@@ -578,6 +578,7 @@ REGISTRY = (
     Route("POST", "/settings/reset", UI, ("main",), action="_settings_reset_post", response="settings-reset.json"),
     Route("POST", "/settings/changed", UI, (), action="_settings_changed_post",
           request="settings-changed-request.json", response="settings-changed.json"),
+    Route("PUT", "/network/proxies", UI, (), action="_proxies_put", request="network-proxies-request.json"),
     Route("PUT", "/avatar/visibility", UI, (), action="_avatar_put",
           request="avatar-visibility-request.json", response="avatar-visibility.json"),
     Route("PUT", "/character/state/switch", UI, (), action="_state_switch_put",

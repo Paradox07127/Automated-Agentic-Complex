@@ -31,7 +31,7 @@ export function useActionTransport(toast: Toast, still?: { readonly current: boo
   );
   const control = (op: TransportOp, at?: number) => {
     if (at !== undefined) setSeek({ at, taken: false });
-    void (op === 'seek' ? getBridge().avatar.controlAction(op, at) : getBridge().avatar.controlAction(op)).then(
+    void getBridge().avatar.controlAction(op, at).then(
       () => setSeek((s) => (s && s.at === at ? { ...s, taken: true } : s)),
       (e: unknown) => {
         setSeek(null);

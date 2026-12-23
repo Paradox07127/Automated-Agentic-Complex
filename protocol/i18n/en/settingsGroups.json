@@ -689,7 +689,6 @@
     "noKey": "No valid keys detected; “{{label}}” stays the same",
     "cantRecord": "Couldn’t record the “{{label}}” shortcut. Try again",
     "noInputMonitoring": "Right ⌥ isn’t working: this app isn’t allowed Input Monitoring. Click here to allow it, or use a key combination instead",
-    "findSettings": "Search Settings",
     "backHome": "Back to Home",
     "globalSection": "Global Shortcuts",
     "globalInfo": "Work in any app without switching back to the main window. Shortcuts shown in the wheel, menus and hover hints always match these.",

@@ -1,9 +1,7 @@
 // 主页：手表菜单。
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type UIEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useQuery } from '@tanstack/react-query';
 import { getBridge, type AgentdConnection } from '../../bridge';
-import { get } from '../../bridge/agentd';
 import { useCharacterState } from '../../data/characterState';
 import { useDiagState } from '../../data/diag';
 import { useMemory } from '../../data/memory';
@@ -123,7 +121,6 @@ export function HomePage() {
   const deliveriesOn = plugins.personal_agent;
   const snapshotOn = pendingOn || todayOn;
   const { q, data: snap } = useOverview(state, snapshotOn);
-  const health = useQuery({ queryKey: ['home', 'health'], queryFn: () => get('/health'), enabled: !snapshotOn && state !== 'loading', refetchInterval: 60_000 });
   const now = useNow();
   const act = useOverviewActions(() => void q.refetch());
   const [quitting, setQuitting] = useState(false);
@@ -148,7 +145,7 @@ export function HomePage() {
     [snap, now, act.decided],
   );
   const shell = useRuntimeSnapshot();
-  const conn = connOf(shell?.agentd_connection ?? null, snapshotOn ? q : health);
+  const conn = connOf(shell?.agentd_connection ?? null, snapshotOn ? q : { data: shell ?? undefined, isError: false });
 
   useEffect(() => {
     let alive = true;

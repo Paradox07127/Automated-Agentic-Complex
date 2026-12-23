@@ -9,7 +9,7 @@ import { UNSURE } from './push-to-talk.ts';
 import { contextPolicy, revokedKinds } from './screen-context.ts';
 import { i18n, tKey } from './i18n.ts';
 import type { OpAnswer } from './op-types.ts';
-import { KEYED_PAGES, PAGES } from '../../../../protocol/ui-bridge/pages.mts';
+import { KEYED_PAGES, PAGES, WINDOW_KEYS } from '../../../../protocol/ui-bridge/pages.mts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** A config.json value a setting stores. */
@@ -77,10 +77,6 @@ const rowByKey = (key: string) => ROWS.find((r) => r.key === key);
 const isHotkey = (row: Setting) => row.kind === 'hotkey';
 /** Only push-to-talk may be right Option (or, on Windows, right Ctrl) alone. */
 export const allowsRightOption = (row: Setting) => row.id === 'hk_ptt';
-
-/** config.json keys that start the app's processes: only the file may change them. */
-const LAUNCH_KEYS: ReadonlySet<string> = new Set(['avatar_app', 'avatar_executable', 'python', 'agentd_dir', 'avatar_args', 'support_dir',
-  'agentd_state_dir', 'character_catalog']);
 
 // MARK: hot keys
 
@@ -281,21 +277,14 @@ function describe(raw: unknown): string {
 /** A refused save batch; `message` is the page's `error`. */
 export class Rejection extends Error {}
 
-/** `changes` by config key; refuses launch keys, ids outside the schema and values a row does not take. null is the row's
+/** `changes` by config key; refuses ids outside the schema and values a row does not take. null is the row's
  *  default; "" clears a hot key. */
-export function parseChanges(changes: Record<string, unknown>, log: (line: string) => void,
-  platform: ShellPlatform): Record<string, SettingValue> {
-  const ids = Object.keys(changes).sort();
-  const launch = ids.find((id) => LAUNCH_KEYS.has(id));
-  if (launch !== undefined) {
-    log(`settings save refused launch key ${launch}`);
-    throw new Rejection(i18n.t('settingsItems:messages.launchKey', { key: launch }));
-  }
+export function parseChanges(changes: Record<string, unknown>, platform: ShellPlatform): Record<string, SettingValue> {
   const values: Record<string, SettingValue> = {};
-  for (const id of ids) {
+  for (const [id, value] of Object.entries(changes)) {
     const row = rowById(id);
     if (!row) throw new Rejection(i18n.t('settingsItems:messages.notHere', { id }));
-    values[row.key] = parseValue(changes[id], row, platform);
+    values[row.key] = parseValue(value, row, platform);
   }
   return values;
 }
@@ -327,16 +316,16 @@ function parseValue(raw: unknown, row: Setting, platform: ShellPlatform): Settin
   throw new Rejection(i18n.t('settingsItems:messages.cannotSet', { label: itemLabel(row.key), value: shown(describe(raw)), allowed: shown(allowed) }));
 }
 
-/** The main window's fixed keys after ⌘, with what each does there. */
-const MAIN_WINDOW_KEYS: readonly [key: string, label: () => string][] = [
-  ...KEYED_PAGES.map((id): [string, () => string] => [PAGES[id].hotkey.slice(1), () => i18n.t(`menus:app.${id}`)]),
-  ['k', () => i18n.t('settingsItems:messages.palette')], ['n', () => i18n.t('menus:app.chat')], ['f', () => i18n.t('settingsItems:messages.palette')],
+/** The main window's fixed keys with the key of each one's name. */
+const MAIN_WINDOW_KEYS = [
+  ...KEYED_PAGES.map((id) => ({ key: PAGES[id].hotkey, label: `common:nav.${PAGES[id].name}` })), ...Object.values(WINDOW_KEYS),
 ];
 
 /** What the main window's fixed key `name` does there, ⌘ read as Ctrl on Windows as the page does; undefined for any other. */
 function mainWindowKey(name: string, platform: ShellPlatform): string | undefined {
   const modifier = platform === 'windows' ? 'control+' : 'command+';
-  return MAIN_WINDOW_KEYS.find(([key]) => name === modifier + key)?.[1]();
+  const fixed = MAIN_WINDOW_KEYS.find(({ key }) => name === modifier + key.slice(1).toLowerCase());
+  return fixed && tKey(fixed.label);
 }
 
 /** protocol.ts `HotkeyCheck` of `combo` for row `id` against the other hot keys in `saved` and the main window's fixed keys. */

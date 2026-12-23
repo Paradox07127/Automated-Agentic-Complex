@@ -285,3 +285,19 @@ test('switches turned one after another restart the backend once, 0.3 s after th
   over();
   assert.deepEqual([runs, shown], [[false], []]);
 });
+
+test('a VPN switched on while agentd runs gives it the new proxy once, and a proxy that stays the same is never sent', async () => {
+  let resolved = 'DIRECT';
+  const put: Record<string, string>[] = [];
+  await withAgentd(async ({ supervisor, running }) => {
+    (supervisor as unknown as { scale: number }).scale = 0.001;
+    supervisor.start();
+    await running(1);
+    await sleep(200);
+    assert.equal(put.length, 0);
+    resolved = 'PROXY 127.0.0.1:7890';
+    assert.ok(await until(5, () => put.length > 0));
+    await sleep(200);
+    assert.deepEqual([put.length, put[0]!.HTTPS_PROXY, put[0]!.NO_PROXY!.includes('127.0.0.1')], [1, 'http://127.0.0.1:7890', true]);
+  }, { options: { resolveProxy: async () => resolved, putProxies: async (proxies) => { put.push(proxies); return true; } } });
+});

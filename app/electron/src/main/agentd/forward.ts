@@ -104,9 +104,6 @@ interface ForwardPorts {
   agentdRunning(): boolean;
 }
 
-/** ms between posts of a body_state agentd refused. */
-const BODY_STATE_RETRY_MS = 1000;
-
 /** The receivers of HostLink's messages for agentd. */
 export function agentdForwarding(o: ForwardPorts) {
   // A batch sent again logs only when its status differs from the last one's.
@@ -126,32 +123,27 @@ export function agentdForwarding(o: ForwardPorts) {
     return status;
   }, () => !stopped && o.agentdRunning());
   /** Logs `what` when the answer is not `ok`. */
-  const post = async (path: string, body: unknown, ok: number, what: string): Promise<number> => {
-    if (stopped) return 0;
+  const post = async (path: string, body: unknown, ok: number, what: string): Promise<void> => {
+    if (stopped) return;
     const { status } = await o.post(path, body);
     if (status !== ok) o.log(`${what} status=${status}`);
-    return status;
   };
   // Receipts, states and actions reach agentd in the order she sent them.
   let tail: Promise<unknown> = Promise.resolve();
-  const inOrder = (send: () => unknown) => { tail = tail.then(send); };
-  const queued = (path: string, body: unknown, ok: number, what: string) => inOrder(() => post(path, body, ok, what));
-  // The renderer link's latest body_state: agentd forgets it when her capabilities arrive, and the renderer sends one
-  // only when it changes, so one agentd refused goes again while it is the latest.
+  const inOrder = <T>(send: () => T | Promise<T>): Promise<T> => {
+    const sent = tail.then(send);
+    tail = sent;
+    return sent;
+  };
+  const queued = (path: string, body: unknown, ok: number, what: string) => void inOrder(() => post(path, body, ok, what));
+  // The renderer link's latest body_state, which goes with her capabilities: the renderer sends one only when it changes.
   let latest: BodyState | null = null;
   // One more at each lost link: what a lost link's renderer sent no longer holds.
   let link = 0;
-  /** `missed`: the post before this one did not reach agentd. */
-  const postBody = (state: BodyState, missed = false) => {
+  /** In the order she sent it, unless its link is lost by then. */
+  const ofLink = (path: string, body: unknown, what: string) => {
     const sentLink = link;
-    inOrder(async () => {
-      // Before agentd runs her latest waits for bodyStateAgain, which follows her capabilities in its run.
-      if (sentLink !== link || !o.agentdRunning()) return;
-      const status = await post('/behavior/body_state', state, 204, `body_state forward rev=${state.rev}`);
-      // 400 is the state's own fault; agentd unreachable twice in a row (0) gets it again once its capabilities arrive.
-      if (stopped || status === 204 || status === 400 || (status === 0 && missed)) return;
-      setTimeout(() => { if (latest === state && sentLink === link) postBody(state, status === 0); }, BODY_STATE_RETRY_MS);
-    });
+    void inOrder(() => (sentLink === link && o.agentdRunning() ? post(path, body, 204, what) : undefined));
   };
   const record = (kind: ReactionTrigger | 'drag') => { void post('/interaction/record', { kind }, 204, `record forward kind=${kind}`); };
   return {
@@ -166,20 +158,15 @@ export function agentdForwarding(o: ForwardPorts) {
       queued('/behavior/unit_states', m, 200, `unit_state forward behavior_id=${m.behavior_id} phase=${m.phase}`),
     onBodyState: (state: BodyState) => {
       latest = state;
-      postBody(state);
+      ofLink('/behavior/body_state', state, `body_state forward rev=${state.rev}`);
     },
-    /** After PUT /behavior/capabilities answers 2xx. */
-    bodyStateAgain: () => {
-      if (latest !== null) postBody(latest);
-    },
+    /** `put` after everything she sent before, with the link's latest body_state, null before its first. */
+    withBodyState: <T>(put: (state: BodyState | null) => Promise<T>): Promise<T> => inOrder(() => put(latest)),
     linkLost: () => {
       latest = null;
       link += 1;
     },
-    onBodyAction: (m: BodyAction) => {
-      const sentLink = link;
-      inOrder(() => sentLink === link && post('/behavior/body_action', m, 204, `body_action forward kind=${m.kind} phase=${m.phase}`));
-    },
+    onBodyAction: (m: BodyAction) => ofLink('/behavior/body_action', m, `body_action forward kind=${m.kind} phase=${m.phase}`),
     /** In the same order: agentd's stand-down starts before her user `started` and ends after it. */
     onUserPlay: (playing: boolean) => queued('/behavior/user_play', { playing }, 204, `user_play forward playing=${playing}`),
     onMotionRequest: (m: Body<A2c['motion_request']>) => {

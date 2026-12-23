@@ -6,7 +6,7 @@ import { constants } from 'node:os';
 import { join } from 'node:path';
 import {
   agentdArguments, agentdEnv, Backoff, type ChildState, contractFailure, crashState, failedState, HealthWatch, launchFailure, preflightFailure,
-  restartDelay, stateText, systemProxyUrl, TIMING,
+  proxyVariables, restartDelay, stateText, systemProxyUrl, TIMING,
 } from '../../common/agentd.ts';
 import { type Config, launchAgentdDir } from '../../common/config.ts';
 import { type Plugins, shellPlan } from '../../common/plugins.ts';
@@ -249,8 +249,11 @@ export interface SupervisorOptions extends ChildOptions<Config> {
   c6Contract?: string;
   /** Seconds between checks of an agentd port held by another process; TIMING.portRecheck when absent. */
   portRecheck?: number;
-  /** Electron `session.resolveProxy`, asked before each launch; absent: agentd keeps the inherited proxy variables. */
+  /** Electron `session.resolveProxy`, asked before each launch and while agentd runs; absent: agentd keeps the inherited proxy
+   *  variables. */
   resolveProxy?: (url: string) => Promise<string>;
+  /** `PUT /network/proxies`; whether the running agentd took them. */
+  putProxies?: (proxies: Record<string, string>) => Promise<boolean>;
 }
 
 export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
@@ -260,6 +263,8 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
   private lastPid: number | undefined;
   /** Set while `whileStopped` runs its work; a start waits for it. */
   private held: Promise<unknown> | undefined;
+  /** The proxy variables the running agentd has, as JSON. */
+  private proxies = '';
 
   /** The plug-ins of the config agentd last started with (or starts with next). */
   get plugins(): Plugins {
@@ -302,6 +307,21 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
     return agentdEnv(this.config, process.env, systemProxyUrl(resolved));
   }
 
+  /** Gives the running agentd the system's proxy when it is not the one it has. */
+  async followProxy(): Promise<void> {
+    const gen = this.generation;
+    if (this.state.kind !== 'running') return;
+    const proxies = proxyVariables(await this.env()), key = JSON.stringify(proxies);
+    if (gen !== this.generation || key === this.proxies || !await this.options.putProxies?.(proxies)) return;
+    if (gen === this.generation) this.proxies = key;
+  }
+
+  private checkProxy(gen: number): void {
+    this.after(TIMING.proxyCheck, () => {
+      if (gen === this.generation) void this.followProxy().finally(() => this.checkProxy(gen));
+    });
+  }
+
   private arguments(): string[] {
     const character = typeof this.options.character === 'string' ? this.options.character : this.options.character(this.config);
     const privacyConfigPath = this.options.privacyConfigPath;
@@ -333,6 +353,7 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
     }
     const env = await this.env();
     if (gen !== this.generation) return;
+    this.proxies = JSON.stringify(proxyVariables(env));
     this.writeBinScripts();
     const child = this.launch(this.config.python, this.arguments(), { env }, agentdStopRequest() === 'stdin' ? 'pipe' : 'ignore');
     if (child === null) return;
@@ -358,6 +379,7 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
           return;
         }
         this.setState({ kind: 'running' });
+        this.checkProxy(launchGen);
         return;
       }
       if (step.action === 'kill') {

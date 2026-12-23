@@ -64,7 +64,7 @@ export class BridgeFailure extends Error {
   }
 }
 
-/** One op's main-process side: `args` has null for each argument the page left out; resolves to the JSON value. */
+/** One op's main-process side: `args` as the page gave them, undefined for one left out; resolves to the JSON value. */
 export type Handler<P = unknown> = (args: unknown[], page: P) => unknown;
 
 /** Handler failure codes that are the user's or the privacy rules' answer, not a fault. */
@@ -84,7 +84,7 @@ export function handle<P>(surface: Surface, sender: Sender, message: unknown, ha
   if (!handler) return fail('not_implemented', op);
   return (async (): Promise<Reply> => {
     try {
-      const value = await handler(args.map((a) => a ?? null), page as P);
+      const value = await handler(args, page as P);
       return { ok: true, value: value === undefined ? null : value };
     } catch (e) {
       const reply = e instanceof BridgeFailure ? fail(e.code, e.detail) : fail('op_failed', errorText(e));

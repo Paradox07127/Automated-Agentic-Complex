@@ -2025,6 +2025,7 @@ export interface Resources {
       "pause": "暂停",
       "play": "播放",
       "assignTask": "派发任务",
+      "findSettings": "搜索设置",
       "restartBackgroundService": "重启后台服务",
       "quitAgenticComplex": "退出 Agentic Complex"
     },
@@ -8105,7 +8106,6 @@ export interface Resources {
       "noKey": "未检测到有效按键，「{{label}}」保持不变",
       "cantRecord": "无法录制「{{label}}」快捷键，请重试",
       "noInputMonitoring": "右⌥ 未生效：系统没有允许本应用使用「输入监控」。点此前往授权，或改用组合键",
-      "findSettings": "搜索设置",
       "backHome": "返回主页",
       "globalSection": "全局快捷键",
       "globalInfo": "在任意应用中均可全局触发，无需切回主窗口。轮盘、菜单及悬浮提示中的快捷键均与此处保持一致。",
@@ -8794,7 +8794,6 @@ export interface Resources {
       "hotkeyNeedsPermission": "快捷键「{{keys}}」需要在系统设置里打开「输入监控」权限才能用",
       "loginDev": "Windows 免安装版和开发版不能设置开机启动；要使用，请打开用安装包安装的应用",
       "noBust": "当前版本角色暂不支持半身固定模式",
-      "launchKey": "「{{key}}」属于启动参数，须在配置文件中修改",
       "notHere": "「{{id}}」不支持在此处修改",
       "choices": "可选值：{{list}}",
       "choice": "{{value}}（{{label}}）",
@@ -8805,7 +8804,6 @@ export interface Resources {
       "proxyRule": "须以 http://、https://、socks5:// 或 socks5h:// 开头，仅包含主机与端口，不含凭据，或留空",
       "boolRule": "可选值：true / false",
       "cannotSet": "「{{label}}」不可设为 {{value}}：{{allowed}}",
-      "palette": "搜索",
       "hotkeyTaken": "{{keys}} 已被「{{other}}」占用"
     }
   };

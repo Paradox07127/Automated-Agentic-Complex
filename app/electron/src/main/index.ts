@@ -42,7 +42,6 @@ import { agentdTts, diagTts, diagVoicePids, RuntimeState, type ServiceView } fro
 import { current, desktopBubble, desktopHotkeys, settingValues, stayInPlace } from '../common/settings.ts';
 import { type CharacterHold, CharacterSwitch } from '../common/switch.ts';
 import { ORIGIN, SCHEME } from '../common/ui.ts';
-import { AvatarVisibility } from '../common/visibility-reason.ts';
 import { AgentdClient, FeedClient } from './agentd/client.ts';
 import { agentdForwarding } from './agentd/forward.ts';
 import { AgentStore } from './agentd/store.ts';
@@ -373,7 +372,7 @@ const reports = rendererReports({
   log: hostlinkLog,
   companionLog,
   playbackChanged: () => desktop?.pushState(),
-  capabilitiesDelivered: () => forwarding.bodyStateAgain(),
+  withBodyState: forwarding.withBodyState,
 });
 const drops = new DropHandover({
   desktop: () => desktop && { addDrop: (items, truncated) => desktop!.source.addDrop(items, truncated), notice: (text) => desktop!.notice(text) },
@@ -485,7 +484,8 @@ const supervisor = new AgentdSupervisor({
   ...(typeof AAC_UPDATE_REPO === 'string' && PACKED !== null
     && { componentIndex: `${AAC_UPDATE_REPO}/releases/download/v${PACKED.version}/components-index.json` }),
   character: childCharacter,
-  privacyConfigPath: configPath, uiLanguage: uiLanguageNow, resolveProxy: (url) => session.defaultSession.resolveProxy(url), onStatus: (state) => {
+  privacyConfigPath: configPath, uiLanguage: uiLanguageNow, resolveProxy: (url) => session.defaultSession.resolveProxy(url),
+  putProxies: (proxies) => agentdClient.request('PUT', '/network/proxies', proxies).then((r) => r.status === 204, () => false), onStatus: (state) => {
     agentdState = state;
     runtimeChanged();
     // After the state: a page that waits for the end reads there how it ended.
@@ -643,11 +643,14 @@ switcher.onChange = (view) => {
   syncTalk(view.switching);
   menus.refreshIcon();
 };
+let talking = false;
 /** No 按住说话 while the character switches. The panels' voice mark follows it. */
 function syncTalk(switching: boolean): void {
   const on = agentdState.kind === 'running' && !switching && plan().has('pushToTalk');
   pushToTalk?.agentd(on);
   hotkeys?.talk(on && pushToTalk !== null);
+  if (on === talking) return;
+  talking = on;
   desktop?.pushState();
 }
 const store = new AgentStore(runtimePath, undefined, companionLog, (connection) => runtime.set({ connection }));
@@ -803,7 +806,7 @@ function attentionMediaNeeded(): boolean {
 }
 
 function syncAttentionDemand(): void {
-  const recovering = visibility.reason === 'capture';
+  const recovering = hideReason === 'capture';
   // Collaboration and live mocap need the lock and focus signals even during renderer startup. It never enables /context/attention.
   const needed = collaborating || mocap.active || attentionMediaNeeded() || recovering || plan().has('context');
   attention?.agentd(agentdState.kind === 'running' && needed);
@@ -1008,10 +1011,7 @@ settingsChanges.subscribe(() => {
   protectOverlays(avatarExcluded);
 });
 const hotkeyRecorder = new HotkeyRecorder({ helper, platform: shellPlatform(), pause: (on) => pushToTalk?.pause(on) });
-const visibility = new AvatarVisibility({
-  after,
-  expired: () => { setAvatarHidden(false, 'hide_expired'); },
-});
+let hideReason: string | null = null;
 const webGuard: WebGuardPorts = {
   origin: ORIGIN,
   openExternal: (url) => { void shell.openExternal(url); },
@@ -1375,7 +1375,7 @@ function toggleClickThrough(): void {
 function setAvatarHidden(hidden: boolean, reason = 'user'): void {
   const wasHidden = hostLink.hidden;
   hostLink.setVisible(!hidden, hidden || !wasHidden);
-  visibility.set(hidden, reason);
+  hideReason = reason;
   reports.visibility(hidden, reason);
   if (!['capture', 'capture_end'].includes(reason)) watchers?.userSetHidden();
   renderer.setEnabled(!hidden);
@@ -1713,6 +1713,7 @@ void app.whenReady().then(async () => {
   powerMonitor.on('resume', () => {
     attention?.setSystemSleep(false);
     void observation.load();
+    void supervisor.followProxy();
   });
   setAppMenu();
   runtimeChanged();

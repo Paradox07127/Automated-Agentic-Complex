@@ -1,5 +1,7 @@
 """Product HTTP, role delivery and harness switching, using isolated domain state."""
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import threading
 import time
@@ -12,6 +14,7 @@ from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from character_agent.integration import CharacterAgentController
 from character_agent.services.settings import RuntimeSettings
+from components.index import Index
 from infra import plugins
 from personal.history import PAGE_MAX, History
 from personal.memory import Memory
@@ -675,6 +678,35 @@ class IntegrationTests(IntegrationFixture):
         task = self.busy_foreground()
         put({'model': 'another-model'})
         until(self, lambda: self.state(task['run_id']) == 'cancelled', timeout=HANG)
+
+    def test_a_new_system_proxy_is_used_by_the_next_request_and_the_next_reply_while_a_running_one_goes_on(self):
+        asked = []
+
+        class Proxy(BaseHTTPRequestHandler):
+            def do_GET(self):
+                asked.append(self.path)
+                self.send_error(404)
+
+            def log_message(self, *_):
+                pass
+
+        proxy = ThreadingHTTPServer(('127.0.0.1', 0), Proxy)
+        threading.Thread(target=proxy.serve_forever, daemon=True).start()
+        self.addCleanup(proxy.server_close)
+        self.addCleanup(proxy.shutdown)
+        environ = {k: v for k, v in os.environ.items() if not k.lower().endswith('_proxy')}
+        with patch.dict(os.environ, {**environ, 'http_proxy': 'http://127.0.0.1:9'}, clear=True):
+            index = Index('http://components.test/index.json')
+            task = self.busy_foreground()
+            runtime = self.controller.runtime
+            self.assertEqual(self.request('PUT', '/network/proxies', {'HTTP_PROXY': f'http://127.0.0.1:{proxy.server_port}'})[0], 204)
+            index.refresh()
+            self.assertEqual(asked, ['http://components.test/index.json'])
+            self.assertEqual((self.state(task['run_id']), self.sessions[0].closed), ('running', 0))
+            self.gates['TASK'].set()
+            until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=HANG)
+            self.assertIsNot(self.controller._ensure_runtime(), runtime)
+            self.assertIs(self.controller._ensure_runtime(), self.controller.runtime)
 
     def test_a_key_in_input_steered_into_the_foreground_is_masked(self):
         from character_agent.integration import STEER_NOTE
