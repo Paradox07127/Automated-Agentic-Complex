@@ -224,7 +224,7 @@ def gsv_base(args):
     manifest = load_manifest(json.loads(BASE_MANIFEST.read_bytes()))
     root = root_for(paths.local_support_dir(args.state_dir), manifest)
     if (root, manifest) not in _BASES:  # main() builds it before any provider does
-        _BASES[root, manifest] = BaseModel(root, manifest,
+        _BASES[root, manifest] = BaseModel(root, manifest, drops_old=True,
                                            hf_source=lambda: saved_value(args.privacy_config, "voice_model_source"))
     return _BASES[root, manifest]
 

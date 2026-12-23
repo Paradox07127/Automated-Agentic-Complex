@@ -142,7 +142,8 @@ class BaseModelTest(unittest.TestCase):
     def model(self, manifest=None, opener=None, **kwargs):
         manifest = manifest or self.manifest()
         opener = opener or urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        return BaseModel(base_model.root_for(self.support, manifest), manifest, opener=opener, **kwargs)
+        return BaseModel(base_model.root_for(self.support, manifest), manifest, opener=opener,
+                         **{"drops_old": True, **kwargs})
 
     def folder(self, name, files):
         """A folder under the test's temp directory holding files {relative path: data}."""
@@ -362,6 +363,17 @@ class BaseModelTest(unittest.TestCase):
         until(self, lambda: not old.exists())
         self.assert_files(model)
         self.assertTrue((own / "note.txt").exists())
+
+    def test_a_download_whose_neighbours_are_other_things_leaves_them(self):
+        """The components install side by side in one folder, each through a BaseModel."""
+        model = self.model(drops_old=False)
+        other = model.root.parent / "voice.gsv-0.1.3"
+        other.mkdir(parents=True)
+        (other / base_model.MARKER).write_bytes(b"x")
+        model.start()
+        self.assertEqual(self.finish(model).name, "ready")
+        model.resume()
+        self.assertTrue((other / base_model.MARKER).exists())
 
 
 if __name__ == "__main__":

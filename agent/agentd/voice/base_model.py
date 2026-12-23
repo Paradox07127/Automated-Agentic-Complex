@@ -164,11 +164,13 @@ def _plain_member(member):
 
 class BaseModel:
     """The base model's files under root. hf_source(): the voice_model_source setting, which picks the host of the files
-    on Hugging Face; None keeps the manifest's urls."""
+    on Hugging Face; None keeps the manifest's urls. drops_old: root is one version's folder and those beside it are
+    earlier versions, removed once this one is ready."""
     on_change = None  # callable(): state() may have changed, called as a download or copy starts, moves on and ends
 
-    def __init__(self, root, manifest, opener=None, free_space=None, hf_source=None):
+    def __init__(self, root, manifest, opener=None, free_space=None, hf_source=None, drops_old=False):
         self.root = Path(root)
+        self._drops_old = drops_old
         self.manifest = manifest
         self._hf_source = hf_source
         self._opener = opener
@@ -212,7 +214,7 @@ class BaseModel:
 
     def _drop_old(self):
         """Removes RETIRED's files and the versions earlier manifests left beside root, once every file in use is there."""
-        if self.state().name != "ready":
+        if not self._drops_old or self.state().name != "ready":
             return
         versions = [marker.parent for marker in self.root.parent.glob(f"*/{MARKER}")
                     if not os.path.samefile(marker.parent, self.root)]
