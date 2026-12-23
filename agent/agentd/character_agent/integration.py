@@ -20,6 +20,7 @@ from character_library import own_model
 from character_agent.services.knowledge import DERIVED, KnowledgeService
 from character_agent.services.interactions import InteractionService, QuestionTurn, approved
 from character_agent.services.memory_service import MemoryJournal
+from character_agent.services.deliveries import DeliveryService
 from character_agent.services.capabilities import describe as describe_capabilities, own_tools_in_chat
 from character_agent.services.jobs import JobCoordinator, JobStore
 from character_agent.services.orchestration import OrchestrationTurn
@@ -215,7 +216,6 @@ class CharacterAgentController:
         self._foreground_request = ''  # the start of the latest foreground input, for a side line's brief
         self.jobs = JobCoordinator(JobStore(server.memory), self._execute_job, self._cancel_job,
             emit=self._job_event, recover=self._recover_job) if plugins.on("personal_agent") and server.memory is not None else None
-        from character_agent.services.deliveries import DeliveryService
         self.deliveries = DeliveryService(server.memory, self.store, server.tasks, self.jobs.store,
             emit=lambda event: server.feed.publish("delivery", event), validate_scope=self.workspace.validate_scope,
             scope_lock=self.workspace.lock) if self.jobs else None
@@ -1940,11 +1940,9 @@ class CharacterAgentController:
         return found
 
     def _blank_titles(self, run_ids, reason, *, interrupted=False):
-        """Blanks the titles of the tasks and jobs the words of run_ids named: a job's when one of its runs or the run
-        that dispatched it is among them, a task's when one of its runs is or it belongs to such a job. A blanked job's
-        reply goes too, and so do the instructions of one a run among them dispatched; returns that job's runs, whose
-        words came from those instructions. With the personal agent off, such a job not yet finished is settled as
-        jobs.cancel(reason, interrupted=interrupted) would."""
+        """Takes back what the words of run_ids named: the titles of their tasks and jobs, the replies of those jobs, the
+        instructions of a job one of them dispatched, and the deliveries. Returns that job's runs, whose words came from
+        those instructions. With the personal agent off, a job not yet finished is settled as jobs.cancel would."""
         run_ids, jobs, dispatched = set(run_ids) - {None}, [], set()
         memory, tasks = self.server.memory, self.server.tasks
         # With the personal agent off, its jobs and tasks wait in the shared store for it to come back on.
@@ -1994,6 +1992,8 @@ class CharacterAgentController:
                 memory.db.executemany("UPDATE personal_deliveries SET title='' WHERE canonical_task_id=?",
                     [('job:' + job['job_id'],) for job, _, _ in jobs] + [('task:' + task_id,) for task_id in task_ids])
                 memory.db.commit()
+            DeliveryService(memory, None, None, None, validate_scope=None,
+                            emit=lambda event: self.server.feed.publish('delivery', event)).revoke(run_ids | dispatched)
             work = self.server.stored_worklog()
             with work.lock:
                 # A title the user wrote is not the taken-back words': it stays unless it is still the generated one.
@@ -2090,7 +2090,7 @@ class CharacterAgentController:
             if scope_id is None:
                 affected |= self._blank_titles(affected, reason, interrupted=True)
                 self.store.redact_items(affected)
-            if self.deliveries: self.deliveries.revoke(affected)
+            elif self.deliveries: self.deliveries.revoke(affected)
             # A run waiting on a card that goes would wait for good; a job's run is settled with its job.
             owned = {job['run_id'] for job in self.jobs.store.list(limit=None)} if self.jobs else set()
             for run_id in affected - owned:
@@ -2108,7 +2108,6 @@ class CharacterAgentController:
             observed = set(observed) | self._checkpoint_continuations(observed)
             observed |= self._blank_titles(observed, reason)
             self.store.redact_items(observed)
-            if self.deliveries: self.deliveries.revoke(observed)
         if reason == "shutdown":
             with self._lock:
                 self._closing = True

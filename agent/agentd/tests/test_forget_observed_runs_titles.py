@@ -17,7 +17,7 @@ class LifecycleForgetTests(base.IntegrationFixture):
                         'summary': 'SAID ' + ident, 'text': 'SAID ' + ident})
             if source: store.checkpoint(ident, task_id, {'source_run_id': source})
             store.finish(ident, 'completed', task_id=task_id, dependencies=dependencies)
-            return deliveries.produce(ident, summary='SUMMARY ' + ident)
+            return deliveries.produce(ident, summary='SUMMARY ' + ident if ident == 'r-kept' else 'PRIVATE SUMMARY ' + ident)
         task('t-seen', 'PRIVATE SEEN TITLE')
         run('r-seen', 't-seen', seen)
         task('t-went-on', 'PRIVATE WENT ON TITLE')
@@ -40,7 +40,7 @@ class LifecycleForgetTests(base.IntegrationFixture):
             self.server.character_agent, self.server.state_dir = controller, None
         db = self.server.memory.db
         texts = {'work memory': json.dumps(work.tasks(), ensure_ascii=False),
-                 'delivery titles': json.dumps(db.execute('SELECT title FROM personal_deliveries').fetchall(), ensure_ascii=False),
+                 'deliveries': json.dumps(db.execute('SELECT title,payload FROM personal_deliveries').fetchall(), ensure_ascii=False),
                  'jobs': json.dumps(db.execute('SELECT title,result,payload FROM personal_jobs').fetchall(), ensure_ascii=False),
                  'task titles': json.dumps(db.execute('SELECT title FROM tasks').fetchall(), ensure_ascii=False),
                  'went-on items': ''.join(i['text'] for i in store.items('r-went-on')).replace('SAID', 'PRIVATE')}
@@ -48,5 +48,6 @@ class LifecycleForgetTests(base.IntegrationFixture):
             with self.subTest(reader=reader):
                 self.assertNotIn('PRIVATE', text)
         self.assertIn('Visible kept', texts['work memory'])
-        self.assertIn('Visible kept', texts['delivery titles'])
+        self.assertIn('Visible kept', texts['deliveries'])
+        self.assertIn('SUMMARY r-kept', texts['deliveries'])
         self.assertEqual(''.join(i['text'] for i in store.items('r-kept')), 'SAID r-kept')
