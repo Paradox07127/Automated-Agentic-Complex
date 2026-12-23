@@ -105,7 +105,7 @@
       "reason": {
         "no_verify_cmd": "チェックコマンドが設定されていません",
         "timeout": "チェックコマンドがタイムアウトしました",
-        "not_started": "チェックコマンドを実行できませんでした。コマンドとフォルダーを確認してください",
+        "not_started": "チェックコマンドを実行できませんでした。コマンドとフォルダを確認してください",
         "interrupted": "このターンは中断されました",
         "restart": "バックグラウンドの再起動で中断されました",
         "stop_task": "停止されました",
@@ -190,7 +190,7 @@
       "gsvNoAddress": "GPT-SoVITS インターフェースのアドレスが未入力",
       "openaiNoAddress": "OpenAI 互換インターフェースのアドレスが未入力",
       "breezeNoAddress": "Breeze サーバーのアドレスが未入力",
-      "missingBase_other": "フォルダーにベースモデルファイルが {{count}} 個足りません",
+      "missingBase_other": "フォルダにベースモデルファイルが {{count}} 個足りません",
       "httpStatus": "サービスがエラー {{status}} を返しました",
       "other": "原因不明"
     },

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import i18next from '../../../i18n';
 import { getBridge } from '../../../bridge';
 import { formatClock } from '../../../../../protocol/ui-bridge/time.mts';
-import { get, post } from '../../../bridge/agentd';
+import { AgentdCallError, get, post } from '../../../bridge/agentd';
 import { type ComponentInUse, MOCAP_SERVICE, type WireComponentEntry, type WireComponentJob, type WireComponents } from '../../../bridge/components';
 import { mocapNeedsText } from '../../../bridge/platformText';
 import { Btn } from '../../../ui';
@@ -202,8 +202,22 @@ export function useComponents({ enabled = true }: { enabled?: boolean } = {}) {
     }
     setBusy(null);
   };
+  const cancel = (what: string, row: ComponentRow) =>
+    act(what, () =>
+      post<WireComponents>('/components/cancel', { id: row.id }).then(
+        (b) => {
+          model.notify({ message: t('components.canceled', { title: row.title }) });
+          return b;
+        },
+        // The install ended first: its row says how.
+        (e: unknown) => {
+          if (!(e instanceof AgentdCallError && e.code === 'not_running')) throw e;
+          return get<WireComponents>('/components');
+        },
+      ),
+    );
 
-  return { rows: componentRows(used ?? [], body), body, failed, busy, act };
+  return { rows: componentRows(used ?? [], body), body, failed, busy, act, cancel };
 }
 
 export type Components = ReturnType<typeof useComponents>;
@@ -218,11 +232,12 @@ export function Progress({ pct, label }: { pct: number; label: string }) {
   );
 }
 
-/** One component's row: its version and size, then its progress, or 安装, 更新 or 移除. `confirm`: what an install or update asks first. */
+/** One component's row: its version and size, then its progress and 取消, or 安装, 更新 or 移除. `confirm`: what an install or update asks first. */
 export function ComponentLine({ c, row, info, confirm }: { c: Components; row: ComponentRow; info?: string; confirm?: (what: string, install: () => void) => ConfirmSpec }) {
   const { t } = useTranslation('settingsGroups');
   const { ro, model } = useSettings();
   const what = row.action && t(`components.action.${row.action.kind}`, { title: row.title });
+  const cancel = t('components.action.cancel', { title: row.title });
   const pct = row.job?.state === 'downloading' && row.job.fraction !== null ? Math.round(row.job.fraction * 100) : null;
   return (
     <SetRow
@@ -238,11 +253,24 @@ export function ComponentLine({ c, row, info, confirm }: { c: Components; row: C
             {row.bytes !== null && <span>{sizeText(row.bytes)}</span>}
           </span>
           {row.job ? (
-            pct !== null ? (
-              <Progress pct={pct} label={t('components.progress', { title: row.title })} />
-            ) : (
-              <span className={styles.job}>{t(`components.running.${row.job.state as Running}`)}</span>
-            )
+            <>
+              {pct !== null ? (
+                <Progress pct={pct} label={t('components.progress', { title: row.title })} />
+              ) : (
+                <span className={styles.job}>{t(`components.running.${row.job.state as Running}`)}</span>
+              )}
+              <Btn
+                size="sm"
+                variant="ghost"
+                label={cancel}
+                loading={c.busy === cancel}
+                disabled={ro || c.busy !== null}
+                disabledReason={t('shared.cantOperate')}
+                onClick={() => void c.cancel(cancel, row)}
+              >
+                {i18next.t('common:actions.cancel')}
+              </Btn>
+            </>
           ) : row.action && what ? (
             <Btn
               size="sm"

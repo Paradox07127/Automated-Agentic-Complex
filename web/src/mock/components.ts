@@ -52,5 +52,13 @@ export const routes: MockRoute[] = [
         { id: found.id, version: found.version, op: 'install', state: 'downloading', fraction: 0, reason: null }] } };
     },
   },
+  {
+    method: 'POST',
+    path: '/components/cancel',
+    handler: ({ body }) => {
+      const now = componentsBody();
+      return { status: 200, body: { ...now, jobs: now.jobs.filter((j) => j.id !== (body as { id?: string } | null)?.id) } };
+    },
+  },
   { method: 'POST', path: '/components/remove', handler: () => ({ status: 404, body: { error: 'not_installed' } }) },
 ];

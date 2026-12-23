@@ -8720,9 +8720,11 @@ export interface Resources {
       "action": {
         "install": "安装{{title}}",
         "update": "更新{{title}}",
-        "remove": "移除{{title}}"
+        "remove": "移除{{title}}",
+        "cancel": "取消下载{{title}}"
       },
       "actFailed": "未能{{what}}：{{error}}",
+      "canceled": "已取消下载{{title}}，没有改动",
       "progress": "{{title}} 下载进度",
       "section": "组件",
       "readFailed": "读取失败",
@@ -11507,15 +11509,7 @@ export interface Resources {
       "key": "导入插件…",
       "folder": "导入插件文件夹…",
       "failed": "导入失败：{{reason}}。请检查插件文件后重新导入",
-      "reason": {
-        "kind": "导入失败：选的不是插件包。请选 .acplugin 或 .zip 文件，或插件所在的文件夹",
-        "archive": "导入失败：插件包已损坏，或不是 ZIP 压缩包。请重新下载，或向作者要一份新的",
-        "files": "导入失败：插件包里的文件太多。请向作者要一份精简过的",
-        "bytes": "导入失败：插件包太大。请向作者要一份更小的",
-        "link": "导入失败：插件包里有指向包外的链接，为了安全不能导入。请向作者要一份不含链接的",
-        "manifestFile": "导入失败：插件包里没有能读的说明文件 plugin.json。请确认选的是插件本身，或向作者要一份新的",
-        "manifest": "导入失败：插件的说明文件 plugin.json 缺内容或写法不对。请向作者要一份修好的版本"
-      }
+      "refused": "导入失败：{{reason}}"
     },
     "install": {
       "title": "安装插件「{{name}}」",

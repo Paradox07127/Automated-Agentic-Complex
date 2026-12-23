@@ -44,6 +44,10 @@
   width: 160px;
 }
 
+.progress > :first-child {
+  flex: 1;
+}
+
 .pct {
   min-width: 4ch;
   color: var(--ef-text-2);

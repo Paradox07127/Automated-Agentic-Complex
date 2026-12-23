@@ -72,7 +72,6 @@ const UNSERVED = new Map<string, number>([
   'POST /codex/sync',
   'POST /commitments/:commitment_id/cancel',
   'POST /commitments/:commitment_id/seen',
-  'POST /components/cancel',
   'POST /components/install',
   'POST /components/remove',
   'POST /context/attention',

@@ -125,7 +125,7 @@
   },
   "unsupported_archive": {
     "reason": "対応している圧縮ファイルは ZIP だけです。または、この ZIP は破損しています",
-    "next": "先に展開してから、フォルダーごと選択してください。圧縮ファイルが破損している場合は、ダウンロードし直すか、圧縮し直してください"
+    "next": "先に展開してから、フォルダごと選択してください。圧縮ファイルが破損している場合は、ダウンロードし直すか、圧縮し直してください"
   },
   "unsupported_texture": {
     "reason": "モデルのテクスチャを使えません：読み込めないものがある、モデルファイルの外にある、または合計が大きすぎます",
@@ -133,10 +133,10 @@
   },
   "plugin_not_archive": {
     "reason": "このファイルはプラグインパッケージではないか、破損しています",
-    "next": ".acplugin または .zip ファイル、または plugin.json を含むフォルダーを選択してください"
+    "next": ".acplugin または .zip ファイル、または plugin.json を含むフォルダを選択してください"
   },
   "plugin_unsupported_kind": {
-    "reason": "インポートできるのは .acplugin、.zip ファイルまたはフォルダーだけです",
+    "reason": "インポートできるのは .acplugin、.zip ファイルまたはフォルダだけです",
     "next": "もう一度選択してください"
   },
   "plugin_too_large": {
@@ -153,7 +153,7 @@
   },
   "plugin_manifest_missing": {
     "reason": "プラグインパッケージに plugin.json がないか、plugin.json を読み込めません",
-    "next": "plugin.json がフォルダーの直下にあることを確認してください"
+    "next": "plugin.json がフォルダの直下にあることを確認してください"
   },
   "plugin_invalid_id": {
     "reason": "プラグインの識別子の書き方が正しくありません",

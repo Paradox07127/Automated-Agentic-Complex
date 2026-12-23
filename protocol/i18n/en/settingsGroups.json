@@ -269,9 +269,11 @@
     "action": {
       "install": "Install {{title}}",
       "update": "Update {{title}}",
-      "remove": "Remove {{title}}"
+      "remove": "Remove {{title}}",
+      "cancel": "Cancel the download of {{title}}"
     },
     "actFailed": "“{{what}}” failed: {{error}}",
+    "canceled": "Download of {{title}} canceled; nothing was changed",
     "progress": "{{title}} download progress",
     "section": "Components",
     "readFailed": "Couldn’t read",

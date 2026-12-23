@@ -103,6 +103,37 @@ describe('settings › 服务 › 组件', () => {
     expect(request).toHaveBeenCalledWith('POST', '/components/install', { id: 'engine.mocap', version: '2.0.0' }, undefined);
   });
 
+  it('取消 stops a running install, says so, and offers 更新 again without a restart', async () => {
+    const running = { ...componentsBody(), jobs: [job('downloading', 0.42)] };
+    const stopped = { ...componentsBody(), jobs: [] };
+    let jobs = running;
+    const { restart, request } = await draw([
+      { method: 'GET', path: '/components', handler: () => ({ status: 200, body: jobs }) },
+      { method: 'POST', path: '/components/cancel', handler: () => ({ status: 200, body: (jobs = stopped) }) },
+    ]);
+    const engine = row('GPT-SoVITS 引擎');
+    await act(async () => void fireEvent.click(within(engine).getByRole('button', { name: '取消下载GPT-SoVITS 引擎' })));
+    await settle();
+    expect(request).toHaveBeenCalledWith('POST', '/components/cancel', { id: 'voice.gsv' }, undefined);
+    expect(screen.getByText('已取消下载GPT-SoVITS 引擎，没有改动')).toBeTruthy();
+    expect(within(engine).getByRole('button', { name: '更新GPT-SoVITS 引擎' })).toBeTruthy();
+    expect(restart).not.toHaveBeenCalled();
+  });
+
+  it('取消 pressed as the install ends reads how it ended, and says no failure', async () => {
+    const running = { ...componentsBody(), jobs: [job('downloading', 0.99)] };
+    let jobs = running;
+    await draw([
+      { method: 'GET', path: '/components', handler: () => ({ status: 200, body: jobs }) },
+      { method: 'POST', path: '/components/cancel', handler: () => { jobs = { ...running, jobs: [job('done', null)] }; return { status: 404, body: { error: 'not_running' } }; } },
+    ]);
+    const engine = row('GPT-SoVITS 引擎');
+    await act(async () => void fireEvent.click(within(engine).getByRole('button', { name: '取消下载GPT-SoVITS 引擎' })));
+    await settle();
+    expect(screen.queryByText(/未能取消下载/)).toBeNull();
+    expect(within(engine).queryByRole('button', { name: '取消下载GPT-SoVITS 引擎' })).toBeNull();
+  });
+
   it('a job that reaches done restarts the backend exactly once', async () => {
     const base = componentsBody();
     const running = { ...base, jobs: [job('downloading', 0.5)] };
