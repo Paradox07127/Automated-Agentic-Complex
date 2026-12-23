@@ -86,7 +86,6 @@ const sample = (rel) => /(^|\/)(mock|fake)\//.test(rel) || /demo/i.test(basename
 
 /** [module under web/ (`*` stands for one folder), its literals, why they are no interface text]. */
 const LITERAL_EXCEPTIONS = [
-  ['src/pages/*/route.ts', ['主页', '对话', '每日简报', '任务', '记忆', '角色', '诊断', '设置', '功能', '信箱', '首次设置'], 'a page title pageTitle replaces with common:nav'],
   ['src/pages/character/profileLabels.ts', ['代号', '性别', '生日', '种族', '身份认证'], 'the profile labels a character package writes'],
   ['src/pages/character/ImportWindow.tsx', ['性别', '女', '男', '英文名'], 'profile labels and values a character package writes'],
   ['src/pages/character/modSettingsTable.ts', ['显示', '隐藏'], 'the value names the importer gives a part that can be hidden'],

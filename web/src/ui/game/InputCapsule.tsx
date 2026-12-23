@@ -1,4 +1,4 @@
-import type { CompositionEventHandler, KeyboardEventHandler, ReactNode, Ref } from 'react';
+import type { KeyboardEventHandler, ReactNode, Ref } from 'react';
 import styles from './InputCapsule.module.css';
 
 /** 白色输入胶囊 */
@@ -11,8 +11,6 @@ export interface InputCapsuleProps {
   rows?: number;
   readOnly?: boolean;
   onKeyDown?: KeyboardEventHandler<HTMLTextAreaElement>;
-  onCompositionStart?: CompositionEventHandler<HTMLTextAreaElement>;
-  onCompositionEnd?: CompositionEventHandler<HTMLTextAreaElement>;
   textareaRef?: Ref<HTMLTextAreaElement>;
   keys?: ReactNode;
   /** lg：↩ 键帽发送；不给时没有 */
@@ -20,7 +18,7 @@ export interface InputCapsuleProps {
   failed?: boolean;
 }
 
-export function InputCapsule({ size, value, onChange, placeholder, label, rows = 1, readOnly, onKeyDown, onCompositionStart, onCompositionEnd, textareaRef, keys, send, failed }: InputCapsuleProps) {
+export function InputCapsule({ size, value, onChange, placeholder, label, rows = 1, readOnly, onKeyDown, textareaRef, keys, send, failed }: InputCapsuleProps) {
   return (
     <div className={styles.cap} data-stub="InputCapsule" data-size={size} data-failed={failed || undefined} data-theme="light">
       <span className={styles.field}>
@@ -33,8 +31,6 @@ export function InputCapsule({ size, value, onChange, placeholder, label, rows =
           aria-label={label}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={onKeyDown}
-          onCompositionStart={onCompositionStart}
-          onCompositionEnd={onCompositionEnd}
         />
         {value === '' && (
           <span className={styles.ph} aria-hidden="true">
