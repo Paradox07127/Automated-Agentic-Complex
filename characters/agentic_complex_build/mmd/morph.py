@@ -16,8 +16,10 @@ def morph_key(name):
 
 
 def expression_key(name):
-    """name without width variants, case and separators, and without the mesh name VRoid's exporter may put before Fcl_."""
-    return re.sub(r'.*(?=fcl_)|[ _.-]', '', unicodedata.normalize('NFKC', name).lower())
+    """name without width variants, case and separators, without the mesh name VRoid's exporter may put before Fcl_, and with l and r
+    for a last left and right."""
+    name = re.sub(r'.*(?=fcl_)|[ _.-]', '', unicodedata.normalize('NFKC', name).lower())
+    return re.sub(r'(l)eft$|(r)ight$', r'\1\2', name)
 
 
 def load_slots(file='morph-names.json', key=morph_key):
