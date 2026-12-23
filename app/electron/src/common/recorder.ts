@@ -1,6 +1,5 @@
 // One microphone take over the platform helper: the grant, the recognition model, mic.start to mic.stop. 按住说话 and the
 // collaboration bar share it, so only one of them records at a time.
-import { MAX_SAY } from '../../../../protocol/ui-bridge/desktop.mts';
 import { oneOf } from './json.ts';
 import type { HelperPort } from './push-to-talk.ts';
 
@@ -15,7 +14,7 @@ const HELPER_CODES = ['mic_busy', 'no_audio_device', 'locale_unsupported', 'asr_
 /** Why no microphone opened. `mic_allowed`: the grant's prompt was up and now allows the next press; `model_missing`: its
  *  download is offered; `cancelled`: nobody wants the take any more. */
 export type StartFailure = typeof HELPER_CODES[number] | 'mic_allowed' | 'model_missing' | 'model_downloading' | 'cancelled' | 'failed';
-export type StopFailure = 'recognition_failed' | 'nothing_heard' | 'too_long';
+export type StopFailure = 'recognition_failed' | 'nothing_heard';
 
 export interface TakeSink {
   /** 0–1; the helper sends levels only to a take that draws them. */
@@ -191,7 +190,7 @@ export class Recorder {
       return { why: 'recognition_failed' };
     }
     const text = normalizeTranscript(reply.result.text);
-    return text === '' ? { why: 'nothing_heard' } : [...text].length > MAX_SAY ? { why: 'too_long' } : { text };
+    return text === '' ? { why: 'nothing_heard' } : { text };
   }
 
   /** Ends `sink`'s take without its words; one still opening closes as soon as it opens. */

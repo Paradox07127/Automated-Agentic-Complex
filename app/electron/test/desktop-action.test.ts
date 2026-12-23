@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ActionPlayed } from '../src/common/c3.ts';
-import { DesktopPlay, mainDesktopAction } from '../src/common/desktop-action.ts';
+import { DesktopPlay, dictation } from '../src/common/desktop-action.ts';
+import type { Heard } from '../src/common/push-to-talk.ts';
 
 test('DesktopPlay: a play from its `started` until a final receipt of it or the lost link, whoever sent it; 停止 stops that play', () => {
   const p = new DesktopPlay(), sent: unknown[] = [];
@@ -26,13 +27,13 @@ test('DesktopPlay: a play from its `started` until a final receipt of it or the 
   p.stop(() => assert.fail('sent'), []);
 });
 
-test("the main window's talk key starts and stops the recording", async () => {
-  const calls: string[] = [];
-  const run = mainDesktopAction(async (phase) => {
-    calls.push(phase);
-    return null;
-  });
-  await run(['talk', 'start'], null);
-  await run(['talk', 'stop'], null);
-  assert.deepEqual(calls, ['start', 'stop']);
+test('the words of a dictation reach its box, and a take without words says why', async () => {
+  let heard: Heard = { text: '明天开会' };
+  let ended = 0;
+  const run = dictation({ dictate: async () => heard, endDictation: () => { ended += 1; } });
+  assert.equal(await run(['start'], null), '明天开会');
+  await run(['stop'], null);
+  assert.equal(ended, 1);
+  heard = { why: '没听清' };
+  await assert.rejects(async () => run(['start'], null), { code: 'declined', detail: '没听清' });
 });

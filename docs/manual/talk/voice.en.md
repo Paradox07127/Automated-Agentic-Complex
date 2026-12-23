@@ -48,21 +48,22 @@ The first time, you need to set a few things up. After that you do not:
 2. Press {key:hk_ptt} once. On a Mac, the system asks whether to allow the microphone. Choose Allow. **Nothing is recorded this time.** Windows does not ask with a pop-up: if the microphone is already allowed, this press goes straight to the download prompt in step 3. If it says “No Microphone Access”, go to Windows “Settings › Privacy & security › Microphone” and turn on the three switches “Microphone access”, “Let apps access your microphone” and “Let desktop apps access your microphone”.
 3. When the app asks you to download the speech recognition model, click Download.
 
-After that, there are four ways to talk:
+After that, there are five ways to talk. The first three send what you said straight to her. The last two write it into the input box at the cursor and keep the text, quote and attachments already there; edit it if you like, then press Return to send it all together:
 
 | Way | How |
 | --- | --- |
 | Hold to talk | Hold {key:hk_ptt}, speak once “Recording” appears, and let go to send |
 | Tap to talk | First set a shortcut in [Tap to Talk](app:features/hk_talk). Press once to start; when you stop talking for a moment it sends by itself. Press again to send right away, or press Esc to cancel |
 | With the mouse | Hold the pointer over her for 0.3 seconds, then press and hold the “Hold to talk” button that appears. A quick click instead starts on the first click and sends on the next |
-| On the Chat page | Press and hold the microphone next to the input box |
+| On the Chat page | Press and hold the microphone next to the input box, speak, and let go to write it into the box |
+| In [Quick Input](../her/quick-input.md) | Click the microphone to start, and click it again to write it into the box |
 
-If you start talking while she is speaking, she stops to listen. A hold shorter than 0.3 seconds is not sent.
+If you start talking while she is speaking, she stops to listen. A hold shorter than 0.3 seconds does not count.
 
 Speech recognition understands Chinese, English and Japanese. On a Mac it listens for one language at a time: the language she replies in, or the Display Language if that is not decided yet. To speak another language, switch to it in [Reply Language](reply-language.md) first. The first switch downloads the recognition model for that language. On Windows you can mix all three.
 
 > [!NOTE]
-> When [Read My Screen](../sense/screen-reading.md) is on, hold to talk also sends her the content of your front window at that moment, so you can simply ask “What does this button do?”.
+> When [Read My Screen](../sense/screen-reading.md) is on, the first three ways also send her the content of your front window at that moment, so you can simply ask “What does this button do?”.
 
 ## Which voice to use
 

@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { DesktopState } from '../../src/bridge/protocol';
+import { useSend } from '../../src/surfaces/desktop/cmd/input/sendStore';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { stubMatchMedia } from './mediaStub';
 
@@ -11,6 +12,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   delete window.agenticComplex;
   window.location.hash = '';
+  useSend.setState({ draft: '', sending: null, failure: null });
 });
 
 const STATE: DesktopState = {
@@ -34,10 +36,11 @@ async function mount() {
   await screen.findByRole('dialog', { name: '快速输入' });
   return {
     say: vi.spyOn(bridge.desktop, 'say').mockResolvedValue({ ok: true }),
-    talk: vi.spyOn(bridge.desktop, 'action').mockResolvedValue(),
+    dictate: vi.spyOn(bridge.desktop, 'dictate'),
     push: (s: DesktopState) => act(async () => watchers.forEach((cb) => cb(s))),
   };
 }
+const field = () => screen.getByRole<HTMLTextAreaElement>('textbox');
 const press = (name: string) => act(async () => fireEvent.click(screen.getByRole('button', { name })));
 
 it('附上当前窗口 sends the window with the line, and not once 屏幕识读 is turned off', async () => {
@@ -53,20 +56,25 @@ it('附上当前窗口 sends the window with the line, and not once 屏幕识读
   }
 });
 
-it('语音输入 records from one click to the next, and lets go when native ends the recording on its own', async () => {
-  const { talk, push } = await mount();
+it('语音输入 records from one click to the next and puts the words at the cursor; Enter while it records ends it and sends nothing yet', async () => {
+  const { say, dictate } = await mount();
+  await press('附上当前窗口');
+  fireEvent.change(field(), { target: { value: '记一下：。别忘了' } });
+  field().setSelectionRange(4, 4);
   await press('语音输入');
-  await press('录音中，点击发送');
-  expect(talk.mock.calls).toEqual([['talk', 'start'], ['talk', 'stop']]);
-  await press('语音输入');
-  await push({ ...STATE, dock: { ...STATE.dock, talking: true } });
-  await push(STATE);
+  await act(async () => fireEvent.keyDown(field(), { key: 'Enter' }));
+  expect(dictate.mock.calls).toEqual([['start'], ['stop']]);
+  expect(say).not.toHaveBeenCalled();
   expect(screen.getByRole('button', { name: '语音输入' }).getAttribute('aria-pressed')).not.toBe('true');
+  await act(async () => fireEvent.keyDown(field(), { key: 'Enter' }));
+  expect(say).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: '记一下：明天下午三点开会。别忘了', attachWindow: true }));
 });
 
-it('closing the box while it records ends the recording', async () => {
-  const { talk } = await mount();
+it('closing the box while it records ends the recording and keeps the words for the next box', async () => {
+  const { dictate } = await mount();
+  fireEvent.change(field(), { target: { value: '写了一半，' } });
   await press('语音输入');
-  fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
-  await vi.waitFor(() => expect(talk.mock.calls).toEqual([['talk', 'start'], ['talk', 'stop']]));
+  fireEvent.keyDown(field(), { key: 'Escape' });
+  await vi.waitFor(() => expect(dictate.mock.calls).toEqual([['start'], ['stop']]));
+  expect(useSend.getState().draft).toBe('写了一半，明天下午三点开会');
 });

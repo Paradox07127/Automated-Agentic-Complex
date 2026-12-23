@@ -24,7 +24,7 @@ The input box becomes the [chat panel](bubble.md) beside her. What you say and h
 | Go to the Chat page | ⌘J (Ctrl+J on Windows) |
 | Use an action from a [plug-in](../tasks/plugins.md) you imported | Type `/` |
 
-When the box has just opened and holds only the input field, there may be two more icons on the right. Click the microphone to start speaking and click it again to send; it is there only when [Hold to Talk](../talk/voice.md) works. **Attach Current Window** sends the window you are looking at along with your message; it needs [Read My Screen](app:features/plugins.screen_reading) turned on first. When the window cannot be read, the message is not sent, and the reason is shown below the input box. Once the box has become the chat panel, only **End** is next to the input field.
+When the box has just opened and holds only the input field, there may be two more icons on the right. Click the microphone to start speaking and click it again to write what you said into the box; press Return to send. It is there only when [Hold to Talk](../talk/voice.md) works. **Attach Current Window** sends the window you are looking at along with your message; it needs [Read My Screen](app:features/plugins.screen_reading) turned on first. When the window cannot be read, the message is not sent, and the reason is shown below the input box. Once the box has become the chat panel, only **End** is next to the input field.
 
 ## Do something with selected text
 

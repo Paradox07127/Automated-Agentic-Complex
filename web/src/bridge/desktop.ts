@@ -172,8 +172,11 @@ export interface DesktopOps {
   onCommand(cb: (c: DesktopCommand) => void): Unsubscribe;
   /** 快速输入: the main process sends it to agentd's `POST /say` for the page. */
   say(r: SayRequest): Promise<SayResult>;
+  /** The microphone inside an input box: `start` resolves with the words once the take ends, by `stop` or on its own, and
+   *  rejects `declined` (detail: why there are none); `stop` resolves empty. Nothing is sent. */
+  dictate(phase: 'start' | 'stop'): Promise<string>;
   /**
-   * `arg` is `start` | `stop` for `talk`. `quickInput` opens
+   * `arg` is `start` | `stop` for `talk`, which sends what it heard. `quickInput` opens
    * 快速输入 in the bubble; its optional `arg`, `{"scopeId", "files"}` as JSON, opens it with that drop scope.
    */
   action(name: DesktopActionName, arg?: string): Promise<void>;

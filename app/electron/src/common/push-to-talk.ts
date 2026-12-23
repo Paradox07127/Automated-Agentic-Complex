@@ -52,8 +52,7 @@ function startFailed(why: StartFailure | null): string {
 }
 
 /** What a recording without words to send shows. */
-const stopFailed = { recognition_failed: () => words('recognitionFailed'), nothing_heard: () => words('nothingHeard'),
-  too_long: () => i18n.t('appCommon:pushToTalk.rejected.invalid_text') };
+const stopFailed = { recognition_failed: () => words('recognitionFailed'), nothing_heard: () => words('nothingHeard') };
 
 /** C12 `speech.fetch` errors with words of their own. */
 const FETCH_FAILED = ['download_failed', 'locale_unsupported'] as const;
@@ -119,7 +118,7 @@ interface PushToTalkPorts {
   platform: ShellPlatform;
 }
 
-/** A page's web contents, as far as `talkFrom` watches its document end. */
+/** A page's web contents, as far as a press watches its document end. */
 interface TalkPage {
   on(event: 'destroyed' | 'render-process-gone', listener: () => void): unknown;
   on(event: 'did-start-navigation', listener: (d: { isMainFrame: boolean; isSameDocument: boolean }) => void): unknown;
@@ -178,7 +177,9 @@ export function rejectedHint(error: string, runtime: string | null): string {
   return shortRecovery(error, runtime) ?? (oneOf(REJECTED, error) ? i18n.t(`appCommon:pushToTalk.rejected.${error}`) : words('notSent'));
 }
 
-type Told = ((why: string | null) => void) | null;
+/** What a dictation gives its box: the words, or why there are none. */
+export type Heard = { text: string } | { why: string };
+type Box = ((heard: Heard) => void) | null;
 
 /** `typing` is a hold that turned out to be Option typing. */
 type Phase = 'idle' | 'collaboration' | 'confirming' | 'typing' | 'starting' | 'recording' | 'stopping';
@@ -234,7 +235,6 @@ export class PushToTalk {
   held = false;
   private share: SharedVoicePress | null = null;
   private fetches = 0;
-  /** Bumped at each press, so that a page going ends only the press it began. */
   private presses = 0;
   /** The press whose mid-speech prewarm already fired. */
   private prewarmed = 0;
@@ -247,8 +247,10 @@ export class PushToTalk {
   private dock = false;
   /** The recording ends without /say: with this hint, or '' for none. */
   private dropAs: string | null = null;
-  /** The press's `talk` caller waiting for its answer: the start's until its release, then the release's. */
-  private told: Told = null;
+  /** The input box waiting for this take's words; null for a take that goes to /say. */
+  private box: Box = null;
+  /** Stops watching the page the press came from. */
+  private unwatch: () => void = () => {};
   private hint: VoiceHint | null = null;
   /** Shared with the collaboration bar. */
   readonly recorder: Recorder;
@@ -357,65 +359,53 @@ export class PushToTalk {
     this.sync();
   }
 
-  /** `talk` from a page: a start whose press has not answered yet ends unsent, as cancelled, when that page closes, loads
-   *  another document or crashes. */
-  talkFrom(phase: 'start' | 'stop', page: TalkPage | null): Promise<string | null> {
-    const before = this.presses;
-    const told = this.talk(phase);
-    const press = this.presses;
-    // A refused start began no press of this page's.
-    if (phase === 'stop' || page === null || press === before) return told;
-    const gone = () => {
-      if (this.dock && this.presses === press) this.drop('', 'dropped: page gone');
-    };
-    if (page.isDestroyed()) {
-      gone();
-      return told;
-    }
-    const navigated = (d: { isMainFrame: boolean; isSameDocument: boolean }) => { if (d.isMainFrame && !d.isSameDocument) gone(); };
-    page.on('destroyed', gone);
-    page.on('render-process-gone', gone);
-    page.on('did-start-navigation', navigated);
-    void told.then(() => {
-      page.off('destroyed', gone);
-      page.off('render-process-gone', gone);
-      page.off('did-start-navigation', navigated);
-    });
-    return told;
+  /** 说话 on her hover buttons: `start` is a press of the key that records at once (no wait for Option typing), `stop` its
+   *  release. Nothing while agentd is not running or the helper cannot record. */
+  talk(phase: 'start' | 'stop', page: TalkPage | null = null): void {
+    if (phase === 'start') return this.press(page, null);
+    // A denial while held left the hint for this release to take away.
+    if (this.box === null && (this.dock || (this.phase === 'idle' && !this.tapping))) this.released();
   }
 
-  /** 说话 on her hover buttons and the chat's mic:`start` is a press of the key that records at once (no wait for Option
-   *  typing), `stop` its release. Nothing while agentd is not running or the helper cannot record. Each press answers its
-   *  caller once, on the start while held, else on the release: null when sent or nothing is left to say, else why nothing
-   *  was sent. Never rejects. */
-  talk(phase: 'start' | 'stop'): Promise<string | null> {
-    if (phase === 'stop') {
-      const told = new Promise<string | null>((resolve) => {
-        if (!this.dock || this.told === null) return resolve(null);
-        this.tell(null);
-        this.told = resolve;
-      });
-      // A denial while held left the hint for this release to take away.
-      if (this.dock || (this.phase === 'idle' && !this.tapping)) this.released();
-      return told;
-    }
+  /** The microphone inside an input box: its take goes to the box alone, never to /say, the collaboration bar or a voice card
+   *  without a button. Resolves once it ends, `endDictation` or on its own; never rejects. */
+  dictate(page: TalkPage | null): Promise<Heard> {
+    return new Promise((resolve) => this.press(page, resolve));
+  }
+
+  endDictation(): void {
+    if (this.box !== null) this.released();
+  }
+
+  /** Ends unsent when `page` closes, loads another document or crashes. */
+  private press(page: TalkPage | null, box: Box): void {
     if (!this.agentdRunning || !this.helperCapable || this.phase !== 'idle') {
-      if (!this.dock) this.ports.onDockEnd();
+      if (box === null && (!this.dock || this.box !== null)) this.ports.onDockEnd();
       this.ports.log('VOICE talk unavailable');
-      return Promise.resolve(this.agentdRunning && this.helperCapable ? words('busy') : words('unavailable'));
+      return box?.({ why: this.agentdRunning && this.helperCapable ? words('busy') : words('unavailable') });
     }
     this.dock = !this.tapping;
     this.held = true;
+    this.box = box;
     this.startPress();
-    const told = new Promise<string | null>((resolve) => { this.told = resolve; });
+    const gone = () => this.drop('', 'dropped: page gone');
+    const navigated = (d: { isMainFrame: boolean; isSameDocument: boolean }) => { if (d.isMainFrame && !d.isSameDocument) gone(); };
+    page?.on('destroyed', gone);
+    page?.on('render-process-gone', gone);
+    page?.on('did-start-navigation', navigated);
+    this.unwatch = () => {
+      page?.off('destroyed', gone);
+      page?.off('render-process-gone', gone);
+      page?.off('did-start-navigation', navigated);
+    };
     void this.begin();
-    return told;
+    if (this.dock && page?.isDestroyed()) gone();
   }
 
-  private tell(why: string | null): void {
-    const told = this.told;
-    this.told = null;
-    told?.(why);
+  private answer(heard: Heard): void {
+    const box = this.box;
+    this.box = null;
+    box?.(heard);
   }
 
   /** 按一下说话's key: starts listening at once as 说话 does, with Esc held; while it listens, sends what it heard. */
@@ -428,7 +418,7 @@ export class PushToTalk {
     this.ports.escape.hold(() => {
       if (this.tapping) this.drop('', 'tap cancelled');
     });
-    void this.talk('start');
+    this.press(null, null);
   }
 
   /** Ends the press without /say, showing `hint` ('' shows none). */
@@ -581,13 +571,11 @@ export class PushToTalk {
 
   /** A press from idle: confirming, with the shared voice and the window in front read now. */
   private startPress(): void {
-    // A /say still on its way no longer answers its caller: the new press owns the hint, as below.
-    this.tell(null);
     this.presses += 1;
     this.phase = 'confirming';
     this.pressedAt = this.ports.now();
-    this.share = this.ports.sharedVoice();
-    this.pressedOn = this.share ? Promise.resolve(null) : this.ports.frontWindow();
+    this.share = this.box ? null : this.ports.sharedVoice();
+    this.pressedOn = this.share || this.box ? Promise.resolve(null) : this.ports.frontWindow();
     this.releasedAt = null;
     this.typedWhileHeld = false;
     // Under auto a chat turn re-pins the reply language without any event here: read it at every press, which its recording is sent only in.
@@ -638,7 +626,6 @@ export class PushToTalk {
         if (this.share !== press || this.phase !== 'collaboration') return;
         this.held = false;
         this.idle();
-        this.tell(words('stopped'));
       }, { tap: this.tapping });
       return;
     }
@@ -689,26 +676,27 @@ export class PushToTalk {
 
   private async record(): Promise<void> {
     // The download hint stays.
-    if (this.recorder.mic === 'granted' && this.fetching === null) {
+    if (this.box === null && this.recorder.mic === 'granted' && this.fetching === null) {
       this.cancelDismissal?.();
       this.show({ kind: 'listening', text: '' });
     }
-    const prompt: { told?: Told } = {};
+    let prompted = false, box = null as Box;
     const why = await this.recorder.start(this.sink, { tap: this.tapping, locale: () => this.openingLocale(), wanted: () => this.releasedAt === null,
       prompting: () => {
-        // The prompt outlasts the press: its answer goes to this press's caller, unless a new press began meanwhile.
+        // The prompt outlasts the press, and a new press may begin meanwhile.
         this.idle();
-        prompt.told = this.told;
-        this.told = null;
+        prompted = true;
+        box = this.box;
+        this.box = null;
       } });
-    if (prompt.told !== undefined) {
-      // The new press keeps its hint, its recording and its caller.
-      if (this.phase !== 'idle' || this.told !== null) return prompt.told?.(startFailed(why));
-      this.told = prompt.told;
+    if (prompted) {
+      // The new press keeps its hint, its recording and its box.
+      if (this.phase !== 'idle') return box?.({ why: startFailed(why) });
+      this.box = box;
     }
     if (why === null) {
       this.phase = 'recording';
-      this.show({ kind: 'listening', text: '' });
+      if (this.box === null) this.show({ kind: 'listening', text: '' });
       if (this.releasedAt !== null) await this.stop();
     } else if (why === 'cancelled') {
       // Let go before the microphone opened: a quick tap, which records nothing.
@@ -718,16 +706,16 @@ export class PushToTalk {
       this.discarded(dropAs ?? words('tooShort'));
     } else if (why === 'model_downloading' || why === 'model_missing') {
       this.idle();
-      this.tell(startFailed(why));
+      this.answer({ why: startFailed(why) });
     } else {
       this.idle();
       if (why !== 'permission_denied') return this.discarded(startFailed(why));
       this.ports.log('VOICE mic_denied');
       this.cancelDismissal?.();
       this.show({ kind: 'micDenied' });
-      this.tell(words('micDenied'));
+      this.answer({ why: words('micDenied') });
       // Let go while the grant was read or asked for, so no release dismisses this hint.
-      if (this.releasedAt !== null || prompt.told !== undefined) this.dismissLater();
+      if (this.releasedAt !== null || prompted) this.dismissLater();
     }
   }
 
@@ -743,6 +731,7 @@ export class PushToTalk {
     this.phase = 'idle';
     this.dropAs = null;
     if (this.dock) {
+      this.unwatch();
       this.dock = this.held = false;
       this.ports.onDockEnd();
     }
@@ -755,13 +744,9 @@ export class PushToTalk {
   private released(): void {
     this.held = false;
     switch (this.phase) {
-      case 'collaboration': {
-        const dropped = this.dropAs !== null;
-        this.share?.(dropped ? 'discard' : 'stop');
-        this.idle();
-        // A press the panel takes answers there.
-        return this.tell(dropped ? words('stopped') : null);
-      }
+      case 'collaboration':
+        this.share?.(this.dropAs !== null ? 'discard' : 'stop');
+        return this.idle();
       case 'confirming': {
         const sharing = !!this.share;
         this.idle();
@@ -810,15 +795,17 @@ export class PushToTalk {
       return this.discarded(unsent);
     }
     const { text } = heard as { text: string };
-    const told = this.told;
+    const { box } = this;
+    this.box = null;
     const pressedAt = this.pressedAt, on = await this.pressedOn;
     if (!(await inPressLanguage)) {
       this.ports.log('VOICE discarded: heard in another language');
-      if (this.told === told) this.tell(words('notSent'));
+      if (box !== null) return box({ why: words('recognitionFailed') });
       if (this.pressedAt !== pressedAt) return;
       this.show({ kind: 'discarded', reason: words('notSent') });
       return this.dismissLater();
     }
+    if (box !== null) return box({ text });
     const submitted = markNow();
     const { status, body } = await postSay(this.ports.agentd, { text, source: 'voice',
       voice_timing: { pressed_ms: Math.round(startedAt), released_ms: Math.round(releasedAt), final_ms: Math.round(finalAt) },
@@ -828,8 +815,6 @@ export class PushToTalk {
     this.ports.log(`VOICE say chars=${[...text].length} status=${status}`);
     const error = typeof body?.error === 'string' ? body.error : '', runtime = typeof body?.runtime === 'string' ? body.runtime : null;
     const why = sent ? null : status === 0 ? words('notSent') : rejectedHint(error, runtime);
-    // A new press told this caller null already (startPress).
-    if (this.told === told) this.tell(why);
     // A new press during the request owns the hint now.
     if (this.pressedAt !== pressedAt) return;
     this.show(why === null ? { kind: 'sent', text } : { kind: 'discarded', reason: why });
@@ -856,14 +841,14 @@ export class PushToTalk {
     this.ports.onHint(hint);
   }
 
-  /** The press ended unsent: `why` for its caller and, for a while, as the hint; '' takes the hint away at once. */
+  /** The press ended unsent: `why` for its box, else for a while as the hint; '' takes the hint away at once. */
   private discarded(why: string): void {
+    if (this.box !== null) return this.answer({ why: why || words('stopped') });
     if (why === '') this.show(null);
     else {
       this.show({ kind: 'discarded', reason: why });
       this.dismissLater();
     }
-    this.tell(why || words('stopped'));
   }
 
   private dismissLater(): void {

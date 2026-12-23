@@ -246,7 +246,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 - 作用：对话列表、消息流、输入框和旁支回复。
 - 入口：`main.html#/chat`；`order` 20，快捷键 `⌘2`。`pluginsAny` 是 `light_ai`、`harness_bridge`，经 `Gate.tsx` 的 `ChatGate` 打开。
-- 数据：agentd `/state`、`/chat/prewarm`、`/agent/jobs`、`/conversations`、`/agent/scopes`、`/agent/tasks`、`/agent/runs`、`/agent/interactions`、`/tasks`、`/trace/turns`（`useTurnData.ts`，轮次标签和「轮次详情」）、`/feed`，`/model/settings` 经 `pages/settings/api.ts` 的 `readModels`；桥 `agentd.connection`、`feed.subscribe`、`files.pickFile`、`files.release`、`character.switchTo`、`desktop.action`、`desktop.onState`、`app.onRuntime`、`logs.errors`；localStorage `ef.chat.seenTurns.<id>`（`useChatData.ts`）。
+- 数据：agentd `/state`、`/chat/prewarm`、`/agent/jobs`、`/conversations`、`/agent/scopes`、`/agent/tasks`、`/agent/runs`、`/agent/interactions`、`/tasks`、`/trace/turns`（`useTurnData.ts`，轮次标签和「轮次详情」）、`/feed`，`/model/settings` 经 `pages/settings/api.ts` 的 `readModels`；桥 `agentd.connection`、`feed.subscribe`、`files.pickFile`、`files.release`、`character.switchTo`、`desktop.dictate`、`desktop.onState`、`app.onRuntime`、`logs.errors`；localStorage `ef.chat.seenTurns.<id>`（`useChatData.ts`）。
 - 测试：单测 `chat-*`（`chat-messages-rich` 除外，它测 `features/message`）；e2e `chat`、`fix-card`、`guide`；`e2e:smoke`。
 
 ### `pages/diag/`（诊断）
@@ -390,7 +390,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 - 作用：她的命令环，由原生命令打开和关闭。子目录 `cmd/ring`（`CommandRing`、`RingSlot`）、`cmd/input`（`QuickInput`、附件、选区）和 `cmd/actions.ts`。「控制台」是另一个面板。
 - 入口：`stack.html#/cmd`，`CmdRoot.tsx`。
-- 数据：agentd `/character/runtime`、`POST /plugins/:id/actions/:action`（`cmd/input/QuickInput.tsx`；输入的话经桥 `desktop.say` 发出）、`PUT /observation/quiet`、`PUT /observation/meeting`（`cmd/ring/run.ts`）；`/desktop/presence` 由原生经桥 `desktop.onPresence` 推来（`hooks/usePresence`，`CmdRoot.tsx` 和 `cmd/input/QuickInput.tsx` 调用）；桥 `desktop.onCommand`、`desktop.action`、`desktop.say`、`desktop.notice`、`avatar.actions`、`avatar.playAction`、`avatar.playPlaylist`、`character.getPlaylist`、`window.close`、`window.onVisibility`、`window.openMain`、`supervisor.restart`。
+- 数据：agentd `/character/runtime`、`POST /plugins/:id/actions/:action`（`cmd/input/QuickInput.tsx`；输入的话经桥 `desktop.say` 发出）、`PUT /observation/quiet`、`PUT /observation/meeting`（`cmd/ring/run.ts`）；`/desktop/presence` 由原生经桥 `desktop.onPresence` 推来（`hooks/usePresence`，`CmdRoot.tsx` 和 `cmd/input/QuickInput.tsx` 调用）；桥 `desktop.onCommand`、`desktop.action`、`desktop.say`、`desktop.dictate`、`desktop.notice`、`avatar.actions`、`avatar.playAction`、`avatar.playPlaylist`、`character.getPlaylist`、`window.close`、`window.onVisibility`、`window.openMain`、`supervisor.restart`。
 - 测试：单测 `command-ring`、`quick-input-plugins`、`window-attachment`；e2e `command-ring`。
 
 #### `console`

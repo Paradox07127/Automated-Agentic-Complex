@@ -16,7 +16,7 @@ import { boot, BridgeFailure, handle, type Handler, type Reply, type Surface } f
 import { BRIDGE_BOOT, BRIDGE_INVOKE, FILES_ADOPT, FILES_PASTE, FILES_RELEASE, LANGUAGE_CHANNEL } from '../common/channels.ts';
 import { i18n, setCharacterGender } from '../common/i18n.ts';
 import { type ActionPlayed, type Box, boxContains, type UserFps } from '../common/c3.ts';
-import { DesktopPlay, mainDesktopAction } from '../common/desktop-action.ts';
+import { DesktopPlay, dictation, mainDesktopAction } from '../common/desktop-action.ts';
 import { avatarHovered } from '../common/desktop-hover.ts';
 import { sessionsRoute } from '../common/stack-cards.ts';
 import { AVATAR_STAGE_TITLES } from '../common/stack-source.ts';
@@ -1177,6 +1177,10 @@ async function pick(properties: ('openFile' | 'openDirectory')[], message: strin
 
 const stackOps = () => registry(opsContext('stack'));
 
+/** The microphone inside an input box, of the chat page and of 快速输入. */
+const dictationOps: [string, Handler<PageSession>][] = pushToTalk ? [['desktop.dictate', dictation<PageSession>({
+  dictate: (page) => pushToTalk.dictate(pageContents.get(page) ?? null), endDictation: () => pushToTalk.endDictation() })]] : [];
+
 function opsContext(surface: Surface): OpsContext {
   return {
     surface, routes, platform: shellPlatform(), glassSupported: glassOnSystem,
@@ -1495,7 +1499,7 @@ function startDesktop(): void {
     clickThroughAll: () => hostLink?.clickThroughAll ?? false,
     register: (contents, page, panelOps) => pages.set(contents.id, { surface: 'stack', page, ops: panelOps }),
     unregister: (id) => pages.delete(id),
-    baseOps: stackOps(),
+    baseOps: new Map([...stackOps(), ...dictationOps]),
     request: agentdClient.text.bind(agentdClient),
     lookTarget: async () => {
       if (!context) throw new BridgeFailure('offline', i18n.t('appMain:app.lookUnavailable'));
@@ -1538,7 +1542,7 @@ function startDesktop(): void {
     state: desktopState,
     actions: {
       ...interaction?.actions,
-      ...(pushToTalk && { talk: (phase: 'start' | 'stop', page: unknown) => pushToTalk.talkFrom(phase, pageContents.get(page as PageSession) ?? null) }),
+      ...(pushToTalk && { talk: (phase: 'start' | 'stop', page: unknown) => pushToTalk.talk(phase, pageContents.get(page as PageSession) ?? null) }),
       ...(collaborate && { collaborate }),
       look: () => { void context?.look(); },
       setHidden: (hidden) => { setAvatarHidden(hidden); },
@@ -1785,9 +1789,8 @@ void app.whenReady().then(async () => {
   if (helper && serve && grantPrompts()) overlays.startGrant(helper, log);
   syncHotkeys();
   mainCtx = opsContext('main');
-  ops = new Map([...registry(mainCtx), ['desktop.onState', watchDesktopState],
-    ['desktop.action', mainDesktopAction<PageSession>(pushToTalk ? (phase, page) => pushToTalk.talkFrom(phase, pageContents.get(page) ?? null) : undefined,
-      collaborate ? (op) => collaborate(op) : undefined)]]);
+  ops = new Map([...registry(mainCtx), ['desktop.onState', watchDesktopState], ...dictationOps,
+    ['desktop.action', mainDesktopAction(collaborate ? (op) => collaborate(op) : undefined)]]);
   devReloader = devReload({
     devResources: config?.devResources ?? null,
     reloadWeb: () => {

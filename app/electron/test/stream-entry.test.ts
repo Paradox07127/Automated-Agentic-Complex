@@ -77,7 +77,7 @@ test('the first start shows one notice for the saved scope; declining starts not
 
 test("the main window's stop while the first notice is open cancels that start, even when the notice is then accepted", async () => {
   const { entry, calls, s } = setup({ consented: false });
-  const run = mainDesktopAction(undefined, (op) => entry(op));
+  const run = mainDesktopAction((op) => entry(op));
   let answer!: () => void;
   s.asked = new Promise<void>(ok => { answer = ok; });
   const start = run(['collaborate', 'start'], null);

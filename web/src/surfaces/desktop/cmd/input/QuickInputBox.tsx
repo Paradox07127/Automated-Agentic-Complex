@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type SayRequest, type SayResult } from '../../../../bridge';
 import { failureText } from '../../../../domain/errorText';
@@ -17,6 +17,7 @@ interface QuickInputBoxProps {
   /** capsule: nothing said yet; comm: the 通讯窗's input row. */
   kind: 'capsule' | 'comm';
   text: string;
+  field: RefObject<HTMLTextAreaElement | null>;
   onText: (t: string) => void;
   /** An instruction prefix: send once the user has entered a request. */
   prefix?: string;
@@ -65,7 +66,6 @@ export function sayText(text: string, prefix: string | undefined, blank: string 
 export function QuickInputBox(p: QuickInputBoxProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins', 'shell']);
   const onAttach = p.onAttach;
-  const ta = useRef<HTMLTextAreaElement>(null);
   const rows = Math.min(4, p.text.split('\n').length);
   const said = sayText(p.text, p.prefix, p.blank);
   const tooLong = [...p.text.trim()].length > MAX_SAY;
@@ -78,7 +78,7 @@ export function QuickInputBox(p: QuickInputBoxProps) {
   };
 
   useEffect(() => {
-    const el = ta.current;
+    const el = p.field.current;
     if (!p.autoFocus || !el) return;
     el.focus();
     el.setSelectionRange(el.value.length, el.value.length);
@@ -107,7 +107,7 @@ export function QuickInputBox(p: QuickInputBoxProps) {
   const field = (
     <InputCapsule
       size={comm ? 'sm' : 'lg'}
-      textareaRef={ta}
+      textareaRef={p.field}
       rows={rows}
       value={p.text}
       readOnly={p.sending}
@@ -119,7 +119,7 @@ export function QuickInputBox(p: QuickInputBoxProps) {
       keys={
         comm ? null : (
           <>
-            {p.voice && <IconBtn icon="mic" shape="disc" label={p.voice.live ? t('quickInput.voiceLive') : t('shared.voiceInput')} pressed={p.voice.live} onClick={p.voice.onToggle} />}
+            {p.voice && <IconBtn icon="mic" shape="disc" label={p.voice.live ? t('dock.talkTapDraft') : t('shared.voiceInput')} pressed={p.voice.live} onClick={p.voice.onToggle} />}
             {onAttach && <IconBtn icon="g-window" shape="disc" label={t('quickInput.attachWindow')} pressed={p.attach} onClick={() => onAttach(!p.attach)} />}
           </>
         )

@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DesktopState, PickedHandle } from '../../src/bridge';
+import type { PickedHandle } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { MockRoute } from '../../src/mock';
 import { Composer, dropDraft, type ComposerProps, type SendOptions, type SendResult } from '../../src/pages/chat/Composer';
@@ -146,42 +146,74 @@ describe('what may leave with a line', () => {
   });
 });
 
-describe('语音输入 records only while it is held', () => {
-  function shell(voice: DesktopState['pips']['voice'] = 'on') {
+describe('语音输入', () => {
+  function shell() {
     const base = createFakeBridge({ surface: 'main', still: true });
-    const action = vi.fn(async () => {});
-    window.agenticComplex = { ...base, desktop: { ...base.desktop, action, onState: (cb) => base.desktop.onState((s) => cb({ ...s, pips: { ...s.pips, voice } })) } };
-    return action;
+    const dictate = vi.fn(base.desktop.dictate);
+    window.agenticComplex = { ...base, files: { ...base.files, pickFile: async () => FILE },
+      desktop: { ...base.desktop, dictate, onState: (cb) => base.desktop.onState((s) => cb({ ...s, pips: { ...s.pips, voice: 'on' } })) } };
+    return dictate;
   }
   const mic = () => document.querySelector<HTMLButtonElement>('[data-mic] button')!;
+  const ready = () => waitFor(() => expect(mic().getAttribute('aria-disabled')).toBeNull());
+  const down = () => fireEvent.pointerDown(mic(), { button: 0, pointerId: 1 });
+  const up = () => fireEvent.pointerUp(mic(), { button: 0, pointerId: 1 });
 
   it.each<[string, () => void, (unmount: () => void) => void]>([
-    ['the pointer', () => fireEvent.pointerDown(mic(), { button: 0, pointerId: 1 }), () => {
-      fireEvent.pointerUp(mic(), { button: 0, pointerId: 1 });
+    ['the pointer', down, () => {
+      up();
       fireEvent.lostPointerCapture(mic(), { pointerId: 1 });
     }],
     ['Space, let go after focus moved on', () => {
       fireEvent.keyDown(mic(), { key: ' ' });
       fireEvent.keyDown(mic(), { key: ' ', repeat: true });
     }, () => fireEvent.keyUp(box(), { key: ' ' })],
-    ['a press while the page goes', () => fireEvent.pointerDown(mic(), { button: 0, pointerId: 1 }), (unmount) => unmount()],
-  ])('by %s', async (_name, down, up) => {
-    const action = shell();
+    ['a press while the page goes', down, (unmount) => unmount()],
+  ])('records only while it is held by %s', async (_name, press, release) => {
+    const dictate = shell();
     const { unmount } = render(composer());
-    await waitFor(() => expect(mic().getAttribute('aria-disabled')).toBeNull());
-    down();
-    expect(action.mock.calls).toEqual([['talk', 'start']]);
-    up(unmount);
-    expect(action.mock.calls).toEqual([['talk', 'start'], ['talk', 'stop']]);
+    await ready();
+    press();
+    expect(dictate.mock.calls).toEqual([['start']]);
+    release(unmount);
+    expect(dictate.mock.calls).toEqual([['start'], ['stop']]);
   });
 
-  it.each(['the plug-in off', 'no permission'])('not at all with %s', async (why) => {
-    if (why === 'the plug-in off') setPlugins({ 'plugins.voice': false });
-    const action = shell(why === 'no permission' ? 'denied' : 'on');
-    render(composer());
-    await waitFor(() => expect(mic().getAttribute('aria-disabled')).toBe('true'));
-    fireEvent.pointerDown(mic(), { button: 0, pointerId: 1 });
-    fireEvent.keyDown(mic(), { key: ' ' });
-    expect(action).not.toHaveBeenCalled();
+  it('puts the words at the cursor; Enter waits for them and sends them with the text, the file, the quote and the look flag', async () => {
+    shell();
+    const onSend = vi.fn(async (_text: string, _options: SendOptions) => 'sent' as const);
+    render(composer({ onSend, topicId: 'said', quote: { text: '上次那张表', turn_id: 't1', part: 'reply' } }));
+    await ready();
+    attach();
+    await screen.findByText(FILE.displayName);
+    fireEvent.click(look());
+    type('记一下：。别忘了');
+    box().setSelectionRange(4, 4);
+    down();
+    up();
+    send();
+    expect(onSend).not.toHaveBeenCalled();
+    await act(async () => {});
+    expect([box().value, box().selectionStart, document.activeElement]).toEqual(['记一下：明天下午三点开会。别忘了', 12, box()]);
+    send();
+    expect(onSend).toHaveBeenCalledExactlyOnceWith('记一下：明天下午三点开会。别忘了', { look: true, files: [FILE], quote_turn: { turn_id: 't1', part: 'reply' } });
+  });
+
+  it('keeps the words in the topic they were said in, and keeps the text when none came', async () => {
+    const dictate = shell();
+    dictate.mockResolvedValueOnce('call me').mockRejectedValueOnce({ code: 'declined', detail: '没听清' });
+    const { rerender } = render(composer({ topicId: 'said-a' }));
+    await ready();
+    type('Please');
+    down();
+    rerender(composer({ topicId: 'said-b' }));
+    await act(async () => {});
+    expect(box().value).toBe('');
+    rerender(composer({ topicId: 'said-a' }));
+    expect(box().value).toBe('Please call me');
+    down();
+    await act(async () => {});
+    expect(box().value).toBe('Please call me');
+    expect(mic().getAttribute('aria-pressed')).not.toBe('true');
   });
 });

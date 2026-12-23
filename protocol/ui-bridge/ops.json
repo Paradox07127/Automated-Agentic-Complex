@@ -158,6 +158,7 @@
     "desktop.onPresence",
     "desktop.onCommand",
     "desktop.say",
+    "desktop.dictate",
     "desktop.action",
     "desktop.notice"
   ],
@@ -289,6 +290,7 @@
       "computerUse.onState",
       "window.onRoute",
       "desktop.onState",
+      "desktop.dictate",
       "desktop.action",
       "feed.unsubscribe",
       "diag.unsubscribe",
@@ -353,6 +355,7 @@
       "desktop.onPresence",
       "desktop.onCommand",
       "desktop.say",
+      "desktop.dictate",
       "desktop.action",
       "desktop.notice",
       "feed.unsubscribe",
@@ -436,6 +439,7 @@
     "desktop.onPresence",
     "desktop.onCommand",
     "desktop.say",
+    "desktop.dictate",
     "desktop.action",
     "desktop.notice"
   ],

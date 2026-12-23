@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IMAGE_FILE_TYPES, MAX_IMAGE_BYTES, MAX_SCOPE_FILES } from '../../../../protocol/ui-bridge/shell.mts';
 import { getBridge, type DesktopState, type PickedHandle } from '../../bridge';
@@ -8,6 +8,7 @@ import type { RuntimeInfo } from '../../domain';
 import { bridgeFailure, codeText } from '../../domain/errorText';
 import { FixActions, OPS } from '../../features/fix';
 import { navigate } from '../../shell/nav';
+import { append, typeInto } from '../../shell/dictation';
 import { usePlugins } from '../../shell/plugins';
 import { offReason, switchRoute } from '../../shell/switches';
 import { toast } from '../../shell/toast';
@@ -139,9 +140,9 @@ const without = (cur: Draft, sent: Draft): Draft => ({
   ...(cur.scope && cur.scope !== sent.scope ? { scope: cur.scope } : {}),
 });
 
-/** 语音输入: held down, the push-to-talk key's press and release (desktop.action `talk`, as her hover buttons' 说话), with the
- *  pointer or Space. Off, it says why; with the voice plug-in off a click opens its card, without the microphone its permission row. */
-function MicKey() {
+/** 语音输入: records while held down, with the pointer or Space; `dictate` puts the words into the input. Off, it says why; with
+ *  the voice plug-in off a click opens its card, without the microphone its permission row. */
+function MicKey({ dictate }: { dictate: () => Promise<void> }) {
   const { t } = useTranslation(['surfaces', 'shell', 'chat', 'features']);
   const on = usePlugins().voice;
   const [voice, setVoice] = useState<DesktopState['pips']['voice'] | null>(null);
@@ -149,32 +150,35 @@ function MicKey() {
   const [held, setHeld] = useState(false);
   const noMic = useNoMicrophone();
   const holding = useRef(false);
-  const talk = (phase: 'start' | 'stop') => {
-    if (holding.current === (phase === 'start')) return;
-    holding.current = phase === 'start';
-    setHeld(holding.current);
-    void getBridge().desktop.action('talk', phase).catch((e: unknown) => {
-      holding.current = false;
-      setHeld(false);
-      // `declined` carries the shell's own sentence for why nothing was sent; empty when there is nothing to say.
+  const hold = (on: boolean) => {
+    holding.current = on;
+    setHeld(on);
+  };
+  const start = () => {
+    if (holding.current) return;
+    hold(true);
+    void dictate().catch((e: unknown) => {
       const { code, detail } = bridgeFailure(e);
       // Without an input nothing records, whatever the shell found missing first (it asks for the model before the microphone).
-      if (phase === 'start' && noMic) {
+      if (noMic) {
         toast(t('chat:actions.voiceNoMic'), {
           severity: 'warning',
           action: { label: t('chat:actions.chooseMic'), onClick: () => navigate({ page: 'features', item: 'micDevice' }) },
         });
-      } else if (code === 'declined') {
-        if (detail) toast(detail, { severity: 'warning' });
-      } else if (phase === 'start') {
+      } else if (code === 'declined' && detail) toast(detail, { severity: 'warning' });
+      else {
         toast(t('chat:actions.voiceFailed'), {
           severity: 'warning',
           action: { label: t('features:fix.actions.copy_diagnostics'), onClick: () => void OPS['app.action copy_diagnostics']!().then(({ message, ...opts }) => toast(message, opts)) },
         });
       }
-    });
+    }).finally(() => hold(false));
   };
-  const stop = () => talk('stop');
+  const stop = () => {
+    if (!holding.current) return;
+    hold(false);
+    void getBridge().desktop.dictate('stop');
+  };
   useEffect(() => {
     window.addEventListener('blur', stop);
     return () => {
@@ -202,7 +206,7 @@ function MicKey() {
       onPointerDown={(e) => {
         if (off || e.button !== 0) return;
         e.currentTarget.setPointerCapture(e.pointerId);
-        talk('start');
+        start();
       }}
       onPointerUp={stop}
       onPointerCancel={stop}
@@ -211,14 +215,14 @@ function MicKey() {
       onKeyDown={(e) => {
         if (off || e.key !== ' ') return;
         e.preventDefault();
-        if (!e.repeat) talk('start');
+        if (!e.repeat) start();
       }}
       onKeyUp={(e) => {
         if (e.key !== ' ') return;
         e.preventDefault();
         stop();
       }}>
-      <IconBtn icon="mic" label={held ? t('dock.talkHold') : t('shared.voiceInput')} pressed={held} disabled={off != null} disabledReason={off ?? undefined} />
+      <IconBtn icon="mic" label={held ? t('dock.talkHoldDraft') : t('shared.voiceInput')} pressed={held} disabled={off != null} disabledReason={off ?? undefined} />
     </span>
   );
 }
@@ -244,6 +248,14 @@ export function Composer(p: ComposerProps) {
   quoteNow.current = p.quote;
   /** Topics whose send is in flight. */
   const inflight = useRef(new Set<string>());
+  /** A take whose words are still to come: Enter waits for them. */
+  const speaking = useRef(false);
+  const field = useRef<HTMLTextAreaElement>(null);
+  // A kept draft mounts with the cursor before it.
+  const mounted = useCallback((el: HTMLTextAreaElement | null) => {
+    field.current = el;
+    el?.setSelectionRange(el.value.length, el.value.length);
+  }, []);
   const [turnSeq, setTurnSeq] = useState(0);
   /** The topic and turn last warmed up for. */
   const prewarmed = useRef<string | null>(null);
@@ -305,7 +317,7 @@ export function Composer(p: ComposerProps) {
   const look = d.look && !p.lookOff;
   const said = d.text.trim();
   const send = async () => {
-    if (said === '' || p.sending || p.busy || inflight.current.has(key)) return;
+    if (said === '' || p.sending || p.busy || speaking.current || inflight.current.has(key)) return;
     if ([...said].length > MAX_TEXT) return setNote(t('composer.tooLong', { max: MAX_TEXT }));
     // A kept scope goes in place of files; files picked since wait in the tray for the next line. With personal_agent off agentd
     // takes neither, so the line goes without them and they wait too.
@@ -377,6 +389,17 @@ export function Composer(p: ComposerProps) {
     const left = files.length - got.length;
     const reason = why ?? (files.length > asked.length ? t('composer.maxFilesShort', { max: MAX_SCOPE_FILES }) : images.length > fit.length ? t('composer.imageTooBig', { max: MAX_IMAGE_BYTES / 1024 / 1024 }) : null);
     take(k, got, left, left > 0 ? reason : null);
+  };
+  const dictate = async () => {
+    const k = key;
+    speaking.current = true;
+    try {
+      const said = await getBridge().desktop.dictate('start');
+      if (field.current && onScreen(k)) typeInto(field.current, said);
+      else update(k, (cur) => ({ ...cur, text: append(cur.text, said) }));
+    } finally {
+      speaking.current = false;
+    }
   };
   const plus: MenuItem[] = [
     { kind: 'item', label: t('composer.addFile'), disabled: !canAttach || d.files.length >= MAX_SCOPE_FILES, reason: canAttach ? t('composer.maxFiles', { max: MAX_SCOPE_FILES }) : noAttach, onSelect: () => void addFile() },
@@ -458,6 +481,7 @@ export function Composer(p: ComposerProps) {
       <AttachTray items={tray} />
       <div className={styles.cbar}>
         <TextArea
+          ref={mounted}
           label={t('composer.message')}
           look="capsule"
           autoGrow
@@ -474,7 +498,7 @@ export function Composer(p: ComposerProps) {
           }}
         />
         {stop}
-        <MicKey />
+        <MicKey dictate={dictate} />
         <span className={styles.round}>
           <Menu label={t('composer.attach')} icon="g-plus" align="right" items={plus} />
         </span>

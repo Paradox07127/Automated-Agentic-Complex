@@ -12,7 +12,7 @@ interface BubbleInputProps {
   open: OpenInput;
   /** Something was said: the 通讯窗's input row, not the capsule. */
   inComm: boolean;
-  state: (Pick<ShownDesktopState, 'plugins' | 'character'> & { pips: Pick<ShownDesktopState['pips'], 'voice'>; dock: Pick<ShownDesktopState['dock'], 'talking'> }) | null;
+  state: (Pick<ShownDesktopState, 'plugins' | 'character'> & { pips: Pick<ShownDesktopState['pips'], 'voice'> }) | null;
   attachment: Attachment | null;
   onDrop: () => void;
   /** Esc or the box's own ✕. */
@@ -52,7 +52,6 @@ export function BubbleInput({ open, inComm, state, attachment, onDrop, onClose, 
         kind={inComm ? 'comm' : 'capsule'}
         prefill={first ? open.prefill : undefined}
         voice={state?.pips.voice === 'on'}
-        recording={state?.dock.talking === true}
         autoFocus={!still}
         look={state?.plugins.includes('screen_reading') ?? false}
         attachment={attachment}

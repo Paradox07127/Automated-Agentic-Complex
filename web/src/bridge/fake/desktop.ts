@@ -125,6 +125,7 @@ export function createFakeDesktop(
   };
   const commands = new Set<(c: DesktopCommand) => void>();
   let opened = false;
+  let heard = (_: string) => {};
   return {
     onAnchor: (cb) => {
       const panel = hashPanel();
@@ -152,6 +153,11 @@ export function createFakeDesktop(
       say: async (r) => {
         if (!r.text.trim()) return { ok: false, reason: 'rejected' };
         return demo() === 'agentdoff' ? { ok: false, reason: 'agentd' } : { ok: true };
+      },
+      dictate: async (phase) => {
+        if (phase === 'start') return new Promise((resolve) => (heard = resolve));
+        heard('明天下午三点开会');
+        return '';
       },
       notice: () => {},
       // `quickInput` sends 快速输入's opening to the subscribed pages, with the drop scope its `arg` names first, as native does.

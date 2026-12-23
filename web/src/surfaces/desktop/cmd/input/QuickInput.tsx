@@ -5,6 +5,7 @@ import { get, post, seg } from '../../../../bridge/agentd';
 import type { WireRuntimePublic } from '../../../../domain';
 import { bridgeFailure, codeText } from '../../../../domain/errorText';
 import { lookTarget } from '../../../../shell/desktopOps';
+import { append, typeInto } from '../../../../shell/dictation';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
 import { pluginActions, usePluginTableRead, type PluginAction } from '../../../../shell/pluginTable';
 import { usePlugins } from '../../../../shell/plugins';
@@ -70,8 +71,6 @@ export interface QuickInputProps {
   prefill?: string;
   /** Push-to-talk is on: 语音输入 shows. */
   voice?: boolean;
-  /** Native records for 语音输入 (`dock.talking`). */
-  recording?: boolean;
   autoFocus: boolean;
   /** 屏幕识读 is on: 附上当前窗口 shows. */
   look: boolean;
@@ -93,7 +92,7 @@ export interface QuickInputProps {
 
 /** 快速输入 through `desktop.say`: a sent line goes to `onSent`; a failed one stays with its reason and a fix. Without
  *  agentd or a model it opens as 未接入, before anything is sent. */
-export function QuickInput({ role, kind, prefill, voice, recording = false, autoFocus, look, attachment, surface, replyTo, onDrop, onClose, onEnd, onSent }: QuickInputProps) {
+export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attachment, surface, replyTo, onDrop, onClose, onEnd, onSent }: QuickInputProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins', 'userPlugins', 'appCommon', 'chat']);
   const bridge = getBridge();
   const { draft, sending, failure } = useSend();
@@ -108,7 +107,7 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
   const [attach, setAttach] = useState(false);
   // A window toggled on before 屏幕识读 was turned off goes out no more.
   const attachOn = look && attach;
-  /** The microphone or a restart failed. */
+  /** A restart failed. */
   const [trouble, setTrouble] = useState<SayFailure | null>(null);
   const error = trouble ?? (pristine ? null : (failure?.res ?? null));
   const clearError = () => {
@@ -117,6 +116,7 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
   };
   /** 重启后台服务: asked, or done and waiting for agentd to answer. */
   const [restarting, setRestarting] = useState<'asked' | 'waiting' | null>(null);
+  /** Until the words are in the box. */
   const [talking, setTalking] = useState(false);
   const talkingRef = useRef(false);
   talkingRef.current = talking;
@@ -143,30 +143,36 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
     wasOn.current = aiOn;
   }, [aiOn]);
 
-  // Closed while it records: the recording ends and goes out as it would on the second click.
-  useEffect(() => () => void (talkingRef.current && bridge.desktop.action('talk', 'stop').catch((e) => console.error('talk stop failed', e))), [bridge]);
-
-  // Native also ends a recording itself (the microphone went, the silence after speech ran out): 语音输入 lets go with it.
-  const recorded = useRef(recording);
-  useEffect(() => {
-    if (recorded.current && !recording) setTalking(false);
-    recorded.current = recording;
-  }, [recording]);
+  const typed = (text: string) => {
+    setText(text);
+    setTrouble(null);
+    setMissing(null);
+    setFolded(false);
+    setPick(0);
+  };
 
   const noMic = useNoMicrophone();
-  const talk = () => {
-    const next = !talking;
+  const field = useRef<HTMLTextAreaElement>(null);
+  const stopTalk = () => void (talkingRef.current && bridge.desktop.dictate('stop'));
+  // Closed while it records: the words join the kept text.
+  useEffect(() => stopTalk, []);
+  const talk = async () => {
+    if (talking) return stopTalk();
+    if (sending) return;
     clearError();
     setMissing(null);
-    // The shell answers this panel's press with nothing and its hint card stays behind the open box, so the box says it.
-    if (next && noMic) return setMissing(t('chat:actions.voiceNoMic'));
-    setTalking(next);
-    void bridge.desktop.action('talk', next ? 'start' : 'stop').catch((e: unknown) => {
+    if (noMic) return setMissing(t('chat:actions.voiceNoMic'));
+    setTalking(true);
+    try {
+      const said = await bridge.desktop.dictate('start');
+      if (field.current) typeInto(field.current, said);
+      else edit(append(useSend.getState().draft, said));
+    } catch (e) {
+      const { code, detail } = bridgeFailure(e);
+      setMissing(t('quickInput.voiceFailed', { reason: code === 'declined' && detail ? detail : reasonText(e) }));
+    } finally {
       setTalking(false);
-      const { code } = bridgeFailure(e);
-      const detail = code === 'plugin_off' ? t('quickInput.pluginOff') : code === 'mic_denied' ? t('quickInput.micDenied') : t('quickInput.voiceFailed', { reason: reasonText(e) });
-      setTrouble({ ok: false, reason: 'rejected', detail });
-    });
+    }
   };
 
   useEffect(() => forgetRequest, [attachment, attach, look]);
@@ -174,6 +180,7 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
   /** Sends the box by `go`; it stays with its reason when that fails. `said`: the line for the log. */
   const deliver = async (said: string, go: () => Promise<SayResult>, request?: SayRequest) => {
     if (useSend.getState().sending) return;
+    if (talking) return stopTalk();
     if (pristine) setText(text);
     setTrouble(null);
     const since = Date.now();
@@ -326,17 +333,12 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
       role={role}
       kind={kind}
       text={text}
-      onText={(t) => {
-        setText(t);
-        setTrouble(null);
-        setMissing(null);
-        setFolded(false);
-        setPick(0);
-      }}
+      field={field}
+      onText={typed}
       menu={menu || unread || undefined}
       notice={missing}
       prefix={prefill}
-      voice={voice ? { live: talking, onToggle: talk } : undefined}
+      voice={voice ? { live: talking, onToggle: () => void talk() } : undefined}
       attachment={attachment && <Attached attachment={attachment} typed={text} sending={sending != null} onDrop={onDrop} onSend={say} />}
       blank={blank}
       attach={attachOn}

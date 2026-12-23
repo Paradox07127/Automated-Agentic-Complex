@@ -11,7 +11,7 @@ export interface DictationPorts {
 const REASONS: Record<Exclude<StartFailure, 'cancelled'> | StopFailure, string> = {
   mic_busy: 'micBusy', no_audio_device: 'noDevice', locale_unsupported: 'languageUnsupported', asr_unavailable: 'asrError', permission_denied: 'micError',
   mic_allowed: 'retryMic', model_missing: 'modelMissing', model_downloading: 'modelDownloading', failed: 'asrError', recognition_failed: 'asrError',
-  nothing_heard: 'transcription_failed', too_long: 'longDraft',
+  nothing_heard: 'transcription_failed',
 };
 
 interface Take { id: string; phase: 'opening' | 'listening' | 'finishing'; sink: TakeSink }

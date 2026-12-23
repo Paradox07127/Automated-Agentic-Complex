@@ -78,7 +78,6 @@ test('each way a take fails says why and leaves no microphone open', async () =>
       const states = ['ready', 'missing'];
       return () => ok({ state: states.shift() });
     })() }, null],
-    ['longDraft', { 'mic.stop': () => ok({ text: '长'.repeat(2001) }) }, (s) => void s.d.finish('one')],
     ['transcription_failed', {}, event('mic.silence', { heard: false })],
     ['noDevice', {}, event('mic.lost', {})],
   ];

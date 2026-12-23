@@ -138,7 +138,7 @@ export function BubbleRoot() {
   const anchor = useAnchor(placeOf);
   const state = useDesktopState((s) => s && {
     tts: s.tts, playback: s.playback, showBubble: s.showBubble, bubbleOpacity: s.bubbleOpacity, character: s.character, plugins: s.plugins,
-    pips: { voice: s.pips.voice }, dock: { talking: s.dock.talking },
+    pips: { voice: s.pips.voice },
   });
   const plugins = usePlugins();
   const pushed = usePresence();

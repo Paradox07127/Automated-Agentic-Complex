@@ -1,9 +1,10 @@
-import type { ReactNode, TextareaHTMLAttributes } from 'react';
+import type { ReactNode, Ref, TextareaHTMLAttributes } from 'react';
 import { Slot } from './fieldParts';
 import styles from './Field.module.css';
 
 export interface TextAreaProps extends Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'onChange' | 'prefix' | 'value' | 'className' | 'style' | 'aria-label'> {
   label: string;
+  ref?: Ref<HTMLTextAreaElement>;
   value: string;
   onChange?: (value: string) => void;
   rows?: number;

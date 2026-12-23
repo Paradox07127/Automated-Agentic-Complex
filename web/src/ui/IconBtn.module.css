@@ -95,6 +95,12 @@
   color: var(--ef-btn-light-text);
 }
 
+/* It records. */
+.btn[data-icon='mic'][aria-pressed='true'] {
+  --plate: var(--ef-accent);
+  color: var(--ef-on-accent);
+}
+
 /* Expanded: Btn's pressed state, sunk 1 px right and down under the pressed shade. */
 .btn[aria-expanded='true'] {
   transform: translate(1px, 1px);
