@@ -39,5 +39,5 @@ export function useDevMode(): boolean {
 
 export function setDevMode(on: boolean): void {
   show(on);
-  void save(on).then((ok) => { if (!ok) show(!on); });
+  void save(on).then((ok) => { if (ok) localStorage.removeItem(OLD_KEY); else show(!on); });
 }

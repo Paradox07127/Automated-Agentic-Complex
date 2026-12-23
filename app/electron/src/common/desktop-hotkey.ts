@@ -41,6 +41,8 @@ export class GlobalHotkeys {
   readonly failed = new Map<string, string>();
   private readonly actions = new Map<string, () => void>();
   private readonly held = new Map<string, { accel: string; name: string }>();
+  /** The keys whose new name was refused in the save now handed on, which is one synchronous run. */
+  private readonly stays = new Set<string>();
   /** The names given while a key was recorded, taken up after it. */
   private readonly waiting = new Map<string, string>();
   private readonly ports: HotkeyPorts;
@@ -63,15 +65,18 @@ export class GlobalHotkeys {
     this.failed.delete(key);
     const old = this.held.get(key), accel = name === '' ? null : accelerator(name, this.ports.platform);
     if (accel !== null && accel === old?.accel) return;
-    // One save can move a key onto another row's old one: that row's own update follows.
-    if (old !== undefined) for (const [other, { accel: taken }] of this.held) if (taken === accel) this.release(other);
+    // One save can move a key onto another row's old one: that row's own update follows, unless it was refused and keeps it.
+    if (old !== undefined) for (const [other, { accel: taken }] of this.held) if (taken === accel && !this.stays.has(other)) this.release(other);
     if (name === '') {
       if (old !== undefined) this.release(key);
     } else if (accel !== null && this.claim(key, accel, name)) {
       if (old !== undefined) this.ports.unregister(old.accel);
     } else {
       this.refused(key, name);
-      if (old !== undefined) this.ports.kept(key, old.name);
+      if (old === undefined) return;
+      this.stays.add(key);
+      queueMicrotask(() => this.stays.clear());
+      this.ports.kept(key, old.name);
     }
   }
 

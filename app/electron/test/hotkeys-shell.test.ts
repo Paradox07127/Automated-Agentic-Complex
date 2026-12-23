@@ -95,7 +95,7 @@ test('a recording releases every key and takes them back; a key saved meanwhile 
   assert.equal(s.held.size, 0);
 });
 
-test('a new key another program holds leaves the old one working, in config.json too, and says so once; a swap of two of our keys is no refusal', () => {
+test('a new key another program holds leaves the old one working, in config.json too, and says so once; a swap of two of our keys is no refusal', async () => {
   const s = setup({ hotkey_quick_input: 'control+option+f1', hotkey_toggle_avatar: 'control+option+f2', hotkey_talk: 'control+option+f3' }, {}, new Set(['Control+Alt+F9']));
   s.hotkeys.talk(true);
   for (const [key, old] of [['hotkey_quick_input', 'F1'], ['hotkey_talk', 'F3']] as const) {
@@ -107,6 +107,11 @@ test('a new key another program holds leaves the old one working, in config.json
   s.hotkeys.talk(false);
   s.hotkeys.talk(true);
   assert.ok(s.held.has('Control+Alt+F3'), 'the key kept is the one voice takes next');
+  s.kept.length = 0;
+  for (const [key, name] of [['hotkey_quick_input', 'f9'], ['hotkey_toggle_avatar', 'f1']]) s.hotkeys.saved(key!, `control+option+${name}`);
+  assert.deepEqual([s.held.has('Control+Alt+F1'), s.held.has('Control+Alt+F2'), s.kept], [true, true,
+    [['hotkey_quick_input', 'control+option+f1'], ['hotkey_toggle_avatar', 'control+option+f2']]], 'a key that had to stay is not given to the next row');
+  await null;
   s.kept.length = 0;
   // A swap in one save, as settings.save hands it on: each key, then the first again.
   for (const [key, name] of [['hotkey_quick_input', 'f2'], ['hotkey_toggle_avatar', 'f1'], ['hotkey_quick_input', 'f2']]) s.hotkeys.saved(key!, `control+option+${name}`);
