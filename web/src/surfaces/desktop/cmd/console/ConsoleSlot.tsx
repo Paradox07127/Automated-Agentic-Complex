@@ -13,7 +13,7 @@ import { ErrBar } from '../../../../ui/ErrBar';
 import { Btn } from '../../../../ui/Btn';
 import { Icon } from '../../../../ui/Icon';
 import { CharCard, CloseKey, DarkRow, NewsBanner, PowerMark, StatusLamp, StatusRow, YellowKey } from '../../../../ui/game';
-import { doingOf } from '../../bubble/doing';
+import { type DesktopPresence, doingOf } from '../../tags/presence';
 import { useActiveCharacter } from '../../hooks/useActiveCharacter';
 import { reasonText } from '../../reason';
 import { statusCells, waitingOf } from './model';
@@ -23,7 +23,7 @@ import styles from './ConsoleSlot.module.css';
 
 interface ConsoleSlotProps {
   state: DesktopState | null;
-  presence: unknown;
+  presence: DesktopPresence | null;
   close: () => void;
   maxHeight?: number | undefined;
 }

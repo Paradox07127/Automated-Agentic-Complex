@@ -3,8 +3,8 @@ import type { RuntimeChildState, RuntimeSnapshot } from '../../../../bridge/runt
 import { voiceText } from '../../../../domain/voiceState';
 import i18next from '../../../../i18n';
 import type { NavTarget } from '../../../../shell/nav';
+import type { DesktopPresence } from '../../tags/presence';
 import { pendingCount } from '../actions';
-import { asObject, nonEmptyString } from '../../../../../../protocol/ui-bridge/values.mts';
 
 /** What waits on the user, as the popover's row says it: the first one's kind and title, and how many in all. */
 interface Waiting {
@@ -20,18 +20,15 @@ const KINDS = [
   ['results', 'surfaces:console.waiting.reviews'],
 ] as const;
 
-export function waitingOf(presence: unknown, live?: DesktopState['live']): Waiting | null {
-  const pending = asObject(asObject(presence)?.pending);
+export function waitingOf(presence: DesktopPresence | null, live?: DesktopState['live']): Waiting | null {
   const total = pendingCount(presence, live);
   if (live?.on && live.pending) return { kind: i18next.t('surfaces:live.focus'),
     title: i18next.t(live.phase === 'manual' ? 'surfaces:live.manual' : 'surfaces:live.review'), total };
-  if (!pending || total === 0) return null;
   for (const [key, kind] of KINDS) {
-    const rows = pending[key];
-    const first = Array.isArray(rows) ? nonEmptyString(asObject(rows[0])?.title) : null;
-    if (first) return { kind: i18next.t(kind), title: first, total };
+    const first = presence?.pending?.[key][0];
+    if (first) return { kind: i18next.t(kind), title: first.title ?? i18next.t('surfaces:presence.approval'), total };
   }
-  return { kind: i18next.t('common:status.pending'), title: i18next.t('surfaces:console.waiting.total', { count: total }), total };
+  return null;
 }
 
 /** StatusLamp's state for a cell; a failed cell draws as the panels' unplugged mark instead. */

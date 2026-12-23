@@ -944,9 +944,9 @@ class SpeechStreamTest(FeedServerCase):
 
 
 # C6 local-only heartbeat fields with values that appear nowhere else, and those values as they would be written out.
-RAW_SENSING = {"input": {"key_idle_s": 7193.5, "pointer_idle_s": 6271.25, "scroll_idle_s": 5839.75,
-                         "click_idle_s": 4651.5, "keys_10s": 3917, "keys_60s": 9137, "clicks_10s": 2843,
-                         "scrolls_30s": 1759, "moves_10s": 8461, "switches_60s": 6529},
+RAW_SENSING = {"input": {"key_idle_s": 7193.5, "scroll_idle_s": 5839.75,
+                         "click_idle_s": 4651.5, "keys_10s": 3917, "keys_60s": 9137,
+                         "switches_60s": 6529},
                "mouse": {"app": "Finder", "bundle_id": "x.Finder", "pid": 2, "window_id": 5, "x": 4723, "y": 3187}}
 RAW_SENSING_VALUES = [str(int(v)) for v in RAW_SENSING["input"].values()] + ["4723", "3187"]
 
@@ -964,9 +964,10 @@ class AttentionServerTest(FeedServerCase):
     def beat(self, ts, app, title, **extra):
         body = {"ts": ts, "front": {"app": app, "bundle_id": f"x.{app}", "pid": 1, "window_id": hash(app) % 1000,
                                     "title": title},
-                "mouse": None, "idle_s": 0.0, "locked": False, "asleep": False, "focus_role": None,
-                "secure_input": False, **extra}
-        return self.request("POST", "/context/attention", body)
+                "mouse": None, "idle_s": 0.0, "locked": False, "asleep": False, "secure_input": False, **extra}
+        status, answer = self.request("POST", "/user/coarse", support.user_beat(body))
+        self.assertEqual(status, 200, answer)
+        return answer["paused"]
 
     def coding_sessions(self):
         """Sessions and typed text shared, the blacklist hiding titles with "bank" and "payroll": vault-ledger (finished)
@@ -1044,7 +1045,7 @@ class AttentionServerTest(FeedServerCase):
         self.server.share_page_text = True
         now = time.time()
         for i in range(30):
-            self.assertEqual(self.beat(now - 29 + i, "Code", "x", **RAW_SENSING), (200, {}))
+            self.assertFalse(self.beat(now - 29 + i, "Code", "x", **RAW_SENSING))
         conn, response = self.open_feed()
         self.start_line("我刚才在干嘛")
         self.lines_until_final(response)
@@ -1205,15 +1206,17 @@ class ObservationControlTest(ObservedCase):
                                              clock=self.server.clock, vision=SimpleNamespace(describe=lambda png, user: "代码"))
 
     def test_pause_stores_nothing_refuses_looks_and_ends_by_itself(self):
-        self.assertEqual(self.beat(self.now, "Code", "x"), (200, {}))
+        self.assertFalse(self.beat(self.now, "Code", "x"))
         status, body = self.request("PUT", "/observation/paused", {"minutes": 60})
         self.assertEqual(status, 200)
         self.assertEqual(self.request("GET", "/state")[1]["observation"],
                          {"paused_until": body["paused_until"], "quiet_until": None, "meeting": False, "off": False})
+        self.assertEqual([i["data"]["paused_until"] for i in self.server.feed.since(0) if i["event"] == "observation_state"],
+                         [body["paused_until"]])
         stored = len(self.server.attention.events("window"))
         self.now += 1
         page = {"type": "page", "ts": self.now, "url_host": "github.com", "title": "PR", "text": "正文"}
-        self.assertEqual(self.beat(self.now, "Safari", "新闻"), (200, {"paused": True}))
+        self.assertTrue(self.beat(self.now, "Safari", "新闻"))
         self.assertEqual(self.browser(page), (200, {"paused": True}))
         self.assertEqual(self.request("POST", "/context/text", {"window_id": 2, "app": "Code", "text": "x",
                                                                 "source": "ax"}), (200, {"paused": True}))
@@ -1223,7 +1226,7 @@ class ObservationControlTest(ObservedCase):
                          (409, {"error": "paused", "reason": "paused", "status": "unavailable"}))
         self.assertEqual(self.server.capture.observations, {})
         self.now += 3600
-        self.assertEqual(self.beat(self.now, "Safari", "新闻"), (200, {}))
+        self.assertFalse(self.beat(self.now, "Safari", "新闻"))
         self.assertEqual(self.browser({**page, "ts": self.now}), (200, {}))
         self.assertEqual(len(self.server.attention.events("window")), stored + 1)
         self.assertEqual(len(attention_context(self.server.attention)), 1)
@@ -1231,12 +1234,18 @@ class ObservationControlTest(ObservedCase):
         self.assertEqual(self.request("GET", "/state")[1]["observation"],
                          {"paused_until": None, "quiet_until": None, "meeting": False, "off": False})
 
+    def test_a_lock_counts_and_the_window_is_dropped_when_its_host_is_no_host(self):
+        window = {"front": {"app": "Safari", "window_id": 3, "title": "x", "url_host": "https://bank.example/private"}}
+        status, answer = self.request("POST", "/user/coarse", {"ts": self.now, "idle_s": 0, "edge": "lock", "locked": True, "window": window})
+        self.assertEqual((status, answer["presence"]), (200, "locked"))
+        self.assertEqual(self.server.attention.events("window"), [])
+
     def test_hidden_stores_nothing_and_leaves_the_users_pause_as_it_is(self):
         shown = lambda visible: self.request("PUT", "/avatar/visibility", {"visible": visible, "reason": "user"})[0]  # noqa: E731
         page = {"type": "page", "ts": self.now, "url_host": "github.com", "title": "PR", "text": "正文"}
         observation = {"paused_until": None, "quiet_until": None, "meeting": False, "off": False}
         self.assertEqual(shown(False), 200)
-        self.assertEqual(self.beat(self.now, "Code", "x"), (200, {"paused": True}))
+        self.assertTrue(self.beat(self.now, "Code", "x"))
         self.assertEqual(self.browser(page), (200, {"paused": True}))
         self.assertFalse(self.request("GET", "/context/browser/policy", token=HOOK)[1]["enabled"])
         self.assertEqual(self.request("POST", "/context/text", {"window_id": 2, "app": "Code", "text": "x",
@@ -1249,12 +1258,12 @@ class ObservationControlTest(ObservedCase):
         paused_until = self.request("PUT", "/observation/paused", {"minutes": 60})[1]["paused_until"]
         self.assertEqual(shown(True), 200)
         self.assertEqual(self.request("GET", "/state")[1]["observation"], {**observation, "paused_until": paused_until})
-        self.assertEqual(self.beat(self.now, "Code", "x"), (200, {"paused": True}))
+        self.assertTrue(self.beat(self.now, "Code", "x"))
         self.assertEqual(shown(False), 200)
         self.assertEqual(self.request("PUT", "/observation/paused", {"minutes": 0})[0], 200)
-        self.assertEqual(self.beat(self.now, "Code", "x"), (200, {"paused": True}))
+        self.assertTrue(self.beat(self.now, "Code", "x"))
         self.assertEqual(shown(True), 200)
-        self.assertEqual(self.beat(self.now, "Code", "x"), (200, {}))
+        self.assertFalse(self.beat(self.now, "Code", "x"))
         self.assertEqual(len(self.server.attention.events("window")), 1)
         self.assertTrue(self.request("GET", "/context/browser/policy", token=HOOK)[1]["enabled"])
         self.assertEqual(self.request("GET", "/state")[1]["observation"], observation)

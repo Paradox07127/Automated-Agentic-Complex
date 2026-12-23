@@ -530,7 +530,6 @@ export const PLUGINS = [
     ],
     "agentd": {
       "routes": [
-        "/context/attention",
         "/context/events",
         "/context/timeline",
         "/context/activity",

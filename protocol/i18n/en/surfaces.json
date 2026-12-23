@@ -204,9 +204,7 @@
     "quit": "Quit",
     "keys": "Quick Access",
     "waiting": {
-      "reviews": "Awaiting Review",
-      "total_one": "{{count}} item pending",
-      "total_other": "{{count}} items pending"
+      "reviews": "Awaiting Review"
     },
     "process": {
       "running": "Running",
@@ -314,10 +312,26 @@
       "compacting": "Tidying Context",
       "subagent": "Assigning Subtasks",
       "background": "Working in Background",
-      "stale": "Waiting for Response",
       "unknown": "Unknown State"
     },
-    "backgroundTask": "Background Task"
+    "backgroundTask": "Background Task",
+    "approval": "An Action Needs Your Approval",
+    "tool": {
+      "command": "Running a Command",
+      "read": "Reading a File",
+      "write": "Editing a File",
+      "search": "Looking Things Up"
+    },
+    "activity": {
+      "wait": "Waiting for a Reply",
+      "sleep": "Resting",
+      "read": "Reading",
+      "sit": "Sitting with You",
+      "observe": "Looking Around",
+      "walk": "Taking a Walk",
+      "climb": "Sitting on the Window Edge",
+      "lean": "Leaning on the Window"
+    }
   },
   "quickInput": {
     "source": {

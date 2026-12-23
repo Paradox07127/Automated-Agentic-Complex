@@ -113,7 +113,6 @@ const BLACKLIST: WireBlacklist = {
   app_names: ['明日方舟：终末地'],
   domains: ['icbc.com.cn', 'alipay.com', 'mail.qq.com'],
   title_patterns: [],
-  incognito: true,
   mode: 'deny',
   allow: { bundle_ids: ['com.microsoft.VSCode'], app_names: ['Terminal'], domains: ['github.com'] },
 } as unknown as WireBlacklist;

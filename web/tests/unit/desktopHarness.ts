@@ -1,7 +1,9 @@
 import { act } from '@testing-library/react';
 import { vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import type { DesktopPresenceResponse } from '../../src/bridge/agentd-routes.generated';
 import type { AgentdResponse, DesktopAnchor, DesktopCommand, DesktopState, StackPayload, StreamEvent } from '../../src/bridge/protocol';
+import type { DesktopPresence } from '../../src/surfaces/desktop/tags/presence';
 
 type Answer = AgentdResponse<unknown> | (() => Promise<AgentdResponse<unknown>>);
 
@@ -13,6 +15,11 @@ const READS: Record<string, unknown> = {
 export const state = (extra: Partial<DesktopState> = {}): DesktopState => ({
   freeRoam: false, quietUntil: null, dock: { open: false, side: 'right', compact: false }, hidden: false, gpuLoad: null, tts: 'off', character: null, characters: [], hotkeys: {},
   pips: { voice: 'on' }, plugins: ['light_ai'], ...extra,
+});
+
+/** `pending` of agentd's `/desktop/presence`, nothing waiting but `rows`. */
+export const pendingOf = (rows: Partial<DesktopPresenceResponse['pending']>): DesktopPresenceResponse['pending'] => ({
+  questions: [], approvals: [], results: [], questions_more: 0, approvals_more: 0, results_more: 0, reminders: [], observed_waiting: 0, ...rows,
 });
 
 /** The shell and agentd a desktop page runs against: `push` is what they send it, `answers` what agentd replies by
@@ -40,7 +47,7 @@ export function desktopHarness(hash: string, answers: Record<string, Answer> = {
     posted: (path: string) => request.mock.calls.filter(([method, p]) => method === 'POST' && p === path).map((c) => c[2]),
     push: {
       state: tap<DesktopState>(bridge.desktop, 'onState'),
-      presence: tap<unknown>(bridge.desktop, 'onPresence'),
+      presence: tap<DesktopPresence>(bridge.desktop, 'onPresence'),
       command: tap<DesktopCommand>(bridge.desktop, 'onCommand'),
       anchor: tap<DesktopAnchor>(bridge.window, 'onAnchor'),
       cards: (...list: StackPayload['cards']) => cards({ now: 0, cards: list, history: [] }),

@@ -1,5 +1,5 @@
 // agentd's `/state` `observation` (quiet, meeting and her pause), read when agentd is ready, as her wheel opens and when an end
-// passes, and kept by the `/feed` `observation` event, for `desktop.onState`. Her wheel's pause and resume come here, as agentd
+// passes, and kept by the `/feed` `observation_state` event, for `desktop.onState`. Her wheel's pause and resume come here, as agentd
 // keeps that route from the desktop panels.
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { AgentdApi } from '../../common/c6.ts';
@@ -19,7 +19,7 @@ interface ObservationPorts {
 const ahead = (t: number | null): number | null => (t !== null && t > Date.now() ? t : null);
 
 export class ObservationControl {
-  readonly state: ObservationState = { pausedUntil: null, meeting: false, off: false, quietUntil: null };
+  readonly state: ObservationState = { pausedUntil: null, meeting: false, quietUntil: null };
   private readonly ports: ObservationPorts;
   /** +1 at each read sent and each state kept: a read answers only while it is the newest. */
   private turn = 0;
@@ -51,9 +51,9 @@ export class ObservationControl {
     if (s && mine === this.turn) this.take(s);
   }
 
-  /** A `/feed` event: an `observation` is taken over any read still out. */
+  /** A `/feed` event: an `observation_state` is taken over any read still out. */
   receive(e: StreamEvent): void {
-    if (e.event !== 'observation') return;
+    if (e.event !== 'observation_state') return;
     const s = observationState({ observation: parseJson(e.data) });
     if (s) this.take(s);
   }

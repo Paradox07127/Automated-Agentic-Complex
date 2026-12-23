@@ -4,32 +4,29 @@
     "sampled_at": {
       "type": "number"
     },
-    "character_id": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
     "role": {
       "type": "object",
       "properties": {
         "state": {
           "type": "string"
         },
-        "doing": {
-          "type": "string"
-        },
-        "intention": {
+        "tool": {
           "type": [
             "string",
             "null"
           ]
         },
         "run_id": {
-          "type": "string"
+          "type": [
+            "string",
+            "null"
+          ]
         },
-        "background_runs": {
-          "type": "number"
+        "since": {
+          "type": [
+            "number",
+            "null"
+          ]
         },
         "background": {
           "type": "array",
@@ -39,23 +36,19 @@
               "run_id": {
                 "type": "string"
               },
-              "generation": {
-                "type": "number"
-              },
               "title": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "required": [
               "run_id",
-              "generation",
               "title"
             ],
             "additionalProperties": false
           }
-        },
-        "since": {
-          "type": "number"
         },
         "body": {
           "type": "object",
@@ -82,12 +75,10 @@
       },
       "required": [
         "state",
-        "doing",
-        "intention",
+        "tool",
         "run_id",
-        "background_runs",
-        "background",
         "since",
+        "background",
         "body"
       ],
       "additionalProperties": false
@@ -100,32 +91,25 @@
           "id": {
             "type": "string"
           },
-          "state": {
-            "type": "string"
-          },
-          "updated_at": {
-            "type": "number"
+          "status": {
+            "enum": [
+              "needs_you",
+              "error",
+              "done"
+            ]
           },
           "own_app": {
             "type": "boolean"
           },
-          "approvals": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "status": {
-            "type": "string"
+          "updated_at": {
+            "type": "number"
           }
         },
         "required": [
           "id",
-          "state",
-          "updated_at",
+          "status",
           "own_app",
-          "approvals",
-          "status"
+          "updated_at"
         ],
         "additionalProperties": false
       }
@@ -138,24 +122,12 @@
           "items": {
             "type": "object",
             "properties": {
-              "id": {
-                "type": "string"
-              },
-              "generation": {
-                "type": "number"
-              },
               "title": {
                 "type": "string"
-              },
-              "since": {
-                "type": "number"
               }
             },
             "required": [
-              "id",
-              "generation",
-              "title",
-              "since"
+              "title"
             ],
             "additionalProperties": false
           }
@@ -165,24 +137,15 @@
           "items": {
             "type": "object",
             "properties": {
-              "id": {
-                "type": "string"
-              },
-              "generation": {
-                "type": "number"
-              },
               "title": {
-                "type": "string"
-              },
-              "since": {
-                "type": "number"
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "required": [
-              "id",
-              "generation",
-              "title",
-              "since"
+              "title"
             ],
             "additionalProperties": false
           }
@@ -192,39 +155,24 @@
           "items": {
             "type": "object",
             "properties": {
-              "id": {
-                "type": "string"
-              },
-              "generation": {
-                "type": "number"
-              },
-              "revision": {
-                "type": "number"
-              },
               "title": {
-                "type": "string"
-              },
-              "since": {
-                "type": "number"
-              },
-              "state": {
-                "type": "string"
-              },
-              "canonical_task_id": {
                 "type": "string"
               }
             },
             "required": [
-              "id",
-              "generation",
-              "revision",
-              "title",
-              "since",
-              "state",
-              "canonical_task_id"
+              "title"
             ],
             "additionalProperties": false
           }
+        },
+        "questions_more": {
+          "type": "number"
+        },
+        "approvals_more": {
+          "type": "number"
+        },
+        "results_more": {
+          "type": "number"
         },
         "reminders": {
           "type": "array",
@@ -245,18 +193,6 @@
             "additionalProperties": false
           }
         },
-        "questions_more": {
-          "type": "number"
-        },
-        "approvals_more": {
-          "type": "number"
-        },
-        "results_more": {
-          "type": "number"
-        },
-        "reminders_more": {
-          "type": "number"
-        },
         "observed_waiting": {
           "type": "number"
         }
@@ -265,11 +201,10 @@
         "questions",
         "approvals",
         "results",
-        "reminders",
         "questions_more",
         "approvals_more",
         "results_more",
-        "reminders_more",
+        "reminders",
         "observed_waiting"
       ],
       "additionalProperties": false
@@ -304,15 +239,11 @@
             "number",
             "null"
           ]
-        },
-        "count": {
-          "type": "number"
         }
       },
       "required": [
         "state",
-        "since",
-        "count"
+        "since"
       ],
       "additionalProperties": false
     },
@@ -324,19 +255,12 @@
       "properties": {
         "until": {
           "type": "number"
-        },
-        "minutes": {
-          "type": "number"
         }
       },
       "required": [
-        "until",
-        "minutes"
+        "until"
       ],
       "additionalProperties": false
-    },
-    "proactive_speech": {
-      "type": "boolean"
     },
     "voice": {
       "type": "object",
@@ -365,14 +289,12 @@
   },
   "required": [
     "sampled_at",
-    "character_id",
     "role",
     "sessions",
     "pending",
     "ritual",
     "agent",
     "focus",
-    "proactive_speech",
     "voice",
     "observation"
   ],
@@ -380,21 +302,17 @@
   "examples": [
     {
       "sampled_at": 1793503662.4,
-      "character_id": "voice_a",
       "role": {
-        "state": "awaiting_input",
-        "doing": "待回答",
-        "intention": "我在等你的回答。",
+        "state": "running_tool",
+        "tool": "read",
         "run_id": "run-8d03",
-        "background_runs": 1,
+        "since": 1793503600.2,
         "background": [
           {
             "run_id": "bg-5e1f",
-            "generation": 0,
             "title": "汇总会议纪要"
           }
         ],
-        "since": 1793503600.2,
         "body": {
           "activity": "wait",
           "mood": "normal"
@@ -403,61 +321,42 @@
       "sessions": [
         {
           "id": "claude:s1",
-          "state": "awaiting_approval",
-          "updated_at": 1793503650.1,
+          "status": "needs_you",
           "own_app": false,
-          "approvals": [
-            "5a9a22d4f80890a1"
-          ],
-          "status": "needs_you"
+          "updated_at": 1793503650.1
         },
         {
           "id": "codex:s2",
-          "state": "stale",
-          "updated_at": 1793503400.0,
+          "status": "done",
           "own_app": false,
-          "approvals": [],
-          "status": "stale"
+          "updated_at": 1793503400.0
         }
       ],
       "pending": {
         "questions": [
           {
-            "id": "0123456789abcdef0123456789abcdef",
-            "generation": 0,
-            "title": "包含外部会话吗？",
-            "since": 1793503600.2
+            "title": "包含外部会话吗？"
           }
         ],
         "approvals": [
           {
-            "id": "5a9a22d4f80890a1",
-            "generation": 1,
-            "title": "Read: file",
-            "since": 1793503640.7
+            "title": "Read: file"
           }
         ],
         "results": [
           {
-            "id": "delivery-00112233445566778899aabbccddeeff",
-            "generation": 1,
-            "revision": 1,
-            "title": "整理周报",
-            "since": 1793503662.4,
-            "state": "produced",
-            "canonical_task_id": "task:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "title": "整理周报"
           }
         ],
+        "questions_more": 0,
+        "approvals_more": 0,
+        "results_more": 0,
         "reminders": [
           {
             "due_at": 1793520000.0,
             "state": "armed"
           }
         ],
-        "questions_more": 0,
-        "approvals_more": 0,
-        "results_more": 0,
-        "reminders_more": 0,
         "observed_waiting": 0
       },
       "ritual": {
@@ -466,14 +365,11 @@
       },
       "agent": {
         "state": "waiting_you",
-        "since": 1793503600.2,
-        "count": 2
+        "since": null
       },
       "focus": {
-        "until": 1793505100.2,
-        "minutes": 25
+        "until": 1793505100.2
       },
-      "proactive_speech": true,
       "voice": {
         "muted": false
       },

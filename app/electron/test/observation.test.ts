@@ -13,7 +13,7 @@ function control(answer: (method: string) => Promise<{ status: number; body: unk
     const r = await answer(method);
     return { status: r.status, body: asObject(r.body) };
   }, paused: () => { paused += 1; }, changed: () => {} });
-  const event = (observation: object) => o.receive({ event: 'observation', id: '1', data: JSON.stringify({ quiet_until: null, off: false, ...observation }) });
+  const event = (observation: object) => o.receive({ event: 'observation_state', id: '1', data: JSON.stringify({ quiet_until: null, ...observation }) });
   return { o, event, paused: () => paused };
 }
 
@@ -37,4 +37,11 @@ test('a pause or a meeting agentd tells of stops the intake at once, and an olde
   assert.deepEqual([o.pausedUntil(), paused()], [Date.parse(LATER), 1]);
   event({ paused_until: null, meeting: true });
   assert.deepEqual([o.meeting(), paused()], [true, 2]);
+});
+
+test('a screen read and its analysis leave the pause and the meeting as they are', () => {
+  const { o, event } = control(async () => ({ status: 200, body: {} }));
+  event({ paused_until: LATER, meeting: true });
+  for (const data of [{ id: 'o1', state: 'captured' }, { analysis_id: 'a1', state: 'current' }]) o.receive({ event: 'observation', id: '2', data: JSON.stringify(data) });
+  assert.deepEqual([o.pausedUntil(), o.meeting()], [Date.parse(LATER), true]);
 });

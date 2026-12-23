@@ -1,6 +1,7 @@
 """agentd-error.jsonl: the envelope and its folding, route errors, failed turns, speech failures and missing grants."""
 import json
 import unittest
+from unittest.mock import patch
 
 import support
 from daemon.agentd_server import AgentdServer
@@ -64,6 +65,13 @@ class RouteErrorTest(unittest.TestCase):
         text = "".join(self.lines)
         for secret in ("secret-day", "fact-secret", "秘密", "token=abc"):
             self.assertNotIn(secret, text)
+
+    def test_a_request_that_came_at_the_wrong_time_is_no_error_and_a_failure_is(self):
+        with patch.object(self.server, "tap", lambda *_, **__: (409, {"error": "busy", "while": "speaking"})):
+            self.assertEqual(self.request("POST", "/interaction/tap", {})[0], 409)
+        with patch.object(self.server, "tap", lambda *_, **__: 1 / 0):
+            self.assertEqual(self.request("POST", "/interaction/tap", {})[0], 500)
+        self.assertEqual([r["code"] for r in records(self.lines)], ["internal_error"])
 
 
 class TurnErrorTest(test_trace_server.TraceServerCase):

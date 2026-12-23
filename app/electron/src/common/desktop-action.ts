@@ -45,11 +45,10 @@ function scope(arg: string): { scopeId: string; files: number } {
   return { scopeId: o.scopeId, files: o.files as number };
 }
 
-/** Epoch milliseconds, null when not set; `off`: the 屏幕感知 plug-in is off. */
+/** Epoch milliseconds, null when not set. */
 export interface ObservationState {
   pausedUntil: number | null;
   meeting: boolean;
-  off: boolean;
   quietUntil: number | null;
 }
 
@@ -62,7 +61,7 @@ export function parseWall(v: unknown): number | null {
 export function observationState(body: unknown): ObservationState | null {
   const s = asObject(asObject(body)?.observation);
   if (!s) return null;
-  return { pausedUntil: parseWall(s.paused_until), meeting: s.meeting === true, off: s.off === true, quietUntil: parseWall(s.quiet_until) };
+  return { pausedUntil: parseWall(s.paused_until), meeting: s.meeting === true, quietUntil: parseWall(s.quiet_until) };
 }
 
 export function desktopAction<P>(ports: DesktopActionPorts): Handler<P> {

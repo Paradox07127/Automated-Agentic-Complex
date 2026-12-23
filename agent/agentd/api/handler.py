@@ -153,7 +153,8 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
 
     def json(self, code, data):
         reply = data.get("error") if isinstance(data, dict) else None
-        if code >= 400 and not self._error_recorded and reply not in ("character_changed", "plugin_off", "no_character"):
+        # A 409 came at the wrong time: the page that asked shows it.
+        if code >= 400 and code != 409 and not self._error_recorded:
             route = self._route_name()
             error = reply if isinstance(reply, str) and SLUG.fullmatch(reply) else f"http_{code // 100}xx"
             detail = data.get("detail") if isinstance(data, dict) else None

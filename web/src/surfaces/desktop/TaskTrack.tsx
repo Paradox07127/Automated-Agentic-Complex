@@ -4,7 +4,7 @@ import { getBridge } from '../../bridge';
 import type { StepStatus } from '../../domain';
 import { navRoute } from '../../shell/nav';
 import { TrackNote } from '../../ui/game';
-import { ACTIVE, type PresenceView } from './tags/presence';
+import { ACTIVE, count, type DesktopPresence, doingOf } from './tags/presence';
 import styles from './ChipRoot.module.css';
 
 export interface Steps {
@@ -33,18 +33,17 @@ export function usePlans(on: boolean): Record<string, Steps> {
 }
 
 /** 任务追踪 beside her status column while she works on a task; a click opens 任务. */
-export function TaskTrack({ view, on, plans }: { view: PresenceView; on: boolean; plans: Record<string, Steps> }) {
+export function TaskTrack({ presence, on, plans }: { presence: DesktopPresence | null; on: boolean; plans: Record<string, Steps> }) {
   const { t } = useTranslation(['surfaces']);
-  const role = view.role;
-  const run = role && ACTIVE.has(role.state) ? { runId: role.runId, title: role.intention } : role?.background[0] ?? null;
-  if (!on || !run?.runId) return null;
-  const plan = plans[run.runId];
-  const title = plan?.title ?? run.title;
-  if (!title) return null;
+  const role = presence?.role;
+  const run = role && ACTIVE.has(role.state) ? { run_id: role.run_id, title: doingOf(presence) } : role?.background[0];
+  if (!on || !run?.run_id) return null;
+  const plan = plans[run.run_id];
+  const title = plan?.title ?? run.title ?? t('presence.backgroundTask');
   // The step she is on as 任务 marks it; a plan may skip ahead of a step still pending.
   const steps = plan?.steps ?? [];
   const step = steps.find((s) => s.status === 'waiting' || s.status === 'in_progress') ?? steps.find((s) => s.status !== 'completed');
-  const questions = view.pending.questions;
+  const questions = count(presence, 'questions');
   return (
     <div className={styles.track} data-region="">
       <button type="button" aria-label={t('track.open', { title })} onClick={() => getBridge().window.openMain(navRoute({ page: 'tasks' }))}>

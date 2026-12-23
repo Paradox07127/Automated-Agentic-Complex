@@ -291,7 +291,7 @@ class SwitchesMixin:
         self._observation_changed()
 
     def _observation_changed(self):
-        self.feed.publish("observation", self.observation_state())
+        self.feed.publish("observation_state", self.observation_state())
 
     def refresh_quiet(self):
         self.registry.set_quiet(self.user_now.snapshot()["stage"] in ("offstage", "quiet") or self.quiet_until is not None)

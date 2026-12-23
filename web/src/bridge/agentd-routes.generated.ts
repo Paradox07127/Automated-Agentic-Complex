@@ -1077,7 +1077,6 @@ export interface BlacklistResponse {
   app_names?: string[];
   domains?: string[];
   title_patterns?: string[];
-  incognito?: boolean;
   mode: 'allow' | 'deny';
   allow: { bundle_ids: string[]; app_names: string[]; domains: string[] };
 }
@@ -1085,41 +1084,28 @@ export interface BlacklistResponse {
 /** protocol/C6-agentd-api/schemas/desktop-presence.json */
 export interface DesktopPresenceResponse {
   sampled_at: number;
-  character_id: string | null;
   role: {
     state: string;
-    doing: string;
-    intention: string | null;
-    run_id: string;
-    background_runs: number;
-    background: Array<{ run_id: string; generation: number; title: string }>;
-    since: number;
+    tool: string | null;
+    run_id: string | null;
+    since: number | null;
+    background: Array<{ run_id: string; title: string | null }>;
     body: { activity: string | null; mood: string | null };
   };
-  sessions: Array<{ id: string; state: string; updated_at: number; own_app: boolean; approvals: string[]; status: string }>;
+  sessions: Array<{ id: string; status: 'needs_you' | 'error' | 'done'; own_app: boolean; updated_at: number }>;
   pending: {
-    questions: Array<{ id: string; generation: number; title: string; since: number }>;
-    approvals: Array<{ id: string; generation: number; title: string; since: number }>;
-    results: Array<{
-      id: string;
-      generation: number;
-      revision: number;
-      title: string;
-      since: number;
-      state: string;
-      canonical_task_id: string;
-    }>;
-    reminders: Array<{ due_at: number; state: string }>;
+    questions: Array<{ title: string }>;
+    approvals: Array<{ title: string | null }>;
+    results: Array<{ title: string }>;
     questions_more: number;
     approvals_more: number;
     results_more: number;
-    reminders_more: number;
+    reminders: Array<{ due_at: number; state: string }>;
     observed_waiting: number;
   };
   ritual: { kind: string; since: number } | null;
-  agent: { state: string; since: number | null; count: number };
-  focus: { until: number; minutes: number } | null;
-  proactive_speech: boolean;
+  agent: { state: string; since: number | null };
+  focus: { until: number } | null;
   voice: { muted: boolean };
   observation: { active: boolean };
 }
@@ -2776,9 +2762,6 @@ export interface UserCoarseResponse {
   paused: boolean;
 }
 
-/** protocol/C6-agentd-api/schemas/context-attention.json */
-export type ContextAttentionResponse = Record<string, unknown> | { paused: true };
-
 /** protocol/C6-agentd-api/schemas/context-batch.json */
 export type ContextBatchResponse = { stored: number; dropped: number } | { paused: true };
 
@@ -3572,7 +3555,6 @@ export interface AgentdResponses {
   'POST /turn/cancel': TurnCancelResponse;
   'POST /character': CharacterSetResponse;
   'POST /user/coarse': UserCoarseResponse;
-  'POST /context/attention': ContextAttentionResponse;
   'POST /context/events': ContextBatchResponse;
   'POST /annotations/gone': AnnotationGoneResponse;
   'POST /annotations/pressed': AnnotationPressedResponse;
@@ -3906,42 +3888,18 @@ export interface UserCoarseRequestRequest {
   screen_mode?: 'windowed' | 'fullscreen' | 'exclusive' | 'presentation' | null;
   input?: {
     key_idle_s?: number;
-    pointer_idle_s?: number;
     keys_10s?: number;
     keys_60s?: number;
     switches_60s?: number;
-  };
-}
-
-/** protocol/C6-agentd-api/schemas/context-attention-request.json */
-export interface ContextAttentionRequestRequest {
-  ts: number;
-  idle_s: number | null;
-  front: { url_host?: string | null; category?: string | null };
-  mouse?: null | { url_host?: string | null };
-  focus_window?: null | { role?: string | null; subrole?: string | null };
-  fullscreen?: boolean;
-  camera_active?: boolean;
-  mic_active?: boolean;
-  user_speaking?: boolean;
-  input?: {
-    key_idle_s?: number;
-    pointer_idle_s?: number;
     scroll_idle_s?: number;
     click_idle_s?: number;
-    keys_10s?: number;
-    keys_60s?: number;
-    clicks_10s?: number;
-    scrolls_30s?: number;
-    moves_10s?: number;
-    switches_60s?: number;
   };
-  front_audio_out?: boolean | null;
-  front_video?: boolean | null;
-  screen_captured?: boolean | null;
-  front_gpu?: number | null;
-  screen_mode?: 'windowed' | 'fullscreen' | 'exclusive' | 'presentation' | null;
-  edge?: 'lock' | 'unlock' | 'sleep' | 'wake' | null;
+  window?: {
+    front: { url_host?: string | null; category?: string | null };
+    mouse?: null | { url_host?: string | null };
+    secure_input?: boolean;
+    focus_window?: null | { role?: string | null; subrole?: string | null };
+  };
 }
 
 /** protocol/C6-agentd-api/schemas/context-events-request.json */
@@ -4646,7 +4604,6 @@ export interface AgentdRequests {
   'POST /turn/cancel': TurnCancelRequestRequest;
   'POST /character': CharacterRequestRequest;
   'POST /user/coarse': UserCoarseRequestRequest;
-  'POST /context/attention': ContextAttentionRequestRequest;
   'POST /context/events': ContextEventsRequestRequest;
   'POST /context/panel': ContextPanelRequestRequest;
   'POST /annotations/gone': AnnotationGoneRequestRequest;

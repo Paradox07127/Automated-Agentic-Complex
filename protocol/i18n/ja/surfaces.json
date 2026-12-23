@@ -198,8 +198,7 @@
     "quit": "終了",
     "keys": "よく使う項目",
     "waiting": {
-      "reviews": "レビュー待ち",
-      "total_other": "未対応 {{count}} 件"
+      "reviews": "レビュー待ち"
     },
     "process": {
       "running": "稼働",
@@ -307,10 +306,26 @@
       "compacting": "コンテキスト整理中",
       "subagent": "サブタスクを依頼中",
       "background": "バックグラウンドで実行中",
-      "stale": "応答待ち",
       "unknown": "状態不明"
     },
-    "backgroundTask": "バックグラウンドタスク"
+    "backgroundTask": "バックグラウンドタスク",
+    "approval": "操作の承認が必要です",
+    "tool": {
+      "command": "コマンド実行中",
+      "read": "ファイルを読んでいる",
+      "write": "ファイルを編集中",
+      "search": "調べ物中"
+    },
+    "activity": {
+      "wait": "返事待ち",
+      "sleep": "休憩中",
+      "read": "読書中",
+      "sit": "そばに座っている",
+      "observe": "周りを見ている",
+      "walk": "散歩中",
+      "climb": "ウィンドウの縁に座っている",
+      "lean": "ウィンドウにもたれている"
+    }
   },
   "quickInput": {
     "source": {

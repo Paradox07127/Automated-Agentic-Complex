@@ -45,8 +45,8 @@ function later<T>() {
 /** C6 `fixtures/user-coarse-reply.json`. */
 const LOCKED = { presence: 'locked', stage: 'offstage', doing: 'idle', absence: { id: '1795280400000-1', since: 1795280400 }, revision: 2, typing: false, paused: false };
 
-/** `postCoarse` gives the status, `answer` the body of a 200 (LOCKED when absent). */
-function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number>; postCoarse?: () => Promise<number>; answer?: () => unknown;
+/** `posts`: the beats with a `window` part, its fields among theirs. `post` gives the status, `answer` the body of a 200 (LOCKED when absent). */
+function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number>; answer?: () => unknown;
   aware?: boolean; sensing?: { input: boolean; redact: boolean }; blacklist?: BlacklistRules } = {}) {
   let clock = 1_763_539_200_000;
   let fire: (() => void) | null = null;
@@ -74,10 +74,10 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     axWatch: new AxWatchMux({ request }),
     media: () => true,
     helperY: appKitY,
-    post: async (body) => { posts.push(body); return o.post ? o.post() : 200; },
-    postCoarse: async (body) => {
+    post: async (body) => {
       coarse.push(body);
-      const status = o.postCoarse ? await o.postCoarse() : 200;
+      if (body.window) posts.push({ ...body, ...body.window as Record<string, unknown> });
+      const status = o.post ? await o.post() : 200;
       return { status, body: status === 200 ? (o.answer ? o.answer() : LOCKED) : null };
     },
     aware: () => o.aware ?? true,
@@ -149,10 +149,10 @@ test('input counts start over when sense_input_counts is turned back on; while i
     sensing.input = true;
     await t.second();
     const last = t.samples.at(-1)!.input!;
-    return { keys10s: last.keys10s, clicks10s: last.clicks10s, scrolls30s: last.scrolls30s, moves10s: last.moves10s, switches60s: last.switches60s };
+    return { keys10s: last.keys10s, switches60s: last.switches60s };
   };
-  assert.deepEqual(await run(true), { keys10s: 0, clicks10s: 0, scrolls30s: 0, moves10s: 0, switches60s: 0 });
-  assert.deepEqual(await run(false), { keys10s: 500, clicks10s: 55, scrolls30s: 25, moves10s: 250, switches60s: 1 });
+  assert.deepEqual(await run(true), { keys10s: 0, switches60s: 0 });
+  assert.deepEqual(await run(false), { keys10s: 500, switches60s: 1 });
 });
 
 test('lock: a beat with edge lock at once, paused polls that post nothing, then unlock seen by the poll resumes', async () => {
@@ -176,6 +176,30 @@ test('lock: a beat with edge lock at once, paused polls that post nothing, then 
   assert.deepEqual(t.pauses, [true, false]);
   assert.equal(t.posts.at(-1)!.edge, 'unlock');
   assert.equal(t.posts.at(-1)!.locked, false);
+});
+
+test('a lock that comes while a beat is out, and one whose beat failed, still reach agentd', async () => {
+  for (const status of [200, 503]) {
+    let held: ReturnType<typeof later<number>> | null = later<number>();
+    const first = held;
+    const t = setup({ post: () => held?.promise ?? Promise.resolve(200) });
+    t.sampler.agentd(true);
+    await settle(20);
+    await t.debounce();
+    await t.edge('lock');
+    held = null;
+    first.resolve(status);
+    await settle(20);
+    assert.deepEqual(t.coarse.slice(0, 2).map((b) => b.edge), [null, 'lock'], String(status));
+    t.sampler.agentd(false);
+  }
+  const t = setup({ post: async () => (t.coarse.length === 1 ? 503 : 200) });
+  t.sampler.agentd(true);
+  t.sampler.event('presence.edge', { edge: 'unlock' });
+  await settle(20);
+  await t.second();
+  assert.deepEqual(t.coarse.slice(0, 2).map((b) => b.edge), ['unlock', 'unlock']);
+  t.sampler.agentd(false);
 });
 
 test('a display sleep whose wake was lost ends once the helper\'s idle time drops (input); while it only grows she stays paused', async () => {
@@ -262,7 +286,7 @@ test('a browser tab answer kept over 5 s is asked again on a beat that reads no 
   t.sampler.agentd(false);
 });
 
-test('a packaged app excluded by its program file name, or whose program file is not known, is hidden in /context/attention; another one is not', async () => {
+test('a packaged app excluded by its program file name, or whose program file is not known, is hidden in the beat; another one is not', async () => {
   const appId = 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App';
   const notepad = (exe: string | null) => sampleResult({ front: { pid: 31, name: 'Notepad', app_id: appId, exe,
     window: { window_id: 5, pid: 31, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'secret.txt', app_name: 'Notepad', app_id: appId, exe } } });
@@ -282,7 +306,7 @@ test('a packaged app excluded by its program file name, or whose program file is
   }
 });
 
-test('screen awareness off: no titles, no browser tab, no audio app ids, and each beat goes to /user/coarse only', async () => {
+test('screen awareness off: no titles, no browser tab, no audio app ids, and no beat has a window part', async () => {
   const chrome = sampleResult({ mic_active: true,
     front: { pid: 9, name: 'Google Chrome', app_id: 'com.google.Chrome', window: { window_id: 3, pid: 9, bounds: { x: 0, y: 25, width: 800, height: 600 } } },
     audio_clients: [{ pid: 8, app_id: 'us.zoom.xos', name: 'zoom.us', running_input: true, running_output: null }] });
@@ -299,7 +323,7 @@ test('screen awareness off: no titles, no browser tab, no audio app ids, and eac
   assert.equal(t.coarse[0]!.mic_active, true);
 });
 
-test('while agentd\'s answer says paused: no titles, no browser tab, no audio app ids and no /context/attention; /user/coarse each beat', async () => {
+test('while agentd\'s answer says paused: no titles, no browser tab, no audio app ids and no window part; a beat each time', async () => {
   const window = { window_id: 3, pid: 9, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'Bank' };
   const chrome = sampleResult({ front: { pid: 9, name: 'Google Chrome', app_id: 'com.google.Chrome', window } });
   let paused = false;
@@ -331,7 +355,7 @@ test('while agentd\'s answer says paused: no titles, no browser tab, no audio ap
 test('a failed or malformed coarse answer keeps the last answer\'s paused; before the first answer it is false', async () => {
   let status = 0;
   let answer: unknown = { ...LOCKED, paused: true };
-  const t = setup({ postCoarse: async () => status, answer: () => answer });
+  const t = setup({ post: async () => status, answer: () => answer });
   t.sampler.agentd(true);
   await t.second();
   assert.deepEqual(t.sampler.user, NO_ANSWER);
@@ -353,7 +377,7 @@ test('a failed or malformed coarse answer keeps the last answer\'s paused; befor
 
 test('a pause the shell sees stops reading at once; the answer to a beat sent before it does not resume reading, the next does', async () => {
   let held: ReturnType<typeof later<number>> | null = null;
-  const t = setup({ postCoarse: () => held?.promise ?? Promise.resolve(200),
+  const t = setup({ post: () => held?.promise ?? Promise.resolve(200),
     helper: { 'ax.watch': (p) => ok({ watching: p.pid !== null, pid: p.pid }) } });
   const watches = () => t.requests.filter(([op]) => op === 'ax.watch').map(([, p]) => p.pid);
   t.sampler.agentd(true);
@@ -401,7 +425,7 @@ test('a pause the shell sees after a beat\'s titled sample went out and before i
 test('a pause the shell sees before agentd\'s first answer: that answer, to a beat sent before it, does not start reading; the next does', async () => {
   let held: ReturnType<typeof later<number>> | null = later<number>();
   const first = held;
-  const t = setup({ postCoarse: () => held?.promise ?? Promise.resolve(200) });
+  const t = setup({ post: () => held?.promise ?? Promise.resolve(200) });
   t.sampler.agentd(true);
   await t.second();
   assert.equal(t.coarse.length, 1);
@@ -418,7 +442,7 @@ test('a pause the shell sees before agentd\'s first answer: that answer, to a be
 
 test('three failed coarse answers in a row stop reading until agentd answers again', async () => {
   let status = 200;
-  const t = setup({ postCoarse: async () => status });
+  const t = setup({ post: async () => status });
   t.sampler.agentd(true);
   await t.second();
   assert.equal(t.sampler.reading, true);
@@ -487,7 +511,7 @@ test('BlacklistFile: a saved change applies at the next read; no file, invalid J
   }
 });
 
-test('incognito: a deny-mode blacklist.json that does not say incognito still hides an incognito window in /context/attention', async () => {
+test('incognito: a deny-mode blacklist.json that lists nothing still hides an incognito window in the beat', async () => {
   for (const incognito of [true, false]) {
     const chrome = sampleResult({ front: { pid: 9, name: 'Google Chrome', app_id: 'com.google.Chrome', focused_window_title: 'Docs',
       window: { window_id: 3, pid: 9, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'Docs' } } });

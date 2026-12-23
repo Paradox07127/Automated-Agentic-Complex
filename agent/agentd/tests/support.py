@@ -449,6 +449,12 @@ def add_episode(episodes, start, end, title, description="", projects=(), requir
     return ident
 
 
+def user_beat(beat):
+    """AttentionStore.ingest's flat beat as the shell posts it to /user/coarse: what names a window goes in `window`."""
+    window = {k: beat[k] for k in ("front", "mouse", "secure_input", "focus_window") if k in beat}
+    return {**{k: v for k, v in beat.items() if k not in window}, "window": window}
+
+
 def request(self, method, path, body=None, token=UI, timeout=5):
     """A TestCase method: needs self.server, an AgentdServer serving on 127.0.0.1."""
     conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=timeout)

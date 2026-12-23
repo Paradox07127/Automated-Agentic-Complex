@@ -11,7 +11,6 @@ import { useMountedLog } from './hooks/useMountedLog';
 import { usePresence } from './hooks/usePresence';
 import { useRegions } from './hooks/useRegions';
 import { reasonOrOff } from './reason';
-import { readPresence } from './tags/presence';
 import styles from './DockRoot.module.css';
 
 /** A press of 说话 released sooner than this, in ms, starts a recording that the next click sends. */
@@ -30,7 +29,7 @@ export function DockRoot() {
   useDeskPage();
 
   const state = useDesktopState(dockState);
-  const { offline } = readPresence(usePresence());
+  const offline = usePresence()?.offline === true;
   /** 说话's recording: `hold` ends at the release, `tap` at the next click. */
   const [talk, setTalk] = useState<'hold' | 'tap' | null>(null);
   /** The recording goes to the shared panel as a draft. */

@@ -1,6 +1,6 @@
 // `avatar.preview.*` over the main window's preview.
 import { i18n } from '../../common/i18n.ts';
-import { BridgeFailure, type Reply } from '../../common/bridge.ts';
+import { BridgeFailure } from '../../common/bridge.ts';
 import { knownFailure } from '../../common/agentd.ts';
 import type { ErrorInput } from '../../common/error-record.ts';
 import type { EventSource } from '../../common/page.ts';
@@ -27,13 +27,13 @@ interface PreviewControllerOptions {
   renderArgs(): string[];
 }
 
-/** The `preview_failed` record of a failed `avatar.preview.*` op whose code is one of protocol/errors/errors.json's; null for
- *  another op, a success, a superseded show or a bridge refusal. */
-export function previewFailureRecord(op: unknown, reply: Reply, character: string | null): ErrorInput | null {
-  if (typeof op !== 'string' || !op.startsWith('avatar.preview.') || reply.ok || reply.error.code === 'superseded'
-    || !knownFailure(reply.error.code)) return null;
-  const detail = reply.error.detail;
-  return { component: 'host', code: 'preview_failed', message: `${character ?? ''} ${reply.error.code}`,
+/** The one record of a failed bridge op: `preview_failed` for an `avatar.preview.*` op whose code is one of
+ *  protocol/errors/errors.json's, else `op_failed` without the detail, which may hold private text. */
+export function opFailureRecord(op: string, { code, detail }: { code: string; detail?: string }, character: string | null): ErrorInput {
+  if (!op.startsWith('avatar.preview.') || code === 'superseded' || !knownFailure(code)) {
+    return { component: 'bridge', code: 'op_failed', message: `${op} ${code}`, req: op };
+  }
+  return { component: 'host', code: 'preview_failed', message: `${character ?? ''} ${code}`,
     ...(detail !== undefined && detail !== '' && { detail }), req: op };
 }
 

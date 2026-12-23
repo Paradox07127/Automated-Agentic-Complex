@@ -41,7 +41,7 @@ function harness(o: { frames?: LiveStreamPorts['frames']; panel?: LiveStreamPort
     now: 1_000_000,
     stateStatus: 200, taken: true,
     panel: false, paused: false, text: false,
-    rules: parseBlacklist({ mode: 'deny', incognito: true, bundle_ids: ['com.secret'] }),
+    rules: parseBlacklist({ mode: 'deny', bundle_ids: ['com.secret'] }),
     calls, frames, logs, invalidated, inputs: [] as unknown[],
     ops: () => calls.map(([op]) => op),
     live: (state: Record<string, unknown>) => h.feed?.({ event: 'live', data: JSON.stringify(state) }),

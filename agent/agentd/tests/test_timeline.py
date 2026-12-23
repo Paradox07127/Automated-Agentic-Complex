@@ -165,8 +165,8 @@ class TimelineServerTest(unittest.TestCase):
 
     def secure_input(self, on):
         front = {"app": "Code", "bundle_id": "x.Code", "pid": 1, "window_id": 9, "title": "server.py"}
-        self.assertEqual(self.request("POST", "/context/attention", {"ts": self.now, "front": front, "mouse": None,
-                                                                     "idle_s": 0.0, "secure_input": on})[0], 200)
+        self.assertEqual(self.request("POST", "/user/coarse", {"ts": self.now, "idle_s": 0.0, "window": {
+            "front": front, "mouse": None, "secure_input": on}})[0], 200)
 
     def stored(self):
         timeline = self.server.timeline

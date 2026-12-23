@@ -1,7 +1,7 @@
 import type { PendingItem } from '../../domain';
 import type { DesktopInboxResponse, DesktopPresenceResponse } from '../agentd-routes.generated';
 import type { CmdMode, DesktopAnchor, DesktopCommand, DesktopPanel, DesktopState, AgenticComplexBridge, RuntimeSnapshot, StreamEvent, Unsubscribe } from '../protocol';
-import { CHARACTERS, PENDING, PRESENCE_ROLE, SESSION_STATUS, SESSIONS } from '../../mock/fixtures';
+import { CHARACTERS, PENDING, PRESENCE_ROLE, SESSIONS, SESSIONS_WAITING } from '../../mock/fixtures';
 import { demoPlugins } from '../../mock/settings';
 import { atS, NOW } from '../../mock/fixtures/clock';
 import type { MockRoute } from '../../mock/types';
@@ -94,47 +94,36 @@ export function createFakeDesktop(
     };
   };
   // The shape of agentd's `/desktop/presence` (desktop_presence.py `snapshot`): epoch seconds, at most 3 rows per list.
-  const presence = () => {
+  const presence = (): DesktopPresenceResponse => {
     // `demo=chip-run`: the status chip (`#/chip`) over her run, with nothing pending.
     const running = demo() === 'chip-run';
     const empty = demo() === 'empty' || running;
     const sessions = empty ? [] : SESSIONS;
     const of = <K extends PendingItem['kind']>(kind: K) =>
       (empty ? [] : PENDING.filter((p): p is Extract<PendingItem, { kind: K }> => p.kind === kind)).sort((a, b) => b.since - a.since);
-    const row = (p: { id: string; generation: number; title: string; since: number }) => ({ id: p.id, generation: p.generation, title: p.title, since: p.since / 1000 });
+    const row = ({ title }: { title: string }) => ({ title });
     const questions = of('question');
     const approvals = of('approval');
     const results = of('review');
     const pending: DesktopPresenceResponse['pending'] = {
       questions: questions.slice(0, 3).map(row),
       approvals: approvals.slice(0, 3).map(row),
-      results: results.slice(0, 3).map((p) => ({ ...row(p), id: p.delivery_id, revision: p.revision, state: 'presented', canonical_task_id: p.task_id })),
+      results: results.slice(0, 3).map(row),
       reminders: [],
       questions_more: Math.max(0, questions.length - 3),
       approvals_more: Math.max(0, approvals.length - 3),
       results_more: Math.max(0, results.length - 3),
-      reminders_more: 0,
       observed_waiting: 0,
     };
     return {
       sampled_at: NOW / 1000,
-      character_id: CHARACTERS.find((c) => c.active)?.id ?? null,
-      role: empty && !running ? {
-        state: 'idle', doing: '空闲', intention: null, background_runs: 0, background: [],
-        body: { activity: 'idle', mood: 'normal' },
-      } : {
-        ...PRESENCE_ROLE, since: PRESENCE_ROLE.since / 1000,
-        intention: '我在处理任务所需的资料和操作。', background_runs: 0, background: [],
-        body: { activity: 'think', mood: 'normal' },
-      },
-      sessions: sessions.slice(0, 3).map((s) => ({
-        id: s.id, state: s.state, updated_at: s.since / 1000, approvals: [], status: SESSION_STATUS[s.id]!, own_app: false,
-      })),
+      role: empty && !running ? { state: 'idle', tool: null, run_id: null, since: null, background: [], body: { activity: 'idle', mood: 'normal' } }
+        : { ...PRESENCE_ROLE, since: PRESENCE_ROLE.since / 1000, background: [], body: { activity: 'think', mood: 'normal' } },
+      sessions: sessions.filter((s) => SESSIONS_WAITING.includes(s.id)).map((s) => ({ id: s.id, status: 'needs_you', own_app: false, updated_at: s.since / 1000 })),
       pending,
       ritual: null,
-      agent: { state: 'working', since: PRESENCE_ROLE.since / 1000, count: 1 },
+      agent: { state: 'working', since: null },
       focus: null,
-      proactive_speech: true,
       voice: { muted: false },
       observation: { active: false },
     };

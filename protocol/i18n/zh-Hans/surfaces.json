@@ -198,8 +198,7 @@
     "quit": "退出",
     "keys": "常用入口",
     "waiting": {
-      "reviews": "待复核",
-      "total_other": "{{count}} 项待处理"
+      "reviews": "待复核"
     },
     "process": {
       "running": "运行中",
@@ -307,10 +306,26 @@
       "compacting": "整理上下文中",
       "subagent": "派发子任务中",
       "background": "后台执行中",
-      "stale": "等待响应中",
       "unknown": "状态未知"
     },
-    "backgroundTask": "后台任务"
+    "backgroundTask": "后台任务",
+    "approval": "操作需要确认",
+    "tool": {
+      "command": "执行命令中",
+      "read": "读取文件中",
+      "write": "编辑文件中",
+      "search": "检索资料中"
+    },
+    "activity": {
+      "wait": "等待回应",
+      "sleep": "休息中",
+      "read": "阅读中",
+      "sit": "伴随待机",
+      "observe": "观察周围",
+      "walk": "短距移动",
+      "climb": "停靠窗口顶部",
+      "lean": "倚靠窗口边缘"
+    }
   },
   "quickInput": {
     "source": {

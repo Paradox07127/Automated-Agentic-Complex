@@ -150,7 +150,6 @@ export class DesktopAssembly {
   private unlisten: Cancel | null = null;
   private stopOutsideClicks: Cancel | null = null;
   private presenceWanted = false;
-  private wokenThought: unknown = null;
   private presenceShown: boolean | null = null;
   private openCards = new Set<string>();
 
@@ -579,16 +578,6 @@ export class DesktopAssembly {
   private takePresence(presence: Record<string, unknown>): void {
     this.failingSince = null;
     this.presence.send(presence);
-    this.presentPresence(presence);
-  }
-
-  private presentPresence(p: Record<string, unknown>): void {
-    // agentd keeps the same thought for minutes, and the page shows each once.
-    const thought = p.thought && p.proactive_speech !== false ? (p.thought as { id?: unknown }).id : null;
-    if (thought != null && thought !== this.wokenThought) {
-      this.wokenThought = thought;
-      this.wakeBubble();
-    }
     if (!this.panels.chip.loaded && this.chipWanted()) this.startPanel('chip');
   }
 

@@ -104,11 +104,10 @@ def probe():
         if os.environ.get("TEST_CONTEXT"):
             now = time.time()
             for i in range(121):
-                request(server, "POST", "/context/attention", {
-                    "ts": now - 130 + i, "front": {"app": "Editor", "bundle_id": "x.Editor", "pid": 1, "window_id": 7,
-                                                   "title": "notes"},
-                    "mouse": None, "idle_s": 0.0, "locked": False, "asleep": False, "focus_role": None,
-                    "secure_input": False})
+                request(server, "POST", "/user/coarse", {
+                    "ts": now - 130 + i, "idle_s": 0.0, "locked": False, "asleep": False,
+                    "window": {"front": {"app": "Editor", "bundle_id": "x.Editor", "pid": 1, "window_id": 7, "title": "notes"},
+                               "mouse": None, "secure_input": False}})
             # Today starts before the beats even just after midnight.
             with patch("daemon.context.midnight", return_value=now - 3600):
                 snapshot["context"] = server.context("hi")
@@ -163,11 +162,10 @@ def probe():
             # The shell's screen intake for each screen plug-in that runs: heartbeats and a window's text.
             before, intake = stored(), []
             if plugins.on("screen_awareness"):
-                intake += [request(server, "POST", "/context/attention", {
-                    "ts": now - 3 + i, "front": {"app": "Editor", "bundle_id": "x.Editor", "pid": 1, "window_id": 7,
-                                                 "title": "notes"},
-                    "mouse": None, "idle_s": 0.0, "locked": False, "asleep": False, "focus_role": None,
-                    "secure_input": False}) for i in range(3)]
+                intake += [request(server, "POST", "/user/coarse", {
+                    "ts": now - 3 + i, "idle_s": 0.0, "locked": False, "asleep": False,
+                    "window": {"front": {"app": "Editor", "bundle_id": "x.Editor", "pid": 1, "window_id": 7, "title": "notes"},
+                               "mouse": None, "secure_input": False}}) for i in range(3)]
             if plugins.on("screen_awareness") or plugins.on("screen_reading"):
                 intake.append(request(server, "POST", "/context/text", {"window_id": 7, "app": "Editor", "bundle_id": "x.Editor",
                                                                        "title": "notes", "text": "tea at nine", "source": "ax"}))
@@ -224,7 +222,7 @@ class PluginStartupTest(unittest.TestCase):
                         self.assertNotEqual(after, before)
                     else:
                         self.assertEqual((state["asked"], after), ([], before))
-                        self.assertEqual(answers, [{"paused": True}] * 4 if on else [])
+                        self.assertEqual([answer["paused"] for answer in answers], [True] * 4 if on else [])
 
     def test_what_screen_awareness_declares_it_sends_goes_with_each_turn_only_while_it_runs(self):
         # The activity category, today's active time and the most used apps, with every sharing switch off.

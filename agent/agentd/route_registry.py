@@ -389,8 +389,6 @@ REGISTRY = (
           response="character-set.json", needs_character=True),
     Route("POST", "/user/coarse", UI, (), action="_user_coarse", request="user-coarse-request.json",
           response="user-coarse.json", neutral=True),
-    Route("POST", "/context/attention", UI, (), action="_attention_beat",
-          request="context-attention-request.json", response="context-attention.json", observes=True),
     Route("POST", "/context/events", UI, (), action="_attention_events",
           request="context-events-request.json", response="context-batch.json", observes=True),
     Route("POST", "/context/panel", UI, (), action="_context_panel", request="context-panel-request.json",

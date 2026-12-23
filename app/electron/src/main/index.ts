@@ -119,7 +119,7 @@ import {
 } from './platform/index.ts';
 import { browserHostPlaces } from './platform/browser.ts';
 import { displayCache, DisplayKeys, placementScale } from './platform/screens.ts';
-import { PreviewController, previewFailureRecord } from './preview/controller.ts';
+import { PreviewController, opFailureRecord } from './preview/controller.ts';
 import { loadMotionLibrary } from './preview/library.ts';
 import { activeDevice, PipeTransport } from './preview/pipe.ts';
 import { macTransport, type PreviewAddon, WindowPreview } from './preview/window.ts';
@@ -801,7 +801,7 @@ function attentionMediaNeeded(): boolean {
 
 function syncAttentionDemand(): void {
   const recovering = hideReason === 'capture';
-  // Collaboration and live mocap need the lock and focus signals even during renderer startup. It never enables /context/attention.
+  // Collaboration and live mocap need the lock and focus signals even during renderer startup. It never puts a window in a beat.
   const needed = collaborating || mocap.active || attentionMediaNeeded() || recovering || plan().has('context');
   attention?.agentd(agentdState.kind === 'running' && needed);
 }
@@ -1593,13 +1593,8 @@ ipcMain.handle(BRIDGE_INVOKE, (e, message: unknown): Reply | Promise<Reply> => {
   if (!entry || !frame) return { ok: false, error: { code: 'forbidden_frame', detail: 'no bridge surface' } };
   const win = BrowserWindow.fromWebContents(e.sender);
   if (win) pageContents.set(entry.page, win.webContents);
-  const reply = handle(entry.surface, { mainFrame: frame === e.sender.mainFrame, origin: frame.origin }, message, entry.ops ?? ops, entry.page,
-    (op, code) => recordError(supportDir, { component: 'bridge', code: 'op_failed', message: `${op} ${code}`, req: op }));
-  void Promise.resolve(reply).then((r) => {
-    const record = previewFailureRecord((message as { op?: unknown } | null)?.op, r, currentCharacterOf(switcher, hostLink, launched));
-    if (record !== null) recordError(supportDir, record);
-  });
-  return reply;
+  return handle(entry.surface, { mainFrame: frame === e.sender.mainFrame, origin: frame.origin }, message, entry.ops ?? ops, entry.page,
+    (op, error) => recordError(supportDir, opFailureRecord(op, error, currentCharacterOf(switcher, hostLink, launched))));
 });
 
 /** The Mac's app menu. Windows gets none, not

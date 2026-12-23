@@ -159,7 +159,6 @@
   {"method": "POST", "path": "/turn/cancel", "surfaces": ["main", "stack"], "plugins": ["light_ai", "harness_bridge"], "response": "turn-cancel.json"},
   {"method": "POST", "path": "/character", "surfaces": [], "response": "character-set.json"},
   {"method": "POST", "path": "/user/coarse", "surfaces": [], "response": "user-coarse.json"},
-  {"method": "POST", "path": "/context/attention", "surfaces": [], "plugin": "screen_awareness", "response": "context-attention.json"},
   {"method": "POST", "path": "/context/events", "surfaces": [], "plugin": "screen_awareness", "response": "context-batch.json"},
   {"method": "POST", "path": "/context/panel", "surfaces": []},
   {"method": "POST", "path": "/annotations/gone", "surfaces": [], "response": "annotation-gone.json"},

@@ -14,7 +14,6 @@ import { FeatureIcon, PalList, PalRow } from '../../../../ui/game';
 import type { SentLine } from '../../bubble/useQuickInput';
 import { usePresence } from '../../hooks/usePresence';
 import { reasonOrOff, reasonText } from '../../reason';
-import { readPresence } from '../../tags/presence';
 import { Attached } from './Attached';
 import { QuickInputBox, sayText, type SayFailure } from './QuickInputBox';
 import { dropSay, type Attachment } from './selection';
@@ -120,7 +119,7 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
   const [talking, setTalking] = useState(false);
   const talkingRef = useRef(false);
   talkingRef.current = talking;
-  const offline = readPresence(usePresence()).offline;
+  const offline = usePresence()?.offline === true;
   // 「/」: the actions of the user's plug-ins that are on (shell/pluginTable.ts, the list ⌘K shows too).
   const slash = text.startsWith('/');
   const { table, failed: tableFailed, retry: rereadTable } = usePluginTableRead(slash);
