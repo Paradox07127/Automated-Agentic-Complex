@@ -15,7 +15,7 @@ function setup(overrides: Record<string, () => FakeAnswer | Promise<FakeAnswer>>
       requests.push({ op, data });
       return overrides[op]?.() ?? ok({ microphone: 'granted', state: 'ready', text: ' 最 终 文 字 ' });
     } },
-    device: () => 'selected', downloading: () => downloading, offer: (locale) => offered.push(locale), changed: () => marks.push(recorder.recording), log: () => {},
+    locale: null, device: () => 'selected', downloading: () => downloading, offer: (locale) => offered.push(locale), changed: () => marks.push(recorder.recording), log: () => {},
   });
   const d = new PanelDictation({ recorder, locale: async () => 'zh-CN' }, (e) => sent.push(e));
   return { d, recorder, requests, sent, offered, marks, mic: () => requests.filter((r) => r.op === 'mic.start').at(-1)!.data };
@@ -62,7 +62,7 @@ test('closing during setup or recognition drops late results and releases only t
 test('one take at a time: the bar neither records over a press nor ends it', async () => {
   const { d, recorder, requests, sent } = setup();
   const press: TakeSink = { silence: () => {}, lost: () => {} };
-  assert.equal(await recorder.start(press, { locale: async () => 'zh-CN', tap: false }), null);
+  assert.equal(await recorder.start(press, { locale: async () => 'zh-CN' }), null);
   await d.start('one');
   d.cancel();
   assert.deepEqual([sent, requests.filter((r) => r.op.startsWith('mic.')).length, recorder.recording], [[{ id: 'one', kind: 'error', reason: 'micBusy' }], 1, true]);
@@ -82,7 +82,8 @@ test('each way a take fails says why and leaves no microphone open', async () =>
   ];
   for (const [reason, helper, end] of ends) {
     const s = setup(helper);
-    await s.d.start('one', true);
+    s.recorder.keep = 'listening';
+    await s.d.start('one');
     end?.(s);
     await settle();
     assert.deepEqual([s.sent.at(-1), s.recorder.recording], [{ id: 'one', kind: 'error', reason }, false], reason);

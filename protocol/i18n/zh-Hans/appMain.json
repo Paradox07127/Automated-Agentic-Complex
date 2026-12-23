@@ -83,7 +83,6 @@
     "sending": "发送中…",
     "connecting": "连接中",
     "opening": "准备中",
-    "voiceCancelled": "已取消听写",
     "readingView": "正在查看画面…",
     "noDevice": "请连接麦克风",
     "connectionError": "连接已断开，内容可能未送达",

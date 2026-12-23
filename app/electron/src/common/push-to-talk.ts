@@ -12,6 +12,7 @@ import { canonicalHotkey, hotkeyCaps } from './settings.ts';
 import { markNow, type TurnMarks } from './turn-marks.ts';
 import type { UiLanguage } from '../../../../protocol/i18n/language.mts';
 import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
+import type { PressPhase } from '../../../../protocol/ui-bridge/desktop.mts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 import type { HelperOp, HelperResults } from './ops.generated.ts';
 
@@ -64,8 +65,10 @@ const PRESS_WINDOW_MS = 150;
 const LOCALE_WAIT_MS = 150;
 /** How long the sent or discarded hint stays. */
 const RESULT_LINGER_MS = 1500;
-/** A shorter hold is discarded as too short. */
+/** A shorter hold of the key is discarded as too short; of a button on a page it listens on. */
 const MIN_HOLD_MS = 300;
+/** The longest take of a button on a page. */
+const MAX_TAKE_MS = 120_000;
 /** agentd ends a hold of her voice 10 s after it was last asked for. */
 const HOLD_RENEW_MS = 4000;
 /** Minimum gap between a recording's chat prewarm requests. */
@@ -80,12 +83,11 @@ const NEEDED_OPS = ['ptt.register', 'ptt.unregister', 'speech.model', 'mic.start
 /** The helper connection's own failures: they do not say which key the helper holds. */
 export const UNSURE = ['helper_timeout', 'protocol_error', 'helper_exited'] as const;
 
-/** `tap` on start: 按一下说话's press, whose recording ends on the silence the helper hears. */
-export type SharedVoicePress = (action: 'start' | 'stop' | 'discard', cancelled?: () => void, options?: { tap: boolean }) => void;
+export type SharedVoicePress = (action: 'start' | 'stop' | 'discard', cancelled?: () => void) => void;
 interface PushToTalkPorts {
   /** A per-press destination captured before any typing delay, only after an explicit choice. */
   sharedVoice(): SharedVoicePress | null;
-  /** A panel refusal, loss of focus or recorder failure can end a hover recording before pointer up. */
+  /** The take of 说话 on her hover buttons ended, or none began. */
   onDockEnd(): void;
   onAvailability(): void;
   /** `hello` is the running helper's last hello answer, null while none runs. */
@@ -115,7 +117,7 @@ interface PushToTalkPorts {
   refused(kept: string | null, code: string): void;
   /** config.json's `voice_hotkey` now; a refusal hands `refused` the key to write back only while this is still the refused key. */
   savedHotkey(): unknown;
-  /** Esc as a global hot key while 按一下说话 listens: `hold` takes it with what a press does, `release` gives it back. */
+  /** Esc as a global hot key while a take listens on: `hold` takes it with what a press does, `release` gives it back. */
   escape: { hold(pressed: () => void): void; release(): void };
   /** Asked once at each press (voiceFrontWindow): the window in front then, which its `/say` names as `look_window`; null
    *  names none. */
@@ -182,7 +184,7 @@ export function rejectedHint(error: string, runtime: string | null): string {
   return shortRecovery(error, runtime) ?? (oneOf(REJECTED, error) ? i18n.t(`appCommon:pushToTalk.rejected.${error}`) : words('notSent'));
 }
 
-/** What a dictation gives its box: the words, or why there are none. */
+/** What a dictation gives its box: the words, empty when the user dropped them, or why there are none. */
 export type Heard = { text: string } | { why: string };
 type Box = ((heard: Heard) => void) | null;
 
@@ -195,6 +197,8 @@ export class PushToTalk {
   /** The helper's error code for `failedHotkey`; null with it. */
   failedCode: string | null = null;
   private readonly ports: PushToTalkPorts;
+  /** The Windows recogniser hears Chinese, English and Japanese alike: no locale is read, and no words are dropped for theirs. */
+  private get anyLanguage(): boolean { return this.ports.platform === 'windows'; }
   /** The hot key's config.json name; null is no hold key, though 说话 still records. */
   private name: string | null;
   private agentdRunning = false;
@@ -250,14 +254,14 @@ export class PushToTalk {
   private lastPrewarmAt = -Infinity;
   private cancelConfirm: (() => void) | null = null;
   private cancelDismissal: (() => void) | null = null;
-  /** The recording is 按一下说话's, which the helper's mic.silence, a second tap or Esc ends. */
-  private tapping = false;
-  private dock = false;
+  /** The press is of a button on `page`. */
+  private onPage = false;
+  private page: TalkPage | null = null;
   /** The recording ends without /say: with this hint, or '' for none. */
   private dropAs: string | null = null;
   /** The input box waiting for this take's words; null for a take that goes to /say. */
   private box: Box = null;
-  /** Stops watching the page the press came from. */
+  /** Stops the watch over `page` and MAX_TAKE_MS. */
   private unwatch: () => void = () => {};
   private hint: VoiceHint | null = null;
   /** Shared with the collaboration bar. */
@@ -266,7 +270,7 @@ export class PushToTalk {
     heard: (began) => { if (began >= this.silentAt) this.bargeIn(); },
     silence: (heard) => {
       if (heard) this.released();
-      else this.drop(words('nothingHeard'), 'tap unheard');
+      else this.drop(words('nothingHeard'), 'nothing heard');
     },
     lost: () => this.drop(words('micLost'), 'mic_lost'),
   };
@@ -276,7 +280,7 @@ export class PushToTalk {
     this.ports = ports;
     this.name = canonicalHotkey(name, ports.platform) === null ? null : name;
     if (this.name === null) ports.log(`VOICE bad_hotkey ${name}`);
-    this.recorder = new Recorder({ helper: ports.helper, device: () => ports.micDevice(), downloading: () => this.fetching !== null,
+    this.recorder = new Recorder({ helper: ports.helper, locale: this.anyLanguage ? 'zh-CN' : null, device: () => ports.micDevice(), downloading: () => this.fetching !== null,
       offer: (locale, model) => this.offerModel(locale, model), changed: () => ports.onRecording(), log: (line) => ports.log(line) });
   }
 
@@ -335,7 +339,7 @@ export class PushToTalk {
   /** Invalidates the reply locale and starts reading it again while agentd runs, for a press to join. */
   refreshLocale(): void {
     this.invalidateLocale();
-    if (this.agentdRunning) void this.resolveLocale();
+    if (this.agentdRunning && !this.anyLanguage) void this.resolveLocale();
   }
 
   /** Empty drops the hold key; a name that is no hot key keeps the current one. */
@@ -363,47 +367,74 @@ export class PushToTalk {
     this.sync();
   }
 
-  /** 说话 on her hover buttons: `start` is a press of the key that records at once (no wait for Option typing), `stop` its
-   *  release. Nothing while agentd is not running or the helper cannot record. */
-  talk(phase: 'start' | 'stop', page: TalkPage | null = null): void {
-    if (phase === 'start') return this.press(page, null);
-    // A denial while held left the hint for this release to take away.
-    if (this.box === null && (this.dock || (this.phase === 'idle' && !this.tapping))) this.released();
+  /** 说话 on her hover buttons. */
+  talk(phase: PressPhase, page: TalkPage | null): void {
+    if (!this.button(phase, page)) this.ports.onDockEnd();
   }
 
   /** The microphone inside an input box: its take goes to the box alone, never to /say, the collaboration bar or a voice card
-   *  without a button. Resolves once it ends, `endDictation` or on its own; never rejects. */
-  dictate(page: TalkPage | null): Promise<Heard> {
-    return new Promise((resolve) => this.press(page, resolve));
+   *  without a button. The `down` that began a take resolves once it ends, any other phase at once and empty; never rejects. */
+  dictate(phase: PressPhase, page: TalkPage | null): Promise<Heard> {
+    return new Promise((resolve) => {
+      if (phase === 'down' && !this.runsOn(page)) return void this.button(phase, page, { box: resolve });
+      this.button(phase, page);
+      resolve({ text: '' });
+    });
   }
 
-  endDictation(): void {
-    if (this.box !== null) this.released();
+  /** The one rule of every microphone button on a page: held for MIN_HOLD_MS or longer, its release ends the take; let go
+   *  sooner, the take listens on until the helper's silence, another press or Esc, and none is longer than MAX_TAKE_MS. The
+   *  words go to `box`, the collaboration bar behind `share`, or where the hot key's go. False when a press began nothing. */
+  button(phase: PressPhase, page: TalkPage | null, to: { box?: Box; share?: SharedVoicePress } = {}): boolean {
+    if (!this.runsOn(page)) return phase !== 'down' || this.press(page, to.box ?? null, to.share ?? null);
+    if (phase !== 'up') this.released();
+    else if (this.recorder.keep === 'button') {
+      if (this.ports.now() - this.pressedAt < MIN_HOLD_MS) this.listen();
+      else this.released();
+    }
+    return true;
+  }
+
+  private runsOn(page: TalkPage | null): boolean { return this.onPage && this.page === page; }
+
+  /** Nothing holds the take open from here on. */
+  private listen(): void {
+    this.recorder.keep = 'listening';
+    this.ports.escape.hold(() => {
+      if (!this.share) this.bargeIn();
+      if (this.box !== null) this.answer({ text: '' });
+      this.drop('', 'cancelled');
+    });
   }
 
   /** Ends unsent when `page` closes, loads another document or crashes. */
-  private press(page: TalkPage | null, box: Box): void {
+  private press(page: TalkPage | null, box: Box, share: SharedVoicePress | null): boolean {
     if (!this.agentdRunning || !this.helperCapable || this.phase !== 'idle') {
-      if (box === null && (!this.dock || this.box !== null)) this.ports.onDockEnd();
       this.ports.log('VOICE talk unavailable');
-      return box?.({ why: this.agentdRunning && this.helperCapable ? words('busy') : words('unavailable') });
+      box?.({ why: this.agentdRunning && this.helperCapable ? words('busy') : words('unavailable') });
+      return false;
     }
-    this.dock = !this.tapping;
+    this.onPage = true;
+    this.page = page;
+    this.recorder.keep = 'button';
     this.held = true;
     this.box = box;
-    this.startPress();
+    this.startPress(share);
+    const endLimit = this.ports.after(MAX_TAKE_MS, () => this.released());
     const gone = () => this.drop('', 'dropped: page gone');
     const navigated = (d: { isMainFrame: boolean; isSameDocument: boolean }) => { if (d.isMainFrame && !d.isSameDocument) gone(); };
     page?.on('destroyed', gone);
     page?.on('render-process-gone', gone);
     page?.on('did-start-navigation', navigated);
     this.unwatch = () => {
+      endLimit();
       page?.off('destroyed', gone);
       page?.off('render-process-gone', gone);
       page?.off('did-start-navigation', navigated);
     };
     void this.begin();
-    if (this.dock && page?.isDestroyed()) gone();
+    if (page?.isDestroyed()) gone();
+    return true;
   }
 
   private answer(heard: Heard): void {
@@ -412,19 +443,15 @@ export class PushToTalk {
     box?.(heard);
   }
 
-  /** 按一下说话's key: starts listening at once as 说话 does, with Esc held; while it listens, sends what it heard. */
+  /** 按一下说话's key: listens at once; while a take listens, ends it. */
   tap(): void {
     if (!this.agentdRunning || !this.helperCapable) return this.ports.log('VOICE tap unavailable');
-    if (this.tapping) return this.released();
+    if (this.recorder.keep === 'listening') return this.released();
     if (this.phase !== 'idle') return this.ports.log('VOICE tap busy');
-    this.tapping = true;
-    this.dropAs = null;
-    this.ports.escape.hold(() => {
-      if (!this.tapping) return;
-      if (!this.share) this.bargeIn();
-      this.drop('', 'tap cancelled');
-    });
-    this.press(null, null);
+    this.held = true;
+    this.startPress();
+    this.listen();
+    void this.begin();
   }
 
   /** Ends the press without /say, showing `hint` ('' shows none). */
@@ -490,7 +517,7 @@ export class PushToTalk {
   /** A helper event. */
   event(name: string, data: Record<string, unknown>): void {
     // A keyboard release or modifier chord cannot finish a press from a different surface.
-    if (name.startsWith('ptt.') && (this.dock || this.tapping)) return;
+    if (name.startsWith('ptt.') && this.recorder.keep !== 'key') return;
     // While a hot key is recorded the key is being let go: its press would wait on a release the helper never sends.
     if (name === 'ptt.down' && this.paused) return;
     if (name === 'ptt.down') return this.pressed();
@@ -576,7 +603,7 @@ export class PushToTalk {
 
   /** Only the registered key loses its release. Never submit a live utterance on a settings change. */
   private dropRelease(): void {
-    if (this.dock || this.tapping) return;
+    if (this.recorder.keep !== 'key') return;
     if (this.phase !== 'idle') this.dropAs = '';
     this.released();
   }
@@ -600,15 +627,15 @@ export class PushToTalk {
   }
 
   /** A press from idle: confirming, with the shared voice and the window in front read now. */
-  private startPress(): void {
+  private startPress(share: SharedVoicePress | null = null): void {
     this.phase = 'confirming';
     this.pressedAt = this.ports.now();
-    this.share = this.box ? null : this.ports.sharedVoice();
+    this.share = share ?? (this.box ? null : this.ports.sharedVoice());
     this.pressedOn = this.share || this.box ? Promise.resolve(null) : this.ports.frontWindow();
     this.releasedAt = null;
     this.barged = false;
     // Under auto a chat turn re-pins the reply language without any event here: read it at every press, which its recording is sent only in.
-    this.pressLocale = !this.share && this.agentdRunning ? this.resolveLocale() : null;
+    this.pressLocale = !this.share && this.agentdRunning && !this.anyLanguage ? this.resolveLocale() : null;
   }
 
   /** A key typed while right Option or right Ctrl is held means Option typing or a Ctrl shortcut,
@@ -655,7 +682,7 @@ export class PushToTalk {
         if (this.share !== press || this.phase !== 'collaboration') return;
         this.held = false;
         this.idle();
-      }, { tap: this.tapping });
+      });
       return;
     }
     this.phase = 'starting';
@@ -743,7 +770,7 @@ export class PushToTalk {
       this.show({ kind: 'listening' });
     }
     let prompted = false, box = null as Box;
-    const why = await this.recorder.start(this.sink, { tap: this.tapping, locale: () => this.openingLocale(), wanted: () => this.releasedAt === null,
+    const why = await this.recorder.start(this.sink, { locale: () => this.openingLocale(), wanted: () => this.releasedAt === null,
       opening: () => this.hold(),
       prompting: () => {
         // The prompt outlasts the press, and a new press may begin meanwhile.
@@ -779,8 +806,8 @@ export class PushToTalk {
       this.cancelDismissal?.();
       this.show({ kind: 'micDenied' });
       this.answer({ why: words('micDenied') });
-      // Let go while the grant was read or asked for, so no release dismisses this hint.
-      if (this.releasedAt !== null || prompted) this.dismissLater();
+      // Without a held key no release dismisses this hint.
+      if (!this.held || prompted) this.dismissLater();
     }
   }
 
@@ -796,19 +823,19 @@ export class PushToTalk {
     this.share = null;
     this.phase = 'idle';
     this.dropAs = null;
-    if (this.dock) {
-      this.unwatch();
-      this.dock = this.held = false;
-      this.ports.onDockEnd();
-    }
-    if (!this.tapping) return;
-    this.tapping = false;
-    this.held = false;
-    this.ports.escape.release();
+    if (this.recorder.keep === 'listening') this.ports.escape.release();
+    if (this.recorder.keep !== 'key') this.held = false;
+    this.recorder.keep = 'key';
+    if (!this.onPage) return;
+    this.unwatch();
+    this.onPage = false;
+    this.page = null;
+    this.ports.onDockEnd();
   }
 
   private released(): void {
     this.held = false;
+    if (this.onPage) this.ports.onDockEnd();
     switch (this.phase) {
       case 'collaboration':
         this.share?.(this.dropAs !== null ? 'discard' : 'stop');

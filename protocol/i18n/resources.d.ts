@@ -47,7 +47,6 @@ export interface Resources {
     },
     "desktopAction": {
       "quickInputArgs": "quickInput 的参数应是 {scopeId, files}",
-      "talkArg": "talk 的参数应是 start 或 stop",
       "ritual": {
         "working": "{{ta}}正在处理上一轮对话，请稍候",
         "speaking": "{{ta}}正在说话，请稍后再试",
@@ -310,7 +309,6 @@ export interface Resources {
       "sending": "发送中…",
       "connecting": "连接中",
       "opening": "准备中",
-      "voiceCancelled": "已取消听写",
       "readingView": "正在查看画面…",
       "noDevice": "请连接麦克风",
       "connectionError": "连接已断开，内容可能未送达",

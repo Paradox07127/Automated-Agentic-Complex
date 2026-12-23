@@ -83,7 +83,6 @@
     "sending": "Sending…",
     "connecting": "Connecting",
     "opening": "Starting",
-    "voiceCancelled": "Dictation cancelled",
     "readingView": "Checking the view…",
     "noDevice": "No microphone. Connect one.",
     "connectionError": "Connection lost. Maybe not received.",
