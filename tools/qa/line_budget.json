@@ -1,13 +1,13 @@
 {
  "agent/agentd": {
   "generated": 3000,
-  "product": 84876,
-  "test": 47337
+  "product": 82069,
+  "test": 43725
  },
  "app/electron": {
   "generated": 1036,
-  "product": 42211,
-  "test": 18475
+  "product": 42204,
+  "test": 18489
  },
  "app/helpers/mac": {
   "generated": 1088,
@@ -38,7 +38,7 @@
  },
  "protocol": {
   "generated": 2191,
-  "product": 2603,
+  "product": 2598,
   "test": 228
  },
  "tools": {
@@ -231,6 +231,13 @@
    "from": 47325,
    "to": 47337,
    "why": "Refuse a voice model file that is not GGUF, name both places to give a chat a folder, and search only words the page shows"
+  },
+  {
+   "area": "app/electron",
+   "kind": "test",
+   "from": 18475,
+   "to": 18489,
+   "why": "Find what was said, from the topic search"
   }
  ]
 }
