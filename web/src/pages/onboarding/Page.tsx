@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBridge, type OnboardingDestination, type OnboardingStep } from '../../bridge';
+import { getBridge, type OnboardingStep } from '../../bridge';
 import { bridgeFailure, codeText } from '../../domain/errorText';
 import { voiceLamp, voiceSource } from '../../domain/voiceState';
 import { pad2 } from '../../../../protocol/ui-bridge/time.mts';
@@ -89,8 +89,7 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
     });
   const advance = (skip = false) => void run('advance', (ops) => ops.advance(skip ? { skip: true } : undefined));
   const goto = (n: OnboardingStep) => void run('goto', (ops) => ops.goto(n));
-  const complete = (destination?: OnboardingDestination) =>
-    void run('complete', (ops) => ops.complete(destination ? { destination } : undefined)).then((r) => r?.done && leave());
+  const complete = () => void run('complete', (ops) => ops.complete({ destination: 'home' })).then((r) => r?.done && leave());
   const askSkip = () => {
     const { voice, voiceSource: source } = g.ctx.diag;
     const reads = voiceOn && o.current?.voice && g.ctx.model.value('mute') !== true && v.test.state !== 'bad' && voice != null && voiceLamp(voice, null)[0] === 'ok';
@@ -138,6 +137,7 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
 
   const C = STEPS[step];
   const stepLabel = (n: OnboardingStep) => t(`steps.${STEPS[n].id}.label`);
+  const last = step === 4;
   let body;
   if (!s)
     body = (
@@ -158,7 +158,7 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
         )}</Frame>
       </section>
     );
-  else if (step === 4)
+  else if (last)
     body = (
       <section className={styles.step} data-step={step}>
         <StepDone o={o} g={g} v={v} missing={missing} goto={goto} />
@@ -172,30 +172,11 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
       </section>
     );
 
-  // 下一步 always goes on; a step it leaves unfinished is passed as skipped and listed on 完成.
-  let right = null;
-  if (live && step < 4)
-    right = (
-      <Primary>
-        <Btn variant="primary" size="lg" loading={o.busy === 'advance'} onClick={() => advance(!canNext)}>
-          {t('common:actions.next')}
-        </Btn>
-      </Primary>
-    );
-  // 完成 is the one way out: it closes the guide onto the main window.
-  if (live && step === 4)
-    right = (
-      <Primary>
-        <Btn variant="primary" size="lg" loading={o.busy === 'complete'} onClick={() => complete('home')}>
-          {t('common:actions.finish')}
-        </Btn>
-      </Primary>
-    );
   const error = o.opError ?? s?.completionError ?? null;
   const lamp = backendIndicator(g.backendStatus);
 
   return (
-    <div ref={root} className={styles.root} data-theme="dark" data-page="onboarding" data-step={s ? step : undefined} role="region" aria-label={t('page.region', { step: t(`steps.${C.id}.label`) })}>
+    <div ref={root} className={styles.root} data-theme="dark" data-page="onboarding" data-step={s ? step : undefined} role="region" aria-label={t('page.region', { step: stepLabel(step) })}>
       <div className={page.page}>
         <EdgeDeco />
         <div className={styles.win}>
@@ -234,7 +215,7 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
               label={t('page.actions')}
               hint={
                 <span className={styles.left}>
-                  {step !== 4 && (
+                  {!last && (
                     <Btn variant="secondary" size="lg" tail={false} disabled={!live} onClick={askSkip}>
                       {t('page.skipGuide')}
                     </Btn>
@@ -253,7 +234,14 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
               actions={
                 <>
                   {s && <span className={styles.count}>{t('page.stepOf', { n: step, total: STEP_IDS.length })}</span>}
-                  {right}
+                  {/* 下一步 always goes on: a step it leaves unfinished is passed as skipped and listed on 完成. */}
+                  {live && (
+                    <Primary>
+                      <Btn variant="primary" size="lg" loading={o.busy === (last ? 'complete' : 'advance')} onClick={last ? complete : () => advance(!canNext)}>
+                        {last ? t('common:actions.finish') : t('common:actions.next')}
+                      </Btn>
+                    </Primary>
+                  )}
                 </>
               }
             />

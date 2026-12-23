@@ -1,14 +1,7 @@
-// Pure geometric Endfield-inspired industrial SVG blueprints for capabilities, guides, and core concept diagrams.
-// Zero copyrighted game textures: crisp structural vectors, coordinate ticks, contour arcs, and #FFF100 highlights.
+// A drawing per plug-in, of our own lines only: no game textures.
 import { useEffect, useRef, useState } from 'react';
 import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 import styles from './Schematics.module.css';
-
-interface SchematicProps {
-  id: PluginId;
-  compact?: boolean;
-  className?: string;
-}
 
 function glyphFor(id: PluginId) {
   switch (id) {
@@ -193,7 +186,6 @@ function glyphFor(id: PluginId) {
         </>
       );
     case 'motion_capture':
-    default:
       return (
         <>
           <rect x="28" y="24" width="64" height="44" fill="none" stroke="currentColor" strokeWidth="1.2" />
@@ -219,7 +211,7 @@ function usePaused() {
     let inView = true;
     const update = () => setPaused(!inView || document.visibilityState === 'hidden');
     const observer = new IntersectionObserver((entries) => {
-      inView = entries.some((e) => e.target === node && e.isIntersecting);
+      inView = entries.at(-1)!.isIntersecting;
       update();
     });
     observer.observe(node);
@@ -232,17 +224,17 @@ function usePaused() {
   return [ref, paused] as const;
 }
 
-export function CodexSchematic({ id, compact = false, className }: SchematicProps) {
+export function CodexSchematic({ id }: { id: PluginId }) {
   const [ref, paused] = usePaused();
   return (
     <svg
       ref={ref}
       data-paused={paused || undefined}
       viewBox="0 0 220 92"
-      className={`${styles.svg} ${className ?? ''}`}
+      className={styles.svg}
       role="img"
       aria-hidden="true"
-      style={compact ? { height: 68 } : { height: 92 }}
+      style={{ height: 68 }}
     >
       <defs>
         <pattern id={`grid-${id}`} width="16" height="16" patternUnits="userSpaceOnUse">

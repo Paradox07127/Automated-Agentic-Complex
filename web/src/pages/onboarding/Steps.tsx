@@ -388,6 +388,8 @@ function Mouse({ side }: { side: 'left' | 'right' }) {
   );
 }
 
+type Lamp = [VisualStateKey, string];
+
 /** 完成: her on the desk, one line per step with a link back to what is not done, and the three ways to call her. */
 export function StepDone({ o, g, v, missing, goto }: { o: Onboarding; g: GuideSettings; v: GuideVoice; missing: PermRow[]; goto: (n: OnboardingStep) => void }) {
   const { t } = useTranslation(['onboarding', 'common']);
@@ -397,51 +399,51 @@ export function StepDone({ o, g, v, missing, goto }: { o: Onboarding; g: GuideSe
   const copy = doneCopy(her?.name ?? null, ready);
   const quick = o.hotkeys.hk_quick ?? String(model.value('hk_quick') ?? '');
   const { voice, voiceSource: source } = g.ctx.diag;
-  const [voiceTone, voiceLabel]: [VisualStateKey, string] =
+  const [voiceTone, voiceLabel]: Lamp =
     v.base && v.base.state !== 'ready' ? baseText(v.base, model.value('voiceProvider') === 'breeze_cpp')
       : v.test.state === 'bad' ? ['broken', v.test.text]
       : voice ? voiceLamp(voice, null) : ['idle', t('done.textOnly')];
   const voicePlugin = usePlugins().voice;
-  // An unfinished 对话 names what to fix there: the background service, the account read, the account, the model or the test.
   const backend = backendIndicator(g.backendStatus);
   const pi = g.kernel === 'pi';
-  // A service that is down, or an account that cannot be read, outranks an earlier test or the account last read.
-  const down = !backendReachable(g.backendStatus) || (pi && g.accountError);
   // `missing` also holds the permissions not read yet.
   const lacking = missing.filter((p) => p.state === 'denied' || p.state === 'notDetermined');
-  const [chatTone, chatLabel]: [VisualStateKey, string] =
-    !backendReachable(g.backendStatus) ? [backend.tone, backend.text]
+  // A service that is down, or an account that cannot be read, outranks an earlier test or the account last read.
+  const chat: Lamp =
+    !g.talks ? ['stopped', t('done.chatOff')]
+      : !backendReachable(g.backendStatus) ? [backend.tone, backend.text]
       : pi && g.accountError ? ['broken', t('chat.accountUnread')]
+      : g.test.state === 'ok' ? ['ok', t('done.connected', { service: g.service ?? '' })]
+      : ready ? ['ok', t('done.configured', { service: g.service ?? '' })]
       : pi && g.ctx.models === null ? ['waiting', t('chat.accountReading')]
       : g.blocker === 'test_failed' ? ['broken', blockerText('test_failed')]
       : g.blocker === 'missing_model' ? (g.modelsFailed ? ['broken', t('chat.modelsFailed', { reason: g.modelsFailed })] : ['waiting', blockerText('missing_model')])
       : ['waiting', t('done.noAccount')];
-  const lines: Array<[string, ReactNode, ReactNode]> = [
-    [t('common:nav.operator'), her ? <StatusLamp size="sm" wrap state={DESK[o.desk]} label={o.desk === 'here' ? t('done.running', { name: her.name }) : `${her.name} │ ${t(`desk.${o.desk}`)}`} /> : <StatusLamp size="sm" wrap state="idle" label={t('done.noOperator')} />, !her && <Btn size="sm" loading={o.packagePicking} onClick={o.importPackage}>{t('common:actions.import')}</Btn>],
+  const muted = model.value('mute') === true;
+  const names = (perms: PermRow[]) => perms.map((p) => p.label).join(t('listSep'));
+  const lines: Array<[string, Lamp, ReactNode]> = [
     [
-      t('steps.chat.label'),
-      !g.talks ? <StatusLamp size="sm" wrap state="stopped" label={t('done.chatOff')} />
-        : down ? <StatusLamp size="sm" wrap state={chatTone} label={chatLabel} />
-        : g.test.state === 'ok' ? <StatusLamp size="sm" wrap state="ok" label={t('done.connected', { service: g.service ?? '' })} />
-        : ready ? <StatusLamp size="sm" wrap state="ok" label={t('done.configured', { service: g.service ?? '' })} />
-        : <StatusLamp size="sm" wrap state={chatTone} label={chatLabel} />,
-      g.talks && (!ready || down) && <Btn size="sm" onClick={() => goto(2)}>{t('done.setUp')}</Btn>,
+      t('common:nav.operator'),
+      !her ? ['idle', t('done.noOperator')] : [DESK[o.desk], o.desk === 'here' ? t('done.running', { name: her.name }) : `${her.name} │ ${t(`desk.${o.desk}`)}`],
+      !her && <Btn size="sm" loading={o.packagePicking} onClick={o.importPackage}>{t('common:actions.import')}</Btn>,
     ],
+    [t('steps.chat.label'), chat, g.talks && chat[0] !== 'ok' && <Btn size="sm" onClick={() => goto(2)}>{t('done.setUp')}</Btn>],
     [
       labelOf('mute'),
-      her && !her.voice ? <StatusLamp size="sm" wrap state="idle" label={t('done.noVoice')} />
-        : !g.talks || model.value('mute') === true ? <StatusLamp size="sm" wrap state="idle" label={t('done.textOnly')} />
-        : !voicePlugin ? <StatusLamp size="sm" wrap state="stopped" label={t('done.voiceOff')} />
-        : <StatusLamp size="sm" wrap state={voiceTone} label={voiceTone === 'ok' ? t('done.voiceReady', { name: voiceSource(source?.provider ?? 'none') ?? labelOf('tts') }) : voiceLabel} />,
-      g.talks && voicePlugin && her?.voice !== false && model.value('mute') !== true && (voiceTone === 'broken' || v.base?.state === 'absent') && <Btn size="sm" onClick={() => goto(3)}>{t('done.goConfigure')}</Btn>,
+      her && !her.voice ? ['idle', t('done.noVoice')]
+        : !g.talks || muted ? ['idle', t('done.textOnly')]
+        : !voicePlugin ? ['stopped', t('done.voiceOff')]
+        : voiceTone === 'ok' ? ['ok', t('done.voiceReady', { name: voiceSource(source?.provider ?? 'none') ?? labelOf('tts') })]
+        : [voiceTone, voiceLabel],
+      g.talks && voicePlugin && her?.voice !== false && !muted && (voiceTone === 'broken' || v.base?.state === 'absent') && <Btn size="sm" onClick={() => goto(3)}>{t('done.goConfigure')}</Btn>,
     ],
     [
       t('done.ptt'),
-      !g.talks ? <StatusLamp size="sm" wrap state="stopped" label={t('done.chatDisabled')} />
-        : !voicePlugin ? <StatusLamp size="sm" wrap state="stopped" label={t('done.voiceOff')} />
-        : lacking.length ? <StatusLamp size="sm" wrap state="waiting" label={t('done.missingPerms', { list: lacking.map((p) => p.label).join(t('listSep')) })} />
-        : missing.length ? <StatusLamp size="sm" wrap state="idle" label={t('done.permsUnread', { list: missing.map((p) => p.label).join(t('listSep')) })} />
-        : <StatusLamp size="sm" wrap state="ok" label={t('done.ready')} />,
+      !g.talks ? ['stopped', t('done.chatDisabled')]
+        : !voicePlugin ? ['stopped', t('done.voiceOff')]
+        : lacking.length ? ['waiting', t('done.missingPerms', { list: names(lacking) })]
+        : missing.length ? ['idle', t('done.permsUnread', { list: names(missing) })]
+        : ['ok', t('done.ready')],
       g.talks && voicePlugin && missing.length > 0 && <Btn size="sm" onClick={() => goto(3)}>{t('done.grant')}</Btn>,
     ],
   ];
@@ -459,10 +461,10 @@ export function StepDone({ o, g, v, missing, goto }: { o: Onboarding; g: GuideSe
       <div className={styles.side}>
         <Slab id="result" variant="plate" title={t('done.results')}>
           <div className={styles.kv}>
-            {lines.map(([k, v, l]) => (
+            {lines.map(([k, [state, label], l]) => (
               <div key={k} className={styles.kvRow}>
                 <span className={styles.k}>{k}</span>
-                <span>{v}</span>
+                <span><StatusLamp size="sm" wrap state={state} label={label} /></span>
                 <span>{l}</span>
               </div>
             ))}

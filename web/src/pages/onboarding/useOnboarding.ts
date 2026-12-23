@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getBridge, type BridgeError, type CharacterEntry, type DesktopState, type OnboardingOps, type OnboardingState } from '../../bridge';
 import { failureLine, failureText, parseFailure, type Failure } from '../../domain/errorText';
 import i18next from '../../i18n';
@@ -8,14 +8,14 @@ import { setRunningPlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
 import { demoOps, demoRoster } from './demo';
 
-export type OpName = 'advance' | 'goto' | 'skip' | 'complete';
+type OpName = 'advance' | 'goto' | 'skip' | 'complete';
 
 const OP_CODES = ['busy', 'invalid_state', 'offline'] as const;
 
 /** A rejected op's `{code, detail}`. */
 const rejected = (e: unknown): Failure => {
-  const err = (e ?? {}) as Partial<BridgeError>;
-  return { code: err.code ?? '', detail: err.detail };
+  const { code = '', detail } = e as Partial<BridgeError>;
+  return { code, detail };
 };
 
 /** prepare and commit are agentd's steps, avatar the renderer's. */
@@ -30,43 +30,17 @@ function opErrorText(e: unknown): string {
 /** Whether she is on the desktop: unread until the desktop reports, appearing while a switch loads her. */
 export type Desk = 'unread' | 'appearing' | 'here' | 'hidden';
 
-export interface Onboarding {
-  s: OnboardingState | null;
-  /** The roster; null until read or when the read fails. */
-  characters: CharacterEntry[] | null;
-  /** Why the last roster read failed; null once it succeeds. */
-  rosterError: string | null;
-  /** The active character of the roster. */
-  current: CharacterEntry | null;
-  readCharacters: () => void;
-  /** `character.switchTo`; the roster marks her at once and the desk row says 正在出现… until the switch is done. */
-  pick: (id: string) => void;
-  importPackage: () => void;
-  /** The shell's file picker `importPackage` opened is not back yet: its key waits. */
-  packagePicking: boolean;
-  /** The relation dialog of `importPackage`'s check; null while none is open. */
-  packageDialog: ReactNode;
-  desk: Desk;
-  /** The desktop's hot keys by settings id (`hk_quick`); empty until the desktop reports. */
-  hotkeys: Record<string, string>;
-  loadError: string | null;
-  /** This page is not on the guide window's surface, where alone the shell answers the onboarding ops. */
-  elsewhere: boolean;
-  /** The op in flight; others wait for it. */
-  busy: OpName | null;
-  opError: string | null;
-  run: (name: OpName, call: (ops: OnboardingOps) => Promise<OnboardingState>) => Promise<OnboardingState | null>;
-  reload: () => void;
-}
+export type Onboarding = ReturnType<typeof useOnboarding>;
 
 /** The guide's state over the bridge's `onboarding` ops, the roster and what the desktop shows. */
-export function useOnboarding(): Onboarding {
+export function useOnboarding() {
   const flags = useDemo();
   const ops = useMemo(() => {
     const base = getBridge().onboarding;
     return window.agenticComplex ? base : demoOps(base, flags.demo, flags.state);
   }, [flags.demo, flags.state]);
   const [s, setS] = useState<OnboardingState | null>(null);
+  /** The roster; null until read or when the read fails. */
   const [characters, setCharacters] = useState<CharacterEntry[] | null>(null);
   const [rosterError, setRosterError] = useState<string | null>(null);
   const [reads, setReads] = useState(0);
@@ -74,8 +48,9 @@ export function useOnboarding(): Onboarding {
   const [busy, setBusy] = useState<OpName | null>(null);
   const [opError, setOpError] = useState<string | null>(null);
   const [state, setState] = useState<DesktopState | null>(null);
-  const [switching, setSwitching] = useState<string | null>(null);
+  const [switching, setSwitching] = useState(false);
   const busyRef = useRef(false);
+  /** This page is not on the guide window's surface, where alone the shell answers the onboarding ops. */
   const elsewhere = getBridge().surface !== 'onboarding';
 
   const reload = useCallback(() => {
@@ -118,10 +93,11 @@ export function useOnboarding(): Onboarding {
     [readCharacters],
   );
 
+  /** The roster marks her at once, and the desk row says 正在出现… until the switch is done. */
   const pick = useCallback(
     (id: string) => {
       if (switching) return;
-      setSwitching(id);
+      setSwitching(true);
       setCharacters((list) => list?.map((c) => ({ ...c, active: c.id === id })) ?? list);
       getBridge()
         .character.switchTo(id)
@@ -134,7 +110,7 @@ export function useOnboarding(): Onboarding {
           (e: unknown) => toast(i18next.t('onboarding:op.switchFailed', { reason: failureLine(rejected(e), 'shell') }), { severity: 'danger', persistent: true }),
         )
         .finally(() => {
-          setSwitching(null);
+          setSwitching(false);
           readCharacters();
         });
     },
@@ -148,8 +124,9 @@ export function useOnboarding(): Onboarding {
     if (made !== undefined && made !== characters?.find((c) => c.active)?.id) pick(made);
   });
 
-  const run = useCallback<Onboarding['run']>(
-    async (name, call) => {
+  /** Runs one op at a time; null while another runs or when it failed. */
+  const run = useCallback(
+    async (name: OpName, call: (ops: OnboardingOps) => Promise<OnboardingState>) => {
       if (busyRef.current) return null;
       busyRef.current = true;
       setBusy(name);
@@ -171,5 +148,13 @@ export function useOnboarding(): Onboarding {
 
   const current = characters?.find((c) => c.active) ?? null;
   const desk: Desk = switching ? 'appearing' : state === null ? 'unread' : state.hidden ? 'hidden' : 'here';
-  return { s, characters, rosterError, current, readCharacters, pick, importPackage: () => packages.start(), packagePicking: packages.picking !== null, packageDialog: packages.node, desk, hotkeys: state?.hotkeys ?? {}, loadError, elsewhere, busy, opError, run, reload };
+  return {
+    s, characters, rosterError, current, readCharacters, pick, desk, loadError, elsewhere, busy, opError, run, reload,
+    importPackage: () => packages.start(),
+    /** The shell's file picker is not back yet: its key waits. */
+    packagePicking: packages.picking !== null,
+    packageDialog: packages.node,
+    /** The desktop's hot keys by settings id (`hk_quick`); empty until the desktop reports. */
+    hotkeys: state?.hotkeys ?? {},
+  };
 }

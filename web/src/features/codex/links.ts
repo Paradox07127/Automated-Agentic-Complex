@@ -22,10 +22,11 @@ export function appTarget(href: string): NavTarget {
 }
 
 /** The places inside a page an `app:` link can name; for 设置 and 功能 the settings registry has them. */
-const PANES: ReadonlyArray<NavTarget & { page: 'character' }> = (['motion', 'look', 'voice', 'manage', 'mmd', 'persona'] as const).map((pane) => ({ page: 'character', pane }));
-const VIEWS: ReadonlyArray<NavTarget & { page: 'memory' }> = (['about', 'projects', 'activity'] as const).map((view) => ({ page: 'memory', view }));
-const TASK_TABS: ReadonlyArray<NavTarget & { page: 'tasks' }> = (['run', 'sched', 'done'] as const).map((tab) => ({ page: 'tasks', tab }));
-const PLACES = new Set([...PANES, ...VIEWS, ...TASK_TABS].map((x) => JSON.stringify(x)));
+const PLACES: ReadonlySet<string> = new Set([
+  ...(['motion', 'look', 'voice', 'manage', 'mmd', 'persona'] as const).map((pane) => ({ page: 'character', pane }) satisfies NavTarget),
+  ...(['about', 'projects', 'activity'] as const).map((view) => ({ page: 'memory', view }) satisfies NavTarget),
+  ...(['run', 'sched', 'done'] as const).map((tab) => ({ page: 'tasks', tab }) satisfies NavTarget),
+].map((x) => JSON.stringify(x)));
 
 /** Whether this build has the place; a notice from the website can name one that only another version has. */
 export function leads(target: NavTarget): boolean {
@@ -37,7 +38,6 @@ export function leads(target: NavTarget): boolean {
   if (target.page === 'features') return target.item == null || cardOf(target.item) != null;
   return Object.keys(target).length === 1 || PLACES.has(JSON.stringify(target));
 }
-
 
 export const entryUrl = (e: Pick<CodexEntry, 'group' | 'id'>): string => docsUrl(`manual/${e.group}/${e.id}/`);
 /** A picture of docs/images on the website. */

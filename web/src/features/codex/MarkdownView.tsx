@@ -111,14 +111,11 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
     const timer = window.setTimeout(() => setCopied(false), 1600);
     return () => window.clearTimeout(timer);
   }, [copied]);
-  const copy = () => {
-    Promise.resolve()
-      .then(() => navigator.clipboard.writeText(code))
-      .then(
-        () => setCopied(true),
-        () => toast(t('features:help.codeCopyFailed'), { severity: 'warning' }),
-      );
-  };
+  const copy = () =>
+    void navigator.clipboard.writeText(code).then(
+      () => setCopied(true),
+      () => toast(t('features:help.codeCopyFailed'), { severity: 'warning' }),
+    );
   return (
     <div className={styles.block}>
       <div className={styles.blockHead}>
@@ -188,7 +185,7 @@ function parseList(lines: readonly string[], from: number): { list: Block; next:
 }
 
 function parseBlocks(src: string): Block[] {
-  const lines = src.replace(/\r\n/g, '\n').split('\n').map((l) => l.trimEnd());
+  const lines = src.split('\n').map((l) => l.trimEnd());
   const out: Block[] = [];
   let i = 0;
   const run = (re: RegExp): string[] => {
@@ -198,44 +195,17 @@ function parseBlocks(src: string): Block[] {
   };
   while (i < lines.length) {
     const line = lines[i]!.trim();
-    if (!line) {
-      i += 1;
-      continue;
-    }
     const fence = FENCE.exec(line);
-    if (fence) {
-      const code: string[] = [];
-      for (i += 1; i < lines.length && !FENCE.test(lines[i]!.trim()); i += 1) code.push(lines[i]!);
-      i += 1;
-      out.push({ kind: 'code', lang: fence[1] ?? '', code: code.join('\n') });
-      continue;
-    }
     const heading = HEADING.exec(line);
-    if (heading) {
-      out.push({ kind: 'h', level: Math.max(0, heading[1]!.length - 2) as 0 | 1 | 2, text: heading[2]! });
-      i += 1;
-      continue;
-    }
-    if (RULE.test(line)) {
-      out.push({ kind: 'rule' });
-      i += 1;
-      continue;
-    }
     if (QUOTE.test(line)) {
       const quoted = run(QUOTE).map((l) => l.replace(QUOTE, '$1').trim());
-      const tag = CALLOUT_TAG.exec(quoted[0] ?? '');
+      const tag = CALLOUT_TAG.exec(quoted[0]!);
       const kind = tag?.[1]!.toUpperCase();
       out.push({
         kind: 'callout',
         tone: kind === 'WARNING' || kind === 'CAUTION' ? 'warn' : kind === 'TIP' ? 'tip' : 'note',
         lines: (tag ? [tag[2]!, ...quoted.slice(1)] : quoted).filter(Boolean),
       });
-      continue;
-    }
-    if (line.includes('|') && i + 1 < lines.length && isSepRow(lines[i + 1]!)) {
-      const align = parseCells(lines[i + 1]!).map((c) => (c.endsWith(':') ? (c.startsWith(':') ? 'center' : 'right') : undefined));
-      i += 2;
-      out.push({ kind: 'table', align, head: parseCells(line), rows: run(/\|/).map(parseCells) });
       continue;
     }
     if (ENTRY.test(line)) {
@@ -245,7 +215,23 @@ function parseBlocks(src: string): Block[] {
       continue;
     }
     i += 1;
-    out.push({ kind: 'p', text: [line, ...run(/^(?!```|#{1,4}\s|>|[-*]\s|\d+\.\s)./)].join(' ') });
+    if (!line) continue;
+    if (fence) {
+      const code: string[] = [];
+      for (; i < lines.length && !FENCE.test(lines[i]!.trim()); i += 1) code.push(lines[i]!);
+      i += 1;
+      out.push({ kind: 'code', lang: fence[1]!, code: code.join('\n') });
+    } else if (heading) {
+      out.push({ kind: 'h', level: Math.max(0, heading[1]!.length - 2) as 0 | 1 | 2, text: heading[2]! });
+    } else if (RULE.test(line)) {
+      out.push({ kind: 'rule' });
+    } else if (line.includes('|') && i < lines.length && isSepRow(lines[i]!)) {
+      const align = parseCells(lines[i]!).map((c) => (c.endsWith(':') ? (c.startsWith(':') ? 'center' : 'right') : undefined));
+      i += 1;
+      out.push({ kind: 'table', align, head: parseCells(line), rows: run(/\|/).map(parseCells) });
+    } else {
+      out.push({ kind: 'p', text: [line, ...run(/^(?!```|#{1,4}\s|>|[-*]\s|\d+\.\s)./)].join(' ') });
+    }
   }
   return out;
 }

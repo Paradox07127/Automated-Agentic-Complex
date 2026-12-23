@@ -5,7 +5,7 @@ export type OnboardingStep = 1 | 2 | 3 | 4;
 /** A step passed with 下一步 is done, with 稍后再连 / 先不导入 skipped; one not passed that way is todo. */
 export type OnboardingResult = 'done' | 'skipped' | 'todo';
 /** home: the main window at 主页 (打开主窗口); talk: the desktop's 快速输入 beside her (和她聊几句). */
-export type OnboardingDestination = 'home' | 'talk';
+type OnboardingDestination = 'home' | 'talk';
 
 export interface OnboardingState {
   steps: Array<{ id: OnboardingStep; number: string; title: string; result: OnboardingResult }>;

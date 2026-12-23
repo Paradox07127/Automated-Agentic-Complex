@@ -16,15 +16,9 @@ const DAY_MS = 86_400_000;
 
 /** The newest record of each code in the last day, newest first, at most 5. */
 export function recentErrors(records: readonly ErrorRecordRow[]): ErrorRecordRow[] {
-  const seen = new Set<string>();
-  const out: ErrorRecordRow[] = [];
-  for (const r of records.filter((x) => Date.now() - x.at < DAY_MS).sort((a, b) => b.at - a.at)) {
-    if (seen.has(r.code)) continue;
-    seen.add(r.code);
-    out.push(r);
-    if (out.length === RECENT) break;
-  }
-  return out;
+  const recent = records.filter((r) => Date.now() - r.at < DAY_MS).sort((a, b) => a.at - b.at);
+  const newest = [...new Map(recent.map((r) => [r.code, r])).values()];
+  return newest.sort((a, b) => b.at - a.at).slice(0, RECENT);
 }
 
 /** An error's id among the tab's rows; the other rows are manual entries. */

@@ -10,38 +10,29 @@ import { breezeBase, defaultModel, writeFailure } from '../settings/groups/breez
 import { voiceTestFailure } from '../settings/groups/SpeakService';
 import { demoVoiceBase } from './demo';
 import { backendReachable } from './useGuideBackend';
-import type { GuideSettings } from './useGuideSettings';
+import { IDLE, type GuideSettings, type ModelTest } from './useGuideSettings';
 
 const POLL_MS = 1000;
 const MISS_WAIT_MS = 30_000;
 
-export interface GuideVoice {
-  /** The built-in engine's base model, under Breeze its current model; null while another provider speaks. */
-  base: WireVoiceBase | null;
-  busy: 'download' | 'cancel' | null;
-  download: () => void;
-  cancel: () => void;
-  test: { state: 'idle' | 'testing' | 'ok' | 'bad'; text: string };
-  runTest: () => void;
-}
+export type GuideVoice = ReturnType<typeof useGuideVoice>;
 
-const IDLE: GuideVoice['test'] = { state: 'idle', text: '' };
-
-/** The base model's download (Breeze's default model under Breeze, where /voice/base answers 404) and the voice test, kept over the guide's steps. A download the user asked for goes on after a restart of
- *  agentd (the first character, a kernel switch), and once it is there the voice is tested as soon as a character has one. */
-export function useGuideVoice(g: GuideSettings, on: boolean, hasVoice: boolean, who: string | null): GuideVoice {
+/** The base model's download (Breeze's default model under Breeze) and the voice test, kept over the guide's steps. A download the user asked
+ *  for goes on after a restart of agentd (the first character, a kernel switch), and once it is there the voice is tested. */
+export function useGuideVoice(g: GuideSettings, on: boolean, hasVoice: boolean, who: string | null) {
   const { demo } = useDemo();
   const preview = !window.agenticComplex;
   const { reload, diag } = g.ctx;
   const { notify } = g.ctx.model;
   const live = on && backendReachable(g.backendStatus);
+  /** The built-in engine's base model, under Breeze its current model; null while another provider speaks. */
   const [base, setBase] = useState<WireVoiceBase | null>(null);
   const baseNow = useRef(base);
   baseNow.current = base;
   const misses = useRef(0);
   const [busy, setBusy] = useState<'download' | 'cancel' | null>(null);
   // A test speaks in the voice of the character it ran for.
-  const [tested, setTested] = useState<{ who: string | null; test: GuideVoice['test'] }>({ who, test: IDLE });
+  const [tested, setTested] = useState<{ who: string | null; test: ModelTest }>({ who, test: IDLE });
   const test = tested.who === who ? tested.test : IDLE;
   const wanted = useRef(false);
   const inFlight = useRef(false);
@@ -135,7 +126,7 @@ export function useGuideVoice(g: GuideSettings, on: boolean, hasVoice: boolean, 
   }, [live, base, preview, download, read, reload]);
 
   const runTest = useCallback(() => {
-    const setTest = (t: GuideVoice['test']) => setTested({ who, test: t });
+    const setTest = (t: ModelTest) => setTested({ who, test: t });
     setTestDue(false);
     setTest({ state: 'testing', text: '' });
     testVoice({}).then(

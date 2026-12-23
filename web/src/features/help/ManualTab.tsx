@@ -9,7 +9,7 @@ import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
 import { Btn, Empty } from '../../ui';
-import { BUILTIN_ENTRIES, CODEX_GROUPS, groupLabel, searchCodex } from '../codex/data';
+import { BUILTIN_ENTRIES, CODEX_GROUPS, groupLabel, searchEntries } from '../codex/data';
 import { entryUrl } from '../codex/links';
 import { MarkdownView } from '../codex/MarkdownView';
 import type { CodexEntry } from '../codex/types';
@@ -34,7 +34,7 @@ interface ManualListProps {
 
 export function ManualList({ current, group, query, onGroup, onPick }: ManualListProps) {
   const { t } = useTranslation('features');
-  const found = query.trim() ? searchCodex(query).entries : null;
+  const found = query.trim() ? searchEntries(query) : null;
   return (
     <>
       {found && (found.length ? <EntryStrips entries={found} current={current} onPick={onPick} /> : <Empty inline title={t('help.searchEmpty')} />)}
@@ -110,7 +110,7 @@ export function EntryPaper({ entry, page, actions }: { entry: CodexEntry; page: 
         </>
       }
     >
-      {language() === 'ja' && entry.en && <p className={styles.more}>{t('help.manualLanguages')}</p>}
+      {language() === 'ja' && entry.english && <p className={styles.more}>{t('help.manualLanguages')}</p>}
       <MarkdownView text={entry.body} place={actions} />
       {LIVE[entry.id]?.(actions)}
       {entry.more && !LIVE[entry.id] && (

@@ -18,10 +18,10 @@ import { usePerms } from '../settings/perms';
 import { labelOf } from '../settings/registry';
 import type { WireCatalog, WireModelSettings } from '../settings/wire';
 import { demoAgentdOff, demoKernels, demoModels, demoPerms, demoRuntime, demoSaved } from './demo';
-import { backendReachable, useGuideBackend, type GuideBackendStatus } from './useGuideBackend';
+import { backendReachable, useGuideBackend } from './useGuideBackend';
 import type { PermissionKind } from '../../../../protocol/ui-bridge/shell.mts';
 
-/** 测试连接 of the account: idle until run, then testing, ok or bad with its line. */
+/** A test of the account or the voice, with its line. */
 export interface ModelTest {
   state: 'idle' | 'testing' | 'ok' | 'bad';
   text: string;
@@ -54,48 +54,7 @@ export type Blocker = 'missing_key' | 'missing_model' | 'test_failed' | null;
 /** The line that says each blocker, on 下一步 and on the row it points to. */
 export const blockerText = (b: NonNullable<Blocker>) => i18next.t(`onboarding:blocker.${b}`);
 
-export interface GuideSettings {
-  ctx: SettingsCtxValue;
-  backendStatus: GuideBackendStatus;
-  accountError: boolean;
-  talks: boolean;
-  /** The kernel on screen has what it needs: for Pi its service's account (a ChatGPT sign-in, a saved key, or 无需密钥), else it can run. */
-  connected: boolean;
-  /** Pi's service has its account, whichever kernel is picked. */
-  piConnected: boolean;
-  /** Connected, for Pi has a model chosen, and its last 测试 did not fail. */
-  configured: boolean;
-  /** What keeps `configured` false, the first that holds; null once configured. */
-  blocker: Blocker;
-  test: ModelTest;
-  /** Why the service's model list could not be read, the last time 模型 asked; null once it was read. */
-  modelsFailed: string | null;
-  listFailed: (reason: string | null) => void;
-  runTest: () => void;
-  /** What the next test tries changed: it runs by itself as soon as the kernel can. */
-  touched: () => void;
-  /** This machine's kernels; null until agentd answers, empty when that failed. */
-  kernels: LocalKernel[] | null;
-  /** The kernel that runs (`kernelId`): the saved one with harness_bridge on, else Pi. */
-  kernel: string;
-  /** Saves the kernel, then turns harness_bridge on for a local one and off for Pi. */
-  pickKernel: (id: string) => void;
-  /** A pick is saving, its bridge switch too: the next waits, as each decides the bridge from the switch it read. */
-  picking: boolean;
-  /** Why the local kernel on screen cannot run yet; null for Pi and for one that can. */
-  kernelError: string | null;
-  /** A sign-in is what the local kernel on screen lacks, or one is running. */
-  signsIn: boolean;
-  /** Moves the kernel on screen from this machine's own login, found signed out, to one kept by the app; undefined when it is there. */
-  useAppLogin: (() => Promise<unknown>) | undefined;
-  /** The providers of Pi's catalog that the guide's own list does not name; empty until read. */
-  providers: WireCatalog['providers'];
-  /** The service's name for the result board. */
-  service: string | null;
-  retryAgentd: () => void;
-  /** The model service's address was saved: the shell restarts the backend with it. */
-  serviceSaved: () => void;
-}
+export type GuideSettings = ReturnType<typeof useGuideSettings>;
 
 /** A ChatGPT sign-in that ended without an account, by agentd's error: null is one canceled in the app. */
 const signInEnded = (error: string | null) =>
@@ -106,7 +65,7 @@ const signInEnded = (error: string | null) =>
 /** The kinds the guide asks for (按住说话), and what a grant unlocks. */
 export const GUIDE_PERMS: readonly PermissionKind[] = ['microphone', 'inputMonitoring'];
 
-const IDLE: ModelTest = { state: 'idle', text: '' };
+export const IDLE: ModelTest = { state: 'idle', text: '' };
 const PENDING_POLL_MS = 2000;
 const VOICE_CHECK_LIMIT_MS = 300_000;
 /** Picks made within this time share one test. */
@@ -114,51 +73,54 @@ const AUTO_TEST_MS = 800;
 
 /** The rows of the guide over the same values the settings page writes: config.json through the shell, the account through agentd. `goRow` is the
  *  guide's own jump for the settings rows it reuses. */
-export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSettings {
+export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
   const bridge = getBridge();
   const { demo } = useDemo();
   const preview = !window.agenticComplex;
   const [native, setNative] = useState<Native | null>(null);
   const [models, setModels] = useState<WireModelSettings | null>(null);
   const [accountError, setAccountError] = useState(false);
-  const accountRead = useRef<'missing' | 'loading' | 'loaded'>('missing');
+  const accountMissing = useRef(true);
   const accountGeneration = useRef(0);
   // Counts the user's changes to kernel, account, model and effort: a result holds for the count it ran on.
   const [change, setChange] = useState(0);
+  /** What the next test tries changed: it runs by itself as soon as the kernel can. */
   const touched = useCallback(() => setChange((n) => n + 1), []);
   const [tested, setTested] = useState<{ change: number; kernel: string; test: ModelTest } | null>(null);
+  /** This machine's kernels; null until agentd answers, empty when that failed. */
   const [kernels, setKernels] = useState<LocalKernel[] | null>(null);
   const [runtime, setRuntime] = useState<WireRuntimePublic | null>(null);
   const [providers, setProviders] = useState<WireCatalog['providers']>([]);
+  /** A pick is saving, its bridge switch too: the next waits, as each decides the bridge from the switch it read. */
   const [picking, setPicking] = useState(false);
+  /** Why the service's model list could not be read, the last time 模型 asked. */
   const [modelsFailed, listFailed] = useState<string | null>(null);
 
   const mockOffline = preview && demoAgentdOff(demo);
   const loadModels = useCallback(() => {
     if (mockOffline) return;
     const current = ++accountGeneration.current;
-    accountRead.current = 'loading';
+    accountMissing.current = false;
     void readModels().then(
       (value) => {
         if (current !== accountGeneration.current) return;
-        accountRead.current = 'loaded';
         setAccountError(false);
         setModels(preview ? demoModels(demo, value) : value);
       },
       () => {
         if (current !== accountGeneration.current) return;
-        accountRead.current = 'missing';
+        accountMissing.current = true;
         setAccountError(true);
       },
     );
   }, [preview, demo, mockOffline]);
   const invalidateAccount = useCallback(() => {
     accountGeneration.current += 1;
-    accountRead.current = 'missing';
+    accountMissing.current = true;
   }, []);
   useEffect(() => invalidateAccount, [loadModels, invalidateAccount]);
   const reloadAccount = useCallback((force: boolean) => {
-    if (force || accountRead.current === 'missing') loadModels();
+    if (force || accountMissing.current) loadModels();
   }, [loadModels]);
   const { status: backendStatus, diag, refresh, retry: retryAgentd, waitForRestart } = useGuideBackend(mockOffline, reloadAccount);
   const reachable = backendReachable(backendStatus);
@@ -173,7 +135,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
   const merge = useCallback((target: Target, reply: unknown) => {
     if (target === 'runtime') return setRuntime(reply as WireRuntimePublic);
     accountGeneration.current += 1;
-    accountRead.current = 'loaded';
+    accountMissing.current = false;
     setAccountError(false);
     setModels(reply as WireModelSettings);
   }, []);
@@ -239,16 +201,18 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
   const talks = model.value(pluginKey('light_ai')) === true;
   const svc = String(model.value('svc') ?? models?.provider ?? '');
   const gpt = models?.chatgpt;
-  // Another kernel runs only with the bridge on; with it off agentd answers plugin_off and the guide stays on Pi.
+  /** The kernel that runs (`kernelId`): the saved one with harness_bridge on, else Pi. */
   const kernel = model.value(BRIDGE) === true && runtime ? kernelId(runtime) : 'pi';
   const local = kernel !== 'pi';
   // 无需密钥 of the compatible API, left for another kernel: Pi gets it back.
   const piAuth = useRef<'existing_login' | 'local_no_auth'>('existing_login');
   if (runtime && !local) piAuth.current = runtime.auth_source === 'local_no_auth' ? 'local_no_auth' : 'existing_login';
   const login = runtime?.product_login;
+  /** Pi's service has its account (a ChatGPT sign-in, a saved key, or 无需密钥), whichever kernel is picked. */
   const piConnected = svc === 'chatgpt' ? !!gpt?.profiles.some((p) => p.id === gpt.active && p.connected)
     : (svc === 'compatible' && piAuth.current === 'local_no_auth') || !!models?.backends[svc as keyof WireModelSettings['backends']]?.has_key;
   const connected = local ? USABLE.has(runtime!.error) && !login?.pending : piConnected;
+  /** A sign-in is what the local kernel on screen lacks, or one is running. */
   const signsIn = local && (!!login?.pending || SIGN_IN.has(runtime!.error));
   const kernelError = local && !connected && !signsIn ? (RUNTIME_ERROR[runtime!.error ?? ''] ?? RUNTIME_ERROR_UNKNOWN).label : null;
   // With agentd out of reach or Pi's account unread nothing is known to work, whatever an earlier test said.
@@ -278,9 +242,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
     if (!talks || !reachable || probed.current) return;
     probed.current = true;
     get<{ kernels: LocalKernel[] }>('/character/local-kernels').then(
-      (r) => {
-        setKernels(preview ? demoKernels(demo, r.kernels) : r.kernels);
-      },
+      (r) => setKernels(preview ? demoKernels(demo, r.kernels) : r.kernels),
       (e: unknown) => {
         probed.current = false;
         setKernels([]);
@@ -363,6 +325,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
   }, [change, kernel]);
 
   const chosen = models?.backends[svc as keyof WireModelSettings['backends']]?.model;
+  /** What keeps `configured` false, the first that holds. */
   const blocker: Blocker = !connected ? 'missing_key' : !local && !chosen ? 'missing_model' : test.state === 'bad' ? 'test_failed' : null;
   const configured = blocker === null && usable;
 
@@ -426,7 +389,9 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
     if (what === 'diag') refresh();
     if (what === 'runtime') void loadRuntime();
   }, [loadModels, refresh, loadRuntime]);
+  /** Moves the kernel on screen from this machine's own login, found signed out, to one kept by the app. */
   const useAppLogin = runtime?.error === 'native_login_required' ? () => saveRuntime({ auth_source: 'product_login' }).then(setRuntime) : undefined;
+  /** The model service's address was saved: the shell restarts the backend with it. */
   const serviceSaved = useCallback(() => {
     invalidateAccount();
     waitForRestart(startedAt.current);

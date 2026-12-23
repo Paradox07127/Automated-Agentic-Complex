@@ -318,10 +318,9 @@ export function paletteItems(
     { key: 'ask', group: directGroup, label: t('shell:palette.ask.label', { text: query.trim() }), icon: 'sns_emojichangeicon', shortcut: '⌘↩', ...blocked(pluginBlock('light_ai', plugins), () => ({ hint: t('shell:palette.ask.hint'), run: { kind: 'ask' as const, text: query.trim() } })) },
     { key: 'dispatch', group: directGroup, label: t('shell:palette.dispatch.label', { text: query.trim() }), icon: 'mission', ...blocked(pluginBlock('personal_agent', plugins), () => ({ hint: t('shell:palette.dispatch.hint'), run: { kind: 'dispatch' as const, text: query.trim() } })) },
   ];
-  const codexMatches = q ? manual?.searchCodex(q) : null;
-  const codexHits: PaletteItem[] = manual && codexMatches
+  const codexHits: PaletteItem[] = manual && q
     ? [
-        ...codexMatches.guides.slice(0, 2).map((g) => ({
+        ...manual.searchGuides(q).slice(0, 2).map((g) => ({
           key: `codex-guide-${g.id}`,
           group: t('features:help.tabs.manual'),
           label: g.title,
@@ -329,7 +328,7 @@ export function paletteItems(
           hint: g.subtitle,
           run: { kind: 'codex' as const, detail: { guideId: g.id } },
         })),
-        ...codexMatches.entries.slice(0, 4).map((e) => ({
+        ...manual.searchEntries(q).slice(0, 4).map((e) => ({
           key: `codex-entry-${e.id}`,
           group: t('features:help.tabs.manual'),
           label: e.title,

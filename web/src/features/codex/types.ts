@@ -17,7 +17,7 @@ export interface CodexGroup {
 /** A manual page's text in one language. */
 export type CodexEntryText = Pick<CodexEntry, 'title' | 'body' | 'more'>;
 
-/** title, body and more are those of the display language: English and Japanese read `en`, or `zh` while the page has no `.en.md`. */
+/** title, body and more are those of the display language: English and Japanese read the English ones, if there are any. */
 export interface CodexEntry {
   id: string;
   group: string;
@@ -27,21 +27,12 @@ export interface CodexEntry {
   target?: NavTarget;
   /** Strong tour id 带我用 starts. */
   tour?: string;
-  related: string[];
   /** Markdown (see MarkdownView), up to the text's `<!-- web -->` line. */
   body: string;
   /** The website shows more of it. */
   more?: true;
-  zh: CodexEntryText;
-  en?: CodexEntryText;
-}
-
-export interface CodexGuide {
-  id: string;
-  title: string;
-  subtitle: string;
-  bodyZh: string;
-  bodyEn: string;
+  /** The page has an `.en.md`. */
+  english: boolean;
 }
 
 export interface CodexNotice {

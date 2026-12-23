@@ -4,18 +4,7 @@ import manualIndex from '../../../../docs/manual/index.json' with { type: 'json'
 import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 import i18next, { language } from '../../i18n';
 import type { NavTarget } from '../../shell/nav';
-import type { CodexEntry, CodexEntryText, CodexGroup, CodexGuide } from './types';
-
-import localGuideZh from '../../../../docs/guides/local-models.md?raw';
-import localGuideEn from '../../../../docs/guides/local-models.en.md?raw';
-import ttsGuideZh from '../../../../docs/guides/tts-deploy.md?raw';
-import ttsGuideEn from '../../../../docs/guides/tts-deploy.en.md?raw';
-import motionGuideZh from '../../../../docs/guides/motion-import.md?raw';
-import motionGuideEn from '../../../../docs/guides/motion-import.en.md?raw';
-import extGuideZh from '../../../../docs/guides/browser-extension.md?raw';
-import extGuideEn from '../../../../docs/guides/browser-extension.en.md?raw';
-
-const MANUAL_KEYS = new Set(['id', 'group', 'title', 'order', 'plugin', 'target', 'tour', 'related']);
+import type { CodexEntry, CodexEntryText, CodexGroup } from './types';
 
 const GROUP_EN: Record<string, string> = {
   start: 'First Steps',
@@ -35,23 +24,9 @@ interface ManualSource {
   body: string;
 }
 
-function parseManual(file: string, text: string): ManualSource {
-  const lines = text.split('\n');
-  if (lines[0] !== '---') throw new Error(`${file}: does not start with ---`);
-  const end = lines.indexOf('---', 1);
-  if (end < 0) throw new Error(`${file}: no closing ---`);
-  const head: Record<string, string> = {};
-  for (const line of lines.slice(1, end)) {
-    const m = /^([a-z]+): (.+)$/.exec(line);
-    if (!m) throw new Error(`${file}: head line is not key: value: ${line}`);
-    const key = m[1]!;
-    if (!MANUAL_KEYS.has(key)) throw new Error(`${file}: unknown key ${key}`);
-    if (key in head) throw new Error(`${file}: key ${key} twice`);
-    head[key] = m[2]!.trim();
-  }
-  // The website's address of the page has the file's name in it, the app's link to it the id.
-  if (!file.replace(/\.en\.md$/, '.md').endsWith(`/${head.id}.md`)) throw new Error(`${file}: the file is not named after its id`);
-  return { head, body: lines.slice(end + 1).join('\n') };
+function parseManual(text: string): ManualSource {
+  const [, head, body] = /^---\n([^]*?)\n---\n([^]*)$/.exec(text)!;
+  return { head: Object.fromEntries(head!.split('\n').map((line) => line.split(/: (.*)/, 2))) as Record<string, string>, body: body! };
 }
 
 export const CODEX_GROUPS: readonly CodexGroup[] = manualIndex.groups.map((g) => ({
@@ -59,11 +34,7 @@ export const CODEX_GROUPS: readonly CodexGroup[] = manualIndex.groups.map((g) =>
   labelEn: GROUP_EN[g.id] ?? g.label,
 }));
 
-const manualFiles = import.meta.glob<string>('../../../../docs/manual/*/*.md', {
-  query: '?raw',
-  import: 'default',
-  eager: true,
-});
+const manualFiles = import.meta.glob<string>('../../../../docs/manual/*/*.md', { query: '?raw', import: 'default', eager: true });
 
 /** The title of a manual text, and the part of it the app shows: what stands before its `<!-- web -->` line, and whether the website has more. */
 function inApp({ head, body: text }: ManualSource): CodexEntryText {
@@ -74,23 +45,20 @@ function inApp({ head, body: text }: ManualSource): CodexEntryText {
 /** A page from its Chinese file and its `.en.md`, whose head is the Chinese one with the title translated. */
 function entryOf(zh: ManualSource, en: ManualSource | undefined): CodexEntry {
   const { head } = zh;
-  const texts = { zh: inApp(zh), ...(en ? { en: inApp(en) } : {}) };
-  const shown = () => (language() !== 'zh-Hans' && texts.en) || texts.zh;
+  const zhText = inApp(zh);
+  const enText = en && inApp(en);
+  const shown = () => (language() !== 'zh-Hans' && enText) || zhText;
   return {
     id: head.id!,
     group: head.group!,
     get title() { return shown().title; },
     get body() { return shown().body; },
     get more() { return shown().more; },
-    ...texts,
+    english: en != null,
     order: Number(head.order),
     ...(head.plugin ? { plugin: head.plugin as PluginId } : {}),
     ...(head.target ? { target: JSON.parse(head.target) as NavTarget } : {}),
     ...(head.tour ? { tour: head.tour } : {}),
-    related: (head.related ?? '')
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean),
   };
 }
 
@@ -99,78 +67,50 @@ export const groupLabel = (g: CodexGroup): string => (language() !== 'zh-Hans' &
 
 const groupAt = (id: string) => CODEX_GROUPS.findIndex((g) => g.id === id);
 
-const manualSource = (path: string): ManualSource => parseManual(path.slice(path.indexOf('docs/manual/') + 'docs/manual/'.length), manualFiles[path]!);
-
 export const BUILTIN_ENTRIES: readonly CodexEntry[] = Object.keys(manualFiles)
   .filter((path) => !path.endsWith('.en.md'))
   .map((path) => {
     const en = path.replace(/\.md$/, '.en.md');
-    return entryOf(manualSource(path), en in manualFiles ? manualSource(en) : undefined);
+    return entryOf(parseManual(manualFiles[path]!), en in manualFiles ? parseManual(manualFiles[en]!) : undefined);
   })
   .sort((a, b) => groupAt(a.group) - groupAt(b.group) || a.order - b.order);
 
-/** A guide's title and subtitle are read in the display language each time. */
-export const BUILTIN_GUIDES: readonly CodexGuide[] = [
-  {
-    id: 'local-models',
-    get title() { return i18next.t('features:guides.localModels.title'); },
-    get subtitle() { return i18next.t('features:guides.localModels.subtitle'); },
-    bodyZh: localGuideZh.trim(),
-    bodyEn: localGuideEn.trim(),
-  },
-  {
-    id: 'tts-deploy',
-    get title() { return i18next.t('features:guides.ttsDeploy.title'); },
-    get subtitle() { return i18next.t('features:guides.ttsDeploy.subtitle'); },
-    bodyZh: ttsGuideZh.trim(),
-    bodyEn: ttsGuideEn.trim(),
-  },
-  {
-    id: 'motion-import',
-    get title() { return i18next.t('features:guides.motionImport.title'); },
-    get subtitle() { return i18next.t('features:guides.motionImport.subtitle'); },
-    bodyZh: motionGuideZh.trim(),
-    bodyEn: motionGuideEn.trim(),
-  },
-  {
-    id: 'browser-extension',
-    get title() { return i18next.t('features:guides.browserExtension.title'); },
-    get subtitle() { return i18next.t('features:guides.browserExtension.subtitle'); },
-    bodyZh: extGuideZh.trim(),
-    bodyEn: extGuideEn.trim(),
-  },
-];
+const guideFiles = import.meta.glob<string>('../../../../docs/guides/*.md', { query: '?raw', import: 'default', eager: true });
+
+/** The guides, which open on the website: their titles in the display language, and their Chinese and English text for the search. */
+const GUIDES = (['localModels', 'ttsDeploy', 'motionImport', 'browserExtension'] as const).map((key) => {
+  const id = key.replace(/[A-Z]/, (c) => `-${c.toLowerCase()}`);
+  const file = `../../../../docs/guides/${id}`;
+  return {
+    id,
+    get title() { return i18next.t(`features:guides.${key}.title`); },
+    get subtitle() { return i18next.t(`features:guides.${key}.subtitle`); },
+    body: `${guideFiles[`${file}.md`]!} ${guideFiles[`${file}.en.md`]!}`,
+  };
+});
 
 const BY_ID = new Map(BUILTIN_ENTRIES.map((e) => [e.id, e]));
 
 export const codexEntry = (id: string): CodexEntry | undefined => BY_ID.get(id);
 
-/** Entries and guides that match, best first (the manual's search field and ⌘K). */
-export function searchCodex(query: string): { entries: CodexEntry[]; guides: CodexGuide[] } {
+/** Of `items` those that match, best first. */
+function ranked<T extends { title: string }>(items: readonly T[], query: string, bodyOf: (item: T) => string): T[] {
   const q = query.trim().toLowerCase();
-  const tokens = q.split(/\s+/).filter(Boolean);
-  const scoreText = (title: string, body: string): number => {
-    const t = title.toLowerCase();
-    const b = body.toLowerCase();
-    let score = 0;
-    if (t === q) score += 100;
-    else if (t.includes(q)) score += 50;
-    if (b.includes(q)) score += 20;
-    for (const tok of tokens) {
-      if (t.includes(tok)) score += 15;
-      if (b.includes(tok)) score += 5;
-    }
-    return score;
+  const tokens = q.split(/\s+/);
+  const score = (item: T): number => {
+    const t = item.title.toLowerCase();
+    const b = bodyOf(item).toLowerCase();
+    let s = (t === q ? 100 : t.includes(q) ? 50 : 0) + (b.includes(q) ? 20 : 0);
+    for (const tok of tokens) s += (t.includes(tok) ? 15 : 0) + (b.includes(tok) ? 5 : 0);
+    return s;
   };
-  const entries = BUILTIN_ENTRIES
-    .map((e) => ({ e, s: scoreText(e.title, `${e.id} ${e.plugin ?? ''} ${e.body}`) }))
+  return items
+    .map((item) => ({ item, s: score(item) }))
     .filter((x) => x.s > 0)
     .sort((a, b) => b.s - a.s)
-    .map((x) => x.e);
-  const guides = BUILTIN_GUIDES
-    .map((g) => ({ g, s: scoreText(g.title, `${g.subtitle} ${g.bodyZh} ${g.bodyEn}`) }))
-    .filter((x) => x.s > 0)
-    .sort((a, b) => b.s - a.s)
-    .map((x) => x.g);
-  return { entries, guides };
+    .map((x) => x.item);
 }
+
+/** `query` is not blank. */
+export const searchEntries = (query: string) => ranked(BUILTIN_ENTRIES, query, (e) => `${e.id} ${e.plugin ?? ''} ${e.body}`);
+export const searchGuides = (query: string) => ranked(GUIDES, query, (g) => `${g.subtitle} ${g.body}`);

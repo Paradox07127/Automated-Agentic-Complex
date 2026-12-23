@@ -14,13 +14,8 @@ export interface Narrator {
 
 type Clip = { pcm: string; rate: number };
 
-/**
- * By character, her voice (what GET /characters/:id/voice and /voice/breeze gave, and the bound voice id) and line, the newest KEPT:
- * a tour seen again reads from here. A failed line is dropped, so it is asked again.
- */
+/** By character, her voice settings and line: a tour seen again reads from here. A failed line is dropped, so it is asked again. */
 const clips = new Map<string, Promise<Clip | null>>();
-/** More lines than any tour has. */
-const KEPT = 32;
 
 function clipOf(character: string, voice: WireCharacterVoice, setting: string, text: string): Promise<Clip | null> {
   const key = `${character}\n${setting}\n${text}`;
@@ -31,7 +26,6 @@ function clipOf(character: string, voice: WireCharacterVoice, setting: string, t
       () => null,
     );
     clips.set(key, hit);
-    if (clips.size > KEPT) clips.delete(clips.keys().next().value!);
     void hit.then((c) => c ?? clips.delete(key));
   }
   return hit;

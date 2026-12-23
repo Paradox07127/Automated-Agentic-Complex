@@ -15,7 +15,7 @@ import md from '../codex/MarkdownView.module.css';
 /** The permissions the Windows helper reads; the others it reports as not applicable. */
 const WINDOWS_PERMS: ReadonlySet<string> = new Set(['microphone', 'notifications']);
 
-const GLOBAL_KEYS =['hk_ptt', 'hk_talk', 'hk_quick', 'hk_look', 'hk_sel', 'hk_wheel', 'hk_hide', 'hk_pass'];
+const GLOBAL_KEYS = ['hk_ptt', 'hk_talk', 'hk_quick', 'hk_look', 'hk_sel', 'hk_wheel', 'hk_hide', 'hk_pass'];
 
 const WINDOW_KEYS = [
   ['hk_cmdk', 'common:nav.quickSearch'],

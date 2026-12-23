@@ -253,7 +253,7 @@ export function Layout() {
       {!guide && <GuideLayer page={route?.id} still={still} demo={demo} />}
       {help && (
         <Suspense fallback={null}>
-          <HelpPanel page={route?.id} startOpen initialDetail={help} />
+          <HelpPanel page={route?.id} initialDetail={help} />
         </Suspense>
       )}
       <div id={MODAL_ROOT_ID} className={styles.modalRoot} />

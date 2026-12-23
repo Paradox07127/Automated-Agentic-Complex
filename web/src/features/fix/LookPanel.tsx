@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import errors from '../../../../protocol/errors/errors.json' with { type: 'json' };
-import type { FailureActionId, FailureTable } from '../../../../protocol/errors/errors.generated.ts';
+import type { FailureActionId } from '../../../../protocol/errors/errors.generated.ts';
 import { getBridge } from '../../bridge';
 import { AgentdCallError, get, post } from '../../bridge/agentd';
 import type { LookPreviewResponse, LookResponse } from '../../bridge/agentd-routes.generated';
@@ -23,20 +22,12 @@ const HOUR_MS = 3_600_000;
 const RECORDS_MAX = 20;
 const ITEM_IDS = ['error', 'records', 'app', 'status', 'manual'] as const;
 
-interface LookRecord {
-  t: string;
-  component: string;
-  code: string;
-  message: string | null;
-  detail: string | null;
-}
-
 /** What goes with `code`: records of the same code or of the component its newest record names, from the last hour, newest first, at most 20. */
-function lookRecords(rows: readonly ErrorRecordRow[], code: string, now: number): LookRecord[] {
+function lookRecords(rows: readonly ErrorRecordRow[], code: string) {
   const sorted = [...rows].sort((a, b) => b.at - a.at);
   const component = sorted.find((r) => r.code === code)?.component;
   return sorted
-    .filter((r) => now - r.at <= HOUR_MS && (r.code === code || r.component === component))
+    .filter((r) => Date.now() - r.at <= HOUR_MS && (r.code === code || r.component === component))
     .slice(0, RECORDS_MAX)
     .map((r) => ({ t: new Date(r.at).toISOString(), component: r.component, code: r.code, message: r.message, detail: r.detail }));
 }
@@ -47,7 +38,7 @@ async function previewRequest(code: string, detail: string | undefined) {
   return {
     code,
     detail: detail || null,
-    records: lookRecords(log.records, code, Date.now()),
+    records: lookRecords(log.records, code),
     app: { version: info.version, os: info.os, processes: Object.fromEntries(Object.entries(runtime.processes).map(([name, p]) => [name, p.state])) },
   };
 }
@@ -77,8 +68,6 @@ type Step =
   | { s: 'answer'; text: string; actions: FailureActionId[]; her: Her }
   | { s: 'failed'; code: string; retry: () => void };
 
-const isAction = (id: string): id is FailureActionId => id in (errors as FailureTable).actions;
-
 interface LookPanelProps {
   code: string;
   detail?: string | undefined;
@@ -98,13 +87,6 @@ export function LookPanel({ code, detail, actions, onNav }: LookPanelProps) {
   const [step, setStep] = useState<Step>({ s: 'idle' });
   // Each start or 取消 moves this on; a reply for an earlier one is dropped.
   const run = useRef(0);
-
-  useEffect(
-    () => () => {
-      run.current++;
-    },
-    [],
-  );
 
   const gate: Gate = !plugins.light_ai
     ? { kind: 'off' }
@@ -132,10 +114,9 @@ export function LookPanel({ code, detail, actions, onNav }: LookPanelProps) {
   const send = (items: Item[]) => {
     const n = ++run.current;
     setStep((p) => (p.s === 'preview' ? { ...p, sending: true } : { s: 'loading' }));
-    const bridge = getBridge();
-    const her: Promise<Her> = bridge.capabilities.avatar ? bridge.character.list().then((l) => l.find((c) => c.active) ?? null, () => null) : Promise.resolve(null);
+    const her = getBridge().character.list().then((l) => l.find((c) => c.active) ?? null, () => null);
     Promise.all([post<LookResponse>('/say/look', { code, items }), her]).then(
-      ([r, who]) => n === run.current && setStep({ s: 'answer', text: r.text, actions: r.actions.filter(isAction), her: who }),
+      ([r, who]) => n === run.current && setStep({ s: 'answer', text: r.text, actions: r.actions as FailureActionId[], her: who }),
       (e: unknown) => fail(n, e, () => send(items)),
     );
   };
@@ -243,7 +224,7 @@ export function LookPanel({ code, detail, actions, onNav }: LookPanelProps) {
   );
 }
 
-/** Why the model cannot answer: the error table's words and fixes, else the kernel's runtime words with 打开内核设置. */
+/** Why the model cannot answer: the error table's words and fixes, else the kernel's runtime words with 打开 AI 引擎设置. */
 function Why({ code, onNav }: { code: string; onNav: (() => void) | undefined }) {
   const runtime = failureEntry(code) ? undefined : RUNTIME_ERROR[code];
   return (

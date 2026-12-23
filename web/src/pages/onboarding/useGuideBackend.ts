@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getBridge } from '../../bridge';
-import { AgentdCallError, BRIDGE_REFUSED } from '../../bridge/agentd';
+import { BRIDGE_REFUSED, type AgentdCallError } from '../../bridge/agentd';
 import { readDiagState } from '../../data/diag';
 import type { WireDiagState } from '../../domain';
 import i18next from '../../i18n';
@@ -15,14 +15,11 @@ const RESTART_LIMIT_MS = 60_000;
 
 export const backendReachable = (status: GuideBackendStatus) => status === 'ready' || status === 'diagnosticsError';
 
+/** `error`: agentd's or the bridge's, which has no status. */
 function failedCheck(error: unknown): GuideBackendStatus {
-  const code = error != null && typeof error === 'object' && 'code' in error ? error.code : undefined;
-  if (error instanceof AgentdCallError) {
-    if (error.status === 0 && (code === 'offline' || code === 'timeout')) return 'offline';
-    if (error.status === 401 || error.status === 403) return 'refused';
-  }
-  if (typeof code === 'string' && (code === 'unauthorized' || code === 'op_not_allowed' || BRIDGE_REFUSED.has(code))) return 'refused';
-  return 'diagnosticsError';
+  const { status, code = '' } = error as Partial<AgentdCallError>;
+  if (status === 0 && (code === 'offline' || code === 'timeout')) return 'offline';
+  return status === 401 || status === 403 || code === 'op_not_allowed' || BRIDGE_REFUSED.has(code) ? 'refused' : 'diagnosticsError';
 }
 
 /** The onboarding surface has no feed connection; it polls diagnostics, again at each change of agentd's process the shell reports
@@ -31,7 +28,6 @@ export function useGuideBackend(mockOffline: boolean, onReachable: (refreshAccou
   const [status, setStatus] = useState<GuideBackendStatus>('checking');
   const [diag, setDiag] = useState<WireDiagState | null>(null);
   const statusNow = useRef<GuideBackendStatus>('checking');
-  const mounted = useRef(false);
   const generation = useRef(0);
   const timer = useRef<number | undefined>(undefined);
   const restartFrom = useRef<number | null | undefined>(undefined);
@@ -41,8 +37,8 @@ export function useGuideBackend(mockOffline: boolean, onReachable: (refreshAccou
     window.clearTimeout(timer.current);
   }, []);
 
+  /** With `before`, agentd's start time, waits for one started since. */
   const run = useCallback((before?: number | null, refreshAccount = false) => {
-    if (!mounted.current) return;
     cancel();
     const current = generation.current;
     const restarting = before !== undefined;
@@ -52,10 +48,7 @@ export function useGuideBackend(mockOffline: boolean, onReachable: (refreshAccou
       statusNow.current = next;
       setStatus(next);
     };
-    if (mockOffline) {
-      publish('offline');
-      return;
-    }
+    if (mockOffline) return publish('offline');
     const poll = async () => {
       const result = await readDiagState().then(
         (value) => ({ status: 'ready' as const, diag: value }),
@@ -90,12 +83,8 @@ export function useGuideBackend(mockOffline: boolean, onReachable: (refreshAccou
   }, [cancel, mockOffline, onReachable]);
 
   useEffect(() => {
-    mounted.current = true;
     run();
-    return () => {
-      mounted.current = false;
-      cancel();
-    };
+    return cancel;
   }, [run, cancel]);
 
   const refresh = useCallback(() => {
@@ -104,7 +93,6 @@ export function useGuideBackend(mockOffline: boolean, onReachable: (refreshAccou
   const retry = useCallback(() => {
     if (statusNow.current !== 'restarting') run(restartFrom.current, true);
   }, [run]);
-  const waitForRestart = useCallback((before: number | null) => run(before), [run]);
 
   const agentd = useRef<string | null>(null);
   useEffect(
@@ -118,5 +106,5 @@ export function useGuideBackend(mockOffline: boolean, onReachable: (refreshAccou
     [refresh],
   );
 
-  return { status, diag, refresh, retry, waitForRestart };
+  return { status, diag, refresh, retry, waitForRestart: run };
 }

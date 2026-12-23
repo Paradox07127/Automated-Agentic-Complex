@@ -1,11 +1,12 @@
 import { useTranslation } from 'react-i18next';
 import type { VisualStateKey } from '../../domain/states';
 import { InfoTip } from '../../ui';
+import { StatusLamp } from '../../ui/game';
 import { KERNEL_LABEL } from '../settings/fields';
 import { labelOf } from '../settings/registry';
 import band from '../settings/band.module.css';
-import { Choices, type Choice } from './Choices';
 import { backendReachable } from './useGuideBackend';
+import styles from './Steps.module.css';
 import { kernelId, type GuideSettings, type LocalKernel } from './useGuideSettings';
 
 const LOCAL: ReadonlyArray<Pick<LocalKernel, 'backend' | 'acp_agent' | 'name'>> = [
@@ -13,6 +14,15 @@ const LOCAL: ReadonlyArray<Pick<LocalKernel, 'backend' | 'acp_agent' | 'name'>> 
   { backend: 'claude', acp_agent: null, name: KERNEL_LABEL.claude! },
   { backend: 'acp', acp_agent: 'deepseek-harness', name: 'DeepSeek Harness' },
 ];
+
+interface Choice {
+  value: string;
+  label: string;
+  /** The line under the name: whether it can be used. */
+  state?: { tone: VisualStateKey; text: string };
+  disabled?: boolean;
+}
+
 const TONE: Record<LocalKernel['state'], VisualStateKey> = { ready: 'ok', signed_out: 'waiting', unsupported: 'stopped', missing: 'stopped' };
 
 /** 内核: Pi inside the app and the three kernels it can drive on this machine, each with whether it can be used; the picked one's is read
@@ -38,10 +48,18 @@ export function KernelRow({ g }: { g: GuideSettings }) {
     }),
   ];
   if (!options.some((o) => o.value === kernel)) options.push({ value: kernel, label: g.service ?? kernel });
-  const name = options.find((o) => o.value === kernel)?.label ?? kernel;
+  const name = options.find((o) => o.value === kernel)!.label;
+  const off = !backendReachable(g.backendStatus) || g.picking;
   return (
     <>
-      <Choices label={labelOf('kernel')} value={kernel} options={options} disabled={!backendReachable(g.backendStatus) || g.picking} onChange={pickKernel} />
+      <div className={styles.choices} role="radiogroup" aria-label={labelOf('kernel')}>
+        {options.map((o) => (
+          <button key={o.value} type="button" role="radio" aria-checked={o.value === kernel} disabled={off || o.disabled} className={styles.choice} onClick={() => o.value !== kernel && pickKernel(o.value)}>
+            <b>{o.label}</b>
+            {o.state && <StatusLamp size="sm" wrap state={o.state.tone} label={o.state.text} />}
+          </button>
+        ))}
+      </div>
       <div className={band.fold}>
         {kernel === 'pi' ? t('kernel.whoPi') : t('kernel.whoLocal', { name })}
         <InfoTip>{t('kernel.localInfo')}</InfoTip>

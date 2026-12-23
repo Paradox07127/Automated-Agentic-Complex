@@ -5,11 +5,14 @@ import i18next from '../i18n';
 import { FIXED_KEYS } from '../pages/settings/groups/Keys';
 import type { GuideStep, GuideTour } from './tours';
 
-export interface Box {
-  left: number;
-  top: number;
+export interface Size {
   width: number;
   height: number;
+}
+
+export interface Box extends Size {
+  left: number;
+  top: number;
 }
 
 /** The box a target is framed by: its own, or with `data-guide-fit` (a layer as large as the page) the box round its children. */
@@ -38,7 +41,7 @@ export function anchorOf(id: string): HTMLElement | null {
 }
 
 /** Whether the step can show now: it has no target, or its target is on screen. */
-export const stepShown = (step: GuideStep): boolean => step.target == null || anchorOf(step.target) != null;
+const stepShown = (step: GuideStep): boolean => step.target == null || anchorOf(step.target) != null;
 
 /**
  * The step to show at or after `from`, or -1 when the tour is over. A weak tour passes over a step whose target is missing;
@@ -71,18 +74,17 @@ export function fillKeys(text: string, saved: Readonly<Record<string, unknown>>)
     const combo = saved[id];
     if (typeof combo === 'string' && combo !== '') return hotkeyText(combo);
     const fixed = FIXED_KEYS[id];
-    if (fixed) return keyText(fixed);
-    return i18next.t('guide:key');
+    return fixed ? keyText(fixed) : i18next.t('guide:key');
   });
 }
 
 /** Room kept between the card and the window's edge, and between the card and its target. */
-export const EDGE = 12;
-export const GAP = 14;
+const EDGE = 12;
+const GAP = 14;
 
-export type Side = 'right' | 'left' | 'below' | 'above';
+type Side = 'right' | 'left' | 'below' | 'above';
 
-export interface Placement {
+interface Placement {
   left: number;
   top: number;
   side: Side;
@@ -94,7 +96,7 @@ export interface Placement {
  * A tip card beside `target`: on its right when it fits, else on its left, else below or above, whichever has more room;
  * always inside the `view`.
  */
-export function placeTip(target: Box, card: { width: number; height: number }, view: { width: number; height: number }): Placement {
+export function placeTip(target: Box, card: Size, view: Size): Placement {
   const right = target.left + target.width + GAP;
   const left = target.left - GAP - card.width;
   const midY = target.top + target.height / 2;
@@ -113,7 +115,7 @@ export function placeTip(target: Box, card: { width: number; height: number }, v
 }
 
 /** The character's box sits at the lower left; over a target there it moves to the upper left. */
-export function placeHer(target: Box | null, card: { width: number; height: number }, view: { width: number; height: number }): { left: number; top: number } {
+export function placeHer(target: Box | null, card: Size, view: Size): { left: number; top: number } {
   const low = { left: EDGE * 2, top: view.height - EDGE * 2 - card.height };
   if (!target) return low;
   const over = target.left < low.left + card.width && target.left + target.width > low.left && target.top + target.height > low.top;

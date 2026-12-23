@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Btn, CharacterArt } from '../ui';
-import { anchorOf, boxOf, fillKeys, nextStep, placeHer, placeTip, shownAfter, type Box } from './engine';
+import { anchorOf, boxOf, fillKeys, nextStep, placeHer, placeTip, shownAfter, type Box, type Size } from './engine';
 import type { Narrator } from './narrate';
 import type { GuideTour } from './tours';
 import { navigate } from '../shell/nav';
@@ -12,7 +12,7 @@ import styles from './Guide.module.css';
 const ARM_MS = 600;
 
 /** A strong step whose target is not on screen (a pane still opening after the click that moved on) waits this long before the tour ends. */
-export const WAIT_MS = 1500;
+const WAIT_MS = 1500;
 
 /** What ui/overlay.ts's overlayOpen counts as open over the page; that check would count the tour's own card. */
 const OVER = '[role="dialog"], [role="alertdialog"], [aria-modal="true"], [role="menu"], [role="listbox"][data-overlay]';
@@ -43,10 +43,8 @@ interface GuideRunProps {
   onEnd: (how: GuideEnd) => void;
 }
 
-type Size = { width: number; height: number };
-
-const sameBox = (a: Box | null, b: Box) => a != null && a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height;
 const sameSize = (a: Size, b: Size) => a.width === b.width && a.height === b.height;
+const sameBox = (a: Box | null, b: Box) => a != null && a.left === b.left && a.top === b.top && sameSize(a, b);
 
 /** The frame round a target: its box grown by PAD; a circle is as wide as the box's longer side. */
 function frameOf(b: Box, circle: boolean): Box {
@@ -76,26 +74,20 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
   const cardRef = useRef<HTMLDivElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
   const anchor = useRef<HTMLElement | null>(null);
-  const ended = useRef(false);
 
-  const end = (how: GuideEnd) => {
-    if (ended.current) return;
-    ended.current = true;
-    onEnd(how);
-  };
   const go = (from: number) => {
     if (strong) {
       if (from < tour.steps.length) setIndex(from);
-      else end('done');
+      else onEnd('done');
       return;
     }
     const n = nextStep(tour, from);
-    if (n < 0) return end('done');
+    if (n < 0) return onEnd('done');
     setIndex(n);
     setPassed((p) => p + 1);
   };
-  const live = useRef({ go, end });
-  live.current = { go, end };
+  const live = useRef({ go, end: onEnd });
+  live.current = { go, end: onEnd };
 
   // Focus returns where it was when the tour ends.
   useEffect(() => {
@@ -204,7 +196,6 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
   }, [index, shown, voice]);
 
   useEffect(() => {
-    if (!step) return;
     setArmed(false);
     const t = setTimeout(() => setArmed(true), ARM_MS);
     return () => clearTimeout(t);
@@ -243,7 +234,7 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
   const tip = !isHer && frame ? placeTip(frame, card, view) : null;
   const pos = isHer ? placeHer(frame, card, view) : tip ?? { left: 0, top: 0 };
   const last = strong ? index === tour.steps.length - 1 : nextStep(tour, index + 1) < 0;
-  const count = strong ? `${index - first + 1}/${tour.steps.length - first}` :`${passed + 1}/${passed + 1 + shownAfter(tour, index)}`;
+  const count = strong ? `${index - first + 1}/${tour.steps.length - first}` : `${passed + 1}/${passed + 1 + shownAfter(tour, index)}`;
   // A framed feature switch offers 下一步 only while the feature is on.
   const button = !strong || (step.next === true && sw !== 'off');
   const text = fillKeys(step.text, saved);

@@ -1,11 +1,12 @@
 // The page tours. A step points at the element carrying `data-guide="<target>"`, or `set-<row id>` at a settings row; `{key:<setting id>}` in its text shows the
 // user's current key for that setting. tests/e2e/guide.spec.ts opens every step of every tour, so a renamed or removed anchor fails it.
-// tests/e2e/guide.spec.ts loads this file in Node, where ../i18n (import.meta.glob) cannot load: read i18next directly.
+// That spec loads this file in Node, where ../i18n (import.meta.glob) cannot load: read i18next directly.
 import i18next from 'i18next';
+import type { PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 import type { NavTarget, PageId } from '../shell/nav';
 
 /** `tip`: a card beside the target, its arrow toward it; `her`: the character's own box at the window's lower left. */
-export type GuideSpeaker = 'tip' | 'her';
+type GuideSpeaker = 'tip' | 'her';
 
 export interface GuideStep {
   /** `data-guide` of the element to frame; none shows only the character's box. */
@@ -43,6 +44,19 @@ function tour(t: Omit<GuideTour, 'steps' | 'title'> & { steps: ReadonlyArray<Omi
   const out: GuideTour = { ...t, steps: t.steps.map((s, i) => ({ ...s, get text() { return say(`guide:tours.${t.id}.${i + 1}`); } })) };
   return t.kind === 'strong' ? { ...out, get title() { return say(`guide:tours.${t.id}.title`); } } : out;
 }
+
+/** A strong tour of a plug-in's switch alone. */
+const teachSwitch = (id: string, plugin: PluginId): GuideTour =>
+  tour({
+    id,
+    page: 'features',
+    kind: 'strong',
+    start: { page: 'features', item: `plugins.${plugin}` },
+    steps: [
+      { target: `set-plugins.${plugin}`, speaker: 'tip', next: true },
+      { speaker: 'her' },
+    ],
+  });
 
 export const TOURS: readonly GuideTour[] = [
   tour({
@@ -114,16 +128,7 @@ export const TOURS: readonly GuideTour[] = [
       { speaker: 'her' },
     ],
   }),
-  tour({
-    id: 'teach-reading',
-    page: 'features',
-    kind: 'strong',
-    start: { page: 'features', item: 'plugins.screen_reading' },
-    steps: [
-      { target: 'set-plugins.screen_reading', speaker: 'tip', next: true },
-      { speaker: 'her' },
-    ],
-  }),
+  teachSwitch('teach-reading', 'screen_reading'),
   tour({
     id: 'teach-import',
     page: 'character',
@@ -158,36 +163,9 @@ export const TOURS: readonly GuideTour[] = [
       { speaker: 'her' },
     ],
   }),
-  tour({
-    id: 'teach-dance',
-    page: 'features',
-    kind: 'strong',
-    start: { page: 'features', item: 'plugins.dance' },
-    steps: [
-      { target: 'set-plugins.dance', speaker: 'tip', next: true },
-      { speaker: 'her' },
-    ],
-  }),
-  tour({
-    id: 'teach-cardgame',
-    page: 'features',
-    kind: 'strong',
-    start: { page: 'features', item: 'plugins.card_game' },
-    steps: [
-      { target: 'set-plugins.card_game', speaker: 'tip', next: true },
-      { speaker: 'her' },
-    ],
-  }),
-  tour({
-    id: 'teach-live',
-    page: 'features',
-    kind: 'strong',
-    start: { page: 'features', item: 'plugins.screen_live' },
-    steps: [
-      { target: 'set-plugins.screen_live', speaker: 'tip', next: true },
-      { speaker: 'her' },
-    ],
-  }),
+  teachSwitch('teach-dance', 'dance'),
+  teachSwitch('teach-cardgame', 'card_game'),
+  teachSwitch('teach-live', 'screen_live'),
 ];
 
 /** The tour that opens by itself on `page`, if it has one. */

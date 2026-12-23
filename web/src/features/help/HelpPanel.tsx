@@ -47,10 +47,11 @@ function placeFor(prev: Place, { tab, noticeId, entryId }: CodexOpenDetail): Pla
   return { ...next, tab: TABS.find((x) => x === tab) ?? prev.tab, notice: noticeId ?? prev.notice };
 }
 
-export function HelpPanel({ page, startOpen = false, initialDetail }: { page: string | undefined; startOpen?: boolean; initialDetail?: CodexOpenDetail | null }) {
+/** Mounted by the first `openHelp`, whose detail it opens on; it takes the later ones itself. */
+export function HelpPanel({ page, initialDetail }: { page: string | undefined; initialDetail: CodexOpenDetail }) {
   const { notices, sync } = useCodex();
-  const [open, setOpen] = useState(startOpen);
-  const [place, setPlace] = useState<Place>(() => placeFor({ tab: 'notice', query: '' }, initialDetail ?? {}));
+  const [open, setOpen] = useState(true);
+  const [place, setPlace] = useState<Place>(() => placeFor({ tab: 'notice', query: '' }, initialDetail));
 
   useEffect(() => {
     const onOpen = (ev: Event) => {
@@ -110,8 +111,9 @@ function HelpWindow({ page, notices, place, stale, onPlace, onClose }: HelpWindo
   const error = chosen ? undefined : (errors.find((r) => errorId(r) === place.problem) ?? errors[0]);
   // While the records are on their way neither shows, so the paper does not change under the reader.
   const problem = chosen ?? (error || errQ.isPending ? undefined : common[0]);
+  const trouble = error ? errorId(error) : problem?.id;
 
-  const article = tab === 'notice' ? notice?.id : tab === 'manual' ? entry?.id : error ? errorId(error) : problem?.id;
+  const article = tab === 'notice' ? notice?.id : tab === 'manual' ? entry?.id : trouble;
 
   // Focus starts on the article shown; after a change of tab it stays on the tabs, or goes to the article when its row went away.
   // Another article on the same tab takes it when the control that had it went with the old paper.
@@ -222,7 +224,7 @@ function HelpWindow({ page, notices, place, stale, onPlace, onClose }: HelpWindo
                   errors={errors}
                   none={errQ.isError ? 'errorsUnread' : errQ.data && errors.length === 0 ? 'noErrors' : undefined}
                   common={common}
-                  current={error ? errorId(error) : problem?.id}
+                  current={trouble}
                   group={place.problemGroup === undefined ? (problem ? 'common' : 'recent') : place.problemGroup}
                   onGroup={(problemGroup) => onPlace({ problemGroup })}
                   onPick={(id) => onPlace({ problem: id })}

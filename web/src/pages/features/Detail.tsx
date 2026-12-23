@@ -260,7 +260,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
         {showcase && (
           <div className={styles.codexBox}>
             <div className={styles.codexVisual}>
-              <CodexSchematic id={id} compact />
+              <CodexSchematic id={id} />
             </div>
             <div className={styles.codexActs}>
               {showcase.tour && (
