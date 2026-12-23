@@ -159,7 +159,7 @@ export function Stage(p: StageProps) {
         <div className={styles.pv}>
           {preview.phase === 'failed' && (
             <div className={styles.ovlRow} role="status">
-              <ErrorNotice inline failure={preview.failure} component="preview" onRetry={preview.retry} />
+              <ErrorNotice failure={preview.failure} component="preview" onRetry={preview.retry} />
               <FixActions code={preview.failure.code} omit={NOTICE_OFFERS} />
             </div>
           )}
@@ -218,7 +218,7 @@ function SwitchOverlay({ sw, currentName, onRetry, onDismiss }: { sw: Exclude<Sw
         <>
           {sw.failure ? (
             <div className={styles.ovlNotice}>
-              <ErrorNotice inline onDark failure={sw.failure} component={sw.component} />
+              <ErrorNotice onDark failure={sw.failure} component={sw.component} />
               <FixActions code={sw.failure.code} omit={NOTICE_OFFERS} />
             </div>
           ) : (

@@ -18,7 +18,6 @@ export interface Bar {
   parts: { part: Part; share: number }[];
   others: number;
   split: boolean;
-  /** Bytes in use and in all, for a memory bar. */
   bytes?: { used: number; total: number };
 }
 
@@ -62,22 +61,14 @@ function add(into: Map<Part, number>, part: Part, value: number) {
 
 /** `now` against the reading before it (null for the first). */
 export function load(before: SystemUsage | null, now: SystemUsage): Load {
-  const present = PARTS.filter((p) => now.parts.some((x) => PART_OF[x.id] === p));
   const span = before ? now.cpuTotalNs - before.cpuTotalNs : 0;
   const cpuOf = new Map<Part, number>(), memOf = new Map<Part, number>(), gpuOf = new Map<Part, number>(), vramOf = new Map<Part, number>();
-  const gpuRead = new Set<Part>(), vramRead = new Set<Part>();
   for (const x of now.parts) {
     const part = PART_OF[x.id];
     add(memOf, part, x.memoryBytes);
     if (x.cpuPercent !== null) add(cpuOf, part, x.cpuPercent / 100);
-    if (x.gpuPercent !== null) {
-      add(gpuOf, part, x.gpuPercent / 100);
-      gpuRead.add(part);
-    }
-    if (x.gpuMemoryBytes !== null) {
-      add(vramOf, part, x.gpuMemoryBytes);
-      vramRead.add(part);
-    }
+    if (x.gpuPercent !== null) add(gpuOf, part, x.gpuPercent / 100);
+    if (x.gpuMemoryBytes !== null) add(vramOf, part, x.gpuMemoryBytes);
   }
   const scaled = (m: Map<Part, number>, total: number) => new Map([...m].map(([p, v]) => [p, v / total]));
 
@@ -85,16 +76,17 @@ export function load(before: SystemUsage | null, now: SystemUsage): Load {
   const memory = bar(now.memoryUsedBytes / now.memoryTotalBytes, scaled(memOf, now.memoryTotalBytes), true,
     { used: now.memoryUsedBytes, total: now.memoryTotalBytes });
   const g = now.gpu;
-  const gpu = g && g.busyPercent !== null ? bar(g.busyPercent / 100, gpuOf, gpuRead.size > 0) : null;
+  const gpu = g && g.busyPercent !== null ? bar(g.busyPercent / 100, gpuOf, gpuOf.size > 0) : null;
   const gpuMemory = g && g.memoryTotalBytes && g.memoryUsedBytes !== null
-    ? bar(g.memoryUsedBytes / g.memoryTotalBytes, scaled(vramOf, g.memoryTotalBytes), vramRead.size > 0, { used: g.memoryUsedBytes, total: g.memoryTotalBytes })
+    ? bar(g.memoryUsedBytes / g.memoryTotalBytes, scaled(vramOf, g.memoryTotalBytes), vramOf.size > 0, { used: g.memoryUsedBytes, total: g.memoryTotalBytes })
     : null;
-  const uses = present.map((part) => ({
+  const percentOf = (m: Map<Part, number>, part: Part) => (m.has(part) ? m.get(part)! * 100 : null);
+  const uses = PARTS.filter((p) => memOf.has(p)).map((part) => ({
     part,
-    cpuPercent: cpuOf.has(part) ? cpuOf.get(part)! * 100 : null,
-    memoryBytes: memOf.get(part) ?? 0,
-    gpuPercent: gpuRead.has(part) ? gpuOf.get(part)! * 100 : null,
-    gpuMemoryBytes: vramRead.has(part) ? vramOf.get(part)! : null,
+    cpuPercent: percentOf(cpuOf, part),
+    memoryBytes: memOf.get(part)!,
+    gpuPercent: percentOf(gpuOf, part),
+    gpuMemoryBytes: vramOf.get(part) ?? null,
   }));
   const members = now.parts.map((x) => ({ ...x, part: PART_OF[x.id] }));
   const sum = (values: Map<Part, number>) => [...values.values()].reduce((a, b) => a + b, 0);
@@ -109,16 +101,13 @@ export function load(before: SystemUsage | null, now: SystemUsage): Load {
   return { cpu, memory, gpu, gpuMemory, uses, members, total, cores };
 }
 
-/** Bytes as GB with one decimal from 1 GB, else whole MB. */
 export function bytesText(n: number): string {
   return n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : `${Math.round(n / 1024 ** 2)} MB`;
 }
 
-/** A share 0-1 as a whole percent, `<1%` for a share that is there but rounds to none. */
 export function percentText(share: number): string {
   return share > 0 && share < 0.005 ? '<1%' : `${Math.round(share * 100)}%`;
 }
-
 
 /** Keep small CPU shares visible even on machines with many cores. */
 export function usageText(percent: number | null): string {

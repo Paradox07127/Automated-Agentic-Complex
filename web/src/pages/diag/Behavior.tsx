@@ -68,7 +68,6 @@ function stateCells(s: CharacterState | null, offline: boolean, compact: boolean
   ];
 }
 
-/** 行为：她现在的状态，精力与心情曲线和两条决策泳道同轴，旁边列出变化原因；点原因或决策固定光标。 */
 export function Behavior(p: BehaviorProps) {
   const { t } = useTranslation('diag');
   const s = p.state;

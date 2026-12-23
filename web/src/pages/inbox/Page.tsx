@@ -1,4 +1,3 @@
-// 信箱: the game's mailbox with each version of the app as one mail, its notes read from GitHub's releases.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
@@ -132,7 +131,6 @@ export function InboxPage() {
 interface BoxProps {
   mails: readonly VersionNote[];
   read: ReadonlySet<string>;
-  /** The keys at the foot's left end. */
   foot: ReactNode;
   count: string;
   /** How old the mails are, while new ones cannot be fetched. */
@@ -254,7 +252,6 @@ function Cell({ i, tag, children }: { i: number; tag: string; children: ReactNod
   );
 }
 
-/** The mailbox's ground marks: the Endfield mark under the top, the contour map at the lower left. */
 function Deco() {
   return (
     <>
@@ -267,5 +264,4 @@ function Deco() {
   );
 }
 
-/** The line and marks along the page's bottom edge. */
 const Tail = () => <div className={styles.tail} data-g="deco" aria-hidden="true" />;

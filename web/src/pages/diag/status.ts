@@ -1,4 +1,3 @@
-// Diag view model: supervisor state, /diag/state blocks and /capabilities → process rows, link health and issues.
 import type { FailureComponent } from '../../../../protocol/errors/errors.generated.ts';
 import type { AgentdConnection, ProcessState, SupervisorTarget } from '../../bridge/protocol';
 import type { Health, VisualStateKey, WireRuntimePublic } from '../../domain';
@@ -26,12 +25,10 @@ const VOICE_ROWS: readonly ['voice' | 'voiceText', string][] = [
   ['voiceText', 'text_sidecar.py'],
 ];
 
-/** One supervised child. */
 export interface Child {
   kind: 'running' | 'starting' | 'stopped' | 'backoff' | 'portInUse' | 'external' | 'failed' | 'unknown';
   /** Backoff seconds, for `backoff`. */
   backoff_s?: number;
-  /** Failure text, for `failed`. */
   reason?: string;
 }
 
@@ -69,14 +66,12 @@ export interface DiagProcess {
   state_text: string;
   /** Why it is restarting or failed, as the shell reports it; absent when it reports none. */
   cause?: Failure;
-  healthy: boolean;
   pid: number | null;
   /** Share of one core in percent, from supervisor.state; null when not read. */
   cpu_percent: number | null;
-  cores?: number;
+  cores: number;
   memory_mb: number | null;
   backoff_s?: number;
-  /** supervisor.restart accepts it. */
   restartable: boolean;
 }
 
@@ -93,10 +88,11 @@ function causeOf(s: ProcessState | undefined, c: Child): Failure | undefined {
 
 /** 后台服务, 角色, the `ssh` and `local` services and the voice engine's processes from supervisor.state; agentd also from the
  *  bridge connection. */
-export function processesOf(sup: Supervised | null, connection: AgentdConnection | null, cores = 1): DiagProcess[] {
+export function processesOf(sup: Supervised, connection: AgentdConnection | null, cores = 1): DiagProcess[] {
   const row = (key: ProcKey, name: string, sub: string): DiagProcess => {
-    const c = parseChild(sup?.[key]?.state);
-    const cause = causeOf(sup?.[key], c);
+    const s = sup[key];
+    const c = parseChild(s?.state);
+    const cause = causeOf(s, c);
     let [tone, text] = [CHILD_TONE[c.kind], childText(c.kind)];
     const state = text;
     if (cause) text = i18next.t('diag:process.withReason', { state: text, reason: failureWords(cause, PART_OF[key]).reason });
@@ -111,45 +107,41 @@ export function processesOf(sup: Supervised | null, connection: AgentdConnection
       status_text: text,
       state_text: cause ? state : text,
       ...(cause ? { cause } : {}),
-      healthy: tone === 'running',
-      pid: sup?.[key]?.pid ?? null,
+      pid: s?.pid ?? null,
       cores,
-      cpu_percent: sup?.[key]?.cpuPercent ?? null,
-      memory_mb: sup?.[key]?.memoryMB ?? null,
-      ...(c.kind === 'backoff' && sup?.[key]?.backoff != null ? { backoff_s: sup[key].backoff } : {}),
+      cpu_percent: s?.cpuPercent ?? null,
+      memory_mb: s?.memoryMB ?? null,
+      ...(c.kind === 'backoff' && s?.backoff != null ? { backoff_s: s.backoff } : {}),
       restartable: key === 'agentd' || key === 'avatar',
     };
   };
-  const services = SERVICE_ROWS.filter((k) => sup?.[k]).map((k) => row(k, i18next.t(`diag:process.service.${k}.name`), i18next.t(`diag:process.service.${k}.sub`)));
-  const voice = VOICE_ROWS.filter(([k]) => sup?.[k]).map(([k, sub]) => row(k, i18next.t(`diag:process.voice.${k}`), sub));
+  const services = SERVICE_ROWS.filter((k) => sup[k]).map((k) => row(k, i18next.t(`diag:process.service.${k}.name`), i18next.t(`diag:process.service.${k}.sub`)));
+  const voice = VOICE_ROWS.filter(([k]) => sup[k]).map(([k, sub]) => row(k, i18next.t(`diag:process.voice.${k}`), sub));
   return [row('agentd', procName('agentd'), 'agentd'), row('avatar', procName('avatar'), i18next.t('diag:shared.renderHost')), ...services, ...voice];
 }
 
-/** A restartable process's name. */
 export const procName = (k: SupervisorTarget): string => (k === 'agentd' ? i18next.t('diag:shared.agentd') : i18next.t('common:nav.operator'));
 
+const SERVICE_LIMIT = { cpu: [20, 50], mem: [64, 128] } as { cpu: [number, number]; mem: [number, number] };
 /** Attention and too-high lines per process: CPU as a share of one core in percent, memory in MB. */
-export const LIMITS: Readonly<Record<ProcKey, { cpu: [number, number]; mem: [number, number] }>> = {
+export const LIMITS: Readonly<Record<ProcKey, typeof SERVICE_LIMIT>> = {
   agentd: { cpu: [50, 100], mem: [600, 1024] },
   avatar: { cpu: [120, 250], mem: [1536, 3072] },
-  tts: { cpu: [20, 50], mem: [64, 128] },
-  tts_api: { cpu: [20, 50], mem: [64, 128] },
-  tts_openai: { cpu: [20, 50], mem: [64, 128] },
-  tts_breeze: { cpu: [20, 50], mem: [64, 128] },
-  motion: { cpu: [20, 50], mem: [64, 128] },
-  mocap: { cpu: [20, 50], mem: [64, 128] },
-  llm: { cpu: [20, 50], mem: [64, 128] },
+  tts: SERVICE_LIMIT,
+  tts_api: SERVICE_LIMIT,
+  tts_openai: SERVICE_LIMIT,
+  tts_breeze: SERVICE_LIMIT,
+  motion: SERVICE_LIMIT,
+  mocap: SERVICE_LIMIT,
+  llm: SERVICE_LIMIT,
   voice: { cpu: [150, 400], mem: [1536, 3072] },
   voiceText: { cpu: [50, 100], mem: [384, 768] },
 };
 
-/** Past the attention line → warn, past the too-high line → bad. */
 export const levelOf = (v: number | null, [warn, bad]: [number, number]): 'warn' | 'bad' | null => (v == null ? null : v >= bad ? 'bad' : v >= warn ? 'warn' : null);
 
-/** The lamp of a process row: a running one is green, the rest keep their state. */
 export const lampOf = (p: DiagProcess): VisualStateKey => (p.tone === 'running' ? 'ok' : p.tone);
 
-/** Link health; the avatar node carries the supervisor's backoff seconds. */
 export function healthOf(
   connection: AgentdConnection,
   runtime: WireRuntimePublic | null,
@@ -166,8 +158,6 @@ export interface DiagIssue {
   id: string;
   title: string;
   detail: string;
-  /** agentd's reason code, for the tooltip. */
-  code?: string;
   to: NavTarget | null;
 }
 
@@ -220,7 +210,6 @@ export function issuesOf(caps: WireCapabilities | null): DiagIssue[] {
       id: name,
       title: i18next.t(it.state === 'unavailable' ? 'diag:cap.unavailable' : 'diag:cap.limited', { name: CAP_LABEL[name] ?? name }),
       detail: it.reason ? capReason(it.reason) : i18next.t('diag:cap.noReason'),
-      ...(it.reason ? { code: it.reason } : {}),
       to: (it.reason ? REASON_FIX[it.reason] : undefined) ?? CAP_FIX[name] ?? null,
     }));
 }

@@ -8,15 +8,11 @@ import styles from './KernelChain.module.css';
 
 /** 内核就绪链：已安装 → 入口可用 → 已登录；版本仅供诊断，工具边界在实际执行时核验。 */
 export interface KernelChainProps {
-  /** 当前内核 */
   runtime: RuntimeInfo;
   /** 可改用的已登录内核 */
   alternative?: RuntimeInfo | null;
-  /** 复制恢复命令 */
   onCopy?: (command: string) => void;
-  /** 在终端运行（经原生桥） */
   onRunInTerminal?: (command: string) => void;
-  /** 改用另一个内核 */
   onSwitch?: (id: string) => void;
 }
 

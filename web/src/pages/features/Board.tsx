@@ -5,7 +5,7 @@ import { PageHeaderSlot } from '../../shell/headerSlot';
 import { pluginKey, usePlugins } from '../../shell/plugins';
 import { pageKeysOff } from '../../ui';
 import { FeatureIcon, TechTag } from '../../ui/game';
-import { boundsOf, Canvas, fitView, layout, type CanvasGroupProps, type CanvasJoinSpec, type CanvasNodeSpec, type CanvasPoint, type CanvasView, type CanvasWire } from '../../ui/canvas';
+import { boundsOf, Canvas, fitView, layout, type CanvasGroupProps, type CanvasJoinSpec, type CanvasNodeSpec, type CanvasPoint, type CanvasView } from '../../ui/canvas';
 import { useSettings } from '../settings/ctx';
 import { FeatureServices, usePluginsState } from '../settings/featureState';
 import { useComponents } from '../settings/groups/Components';
@@ -34,7 +34,6 @@ export function useSavedOn(): (id: string) => boolean {
   }, [model.vals, running]);
 }
 
-/** Whether a node is on: a user plug-in's switch is agentd's own, a built-in's as saved. */
 export function useFeatureOn(entries: FeatureEntry[]): (id: string) => boolean {
   const saved = useSavedOn();
   return useMemo(() => {
@@ -84,8 +83,7 @@ export function useFeatureEntries(): FeatureEntry[] {
   }, [q.data, shown]);
 }
 
-/** 功能 as a free canvas: a frame per section with how many are on, a node per plug-in, wires from each prerequisite to what it frees
- *  (yellow while it runs, grey dashes while off; a diamond for any one of several); the picked node's details at the right. */
+/** 功能 as a canvas: a wire runs from each prerequisite to what it frees; a diamond stands for any one of several. */
 export function FeatureBoard() {
   const { t, i18n } = useTranslation(['settings', 'common']);
   const { item } = useSettings();
@@ -94,17 +92,12 @@ export function FeatureBoard() {
   const services = useServices();
   // Only the voice and mocap cards show a component; a restart for one is 关于's.
   const components = useComponents({ enabled: on('voice') || on('motion_capture') });
-  // A developer plug-in shows only in 开发者模式.
-  const items = useMemo(() => entries.map((e) => ({ id: e.id, requires: e.requires, section: e.section })), [entries]);
   const byId = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
-  const graph = useMemo(() => featureGraph(items, on), [items, on]);
-  const home = useMemo(() => homeLayout(items), [items]);
+  const graph = useMemo(() => featureGraph(entries, on), [entries, on]);
+  const home = useMemo(() => homeLayout(entries), [entries]);
   const [moved, setMoved] = useState<Record<string, CanvasPoint>>({});
   const [goal, setGoal] = useState<CodexGoal>('all');
-  const goalSet = useMemo(() => {
-    if (goal === 'all') return null;
-    return new Set<string>(SHOWCASE_ITEMS.filter((s) => s.goal === goal).map((s) => s.id));
-  }, [goal]);
+  const goalSet = useMemo(() => (goal === 'all' ? null : new Set<string>(SHOWCASE_ITEMS.filter((s) => s.goal === goal).map((s) => s.id))), [goal]);
 
   // A link to a plug-in or one of its rows picks its node; otherwise the first one.
   // A node's own switch picks that node: cardOf sends plugins.harness_bridge to 「AI 对话」, where 设置 draws it.
@@ -118,30 +111,26 @@ export function FeatureBoard() {
   const lang = i18n.language;
   const nodes = useMemo((): CanvasNodeSpec[] => {
     const at = (id: string) => moved[id] ?? home[id]!;
-    return [
-      ...graph.nodes.map((n): CanvasNodeSpec => ({
-        id: n.id,
-        ...at(n.id),
-        ...NODE,
-        state: n.state,
-        label: t('featureBoard.nodeLabel', { name: nameOf(n.id, byId.get(n.id)?.user), state: t(`featureBoard.state.${n.state}`) }),
-        ...(n.section === 'custom' ? { badge: t('featureBoard.plugin') } : {}),
-        children: <NodeBody entry={byId.get(n.id)!} state={n.state} dim={goalSet != null && !goalSet.has(n.id)} />,
-      })),
-    ];
+    return graph.nodes.map((n): CanvasNodeSpec => ({
+      id: n.id,
+      ...at(n.id),
+      ...NODE,
+      state: n.state,
+      label: t('featureBoard.nodeLabel', { name: nameOf(n.id, byId.get(n.id)?.user), state: t(`featureBoard.state.${n.state}`) }),
+      ...(n.section === 'custom' ? { badge: t('featureBoard.plugin') } : {}),
+      children: <NodeBody entry={byId.get(n.id)!} state={n.state} dim={goalSet != null && !goalSet.has(n.id)} />,
+    }));
     // `lang`: the text again in another display language.
   }, [graph, home, moved, lang, byId, goalSet]);
   const groups = useMemo(
     (): CanvasGroupProps[] =>
       graph.sections.flatMap((s) => {
         const spec = SECTIONS.find((x) => x.id === s.id)!;
-        // 自定义插件 shows once the user has a plug-in of their own: importing one has no backend yet.
         if (s.members.length === 0) return [];
         return [{ id: s.id, members: s.members, title: t(`featureBoard.sections.${s.id}`), count: `${s.lit}/${s.members.length}`, ...(spec.tone ? { tone: spec.tone } : {}), ...(spec.dashed ? { dashed: true } : {}) }];
       }),
     [graph, lang],
   );
-  const wires: CanvasWire[] = graph.wires;
   const joins = useMemo((): CanvasJoinSpec[] => graph.joins.map((j) => ({ ...j, label: t('featureBoard.any') })),
     [graph, lang]);
   const legend = useMemo(
@@ -162,7 +151,7 @@ export function FeatureBoard() {
     const el = box.current;
     if (!el || el.clientWidth === 0 || (fitted.current?.w === el.clientWidth && fitted.current.h === el.clientHeight)) return;
     fitted.current = { w: el.clientWidth, h: el.clientHeight };
-    const frames = [...layout(nodes, joins, wires, groups).frames.values()];
+    const frames = [...layout(nodes, joins, graph.wires, groups).frames.values()];
     // The goal filters float over the canvas's top: the frames start below them.
     const top = goals.current ? goals.current.offsetTop + goals.current.offsetHeight : 0;
     const whole = fitView(frames, { w: el.clientWidth, h: el.clientHeight - LEGEND_ROW - top }, FIT_PAD);
@@ -175,10 +164,9 @@ export function FeatureBoard() {
     refit.current = fit;
     fit();
   });
-  // A new window size fits the canvas again.
   useLayoutEffect(() => {
     const el = box.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
+    if (!el) return;
     const ro = new ResizeObserver(() => refit.current());
     ro.observe(el);
     return () => ro.disconnect();
@@ -191,7 +179,7 @@ export function FeatureBoard() {
     const el = box.current;
     const capsule = el?.querySelector('[data-legend]');
     const zoom = el?.querySelector('[data-stub="CanvasZoomBar"]');
-    if (!el || !capsule || !zoom || !hint.current || typeof ResizeObserver === 'undefined') return;
+    if (!el || !capsule || !zoom || !hint.current) return;
     const words = hint.current;
     const place = () => {
       const left = el.getBoundingClientRect().left;
@@ -249,7 +237,7 @@ export function FeatureBoard() {
             view={view}
             onView={setView}
             nodes={nodes}
-            wires={wires}
+            wires={graph.wires}
             joins={joins}
             groups={groups}
             selected={picks}
@@ -268,7 +256,7 @@ export function FeatureBoard() {
           // A click in the details picks their node: a switch turned there does not move a link's row to its other card.
           <aside className={styles.side} aria-label={nameOf(picks, byId.get(picks)?.user)} data-guide="features-detail" onClickCapture={() => pick(picks)} onKeyDown={closeSide}>
             {byId.get(picks)?.user ? (
-              <PluginDetail key={picks} entry={byId.get(picks) as FeatureEntry & { user: NonNullable<FeatureEntry['user']> }} graph={graph} items={items} on={on} onPick={pick} onRemoved={() => pick(null)} />
+              <PluginDetail key={picks} entry={byId.get(picks) as FeatureEntry & { user: NonNullable<FeatureEntry['user']> }} graph={graph} items={entries} on={on} onPick={pick} onRemoved={() => pick(null)} />
             ) : (
               <FeatureDetail key={picks} id={picks as PluginId} graph={graph} items={entries} on={on} services={services} components={components} onPick={pick} />
             )}

@@ -11,7 +11,6 @@ import styles from './Proc.module.css';
 export interface ProcessesProps {
   /** supervisor.state rows; null before the first read. */
   rows: DiagProcess[] | null;
-  /** Why supervisor.state could not be read. */
   error: string | null;
   onRetry: () => void;
   samples: readonly ProcSample[];
@@ -26,13 +25,9 @@ export interface ProcessesProps {
   highlight: ProcKey | null;
   onRestart: (target: 'agentd' | 'avatar') => void;
   onLogs: (key: ProcKey) => void;
-  /** A service's card in 设置. */
   onService: (key: ServiceId) => void;
 }
 
-const SERVICES: ReadonlySet<ProcKey> = new Set(SERVICE_ROWS);
-
-/** 进程：one statistic row per supervised process; the CPU / 内存 switch picks what every curve draws. */
 export function Processes({ rows, error, onRetry, samples, now, metric, onMetric, uptime, agentdGone, actions, highlight, onRestart, onLogs, onService }: ProcessesProps) {
   const mins = Math.max(1, Math.round((now - (samples[0]?.at ?? now)) / 60_000));
   const { t } = useTranslation(['diag', 'common']);
@@ -43,18 +38,16 @@ export function Processes({ rows, error, onRetry, samples, now, metric, onMetric
         micro="PROCESS MONITOR"
         info={t('proc.info')}
         right={
-          <>
-            <GameSeg
-              label={t('proc.curve')}
-              size="sm"
-              value={metric}
-              options={[
-                { value: 'cpu', label: 'CPU' },
-                { value: 'mem', label: t('shared.memory') },
-              ]}
-              onChange={(v) => onMetric(v === 'mem' ? 'mem' : 'cpu')}
-            />
-          </>
+          <GameSeg
+            label={t('proc.curve')}
+            size="sm"
+            value={metric}
+            options={[
+              { value: 'cpu', label: 'CPU' },
+              { value: 'mem', label: t('shared.memory') },
+            ]}
+            onChange={(v) => onMetric(v as 'cpu' | 'mem')}
+          />
         }
       />
       {error && !rows ? (
@@ -86,7 +79,7 @@ export function Processes({ rows, error, onRetry, samples, now, metric, onMetric
                 highlight={highlight === p.key}
                 onLogs={() => onLogs(p.key)}
                 onRestart={() => onRestart(p.key as 'agentd' | 'avatar')}
-                onFix={SERVICES.has(p.key) && lampOf(p) !== 'ok' ? () => onService(p.key as ServiceId) : undefined}
+                onFix={SERVICE_ROWS.includes(p.key as ServiceId) && lampOf(p) !== 'ok' ? () => onService(p.key as ServiceId) : undefined}
               />
             ))}
           </div>

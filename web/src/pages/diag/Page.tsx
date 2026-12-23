@@ -1,4 +1,3 @@
-// 诊断: 现在 (NowView) and 回看 (对话轮次, 事件线, 行为决策, 日志) under one set of tabs.
 import { Navigate } from '@tanstack/react-router';
 import { useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -26,7 +25,6 @@ function DiagTabs() {
     <Tabs label={t('tabs.label')} keys={false} value={tab} tabs={TABS.map((x) => ({ id: x.id, label: tabLabel(x.id), icon: x.icon, mark: marks[x.id], gap: x.id === 'turns' }))} onChange={(id) => setTab(asTab(id) ?? 'overview')} />
   );
 
-  // 1–9 jump to a tab.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || pageKeysOff(e)) return;

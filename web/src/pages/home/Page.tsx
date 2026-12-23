@@ -1,5 +1,4 @@
-// 主页：手表菜单（watchpanel_pc）。中间是她的状态、要你批准的第一件事和待处理计数，左边四个大键是主要页面，右边两列方键是动作和各页的分页（上下滚动），
-// 左上是设置、公告和信箱，右上时钟条和消息横幅，左下角色卡，底部两个黄槽是打开对话和每日简报。
+// 主页：手表菜单（watchpanel_pc）。
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type UIEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
@@ -141,7 +140,6 @@ export function HomePage() {
     setQuitBusy(false);
   };
   const confirmQuit = () => {
-    if (quitBusy) return;
     setQuitBusy(true);
     void getBridge()
       .app.action('quit')
@@ -276,7 +274,6 @@ export function HomePage() {
   // agentd keeps her body's state while the shell hides her.
   const hidden = useRuntimeSnapshot()[0]?.visibility.hidden === true;
   const doing = [snap.role?.app ? t('page.currentApp', { app: unhidden(snap.role.app) }) : null, hidden ? t('status.process.hidden') : snap.role?.doing].filter(Boolean).join(' │ ');
-  // Her state on the disc, from /character/state, which no plug-in owns.
   const her = useQuery({ queryKey: ['character', 'state'], queryFn: readState, enabled: state !== 'loading', refetchInterval: 60_000 }).data;
   const herNow = her ? [doingWord(her.activity), her.labels.mood ? t('page.mood', { mood: stateWord('mood', her.labels.mood) }) : null].filter(Boolean).join(' │ ') || null : null;
   const card = useMemo(

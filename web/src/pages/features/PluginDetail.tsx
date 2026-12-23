@@ -11,7 +11,7 @@ import { FeatureIcon, SideKV } from '../../ui/game';
 import { useSettings } from '../settings/ctx';
 import { permMissingText } from '../settings/perms';
 import { SettleSlider } from '../settings/SettleSlider';
-import { costText, entriesOf, iconOf, nameOf, type FeatureEntry } from './entries';
+import { costText, entriesOf, iconOf, nameOf, outboundOf, type FeatureEntry } from './entries';
 import { TAG_TONE, unmet, type FeatureGraph, type FeatureItem } from './graph';
 import styles from './board.module.css';
 
@@ -38,7 +38,6 @@ function TextSetting({ title, value, onSave }: { title: string; value: string; o
   return <Field label={title} size="sm" value={draft} onChange={setDraft} onBlur={() => void save()} />;
 }
 
-/** One row of a user plug-in's own settings, saved as it changes; a slider once it comes to rest. */
 function SettingRow({ row, onSave }: { row: UserPluginSetting; onSave: (value: unknown) => Promise<boolean> }) {
   const title = localized(row.title);
   let control: ReactNode;
@@ -51,38 +50,16 @@ function SettingRow({ row, onSave }: { row: UserPluginSetting; onSave: (value: u
   return <SRow id={`plugin-${row.key}`} title={title} control={control} data-row={row.key} />;
 }
 
-interface PluginDetailProps {
-  entry: FeatureEntry & { user: UserPlugin };
-  graph: FeatureGraph;
-  items: readonly FeatureItem[];
-  on: (id: string) => boolean;
-  onPick: (id: string) => void;
-  /** It was removed: the canvas picks another node. */
-  onRemoved: () => void;
-}
-
-/**
- * A user plug-in's details: what it does; where it is from and what it needs; its own rows; where its actions show; what it
- * needs, sends and costs as agentd works them out from its inputs; 移除插件… and the key that turns it on or off. Each change goes
- * to agentd's PUT and DELETE /plugins/:id and takes effect at once.
- */
-export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: PluginDetailProps) {
-  const { t } = useTranslation(['userPlugins', 'settings', 'common']);
-  const { perms, runtime, goRow } = useSettings();
+/** A user plug-in's switch and settings, saved with agentd's PUT /plugins/:id; false when agentd refused. */
+export function useSavePlugin(id: string) {
+  const { t } = useTranslation('userPlugins');
   const qc = useQueryClient();
-  const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [removing, setRemoving] = useState(false);
-  const p = entry.user;
-  const name = nameOf(p.id, p);
-  const state = graph.nodes.find((n) => n.id === p.id)!.state;
-  const broken = p.state === 'broken';
   const refresh = () => qc.invalidateQueries({ queryKey: PLUGIN_TABLE_KEY });
-
-  const change = async (body: { on?: boolean; settings?: Record<string, unknown> }) => {
+  const save = async (body: { on?: boolean; settings?: Record<string, unknown> }) => {
     setBusy(true);
     try {
-      await put(`/plugins/${seg(p.id)}`, body);
+      await put(`/plugins/${seg(id)}`, body);
       await refresh();
       return true;
     } catch (e) {
@@ -92,6 +69,29 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
       setBusy(false);
     }
   };
+  return { busy, save, refresh };
+}
+
+interface PluginDetailProps {
+  entry: FeatureEntry & { user: UserPlugin };
+  graph: FeatureGraph;
+  items: readonly FeatureItem[];
+  on: (id: string) => boolean;
+  onPick: (id: string) => void;
+  onRemoved: () => void;
+}
+
+/** What it needs, sends and costs is as agentd works it out from its inputs; each change takes effect at once. */
+export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: PluginDetailProps) {
+  const { t } = useTranslation(['userPlugins', 'settings', 'common']);
+  const p = entry.user;
+  const { perms, runtime, goRow } = useSettings();
+  const { busy, save, refresh } = useSavePlugin(p.id);
+  const [asking, setAsking] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const name = nameOf(p.id, p);
+  const state = graph.nodes.find((n) => n.id === p.id)!.state;
+  const broken = p.state === 'broken';
   const remove = async () => {
     setRemoving(true);
     try {
@@ -177,7 +177,7 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
             {p.settings.length ? (
               <div className={styles.rows}>
                 {p.settings.map((row) => (
-                  <SettingRow key={row.key} row={row} onSave={(value) => change({ settings: { [row.key]: value } })} />
+                  <SettingRow key={row.key} row={row} onSave={(value) => save({ settings: { [row.key]: value } })} />
                 ))}
               </div>
             ) : (
@@ -197,8 +197,7 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
               look="facts"
               items={[
                 { key: t('settings:featureBoard.perm'), value: permRows.length ? permRows.join(t('listSep')) : t('settings:featureBoard.permNone') },
-                // The conversation goes with every action; named alone only when it reads nothing else.
-                { key: t('settings:featureBoard.sends'), value: p.outbound.filter((k) => k !== 'kernel' || p.outbound.length === 1).map((k) => t(`outbound.${k as 'kernel'}`)).join(t('listSep')) },
+                { key: t('settings:featureBoard.sends'), value: outboundOf(p).join(t('listSep')) },
                 { key: t('settings:featureBoard.cost'), value: costText(p.cost, runtime) },
               ]}
             />
@@ -211,11 +210,11 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
         </Btn>
         {!broken &&
           (p.on ? (
-            <Btn variant="secondary" size="lg" minWidth={180} tail="close" disabled={busy} onClick={() => void change({ on: false })}>
+            <Btn variant="secondary" size="lg" minWidth={180} tail="close" disabled={busy} onClick={() => void save({ on: false })}>
               {t('settings:featureBoard.turnOff')}
             </Btn>
           ) : (
-            <Btn variant="primary" size="lg" minWidth={180} disabled={busy} onClick={() => void change({ on: true })}>
+            <Btn variant="primary" size="lg" minWidth={180} disabled={busy} onClick={() => void save({ on: true })}>
               {t('settings:featureBoard.turnOn')}
             </Btn>
           ))}

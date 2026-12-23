@@ -22,11 +22,9 @@ export type DiagTab = 'overview' | 'proc' | 'render' | 'flow' | 'state';
 /** /capabilities items that land on the 角色内核 row; `voice` lands on the 语音 row, the rest go to the bar above. */
 const KERNEL_CAPS = new Set(['generation', 'mouth', 'personal_agent']);
 
-/** The last hour of the turn pipeline, for its run row. */
 export interface FlowBrief {
   turns: number;
   fails: number;
-  /** 「语音」失败 2 次: the node with most failures. */
   worst: { label: string; n: number } | null;
   approvals: number;
   /** Why /trace/turns could not be read, while nothing has been; null otherwise. */
@@ -113,11 +111,11 @@ export function Overview({ rows, ...p }: OverviewProps & { rows: ReturnType<type
           tone="warning"
           message={`${i.title} │ ${i.detail}`}
           extra={
-            i.to ? (
-              <Btn size="sm" onClick={() => i.to && p.go(i.to)}>
+            i.to && (
+              <Btn size="sm" onClick={() => p.go(i.to!)}>
                 {t('common:actions.goToSettings')}
               </Btn>
-            ) : undefined
+            )
           }
         />
       ))}
@@ -154,7 +152,6 @@ const tick = (value: string, unit: string | undefined, label: string, tone: 'mai
     <ReadTick key={label} value={value} unit={unit} label={label} tone={tone} />
   );
 
-/** The rows' content from the health, process and /diag/state reads. */
 export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
   const gone = p.staleAt != null;
   const at = p.staleAt ? formatClock(p.staleAt) : null;
@@ -163,7 +160,6 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
   const avatar = proc('avatar');
   const services = SERVICE_ROWS.flatMap((k) => proc(k) ?? []);
   const h = p.health;
-  const caps = (ids: (id: string) => boolean) => p.issues.filter((i) => ids(i.id));
   const t = i18next.t;
   const unknown = t('common:status.unknown');
 
@@ -188,13 +184,13 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
             ? t('diag:overview.agentd.upFor', { time: formatDuration(p.now - h.agentd.started_at) })
             : t('diag:overview.agentd.linkOk'),
     reads: [
-      tick(cpuV, cpuU, 'CPU', levelOf(gone || agentd?.cpu_percent == null ? null : agentd.cpu_percent * (agentd.cores ?? 1), LIMITS.agentd.cpu) ?? 'main'),
+      tick(cpuV, cpuU, 'CPU', levelOf(gone || agentd?.cpu_percent == null ? null : agentd.cpu_percent * agentd.cores, LIMITS.agentd.cpu) ?? 'main'),
       tick(memV, memU, t('diag:shared.memory'), levelOf(gone ? null : (agentd?.memory_mb ?? null), LIMITS.agentd.mem) ?? 'ink', true),
     ],
     go: { label: t('diag:shared.viewProc'), onClick: () => p.onTab('proc') },
   };
 
-  const kernelIssue = caps((id) => KERNEL_CAPS.has(id))[0];
+  const kernelIssue = p.issues.find((i) => KERNEL_CAPS.has(i.id));
   const rt = p.runtime;
   const runtimeRow: Row = {
     key: 'runtime',
@@ -219,7 +215,6 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
     go: { label: t('diag:overview.runtime.go'), external: true, onClick: () => p.go(kernelIssue?.to ?? { page: 'settings', group: 'kernel', item: 'kernel' }) },
   };
 
-  const p95 = (v: number | null) => (v == null ? ['—', undefined] : [v.toFixed(1), 'ms']) as [string, string | undefined];
   const backoff = avatar?.backoff_s;
   const avatarRow: Row = {
     key: 'avatar',
@@ -247,7 +242,7 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
       ) : undefined,
     reads:
       p.fps != null
-        ? [tick(String(Math.round(p.fps)), 'fps', t('diag:host.fps')), tick(...p95(p.p95), 'P95', p.over > 0 ? 'warn' : 'ink', true)]
+        ? [tick(String(Math.round(p.fps)), 'fps', t('diag:host.fps')), tick(p.p95?.toFixed(1) ?? '—', p.p95 == null ? undefined : 'ms', 'P95', p.over > 0 ? 'warn' : 'ink', true)]
         : undefined,
     micro: 'AVATAR',
     go: { label: t('diag:overview.avatar.go'), onClick: () => p.onTab('render') },
@@ -255,7 +250,7 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
 
   const tts = p.d?.connections.tts;
   const v = h?.voice.state ?? 'unknown';
-  const voiceIssue = caps((id) => id === 'voice')[0];
+  const voiceIssue = p.issues.find((i) => i.id === 'voice');
   const retry = h?.voice.retryAfterS;
   const reason = h?.voice.reason;
   const said = voiceText(v, null, reason);

@@ -5,10 +5,10 @@ import type { AgenticComplexBridge } from '../../bridge/protocol';
 import { get, seg } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
 import { pushDiagState, useDiagState } from '../../data/diag';
+import { fromTraceTurn } from '../../domain/adapt';
 import { useRuntimePublic } from '../../data/runtime';
 import type { RenderSample, WireTraceTurn } from '../../domain';
 import { DAY, HOUR, isoWithOffset } from '../../domain/units';
-import { turnsView, TURN_LIMIT, type DiagTurns } from './model';
 import type { WireCapabilities, WireDiagItem, WireTraceEvent, WireTurnEvents } from './wire';
 import type { DiagTab } from './Overview';
 import { AGENTD_CONNECTION_KEY, useAgentdConnection } from '../../data/agentdConnection';
@@ -43,11 +43,12 @@ export function useDiagSnap(enabled: boolean) {
   return { data: q.data, isError: q.isError, error: q.error, at };
 }
 
-/** Bridge-side readings the page needs besides `/diag/state`; each push of the diag stream re-reads those `tab` shows. */
-export function useSideReads(enabled: boolean, tab: DiagTab) {
+/** Bridge-side readings the page needs besides `/diag/state`; each push of the diag stream re-reads those `tab` shows.
+ *  `poll`: supervisor.state is read again every 2 s without a push. */
+export function useSideReads(enabled: boolean, tab: DiagTab, poll: boolean) {
   const bridge = getBridge();
   const qc = useQueryClient();
-  const supervisor = useQuery({ queryKey: ['diag', 'supervisor'], queryFn: () => readSupervisor(qc), enabled, ...opts });
+  const supervisor = useQuery({ queryKey: ['diag', 'supervisor'], queryFn: () => readSupervisor(qc), enabled, refetchInterval: poll && 2000, refetchIntervalInBackground: true, ...opts });
   const connection = useAgentdConnection(enabled);
   const caps = useQuery({ queryKey: ['diag', 'capabilities'], queryFn: () => get<WireCapabilities>('/capabilities'), enabled, ...opts });
   const avatar = useQuery({ queryKey: ['diag', 'avatar'], queryFn: () => bridge.avatar.details(), enabled: enabled && bridge.capabilities.avatar && (tab === 'overview' || tab === 'render'), ...opts });
@@ -90,11 +91,8 @@ export function useDiagStream(live: boolean, onItem: (kind: 'trace' | 'decision'
       (e) => {
         if (e.event === 'state') {
           pushDiagState(qc, e.data);
-          void qc.invalidateQueries({ queryKey: ['diag', 'supervisor'] });
           void qc.invalidateQueries({ queryKey: AGENTD_CONNECTION_KEY });
-          void qc.invalidateQueries({ queryKey: ['diag', 'avatar'] });
-          void qc.invalidateQueries({ queryKey: ['diag', 'capabilities'] });
-          void qc.invalidateQueries({ queryKey: ['diag', 'permissions'] });
+          for (const read of ['supervisor', 'avatar', 'capabilities', 'permissions']) void qc.invalidateQueries({ queryKey: ['diag', read] });
         } else if (e.event === 'trace' || e.event === 'decision') item.current(e.event, JSON.parse(e.data) as WireDiagItem);
         else if (e.event === 'reset' || e.event === 'gap') reset();
       },
@@ -103,14 +101,19 @@ export function useDiagStream(live: boolean, onItem: (kind: 'trace' | 'decision'
   }, [live, qc]);
 }
 
+/** `/trace/turns` limit cap (trace_store.py PAGE_MAX). */
+const TURN_LIMIT = 200;
+
+/** The turns of `range`, newest first, as agentd sends them. */
 export function useTurns(range: '24h' | '7d', enabled: boolean) {
-  return useQuery<DiagTurns, Error>({
+  return useQuery({
     queryKey: ['diag', 'turns', range],
     queryFn: async () => {
       const end = appNow();
-      const start = end - (range === '7d' ? 7 * DAY : DAY);
-      const r = await get<{ turns: WireTraceTurn[] }>(`/trace/turns?since=${encodeURIComponent(isoWithOffset(start))}&limit=${TURN_LIMIT}`);
-      return turnsView(r.turns, start, end);
+      const since = isoWithOffset(end - (range === '7d' ? 7 * DAY : DAY));
+      const r = await get<{ turns: WireTraceTurn[] }>(`/trace/turns?since=${encodeURIComponent(since)}&limit=${TURN_LIMIT}`);
+      // `truncated`: the read hit the row limit, so older turns are missing.
+      return { end, truncated: r.turns.length >= TURN_LIMIT, turns: r.turns.map(fromTraceTurn) };
     },
     // The other range's rows hold the last hour too, so the flow keeps them while this range is read.
     placeholderData: keepPreviousData,
@@ -126,7 +129,7 @@ export function useFailEvents(ids: readonly string[]) {
 
 /** The last hour of /trace/decisions: the coding-tool lane's sessions and approvals. */
 export function useDecisions(enabled: boolean) {
-  return useQuery<WireTraceEvent[], Error>({
+  return useQuery({
     queryKey: ['diag', 'decisions', 'hour'],
     queryFn: async () => (await get<{ events: WireTraceEvent[] }>(`/trace/decisions?since=${encodeURIComponent(isoWithOffset(appNow() - HOUR))}&limit=100`)).events,
     enabled,

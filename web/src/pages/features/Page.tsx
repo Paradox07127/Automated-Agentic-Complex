@@ -7,8 +7,6 @@ import { SettingsBody } from '../settings/Page';
 import { FeatureBoard } from './Board';
 import { FeatureList } from './List';
 
-/** 功能: every plug-in on a canvas of sections and prerequisite wires, its details and own rows beside it; or as cards in a list
- *  (`?view=list`), each with its switch, facts and 细项 ». */
 export function FeaturesPage() {
   const { t } = useTranslation('settings');
   const { demo } = useDemo();

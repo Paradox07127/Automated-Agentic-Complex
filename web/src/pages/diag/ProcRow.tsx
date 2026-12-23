@@ -34,12 +34,10 @@ export interface ProcRowProps {
   onFix?: (() => void) | undefined;
 }
 
-/** One process as a statistic row: dark name plate │ curve since the page opened with its two threshold lines │ CPU and memory │ 日志, 重启. */
 export function ProcRow({ p, metric, samples, now, uptime, stale, action, highlight, onLogs, onRestart, onFix }: ProcRowProps) {
   const { t } = useTranslation(['diag', 'common']);
   const thresholds = LIMITS[p.key];
-  const cores = p.cores ?? 1;
-  const lim = { mem: thresholds.mem, cpu: [thresholds.cpu[0] / cores, thresholds.cpu[1] / cores] as [number, number] };
+  const lim = { mem: thresholds.mem, cpu: [thresholds.cpu[0] / p.cores, thresholds.cpu[1] / p.cores] as [number, number] };
   const metricName = metric === 'cpu' ? 'CPU' : t('shared.memory');
   const [warn, bad] = lim[metric];
   const pts = useMemo(() => samples.map((s): Pt => [s.at, (metric === 'cpu' ? s.cpu : s.mem)[p.key] ?? null]), [samples, metric, p.key]);
@@ -62,6 +60,8 @@ export function ProcRow({ p, metric, samples, now, uptime, stale, action, highli
   const [memV, memU] = stale ? ['—', undefined] : memParts(p.memory_mb);
   const state = stale ? 'failed' : lampOf(p);
   const busy = action?.phase === 'busy';
+  const sub = p.pid != null ? `${p.sub} │ pid ${p.pid}` : p.sub;
+  const since = p.backoff_s != null && !busy ? t('proc.backoff', { count: p.backoff_s }) : t('proc.uptime', { time: uptime ?? '—' });
   const few = pts.filter(([, v]) => v != null).length < 2;
   return (
     <div className={styles.row} data-tone={state === 'failed' ? 'bad' : undefined} data-hl={highlight || undefined} data-nav-target={`proc-${p.key}`}>
@@ -72,11 +72,11 @@ export function ProcRow({ p, metric, samples, now, uptime, stale, action, highli
         <b className={styles.name} title={p.name}>
           {p.name}
         </b>
-        <small className={styles.sub} title={p.pid != null ? `${p.sub} │ pid ${p.pid}` : p.sub}>{p.pid != null ? `${p.sub} │ pid ${p.pid}` : p.sub}</small>
+        <small className={styles.sub} title={sub}>{sub}</small>
         <span className={styles.state}>
           {busy ? <span className={styles.busy}>{t('proc.restartingMark')}</span> : <StatusLamp state={state} label={stale ? t('common:status.notResponding') : p.state_text} onDark />}
-          <small title={p.backoff_s != null && !busy ? t('proc.backoff', { count: p.backoff_s }) : t('proc.uptime', { time: uptime ?? '—' })}>{p.backoff_s != null && !busy ? t('proc.backoff', { count: p.backoff_s }) : t('proc.uptime', { time: uptime ?? '—' })}</small>
-          {p.cause && !busy && !stale && <ErrorNotice inline onDark failure={p.cause} component={PART_OF[p.key]} onLogs={null} />}
+          <small title={since}>{since}</small>
+          {p.cause && !busy && !stale && <ErrorNotice onDark failure={p.cause} component={PART_OF[p.key]} noLogs />}
         </span>
         <i className={styles.bar} aria-hidden="true" />
       </div>

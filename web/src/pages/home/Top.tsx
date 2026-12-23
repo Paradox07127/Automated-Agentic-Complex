@@ -14,7 +14,6 @@ import { StatusLamp, StatusRow } from '../../ui/game';
 import { useKernelRead } from '../overview/kernel';
 import type { Box } from './geometry';
 
-/** The lamp's state for each component state: ✓ runs, □ waits, ■ failed, • idle. */
 type Lamp = 'ok' | 'paused' | 'failed' | 'idle';
 
 const PROCESS = {

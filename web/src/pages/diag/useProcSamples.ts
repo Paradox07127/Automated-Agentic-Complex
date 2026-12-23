@@ -11,28 +11,19 @@ export interface ProcSample {
 }
 
 const KEEP_MS = 30 * 60_000;
-/** Without a diag stream push supervisor.state is read again this often. */
-const POLL_MS = 2000;
 
 const same = (a: ProcSample | undefined, b: ProcSample) =>
   a?.at === b.at && (['cpu', 'mem'] as const).every((m) => Object.keys(b[m]).length === Object.keys(a[m]).length && Object.entries(b[m]).every(([k, v]) => a[m][k as ProcKey] === v));
 
-interface SupervisorRead {
-  data: Partial<Record<ProcKey, ProcessState>> | null | undefined;
-  dataUpdatedAt: number;
-  refetch: () => unknown;
-}
-
 /**
  * The process readings of the last 30 minutes: the shell's 10 s history from before the page opened, then one per
- * supervisor.state read; `base` is the page clock at mount, so the times line up with the page's other data.
+ * supervisor.state read (`sampledAt`, wall time; 0 before the first); `base` is the page clock at mount, so the times line up with the page's other data.
  */
-export function useProcSamples(read: SupervisorRead, base: number, poll: boolean, seed: readonly ProcSample[] = [], sampledAt = read.dataUpdatedAt): ProcSample[] {
+export function useProcSamples(data: Partial<Record<ProcKey, ProcessState>> | null, sampledAt: number, base: number, seed: readonly ProcSample[]): ProcSample[] {
   const [samples, setSamples] = useState<ProcSample[]>(() => [...seed]);
   const t0 = useRef(Date.now());
   // The shell's readings from before the page opened go in once, ahead of the page's own.
   const seeded = useRef(seed.length > 0);
-  const { data } = read;
   useEffect(() => {
     if (!data || !sampledAt) return;
     const at = base + Math.max(0, sampledAt - t0.current);
@@ -58,22 +49,12 @@ export function useProcSamples(read: SupervisorRead, base: number, poll: boolean
     setSamples((x) => (same(x.at(-1), s) ? x : [...x.filter((p) => p.at > at - KEEP_MS && p.at < at), s]));
   }, [data, sampledAt, base]);
 
-  const latest = useRef(read);
-  latest.current = read;
-  useEffect(() => {
-    if (!poll) return;
-    const id = setInterval(() => {
-      if (Date.now() - latest.current.dataUpdatedAt >= POLL_MS) void latest.current.refetch();
-    }, POLL_MS);
-    return () => clearInterval(id);
-  }, [poll]);
   return samples;
 }
 
 /** The `full` demo's process curves are named by their row. */
 const SEED_KEY: Readonly<Record<string, ProcKey>> = { 后台服务: 'agentd', 角色: 'avatar' };
 
-/** The `full` demo's process history as page samples. */
 export function seedOf(full: boolean): ProcSample[] {
   const h = full ? slot.full?.procHistory : undefined;
   if (!h) return [];

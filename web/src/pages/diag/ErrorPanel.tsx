@@ -1,5 +1,4 @@
-// 诊断 › 总览 › 错误: the shell's error.jsonl and agentd's agentd-error.jsonl (`logs.errors`), one row per component and code
-// with its total, last time and last message, newest first; a row opens its records, a record with a turn jumps to 对话轮次.
+// The shell's error.jsonl and agentd's agentd-error.jsonl (`logs.errors`), one row per component and code.
 import { memo, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';

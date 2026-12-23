@@ -48,7 +48,7 @@ export function AvatarLoadingStackCard({ card, act }: AvatarLoadingStackCardProp
         </>
       }
     >
-      <ErrorNotice inline failure={card.code ? { code: card.code, detail: card.detail } : { code: '', detail: card.title }} component="renderer" />
+      <ErrorNotice failure={card.code ? { code: card.code, detail: card.detail } : { code: '', detail: card.title }} component="renderer" />
       {restart.state === 'failed' && <p className={styles.err}>{t('stack.avatar.restartFailed', { reason: restart.text })}</p>}
     </HudCard>
   );

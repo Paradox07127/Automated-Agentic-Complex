@@ -46,7 +46,7 @@ const noticeFiles = import.meta.glob<string>('../../../../docs/notices/*.md', {
 });
 
 /** Newest first. */
-export const BUILTIN_NOTICES: readonly CodexNotice[] = Object.entries(noticeFiles)
+const BUILTIN_NOTICES: readonly CodexNotice[] = Object.entries(noticeFiles)
   .map(([path, text]) => parseNotice(path, text))
   .sort((a, b) => b.date.localeCompare(a.date));
 

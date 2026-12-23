@@ -42,13 +42,11 @@ interface HourBarsProps {
   buckets: HourBucket[];
   range: '24h' | '7d';
   onRange: (r: '24h' | '7d') => void;
-  /** A bar with turns was clicked: its earliest turn's turn_id, to open in 对话轮次. */
   onPick: (turn: string) => void;
   /** The read hit its row limit, so older buckets are short. */
   truncated: boolean;
 }
 
-/** 近 24 小时 / 近 7 天: one bar a bucket, grey for done and red for failed; the yellow line is the bucket's p50. */
 export function HourBars({ buckets, range, onRange, onPick, truncated }: HourBarsProps) {
   const { t } = useTranslation('diag');
   const mx = Math.max(1, ...buckets.map((b) => b.n));
@@ -66,7 +64,7 @@ export function HourBars({ buckets, range, onRange, onPick, truncated }: HourBar
       return seg;
     })
     .join('');
-  const ticks = range === '7d' ? [0, 2, 4, 6] : [0, 6, 12, 18, 23];
+  const ticks = week ? [0, 2, 4, 6] : [0, 6, 12, 18, 23];
   return (
     <section className={styles.col} aria-label={span}>
       <SecHead
@@ -81,7 +79,7 @@ export function HourBars({ buckets, range, onRange, onPick, truncated }: HourBar
               { value: '24h', label: '24 h' },
               { value: '7d', label: t('hours.days7') },
             ]}
-            onChange={(v) => onRange(v === '7d' ? '7d' : '24h')}
+            onChange={(v) => onRange(v as '24h' | '7d')}
           />
         }
       />

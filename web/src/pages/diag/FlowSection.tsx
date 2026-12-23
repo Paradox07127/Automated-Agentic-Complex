@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { Go } from '../../shell/nav';
 import { Trans, useTranslation } from 'react-i18next';
 import { formatMs, type VisualStateKey } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
@@ -10,7 +11,6 @@ import styles from './Flow.module.css';
 
 const LAMP: Record<NodeState, VisualStateKey> = { ok: 'ok', fail: 'failed', att: 'warning', idle: 'idle' };
 
-/** One failed turn of the last hour, placed on its node. */
 export interface FailRow {
   /** trace_id */
   id: string;
@@ -26,7 +26,6 @@ interface FlowSectionProps {
   nodes: FlowNode[];
   edges: FlowEdge[];
   loading: boolean;
-  /** Why /trace/turns could not be read. */
   error: string | null;
   onRetry: () => void;
   /** Failed turns of the last hour whose events could not be read, so no node shows where they failed. */
@@ -37,10 +36,8 @@ interface FlowSectionProps {
   onRetryDecisions: () => void;
   turns: number;
   fails: number;
-  /** Label of the node the turn in progress is on; null while none runs. */
   liveAt: string | null;
   live: [NodeId, NodeId] | null;
-  /** agentd is gone. */
   dead: boolean;
   calm: boolean;
   sel: NodeId | null;
@@ -49,17 +46,10 @@ interface FlowSectionProps {
   onStation: (station: 'obs' | 'interp' | 'mem') => void;
   failsOf: (id: NodeId) => FailRow[];
   approvals: number;
-  onTasks: () => void;
-  /** 对话轮次: that turn, or the list. */
-  onTrace: (turnId: string | null) => void;
-  onChat: () => void;
-  /** 功能, for a voice node waiting on an unreachable TTS. */
-  onVoice: () => void;
-  /** 近 24 小时 and 模型调用 below the flow. */
-  children?: ReactNode;
+  go: Go;
+  children: ReactNode;
 }
 
-/** 管道: the last hour of the turn pipeline; a node opens its failures in the right column. */
 export function FlowSection(p: FlowSectionProps) {
   const { t } = useTranslation(['diag', 'common']);
   const node = p.sel ? (p.nodes.find((n) => n.id === p.sel) ?? null) : null;
@@ -69,47 +59,24 @@ export function FlowSection(p: FlowSectionProps) {
         title={t('flow.title')}
         info={t('flow.info')}
         right={
-          <>
-            <span className={styles.head}>
-              <Trans
-                t={t}
-                i18nKey="flow.head"
-                values={{ turns: p.turns, fails: p.fails }}
-                components={{ num: <b className="num" />, bad: <b className="num" data-bad={p.fails > 0 || undefined} /> }}
-              />
-              {p.liveAt && <StatusLamp state="running" label={t('flow.liveAt', { node: p.liveAt })} />}
-            </span>
-          </>
+          <span className={styles.head}>
+            <Trans
+              t={t}
+              i18nKey="flow.head"
+              values={{ turns: p.turns, fails: p.fails }}
+              components={{ num: <b className="num" />, bad: <b className="num" data-bad={p.fails > 0 || undefined} /> }}
+            />
+            {p.liveAt && <StatusLamp state="running" label={t('flow.liveAt', { node: p.liveAt })} />}
+          </span>
         }
       />
-      {p.error && (
-        <p className={styles.note} role="status">
-          {t('flow.turnsUnreadable', { why: p.error })}{' '}
-          <Btn size="sm" icon="refresh" onClick={p.onRetry}>
-            {t('common:actions.retry')}
-          </Btn>
-        </p>
-      )}
-      {p.failsUnread && (
-        <p className={styles.note} role="status">
-          {t('flow.failsUnplaced', { count: p.failsUnread.count, why: p.failsUnread.why })}{' '}
-          <Btn size="sm" icon="refresh" onClick={p.onRetryFails}>
-            {t('common:actions.retry')}
-          </Btn>
-        </p>
-      )}
-      {p.decisionsUnread && (
-        <p className={styles.note} role="status">
-          {t('flow.decisionsUnreadable', { why: p.decisionsUnread })}{' '}
-          <Btn size="sm" icon="refresh" onClick={p.onRetryDecisions}>
-            {t('common:actions.retry')}
-          </Btn>
-        </p>
-      )}
+      {p.error && <Unread onRetry={p.onRetry}>{t('flow.turnsUnreadable', { why: p.error })}</Unread>}
+      {p.failsUnread && <Unread onRetry={p.onRetryFails}>{t('flow.failsUnplaced', p.failsUnread)}</Unread>}
+      {p.decisionsUnread && <Unread onRetry={p.onRetryDecisions}>{t('flow.decisionsUnreadable', { why: p.decisionsUnread })}</Unread>}
       {!p.loading && !p.error && p.turns === 0 && (
         <p className={styles.note}>
           {t('shared.noTurnsLastHour')}{' '}
-          <Btn size="sm" onClick={p.onChat}>
+          <Btn size="sm" onClick={() => p.go({ page: 'chat' })}>
             {t('flow.goChat')}
           </Btn>
         </p>
@@ -119,17 +86,30 @@ export function FlowSection(p: FlowSectionProps) {
           {p.loading ? <Skel rows={3} shape="cards" /> : <DgFlow nodes={p.nodes} edges={p.edges} sel={p.sel} onPick={p.onPick} onStation={p.onStation} live={p.live} dead={p.dead} calm={p.calm} />}
         </div>
         <Sheet open={node != null} title={node ? t('flow.nodeTitle', { node: node.label }) : t('flow.legend.title')} head="none" dockFrom={1200} onClose={p.onClear}>
-          {node ? <NodeDetail node={node} fails={p.failsOf(node.id)} approvals={p.approvals} onTasks={p.onTasks} onTrace={p.onTrace} onClear={p.onClear} onVoice={p.onVoice} /> : <Legend />}
+          {node ? <NodeDetail node={node} fails={p.failsOf(node.id)} approvals={p.approvals} go={p.go} onClear={p.onClear} /> : <Legend />}
         </Sheet>
       </div>
-      {p.children && <div className={styles.two}>{p.children}</div>}
+      <div className={styles.two}>{p.children}</div>
     </section>
   );
 }
 
-function NodeDetail({ node, fails, approvals, onTasks, onTrace, onClear, onVoice }: { node: FlowNode; fails: FailRow[]; approvals: number; onTasks: () => void; onTrace: (turnId: string | null) => void; onClear: () => void; onVoice: () => void }) {
+function Unread({ children, onRetry }: { children: ReactNode; onRetry: () => void }) {
+  const { t } = useTranslation('common');
+  return (
+    <p className={styles.note} role="status">
+      {children}{' '}
+      <Btn size="sm" icon="refresh" onClick={onRetry}>
+        {t('actions.retry')}
+      </Btn>
+    </p>
+  );
+}
+
+function NodeDetail({ node, fails, approvals, go, onClear }: { node: FlowNode; fails: FailRow[]; approvals: number; go: Go; onClear: () => void }) {
   const { t } = useTranslation(['diag', 'common']);
   const s = node.stat;
+  const [p50 = '—', p50Unit] = s?.p50 == null ? [] : formatMs(s.p50).split(' ');
   return (
     <div className={styles.side}>
       <div className={styles.sideHead}>
@@ -139,12 +119,12 @@ function NodeDetail({ node, fails, approvals, onTasks, onTrace, onClear, onVoice
       <div className={styles.band}>
         <ReadTick value={String(s?.count ?? 0)} label={t('shared.lastHour')} />
         <ReadTick value={String(s?.fail ?? 0)} label={t('common:status.failed')} tone={s?.fail ? 'bad' : 'ink'} />
-        <ReadTick value={s?.p50 == null ? '—' : formatMs(s.p50).split(' ')[0]} unit={s?.p50 == null ? undefined : formatMs(s.p50).split(' ')[1]} label={t('flow.p50')} tone="ink" />
+        <ReadTick value={p50} unit={p50Unit} label={t('flow.p50')} tone="ink" />
       </div>
       {node.id === 'appr' && approvals > 0 && (
         <div className={styles.gr}>
           <span>{t('flow.approvals', { count: approvals })}</span>
-          <Btn size="sm" onClick={onTasks}>
+          <Btn size="sm" onClick={() => go({ page: 'tasks' })}>
             {t('flow.goTasks')}
           </Btn>
         </div>
@@ -168,7 +148,7 @@ function NodeDetail({ node, fails, approvals, onTasks, onTrace, onClear, onVoice
               ),
             },
             end: (
-              <Btn size="sm" onClick={() => onTrace(f.turn_id)}>
+              <Btn size="sm" onClick={() => go({ page: 'diag', tab: 'turns', turn: f.turn_id })}>
                 {t('common:actions.open')}
               </Btn>
             ),
@@ -179,11 +159,11 @@ function NodeDetail({ node, fails, approvals, onTasks, onTrace, onClear, onVoice
       )}
       <div className={styles.acts}>
         {node.id === 'tts' && node.state === 'att' && (
-          <Btn size="sm" go onClick={onVoice}>
+          <Btn size="sm" go onClick={() => go({ page: 'settings', group: 'perm', item: 'tts' })}>
             {t('common:actions.goToSettings')}
           </Btn>
         )}
-        <Btn size="sm" onClick={() => onTrace(null)}>
+        <Btn size="sm" onClick={() => go({ page: 'diag', tab: 'turns' })}>
           {t('flow.viewInTurns')}
         </Btn>
         <Btn size="sm" variant="secondary" onClick={onClear}>
@@ -196,13 +176,12 @@ function NodeDetail({ node, fails, approvals, onTasks, onTrace, onClear, onVoice
 
 function Legend() {
   const { t } = useTranslation('diag');
-  const rows: NodeState[] = ['ok', 'fail', 'att', 'idle'];
   return (
     <div className={styles.side}>
       <div className={styles.sideHead}>
         <b>{t('flow.legend.title')}</b>
       </div>
-      {rows.map((st) => (
+      {(['ok', 'fail', 'att', 'idle'] as const).map((st) => (
         <div key={st} className={styles.gr}>
           <StatusLamp state={LAMP[st]} label={STATE_TEXT[st]} />
           <span>{t(`flow.legend.${st}`)}</span>

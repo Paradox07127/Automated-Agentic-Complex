@@ -126,8 +126,6 @@
     }
   },
   "errorNotice": {
-    "titled": "{{title}}：{{reason}}",
-    "reimport": "再インポート",
     "openLogs": "ログを開く",
     "code": "コード",
     "none": "なし",

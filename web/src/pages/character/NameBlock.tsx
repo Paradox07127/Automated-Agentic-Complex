@@ -180,7 +180,7 @@ export function UnloadableRow({ title, failure, onReimport, onSwitchAway, busy }
   return (
     <div className={rows.state} role="alert">
       <StateRow title={title}>
-        <ErrorNotice inline failure={failure} component="renderer" />
+        <ErrorNotice failure={failure} component="renderer" />
       </StateRow>
       <div className={rows.acts}>
         <Btn variant="primary" size="sm" disabled={busy != null} disabledReason={busy ?? undefined} onClick={reimport}>
@@ -210,7 +210,7 @@ export function SwitchRow({ sw, currentName, onRetry, onDismiss }: { sw: Exclude
   return (
     <div className={rows.state} role="alert">
       <StateRow title={t('name.switchFailed', { name: sw.target.name })} sub={sub}>
-        {sw.failure && <ErrorNotice inline failure={sw.failure} component={sw.component} />}
+        {sw.failure && <ErrorNotice failure={sw.failure} component={sw.component} />}
         {sw.failure && <FixActions code={sw.failure.code} omit={NOTICE_OFFERS} />}
         {at != null && (
           <span className={rows.chain}>

@@ -21,7 +21,6 @@ const TICKS = Array.from({ length: 72 }, (_, i) => {
   return { x0: 200 + r0 * Math.cos(a), y0: 200 + r0 * Math.sin(a), x1: 200 + r1 * Math.cos(a), y1: 200 + r1 * Math.sin(a), long };
 });
 
-/** The sandbox under the map: bundles of contour lines, a crosshair through the centre and the bearing ring. */
 export const Contours = memo(function Contours() {
   return (
     <svg className={styles.contours} viewBox="0 0 400 400" aria-hidden="true">
@@ -36,7 +35,6 @@ export const Contours = memo(function Contours() {
   );
 });
 
-/** The table the watch lies on: a fine grid with heavier lines every fifth, fading out from the middle, far behind. */
 export const Floor = memo(function Floor() {
   return <div className={styles.floor} aria-hidden="true" />;
 });

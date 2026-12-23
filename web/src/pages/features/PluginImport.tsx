@@ -13,7 +13,7 @@ import { Pop } from '../../ui/game';
 import { useSettings } from '../settings/ctx';
 import { usePluginFlip } from '../settings/flip';
 import { permMissingText } from '../settings/perms';
-import { costText, nameOf } from './entries';
+import { costText, nameOf, outboundOf } from './entries';
 import { unmet } from './graph';
 import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 
@@ -23,11 +23,7 @@ interface Staged {
   preview: UserPlugin & { replaces: { version: string | null; added: Record<'requires' | 'outbound' | 'permissions', readonly string[]> } | null };
 }
 
-/**
- * 导入插件…: the shell's open panel picks a package (or, where one panel cannot take both, 导入插件文件夹… a folder), agentd
- * checks it (POST /plugins/install), and the yellow-headed window shows where it is from and what it needs, sends and costs.
- * 安装 confirms it (POST /plugins/install/:token), turning on the built-ins it needs that are off; 取消 drops it.
- */
+/** agentd checks the picked package (POST /plugins/install); nothing is installed until 安装 confirms it (POST /plugins/install/:token). */
 export function PluginImport({ on, onInstalled }: { on: (id: string) => boolean; onInstalled: (id: string) => void }) {
   const { t } = useTranslation(['userPlugins', 'common', 'settings']);
   const { perms, runtime } = useSettings();
@@ -130,7 +126,7 @@ export function PluginImport({ on, onInstalled }: { on: (id: string) => boolean;
                 : []),
               { key: t('install.needs'), value: p.requires.map((r) => { const id = r.split('|').find(on) ?? r.split('|')[0]!; return `${nameOf(id)} ${on(id) ? '✓' : '!'}`; }).join('　') },
               { key: t('install.perm'), value: perm.length ? perm.join('　') : t('install.permNone') },
-              { key: t('install.sends'), value: p.outbound.filter((k) => k !== 'kernel' || p.outbound.length === 1).map((k) => t(`outbound.${k as 'kernel'}`)).join(t('listSep')) },
+              { key: t('install.sends'), value: outboundOf(p).join(t('listSep')) },
               { key: t('install.cost'), value: costText(p.cost, runtime) },
               { key: t('install.where'), value: t('install.whereValue') },
             ]}

@@ -1,10 +1,9 @@
 import { memo, type CSSProperties, type ReactNode } from 'react';
 import { GlowLayer, MaskSweep, RadialFill } from '../../ui';
 import { WatchDeco } from '../../ui/game';
-import { around, CROSSES, GLOWS, RING_DOTS, TECHLINES, TICKS, TRIANGLES, type Box } from './geometry';
+import { around, at, CROSSES, GLOWS, RING_DOTS, TECHLINES, TICKS, TRIANGLES } from './geometry';
 import styles from './Rings.module.css';
 
-const at = (b: Box): CSSProperties => ({ left: b.left, top: b.top, width: b.width, height: b.height });
 const ring = (d: number, x = 0, y = 0) => at(around(x, y, d, d));
 
 /** A zero-size pivot `x`, `y` from the ring centre and `z` toward the viewer (the game's depth ×−0.5); the watch clips
@@ -103,7 +102,6 @@ export const Rings = memo(function Rings() {
   );
 });
 
-/** EndfieldLogo over the map's centre; it turns in watchLoop. */
 export const Logo = memo(function Logo() {
   return (
     <div className={styles.rings} aria-hidden="true">
@@ -114,7 +112,6 @@ export const Logo = memo(function Logo() {
   );
 });
 
-/** Watch_Dot crosses and the bloom behind the key columns. */
 export const Backdrop = memo(function Backdrop() {
   return (
     <div className={styles.rings} aria-hidden="true">

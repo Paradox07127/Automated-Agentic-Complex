@@ -19,9 +19,7 @@ const ALLOW = PROTOCOL.answers.allow as AnswerLabel;
 const DENY = PROTOCOL.answers.deny as AnswerLabel;
 
 interface DiscProps {
-  /** The disc's accessible name. */
   title: string;
-  /** What she is doing and her mood, once read. */
   her: string | null;
   /** What waits on the user now, most urgent first; null when the first read failed. */
   urgent: readonly PendingItem[] | null;
@@ -32,7 +30,7 @@ interface DiscProps {
     onReply: (item: Question, answers: Record<string, string[]>) => Promise<void>;
   };
   go: Go;
-  onRetry?: () => void;
+  onRetry: () => void;
 }
 
 /** Options one click can answer; a question with more, or several questions, is answered on 每日简报. */
@@ -94,8 +92,6 @@ function Focus({ item, act, go }: { item: PendingItem; act: DiscProps['act']; go
   );
 }
 
-/** The centre disc over the map: her state, the first waiting item to decide here, and a count of all that waits, which
- *  opens the list. */
 export function Disc({ title, her, urgent, act, go, onRetry }: DiscProps) {
   const { t } = useTranslation(['home', 'common']);
   const plugins = usePlugins();
@@ -111,11 +107,9 @@ export function Disc({ title, her, urgent, act, go, onRetry }: DiscProps) {
       {urgent === null ? (
         <>
           <p className={styles.calm}>{t('status.conn.failed')}</p>
-          {onRetry && (
-            <Btn size="sm" variant="secondary" onClick={onRetry}>
-              {t('common:actions.retry')}
-            </Btn>
-          )}
+          <Btn size="sm" variant="secondary" onClick={onRetry}>
+            {t('common:actions.retry')}
+          </Btn>
         </>
       ) : (
         urgent.length > 0 && (

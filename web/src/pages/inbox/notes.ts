@@ -48,7 +48,6 @@ const isChinese = (text: string) => (text.match(/\p{Script=Han}/gu)?.length ?? 0
 
 interface Block extends NoteSection {
   chinese: boolean;
-  /** Lines outside any list. */
   lines: string[];
 }
 
@@ -168,5 +167,4 @@ export function inline(text: string): Inline[] {
 }
 
 const words = (part: Inline): string => ('children' in part ? part.children.map(words).join('') : part.text);
-/** The text of inline Markdown without its marks. */
 const plain = (text: string): string => inline(text).map(words).join('');

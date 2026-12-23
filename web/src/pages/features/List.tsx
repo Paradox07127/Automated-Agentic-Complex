@@ -1,20 +1,16 @@
-import { useMemo, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useMemo } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { type PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
-import { put, seg } from '../../bridge/agentd';
 import { hotkeyText } from '../../bridge/platformText';
 import { downloadSize } from '../../domain/voiceState';
 import { codeText } from '../../domain/errorText';
-import { errText } from '../../features/error/errText';
 import i18next from '../../i18n';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate as shellNavigate } from '../../shell/nav';
 import { pluginKey } from '../../shell/plugins';
-import { localized, PLUGIN_TABLE_KEY, type UserPlugin } from '../../shell/pluginTable';
+import { localized, type UserPlugin } from '../../shell/pluginTable';
 import { switchRoute } from '../../shell/switches';
-import { toast } from '../../shell/toast';
 import { Btn, Empty, SecHead, Switch } from '../../ui';
 import { FeatureCard, type FeatureFact } from '../../ui/game';
 import { sendsOf } from '../settings/Band';
@@ -25,20 +21,48 @@ import { permMissingText } from '../settings/perms';
 import { useVoiceBase } from '../settings/groups/BreezeModels';
 import { labelOf, REGISTRY } from '../settings/registry';
 import { useFeatureEntries, useFeatureOn, useSavedOn } from './Board';
-import { costText, nameOf, type FeatureEntry } from './entries';
+import { costText, nameOf, outboundOf, type FeatureEntry } from './entries';
 import { SECTIONS, type SectionId } from './graph';
+import { useSavePlugin } from './PluginDetail';
 import { PluginImport } from './PluginImport';
 import { ViewSeg } from './ViewSeg';
 import styles from './list.module.css';
 
+type Settings = ReturnType<typeof useSettings>;
+
 /** The list's own lines, shorter than the canvas details' for the plug-ins it has them for. */
 const LIST_DESC = { light_ai: 1, voice: 1, screen_awareness: 1, screen_reading: 1, coding_sessions: 1, daily_brief: 1, personal_agent: 1, computer_use: 1 } as const;
 
-/**
- * A card's facts, all from protocol/plugins/plugins.json and the plug-in's state: why it cannot be used (with the fix), each
- * permission, each prerequisite, what it sends, what it costs, its hot keys. Usable says nothing. What is missing goes first, as
- * one line holds what fits.
- */
+function useOpenDetails() {
+  const navigate = useNavigate();
+  return (item: string) => void navigate({ to: '.', search: (prev: Record<string, unknown>) => ({ ...prev, view: undefined, item }) });
+}
+
+const needFirst = (facts: FeatureFact[]) => [...facts.filter((x) => x.tone === 'need'), ...facts.filter((x) => x.tone !== 'need')];
+
+/** Each permission and each prerequisite of a plug-in, a missing one leading to its row. */
+function needFacts(p: { permissions: readonly string[]; requires: readonly string[] }, on: (id: string) => boolean, perms: Settings['perms'], goRow: Settings['goRow']): FeatureFact[] {
+  const facts: FeatureFact[] = [];
+  for (const kind of p.permissions) {
+    const row = perms.find((r) => r.kind === kind);
+    if (!row || row.state === 'unsupported') continue;
+    if (row.state === 'granted') facts.push({ label: row.label, tone: 'ok' });
+    else if (row.state === 'loading' || row.state === 'unread') facts.push({ label: row.label });
+    else facts.push({ label: permMissingText(row), tone: 'need', onClick: () => goRow(row.kind) });
+  }
+  for (const r of p.requires) {
+    // Met: the alternatives that are on; unmet: every one that would do.
+    const alts = r.split('|');
+    const lit = alts.filter(on);
+    const label = i18next.t('settings:featureBoard.needOn', { name: (lit.length ? lit : alts).map((x) => nameOf(x)).join(i18next.t('settings:featureBoard.listOr')) });
+    // agentd adds the engine requirement next to one a user plug-in's manifest already names.
+    if (facts.some((f) => f.label === label)) continue;
+    facts.push(lit.length ? { label, tone: 'ok' } : { label, tone: 'need', onClick: () => goRow(pluginKey(alts[0] as PluginId)) });
+  }
+  return facts;
+}
+
+/** A card's facts. What is missing goes first, as one line holds what fits. */
 function useFacts(id: PluginId): FeatureFact[] {
   const { t } = useTranslation('settings');
   const { perms, model, native, runtime, goRow, agentdOff } = useSettings();
@@ -57,20 +81,7 @@ function useFacts(id: PluginId): FeatureFact[] {
   if (f.state === 'missing_service')
     facts.push({ label: word, tone: 'need', title: f.why ?? undefined, ...(service || id === 'voice' ? { onClick: () => goRow(!service || service.startsWith('tts') ? 'svc_tts' : `svc_${service}`) } : {}) });
   if (f.state === 'unknown' && !switching) facts.push({ label: word, tone: 'need', title: f.why ?? undefined });
-  for (const kind of p.permissions as readonly string[]) {
-    const row = perms.find((r) => r.kind === kind);
-    if (!row || row.state === 'unsupported') continue;
-    if (row.state === 'granted') facts.push({ label: row.label, tone: 'ok' });
-    else if (row.state === 'loading' || row.state === 'unread') facts.push({ label: row.label });
-    else facts.push({ label: permMissingText(row), tone: 'need', onClick: () => goRow(row.kind) });
-  }
-  for (const r of p.requires as readonly string[]) {
-    // Met: the alternatives that are on; unmet: every one that would do.
-    const alts = r.split('|');
-    const lit = alts.filter(on);
-    const label = t('featureBoard.needOn', { name: (lit.length ? lit : alts).map((x) => nameOf(x)).join(t('featureBoard.listOr')) });
-    facts.push(lit.length ? { label, tone: 'ok' } : { label, tone: 'need', onClick: () => goRow(pluginKey(alts[0] as PluginId)) });
-  }
+  facts.push(...needFacts(p, on, perms, goRow));
   const sends = sendsOf(id, model.value);
   facts.push({ label: sends.length ? t('feature.pill.sends', { what: sends.join(t('listSep')) }) : t('feature.pill.sendsNone') });
   if (p.cost !== 'none') facts.push({ label: costText(p.cost, runtime), ...(p.cost === 'model_high' ? { tone: 'need' as const } : {}) });
@@ -83,13 +94,13 @@ function useFacts(id: PluginId): FeatureFact[] {
   }
   // The switch under way stays first.
   const lead = switching ? facts.splice(0, 1) : [];
-  return [...lead, ...facts.filter((x) => x.tone === 'need'), ...facts.filter((x) => x.tone !== 'need')];
+  return [...lead, ...needFirst(facts)];
 }
 
 function Card({ id, on }: { id: PluginId; on: boolean }) {
   const { t } = useTranslation('settings');
   const { model, runtime, native } = useSettings();
-  const navigate = useNavigate();
+  const open = useOpenDetails();
   const flip = usePluginFlip();
   const facts = useFacts(id);
   // The built-in voice engine's base model, read and downloaded as 设置's 语音模型 row does: absent, the card asks for it.
@@ -140,7 +151,7 @@ function Card({ id, on }: { id: PluginId; on: boolean }) {
             {t('card.download')}
           </Btn>
         ) : (
-          <Btn size="sm" go onClick={() => void navigate({ to: '.', search: (prev: Record<string, unknown>) => ({ ...prev, view: undefined, item: key }) })}>
+          <Btn size="sm" go onClick={() => open(key)}>
             {t('card.details')}
           </Btn>
         )
@@ -152,46 +163,18 @@ function Card({ id, on }: { id: PluginId; on: boolean }) {
 function UserCard({ user, on }: { user: UserPlugin; on: (id: string) => boolean }) {
   const { t } = useTranslation(['settings', 'userPlugins']);
   const { perms, runtime, goRow } = useSettings();
-  const navigate = useNavigate();
-  const qc = useQueryClient();
-  const [busy, setBusy] = useState(false);
+  const open = useOpenDetails();
+  const { busy, save } = useSavePlugin(user.id);
   const broken = user.state === 'broken';
   const active = user.on && !broken;
   const name = nameOf(user.id, user);
 
-  const toggle = async (next: boolean) => {
-    setBusy(true);
-    try {
-      await put(`/plugins/${seg(user.id)}`, { on: next });
-      await qc.invalidateQueries({ queryKey: PLUGIN_TABLE_KEY });
-    } catch (e) {
-      toast(t('userPlugins:detail.saveFailed', { reason: errText(e) }), { severity: 'danger' });
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const facts: FeatureFact[] = [];
   if (broken) facts.push({ label: t('userPlugins:detail.brokenTag'), tone: 'need', title: user.reason ?? undefined });
-  for (const kind of user.permissions) {
-    const row = perms.find((r) => r.kind === kind);
-    if (!row || row.state === 'unsupported') continue;
-    if (row.state === 'granted') facts.push({ label: row.label, tone: 'ok' });
-    else if (row.state === 'loading' || row.state === 'unread') facts.push({ label: row.label });
-    else facts.push({ label: permMissingText(row), tone: 'need', onClick: () => goRow(row.kind) });
-  }
-  for (const r of user.requires) {
-    const alts = r.split('|');
-    const lit = alts.filter(on);
-    const label = t('settings:featureBoard.needOn', { name: (lit.length ? lit : alts).map((x) => nameOf(x)).join(t('settings:featureBoard.listOr')) });
-    // agentd adds the engine requirement next to one the manifest already names.
-    if (facts.some((f) => f.label === label)) continue;
-    facts.push(lit.length ? { label, tone: 'ok' } : { label, tone: 'need', onClick: () => goRow(pluginKey(alts[0] as PluginId)) });
-  }
-  const sends = user.outbound.filter((k) => k !== 'kernel' || user.outbound.length === 1).map((k) => t(`userPlugins:outbound.${k as 'kernel'}`));
+  facts.push(...needFacts(user, on, perms, goRow));
+  const sends = outboundOf(user);
   facts.push({ label: sends.length ? t('settings:feature.pill.sends', { what: sends.join(t('settings:listSep')) }) : t('settings:feature.pill.sendsNone') });
   facts.push({ label: costText(user.cost, runtime) });
-  const ordered = [...facts.filter((x) => x.tone === 'need'), ...facts.filter((x) => x.tone !== 'need')];
   const info = [t('userPlugins:install.file'), user.author, user.version].filter((x): x is string => !!x).join(' · ');
 
   return (
@@ -203,10 +186,10 @@ function UserCard({ user, on }: { user: UserPlugin; on: (id: string) => boolean 
       info={info}
       desc={broken ? t('userPlugins:detail.broken', { reason: user.reason ?? '' }) : (user.reason === 'state_unreadable' && codeText(user.reason)) || localized(user.description)}
       on={active}
-      control={<Switch checked={active} label={name} width={100} disabled={broken || busy} onChange={(next) => void toggle(next)} />}
-      facts={ordered}
+      control={<Switch checked={active} label={name} width={100} disabled={broken || busy} onChange={(next) => void save({ on: next })} />}
+      facts={needFirst(facts)}
       action={
-        <Btn size="sm" go onClick={() => void navigate({ to: '.', search: (prev: Record<string, unknown>) => ({ ...prev, view: undefined, item: user.id }) })}>
+        <Btn size="sm" go onClick={() => open(user.id)}>
           {t('settings:card.details')}
         </Btn>
       }
@@ -214,14 +197,10 @@ function UserCard({ user, on }: { user: UserPlugin; on: (id: string) => boolean 
   );
 }
 
-/**
- * 功能 as a list: a card per plug-in (all built-ins including 外部内核接入, plus installed user plug-ins) grouped by canvas
- * sections, each with its switch or AI 引擎 jump at the top right, what it does, a line of facts and 细项 », which opens it on
- * the canvas with its details and own rows.
- */
+/** 功能 as a list, grouped by the canvas's sections. */
 export function FeatureList() {
   const { t } = useTranslation('settings');
-  const navigate = useNavigate();
+  const open = useOpenDetails();
   const entries = useFeatureEntries();
   const on = useFeatureOn(entries);
 
@@ -243,7 +222,7 @@ export function FeatureList() {
           <span className={styles.head}>
             <span className={styles.count}>{t('featureBoard.listCount', { on: lit, off: entries.length - lit })}</span>
             <ViewSeg view="list" />
-            <PluginImport on={on} onInstalled={(id) => void navigate({ to: '.', search: (prev: Record<string, unknown>) => ({ ...prev, view: undefined, item: id }) })} />
+            <PluginImport on={on} onInstalled={open} />
           </span>
         }
       />

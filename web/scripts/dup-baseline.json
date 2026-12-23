@@ -12,8 +12,6 @@
  "src/pages/diag/Flow.module.css src/ui/game/GameFrame.module.css 29660328ab3c6a2e",
  "src/pages/diag/Proc.module.css src/ui/game/DeviceRow.module.css 5cc27ce0f3251704",
  "src/pages/diag/Proc.module.css src/ui/game/DeviceRow.module.css e6956d21bbc09710",
- "src/pages/diag/status.ts src/pages/diag/status.ts 376aae8f0df33770",
- "src/pages/features/List.tsx src/pages/features/List.tsx fc6529e916ab28d8",
  "src/pages/inbox/Mail.module.css src/pages/inbox/Page.module.css 6ca1f0089d17dcd1",
  "src/pages/settings/Outbound.module.css src/pages/settings/groups/KernelSteps.module.css 8b76e38fbebc4ff4",
  "src/pages/settings/SearchResults.module.css src/pages/settings/rows.module.css 6a4b24b432e7b17f",

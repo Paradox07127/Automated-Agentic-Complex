@@ -1,4 +1,3 @@
-// Words for the causes and tick sources on the state curve.
 import i18next from '../../i18n';
 import { VALENCE_CAUSES } from '../../features/character/tables';
 import { labelTable } from '../../features/labelTable';

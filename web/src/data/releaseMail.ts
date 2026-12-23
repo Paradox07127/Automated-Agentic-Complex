@@ -9,7 +9,7 @@ import type { CodexNotice } from '../features/codex/types';
 import { useSavedSettingsRead } from '../shell/hotkeys';
 
 /** The one cache entry for `GET /release-mail`. */
-export const RELEASE_MAIL_KEY = ['release-mail'] as const;
+const RELEASE_MAIL_KEY = ['release-mail'] as const;
 /** The one cache entry for `GET /codex/updates`. */
 export const CODEX_UPDATES_KEY = ['codex', 'updates'] as const;
 

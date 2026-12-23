@@ -1,9 +1,4 @@
-/* Failure notice: ErrBar's plate with the next step and a 详情 fold under the reason; inline, the same lines without a plate. */
-.notice {
-  display: grid;
-  min-width: 0;
-}
-
+/* Failure notice inside a row: the reason, the next step and a 详情 fold. */
 .inline {
   display: grid;
   width: 100%;

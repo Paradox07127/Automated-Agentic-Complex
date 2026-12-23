@@ -11,7 +11,6 @@ import i18next from '../../i18n';
 import styles from './Chart.module.css';
 
 export interface StateDecisionChartProps {
-  /** `/character/state/history`, oldest first. */
   log: StatePoint[];
   causes: StateCause[];
   beats: Beat[];
@@ -21,9 +20,7 @@ export interface StateDecisionChartProps {
   step: number;
   /** Where the data stops after agentd went away; hatched from here to t1. */
   stoppedAt?: number | undefined;
-  /** Said in the curve area when there is no curve. */
   noCurve?: string | undefined;
-  /** Said in the lanes when there is no decision. */
   noBeats?: string | undefined;
   /** The fixed cursor: a decision's or a cause's time. */
   pick: number | null;
@@ -58,7 +55,7 @@ function valueAt(log: StatePoint[], t: number, k: 'energy' | 'valence'): number 
 
 /** The curve's height follows the window: the rest of the page keeps its place, the curve gets what is left (96–290). */
 function useCurveHeight(): number {
-  const read = () => Math.max(96, Math.min(290, (typeof window === 'undefined' ? 900 : window.innerHeight) - 545));
+  const read = () => Math.max(96, Math.min(290, window.innerHeight - 545));
   const [h, setH] = useState(read);
   useEffect(() => {
     const on = () => setH(read());

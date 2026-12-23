@@ -1,7 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { fpsReadout, type RenderSample } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
-import { useThrottled } from './useThrottled';
 import type { AvatarDetails } from '../../bridge/protocol';
 import { LineChart, type Pt } from '../../charts';
 import { RawFold } from '../../features/trace';
@@ -22,21 +21,16 @@ export const overBudget = (samples: readonly RenderSample[]) => samples.filter((
 
 export interface ResourcesProps {
   samples: RenderSample[];
-  /** Why there are no frame samples. */
   renderWhy: string;
-  /** avatar.details: renderer, quality and the host's last error. */
   details: AvatarDetails | null;
   onProc: () => void;
-  /** The 角色 log on 日志. */
   onLogs: () => void;
 }
 
-/** 渲染：the frame readings large, frame rate and frame time over the last minute side by side, then the host's details. */
 export function Resources({ samples, renderWhy, details, onProc, onLogs }: ResourcesProps) {
   const { t } = useTranslation(['diag', 'common']);
   const copyRaw = useCopyRaw();
-  // The readouts take a new sample at most once a second; the charts draw every one.
-  const cur = useThrottled([...samples].reverse().find((s) => s.fps != null) ?? null);
+  const cur = samples.findLast((s) => s.fps != null);
   const over = overBudget(samples);
   const p = details?.pipeline ?? null;
   const t1 = samples.at(-1)?.at ?? 0;
@@ -150,7 +144,7 @@ export function Resources({ samples, renderWhy, details, onProc, onLogs }: Resou
                           {t('common:nav.logs')}
                         </Btn>
                       </>
-                    ) : (p?.error ?? (p ? t('shared.none') : null)),
+                    ) : (p ? t('shared.none') : null),
                   },
                 ]}
               />

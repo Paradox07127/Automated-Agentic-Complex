@@ -2,7 +2,6 @@ import { useTranslation } from 'react-i18next';
 import { formatMs, type TurnNow } from '../../domain';
 import styles from './State.module.css';
 
-/** Current turn phases as a stacked bar with 2 px gaps; the running phase carries the cursor. */
 export function PhaseStack({ turn }: { turn: TurnNow }) {
   const { t } = useTranslation(['diag', 'charts']);
   const p = turn.phases_ms;

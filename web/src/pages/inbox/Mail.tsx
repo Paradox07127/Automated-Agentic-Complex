@@ -8,7 +8,6 @@ import { changes, inline, type Inline, type Note } from './notes';
 import { timeText } from './when';
 import styles from './Mail.module.css';
 
-/** One release and its notes in the display language. */
 export interface VersionNote extends ReleaseMailItem {
   note: Note;
 }
@@ -20,7 +19,6 @@ export interface MailProps {
   onOpen: (url: string) => void;
 }
 
-/** One version as a mail: its head, the notes section by section, and its GitHub page as the attachment. */
 export function Mail({ mail, channel, onOpen }: MailProps) {
   const { t } = useTranslation('inbox');
   const { title, sections } = mail.note;
@@ -70,7 +68,6 @@ export function Mail({ mail, channel, onOpen }: MailProps) {
   );
 }
 
-/** One entry: its text, and its sub-entries or table under it. */
 function Entry({ text, onOpen }: { text: string; onOpen: (url: string) => void }) {
   const [first = '', ...under] = text.startsWith('|') ? ['', text] : text.split('\n');
   return (

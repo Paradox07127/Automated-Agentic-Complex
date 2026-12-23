@@ -46,7 +46,6 @@ export function BottomBar({ left, right }: { left: BarAction; right: BarAction |
   );
 }
 
-/** Her outfit, and in 开发者模式 the renderer's frame rate; on its own so the once-a-second samples redraw only this line. */
 export function LiveCharMeta({ outfit }: { outfit: string | null }) {
   const canAvatar = getBridge().capabilities.avatar;
   const dev = useDevMode();

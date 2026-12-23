@@ -31,7 +31,6 @@ const parts = (u: WireUsage) => ({ in: u.input_tokens, cache: u.cache_read_input
 
 type BarRow = { k: string; label: string; v: number };
 
-/** Grey bars, the largest one in the emphasis colour. */
 function DgBars({ rows, label }: { rows: BarRow[]; label: string }) {
   const mx = Math.max(1, ...rows.map((r) => r.v));
   const top = rows.reduce<(typeof rows)[number] | null>((a, b) => (!a || b.v > a.v ? b : a), null);
@@ -58,7 +57,6 @@ export interface UsageCardProps {
   unread: string | null;
 }
 
-/** 模型调用 (`/diag/state` budget.model): today's calls by kind and tokens by channel. */
 export function UsageCard({ budget, loading, unread }: UsageCardProps) {
   const { t } = useTranslation('diag');
   const m = budget?.model ?? null;

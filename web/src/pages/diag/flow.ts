@@ -1,4 +1,3 @@
-// Pipeline flow model: node layout, the path a turn takes, and last-hour counts from /trace/turns and /trace/decisions.
 import type { Turn } from '../../domain';
 import { isoToMs } from '../../domain/units';
 import { labelTable } from '../../features/labelTable';
@@ -90,7 +89,7 @@ const PROACTIVE = new Set(['proactive', 'announce', 'ritual', 'tap']);
 
 /** The nodes a turn walks: proactive turns enter from the observation lane; a skip stops at the judge, a failure where it failed,
  *  a turn agentd saw no speech in (text_generated, or a background run, which has no speech lane) at the line. */
-function pathOf(t: Turn, failAt: NodeId | null = null): NodeId[] {
+function pathOf(t: Turn, failAt?: NodeId): NodeId[] {
   let p: NodeId[] = PROACTIVE.has(t.source) ? ['obs', 'interp', ...MAIN.slice(1)] : [...MAIN];
   const cut = (id: NodeId) => {
     const i = p.indexOf(id);
@@ -141,7 +140,7 @@ interface FlowInput {
   /** Failed turns whose events were read: where each one failed. */
   failAt: Readonly<Record<string, NodeId>>;
   /** Failed turns whose events are not read (yet): counted on their entry node only, their failure on none. */
-  unplaced?: ReadonlySet<string>;
+  unplaced: ReadonlySet<string>;
   /** The voice is unreachable, so the speech node needs attention even without a failed turn. */
   voiceDown: boolean;
   /** Approvals still waiting (waitingApprovals over the same decisions and `since`). */
@@ -149,9 +148,9 @@ interface FlowInput {
   /** Coding-tool hook line (installed and last event), shown when the node has no count. */
   hookSub: string;
   /** Stats from the hourly aggregate where one exists (mock `full` demo); they replace the computed ones. */
-  hourly?: Partial<Record<NodeId, NodeStat>> | null;
+  hourly: Partial<Record<NodeId, NodeStat>> | null;
   /** /diag/state `stages`: the last hour's median ms of the nodes agentd times. */
-  p50?: Partial<Record<NodeId, number>>;
+  p50: Partial<Record<NodeId, number>>;
 }
 
 /** Approvals opened since `since` and not decided or retired yet, by agentd's `request_id`. */
@@ -161,7 +160,6 @@ export function waitingApprovals(decisions: readonly WireTraceEvent[], since: nu
   return recent.filter((e) => e.kind === 'approval.opened' && !ended.has(String(e.attrs.request_id))).length;
 }
 
-/** Last-hour nodes and belts; counts come from the turn paths and the decisions. */
 export function flowOf(f: FlowInput): { nodes: FlowNode[]; edges: FlowEdge[] } {
   const count = new Map<NodeId, number>();
   const fail = new Map<NodeId, number>();
@@ -169,8 +167,8 @@ export function flowOf(f: FlowInput): { nodes: FlowNode[]; edges: FlowEdge[] } {
   const add = <K>(m: Map<K, number>, k: K, n = 1) => m.set(k, (m.get(k) ?? 0) + n);
   for (const t of f.turns) {
     if (t.started_at < f.since) continue;
-    const unplaced = f.unplaced?.has(t.id) ?? false;
-    const p = unplaced ? pathOf(t).slice(0, 1) : pathOf(t, f.failAt[t.id] ?? null);
+    const unplaced = f.unplaced.has(t.id);
+    const p = unplaced ? pathOf(t).slice(0, 1) : pathOf(t, f.failAt[t.id]);
     p.forEach((id, i) => {
       add(count, id);
       if (i > 0) add(edgeN, `${p[i - 1]}>${id}`);
@@ -191,7 +189,7 @@ export function flowOf(f: FlowInput): { nodes: FlowNode[]; edges: FlowEdge[] } {
     if (station) return { id, label, xi, yi, stat: null, state: fail.get(id) ? 'fail' : 'idle', station };
     const h = f.hourly?.[id];
     const n = h?.count ?? count.get(id) ?? 0;
-    const stat: NodeStat | null = h ?? (n > 0 ? { count: n, p50: f.p50?.[id] ?? null, fail: fail.get(id) ?? 0 } : null);
+    const stat: NodeStat | null = h ?? (n > 0 ? { count: n, p50: f.p50[id] ?? null, fail: fail.get(id) ?? 0 } : null);
     const att = (id === 'tts' && f.voiceDown) || (id === 'appr' && f.approvals > 0);
     const state: NodeState = stat && stat.fail > 0 ? 'fail' : att ? 'att' : stat && stat.count > 0 ? 'ok' : 'idle';
     return { id, label, xi, yi, stat: stat && stat.count > 0 ? stat : null, state, ...(id === 'hook' ? { sub: f.hookSub } : {}) };

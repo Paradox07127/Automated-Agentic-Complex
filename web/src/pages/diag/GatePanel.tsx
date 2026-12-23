@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
 import { type HeldLines, type WireDiagGate } from '../../domain';
 import i18next from '../../i18n';
@@ -6,7 +6,7 @@ import { navigate, type NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { Btn } from '../../ui';
 import { MicroLabel, StatusLamp } from '../../ui/game';
-import { readProactiveStats, type ProactiveStats } from '../settings/api';
+import { readProactiveStats } from '../settings/api';
 import { reasonOf } from './reason';
 import styles from './State.module.css';
 
@@ -37,45 +37,12 @@ export function gateHolds(g: WireDiagGate): string[] {
 
 const pct = (n: number, total: number): string => (total > 0 ? `${Math.round((n / total) * 100)}%` : '—');
 
-/** One lamp per gate condition, one row per category with lines waiting and what for, today's count with «被拦 N». */
 export function GatePanel({ waiting, gate }: GatePanelProps) {
   const { t } = useTranslation(['diag', 'common']);
   const chat = usePlugins().light_ai;
-  const [visible, setVisible] = useState(() => !document.hidden);
-  const [stats, setStats] = useState<ProactiveStats | null>(null);
-  // Why the last stats read failed; shown only while no stats were read.
-  const [failed, setFailed] = useState<string | null>(null);
-  const [retryKey, setRetryKey] = useState(0);
-
-  useEffect(() => {
-    const sync = () => setVisible(!document.hidden);
-    document.addEventListener('visibilitychange', sync);
-    return () => document.removeEventListener('visibilitychange', sync);
-  }, []);
-
-  useEffect(() => {
-    // /proactive/stats belongs to light_ai; a hidden page keeps what it read.
-    if (!chat || !visible) return;
-    let live = true;
-    const load = () => {
-      readProactiveStats(7).then(
-        (r) => {
-          if (!live) return;
-          setStats(r);
-          setFailed(null);
-        },
-        (e: unknown) => live && setFailed(reasonOf(e)),
-      );
-    };
-    load();
-    const id = window.setInterval(load, STATS_REFRESH_MS);
-    return () => {
-      live = false;
-      window.clearInterval(id);
-    };
-  }, [chat, visible, retryKey]);
-
-  const entries = stats ? Object.entries(stats) : [];
+  // /proactive/stats belongs to light_ai.
+  const stats = useQuery({ queryKey: ['proactive', 'stats'], queryFn: () => readProactiveStats(), enabled: chat, refetchInterval: STATS_REFRESH_MS, gcTime: 0 });
+  const entries = Object.entries(stats.data ?? {});
   const shown = entries.reduce((s, [, v]) => s + v.shown, 0);
   const replied = entries.reduce((s, [, v]) => s + v.replied, 0);
   const accepted = entries.reduce((s, [, v]) => s + v.accepted, 0);
@@ -119,18 +86,18 @@ export function GatePanel({ waiting, gate }: GatePanelProps) {
         <span className={styles.k}>{t('gate.quiet.name')}</span>
         <span className={styles.v}>{gate.quiet_now ? t('gate.quiet.now') : gate.quiet_hours.length > 0 ? t('gate.quiet.set') : t('gate.quiet.unset')}</span>
       </div>
-      {stats == null && failed != null && (
+      {!stats.data && stats.isError && (
         <>
           <MicroLabel>LAST 7 DAYS</MicroLabel>
           <div className={styles.gr}>
-            <span className={styles.dim}>{i18next.t('ui:readFailed', { reason: failed })}</span>
-            <Btn size="sm" variant="text" icon="refresh" onClick={() => setRetryKey((k) => k + 1)}>
+            <span className={styles.dim}>{i18next.t('ui:readFailed', { reason: reasonOf(stats.error) })}</span>
+            <Btn size="sm" variant="text" icon="refresh" onClick={() => void stats.refetch()}>
               {t('common:actions.retry')}
             </Btn>
           </div>
         </>
       )}
-      {stats != null && (
+      {stats.data && (
         <>
           <MicroLabel>LAST 7 DAYS</MicroLabel>
           <span className={styles.dim}>

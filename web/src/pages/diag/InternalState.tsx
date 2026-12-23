@@ -16,7 +16,6 @@ interface InternalStateProps {
   d: WireDiagState;
 }
 
-/** 状态: the turn in progress, the proactive speech gate and what she is doing now, the raw /diag/state folded last. */
 export function InternalState({ d }: InternalStateProps) {
   const { t } = useTranslation(['diag', 'common']);
   const copyRaw = useCopyRaw();

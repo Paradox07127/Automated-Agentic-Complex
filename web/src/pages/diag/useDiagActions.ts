@@ -38,7 +38,6 @@ export const confirmOf = (target: RestartTarget): { title: string; note: string;
 /** A bridge op's rejection as one short reason; the shell may not implement the op. A `failed` detail may be a raw exception, so it is not shown. */
 export const why = (e: unknown) => (bridgeFailure(e).code === 'not_implemented' ? i18next.t('diag:actions.notSupported') : i18next.t('diag:actions.failed'));
 
-/** Copies raw text to the clipboard and says so, or why not. */
 export function useCopyRaw() {
   const toast = useToast();
   return (text: string) => {

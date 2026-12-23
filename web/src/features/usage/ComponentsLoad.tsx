@@ -84,13 +84,9 @@ export function useLoad<T = LoadView>(enabled = true, pick: (view: LoadView) => 
   return view;
 }
 
-type Row = { key: 'cpu' | 'memory' | 'gpu' | 'gpuMemory'; label: string; bar: Bar | null; value: string };
-
-/** 组件's head: the machine's CPU, memory, GPU and GPU memory in use, each bar the app's parts first and other apps after
- *  them; a fold under the bars, the parts' colours its summary, holds each part's own use. */
+/** Each bar: the app's parts first, other apps after them. */
 export function LoadPanel() {
-  const view = useLoad();
-  return <UsagePanel view={view} />;
+  return <UsagePanel view={useLoad()} />;
 }
 
 /** Shares laid end to end as widths in percent to a tenth (under a pixel, so a part of half a percent still shows), rounded
@@ -106,21 +102,20 @@ function tenthPercents(shares: number[]): number[] {
   });
 }
 
-export function UsagePanel({ view }: { view: Load | null | undefined }) {
+export function UsagePanel({ view }: { view: LoadView }) {
   const { t } = useTranslation('settingsGroups');
   const waiting = t('components.load.reading');
   const absent = t('components.load.unavailable');
   if (!view) return <div className={styles.panel}>{view === null ? absent : waiting}</div>;
-  const { total, members } = view;
+  const { total, members, uses } = view;
   const name = (part: string) => t(`components.load.parts.${part as 'others'}`);
   const memoryValue = (bar: Bar | null) => (bar?.bytes ? `${bytesText(bar.bytes.used)} / ${bytesText(bar.bytes.total)}` : absent);
-  const rows: Row[] = [
+  const rows = [
     { key: 'cpu', label: t('components.load.cpu'), bar: view.cpu, value: view.cpu ? percentText(view.cpu.used) : waiting },
     { key: 'memory', label: t('components.load.memory'), bar: view.memory, value: memoryValue(view.memory) },
     { key: 'gpu', label: t('components.load.gpu'), bar: view.gpu, value: view.gpu ? percentText(view.gpu.used) : absent },
     { key: 'gpuMemory', label: gpuMemoryText(), bar: view.gpuMemory, value: memoryValue(view.gpuMemory) },
   ];
-  const uses = view.uses;
   const gpuColumn = uses.some((u) => u.gpuPercent !== null);
   const vramColumn = uses.some((u) => u.gpuMemoryBytes !== null);
   const cells = (u: Load['total']) => (
@@ -143,7 +138,7 @@ export function UsagePanel({ view }: { view: Load | null | undefined }) {
       </div>
       <div className={styles.bars}>
         {rows.map((r) => {
-          const widths = r.bar ? tenthPercents([...(r.bar.split ? r.bar.parts.map((p) => p.share) : []), r.bar.others]) : [];
+          const widths = r.bar ? tenthPercents([...r.bar.parts.map((p) => p.share), r.bar.others]) : [];
           return (
           <div key={r.key} className={styles.cell}>
             <span className={styles.head}>
@@ -159,11 +154,11 @@ export function UsagePanel({ view }: { view: Load | null | undefined }) {
               aria-valuenow={r.bar ? Math.round(r.bar.used * 100) : undefined}
               aria-valuetext={t('components.load.meter', { what: r.label, value: r.value })}
             >
-              {r.bar && r.bar.split && r.bar.parts.map((p, i) => (
+              {r.bar?.parts.map((p, i) => (
                 <i key={p.part} className={styles.seg} data-part={p.part} style={{ width: `${widths[i]}%` }} title={name(p.part)} />
               ))}
               {r.bar && r.bar.others > 0 && (
-                <i className={styles.seg} data-part={r.bar.split ? 'others' : 'all'} style={{ width: `${widths[widths.length - 1]}%` }}
+                <i className={styles.seg} data-part={r.bar.split ? 'others' : 'all'} style={{ width: `${widths.at(-1)}%` }}
                   title={r.bar.split ? `${name('others')} ${percentText(r.bar.others)}` : undefined} />
               )}
             </span>

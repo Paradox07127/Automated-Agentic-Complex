@@ -2956,8 +2956,6 @@ export interface Resources {
       }
     },
     "errorNotice": {
-      "titled": "{{title}}：{{reason}}",
-      "reimport": "重新导入",
       "openLogs": "打开日志",
       "code": "代码",
       "none": "无",

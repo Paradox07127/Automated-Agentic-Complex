@@ -42,7 +42,6 @@ function speechFailed(f: NonNullable<WireDiagState['mouth_voice']['speech_failed
   return why != null ? i18next.t('diag:now.speechFailedWhy', { why }) : i18next.t('diag:now.speechFailed');
 }
 
-/** 嘴和声音、身体、主动判断、会话和仪式 from their /diag/state blocks, one line each. */
 export function NowPanel({ d }: NowPanelProps) {
   const { t } = useTranslation(['diag', 'common']);
   const mv = d.mouth_voice;

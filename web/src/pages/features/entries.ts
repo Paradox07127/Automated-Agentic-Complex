@@ -6,7 +6,6 @@ import { localized, type UserPlugin } from '../../shell/pluginTable';
 import type { FeatureIconName } from '../../ui/game';
 import type { RuntimeView } from '../settings/ctx';
 
-/** A node: a built-in, or one of the user's own (`user`). */
 export interface FeatureEntry {
   id: string;
   /** The line icon the table names; a user plug-in's own picture is a data: URL or none. */
@@ -23,7 +22,6 @@ const PAGES: ReadonlySet<string> = new Set(['chat', 'memory', 'home', 'tasks', '
 
 const placeText = (p: string) => (PAGES.has(p) ? tKey(`common:nav.${p as 'chat'}`) : tKey(`settings:featureBoard.place.${p as 'palette'}`));
 
-/** The places a plug-in adds to: a built-in's from its entries; a user plug-in's actions in 快速输入's 「/」 list and ⌘K. */
 export function entriesOf(e: FeatureEntry): Array<{ place: string; what: string }> {
   if (e.user) {
     const names = e.user.actions.map((a) => localized(a.title)).join(i18next.t('userPlugins:detail.namesSep'));
@@ -66,9 +64,12 @@ const builtin = (id: string) => !id.includes('.');
 
 export const effectOf = (e: FeatureEntry): string => (e.user ? localized(e.user.description) : tKey(`settings:featureBoard.effect.${e.id as PluginId}`));
 
-/** A built-in's name; a user plug-in's own when it is given. */
 export const nameOf = (id: string, user?: UserPlugin | null): string =>
   user ? localized(user.name) : builtin(id) ? i18next.t(`plugins:${id as PluginId}`) : id;
+
+/** What a user plug-in sends out. The conversation goes with every action; named alone only when it reads nothing else. */
+export const outboundOf = (p: UserPlugin): string[] =>
+  p.outbound.filter((k) => k !== 'kernel' || p.outbound.length === 1).map((k) => i18next.t(`userPlugins:outbound.${k as 'kernel'}`));
 
 /** What a plug-in costs, in words. A model-billed one runs on the AI engine's account: the user's own account and quota while the
  *  engine signs in by itself (`/character/runtime` auth_source existing_login or product_login), billed by usage on an API key. */

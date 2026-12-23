@@ -12,10 +12,8 @@ const NT = 24;
 interface DgFlowProps {
   nodes: FlowNode[];
   edges: FlowEdge[];
-  /** The node whose detail is open. */
   sel: NodeId | null;
   onPick: (id: NodeId) => void;
-  /** A 记忆管线 station node was clicked. */
   onStation: (station: 'obs' | 'interp' | 'mem') => void;
   /** Belt of the turn in progress; null while none runs or the page is paused. */
   live: [NodeId, NodeId] | null;
@@ -45,7 +43,6 @@ function nodeTip(n: FlowNode): string {
   return [head, body, n.id === 'hook' ? hookTip() : null].filter(Boolean).join('\n');
 }
 
-/** 轮次管道: dark plates with a state strip on three lanes, dashed belts with their counts; the belt the turn in progress is on runs yellow. */
 export function DgFlow({ nodes, edges, sel, onPick, onStation, live, dead, calm }: DgFlowProps) {
   const [ref, W] = useWidth<HTMLDivElement>(960);
   const colW = W / COLS;

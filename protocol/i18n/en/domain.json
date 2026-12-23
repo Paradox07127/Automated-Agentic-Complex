@@ -126,8 +126,6 @@
     }
   },
   "errorNotice": {
-    "titled": "{{title}}: {{reason}}",
-    "reimport": "Re-import",
     "openLogs": "Open Logs",
     "code": "Code",
     "none": "None",

@@ -6,7 +6,6 @@ import type { WireTraceEvent } from './wire';
 /** Who settled her activity: behavior.ticked `reason`, hard_rule for the Director's hard schedule, else rules. */
 export type BeatSource = 'rules' | 'hard';
 
-/** One behavior.ticked that chose an activity. */
 export interface Beat {
   id: string;
   at: number;

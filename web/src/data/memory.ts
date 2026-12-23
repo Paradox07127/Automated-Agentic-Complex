@@ -20,7 +20,7 @@ export const factsKey = (owner: string | null): readonly string[] => (owner ? [.
 export const characterMemoryOwner = (id: string): string => encodeURIComponent(`character:${id}`);
 
 /** `owner`: a character id, to read only the facts private to her. */
-export async function readMemory(now: number, owner: string | null = null): Promise<MemoryView> {
+async function readMemory(now: number, owner: string | null = null): Promise<MemoryView> {
   const w = await get<MemoryResponse>(owner ? `/memory?owner=${characterMemoryOwner(owner)}` : '/memory');
   return { recording: !w.paused, facts: w.facts.map((f) => fromFact(f, now)), counts: w.counts };
 }

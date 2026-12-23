@@ -1,4 +1,3 @@
-// avatar.details as text: the render card's folded key-value list.
 import type { AvatarDetails } from '../../bridge/protocol';
 import i18next from '../../i18n';
 
@@ -19,7 +18,7 @@ export const unsupportedText = (keys: readonly string[]): string =>
     .map((k) => (isUnsupported(k) ? i18next.t(`diag:host.unsupportedSetting.${k}`) : k))
     .join(i18next.t('appCommon:listSeparator'));
 
-export const rendererName =(r: string | null): string => (r == null ? i18next.t('common:status.unknown') : r === 'metal' ? 'Metal' : r);
+export const rendererName = (r: string | null): string => (r == null ? i18next.t('common:status.unknown') : r === 'metal' ? 'Metal' : r);
 
 /** Every reported value, one `名称  值` line each; long ones (build, errors) live only here. */
 export function detailRaw(d: AvatarDetails): string {

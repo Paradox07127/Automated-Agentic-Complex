@@ -42,7 +42,6 @@ const SECTION_GAP = 14 + 4 + 34;
 /** The state tag's hue: yellow on, grey off, orange for a missing prerequisite. */
 export const TAG_TONE = { lit: 'attention', off: 'neutral', lock: 'warn' } as const;
 
-/** Members of each section in the table's order. */
 function grouped(items: readonly FeatureItem[]): Map<SectionId, FeatureItem[]> {
   const out = new Map<SectionId, FeatureItem[]>(SECTIONS.map((s) => [s.id, []]));
   for (const it of items) out.get(SECTIONS.find((s) => s.id === it.section)?.id ?? 'custom')!.push(it);

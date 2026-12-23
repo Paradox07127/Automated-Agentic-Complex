@@ -1,4 +1,3 @@
-// 诊断 › 行为决策: her state and her behavior decisions on one time axis.
 import { useMemo, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';

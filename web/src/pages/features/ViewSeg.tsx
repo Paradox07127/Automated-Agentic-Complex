@@ -5,7 +5,6 @@ import styles from './ViewSeg.module.css';
 
 type FeaturesView = 'canvas' | 'list';
 
-/** 画布 / 列表 in the top bar; the list is `?view=list`, so a link or a reload keeps it. */
 export function ViewSeg({ view }: { view: FeaturesView }) {
   const { t } = useTranslation('settings');
   const navigate = useNavigate();

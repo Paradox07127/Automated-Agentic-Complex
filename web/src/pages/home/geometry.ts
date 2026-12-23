@@ -16,7 +16,6 @@ export interface Box {
   height: number;
 }
 
-/** A box as an absolutely placed element's style. */
 export const at = (b: Box): CSSProperties => ({ left: b.left, top: b.top, width: b.width, height: b.height });
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
@@ -116,7 +115,6 @@ export const LIST_LINES = [box(arcX(LIST.top + 5) + 47, LIST.top + 5, 194, 15), 
 /** TopLeftBtn1, 3 and 4, 54 px apart: settings, 公告, 信箱. */
 export const TOP_ICONS = [box(-326, -222, 52, 48), box(-272, -222, 52, 48), box(-218, -222, 52, 48)] as const;
 
-/** The component status row, top centre over the ring. */
 export const STATUS: Box = box(0, -256, 316, 22);
 
 /** Top_RightNode: the clock strip, top right, left of the close key; as wide as the time and the longest date. */
@@ -128,10 +126,8 @@ export const CLOSE: Box = box(446, -240, 32, 32);
 /** BannerNode: the news banner over the right-hand keys. */
 export const BANNER: Box = box(318, -182, 236, 60);
 
-/** The player card's place, bottom left under the large keys. */
 export const CARD: Box = box(-272, 180, 224, 76);
 
-/** 退出, left of the player card at its middle. */
 export const QUIT: Box = box(-406, 180, 32, 32);
 
 /** TechtreeNode and ReportNode: watchfactory_bg and its mirror at 1.078 × half size, either side of straight down, 4 px

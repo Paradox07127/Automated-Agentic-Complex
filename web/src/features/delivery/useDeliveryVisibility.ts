@@ -16,7 +16,7 @@ export function useDeliveryVisibility<T extends HTMLElement = HTMLDivElement>(de
       if (intersecting && document.visibilityState === 'visible') receipt(id, kind);
     };
     const observer = new IntersectionObserver((entries) => {
-      intersecting = entries.some((e) => e.target === node && e.isIntersecting && e.intersectionRatio > 0);
+      intersecting = entries.some((e) => e.isIntersecting && e.intersectionRatio > 0);
       report();
     });
     observer.observe(node);

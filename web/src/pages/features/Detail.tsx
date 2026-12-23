@@ -38,11 +38,9 @@ interface DetailProps {
   id: PluginId;
   graph: FeatureGraph;
   items: readonly FeatureEntry[];
-  /** The switches as saved. */
   on: (id: string) => boolean;
   services: Services;
   components: Components;
-  /** Picks another node (a chip of 需要 or 带动). */
   onPick: (id: string) => void;
 }
 
@@ -125,11 +123,7 @@ function CliRow({ path }: { path: string }) {
   );
 }
 
-/**
- * The picked plug-in's details: what it does; what it needs and what it frees (and what turning it off stops); its own rows, greyed
- * while it is off; where it shows up once on; its permissions, what it sends and what it costs, a missing permission leading to
- * its grant; then one yellow key that turns it on (with its missing prerequisites) or off.
- */
+/** The picked plug-in's details. Its own rows are greyed while it is off; its key turns it on with its missing prerequisites. */
 export function FeatureDetail({ id, graph, items, on, services, components, onPick }: DetailProps) {
   const { t } = useTranslation(['settings', 'common', 'features']);
   const { model, perms, native, runtime, goRow } = useSettings();
@@ -147,21 +141,22 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
   const reqs = p.requires as readonly string[];
   const lacks = unmet(reqs, on);
   const drives = items.filter((it) => it.requires.some((r) => r.split('|').includes(id))).map((it) => it.id);
-  const named = (x: string) => nameOf(x, items.find((it) => it.id === x)?.user);
+  const itemOf = (x: string) => items.find((it) => it.id === x);
+  const named = (x: string) => nameOf(x, itemOf(x)?.user);
   // Turned off, these lose their last running prerequisite; 「AI 对话」 takes harness_bridge off with it.
   const off = new Set(Object.keys(pluginSaveChanges(id, false, pi)));
   const without = (x: string) => !off.has(pluginKey(x as PluginId)) && on(x);
   const stops = isOn
     ? [
         ...(id === 'light_ai' && on('harness_bridge') ? ['harness_bridge'] : []),
-        ...drives.filter((d) => on(d) && items.find((it) => it.id === d)!.requires.some((r) => r.split('|').includes(id) && !r.split('|').some(without))),
+        ...drives.filter((d) => on(d) && itemOf(d)!.requires.some((r) => r.split('|').includes(id) && !r.split('|').some(without))),
       ]
     : [];
   const rows = featureRows(id).filter((r) => groupOf(r) === 'perm');
   // harness_bridge's switch is the kernel picked on AI 引擎.
   const kernel = id === 'harness_bridge';
   const open = isOn || kernel;
-  const entries = entriesOf({ id, icon: p.icon, section: p.section, entries: p.entries, requires: reqs, user: null });
+  const entries = entriesOf(itemOf(id)!);
   const to = PLUGIN_OPEN[id];
   const showcase = SHOWCASE_ITEMS.find((s) => s.id === id);
   const tierLabel = t(`featureBoard.tier.${showcase?.tier ?? 'account'}`);
@@ -218,7 +213,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
         <>
           {reqs.map((r) => (
             <span key={r} className={styles.alts} data-miss={lacks.includes(r) || undefined}>
-              <Chips ids={r.split('|').filter((a) => items.some((it) => it.id === a))} on={on} onPick={onPick} />
+              <Chips ids={r.split('|').filter((a) => itemOf(a))} on={on} onPick={onPick} />
             </span>
           ))}
           {reqs.some((r) => r.includes('|')) && <small className={styles.anyNote}>{t('featureBoard.legend.join')}</small>}

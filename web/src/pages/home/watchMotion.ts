@@ -2,17 +2,6 @@ import { useEffect, useState, type RefObject } from 'react';
 import { gameClips } from '../../design/gameClips.generated';
 import { useGameClip } from '../../ui';
 
-/** Whether the page is hidden (`document.hidden`), following visibilitychange. */
-export function usePageHidden(): boolean {
-  const [hidden, setHidden] = useState(() => document.hidden);
-  useEffect(() => {
-    const sync = () => setHidden(document.hidden);
-    document.addEventListener('visibilitychange', sync);
-    return () => document.removeEventListener('visibilitychange', sync);
-  }, []);
-  return hidden;
-}
-
 /** Whether the window is shown and has focus: watchLoop and the red dot's breath run only then. */
 export function useAttended(): boolean {
   const read = () => !document.hidden && document.hasFocus();
