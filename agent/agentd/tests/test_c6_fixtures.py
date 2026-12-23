@@ -579,7 +579,7 @@ class C6SchemaTest(unittest.TestCase):
                               "asleep": False, "focus_role": None, "secure_input": False})
         attention.ingest_browser({"type": "heartbeat", "ts": now, "url_host": "github.com", "title": "CI results"})
         # Without window text: sharing it would start a new consent epoch, which retires the seeded observation tasks.
-        server.capture = CaptureManager(server.feed, blacklist, lambda: front, None, share_text=False, budget_db=self.db)
+        server.capture = CaptureManager(server.feed, blacklist, lambda: front, None, self.db, share_text=False)
         request_id = server.capture._request(101, "text", "look")
         test_integration_routes.IntegrationRoutesTest.performer(self)
         timeline = server.timeline = Timeline(self.dir / "timeline.sqlite", blacklist)

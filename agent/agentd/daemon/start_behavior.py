@@ -76,8 +76,6 @@ def start(server, store_db):
     server.behavior = Behavior(server.registry.set_activity, server._decision, routine=server.spatial.director.routine,
                                state=server.state_view)
     server.spatial.director.behavior, server.spatial.director.facts = server.behavior, server.situation
-    if server.capture is not None:
-        server.capture.judge.on_decision = server._decision
     if server.character_agent is not None:
         server.character_agent.semantic.on_usage = server._decision
     server.spatial_thread = threading.Thread(target=server.spatial.run, args=(server._stopped, server.polls_paused),

@@ -12,7 +12,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from observation.blacklist import Blacklist  # noqa: E402
-from support import deny_blacklist, enable_plugins, request, serve_in_thread, until  # noqa: E402
+from support import budget_store, deny_blacklist, enable_plugins, request, serve_in_thread, until  # noqa: E402
 from observation.capture import Budget, CaptureManager
 from character.feed import Feed  # noqa: E402
 from infra.store import open_store  # noqa: E402
@@ -34,17 +34,6 @@ def text(window, body, source="ax", **extra):
 def pages(window, parts, request_id=None, source="ax", snapshot="s1"):
     return [text(window, part, source=source, request_id=request_id if i == 0 else None, snapshot_id=snapshot,
                  snapshot_page=i, snapshot_pages=len(parts)) for i, part in enumerate(parts)]
-
-
-class CountingRules:
-    name = "rules"
-
-    def __init__(self, need_image=False):
-        self.calls, self.need_image = [], need_image
-
-    def answer(self, state, questions, valid):
-        self.calls.append(state)
-        return [{"id": "need_image", "value": self.need_image, "prob": 0.9}]
 
 
 class FakeVision:
@@ -85,7 +74,7 @@ class BudgetStoreTest(unittest.TestCase):
     def budget(self, **limits):
         db = open_store(Path(self.tmp.name) / "agentd.sqlite")
         self.addCleanup(db.close)
-        return Budget(clock=lambda: self.now, db=db, **limits)
+        return Budget(db, lambda: self.now, **limits)
 
     def test_restart_keeps_the_day(self):
         budget = self.budget(per_day=3)
@@ -111,19 +100,17 @@ class CaptureTest(unittest.TestCase):
         self.now = T0
         self.feed = Feed()
         self.focus = dict(CODE)
-        self.rules = CountingRules()
         self.log = Path(self.tmp.name) / "capture.jsonl"
 
     def manager(self, vision=None, share_text=None):
         return CaptureManager(self.feed, Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")), lambda: self.focus,
-                              self.log, clock=lambda: self.now, rules=self.rules, vision=vision, share_text=share_text)
+                              self.log, budget_store(self), clock=lambda: self.now, vision=vision, share_text=share_text)
 
     def requests(self):
         return [i["data"] for i in self.feed.since(0) if i["event"] == "request"]
 
     def test_local_rules_readable_text_and_one_image_per_unreadable_document(self):
-        m = CaptureManager(self.feed, Blacklist(deny_blacklist(Path(self.tmp.name) / 'blacklist.json')), lambda:self.focus,
-                           self.log, clock=lambda:self.now, vision=FakeVision())
+        m = self.manager(FakeVision())
         m.text(text(CODE, 'x'*2000))
         self.assertEqual(self.requests(), [])
         m.text(text(CODE, 'x'*100))
@@ -145,8 +132,30 @@ class CaptureTest(unittest.TestCase):
         m.text(text(self.focus, '', source='ocr', request_id=ocr['request_id']))
         self.assertEqual(len([r for r in self.requests() if r['mode']=='image' and r['reason']=='judge']), 2)
 
-    def test_a_window_privacy_hides_gives_no_text_no_judgement_and_no_image(self):
-        self.rules.need_image = True
+    def test_a_window_that_shows_little_text_for_its_size_gets_a_picture_once_it_has_the_focus(self):
+        for name, extra, asked in (("text", {}, 0), ("canvas", {"text_area_ratio": 0.2, "window_area": 800 * 600}, 1),
+                                   ("palette", {"text_area_ratio": 0.2, "window_area": 200 * 600}, 0)):
+            with self.subTest(name):
+                self.feed, self.focus = Feed(), dict(KEYCHAIN)
+                m = self.manager(FakeVision())
+                m.text(text(CODE, LONG, **extra))
+                m.tick()
+                self.assertEqual(self.requests(), [])
+                self.focus = dict(CODE)
+                m.tick()
+                self.assertEqual([r["mode"] for r in self.requests()], ["image"] * asked)
+
+    def test_a_window_whose_ocr_fails_gets_its_picture_at_the_next_tick(self):
+        m = self.manager(FakeVision())
+        m.text(text(CODE, "x" * 100))
+        [ocr] = self.requests()
+        m.tick()
+        self.assertEqual(len(self.requests()), 1)
+        m.failure(ocr["request_id"], 2, "capture_failed")
+        m.tick()
+        self.assertEqual([r["mode"] for r in self.requests()], ["ocr", "image"])
+
+    def test_a_window_privacy_hides_gives_no_text_and_no_image(self):
         for reason, change in (("blacklisted", {"bundle_id": KEYCHAIN["bundle_id"]}),
                                ("blacklisted", {"url_host": "mybank.icbc.com.cn"}),
                                ("secure_input", {"secure_input": True}), ("incognito", {"incognito": True})):
@@ -154,14 +163,13 @@ class CaptureTest(unittest.TestCase):
                 self.feed, refused = Feed(), (409, {"error": "blocked", "reason": reason, "status": "declined"})
                 m = self.manager(FakeVision())
                 _, body = m.look()
-                self.assertEqual(m.text({**text(CODE, LONG), **change}), {"accepted": False, "reason": reason})
+                self.assertEqual(m.text({**text(CODE, ""), **change}), {"accepted": False, "reason": reason})
                 self.assertEqual(m.image(body["request_id"], 2, b"png"), refused)
                 self.now += 3600
                 if "url_host" not in change:
                     self.assertEqual(m.look(), refused)
-                    m.tick()
-                    self.assertEqual(len(self.requests()), 1)
-                self.assertEqual(self.rules.calls, [])
+                m.tick()
+                self.assertEqual(len(self.requests()), 1)
 
     def test_a_look_at_a_hidden_window_or_an_image_of_a_blacklisted_host_is_refused(self):
         m = self.manager(FakeVision())
@@ -174,8 +182,7 @@ class CaptureTest(unittest.TestCase):
 
     def test_secure_input_heartbeat_blocks_everything_until_cleared(self):
         m = self.manager(FakeVision())
-        self.rules.need_image = True
-        m.text(text(CODE, LONG))
+        m.text(text(CODE, ""))
         [pending] = self.requests()
         m.secure_input(True)
         self.assertEqual(m.text(text(CODE, "x")), {"accepted": False, "reason": "secure_input"})
@@ -191,21 +198,19 @@ class CaptureTest(unittest.TestCase):
 
     def test_without_vision_no_image_is_ever_requested(self):
         m = self.manager()
-        self.rules.need_image = True
-        m.text(text(CODE, LONG))
+        m.text(text(CODE, ""))
         self.assertEqual(self.requests(), [])
         self.assertEqual(m.look(), (409, {"error": "vision_off", "status": "unavailable"}))
         self.assertEqual(m.image("nope", 2, b"png"), (404, {"error": "unknown_request"}))
 
     def test_a_judged_image_needs_background_screenshots_and_a_look_needs_attached_ones(self):
-        self.rules.need_image = True
         kinds = ("window_text", "screenshots", "background_screenshots")
         for on, judged, looked in (("screenshots", 0, 202), ("background_screenshots", 1, 409)):
             with self.subTest(on):
                 self.feed = Feed()
                 m = self.manager(FakeVision())
                 m.consent = lambda on=on: ({k: k == on for k in kinds}, 0)
-                m.text(text(CODE, LONG))
+                m.text(text(CODE, ""))
                 self.assertEqual(len(self.requests()), judged)
                 self.now += 60
                 self.assertEqual(m.refresh("image")["state"], "pending" if judged else "resource_limited")
@@ -308,6 +313,18 @@ class CaptureTest(unittest.TestCase):
                 shown = m.window_text()
                 self.assertTrue(shown is None or whole.get(shown["text"]) == shown["title"], f"seed {seed}: {steps}")
 
+    def test_a_look_answers_with_what_the_picture_shows_whether_or_not_its_frame_is_stored(self):
+        for frame in ("frame", None):
+            with self.subTest(frame=frame):
+                m, stored = self.manager(FakeVision()), []
+                m.on_image = lambda *args, **kwargs: stored.append(args[2]) or frame
+                _, body = m.look()
+                self.assertEqual(m.image(body["request_id"], 2, b"png")[0], 202)
+                settle(lambda: m.result(body["request_id"]) != "pending")
+                seen = m.observation(body["request_id"])
+                self.assertEqual((seen["status"], seen["text"], stored), ("ready", "用户在看代码", [b"png"]))
+                self.assertEqual((m.budget.today()["used"], m.budget.today()["reserved"]), (1, 0))
+
     def test_readable_refuses_what_capture_refuses_for_privacy_whatever_the_screenshot_and_text_settings(self):
         m = self.manager()  # no screenshots, no window text
         self.assertIsNone(m.readable(CODE["window_id"]))
@@ -390,7 +407,7 @@ class CaptureServerTest(unittest.TestCase):
         self.script = Script(["[intent:explain]好。"])
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI, mouth=ScriptedMouth(self.script), attention=attention)
         self.server.character_agent = KernelLines(self.server)
-        self.server.capture = build_capture(self.server.feed, attention, self.tmp.name, True)
+        self.server.capture = build_capture(self.server.feed, attention, self.tmp.name, True, budget_store(self))
         self.server.capture.vision = self.vision = FakeVision()
         serve_in_thread(self.server)
         self.addCleanup(self.server.server_close)
@@ -435,9 +452,6 @@ class CaptureServerTest(unittest.TestCase):
 
     def test_hiding_her_withdraws_the_open_image_and_ocr_requests(self):
         manager = self.server.capture
-        db = open_store(Path(self.tmp.name) / "budget.sqlite")
-        self.addCleanup(db.close)
-        manager.budget = Budget(manager.clock, db=db)
         self.assertEqual(self.post("/context/text", text(CODE, "x" * 10)), (202, {"accepted": True}))
         [ocr] = [r for r in self.requests() if r["mode"] == "ocr"]
         _, looked = self.server.look()

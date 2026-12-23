@@ -41,8 +41,5 @@ def start(server, args, store_db, secret_store):
         conversation_deletion.recover(store_db, store_db._idle_lock, paths.runs_db(server.state_dir))
     if plugins.on("harness_bridge"):
         server.character_agent.engine.discovery.warm()  # the runtime probes take seconds; the main window reads them first
-    if plugins.on("screen_awareness"):
-        from observation.facing_decisions import FacingDecisions
-        server.facing_decisions = FacingDecisions()
     if server.capture is not None and server.capture.vision is not None:
         server.capture.vision.service = server.character_agent.semantic

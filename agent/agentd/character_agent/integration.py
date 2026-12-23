@@ -40,7 +40,7 @@ from infra import paths, plugins
 from infra.secrets import MemorySecrets
 from infra.store import checkpoint
 from motion.performer import MOTION_TOOL, MOTIONS_LIST_TOOL, MOVE_TOOL, move_spec
-from observation.facing_decisions import FACING_STATUS_TOOL, FACING_TOOL
+from observation.facing_decisions import FACING_TOOL
 from personal.worklog import work_row_allowed
 from sessions.danger import COMMAND_TOOLS, FILE_TOOLS
 from tool_gateway.desktop import recent_input
@@ -50,7 +50,7 @@ from tool_gateway.registry import native_definitions, offer
 from tool_gateway.web import WebSearchSettings, WebTurn, page_host
 from traces.trace_store import new_span_id, new_trace_id
 
-AVATAR_SCHEMAS = {t["name"]: t["input_schema"] for t in (FACING_TOOL, FACING_STATUS_TOOL, MOTIONS_LIST_TOOL, MOTION_TOOL,
+AVATAR_SCHEMAS = {t["name"]: t["input_schema"] for t in (FACING_TOOL, MOTIONS_LIST_TOOL, MOTION_TOOL,
                                                          MOVE_TOOL, OUTFITS_LIST_TOOL)}
 _INFER_CONVERSATION = object()
 
@@ -551,7 +551,7 @@ class CharacterAgentController:
                 _validate_arguments(args, AVATAR_SCHEMAS[name])
             except WorkspaceError:
                 return {'error': {'code': 'invalid_arguments'}}
-            return self._avatar(name, args, run_id, is_current)
+            return self._avatar(name, args, run_id)
         self.tools.verdict(run_id, name, self.tools.policy.desktop(name))
         if name == 'desktop_task':
             from tool_gateway.computer_toolset import run_desktop_task
@@ -604,10 +604,8 @@ class CharacterAgentController:
         return self.tools.desktop.call(SessionKey(run_id, None), name, args, guide=self.server.guide,
                                        is_current=is_current)
 
-    def _avatar(self, name, args, run_id, is_current):
+    def _avatar(self, name, args, run_id):
         server = self.server
-        if name == 'avatar_facing_status':
-            return server.spatial.facing_status(args.get('behavior_id'))
         if name == 'avatar_motions_list':
             return {'motions': self._avatar_motions()[0]}
         if name == 'avatar_outfits_list':
@@ -619,11 +617,9 @@ class CharacterAgentController:
         linkage = {'trace_turn_id': run_id,
                    'trace_epoch': (trace['reset'], trace['history'], trace['trace_generation'])} if trace else {}
         if name == 'avatar_face':
-            kind, hold = 'face', args.get('hold_seconds', 10)
-            if server.facing_decisions: server.facing_decisions.defer(hold)
-            result = server.spatial.request_facing(args['yaw_degrees'], args['reason'], hold, valid=is_current,
-                                                   trace_id=trace_id if trace else None, **linkage)
-        elif name == 'avatar_motion':
+            refused = server.glance(trace, new_span_id())
+            return {'accepted': False, 'reason': refused} if refused else {'accepted': True}
+        if name == 'avatar_motion':
             kind = 'perform'
             listed, off = self._avatar_motions()
             if args['action_id'] in off:

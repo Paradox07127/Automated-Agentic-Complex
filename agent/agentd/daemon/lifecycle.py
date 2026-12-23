@@ -160,15 +160,15 @@ class LifecycleMixin:
             if self.session_logs is not None:
                 self.session_logs.stop()
                 self.session_logs.join(2.0)
-            # the spatial poll reads attention: it ends before attention closes
+            # the spatial poll and the tick thread read attention: both end before attention closes
             self._stopped.set()
             self.spatial.wake()
             if self.spatial_thread is not None:
                 self.spatial_thread.join(2.0)
+            self._ticker.join(2.0)
             if self.tally is not None:
                 self.tally.close()
             # the tick thread expires the timeline and the summary thread writes it: both end before it closes
-            self._ticker.join(2.0)
             if self.summarizer is not None and self.summarizer.thread is not None:
                 self.summarizer.thread.join(2.0)
             if self.timeline is not None:

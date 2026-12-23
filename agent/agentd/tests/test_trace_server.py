@@ -11,9 +11,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from daemon.start_observation import build_capture  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
-from observation.facing_decisions import GLANCE_LEASE, FacingDecisions  # noqa: E402
+from observation.facing_decisions import GLANCE_LEASE  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from support import HANG, deny_blacklist, until  # noqa: E402
+from support import HANG, budget_store, deny_blacklist, until  # noqa: E402
 from models.usage import UsageMeter  # noqa: E402
 from infra.store import open_store  # noqa: E402
 import test_character_agent_integration  # noqa: E402
@@ -169,7 +169,6 @@ class ProactiveGlanceTest(test_character_agent_integration.IntegrationFixture):
         self.server.trace = TraceStore(open_store(self.root / "trace.sqlite"), producer_epoch=self.server.registry.epoch)
         self.script = codex_reply
         spatial = self.server.spatial
-        self.server.facing_decisions = FacingDecisions()
         self.server.share_page_text = True  # automatic facing follows the consent its behavior source needs
         self.look_at(101)
         spatial.set_capabilities(self.server.character, {"face": None})
@@ -191,7 +190,7 @@ class ProactiveGlanceTest(test_character_agent_integration.IntegrationFixture):
         attention = self.server.attention = AttentionStore(Path(self.tmp.name) / "attention.sqlite", Blacklist(
             deny_blacklist(Path(self.tmp.name) / "blacklist.json")))
         self.addCleanup(attention.close)
-        self.server.capture = build_capture(self.server.feed, attention, self.tmp.name, False)
+        self.server.capture = build_capture(self.server.feed, attention, self.tmp.name, False, budget_store(self))
         attention.ingest({"ts": time.time(), "front": {"app": "Code", "bundle_id": "com.microsoft.VSCode", "pid": 11,
                                                        "window_id": window_id, "title": "server.py"},
                           "mouse": None, "idle_s": 0.0, "locked": False, "asleep": False, "focus_role": None,
@@ -213,13 +212,23 @@ class ProactiveGlanceTest(test_character_agent_integration.IntegrationFixture):
                          [("glance", "start", "proactive"), ("model.first_token", None, None),
                           ("glance", "over", "first_token")])
         self.assertEqual((events[0]["attrs"]["window_id"], events[0]["attrs"]["yaw"]), (101, 22.5))
-        observe, face, cancel, back = sent
+        observe, face, *cancels = sent
         self.assertEqual((observe["type"], observe["target"]["window_id"], face["type"], face["facing_yaw"]),
                          ("observe", 101, "face", 22.5))
         for behavior in (observe, face):
             self.assertEqual(self.server.spatial.records[behavior["behavior_id"]]["spec"]["lifetime"], GLANCE_LEASE)
-        self.assertEqual((cancel["event"], cancel["behavior_id"], back["type"], back["facing_yaw"]),
-                         ("behavior_cancel", observe["behavior_id"], "face", 0))
+        # The renderer turns a body no face holds back to the front.
+        self.assertEqual([(m["event"], m["behavior_id"]) for m in cancels],
+                         [("behavior_cancel", observe["behavior_id"]), ("behavior_cancel", face["behavior_id"])])
+
+    def test_her_own_glance_needs_a_front_window_she_can_see(self):
+        glance = lambda: self.controller._native("avatar_face", {}, run_id="turn-1", is_current=lambda: True)  # noqa: E731
+        self.look_at(None)
+        self.assertEqual(glance(), {"accepted": False, "reason": "no_window"})
+        self.look_at(101)
+        self.assertEqual(glance(), {"accepted": True})
+        self.assertEqual([m["type"] for m in self.server.registry.intents_since(0) if m.get("event") == "behavior"],
+                         ["observe", "face"])
 
 
 if __name__ == "__main__":

@@ -12,6 +12,16 @@ QUESTIONS = [
 ]
 
 
+class RulesBackend:
+    name = "rules"
+
+    def __init__(self, rules):
+        self.rules = rules
+
+    def answer(self, state, questions, valid):
+        return [dict(zip(("value", "prob"), self.rules[q["id"]](state, q)), id=q["id"]) for q in questions]
+
+
 class FailingBackend:
     name = "fake"
 

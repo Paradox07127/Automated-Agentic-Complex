@@ -12,7 +12,7 @@ import test_observation_briefs_http as fixture
 from observation.attention import AttentionStore
 from observation.capture import CaptureManager
 from observation.blacklist import Blacklist
-from support import deny_blacklist  # noqa: E402
+from support import budget_store, deny_blacklist  # noqa: E402
 
 
 class ObservationHTTPTests(fixture.BriefHTTPFixture):
@@ -21,7 +21,7 @@ class ObservationHTTPTests(fixture.BriefHTTPFixture):
 
     def ready(self):
         window={'app':'Fixture','bundle_id':'fixture.editor','window_id':7,'title':'Long log'}
-        self.server.capture=CaptureManager(self.server.feed,Blacklist(deny_blacklist(self.root/'blacklist.json')),lambda:window,None,share_text=True,vision=object())
+        self.server.capture=CaptureManager(self.server.feed,Blacklist(deny_blacklist(self.root/'blacklist.json')),lambda:window,None,budget_store(self),share_text=True,vision=object())
         self.server.capture.on_image=self.c.observations.ingest_image
         self.server.sync_privacy();return window
 
@@ -72,7 +72,6 @@ class ObservationHTTPTests(fixture.BriefHTTPFixture):
                 ident=looked['request_id']
                 self.assertEqual(self.request('POST','/context/image',{'request_id':ident,'window_id':77,
                     'png_base64':base64.b64encode(png).decode()})[0],202)
-                self.assertEqual(self.server.capture.result(ident),'ready')
         stored=lambda:[json.loads(m) for m, in self.db.execute('SELECT metadata FROM observation_frames')]  # noqa: E731
         self.assertEqual({(m['app'],m['bundle_id'],m['title']) for m in stored()},{('Xapp','x.Xapp','Payroll')})
         self.assertEqual(self.request('POST','/blacklist',{'field':'app_names','value':'Xapp','delete_existing':True})[0],200)

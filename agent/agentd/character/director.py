@@ -8,7 +8,7 @@ from character.behavior import POINTS
 from character.character_state import INTENSITY
 from character.routine import ACTS
 from observation.body_state import settled
-from observation.facing_decisions import GLANCE_FACES, GLANCE_LEASE
+from observation.facing_decisions import GLANCE_LEASE
 from observation.session_focus import ACCOMPANY, ATTEND
 
 LOG = logging.getLogger(__name__)
@@ -17,8 +17,7 @@ SEATED = ("sit", "climb_window_top")
 DOCK_WINDOW_ID = 2147483647
 MOVES = ("attend", "quiet", "hard", "routine", "idle")
 SHOTS = ("quiet", "routine", "idle")
-FACING = ("speech", "attend", "hard", "routine")
-GLANCE_LEVELS = FACING + ("idle",)
+GLANCE_LEVELS = ("speech", "attend", "hard", "routine", "idle")
 HOLDING = ("wait", "guard", "fly", "sleep")
 RENEW = 30.0  # seconds before their end
 LOOP_WAIT = 60.0  # seconds a routine activity's behavior outlives its most: room to end on its loop's boundary
@@ -220,7 +219,7 @@ class Director:
         self._ink = None
         self._stand_until = -math.inf  # clock time until which no seated behavior starts (GUIDE_STAND)
         self._computer_use = {}
-        self._glance = None
+        self._glance = None  # {eyes, turn: their behavior ids or None, yaw, until}
 
     def guided(self, place):
         """Guide.on_change, from its thread; None calls her unit back at once, as no poll runs while she is hidden."""
@@ -419,8 +418,7 @@ class Director:
         if rest is None:
             self._latched.pop(("sent", "rest"), None)
         self.level = level = "hard" if above == "routine" and hard is not None and hard[0] in HOLDING else above
-        if level in FACING and s.get("face_user") is not None:
-            self.port.face_user(s, s["face_user"])
+        self._glance_turn(s, now)
         if level == "give_way" and self.port.stage() != "offstage":
             aside = self._guiding is not None and self._guiding["place"].get("gesture") == "live"
             if aside:
@@ -968,24 +966,27 @@ class Director:
         if self._look(s, now, window_id, "session", "computer_use", COMPUTER_USE_GLANCE)[0]:
             self._computer_use[app.casefold()] = window_id
 
-    def glance(self, s, now, window_id):
+    def glance(self, s, now, window_id, yaw):
         if self.level not in GLANCE_LEVELS:
             return False
-        self._glance = self._look(s, now, window_id, "speech", "glance", GLANCE_LEASE)[2]
-        self._glance_face(s)
+        self._glance = {"eyes": self._look(s, now, window_id, "speech", "glance", GLANCE_LEASE)[2], "turn": None,
+                        "yaw": yaw, "until": now + GLANCE_LEASE}
+        self._glance_turn(s, now)
         return True
 
-    def glance_over(self, s):
-        record = self._running(self._glance)
-        if record is not None:
-            self.port.cancel(record, "expired", "glance_over")
-        self._glance = None
-        self._glance_face(s)
+    def glance_over(self):
+        """The renderer turns a body no face holds back to the front."""
+        glance, self._glance = self._glance, None
+        for record in (self._running(glance[part]) for part in ("eyes", "turn")) if glance else ():
+            if record is not None:
+                self.port.cancel(record, "expired", "glance_over")
 
-    def _glance_face(self, s):
-        face = s.get("face_user")
-        if self.level in GLANCE_LEVELS and face is not None and face["reason"] in GLANCE_FACES:
-            self.port.face_user(s, face)
+    def _glance_turn(self, s, now):
+        """Tried again at each poll of the lease until her body is free for it."""
+        glance = self._glance
+        if glance is not None and glance["yaw"] is not None and glance["turn"] is None and now < glance["until"] \
+                and s.get("may_turn") and self.level in GLANCE_LEVELS:
+            glance["turn"] = self.port.glance_turn(s, glance["yaw"])
 
     def _typing_nod(self):
         if not self._meeting and self._one_shot is None and not self.port.performing() and self.routine.urge_nod():

@@ -92,7 +92,6 @@ def app_help(offered):
 
 
 def foreground_instructions(offered, motion):
-    receipts = "; ".join(name for name in ("artifact_verify", "avatar_facing_status") if name in offered)
     return (
         "<main_session>\n"
         "Main session: you answer the user directly; where these rules are silent, reason from them.\n"
@@ -120,7 +119,7 @@ def foreground_instructions(offered, motion):
          "first by yourself. What you are to do once there still goes in the marker, without the walk and without turning to the "
          "user, whom you face when you arrive.\n"
          if "avatar_move" in offered else "") +
-        "- Verify by the tool's result" + (" (" + receipts + ")" if receipts else "") + "; fix and recheck, or say it failed.\n"
+        "- Verify by the tool's result" + (" (artifact_verify)" if "artifact_verify" in offered else "") + "; fix and recheck, or say it failed.\n"
         "- No folder scope but files needed: ask the user to pick folders in settings.\n" +
         ("- Before reminder_create, confirm the date, time zone and item. A reminder that played was not necessarily heard or done.\n"
          if "reminder_create" in offered else "") +
@@ -340,12 +339,6 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
             context += "\nGoals:\n" + "\n".join(goals)
     if side:
         context += controller._foreground_brief()
-    if not side and trace.get('remember', True):
-        facing = server.spatial.facing_status()
-        if facing.get('available'):
-            toward = 'toward the user' if abs(facing['requested_yaw']) < 1 else 'away from the user'
-            context += f"\nYour last turn of your body ({toward}): " + \
-                (facing['outcome'] if facing['outcome'] else f"{facing['phase']}, not done yet")
     dynamic_context = egress.observed(context).lstrip("\n")
     lore_block = egress.observed("\n".join(lore_parts)) if lore_parts else ""
     directives_text = egress.observed("\n".join(directives)) if directives else ""

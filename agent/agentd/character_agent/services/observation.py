@@ -168,6 +168,7 @@ class ObservationService:
         self.stripped = (0,0)
         self.reclaim_checked = float('-inf')  # monotonic time reclaim() last measured the file
         self.last_attempt = -MIN_GAP
+        self.picture = (None,-math.inf)  # request id and pace time of the last picture asked for a run
         self.phase,self.error = 'pending',None
         self.next_retry = 0
         self.memo={}
@@ -701,8 +702,7 @@ class ObservationService:
         current = self.understanding(sources)
         if not current['available']: return current
         latest = self.latest(4,user=True)
-        return {**current,'pending_sources':self.backlog_count(),'queue':self.queue_metrics(),
-            'observed_at':max((r['at'] for r in latest),default=None),
+        return {**current,'observed_at':max((r['at'] for r in latest),default=None),
             'current_sources':[{'id':r['id'],'origin':r['origin'],'revision':r['revision'],'metadata':{k:v for k,v in r['metadata'].items() if k not in ('nodes','text_blocks')},
                 'total_chars':len(r['text']),'preview':r['text'][:4000],'preview_complete':len(r['text'])<=4000} for r in latest]}
 
@@ -940,15 +940,28 @@ class ObservationService:
                 with FAILURES('observation.loop'):
                     now=self.pace()
                     if now-last_prune>=60: self.prune();self.expire();self.reclaim();last_prune=now
-                    if self.server.screen_paused() or self.server.user_now.snapshot()['stage']=='offstage': continue
-                    scope=self.next_scope(cycle)
-                    if scope is None or now-scope.last_attempt<MIN_GAP or now-scope.last_attempt<scope.interval():
-                        if cycle%3==2: cycle+=1
-                        continue
-                    try: scope.run_once()
-                    except ValueError: continue  # the failure stays in status and the journal
-                    cycle+=1
+                    cycle=self.step(cycle)
         self.worker=threading.Thread(target=loop,name='continuous-observation',daemon=True);self.worker.start()
+
+    def step(self, cycle):
+        """Runs what is due and returns the next cycle number."""
+        if self.server.screen_paused() or self.server.user_now.snapshot()['stage']=='offstage': return cycle
+        now,scope=self.pace(),self.next_scope(cycle)
+        if scope is None or now-scope.last_attempt<MIN_GAP or now-scope.last_attempt<scope.interval():
+            return cycle+1 if cycle%3==2 else cycle
+        if scope is self and self._awaits_picture(now): return cycle
+        try: scope.run_once()
+        except ValueError: return cycle  # the failure stays in status and the journal
+        return cycle+1
+
+    def _awaits_picture(self, now):
+        """Asks for a new picture of a front window that needs one; a due run waits up to SETTLE for it."""
+        capture=self.server.capture
+        if capture is None: return False
+        if capture.picture_due() and (asked:=capture.refresh('image'))['state']=='pending':
+            self.picture=(asked['request_id'],now)
+        ident,since=self.picture
+        return now-since<SETTLE and capture.result(ident)=='pending'
 
     def _queue_moved(self):
         self._owner.queue_version+=1

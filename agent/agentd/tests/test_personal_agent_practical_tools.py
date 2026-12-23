@@ -96,7 +96,7 @@ class EmbodiedResponseTests(unittest.TestCase):
         try:
             calls = []
             case.runtime.native_tools = [{'name': n, 'input_schema': {'type': 'object'}}
-                                        for n in ('avatar_face', 'avatar_facing_status', 'desktop_act')]
+                                        for n in ('avatar_face', 'desktop_act')]
             case.runtime.native_handler = lambda name, args, **kw: calls.append(name) or {'accepted': True, 'completed': False}
             # Offered to every mode but refused here, or never offered to this turn.
             refused = {'desktop_act': 'tool_not_allowed_in_mode', 'artifact_write': 'tool_not_allowed_in_mode',

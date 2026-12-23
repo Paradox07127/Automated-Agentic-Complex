@@ -274,7 +274,6 @@ class IntegrationTests(IntegrationFixture):
 
     def test_taken_back_words_leave_no_task_or_job_title_in_any_reader(self):
         from api.stack import ServerSources
-        from observation.desktop_presence import snapshot
         fact, used = self.read_fact()
         store, jobs, active = self.controller.store, self.controller.jobs.store, self.server.history.conversations.active
         def run(ident, title=None, dependencies=()):
@@ -314,13 +313,12 @@ class IntegrationTests(IntegrationFixture):
         with patch.dict(plugins.resolved, {'personal_agent': True}):
             readers = {'model context': prompt, '/tasks': json.dumps(self.request('GET', '/tasks')[1], ensure_ascii=False),
                        'coding': json.dumps(ServerSources(self.server).coding(), ensure_ascii=False),
-                       'desktop presence': json.dumps(snapshot(self.server)['pending']['tasks'], ensure_ascii=False),
                        'work memory': json.dumps(work.tasks(), ensure_ascii=False)}
         for reader, text in readers.items():
             with self.subTest(reader=reader):
                 for private in ('PRIVATE TASK TEXT', 'PRIVATE JOB TEXT', 'PRIVATE DISPATCHED TEXT'):
                     self.assertNotIn(private, text)
-                self.assertIn('Visible job' if reader == 'desktop presence' else 'Visible task', text)
+                self.assertIn('Visible task', text)
 
     def test_a_turn_names_each_piece_of_her_work_once_with_a_readable_state(self):
         store, tasks, active = self.controller.store, self.server.tasks, self.server.history.conversations.active

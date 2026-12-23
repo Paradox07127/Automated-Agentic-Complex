@@ -17,6 +17,7 @@ from traces.motion_lane import MotionLane
 from traces.trace_store import new_trace_id
 from motion.chooser import CHAINED_STEPS, REGION_KEYS
 from observation.body_state import BodyState
+from observation.facing_decisions import GLANCE_LEASE
 from observation.session_focus import ACCOMPANY, ATTEND
 from observation.window_scene import WindowScene
 
@@ -409,31 +410,11 @@ class Spatial:
         with self._lock:
             return self.capabilities is not None and 'face' in self.capabilities and self.capabilities['face'] is None
 
-    def facing_status(self,behavior_id=None):
-        with self._lock:
-            record=next((r for r in reversed(list(self.records.values())) if r['behavior']['type']=='face'
-                and r.get('character')==self.capability_character
-                and (behavior_id is None or r['behavior']['behavior_id']==behavior_id)),None)
-            if record is None:return {'available':False,'reason':'no_facing_receipt'}
-            return {'available':True,'behavior_id':record['behavior']['behavior_id'],
-                'requested_yaw':record['behavior']['facing_yaw'],'phase':record['ended'] or record['phase'] or 'requested',
-                'execution_phase':record['phase'],'outcome':record['outcome']}
+    def glance_turn(self, s, yaw):
+        """The id of the behavior that turns her body for a glance, or None when it was refused."""
+        return self._face(s, yaw, 'glance', GLANCE_LEASE, 'decision', 'facing_decision', probe=True).get('behavior_id')
 
-    def request_facing(self, yaw, reason, hold_seconds=60, valid=lambda:True, *,
-                       trace_id=None, trace_turn_id=None, trace_epoch=None):
-        s = self.observe()
-        with self._lock:
-            self._trace_observed(s, "facing")
-            if not valid():return {'accepted':False,'reason':'decision_stale'}
-            trace = dict(trace_id=trace_id, trace_turn_id=trace_turn_id, trace_epoch=trace_epoch) if trace_id else {}
-            return self._face(s, float(yaw), reason, hold_seconds, 'agent', 'facing_decision', trace)
-
-    def face_user(self, s, face):
-        if face["valid"]() and self._face(s, face["yaw"], face["reason"], face["hold_seconds"], "decision",
-                                          "facing_decision", {}, probe=True)["accepted"]:
-            face["taken"]()
-
-    def _face(self, s, yaw, reason, hold_seconds, source, event, trace, probe=False):
+    def _face(self, s, yaw, reason, hold_seconds, source, event, probe=False):
         """yaw 0 faces the user."""
         if not self.facing_available() or self.forbidden('face', None, False):
             return {'accepted':False,'reason':'facing_unavailable'}
@@ -443,7 +424,7 @@ class Spatial:
             return {'accepted':False,'reason':'body_busy'}
         exits = ('user_drag','focus_change') if source=='decision' else ('user_drag',)
         spec = _spec('face',None,source,event,0,('full_body',),exits,.2,hold_seconds)
-        spec.update(facing_yaw=yaw,decision_reason=reason,**trace)
+        spec.update(facing_yaw=yaw,decision_reason=reason)
         if probe:
             admitted, refused = self.admit(spec, s, self.clock())
             if not admitted:
@@ -1072,7 +1053,7 @@ class Spatial:
                 return record
             look, welcome, report = self.director.return_activity(decision["row"])
             if look is not None:
-                face = self._face(s, *look, "user", "user_return", {})
+                face = self._face(s, *look, "user", "user_return")
                 if face["accepted"]:
                     self._return_part(face["behavior_id"], "face")
                     self._enter = False

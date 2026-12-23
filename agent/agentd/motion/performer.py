@@ -62,10 +62,8 @@ MOTION_TOOL = {"name": "avatar_motion", "description":
     "A motion plays only while your body is free, and it may be refused (busy, stale, user_play, stage, unknown_action, "
     "switched_off and so on); accepted only means it was sent, so do not describe it as done when refused.",
     "input_schema": {"type": "object", "properties": {
-        "action_id": {"type": "string", "minLength": 1, "maxLength": 64, "description": "An id from avatar_motions_list."},
-        "reason": {"type": "string", "minLength": 1, "maxLength": 200,
-                   "description": "Short note on why, for the log; not spoken."}},
-        "required": ["action_id", "reason"], "additionalProperties": False}}
+        "action_id": {"type": "string", "minLength": 1, "maxLength": 64, "description": "An id from avatar_motions_list."}},
+        "required": ["action_id"], "additionalProperties": False}}
 
 MOVES = ("left", "right", "center", "closer", "farther", "back")
 MOVE_TOOL = {"name": "avatar_move", "description":
@@ -74,10 +72,8 @@ MOVE_TOOL = {"name": "avatar_move", "description":
     "walking, write the [motion:...] marker instead, and never use both for the same move in one reply. A [motion:...] marker "
     "in the same reply plays when you get there. It may be refused (already_there: you stand there or cannot go nearer, no_stage, busy, typing, stage and so on); accepted only means it was sent, so do not describe it as done when refused.",
     "input_schema": {"type": "object", "properties": {
-        "where": {"type": "string", "enum": list(MOVES), "description": "Left and right are the user's, as seen on the screen."},
-        "reason": {"type": "string", "minLength": 1, "maxLength": 200,
-                   "description": "Short note on why, for the log; not spoken."}},
-        "required": ["where", "reason"], "additionalProperties": False}}
+        "where": {"type": "string", "enum": list(MOVES), "description": "Left and right are the user's, as seen on the screen."}},
+        "required": ["where"], "additionalProperties": False}}
 MOVE_LIFETIME = 60.0  # s a walk of avatar_move lasts at most
 
 

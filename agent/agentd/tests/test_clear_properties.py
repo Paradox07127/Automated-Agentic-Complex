@@ -96,7 +96,7 @@ class World:
         server.state.use("aster")
         server.attention = AttentionStore(paths.attention_db(root), lists)
         server.timeline = Timeline(paths.timeline_db(root), server.attention.blacklist)
-        server.capture = build_capture(server.feed, server.attention, root, True, budget_db=db, budget_lock=lock)
+        server.capture = build_capture(server.feed, server.attention, root, True, db)
         server.egress = EgressPolicy()
         support.model_services(server, root, db, lock)
         server.share_page_text = server.share_typed_text = True

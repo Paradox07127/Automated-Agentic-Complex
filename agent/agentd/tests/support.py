@@ -24,6 +24,7 @@ if os.name == "nt":
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from character_library import SUFFIX, container  # noqa: E402
+from infra.store import open_store  # noqa: E402
 from traces.trace_format import validate_event  # noqa: E402
 
 UI = "ui-token"
@@ -43,6 +44,15 @@ DEV_LIBRARY = Path(__file__).resolve().parent / "fixtures" / "characters"
 def user(doing="idle", typing=False, stage="normal", **flags):
     """What a gate reads of UserNow.snapshot()."""
     return {"doing": doing, "typing": typing, "stage": stage, "flags": {"fullscreen": False, "user_speaking": False, **flags}}
+
+
+def budget_store(case):
+    """The store of a CaptureManager's picture budget, gone with the case."""
+    tmp = tempfile.TemporaryDirectory()
+    case.addCleanup(tmp.cleanup)
+    db = open_store(Path(tmp.name) / "agentd.sqlite")
+    case.addCleanup(db.close)
+    return db
 
 
 def pack(root, output=None):

@@ -428,7 +428,6 @@
     "mode": "List Mode",
     "title": "Excluded Apps and Sites",
     "descIncognito": "Listed apps, sites and private windows are not read or sent out, except in a picture you pick for motion capture. Records already kept are only hidden, and show again when you remove the entry",
-    "desc": "Listed apps and sites are not read or sent out, except in a picture you pick for motion capture. Records already kept are only hidden, and show again when you remove the entry",
     "type": "Exclude Type",
     "value": "What to Exclude",
     "purge": "Also delete what’s kept",

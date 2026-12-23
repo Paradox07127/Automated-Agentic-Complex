@@ -305,13 +305,14 @@ class TurnsMixin:
                 and self.voice.voiced():
             self.tts_ensurer.request()
         if source == "proactive":
-            self._glance(trace)
+            self._glance_until_first_word(trace)
         threading.Thread(target=self._run_character_line,
             args=(line_id, text, cancel, generation, None, None, source, trace),
             kwargs={"recheck": recheck, "reason": reason, "on_voiced": on_voiced}, daemon=True).start()
 
-    def _glance(self, trace):
-        spatial, span = self.spatial, new_span_id()
+    def glance(self, trace, span):
+        """Her eyes, head and, when permitted, body turn to the front window; why not, else None. trace: a turn's or None."""
+        spatial = self.spatial
         # capture is None without screen awareness and screen reading
         scene, places, window_id = spatial.window_scene.last, spatial.body_state.places, None
         if self.capture is not None:
@@ -322,24 +323,25 @@ class TurnsMixin:
             else "no_body_state" if places is None else None
         yaw = None
         if reason is None:
-            yaw = glance_yaw(scene["body"], window["frame"], places["walk"])
-            self.facing_decisions.glance(yaw)
+            if self.character_agent._permitted("behavior"):
+                yaw = glance_yaw(scene["body"], window["frame"], places["walk"])
             s = spatial.observe()
             with spatial._lock:
-                reason = "proactive" if spatial.director.glance(s, spatial.clock(), window_id) else "level"
-            if reason == "level":
-                self.facing_decisions.glance_over()
-        self._step(trace, "glance", span, attrs={"phase": "start" if reason == "proactive" else "skipped",
-                                                 "window_id": window_id, "yaw": yaw, "reason": reason})
-        if reason != "proactive":
+                reason = None if spatial.director.glance(s, spatial.clock(), window_id, yaw) else "level"
+        if trace is not None:
+            self._step(trace, "glance", span, attrs={"phase": "skipped" if reason else "start", "window_id": window_id,
+                                                     "yaw": yaw, "reason": reason or trace["source"]})
+        return reason
+
+    def _glance_until_first_word(self, trace):
+        span = new_span_id()
+        if self.glance(trace, span) is not None:
             return
 
         def over(why):
-            self.facing_decisions.glance_over()
-            s = spatial.observe()
-            with spatial._lock:
-                spatial.director.glance_over(s)
-            self._step(trace, "glance", span, attrs={"phase": "over", "window_id": window_id, "yaw": 0, "reason": why})
+            with self.spatial._lock:
+                self.spatial.director.glance_over()
+            self._step(trace, "glance", span, attrs={"phase": "over", "window_id": None, "yaw": 0, "reason": why})
         trace["glance_over"] = over
 
     def claim_line(self, line_id, text, recheck=None, reason=None, material=None, conversation_id=None,

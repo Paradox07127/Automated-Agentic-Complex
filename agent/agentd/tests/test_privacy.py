@@ -14,7 +14,7 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
-from support import add_episode, deny_blacklist, enable_plugins, request
+from support import add_episode, budget_store, deny_blacklist, enable_plugins, request
 from observation.capture import CaptureManager
 from observation.privacy import ConsentPolicy, delete_stored, saved_switch, scope_signature
 from daemon.agentd_server import AgentdServer
@@ -45,7 +45,7 @@ class PrivacyRevocationTest(unittest.TestCase):
         self.server.character_agent=KernelLines(self.server)
         self.addCleanup(self.server.server_close)
         self.server.privacy_config=str(self.config)
-        self.server.capture=CaptureManager(self.server.feed,black,lambda:self.front,self.root/'capture.log',share_text=True)
+        self.server.capture=CaptureManager(self.server.feed,black,lambda:self.front,self.root/'capture.log',budget_store(self),share_text=True)
         self.server.sync_privacy()
         self.server.capture.text({**self.front,"text":"SYNTHETIC_WINDOW_SECRET "*15,"source":"ax","secure_input":False})
 
@@ -180,7 +180,7 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
         self.server=AgentdServer(('127.0.0.1',0),'hook','ui',attention=self.attention,tick_interval=1000)
         self.addCleanup(self.server.server_close)
         self.server.privacy_config=str(self.config)
-        self.server.capture=CaptureManager(self.server.feed,black,lambda:None,self.root/'capture.log',share_text=False)
+        self.server.capture=CaptureManager(self.server.feed,black,lambda:None,self.root/'capture.log',budget_store(self),share_text=False)
         db=in_memory(open_store(self.root/'domain.sqlite'));self.addCleanup(db.close)  # one connection, as main gives them
         self.server.episodes,self.server.memory=Episodes(db,lock=db._idle_lock),Memory(db,lock=db._idle_lock)
         self.work=WorkLog(db,lambda:'c',lock=db._idle_lock)

@@ -1,6 +1,5 @@
-from collections import deque
 import hashlib
-import logging
+import math
 import secrets
 import sqlite3
 import threading
@@ -8,13 +7,11 @@ import time
 
 from character.behavior import category
 from observation.blacklist import HIDDEN
-from character.judge import Judge, RulesBackend
 from infra.store import PrunedLog
 
-LOG = logging.getLogger(__name__)
-MIN_INTERVAL = 30.0
-PER_HOUR = 20
-PER_DAY = 200
+MIN_INTERVAL = 5.0  # seconds between two background pictures
+PER_HOUR = 20  # background pictures stop here; a look the user asked for does not
+PER_DAY = 200  # looks and background pictures together
 AX_MIN = 200  # characters; below it the shell is asked for a local OCR
 IMAGE_MIN = 200  # characters; an image needs both AX text and OCR below it
 # share of the window its text nodes cover; below it a canvas, image or video is what it shows, however long its text
@@ -31,12 +28,20 @@ TEXT_KEYS = ("text", "text_ts", "text_epoch")
 FAILURES = {"capture_failed": "failed", "permission_denied": "declined", "window_gone": "unavailable"}
 LOOKS = ("look", "look_window")
 TEXT_FAILURES = {**FAILURES, "ax_unavailable": "unavailable", "ax_empty": "unavailable"}
-QUESTIONS = [{"id": "need_image", "type": "yes_no", "text": "The window text does not show what this window is doing; is a screenshot needed?"}]
-RULES = {"need_image": lambda state, q: (state.get("visual", False) or state.get("first_empty", False)
-             or state.get("ax_chars", state["text_chars"]) < IMAGE_MIN
-             and state.get("ocr_chars", 0) < IMAGE_MIN
-             or state.get("text_area_ratio", 1.0) < TEXT_AREA_MIN
-             and state.get("window_area", 0) >= WINDOW_AREA_MIN, 0.6)}
+PICTURE_REPEAT = 30.0  # seconds before a window that needs a picture may be taken again
+
+
+def need_image(judged):
+    """Why a window's text does not show what the window is doing, or None."""
+    if judged["visual"]:
+        return "visual"
+    if judged["first_empty"]:
+        return "no_text"
+    if judged["ax_chars"] < IMAGE_MIN and judged["ocr_chars"] < IMAGE_MIN:
+        return "little_text"
+    if judged["text_area_ratio"] < TEXT_AREA_MIN and judged["window_area"] >= WINDOW_AREA_MIN:
+        return "small_text_area"
+    return None
 
 
 def image_size(data):
@@ -58,49 +63,36 @@ def image_size(data):
 
 
 class Budget:
-    def __init__(self, clock=time.time, min_interval=MIN_INTERVAL, per_hour=PER_HOUR, per_day=PER_DAY, db=None, lock=None):
-        self.clock, self.min_interval, self.per_hour, self.per_day = clock, min_interval, per_hour, per_day
-        self.times = deque()
-        self.db = db
-        self._lock = (threading.RLock() if db is None else db._idle_lock) if lock is None else lock
-        self.held = {}
-        if db is not None:
-            now = clock()
-            with self._lock:
-                # Request ids live only in the process that made them: one still reserved here can never settle.
-                db.execute("UPDATE capture_budget SET state = 'released', settled_at = ? WHERE state = 'reserved'",
-                           (now,))
-                db.commit()
-                self.held = dict(db.execute("SELECT request_id, reserved_at FROM capture_budget"
-                                            " WHERE state IN ('reserved', 'sent') AND reserved_at > ?"
-                                            " ORDER BY reserved_at", (now - 86400,)))
+    def __init__(self, db, clock=time.time, per_day=PER_DAY):
+        self.db, self.clock, self.per_day = db, clock, per_day
+        self._lock = db._idle_lock
+        now = clock()
+        with self._lock:
+            # Request ids live only in the process that made them: one still reserved here can never settle.
+            db.execute("UPDATE capture_budget SET state = 'released', settled_at = ? WHERE state = 'reserved'", (now,))
+            db.commit()
+            self.held = dict(db.execute("SELECT request_id, reserved_at FROM capture_budget"
+                                        " WHERE state IN ('reserved', 'sent') AND reserved_at > ?"
+                                        " ORDER BY reserved_at", (now - 86400,)))
 
     def check(self, look=False):
         """None when one more upload fits, else the limit's name. look skips interval and hourly cap."""
         now = self.clock()
-        if self.db is None:
-            while self.times and self.times[0] <= now - 86400:
-                self.times.popleft()
-            times = self.times
-        else:
-            with self._lock:
-                self.held = {r: t for r, t in self.held.items() if t > now - 86400}
-                times = sorted(self.held.values())
+        with self._lock:
+            self.held = {r: t for r, t in self.held.items() if t > now - 86400}
+            times = sorted(self.held.values())
         if len(times) >= self.per_day:
             return "daily_cap"
         if look:
             return None
-        if times and now - times[-1] < self.min_interval:
+        if times and now - times[-1] < MIN_INTERVAL:
             return "min_interval"
-        if sum(1 for t in times if t > now - 3600) >= self.per_hour:
+        if sum(1 for t in times if t > now - 3600) >= PER_HOUR:
             return "hourly_cap"
         return None
 
     def reserve(self, request_id, look=False, *, release_id=None):
         now = self.clock()
-        if self.db is None:
-            self.times.append(now)
-            return
         with self._lock:
             with self.db:
                 self.db.execute("INSERT INTO capture_budget (request_id, state, look, reserved_at)"
@@ -115,8 +107,6 @@ class Budget:
 
     def sent_in_transaction(self, request_id):
         """Runs inside the observation store's transaction."""
-        if self.db is None:
-            return
         if not self._mark_settled(request_id, "sent", self.clock()):
             raise sqlite3.IntegrityError("capture reservation is no longer pending")
 
@@ -127,9 +117,6 @@ class Budget:
 
     def today(self):
         since = self.clock() - 86400
-        if self.db is None:
-            return {"used": sum(1 for t in self.times if t > since), "reserved": 0, "released": 0,
-                    "limit": self.per_day}
         with self._lock:
             counts = dict(self.db.execute("SELECT state, COUNT(*) FROM capture_budget WHERE reserved_at > ?"
                                           " GROUP BY state", (since,)))
@@ -137,8 +124,6 @@ class Budget:
                 "released": counts.get("released", 0), "limit": self.per_day}
 
     def _settle(self, request_id, state):
-        if self.db is None:
-            return False
         with self._lock, self.db:
             return self._mark_settled(request_id, state, self.clock())
 
@@ -170,18 +155,15 @@ def _widened(old, new):
 
 
 class CaptureManager:
-    def __init__(self, feed, blacklist, focus, log_path, clock=time.time, rules=None, vision=None,
-                 budget_db=None, budget_lock=None, spawn=lambda run: run(), share_text=False,
-                 app_category=None):
+    def __init__(self, feed, blacklist, focus, log_path, budget_db, clock=time.time, vision=None, per_day=PER_DAY,
+                 share_text=False, app_category=None):
         """focus() -> the scrubbed focus window or None; app_category(window) -> its declared category or None.
-        vision: None for no image requests at all. budget_db: None keeps the image budget in memory."""
+        vision: None for no image requests at all."""
         self.feed, self.blacklist, self.focus, self.log_path, self.clock = feed, blacklist, focus, log_path, clock
-        self.spawn, self.app_category = spawn, app_category
-        rules = rules or RulesBackend(RULES)
-        self.judge = Judge(rules)
+        self.app_category = app_category
         self.share_text = bool(share_text)
         self.vision = vision
-        self.budget = Budget(clock, db=budget_db, lock=budget_lock)
+        self.budget = Budget(budget_db, clock, per_day)
         self.windows = {}
         self.open = {}
         self._failed_releases = set()
@@ -192,9 +174,6 @@ class CaptureManager:
         self._rules = blacklist.rules()
         self._lock = threading.RLock()
         self.log = PrunedLog(log_path, clock)
-        self._pending_text_decision = None
-        self._focus_decision = None
-        self._text_deciding = False
         self._pages = {}
         self.consent = None
         self._consent_scope = None
@@ -247,7 +226,7 @@ class CaptureManager:
             state = self.windows.setdefault(window_id, {"hash": None, "ocr_for": None})
             if state.get("period") != period:
                 state.update(period=period, hash=None, ocr_for=None, ax_hash=None, ax_chars=0,
-                             ocr_chars=0, image_taken=False, ocr_decision=None)
+                             ocr_chars=0, image_taken=False, judged=None, need_image=False)
                 _drop_text(state)
             state["meta"] = meta
             state["block"] = "incognito" if body.get("incognito") else \
@@ -288,79 +267,52 @@ class CaptureManager:
                         state["ocr_retry"] = (max(asked.values()) + OCR_GAP, digest, period, self.policy_epoch)
             else:
                 state["ocr_chars"] = len(content.strip())
-                state["ocr_decision"] = None
             if (digest == state["hash"] or preserve_ocr) and not checking:
                 return {"accepted": True}
-            if preserve_ocr:
-                digest = state["hash"]
-            else:
+            if not preserve_ocr:
                 state["hash"] = digest
-            judged = {"app": meta["app"], "source": body["source"], "text_chars": len(content.strip()),
-                      "ax_chars": state["ax_chars"], "ocr_chars": state["ocr_chars"], "visual": visual,
-                      "first_empty": first_empty, "image_taken": state["image_taken"]}
-            if "text_area_ratio" in body:
-                judged.update(text_area_ratio=body["text_area_ratio"], window_area=body["window_area"])
-            epoch = self.policy_epoch
-        def valid():
-            with self._lock:
-                self._sync_policy()
-                focus = self.focus()
-                return self.policy_epoch == epoch and self.windows.get(window_id, {}).get("hash") == digest \
-                    and focus is not None and focus.get("window_id") == window_id and not self._blocked(window_id)
-        def decide():
-            with self._lock:
-                if not valid():
-                    if self.policy_epoch == epoch and state["hash"] == digest and not self._blocked(window_id):
-                        self._focus_decision = (window_id, decide)
-                    return
-                self._focus_decision = None
-                judged["visual"] = _visual({**(self.focus() or {}), **meta})
-            answers = {a["id"]: a["value"] for a in self.judge.ask(judged, QUESTIONS, valid=valid)["answers"]}
-            self._apply_text_decision(window_id, answers, valid)
-        with self._lock:
+            state["judged"] = {"ax_chars": state["ax_chars"], "ocr_chars": state["ocr_chars"], "first_empty": first_empty,
+                               "text_area_ratio": body.get("text_area_ratio", 1.0), "window_area": body.get("window_area", 0)}
             ocr = self.observations.get(state.get("ocr_request"))
-            if body["source"] == "ax" and state["ax_chars"] < AX_MIN and not first_empty and not visual \
-                    and ocr is not None and ocr["status"] == "pending":
-                state["ocr_decision"] = (ocr["expires_at"], decide)
-                return {"accepted": True}
-        self._enqueue_text_decision(decide)
-        return {"accepted": True}
+            awaits_ocr = body["source"] == "ax" and state["ax_chars"] < AX_MIN and not first_empty and not visual \
+                and ocr is not None and ocr["status"] == "pending"
+            state["judge_at"] = ocr["expires_at"] if awaits_ocr else self.clock()
+            self._judge()
+            return {"accepted": True}
 
     def _ask_ocr(self, window_id, state, digest, now):
         state["ocr_for"], state["ocr_asked"][digest] = digest, now
         request_id = self._request(window_id, "ocr", "low_ax_text")
         state["ocr_request"] = request_id
 
-    def _enqueue_text_decision(self, decide):
-        with self._lock:
-            self._pending_text_decision = decide
-            if self._text_deciding:
-                return
-            self._text_deciding = True
-        def drain():
-            while True:
-                with self._lock:
-                    pending, self._pending_text_decision = self._pending_text_decision, None
-                    if pending is None:
-                        self._text_deciding = False
-                        return
-                try:
-                    pending()
-                except Exception:
-                    LOG.warning("capture text decision failed", exc_info=True)
-        self.spawn(drain)
+    def _judge(self):
+        """Under the lock: whether the focused window's new text needs a picture; the first one is asked for here."""
+        focus = self.focus() or {}
+        window_id = focus.get("window_id")
+        state = self.windows.get(window_id)
+        if state is None or state["judged"] is None or self.clock() < state["judge_at"]:
+            return
+        judged, state["judged"] = state["judged"], None
+        if self._blocked(window_id):
+            return
+        why = need_image({**judged, "visual": _visual({**focus, **state["meta"]})})
+        state["need_image"] = why is not None
+        if why is not None and not state["image_taken"] and not self._image_pending(window_id):
+            self._image_request(window_id, "judge", why=why)
 
-    def _apply_text_decision(self, window_id, answers, valid):
+    def _image_pending(self, window_id):
+        return any(r["window_id"] == window_id and r["mode"] == "image" and r["status"] == "pending"
+                   and r["_period"] == self.windows[window_id]["period"] and r["policy_epoch"] == self.policy_epoch
+                   for r in self.observations.values())
+
+    def picture_due(self):
+        """Whether the front window needs a picture and has no recent one."""
         with self._lock:
-            if not valid():
-                return
-            repeat_due = self.on_image is not None and self.clock()-self.windows[window_id].get('image_at',0)>=30
-            if answers["need_image"] and self.vision is not None and not self._blocked(window_id) \
-                    and (not self.windows[window_id]["image_taken"] or repeat_due) \
-                    and not any(r["window_id"] == window_id and r["mode"] == "image" and r["status"] == "pending"
-                                and r["_period"] == self.windows[window_id]["period"]
-                                and r["policy_epoch"] == self.policy_epoch for r in self.observations.values()):
-                self._image_request(window_id, "judge")
+            self._sync_policy()
+            window_id = (self.focus() or {}).get("window_id")
+            state = self.windows.get(window_id)
+            return state is not None and state["need_image"] and not self._image_pending(window_id) \
+                and self.clock() - state.get("image_at", -math.inf) >= PICTURE_REPEAT
 
     def look(self, window_id=None, mode="text", named=None):
         with self._lock:
@@ -411,7 +363,6 @@ class CaptureManager:
 
     def image(self, request_id, window_id, image, url_host=None, keep=True):
         """keep False, during a pause: described for the turn that asked, stored nowhere."""
-        on_image = self.on_image if keep else None
         with self._lock:
             self._expire()
             reason = self.open.get(request_id)
@@ -431,33 +382,34 @@ class CaptureManager:
             if url_host:
                 meta["url_host"] = url_host
             epoch = self.policy_epoch
-            if on_image is None:
+            look = reason in LOOKS
+            if look:
                 self.budget.sent(request_id)
             self._log("upload", window_id, reason, request_id)
-        if on_image is not None:
-            try:
-                ident = on_image(window_id, request_id, image, meta,
-                                      consent=_image_consent(reason), budget=self.budget,
-                                      capture_valid=lambda: epoch == self.policy_epoch and not self._secure
-                                      and self.observations.get(request_id, {}).get("status") == "pending")
-                with self._lock:
-                    state = self.windows.get(window_id)
-                    if state is not None:
-                        state["image_at"] = self.clock()
-                    if ident:
-                        self._settle(request_id, "ready", text="Raw image captured; read this revision with observation_image. Ongoing understanding is still processing it.")
-                    else:
-                        self.budget.release(request_id)
-                        self._settle(request_id, "cancelled", "observation_not_permitted")
-            except sqlite3.Error:
+        try:
+            stored = keep and self.on_image is not None and self.on_image(
+                window_id, request_id, image, meta, consent=_image_consent(reason), budget=None if look else self.budget,
+                capture_valid=lambda: epoch == self.policy_epoch and not self._secure
+                and self.observations.get(request_id, {}).get("status") == "pending")
+        except sqlite3.Error:
+            if not look:
                 with self._lock:
                     self._settle(request_id, "failed", "capture_failed")
                     self._failed_releases.add(request_id)
                     self._release_failed_image(request_id)
-                raise
-        else:
-            threading.Thread(target=self._describe, args=(window_id, request_id, image, reason in LOOKS, keep),
-                             daemon=True).start()
+            raise
+        finally:
+            if look:
+                threading.Thread(target=self._describe, args=(window_id, request_id, image, keep), daemon=True).start()
+        with self._lock:
+            state = self.windows.get(window_id)
+            if state is not None:
+                state["image_at"] = self.clock()
+            if stored and not look:
+                self._settle(request_id, "ready")
+            elif not look:
+                self.budget.release(request_id)
+                self._settle(request_id, "cancelled", "observation_not_permitted")
         return 202, {"accepted": True, "request_id": request_id, "status": "pending"}
 
     def refresh(self, mode='text', window_id=None):
@@ -490,9 +442,8 @@ class CaptureManager:
                 self.budget.release(request_id)
             self._settle(request_id, status, error)
             state = self.windows.get(window_id, {})
-            held = state.get("ocr_decision")
-            if held is not None and state.get("ocr_request") == request_id:
-                state["ocr_decision"] = (self.clock(), held[1])
+            if state.get("ocr_request") == request_id:
+                state["judge_at"] = self.clock()
             self._log("failure", window_id, error, request_id)
             return 200, {"request_id": request_id, "status": status}
 
@@ -500,19 +451,11 @@ class CaptureManager:
         with self._lock:
             self._sync_policy()
             self._expire()
-            pending = self._focus_decision
-            focus = self.focus() if pending is not None else None
-            if pending is not None and focus is not None and focus.get("window_id") == pending[0]:
-                self._focus_decision = None
-                pending[1]()
+            self._judge()
             now = self.clock()
             for window_id, state in self.windows.items():
                 if "text_ts" in state and now - state["text_ts"] > WINDOW_TEXT_FRESH:
                     _drop_text(state)
-                pending = state.get("ocr_decision")
-                if pending is not None and pending[0] <= now:
-                    state["ocr_decision"] = None
-                    pending[1]()
                 retry = state.get("ocr_retry")
                 if retry is not None and retry[0] <= now:
                     _, digest, period, epoch = retry
@@ -644,7 +587,7 @@ class CaptureManager:
                 if record["mode"] == "ocr" and record["status"] == "pending":
                     state = self.windows.get(record["window_id"])
                     if state is not None and state.get("ocr_request") == request_id:
-                        state["ocr_decision"] = None
+                        state["judged"] = None
                     self._settle(request_id, "cancelled", reason)
                 else:
                     self.cancel(request_id, reason)
@@ -692,7 +635,7 @@ class CaptureManager:
             record = self.observations[request_id]
             state = self.windows.get(record["window_id"])
             if state is not None and state.get("ocr_request") == request_id:
-                state["ocr_decision"] = None
+                state["judged"] = None
             del self.observations[request_id]
             if self.open.pop(request_id, None) is not None:
                 self.budget.release(request_id)
@@ -726,7 +669,6 @@ class CaptureManager:
 
     def _bump(self):
         self.policy_epoch += 1
-        self._pending_text_decision = self._focus_decision = None
         self._view = None
         self._pages.clear()
         for request_id in self.open:
@@ -740,8 +682,8 @@ class CaptureManager:
             record.pop("_ax_hash", None)
         for state in self.windows.values():
             _drop_text(state)
-            state["hash"] = state["ocr_for"] = state["ax_hash"] = None
-            state["ocr_decision"] = None
+            state["hash"] = state["ocr_for"] = state["ax_hash"] = state["judged"] = None
+            state["need_image"] = False
 
     def _blocked(self, window_id):
         """None, or why nothing of this window may be requested or kept."""
@@ -752,7 +694,7 @@ class CaptureManager:
             return None
         return "blacklisted" if self.blacklist.hides(state["meta"]) else state["block"]
 
-    def _image_request(self, window_id, reason, named=None):
+    def _image_request(self, window_id, reason, named=None, why=None):
         if not self._allowed(_image_consent(reason)):
             return "vision_off", None
         for failed in tuple(self._failed_releases):
@@ -762,7 +704,7 @@ class CaptureManager:
             self._log("deny", window_id, denied)
             return denied, None
         request_id = self._request(window_id, "image", reason, named)
-        self._log("request", window_id, reason, request_id)
+        self._log("request", window_id, why or reason, request_id)
         return None, request_id
 
     def _release_failed_image(self, request_id):
@@ -794,7 +736,7 @@ class CaptureManager:
                                       "reason": reason})
         return request_id
 
-    def _describe(self, window_id, request_id, image, user, keep):
+    def _describe(self, window_id, request_id, image, keep):
         with self._lock:
             self._sync_policy()
             record = self.observations.get(request_id)
@@ -802,7 +744,7 @@ class CaptureManager:
                 return
             vision = self.vision  # POST /settings/changed may take it away under the lock
         try:
-            text = vision.describe(image, user=user)
+            text = vision.describe(image, user=True)
         except Exception as e:
             self._log("vision_error", window_id, type(e).__name__, request_id)
             with self._lock:

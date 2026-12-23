@@ -46,7 +46,7 @@ class LiveSettingsTest(unittest.TestCase):
         server.egress = EgressPolicy()
         server.character_agent = SimpleNamespace(semantic=object(), cancel=lambda reason: None, busy=lambda: False, close=lambda: None,
                                                  refresh_presentation=lambda: None, observation_briefs=None)  # the ticker's
-        server.capture = build_capture(server.feed, None, self.tmp, False)
+        server.capture = build_capture(server.feed, None, self.tmp, False, support.budget_store(self))
         self.plugins(True)
 
     def plugins(self, on):

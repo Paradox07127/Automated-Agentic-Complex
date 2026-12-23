@@ -1097,55 +1097,18 @@ export interface DesktopPresenceResponse {
   character_id: string | null;
   role: {
     state: string;
-    activity: string;
     doing: string;
     intention: string | null;
-    backend: string | null;
-    mood: string | null;
     run_id: string;
-    conversation_id: string;
-    generation: number;
-    phase: string;
-    outcome: string | null;
-    additional_runs: number;
     background_runs: number;
     background: Array<{ run_id: string; generation: number; title: string }>;
     since: number;
     body: { activity: string | null; mood: string | null };
   };
-  sessions: Array<{
-    id: string;
-    backend: string;
-    title: string;
-    state: string;
-    updated_at: number;
-    started_at: number | null;
-    tool: string | null;
-    target: string | null;
-    own_app: boolean;
-    approvals: string[];
-    status: string;
-    activity: string;
-    doing: string;
-  } | {
-    id: string;
-    backend: string;
-    title: string;
-    state: string;
-    updated_at: number;
-    started_at: unknown;
-    tool: string | null;
-    target: string | null;
-    own_app: boolean;
-    approvals: unknown[];
-    status: string;
-    activity: string;
-    doing: string;
-  }>;
+  sessions: Array<{ id: string; state: string; updated_at: number; own_app: boolean; approvals: string[]; status: string }>;
   pending: {
     questions: Array<{ id: string; generation: number; title: string; since: number }>;
     approvals: Array<{ id: string; generation: number; title: string; since: number }>;
-    tasks: Array<{ id: string; generation: number; title: string; since: number; state: string }>;
     results: Array<{
       id: string;
       generation: number;
@@ -1155,10 +1118,9 @@ export interface DesktopPresenceResponse {
       state: string;
       canonical_task_id: string;
     }>;
-    reminders: Array<{ id: string; text: string; due_at: number; state: string }>;
+    reminders: Array<{ due_at: number; state: string }>;
     questions_more: number;
     approvals_more: number;
-    tasks_more: number;
     results_more: number;
     reminders_more: number;
     observed_waiting: number;
@@ -1176,8 +1138,8 @@ export interface DesktopPresenceResponse {
     at: number;
     session_id: string | null;
   } | null;
-  voice: { state: string; muted: boolean };
-  observation: { paused: boolean; active: boolean };
+  voice: { muted: boolean };
+  observation: { active: boolean };
 }
 
 /** protocol/C6-agentd-api/schemas/desktop-sessions-seen.json */

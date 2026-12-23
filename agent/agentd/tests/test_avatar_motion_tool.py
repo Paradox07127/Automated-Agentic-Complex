@@ -44,7 +44,7 @@ class AvatarMotionToolTest(integration.IntegrationFixture):
         for action_id, reason in (("bow", "unknown_action"), ("dance", "unknown_action"), ("lost", "unknown_action"),
                                   ("gone", "unknown_action"), ("nod", "switched_off")):
             with self.subTest(action_id=action_id):
-                self.assertEqual(self.controller._native("avatar_motion", {"action_id": action_id, "reason": "试试"},
+                self.assertEqual(self.controller._native("avatar_motion", {"action_id": action_id},
                                                          run_id="turn-motion", is_current=lambda: True),
                                  {"accepted": False, "reason": reason})
         self.assertEqual([e for e in self.server.registry.intents if e.get("event") == "behavior"], [])

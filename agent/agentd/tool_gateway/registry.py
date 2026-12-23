@@ -39,7 +39,7 @@ BUILTIN = {
         "desktop_status", "desktop_observe", "desktop_act", "desktop_cancel", "desktop_task")),
     **_family("desktop", ("actions", "read_only"), ("desktop_show", "desktop_wait_user")),
     **_family("embodied", ("actions", "embodied_only"), (
-        "avatar_face", "avatar_facing_status", "avatar_motions_list", "avatar_motion", "avatar_move",
+        "avatar_face", "avatar_motions_list", "avatar_motion", "avatar_move",
         "avatar_outfits_list")),
     # Companion saves what she wears as the user's own choice: only the user's own turn may change it.
     **_family("embodied", ("actions",), ("avatar_outfit",)),
@@ -83,10 +83,10 @@ def offer(mode, definitions):
 
 
 def native_definitions(*, desktop, act=False, desktop_task=()):
-    from observation.facing_decisions import FACING_TOOL, FACING_STATUS_TOOL
+    from observation.facing_decisions import FACING_TOOL
     from motion.performer import MOTION_TOOL, MOTIONS_LIST_TOOL, MOVE_TOOL
     from character.looks import OUTFIT_TOOL, OUTFITS_LIST_TOOL
     tools = [{"name": t["name"], "description": t["description"], "input_schema": t["inputSchema"]}
              for t in DESKTOP_TOOLS + GUIDE_TOOLS if act or t["name"] != "desktop_act"] if desktop else []
     return [*tools, *([desktop_task_tool(desktop_task)] if desktop and desktop_task else []), FACING_TOOL,
-            FACING_STATUS_TOOL, MOTIONS_LIST_TOOL, MOTION_TOOL, MOVE_TOOL, OUTFITS_LIST_TOOL, OUTFIT_TOOL]
+            MOTIONS_LIST_TOOL, MOTION_TOOL, MOVE_TOOL, OUTFITS_LIST_TOOL, OUTFIT_TOOL]

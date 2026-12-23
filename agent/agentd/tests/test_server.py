@@ -1261,7 +1261,7 @@ class ObservationControlTest(ObservedCase):
         super().setUp()
         self.server.share_page_text = True
         self.server.capture = CaptureManager(self.server.feed, self.server.attention.blacklist,
-                                             lambda: {"window_id": 2, "app": "Code", "bundle_id": "x.Code"}, None,
+                                             lambda: {"window_id": 2, "app": "Code", "bundle_id": "x.Code"}, None, support.budget_store(self),
                                              clock=self.server.clock, vision=SimpleNamespace(describe=lambda png, user: "代码"))
 
     def test_pause_stores_nothing_refuses_looks_and_ends_by_itself(self):

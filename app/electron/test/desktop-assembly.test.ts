@@ -205,6 +205,37 @@ test('turning 悬停提示 off closes the open dock and stops the hover reads', 
   assert.equal(reads, 0);
 });
 
+test('a presence event reaches the page without a request, over a read still under way; a feed gap reads it once', async () => {
+  const reads: ((mood: string) => void)[] = [], listeners = new Set<(e: StreamEvent) => void>(), reloads = new Set<() => void>();
+  const presence = (mood: string) => ({ role: { state: 'idle', body: { activity: 'idle', mood } }, pending: {}, sessions: [] });
+  const h = setup({
+    request: async (_method, path) => (path !== '/desktop/presence' ? { status: 503, body: '{}' }
+      : new Promise((resolve) => reads.push((mood) => resolve({ status: 200, body: JSON.stringify(presence(mood)) })))),
+    feed: { subscribe: (onEvent, onReload) => {
+      listeners.add(onEvent);
+      if (onReload) reloads.add(onReload);
+      return () => { listeners.delete(onEvent); };
+    } },
+  });
+  const event = (value: object) => { for (const l of listeners) l({ id: null, event: 'presence', data: JSON.stringify(value) }); };
+  h.desktop.start();
+  h.desktop.notice('开始');
+  const shown = h.watch('/bubble', 'desktop.onPresence') as ReturnType<typeof presence>[];
+  assert.equal(reads.length, 1);
+  event({ seq: 2, ...presence('happy') });
+  event({ seq: 3 });
+  reads[0]!('stale');
+  await settle();
+  assert.deepEqual(shown.map((p) => p.role.body.mood), ['happy']);
+  assert.equal(reads.length, 1);
+  for (const reload of reloads) reload();
+  assert.equal(reads.length, 2);
+  reads[1]!('sad');
+  await settle();
+  assert.deepEqual(shown.map((p) => p.role.body.mood), ['happy', 'sad']);
+  h.done();
+});
+
 /** The bubble page showing its confirm card, as BubbleRoot reports it. */
 const confirmCard = (h: { call: (route: string, op: string, args: unknown[]) => unknown }) => {
   h.call('/bubble', 'window.setContentSize', [{ width: 380, height: 200 }]);

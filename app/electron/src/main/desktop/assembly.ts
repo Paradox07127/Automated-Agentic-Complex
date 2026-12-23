@@ -98,7 +98,7 @@ export class DesktopAssembly {
   readonly source: StackSource;
   private readonly o: DesktopOptions;
   private readonly state = new PushSource('state');
-  private readonly presence = new PushSource('presence', { volatile: ['sampled_at'] });
+  private readonly presence = new PushSource('presence', { volatile: ['sampled_at', 'seq'] });
   private readonly command = new PushSource('command', { replay: false });
   private readonly consoleCommand = new PushSource('command', { replay: false });
   private bubbleStartup: DesktopCommand[] = [];
@@ -122,8 +122,8 @@ export class DesktopAssembly {
     return this.bubbleStartup.length > 0 || !this.follow.quickInputOpen ? this.bubbleStartup : [{ kind: 'open', mode: 'input' }];
   }
   private openingFeed: Partial<Record<'bubble' | 'chip', StreamEvent[]>> = {};
-  private presenceInFlight = false;
-  private presenceDirty = false;
+  /** The read whose answer still counts: a later read or a presence event makes it stale. */
+  private presenceRead: symbol | null = null;
   private readonly panels: Record<PanelKind, DesktopPanel>;
   private readonly follow: DesktopFollow;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -249,7 +249,7 @@ export class DesktopAssembly {
         this.wakeForLine();
         this.keepForOpening(e);
       } else if (e.event === 'conversation' || e.event === 'agent_run') this.keepForOpening(e);
-      else if (e.event === 'presence') void this.pollPresence();
+      else if (e.event === 'presence') this.presenceEvent(e.data);
       else if (e.event === 'reset' || e.event === 'gap') this.openingFeed = {};
     }, () => { void this.pollPresence(); }) ?? null;
   }
@@ -549,33 +549,36 @@ export class DesktopAssembly {
 
   private async pollPresence(): Promise<void> {
     if (!this.presenceWanted) return;
-    if (this.presenceInFlight) {
-      this.presenceDirty = true;
-      return;
-    }
-    this.presenceInFlight = true;
+    const read = this.presenceRead = Symbol('presence read');
     try {
       const reply = await this.o.request('GET', '/desktop/presence');
       if (reply.status !== 200) throw new Error(`HTTP ${reply.status}`);
-      if (!this.presenceWanted) return;
-      const presence = JSON.parse(reply.body);
-      this.presence.send(presence);
-      this.presentPresence(presence);
-      this.failingSince = null;
+      if (this.presenceWanted && this.presenceRead === read) this.takePresence(JSON.parse(reply.body));
     } catch {
+      if (this.presenceRead !== read) return;
       const now = Date.now();
       this.failingSince ??= now;
       if (this.started && now - this.failingSince >= PRESENCE_OFFLINE_MS) {
         this.presence.send({ offline: true });
         if (this.chipWanted()) this.startPanel('chip');
       }
-    } finally {
-      this.presenceInFlight = false;
     }
-    if (this.presenceDirty && this.started) {
-      this.presenceDirty = false;
-      void this.pollPresence();
-    } else this.presencePolling();
+    this.presencePolling();
+  }
+
+  /** The feed's replay keeps only the newest presence; the older ones come without their value. */
+  private presenceEvent(data: string): void {
+    const presence = JSON.parse(data);
+    if (!this.presenceWanted || !('role' in presence)) return;
+    this.presenceRead = null;
+    this.takePresence(presence);
+    this.presencePolling();
+  }
+
+  private takePresence(presence: Record<string, unknown>): void {
+    this.failingSince = null;
+    this.presence.send(presence);
+    this.presentPresence(presence);
   }
 
   private presentPresence(p: Record<string, unknown>): void {

@@ -15,7 +15,7 @@ import test_character_agent_semantic as fixture
 from observation.capture import CaptureManager
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist, entry_hides
-from support import deny_blacklist  # noqa: E402
+from support import budget_store, deny_blacklist  # noqa: E402
 from sessions.events import normalize_codex
 from infra.canonical_json import dump
 from character_agent.services.observation import FRAME_KEEP_S, IMAGE_KEEP_S, ObservationService, TEXT_KEEP_S
@@ -36,7 +36,7 @@ class ObservationTests(unittest.TestCase):
         return self.server.attention
 
     def ready(self):
-        self.server.capture=CaptureManager(self.server.feed,Blacklist(deny_blacklist(self.root/'blacklist.json')),lambda:None,None,share_text=True,vision=object())
+        self.server.capture=CaptureManager(self.server.feed,Blacklist(deny_blacklist(self.root/'blacklist.json')),lambda:None,None,budget_store(self),share_text=True,vision=object())
         self.server.share_typed_text=True;self.server.share_agent_sessions=True;self.server.share_page_text=False
         self.server.sync_privacy()
         self.o=self.c.observations

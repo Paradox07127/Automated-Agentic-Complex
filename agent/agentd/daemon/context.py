@@ -11,6 +11,7 @@ from daemon.constants import VIEW_FRESH, RAW_KINDS
 from daemon.named_sessions import session_judge
 from observation import user_state
 from observation.privacy import saved_value
+from observation.user_now import ABSENT
 from api.views import _window_id
 
 RECALL = re.compile(r"刚才(那|的)?(个)?(网)?页|上一页|之前(那|的)(个)?(网)?页")
@@ -75,20 +76,10 @@ class ContextMixin:
                 "idle_s": self.attention.idle_s() if self.attention is not None else None}
         if trace is not None and not trace["done"] and self._traced(trace):
             situation["turn_trace"] = (trace["trace_id"], trace["turn_id"], self._trace_epoch())
-        if self.facing_decisions is not None:
-            controller = self.character_agent
-            cid, generation, consent = self.character, self.turn_generation, self.consent.snapshot()[1]
-            facing_mode = saved_value(self.privacy_config, 'render_facing_mode')
-            valid = lambda: controller is not None and not self.closing and not self.resetting \
-                and self.quiet_until is None \
-                and self.character == cid and self.turn_generation == generation \
-                and self.consent.snapshot()[1] == consent and controller._permitted('behavior')
-            context = {k:situation[k] for k in ('fullscreen','state','user_speaking','speaking','voicing','session')}
-            context.update(presence=user["presence"],doing=user["doing"],
-                           attending=any(b['type'] in ('listen','attend_session') for b in self.spatial.running()))
-            situation["face_user"] = self.facing_decisions.apply(
-                context, allowed=self.quiet_until is None and self.spatial.facing_available() and facing_mode == 'auto'
-                and user["stage"] in ("normal", "engaged"), valid=valid)
+        situation["may_turn"] = not self.closing and not self.resetting and not situation["fullscreen"] \
+            and self.quiet_until is None and user["stage"] in ("normal", "engaged") and user["presence"] not in ABSENT \
+            and user["doing"] not in ("meeting", "sharing") \
+            and saved_value(self.privacy_config, 'render_facing_mode') == 'auto'
         return situation
 
     def context(self, said=None, look=None, refused=None, used=None, now=None, directives=None, quoted=None):
@@ -157,8 +148,7 @@ class ContextMixin:
         inputs["interpreted"] = activity.interpreted(understanding, service.get, inputs["now"]) if service else []
         scene = activity.assemble(inputs, correction=correction)
         if understanding is not None:
-            scene = {**scene, "understanding": understanding, "semantic_available": bool(understanding.get("tasks")),
-                     "semantic_as_of": understanding.get("interpreted_at")}
+            scene = {**scene, "understanding": understanding}
         if correction is not None and not scene["corrected"] and self.correction is correction:
             self.correction = None
         now = inputs["now"]

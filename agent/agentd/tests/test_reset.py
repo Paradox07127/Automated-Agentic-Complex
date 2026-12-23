@@ -29,7 +29,7 @@ from character.proactive_log import ProactiveLog  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from personal.history import History  # noqa: E402
 from personal import conversation_deletion
-from character.judge import Judge, RulesBackend  # noqa: E402
+from character.judge import Judge  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from personal.rituals import Rituals
 from character.proactive import Proactive  # noqa: E402
@@ -125,12 +125,11 @@ class ResetTest(unittest.TestCase):
             argv=fake_argv, store=open_store(self.db))
         server.attention = AttentionStore(state / "attention.sqlite", Blacklist(deny_blacklist(state / "blacklist.json")))
         server.capture = CaptureManager(server.feed, server.attention.blacklist, server.attention.focus,
-                                        state / "capture.jsonl",
-                                        budget_db=open_store(self.db))
+                                        state / "capture.jsonl", open_store(self.db))
         server.proactive = Proactive(server.attention, server.gate, server.feed.publish, server.busy,
                                      claim=server.claim_line, activity=lambda: None,
                                      sessions=server.registry.snapshot, log=NO_LOG,
-                                     judge=Judge(RulesBackend({})))
+                                     judge=Judge(None))
         server.egress = EgressPolicy()
         server.state = CharacterState(open_store(self.db), lambda cid: None)
         server.state.use("aster")

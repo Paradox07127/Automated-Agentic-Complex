@@ -118,7 +118,7 @@ class PluginRoutesTest(unittest.TestCase):
         server = self.server
         with tempfile.TemporaryDirectory() as tmp, patch.dict(plugins.resolved, screen_reading=True):
             server.capture = CaptureManager(server.feed, Blacklist(support.deny_blacklist(Path(tmp) / "blacklist")),
-                                            lambda: None, None, share_text=True)
+                                            lambda: None, None, support.budget_store(self), share_text=True)
             status, opened = server.look({"window_id": 7})
             self.assertEqual(status, 202)
             body = {"window_id": 7, "app": "Editor", "text": "selected window", "source": "ax"}
