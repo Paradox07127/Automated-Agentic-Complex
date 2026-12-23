@@ -68,9 +68,11 @@ const AUTO_TEST_MS = 800;
 
 /** Says once why a read of the row's values failed. */
 function useReadNotice(row: string, error: Error | null, notify: SettingsCtxValue['model']['notify']) {
+  // By its words: a poll that keeps failing gives a new error each time.
+  const reason = error && failure(error).text;
   useEffect(() => {
-    if (error) notify({ message: i18next.t('ui:pageIssues.readFailed', { what: labelOf(row), reason: failure(error).text }), severity: 'danger' });
-  }, [row, error, notify]);
+    if (reason) notify({ message: i18next.t('ui:pageIssues.readFailed', { what: labelOf(row), reason }), severity: 'danger' });
+  }, [row, reason, notify]);
 }
 
 /** The rows of the guide over the same values the settings page writes: config.json through the shell, the account through agentd. `goRow` is the
