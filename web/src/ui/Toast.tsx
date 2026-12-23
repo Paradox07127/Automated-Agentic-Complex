@@ -19,7 +19,7 @@ export interface ToastProps {
 const HOLD = 2500;
 const HOLD_ACTION = 4000;
 const HOLD_LONG = 5000;
-/** Matches --ef-dur-g-toast-out: the toast stays mounted while its exit plays. */
+/** ms of toastOut: the toast stays mounted while its exit plays. */
 const OUT = 167;
 export const GLYPH: Partial<Record<Severity, string>> = {
   danger: 'M1.2 1.2h7.6v7.6H1.2z',

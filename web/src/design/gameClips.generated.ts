@@ -22,7 +22,7 @@ export interface GameClip {
   tracks: readonly GameTrack[];
 }
 
-export type GameClipId = "watchIn" | "watchOut" | "watchLoop" | "keyboardBtnHover" | "quickmenuIn" | "missionIn" | "missionOut" | "missionCellIn" | "missionCellSelect" | "missionTrackLoop" | "missionInfoIn" | "missionCompleteIn" | "snsBasicIn" | "snsBasicOut" | "snsFriendIn" | "snsFriendOut" | "snsCellIn" | "snsCellSelectIn" | "snsCellSelectLoop" | "snsDialogChange" | "snsLoadingIn" | "snsEmptyIn" | "prtsIn" | "prtsInSettle" | "prtsOut" | "prtsBigCardHover" | "prtsCardHover" | "wikiGroupIn" | "wikiGroupOut" | "wikiCellIn" | "wikiCellSelect" | "wikiCellDeselect" | "wikiItemIn" | "settingIn" | "settingOut" | "settingChange" | "toggleToLeft" | "toggleToRight" | "charInfoIn" | "charInfoOut" | "charBasicIn" | "charBasicSwitch" | "charListIn" | "charMenuSelectIn" | "charMenuSelectOut" | "charMenuHover" | "charHeadSelect" | "charMarkIn" | "charMarkLoop" | "charRightIn" | "charRightOut" | "charGyroOut" | "charListOut" | "charListNewIn" | "charListNewOut" | "charRowIn" | "guideMediaIn" | "guideMediaOut" | "guideArrowHover" | "popupIn" | "popupOut" | "toastIn" | "toastOut" | "systemToastIn" | "tabSelectIn" | "tabSelectOut" | "mailIn" | "mailOut" | "mailContentIn" | "mailCellIn";
+export type GameClipId = "watchIn" | "watchOut" | "watchLoop" | "keyboardBtnHover" | "quickmenuIn" | "missionIn" | "missionOut" | "missionCellIn" | "missionTrackLoop" | "missionInfoIn" | "snsBasicIn" | "snsFriendIn" | "snsFriendOut" | "snsCellIn" | "snsCellSelectIn" | "snsDialogChange" | "snsEmptyIn" | "prtsOut" | "prtsCardHover" | "wikiGroupIn" | "wikiCellIn" | "wikiItemIn" | "settingIn" | "settingOut" | "settingChange" | "toggleToLeft" | "toggleToRight" | "charInfoIn" | "charInfoOut" | "charBasicIn" | "charBasicSwitch" | "charListIn" | "charMenuSelectIn" | "charMenuSelectOut" | "charRightIn" | "charRightOut" | "charGyroOut" | "charListNewIn" | "charListNewOut" | "charRowIn" | "guideMediaIn" | "guideMediaOut" | "popupIn" | "popupOut" | "toastIn" | "toastOut" | "tabSelectIn" | "tabSelectOut" | "mailIn" | "mailOut" | "mailContentIn" | "mailCellIn";
 
 export const gameClips: Record<GameClipId, GameClip> = {
   watchIn: {
@@ -1413,44 +1413,6 @@ export const gameClips: Record<GameClipId, GameClip> = {
       ] },
     ],
   },
-  missionCellSelect: {
-    duration: 500, loop: false,
-    tracks: [
-      { key: "band", property: "--size-x", keyframes: [
-        { offset: 0, value: -279, easing: "cubic-bezier(0.333, 0, 0, 1)" },
-        { offset: 0.83333, value: 0, easing: "linear" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "bar", property: "scale", keyframes: [
-        { offset: 0, value: "1 0", easing: "cubic-bezier(0.333, 0, 0, 1)" },
-        { offset: 1, value: "1", easing: "linear" },
-      ] },
-      { key: "deco", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.33333, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.66667, value: 1, easing: "linear" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-      { key: "line", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.06667, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.13333, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.2, value: 1, easing: "linear" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-      { key: "mask", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.16667, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-      { key: "twill", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.33333, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.5, value: 0.502, easing: "linear" },
-        { offset: 1, value: 0.502, easing: "linear" },
-      ] },
-    ],
-  },
   missionTrackLoop: {
     duration: 1000, loop: true,
     tracks: [
@@ -1543,140 +1505,6 @@ export const gameClips: Record<GameClipId, GameClip> = {
       ] },
     ],
   },
-  missionCompleteIn: {
-    duration: 3000, loop: false,
-    tracks: [
-      { key: "band", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.08333, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.17222, value: 1, easing: "linear" },
-        { offset: 0.94444, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "bandBg", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.1, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.37222, value: 0.051, easing: "linear" },
-        { offset: 0.94444, value: 0.051, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "bgIcon", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.11111, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.22222, value: 0.298, easing: "linear" },
-        { offset: 0.94444, value: 0.298, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.97222, value: 0, easing: "linear" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "bgIcon", property: "scale", keyframes: [
-        { offset: 0, value: "0.9", easing: "linear" },
-        { offset: 0.11111, value: "0.9", easing: "cubic-bezier(0.333, 0, 0, 1)" },
-        { offset: 0.72222, value: "1", easing: "linear" },
-        { offset: 1, value: "1", easing: "linear" },
-      ] },
-      { key: "bottomText", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.08333, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.41667, value: 1, easing: "linear" },
-        { offset: 0.94444, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "bottomText", property: "translate", keyframes: [
-        { offset: 0, value: "0px 0px", easing: "linear" },
-        { offset: 0.08333, value: "0px 0px", easing: "cubic-bezier(0.333, 0, 0, 1)" },
-        { offset: 0.41667, value: "0px 19.55px", easing: "linear" },
-        { offset: 0.94444, value: "0px 19.55px", easing: "cubic-bezier(1, 0, 0.667, 1)" },
-        { offset: 1, value: "0px 0px", easing: "linear" },
-      ] },
-      { key: "colorLine", property: "scale", keyframes: [
-        { offset: 0, value: "0 1", easing: "linear" },
-        { offset: 0.08333, value: "0 1", easing: "cubic-bezier(0.141, 0, 0, 1)" },
-        { offset: 0.69444, value: "1", easing: "linear" },
-        { offset: 0.94444, value: "1", easing: "cubic-bezier(1, 0, 0.667, 1)" },
-        { offset: 1, value: "0 1", easing: "linear" },
-      ] },
-      { key: "deco", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.08333, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.16667, value: 1, easing: "linear" },
-        { offset: 0.94444, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.97222, value: 0, easing: "linear" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "deco1", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.08333, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.22222, value: 0.2, easing: "linear" },
-        { offset: 0.94444, value: 0.2, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.97222, value: 0, easing: "linear" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "halo", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.08333, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.52778, value: 0.15, easing: "linear" },
-        { offset: 0.94444, value: 0.15, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "icon", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.11111, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.47222, value: 1, easing: "linear" },
-        { offset: 0.94444, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "icon", property: "translate", keyframes: [
-        { offset: 0, value: "0px 0px", easing: "linear" },
-        { offset: 0.11111, value: "0px 0px", easing: "cubic-bezier(0.165, 0, 0, 1)" },
-        { offset: 0.47222, value: "0px -33px", easing: "linear" },
-        { offset: 0.94444, value: "0px -33px", easing: "cubic-bezier(1, 0, 0.667, 1)" },
-        { offset: 1, value: "0px 0px", easing: "linear" },
-      ] },
-      { key: "light", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.08333, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.27778, value: 0.4902, easing: "linear" },
-        { offset: 0.94444, value: 0.4902, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.97222, value: 0, easing: "linear" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "light2", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.08333, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.22222, value: 0.2, easing: "linear" },
-        { offset: 0.94444, value: 0.2, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.97222, value: 0, easing: "linear" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "light2", property: "translate", keyframes: [
-        { offset: 0, value: "0px 18.85px", easing: "linear" },
-        { offset: 0.08333, value: "0px 18.85px", easing: "cubic-bezier(0.068, 0, 0, 1)" },
-        { offset: 0.44444, value: "0px 0px", easing: "linear" },
-        { offset: 1, value: "0px 0px", easing: "linear" },
-      ] },
-      { key: "mask", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.08333, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.16667, value: 1, easing: "linear" },
-        { offset: 0.94444, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "sub", property: "translate", keyframes: [
-        { offset: 0, value: "0px 0px", easing: "linear" },
-        { offset: 0.11111, value: "0px 0px", easing: "cubic-bezier(0.333, 0, 0, 1)" },
-        { offset: 0.47222, value: "0px -40px", easing: "linear" },
-        { offset: 0.94444, value: "0px -40px", easing: "cubic-bezier(1, 0, 0.667, 1)" },
-        { offset: 1, value: "0px 0px", easing: "linear" },
-      ] },
-      { key: "title", property: "translate", keyframes: [
-        { offset: 0, value: "0px 0px", easing: "linear" },
-        { offset: 0.11111, value: "0px 0px", easing: "cubic-bezier(0.333, 0, 0, 1)" },
-        { offset: 0.47222, value: "0px -37.5px", easing: "linear" },
-        { offset: 0.94444, value: "0px -37.5px", easing: "cubic-bezier(1, 0, 0.667, 1)" },
-        { offset: 1, value: "0px 0px", easing: "linear" },
-      ] },
-    ],
-  },
   snsBasicIn: {
     duration: 416.7, loop: false,
     tracks: [
@@ -1709,35 +1537,6 @@ export const gameClips: Record<GameClipId, GameClip> = {
         { offset: 0, value: "0px -32.5px", easing: "cubic-bezier(0.333, 0, 0, 1)" },
         { offset: 0.99992, value: "0px 0px", easing: "linear" },
         { offset: 1, value: "0px 0px", easing: "linear" },
-      ] },
-    ],
-  },
-  snsBasicOut: {
-    duration: 133.3, loop: false,
-    tracks: [
-      { key: "sideTabs", property: "opacity", keyframes: [
-        { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "sideTabs", property: "translate", keyframes: [
-        { offset: 0, value: "0px 0px", easing: "cubic-bezier(1, 0, 0.667, 1)" },
-        { offset: 1, value: "-80px 0px", easing: "linear" },
-      ] },
-      { key: "tabs", property: "opacity", keyframes: [
-        { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "tabs", property: "translate", keyframes: [
-        { offset: 0, value: "0px 0px", easing: "cubic-bezier(1, 0, 0.667, 1)" },
-        { offset: 1, value: "0px -30px", easing: "linear" },
-      ] },
-      { key: "title", property: "opacity", keyframes: [
-        { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "title", property: "translate", keyframes: [
-        { offset: 0, value: "0px 0px", easing: "cubic-bezier(1, 0, 0.667, 1)" },
-        { offset: 1, value: "0px -32.5px", easing: "linear" },
       ] },
     ],
   },
@@ -1838,21 +1637,6 @@ export const gameClips: Record<GameClipId, GameClip> = {
       ] },
     ],
   },
-  snsCellSelectLoop: {
-    duration: 1000, loop: true,
-    tracks: [
-      { key: "selFrame", property: "opacity", keyframes: [
-        { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.5, value: 0.3, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-      { key: "selLine", property: "opacity", keyframes: [
-        { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.5, value: 0.3, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-    ],
-  },
   snsDialogChange: {
     duration: 250, loop: false,
     tracks: [
@@ -1867,41 +1651,6 @@ export const gameClips: Record<GameClipId, GameClip> = {
       { key: "messages", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
         { offset: 1, value: 1, easing: "linear" },
-      ] },
-    ],
-  },
-  snsLoadingIn: {
-    duration: 250, loop: false,
-    tracks: [
-      { key: "dot1", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.53333, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 1, value: 0.502, easing: "linear" },
-      ] },
-      { key: "dot2", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.53333, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-      { key: "dot3", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.53333, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-      { key: "plate", property: "--size-x", keyframes: [
-        { offset: 0, value: 28.25, easing: "cubic-bezier(1, 0, 0.667, 1)" },
-        { offset: 0.66667, value: 75.5, easing: "linear" },
-        { offset: 1, value: 75.5, easing: "linear" },
-      ] },
-      { key: "plate", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.53333, value: 1, easing: "linear" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-      { key: "plate", property: "translate", keyframes: [
-        { offset: 0, value: "-23.625px 0px", easing: "cubic-bezier(1, 0, 0.667, 1)" },
-        { offset: 0.66667, value: "0px 0px", easing: "linear" },
-        { offset: 1, value: "0px 0px", easing: "linear" },
       ] },
     ],
   },
@@ -1979,193 +1728,6 @@ export const gameClips: Record<GameClipId, GameClip> = {
         { offset: 0.56667, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
         { offset: 0.63333, value: 0.8, easing: "linear" },
         { offset: 1, value: 0.8, easing: "linear" },
-      ] },
-    ],
-  },
-  prtsIn: {
-    duration: 416.7, loop: false,
-    tracks: [
-      { key: "bigCard", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.99992, value: 1, easing: "linear" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-      { key: "bigCard", property: "translate", keyframes: [
-        { offset: 0, value: "-50px 0px", easing: "cubic-bezier(0.333, 0, 0, 1)" },
-        { offset: 0.99992, value: "0px 0px", easing: "linear" },
-        { offset: 1, value: "0px 0px", easing: "linear" },
-      ] },
-      { key: "bigCardArt", property: "translate", keyframes: [
-        { offset: 0, value: "-14.49px 0px", easing: "cubic-bezier(0.333, 0, 1, 1)" },
-        { offset: 0.99992, value: "0px 0px", easing: "linear" },
-        { offset: 1, value: "0px 0px", easing: "linear" },
-      ] },
-      { key: "card1", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.23998, value: 0, easing: "cubic-bezier(0.333, 0, 1, 1)" },
-        { offset: 0.99992, value: 0.8548, easing: "linear" },
-        { offset: 1, value: 0.8548, easing: "linear" },
-      ] },
-      { key: "card1", property: "translate", keyframes: [
-        { offset: 0, value: "48.848px 0px", easing: "linear" },
-        { offset: 0.23998, value: "48.848px 0px", easing: "cubic-bezier(0.333, 0, 1, 1)" },
-        { offset: 0.99992, value: "0px 0px", easing: "linear" },
-        { offset: 1, value: "0px 0px", easing: "linear" },
-      ] },
-      { key: "card2", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.11999, value: 0, easing: "cubic-bezier(0.333, 0, 1, 1)" },
-        { offset: 0.99992, value: 0.9603, easing: "linear" },
-        { offset: 1, value: 0.9603, easing: "linear" },
-      ] },
-      { key: "card2", property: "translate", keyframes: [
-        { offset: 0, value: "49.739px 0px", easing: "linear" },
-        { offset: 0.11999, value: "49.739px 0px", easing: "cubic-bezier(0.333, 0, 1, 1)" },
-        { offset: 0.99992, value: "0px 0px", easing: "linear" },
-        { offset: 1, value: "0px 0px", easing: "linear" },
-      ] },
-      { key: "card3", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.23998, value: 0, easing: "cubic-bezier(0.333, 0, 1, 1)" },
-        { offset: 0.99992, value: 0.8548, easing: "linear" },
-        { offset: 1, value: 0.8548, easing: "linear" },
-      ] },
-      { key: "card3", property: "translate", keyframes: [
-        { offset: 0, value: "48.848px 0px", easing: "linear" },
-        { offset: 0.23998, value: "48.848px 0px", easing: "cubic-bezier(0.333, 0, 1, 1)" },
-        { offset: 0.99992, value: "0px 0px", easing: "linear" },
-        { offset: 1, value: "0px 0px", easing: "linear" },
-      ] },
-      { key: "deco", property: "scale", keyframes: [
-        { offset: 0, value: "1.048", easing: "cubic-bezier(0.333, 0, 1, 1)" },
-        { offset: 0.99992, value: "1", easing: "linear" },
-        { offset: 1, value: "1", easing: "linear" },
-      ] },
-      { key: "ruleBottom", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.99992, value: 1, easing: "linear" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-      { key: "ruleBottom", property: "translate", keyframes: [
-        { offset: 0, value: "0px 23.75px", easing: "cubic-bezier(0.333, 0, 0, 1)" },
-        { offset: 0.99992, value: "0px 0px", easing: "linear" },
-        { offset: 1, value: "0px 0px", easing: "linear" },
-      ] },
-      { key: "ruleBottomShadow", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.99992, value: 1, easing: "linear" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-      { key: "ruleBottomShadow", property: "translate", keyframes: [
-        { offset: 0, value: "0px 45.25px", easing: "cubic-bezier(0.333, 0, 0, 1)" },
-        { offset: 0.99992, value: "0px 0px", easing: "linear" },
-        { offset: 1, value: "0px 0px", easing: "linear" },
-      ] },
-      { key: "ruleTop", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.99992, value: 1, easing: "linear" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-      { key: "ruleTop", property: "translate", keyframes: [
-        { offset: 0, value: "0px -24.25px", easing: "cubic-bezier(0.333, 0, 0, 1)" },
-        { offset: 0.99992, value: "0px 0px", easing: "linear" },
-        { offset: 1, value: "0px 0px", easing: "linear" },
-      ] },
-      { key: "ruleTopDeco", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.59995, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.67994, value: 0.298, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.75994, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.83993, value: 0.298, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.91993, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.99992, value: 0.298, easing: "linear" },
-        { offset: 1, value: 0.298, easing: "linear" },
-      ] },
-      { key: "ruleTopShadow", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.99992, value: 1, easing: "linear" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-      { key: "ruleTopShadow", property: "translate", keyframes: [
-        { offset: 0, value: "0px -41.5px", easing: "cubic-bezier(0.333, 0, 0, 1)" },
-        { offset: 0.99992, value: "0px 0px", easing: "linear" },
-        { offset: 1, value: "0px 0px", easing: "linear" },
-      ] },
-      { key: "slot", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.79994, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.87993, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.95992, value: 0, easing: "cubic-bezier(0.333, 0, 1, 1)" },
-        { offset: 0.99992, value: 0.5, easing: "linear" },
-        { offset: 1, value: 0.5, easing: "linear" },
-      ] },
-      { key: "top", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.99992, value: 1, easing: "linear" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-      { key: "top", property: "translate", keyframes: [
-        { offset: 0, value: "0px -40px", easing: "cubic-bezier(0.333, 0, 0, 1)" },
-        { offset: 0.99992, value: "0px 0px", easing: "linear" },
-        { offset: 1, value: "0px 0px", easing: "linear" },
-      ] },
-      { key: "topDeco", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.79994, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.99992, value: 1, easing: "linear" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-    ],
-  },
-  prtsInSettle: {
-    duration: 166.7, loop: false,
-    tracks: [
-      { key: "bigCardArt", property: "translate", keyframes: [
-        { offset: 0, value: "-0.51px 0px", easing: "cubic-bezier(0, 0, 0, 1)" },
-        { offset: 0.9998, value: "0px 0px", easing: "linear" },
-        { offset: 1, value: "0px 0px", easing: "linear" },
-      ] },
-      { key: "card1", property: "opacity", keyframes: [
-        { offset: 0, value: 0.8548, easing: "cubic-bezier(0, 0, 0.667, 1)" },
-        { offset: 0.59988, value: 1, easing: "linear" },
-        { offset: 0.9998, value: 1, easing: "linear" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-      { key: "card1", property: "translate", keyframes: [
-        { offset: 0, value: "1.152px 0px", easing: "cubic-bezier(0, 0, 0, 1)" },
-        { offset: 0.59988, value: "0px 0px", easing: "linear" },
-        { offset: 0.9998, value: "0px 0px", easing: "linear" },
-        { offset: 1, value: "0px 0px", easing: "linear" },
-      ] },
-      { key: "card2", property: "opacity", keyframes: [
-        { offset: 0, value: 0.9603, easing: "cubic-bezier(0, 0, 0.667, 1)" },
-        { offset: 0.29994, value: 1, easing: "linear" },
-        { offset: 0.9998, value: 1, easing: "linear" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-      { key: "card2", property: "translate", keyframes: [
-        { offset: 0, value: "0.261px 0px", easing: "cubic-bezier(0, 0, 0, 1)" },
-        { offset: 0.29994, value: "0px 0px", easing: "linear" },
-        { offset: 0.9998, value: "0px 0px", easing: "linear" },
-        { offset: 1, value: "0px 0px", easing: "linear" },
-      ] },
-      { key: "card3", property: "opacity", keyframes: [
-        { offset: 0, value: 0.8548, easing: "cubic-bezier(0, 0, 0.667, 1)" },
-        { offset: 0.59988, value: 1, easing: "linear" },
-        { offset: 0.9998, value: 1, easing: "linear" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-      { key: "card3", property: "translate", keyframes: [
-        { offset: 0, value: "1.152px 0px", easing: "cubic-bezier(0, 0, 0, 1)" },
-        { offset: 0.59988, value: "0px 0px", easing: "linear" },
-        { offset: 0.9998, value: "0px 0px", easing: "linear" },
-        { offset: 1, value: "0px 0px", easing: "linear" },
-      ] },
-      { key: "slot", property: "opacity", keyframes: [
-        { offset: 0, value: 0.5, easing: "cubic-bezier(0, 0, 0.667, 1)" },
-        { offset: 0.09998, value: 1, easing: "linear" },
-        { offset: 0.9998, value: 1, easing: "linear" },
-        { offset: 1, value: 1, easing: "linear" },
       ] },
     ],
   },
@@ -2284,26 +1846,6 @@ export const gameClips: Record<GameClipId, GameClip> = {
       ] },
     ],
   },
-  prtsBigCardHover: {
-    duration: 416.7, loop: false,
-    tracks: [
-      { key: "art", property: "scale", keyframes: [
-        { offset: 0, value: "1", easing: "cubic-bezier(0.331, 0.011, 0.01, 1.002)" },
-        { offset: 0.99992, value: "1.05", easing: "linear" },
-        { offset: 1, value: "1.05", easing: "linear" },
-      ] },
-      { key: "frame", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.99992, value: 0.6, easing: "linear" },
-        { offset: 1, value: 0.6, easing: "linear" },
-      ] },
-      { key: "light", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.99992, value: 0.149, easing: "linear" },
-        { offset: 1, value: 0.149, easing: "linear" },
-      ] },
-    ],
-  },
   prtsCardHover: {
     duration: 416.7, loop: false,
     tracks: [
@@ -2383,56 +1925,6 @@ export const gameClips: Record<GameClipId, GameClip> = {
       ] },
     ],
   },
-  wikiGroupOut: {
-    duration: 166.7, loop: false,
-    tracks: [
-      { key: "bgDeco1", property: "opacity", keyframes: [
-        { offset: 0, value: 0.3, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.9998, value: 0, easing: "linear" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "bgDeco1", property: "translate", keyframes: [
-        { offset: 0, value: "0px 0px", easing: "cubic-bezier(1, 0, 0.667, 1)" },
-        { offset: 0.9998, value: "0px 10px", easing: "linear" },
-        { offset: 1, value: "0px 10px", easing: "linear" },
-      ] },
-      { key: "bgDeco2", property: "opacity", keyframes: [
-        { offset: 0, value: 0.3, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.9998, value: 0, easing: "linear" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "bgDeco3", property: "opacity", keyframes: [
-        { offset: 0, value: 0.2, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.9998, value: 0, easing: "linear" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "grid", property: "opacity", keyframes: [
-        { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.9998, value: 0, easing: "linear" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "grid", property: "translate", keyframes: [
-        { offset: 0, value: "0px 0px", easing: "cubic-bezier(1, 0, 0.667, 1)" },
-        { offset: 0.9998, value: "50px 0px", easing: "linear" },
-        { offset: 1, value: "50px 0px", easing: "linear" },
-      ] },
-      { key: "groups", property: "opacity", keyframes: [
-        { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.9998, value: 0, easing: "linear" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "groups", property: "translate", keyframes: [
-        { offset: 0, value: "0px 0px", easing: "cubic-bezier(1, 0, 0.667, 1)" },
-        { offset: 0.9998, value: "-100px 0px", easing: "linear" },
-        { offset: 1, value: "-100px 0px", easing: "linear" },
-      ] },
-      { key: "groupsLine", property: "scale", keyframes: [
-        { offset: 0, value: "1", easing: "cubic-bezier(1, 0, 0.667, 1)" },
-        { offset: 0.9998, value: "1 0", easing: "linear" },
-        { offset: 1, value: "1 0", easing: "linear" },
-      ] },
-    ],
-  },
   wikiCellIn: {
     duration: 333.3, loop: false,
     tracks: [
@@ -2449,153 +1941,6 @@ export const gameClips: Record<GameClipId, GameClip> = {
         { offset: 0, value: 0.4, easing: "linear" },
         { offset: 0.50005, value: 0.4, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
         { offset: 1, value: 0.2, easing: "linear" },
-      ] },
-    ],
-  },
-  wikiCellSelect: {
-    duration: 416.7, loop: false,
-    tracks: [
-      { key: "normalPlate", property: "opacity", keyframes: [
-        { offset: 0, value: 0.749, easing: "linear" },
-        { offset: 0.47996, value: 0.749, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.99992, value: 0, easing: "linear" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "selBar", property: "--size-x", keyframes: [
-        { offset: 0, value: 10, easing: "cubic-bezier(0.333, 0, 0.2, 1)" },
-        { offset: 0.99992, value: 43, easing: "linear" },
-        { offset: 1, value: 43, easing: "linear" },
-      ] },
-      { key: "selBar", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.15999, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.23998, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.31997, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.39997, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.47996, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.63995, value: 1, easing: "linear" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-      { key: "selContour", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.39997, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.99992, value: 1, easing: "linear" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-      { key: "selFill", property: "--fill", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.07999, value: 0, easing: "cubic-bezier(0.333, 0, 0, 1)" },
-        { offset: 0.59995, value: 1, easing: "linear" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-      { key: "selFill", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.07999, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.59995, value: 1, easing: "linear" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-      { key: "selIcon", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.39997, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.87993, value: 1, easing: "linear" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-      { key: "selIcon", property: "translate", keyframes: [
-        { offset: 0, value: "-9.25px 0px", easing: "linear" },
-        { offset: 0.39997, value: "-9.25px 0px", easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.87993, value: "0px 0px", easing: "linear" },
-        { offset: 1, value: "0px 0px", easing: "linear" },
-      ] },
-      { key: "selPlate", property: "--anchor-max-x", keyframes: [
-        { offset: 0, value: 0.3, easing: "cubic-bezier(0.333, 0, 0, 1)" },
-        { offset: 0.59995, value: 1, easing: "linear" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-      { key: "selPlate", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.07999, value: 1, easing: "linear" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-      { key: "selTick", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.51996, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.99992, value: 0.349, easing: "linear" },
-        { offset: 1, value: 0.349, easing: "linear" },
-      ] },
-      { key: "selTick", property: "translate", keyframes: [
-        { offset: 0, value: "-10px 0px", easing: "linear" },
-        { offset: 0.51996, value: "-10px 0px", easing: "cubic-bezier(0.333, 0, 0, 1)" },
-        { offset: 0.99992, value: "0px 0px", easing: "linear" },
-        { offset: 1, value: "0px 0px", easing: "linear" },
-      ] },
-      { key: "selTitle", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.51996, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.99992, value: 1, easing: "linear" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-      { key: "selTitle", property: "translate", keyframes: [
-        { offset: 0, value: "-6.5px 0px", easing: "linear" },
-        { offset: 0.51996, value: "-6.5px 0px", easing: "cubic-bezier(0.333, 0, 0, 1)" },
-        { offset: 0.99992, value: "0px 0px", easing: "linear" },
-        { offset: 1, value: "0px 0px", easing: "linear" },
-      ] },
-    ],
-  },
-  wikiCellDeselect: {
-    duration: 166.7, loop: false,
-    tracks: [
-      { key: "selBar", property: "--size-x", keyframes: [
-        { offset: 0, value: 43, easing: "cubic-bezier(0.333, -0.002, 0.667, 1)" },
-        { offset: 0.9998, value: 10, easing: "linear" },
-        { offset: 1, value: 10, easing: "linear" },
-      ] },
-      { key: "selBar", property: "opacity", keyframes: [
-        { offset: 0, value: 1, easing: "linear" },
-        { offset: 0.89982, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.9998, value: 0, easing: "linear" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "selContour", property: "opacity", keyframes: [
-        { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.9998, value: 0, easing: "linear" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "selFill", property: "--fill", keyframes: [
-        { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0, 1)" },
-        { offset: 0.89982, value: 0, easing: "linear" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "selFill", property: "opacity", keyframes: [
-        { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.19996, value: 0, easing: "linear" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "selIcon", property: "opacity", keyframes: [
-        { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.9998, value: 0, easing: "linear" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "selPlate", property: "--anchor-max-x", keyframes: [
-        { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.9998, value: 0, easing: "linear" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "selPlate", property: "opacity", keyframes: [
-        { offset: 0, value: 1, easing: "linear" },
-        { offset: 0.89982, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.9998, value: 0, easing: "linear" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "selTick", property: "opacity", keyframes: [
-        { offset: 0, value: 0.349, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.9998, value: 0, easing: "linear" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "selTitle", property: "opacity", keyframes: [
-        { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.9998, value: 0, easing: "linear" },
-        { offset: 1, value: 0, easing: "linear" },
       ] },
     ],
   },
@@ -3053,67 +2398,6 @@ export const gameClips: Record<GameClipId, GameClip> = {
       ] },
     ],
   },
-  charMenuHover: {
-    duration: 200, loop: false,
-    tracks: [
-      { key: "light", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 1, value: 0.2392, easing: "linear" },
-      ] },
-      { key: "plate", property: "--size-x", keyframes: [
-        { offset: 0, value: 14, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 1, value: 19, easing: "linear" },
-      ] },
-    ],
-  },
-  charHeadSelect: {
-    duration: 1000, loop: false,
-    tracks: [
-      { key: "bg", property: "scale", keyframes: [
-        { offset: 0, value: "0 1", easing: "cubic-bezier(0.333, 0, 0, 1)" },
-        { offset: 0.5, value: "1", easing: "linear" },
-        { offset: 1, value: "1", easing: "linear" },
-      ] },
-      { key: "bg2", property: "scale", keyframes: [
-        { offset: 0, value: "1 0", easing: "cubic-bezier(0.333, 0, 0, 1)" },
-        { offset: 0.5, value: "1", easing: "linear" },
-        { offset: 1, value: "1", easing: "linear" },
-      ] },
-      { key: "sel", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.5, value: 1, easing: "linear" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-      { key: "sel", property: "scale", keyframes: [
-        { offset: 0, value: "1 0.5", easing: "cubic-bezier(0.333, 0, 0, 1)" },
-        { offset: 1, value: "1", easing: "linear" },
-      ] },
-    ],
-  },
-  charMarkIn: {
-    duration: 200, loop: false,
-    tracks: [
-      { key: "root", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.41667, value: 1, easing: "linear" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-      { key: "root", property: "scale", keyframes: [
-        { offset: 0, value: "1.2", easing: "cubic-bezier(0.333, 0, 0, 1)" },
-        { offset: 1, value: "1", easing: "linear" },
-      ] },
-    ],
-  },
-  charMarkLoop: {
-    duration: 1000, loop: true,
-    tracks: [
-      { key: "root", property: "opacity", keyframes: [
-        { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.5, value: 0.5, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-    ],
-  },
   charRightIn: {
     duration: 666.7, loop: false,
     tracks: [
@@ -3162,19 +2446,6 @@ export const gameClips: Record<GameClipId, GameClip> = {
       { key: "left", property: "translate", keyframes: [
         { offset: 0, value: "0px 0px", easing: "cubic-bezier(1, 0, 0.667, 1)" },
         { offset: 1, value: "-106px 0px", easing: "linear" },
-      ] },
-    ],
-  },
-  charListOut: {
-    duration: 100, loop: false,
-    tracks: [
-      { key: "root", property: "opacity", keyframes: [
-        { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "root", property: "translate", keyframes: [
-        { offset: 0, value: "0px 0px", easing: "cubic-bezier(1, 0, 0.667, 1)" },
-        { offset: 1, value: "-40px 0px", easing: "linear" },
       ] },
     ],
   },
@@ -3484,39 +2755,6 @@ export const gameClips: Record<GameClipId, GameClip> = {
       ] },
     ],
   },
-  guideArrowHover: {
-    duration: 166.7, loop: false,
-    tracks: [
-      { key: "arrow", property: "opacity", keyframes: [
-        { offset: 0, value: 0.7843, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.19996, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.39992, value: 0.7843, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.59988, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.79984, value: 0.7843, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.9998, value: 1, easing: "linear" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-      { key: "arrow", property: "scale", keyframes: [
-        { offset: 0, value: "1", easing: "cubic-bezier(0.476, 0.661, 0.208, 0.936)" },
-        { offset: 0.9998, value: "1.1", easing: "linear" },
-        { offset: 1, value: "1.1", easing: "linear" },
-      ] },
-      { key: "disc", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.9998, value: 0.3, easing: "linear" },
-        { offset: 1, value: 0.3, easing: "linear" },
-      ] },
-      { key: "light", property: "opacity", keyframes: [
-        { offset: 0, value: 0.7843, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.19996, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.39992, value: 0.7843, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.59988, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.79984, value: 0.7843, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.9998, value: 1, easing: "linear" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-    ],
-  },
   popupIn: {
     duration: 416.7, loop: false,
     tracks: [
@@ -3686,59 +2924,6 @@ export const gameClips: Record<GameClipId, GameClip> = {
       { key: "toast", property: "scale", keyframes: [
         { offset: 0, value: "1", easing: "cubic-bezier(1, 0, 0.667, 1)" },
         { offset: 0.9998, value: "0 1", easing: "linear" },
-        { offset: 1, value: "0 1", easing: "linear" },
-      ] },
-    ],
-  },
-  systemToastIn: {
-    duration: 3000, loop: false,
-    tracks: [
-      { key: "sysBg", property: "opacity", keyframes: [
-        { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.22222, value: 0.5, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.44444, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.66667, value: 0.5, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.88889, value: 1, easing: "linear" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-      { key: "sysIcon", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.11111, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.12222, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.13333, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.14444, value: 1, easing: "linear" },
-        { offset: 0.92778, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.93333, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.93889, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.94444, value: 0, easing: "linear" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "sysText", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.11111, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.12222, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.13333, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.14444, value: 1, easing: "linear" },
-        { offset: 0.92778, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.93333, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.93889, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.94444, value: 0, easing: "linear" },
-        { offset: 1, value: 0, easing: "linear" },
-      ] },
-      { key: "sysTitle", property: "opacity", keyframes: [
-        { offset: 0, value: 0, easing: "linear" },
-        { offset: 0.11111, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.12222, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.13333, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
-        { offset: 0.14444, value: 1, easing: "linear" },
-        { offset: 1, value: 1, easing: "linear" },
-      ] },
-      { key: "sysToast", property: "scale", keyframes: [
-        { offset: 0, value: "0 1", easing: "linear" },
-        { offset: 0.08333, value: "1", easing: "cubic-bezier(0.333, 0, 0, 1)" },
-        { offset: 0.11111, value: "1 10", easing: "linear" },
-        { offset: 0.94444, value: "1 10", easing: "cubic-bezier(1, 0, 0.667, 1)" },
-        { offset: 0.97222, value: "1", easing: "linear" },
         { offset: 1, value: "0 1", easing: "linear" },
       ] },
     ],
