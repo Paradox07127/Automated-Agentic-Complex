@@ -349,7 +349,8 @@ class WorkspaceService:
             known = {artifact['path'] for artifact in self.run_artifacts(run_id)}
             recorded, left_out = False, 0
             for directory, folders, names in os.walk(folder):
-                folders[:] = sorted(name for name in folders if not name.startswith('.'))
+                # os.walk goes into a junction even with followlinks=False.
+                folders[:] = sorted(name for name in folders if not name.startswith('.') and not os.path.isjunction(Path(directory, name)))
                 for name in sorted(names):
                     file = Path(directory, name)
                     path = file.relative_to(folder).as_posix()
