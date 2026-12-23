@@ -8314,11 +8314,9 @@ export interface Resources {
       "nodeLabel": "{{name}}，{{state}}",
       "jump": {
         "keys": "{{name}}的快捷键",
-        "records": "{{name}}的记录",
         "go": "在「功能」里设置",
         "desc": "{{name}}的这些设置在「功能」里它的详情中",
-        "excludeDesc": "设定{{ta}}不看或只看哪些应用和网站",
-        "recordsDesc": "清除最近的观察记录，或清空全部活动记录"
+        "excludeDesc": "设定{{ta}}不看或只看哪些应用和网站"
       },
       "tagState": {
         "lit": "开着",
@@ -8871,7 +8869,6 @@ export interface Resources {
       "perMillion": "每百万 Token",
       "usedUsd": "今日已用费用",
       "usedTokens": "今日已用 Token",
-      "unpriced": "未计价模型估价",
       "capBad": "未保存：上限要大于 0。请填一个大于 0 的数，或清空表示不设上限",
       "exe": {
         "descAuto": "留空时由后台服务自动检测",

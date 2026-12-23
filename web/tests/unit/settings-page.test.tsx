@@ -1,7 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, afterEach, describe, expect, it } from 'vitest';
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { SettingsPage } from '../../src/pages/settings/Page';
@@ -11,15 +11,16 @@ import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 beforeEach(() => pluginsOn());
 afterEach(() => pluginsReset());
 
-async function mount(search: string) {
+async function mount(search: string, flags = 'still=1&') {
   await pluginsSaved();
   const root = createRootRoute({ component: SettingsPage });
-  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1&view=list${search}`] }) });
+  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?${flags}view=list${search}`] }) });
   render(
     <QueryClientProvider client={createQueryClient()}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
+  return router;
 }
 
 afterEach(() => {
@@ -38,6 +39,46 @@ describe('states and navigation', () => {
     await mount('&state=error&group=kernel');
     expect(await screen.findByRole('region', { name: '当前 AI 引擎' })).toBeTruthy();
     expect(screen.queryByText(/读取设置失败/)).toBeNull();
+  });
+
+  it('opens the fold of the row a link names each time, at full height before it scrolls to that row', async () => {
+    const router = await mount('&group=general', '');
+    await screen.findByRole('button', { name: /^通知方式/ });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const landed: (string | null)[] = [];
+    Element.prototype.scrollIntoView = function () {
+      landed.push(`${this.id} ${this.closest('[data-at-once]') ? 'open' : 'opening'}`);
+    };
+    try {
+      for (let i = 0; i < 2; i++) {
+        await act(async () => void router.history.push('/?view=list&group=general&item=n_done'));
+        await act(() => vi.advanceTimersByTimeAsync(2000));
+        expect(landed.splice(0)).toContain('set-n_done open');
+        fireEvent.click(screen.getByRole('button', { name: /^通知方式/ }));
+        expect(document.getElementById('set-n_done')).toBeNull();
+      }
+    } finally {
+      vi.useRealTimers();
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
+
+  it('opens the fold of the row a link names also when the settings take longer to read than its highlight lasts', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    try {
+      const fake = createFakeBridge({ surface: 'main' });
+      let read!: () => void;
+      const late = new Promise<void>((r) => (read = r));
+      window.agenticComplex = { ...fake, settings: { ...fake.settings, read: () => late.then(() => fake.settings.read()) } };
+      await mount('&group=general&item=n_done', '');
+      await act(() => vi.advanceTimersByTimeAsync(2500));
+      expect(document.getElementById('set-n_done')).toBeNull();
+      await act(async () => read());
+      await act(() => vi.advanceTimersByTimeAsync(100));
+      expect(document.getElementById('set-n_done')).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps a confirm open while its action runs, and its end closes only that confirm', async () => {

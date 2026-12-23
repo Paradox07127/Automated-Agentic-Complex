@@ -22,7 +22,7 @@ With an API key, the provider charges by usage. When you sign in with Claude Cod
 ## Set a limit
 
 1. Open [Settings › AI Engine › Usage Limit](app:settings/kernel/capUsd).
-2. Fill in "Daily Spending Limit" (US dollars) or "Daily Token Limit". Leave both empty for no limit.
+2. Fill in "Daily Spending Limit" (US dollars), or open "More" and fill in the [Daily Token Limit](app:settings/kernel/capTokens). Leave both empty for no limit.
 
 It takes effect at once. "Spent today" at the top of this page shows how much you've used today.
 

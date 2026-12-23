@@ -42,14 +42,20 @@ export function Fold({ id, label, count, info, open: given, onToggle, rule = tru
   });
   const open = controlled ? given : own;
   const [wasAuto, setWasAuto] = useState(autoOpen);
+  // Opened for a row being landed on: at its full height at once, so the scroll to that row ends on it.
+  const [atOnce, setAtOnce] = useState(autoOpen);
   if (wasAuto !== autoOpen) {
     setWasAuto(autoOpen);
-    if (autoOpen) setOpen(true);
+    if (autoOpen && !own) {
+      setOpen(true);
+      setAtOnce(true);
+    }
   }
   const bodyId = useId();
   const flat = rows != null && rows <= FLAT_ROWS;
   const set = (next: boolean) => {
     if (next === open) return;
+    setAtOnce(false);
     if (!controlled) {
       if (id) sessionStorage.setItem(KEY + pageKey() + id, next ? '1' : '0');
       setOpen(next);
@@ -77,7 +83,7 @@ export function Fold({ id, label, count, info, open: given, onToggle, rule = tru
       <section className={styles.sec} data-stub="Fold" data-variant="head" data-open={shown || undefined} aria-label={label}>
         <SecHead title={label} count={count} info={info} right={right} {...head} fold={toggle} rule={rule} />
         {shown && (
-          <Body id={bodyId} className={styles.secBody}>
+          <Body id={bodyId} atOnce={atOnce} className={styles.secBody}>
             {children}
           </Body>
         )}
@@ -120,7 +126,7 @@ export function Fold({ id, label, count, info, open: given, onToggle, rule = tru
         )}
       </div>
       {shown && (
-        <Body id={bodyId} className={styles.body}>
+        <Body id={bodyId} atOnce={atOnce} className={styles.body}>
           {children}
         </Body>
       )}
@@ -129,11 +135,11 @@ export function Fold({ id, label, count, info, open: given, onToggle, rule = tru
 }
 
 /** The body opens from 0fr to 1fr; on close a copy shuts back to 0fr before it goes. */
-function Body({ id, className, children }: { id: string; className: string | undefined; children: ReactNode }) {
+function Body({ id, atOnce, className, children }: { id: string; atOnce: boolean; className: string | undefined; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useExitFade(ref);
   return (
-    <div ref={ref} className={styles.reveal}>
+    <div ref={ref} className={styles.reveal} data-at-once={atOnce || undefined}>
       <div>
         <div id={id} className={className}>
           {children}

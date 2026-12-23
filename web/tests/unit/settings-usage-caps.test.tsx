@@ -33,12 +33,12 @@ it('saves a daily cap, refuses one of 0 or less with the reason, and takes an em
     </SettingsHost>,
   );
   await type('每日费用上限', '-5');
+  fireEvent.click(screen.getByRole('button', { name: /^更多/ }));
   await type('每日 Token 上限', '0');
   for (const id of ['capUsd', 'capTokens']) expect(document.querySelector(`[data-row="${id}"]`)!.textContent).toContain('未保存：上限要大于 0');
   await type('每日费用上限', '12.5');
   await type('每日费用上限', '');
   await type('每日 Token 上限', '2000000');
-  await act(async () => fireEvent.click(screen.getByRole('button', { name: /未计价模型估价/ })));
   await type('未计价模型输入单价', '4');
   expect(request.mock.calls.filter(([method, path]) => method === 'PUT' && path === '/character/runtime').map((c) => c[2])).toEqual([
     { daily_budget_usd: 12.5 },

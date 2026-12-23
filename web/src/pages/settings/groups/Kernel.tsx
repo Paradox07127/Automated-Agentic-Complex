@@ -381,7 +381,7 @@ function CapsSection() {
   const { t } = useTranslation('settingsGroups');
   const c = useControls();
   const shown = useRowShown();
-  const { model, diag } = useSettings();
+  const { model, diag, hl } = useSettings();
   const rate = t('kernel.perMillion');
   const used = diag.usage;
   // Caps whose last typed number was 0 or less, refused; their min is 0 so a negative arrives clamped to 0 instead of raised to a valid cap.
@@ -400,35 +400,40 @@ function CapsSection() {
       </span>
     );
   };
+  const [usd, tokens] = (
+    [
+      ['capUsd', t('kernel.usedUsd'), used?.usd, (n: number) => `$${n.toFixed(2)}`, { max: 10000, prefix: '$' }],
+      ['capTokens', t('kernel.usedTokens'), used?.tokens, formatTokens, { max: 1e12, step: 100000, int: true }],
+    ] as const
+  ).map(([id, label, n, text, range]) => (
+    <SetRow
+      key={id}
+      id={id}
+      title={labelOf(id)}
+      desc={(bad[id] && t('kernel.capBad')) || (!used && unreadText(diag, 'usage')) || i18next.t(`settings:rowDesc.${id}`)}
+      descTone={bad[id] ? 'bad' : undefined}
+      keepDesc={bad[id]}
+      control={
+        <>
+          {n !== undefined && <Used label={label} used={n} cap={capOf(model.vals, id)} text={text(n)} />}
+          {edit(id, c.num(id, { min: 0, nullable: true, ...range, set: put(id) }))}
+        </>
+      }
+    />
+  ));
+  const more = ['capTokens', 'unpricedIn', 'unpricedOut'].filter(shown);
   return (
     <SetSection title={t('engineSteps.costSection')}>
-      {(
-        [
-          ['capUsd', t('kernel.usedUsd'), used?.usd, (n: number) => `$${n.toFixed(2)}`, { max: 10000, prefix: '$' }],
-          ['capTokens', t('kernel.usedTokens'), used?.tokens, formatTokens, { max: 1e12, step: 100000, int: true }],
-        ] as const
-      ).map(([id, label, n, text, range]) => (
-        <SetRow
-          key={id}
-          id={id}
-          title={labelOf(id)}
-          desc={(bad[id] && t('kernel.capBad')) || (!used && unreadText(diag, 'usage')) || i18next.t(`settings:rowDesc.${id}`)}
-          descTone={bad[id] ? 'bad' : undefined}
-          keepDesc={bad[id]}
-          control={
-            <>
-              {n !== undefined && <Used label={label} used={n} cap={capOf(model.vals, id)} text={text(n)} />}
-              {edit(id, c.num(id, { min: 0, nullable: true, ...range, set: put(id) }))}
-            </>
-          }
-        />
-      ))}
-      {shown('unpricedIn') && (
-        <Fold label={t('kernel.unpriced')}>
-          <SetRow id="unpricedIn" title={labelOf('unpricedIn')} desc={i18next.t('settings:rowDesc.unpricedIn')} control={c.num('unpricedIn', { min: 0, max: 1000, prefix: '$', unit: rate })} />
-          <SetRow id="unpricedOut" title={labelOf('unpricedOut')} desc={i18next.t('settings:rowDesc.unpricedOut')} control={c.num('unpricedOut', { min: 0, max: 1000, prefix: '$', unit: rate })} />
-        </Fold>
-      )}
+      {usd}
+      <Fold label={t('engineSteps.more')} summary={more.map(labelOf).join(' │ ')} autoOpen={capOf(model.vals, 'capTokens') != null || (hl != null && more.includes(hl))}>
+        {tokens}
+        {shown('unpricedIn') && (
+          <>
+            <SetRow id="unpricedIn" title={labelOf('unpricedIn')} desc={i18next.t('settings:rowDesc.unpricedIn')} control={c.num('unpricedIn', { min: 0, max: 1000, prefix: '$', unit: rate })} />
+            <SetRow id="unpricedOut" title={labelOf('unpricedOut')} desc={i18next.t('settings:rowDesc.unpricedOut')} control={c.num('unpricedOut', { min: 0, max: 1000, prefix: '$', unit: rate })} />
+          </>
+        )}
+      </Fold>
     </SetSection>
   );
 }

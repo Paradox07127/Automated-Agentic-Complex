@@ -11,7 +11,7 @@ related: reminders, ai-chat, wheel, bubble, focus
 
 ## 每类通知怎么送达
 
-打开[设置 › 通用](app:settings/general/n_done)，在「通知送达」里逐行选：
+打开[设置 › 通用](app:settings/general/n_done)，在「通知方式」里逐行选：
 
 | 类别 | 什么时候出现 | 默认 |
 | --- | --- | --- |

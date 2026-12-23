@@ -1242,11 +1242,9 @@
     "nodeLabel": "{{name}}，{{state}}",
     "jump": {
       "keys": "{{name}}的快捷键",
-      "records": "{{name}}的记录",
       "go": "在「功能」里设置",
       "desc": "{{name}}的这些设置在「功能」里它的详情中",
-      "excludeDesc": "设定{{ta}}不看或只看哪些应用和网站",
-      "recordsDesc": "清除最近的观察记录，或清空全部活动记录"
+      "excludeDesc": "设定{{ta}}不看或只看哪些应用和网站"
     },
     "tagState": {
       "lit": "开着",

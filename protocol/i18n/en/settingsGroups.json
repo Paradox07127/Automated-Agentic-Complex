@@ -503,7 +503,6 @@
     "perMillion": "per million tokens",
     "usedUsd": "Spent today",
     "usedTokens": "Tokens used today",
-    "unpriced": "Prices for Unpriced Models",
     "capBad": "Not saved: a limit must be more than 0. Enter a number above 0, or clear the box for no limit",
     "exe": {
       "descAuto": "Leave empty to let the background service find it",

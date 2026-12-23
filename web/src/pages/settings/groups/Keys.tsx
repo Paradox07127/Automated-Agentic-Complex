@@ -5,7 +5,7 @@ import { getBridge, type BridgeError, type HotkeyCheck } from '../../../bridge';
 import { hotkeyInvalidText, hotkeyText, inputSwitchClashText, keyText, pttDescText, shellPlatform } from '../../../bridge/platformText';
 import { pluginKey } from '../../../shell/plugins';
 import { useSettings } from '../ctx';
-import { Btn, Kbd, useCompact } from '../../../ui';
+import { Btn, Fold, Kbd, useCompact } from '../../../ui';
 import { FeatureJumpRow } from '../FeatureJumpRow';
 import { KeyCell } from '../kit';
 import { cardOf, labelOf, useRowShown } from '../registry';
@@ -172,7 +172,7 @@ export function HotkeyRow({ id, rec }: { id: string; rec: HotkeyRecorder }) {
 
 export function KeysGroup() {
   const { t } = useTranslation(['settingsGroups', 'common']);
-  const { caps, native, goRow } = useSettings();
+  const { caps, native, goRow, hl } = useSettings();
   const shown = useRowShown();
   const rec = useHotkeyRecorder();
   // A plug-in's key the shell refused for want of Input Monitoring, said on its jump as HotkeyRow says it.
@@ -198,7 +198,7 @@ export function KeysGroup() {
         })}
       </SetSection>
 
-      <SetSection title={t('keys.mainSection')} right={t('keys.fixed')}>
+      <Fold variant="head" label={t('keys.mainSection')} right={t('keys.fixed')} autoOpen={hl === 'hk_main' || mainKeys().some(([id]) => id === hl)}>
         <Slab id="hk_main" variant="plate" label={t('keys.mainLabel')}>
           <div className={styles.fixedKeys}>
             {mainKeys()
@@ -211,7 +211,7 @@ export function KeysGroup() {
             <Kbd variant="bar" items={[{ keys: ['Q', 'E'], label: t('keys.switchGroup') }]} />
           </div>
         </Slab>
-      </SetSection>
+      </Fold>
     </>
   );
 }

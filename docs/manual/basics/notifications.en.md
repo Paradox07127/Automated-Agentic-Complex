@@ -11,7 +11,7 @@ You decide which events she tells you about with a card and whether it makes a s
 
 ## How each type of notification is delivered
 
-Open [Settings › General](app:settings/general/n_done) and choose row by row under "Notifications":
+Open [Settings › General](app:settings/general/n_done) and choose row by row under "How Notices Arrive":
 
 | Type | When it appears | Default |
 | --- | --- | --- |

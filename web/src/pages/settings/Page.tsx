@@ -164,6 +164,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
   const page = useRef<HTMLDivElement>(null);
   const agentdOff = data.connection.data === 'offline';
   const nativeErr = nativeQ.status === 'error';
+  const nativeRead = nativeQ.data != null;
   const nativeRo = nativeErr && NATIVE_GROUPS.includes(group);
   const ro = (agentdOff && NEEDS_AGENTD.includes(group)) || nativeRo;
   const switching = useSwitching(model);
@@ -177,19 +178,34 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     return r ? runtimeView(r) : null;
   }, [qc, demo]);
 
+  // Each jump is a new history entry, also one to the row the page is on.
+  const landing = useRouterState({ select: (s) => s.location.state.__TSR_key });
   useEffect(() => {
     setHl(item);
     if (item) setSel(item);
-  }, [item]);
+  }, [item, landing]);
   // A link from outside the page lands without remounting it: the search it opens with replaces the one typed.
   useEffect(() => setQ(urlQ), [urlQ, item, group]);
   useEffect(() => {
     if (!hl) return;
-    document.getElementById(`set-${hl}`)?.scrollIntoView?.({ block: 'center' });
-    if (still) return;
-    const t = window.setTimeout(() => setHl(null), 1600);
-    return () => window.clearTimeout(t);
-  }, [hl, group, still, runtime]);
+    let t: number | undefined;
+    const land = () => {
+      const row = document.getElementById(`set-${hl}`);
+      if (!row) return;
+      wait.disconnect();
+      // A notification kind's row has no box of its own (`display: contents`); its first cell does.
+      (getComputedStyle(row).display === 'contents' ? row.firstElementChild : row)?.scrollIntoView?.({ block: 'center' });
+      if (!still) t = window.setTimeout(() => setHl(null), 1600);
+    };
+    // Its page may still be reading: folds open by the mark, so its time runs only once the row is there.
+    const wait = new MutationObserver(land);
+    wait.observe(page.current!, { childList: true, subtree: true });
+    land();
+    return () => {
+      wait.disconnect();
+      window.clearTimeout(t);
+    };
+  }, [hl, group, still, runtime, nativeRead]);
   useEffect(() => {
     if (main.current && !item) main.current.scrollTop = 0;
   }, [group, item]);

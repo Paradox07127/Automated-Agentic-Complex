@@ -33,7 +33,7 @@ When you right-click her, **Free Roam** under **Spot & Size** is the same switch
 
 ## Walking sounds
 
-When she walks and turns, her shoes, clothes and accessories make sounds. In [Settings › Character & Desktop › Walking Sounds](app:settings/behavior/beh.steps) you can turn them off, change the volume, or switch from a wooden floor to concrete.
+When she walks and turns, her shoes, clothes and accessories make sounds. In [Settings › Character & Desktop › Walking Sounds](app:settings/behavior/beh.steps) you can turn them off. The [volume](app:settings/behavior/beh.stepsVolume) and the [floor](app:settings/behavior/beh.stepsGround), wood or concrete, are under “More” below it.
 
 ## Make her bigger or smaller
 

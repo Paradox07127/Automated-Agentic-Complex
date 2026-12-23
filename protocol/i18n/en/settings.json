@@ -1254,11 +1254,9 @@
     "nodeLabel": "{{name}}: {{state}}",
     "jump": {
       "keys": "{{name}} Shortcuts",
-      "records": "{{name}} Records",
       "go": "Set in Features",
       "desc": "These {{name}} settings are in its details on Features",
-      "excludeDesc": "Choose the apps and sites the Operator skips, or the only ones the Operator watches",
-      "recordsDesc": "Clear the recent observation records, or the whole activity record"
+      "excludeDesc": "Choose the apps and sites the Operator skips, or the only ones the Operator watches"
     },
     "tagState": {
       "lit": "On",

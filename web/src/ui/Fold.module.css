@@ -192,6 +192,10 @@
   animation: reveal-open var(--ef-dur-g-cell-in) var(--ef-ease-g-enter) both;
 }
 
+.reveal[data-at-once]:not([data-closing]) {
+  animation: none;
+}
+
 .reveal > * {
   min-height: 0;
   overflow: clip;

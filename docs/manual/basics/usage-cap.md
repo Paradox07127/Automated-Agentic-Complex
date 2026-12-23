@@ -22,7 +22,7 @@ related: ai-chat, memory, model-offline
 ## 设一个上限
 
 1. 打开[设置 › AI 引擎 › 用量上限](app:settings/kernel/capUsd)。
-2. 填「每日费用上限」（美元）或「每日 Token 上限」。都不填就是不限制。
+2. 填「每日费用上限」（美元），或展开「更多」填[每日 Token 上限](app:settings/kernel/capTokens)。都不填就是不限制。
 
 填完马上生效。这一页顶上的「今日已用费用」写着今天用了多少。
 

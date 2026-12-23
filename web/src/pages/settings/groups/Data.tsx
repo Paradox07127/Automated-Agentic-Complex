@@ -10,7 +10,6 @@ import { ARCHIVE } from '../fields';
 import { Btn } from '../../../ui';
 import type { ConfirmSpec } from '../model';
 import { defaultsOf } from '../native';
-import { FeatureJumpRow } from '../FeatureJumpRow';
 import { DELETE_WHAT, labelOf } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
@@ -143,12 +142,6 @@ export function DataSections() {
       </SetSection>
 
       <SetSection title={t('data.cleanup')}>
-        <FeatureJumpRow
-          plugin="screen_awareness"
-          id="feature-screen_awareness-records"
-          title={i18next.t('settings:featureBoard.jump.records', { name: labelOf('plugins.screen_awareness') })}
-          desc={i18next.t('settings:featureBoard.jump.recordsDesc')}
-        />
         <ForgetRows />
         <SetRow
           id="delall"

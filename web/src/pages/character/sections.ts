@@ -49,6 +49,10 @@ export const CUSTOM_FOLD: { section: SectionId; tier: string; rows: Readonly<Rec
   },
 };
 
+/** Shut in their section's 更多 until opened, or until search or a link lands on one. */
+export const MORE_ROWS: ReadonlySet<string> = new Set(['beh.importedPhysics', 'beh.clothLightness', 'beh.stepsVolume', 'beh.stepsGround',
+  'rnd.bustFov', 'rnd.bustHead', 'rnd.bustSize', 'rnd.bustRise', 'rnd.bustCover', 'rnd.bustEdge']);
+
 /** Rows drawn as one direction ball (`yaw` across, `pitch` up), with the `sub` row's slider under it in the same row;
  *  `text` names its title and line under `character:rows`. 主光方向, and 镜头角度 for each framing. */
 export interface Pad { yaw: string; pitch: string; sub?: string; text: 'light' | 'camera' }
