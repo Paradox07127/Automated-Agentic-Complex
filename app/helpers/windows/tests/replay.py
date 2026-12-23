@@ -149,7 +149,9 @@ after the NAMED_LABEL label before it, is a password control by ops.json's secur
 secure, ax.window_text and control.observe leave it out, and no line of that
 session holds its text; a window titled RESET_TITLE and its button RESET_TEXT have their lines. Of the words window's
 plain edits ax.window_text leaves out the one labelled PIN, a whole secure word, and reads those labelled Spin code and
-Shipping with their values. control.observe of a Chromium-class window answers secure_input when the password edit
+Shipping with their values. A plain edit and a static text inside password edits (the inner window) give
+ax.focused, ax.selected_text, ax.window_text, ax.watch and a click's input.action none of their text, label or length,
+as a password control's inner text field holds the password. control.observe of a Chromium-class window answers secure_input when the password edit
 takes the focus while it waits for the tree, and with AC_HELPER_UNREAD_PASSWORD (IsPassword of the focus unread)
 attention.sample's secure_input is null and control.observe answers secure_input. ax.dialog_buttons of a
 Yes/No message box are its Yes and No. While ax.window_tree waits for the hung test window, ax.dialog_buttons of that box
@@ -296,6 +298,9 @@ NAMED_LABEL_ID, NAMED_ID = 104, 105
 # The words window's labels and the texts of the plain edits after them: a whole secure word, and two that hold one
 # inside another word.
 WORD_FIELDS = [('PIN', 'c12-replay-pin-7Qx'), ('Spin code', 'c12-replay-spin-3Fd'), ('Shipping', 'c12-replay-ship-9Lm')]
+# The inner window: a plain edit and a static text, each inside a password edit, both with INNER_TEXT.
+INNER_TITLE, INNER_TEXT = 'C12 replay inner window', 'c12-replay-inner-5Wz'
+INNER_EDIT_ID, INNER_STATIC_ID, INNER_BUTTON_ID = 301, 302, 303
 # In the second window too: a button whose name holds a keyword, which leaves out neither it nor a window of such a title.
 RESET_TEXT, RESET_TITLE, RESET_ID = 'Forgot password?', 'Reset password', 115
 WM_FOCUS_CONTROL = 0x8000  # WM_APP; wParam is EDIT_ID or PASSWORD_ID, or 0 for no control
@@ -2418,6 +2423,7 @@ def desktop(exe, checks, window, target):
     desktop_act_guards(exe, checks, window, target)
     desktop_named(exe, checks, window)
     desktop_words(exe, checks)
+    desktop_inner(exe, checks)
     desktop_observe_refusals(exe, checks, window)
     desktop_slow_apps(exe, checks, window)
     desktop_document(exe, checks, window)
@@ -3963,6 +3969,120 @@ def desktop_words(exe, checks):
     finish(helper, checks, 'desktop words session')
     leaked = [line for line in helper.transcript if WORD_FIELDS[0][1] in line]
     checks.expect(not leaked, 'desktop: no line of the words session holds the PIN edit\'s text', f'{len(leaked)} lines')
+
+
+class InnerWindow(OwnWindow):
+    """A window with two password edits (ES_PASSWORD): one holds edit, a plain edit, the other static, a static text,
+    both with INNER_TEXT, as a password control's inner text field holds the password; and button. focus(control) gives
+    edit (with all of its text selected) or button the keyboard focus. Shown without activation until close."""
+
+    def make(self, user):
+        from ctypes import wintypes
+        user.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+        user.SetFocus.argtypes = [wintypes.HWND]
+
+        def proc(hwnd, msg, wparam, lparam):
+            if msg == 0x0002 and hwnd == self.hwnd:  # WM_DESTROY
+                user.PostQuitMessage(0)
+                return 0
+            if msg == WM_FOCUS_CONTROL and hwnd == self.hwnd:
+                user.SetFocus(self.edit if wparam == INNER_EDIT_ID else self.button)
+                user.SendMessageW(self.edit, 0x00B1, 0, -1)  # EM_SETSEL: all of it
+                return 0
+            return user.DefWindowProcW(hwnd, msg, wparam, lparam)
+
+        instance = self.register(user, 'C12ReplayInner', proc, 6)  # COLOR_WINDOW + 1
+        r = CHROMIUM_RECT
+        self.hwnd = user.CreateWindowExW(0, 'C12ReplayInner', INNER_TITLE, 0x00CF0000, r['x'], r['y'], r['width'],
+                                         r['height'], None, None, instance, None)
+        edit = 0x40000000 | 0x10000000 | 0x00800000 | 0x00010000 | 0x0080  # as TestWindow's edit
+        outer = user.CreateWindowExW(0, 'EDIT', 'x', edit | 0x0020, 8, 8, 280, 40, self.hwnd, None, instance, None)
+        self.edit = user.CreateWindowExW(0, 'EDIT', INNER_TEXT, edit, 60, 6, 200, 24, outer, INNER_EDIT_ID, instance,
+                                         None)
+        holder = user.CreateWindowExW(0, 'EDIT', 'x', edit | 0x0020, 8, 56, 280, 40, self.hwnd, None, instance, None)
+        self.static = user.CreateWindowExW(0, 'STATIC', INNER_TEXT, 0x40000000 | 0x10000000, 40, 6, 200, 24, holder,
+                                           INNER_STATIC_ID, instance, None)
+        self.button = user.CreateWindowExW(0, 'BUTTON', BUTTON_TEXT, 0x40000000 | 0x10000000 | 0x00010000, 8, 104,
+                                           80, 24, self.hwnd, INNER_BUTTON_ID, instance, None)
+        user.SetWindowPos(self.hwnd, None, 0, 0, 0, 0, 0x0040 | 0x0010 | 0x0004 | 0x0001 | 0x0002)
+
+    def focus(self, control):
+        user32().SendMessageW(self.hwnd, WM_FOCUS_CONTROL, control, 0)
+
+
+def desktop_inner(exe, checks):
+    """A plain edit and a static text inside password edits (InnerWindow) are read as the password edit is: with the
+    edit focused and all selected, ax.focused has no caret and check_selection nothing, ax.selected_text, ax.window_text
+    at the focused level and ax.watch's element and focus ax.notification give none of its text, label or length; a
+    click on the static text gives an input.action whose target has no label; no line of either session holds
+    INNER_TEXT."""
+    shown = InnerWindow()
+    helper = Helper(exe)
+    ids = iter(range(2, 1000))
+    me = os.getpid()
+
+    def ask(op, **params):
+        return helper.request({'v': PROTOCOL, 'id': next(ids), 'op': op, 'params': params}) or {}
+
+    def bare(element):
+        return all(element.get(key) is None for key in ('label', 'value', 'value_length', 'selected_text'))
+
+    clicker = None
+    try:
+        helper.request(HELLO)
+        user = user32()
+        user.SetForegroundWindow(shown.hwnd)
+        shown.focus(INNER_EDIT_ID)
+        time.sleep(0.3)
+        checks.expect(user.GetForegroundWindow() == shown.hwnd, 'desktop inner: the inner window takes the foreground', '')
+        got = ask('ax.focused', pid=me, check_selection=True)
+        focus = (got.get('result') or {}).get('focus') or {}
+        checks.expect(focus.get('role') == 'AXTextField' and focus.get('caret', 'absent') is None
+                      and 'selection_empty' not in focus and 'caret_offset' not in focus,
+                      'desktop ax.focused of an edit inside a password edit has no caret and no selection',
+                      f'answer {got!a:.300}')
+        got = ask('ax.selected_text', pid=me)
+        checks.expect(got.get('result') == {'text': None}, 'desktop ax.selected_text of an edit inside a password edit '
+                      'is null', f'answer {got!a:.300}')
+        bounds = physical_rect(shown.hwnd)
+        got = ask('ax.window_text', pid=me, level='focused', window_bounds=bounds)
+        checks.expect(got.get('ok') is True and INNER_TEXT not in json.dumps(got),
+                      'desktop ax.window_text at the focused level gives nothing of an edit inside a password edit',
+                      f'answer {got!a:.300}')
+        got = ask('ax.watch', pid=me, notifications=['focus'], read_selected_text=True, read_value=True,
+                  watch_id='inner')
+        element = (got.get('result') or {}).get('element') or {}
+        checks.expect(element.get('role') == 'AXTextField' and bare(element),
+                      'desktop ax.watch answers an edit inside a password edit without its value, label, length or '
+                      'selection', f'element {element!a}')
+        shown.focus(INNER_BUTTON_ID)
+        time.sleep(0.3)
+        shown.focus(INNER_EDIT_ID)
+        event = helper.wait_event(lambda e: e['event'] == 'ax.notification' and e['data'].get('notification') == 'focus'
+                                  and (e['data'].get('element') or {}).get('role') == 'AXTextField', 5)
+        element = (event or {}).get('data', {}).get('element') or {}
+        checks.expect(event is not None and bare(element), 'desktop ax.watch\'s focus ax.notification for an edit inside '
+                      'a password edit has no value, label, length or selection', f'events {helper.events!a:.400}')
+        ask('ax.watch', pid=None, notifications=[], watch_id='inner')
+        static = physical_rect(shown.static)
+        clicker = Helper(exe, env=dict(os.environ, AC_HELPER_INPUT_PROBE=f"{static['x'] + static['width'] // 2},"
+                                                                         f"{static['y'] + static['height'] // 2}"))
+        clicker.request(HELLO)
+        for n, op in ((2, 'input.actions'), (3, 'input.watch')):
+            clicker.request({'v': PROTOCOL, 'id': n, 'op': op, 'params': {'enabled': True}})
+        clicker.wait_event(lambda e: e['event'] == 'input.action' and e['data']['kind'] == 'click', 3)
+        clicks = [e['data'] for e in clicker.events if e['event'] == 'input.action' and e['data']['kind'] == 'click']
+        target = (clicks[0].get('target') or {}) if clicks else {}
+        checks.expect(target.get('role') == 'AXStaticText' and bare(target),
+                      'desktop input.action of a click on a static text inside a password edit has no label', clicks)
+    finally:
+        shown.close()
+    finish(helper, checks, 'desktop inner session')
+    if clicker:
+        finish(clicker, checks, 'desktop inner click session')
+    leaked = [line for line in helper.transcript + (clicker.transcript if clicker else []) if INNER_TEXT in line]
+    checks.expect(not leaked, 'desktop: no line of the inner sessions holds the text inside the password edits',
+                  f'{len(leaked)} lines')
 
 
 def desktop_document(exe, checks, window):

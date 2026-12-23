@@ -28,6 +28,10 @@ if /i "%~1"=="--test" (
   cl /nologo /std:c++17 /EHsc /utf-8 "%~dp0tests\browser_private_test.cpp" /Fe:browser_private_test.exe
   if errorlevel 1 goto finish
   browser_private_test.exe
+  if errorlevel 1 goto finish
+  cl /nologo /std:c++17 /EHsc /utf-8 "%~dp0tests\ancestors_test.cpp" /Fe:ancestors_test.exe
+  if errorlevel 1 goto finish
+  ancestors_test.exe
 )
 :finish
 set "CODE=%errorlevel%"

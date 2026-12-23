@@ -56,6 +56,11 @@ constexpr DWORD kWatchReadMs = 300;
 constexpr DWORD kTreeMs = 1700;
 constexpr DWORD kTabMs = 1500;
 constexpr DWORD kSampleMs = 400;
+// secure_or_under: the most elements it reads, the focus and those above it, how long it asks for them, and how long
+// what it found above one element is kept.
+constexpr int kAncestorLimit = 64;
+constexpr ULONGLONG kAncestorMs = 150;
+constexpr ULONGLONG kAncestorKeepMs = 2000;
 // The most UTF-16 units one value or selection read takes.
 constexpr int kMaxTextUnits = 1 << 18;
 
@@ -145,9 +150,17 @@ bool is_desktop(IUIAutomation* automation, IUIAutomationElement* element);
 ComPtr<IUIAutomationElement> focused(IUIAutomation* automation, DWORD pid, Reads& reads);
 ComPtr<IUIAutomationTextPattern> text_pattern(IUIAutomationElement* element, Reads& reads);
 struct Info;
-// The selection of element may be read: element is no password control (secure()), nor is one in the page around it, the
-// nearest Document at or above it, whose text holds theirs; false too when the page could not be searched. A text
-// control in a page (Edit, ComboBox) has only its own text.
+// element (info) or an element above it, up to its top-level window, may be a password control (Info::secure): the
+// text of a child of a password control (an inner text field, a static text) is the password's. The walk goes up the
+// raw view, which holds every ancestor the control view holds and those that are no control element; a parent that
+// does not come back, kAncestorLimit elements (as on a cyclic tree) or kAncestorMs count as one. What it found above
+// one element is kept for kAncestorKeepMs, until forget_ancestors.
+bool secure_or_under(IUIAutomation* automation, IUIAutomationElement* element, const Info& info, Reads& reads);
+// After a focus change the elements above the focus are walked again. UIA thread only.
+void forget_ancestors();
+// The selection of element may be read: element is no password control nor under one (secure_or_under), nor is one in
+// the page around it, the nearest Document at or above it, whose text holds theirs; false too when the page could not
+// be searched. A text control in a page (Edit, ComboBox) has only its own text.
 bool reads_selection(IUIAutomation* automation, IUIAutomationElement* element, const Info& info, Reads& reads);
 // The first selection's text, null when there is none, it is empty or reads_selection refuses it.
 struct Selection { int start = -1, length = 0; };

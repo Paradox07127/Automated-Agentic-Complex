@@ -2,6 +2,8 @@
 // handlers and ax.notification; input.actions' reads and attention.sample's focus roles.
 #include "uia.h"
 
+#include "ancestors.h"
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -328,10 +330,57 @@ ComPtr<IUIAutomationElement> nearest(IUIAutomation* automation, IUIAutomationEle
     return found;
 }
 
+// ancestors::secure_or_under of element (info) up the raw view; its parent the desktop, or none, is the top.
+bool ancestor_secure(IUIAutomation* automation, IUIAutomationElement* element, const Info& given, Reads& reads) {
+    ComPtr<IUIAutomationTreeWalker> raw;
+    ComPtr<IUIAutomationElement> desktop;
+    IUIAutomationCacheRequest* cache = cache_request(automation);
+    if (!cache || FAILED(automation->get_RawViewWalker(&raw)) || !raw || FAILED(automation->GetRootElement(&desktop)) ||
+        !desktop) {
+        return true;
+    }
+    using Node = ComPtr<IUIAutomationElement>;
+    const ULONGLONG until = GetTickCount64() + kAncestorMs;
+    return ancestors::secure_or_under(
+        Node(element), kAncestorLimit,
+        [&](const Node& node) { return node.Get() == element ? given.secure : info(node.Get()).secure; },
+        [&](const Node& node, Node& up) {
+            BOOL top = FALSE;
+            if (!reads.ok(raw->GetParentElementBuildCache(node.Get(), cache, &up))) return ancestors::Up::failed;
+            if (!up) return ancestors::Up::top;
+            if (FAILED(automation->CompareElements(up.Get(), desktop.Get(), &top))) return ancestors::Up::failed;
+            return top ? ancestors::Up::top : ancestors::Up::node;
+        },
+        [&] { return GetTickCount64() >= until; });
+}
+
+// UIA thread only: the element secure_or_under last walked above (its pid and key), what it found and when.
+struct Above {
+    DWORD pid = 0;
+    std::string key;
+    bool secure = false;
+    ULONGLONG at = 0;
+};
+Above g_above;
+
 }  // namespace
 
+bool secure_or_under(IUIAutomation* automation, IUIAutomationElement* element, const Info& info, Reads& reads) {
+    if (info.secure) return true;
+    json::Value key = element_key(element);
+    const ULONGLONG now = GetTickCount64();
+    if (key.type == json::Type::Str && g_above.pid == info.pid && g_above.key == key.s && now - g_above.at < kAncestorKeepMs) {
+        return g_above.secure;
+    }
+    const bool secure = ancestor_secure(automation, element, info, reads);
+    if (key.type == json::Type::Str && !reads.timed_out) g_above = {info.pid, key.s, secure, now};
+    return secure;
+}
+
+void forget_ancestors() { g_above = {}; }
+
 bool reads_selection(IUIAutomation* automation, IUIAutomationElement* element, const Info& info, Reads& reads) {
-    if (info.secure) return false;
+    if (secure_or_under(automation, element, info, reads)) return false;
     if (info.type == UIA_EditControlTypeId || info.type == UIA_ComboBoxControlTypeId) return true;
     ComPtr<IUIAutomationElement> page(element), held;
     if (info.type != UIA_DocumentControlTypeId) {
@@ -468,12 +517,13 @@ struct Asked {
 };
 
 // An ax_element of element in the top-level window: roles, label (a Text control's first 200 scalars),
-// the window's title and element_key; value_length, selected_text and value only when asked. A password control
-// gives its roles, window title and key only, and a null value when asked; so does the value of a Document that holds one
-// or could not be searched for one, whose text holds theirs.
+// the window's title and element_key; value_length, selected_text and value only when asked. A password control, or an
+// element under one (secure_or_under), gives its roles, window title and key only, and a null value when asked; so does
+// the value of a Document that holds one or could not be searched for one, whose text holds theirs.
 json::Value element_json(IUIAutomation* automation, IUIAutomationElement* element, HWND window, const Asked& asked,
                          Reads& reads) {
     Info i = info(element);
+    i.secure = secure_or_under(automation, element, i, reads);
     json::Value v = json::object();
     v.set("role", json::str(role(i.type)));
     v.set("native_role", json::str(native_role(i.type)));
@@ -674,6 +724,7 @@ void post_notification(std::shared_ptr<Watch> watch, int kind) {
             watch->source[kind] = json::null();
         }
         if (!watch->live) return;
+        if (kind == kFocus) forget_ancestors();
         bool skip = skipped(watch->pid);
         json::Value data = json::object();
         data.set("pid", json::integer(watch->pid));
@@ -895,6 +946,8 @@ Outcome focused_read(IUIAutomation* automation, DWORD pid, bool check) {
     reads.pid = i.pid;
     json::Value focus = json::null();
     if (element && i.has_bounds && i.pid) {
+        // No caret or selection of a password control's inner text field.
+        i.secure = secure_or_under(automation, element.Get(), i, reads);
         bool can_edit = editable(i);
         focus = json::object();
         focus.set("pid", json::integer(i.pid));

@@ -427,6 +427,11 @@ Outcome text_read(IUIAutomation* automation, const TextParams& p, const Request&
                 focus = candidate;
             }
         }
+        // A password control's inner text field gives no line, as the control itself does.
+        if (focus && uia::secure_or_under(automation, focus.Get(), uia::info(focus.Get()), reads)) {
+            focus.Reset();
+            items.secure = true;
+        }
         if (reads.timed_out) return uia::timeout();
         if (focus) {
             tree::Rules rules;
