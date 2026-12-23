@@ -33,8 +33,9 @@ def engine_defaults(backend):
             "provider": "", "model": "", "effort": None}
 
 
+ACCOUNT = ("runtime_source", "executable", "auth_source", "provider")
 # What decides where a call goes and who pays: `background` has all of these of its own.
-ENGINE = ("backend", "acp_agent", "acp_launcher", "runtime_source", "executable", "auth_source", "provider", "model", "effort")
+ENGINE = ("backend", "acp_agent", "acp_launcher", *ACCOUNT, "model", "effort")
 
 
 def engine_on(configs, backend, acp_agent):
@@ -119,8 +120,15 @@ class RuntimeSettings:
             return False
         return data if isinstance(data, dict) else False
 
+    def of_job(self, data):
+        """The config a job was queued with; one from an older version names the engine of tasks itself."""
+        routes = data.get("routes")
+        if isinstance(routes, dict):
+            data = {**data, "routes": {**routes, **dict.fromkeys(("understand", "judge", "memory"), routes.get("background"))}}
+        return self.readable(data)[0]
+
     def readable(self, data):
-        """(config, purposes) of a file or a queued job."""
+        """(config, purposes) of a file."""
         result, left = dict(DEFAULTS), {key: data[key] for key in DEFAULTS if key in data}
         kept = True
         while kept:

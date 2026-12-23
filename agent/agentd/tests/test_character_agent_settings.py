@@ -157,6 +157,20 @@ class OldFileTests(PiConnectionCase):
                 for settings in (self.engine.settings, RuntimeSettings(self.settings.directory, self.models.on_this_computer)):
                     self.assertEqual((settings.snapshot()['background']['backend'], settings.snapshot()['reply_language']), (backend, 'ja'))
 
+    def test_the_users_own_pi_file_says_nothing_of_a_connection_of_the_apps(self):
+        (self.pi / 'models.json').write_text('{broken', encoding='utf-8')
+        self.models.save({'provider': 'deepseek'})
+        self.write({**CODEX, 'routes': {'memory': on('pi')}})
+        self.load()
+        self.assertIsNone(self.engine.settings.snapshot()['background'], 'the screen stays with Codex')
+
+    def test_a_job_from_before_goes_on_with_the_engine_it_was_given(self):
+        job = {**CODEX, 'routes': {'background': on('claude', 'opus')}}
+        background = self.engine.settings.of_job(job)['background']
+        self.assertEqual((background['backend'], background['model']), ('claude', 'opus'))
+        now = self.engine.settings.snapshot()
+        self.assertEqual(self.engine.settings.of_job(now), now)
+
     def test_a_route_past_reading_follows_the_main_engine(self):
         for routes in ('bad', {'understand': on('gone')}, {'understand': 'bad'}, {'understand': on('acp')}):
             with self.subTest(routes=routes):

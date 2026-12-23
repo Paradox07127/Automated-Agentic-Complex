@@ -182,7 +182,7 @@ class ModelSettings:
         if unread:
             return None
         try:
-            user = user_providers().get(config.get("pi_provider", provider), {})
+            user = {} if config and provider != "pi_catalog" else user_providers().get(config.get("pi_provider", provider), {})
         except ModelError:
             return None
         return is_loopback(user.get("baseUrl") or config.get("base_url") or "")

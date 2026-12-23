@@ -274,6 +274,17 @@ class RuntimeRouteTests(unittest.TestCase):
         self.controller.settings.save({**own, 'model': 'big'})
         self.assertEqual(pick('codex', ''), {**own, 'model': ''}, "the account she answers with, not the terminal's")
 
+    def test_the_background_work_follows_the_main_engine_to_another_account_while_it_shares_one(self):
+        self.put({'backend': 'codex', 'auth_source': 'api_key'})
+        self.put({'background': {'backend': 'codex', 'acp_agent': None, 'model': 'mini'}})
+        background = self.put({'auth_source': 'existing_login'})['background']
+        self.assertEqual((background['auth_source'], background['model']), ('existing_login', 'mini'))
+        self.controller.settings.save({**self.controller.settings.snapshot(), 'background': {**background, 'auth_source': 'product_login'}})
+        self.assertEqual(self.put({'auth_source': 'api_key'})['background']['auth_source'], 'product_login', 'an account of its own stays')
+        self.put({'background': {'backend': 'claude', 'acp_agent': None, 'model': ''}})
+        self.put({'background': {'backend': 'codex', 'acp_agent': None, 'model': 'mini'}})
+        self.assertIsNone(self.put({'background': None})['background'])
+
     def test_the_background_engine_tells_its_own_way_and_a_keyless_model_on_this_computer_runs_it(self):
         self.put({'backend': 'codex', 'background': {'backend': 'claude', 'acp_agent': None, 'model': ''}})
         self.controller.engine.logins.signed_in = lambda backend, *_: backend == 'claude'

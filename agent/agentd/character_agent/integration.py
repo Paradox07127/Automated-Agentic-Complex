@@ -25,7 +25,7 @@ from character_agent.engine import DEFAULT_MODEL, Engine, KernelNotReady, accoun
 from character_agent.job_runner import JobRunner
 from character_agent.presentation import PreparedReply
 from character_agent.runtime import PersonalAgentRuntime
-from character_agent.services.settings import COST, RETENTION, RuntimeSettings, WEB_ACCESS, engine_defaults, engine_on, kernel_part, session_part
+from character_agent.services.settings import ACCOUNT, COST, RETENTION, RuntimeSettings, WEB_ACCESS, engine_defaults, engine_on, kernel_part, session_part
 from character_agent.services.store import RunStore
 from personal.history import is_conversation_id
 from character_agent import turn_context
@@ -383,6 +383,9 @@ class CharacterAgentController:
             if picked := data.get("background"):
                 own = [engine for engine in (base["background"], base) if engine]
                 merged["background"] = {**engine_on(own, picked["backend"], picked["acp_agent"]), "model": picked["model"]}
+            elif (own := merged["background"]) and all(own[key] == base[key] for key in ("backend", "acp_agent", *ACCOUNT)) \
+                    and (merged["backend"], merged["acp_agent"]) == (own["backend"], own["acp_agent"]):
+                merged["background"] = {**own, **{key: merged[key] for key in ACCOUNT}}  # one account for both, as before
             return RuntimeSettings.validate(merged)
         with self._lock:
             old = self.settings.snapshot()
