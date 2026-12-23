@@ -418,7 +418,9 @@ class QuietTest(unittest.TestCase):
                         (self.at(8,day=21),None),(self.at(12,30,day=21),self.at(13,day=21)),(self.at(13,day=21),None)):
             for restarted in (False,True):
                 with self.subTest(now=wall(now),restarted=restarted):
-                    if restarted: self.restart()
+                    if restarted:
+                        self.restart()
+                        self.assertEqual(self.server.observation_paused(),end is not None,'before the first tick')
                     self.assertEqual(self.shown(now),end and wall(end))
 
     def test_ended_by_hand_inside_the_quiet_hours_it_stays_off_until_they_next_start(self):
@@ -434,9 +436,9 @@ class QuietTest(unittest.TestCase):
         self.assertEqual(self.shown(self.at(22,day=21)),wall(self.at(8,day=22)))
 
     def test_a_change_of_the_quiet_hours_moves_or_ends_only_what_they_turned_on(self):
+        self.server.set_quiet_hours(True,[[22*60,8*60]])
+        self.shown(self.at(23));self.restart()
         s=self.server
-        s.set_quiet_hours(True,[[22*60,8*60]])
-        self.shown(self.at(23))
         s.set_quiet_hours(True,[[22*60,9*60]])
         self.assertEqual(self.shown(),wall(self.at(9,day=21)))
         s.set_quiet_hours(False,[[22*60,9*60]])
