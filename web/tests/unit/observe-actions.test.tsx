@@ -1,4 +1,3 @@
-// 观察页的写操作：排除名单只在这次真的加入或移除时给「撤销」；删除片段的确认只写它真删的东西，记忆未读完时也提到记忆。
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -46,6 +45,7 @@ describe('observe actions', () => {
     act(() => screen.getByRole('button', { name: '排除此应用' }).click());
     await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
     expect(lastOpts()).toEqual({});
+    // The undo of a rule that was there before would take that rule away.
     vi.mocked(post).mockResolvedValueOnce({ added: true, deleted: { events: 0, context: 0, observations: 0 } });
     act(() => actions().exclude('Code'));
     act(() => screen.getByRole('button', { name: '排除此应用' }).click());
@@ -56,14 +56,14 @@ describe('observe actions', () => {
 
   it('a deleted episode drops the briefing and timeline copies of it too', async () => {
     const qc = createQueryClient();
-    qc.setQueryData(['overview', null, 'brief'], { episodes: [{ id: 'ep-1' }], convs: [] });
+    qc.setQueryData(['overview', null, 'snapshot'], {});
     qc.setQueryData(['today', null, 'l1', '2026-11-20'], [{ id: 'ep-1' }]);
     const actions = mount(qc);
     vi.mocked(del).mockResolvedValueOnce({ facts: 0 });
     act(() => actions().deleteEpisode(EPISODE, 0, () => {}));
     act(() => screen.getByRole('button', { name: '删除片段' }).click());
     await waitFor(() => expect(toast).toHaveBeenCalledWith('已删除片段'));
-    await waitFor(() => expect(qc.getQueryData(['overview', null, 'brief'])).toBeUndefined());
+    await waitFor(() => expect(qc.getQueryData(['overview', null, 'snapshot'])).toBeUndefined());
     expect(qc.getQueryData(['today', null, 'l1', '2026-11-20'])).toBeUndefined();
   });
 

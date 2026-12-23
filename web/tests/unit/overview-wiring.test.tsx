@@ -7,15 +7,13 @@ import { getBridge, type StreamEvent } from '../../src/bridge';
 import { createDispatcher } from '../../src/bridge/fake/agentd';
 import { exampleRoutes } from '../../src/bridge/fake/endpoints';
 import { createQueryClient } from '../../src/data/queryClient';
-import { dayKey, fromInteraction, sortPending, type Approval, type Question } from '../../src/domain';
+import { fromInteraction, sortPending, type Approval, type Question } from '../../src/domain';
 import { mockRoutes, type MockRoute } from '../../src/mock';
 import { NOW, WIRE_CHARACTER_STATE, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_INTERACTION_APPROVAL, WIRE_INTERACTIONS, WIRE_RUNTIME } from '../../src/mock/fixtures';
-import { A1, A2, A3, DLV_T1_V2, Q1, Q_APPROVAL, T1 } from '../../src/mock/fixtures/ids';
-import { clock, readSnapshot, type OverviewSnapshot } from '../../src/pages/overview/load';
-import { roleOf } from '../../src/pages/overview/role';
-import { useOverview, type OverviewScope } from '../../src/pages/overview/useOverview';
+import { A1, A2, A3, DLV_T1_V2, Q1, Q_APPROVAL } from '../../src/mock/fixtures/ids';
+import { overviewOf, readRole, readSnapshot, type OverviewSnapshot } from '../../src/pages/overview/load';
+import { useOverview } from '../../src/pages/overview/useOverview';
 import { useOverviewActions } from '../../src/pages/overview/useOverviewActions';
-import { loadOverview } from './overviewReads';
 import { pluginsOn, pluginsReset } from './plugins';
 
 /** The other pages' routes for these reads, answered here in agentd's shapes. */
@@ -40,7 +38,6 @@ function gate() {
   return { wait, open: () => act(() => open()) };
 }
 
-// 进行中 reads only with 智能体会话 and 派发任务与定时任务 on.
 beforeEach(() => pluginsOn());
 
 afterEach(() => {
@@ -52,8 +49,7 @@ afterEach(() => {
 describe('overview reads', () => {
   it('shows pending from the snapshot parts: approvals, the open question and the unreviewed delivery', async () => {
     serve();
-    const s = await loadOverview(null, false);
-    expect(s.seq).toBe('7c1e0a42-18422');
+    const s = overviewOf(await readSnapshot(null, false));
     expect(sortPending(s.pending).map((p) => p.id)).toEqual([A1, A2, A3, Q1, `r-${DLV_T1_V2}`]);
     const a2 = s.pending.find((p) => p.id === A2) as Approval;
     // seconds_left 23 of a 55 s window, read at NOW: it opened 32 s ago.
@@ -61,35 +57,17 @@ describe('overview reads', () => {
     expect(a2.generation).toBe(7);
   });
 
-  it('a side read that fails or cannot be read blanks only its region', async () => {
+  it('a /diag/state without its blocks blanks what she does, not who she is', async () => {
     serve([{ method: 'GET', path: '/diag/state', handler: () => ({ status: 200, body: {} }) }]);
-    const s = await loadOverview('ov2-lane-error', false);
-    expect(s.role).toBeNull();
+    const s = await readRole();
+    expect(s.role).toEqual({ app: null, doing: null });
     expect(s.character.name).not.toBeNull();
-    expect(s.pending).toHaveLength(5);
-  });
-});
-
-describe('overview role line', () => {
-  it.each([
-    ['fly', '空中施术'],
-    ['guard', '戒备'],
-    ['yawn', '打哈欠'],
-    ['sit', '坐着待机'],
-  ])('says what her body does for the activity %s', (activity, said) => {
-    const d = { context: { window: null, sources: {} }, behavior: { running: [] }, observation: { recent: [] }, body: { activity } } as unknown as Parameters<typeof roleOf>[0];
-    expect(roleOf(d).doing).toBe(said);
-  });
-
-  it.each(['listen', 'accompany', 'attend_session'])('says nothing for the running behavior %s that has no words', (type) => {
-    const d = { context: { window: null, sources: {} }, behavior: { running: [{ type }] }, observation: { recent: [] }, body: { activity: 'sit' } } as unknown as Parameters<typeof roleOf>[0];
-    expect(roleOf(d).doing).toBeNull();
   });
 });
 
 async function snap(): Promise<OverviewSnapshot> {
   serve();
-  const s = await loadOverview(null, false);
+  const s = overviewOf(await readSnapshot(null, false));
   vi.restoreAllMocks();
   return s;
 }
@@ -100,7 +78,7 @@ function actions(extra: MockRoute[] = []) {
   const refetch = vi.fn();
   const client = createQueryClient();
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  const hook = renderHook(() => useOverviewActions(NOW, toast, refetch), { wrapper });
+  const hook = renderHook(() => useOverviewActions(toast, refetch), { wrapper });
   return { spy, toast, refetch, client, hook };
 }
 
@@ -142,134 +120,37 @@ describe('overview writes', () => {
 });
 
 describe('overview feed', () => {
-  // The overview's one subscription carries no cursor: the bridge has none to resume from.
-  const subscribed = (feed: { mock: { calls: unknown[][] } }) => expect(feed.mock.calls).toEqual([[expect.any(Function), expect.any(Function)]]);
-  function live(hold?: (path: string) => Promise<void> | null, scope?: OverviewScope, client = createQueryClient()) {
+  function live(on = { snapshot: true, role: false }, client = createQueryClient(), hold?: (path: string) => Promise<void> | null) {
     const spy = serve([], hold);
     let emit: (e: StreamEvent) => void = () => {};
-    let reload: () => void = () => {};
-    const feed = vi.spyOn(getBridge().feed, 'subscribe').mockImplementation((onEvent, onReload) => {
-      emit = onEvent;
-      reload = onReload;
-      return () => {};
-    });
+    const feed = vi.spyOn(getBridge().feed, 'subscribe').mockImplementation((onEvent) => ((emit = onEvent), () => {}));
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-    const hook = renderHook(() => useOverview(null, null, scope), { wrapper });
+    const hook = renderHook(() => useOverview(null, null, on), { wrapper });
     const snapshots = () => spy.mock.calls.filter(([, p]) => p.startsWith('/agent/snapshot')).length;
-    const send = (event: string, data: unknown) => act(() => emit({ event, id: null, data: JSON.stringify(data) }));
-    const raw = (event: string, data: string) => act(() => emit({ event, id: null, data }));
-    return { hook, spy, feed, client, snapshots, send, raw, reload: () => act(() => reload()) };
+    return { hook, feed, snapshots, send: (event: string) => act(() => emit({ event, id: null, data: '{}' })) };
   }
 
-  it('shows no cached brief and holds no feed for the parts its scope has off', async () => {
+  it('shows no cached request and holds no feed once the plug-ins that own the snapshot are off', async () => {
     const client = createQueryClient();
     serve();
-    // Read while 日报与简报 and the snapshot's owners were on.
-    client.setQueryData(['overview', null, 'work', 'snapshot'], await readSnapshot(null, false));
-    client.setQueryData(['overview', null, 'brief'], { episodes: [], convs: [] });
-    const { hook, feed } = live(undefined, { snapshot: false, running: true, brief: false }, client);
-    await waitFor(() => expect(hook.result.current.reads.running.data).toBeDefined());
-    expect(hook.result.current.brief).toBeUndefined();
+    client.setQueryData(['overview', null, 'snapshot'], await readSnapshot(null, false));
+    const { hook, feed } = live({ snapshot: false, role: true }, client);
+    await waitFor(() => expect(hook.result.current.data.character.name).not.toBeNull());
+    expect(hook.result.current.data.pending).toEqual([]);
     expect(feed).not.toHaveBeenCalled();
-  });
-
-  it('subscribes once the snapshot is read and lays plans and tools over the live runs', async () => {
-    const { hook, feed, send } = live();
-    await waitFor(() => expect(hook.result.current.q.data).toBeDefined());
-    await waitFor(() => subscribed(feed));
-    send('plan', { run_id: 'run-8d03', revision: 3, title: '周报', status: 'in_progress', steps: [{ text: '按项目重写', status: 'completed' }, { text: '生成统计表', status: 'in_progress' }] });
-    const item = { run_id: 'run-8d03', item_id: 'i1', kind: 'tool_call', phase: null, name: 'Bash · python 统计', summary: null, parent_item_id: null, conversation_id: 'conv-1', generation: 1, item_seq: 4, at: 1 };
-    send('agent_item', { ...item, status: 'started' });
-    const run = hook.result.current.activeRuns[T1]!;
-    expect(run.plan?.steps.map((x) => [x.text, x.status])).toEqual([
-      ['按项目重写', 'completed'],
-      ['生成统计表', 'in_progress'],
-    ]);
-    expect(run).toMatchObject({ tool: 'Bash · python 统计', state: 'running_tool' });
-    send('agent_item', { ...item, status: 'delta' });
-    expect(hook.result.current.activeRuns[T1]).toMatchObject({ tool: 'Bash · python 统计', state: 'running_tool' });
-    send('agent_item', { ...item, status: 'completed' });
-    expect(hook.result.current.activeRuns[T1]!.tool).toBeUndefined();
-    expect(hook.result.current.activeRuns[T1]!.state).toBe('running');
-    send('plan', { run_id: 'run-8d03', revision: 2, steps: [] });
-    expect(hook.result.current.activeRuns[T1]!.plan?.revision).toBe(3);
-  });
-
-  it('drops a run’s plan once the reads no longer list the run', async () => {
-    const { hook, feed, send } = live();
-    await waitFor(() => subscribed(feed));
-    send('plan', { run_id: 'run-8d03', revision: 3, title: '周报', steps: [{ text: '按项目重写', status: 'in_progress' }] });
-    expect(hook.result.current.activeRuns[T1]!.plan?.revision).toBe(3);
-    const base = createDispatcher([...exampleRoutes, ...mockRoutes, ...WIRE_SIDE]);
-    let gone = true;
-    serve([{ method: 'GET', path: '/agent/runs', handler: async () => {
-      const r = (await base<{ runs: Array<{ run_id: string }> }>('GET', '/agent/runs')).body!;
-      return { status: 200, body: gone ? { runs: r.runs.filter((x) => x.run_id !== 'run-8d03') } : r };
-    } }]);
-    send('agent_run', { run_id: 'run-8d03', kind: 'completed' });
-    await waitFor(() => expect(hook.result.current.activeRuns[T1]).toBeUndefined());
-    gone = false;
-    send('agent_run', { run_id: 'run-8d03', kind: 'running' });
-    await waitFor(() => expect(hook.result.current.activeRuns[T1]).toBeDefined());
-    expect(hook.result.current.activeRuns[T1]!.plan).toBeNull();
-  });
-
-  it('keeps showing a tool call of the run that is still open after another one of it completes', async () => {
-    const { hook, feed, send } = live();
-    await waitFor(() => subscribed(feed));
-    const item = { run_id: 'run-8d03', kind: 'tool_call', phase: null, summary: null, parent_item_id: null, conversation_id: 'conv-1', generation: 1, at: 1 };
-    send('agent_item', { ...item, item_id: 'a', item_seq: 1, name: 'Read', status: 'started' });
-    send('agent_item', { ...item, item_id: 'b', item_seq: 2, name: 'Bash', status: 'started' });
-    send('agent_item', { ...item, item_id: 'a', item_seq: 1, name: 'Read', status: 'delta' });
-    expect(hook.result.current.activeRuns[T1]).toMatchObject({ tool: 'Bash', state: 'running_tool' });
-    send('agent_item', { ...item, item_id: 'a', item_seq: 1, name: 'Read', status: 'completed' });
-    expect(hook.result.current.activeRuns[T1]).toMatchObject({ tool: 'Bash', state: 'running_tool' });
-    send('agent_item', { ...item, item_id: 'b', item_seq: 2, name: 'Bash', status: 'completed' });
-    expect(hook.result.current.activeRuns[T1]!.tool).toBeUndefined();
   });
 
   it('an event that lands while a read is under way reads again once that read ends', async () => {
     let held: ReturnType<typeof gate> | null = null;
-    const { hook, snapshots, send } = live((p) => (p.startsWith('/agent/snapshot') && held ? held.wait : null));
-    await waitFor(() => expect(hook.result.current.q.data).toBeDefined());
-    await waitFor(() => expect(hook.result.current.q.isFetching).toBe(false));
+    const { hook, snapshots, send } = live(undefined, undefined, (p) => (p.startsWith('/agent/snapshot') && held ? held.wait : null));
+    await waitFor(() => expect(hook.result.current.q.isSuccess && !hook.result.current.q.isFetching).toBe(true));
     const n = snapshots();
-    held = gate();
-    const first = held;
-    send('agent_run', { run_id: 'run-8d03', kind: 'verifying' });
+    const first = (held = gate());
+    send('approval');
     await waitFor(() => expect(snapshots()).toBe(n + 1));
-    expect(hook.result.current.q.isFetching).toBe(true);
-    send('agent_run', { run_id: 'run-8d03', kind: 'completed' });
-    send('delivery', { action: 'produced' });
+    send('approval');
     held = null;
     first.open();
     await waitFor(() => expect(snapshots()).toBe(n + 2));
-    await waitFor(() => expect(hook.result.current.q.isFetching).toBe(false));
-    expect(snapshots()).toBe(n + 2);
-  });
-
-  it('marks today’s /brief/day stale on a task event, so 每日简报 reads it again', async () => {
-    const { hook, client, send } = live();
-    await waitFor(() => expect(hook.result.current.q.data).toBeDefined());
-    const key = ['brief', 'day', dayKey(clock())];
-    client.setQueryData(key, {});
-    send('task', { id: T1 });
-    await waitFor(() => expect(client.getQueryState(key)?.isInvalidated).toBe(true));
-  });
-
-  it('reads the snapshot again when a page comes back to a cached one, so its clock starts from now', async () => {
-    const client = createQueryClient();
-    serve();
-    client.setQueryData(['overview', null, 'work', 'snapshot'], await readSnapshot(null, false));
-    vi.restoreAllMocks();
-    const { snapshots } = live(undefined, undefined, client);
-    await waitFor(() => expect(snapshots()).toBe(1));
-  });
-
-  it('ignores malformed JSON in plan and agent_item feed events', async () => {
-    const { hook, raw } = live();
-    await waitFor(() => expect(hook.result.current.q.data).toBeDefined());
-    expect(() => raw('plan', '{not json')).not.toThrow();
-    expect(() => raw('agent_item', '{not json')).not.toThrow();
   });
 });
