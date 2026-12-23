@@ -231,7 +231,7 @@ class EngineTest(Case):
         self.assertEqual({line["speech_id"] for line in lines}, {speech_id})
         self.assertEqual(lines[0]["engine"], {"kind": "local", "provider": "gsv_cpp"})
         self.assertEqual([line["event"] for line in lines if line["event"] != "audio"],
-                         ["speech.begin", "segment", "complete"], "no timing marks, so no cues")
+                         ["speech.begin", "segment", "complete"])
         pcm = b"".join(base64.b64decode(line["pcm_base64"]) for line in lines if line["event"] == "audio")
         self.assertEqual(pcm, fixed([fake_gsv_server.segment_pcm(i) for i in range(fake_gsv_server.SEGMENTS)]),
                          "the WAV header is skipped and 48 kHz audio passes with the fix")

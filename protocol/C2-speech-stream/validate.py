@@ -12,8 +12,6 @@ from infra import schema  # noqa: E402
 
 MESSAGES = {p.stem: schema.load(p) for p in sorted((HERE / "messages").glob("*.json"))}
 IDS = ("session_epoch", "turn_id", "speech_id")
-# Segment fields required only when speech.begin.engine.kind is "gsv" (GPT-SoVITS, 1920 samples per token).
-GSV_SEGMENT = ("semantic_tokens", "token_hop_samples")
 
 
 def check(lines):
@@ -27,9 +25,8 @@ def check(lines):
         found = next(schema.problems(definition, e), None)
         if found:
             return f"line {n}: {e['event']}{'.' + found[0] if found[0] else ''}: {found[1]}"
-    gsv = events[0]["engine"]["kind"] == "gsv"
     ids = tuple(events[0][k] for k in IDS)
-    segments, next_audio, revisions, ended = {}, 0, {}, False
+    segments, next_audio, ended = set(), 0, False
     for n, e in enumerate(events):
         kind = e["event"]
         if e["seq"] != n or tuple(e[k] for k in IDS) != ids:
@@ -39,25 +36,11 @@ def check(lines):
         if kind == "speech.begin" and n:
             return f"line {n}: second begin"
         if kind == "segment":
-            if gsv and any(k not in e for k in GSV_SEGMENT):
-                return f"line {n}: gsv segment without semantic_tokens or token_hop_samples"
-            if gsv and (e["token_hop_samples"] != 1920 or e["speech_samples"] != 1920 * e["semantic_tokens"]):
-                return f"line {n}: speech_samples != 1920*tokens"
-            segments[e["segment_index"]] = e
+            segments.add(e["segment_index"])
         if kind == "audio":
             if e["start_sample"] != next_audio:
                 return f"line {n}: audio not contiguous"
             next_audio += e["samples"]
-        if kind == "cues":
-            seg = segments.get(e["segment_index"])
-            if seg is None:
-                return f"line {n}: cues before segment"
-            if e["revision"] <= revisions.get(e["segment_index"], 0):
-                return f"line {n}: revision must increase"
-            revisions[e["segment_index"]] = e["revision"]
-            lo, hi = seg["start_sample"], seg["start_sample"] + seg["speech_samples"]
-            if not all(lo <= c["start"] < c["end"] <= hi for c in e["items"]):
-                return f"line {n}: cue outside segment"
         if kind == "complete":
             if e["total_samples"] != next_audio or e["segments"] != len(segments):
                 return f"line {n}: totals"

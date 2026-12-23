@@ -77,9 +77,9 @@ class C2Writer:
         lines = [] if self.rate == SAMPLE_RATE else self._audio(True)
         total = self.written
         speech = total if self.speech_end is None else self.speech_end
-        lines.append(self._line("segment", segment_index=0, norm_text=self.request.text, phones=[], start_sample=0,
+        lines.append(self._line("segment", segment_index=0, norm_text=self.request.text, start_sample=0,
                                 speech_samples=speech, tail_silence_samples=total - speech))
-        lines.append(self._line("complete", total_samples=total, segments=1, cues_complete=True))
+        lines.append(self._line("complete", total_samples=total, segments=1))
         return lines
 
     def _line(self, event, **fields):

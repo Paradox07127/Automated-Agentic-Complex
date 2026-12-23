@@ -54,7 +54,7 @@ def _consume(lines, result, started, chunks):
                 raise ValueError
             result.update(ok=True, total_ms=int((time.monotonic() - started) * 1000))
             return
-        elif event not in ("segment", "cues"):
+        elif event != "segment":
             raise ValueError
     result["reason"] = EMPTY_STREAM if first else BAD_STREAM
 

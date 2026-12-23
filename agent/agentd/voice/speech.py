@@ -23,7 +23,7 @@ from voice.spoken import spoken_breeze, spoken_zh
 EXPIRES_MS = 120_000  # how long the renderer may keep applying a speech's lines: synthesis plus playback of one line
 CONNECT_S = 5  # seconds a TTS host gets to accept the connection
 ENDS = ("complete", "cancelled")
-EVENTS = ("speech.begin", "segment", "audio", "cues") + ENDS
+EVENTS = ("speech.begin", "segment", "audio") + ENDS
 HISTORY = 256  # recent speeches kept for cancel-by-id
 # The TTS text language of each reply language.
 TEXT_LANGUAGES = {"zh-Hans": "zh", "en": "en", "ja": "ja"}
