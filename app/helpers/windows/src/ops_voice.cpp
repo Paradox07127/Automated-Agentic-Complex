@@ -339,13 +339,13 @@ std::string ensure_model(const std::wstring& dir, const std::string& session, bo
         std::lock_guard<std::mutex> hold(g_download.lock);
         g_download.cancel = false;
         if (!g_download.running) {
-            g_download.running = true;
             g_download.error.clear();
             g_download.completed = g_download.total = 0;
             for (const ModelFile& file : kModel) {
                 if (!file_exists(dir + L"\\" + file.name)) g_download.total += file.size;
             }
             std::thread(download_thread, dir).detach();
+            g_download.running = true;  // after what may throw; the thread clears it under the lock
         }
         ++g_download.waiting;
     }
@@ -1141,7 +1141,11 @@ Outcome mic_start(const json::Value& params) {
     }
     std::promise<Opened> promise;
     std::future<Opened> opened = promise.get_future();
-    s->capture = std::thread(capture_thread, s, std::move(promise));
+    try {
+        s->capture = std::thread(capture_thread, s, std::move(promise));
+    } catch (const std::exception&) {
+        return abandon(s, failure("internal", "cannot start the capture thread"));
+    }
     Opened open = opened.get();
     if (!open.code.empty()) return abandon(s, failure(open.code, open.message));
     // Recording starts before the recognizer's first load, which takes seconds.
