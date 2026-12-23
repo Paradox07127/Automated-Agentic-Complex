@@ -269,6 +269,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   let playing: number | null = null;
   // The hidden outfit layers last set by `avatar.setLayers`, per character as native keeps them.
   const hiddenLayers: Record<string, string[]> = {};
+  const motionSwitches: Record<string, Record<string, boolean>> = {};
   let tries = 0;
   const saved: Record<SettingId, SettingValue> = {};
   const services = fakeServices();
@@ -388,9 +389,13 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       setScale: async (s) => void (avatar.scale = s),
       keepClearOfMain: async () => {},
       stopSpeech: async () => void (avatar.speaking = false),
-      actions: async () => [...MOTIONS.map((a) => ({ ...a })), ...imports.actions()],
+      actions: async () => [...MOTIONS, ...imports.actions()].map((a) => ({ ...a, enabled: motionSwitches[character]?.[a.id] ?? a.enabled })),
       playAction: done, stopAction: done, controlAction: done, onActionProgress: () => none, ...fakeMotion(() => character),
-      setActionSwitches: async (c, switches) => (mine(c), { switches, adjusted: [] }),
+      setActionSwitches: async (c, changes) => {
+        mine(c);
+        const switches = motionSwitches[c] = { ...motionSwitches[c], ...changes };
+        return { switches, adjusted: [] };
+      },
       setAppearance: async (id) => {
         avatar.appearance = id;
         publish();

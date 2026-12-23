@@ -9,7 +9,7 @@ import { shellMmdSync } from '../src/main/ops/character.ts';
 import { writeLibrary } from './character-package.ts';
 import { settle } from './wait.ts';
 
-const RESULT: MmdSyncResult = { character: 'si', version: '1.2.4', baked: ['mmd_a'], renamed: [], music: [], removed: [], failed: [] };
+const RESULT: MmdSyncResult = { character: 'si', version: '1.2.4', baked: ['mmd_a'], music: [], removed: [], failed: [] };
 
 test('one tool at a time writes the library: a switch cancels it and starts the next once it has exited, and a bake reloads her', async () => {
   const runs: { character: string; signal: AbortSignal; end(r: MmdSyncResult | null): void }[] = [];

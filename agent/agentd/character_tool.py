@@ -136,14 +136,15 @@ def main():
                       dict(source=row["source"], error="duplicate_character_in_selection: " + row["id"] + " " + row["incoming_version"]) for row in result]
         elif args.command == "export":
             from outfit_tool import imported, strip
-            package = Library(args.library).package(args.character)
+            library = Library(args.library); package = library.package(args.character)
             need(package is not None, "unknown_character: " + args.character)
+            titles = library.motion_titles(args.character)
             # A mod's appearance stays on this machine.
             stripped = imported(package)
             if stripped:
                 with tempfile.TemporaryDirectory(prefix="endfield-export-") as temporary:
-                    export_package(strip(package, Path(temporary) / "overlay", stripped), args.output)
-            else: export_package(package, args.output)
+                    export_package(strip(package, Path(temporary) / "overlay", stripped), args.output, titles)
+            else: export_package(package, args.output, titles)
             result = dict(file=str(args.output), stripped_appearances=stripped)
         else:
             package = Package(args.source); result = dict(id=package.id, version=package.version, capabilities=package.capabilities)

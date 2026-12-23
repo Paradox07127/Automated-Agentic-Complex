@@ -314,7 +314,6 @@ class Pack:
         self.missing = {r["id"] for r in self.actions if r.get("unavailable_reason") is not None
                         or not self.rules.keys() >= {*(r.get("clips") or ()), *(r.get("required_clips") or ())}}
         graph = table("animation/motion-graph.json")
-        self.chain_starts = set(graph["chains"])
         self.edges = {}
         for e in graph["edges"]:
             self.edges.setdefault(e["from"], {})[e["to"]] = e
@@ -550,7 +549,7 @@ class MotionChooser:
         self.t_s = 0.0
         self.choices = []
         self._chosen = 0
-        self.switches, self.disabled_chains, self.pool_overrides, self.framing = {}, set(), {}, "full"
+        self.pool_overrides, self.framing = {}, "full"
         self.tier_clips = self.pack.tier_chain_clips({})
         self.set_action_switches({})
         self._restart()
@@ -564,29 +563,14 @@ class MotionChooser:
             table[r["id"]] = on
             if r["id"] in requested and on != want:
                 adjusted.append({"id": r["id"], "reason": "missing" if r["id"] in p.missing else "required"})
-        for section in ("talk", "react", "idle", "touch"):
-            rows = [r for r in p.actions if r["section"] == section and r["id"] not in p.missing]
-            if rows and not any(table[r["id"]] for r in rows):
-                keep = next((r for r in rows if self.switches.get(r["id"], True)), rows[0])
-                table[keep["id"]] = True
-                adjusted.append({"id": keep["id"], "reason": "last_in_section"})
         self.switches = table
         self._rebuild_disabled()
         return adjusted
 
-    def set_motion_overrides(self, chains, pools, blend_in):
+    def set_motion_overrides(self, pools, blend_in):
         p = self.pack
         adjusted, blends = [], {}
-        self.disabled_chains, self.pool_overrides = set(), {}
-        for key, on in sorted(chains.items()):
-            if key not in p.chain_starts:
-                adjusted.append({"kind": "chain", "key": key, "reason": "unknown_chain"})
-            elif on:
-                continue
-            elif key in p.fixed_clips:
-                adjusted.append({"kind": "chain", "key": key, "reason": "required"})
-            else:
-                self.disabled_chains.add(key)
+        self.pool_overrides = {}
         for key, rows in sorted(pools.items()):
             posture = p.pool_posture(key)
             if posture is None:
@@ -607,7 +591,7 @@ class MotionChooser:
                 blends[clip] = f32(seconds)
         p.blend_in, p.blend_override = {**p.pack_blend_in, **blends}, blends
         p.fill_events(self.pool_overrides)
-        self._rebuild_disabled()
+        self._recheck = True
         self.tier_clips = p.tier_chain_clips(self.pool_overrides)
         return adjusted
 
@@ -618,10 +602,7 @@ class MotionChooser:
 
     def _rebuild_disabled(self):
         p = self.pack
-        disabled = set(self.disabled_chains)
-        for r in p.actions:
-            if not self.switches.get(r["id"], r.get("default_enabled") is not False):
-                disabled.update(r.get("clips") or [])
+        disabled = {c for r in p.actions if not self.switches[r["id"]] for c in r.get("clips") or []}
         if self.framing == "bust":
             disabled.update(p.outside_bust)
         self.disabled = disabled

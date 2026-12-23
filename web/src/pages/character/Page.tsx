@@ -209,7 +209,7 @@ export function CharacterPage() {
   // A package installed over hers keeps her id: what the page read of her is read again, and the operator starts anew.
   const [replaced, setReplaced] = useState(0);
   const [imported, setImported] = useState(0);
-  // The dance page takes the place of 动作编排, whose unsaved edits would go with them.
+  // The dance page takes the place of 动作编排, whose unsaved edits would go with it.
   const leave = (go: () => void) => {
     if (!document.querySelector('[data-motion-graph] [data-unsaved]')) return go();
     fb.ask({ title: t('motions:graph.leave.title'), danger: true, confirmLabel: t('operator.leave.confirm'), onConfirm: go });

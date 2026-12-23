@@ -366,6 +366,9 @@ const reports = rendererReports({
   log: hostlinkLog,
   companionLog,
   playbackChanged: () => desktop?.pushState(),
+  motionSwitches: (character, switches) => {
+    if (hostLink) hostLink.saveSwitches(character, switches).catch((e: unknown) => hostlinkLog(`switches of ${character} not sent: ${errorText(e)}`));
+  },
   withBodyState: forwarding.withBodyState,
 });
 const drops = new DropHandover({

@@ -3,7 +3,7 @@
 import { i18n } from '../../common/i18n.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import {
-  type ModReceipt, type ModValues, storedModSettings, storedSwitches, type SwitchReply, withModSettings, withSwitches, modArgument,
+  type ModReceipt, type ModValues, storedModSettings, storedSwitches, withModSettings, withSwitches, modArgument,
 } from '../../common/looks.ts';
 import { savedAppearance, savedHiddenLayers } from '../../common/placement.ts';
 import { agentdSwitchPorts, type SwitchPorts } from '../../common/switch.ts';
@@ -153,10 +153,10 @@ export class AvatarLooks {
     if (link.currentCharacter !== character || !same(link.hiddenLayers)) throw failed(i18n.t('appMain:looks.layersFailed', { reason: reason === 'ok' ? i18n.t('appMain:looks.loadFailed') : reason }));
   }
 
-  /** Stores the user's table, then sends it; the store stays when this throws. */
-  async saveSwitches(character: string, switches: Record<string, boolean>): Promise<SwitchReply> {
-    configStore.update(this.o.configPath, (doc) => withSwitches(doc, character, switches));
-    return this.o.link.saveSwitches(character, switches);
+  /** Stores the switch, then sends it; the store stays when this throws. */
+  async saveSwitch(character: string, id: string, on: boolean): Promise<void> {
+    configStore.update(this.o.configPath, (doc) => withSwitches(doc, character, { ...storedSwitches(doc, character), [id]: on }));
+    await this.o.link.saveSwitches(character, { [id]: on });
   }
 
   modSettings(character: string): Record<string, ModValues> {

@@ -61,6 +61,7 @@ def skip_file_manager_files(directory, names):
 
 
 MOTION_MAP = "animation/intent-motion-map.json"
+ACTIONS = "animation/actions.json"
 # The fields of a clip's row there that chain_edit rewrites.
 CHAIN_LINKS = ("next", "exit", "hold_seconds")
 
@@ -516,6 +517,14 @@ class Library:
         """character's import records of kind; none read as a new index, of schema when given."""
         path = self.import_index(character, kind)
         return read_json(path) if path.exists() else dict(**({"schema": schema} if schema else {}), imports=[])
+
+    def motion_titles(self, character):
+        """{action id: its name now} of character's imported motions and of the dances every character shares; titles holds
+        the new names of motions her package came with."""
+        named = lambda rows, key: {row[key]: row["title"] for row in rows if row["removed_at"] is None and row[key] is not None}
+        motions, dances = self.read_imports(character, "motion"), self.root / "mmd-library" / "index.json"
+        return {**motions.get("titles", {}), **named(motions["imports"], "action"),
+                **(named(read_json(dances)["entries"], "id") if dances.exists() else {})}
 
     @staticmethod
     def unpacked_dir(package_file):
@@ -1091,21 +1100,27 @@ def carry_chains(package, changed):
     return len(edits) - len(carried)
 
 
-def export_package(package, output):
-    """Write the new file output: package with its overlay merged in, without a voice component that has reference clips."""
+def export_package(package, output, titles):
+    """Write the new file output: package with its overlay merged in and its motions named as in titles (motion_titles),
+    without a voice component that has reference clips."""
     output = Path(output)
     need(output.suffix == SUFFIX, "unsupported_package_file")
     need(not output.exists(), "output_already_exists")
     output.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=".export-", suffix=".tmp", dir=output.parent); os.close(fd)
     try:
-        if not package.voice_references and not package.has_overlay(): shutil.copyfile(package.path, temporary)
+        table = package.root / ACTIONS
+        rows = read_json(table) if titles and table._file() else {"actions": []}
+        renamed = [row for row in rows["actions"] if row["id"] in titles]
+        for row in renamed: row["name"] = titles[row["id"]]
+        if not package.voice_references and not package.has_overlay() and not renamed: shutil.copyfile(package.path, temporary)
         else:
             names = [name for name in package.files() if not (package.voice_references and name.startswith(UNPACKED))]
             with merged_entries(package, ["character.json", *names]) as entries:
                 if package.voice_references:
                     components = {key: value for key, value in package.components.items() if key != "voice"}
                     entries["character.json"] = json_bytes(dict(package.document, components=components))
+                if renamed: entries[ACTIONS] = json_bytes(rows)
                 container.write(temporary, entries)
         os.rename(temporary, output)
     finally: Path(temporary).unlink(missing_ok=True)

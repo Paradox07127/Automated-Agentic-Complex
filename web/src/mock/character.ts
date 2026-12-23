@@ -46,7 +46,7 @@ export const MOTIONS: AvatarAction[] = [
   act('move', 'walk', '走动', true, meta('自由活动', null, { playable: false })),
   act('move', 'sit', '坐在窗口顶上', true, meta('窗口静止 30 秒', null, { playable: false })),
   act('move', 'lean', '扶着窗沿', false, meta('靠近窗沿', null, lacks('缺少 lean_02'))),
-  act('touch', 'wave', '挥手', true, meta('用户返回时', 1.8)),
+  act('touch', 'wave', '挥手', true, meta('用户返回时', 1.8, { clips: ['wave_a'] })),
   act('touch', 'hand', '递东西', false, meta('任务交付', 2.2)),
   act('battle', 'pose', '转身亮相', true, meta('待机时偶尔亮个相', 2.4)),
 ];

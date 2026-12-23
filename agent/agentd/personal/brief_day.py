@@ -30,13 +30,14 @@ def _motion_names(server):
         root = server.characters.package(server.character).root
     except ValueError:
         return {}
-    names = {}
+    names, titles = {}, server.characters.motion_titles(server.character)
     path = root / 'animation' / 'actions.json'
     if path.is_file():
         for action in json.loads(path.read_text(encoding='utf-8'))['actions']:
-            if action.get('name'):
+            name = titles.get(action['id'], action.get('name'))
+            if name:
                 for key in (action['id'], *(action.get('clips') or [])):
-                    names.setdefault(key, action['name'])
+                    names.setdefault(key, name)
     return names
 
 

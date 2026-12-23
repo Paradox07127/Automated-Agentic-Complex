@@ -49,10 +49,6 @@
     "replace": "Replace",
     "insertAfter": "Insert After"
   },
-  "chainDetail": {
-    "whenDrawn": "When Any Pool Draws It",
-    "switchLabel": "When any pool draws “{{name}}”"
-  },
   "editBar": {
     "noChanges": "No changes",
     "rebuild": "Rebuild",

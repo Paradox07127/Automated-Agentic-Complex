@@ -47,10 +47,6 @@
     "replace": "置き換え",
     "insertAfter": "後に挿入"
   },
-  "chainDetail": {
-    "whenDrawn": "全プールで抽選時",
-    "switchLabel": "全プールで「{{name}}」が抽選されたとき"
-  },
   "editBar": {
     "noChanges": "変更はありません",
     "rebuild": "再ビルド",

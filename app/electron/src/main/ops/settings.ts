@@ -109,8 +109,8 @@ export function settingsOps(ctx: OpsContext): PageOps {
     }
     return [];
   };
-  /** The current character's table is stored and sent, the other configured characters' only stored
-   *  (the link sends a stored table when her list comes); a character without one gets one only to turn it off. */
+  /** The current character's switch is stored and sent, the other configured characters' only stored
+   *  (the link sends a stored one when her list comes); a character without any gets one only to turn it off. */
   const setSwitch = (id: string, on: boolean) => {
     let characters: string[];
     try {
@@ -125,9 +125,7 @@ export function settingsOps(ctx: OpsContext): PageOps {
       configStore.update(path, (fresh) => others.reduce((d, c) => withSwitches(d, c, { ...storedSwitches(d, c), [id]: on }), fresh));
     }
     if (current !== null && kept.includes(current)) {
-      const failed = (why: string) => ctx.log(`${id} save ${current} failed: ${why}`);
-      ctx.looks!.saveSwitches(current, { ...storedSwitches(doc, current), [id]: on }).then((r) => { if (r.error !== undefined) failed(r.error); },
-        (e: unknown) => failed(errorText(e)));
+      ctx.looks!.saveSwitch(current, id, on).catch((e: unknown) => ctx.log(`${id} save ${current} failed: ${errorText(e)}`));
     }
   };
   let saving: Promise<unknown> = Promise.resolve();

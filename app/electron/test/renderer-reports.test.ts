@@ -11,12 +11,17 @@ import { FakeAvatar, linkEnd } from './fake-avatar.ts';
 import { until } from './wait.ts';
 
 function setup(settings: Record<string, unknown> = {}) {
-  const calls: [string, unknown][] = [], state = { running: true, settings };
+  const calls: [string, unknown][] = [], state = { running: true, settings, switches: { wave: false } as Record<string, boolean> };
+  const shown: [string, Record<string, boolean>][] = [];
   const reports = rendererReports({
-    agentd: { request: async (_method, path, json) => { calls.push([path, json]); return { status: 200, body: Buffer.from('{}') }; } },
+    agentd: { request: async (_method, path, json) => {
+      calls.push([path, json]);
+      return { status: 200, body: Buffer.from(JSON.stringify(path === '/behavior/motion_prefs' ? { switches: state.switches, motion_overrides: { adjusted: [] } } : {})) };
+    } },
     agentdRunning: () => state.running, withBodyState: (put) => put(null), settings: () => state.settings, log: () => {}, companionLog: () => {},
+    motionSwitches: (character, switches) => shown.push([character, switches]),
   });
-  return { reports, state, posted: (path: string) => calls.filter((c) => c[0] === path).map((c) => c[1]) };
+  return { reports, state, shown, posted: (path: string) => calls.filter((c) => c[0] === path).map((c) => c[1]) };
 }
 
 test('the bubble plays from a clause\'s start, and ends or stops with it, also when the link is lost', () => {
@@ -53,9 +58,8 @@ test('with 状态影响行为 off agentd is told so when it starts', async () =>
   assert.deepEqual(posted('/character/state/switch'), [{ affects_behavior: false }]);
 });
 
-test('a motion the user turned off, a stopped speech and one cut by a lost link reach agentd', async () => {
-  const { reports, state, posted } = setup({ action_switches: { aster: { wave: false } },
-    motion_overrides: { aster: { chains: { wave: false }, pools: {}, blend_in: { nod: 0.5 } } } });
+test('her pools go to agentd with each list and come back with her switches; a stopped speech and one cut by a lost link reach agentd', async () => {
+  const { reports, state, shown, posted } = setup({ motion_overrides: { aster: { pools: {}, blend_in: { nod: 0.5 } } } });
   const dir = mkdtempSync(join(tmpdir(), 'rep-'));
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' }, fps: () => ({ userFps: 60, batteryLow: true }), log: () => {},
     remembered: { hiddenLayers: () => null, modSettings: () => ({}), switches: (c) => storedSwitches(state.settings, c) }, ...reports.options });
@@ -65,14 +69,13 @@ test('a motion the user turned off, a stopped speech and one cut by a lost link 
   const a = new FakeAvatar(link), prefs = () => posted('/behavior/motion_prefs');
   try {
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['actions', 'ack', 'motion_overrides', 'playback'] });
-    a.send({ type: 'actions', character: 'aster', actions: [], switches: {} });
-    assert.ok(await until(2, () => prefs().length === 1));
-    const overrides = { chains: { wave: false }, pools: {}, blend_in: { nod: 0.5 } };
-    assert.deepEqual(prefs()[0], { character_id: 'aster', action_switches: { wave: false }, motion_overrides: overrides });
-    state.settings = { ...state.settings, action_switches: { aster: { wave: true } } };
-    link.saveSwitches('aster', { wave: true }).catch(() => {});
-    assert.ok(await until(1, () => prefs().length === 2));
-    assert.deepEqual(prefs()[1], { character_id: 'aster', action_switches: { wave: true }, motion_overrides: overrides });
+    const put = { character_id: 'aster', motion_overrides: { pools: {}, blend_in: { nod: 0.5 } } };
+    for (const [n, wave] of [false, true].entries()) {
+      state.switches = { wave };
+      a.send({ type: 'actions', character: 'aster', actions: [], switches: {} });
+      assert.ok(await until(2, () => shown.length === n + 1));
+      assert.deepEqual([prefs()[n], shown[n]], [put, ['aster', { wave }]]);
+    }
 
     a.send({ type: 'speech_cancelled', speech_id: 's0', reason: 'playback_failed' });
     a.send({ type: 'playback', speech_id: 's1', clause_id: 'c0', state: 'started', sample: 0, rate: 48000 });

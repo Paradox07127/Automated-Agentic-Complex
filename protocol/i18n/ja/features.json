@@ -420,8 +420,7 @@
     },
     "adjusted": {
       "required": "必須のコアモーション",
-      "missing": "リソース不足",
-      "last_in_section": "区分ごとに少なくとも 1 つ残す必要があります"
+      "missing": "リソース不足"
     },
     "switchStage": {
       "prepare": "アンロード",

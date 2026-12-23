@@ -422,8 +422,7 @@
     },
     "adjusted": {
       "required": "Required core motion",
-      "missing": "Missing resources",
-      "last_in_section": "Keep at least one per section"
+      "missing": "Missing resources"
     },
     "switchStage": {
       "prepare": "Unload",

@@ -173,8 +173,10 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
     def __init__(self, address, hook_token, ui_token, broker=None,
                  tick_interval=0.5, gate=None, mouth=None,
                  events_token=None, attention=None, share_page_text=False,
-                 interaction=PRESETS["balanced"], repository=None, integration_token=None, character=_DEFAULT_CHARACTER):
+                 interaction=PRESETS["balanced"], repository=None, integration_token=None, character=_DEFAULT_CHARACTER,
+                 motion_edits=None):
         self.interaction = interaction
+        self.motion_edits = motion_edits  # None: her package's motions as they are
         self.startup_stage = "ready"
         self.degraded = []
         self.hook_token = hook_token

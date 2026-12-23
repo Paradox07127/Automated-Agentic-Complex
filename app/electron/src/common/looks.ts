@@ -1,4 +1,4 @@
-// Appearance, layers, mod settings and action switches from the renderer and saved config.
+// Appearance, layers, mod settings and the two gaze switches from the renderer and saved config.
 import { MAX_LINE } from './c3.ts';
 import { motionID } from './character.ts';
 import { isObject, utf8Bytes } from './json.ts';
@@ -10,8 +10,6 @@ export type ModValues = Record<string, number>;
 export interface Adjusted { id: string; reason: string }
 /** C3 `mod_settings`; `req` null for her own report. */
 export interface ModReceipt { req: number | null; character: string; appearance: string; values: ModValues; adjusted: { id: string; reason: 'defaulted' | 'unsupported' }[] }
-/** C3 `action_switches`. */
-export interface SwitchReply { character: string; switches: Record<string, boolean>; adjusted: Adjusted[]; error?: string }
 
 const MAX_MODS = 64;
 
@@ -53,7 +51,7 @@ export function withModSettings(config: Record<string, unknown>, character: stri
   return { ...config, mod_settings: all };
 }
 
-/** The user's table for the character; null when there is none. */
+/** The settings 跟随鼠标 and 拖动摇摆 as the character's `look_cursor` and `drag_sway`, null for none; agentd keeps her motions' switches. */
 export function storedSwitches(config: Record<string, unknown>, character: string): Record<string, boolean> | null {
   const table = isObject(config.action_switches) ? config.action_switches[character] : undefined;
   return isObject(table) && Object.values(table).every((v) => typeof v === 'boolean') ? table as Record<string, boolean> : null;

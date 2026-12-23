@@ -115,6 +115,8 @@ class CharacterSwitchMixin:
             return None
         chooser = MotionChooser(package.root, seeds)
         chooser.package_key = package.key_text
+        if self.motion_edits is not None:
+            self.motion_edits.apply(cid, chooser)
         return chooser
 
     def _motion_package_due(self):

@@ -36,6 +36,7 @@ def model_settings(state_dir): return Path(state_dir) / "model-settings.json"
 def character_runtime(state_dir): return Path(state_dir) / "character-runtime.json"
 def focus(state_dir): return Path(state_dir) / "focus.json"
 def spatial(state_dir): return Path(state_dir) / "spatial.json"
+def motion_edits(state_dir): return Path(state_dir) / "motion-edits"
 def character_agent(state_dir): return Path(state_dir) / CHARACTER_AGENT
 def runs_db(state_dir): return character_agent(state_dir) / "runs.sqlite"
 def runner(state_dir): return character_agent(state_dir) / RUNNER

@@ -392,6 +392,14 @@ export interface MotionGroupsResponse {
   };
 }
 
+/** protocol/C6-agentd-api/schemas/behavior-action-switches.json */
+export interface BehaviorActionSwitchesResponse {
+  switches: Record<string, boolean>;
+  adjusted: Array<{ id: string; reason: string }>;
+  clips?: Record<string, string[]>;
+  titles?: Record<string, string>;
+}
+
 /** protocol/C6-agentd-api/schemas/character-mod-settings.json */
 export interface CharacterModSettingsResponse {
   character: string;
@@ -1302,6 +1310,11 @@ export interface MocapSettingsResponse {
 
 /** protocol/C6-agentd-api/schemas/mocap-health.json */
 export interface MocapHealthResponse {
+  engine: 'auto' | 'instant' | 'gemx_fah';
+  anime_style: boolean;
+  include_hands: boolean;
+  include_face: boolean;
+  token_set: boolean;
   ok: boolean;
   configured: boolean;
   reason?: string;
@@ -1309,11 +1322,6 @@ export interface MocapHealthResponse {
   available_backends?: unknown;
   device?: unknown;
   busy?: boolean;
-  engine: 'auto' | 'instant' | 'gemx_fah';
-  anime_style: boolean;
-  include_hands: boolean;
-  include_face: boolean;
-  token_set: boolean;
 }
 
 /** protocol/C6-agentd-api/schemas/tasks.json */
@@ -3304,10 +3312,10 @@ export interface BehaviorCapabilitiesResponse {
 /** protocol/C6-agentd-api/schemas/behavior-motion-prefs.json */
 export interface BehaviorMotionPrefsResponse {
   character_id: string;
-  action_switches: { switches: Record<string, boolean>; adjusted: Array<{ id: string; reason: string }> };
+  switches: Record<string, boolean>;
   motion_overrides: {
-    applied: { chains: number; pools: number; blend_in: number };
-    adjusted: Array<{ kind: 'chain' | 'pool' | 'blend_in'; key: string; reason: string }>;
+    applied: { pools: number; blend_in: number };
+    adjusted: Array<{ kind: 'pool' | 'blend_in'; key: string; reason: string }>;
   };
 }
 
@@ -3462,6 +3470,7 @@ export interface AgentdResponses {
   'GET /release-mail': ReleaseMailResponse;
   'GET /play/blackjack': PlayBlackjackResponse;
   'GET /characters/:character_id/motion-groups': MotionGroupsResponse;
+  'GET /behavior/action_switches': BehaviorActionSwitchesResponse;
   'GET /characters/:character_id/mod-settings': CharacterModSettingsResponse;
   'GET /characters/:character_id/profile': CharacterProfileResponse;
   'GET /approvals': ApprovalsResponse;
@@ -3674,6 +3683,7 @@ export interface AgentdResponses {
   'PUT /context/activity': ContextActivityResponse;
   'PUT /behavior/capabilities': BehaviorCapabilitiesResponse;
   'PUT /behavior/motion_prefs': BehaviorMotionPrefsResponse;
+  'PUT /behavior/action_switches': BehaviorActionSwitchesResponse;
   'PUT /behavior/switches': BehaviorSwitchesResponse;
   'GET /settings/reset': SettingsResetResponse;
   'POST /settings/reset': SettingsResetResponse;
@@ -4383,13 +4393,11 @@ export interface BehaviorCapabilitiesRequestRequest {
 /** protocol/C6-agentd-api/schemas/behavior-motion-prefs-request.json */
 export interface BehaviorMotionPrefsRequestRequest {
   character_id: string;
-  action_switches: Record<string, boolean>;
-  motion_overrides: {
-    chains: Record<string, boolean>;
-    pools: Record<string, Array<{ clip: string; weight: number }>>;
-    blend_in: Record<string, number>;
-  };
+  motion_overrides: { pools: Record<string, Array<{ clip: string; weight: number }>>; blend_in: Record<string, number> };
 }
+
+/** protocol/C6-agentd-api/schemas/behavior-action-switches-request.json */
+export interface BehaviorActionSwitchesRequestRequest { character_id: string; switches: Record<string, boolean> }
 
 /** protocol/C6-agentd-api/schemas/behavior-switches.json */
 export interface BehaviorSwitchesRequest {
@@ -4714,6 +4722,7 @@ export interface AgentdRequests {
   'PUT /context/activity': ContextActivityRequestRequest;
   'PUT /behavior/capabilities': BehaviorCapabilitiesRequestRequest;
   'PUT /behavior/motion_prefs': BehaviorMotionPrefsRequestRequest;
+  'PUT /behavior/action_switches': BehaviorActionSwitchesRequestRequest;
   'PUT /behavior/switches': BehaviorSwitchesRequest;
   'POST /settings/changed': SettingsChangedRequestRequest;
   'PUT /network/proxies': NetworkProxiesRequestRequest;

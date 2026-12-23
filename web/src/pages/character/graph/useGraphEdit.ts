@@ -12,13 +12,7 @@ type Kind = MotionOverrideAdjusted['kind'];
 const HISTORY = 100;
 const SAVE_FAILED: Record<string, string> = labelTable(['failed', 'not_stored', 'character_changed'] as const, (id) => i18next.t(`motions:settings.saveFailed.${id}`));
 const adjustedText = (a: MotionOverrideAdjusted) =>
-  a.kind === 'blend_in'
-    ? i18next.t('motions:shared.noClip')
-    : a.reason === 'unknown_chain'
-      ? i18next.t('motions:shared.noChain')
-      : a.reason === 'required'
-        ? i18next.t('motions:shared.required')
-        : i18next.t(`motions:settings.adjusted.${a.reason}`);
+  a.kind === 'blend_in' ? i18next.t('motions:shared.noClip') : i18next.t(`motions:settings.adjusted.${a.reason}`);
 
 interface History {
   past: GraphDraft[];
@@ -30,7 +24,7 @@ interface History {
 function oneKey(now: GraphDraft, next: GraphDraft): string | null {
   const a = now.over.blend;
   const b = next.over.blend;
-  if (next.edits !== now.edits || now.over.chains !== next.over.chains || now.over.pools !== next.over.pools) return null;
+  if (next.edits !== now.edits || now.over.pools !== next.over.pools) return null;
   const blend = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]);
   return blend.length === 1 ? `blend\n${blend[0]}` : null;
 }
@@ -43,7 +37,6 @@ interface GraphEditDeps {
   character: string;
   stored: MotionOverrides;
   packageKey: string | undefined;
-  chains: string[];
   nameOf: (clip: string) => string;
   toast: Toast;
   ask: (spec: ConfirmSpec) => void;
@@ -56,7 +49,7 @@ export function useGraphEdit(d: GraphEditDeps) {
   const [h, setH] = useState<History>({ past: [], now: EMPTY_DRAFT, future: [] });
   const [pinned, setPinned] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
-  const [adjusted, setAdjusted] = useState<Record<Kind, Record<string, string>>>({ chain: {}, pool: {}, blend_in: {} });
+  const [adjusted, setAdjusted] = useState<Record<Kind, Record<string, string>>>({ pool: {}, blend_in: {} });
   const [refused, setRefused] = useState<ChainProblem[]>([]);
   const deps = useRef(d);
   deps.current = d;
@@ -153,7 +146,7 @@ export function useGraphEdit(d: GraphEditDeps) {
   };
 
   const saveOverrides = async (stored: MotionOverrides, draft: GraphDraft): Promise<boolean> => {
-    const next = nextOverrides(stored, draft, d.chains);
+    const next = nextOverrides(stored, draft);
     const landed = (skipped: MotionOverrideAdjusted[]) => {
       deps.current.onStored(next);
       last.current = null;
@@ -161,7 +154,7 @@ export function useGraphEdit(d: GraphEditDeps) {
         const now = { ...EMPTY_DRAFT, edits: x.now.edits };
         return { past: onSaved(x.past, now), now, future: onSaved([...x.future].reverse(), now).reverse() };
       });
-      const marks: Record<Kind, Record<string, string>> = { chain: {}, pool: {}, blend_in: {} };
+      const marks: Record<Kind, Record<string, string>> = { pool: {}, blend_in: {} };
       for (const a of skipped) marks[a.kind][a.key] = adjustedText(a);
       setAdjusted(marks);
     };

@@ -1,0 +1,34 @@
+{
+  "type": "object",
+  "properties": {
+    "character_id": {
+      "type": "string"
+    },
+    "switches": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "boolean"
+      },
+      "maxProperties": 192,
+      "propertyNames": {
+        "minLength": 1,
+        "maxBytes": 128
+      },
+      "description": "action id → on, only the ones the user changed"
+    }
+  },
+  "required": [
+    "character_id",
+    "switches"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "character_id": "aster",
+      "switches": {
+        "touch_tap": false,
+        "react_wave": false
+      }
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 """Import, list, rename and remove one character's motions, edit its motion chains and keep the shared MMD
-library; the shell runs it by script path. Each edit publishes the character rebuilt with it.
+library; the shell runs it by script path. Each edit but a new name publishes the character rebuilt with it.
 
 On success stdout ends with one JSON result line; import, mmd-media and mmd-sync first emit progress lines. On failure
 the last stderr line is {"ok": false, "reason", "detail"}.
@@ -356,20 +356,18 @@ def mmd_sync(args):
             current = package
             rows = mmd_rows(package)
             reports = vmd_reports(package)
-            result = dict(ok=True, character=package.id, version=package.version, baked=[], renamed=[], music=[], removed=[], failed=[])
+            result = dict(ok=True, character=package.id, version=package.version, baked=[], music=[], removed=[], failed=[])
             live = {entry["id"] for entry in doc["entries"] if entry["removed_at"] is None}
             named = {entry["id"] for entry in doc["entries"]}
             work = [(entry["id"], entry) for entry in doc["entries"]] + [(action, None) for action in rows if action not in named and not doc["unread"]]
             total = len(work)
             bar = Progress(total=total, done=0); bar.show("read", 0)
             for n, (action, entry) in enumerate(work, 1):
-                row = rows.get(action)
                 operations = []
                 if entry is None or entry["removed_at"] is not None:
-                    if row is not None and action not in live: operations = ["removed"]
-                elif row is not None:
-                    if row["name"] != entry["title"]: operations.append("renamed")
-                    if music_changed(reports[action], entry): operations.append("music")
+                    if action in rows and action not in live: operations = ["removed"]
+                elif action in rows:
+                    if music_changed(reports[action], entry): operations = ["music"]
                 else:
                     failure = entry["failures"].get(package.id)
                     if failure is None or failure["package_key"] != package.key_text: operations = ["baked"]
@@ -391,8 +389,7 @@ def mmd_sync(args):
                             motion_import(".edit").edit_package(staged, output, action=action, music=dict(
                                 source=entry_paths(library, entry)["bgm"], start=entry["bgm"]["offset_s"] if entry["bgm"] else None))
                         else:
-                            motion_import(".edit").edit_package(staged, output, action=action, title=entry and entry["title"],
-                                                                remove=operation == "removed")
+                            motion_import(".edit").edit_package(staged, output, action=action)
                     except (Failure, PackageError) as error:
                         reason = error.reason if isinstance(error, Failure) else str(error)
                         if entry is not None:
@@ -583,45 +580,53 @@ def reclaim(sources, imports):
         if path.is_file() and path.name != "imports.json" and path.name not in live: path.unlink()
 
 
-def edit(args):
-    library, remove = Library(args.library), args.command == "remove"
+def rename(args):
+    """The name is a record beside the package: nothing that shows her reads the package again."""
+    library = Library(args.library)
     package = find(library, args.character)
+    title = args.title.strip()
+    if not 1 <= len(title) <= 64: fail("bad_title", "bad_title")
+    with import_lock(library):
+        dances = load_mmd(library)
+        entry = live_entry(dances, args.action)
+        if entry is not None:
+            entry["title"] = title; save_mmd(library, dances)
+        else:
+            if not any(row["id"] == args.action for row in animation_rows(package)): fail("unknown_action", args.action)
+            if motion_import(".edit").imported_report(package, args.action)[0] is None: fail("not_imported", args.action)
+            imports = library.read_imports(package.id, "motion", motion_import(".take").INDEX_SCHEMA)
+            entry = next((e for e in imports["imports"] if e["action"] == args.action and e["removed_at"] is None), None)
+            if entry is not None: entry["title"] = title
+            else: imports.setdefault("titles", {})[args.action] = title
+            index = library.import_index(package.id, "motion")
+            index.parent.mkdir(parents=True, exist_ok=True); write_json(index, imports)
+    return dict(ok=True, character=package.id, version=package.version, id=args.action, title=title)
 
-    def change(entry, title):
-        if remove: entry["removed_at"] = now()
-        else: entry["title"] = title
 
-    def result(title):
-        named = {} if remove else dict(title=title)
-        return dict(ok=True, character=package.id, version=package.version, id=args.action, **named)
+def remove(args):
+    library = Library(args.library)
+    package = find(library, args.character)
+    result = dict(ok=True, character=package.id, version=package.version, id=args.action)
     with import_lock(library) as stages:
-        entry, title = None, None
-        if args.action.startswith("mmd_"):
-            shared = load_mmd(library)
-            entry = live_entry(shared, args.action)
-            if not remove:
-                title = args.title = args.title.strip()
-                if not 1 <= len(title) <= 64: fail("bad_title", "bad_title")
-            if entry is not None and not any(row["id"] == args.action for row in animation_rows(package)):
-                change(entry, title); save_mmd(library, shared)
-                return result(title)
+        shared = load_mmd(library)
+        entry = live_entry(shared, args.action)
+        if entry is not None and not any(row["id"] == args.action for row in animation_rows(package)):
+            entry["removed_at"] = now(); save_mmd(library, shared)
+            return result
         with publishing(library, package, stages) as (staged, stage):
-            wanted = dict(remove=True) if remove else dict(title=args.title)
-            try: report = motion_import(".edit").edit_package(staged, stage, action=args.action, **wanted)
+            try: motion_import(".edit").edit_package(staged, stage, action=args.action)
             except PackageError as error:
-                if str(error) in ("unknown_action", "not_imported", "bad_title", "linked_motion", "outside_package"): fail(str(error), error)
+                if str(error) in ("unknown_action", "not_imported", "linked_motion", "outside_package"): fail(str(error), error)
                 raise
-        title = None if remove else report["title"]
-        if entry is not None: change(entry, title); save_mmd(library, shared)
+        if entry is not None: entry["removed_at"] = now(); save_mmd(library, shared)
         index = library.import_index(package.id, "motion")
         if index.exists():
             imports = read_json(index)
-            if remove: imports["imports"] = [e for e in imports["imports"] if e["action"] != args.action]
-            for entry in imports["imports"]:
-                if entry["action"] == args.action: change(entry, title)
+            imports["imports"] = [e for e in imports["imports"] if e["action"] != args.action]
+            imports.get("titles", {}).pop(args.action, None)
             write_json(index, imports)
-            if remove: reclaim(index.parent, imports)
-    return result(title)
+            reclaim(index.parent, imports)
+    return result
 
 
 def chain(args):
@@ -657,7 +662,8 @@ def list_motions(args):
         if entry["removed_at"] is None: created.setdefault(entry["action"], entry["created_at"])
     for entry in load_mmd(library)["entries"]:
         if entry["removed_at"] is None: created.setdefault(entry["id"], entry["created_at"])
-    motions = [dict(id=row["id"], clip=reports[row["id"]]["clip"], title=row["name"], format=reports[row["id"]]["format"],
+    titles = library.motion_titles(package.id)
+    motions = [dict(id=row["id"], clip=reports[row["id"]]["clip"], title=titles.get(row["id"], row["name"]), format=reports[row["id"]]["format"],
                     duration_s=row["duration"], has_bgm=reports[row["id"]]["has_bgm"], created_at=created.get(row["id"]),
                     warnings=reports[row["id"]]["warnings"]) for row in animation_rows(package) if row["id"] in reports]
     return dict(ok=True, character=package.id, version=package.version, motions=motions)
@@ -691,7 +697,7 @@ def main():
     command("chain", "library", "proposal").add_argument("--check", action="store_true")
     args = parser.parse_args()
     try:
-        print(json.dumps({"import": run, "list": list_motions, "rename": edit, "remove": edit,
+        print(json.dumps({"import": run, "list": list_motions, "rename": rename, "remove": remove,
                           "chain": chain, "mmd-sync": mmd_sync, "mmd-list": mmd_list,
                           "mmd-detail": mmd_detail, "mmd-scan": mmd_scan, "mmd-media": mmd_media}[args.command](args), ensure_ascii=False))
         return 0

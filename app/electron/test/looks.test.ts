@@ -214,7 +214,7 @@ test('a switch sends her remembered looks and keeps the other state.json and con
   }
 });
 
-test('a config.json that does not parse is never written over: saveSwitches and saveModSettings throw', async () => {
+test('a config.json that does not parse is never written over: saveSwitch and saveModSettings throw', async () => {
   const support = mkdtempSync(join(tmpdir(), 'looks-unreadable-'));
   try {
     const configPath = join(support, 'config.json'), bad = '{"services":{},';
@@ -222,11 +222,11 @@ test('a config.json that does not parse is never written over: saveSwitches and 
     const sent: unknown[] = [];
     const receipt = { req: null, character: 'aster', appearance: 'summer', values: { coat: 1 }, adjusted: [] };
     const link = { currentCharacter: 'aster',
-      saveSwitches: async (character: string, switches: Record<string, boolean>) => (sent.push(switches), { character, switches, adjusted: [] }),
+      saveSwitches: async (character: string, switches: Record<string, boolean>) => { sent.push([character, switches]); },
       setModSettings: async () => receipt } as unknown as LooksOptions['link'];
     const looks = new AvatarLooks({ link, supportDir: support, configPath, log: () => {} });
-    await assert.rejects(async () => looks.saveSwitches('aster', { wave: false }));
-    assert.deepEqual(sent, [], 'the table that was not stored is not sent');
+    await assert.rejects(looks.saveSwitch('aster', 'look_cursor', false));
+    assert.deepEqual(sent, [], 'the switch that was not stored is not sent');
     await assert.rejects(looks.saveModSettings('aster', 'summer', { coat: 1 }));
     assert.equal(readFileSync(configPath, 'utf8'), bad);
     assert.deepEqual(looks.modSettings('aster'), {}, 'a read takes the unreadable file as empty');
@@ -235,29 +235,32 @@ test('a config.json that does not parse is never written over: saveSwitches and 
   }
 });
 
-test('avatar.setActionSwitches: two overlapping saves keep both changes; an id that is only an Object property is unknown', async () => {
+test('avatar.setActionSwitches: agentd answers each save, she gets the table it answered last, and a refusal of agentd is the page\'s', async () => {
   let table: Record<string, boolean> = { wave: true, idle: true };
-  const saved: Record<string, boolean>[] = [];
-  const avatar = { currentCharacter: 'aster', actions: async () => {
-    const now = { ...table };
+  const mirrored: Record<string, boolean>[] = [];
+  const avatar = { currentCharacter: 'aster', actions: async () => ({ switches: {}, actions: [{ id: 'wave', name: 'wave', section: 'idle', trigger: '', duration: 1, missing: null, required_reason: null }] }),
+    saveSwitches: async (_character: string, switches: Record<string, boolean>) => { mirrored.push(switches); } };
+  const agentd = { json: async (method: string, path: string, body?: { character_id: string; switches: Record<string, boolean> }) => {
+    if (method === 'GET') return { status: 200, body: { switches: table, adjusted: [], clips: { wave: ['wave_start'] }, titles: { wave: '招手' } } };
+    if (body!.switches.none !== undefined) return { status: 400, body: { error: 'unknown_action' } };
+    assert.deepEqual([path, body!.character_id], ['/behavior/action_switches', 'aster']);
     await sleep(20);
-    return { switches: now };
+    table = { ...table, ...body!.switches, idle: true };
+    return { status: 200, body: { switches: table, adjusted: 'idle' in body!.switches ? [{ id: 'idle', reason: 'required' }] : [] } };
   } };
-  const looks = { saveSwitches: async (character: string, switches: Record<string, boolean>) => {
-    saved.push(switches);
-    table = switches;
-    return { character, switches, adjusted: [] };
-  } };
-  const ops = new Map(Object.entries(avatarOps({ surface: 'main', routes, avatar, looks } as unknown as OpsContext))), page = new PageSession(() => {});
-  const call = (...args: unknown[]) => handle('main', { mainFrame: true, origin: ORIGIN }, { op: 'avatar.setActionSwitches', args }, ops, page);
-  const [a, b] = await Promise.all([call('aster', { wave: false }), call('aster', { idle: false })]);
-  assert.ok(a.ok && b.ok, JSON.stringify([a, b]));
-  assert.deepEqual(saved.at(-1), { wave: false, idle: false });
-  const switched = call('aster', { wave: true });
-  await sleep(5);
+  const ops = new Map(Object.entries(avatarOps({ surface: 'main', routes, avatar, agentd } as unknown as OpsContext))), page = new PageSession(() => {});
+  const call = (op: string, ...args: unknown[]) => handle('main', { mainFrame: true, origin: ORIGIN }, { op, args }, ops, page);
+  const set = (...args: unknown[]) => call('avatar.setActionSwitches', ...args);
+  const replies = await Promise.all([set('aster', { wave: false }), set('aster', { idle: false })]);
+  assert.deepEqual(replies.map((r) => r.ok && r.value), [{ switches: { wave: false, idle: true }, adjusted: [] },
+    { switches: { wave: false, idle: true }, adjusted: [{ id: 'idle', reason: 'required' }] }]);
+  assert.deepEqual(mirrored.at(-1), { wave: false, idle: true });
+  const listed = await call('avatar.actions');
+  assert.deepEqual(listed.ok && (listed.value as { label: string; enabled: boolean; clips: string[] }[]).map((r) => [r.label, r.enabled, r.clips]), [['招手', false, ['wave_start']]]);
+  const refused = await set('aster', { none: false });
+  assert.equal(!refused.ok && refused.error.code, 'unknown_action');
+  const switched = set('aster', { wave: true });
   avatar.currentCharacter = 'birch';
-  assert.equal((await switched).ok, false, 'her table is not stored for the character that came meanwhile');
-  assert.equal(saved.length, 2);
-  avatar.currentCharacter = 'aster';
-  assert.deepEqual(await call('aster', { toString: true }), { ok: false, error: { code: 'invalid_args', detail: 'unknown action' } });
+  assert.equal((await switched).ok, false, 'the change is not made for the character that came meanwhile');
+  assert.deepEqual([table.wave, mirrored.length], [false, 2]);
 });

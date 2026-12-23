@@ -88,7 +88,7 @@ export interface OpsContext {
   /** The shell's ProcessHistory, one for every surface. */
   processHistory: ProcessHistory;
   /** Her appearance, layers, action switches and mod settings. */
-  looks?: Pick<AvatarLooks, 'setAppearance' | 'setLayers' | 'saveSwitches' | 'modSettings' | 'saveModSettings'> | null;
+  looks?: Pick<AvatarLooks, 'setAppearance' | 'setLayers' | 'saveSwitch' | 'modSettings' | 'saveModSettings'> | null;
   /** The character switch and its package reservation. */
   switcher?: Pick<CharacterSwitch, 'busy' | 'held' | 'current' | 'hold' | 'switchOutcome'> &
     Partial<Pick<CharacterSwitch, 'emptied'>> | null;

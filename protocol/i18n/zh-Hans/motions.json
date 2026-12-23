@@ -47,10 +47,6 @@
     "replace": "替换",
     "insertAfter": "在其后插入"
   },
-  "chainDetail": {
-    "whenDrawn": "所有动作池触发时",
-    "switchLabel": "所有动作池触发「{{name}}」时"
-  },
   "editBar": {
     "noChanges": "当前无修改",
     "rebuild": "重建",
