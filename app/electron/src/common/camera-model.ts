@@ -1,5 +1,6 @@
 // Her camera: config.json's keys, 调整镜头's camera mode, and the `set_render` groups of the saved settings.
-import { current, ROWS, type SettingValue, settingValues } from './settings.ts';
+import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
+import { current, type SettingValue, settingValues } from './settings.ts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** config.json `framing`: each has its own camera. */
@@ -18,7 +19,7 @@ const KEYS: Record<Framing, Partial<Record<Field, string>>> = {
     size: 'bust_size', rise: 'bust_rise', cover: 'bust_cover_taskbar' },
 };
 function control(key: string) {
-  const c = ROWS.find((r) => r.item.key === key)?.item.control;
+  const c = SETTINGS.find((s) => s.key === key);
   if (c?.kind !== 'slider' && c?.kind !== 'toggle') throw new Error(`${key} is neither a slider nor a switch row`);
   return c;
 }
@@ -27,7 +28,7 @@ const byField = (pick: (c: ReturnType<typeof control>) => unknown) => Object.fro
   [framing, Object.fromEntries(Object.entries(keys).map(([field, key]) => [field, pick(control(key))]))]));
 /** A switch has null. */
 const RANGES = byField((c) => c.kind === 'slider' ? [c.min, c.max] : null) as Record<Framing, Record<Field, [number, number] | null>>;
-const DEFAULTS = byField((c) => c.value) as unknown as Record<Framing, CameraValue>;
+const DEFAULTS = byField((c) => c.default) as unknown as Record<Framing, CameraValue>;
 export const ZOOM = RANGES.full.zoom!;
 /** Degrees of yaw and pitch per point dragged. */
 const DEGREES_PER_POINT = 0.4;

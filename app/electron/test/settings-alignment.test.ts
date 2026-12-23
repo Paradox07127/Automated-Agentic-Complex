@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { planSave, type SettingValue } from '../src/common/settings.ts';
+import { current, planSave, schema, type SettingValue } from '../src/common/settings.ts';
 
 test('a save that narrows a sharing switch has agentd delete what it stored under it', () => {
   const revoked = (saved: Record<string, SettingValue>, changes: Record<string, SettingValue>) =>
@@ -11,4 +11,14 @@ test('a save that narrows a sharing switch has agentd delete what it stored unde
     assert.deepEqual(revoked({ [key]: true }, { [key]: false }), [kind]);
     assert.deepEqual(revoked({ [key]: false }, { [key]: true }), []);
   }
+});
+
+test('turning off a switch that deletes what was stored asks first', () => {
+  assert.deepEqual(schema('mac').filter((row) => row.destructive).map((row) => row.id).sort(),
+    ['agent_sessions', 'bgshot', 'shot', 'typing', 'web', 'wintext']);
+});
+
+test('nothing saved: what she reads is masked, and on Windows the talk key is not AltGr', () => {
+  for (const platform of ['mac', 'windows'] as const) assert.equal(current({}, null, platform).values.redact_sensitive, true);
+  assert.equal(current({}, null, 'windows').values.voice_hotkey, 'right_control');
 });

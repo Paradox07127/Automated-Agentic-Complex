@@ -1,5 +1,6 @@
-// 行的位置表。加一行设置的完整步骤见 notes/design/app-depth-20261115/settings/DESIGN.md §5.1；不在 schema 里的 id 不显示，没排位的行也不显示。
+// 行的位置表。不在 schema 里的 id 不显示；没排位的行按 settings.json 的 page 排在该分区末尾。
 
+import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
 import i18next from '../../i18n';
 
 export type CharTab = 'behavior' | 'render';
@@ -15,17 +16,18 @@ interface CharSection {
   rows: readonly string[];
 }
 
-const section = (tab: CharTab, id: SectionId, rows: readonly string[]): CharSection =>
-  ({ tab, id, title: () => i18next.t(`character:sections.${id.replace('/', '.') as SectionKey}`), rows });
+const section = (tab: CharTab, id: SectionId, rows: readonly string[], page: string = id): CharSection =>
+  ({ tab, id, title: () => i18next.t(`character:sections.${id.replace('/', '.') as SectionKey}`),
+    rows: [...new Set([...rows, ...SETTINGS.filter((s) => s.page === page).map((s) => s.id)])] });
 type Dotted<S> = S extends `${infer A}/${infer B}` ? `${A}.${B}` : never;
 type SectionKey = Dotted<SectionId>;
 
 export const CHAR_SECTIONS: readonly CharSection[] = [
   section('behavior', 'behavior/common', ['beh.stay', 'beh.framing', 'avatar_click']),
-  section('behavior', 'behavior/window', ['beh.sit', 'beh.lean', 'beh.push', 'beh.inertia']),
+  section('behavior', 'behavior/window', ['beh.sit', 'beh.lean', 'beh.push', 'beh.inertia'], 'behavior/windowInteraction'),
   section('behavior', 'behavior/touch', ['beh.touch', 'beh.pat', 'beh.pinch', 'beh.greet', 'beh.mouse']),
-  section('behavior', 'behavior/show', ['beh.watch', 'beh.physics', 'beh.importedPhysics', 'beh.clothLightness', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround', 'beh.face', 'beh.mood']),
-  section('behavior', 'behavior/overlay', ['beh.rail', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint']),
+  section('behavior', 'behavior/show', ['beh.watch', 'beh.physics', 'beh.importedPhysics', 'beh.clothLightness', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround', 'beh.face', 'beh.mood'], 'behavior/expression'),
+  section('behavior', 'behavior/overlay', ['beh.rail', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint'], 'behavior/overlays'),
   section('render', 'render/quality', ['rnd.quality', 'rnd.fps', 'rnd.batt', 'rnd.scale', 'rnd.aa', 'rnd.detail', 'rnd.texLimit', 'rnd.bloom', 'rnd.particles', 'rnd.ground',
     'rnd.lights', 'rnd.selfShadow', 'rnd.shadow', 'rnd.texture', 'rnd.sharpen']),
   section('render', 'render/light', ['rnd.lightYaw', 'rnd.lightPitch', 'rnd.lightStrength', 'rnd.outline']),

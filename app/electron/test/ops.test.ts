@@ -266,9 +266,9 @@ const SAVED_LIVE = [...readFileSync(new URL('../../../agent/agentd/daemon/switch
 
 test('each saved switch reaches the running agentd and renderer, or the save says it was not applied', async (t) => {
   for (const [platform, row] of [...ROWS.map((r) => ['mac', r] as const), ['windows', ROWS.find((r) => r.id === 'capHide')!] as const]) {
-    const c = row.item.control, now = current({}, null, platform).values[row.item.key];
-    const value = c.kind === 'toggle' ? !now : c.kind === 'slider' ? (now === c.min ? c.max : c.min)
-      : c.kind === 'choice' || c.kind === 'dropdown' ? c.options.find((o) => o !== now) : undefined;
+    const now = current({}, null, platform).values[row.key];
+    const value = row.kind === 'toggle' ? !now : row.kind === 'slider' ? (now === row.min ? row.max : row.min)
+      : row.kind === 'choice' || row.kind === 'dropdown' ? row.options.find((o) => o !== now) : undefined;
     if (value === undefined || row.id === 'login') continue;
     const dir = scratch(t), heard: string[] = [];
     let status = 200;
@@ -281,12 +281,12 @@ test('each saved switch reaches the running agentd and renderer, or the save say
     };
     const drawn = JSON.stringify(liveRenderPayload({}, shellPlatform()));
     assert.deepEqual((await save(value)).notApplied, [], row.id);
-    const agentd = SAVED_LIVE.includes(row.item.key) || row.id.startsWith('plugins.');
+    const agentd = SAVED_LIVE.includes(row.key) || row.id.startsWith('plugins.');
     if (agentd) assert.ok(heard.includes('/settings/changed') || heard.includes('agentd'), row.id);
-    if (row.item.restart === 'avatar' || (platform === 'windows' && row.id === 'capHide') || JSON.stringify(liveRenderPayload(configOf(dir), shellPlatform())) !== drawn) {
+    if (row.restart === 'avatar' || (platform === 'windows' && row.id === 'capHide') || JSON.stringify(liveRenderPayload(configOf(dir), shellPlatform())) !== drawn) {
       assert.ok(heard.includes('render'), `${platform} ${row.id}`);
     }
-    assert.equal(settingValues(configOf(dir))[row.item.key], value, row.id);
+    assert.equal(settingValues(configOf(dir))[row.key], value, row.id);
     status = 500;
     const { notApplied } = await save(now);
     if (heard.some((h) => h.startsWith('/'))) assert.deepEqual(notApplied, [row.id]);

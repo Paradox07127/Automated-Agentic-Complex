@@ -6,7 +6,7 @@ import { BridgeFailure } from '../../common/bridge.ts';
 import { storedSwitches, withSwitches } from '../../common/looks.ts';
 import { GUIDE_SETTINGS } from '../../common/onboarding.ts';
 import {
-  allowsRightOption, behaviorSwitches, idsOfKeys, isHotkeyRow, parseChanges, planSave, Rejection, REVOKE_KINDS, rowById, schema,
+  allowsRightOption, behaviorSwitches, idsOfKeys, isHotkeyRow, parseChanges, planSave, Rejection, ROWS, rowById, schema,
   type SettingValue, settingValues, snapshot, validateHotkey, webHotkey, withSettings,
 } from '../../common/settings.ts';
 import { loadConfig } from '../config.ts';
@@ -138,7 +138,7 @@ export function settingsOps(ctx: OpsContext): Ops {
     if (Object.keys(plan.write).length === 0) return { restart: 'none', notApplied: [] };
     const danced = danceOn(ctx);
     // Her own choice of a sharing switch makes the switches hers: agentd's next start takes them as the user's.
-    const hers = Object.keys(REVOKE_KINDS).some((id) => Object.hasOwn(plan.write, rowById(id)!.item.key));
+    const hers = ROWS.some((row) => row.revoke && Object.hasOwn(plan.write, row.key));
     try {
       configStore.update(path, (doc) => {
         const next = withSettings(doc, plan.write);
@@ -197,7 +197,7 @@ export function settingsOps(ctx: OpsContext): Ops {
     },
     /** protocol.ts `DeletionPreview`: what agentd would delete now if the data kind behind `id` were revoked. */
     'settings.previewDestructive': async ([id]) => {
-      const kind = typeof id === 'string' ? REVOKE_KINDS[id] : undefined;
+      const kind = typeof id === 'string' ? rowById(id)?.revoke : undefined;
       if (kind === undefined) throw new BridgeFailure('unknown_setting', String(id));
       if (!ctx.agentd) throw new BridgeFailure('offline', 'agentd is unreachable');
       const reply = await ctx.agentd.json('POST', '/context/privacy/sync', { revoke: [kind], dry_run: true })

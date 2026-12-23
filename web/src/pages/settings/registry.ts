@@ -7,7 +7,9 @@ import { SETTING_GROUPS, type GroupId } from '../../domain/pageTabs';
 import { windowsOnly } from '../../bridge/platformText';
 import i18next, { tKey } from '../../i18n';
 import type { Resources } from '../../../../protocol/i18n/resources';
+import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
 import { type PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
+import { itemKey } from '../../../../protocol/i18n/settings-keys.mts';
 import { useDevMode } from '../../shell/devMode';
 import { pluginKey, usePlugins, type PluginState } from '../../shell/plugins';
 import type { KitGlyphName } from '../../ui/game';
@@ -78,33 +80,24 @@ export interface RegEntry {
 
 type Section = keyof Resources['settings']['sections'];
 
-/** A row's title is `settings:rows.<id>`, or the shared label (settingsItems, plugins, common) it equals; its search words `settings:keywords.<id>`. */
+/** A row settings.json does not have. Its title is `settings:rows.<id>`, or the shared label (plugins, common) it equals; its search words `settings:keywords.<id>`. */
 type Raw = [id: string, group: RegEntry['group'], section: Section, label?: string];
 
-const RAW: Raw[] = [
+/** In search order: such rows, and settings.json's by id; one of its rows not named here comes last. */
+const RAW: (string | Raw)[] = [
   ['plugins.voice', 'perm', 'chat', 'plugins:voice'],
-  ['mute', 'perm', 'chat'],
-  ['voice_volume', 'perm', 'chat', 'settingsItems:items.voice_volume'],
-  ['micDevice', 'perm', 'chat', 'settingsItems:items.mic_device'],
-  ['soundOutput', 'perm', 'chat', 'settingsItems:items.sound_output_device'],
+  'mute', 'voice_volume', 'micDevice', 'soundOutput',
   ['tts', 'perm', 'chat', 'settings:feature.rows.tts'],
-  ['uiLang', 'general', 'language', 'settingsItems:items.ui_language'],
+  'uiLang',
   ['replyLang', 'general', 'language'],
   ['speakWhen', 'perm', 'chat', 'settingsItems:items.proactive_speech'],
   ['quiet_hours', 'perm', 'chat'],
-  ['n_done', 'general', 'notifications', 'settingsItems:items.notify_done'],
-  ['n_appr', 'general', 'notifications', 'settingsItems:items.notify_approval'],
-  ['n_err', 'general', 'notifications', 'settingsItems:items.notify_error'],
-  ['n_brief', 'general', 'notifications', 'settingsItems:items.notify_brief'],
-  ['n_remind', 'general', 'notifications', 'settingsItems:items.notify_reminder'],
-  ['sysnotify', 'general', 'notifications', 'settingsItems:items.system_notifications'],
+  'n_done', 'n_appr', 'n_err', 'n_brief', 'n_remind', 'sysnotify',
   ['k_ask', 'kernel', 'act'],
   ['webAccess', 'kernel', 'act'],
   ['plugins.computer_use', 'perm', 'act', 'plugins:computer_use'],
   ['plugins.screen_live', 'perm', 'act', 'plugins:screen_live'],
-  ['liveAppearance', 'perm', 'act', 'settingsItems:items.live_appearance'],
-  ['liveModel', 'perm', 'act', 'settingsItems:items.live_provider'],
-  ['liveScope', 'perm', 'act', 'settingsItems:items.live_scope'],
+  'liveAppearance', 'liveModel', 'liveScope',
   ['plugins.personal_agent', 'perm', 'act', 'plugins:personal_agent'],
   ['scope', 'perm', 'act'],
   ['plugins.external_access', 'perm', 'act', 'plugins:external_access'],
@@ -122,28 +115,17 @@ const RAW: Raw[] = [
   ['notifications', 'privacy', 'permissions'],
   ['out', 'privacy', 'outbound'],
   ['plugins.screen_awareness', 'perm', 'sense', 'plugins:screen_awareness'],
-  ['wintext', 'perm', 'sense'],
-  ['web', 'perm', 'sense', 'settingsItems:items.share_page_text'],
-  ['typing', 'perm', 'sense', 'settingsItems:items.share_typed_text'],
-  ['actions', 'perm', 'sense', 'settingsItems:items.share_actions'],
-  ['bgshot', 'perm', 'sense', 'settingsItems:items.share_background_screenshots'],
+  'wintext', 'web', 'typing', 'actions', 'bgshot',
   ['plugins.screen_reading', 'perm', 'sense', 'plugins:screen_reading'],
-  ['shot', 'perm', 'sense', 'settingsItems:items.share_screenshots'],
+  'shot',
   ['plugins.coding_sessions', 'perm', 'sense', 'plugins:coding_sessions'],
   ['hooks', 'perm', 'sense'],
   ['plugins.daily_brief', 'perm', 'sense', 'plugins:daily_brief'],
   ['brief_weekly', 'perm', 'sense'],
   ['briefHour', 'perm', 'sense'],
-  ['keys', 'privacy', 'masking', 'settingsItems:items.sense_input_counts'],
-  ['mask', 'privacy', 'masking', 'settingsItems:items.redact_sensitive'],
+  'keys', 'mask',
   ['exclude', 'perm', 'sense'],
-  ['appTheme', 'general', 'appearance', 'settingsItems:items.app_theme'],
-  ['winBg', 'general', 'appearance', 'settingsItems:items.window_background'],
-  ['glassAlpha', 'general', 'appearance', 'settingsItems:items.window_glass_alpha'],
-  ['reduceMotion', 'general', 'appearance', 'settingsItems:items.reduce_motion'],
-  ['uiZoom', 'general', 'appearance', 'settingsItems:items.ui_zoom'],
-  ['capHide', 'general', 'desktop', 'settingsItems:items.hide_on_screen_capture'],
-  ['switchTitle', 'general', 'desktop', 'settingsItems:items.switch_title'],
+  'appTheme', 'winBg', 'glassAlpha', 'reduceMotion', 'uiZoom', 'capHide', 'switchTitle',
   ['plugins.light_ai', 'perm', 'chat', 'plugins:light_ai'],
   ['kcur', 'kernel', 'engine'],
   ['kernel', 'kernel', 'engine'],
@@ -174,10 +156,7 @@ const RAW: Raw[] = [
   ['unpricedOut', 'kernel', 'usageLimit'],
   ['workspace', 'kernel', 'run'],
   ['exe', 'kernel', 'run'],
-  ['voiceProvider', 'perm', 'chat', 'settings:feature.rows.voiceProvider'],
-  ['gsvVariant', 'perm', 'chat', 'settingsItems:items.gsv_variant'],
-  ['voiceModelSource', 'perm', 'chat', 'settingsItems:items.voice_model_source'],
-  ['voiceInlineSounds', 'perm', 'chat', 'settingsItems:items.voice_inline_sounds'],
+  'voiceProvider', 'gsvVariant', 'voiceModelSource', 'voiceInlineSounds',
   ['svc_tts', 'perm', 'chat', 'settingsItems:items.voice_provider'],
   ['svc_motion', 'perm', 'create'],
   ['motionBackend', 'perm', 'create'],
@@ -190,14 +169,7 @@ const RAW: Raw[] = [
   ['mocapToken', 'perm', 'create'],
   ['svc_llm', 'kernel', 'account'],
   ['svc_llm_presets', 'kernel', 'account', 'settingsGroups:engineSteps.localPreset.title'],
-  ['hk_ptt', 'perm', 'chat', 'settingsItems:items.voice_hotkey'],
-  ['hk_talk', 'perm', 'chat', 'settingsItems:items.hotkey_talk'],
-  ['hk_quick', 'keys', 'globalShortcuts', 'settingsItems:items.hotkey_quick_input'],
-  ['hk_look', 'perm', 'sense', 'settingsItems:items.hotkey_look'],
-  ['hk_hide', 'keys', 'globalShortcuts', 'settingsItems:items.hotkey_toggle_avatar'],
-  ['hk_pass', 'keys', 'globalShortcuts', 'settingsItems:items.hotkey_click_through'],
-  ['hk_wheel', 'keys', 'globalShortcuts', 'settingsItems:items.hotkey_radial_menu'],
-  ['hk_sel', 'perm', 'sense', 'settingsItems:items.hotkey_selection'],
+  'hk_ptt', 'hk_talk', 'hk_quick', 'hk_look', 'hk_hide', 'hk_pass', 'hk_wheel', 'hk_sel',
   ['hk_cmdk', 'keys', 'inWindow', 'common:nav.quickSearch'],
   ['archive', 'privacy', 'retention'],
   ['datadir', 'privacy', 'retention'],
@@ -206,9 +178,7 @@ const RAW: Raw[] = [
   ['reset', 'about', 'troubleshooting'],
   ['delall', 'privacy', 'delete'],
   ['ver', 'about', 'about'],
-  ['update', 'about', 'about', 'settingsItems:items.auto_update_check'],
-  ['updateChannel', 'about', 'about', 'settingsItems:items.update_channel'],
-  ['login', 'general', 'startup', 'settingsItems:items.launch_at_login'],
+  'update', 'updateChannel', 'login',
   ['desktopShortcut', 'general', 'startup'],
   ['copydiag', 'about', 'troubleshooting'],
   ['logdir', 'about', 'troubleshooting'],
@@ -219,69 +189,23 @@ const RAW: Raw[] = [
   ['devparams', 'about', 'troubleshooting'],
   ['look-scale', 'render', 'quality', 'settingsGroups:character.size'],
   ['render-load', 'render', 'quality', 'character:renderLoad.title'],
-  ['beh.stay', 'behavior', 'common', 'settingsItems:items.stay_mode'],
-  ['beh.framing', 'behavior', 'common', 'settingsItems:items.framing'],
-  ['avatar_click', 'behavior', 'common', 'settingsItems:items.avatar_click'],
-  ['rnd.fps', 'render', 'quality', 'settingsItems:items.render_fps'],
-  ['beh.sit', 'behavior', 'windowInteraction', 'settingsItems:items.sit_on_windows'],
-  ['beh.push', 'behavior', 'windowInteraction', 'settingsItems:items.allow_window_push'],
-  ['beh.lean', 'behavior', 'windowInteraction', 'settingsItems:items.lean_on_edges'],
-  ['beh.inertia', 'behavior', 'windowInteraction', 'settingsItems:items.drag_inertia'],
-  ['beh.watch', 'behavior', 'expression', 'settingsItems:items.render_facing_mode'],
-  ['beh.mouse', 'behavior', 'touch', 'settingsItems:items.look_at_cursor'],
-  ['beh.touch', 'behavior', 'touch', 'character:rows.touch.title'],
-  ['beh.pinch', 'behavior', 'touch', 'settingsItems:items.cheek_pinch'],
-  ['beh.greet', 'behavior', 'touch', 'settingsItems:items.greet_on_resume'],
-  ['beh.mood', 'behavior', 'expression', 'settingsItems:items.state_affects_behavior'],
-  ['beh.face', 'behavior', 'expression', 'settingsItems:items.speech_expressions'],
-  ['beh.rail', 'behavior', 'overlays', 'settingsItems:items.desktop_presence'],
-  ['beh.bubble', 'behavior', 'overlays', 'settingsItems:items.desktop_bubble'],
-  ['beh.bubbleOpacity', 'behavior', 'overlays', 'settingsItems:items.desktop_bubble_opacity'],
-  ['beh.hint', 'behavior', 'overlays', 'settingsItems:items.desktop_hover_hints'],
-  ['rnd.yaw', 'render', 'camera', 'character:rows.camera.title'],
-  ['rnd.pitch', 'render', 'camera', 'settingsItems:items.render_camera_pitch'],
-  ['rnd.lightYaw', 'render', 'light', 'character:rows.light.title'],
-  ['rnd.lightPitch', 'render', 'light', 'settingsItems:items.render_light_pitch'],
-  ['rnd.lightStrength', 'render', 'light', 'settingsItems:items.render_light_strength'],
-  ['rnd.outline', 'render', 'light', 'settingsItems:items.render_outline'],
-  ['rnd.ground', 'render', 'quality', 'settingsItems:items.render_ground_shadow'],
-  ['rnd.weather', 'render', 'weather', 'settingsItems:items.render_weather'],
-  ['rnd.batt', 'render', 'quality', 'settingsItems:items.battery_low_fps'],
-  ['rnd.scale', 'render', 'quality', 'settingsItems:items.render_scale'],
-  ['rnd.detail', 'render', 'quality', 'settingsItems:items.render_model_detail'],
-  ['rnd.texLimit', 'render', 'quality', 'settingsItems:items.render_texture_limit'],
-  ['rnd.selfShadow', 'render', 'quality', 'settingsItems:items.render_self_shadow'],
-  ['rnd.lights', 'render', 'quality', 'settingsItems:items.render_extra_lights'],
-  ['rnd.bloom', 'render', 'quality', 'settingsItems:items.render_bloom'],
-  ['rnd.particles', 'render', 'quality', 'settingsItems:items.render_particles'],
-  ['rnd.aa', 'render', 'quality', 'settingsItems:items.render_aa'],
-  ['rnd.shadow', 'render', 'quality', 'settingsItems:items.render_shadow'],
-  ['rnd.texture', 'render', 'quality', 'settingsItems:items.render_texture_filter'],
-  ['rnd.quality', 'render', 'quality', 'settingsItems:items.render_quality'],
-  ['rnd.sharpen', 'render', 'quality', 'settingsItems:items.render_sharpen'],
-  ['beh.physics', 'behavior', 'expression', 'settingsItems:items.render_secondary_motion'],
-  ['beh.importedPhysics', 'behavior', 'expression', 'settingsItems:items.render_imported_physics'],
-  ['beh.clothLightness', 'behavior', 'expression', 'settingsItems:items.render_cloth_lightness'],
-  ['beh.steps', 'behavior', 'expression', 'settingsItems:items.step_sounds'],
-  ['beh.stepsVolume', 'behavior', 'expression', 'settingsItems:items.step_sounds_volume'],
-  ['beh.stepsGround', 'behavior', 'expression', 'settingsItems:items.step_sounds_ground'],
-  ['rnd.zoom', 'render', 'camera', 'settingsItems:items.render_camera_zoom'],
-  ['rnd.sway', 'render', 'camera', 'settingsItems:items.render_camera_sway'],
-  ['rnd.closeup', 'render', 'camera', 'settingsItems:items.render_camera_auto_closeup'],
-  ['rnd.track', '@mmd', 'mmd', 'settingsItems:items.render_camera_track'],
-  ['rnd.bustYaw', 'render', 'camera', 'settingsItems:items.bust_camera_yaw'],
-  ['rnd.bustPitch', 'render', 'camera', 'settingsItems:items.bust_camera_pitch'],
-  ['rnd.bustDistance', 'render', 'camera', 'settingsItems:items.bust_camera_distance'],
-  ['rnd.bustFov', 'render', 'camera', 'settingsItems:items.bust_camera_fov'],
-  ['rnd.bustHead', 'render', 'camera', 'settingsItems:items.bust_head'],
-  ['rnd.bustSize', 'render', 'camera', 'settingsItems:items.bust_size'],
-  ['rnd.bustRise', 'render', 'camera', 'settingsItems:items.bust_rise'],
-  ['rnd.bustCover', 'render', 'camera', 'settingsItems:items.bust_cover_taskbar'],
-  ['rnd.bustEdge', 'render', 'camera', 'settingsItems:items.bust_edge'],
+  'beh.stay', 'beh.framing', 'avatar_click', 'rnd.fps', 'beh.sit', 'beh.push', 'beh.lean', 'beh.inertia', 'beh.watch', 'beh.mouse', 'beh.touch',
+  'beh.pinch', 'beh.greet', 'beh.mood', 'beh.face', 'beh.rail', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint', 'rnd.yaw', 'rnd.pitch',
+  'rnd.lightYaw', 'rnd.lightPitch', 'rnd.lightStrength', 'rnd.outline', 'rnd.ground', 'rnd.weather', 'rnd.batt', 'rnd.scale', 'rnd.detail',
+  'rnd.texLimit', 'rnd.selfShadow', 'rnd.lights', 'rnd.bloom', 'rnd.particles', 'rnd.aa', 'rnd.shadow', 'rnd.texture', 'rnd.quality', 'rnd.sharpen',
+  'beh.physics', 'beh.importedPhysics', 'beh.clothLightness', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround', 'rnd.zoom', 'rnd.sway',
+  'rnd.closeup', 'rnd.track', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustFov', 'rnd.bustHead', 'rnd.bustSize', 'rnd.bustRise',
+  'rnd.bustCover', 'rnd.bustEdge',
   ['about-you', '@memory', 'memoryProfile'],
 ];
 
-const DELETES = new Set(['wintext', 'web', 'typing', 'agent_sessions', 'shot', 'bgshot', 'delrecent', 'delact', 'delall']);
+const TABLE: ReadonlyMap<string, Raw> = new Map(SETTINGS.flatMap((s): [string, Raw][] => {
+  if (!s.page) return [];
+  const [group, section] = s.page.split('/') as [RegEntry['group'], Section];
+  return [[s.id, [s.id, group, section, s.title ?? itemKey(s.key)]]];
+}));
+
+const DELETES = new Set([...SETTINGS.filter((s) => s.revoke).map((s) => s.id), 'delrecent', 'delact', 'delall']);
 
 /** The other kernels' rows, which protocol/plugins/plugins.json names by their group alone. */
 const KERNEL_BRIDGE_ROWS: Readonly<Record<string, PluginId>> = Object.fromEntries(
@@ -297,7 +221,7 @@ const ROW_PLUGIN: Readonly<Record<string, PluginId>> = {
 /** Troubleshooting tools and how the AI engine is wired up. A row whose effect the user sees, hears or pays for is not one of them. */
 export const DEV_ROWS: ReadonlySet<string> = new Set(['routes', 'piTools', 'agentd', 'devparams', 'runsrc', 'exe', 'provider', 'apiBase', 'unpricedIn', 'unpricedOut', 'logdir']);
 
-export const REGISTRY: RegEntry[] = RAW.map(([id, group, section, label = `settings:rows.${id}`]) => ({
+export const REGISTRY: RegEntry[] = [...new Set([...RAW, ...TABLE.keys()])].map((r) => (typeof r === 'string' ? TABLE.get(r)! : r)).map(([id, group, section, label = `settings:rows.${id}`]) => ({
   id,
   group,
   get section() {

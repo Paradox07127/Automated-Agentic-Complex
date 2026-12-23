@@ -15,6 +15,7 @@ import { ChildSupervisor, seconds } from '../agentd/supervisor.ts';
 import { errorLineFailure } from '../child.ts';
 import { recordError } from '../log.ts';
 import { bundledRenderer, rendererExcludesCapture, shellPlatform } from '../platform/index.ts';
+import { SETTINGS } from '../../../../../protocol/settings/settings.generated.mts';
 import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 
 /** Seconds. */
@@ -52,25 +53,14 @@ const settingReaders = (s: Record<string, unknown>) => {
 export function lookArguments(s: Record<string, unknown>): string[] {
   const { flag, option } = settingReaders(s);
   const aa = option('render_aa');
+  const args = SETTINGS.flatMap((s) => (s.arg ? [`--agentic-complex-${s.arg}`, s.kind === 'toggle' ? (flag(s.key) ? '1' : '0') : option(s.key)] : []));
+  const texture = args.indexOf('--agentic-complex-texture-anisotropy');
   return [
     '--agentic-complex-ssaa', aa === 'ssaa' ? '2' : '1',
     '--agentic-complex-temporal-aa', aa === 'taa' ? '1' : '0',
-    '--agentic-complex-shadow-resolution', option('render_shadow'),
-    '--agentic-complex-model-detail', option('render_model_detail'),
-    '--agentic-complex-texture-limit', option('render_texture_limit'),
-    '--agentic-complex-self-shadow', flag('render_self_shadow') ? '1' : '0',
-    '--agentic-complex-extra-lights', flag('render_extra_lights') ? '1' : '0',
-    '--agentic-complex-bloom', flag('render_bloom') ? '1' : '0',
-    '--agentic-complex-character-particles', flag('render_particles') ? '1' : '0',
+    ...args.slice(0, texture),
     '--agentic-complex-spatial-aa', aa === 'off' ? '0' : '1',
-    '--agentic-complex-texture-anisotropy', option('render_texture_filter'),
-    '--agentic-complex-outline', option('render_outline'),
-    '--agentic-complex-light-yaw', option('render_light_yaw'),
-    '--agentic-complex-light-pitch', option('render_light_pitch'),
-    '--agentic-complex-light-strength', option('render_light_strength'),
-    '--agentic-complex-secondary-motion', flag('render_secondary_motion') ? '1' : '0',
-    '--agentic-complex-imported-physics', flag('render_imported_physics') ? '1' : '0',
-    '--agentic-complex-cloth-lightness', option('render_cloth_lightness'),
+    ...args.slice(texture),
     '--agentic-complex-ground-shadow', option('render_ground_shadow'),
     '--agentic-complex-render-scale', String(Math.round(Number(option('render_scale')) * 100)),
   ];

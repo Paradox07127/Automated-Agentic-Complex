@@ -1,8 +1,8 @@
 // Settings page reads and writes in agentd's shapes, plus the demo stand-in for the native settings schema.
 import { itemKey, optionKey } from '../../../protocol/i18n/settings-keys.mts';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
+import { type Setting, SETTINGS } from '../../../protocol/settings/settings.generated.mts';
 import type { SettingValue } from '../bridge/protocol';
-import { VOICE_PROVIDERS } from '../domain/voiceState';
 import type { AllowField, BlacklistField, WireBlacklist, WireProductLogin } from '../domain/wire';
 import type { Native, SchemaRow } from '../pages/settings/native';
 import { tKey } from '../i18n';
@@ -17,138 +17,43 @@ import type { MockResponse, MockRoute } from './types';
 import { bad, obj, ok } from './respond';
 
 // ---- native settings (rows of the registry and the character page) ----
-type Slide = Required<Pick<SchemaRow, 'min' | 'max' | 'step' | 'format'>>;
-/** `key` is the config.json item (or `plugins.<id>`) whose label the row shows; `options` its values. */
-type Row = [id: string, group: string, key: string, def: SettingValue, restart: SchemaRow['restart'], options?: string[] | Slide];
-const DEG = (max: number): Slide => ({ min: -max, max, step: 0.5, format: 'degrees' });
-const NOTIFY = ['sound', 'card', 'silent'];
-
-const ROWS: Row[] = [
-  // AI 对话 has a row but no registry entry: the 插件 group shows no switch for it.
-  ...PLUGINS.map((p): Row => [pluginKey(p.id), 'plugins', pluginKey(p.id), p.default, 'backend']),
-  ['mute', 'speak', 'mute', false, 'none'],
-  ['voice_volume', 'speak', 'voice_volume', 1, 'none', { min: 0, max: 1, step: 0.05, format: 'percent' }],
-  ['micDevice', 'speak', 'mic_device', '', 'none'],
-  ['soundOutput', 'speak', 'sound_output_device', '', 'none'],
-  ['proactive', 'speak', 'interaction_preset', 'balanced', 'none', ['quiet', 'balanced', 'active']],
-  ['speakUp', 'speak', 'proactive_speech', true, 'none'],
-  ['n_done', 'general', 'notify_done', 'card', 'none', NOTIFY],
-  ['n_appr', 'general', 'notify_approval', 'sound', 'none', NOTIFY],
-  ['n_err', 'general', 'notify_error', 'sound', 'none', NOTIFY],
-  ['n_brief', 'general', 'notify_brief', 'card', 'none', NOTIFY],
-  ['n_remind', 'general', 'notify_reminder', 'sound', 'none', NOTIFY],
-  ['sysnotify', 'general', 'system_notifications', true, 'none'],
-  ['uiLang', 'general', 'ui_language', 'system', 'none', ['system', 'zh-Hans', 'en', 'ja']],
-  ['capHide', 'speak', 'hide_on_screen_capture', true, 'none'],
-  ['switchTitle', 'speak', 'switch_title', true, 'none'],
-  ['avatar_click', '@character', 'avatar_click', 'interact', 'none', ['interact', 'quick_input']],
-  ['hk_ptt', 'keys', 'voice_hotkey', '右⌥', 'none'],
-  ['hk_talk', 'keys', 'hotkey_talk', '', 'none'],
-  ['hk_quick', 'keys', 'hotkey_quick_input', '⌃⌥Space', 'none'],
-  ['hk_look', 'keys', 'hotkey_look', '⌃⌥L', 'none'],
-  ['hk_hide', 'keys', 'hotkey_toggle_avatar', '⌃⌥H', 'none'],
-  ['hk_pass', 'keys', 'hotkey_click_through', '⌃⌥P', 'none'],
-  ['hk_wheel', 'keys', 'hotkey_radial_menu', '⌃⌥R', 'none'],
-  ['hk_sel', 'keys', 'hotkey_selection', '⌃⌥S', 'none'],
-  ['wintext', 'privacy', 'share_window_text', false, 'none'],
-  ['grain', 'privacy', 'screen_context_level', 'focused', 'none', ['status', 'focused', 'window']],
-  ['web', 'privacy', 'share_page_text', false, 'none'],
-  ['typing', 'privacy', 'share_typed_text', false, 'none'],
-  ['actions', 'privacy', 'share_actions', false, 'none'],
-  ['agent_sessions', 'privacy', 'share_agent_sessions', false, 'none'],
-  ['shot', 'privacy', 'share_screenshots', false, 'none'],
-  ['bgshot', 'privacy', 'share_background_screenshots', false, 'none'],
-  ['keys', 'privacy', 'sense_input_counts', true, 'none'],
-  ['mask', 'privacy', 'redact_sensitive', true, 'none'],
-  ['login', 'about', 'launch_at_login', true, 'none'],
-  ['update', 'about', 'auto_update_check', true, 'none'],
-  ['updateChannel', 'about', 'update_channel', 'stable', 'none', ['stable', 'beta']],
-  ['liveAppearance', 'services', 'live_appearance', 'game', 'none', ['game', 'page']],
-  ['liveModel', 'services', 'live_provider', 'gpt-realtime-2.1', 'none', ['gpt-realtime-2.1-mini', 'gpt-realtime-2.1']],
-  ['liveScope', 'services', 'live_scope', 'display', 'none', ['display', 'window', 'desktop']],
-  ['voiceProvider', 'services', 'voice_provider', 'breeze_cpp', 'backend', VOICE_PROVIDERS.map((p) => p.value)],
-  ['gsvVariant', 'services', 'gsv_variant', 'v5turbo', 'backend', ['v5turbo', 'v5dev']],
-  ['voiceModelSource', 'services', 'voice_model_source', 'auto', 'none', ['auto', 'huggingface', 'hf_mirror']],
-  ['voiceInlineSounds', 'services', 'voice_inline_sounds', true, 'none'],
-  ['appTheme', 'display', 'app_theme', 'system', 'none', ['system', 'light', 'dark']],
-  ['winBg', 'display', 'window_background', 'glass', 'none', ['glass', 'opaque']],
-  ['glassAlpha', 'display', 'window_glass_alpha', 55, 'none', { min: 35, max: 75, step: 1, format: 'points' }],
-  ['reduceMotion', 'display', 'reduce_motion', 'system', 'none', ['system', 'on']],
-  ['uiZoom', 'display', 'ui_zoom', 100, 'none', { min: 90, max: 125, step: 1, format: 'points' }],
-  ['beh.stay', '@character', 'stay_mode', 'roam', 'none', ['stay', 'roam']],
-  ['beh.framing', '@character', 'framing', 'full', 'none', ['full', 'bust']],
-  ['rnd.fps', '@character', 'render_fps', '60', 'none', ['120', '60', '45', '30']],
-  ['beh.sit', '@character', 'sit_on_windows', true, 'none'], ['beh.push', '@character', 'allow_window_push', false, 'none'], ['beh.lean', '@character', 'lean_on_edges', true, 'none'], ['beh.mouse', '@character', 'look_at_cursor', true, 'none'],
-  ['beh.touch', '@character', 'touch_regions', true, 'none'], ['beh.pat', '@character', 'head_pat', true, 'none'],
-  ['beh.pinch', '@character', 'cheek_pinch', false, 'none'], ['beh.greet', '@character', 'greet_on_resume', true, 'none'],
-  ['beh.inertia', '@character', 'drag_inertia', true, 'none'], ['beh.physics', '@character', 'render_secondary_motion', true, 'avatar'],
-  ['beh.importedPhysics', '@character', 'render_imported_physics', true, 'avatar'],
-  ['beh.clothLightness', '@character', 'render_cloth_lightness', 0, 'avatar', { min: 0, max: 1, step: 0.05, format: 'percent' }],
-  ['beh.steps', '@character', 'step_sounds', true, 'none'],
-  ['beh.stepsVolume', '@character', 'step_sounds_volume', 1, 'none', { min: 0, max: 2, step: 0.05, format: 'percent' }],
-  ['beh.stepsGround', '@character', 'step_sounds_ground', 'wood', 'none', ['wood', 'concrete']],
-  ['beh.mood', '@character', 'state_affects_behavior', true, 'none'], ['beh.face', '@character', 'speech_expressions', true, 'avatar'],
-  ['beh.watch', '@character', 'render_facing_mode', 'auto', 'none', ['auto', 'front', 'side', 'back']],
-  ['beh.rail', '@character', 'desktop_presence', true, 'none'], ['beh.bubble', '@character', 'desktop_bubble', true, 'none'],
-  ['beh.bubbleOpacity', '@character', 'desktop_bubble_opacity', 0.9, 'none', { min: 0.6, max: 1, step: 0.05, format: 'percent' }],
-  ['beh.hint', '@character', 'desktop_hover_hints', true, 'none'],
-  ['rnd.yaw', '@character', 'render_camera_yaw', 0, 'none', DEG(180)], ['rnd.pitch', '@character', 'render_camera_pitch', 0, 'none', DEG(20)], ['rnd.aa', '@character', 'render_aa', 'taa', 'avatar', ['ssaa', 'taa', 'smaa', 'off']],
-  ['rnd.shadow', '@character', 'render_shadow', '1024', 'avatar', ['2048', '1024', '512']],
-  ['rnd.scale', '@character', 'render_scale', 1, 'avatar', { min: 0.5, max: 1, step: 0.01, format: 'percent' }],
-  ['rnd.detail', '@character', 'render_model_detail', '100', 'avatar', ['100', '75', '50']],
-  ['rnd.texLimit', '@character', 'render_texture_limit', '0', 'avatar', ['0', '1024', '512']],
-  ['rnd.selfShadow', '@character', 'render_self_shadow', true, 'avatar'],
-  ['rnd.lights', '@character', 'render_extra_lights', true, 'avatar'],
-  ['rnd.bloom', '@character', 'render_bloom', true, 'avatar'],
-  ['rnd.particles', '@character', 'render_particles', true, 'avatar'],
-  ['rnd.texture', '@character', 'render_texture_filter', '4', 'avatar', ['1', '2', '4', '8', '16']],
-  ['rnd.quality', '@character', 'render_quality', 'high', 'none', ['ultra', 'high', 'medium', 'low', 'light', 'custom']],
-  ['rnd.sharpen', '@character', 'render_sharpen', 0, 'avatar', { min: 0, max: 1, step: 0.05, format: 'percent' }],
-  ['rnd.batt', '@character', 'battery_low_fps', true, 'none'],
-  ['rnd.outline', '@character', 'render_outline', 'original', 'none', ['original', 'subtle', 'contrast']],
-  ['rnd.lightYaw', '@character', 'render_light_yaw', 0, 'none', { min: -180, max: 180, step: 1, format: 'degrees' }],
-  ['rnd.lightPitch', '@character', 'render_light_pitch', 0, 'none', { min: -60, max: 60, step: 1, format: 'degrees' }],
-  ['rnd.lightStrength', '@character', 'render_light_strength', 1, 'none', { min: 0.25, max: 2, step: 0.05, format: 'percent' }],
-  ['rnd.ground', '@character', 'render_ground_shadow', 'cast', 'none', ['off', 'contact', 'cast']],
-  ['rnd.weather', '@character', 'render_weather', 'clear', 'none', ['clear', 'rain', 'snow']],
-  ['rnd.zoom', '@character', 'render_camera_zoom', 1, 'none', { min: 1, max: 4, step: 0.05, format: 'percent' }], ['rnd.sway', '@character', 'render_camera_sway', false, 'none'],
-  ['rnd.closeup', '@character', 'render_camera_auto_closeup', 'off', 'none', ['off', 'session']], ['rnd.track', '@mmd', 'render_camera_track', 'stage', 'none', ['off', 'stage']],
-  ['rnd.bustYaw', '@character', 'bust_camera_yaw', 0, 'none', DEG(180)], ['rnd.bustPitch', '@character', 'bust_camera_pitch', 0, 'none', DEG(30)],
-  ['rnd.bustDistance', '@character', 'bust_camera_distance', 1, 'none', { min: 0.5, max: 3, step: 0.05, format: 'percent' }],
-  ['rnd.bustFov', '@character', 'bust_camera_fov', 35, 'none', { min: 20, max: 60, step: 1, format: 'degrees' }],
-  ['rnd.bustHead', '@character', 'bust_head', 0.62, 'none', { min: 0.4, max: 0.75, step: 0.01, format: 'percent' }],
-  ['rnd.bustSize', '@character', 'bust_size', 1, 'none', { min: 0.5, max: 2, step: 0.05, format: 'percent' }],
-  ['rnd.bustRise', '@character', 'bust_rise', 0, 'none', { min: 0, max: 0.7, step: 0.01, format: 'percent' }],
-  ['rnd.bustCover', '@character', 'bust_cover_taskbar', false, 'none'],
-  ['rnd.bustEdge', '@character', 'bust_edge', 'auto', 'none', ['auto', 'fade', 'cut']],
-];
-
-const DESTRUCTIVE = new Set(['wintext', 'web', 'typing', 'agent_sessions', 'shot', 'bgshot']);
+/** A stored hot key as the page's key caps. */
+const caps = (name: string) => name.replace('right_option', '右⌥').replace('control+', '⌃').replace('option+', '⌥').replace(/[a-z]+$/, (k) => k[0]!.toUpperCase() + k.slice(1));
 
 /** A row's name and an option's in the display language, as app/electron/src/common/settings.ts reads them. */
 const itemLabel = (key: string) => tKey(itemKey(key));
 const optionLabel = (key: string, value: string) => tKey(optionKey(key, value));
 
-const DEMO_SCHEMA: SchemaRow[] = ROWS.map(([id, group, key, def, restart, options]) => ({
-  id,
-  group,
+/** Rows the demo lists elsewhere than the table, by the row each group follows: 恢复默认设置 names what it changes in this order. */
+const FOLLOWING: Readonly<Record<string, readonly string[]>> = {
+  sysnotify: ['uiLang'], switchTitle: ['avatar_click'], 'beh.push': ['beh.lean'], 'rnd.lightStrength': ['rnd.ground'], 'rnd.closeup': ['rnd.track'],
+  'beh.inertia': ['beh.physics', 'beh.importedPhysics', 'beh.clothLightness', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround'], 'rnd.texture': ['rnd.quality', 'rnd.sharpen'],
+};
+const MOVED = Object.values(FOLLOWING).flat();
+
+const DEMO_SCHEMA: SchemaRow[] = [
+  ...PLUGINS.map((p): Setting => ({ key: pluginKey(p.id), id: pluginKey(p.id), group: 'plugins', kind: 'toggle', default: p.default, restart: 'backend' })),
+  ...SETTINGS.filter((s) => !MOVED.includes(s.id)).flatMap((s) => [s, ...(FOLLOWING[s.id] ?? []).map((id) => SETTINGS.find((r) => r.id === id)!)]),
+].map((s) => ({
+  id: s.id,
+  group: s.group,
   get label() {
-    return itemLabel(key);
+    return itemLabel(s.key);
   },
-  kind: Array.isArray(options) ? 'select' : options ? 'slider' : typeof def === 'boolean' ? 'toggle' : group === 'keys' ? 'hotkey' : 'text',
-  ...(Array.isArray(options)
+  kind: s.kind === 'choice' || s.kind === 'dropdown' ? 'select' : s.kind,
+  ...(s.kind === 'choice' || s.kind === 'dropdown'
     ? {
-        options: options.map((value) => ({
+        options: s.options.map((value) => ({
           value,
           get label() {
-            return optionLabel(key, value);
+            return optionLabel(s.key, value);
           },
         })),
       }
-    : options),
-  ...(DESTRUCTIVE.has(id) ? { destructive: true } : {}),
-  default: def,
-  restart,
+    : s.kind === 'slider' ? { min: s.min, max: s.max, step: s.step, format: s.format } : {}),
+  ...(s.revoke ? { destructive: true } : {}),
+  default: s.kind === 'hotkey' ? caps(s.default) : s.default,
+  restart: s.restart,
 }));
 
 /** What the demo user changed from the defaults: reads text from windows and pages, attaches screenshots. */
