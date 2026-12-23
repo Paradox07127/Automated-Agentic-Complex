@@ -23,7 +23,7 @@ export function reportPageException(error: unknown, componentStack: string | nul
   console.error(`page_exception: ${route ? `${route}: ` : ''}${head.split('\n')[0]}\n${frame}\n${stack}`);
 }
 
-/** A failure as one line with 重试 and 复制错误; the original text stays folded. */
+/** A failure as one line with 重试 and 复制错误; the original text stays folded. The packaged app checks read data-page-fault. */
 function ErrorView({ error, message, onRetry, extra, onCopyFailed }: { error: unknown; message: string; onRetry: () => void; extra?: ReactNode; onCopyFailed?: (why: string) => void }) {
   const [copy, setCopy] = useState<'copied' | 'failed' | null>(null);
   const text = errorText(error);
@@ -34,7 +34,7 @@ function ErrorView({ error, message, onRetry, extra, onCopyFailed }: { error: un
       () => (onCopyFailed ? onCopyFailed(unsupported) : setCopy('failed')),
     );
   return (
-    <section className={styles.root}>
+    <section className={styles.root} data-page-fault="error">
       <ErrBar
         message={message}
         detail={copy === 'failed' ? unsupported : undefined}

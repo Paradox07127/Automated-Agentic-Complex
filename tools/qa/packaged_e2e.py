@@ -41,7 +41,7 @@ from gate import main_checkout  # noqa: E402
 
 INSTALLED_STATE = Path.home() / 'Library/Application Support/AgenticComplex/agentd'
 VOICE_BASE = INSTALLED_STATE.parent / 'voice-base'
-ROUTES = ('/home', '/overview', '/chat', '/memory', '/character', '/features', '/settings', '/tasks', '/onboarding', '/diag')
+ROUTES = ('/home', '/overview', '/chat', '/memory', '/character', '/features', '/settings', '/tasks', '/inbox', '/onboarding', '/diag')
 # Pages the shipped app opens only in 开发者模式 (devMode.ts, off by default there).
 DEV_ROUTES = ('/diag',)
 SIZES = ((800, 600), (1280, 800))
@@ -103,9 +103,7 @@ def build_config(app, support, port, character):
     parts = components(app, support)
     config = base_config(app, parts, support, port)
     config.update(character=character, mute=False, voice_provider='gsv_cpp', onboarding_done=True,
-                  plugins=dict(config['plugins'], harness_bridge=True),
-                  # routes() knows an error page by its zh-Hans text.
-                  ui_language='zh-Hans')
+                  plugins=dict(config['plugins'], harness_bridge=True), ui_language='zh-Hans')
     if 'voice.gsv' in parts:
         payload, entry = parts['voice.gsv']
         config.update(gsv_server=str(payload / entry['server']), gsv_sidecar_script=str(payload / entry['sidecar']))
@@ -536,13 +534,13 @@ class Run:
                             if (Date.now() - t0 > 10000) return done(false); setTimeout(poll, 200); })(); })''')
                         if not live:
                             row.setdefault('errors', []).append('character preview not live within 10 s at %dx%d' % (width, height))
-                    body = self.page.evaluate("document.body ? document.body.innerText.slice(0, 4000) : ''") or ''
+                    fault = self.page.evaluate("document.querySelector('[data-page-fault]') !== null")
                     shot = self.page.call('Page.captureScreenshot', format='png')
                     path = self.out / 'shots' / ('%s-%dx%d.png' % (route.strip('/') or 'root', width, height))
                     path.write_bytes(base64.b64decode(shot['data']))
                     row['shots']['%dx%d' % (width, height)] = str(path)
                     row['hash'] = hash_now
-                    if '当前页面发生错误' in body or '页面不存在' in body: row['error_page'] = True
+                    if fault: row['error_page'] = True
                     if hash_now != '#' + route: row.setdefault('errors', []).append('landed on %s at %dx%d' % (hash_now, width, height))
                 except PAGE_ERRORS as e:
                     row.setdefault('errors', []).append(str(e))

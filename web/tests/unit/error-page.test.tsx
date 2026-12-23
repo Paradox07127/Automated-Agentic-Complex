@@ -1,6 +1,6 @@
 // A page, the stack or the whole window that throws shows one line in the user's language, writes the log and recovers on 重试.
 import { RouterProvider } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { RootErrorBoundary } from '../../src/shell/ErrorPage';
@@ -48,10 +48,18 @@ it('a page: the navigation stays', async () => {
   window.location.hash = '#/boom';
   render(<RouterProvider router={createAppRouter()} />, { wrapper: WithQuery });
   expect(await screen.findByText('当前页面发生错误，已写入日志')).toBeTruthy();
+  expect(document.querySelector('[data-page-fault="error"]')).toBeTruthy();
   expect(screen.getByRole('navigation', { name: '主导航' })).toBeTruthy();
   // The shell records this line in error.jsonl.
   expect(logged()).toMatch(/^page_exception: \/boom: Error: kaboom\n\s*at \S+/m);
   await recovers();
+});
+
+it('an unknown page', async () => {
+  window.location.hash = '#/nonesuch';
+  render(<RouterProvider router={createAppRouter()} />, { wrapper: WithQuery });
+  // The packaged walks on both systems read this attribute.
+  await waitFor(() => expect(document.querySelector('[data-page-fault="missing"]')).toBeTruthy());
 });
 
 it('the desktop stack', async () => {
