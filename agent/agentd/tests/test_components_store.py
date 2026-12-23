@@ -14,7 +14,7 @@ import support
 from components.index import Index
 from components.store import Store
 from daemon.agentd_server import AgentdServer
-import test_components_index as catalog
+import component_index_fixture as catalog
 
 HOOK, UI = "hook-token", "ui-token"
 HERE = catalog.HERE

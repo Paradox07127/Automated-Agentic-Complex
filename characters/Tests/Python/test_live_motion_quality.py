@@ -40,6 +40,10 @@ class SpreadTwistsTest(unittest.TestCase):
         spread_twists(rig, twist, Q)
         self.assertLess(steps_deg(Q[:, 1]).max(), 5)
         self.assertLess(steps_deg(Q[:, 2]).max(), 5)
+        # Of the 20 degrees the forearm rolls, the first node takes a quarter and, with its child, three quarters.
+        first, both = Q[[0, -1], 1], rotation.compose(Q[[0, -1], 1], Q[[0, -1], 2])
+        self.assertAlmostEqual(steps_deg(first)[0], 5, places=3)
+        self.assertAlmostEqual(steps_deg(both)[0], 15, places=3)
 
 
 if __name__ == '__main__':

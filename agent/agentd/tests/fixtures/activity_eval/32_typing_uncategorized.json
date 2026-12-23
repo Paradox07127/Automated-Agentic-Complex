@@ -8,6 +8,6 @@
   ],
   "checks": [
     {"t": 10, "activity": "typing", "doing": "typing"},
-    {"t": 38, "activity": "typing", "doing": "typing"}
+    {"t": 38, "activity": "typing", "doing": "typing", "can_interrupt": false}
   ]
 }

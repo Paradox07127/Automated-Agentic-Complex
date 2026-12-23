@@ -1,4 +1,4 @@
-"""[motion:<text>|<seconds>] markers, the generated-motion prompt rule and the C1 perform behavior."""
+"""[motion:<text>|<seconds>] markers in a reply."""
 from pathlib import Path
 import sys
 import unittest

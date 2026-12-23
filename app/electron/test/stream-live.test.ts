@@ -562,9 +562,9 @@ test('late frame acceptance cannot restore a timed-out or revoked view and a pol
 
 /** A desktop share whose frames the test sends itself; `released` counts the share's releases. */
 function desktopShare() {
-  const share = { send: null as ((f: DesktopFrame) => Promise<void>) | null, released: 0 };
+  const share = { send: null as ((f: DesktopFrame) => Promise<void>) | null, released: 0, oneDisplay: false };
   const frames: LiveStreamPorts['frames'] = {
-    share: (_fps, _side, send) => { share.send = send; return () => { share.released++; }; },
+    share: (_fps, _side, send, _failed, _video, oneDisplay) => { share.send = send; share.oneDisplay = oneDisplay === true; return () => { share.released++; }; },
     windowVideo: () => { throw new Error('unused'); },
   };
   return { share, frames };
@@ -572,8 +572,9 @@ function desktopShare() {
 
 test('an end the bar could not deliver stops the desktop share here and asks agentd to end once more', async () => {
   const { share, frames } = desktopShare();
-  const { h, stream } = await streaming({ state: { ...ON, receiving: true, scope: 'desktop' }, frames });
+  const { h, stream } = await streaming({ state: { ...ON, receiving: true, scope: 'display' }, frames });
   assert.ok(share.send);
+  assert.equal(share.oneDisplay, true);
   stream.withdraw('panel_end_failed');
   await settle(5);
   assert.equal(share.released, 1);

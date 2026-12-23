@@ -5,12 +5,13 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from character_agent.presentation import PreparedReply  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from support import deny_blacklist  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from test_history_server import REPLY, HistoryServerCase  # noqa: E402
-from test_server import ScriptedMouth  # noqa: E402
+from test_server import KernelLines, ScriptedMouth  # noqa: E402
 import test_speech  # noqa: E402
 from test_turn import relay_for, wait_for  # noqa: E402
 from voice.reasons_generated import CONNECTION_LOST  # noqa: E402
@@ -42,6 +43,30 @@ class PlaybackCase(HistoryServerCase):
         """Waits until the latest utterance sent every clause it will send to the TTS: bodies after are a new line's."""
         utterance = self.relay._utterance
         self.assertTrue(utterance is None or utterance.finished.wait(5.0))
+
+
+class NoticedLines(KernelLines):
+    """A run that writes its answer in two final items, as the Claude runner does, and whose check then failed."""
+    PARTS, NOTICE = ("我看一下。", "我写好了报告。"), "这次检查没有通过。"
+
+    def prepare(self, line_id, text, cancel, *args, **options):
+        for index, part in enumerate(self.PARTS):
+            cancel.answer.delta(part, f"item-{index}")
+        return PreparedReply(self.NOTICE + "\n\n" + "".join(self.PARTS), "test")
+
+
+class NoticedAnswerTest(PlaybackCase):
+    def test_a_failed_check_notice_adds_only_itself_after_a_two_part_answer(self):
+        self.server.character_agent = NoticedLines(self.server)
+        _body, events = self.line("写份报告")
+        self.assertTrue(wait_for(lambda: not self.server._live_lines and self.server.window()))
+        [utterance] = self.relay._utterances.values()
+        self.assertTrue(utterance.finished.wait(5))  # every clause synthesized
+        shown = "".join(e["text_delta"] for e in events)
+        spoken = "".join(b["text"] for _, b in self.tts.bodies)
+        for text in (shown, spoken, self.server.window()[-1][1][1]["content"]):
+            for part in (*NoticedLines.PARTS, NoticedLines.NOTICE):
+                self.assertEqual(text.count(part), 1, repr(text))
 
 
 class CutLineFactTest(PlaybackCase):

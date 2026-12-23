@@ -108,6 +108,12 @@ class PrivacyRevocationTest(unittest.TestCase):
         body={"type":"page","ts":time.time(),"url_host":"example.com","title":"Fixture","text":"REVOKED_PAGE_SECRET"}
         self.assertEqual(request(self,'POST','/context/browser',body,'hook')[0],200)
         self.assertEqual(self.attention.db.execute('SELECT COUNT(*) FROM context').fetchone()[0],0)
+        self.assertFalse(request(self,'GET','/context/browser/policy',token='hook')[1]['text_enabled'])
+
+    def test_a_saved_wider_scope_waits_for_a_restart(self):
+        self.assertTrue(self.server.page_text_allowed())
+        self.server.share_page_text=False  # what this run started with
+        self.assertFalse(self.server.page_text_allowed())
 
     def test_native_revocation_tombstone_survives_a_quick_off_on(self):
         self.assertIn('SYNTHETIC_WINDOW_SECRET',self.server.context('hello'))

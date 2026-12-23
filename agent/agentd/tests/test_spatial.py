@@ -209,10 +209,12 @@ class SwitchTest(SpatialCase):
         return self.sent
 
     def test_each_switch_rules_out_its_types(self):
+        allowed = self.ticks(SWITCHES)
         for switch, banned in (("stay_in_place", lambda m: m["type"] in c1.MOVING),
                                ("sit_window_top", lambda m: m["type"] == "climb_window_top" or m["type"] == "sit" and m["target"]),
                                ("hold_window_edge", lambda m: m["type"] == "hold_window_edge")):
             with self.subTest(switch):
+                self.assertTrue([m for m in allowed if banned(m)])
                 sent = self.ticks({**SWITCHES, switch: not SWITCHES[switch]})
                 self.assertGreater(len(sent), 100)
                 self.assertFalse([m for m in sent if banned(m)])

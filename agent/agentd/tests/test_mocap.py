@@ -15,6 +15,7 @@ import threading
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+import urllib.request
 
 from websockets.exceptions import ConnectionClosed
 from websockets.sync.client import connect
@@ -27,6 +28,7 @@ from api.handler import Handler  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra import plugins  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
+from infra.service_http import _Redirect  # noqa: E402
 from mocap.service import MocapClient, MocapService, MocapStore, ServiceError  # noqa: E402
 from mocap.settings import MocapSettings  # noqa: E402
 
@@ -305,3 +307,13 @@ class MocapStoreTests(unittest.TestCase):
                 store.clear()
                 self.assertEqual((store.left, store.get("mc-0000000000000000")), (left, None))
                 self.assertEqual(len([path for path in store.root.rglob("*") if path.is_file()]), left)
+
+
+class ServiceTokenTests(unittest.TestCase):
+    def test_cross_origin_redirect_strips_authorization_and_same_origin_keeps_it(self):
+        handler = _Redirect()
+        req = urllib.request.Request("https://a.example/v1/health", headers={"Authorization": "Bearer secret"})
+        cross = handler.redirect_request(req, None, 302, "Found", {}, "https://b.example/v1/health")
+        self.assertIsNone(cross.get_header("Authorization"))
+        same = handler.redirect_request(req, None, 302, "Found", {}, "https://a.example/v2/health")
+        self.assertEqual(same.get_header("Authorization"), "Bearer secret")

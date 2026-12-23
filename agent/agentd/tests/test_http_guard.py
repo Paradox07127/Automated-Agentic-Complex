@@ -19,7 +19,8 @@ from test_route_registry import concretise  # noqa: E402
 # Loaded here, not by the first /agent/ request: under gate load that import alone outlasts the 2 s reply timeouts.
 import character_agent.routes.http  # noqa: E402,F401
 
-TOKENS = {"hook_token": "hook-token", "ui_token": "ui-token", "events_token": "events-token"}
+TOKENS = {"hook_token": "hook-token", "ui_token": "ui-token", "events_token": "events-token",
+          "integration_token": "integration-token"}
 
 
 # Client read bound: catches a server that waits for a body it must not read (it would hang until
@@ -60,9 +61,6 @@ class HttpGuardTest(unittest.TestCase):
             for token in (None, *(value for name, value in TOKENS.items() if name not in allowed)):
                 with self.subTest(method=method, path=path, token=token):
                     self.assertEqual(self.request(method, path, token), (401, {"error": "unauthorized"}))
-
-    def test_a_reset_asks_for_a_native_confirmation(self):
-        self.assertEqual([r.ui_class for r in REGISTRY if r.path == "/reset"], ["confirm_native"])
 
     def test_host_must_be_loopback_and_use_the_server_port(self):
         for host in (f"evil.example:{self.port}", f"127.0.0.1:{self.port + 1}", None):

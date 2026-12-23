@@ -456,7 +456,7 @@ class ModelEndpointsTest(unittest.TestCase):
             capped = UsageMeter(db, limits=lambda: {**NO_LIMITS, "daily_budget_usd": 0.1})
             self.assertEqual((capped.today()["over_daily_cap"], capped.admit("memory_extract")), (True, False))
             for _ in range(HOUR_CAP):
-                meter.record("gateway-model", "memory_extract", None)
+                meter.attempt("memory_extract", "admitted")
             self.assertFalse(meter.admit("memory_extract"))
 
 

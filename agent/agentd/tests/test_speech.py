@@ -442,6 +442,8 @@ class _BreezeStream:
 
     def close(self):
         self.closed.set()
+        if self.hold is not None:
+            self.hold.set()
         return True
 
 

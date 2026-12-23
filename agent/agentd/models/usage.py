@@ -115,7 +115,7 @@ class UsageMeter:
         self.language = lambda: None
         self._pruned = None
 
-    def record(self, model, call, usage, status="completed", local=False, *, provider=None, channel=None, attempt_id=None,
+    def record(self, model, call, usage, status="completed", local=False, *, provider=None, channel=None,
                cost_usd=None, cost_source=None):
         model = getattr(usage, "model", model)
         provider = provider or getattr(usage, "provider", None) or "unknown"
@@ -178,10 +178,6 @@ class UsageMeter:
                     + ", ".join(f"{name} = {name} + excluded.{name}" for name in (*TOKENS, "cost_usd")),
                     (day, model, call, *tokens, price if price is not None else 0.0,
                      json.dumps(details, separators=(",", ":"))))
-                if call in BACKGROUND and not local and attempt_id is None:
-                    self._prune(day)
-                    self.db.execute("INSERT INTO semantic_attempts(purpose,outcome,at,day,counted,conversation) VALUES(?,?,?,?,1,0)",
-                                    (call, "succeeded" if status == "completed" else status, self.clock(), day))
                 after = self._total()[0] if watch else None
                 self.db.commit()
             except BaseException:

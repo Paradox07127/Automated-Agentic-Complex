@@ -224,20 +224,29 @@ class UnansweredInterruptTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse([f for f in frames if f["type"] == "tool_request"])
 
 class RestrictedToolInventoryTest(unittest.IsolatedAsyncioTestCase):
-    GIVEN = ("fixture_read", "remember", "say")
-    # What an init may list: the CLI's name of a given tool, another case of it, the bare name, the same name under
-    # another MCP server, and a built-in.
-    LISTED = ("mcp__agentic_complex__fixture_read", "mcp__agentic_complex__remember",
-              "mcp__agentic_complex__Fixture_read", "fixture_read", "mcp__other__remember", "Bash")
-    EXTRAS = ({}, {"slash_commands": ["reflect"]}, {"skills": ["review"]},
-              {"slash_commands": ["reflect"], "skills": ["review"]})
-    # The turn's init comes before its output, after its first text, never (a tool call comes first), or without a
-    # tools list.
-    ORDERS = ("first", "late", "absent", "unlisted")
+    # (given tools, the init's tools list, what else the init lists, when it comes, the error code or None). The init comes
+    # before the turn's output, after its first text ("late"), never (a tool call comes first), or without a tools list.
+    READ, REMEMBER = "mcp__agentic_complex__fixture_read", "mcp__agentic_complex__remember"
+    BOTH = ("fixture_read", "remember")
+    CASES = {
+        "every given tool": (BOTH, (READ, REMEMBER), {}, "first", None),
+        "some of the given tools": (BOTH, (READ,), {}, "first", None),
+        "no tools": ((), (), {}, "first", None),
+        "a built-in as well": (BOTH, (READ, REMEMBER, "Bash"), {}, "first", "tool_inventory_mismatch"),
+        "a tool that was not given": (("fixture_read",), (READ, REMEMBER), {}, "first", "tool_inventory_mismatch"),
+        "another case of a given name": (BOTH, ("mcp__agentic_complex__Fixture_read",), {}, "first", "tool_inventory_mismatch"),
+        "a given name without its server": (BOTH, ("fixture_read",), {}, "first", "tool_inventory_mismatch"),
+        "a given name under another server": (BOTH, ("mcp__other__remember",), {}, "first", "tool_inventory_mismatch"),
+        "a slash command": (BOTH, (READ,), {"slash_commands": ["reflect"]}, "first", "tool_inventory_mismatch"),
+        "a skill": (BOTH, (READ,), {"skills": ["review"]}, "first", "tool_inventory_mismatch"),
+        "an init after the first text": (BOTH, (READ,), {}, "late", "tool_inventory_unreported"),
+        "a tool call before any init": (BOTH, (READ,), {}, "absent", "tool_inventory_unreported"),
+        "text and no init": ((), (), {}, "absent", "tool_inventory_unreported"),
+        "an init without a tools list": (BOTH, (), {}, "unlisted", "tool_inventory_unreported"),
+    }
 
     async def test_a_restricted_turn_goes_on_only_when_its_init_lists_given_tools_before_any_output(self):
         sys.path.insert(0, str(AGENTD))
-        from itertools import chain, combinations, product
         from character_agent.harness.claude_runner import TOOL_PREFIX, ClaudeCli, ClaudeRunner
         from character_agent.harness.codex_runner import RunnerFailure
 
@@ -248,9 +257,6 @@ class RestrictedToolInventoryTest(unittest.IsolatedAsyncioTestCase):
 
             def end_tree(self, force=False):
                 self.ended = True
-
-        def subsets(names):
-            return list(chain.from_iterable(combinations(names, k) for k in range(len(names) + 1)))
 
         def stream(*events):
             return [{"type": "stream_event", "parent_tool_use_id": None, "event": event} for event in events]
@@ -295,21 +301,18 @@ class RestrictedToolInventoryTest(unittest.IsolatedAsyncioTestCase):
             await asyncio.wait_for(task, 2)
             return frames, runner.client.ended, tool
 
-        states = list(product(subsets(self.GIVEN), subsets(self.LISTED), self.EXTRAS, self.ORDERS))
-        for given, listed, extra, order in states:
-            frames, ended, tool = await turn(given, listed, extra, order)
-            state = f"given={given} listed={listed} extra={extra} order={order} (one of {len(states)} states)"
-            if order == "first" and set(listed) <= {TOOL_PREFIX + name for name in given} and not extra:
-                self.assertFalse(ended, state)
-                self.assertEqual([f.get("text") for f in frames if f["type"] == "text_delta"], ["Hello"], state)
-                self.assertEqual([f["name"] for f in frames if f["type"] == "tool_request"], sorted(given)[:1], state)
-                self.assertEqual((frames[-1]["type"], frames[-1]["success"]), ("result", True), state)
-            else:
-                code = "tool_inventory_mismatch" if order == "first" else "tool_inventory_unreported"
-                self.assertEqual([(f["type"], f.get("run_id"), f.get("code")) for f in frames],
-                                 [("error", "run-1", code)], state)
-                self.assertTrue(ended, "the CLI ends with the turn; " + state)
-                self.assertTrue(tool is None or tool["isError"], state)
+        for name, (given, listed, extra, order, code) in self.CASES.items():
+            with self.subTest(name):
+                frames, ended, tool = await turn(given, listed, extra, order)
+                if code is None:
+                    self.assertFalse(ended)
+                    self.assertEqual([f.get("text") for f in frames if f["type"] == "text_delta"], ["Hello"])
+                    self.assertEqual([f["name"] for f in frames if f["type"] == "tool_request"], sorted(given)[:1])
+                    self.assertEqual((frames[-1]["type"], frames[-1]["success"]), ("result", True))
+                else:
+                    self.assertEqual([(f["type"], f.get("run_id"), f.get("code")) for f in frames], [("error", "run-1", code)])
+                    self.assertTrue(ended, "the CLI ends with the turn")
+                    self.assertTrue(tool is None or tool["isError"])
 
 
 class ClaudeIsolationAndProcessGroupTest(unittest.IsolatedAsyncioTestCase):

@@ -1,6 +1,7 @@
 """agentd.sqlite's PRAGMA user_version: open_store creates, adopts and refuses a newer store."""
 from contextlib import closing
 from pathlib import Path
+import shutil
 import sqlite3
 import sys
 import tempfile
@@ -112,7 +113,7 @@ class UserStoreMigrationsTest(unittest.TestCase):
     def test_a_checkpoint_a_reader_blocks_is_retried_until_the_deleted_text_is_off_disk(self):
         marker = "wal-marker-" + "5e17c0" * 8
         wal = Path(f"{self.path}-wal")
-        for retry in ("idle", "close"):
+        for retry in ("idle", "close", "relaunch"):
             with self.subTest(retry=retry):
                 db = open_store(self.path)
                 db.execute("PRAGMA busy_timeout=50")
@@ -126,15 +127,23 @@ class UserStoreMigrationsTest(unittest.TestCase):
                 self.assertFalse(store.checkpoint(types.SimpleNamespace(db=db, lock=db._idle_lock)))
                 self.assertTrue(marker.encode() in wal.read_bytes(), "the reader did not block the checkpoint")
                 reader.close()
-                if retry == "idle":
+                path = self.path
+                if retry == "relaunch":  # the run quits without closing its store, and the next one opens what it left
+                    path = Path(self.tmp.name) / "next.sqlite"
+                    for suffix in ("", "-wal"):
+                        shutil.copy(f"{self.path}{suffix}", f"{path}{suffix}")
+                    db.close()
+                    db = open_store(path)
+                if retry != "close":
                     db._idle_checkpoint()  # what the checkpoint thread runs once the retry falls due
                     other = None
                 else:
                     other = sqlite3.connect(self.path)  # db is not the last connection, so SQLite keeps the -wal
                     other.execute("SELECT 1").fetchone()
                     db.close()
-                self.assertFalse(marker.encode() in (wal.read_bytes() if wal.exists() else b""), "left in the -wal")
-                self.assertFalse(marker.encode() in self.path.read_bytes(), "left in the main file")
+                left = Path(f"{path}-wal")
+                self.assertFalse(marker.encode() in (left.read_bytes() if left.exists() else b""), "left in the -wal")
+                self.assertFalse(marker.encode() in path.read_bytes(), "left in the main file")
                 for connection in (db, other):
                     if connection is not None:
                         connection.close()

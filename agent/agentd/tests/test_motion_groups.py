@@ -54,7 +54,18 @@ class MotionGroupsRouteTest(test_spatial.ServerCase):
         self.server.spatial.use_motion(MotionChooser(groups_pack(root)))
         status, body = self.request("GET", "/characters/hero/motion-groups")
         self.assertEqual((status, list(problems(schema("motion-groups.json"), body))), (200, []))
-        self.assertLessEqual(set(ADDED), set(json.dumps(body).split('"')))
+        places = {row["clip"]: (row["reason"],) for row in body["excluded"]}
+        places.update((clip, ("unclassified",)) for clip in body["unclassified"])
+        for pool in ("idle.t1", "idle.t2"):
+            places.update((row["clip"], (pool, row["why"])) for row in body["pools"][pool]["proposal"])
+            places.update((row["clip"], (pool, row["reason"])) for row in body["pools"][pool]["rejected"])
+        self.assertEqual({clip: places.get(clip) for clip in ADDED}, {
+            "hero_battle_stance": ("battle",), "hero_battle_wave": ("battle",),
+            "hero_dialog_single_kneel": ("idle.t1", "no_return"), "sway_loop": ("idle.t1", "no_return"),
+            "hero_dialog_single_sitnod": ("idle.t2", "token:dialog_single"),
+            "pose_start": ("idle.t1", "no_return"), "pose_hold": ("in_chain",), "pose_end": ("in_chain",),
+            "long_kneel": ("unclassified",), "blink": None, "hero_surprise": None})
+        self.assertEqual({row["clip"] for row in body["pools"]["click.single"]["rejected"]}, {"blink", "hero_surprise"})
 
 
 if __name__ == "__main__":

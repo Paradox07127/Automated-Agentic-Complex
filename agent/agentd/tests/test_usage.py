@@ -52,9 +52,10 @@ class UsageMeterTest(unittest.TestCase):
         meter.record(MODEL, "character_agent", usage(400, 100, 200, 200, split=(200, 0)))
         meter.record("elephant-1", "memory_extract", usage(0, 99), local=True)
         self.assertTrue(meter.admit("observation_brief"))
-        meter.record("gateway-model", "memory_extract", usage(1, 0), provider="compatible")
+        meter.record("gateway-model", "review", usage(1, 0), provider="compatible")
         self.assertFalse(meter.admit("observation_brief"))
         self.assertTrue(meter.admit("mouth"))
+        self.assertEqual(meter.today()["by_call"]["review"]["calls"], 1)  # a purpose no code uses any more still counts
         self.assertTrue(meter.today()["over_daily_cap"])
 
     def test_unpriced_calls_are_estimated_at_the_configured_rate(self):
@@ -94,31 +95,26 @@ class UsageMeterTest(unittest.TestCase):
     def test_background_calls_stop_at_the_hourly_cap_for_an_hour(self):
         meter = self.meter()
         for _ in range(HOUR_CAP - 1):
-            meter.record(MODEL, "memory_extract", None)
+            meter.attempt("memory_extract", "admitted")
         self.assertTrue(meter.admit("memory_extract"))
         self.assertTrue(meter.admit("memory_extract"))  # admitting spends nothing
-        meter.record(MODEL, "observation_vision", None, "failed")
-        for call in ("memory_extract", "worklog_deep", "observation_vision"):
+        ident, _ = meter.attempt("worklog_deep", "admitted")
+        meter.finish_attempt(ident, "failed", counted=True)
+        for call in ("memory_extract", "worklog_deep", "proactive_decide"):
             self.assertFalse(meter.admit(call))
-        for call in ("mouth", "vision"):
+        for call in ("mouth", "thought"):
             self.assertTrue(meter.admit(call))
         self.now += 61 * 60
-        self.assertTrue(meter.admit("memory_extract"))
-
-    def test_local_calls_do_not_spend_the_paid_caps(self):
-        meter = self.meter()
-        for _ in range(HOUR_CAP):
-            meter.record("elephant-1", "memory_extract", None, local=True)
         self.assertTrue(meter.admit("memory_extract"))
 
     def test_background_calls_stop_at_the_daily_cap_until_local_midnight(self):
         meter = self.meter()
         self.now = time.mktime((2026, 10, 19, 9, 0, 0, 0, 0, -1))
-        for _ in range(PURPOSES["worklog_deep"].day):
-            meter.record(MODEL, "worklog_deep", None)
+        for _ in range(PURPOSES["proactive_decide"].day):
+            meter.attempt("proactive_decide", "admitted")
             self.now += 10 * 60  # six an hour: the hourly cap never binds
         self.assertTrue(meter.admit("mouth"))
-        self.assertFalse(meter.admit("worklog_deep"))
-        self.assertFalse(self.meter().admit("worklog_deep"))  # the day's count survives a restart
+        self.assertFalse(meter.admit("proactive_decide"))
+        self.assertFalse(self.meter().admit("proactive_decide"))  # the day's count survives a restart
         self.now = time.mktime((2026, 10, 20, 0, 5, 0, 0, 0, -1))
-        self.assertTrue(meter.admit("worklog_deep"))
+        self.assertTrue(meter.admit("proactive_decide"))

@@ -97,6 +97,7 @@ class StackViewTest(unittest.TestCase):
         thread = threading.Thread(target=view.follow, args=(feed, stopped), daemon=True)
         thread.start()
         self.addCleanup(thread.join, support.HANG)
+        self.addCleanup(feed.publish, "wake", {})  # follow() sees stopped only once its wait on the feed ends
         self.addCleanup(stopped.set)
         for row in rows:  # as DeliveryService.revoke leaves the row and tells the feed
             row.update(title="", redacted=True)

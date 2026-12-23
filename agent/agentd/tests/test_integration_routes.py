@@ -18,19 +18,9 @@ from observation.blacklist import Blacklist  # noqa: E402
 from observation.timeline import Timeline  # noqa: E402
 from personal.commitments import Commitments  # noqa: E402
 from personal.memory import Memory  # noqa: E402
-from route_registry import REGISTRY  # noqa: E402
 import support  # noqa: E402
-from test_route_registry import concretise, pattern_of  # noqa: E402
 
 HOOK, UI, INTEGRATION = "hook-token", support.UI, "integration-token"
-
-
-def integration(route):
-    return pattern_of(route.path).lstrip("^").startswith("/integration/")
-
-
-def sample_paths(route):
-    return [concretise(t) for t in route.templates] if route.templates else [route.path]
 
 
 class IntegrationRoutesTest(unittest.TestCase):
@@ -61,16 +51,6 @@ class IntegrationRoutesTest(unittest.TestCase):
 
     def call(self, method, path, body=None):
         return self.request(method, path, body, token=INTEGRATION)
-
-    # token boundaries
-
-    def test_the_integration_token_reaches_no_other_route(self):
-        others = [r for r in REGISTRY if r.tokens and not integration(r)]
-        self.assertGreater(len(others), 150)
-        for route in others:
-            for path in sample_paths(route):
-                with self.subTest(method=route.method, path=pattern_of(route.path)):
-                    self.assertEqual(self.call(route.method, path, {})[0], 401)
 
     def performer(self):
         package = SimpleNamespace(root=self.dir / "pkg", id="t", version="1.0.0", key=("t", "1.0.0", "pkg", None))

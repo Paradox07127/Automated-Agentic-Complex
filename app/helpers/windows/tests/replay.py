@@ -184,13 +184,6 @@ def requests_of(path):
             if 'op' in m]
 
 
-def refused_key(params, platform):
-    """Whether ops.json's refused_keys of platform refuse the key action's key and modifiers."""
-    modifiers = set(params.get('modifiers', []))
-    return any(all(part in modifiers if part in ('cmd', 'ctrl', 'alt', 'shift') else part == params['key']
-                   for part in entry.split('+')) for entry in SPEC['refused_keys'][platform])
-
-
 def image_size(data, kind):
     """(width, height) of a whole PNG (signature, IHDR, IEND) or JPEG (SOI, SOF, EOI); None when data is not one."""
     if kind == 'png':

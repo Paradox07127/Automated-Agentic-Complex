@@ -15,7 +15,6 @@ from observation.user_now import ABSENT
 
 CATEGORY = "thought"
 LEVEL = "P2"
-DAILY_CAP = 120  # thoughts per local day
 KEPT = 20
 FRESH = 600.0  # seconds a thought stays the latest
 VALUES = {"started": .5, "needs_input": .7, "error": .7, "activity": .4, "blocked": .6, "result": .6,
@@ -133,7 +132,6 @@ class Thoughts:
         self._deferred = None  # (reason, detail, generation, clock time) of the newest trigger that came while the user typed
         self._unsent = None  # (clock time, feed data, subject, value, newest kept id) of a thought made as typing began
         self.on_decision = None
-        self._day, self._count = None, 0
         self._seen = None
         self._kept = collections.deque(maxlen=KEPT)  # (clock time, feed data), oldest first
         self._recent = collections.deque(maxlen=RECENT)
@@ -224,11 +222,6 @@ class Thoughts:
                 return None
             return dict(self._kept[-1][1])
 
-    def reset(self):
-        self.forget()
-        with self._lock:
-            self._day, self._count = None, 0
-
     def forget(self):
         """A consent revocation. Any held thought may mix every source, so one revoked source takes them all."""
         with self._lock:
@@ -250,9 +243,6 @@ class Thoughts:
             now = self.clock()
             if reason == "started" and any(s["display_session"] == detail.get("session_id")
                                            and now - (s.get("started_at") or 0) < PROMPTED for s in rows):
-                return
-            day = datetime.date.fromtimestamp(now)
-            if self._day == day and self._count >= DAILY_CAP:
                 return
             subject, value = repr((reason, detail.get("session_id"), facts)), VALUES[reason]
             if self.gate.waiting(CATEGORY, subject):
@@ -311,8 +301,6 @@ class Thoughts:
             self._dropped("not_showable", data)
             return
         self.gate.voiced(data["id"])
-        self._count = self._count + 1 if self._day == at.date() else 1
-        self._day = at.date()
         self._publish(now, data)
 
     def _publish(self, now, data):

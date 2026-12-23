@@ -1,5 +1,4 @@
-"""app/Resources/parent_watch.py on POSIX: a SIGTERM ends the command's process group and exits 0, also when the group
-is left holding only a zombie; a command that cannot start exits 127 or 126 after a line the command's own exit lacks."""
+"""app/Resources/parent_watch.py on POSIX: a SIGTERM exits 0 also when the command's group is left holding only a zombie."""
 import os
 from pathlib import Path
 import shutil

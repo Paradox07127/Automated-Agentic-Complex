@@ -1,0 +1,14 @@
+{
+  "name": "42_page_of_the_session_service",
+  "platform": "macos",
+  "why": "浏览器里是会话所用服务的网页：阅读，和会话有关",
+  "events": [
+    {"t": 0, "every": 2, "until": 58, "kind": "coarse", "ramp": {"input.key_idle_s": 1.0}, "body": {"idle_s": 0.4, "locked": false, "asleep": false, "edge": null, "fullscreen": false, "front_video": false, "front_audio_out": false, "front_gpu": 0.05, "camera_active": false, "mic_active": false, "screen_captured": false, "user_speaking": false, "input": {"key_idle_s": 1.0, "pointer_idle_s": 0.4, "keys_10s": 0, "keys_60s": 0, "switches_60s": 0}}},
+    {"t": 0, "every": 2, "until": 58, "kind": "attention", "ramp": {"input.key_idle_s": 1.0, "input.click_idle_s": 1.0}, "body": {"front": {"app": "Google Chrome", "bundle_id": "com.google.Chrome", "pid": 501, "window_id": 101, "title": "Usage", "url_host": "claude.ai"}, "mouse": null, "idle_s": 0.4, "locked": false, "asleep": false, "secure_input": false, "fullscreen": false, "camera_active": false, "mic_active": false, "user_speaking": false, "front_audio_out": false, "front_gpu": 0.05, "focus_window": {"role": "AXWindow", "subrole": "AXStandardWindow"}, "input": {"key_idle_s": 1.0, "pointer_idle_s": 0.4, "scroll_idle_s": 0.5, "click_idle_s": 1.0, "keys_10s": 0, "keys_60s": 0, "clicks_10s": 0, "scrolls_30s": 75, "moves_10s": 15, "switches_60s": 0}, "front_video": false, "screen_captured": false}},
+    {"t": 0, "every": 5, "until": 55, "kind": "browser", "body": {"type": "heartbeat", "url_host": "claude.ai", "title": "Usage", "audible": false, "window_focused": true, "visible": true}},
+    {"t": 2, "kind": "hook", "body": {"hook_event_name": "UserPromptSubmit", "session_id": "s-a", "cwd": "/Users/dev/projects/project-a", "prompt": "go"}}
+  ],
+  "checks": [
+    {"t": 50, "activity": "reading", "related_session_ids": ["claude:s-a"]}
+  ]
+}

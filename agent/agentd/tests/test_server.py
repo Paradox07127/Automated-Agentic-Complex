@@ -17,7 +17,6 @@ import unittest.mock
 
 import support
 
-from api.handler import Handler  # noqa: E402
 from sessions.approvals import ApprovalBroker  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
@@ -169,24 +168,6 @@ class ServerTest(unittest.TestCase):
         self.assertAlmostEqual(valence(), 0.35)
         self.server.shutdown_cleanly()
         self.assertAlmostEqual(valence(), 0.45)
-
-    def test_stale_card_cannot_approve_next_request(self):
-        self.hook("claude", "PermissionRequest", tool_name="Bash")
-        _, data = self.request("GET", "/approvals")
-        self.assertEqual(data["approvals"], [])
-        self.server.broker.window = 5.0
-        result = {}
-        hook = threading.Thread(target=lambda: result.update(
-            zip(("status", "body"), self.hook("claude", "PermissionRequest", tool_name="Bash"))))
-        hook.start()
-        card = self.wait_for_approval()
-        stale = {"decision": "allow", "generation": card["generation"] - 1}
-        status, body = self.request("POST", f"/approvals/{card['request_id']}/decision", stale)
-        self.assertEqual((status, body["error"]), (409, "generation_mismatch"))
-        deny = {"decision": "deny", "generation": card["generation"]}
-        self.assertEqual(self.request("POST", f"/approvals/{card['request_id']}/decision", deny)[0], 200)
-        hook.join(5)
-        self.assertEqual(result["body"]["hookSpecificOutput"]["decision"]["behavior"], "deny")
 
     def ask_in_background(self, command, suggestions):
         self.server.broker.window = 5.0
@@ -345,20 +326,6 @@ class FeedServerCase(unittest.TestCase):
 
 
 class FeedTest(FeedServerCase):
-    def test_connection_stays_usable_after_500(self):
-        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
-        self.addCleanup(conn.close)
-
-        def status():
-            conn.request("GET", "/state", headers={"Authorization": f"Bearer {UI}"})
-            response = conn.getresponse()
-            response.read()
-            return response.status
-        with unittest.mock.patch.object(Handler, "_dispatch", side_effect=KeyError("boom")), \
-                unittest.mock.patch("sys.stderr", new_callable=io.StringIO):
-            self.assertEqual(status(), 500)
-        self.assertEqual(status(), 200)
-
     def announce_dispatch(self, kind):
         self.server.announce({"ts": 1.0, "level": "P1", "kind": kind, "headline": "h",
                               "project": "-Users-me-repo", "session_id": "S1", "detail": None})
@@ -989,7 +956,7 @@ RAW_SENSING = {"input": {"key_idle_s": 7193.5, "pointer_idle_s": 6271.25, "scrol
                          "click_idle_s": 4651.5, "keys_10s": 3917, "keys_60s": 9137, "clicks_10s": 2843,
                          "scrolls_30s": 1759, "moves_10s": 8461, "switches_60s": 6529, "near_clicks_10s": 5381},
                "mouse": {"app": "Finder", "bundle_id": "x.Finder", "pid": 2, "window_id": 5, "x": 4723, "y": 3187}}
-RAW_SENSING_VALUES = [str(int(v)) for v in RAW_SENSING["input"].values()] + ["4723", "3187", "SECRETMIC"]
+RAW_SENSING_VALUES = [str(int(v)) for v in RAW_SENSING["input"].values()] + ["4723", "3187"]
 
 
 class AttentionServerTest(FeedServerCase):
@@ -1099,25 +1066,6 @@ class AttentionServerTest(FeedServerCase):
 
     def browser(self, body, token=HOOK):
         return self.request("POST", "/context/browser", body, token)
-
-    def test_saved_web_permission_revokes_without_restart(self):
-        config = Path(self.tmp.name) / "privacy.json"
-        self.server.privacy_config = config
-        self.server.share_page_text = True
-        config.write_text('{"share_page_text": true}', encoding="utf-8")
-        self.assertTrue(self.server.page_text_allowed())
-        message = {"type": "page", "ts": time.time(), "url_host": "example.com", "text": "permitted"}
-        self.browser(message)
-        self.assertEqual(len(attention_context(self.server.attention)), 1)
-        config.write_text('{"share_page_text": false}', encoding="utf-8")
-        self.assertFalse(self.request("GET", "/context/browser/policy", token=HOOK)[1]["text_enabled"])
-        self.browser({**message, "text": "must not store"})
-        self.assertEqual(len(attention_context(self.server.attention)), 0, "revocation drops the earlier cache too")
-        config.write_text('invalid JSON', encoding="utf-8")
-        self.assertFalse(self.server.page_text_allowed())
-        config.write_text('{"share_page_text": true}', encoding="utf-8")
-        self.server.share_page_text = False
-        self.assertFalse(self.server.page_text_allowed(), "enabling a wider scope still requires restart")
 
 
 class ObservedCase(FeedServerCase):

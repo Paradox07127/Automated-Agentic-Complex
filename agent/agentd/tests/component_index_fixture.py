@@ -1,12 +1,8 @@
+"""A component index and an opener that serves it, for the component tests."""
 import email.message
 import io
 import json
-import unittest
 import urllib.error
-
-import support  # noqa: F401
-
-from components.index import Index
 
 INDEX_URL = "https://components.example/components-index.json"
 HERE = "macos-arm64"
@@ -47,21 +43,3 @@ class FakeOpener:
         if url not in self.files:
             raise urllib.error.HTTPError(url, 404, "not found", email.message.Message(), io.BytesIO())
         return Response(self.files[url])
-
-
-class IndexTest(unittest.TestCase):
-    def index(self, files, url=INDEX_URL):
-        index = Index(url, HERE, FakeOpener(files))
-        index.refresh()
-        return index
-
-    def test_revoked_and_other_platform_entries_are_not_installable(self):
-        index = self.index(listing([entry(revoked="crashes on start"), entry("runtime.node", platform="windows-x64"),
-                                    entry("runtime.python")]))
-        self.assertEqual(index.status()["state"], "ready")
-        self.assertEqual([(e["id"], index.installable(e)) for e in index.entries()],
-                         [("engine.gsv", False), ("runtime.node", False), ("runtime.python", True)])
-
-
-if __name__ == "__main__":
-    unittest.main()

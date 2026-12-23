@@ -397,7 +397,7 @@ class SemanticService:
                             status=state,
                             provider='openai' if config['backend']=='codex' else 'anthropic' if config['backend']=='claude'
                                 else config['acp_agent'] if config['backend']=='acp' else config.get('provider') or 'unknown',
-                            channel=config['backend']+'_'+config['auth_source'], attempt_id=attempt,
+                            channel=config['backend']+'_'+config['auth_source'],
                             cost_usd=sdk_result.get('cost_usd'),
                             cost_source='sdk_estimate' if sdk_result.get('cost_usd') is not None else None)
                     except Exception:

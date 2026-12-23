@@ -397,7 +397,7 @@ class LifecycleMixin:
             with self._decision_lock:
                 self._decision_traces.clear()
             if self.thoughts is not None:  # before the feed resets, so a thought it publishes is cleared too
-                self.thoughts.reset()
+                self.thoughts.forget()
             if self.signals is not None:
                 self.signals.reset()
             if self.proactive is not None:

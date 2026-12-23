@@ -153,10 +153,16 @@ def tool(name):
 
 
 NODE, RUNTIME = resolve_pi_runtime()
-HAS_SDK = Path(NODE).is_file() and (Path(RUNTIME) / 'node_modules/@earendil-works/pi-coding-agent/package.json').is_file()
+PI_SOURCE = Path(__file__).resolve().parents[1] / 'character_agent/pi-runtime'
+HAS_SDK = Path(NODE).is_file() and (Path(RUNTIME) / 'node_modules/@earendil-works/pi-coding-agent/package.json').is_file() \
+    and all((Path(RUNTIME) / name).is_file() and (Path(RUNTIME) / name).read_text(encoding='utf-8') == (PI_SOURCE / name).read_text(encoding='utf-8')
+            for name in ('package.json', 'package-lock.json', 'RUNTIME.md'))
+NO_SDK = ('The Pi runtime in .local/pi-runtime is missing or out of date; run python3 -I '
+          'agent/agentd/character_agent/harness/pi_install_runtime.py --destination .local/pi-runtime --npm "$(which npm)" '
+          '--platform darwin-arm64 (win32-x64 on Windows) first')
 
 
-@unittest.skipUnless(HAS_SDK, 'Pinned Pi SDK unavailable; run python3 -I agent/agentd/character_agent/harness/pi_install_runtime.py --destination .local/pi-runtime --npm "$(which npm)" first')
+@unittest.skipUnless(HAS_SDK, NO_SDK)
 class PiSDKTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

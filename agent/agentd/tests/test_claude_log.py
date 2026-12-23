@@ -18,9 +18,9 @@ def record(kind, version, n=0, **extra):
     return {**base, **extra}
 
 
-def transcript(version, prompt_id):
+def transcript(version):
     """One synthetic turn: a prompt, a Bash call and its result, a failing Read, then the closing text."""
-    pid = {"promptId": "p-1"} if prompt_id else {}
+    pid = {"promptId": "p-1"}
     bash = {"command": "make test", "description": "Run the tests", "timeout": 60000}
     return [
         record("file-history-snapshot", version, 0, snapshot={"trackedFileBackups": {}}),
@@ -53,36 +53,31 @@ def transcript(version, prompt_id):
     ]
 
 
-VARIANTS = (("2.1.332", True), ("1.0.80", False))
-
-
 def run(records, log=None):
     log = log or ClaudeLog()
     return [p for r in records for p in log.payloads(r)]
 
 
 class ClaudeLogTest(unittest.TestCase):
-    def test_turn_maps_to_hook_events_in_both_versions(self):
-        for version, prompt_id in VARIANTS:
-            with self.subTest(version=version):
-                payloads = run(transcript(version, prompt_id))
-                self.assertEqual([p["hook_event_name"] for p in payloads],
-                                 ["UserPromptSubmit", "PreToolUse", "PostToolUse", "PreToolUse",
-                                  "PostToolUseFailure", "Stop", "PostCompact"])
-                prompt, pre, post, _, failure, stop, _ = payloads
-                self.assertEqual(prompt["prompt"], "please run the tests")
-                self.assertEqual(prompt.get("prompt_id"), "p-1" if prompt_id else None)
-                self.assertEqual(pre["tool_input"]["command"], "make test")
-                self.assertEqual((post["tool_name"], post["tool_response"]), ("Bash", "3 passed"))
-                self.assertEqual((failure["tool_name"], failure["tool_response"]), ("Read", "File does not exist."))
-                self.assertEqual(stop["last_assistant_message"], "Tests pass.")
-                for p in payloads:
-                    self.assertEqual((p["session_id"], p["cwd"]), (SESSION, "/work/demo"))
-                    self.assertNotIn("agent_id", p)
-                self.assertEqual(prompt["agentd_started_at"], T0_EPOCH + 1)
-                kinds = [normalize_claude(p, now=T0_EPOCH + 100).kind for p in payloads]
-                self.assertEqual(kinds, ["prompt_submit", "tool_start", "tool_end", "tool_start", "tool_failure",
-                                         "stop", "compact_end"])
+    def test_turn_maps_to_hook_events(self):
+        payloads = run(transcript("2.1.332"))
+        self.assertEqual([p["hook_event_name"] for p in payloads],
+                         ["UserPromptSubmit", "PreToolUse", "PostToolUse", "PreToolUse",
+                          "PostToolUseFailure", "Stop", "PostCompact"])
+        prompt, pre, post, _, failure, stop, _ = payloads
+        self.assertEqual(prompt["prompt"], "please run the tests")
+        self.assertEqual(prompt["prompt_id"], "p-1")
+        self.assertEqual(pre["tool_input"]["command"], "make test")
+        self.assertEqual((post["tool_name"], post["tool_response"]), ("Bash", "3 passed"))
+        self.assertEqual((failure["tool_name"], failure["tool_response"]), ("Read", "File does not exist."))
+        self.assertEqual(stop["last_assistant_message"], "Tests pass.")
+        for p in payloads:
+            self.assertEqual((p["session_id"], p["cwd"]), (SESSION, "/work/demo"))
+            self.assertNotIn("agent_id", p)
+        self.assertEqual(prompt["agentd_started_at"], T0_EPOCH + 1)
+        kinds = [normalize_claude(p, now=T0_EPOCH + 100).kind for p in payloads]
+        self.assertEqual(kinds, ["prompt_submit", "tool_start", "tool_end", "tool_start", "tool_failure",
+                                 "stop", "compact_end"])
 
     def test_image_blocks_never_reach_a_payload(self):
         image = {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "QUJD"}}

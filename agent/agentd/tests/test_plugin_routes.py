@@ -21,7 +21,7 @@ from observation.blacklist import Blacklist
 from observation.capture import CaptureManager
 from personal.history import History
 from personal.memory import Memory
-from route_registry import REGISTRY
+from route_registry import PLUGIN_PREFIXES, PLUGINS, REGISTRY
 
 
 # A minimal request each user_data route answers with its own handler.
@@ -69,7 +69,13 @@ class PluginRoutesTest(unittest.TestCase):
         self.server = server
         self.addCleanup(server.server_close)
 
-    def test_with_every_plugin_off_the_user_still_reads_and_deletes_what_she_stored_and_nothing_else_answers(self):
+    def test_with_every_plugin_off_the_user_still_reads_and_deletes_what_she_stored(self):
+        # A misspelled prefix would leave its routes answering with the plug-in off.
+        guarded = {prefix for route in REGISTRY for prefix in PLUGIN_PREFIXES if tuple(PLUGIN_PREFIXES[prefix]) == route.plugins
+                   and (key(route).split(" ", 1)[1] + "/").startswith(prefix + "/")}
+        self.assertEqual(guarded, set(PLUGIN_PREFIXES))
+        self.assertEqual({plugin for route in REGISTRY for plugin in route.plugins},
+                         {entry["id"] for entry in PLUGINS if entry["agentd"]["routes"]})
         server = self.server
         tmp = self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32"))
         db = open_store(Path(tmp) / "agentd.sqlite")

@@ -63,11 +63,11 @@ class RedactTest(unittest.TestCase):
         from support import HANG
         run = """import time
 from brain.egress import redact
-n = 200000
+n = 25000
 for body in (%s):
     start = time.process_time()
     redact(body)
-    assert time.process_time() - start < 1, body[:30]
+    assert time.process_time() - start < .15, body[:30]
 """
         for bodies in ("""'aB' * (n // 2), 'secret_' + 'aB' * (n // 2), 'Authorization: Token ' + 'a ' * (n // 2),
              'xToken' * (n // 6), 'Authorization: Token x ' * (n // 23),

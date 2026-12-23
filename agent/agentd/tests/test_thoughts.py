@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from brain.egress import EgressPolicy  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from support import NO_LOG, user  # noqa: E402
-from character.thoughts import DAILY_CAP, Thoughts  # noqa: E402
+from character.thoughts import Thoughts  # noqa: E402
 
 LATER = 90.0  # seconds between the triggers of these tests
 from sessions.events import normalize_claude  # noqa: E402
@@ -96,18 +96,6 @@ class ThoughtsTest(unittest.TestCase):
         self.t.notice(reason, {"session_id": "claude:A", "state": self.rows[0]["state"]})
         return len(self.thoughts()) > before
 
-    def test_daily_cap_counts_thoughts_per_local_day(self):
-        states = ("thinking", "done")
-        for i in range(DAILY_CAP):
-            self.gate.user_turn()
-            self.assertTrue(self.notice(i * LATER, states[i % 2]), i)
-        self.gate.user_turn()
-        self.assertFalse(self.notice(DAILY_CAP * LATER, states[DAILY_CAP % 2]))
-        self.now = datetime.datetime(2026, 11, 3, 9, 0).timestamp()
-        self.rows = [session("claude:A", "error")]
-        self.t.notice("error", {"session_id": "claude:A", "state": "error"})
-        self.assertEqual(len(self.thoughts()), DAILY_CAP + 1)
-
     def test_gate_quiet_hours_focus_and_mute_hold_thoughts(self):
         def held(setup):
             self.setUp()
@@ -119,22 +107,19 @@ class ThoughtsTest(unittest.TestCase):
         held(lambda: setattr(self.gate, "focus", True))
         held(lambda: self.gate.set_muted({"thought"}))
 
-    def test_a_trigger_held_by_the_gate_is_dropped_by_a_forget_or_reset_before_its_event(self):
-        for drop in ("forget", "reset"):
-            with self.subTest(drop):
-                self.setUp()
-                self.gate.user = lambda: user('meeting')
-                self.t.notice("blocked", {"task_key": "k", "state": "blocked", "title": "SECRET-EVENT", "summary": "x"})
-                getattr(self.t, drop)()
-                self.gate.user = user
-                self.gate.wake('meeting_ends')
-                self.assertEqual(self.client.calls, [])
+    def test_a_trigger_held_by_the_gate_is_dropped_by_a_forget_before_its_event(self):
+        self.gate.user = lambda: user('meeting')
+        self.t.notice("blocked", {"task_key": "k", "state": "blocked", "title": "SECRET-EVENT", "summary": "x"})
+        self.t.forget()
+        self.gate.user = user
+        self.gate.wake('meeting_ends')
+        self.assertEqual(self.client.calls, [])
 
-    def test_a_thought_asked_for_before_a_reset_is_never_shown(self):
+    def test_a_thought_asked_for_before_a_forget_is_never_shown(self):
         jobs = []
         self.t.spawn = jobs.append
         self.t.notice("started", {"session_id": "claude:A"})
-        self.t.reset()
+        self.t.forget()
         jobs.pop()()
         self.assertEqual(self.thoughts(), [])
 
