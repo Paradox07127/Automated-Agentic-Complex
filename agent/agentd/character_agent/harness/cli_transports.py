@@ -30,6 +30,7 @@ class LocalConfig(HarnessConfig):
 
 @dataclass(frozen=True)
 class ClaudeConfig(LocalConfig):
+    backend = "claude"
     _: KW_ONLY
     cli_path: str
 
@@ -40,6 +41,7 @@ class ManagedClaudeCodeSession(ManagedRunnerSession):
 
 @dataclass(frozen=True)
 class CodexConfig(LocalConfig):
+    backend = "codex"
     _: KW_ONLY
     cli_path: str
     base_url: str = "https://api.openai.com/v1"

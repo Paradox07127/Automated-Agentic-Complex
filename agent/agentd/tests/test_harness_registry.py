@@ -45,6 +45,13 @@ class SessionConfigTests(unittest.TestCase):
                 self.assertEqual(self.session(backend).permission_handler(request), "allow-once")
                 self.assertEqual(self.approvals[-1], (request, backend, name))
 
+    def test_the_app_s_own_sign_in_points_the_cli_at_the_app_s_profile_directory(self):
+        self.controller.logins = SimpleNamespace(home=lambda backend: self.root / "logins" / backend)
+        for backend, variable in (("claude", "CLAUDE_CONFIG_DIR"), ("codex", "CODEX_HOME")):
+            with self.subTest(backend=backend):
+                self.controller.settings.save({"backend": backend, "runtime_source": "local", "auth_source": "product_login"})
+                self.assertEqual(self.session(backend)._environment()[variable], str(self.root / "logins" / backend))
+
     def test_only_pi_gets_the_cost_cap(self):
         self.controller.settings.save({"max_budget_usd": 2.5})
         wire = self.session("pi").config.wire()
