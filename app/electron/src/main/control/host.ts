@@ -2,6 +2,7 @@
 // refusals are checked here (src/common/computer-control.ts), and only then does the helper observe, act or read. One request
 // runs at a time; a Stop, a cancel or the user's own input interrupts at once and is cleaned up after it.
 import { rmSync } from 'node:fs';
+import { win32 } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { type BlacklistRules, type RawWindow, sampleKnown } from '../../common/attention.ts';
 import {
@@ -18,6 +19,9 @@ import { PushSource } from '../../common/push.ts';
 import { decodeWindows } from '../../common/screen-context.ts';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 import type { HelperOp, HelperResults } from '../../common/ops.generated.ts';
+import { windowsFolders } from '../platform/index.ts';
+
+const PIPES = '\\\\.\\pipe\\';
 
 export interface ControlPorts {
   /** `signal`'s abort sends C12 `cancel` for the request in flight; `watcher`: HelperSupervisor.request's. */
@@ -844,6 +848,13 @@ export class ControlHost {
   private async listen(): Promise<void> {
     const r = await this.ports.helper.request('control.listen', { endpoint: this.ports.endpoint });
     if (!r.ok) this.ports.log(`computer control: control.listen failed code=${r.error.code}`);
-    else if (this.ports.endpoint.endsWith('.sock')) rmSync(`${this.ports.endpoint.slice(0, -5)}.token`, { force: true });
+    else rmSync(this.oldTokenPath(), { force: true });
+  }
+
+  /** Where versions that asked a password of their clients kept it. */
+  private oldTokenPath(): string {
+    const { endpoint } = this.ports;
+    return endpoint.startsWith(PIPES) ? win32.join(windowsFolders(process.env).localAppData, 'Agentic Complex', 'run', `${endpoint.slice(PIPES.length)}.token`)
+      : `${endpoint.slice(0, -5)}.token`;
   }
 }
