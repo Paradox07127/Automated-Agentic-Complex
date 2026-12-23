@@ -124,7 +124,7 @@ describe('gated pages make no agentd or feed calls', () => {
       expect(await screen.findByRole('region', { name: '消息' })).toBeTruthy();
     });
 
-    it('MemoryPage with light_ai off reads the stored facts but no consolidation runs, and hides header action button', async () => {
+    it('MemoryPage with light_ai off reads the stored facts but no consolidation runs, and keeps 自动记录 in the header', async () => {
       const bridge = createFakeBridge({ surface: 'main', still: true });
       const req = vi.spyOn(bridge.agentd, 'request');
       window.agenticComplex = bridge;
@@ -145,7 +145,7 @@ describe('gated pages make no agentd or feed calls', () => {
       expect(await screen.findByRole('status', { name: 'AI 对话' })).toBeTruthy();
       await act(async () => new Promise((r) => setTimeout(r, 50)));
       expect(req.mock.calls.filter(([, p]) => p.startsWith('/memory') || p.startsWith('/summary/runs')).map(([m, p]) => `${m} ${p}`)).toEqual(['GET /memory']);
-      expect(screen.getByTestId('slot-action').childElementCount).toBe(0);
+      expect(within(screen.getByTestId('slot-action')).getByRole('radiogroup', { name: '自动记录' })).toBeTruthy();
     });
   });
 

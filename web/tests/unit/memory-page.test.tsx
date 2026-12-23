@@ -449,6 +449,17 @@ describe('memory › reads that fail or do not apply', () => {
     expect(sent('GET', '/memory/runs/')).toEqual([]);
   });
 
+  it('with AI 对话 off a paused 自动记录 still shows 关 in the top bar, and 开 resumes it', async () => {
+    setPlugins({ [pluginKey('light_ai')]: false });
+    answer((p) => p === '/memory', (r) => ({ ...r, body: { ...(r.body as object), paused: true } }));
+    mount();
+    const on = () => within(recSwitch()).getByRole('radio', { name: '开' });
+    await waitFor(() => expect(within(recSwitch()).getByRole('radio', { name: '关' }).getAttribute('aria-checked')).toBe('true'), { timeout: 3000 });
+    fireEvent.click(on());
+    await waitFor(() => expect(on().getAttribute('aria-checked')).toBe('true'));
+    expect(sent('PUT', '/memory/paused')).toEqual([['PUT', '/memory/paused', { paused: false }]]);
+  });
+
   it('memories that arrive for confirmation do not take over 全部 while a memory is being edited', async () => {
     let withAsks = false;
     answer((p) => p === '/memory', facts((all) => (withAsks ? all : all.filter((f) => f.state !== 'candidate'))));

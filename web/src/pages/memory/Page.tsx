@@ -331,7 +331,7 @@ export function MemoryPage() {
             </span>
           )
         }
-        action={view !== 'pipeline' && plugins.light_ai && tools}
+        action={view !== 'pipeline' && tools}
         {...(view === 'about' ? {} : { title: [t('common:nav.memory'), tabs.find((x) => x.id === view)?.label ?? ''] })}
       />
       <span className={styles.paper}>
