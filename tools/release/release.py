@@ -216,7 +216,7 @@ def make_dmg(folder,app,dmg,background):
         subprocess.run(['hdiutil','attach',rw,'-nobrowse','-noautoopen','-mountpoint',str(mount)],check=True)
         try:(mount/'.DS_Store').write_bytes(dmg_ds_store(mount,name,app,mount/'.background'/background.name))
         finally:subprocess.run(['hdiutil','detach',str(mount)],check=True)
-        subprocess.run(['hdiutil','convert',rw,'-format','UDZO','-o',str(dmg)],check=True)
+        subprocess.run(['hdiutil','convert',rw,'-format','ULMO','-o',str(dmg)],check=True)
 
 
 def build(args,root=ROOT):
