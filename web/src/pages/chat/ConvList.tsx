@@ -173,6 +173,7 @@ export function ConvList(p: ConvListProps) {
     setCtx(null);
   }
   const root = useRef<HTMLElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
   const needle = q.trim();
   const low = needle.toLocaleLowerCase();
   const hit = (c: Conversation) => needle === '' || c.title.toLocaleLowerCase().includes(low) || c.preview.toLocaleLowerCase().includes(low);
@@ -186,6 +187,20 @@ export function ConvList(p: ConvListProps) {
   // The row whose title box opens must be on screen: a search that hides it is cleared.
   const editing = all.find((c) => c.id === p.renaming);
   if (editing && q !== '' && !hit(editing)) setQ('');
+  const listed = home || live.length > 0 || arch.length > 0 || needle === '';
+  // data-after fades the list's foot while topics lie below it: macOS shows no scroll bar at rest.
+  useLayoutEffect(() => {
+    const el = scroll.current!;
+    const edge = () => el.toggleAttribute('data-after', el.scrollTop + el.clientHeight < el.scrollHeight - 1);
+    const ro = new ResizeObserver(edge);
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    el.addEventListener('scroll', edge);
+    return () => {
+      ro.disconnect();
+      el.removeEventListener('scroll', edge);
+    };
+  }, [listed]);
   const row = (c: Conversation) => (
     <TopicCard
       key={c.id}
@@ -233,8 +248,8 @@ export function ConvList(p: ConvListProps) {
     <nav ref={root} className={styles.root} aria-label={t('topics.label')}>
       {p.contact && <Contact c={p.contact} topics={all} unread={Object.values(unread).reduce((n, x) => n + x, 0)} />}
       <SearchField look="capsule" value={q} label={t('topics.search')} placeholder={t('topics.search')} onChange={setQ} />
-      <div className={styles.scroll}>
-        {home || live.length > 0 || arch.length > 0 || needle === '' ? (
+      <div ref={scroll} className={styles.scroll}>
+        {listed ? (
           <div className={styles.topics} role="group" aria-label={t('topics.whose', { name: p.who })} onContextMenu={onMenu} onKeyDown={onKey}>
             {home && row(home)}
             {live.length > 0 && <TopicGroup icon={<Icon name="g-chat" size={14} />} title={t('topics.label')} count={live.length} />}

@@ -62,6 +62,32 @@ it('shows her unread count on the contact and flags only the topic with new repl
   expect(document.querySelector('[data-topic="a"] [data-unread]')).toBeNull();
 });
 
+describe('topics below the column foot', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('fades the foot while topics lie below it, and not once scrolled to the end', () => {
+    const resized: Array<() => void> = [];
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(cb: () => void) {
+        resized.push(cb);
+      }
+      observe() {}
+      disconnect() {}
+    });
+    render(<ConvList {...props()} />);
+    const list = document.querySelector('[data-topic="a"]')!.closest('[role="group"]')!.parentElement!;
+    let top = 0;
+    Object.defineProperty(list, 'clientHeight', { get: () => 382 });
+    Object.defineProperty(list, 'scrollHeight', { get: () => 481 });
+    Object.defineProperty(list, 'scrollTop', { get: () => top });
+    resized.forEach((cb) => cb());
+    expect(list.hasAttribute('data-after')).toBe(true);
+    top = 99;
+    fireEvent.scroll(list);
+    expect(list.hasAttribute('data-after')).toBe(false);
+  });
+});
+
 describe('renaming', () => {
   it('saves against the revision the box opened with, not a newer one a refresh brought', () => {
     const onRename = vi.fn();
