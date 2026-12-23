@@ -21,7 +21,7 @@ import sys
 
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
-from character_library import LAST, Library, PackageError, carry_chains, read_json, write_json
+from character_library import LAST, Library, PackageError, carry_chains, package_failure, read_json, write_json
 from infra.platform import lock_file, plain_path
 from motion.zip_import import AUDIO, Failure, classify, extract, fail, placed, walk
 
@@ -149,7 +149,14 @@ def import_lock(library):
     with (stages / ".lock").open("a", encoding="utf-8") as lock:
         try: lock_file(lock, blocking=False)
         except BlockingIOError: fail("busy", "another motion import is running in " + plain_path(library.root))
+        library.settle()
         yield stages
+
+
+def unexpected(error):
+    """(reason, detail) of an error that is no Failure."""
+    code = package_failure(error)[0]
+    return code if code in ("disk_full", "file_in_use") else "internal", "%s: %s" % (type(error).__name__, error)
 
 
 def on_stage(package, stage):
@@ -710,7 +717,7 @@ def main():
                           "mmd-detail": mmd_detail, "mmd-scan": mmd_scan, "mmd-media": mmd_media}[args.command](args), ensure_ascii=False))
         return 0
     except Failure as error: reason, detail = error.reason, str(error)
-    except Exception as error: reason, detail = "internal", "%s: %s" % (type(error).__name__, error)
+    except Exception as error: reason, detail = unexpected(error)
     print(json.dumps(dict(ok=False, reason=reason, detail=detail), ensure_ascii=False), file=sys.stderr)
     return 2
 

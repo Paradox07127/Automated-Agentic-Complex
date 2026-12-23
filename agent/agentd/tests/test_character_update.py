@@ -365,13 +365,43 @@ class CharacterUpdateTests(unittest.TestCase):
         self.library.undo()
         self.assertEqual((self.library.package("fixture").version, tree(self.index.parent)), ("1.0.1", ["imports.json"]))
 
-    def test_undo_waits_for_the_deletion_of_her_memories(self):
-        other = self.root / "other"; fixture(other, "other"); self.library.install(pack(other))
-        self.library.remove("other", [str(self.root), "0" * 8 + "-0000-0000-0000-" + "0" * 12], undo=NEW)
-        with self.assertRaisesRegex(ValueError, "cleanup_unfinished"): self.library.undo()
-        receipt = self.library.uninstall_path("other"); write_json(receipt, dict(read_json(receipt), stage="complete"))
-        self.library.undo()
-        self.assertIsNotNone(self.library.package("other"))
+    def test_undo_waits_for_the_deletion_of_her_memories_where_there_are_any_to_delete(self):
+        other, state = self.root / "other", self.root / "state"; fixture(other, "other"); self.library.install(pack(other))
+        def deleted_elsewhere(): pass
+        def deleted_without_a_store(): return state
+        def being_deleted(): state.mkdir(); (state / "agentd.sqlite").touch(); return state
+        for case in (deleted_elsewhere, deleted_without_a_store, being_deleted):
+            self.library.remove("other", [str(state), "0" * 8 + "-0000-0000-0000-" + "0" * 12], undo=NEW)
+            at = case() or self.root
+            if case is being_deleted:
+                with self.assertRaisesRegex(ValueError, "cleanup_unfinished"): self.library.undo(None, at)
+                receipt = self.library.uninstall_path("other"); write_json(receipt, dict(read_json(receipt), stage="complete"))
+            self.library.undo(None, at)
+            self.assertIsNotNone(self.library.package("other"), case.__name__)
+
+    def test_a_change_after_a_stopped_undo_keeps_its_files_and_is_refused_while_they_are_held(self):
+        other = self.root / "other"; fixture(other, "other"); third = self.root / "third"; fixture(third, "third")
+        self.dressed(); write_json(self.library.root / "mmd-library/index.json", {}); self.library.install(pack(other))
+        mod = self.mod("Straw Coat")
+        later = dict(remove=lambda: self.library.remove("other"), install=lambda: self.library.install(pack(third)),
+                     outfit=lambda: self.run_tool("import", "--source", mod))
+        start = self.root / "start"; self.library.install(self.package("1.0.1"), replace=True, undo=NEW)
+        shutil.copytree(self.library.root, start); kept = set(self.content()[1])
+        for name, change in later.items():
+            for n in range(1, 60):
+                with self.subTest(name, n=n):
+                    shutil.rmtree(self.library.root); shutil.copytree(start, self.library.root)
+                    result = subprocess.run([sys.executable, "-I", "-c", STOPPED, str(AGENTD), str(self.library.root), "", str(n)], capture_output=True, text=True, encoding="utf-8")
+                    self.assertIn(result.returncode, (0, 9), result.stderr)
+                    if result.returncode == 0: break
+                    staged = list(self.library.undo_dir.glob(".back-*"))
+                    if staged and (staged[0] / "moves.json").exists() and any(staged[0].glob("old-*")):
+                        with mock.patch("character_library.fsutil.replace", side_effect=PermissionError(13, "held", "x", 5)), self.assertRaises(PermissionError): self.library.settle()
+                        self.assertTrue(staged[0].exists())
+                    if name == "outfit": self.assertTrue(change()["ok"])
+                    else: change()
+                    self.assertEqual({path for path in kept if "other" not in path} - set(self.content()[1]), set())
+            self.assertGreater(n, 5)
 
     def test_undo_with_a_file_in_use_changes_nothing_and_says_so(self):
         self.dressed(); before = self.content()

@@ -1009,7 +1009,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         const left = await leave(readCatalogDocument(catalog), changed.filter((c) => c.kind === 'imported').map((c) => c.id), hold);
         if ('refused' in left) return left.refused;
         const had = asObject(readDoc(keptSwitches(dirname(catalog))));
-        const { ids, characters } = await run(ctx, 'character_tool', ['undo', ...library, '--change', change]) as { ids: string[]; characters: string[] };
+        const { ids, characters } = await run(ctx, 'character_tool', ['undo', ...library, '--change', change, ...(ctx.agentd ? ['--state-dir', dirname(ctx.agentd.runtimePath)] : [])]) as { ids: string[]; characters: string[] };
         if (had) {
           configStore.update(ctx.config.path, (config) => ({ ...config, ...Object.fromEntries(SWITCHES.map((key) => {
             const all = { ...asObject(config[key]) }, before = asObject(had[key]);

@@ -27,6 +27,7 @@ import unicodedata
 import zipfile
 import fsutil
 from infra.errors_generated import DETAIL_MAX, ERRORS
+from infra.paths import agentd_db
 from infra.platform import lock_file, long_path, open_private_file, plain_path, plain_text, sync_directory
 
 # The package file format: beside agentd in a release, else the checkout's.
@@ -578,7 +579,7 @@ class Library:
                 if getattr(error, "winerror", None) not in IN_USE: report(f"library prune left {plain_path(path)}: {plain_text(str(error))}")
 
         if _plain_entry(self.undo_dir, stat.S_ISDIR):
-            try: self._settle_undo(current["revision"])
+            try: self._settle_undo()
             except (OSError, PackageError) as error:
                 report(f"library prune deferred: a stopped undo is not settled: {plain_text(str(error))}")
                 return "skipped"
@@ -704,16 +705,21 @@ class Library:
         folder = self.undo_dir / str(self.snapshot()["revision"])
         return sum(info.st_size for path in folder.rglob("*") if path.is_file() and (info := path.stat()).st_nlink == 1)
 
-    def undo(self, change=None):
+    def _forgetting(self, character, state_dir):
+        """Whether the agentd of state_dir has still to delete character's memories."""
+        if not (path := self.uninstall_path(character)).exists() or not agentd_db(state_dir).is_file(): return False
+        receipt = read_json(path)
+        return receipt.get("stage") != "complete" and receipt.get("state_dir") == os.path.normcase(str(Path(state_dir).resolve()))
+
+    def undo(self, change=None, state_dir=None):
         """Put back what the last change, which has the id change when given, started from: packages, overlays, import records
-        and the dances. Returns the catalog snapshot and the change."""
+        and the dances. state_dir: the user's agentd's, whose open deletion of her memories goes first. Returns the catalog
+        snapshot and the change."""
         with self._locked(), self._undone():
             before, state = self.snapshot(), self.last_change()
             need(state is not None and change in (None, state["id"]), "nothing_to_undo")
-            for c in state["changes"]:
-                receipt = self.uninstall_path(c["character"])
-                need(not receipt.exists() or read_json(receipt).get("stage") == "complete", "cleanup_unfinished")
-            self._settle_undo(before["revision"])
+            need(state_dir is None or not any(self._forgetting(c["character"], state_dir) for c in state["changes"]), "cleanup_unfinished")
+            self._settle_undo()
             folder, rows, moves = self.undo_dir / str(before["revision"]), {e["id"]: e for e in before["characters"]}, []
             stage = self._undo_stage(before["revision"]); stage.mkdir()
 
@@ -758,9 +764,15 @@ class Library:
 
     def _undo_stage(self, revision): return self.undo_dir / f".back-{revision}"
 
-    def _settle_undo(self, revision):
-        """Take back the moves of an undo that stopped before the catalog of revision gave way."""
-        stage = self._undo_stage(revision)
+    def settle(self):
+        """_settle_undo, for a change that reads the import records before it publishes."""
+        if any(self.undo_dir.glob(".back-*")):
+            with self._locked(): self._settle_undo()
+
+    def _settle_undo(self):
+        """Take back the moves of an undo that stopped before its catalog was written. A failure must stop the change that
+        follows: its prune would delete what the undo moved out."""
+        stage = self._undo_stage(self.snapshot()["revision"])
         if not stage.exists(): return
         for n, (name, there) in enumerate(read_json(stage / "moves.json") if (stage / "moves.json").exists() else ()):
             live, old, new = self.root / name, stage / f"old-{n}", stage / f"new-{n}"
@@ -922,6 +934,7 @@ class Library:
         need(expect is None or package.id == expect, "invalid_package: the source changed after it was checked")
         kept = read_json(Path(model) / "imports.json") if model is not None else None
         with self._locked(), self._undone():
+            self._settle_undo()
             self._prune_locked(lambda line: None)  # settles what a stopped publication left
             before = self.snapshot()
             target = next((entry for entry in before['characters'] if entry['id'] == package.id), None)
@@ -1118,6 +1131,7 @@ class Library:
         """Publish the catalog without character and delete its package; the default moves to another character.
         undo: as install's."""
         with self._locked():
+            self._settle_undo()
             before = self.snapshot()
             entries = before['characters']
             target = next((entry for entry in entries if entry['id'] == character), None)
@@ -1148,6 +1162,7 @@ class Library:
         this one; undo: what remembered gave before the change, or LAST for one that is none of the user's. Returns the package with its new overlay."""
         stage = Path(stage)
         with self._locked():
+            self._settle_undo()
             self._prune_locked(lambda line: None)  # settles what a stopped publication left
             before = self.snapshot()
             target = next((entry for entry in before["characters"] if entry["id"] == character), None)

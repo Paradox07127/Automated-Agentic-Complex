@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 import logging
 import math
 import secrets
@@ -11,6 +12,7 @@ from infra.localtime import wall
 from voice.voice_provider import NoVoice, unsupported
 
 LOG = logging.getLogger(__name__)
+LAST_WORDS = 25.0  # seconds a switch waits for the line it cut to end before it goes on without it
 
 
 class CharacterSwitchMixin:
@@ -62,28 +64,40 @@ class CharacterSwitchMixin:
         """ValueError or FileNotFoundError for a character that does not load, before anything is cancelled; whether she changed."""
         self.characters.load_card(cid)
         with self._switched:
-            self._switched.wait_for(lambda: not self._switching)
-            if cid == self.character:
-                return False
-            mouth = self._new_mouth(cid)
-            self._switch_cut()
-            self._switching = True  # no line starts until she stands
+            self._switching += 1  # no line starts until the last one asked for stands
         try:
-            with self._mouth_cv:
-                self._mouth_cv.wait_for(lambda: self._streaming_lines == 0)
-            with self._mouth_lock:
+            with self._one_switch:
                 with self._switch_lock:
-                    for line in tuple(self._live_lines):
-                        line.set()
-                    self._swap_held(cid, mouth)
+                    if cid == self.character:
+                        return False
+                    mouth = self._new_mouth(cid)
+                    self._switch_cut()
+                with self._mouth_cv:
+                    if not self._mouth_cv.wait_for(lambda: self._streaming_lines == 0, LAST_WORDS):
+                        LOG.warning("character switch to %s: a line of %s did not end in %s s", cid, self.character, LAST_WORDS)
+                        self._mouth_left += 1
+                        self._streaming_lines = 0
+                        self._mouth_cv.notify_all()
+                with self._mouth_lock:
+                    with self._switch_lock:
+                        for line in tuple(self._live_lines):
+                            line.set()
+                        self._swap_held(cid, mouth)
         finally:
             with self._switched:
-                self._switching = False
+                self._switching -= 1
                 self._switched.notify_all()
         if self.thoughts is not None:
             self.thoughts.forget()
         self._follow_voice()
         return True
+
+    @contextmanager
+    def _no_switch(self):
+        """Holds the switch lock once no switch waits or runs."""
+        with self._switched:
+            self._switched.wait_for(lambda: not self._switching)
+            yield
 
     def _new_mouth(self, cid):
         return None if self.mouth_factory is None else self.mouth_factory(cid)

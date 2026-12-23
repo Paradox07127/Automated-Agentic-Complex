@@ -5,7 +5,6 @@ On success stdout ends with one JSON result line, after import's progress lines;
 """
 import argparse
 import contextlib
-import errno
 import json
 import os
 from pathlib import Path
@@ -20,7 +19,7 @@ from character import pack_rows
 from character_library import Library, PackageError, PackagePath, file_manager_file, need_space, read_json, relative, write_json
 from infra.platform import lock_file, long_path, plain_path
 from motion.zip_import import Failure, fail
-from motion_tool import Progress, content_module, now, publishing
+from motion_tool import Progress, content_module, now, publishing, unexpected
 from package_format import file_names
 from resource_store import clone_or_copy
 
@@ -240,6 +239,7 @@ def locked(library):
     with (stages / ".lock").open("a", encoding="utf-8") as lock:
         try: lock_file(lock, blocking=False)
         except BlockingIOError: fail("busy", "another outfit import is running in " + plain_path(library.root))
+        library.settle()
         shutil.rmtree(stages / SOURCE, ignore_errors=True)  # of an import that was killed
         try: yield stages
         finally: shutil.rmtree(stages / SOURCE, ignore_errors=True)
@@ -345,8 +345,7 @@ def main():
         print(json.dumps({"import": run_import, "remove": run_remove}[args.command](args), ensure_ascii=False))
         return 0
     except Failure as error: reason, detail = error.reason, str(error)
-    except OSError as error: reason, detail = "disk_full" if error.errno == errno.ENOSPC else "internal", "%s: %s" % (type(error).__name__, error)
-    except Exception as error: reason, detail = "internal", "%s: %s" % (type(error).__name__, error)
+    except Exception as error: reason, detail = unexpected(error)
     print(json.dumps(dict(ok=False, reason=reason, detail=detail), ensure_ascii=False), file=sys.stderr)
     return 2
 

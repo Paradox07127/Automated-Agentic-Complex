@@ -112,7 +112,10 @@ class TurnsMixin:
             scope_id = (scope_id or self.character_agent.settings.snapshot().get("scope_id")) if remember and plugins.on("personal_agent") else None
             with self._switch_lock:
                 if self._switching:  # the new character answers, in her own conversation
+                    stops = self._stops
                     self._switched.wait_for(lambda: not self._switching)
+                    if self._stops != stops:
+                        return 409, {"error": "cancelled"}
                     conversation_id = None
                 if self.closing:
                     return 503, {"error": "shutting_down"}
@@ -548,6 +551,7 @@ class TurnsMixin:
         with self._mouth_cv:  # one line delivers at a time: its fact record, utterance and text_line are its own
             self._mouth_cv.wait_for(lambda: self._streaming_lines == 0)
             self._streaming_lines += 1
+            left = self._mouth_left
         try:
             with self._mouth_lock:
                 if scripted is not None and recheck is not None and not recheck():
@@ -815,8 +819,9 @@ class TurnsMixin:
                         self._text_line(line_id, generation, trace["trace_id"], shown)
                 finally:
                     with self._mouth_cv:
-                        self._streaming_lines -= 1
-                        self._mouth_cv.notify_all()
+                        if self._mouth_left == left:
+                            self._streaming_lines -= 1
+                            self._mouth_cv.notify_all()
                 if source == "ritual" and self.rituals is not None:
                     try:
                         self.rituals.settled(line_id, state)

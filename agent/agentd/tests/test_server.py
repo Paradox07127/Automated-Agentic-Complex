@@ -925,21 +925,41 @@ class CharacterSwitchTest(FeedServerCase):
         self.assertEqual("".join(e["text_delta"] for e in events), "哼。")
         self.assertEqual(self.switch(), (200, {"id": "birch", "changed": False}))
 
-    def test_a_message_sent_while_she_switches_waits_for_the_new_character(self):
+    def said_while_switching(self, meanwhile=lambda: None, ends=True):
+        """What a message sent while the line a switch cut still runs is answered; meanwhile runs after it."""
         cut, cut_done, said = self.server._switch_cut, threading.Event(), []
         def cutting():
             cut()
             with self.server._mouth_cv: self.server._streaming_lines += 1  # the line cut, which ends in a moment
             cut_done.set()
-        conn, response = self.open_feed()
         with unittest.mock.patch.object(self.server, "_switch_cut", cutting):
             switching = threading.Thread(target=self.switch); switching.start(); cut_done.wait(5)
-            saying = threading.Thread(target=lambda: said.append(self.say("你好")[0])); saying.start()
-            time.sleep(0.2)
+        saying = threading.Thread(target=lambda: said.append(self.say("你好")[0])); saying.start()
+        time.sleep(0.2); meanwhile(); time.sleep(0.2)
+        if ends:
             with self.server._mouth_cv: self.server._streaming_lines -= 1; self.server._mouth_cv.notify_all()
-            switching.join(5); saying.join(5)
-        events = self.lines_until_final(response); conn.close()
-        self.assertEqual((said, "".join(e["text_delta"] for e in events)), ([202], "哼。"))
+        switching.join(5); saying.join(5)
+        return said
+
+    def test_a_message_sent_while_she_switches_waits_for_the_one_who_stands_at_the_end(self):
+        self.server.mouth_factory = lambda cid: FakeMouth([f"[intent:greet]{cid}。"])
+        again = threading.Thread(target=self.switch, args=("aster",))
+        for meanwhile, answered in ((lambda: None, "birch。"), (again.start, "aster。")):
+            conn, response = self.open_feed()
+            self.assertEqual(self.said_while_switching(meanwhile), [202])
+            self.assertEqual("".join(e["text_delta"] for e in self.lines_until_final(response)), answered); conn.close()
+            self.server.set_character("aster")
+        again.join(5)
+
+    def test_a_stop_ends_a_message_that_waits_for_a_switch(self):
+        self.assertEqual(self.said_while_switching(lambda: self.server.cancel_turn("client_cancel")), [409])
+        self.assertEqual((self.server.character, len(self.server._live_lines)), ("birch", 0))
+
+    def test_a_line_that_never_ends_holds_up_neither_the_switch_nor_the_next_line(self):
+        conn, response = self.open_feed()
+        with unittest.mock.patch("daemon.character_switch.LAST_WORDS", 0.5): self.assertEqual(self.said_while_switching(ends=False), [202])
+        self.assertEqual("".join(e["text_delta"] for e in self.lines_until_final(response)), "哼。"); conn.close()
+        self.assertEqual(self.server.character, "birch")
 
     def test_a_failed_switch_keeps_the_old_character_and_the_next_one_goes_through(self):
         old = self.server.mouth

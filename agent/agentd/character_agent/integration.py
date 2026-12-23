@@ -420,9 +420,9 @@ class CharacterAgentController:
         runtime = runtime or self.runtime
         if runtime and runtime._active and runtime._active['run_id'] == card['run_id']:
             with runtime._serial: pass
-        # server.say's lock order. No worker is waited for under the turn lock, which its cancellation takes.
+        # server.say's lock order, the wait for a switch before the turn lock, which a stop takes. No worker is waited for under the turn lock, which its cancellation takes.
         routes = self.engine.public()['routes'] if card['data'] and not card['data']['job_id'] else None
-        with self.server._switch_lock, self.server._turn_lock:
+        with self.server._no_switch(), self.server._turn_lock:
             row = self.interactions.claim(ident, revision)
             try:
                 data = row['data']

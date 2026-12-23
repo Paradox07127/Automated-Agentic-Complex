@@ -947,6 +947,25 @@ class ScopedCancelTests(unittest.TestCase):
                 valid=lambda: True, character_id=self.server.character)
         return self.c.interactions.list()[0]
 
+    def test_an_answered_question_and_a_message_that_wait_for_a_switch_both_end_and_a_stop_is_answered(self):
+        card, answers = self.waiting_question(), []
+        record = self.c.interactions.record_answer(card['request_id'], card['revision'], {'q': ['answer']})
+        self.server._switching = 1
+        def run(name, call):
+            thread = threading.Thread(target=lambda: answers.append((name, call())), daemon=True); thread.start()
+            return thread
+        waiting = [run('message', lambda: self.server.say('你好')[0]), run('card', lambda: self.c.interactions.resume_answer(record))]
+        self.wait(lambda: len(self.server._switched._waiters) == 2)
+        stopped = run('stop', lambda: self.server.cancel_turn('client_cancel')[0]); stopped.join(2)
+        self.assertEqual(answers, [('stop', 'cancelled')])
+        with self.server._switched:
+            self.server.character = 'birch'; self.server._switching = 0; self.server._switched.notify_all()
+        for thread in waiting: thread.join(5)
+        self.assertEqual([thread.is_alive() for thread in waiting], [False, False])
+        self.assertEqual(dict(answers)['message'], 409)
+        self.assertNotEqual(self.c.interactions.get(card['request_id'])['state'], 'resuming')
+        self.assertFalse([run for run in self.sessions if run != card['run_id']], "the new character does not answer the old one's card")
+
     def test_cancel_old_question_covers_dispatch_before_new_worker_begins(self):
         card = self.waiting_question()
         entered, release = threading.Event(), threading.Event()

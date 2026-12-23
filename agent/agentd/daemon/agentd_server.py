@@ -208,7 +208,9 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.not_loaded = None  # Repository.refusal of the character to start with
         self.character_voice_enabled = True
         self._switch_lock = threading.RLock()  # a switch, the claim of a line, the pending gift
-        self._switched, self._switching = threading.Condition(self._switch_lock), False
+        self._switched, self._switching = threading.Condition(self._switch_lock), 0  # switches asked for and not over
+        self._one_switch = threading.Lock()
+        self._stops = 0  # stops by the user, which a message that waits for a switch compares
         self.mouth_factory = None  # character id -> Mouth; None while the mouth is off
         self.speech = None  # SpeechRelay to the ws TTS; None keeps lines text-only
         self.attention = attention
@@ -367,6 +369,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self._mouth_lock = threading.Lock()
         self._mouth_cv = threading.Condition()
         self._streaming_lines = 0
+        self._mouth_left = 0  # times a switch stopped waiting for a line, which then no longer counts as streaming
         self._receipts = OrderedDict()
         self._receipts_lock = threading.Lock()
         self.receipts_db = None
