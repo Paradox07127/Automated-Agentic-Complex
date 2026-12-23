@@ -87,6 +87,9 @@ def start(server, args, secret_store):
     if not voice_on:
         server.voice = NoVoice(PLUGIN_OFF)
     else:
+        server.breeze_models.resume()
+        if server.gsv_base is not None:
+            server.gsv_base.resume()
         server.tts_urls = {service: getattr(args, f"{service}_url") for service in SERVICES.values()}
         server.gsv_variant = args.gsv_variant
     if voice_on and args.character is not None:

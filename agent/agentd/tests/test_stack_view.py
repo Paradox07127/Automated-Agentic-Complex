@@ -199,6 +199,19 @@ class StackViewTest(unittest.TestCase):
         self.assertTrue({"d-kept", "b" * 32, "rem-c1"} <= latest and any(x.startswith("announce-") for x in latest))
         self.assertTrue(all(text in json.dumps(after, ensure_ascii=False) for text in ("留下的交付", "留下的问题", "公告")))
 
+    def test_a_finished_task_follows_the_done_row_and_a_failed_one_the_error_row_and_an_old_one_stays_quiet(self):
+        old, done, failed = produced("delivery-0"), produced(), produced("delivery-2")
+        old["state"], done["state"], failed["state"] = "succeeded", "succeeded", "failed"
+        self.sources.rows["tasks"] = [old]
+        self.view.refresh()
+        self.sources.rows["tasks"] += [done, failed]
+        for modes, shown in (({"done": "sound", "error": "silent"}, ("card", "sound", "card")),
+                             ({"done": "silent", "error": "sound"}, ("card", "card", "sound"))):
+            self.settings["modes"].update(modes)
+            self.view.refresh()
+            cards = self.cards()
+            self.assertEqual(tuple(cards[c]["presentation"]["mode"] for c in ("r-delivery-0", "r-delivery-1", "d-delivery-2")), shown)
+
     def test_a_desktop_approval_card_says_when_its_content_preview_was_cut(self):
         self.sources.rows["approvals"] = [
             approval("cut", content_preview="+" * 10, content_preview_truncated=True, content_preview_length=5000),

@@ -1,8 +1,8 @@
 {
  "agent/agentd": {
   "generated": 2989,
-  "product": 84735,
-  "test": 47208
+  "product": 84780,
+  "test": 47235
  },
  "app/electron": {
   "generated": 1036,
@@ -119,6 +119,20 @@
    "from": 47200,
    "to": 47208,
    "why": "A test that a stop the router reads ends her work: with the check broken every test still passed."
+  },
+  {
+   "area": "agent/agentd",
+   "kind": "product",
+   "from": 84735,
+   "to": 84780,
+   "why": "A finished task follows the done row and a failed one the error row; a voice model download goes on after agentd restarts."
+  },
+  {
+   "area": "agent/agentd",
+   "kind": "test",
+   "from": 47208,
+   "to": 47235,
+   "why": "A finished task follows the done row and a failed one the error row; a voice model download goes on after agentd restarts."
   }
  ]
 }

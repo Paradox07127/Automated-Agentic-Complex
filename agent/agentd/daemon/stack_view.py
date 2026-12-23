@@ -187,6 +187,7 @@ class StackView:
         self._presented = set()  # delivery_id#revision already reported presented
         self._watched = False  # a page read the stack: deliveries on it count as presented
         self._last = None
+        self._synced = set()  # parts read once: what the first read finds is from before this agentd
         self._cleared = 0  # the feed seq of the last clear: the follower may still hold announcements up to it
 
 
@@ -284,7 +285,8 @@ class StackView:
                     continue
                 e.update(key=key, record=record, card=card, at=at, title=title, live=True, receipt=None, outcome=None, until=until)
             else:
-                self._entries[ident] = self._entry(record, card, at, title, part, key, until)
+                self._entries[ident] = {**self._entry(record, card, at, title, part, key, until), "old": part not in self._synced}
+        self._synced.add(part)
         ids = {f[0] for f in fresh}
         for ident, e in list(self._entries.items()):
             if ident not in ids and e["part"] == part and e["live"]:
@@ -617,14 +619,13 @@ class StackView:
     def _shown_as(self, e):
         r = e["record"]
         note = self._note_of(e)
+        # a review from before this agentd has rung already
+        kind = None if r["kind"] == "review" and e["old"] else self._level(r)
         if r["kind"] == "notice":
             mode = r.get("mode", "card")
-        elif r["kind"] == "approval":
-            mode = self._notify()["modes"].get("waiting", "silent")
-            mode = "card" if mode == "silent" else mode
-        elif r["kind"] in ("delivery", "reminder"):
+        elif kind is not None:
             # a silent one leaves without a notification while she is hidden; on the stack it is a card
-            mode = self._notify()["modes"].get("done" if r["kind"] == "delivery" else "reminder", "silent")
+            mode = self._notify()["modes"].get(kind, "silent")
             mode = "card" if mode == "silent" and not note else mode
         else:
             mode = "card"
@@ -634,6 +635,14 @@ class StackView:
         return shown
 
     @staticmethod
+    def _level(r):
+        """The notification row record r follows; None for a notice, which holds its own, a question, and a coding
+        task's review, whose session has announced its end."""
+        if r["kind"] == "delivery":
+            return "error" if r["row"]["state"] == "failed" else "done"
+        return {"approval": "waiting", "review": "done", "reminder": "reminder"}.get(r["kind"])
+
+    @staticmethod
     def _note(e):
         card, r = e["card"], e["record"]
         if r["kind"] == "notice":
@@ -641,7 +650,7 @@ class StackView:
             return {"kind": n["kind"], "text": card["title"], "session_id": n["session_id"], "trace_id": n["trace_id"],
                     "commitment_id": n["commitment_id"]}
         if r["kind"] == "delivery":
-            return {"kind": "done", "text": card["title"], "session_id": None, "trace_id": None, "commitment_id": None,
+            return {"kind": StackView._level(r), "text": card["title"], "session_id": None, "trace_id": None, "commitment_id": None,
                     "task_id": card["delivery"]["task_id"]}
         return {"kind": "reminder", "text": card["title"], "session_id": None, "trace_id": None,
                 "commitment_id": r["commitment"]["id"]}

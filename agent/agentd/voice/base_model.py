@@ -171,7 +171,7 @@ class BaseModel:
         self._space = {} if free_space is None else {"free_space": free_space}
         self._total = sum(f.bytes for f in manifest.files)
         self._lock = threading.Lock()
-        self._worker = transfer.Worker("voice-base-model")
+        self._worker = transfer.Worker("voice-base-model", self.root / "downloading")
         self._phase = None  # the running download's State, or the last run's failed State
         self._verified = self._read_marker()
 
@@ -188,8 +188,13 @@ class BaseModel:
             if self._worker.running():
                 return
             self._phase = State("downloading", fraction=0.0)
-            self._worker.start(functools.partial(self._download_all, source), self._end)
+            self._worker.start(functools.partial(self._download_all, source), self._end, "" if source is None else None)
         self._changed()
+
+    def resume(self):
+        """Goes on with the download an agentd that stopped left."""
+        if self._worker.left() is not None:
+            self.start()
 
     def cancel(self):
         """Stops the running download or copy, which then ends "absent", its partial kept for the next start."""

@@ -77,7 +77,7 @@ class BreezeModels:
         # Held from a change of models.json through its on_current call and a delete's removal, so the callbacks run
         # in the order of the writes and no file goes while a server the callback stops still has it open.
         self._changes = threading.Lock()
-        self._worker = transfer.Worker("breeze-model")
+        self._worker = transfer.Worker("breeze-model", self.root / "downloading")
         self._job = None  # the running download or import, or the last one when it failed
 
     def state(self):
@@ -104,7 +104,12 @@ class BreezeModels:
                 raise Busy(self._job.id)
             if model_id in _read_index(self.root / INDEX)["models"]:
                 return
-            self._start(Job(model_id, None, 0, entry["bytes"]), self._download, entry)
+            self._start(Job(model_id, None, 0, entry["bytes"]), self._download, entry, resume=model_id)
+
+    def resume(self):
+        """Goes on with the download an agentd that stopped left."""
+        if (model_id := self._worker.left()) in self._entries:
+            self.download(model_id)
 
     def cancel(self):
         """Stops the running download, its partial kept for the next one to resume, or import, its partial removed."""
@@ -156,10 +161,10 @@ class BreezeModels:
                 del index["models"][model_id]
                 self._write(index)
 
-    def _start(self, job, work, arg):
+    def _start(self, job, work, arg, resume=None):
         """Runs work(arg) for job on the background thread; the caller holds the lock."""
         self._job = job
-        self._worker.start(lambda: work(arg), self._end)
+        self._worker.start(lambda: work(arg), self._end, resume)
 
     def _end(self, reason, error):
         reason = error or reason

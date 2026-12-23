@@ -135,6 +135,20 @@ class BreezeModelsTest(Case):
         self.assertEqual(models.state()["current"], "q8_0")
         self.assertEqual(self.current, [folder / "model.gguf"])
 
+    def test_the_next_agentd_goes_on_with_a_download_cut_by_a_stop_but_not_with_a_cancelled_one(self):
+        self.hub.gate = threading.Event()
+        models = self.models()
+        models.download("q8_0")
+        support.until(self, lambda: self.hub.requests)
+        after = self.models()
+        after.resume()
+        self.assertEqual(after.state()["job"]["id"], "q8_0")
+        for one in (after, models):
+            self.stop(one)
+        later = self.models()
+        later.resume()
+        self.assertIsNone(later.state()["job"])
+
     def test_a_sha_mismatch_deletes_the_file_and_fails(self):
         models = self.models(sha="0" * 64)
 

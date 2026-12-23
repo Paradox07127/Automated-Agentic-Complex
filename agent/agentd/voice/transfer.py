@@ -63,35 +63,58 @@ def copy_blocks(source, out, total, stop, progress, done=0):
 
 
 class Worker:
-    """Runs one download or copy at a time on a daemon thread; cancel() sets stop, which copy_blocks() checks."""
+    """Runs one download or copy at a time on a daemon thread; cancel() sets stop, which copy_blocks() checks. left: the
+    file that names the download that runs, still there when agentd stopped in the middle of it."""
 
-    def __init__(self, name):
-        self.name = name
+    def __init__(self, name, left):
+        self.name, self._left = name, left
         self.stop = threading.Event()
         self._thread = None
 
     def running(self):
         return self._thread is not None and self._thread.is_alive()
 
-    def start(self, work, end):
+    def start(self, work, end, resume=None):
         """Runs work() on a new thread, then end(its result, None): end(None, None) once it was cancelled,
-        end(None, "error:<exception type>") once it raised."""
+        end(None, "error:<exception type>") once it raised. resume: what left() tells the next agentd to download."""
         self.stop.clear()
+        if resume is not None:
+            try:
+                self._left.parent.mkdir(parents=True, exist_ok=True)
+                self._left.write_text(resume, encoding="utf-8")
+            except OSError:  # a full disk: the download itself says so
+                pass
         self._thread = threading.Thread(target=self._run, args=(work, end), name=self.name, daemon=True)
         self._thread.start()
+
+    def left(self):
+        """What a download an earlier agentd left was started with, told once; None without one."""
+        try:
+            return self._left.read_text(encoding="utf-8")
+        except OSError:
+            return None
+        finally:
+            self._forget()
+
+    def _forget(self):
+        try:
+            self._left.unlink(missing_ok=True)
+        except OSError:  # held by another program on Windows: at worst the next start downloads again
+            pass
 
     def cancel(self):
         if self.running():
             self.stop.set()
+            self._forget()
 
-    @staticmethod
-    def _run(work, end):
+    def _run(self, work, end):
         try:
             result, error = work(), None
         except Cancelled:
             result, error = None, None
         except Exception as e:
             result, error = None, f"error:{type(e).__name__}"
+        self._forget()
         end(result, error)
 
 
