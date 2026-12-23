@@ -62,7 +62,7 @@ test('closing during setup or recognition drops late results and releases only t
 test('one take at a time: the bar neither records over a press nor ends it', async () => {
   const { d, recorder, requests, sent } = setup();
   const press: TakeSink = { silence: () => {}, lost: () => {} };
-  assert.equal(await recorder.start(press, { locale: async () => 'zh-CN', tap: false }), null);
+  assert.equal(await recorder.start(press, { locale: async () => 'zh-CN' }), null);
   await d.start('one');
   d.cancel();
   assert.deepEqual([sent, requests.filter((r) => r.op.startsWith('mic.')).length, recorder.recording], [[{ id: 'one', kind: 'error', reason: 'micBusy' }], 1, true]);
@@ -82,7 +82,8 @@ test('each way a take fails says why and leaves no microphone open', async () =>
   ];
   for (const [reason, helper, end] of ends) {
     const s = setup(helper);
-    await s.d.start('one', true);
+    s.recorder.keep = 'listening';
+    await s.d.start('one');
     end?.(s);
     await settle();
     assert.deepEqual([s.sent.at(-1), s.recorder.recording], [{ id: 'one', kind: 'error', reason }, false], reason);

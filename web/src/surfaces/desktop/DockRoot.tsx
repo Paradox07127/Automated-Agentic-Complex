@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopState } from '../../bridge';
+import type { PressPhase } from '../../../../protocol/ui-bridge/desktop.mts';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { navRoute } from '../../shell/nav';
 import { OptionStack, type OptionStackItem } from '../../ui/game/OptionStack';
@@ -13,9 +14,6 @@ import { useRegions } from './hooks/useRegions';
 import { reasonOrOff } from './reason';
 import { readPresence } from './tags/presence';
 import styles from './DockRoot.module.css';
-
-/** A press of 说话 released sooner than this, in ms, starts a recording that the next click sends. */
-const TAP_MS = 200;
 
 /** What the buttons read of the desktop state. */
 const dockState = (s: DesktopState | null) =>
@@ -31,12 +29,12 @@ export function DockRoot() {
 
   const state = useDesktopState(dockState);
   const { offline } = readPresence(usePresence());
-  /** 说话's recording: `hold` ends at the release, `tap` at the next click. */
-  const [talk, setTalk] = useState<'hold' | 'tap' | null>(null);
+  /** 说话 is held down. */
+  const [held, setHeld] = useState(false);
   /** The recording goes to the shared panel as a draft. */
   const toPanel = useRef(false);
-  /** When the pointer went down on 说话; null once its click was taken. */
-  const pressed = useRef<number | null>(null);
+  /** The pointer's press of 说话 is still to get its click. */
+  const pressed = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
   useRegions(rootRef);
   useContentSize(rootRef);
@@ -44,52 +42,38 @@ export function DockRoot() {
 
   const bridge = getBridge();
   const act = (name: 'quickInput' | 'look' | 'talk' | 'collaborate', arg?: string) =>
-    void bridge.desktop.action(name, arg).catch((e: unknown) => {
-      if (name === 'talk') setTalk(null);
-      bridge.desktop.notice(t('dock.actionFailed', { reason: reasonOrOff(e) }));
-    });
-  const recording = !!state?.dock.talking;
-  const previous = useRef(recording);
-  useEffect(() => {
-    // A destination change applies on the next press. Only the recording owner can end this one.
-    if (previous.current && !recording) setTalk(null);
-    previous.current = recording;
-  }, [recording]);
+    bridge.desktop.action(name, arg).catch((e: unknown) => bridge.desktop.notice(t('dock.actionFailed', { reason: reasonOrOff(e) })));
+  const talk = !!state?.dock.talking;
   const live = state?.live?.on ? state.live : null;
-  const start = (mode: 'hold' | 'tap') => {
-    toPanel.current = !!live?.voice;
-    setTalk(mode);
-    act('talk', 'start');
+  const down = () => {
+    // A destination change applies on the next press.
+    if (!talk) toPanel.current = !!live?.voice;
+    setHeld(true);
+    void act('talk', 'down');
   };
-  const stop = () => {
-    setTalk(null);
-    act('talk', 'stop');
-  };
+  // The shell's answer comes after the state in which a held take ended.
+  const release = (phase: PressPhase) => void act('talk', phase).then(() => setHeld(false));
 
   const onPressStart = (id: string) => {
     if (id !== 'talk') return;
-    pressed.current = performance.now();
-    if (talk === 'tap') stop();
-    else if (!talk) start('hold');
+    pressed.current = true;
+    down();
   };
   const onPressEnd = (id: string, end: 'up' | 'cancel') => {
-    if (id !== 'talk' || pressed.current === null) return;
-    if (end === 'cancel') {
-      // No click follows a cancelled press, so pick() has nothing to swallow.
-      pressed.current = null;
-      if (talk) stop();
-    } else if (talk === 'hold') {
-      if (performance.now() - pressed.current < TAP_MS) setTalk('tap');
-      else stop();
-    }
+    if (id !== 'talk') return;
+    // No click follows a cancelled press.
+    pressed.current = end === 'up';
+    release(end === 'up' ? 'up' : 'end');
   };
   const pick = (id: string) => {
-    if (id === 'quickInput' || id === 'look') act(id);
-    else if (id === 'focus') act('collaborate', 'focus');
-    // A click the pointer made was handled at its press; Enter or Space toggles.
-    else if (pressed.current !== null) pressed.current = null;
-    else if (talk) stop();
-    else start('tap');
+    if (id === 'quickInput' || id === 'look') void act(id);
+    else if (id === 'focus') void act('collaborate', 'focus');
+    else if (pressed.current) pressed.current = false;
+    // Enter or Space.
+    else {
+      down();
+      release('up');
+    }
   };
   const canLook = !!state?.plugins.includes('screen_reading');
   // 说话 greyed for the microphone and 屏幕识读 greyed for its plug-in open their setting rows.
@@ -102,7 +86,7 @@ export function DockRoot() {
   const away = offline ? t('dock.agentdOff') : undefined;
   const voice: OptionStackItem = talk ? {
     id: 'talk', icon: 'icon_profile_voice', live: true,
-    label: t(toPanel.current ? (talk === 'hold' ? 'dock.talkHoldDraft' : 'dock.talkTapDraft') : talk === 'hold' ? 'dock.talkHold' : 'dock.talkTap'),
+    label: t(toPanel.current ? (held ? 'dock.talkHoldDraft' : 'dock.talkTapDraft') : held ? 'dock.talkHold' : 'dock.talkTap'),
   } : {
     id: 'talk', icon: 'icon_profile_voice', live: false,
     label: t(!live ? 'dock.holdToTalk' : live.voice ? 'dock.collabVoice' : 'dock.chatVoice'),
@@ -117,7 +101,7 @@ export function DockRoot() {
   ];
 
   const dock = state?.dock;
-  const open = (!!dock?.open && state?.showHoverHints !== false && !state?.hidden) || !!talk;
+  const open = (!!dock?.open && state?.showHoverHints !== false && !state?.hidden) || talk;
   // Closed, the column stays up until its rows have left.
   const [up, setUp] = useState(open);
   if (open && !up) setUp(true);

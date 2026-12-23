@@ -3,8 +3,8 @@
 import { oneOf } from './json.ts';
 import type { HelperPort } from './push-to-talk.ts';
 
-/** The helper ends a tap's take after this much silence following speech (mic.start `end_silence_ms`), or after this long
- *  without speech (`no_speech_ms`). */
+/** The helper tells once of this much silence after speech (mic.start `end_silence_ms`), or of this long without speech
+ *  (`no_speech_ms`). */
 const END_SILENCE_MS = 800;
 const NO_SPEECH_MS = 8000;
 
@@ -23,7 +23,7 @@ export interface TakeSink {
   partial?(text: string): void;
   /** The first speech in the take, at most once; `began`: about when, Unix ms. */
   heard?(began: number): void;
-  /** A tap's end by silence, after speech or without any. */
+  /** Silence after speech or without any, only to a take that listens on. */
   silence(heard: boolean): void;
   /** The microphone went. */
   lost(): void;
@@ -31,8 +31,6 @@ export interface TakeSink {
 
 interface TakeOptions {
   locale(): Promise<string>;
-  /** The helper ends the take on silence. */
-  tap: boolean;
   /** Partial results while the user speaks. */
   preview?: boolean;
   /** False once the take was let go before its microphone opened. */
@@ -70,6 +68,9 @@ export const normalizeTranscript = (s: string): string => s.replace(/\p{White_Sp
 const voiceLevel = (rms: number) => (rms > 0 ? Math.min(Math.max((20 * Math.log10(rms) + 50) / 50, 0), 1) : 0);
 
 export class Recorder {
+  /** What keeps the take open: the hot key; a button held down, which may be let go to listen on; or nothing, so the helper's
+   *  silence ends it. */
+  keep: 'key' | 'button' | 'listening' = 'key';
   /** The helper's last `microphone` grant. */
   mic: unknown = null;
   /** The locale whose model the helper said is there. */
@@ -105,7 +106,7 @@ export class Recorder {
       t.said = true;
       t.sink.heard?.((data.began_at as number) * 1000);
     // The first speech may come while the helper's `heard` false is on its way.
-    } else if (name === 'mic.silence') t.sink.silence(data.heard as boolean || t.said);
+    } else if (name === 'mic.silence' && this.keep === 'listening') t.sink.silence(data.heard as boolean || t.said);
     else if (name === 'mic.lost') t.sink.lost();
   }
 
@@ -159,7 +160,7 @@ export class Recorder {
     o.opening?.();
     const device = this.ports.device();
     const reply = await helper.request('mic.start', { session: t.session, locale, ...(t.sink.level && { level_events: true }),
-      ...(o.preview && { live_preview: true }), ...(device && { device }), ...(o.tap && { end_silence_ms: END_SILENCE_MS, no_speech_ms: NO_SPEECH_MS }) },
+      ...(o.preview && { live_preview: true }), ...(device && { device }), ...(this.keep !== 'key' && { end_silence_ms: END_SILENCE_MS, no_speech_ms: NO_SPEECH_MS }) },
     t.opening.signal);
     if (reply.ok) return null;
     if (reply.error.code !== 'model_missing') return this.failed('mic.start', reply.error.code);

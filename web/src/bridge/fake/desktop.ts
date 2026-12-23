@@ -171,7 +171,7 @@ export function createFakeDesktop(
         return demo() === 'agentdoff' ? { ok: false, reason: 'agentd' } : { ok: true };
       },
       dictate: async (phase) => {
-        if (phase === 'start') return new Promise((resolve) => (heard = resolve));
+        if (phase === 'down') return new Promise((resolve) => (heard = resolve));
         heard('明天下午三点开会');
         return '';
       },

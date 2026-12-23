@@ -83,7 +83,6 @@
     "sending": "送信中…",
     "connecting": "接続中",
     "opening": "準備中",
-    "voiceCancelled": "音声入力を中止",
     "readingView": "画面を確認中…",
     "noDevice": "マイクが見つかりません",
     "connectionError": "接続切れ。受信は不明",

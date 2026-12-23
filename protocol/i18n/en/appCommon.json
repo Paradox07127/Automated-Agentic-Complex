@@ -48,7 +48,6 @@
   },
   "desktopAction": {
     "quickInputArgs": "quickInput takes {scopeId, files}",
-    "talkArg": "talk takes start or stop",
     "ritual": {
       "working": "The Operator is still working on the last message; please wait",
       "speaking": "The Operator is speaking; try again later",
