@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { appNow } from '../../bridge/clock';
 import { keyText } from '../../bridge/platformText';
 import { AgentdCallError, del, get, put } from '../../bridge/agentd';
 import type { MemoryPausedResponse, MemoryTasksResponse } from '../../bridge/agentd-routes.generated';
-import type { BridgeError } from '../../bridge/protocol';
 import { dropRecordReads } from '../../data/accessReset';
 import { EPISODES_KEY } from '../../data/episodes';
 import { characterMemoryOwner, FACTS_KEY, factsKey, useMemory, type MemoryView } from '../../data/memory';
 import { useRoster } from '../../data/roster';
-import { dayKey, type Fact, type FactKind } from '../../domain';
+import { dayKey } from '../../domain';
+import { bridgeFailure } from '../../domain/errorText';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { usePageParams } from '../../shell/feedback';
@@ -25,39 +25,31 @@ import { Btn, Menu, SearchField } from '../../ui';
 import { GameSeg, Ground, PowerState, WikiTabs } from '../../ui/game';
 import { PipelineView } from '../pipeline/Page';
 import { Archive } from './Archive';
-import { EVIDENCE_KEYS, RUNS_KEY, useLastConsolidation, type Evidence } from './data';
+import { EVIDENCE_KEYS, RUNS_KEY, useLastConsolidation } from './data';
 import { errorText } from './errors';
-import { factText, isCandidate, profileBlock, SRC, SRC_ORDER, stamp } from './model';
+import { isCandidate, profileBlock, SRC, SRC_ORDER, stamp } from './model';
 import { ClearCard } from './Papers';
 import { Off, Unlinked } from './Power';
 import { Projects } from './Projects';
 import { Review } from './Review';
-import { useFacts, type WriteResult } from './useFacts';
+import { useWrites } from './useFacts';
 import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 import styles from './Page.module.css';
 
 type View = 'about' | 'projects' | 'activity' | 'pipeline';
 /** The switches worklog.py `tick` needs before it gathers work projects; 记录 on this page is the fourth. */
 const PROJECT_PLUGINS: PluginId[] = ['daily_brief', 'screen_awareness', 'coding_sessions'];
-/** What a failed write says it could not do (`toast.failed.*`). */
-type FailVerb = 'remember' | 'correct' | 'ignore' | 'delete' | 'lock' | 'unlock' | 'quiet' | 'unquiet';
-
-/** `?view=`; a fact selection or a source opens 档案, otherwise 档案 unless asked for. */
+/** `?view=`; null opens 档案. */
 function viewParam(p: URLSearchParams): View | null {
   const v = p.get('view');
   return v === 'about' || v === 'projects' || v === 'activity' || v === 'pipeline' ? v : null;
 }
 
-/** `?src=` (agentd's source name or its short key) lands as a search for that source's name. */
 function srcQuery(v: string | null): string | null {
   const s = SRC_ORDER.find((x) => x === v || SRC[x].key === v);
   return s ? SRC[s].full : null;
 }
 
-/**
- * 记忆：页签 档案（默认）/ 项目 / 回顾，开发者模式里加 管线；插件关着的页签照常在、图标是挂锁，选中后整页已关闭。
- * 顶栏是「记录」开关，上次整理在它的 ⓘ 里（管线换上它自己的读数），底栏是各页签自己的键位说明和操作。
- */
 export function MemoryPage() {
   const { state, demo, still } = useDemo();
   const params = usePageParams();
@@ -75,7 +67,7 @@ export function MemoryPage() {
   const empty = state === 'empty';
   const dev = useDevMode();
   const facts = useMemo(() => (empty ? [] : mem.data?.facts), [empty, mem.data]);
-  const model = useFacts(facts ?? [], owner);
+  const write = useWrites(owner);
   const [pausedDemo, setPausedDemo] = useState(demo === 'paused');
   // Undefined until GET /memory answers: the switch shows neither 开 nor 关.
   const recording = pausedDemo ? false : mem.data?.recording;
@@ -88,8 +80,7 @@ export function MemoryPage() {
   // 清空 holds the owner it was opened for, and closes (dropping the typed word) once the address names another.
   const [clearing, setClearing] = useState<{ owner: string | null } | null>(null);
   if (clearing && clearing.owner !== owner) setClearing(null);
-  const [exportOff, setExportOff] = useState<string | null>(null);
-  const view: View = picked === 'pipeline' && !dev ? 'about' : (picked ?? 'about');
+  const view: View = picked == null || (picked === 'pipeline' && !dev) ? 'about' : picked;
   const work = useQuery({
     queryKey: ['memory', 'tasks'],
     queryFn: async () => (await get<MemoryTasksResponse>('/memory/tasks?status=active,parked,done,uncertain')).tasks,
@@ -102,36 +93,23 @@ export function MemoryPage() {
   useEffect(() => setPicked(viewParam(params)), [params]);
   useEffect(() => setQ(arrivedQ), [arrivedQ]);
 
-  // /feed memory events (server.py, integration.py, memory_pipeline.py): rows change live, a finished run moves 上次整理.
   const anyPlugin = plugins.light_ai || plugins.daily_brief || plugins.screen_awareness;
   useEffect(() => {
     if (!anyPlugin) return;
-    return getBridge().feed.subscribe(
-      (e) => {
-        if (e.event === 'reset') for (const queryKey of [['memory'], ['pipeline'], EPISODES_KEY]) void qc.invalidateQueries({ queryKey });
-        if (e.event !== 'memory') return;
-        let d: { action?: string; fact_id?: string };
-        try {
-          d = JSON.parse(e.data) as typeof d;
-        } catch {
-          d = {};
-        }
-        // A usage-cap refusal changes no rows, only 上次整理 and the 管线 tab's runs.
-        if (d.action === 'paused') {
-          void qc.invalidateQueries({ queryKey: ['pipeline'] });
-          return void qc.invalidateQueries({ queryKey: RUNS_KEY });
-        }
-        void qc.invalidateQueries({ queryKey: FACTS_KEY });
-        // Any change but an add redacts every run's quotes in agentd (memory.py `_redact_agent_journal`).
-        if (d.action !== 'added') for (const queryKey of [...EVIDENCE_KEYS, ['pipeline']]) void qc.invalidateQueries({ queryKey });
-        if (d.action === 'extracted') for (const queryKey of [RUNS_KEY, ['pipeline']]) void qc.invalidateQueries({ queryKey });
-        const id = d.fact_id;
-        if (d.action === 'added' && id) setFresh((s) => new Set(s).add(id));
-      },
-      () => {
-        for (const queryKey of [['memory'], ['pipeline'], EPISODES_KEY]) void qc.invalidateQueries({ queryKey });
-      },
-    );
+    const reread = (...keys: QueryKey[]) => keys.forEach((queryKey) => void qc.invalidateQueries({ queryKey }));
+    const rereadAll = () => reread(['memory'], ['pipeline'], EPISODES_KEY);
+    return getBridge().feed.subscribe((e) => {
+      if (e.event === 'reset') rereadAll();
+      if (e.event !== 'memory') return;
+      const { action, fact_id: id } = JSON.parse(e.data) as { action: string; fact_id?: string };
+      // A usage-cap refusal changes no rows, only 上次整理 and the 管线 tab's runs.
+      if (action === 'paused') return reread(RUNS_KEY, ['pipeline']);
+      reread(FACTS_KEY);
+      // Any change but an add redacts every run's quotes in agentd (memory.py `_redact_agent_journal`).
+      if (action !== 'added') reread(...EVIDENCE_KEYS, ['pipeline']);
+      if (action === 'extracted') reread(RUNS_KEY);
+      if (action === 'added' && id) setFresh((s) => new Set(s).add(id));
+    }, rereadAll);
   }, [qc, anyPlugin]);
 
   // A fact the list no longer holds keeps no 新 mark; the read an add starts cancels any older one, so it lists the new fact.
@@ -144,39 +122,10 @@ export function MemoryPage() {
   // The daily caps reset at agentd's local midnight (usage.py `_day`), with no event; read 上次整理 again then.
   useEffect(() => {
     if (!runs.capped) return;
-    const midnight = new Date(Date.now());
-    midnight.setHours(24, 0, 0, 0);
-    const timer = setTimeout(() => void qc.invalidateQueries({ queryKey: RUNS_KEY }), midnight.getTime() - Date.now());
+    const midnight = new Date().setHours(24, 0, 0, 0);
+    const timer = setTimeout(() => void qc.invalidateQueries({ queryKey: RUNS_KEY }), midnight - Date.now());
     return () => clearTimeout(timer);
   }, [qc, runs.capped]);
-
-  const report = (r: WriteResult, done: string, verb: FailVerb): boolean => {
-    if (r.ok) toast(done);
-    else toast(t(`toast.failed.${verb}`, { reason: r.conflict ? t('toast.conflict') : r.message }), { severity: r.conflict ? 'warning' : 'danger' });
-    return r.ok;
-  };
-  const write = {
-    confirm: async (f: Fact) => report(await model.confirm(f), t('toast.remembered', { text: f.text }), 'remember'),
-    correct: async (f: Fact, text: string) =>
-      report(await model.correct(f, text), isCandidate(f) ? t('toast.rememberedEdited', { text }) : t('toast.updated'), 'correct'),
-    reject: async (f: Fact) => report(await model.reject(f), t('toast.ignored', { text: f.text }), 'ignore'),
-    forget: async (f: Fact, gone: string[]) => report(await model.forget(f, gone), t('toast.deleted', { text: factText(f) }), 'delete'),
-    mark: async (f: Fact, mark: 'locked' | 'quiet', on: boolean) =>
-      report(
-        await model.mark(f, mark, on),
-        mark === 'locked'
-          ? t(on ? 'toast.locked' : 'toast.unlocked', { text: factText(f) })
-          : t(on ? 'toast.quieted' : 'toast.unquieted', { text: factText(f) }),
-        mark === 'locked' ? (on ? 'lock' : 'unlock') : on ? 'quiet' : 'unquiet',
-      ),
-    add: async (text: string, kind: FactKind) => {
-      const r = await model.add(text, kind);
-      if (!r.ok) toast(t('toast.failed.save', { reason: r.message }), { severity: 'danger' });
-      else toast(r.reinforced ? t('toast.reinforced') : t('toast.added'));
-      return r.ok;
-    },
-  };
-  const jump = (ev: Evidence) => go(ev.k === 'chat' ? { page: 'chat' } : { page: 'overview', tab: 'tm', date: ev.date, ep: ev.ep });
 
   // One PUT at a time: a press before agentd answers is dropped.
   const toggling = useRef(false);
@@ -200,16 +149,12 @@ export function MemoryPage() {
       const saved = await getBridge().files.saveAgentdExport({ path, suggestedName: t('page.exportFile') });
       toast(saved ? (who ? t('toast.exportedOne', { who }) : t('toast.exportedAll')) : t('toast.exportCanceled'));
     } catch (e) {
-      const code = (e as BridgeError | null)?.code;
-      const unsupported = code === 'not_implemented' || code === 'op_not_allowed';
-      if (unsupported) setExportOff(t('page.exportUnsupported'));
-      toast(t('toast.failed.export', { reason: t(code === 'offline' ? 'toast.exportReason.offline' : unsupported ? 'toast.exportReason.unsupported' : 'toast.exportReason.failed') }), { severity: 'danger' });
+      toast(t('toast.failed.export', { reason: t(bridgeFailure(e).code === 'offline' ? 'toast.exportReason.offline' : 'toast.exportReason.failed') }), { severity: 'danger' });
     }
   };
   const onClear = () => {
-    const of = clearing?.owner ?? null;
     setClearing(null);
-    void del<{ facts_deleted: number }>(of ? `/memory?scope=character_facts&character=${encodeURIComponent(of)}` : '/memory?scope=facts')
+    void del<{ facts_deleted: number }>(owner ? `/memory?scope=character_facts&character=${encodeURIComponent(owner)}` : '/memory?scope=facts')
       .then((r) => toast(who ? t('toast.clearedOne', { who, count: r.facts_deleted }) : t('toast.clearedAll', { count: r.facts_deleted })))
       .catch((e: unknown) => toast(t('toast.failed.clear', { reason: errorText(e) }), { severity: 'danger' }))
       // A cleared fact also retires the episodes it cites.
@@ -221,10 +166,9 @@ export function MemoryPage() {
   const memError = state === 'error' ? t('page.storeBusy') : mem.isError && !mem.data && !offline ? errorText(mem.error) : null;
   const asks = facts?.filter(isCandidate).length ?? 0;
   const lastRun = empty ? null : runs.pending ? undefined : runs.lastAt;
-  const any = (facts?.length ?? 0) > 0;
   // GET /memory/export writes the confirmed facts only; 清空 (scope=facts) keeps the name and the birthday.
   const exportable = facts?.some((f) => !isCandidate(f)) ?? false;
-  const clearable = facts?.some((f) => f.kind !== 'name' && f.kind !== 'birthday') ?? false;
+  const clearable = facts?.filter((f) => f.kind !== 'name' && f.kind !== 'birthday') ?? [];
   const actions = (
     <>
       {dev && (
@@ -239,11 +183,11 @@ export function MemoryPage() {
           {
             kind: 'item',
             label: who ? t('page.exportOne', { who }) : t('page.exportAll'),
-            disabled: offline || !exportable || exportOff != null,
-            reason: offline ? t('page.unlinked') : (exportOff ?? t('page.exportNone')),
+            disabled: offline || !exportable,
+            reason: t(offline ? 'page.unlinked' : 'page.exportNone'),
             onSelect: () => void onExport(),
           },
-          ...(clearable ? [{ kind: 'sep' as const }, { kind: 'item' as const, label: t('page.clearMenu'), danger: true, disabled: offline, reason: t('page.unlinked'), onSelect: () => setClearing({ owner }) }] : []),
+          ...(clearable.length > 0 ? [{ kind: 'sep' as const }, { kind: 'item' as const, label: t('page.clearMenu'), danger: true, disabled: offline, reason: t('page.unlinked'), onSelect: () => setClearing({ owner }) }] : []),
         ]}
       />
     </>
@@ -277,7 +221,7 @@ export function MemoryPage() {
       initialSel={sel}
       q={q}
       write={write}
-      onJump={jump}
+      onJump={(ev) => go(ev.k === 'chat' ? { page: 'chat' } : { page: 'overview', tab: 'tm', date: ev.date, ep: ev.ep })}
       onChat={() => go({ page: 'chat' })}
       scope={who}
       actions={actions}
@@ -293,7 +237,7 @@ export function MemoryPage() {
   const capped = lastRun !== undefined && runs.capped && !empty;
   const tools = (
     <span className={styles.tools}>
-      {view === 'about' && any && (
+      {view === 'about' && facts != null && facts.length > 0 && (
         <span className={styles.search}>
           <SearchField look="bar" value={q} label={t('archive.search')} placeholder={t('archive.search')} shortcut={keyText('⌘F')} maxLength={500} onChange={setQ} />
         </span>
@@ -375,7 +319,7 @@ export function MemoryPage() {
       ) : (
         archive
       )}
-      {clearing && <ClearCard who={who} facts={facts?.filter((f) => f.kind !== 'name' && f.kind !== 'birthday') ?? []} onCancel={() => setClearing(null)} onConfirm={onClear} />}
+      {clearing && <ClearCard who={who} facts={clearable} onCancel={() => setClearing(null)} onConfirm={onClear} />}
     </div>
   );
 }

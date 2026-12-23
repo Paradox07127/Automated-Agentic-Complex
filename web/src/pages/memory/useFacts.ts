@@ -1,93 +1,87 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { del, get, isConflict, patch, post, put, seg } from '../../bridge/agentd';
-import type { MemoryCascadeResponse, MemoryFactAddedResponse, MemoryFactVersionResponse } from '../../bridge/agentd-routes.generated';
+import type { MemoryFactAddedResponse, MemoryFactVersionResponse } from '../../bridge/agentd-routes.generated';
 import { FACTS_KEY, factsKey, type MemoryView } from '../../data/memory';
-import { factWrite, type Fact, type FactCounts, type FactKind, type WireFactVersion } from '../../domain';
+import { factWrite, type Fact, type FactKind, type WireFactVersion } from '../../domain';
 import i18next from '../../i18n';
+import { toast } from '../../shell/toast';
 import { errorText } from './errors';
+import { factText, isCandidate } from './model';
 
-export type WriteResult = { ok: true } | { ok: false; conflict: boolean; message: string };
-
-/** `GET /memory/facts/{id}/versions`, read again whenever the fact gets a new version. */
 export const useVersions = (f: Fact) =>
   useQuery({
     queryKey: [...FACTS_KEY, 'versions', f.id, f.version],
     queryFn: async () => (await get<{ versions: WireFactVersion[] }>(`/memory/facts/${seg(f.id)}/versions`)).versions,
   });
 
-/** `GET /memory/facts/{id}/cascade`: the other facts that correcting or deleting f deletes with it, those citing the same observation summary. */
-export const readCascade = async (f: Fact) => (await get<MemoryCascadeResponse>(`/memory/facts/${seg(f.id)}/cascade`)).fact_ids;
+/** `toast.failed.*`: what a failed write could not do. */
+type FailVerb = 'remember' | 'correct' | 'ignore' | 'delete' | 'lock' | 'unlock' | 'quiet' | 'unquiet' | 'save';
 
-interface FactsModel {
-  facts: Fact[];
-  confirm: (f: Fact) => Promise<WriteResult>;
-  reject: (f: Fact) => Promise<WriteResult>;
-  /** `gone`: the ids readCascade showed; agentd refuses with 409 when it would now delete others. */
-  forget: (f: Fact, gone: string[]) => Promise<WriteResult>;
-  correct: (f: Fact, text: string) => Promise<WriteResult>;
-  /** `locked`: consolidation and her memory tool leave it alone; `quiet` (不再提及): kept, never brought up unasked. */
-  mark: (f: Fact, mark: 'locked' | 'quiet', on: boolean) => Promise<WriteResult>;
-  /** `reinforced`: agentd already had this text and strengthened it instead of adding a row. */
-  add: (text: string, kind: FactKind) => Promise<WriteResult & { reinforced?: boolean }>;
-}
-
-/** Writes to `/memory/facts…` with the row's version; the cached row takes the reply, then `GET /memory` is read again. */
-export function useFacts(facts: Fact[], owner: string | null): FactsModel {
+/** Writes to `/memory/facts…` with the row's version. The cached row takes the reply until `GET /memory` is read again. Each says
+ *  in a toast how it went and resolves true when agentd took it. */
+export function useWrites(owner: string | null) {
   const qc = useQueryClient();
+  const { t } = useTranslation('memory');
   const reread = () => void qc.invalidateQueries({ queryKey: FACTS_KEY });
   const setRow = (id: string, next: (f: Fact) => Fact | null) =>
-    qc.setQueryData<MemoryView>(factsKey(owner), (d) => {
-      if (!d) return d;
-      const rows = d.facts.flatMap((f) => (f.id === id ? (next(f) ?? []) : [f]));
-      const counts: FactCounts = { asserted_by_user: 0, confirmed_by_user: 0, observed_context: 0, inferred_hypothesis: 0 };
-      for (const row of rows) counts[row.source] += 1;
-      return { ...d, facts: rows, counts };
-    });
+    qc.setQueryData<MemoryView>(factsKey(owner), (d) => d && { ...d, facts: d.facts.flatMap((f) => (f.id === id ? (next(f) ?? []) : [f])) });
 
-  async function run(write: () => Promise<void>): Promise<WriteResult> {
+  /** `write` resolves to what the toast says once it is done. */
+  async function run(verb: FailVerb, write: () => Promise<string>): Promise<boolean> {
     try {
-      await write();
+      toast(await write());
       reread();
-      return { ok: true };
+      return true;
     } catch (e) {
-      if (isConflict(e)) reread();
-      return { ok: false, conflict: isConflict(e), message: errorText(e) };
+      const conflict = isConflict(e);
+      if (conflict) reread();
+      toast(t(`toast.failed.${verb}`, { reason: conflict ? t('toast.conflict') : errorText(e) }), { severity: conflict ? 'warning' : 'danger' });
+      return false;
     }
   }
 
   return {
-    facts,
-    confirm: (f) =>
-      run(async () => {
+    confirm: (f: Fact) =>
+      run('remember', async () => {
         const r = await post<MemoryFactVersionResponse>(`/memory/facts/${seg(f.id)}/confirm`, factWrite(f));
         setRow(f.id, ({ state: _candidate, ...x }) => ({ ...x, version: r.version, source: 'confirmed_by_user', how: i18next.t('memory:fact.confirmedHow') }));
+        return t('toast.remembered', { text: f.text });
       }),
-    reject: (f) =>
-      run(async () => {
+    reject: (f: Fact) =>
+      run('ignore', async () => {
         await post(`/memory/facts/${seg(f.id)}/reject`, factWrite(f));
         setRow(f.id, () => null);
+        return t('toast.ignored', { text: f.text });
       }),
-    forget: (f, gone) =>
-      run(async () => {
+    /** `gone`: the ids the card showed; agentd refuses with 409 when it would now delete others. */
+    forget: (f: Fact, gone: string[]) =>
+      run('delete', async () => {
         await del(`/memory/facts/${seg(f.id)}?expected_version=${f.version}&cascade=${gone.map(seg).join(',')}`);
         setRow(f.id, () => null);
+        return t('toast.deleted', { text: factText(f) });
       }),
-    correct: (f, text) =>
-      run(async () => {
+    correct: (f: Fact, text: string) =>
+      run('correct', async () => {
         const r = await patch<MemoryFactVersionResponse>(`/memory/facts/${seg(f.id)}`, factWrite(f, text));
         setRow(f.id, (x) => ({ ...x, text, version: r.version }));
+        return isCandidate(f) ? t('toast.rememberedEdited', { text }) : t('toast.updated');
       }),
-    mark: (f, mark, on) =>
-      run(async () => {
+    /** `locked`: consolidation and her memory tool leave it alone; `quiet` (不再提及): kept, never brought up unasked. */
+    mark: (f: Fact, mark: 'locked' | 'quiet', on: boolean) => {
+      const verb = mark === 'locked' ? (on ? 'lock' : 'unlock') : on ? 'quiet' : 'unquiet';
+      return run(verb, async () => {
         await (mark === 'locked' ? put(`/memory/facts/${seg(f.id)}/locked`, { locked: on }) : put(`/memory/facts/${seg(f.id)}/quiet`, { quiet: on }));
         setRow(f.id, (x) => ({ ...x, [mark]: on }));
-      }),
-    add: async (text, kind) => {
-      let reinforced = false;
-      const r = await run(async () => {
-        reinforced = (await post<MemoryFactAddedResponse>('/memory/facts', { text, kind, ...(owner ? { owner: `character:${owner}` } : {}) })).reinforced === true;
+        return t(({ lock: 'toast.locked', unlock: 'toast.unlocked', quiet: 'toast.quieted', unquiet: 'toast.unquieted' } as const)[verb], { text: factText(f) });
       });
-      return r.ok ? { ...r, reinforced } : r;
     },
+    add: (text: string, kind: FactKind) =>
+      run('save', async () => {
+        const r = await post<MemoryFactAddedResponse>('/memory/facts', { text, kind, ...(owner ? { owner: `character:${owner}` } : {}) });
+        return r.reinforced ? t('toast.reinforced') : t('toast.added');
+      }),
   };
 }
+
+export type FactWrites = ReturnType<typeof useWrites>;

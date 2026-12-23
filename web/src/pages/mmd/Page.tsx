@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge, type CharacterEntry, type MmdEntry, type PreviewControl, type PreviewView } from '../../bridge';
 import { useRoster } from '../../data/roster';
 import type { CharacterProfile } from '../../domain';
-import i18next from '../../i18n';
+import { bridgeFailure } from '../../domain/errorText';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
@@ -37,13 +37,11 @@ import { MediaDialog } from './MediaDialog';
 import { MocapTry } from './MocapTry';
 import { Setlist } from './Setlist';
 import { Status, type StatusLine } from './Status';
-import { stopDesk } from './stopDesk';
 import { Timeline } from './Timeline';
 import { useMmdImport } from './useMmdImport';
 import { useSetlist } from './useSetlist';
 import styles from './Page.module.css';
 
-const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
 const NO_ROSTER: CharacterEntry[] = [];
 
 type MmdTab = 'library' | 'mocap';
@@ -53,21 +51,17 @@ const TABS: Array<Omit<GameTab, 'label'> & { id: MmdTab }> = [
   { id: 'mocap', icon: 'g-shot' },
 ];
 
-/** What the character page gives its MMD pane: the heads row's switch and the room under the scene. */
 export interface MmdShell {
   /** The head a switch runs to; '' locks every head (a switch from the tray). */
   pending: string | null;
   onPick: (c: CharacterProfile) => void;
-  /** The heads row's 「+」: the page's import. */
   onImport: () => void;
-  /** The page's switch: a failed one is said on the stage, with 重试. */
   sw: SwitchState;
   onRetry: () => void;
   onDismiss: () => void;
   onScene?: (s: SceneReport) => void;
 }
 
-/** 角色 › MMD：左边舞台（页内预览）、时间线和桌面播放条，右边「舞蹈库 · 视频动捕」两个页签。舞蹈库由所有角色共用；选中的舞蹈在行下展开检查器，角色的演出列表在库下面。 */
 export function MmdPage({ shell }: { shell: MmdShell }) {
   const { t } = useTranslation(['mmd', 'common', 'features', 'plugins']);
   const qc = useQueryClient();
@@ -80,7 +74,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const dance = usePlugins().dance;
   const sync = useMmdSync(canAvatar && dance);
   const rosterQ = useRoster(canAvatar);
-  const noCatalog = !canAvatar || codeOf(rosterQ.error) === 'not_implemented';
+  const noCatalog = !canAvatar || bridgeFailure(rosterQ.error).code === 'not_implemented';
   const roster = noCatalog ? NO_ROSTER : rosterQ.data;
   const rosterError = !noCatalog && rosterQ.isError;
   const roles = roster?.filter((c) => !c.damaged);
@@ -166,7 +160,6 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   }, [looping]);
   // The import result shown last; picking another dance folds it away until the next import.
   const [seen, setSeen] = useState<typeof mmdImport.note>(null);
-  // Each click on a row plays its dance on the stage from the start.
   const [request, setRequest] = useState(0);
 
   const noCharacter = !canAvatar ? t('page.noRenderer') : roster?.length === 0 ? t('page.noOperators') : null;
@@ -176,10 +169,9 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   // A failed refetch keeps the old data; the library shows the failure, so nothing here acts on those entries. Off, the cache of a read before stays unused.
   const entries = dance && ch && list.data?.ok && !list.isError ? list.data.entries : [];
   const visible = filtered(entries, current, filter, query);
-  const picked = visible.find((e) => e.id === sel) ?? visible[0];
+  const picked = visible.rows.find((e) => e.id === sel) ?? visible.rows[0];
   const why = picked ? notBaked(stateOf(picked, current)) : null;
   const baked = picked != null && why == null;
-  // Her MMD dances: only these can be in her list.
   const mine = dance && ch ? (motions.data ?? []).filter((a) => a.id.startsWith('mmd_')) : [];
   const ids = mine.map((a) => a.id);
   const setlist = useSetlist(current, ids, toast, lib && dance && !offline && !switching);
@@ -187,14 +179,12 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   // Only the dance the desktop plays: her reports, 4 a second, draw the timeline alone.
   const [deskId, setDeskId] = useState<string | null>(null);
   useEffect(() => getBridge().avatar.onActionProgress((p) => setDeskId(p?.id ?? null)), []);
-  // 舞蹈播放: where the desktop plays a dance, a config.json row like the character page's.
   const charSettings = useCharSettings(canAvatar);
   const native = charSettings.q.data;
   const trackRow = native?.rows['rnd.track'];
   const track =
     native && trackRow?.options
       ? {
-          // 全屏居中 before 原地, as the play bar orders them.
           options: [...trackRow.options].sort((x, y) => Number(x.value !== 'stage') - Number(y.value !== 'stage')),
           value: String(native.saved['rnd.track'] ?? trackRow.default),
           onChange: (v: string) =>
@@ -219,7 +209,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     // Each read runs motion_tool over the whole music file; refresh() reads it again after a change.
     staleTime: Infinity,
   });
-  const detail = detailQ.data?.ok && detailQ.data.detail.id === picked?.id ? detailQ.data.detail : null;
+  const detail = detailQ.data?.ok ? detailQ.data.detail : null;
   // `not_baked` is the dance not synced yet, not a failed read.
   const detailMiss = detailQ.data?.ok === false && detailQ.data.reason !== 'not_baked' ? detailQ.data : null;
   const detailError = detailQ.isError
@@ -239,12 +229,16 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     void (loop ? getBridge().avatar.playAction(id, 1, { loop: true }) : getBridge().avatar.playAction(id, 1)).then(
       () => setLooping(loop ? { character: of, id } : null),
       (e: unknown) => {
-        const code = codeOf(e) ?? '';
-        if (!playStopped(code)) toast(PLAY_REFUSED[code] ?? i18next.t('mmd:page.playFailed'), { severity: playRefusedSeverity(code) });
+        const code = bridgeFailure(e).code ?? '';
+        if (!playStopped(code)) toast(PLAY_REFUSED[code] ?? t('page.playFailed'), { severity: playRefusedSeverity(code) });
       },
     );
   };
-  const stop = () => void stopDesk().then((ok) => ok && setLooping(null));
+  const stop = () =>
+    void getBridge().avatar.stopAction().then(
+      () => setLooping(null),
+      (e: unknown) => toast(t('page.stopFailed', { reason: refusal(e) }), { severity: 'danger' }),
+    );
   const add = (id: string) => setlist.put([...setlist.items, id]);
   const addable = (id: string) => ids.includes(id) && !setlist.items.includes(id);
   const onKey = (e: MmdEntry, key: string) => {
@@ -346,7 +340,6 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                   label={t('page.deckAria')}
                   hint={
                     <>
-                      {/* Where a dance plays means nothing before there is one. */}
                       {track && (
                         <>
                           <span className={styles.cap}>{t('page.deskOn')}</span>
@@ -394,14 +387,14 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                       action={importKey(false)}
                       empty={importKey(true)}
                       data={ch ? list.data : undefined}
-                      error={list.isError && (codeOf(list.error) ?? null)}
+                      error={list.isError && bridgeFailure(list.error).code}
                       onRetry={() => void list.refetch()}
                       current={current}
                       sel={picked?.id}
                       onPick={pick}
+                      shown={visible}
                       filter={filter}
                       onFilter={setFilter}
-                      query={query}
                       place={(e) =>
                         !ids.includes(e.id)
                           ? null
@@ -458,7 +451,6 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   );
 }
 
-/** The timeline with the desktop's play of its dance and the control of it. */
 function DeskTimeline(p: Omit<ComponentProps<typeof Timeline>, 'desk' | 'onControl'>) {
   const transport = useActionTransport(toast);
   return <Timeline {...p} desk={transport.progress?.id === p.entry.id ? transport.progress : null} onControl={transport.control} />;
@@ -470,16 +462,12 @@ interface StageProps {
   action: string | undefined;
   request: number;
   loop: boolean;
-  /** She is not running or a switch runs: no preview. */
   blocked: boolean;
   why: string | null;
-  /** The desktop plays the selected dance: the preview stops. */
   desk: boolean;
-  /** A switch that failed: its line, 重试 and 关闭. */
   failure: { text: string; onRetry: () => void; onDismiss: () => void } | null;
 }
 
-/** 舞台：外壳把页内预览按这支舞的镜头和音乐画在这个矩形里，停在第 0 帧等时间线的播放键；里面不放可点的东西。 */
 function Stage(p: StageProps) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
   const [el, setEl] = useState<HTMLDivElement | null>(null);

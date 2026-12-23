@@ -21,14 +21,7 @@ import { dayKey } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 
 type SourceKind = 'work_events' | 'raw';
-type Metadata = Record<string, unknown>;
-interface Activity {
-  id: string;
-  at: number;
-  origin: string;
-  metadata: Metadata;
-  excerpt: string;
-}
+type Activity = ObservationSourcesResponse['items'][number];
 interface SourceRead {
   text?: string;
   next_offset?: number | null;
@@ -43,18 +36,12 @@ interface Reference {
 
 const KEY = ['memory', 'activity'];
 const SOURCE_ID = /^(?:obs|work)-[a-f0-9]{32}$/;
-let dayFormat: { locale: string; format: Intl.DateTimeFormat } | null = null;
-const day = (t: number) => {
-  const locale = intlLocale();
-  if (dayFormat?.locale !== locale) dayFormat = { locale, format: new Intl.DateTimeFormat(locale, { month: 'long', day: 'numeric', weekday: 'short' }) };
-  return dayFormat.format.format(t);
-};
+const day = (t: number) => new Date(t).toLocaleDateString(intlLocale(), { month: 'long', day: 'numeric', weekday: 'short' });
 const SLICE_SECONDS = 600;
 const KINDS: ReadonlyArray<{ id: SourceKind; icon: 'history' | 'eye' }> = [
   { id: 'work_events', icon: 'history' },
   { id: 'raw', icon: 'eye' },
 ];
-/** Origin names by origin id; two are the features that read them. */
 const ORIGIN = {
   work_event: 'memory:review.origin.work_event', native_ax: 'memory:review.origin.native_ax', native_ax_tree: 'memory:review.origin.native_ax_tree',
   browser: 'memory:review.origin.browser', input_event: 'memory:review.origin.input_event', selection: 'memory:review.origin.selection',
@@ -64,14 +51,12 @@ const STATES = ['working', 'reading', 'comparing', 'investigating', 'blocked', '
 
 /** agentd answered 200 with `error`: the source expired or was excluded, so a retry cannot read it. */
 class Gone extends Error {}
-/** Screenshots agentd keeps (capture.py `image_size`). */
-const IMAGE_TYPES = ['image/png', 'image/jpeg'];
 
-const field = (m: Metadata, key: string) => (typeof m[key] === 'string' ? (m[key] as string) : '');
+const field = ({ metadata: m }: Activity, key: string) => (typeof m[key] === 'string' ? m[key] : '');
 const originName = (origin: string) => (Object.hasOwn(ORIGIN, origin) ? i18next.t(ORIGIN[origin as keyof typeof ORIGIN]) : '');
 const stateName = (state: string) => ((STATES as readonly string[]).includes(state) ? i18next.t(`memory:review.state.${state as (typeof STATES)[number]}`) : '');
-const title = (item: Activity) => field(item.metadata, 'title') || field(item.metadata, 'app') || field(item.metadata, 'url_host') || originName(item.origin) || i18next.t('memory:review.untitled');
-const kindOf = (item: Activity) => stateName(field(item.metadata, 'state')) || originName(item.origin) || i18next.t('memory:review.observed');
+const title = (item: Activity) => field(item, 'title') || field(item, 'app') || field(item, 'url_host') || originName(item.origin) || i18next.t('memory:review.untitled');
+const kindOf = (item: Activity) => stateName(field(item, 'state')) || originName(item.origin) || i18next.t('memory:review.observed');
 
 function eventOf(text: string): { title?: string; summary?: string; evidence?: Reference[] } | null {
   try {
@@ -82,7 +67,6 @@ function eventOf(text: string): { title?: string; summary?: string; evidence?: R
   }
 }
 
-/** 回顾：她看到过的原始记录，左栏工作片段 / 原始观察，中栏按 10 分钟分段的行（回车搜索），右栏原文或证据；`reads` 为假时（屏幕感知关着）不读。 */
 export function Review({ reads = true }: { reads?: boolean }) {
   const { t } = useTranslation(['memory', 'common']);
   const narrow = useNarrow();
@@ -113,14 +97,9 @@ export function Review({ reads = true }: { reads?: boolean }) {
           setSel(null);
           void client.resetQueries({ queryKey: KEY });
         }
-        if (e.event !== 'observation') return;
-        try {
-          const event = JSON.parse(e.data) as { analysis_id?: string };
-          // Only the lists: the open source or screenshot did not change.
-          if (event.analysis_id) void client.invalidateQueries({ queryKey: KEY, predicate: (q) => KINDS.some((k) => k.id === q.queryKey[2]) });
-        } catch {
-          // An event with an unreadable body does not change the visible records.
-        }
+        // Only the lists: the open source or screenshot did not change.
+        if (e.event === 'observation' && (JSON.parse(e.data) as { analysis_id?: string }).analysis_id)
+          void client.invalidateQueries({ queryKey: KEY, predicate: (q) => KINDS.some((k) => k.id === q.queryKey[2]) });
       },
       () => void client.invalidateQueries({ queryKey: KEY }),
     );
@@ -129,7 +108,6 @@ export function Review({ reads = true }: { reads?: boolean }) {
   useEffect(() => {
     if (!reads) return;
     return getBridge().settings.onChange(({ ids }) => {
-      // accessReset.ts drops the reads themselves.
       if (isAccessChange(ids)) setSel(null);
     });
   }, [reads]);
@@ -180,7 +158,7 @@ export function Review({ reads = true }: { reads?: boolean }) {
           const slice = Math.floor(item.at / SLICE_SECONDS);
           const start = slice * SLICE_SECONDS * 1000;
           const head = i === 0 || Math.floor(items[i - 1]!.at / SLICE_SECONDS) !== slice;
-          const summary = field(item.metadata, 'summary') || (item.origin === 'work_event' ? eventOf(item.excerpt)?.summary : item.excerpt);
+          const summary = field(item, 'summary') || (item.origin === 'work_event' ? eventOf(item.excerpt)?.summary : item.excerpt);
           return (
             <div key={item.id} data-activity={item.id}>
               {head && (
@@ -253,7 +231,6 @@ export function Review({ reads = true }: { reads?: boolean }) {
   );
 }
 
-/** A record's text, or a work event's summary and its evidence; each piece of evidence opens in place, 返回片段 goes back. */
 function ActivityDetail({ item, onBrief, onClose }: { item: Activity; onBrief: () => void; onClose?: () => void }) {
   const { t } = useTranslation('memory');
   const [source, setSource] = useState<Reference>({ observation_id: item.id, ...(item.origin === 'screen_keyframe' ? { image: true } : {}) });
@@ -283,12 +260,12 @@ function ActivityDetail({ item, onBrief, onClose }: { item: Activity; onBrief: (
     gcTime: 0,
     queryFn: async () => {
       const reply = await get<{ content?: Array<{ mimeType: string; data: string }> }>(`/observation/sources/${seg(target)}/image`);
-      const entry = reply.content?.find((x) => IMAGE_TYPES.includes(x.mimeType));
-      if (!entry?.data || entry.data.length > 6 * 1024 * 1024) throw new Gone(i18next.t('memory:review.imageGone'));
+      const entry = reply.content?.[0];
+      if (!entry) throw new Gone(i18next.t('memory:review.imageGone'));
       return `data:${entry.mimeType};base64,${entry.data}`;
     },
   });
-  const text = read.data?.pages.map((p) => p.text ?? '').join('') ?? '';
+  const text = read.data?.pages.map((p) => p.text).join('') ?? '';
   const event = original && item.origin === 'work_event' ? eventOf(text) : null;
   const error = source.image ? image.error : read.error;
   const evidence = (Array.isArray(event?.evidence) ? event.evidence : []).filter((entry) => typeof entry?.observation_id === 'string' && SOURCE_ID.test(entry.observation_id));

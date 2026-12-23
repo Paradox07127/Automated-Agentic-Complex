@@ -7,7 +7,6 @@ export type StatusLine =
   | { kind: 'sync'; who: string; stage: string; done: number; total: number; fraction: number }
   | { kind: 'note'; ok: boolean; text: string };
 
-/** 库顶状态条：同一格一次只说一件事（导入 > 同步 > 上次导入的结果）。 */
 export function Status({ line }: { line: StatusLine }) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
   if (line.kind === 'note')

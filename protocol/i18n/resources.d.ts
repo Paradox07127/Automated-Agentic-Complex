@@ -4601,7 +4601,6 @@ export interface Resources {
       "exportOne": "导出 {{who}} 的记忆",
       "exportAll": "导出全部记忆",
       "exportNone": "尚无可导出的记忆",
-      "exportUnsupported": "当前窗口不支持保存文件",
       "exportFile": "记忆.json",
       "clearMenu": "清空记忆…",
       "pendingMark": "存在待确认项",
@@ -4644,7 +4643,6 @@ export interface Resources {
       },
       "exportReason": {
         "offline": "后台服务未运行，请重启后台服务后再导出",
-        "unsupported": "当前窗口不支持保存文件",
         "failed": "后台服务未能提供导出内容，或文件未能写入所选位置；请再试一次，若已选过保存位置请换一个"
       },
       "remembered": "已记住：{{text}}",

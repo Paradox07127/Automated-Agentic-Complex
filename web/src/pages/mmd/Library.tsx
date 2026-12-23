@@ -11,28 +11,22 @@ type MmdState = MmdEntry['characters'][number];
 
 const PENDING: MmdState = { id: '', state: 'pending', reason: null };
 
-/** Her bake state of a dance; a character the library has not reached yet waits for the sync. */
 export const stateOf = (e: MmdEntry, character: string): MmdState => e.characters.find((c) => c.id === character) ?? PENDING;
 
-/** Why a dance does not play on her; null once it is baked. */
 export const notBaked = (s: MmdState): string | null => (s.state === 'baked' ? null : s.state === 'failed' ? motionImportReason(s.reason ?? '', undefined) : i18next.t('mmd:library.awaitingSync'));
 
 export type MmdFilter = 'all' | 'ready';
 
 const FILTERS: readonly MmdFilter[] = ['all', 'ready'];
 
-/** How many dances she can play; the filter chips show only when some can and some cannot. */
-const counts = (entries: MmdEntry[], current: string) => {
-  const ready = entries.filter((e) => stateOf(e, current).state === 'baked').length;
-  return { ready, tabs: ready > 0 && ready < entries.length };
-};
-
-/** The rows a filter chip and the search keep; the chip keeps every row while the chips are not drawn. */
-export const filtered = (entries: MmdEntry[], current: string, f: MmdFilter, query = '', tabs?: boolean) => {
+/** The rows a filter chip and the search keep. The chips are drawn (`tabs`) only when she can play some dances and not others; else every row stays. */
+export function filtered(entries: MmdEntry[], current: string, filter: MmdFilter, query: string): { rows: MmdEntry[]; tabs: boolean } {
+  const ready = entries.filter((e) => stateOf(e, current).state === 'baked');
+  const tabs = ready.length > 0 && ready.length < entries.length;
   const q = query.trim().toLowerCase();
-  const tab = f === 'all' || !(tabs ?? counts(entries, current).tabs) ? entries : entries.filter((e) => stateOf(e, current).state === 'baked');
-  return q ? tab.filter((e) => [e.title, e.role, e.project].some((x) => x?.toLowerCase().includes(q))) : tab;
-};
+  const rows = tabs && filter === 'ready' ? ready : entries;
+  return { rows: q ? rows.filter((e) => [e.title, e.role, e.project].some((x) => x?.toLowerCase().includes(q))) : rows, tabs };
+}
 
 interface LibraryProps {
   data: MmdListResult | undefined;
@@ -42,31 +36,24 @@ interface LibraryProps {
   current: string;
   sel: string | undefined;
   onPick: (e: MmdEntry) => void;
-  filter?: MmdFilter;
-  onFilter?: (f: MmdFilter) => void;
-  /** The page's search above the list. */
-  query?: string;
+  /** `filtered` of the read's entries. */
+  shown: { rows: MmdEntry[]; tabs: boolean };
+  filter: MmdFilter;
+  onFilter: (f: MmdFilter) => void;
   /** A row's right end: its place in her list (yellow, 1-based), its +, or nothing. */
-  place?: (e: MmdEntry) => { queue?: number; onAdd?: () => void; addOff?: string | null } | null;
-  /** A key the selected row does not handle itself (Enter, +, F2, Delete). */
-  onKey?: (e: MmdEntry, key: string) => boolean;
-  /** What opens under the selected row (its inspector). */
-  open?: (e: MmdEntry) => ReactNode;
-  /** The heading's right end, after the filter: the page's 导入 MMD…. */
-  action?: ReactNode;
-  /** The empty library's one action: the page's 导入 MMD… as the primary key. */
-  empty?: ReactNode;
-  /** Between the heading and the rows: the page's search and its status strip. */
-  under?: ReactNode;
+  place: (e: MmdEntry) => { queue?: number; onAdd?: () => void; addOff?: string | null } | null;
+  onKey: (e: MmdEntry, key: string) => boolean;
+  open: (e: MmdEntry) => ReactNode;
+  action: ReactNode;
+  empty: ReactNode;
+  under: ReactNode;
 }
 
-/** m:ss of a dance's length. */
 export const length = (s: number) => {
   const t = Math.round(s);
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
 };
 
-/** 读取失败：失败灯和原因，下面「重试」。MMD 页的每个读失败条都用它。 */
 export function ReadError({ message, onRetry }: { message: string; onRetry: () => void }) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
   return (
@@ -79,7 +66,6 @@ export function ReadError({ message, onRetry }: { message: string; onRetry: () =
   );
 }
 
-/** 舞曲库：「所有角色共用」标题和数目，右边 全部 / 可播放 和页面给的导入键，下面页面给的搜索；每支舞一条深色行：▶、名字、镜头 / 音乐 / 口型标签、待同步、时长、行尾黄色序号或白圆 +；选中的行下面展开它的检查器。库空时是引导导入的空状态。 */
 export function Library(p: LibraryProps) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
   const list = useRef<HTMLUListElement>(null);
@@ -124,9 +110,7 @@ export function Library(p: LibraryProps) {
       </>
     );
 
-  const { tabs } = counts(d.entries, p.current);
-  const f = tabs ? (p.filter ?? 'all') : 'all';
-  const rows = filtered(d.entries, p.current, f, p.query, tabs);
+  const { rows, tabs } = p.shown;
 
   const onKeyDown = (e: MmdEntry, i: number) => (k: KeyboardEvent<HTMLLIElement>) => {
     if (!(k.target as HTMLElement).matches('button[aria-pressed]')) return;
@@ -137,7 +121,7 @@ export function Library(p: LibraryProps) {
       if (!next) return;
       p.onPick(next);
       list.current?.querySelector<HTMLButtonElement>(`[data-mmd="${next.id}"] button[aria-pressed]`)?.focus();
-    } else if (e.id === p.sel && p.onKey?.(e, k.key)) k.preventDefault();
+    } else if (e.id === p.sel && p.onKey(e, k.key)) k.preventDefault();
   };
 
   return (
@@ -146,9 +130,9 @@ export function Library(p: LibraryProps) {
         tabs && (
           <JumpChips
             label={t('library.filter')}
-            value={f}
+            value={p.filter}
             options={FILTERS.map((x) => ({ value: x, label: t(x === 'all' ? 'library.all' : 'library.playable') }))}
-            onPick={(v) => p.onFilter?.(v as MmdFilter)}
+            onPick={(v) => p.onFilter(v as MmdFilter)}
           />
         ),
       )}
@@ -157,7 +141,7 @@ export function Library(p: LibraryProps) {
           const s = stateOf(e, p.current);
           const why = notBaked(s);
           const on = e.id === p.sel;
-          const end = p.place?.(e);
+          const end = p.place(e);
           return (
             <li key={e.id} className={styles.row} role="group" aria-label={e.title} data-mmd={e.id} data-state={s.state} data-selected={on || undefined} onKeyDown={onKeyDown(e, i)}>
               <DarkRow
@@ -187,7 +171,7 @@ export function Library(p: LibraryProps) {
                 {...(end?.queue != null ? { queue: end.queue } : {})}
                 {...(end?.onAdd ? { onAdd: end.onAdd, addLabel: t('library.add'), ...(end.addOff != null ? { addDisabled: true, addDisabledReason: end.addOff } : {}) } : {})}
               />
-              {on && p.open?.(e)}
+              {on && p.open(e)}
             </li>
           );
         })}

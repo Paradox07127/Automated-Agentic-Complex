@@ -17,28 +17,20 @@ import { ymd } from './model';
 import { Block, DetailCol, DetailHead, List, Lnk, Panel, Row, Glyph, useNarrow } from './parts';
 import styles from './Cols.module.css';
 
-export type WorkTask = MemoryTasksResponse['tasks'][number];
-type WorkSession = MemoryTaskResponse['sessions'][number];
+type WorkTask = MemoryTasksResponse['tasks'][number];
 
-type Status = 'active' | 'parked' | 'done' | 'uncertain';
 /** worklog.py task statuses, in the order the groups are listed, with each group's micro label. */
-const STATUS: ReadonlyArray<{ id: Status; en: string }> = [
+const STATUS = [
   { id: 'active', en: 'Active' },
   { id: 'parked', en: 'Parked' },
   { id: 'done', en: 'Done' },
   { id: 'uncertain', en: 'Uncertain' },
-];
+] as const;
+type Status = (typeof STATUS)[number]['id'];
 
 const statusLabel = (t: TFunction<['memory', 'common']>, s: Status) => (s === 'active' ? t('common:status.inProgress') : t(`projects.status.${s}`));
 
-/** Search over the title, goal and progress, as the fact list searches its text. */
-function projectMatches(t: WorkTask, q: string): boolean {
-  const s = q.trim().toLowerCase();
-  return !s || `${t.title} ${t.goal} ${t.progress}`.toLowerCase().includes(s);
-}
-
-export interface ProjectsProps {
-  /** GET /memory/tasks; undefined while it loads. */
+interface ProjectsProps {
   tasks: WorkTask[] | undefined;
   error: string | null;
   onRetry: () => void;
@@ -47,36 +39,35 @@ export interface ProjectsProps {
   onSession: (id: string, at: number) => void;
 }
 
-/** 项目：搜索和按状态分组的「00.101 名称 / 项目 日期 会话数」行（空组不列），右栏目标、进展、下一步和会话；目标记错了可以改。 */
 export function Projects({ tasks, error, onRetry, initialQ, onSession }: ProjectsProps) {
   const { t } = useTranslation(['memory', 'common']);
   const narrow = useNarrow();
   const [q, setQ] = useState(initialQ);
   const [sel, setSel] = useState<string | null>(null);
   const [drawer, setDrawer] = useState(false);
-  const all = [...(tasks ?? [])].sort((a, b) => STATUS.findIndex((s) => s.id === a.status) - STATUS.findIndex((s) => s.id === b.status) || b.last_at - a.last_at);
-  const shown = all.filter((x) => projectMatches(x, q));
+  const all = STATUS.flatMap((s) => (tasks ?? []).filter((x) => x.status === s.id).sort((a, b) => b.last_at - a.last_at));
+  const needle = q.trim().toLowerCase();
+  const shown = all.filter((x) => `${x.title} ${x.goal} ${x.progress}`.toLowerCase().includes(needle));
   const open = shown.find((x) => x.id === sel) ?? (narrow ? undefined : shown[0]);
-  const statusName = (s: Status) => statusLabel(t, s);
 
   let list;
-  if (error != null) list = <List>{<ErrBar message={t('projects.readFailed', { reason: error })} onRetry={onRetry} />}</List>;
+  if (error != null) list = <List><ErrBar message={t('projects.readFailed', { reason: error })} onRetry={onRetry} /></List>;
   else if (tasks == null)
     list = (
       <List>
         <Skel rows={6} height={58} />
       </List>
     );
-  else if (tasks.length === 0) list = <List>{<Empty size="compact" title={t('projects.none')} />}</List>;
-  else if (shown.length === 0) list = <List>{<Empty inline title={t('projects.noMatch')} action={<Lnk onClick={() => setQ('')}>{t('archive.clearFilter')}</Lnk>} />}</List>;
+  else if (tasks.length === 0) list = <List><Empty size="compact" title={t('projects.none')} /></List>;
+  else if (shown.length === 0) list = <List><Empty inline title={t('projects.noMatch')} action={<Lnk onClick={() => setQ('')}>{t('archive.clearFilter')}</Lnk>} /></List>;
   else
     list = (
       <List label={t('common:nav.projects')}>
         {STATUS.map((s) => {
           const rows = shown.filter((x) => x.status === s.id);
           return rows.length === 0 ? null : (
-            <div key={s.id} role="group" aria-label={statusName(s.id)} className={styles.grp}>
-              <SecHead title={statusName(s.id)} count={rows.length} micro={s.en} />
+            <div key={s.id} role="group" aria-label={statusLabel(t, s.id)} className={styles.grp}>
+              <SecHead title={statusLabel(t, s.id)} count={rows.length} micro={s.en} />
               {rows.map((task) => (
                 <div key={task.id} data-project={task.id}>
                   <Row
@@ -128,7 +119,6 @@ export function Projects({ tasks, error, onRetry, initialQ, onSession }: Project
   );
 }
 
-/** GET /memory/tasks/{id}: the goal, progress and next step, and the sessions that worked on it; 改目标 is PATCH with the revision. */
 function ProjectDetail({ task, onSession, onClose }: { task: WorkTask; onSession: (id: string, at: number) => void; onClose?: () => void }) {
   const { t: tr } = useTranslation(['memory', 'common']);
   const dev = useDevMode();
@@ -136,12 +126,10 @@ function ProjectDetail({ task, onSession, onClose }: { task: WorkTask; onSession
   const q = useQuery({ queryKey: ['memory', 'task', task.id], queryFn: () => get<MemoryTaskResponse>(`/memory/tasks/${seg(task.id)}`) });
   const t = q.data?.task ?? task;
   const [goal, setGoal] = useState<string | null>(null);
-  // The revision the goal edit started from, sent as expected_revision.
   const [rev, setRev] = useState(t.revision);
   const typed = useRef(goal);
   typed.current = goal;
   const [busy, setBusy] = useState(false);
-  const session = (s: WorkSession) => `${s.agent_name ?? tr('common:nav.operator')} │ ${formatClock(secToMs(s.start))}`;
   const edit = () => {
     setGoal(t.goal);
     setRev(t.revision);
@@ -232,7 +220,7 @@ function ProjectDetail({ task, onSession, onClose }: { task: WorkTask; onSession
         ) : (
           <Lines>
             {q.data.sessions.map((s) => (
-              <Line key={s.id} at={session(s)} end={<Lnk onClick={() => onSession(s.id, secToMs(s.start))}>{tr('projects.viewInBrief')}</Lnk>}>
+              <Line key={s.id} at={`${s.agent_name ?? tr('common:nav.operator')} │ ${formatClock(secToMs(s.start))}`} end={<Lnk onClick={() => onSession(s.id, secToMs(s.start))}>{tr('projects.viewInBrief')}</Lnk>}>
                 {s.title}
               </Line>
             ))}

@@ -4,7 +4,6 @@ import { Btn } from '../../ui';
 import { ReadError } from './Library';
 import styles from './Inspector.module.css';
 
-/** The music's offset in seconds to two places; a lead of the music is written with a minus. */
 const offsetText = (s: number) => `${s < 0 ? '−' : ''}${Math.abs(s).toFixed(2)}`;
 
 interface InspectorProps {
@@ -20,7 +19,6 @@ interface InspectorProps {
   onRemove: () => void;
 }
 
-/** 检查器「当前舞蹈」（.cr-insp），在选中的行下面展开：音乐偏移、映射的表情数、眨眼、切镜次数、视场角连成一行，没有的项不画；底下更换音频、重命名，「删除…」靠右。 */
 export function Inspector({ entry, detail, readError, onRetry, editOff, onMedia, onRename, onRemove }: InspectorProps) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
   const face = detail?.face;

@@ -1,9 +1,9 @@
-// 换音源：给一支舞换一个音频或去掉音源，带音乐偏移；mmd.setMedia 在选择音频时打开文件面板。
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MmdEntry } from '../../bridge';
 import { Btn, Field } from '../../ui';
 import { GameSeg, Pop } from '../../ui/game';
+import { offsetOf } from './ImportDialog';
 import styles from './ImportDialog.module.css';
 
 interface MediaDialogProps {
@@ -17,8 +17,8 @@ export function MediaDialog({ entry, onSave, onCancel }: MediaDialogProps) {
   const [bgm, setBgm] = useState<'pick' | 'none'>('pick');
   const [offset, setOffset] = useState('');
   const offsetId = useId();
-  const n = offset.trim() === '' ? null : Number(offset);
-  const bad = bgm === 'pick' && n !== null && !Number.isFinite(n);
+  const n = offsetOf(offset);
+  const bad = bgm === 'pick' && n === undefined;
   return (
     <Pop
       open
@@ -30,7 +30,7 @@ export function MediaDialog({ entry, onSave, onCancel }: MediaDialogProps) {
           <Btn onClick={onCancel}>
             {t('common:actions.cancel')}
           </Btn>
-          <Btn variant="primary" disabled={bad} disabledReason={t('import.badOffset')} onClick={() => onSave({ bgm, bgmStartS: bgm === 'pick' ? n : null })}>
+          <Btn variant="primary" disabled={bad} disabledReason={t('import.badOffset')} onClick={() => onSave({ bgm, bgmStartS: bgm === 'pick' ? n! : null })}>
             {t(bgm === 'pick' ? 'media.pickAudio' : 'media.removeAudio')}
           </Btn>
         </>

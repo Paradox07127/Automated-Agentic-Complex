@@ -1,4 +1,3 @@
-// 导入 MMD 的确认单：mmd.scan 认出的身体动作、口型、镜头、音源，用户挑好后 mmd.importScan。
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Btn, Field, Fold, IconBtn, Select } from '../../ui';
@@ -17,14 +16,14 @@ const titleOk = (t: string) => {
   return n >= 1 && n <= 64;
 };
 
-/** The task card's title separator ` · `: it is part of the stored title, not page copy, so check-copy's ` │ ` rule does not apply. */
-const PART = ` ${String.fromCodePoint(0xb7)} `;
+/** Part of the stored title, unlike the page's ` │ `. */
+const PART = ' \u00b7 ';
 
 /** Each dance's title: the song's, and the body's label after it when the project has more than one. */
 const itemTitle = (song: string, scan: MmdScan, body: number) => (scan.bodies.length === 1 ? song.trim() : `${song.trim()}${PART}${scan.bodies[body]!.label}`);
 
 /** The offset field: empty is none, else a finite number of seconds; undefined when it does not read. */
-const offsetOf = (text: string): number | null | undefined => {
+export const offsetOf = (text: string): number | null | undefined => {
   if (text.trim() === '') return null;
   const n = Number(text);
   return Number.isFinite(n) ? n : undefined;
@@ -33,7 +32,7 @@ const offsetOf = (text: string): number | null | undefined => {
 const index = (v: string) => (v === NONE ? null : Number(v));
 const choice = (i: number | null) => (i === null ? NONE : String(i));
 
-export interface ImportDialogProps {
+interface ImportDialogProps {
   token: string;
   scan: MmdScan;
   onImport: (plan: MmdImportPlan) => void;
@@ -66,10 +65,8 @@ export function ImportDialog({ token, scan, onImport, onCancel, onPickAudio }: I
         : audio !== NONE && bgmStartS === undefined
           ? t('import.badOffset')
           : null;
-  const submit = () => {
-    if (why != null) return;
-    onImport({ token, items, face: index(face), camera: index(camera), audio: index(audio), bgmStartS: audio === NONE ? null : (bgmStartS ?? null), project: song.trim() });
-  };
+  const submit = () =>
+    onImport({ token, items, face: index(face), camera: index(camera), audio: index(audio), bgmStartS: audio === NONE ? null : bgmStartS!, project: song.trim() });
   const toggle = (i: number, on: boolean) => setPicked((p) => (on ? [...p, i].sort((a, b) => a - b) : p.filter((x) => x !== i)));
   const pickAudio = () => void onPickAudio().then((i) => i !== null && setAudio(String(i)));
   const options = (list: Array<{ name: string }>) => [{ value: NONE, label: t('import.none') }, ...list.map((f, i) => ({ value: String(i), label: f.name }))];
@@ -86,7 +83,7 @@ export function ImportDialog({ token, scan, onImport, onCancel, onPickAudio }: I
           <Btn onClick={onCancel}>
             {t('common:actions.cancel')}
           </Btn>
-          <Btn variant="primary" disabled={why != null} disabledReason={why ?? ''} onClick={submit}>
+          <Btn variant="primary" disabled={why != null} disabledReason={why ?? undefined} onClick={submit}>
             {t('common:actions.import')}
           </Btn>
         </>

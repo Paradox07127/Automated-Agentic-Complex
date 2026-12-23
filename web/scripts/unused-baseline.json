@@ -45,8 +45,6 @@
  "src/pages/diag/useDiagActions.ts: why",
  "src/pages/inbox/notes.ts: NoteKind",
  "src/pages/inbox/notes.ts: NoteSection",
- "src/pages/memory/Projects.tsx: WorkTask",
- "src/pages/memory/model.ts: FIELD",
  "src/pages/overview/briefDay.ts: BriefCount",
  "src/pages/overview/briefDay.ts: BriefItem",
  "src/pages/overview/briefDay.ts: BriefLine",

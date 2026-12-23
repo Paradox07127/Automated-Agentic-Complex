@@ -1,23 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { getBridge, type ImportedMotion } from '../../bridge';
-import type { MotionImport } from '../character/useMotionImport';
 import { motionImportReason } from '../../features/character/labels';
 import type { MmdImportPlan, MmdScan } from '../../../../protocol/ui-bridge/motion.mts';
 import i18next from '../../i18n';
 import { refusal } from './labels';
 
 interface MmdImport {
-  /** Scanning, importing or changing a dance's music. */
   running: boolean;
   /** The last result line, gone once the next scan starts; null before the first and after a cancel. */
-  note: MotionImport['note'];
-  /** The scan waiting for the user's choices. */
+  note: { ok: boolean; text: string } | null;
   pending: { token: string; scan: MmdScan } | null;
   /** A panel's files or folder, or the files of the drop `{ drop }` names. */
   scan: (from: { folder: boolean } | { drop: string }) => void;
-  /** Imports the pending scan by `plan`. */
   confirm: (plan: MmdImportPlan) => void;
-  /** Drops the pending scan. */
   cancel: () => void;
   /** Adds music picked anywhere to the pending scan; its index in `pending.scan.audio`, null when none was added. */
   pickAudio: () => Promise<number | null>;
@@ -30,10 +25,7 @@ const importedText = (actions: ImportedMotion[]) => {
   return n ? i18next.t('mmd:note.importedHints', { titles: quoted(actions), count: n }) : i18next.t('mmd:note.imported', { titles: quoted(actions) });
 };
 
-type Fail = 'importFailed' | 'parseFailed' | 'audioFailed';
-
-/** `mmd.scan`, then `mmd.pickScanAudio`, `mmd.importScan` of the choices or `mmd.dropScan`; `mmd.setMedia`. One at a time; `onImported` runs once the
- *  avatar is back with a new dance, with the dances an import added (none after `mmd.setMedia`). */
+/** One scan, import or change of music at a time; `onImported` runs once the avatar is back, with the dances an import added (none after `setMedia`). */
 export function useMmdImport(onImported: (added: ImportedMotion[]) => void): MmdImport {
   const [running, setRunning] = useState(false);
   const [note, setNote] = useState<MmdImport['note']>(null);
@@ -41,7 +33,7 @@ export function useMmdImport(onImported: (added: ImportedMotion[]) => void): Mmd
   // Only the latest scan lands: the host drops an older pending one when a new scan starts.
   const scans = useRef(0);
   const scanning = useRef(false);
-  const failed = (reason: string, key: Fail = 'importFailed') => setNote({ ok: false, text: i18next.t(`mmd:note.${key}`, { reason }), reason });
+  const failed = (reason: string, key: 'importFailed' | 'parseFailed' | 'audioFailed') => setNote({ ok: false, text: i18next.t(`mmd:note.${key}`, { reason }) });
   // The host keeps a pending scan's unpacked files until it is dropped: a page gone drops its own.
   const live = useRef(true);
   const held = useRef(pending);
@@ -94,14 +86,13 @@ export function useMmdImport(onImported: (added: ImportedMotion[]) => void): Mmd
           if (r.ok) setNote({ ok: true, text: importedText(r.actions) });
           else {
             const reason = motionImportReason(r.reason, r.detail);
-            const stuck = plan.items[r.actions.length]?.title;
-            if (r.actions.length === 0) failed(reason);
-            else setNote({ ok: false, text: i18next.t('mmd:note.partial', { titles: quoted(r.actions), stuck: String(stuck), reason }), reason });
+            if (r.actions.length === 0) failed(reason, 'importFailed');
+            else setNote({ ok: false, text: i18next.t('mmd:note.partial', { titles: quoted(r.actions), stuck: plan.items[r.actions.length]!.title, reason }) });
           }
         },
         (e: unknown) => {
           setRunning(false);
-          failed(refusal(e));
+          failed(refusal(e), 'importFailed');
         },
       );
   };
@@ -117,25 +108,19 @@ export function useMmdImport(onImported: (added: ImportedMotion[]) => void): Mmd
     setPending(null);
   };
 
-  const pickAudio = (): Promise<number | null> => {
-    const was = pending;
-    if (!was) return Promise.resolve(null);
-    return getBridge()
-      .mmd.pickScanAudio(was.token)
-      .then(
-        (r) => {
-          if (r.ok) {
-            setPending((p) => (p?.token === was.token ? { token: p.token, scan: r.scan } : p));
-            return r.audio;
-          }
-          if (r.reason !== 'cancelled') failed(motionImportReason(r.reason, r.detail), 'audioFailed');
-          return null;
-        },
-        (e: unknown) => {
-          failed(refusal(e), 'audioFailed');
-          return null;
-        },
-      );
+  const pickAudio = async (): Promise<number | null> => {
+    const { token } = pending!;
+    try {
+      const r = await getBridge().mmd.pickScanAudio(token);
+      if (r.ok) {
+        setPending((p) => (p?.token === token ? { token, scan: r.scan } : p));
+        return r.audio;
+      }
+      if (r.reason !== 'cancelled') failed(motionImportReason(r.reason, r.detail), 'audioFailed');
+    } catch (e) {
+      failed(refusal(e), 'audioFailed');
+    }
+    return null;
   };
 
   const setMedia = (id: string, media: { bgm: 'pick' | 'none'; bgmStartS: number | null }) => {

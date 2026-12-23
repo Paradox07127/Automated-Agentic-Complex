@@ -20,7 +20,6 @@ const reasons = (): Readonly<Record<string, string>> => ({
   no_attention: i18next.t('memory:errors.no_attention'),
 });
 
-/** One short line for a failed request; never the raw JSON. */
 export const errorText = (e: unknown): string =>
   callErrorText(e, {
     codes: reasons(),

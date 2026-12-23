@@ -9,15 +9,15 @@ import { useDevMode } from '../../shell/devMode';
 import { useEvidence, type Evidence } from './data';
 import { errorText } from './errors';
 import { unmasked } from '../../i18n/unmask';
-import { byText, catName, catOf, CATS, factText, howText, isDormant, recentText, SRC, stamp, sum, useSpark, ymd } from './model';
+import { byText, catLabel, catOf, CATS, factText, howText, isDormant, recentText, SRC, stamp, sum, usesPerDay, ymd } from './model';
 import { Block, DetailHead, Lnk, Quote, SrcMark } from './parts';
 import { useVersions } from './useFacts';
 import styles from './Detail.module.css';
 import parts from './parts.module.css';
 
-/** 她用到它: a 14-day ruler, one tick per day with uses (a count when more than one), today a yellow line. */
-function UseAxis({ spark, now }: { spark: number[]; now: number }) {
+function UseAxis({ fact, now }: { fact: Fact; now: number }) {
   const { t } = useTranslation('memory');
+  const spark = usesPerDay(fact, now);
   const at = (i: number) => `${((i + 0.5) / 14) * 100}%`;
   const day = (i: number) => new Date(now - (13 - i) * DAY);
   const label = (d: Date) => `${d.getMonth() + 1}.${d.getDate()}`;
@@ -45,7 +45,6 @@ function UseAxis({ spark, now }: { spark: number[]; now: number }) {
   );
 }
 
-/** 出处: the chat line it was read from, or the episode she saw; nothing at all means the user added it here. */
 function Source({ fact, now, onJump }: { fact: Fact; now: number; onJump: (ev: Evidence) => void }) {
   const { t } = useTranslation(['memory', 'common']);
   const { ev, pending, error } = useEvidence(fact, now);
@@ -80,7 +79,6 @@ function Source({ fact, now, onJump }: { fact: Fact; now: number; onJump: (ev: E
   );
 }
 
-/** A detail panel: title bar, a scrolling body and a foot bar; the projects and review details use it as well. wikiItemIn plays as it mounts. */
 export function Frame({ head, foot, children, id }: { head: ReactNode; foot?: ReactNode; children: ReactNode; id?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useGameClip(gameClips.wikiItemIn, ref, { autoplay: true });
@@ -95,11 +93,8 @@ export function Frame({ head, foot, children, id }: { head: ReactNode; foot?: Re
   );
 }
 
-/** A line of text in a detail body. */
 export const Text = ({ children }: { children: ReactNode }) => <p className={styles.text}>{children}</p>;
-/** A short grey note in a detail body or foot. */
 export const Note = ({ children }: { children: ReactNode }) => <span className={styles.note}>{children}</span>;
-/** One dated line in a detail list (a use, a session): date, what, an optional jump. */
 export const Line = ({ at, children, end }: { at: string; children: ReactNode; end?: ReactNode }) => (
   <div className={styles.use}>
     <span className="num">{at}</span>
@@ -120,21 +115,15 @@ interface DetailProps {
   onDelete: () => void;
   onMark: (mark: 'locked' | 'quiet', on: boolean) => void;
   onJump: (ev: Evidence) => void;
-  /** The drawer's close button; absent in the wide column. */
   onClose?: () => void;
 }
 
-/**
- * 这条记忆：标题条（编号只在开发者模式）、正文（修改时是文本框）、来源、记下时间和近 14 天用到几次、出处，
- * 用到明细和版本历史收在一个默认收起的折叠行里；底部修改，⋯ 里是锁定、不再提及和删除。
- */
 export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark, onJump, onClose }: DetailProps) {
   const { t } = useTranslation(['memory', 'common']);
   const [draft, setDraft] = useState(f.text);
   // The version the edit started from: a newer one read meanwhile is not silently written over.
   const [base, setBase] = useState(f);
   const [saving, setSaving] = useState(false);
-  // Each edit starts from the stored text, also when Enter on the list opened it.
   const [was, setWas] = useState(editing);
   if (was !== editing) {
     setWas(editing);
@@ -151,10 +140,8 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark
     live.current = true;
     return () => void (live.current = false);
   }, []);
-  // The version 恢复 is writing back, shown in place of its link until agentd answers.
   const [restoring, setRestoring] = useState<number | null>(null);
-  const cat = CATS.find((c) => c.id === catOf(f));
-  const spark = useSpark(f, now);
+  const { en } = CATS.find((c) => c.id === catOf(f))!;
   const versionsRead = useVersions(f);
   const versions = versionsRead.data;
   const history = versions != null && versions.length > 1;
@@ -209,7 +196,7 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark
     </>
   );
   return (
-    <Frame id={f.id} head={<DetailHead title={cat ? catName(cat.id) : ''} micro={dev ? `${cat?.en ?? ''} / ${f.id.slice(0, 6)}` : (cat?.en ?? '')} {...(onClose ? { onClose } : {})} />} foot={foot}>
+    <Frame id={f.id} head={<DetailHead title={catLabel(f)} micro={dev ? `${en} / ${f.id.slice(0, 6)}` : en} {...(onClose ? { onClose } : {})} />} foot={foot}>
         {editing && base.version !== f.version && (
           <Note>
             {t('detail.updatedElsewhere', { text: factText(f) })} <Lnk onClick={reload}>{t('detail.loadLatest')}</Lnk>
@@ -286,7 +273,7 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark
           <Fold label={t('detail.history')}>
             {f.uses.length > 0 && (
               <Block title={t('detail.uses')}>
-                <UseAxis spark={spark} now={now} />
+                <UseAxis fact={f} now={now} />
                 <Lines>
                   {f.uses.slice(0, 3).map((u) => (
                     <Line key={`${u.line_id}-${u.at}`} at={stamp(u.at, now)}>

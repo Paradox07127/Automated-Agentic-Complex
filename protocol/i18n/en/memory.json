@@ -7,7 +7,6 @@
     "exportOne": "Export {{who}}’s Memories",
     "exportAll": "Export All Memories",
     "exportNone": "No memories to export yet",
-    "exportUnsupported": "This window can’t save files",
     "exportFile": "memory.json",
     "clearMenu": "Clear Memories…",
     "pendingMark": "Pending confirmation",
@@ -50,7 +49,6 @@
     },
     "exportReason": {
       "offline": "the background service isn’t running; restart it, then export again",
-      "unsupported": "this window can’t save files",
       "failed": "the background service couldn’t provide the export, or the file couldn’t be written to the chosen place; try again, and pick another location if you had chosen one"
     },
     "remembered": "Remembered: {{text}}",

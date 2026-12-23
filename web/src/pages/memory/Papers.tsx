@@ -10,6 +10,7 @@ import styles from './Papers.module.css';
  * `gone`: the other memories that go with it, null for one this view did not read. */
 export function DeleteCard({ fact, gone, onCancel, onConfirm }: { fact: Fact; gone: Array<Fact | null>; onCancel: () => void; onConfirm: () => void }) {
   const { t } = useTranslation(['memory', 'common']);
+  const shown = gone.filter((f) => f != null);
   return (
     <Dialog
       open
@@ -31,30 +32,23 @@ export function DeleteCard({ fact, gone, onCancel, onConfirm }: { fact: Fact; go
       <div className={styles.paper}>
         <q>{factText(fact)}</q>
         <p>{t('papers.deleteNoCite')}</p>
-        {gone.length > 0 && <Gone gone={gone} />}
+        {gone.length > 0 && (
+          <>
+            <p>{t('papers.gone.delete')}</p>
+            <ul>
+              {shown.map((f) => (
+                <li key={f.id}>{factText(f)}</li>
+              ))}
+              {shown.length < gone.length && (
+                <li>
+                  <Trans t={t} i18nKey="papers.goneMore" count={gone.length - shown.length} components={{ num: <span className="num" /> }} />
+                </li>
+              )}
+            </ul>
+          </>
+        )}
       </div>
     </Dialog>
-  );
-}
-
-/** The other memories a deletion takes with it; null for one this view did not read. */
-function Gone({ gone }: { gone: Array<Fact | null> }) {
-  const { t } = useTranslation('memory');
-  const shown = gone.filter((f): f is Fact => f != null);
-  return (
-    <>
-      <p>{t('papers.gone.delete')}</p>
-      <ul>
-        {shown.map((f) => (
-          <li key={f.id}>{factText(f)}</li>
-        ))}
-        {shown.length < gone.length && (
-          <li>
-            <Trans t={t} i18nKey="papers.goneMore" count={gone.length - shown.length} components={{ num: <span className="num" /> }} />
-          </li>
-        )}
-      </ul>
-    </>
   );
 }
 
@@ -108,14 +102,12 @@ export function ClearCard({ who, facts, onCancel, onConfirm }: { who: string | n
   );
 }
 
-/** 新增一条记忆: the yellow-headed game pop; the text and its category; 保存 is the pop's one yellow button. */
-export function AddPop({ onCancel, onSave }: { onCancel: () => void; onSave: (text: string, kind: FactKind) => Promise<boolean> }) {
+export function AddPop({ onCancel, onSave }: { onCancel: () => void; onSave: (text: string, kind: FactKind) => Promise<void> }) {
   const { t } = useTranslation(['memory', 'common']);
   const [text, setText] = useState('');
   const [kind, setKind] = useState<FactKind>('preference');
   const [busy, setBusy] = useState(false);
   const save = () => {
-    if (!text.trim() || busy) return;
     setBusy(true);
     void onSave(text.trim(), kind).then(() => setBusy(false));
   };

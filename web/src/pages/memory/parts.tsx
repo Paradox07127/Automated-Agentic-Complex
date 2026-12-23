@@ -8,29 +8,25 @@ import { SRC } from './model';
 import styles from './parts.module.css';
 import side from './Side.module.css';
 
-/** Glyphs the shared icon set has no shape for, drawn on a 24 grid. */
 const PATHS = {
   eye: 'M12 5c5 0 9 4.5 10.5 7C21 14.5 17 19 12 19S3 14.5 1.5 12C3 9.5 7 5 12 5zm0 3.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z',
   history: 'M13 3a9 9 0 1 1-8.6 11.6l2.8-.9A6 6 0 1 0 8 8.4L10 10H3V3l2.6 2.6A9 9 0 0 1 13 3zM12 7h2v5l3.5 2.1-1 1.7L12 13.2z',
   folder: 'M2 4h8l2 2.5h10V20H2z',
 } as const;
-type GlyphName = keyof typeof PATHS;
 
-export const Glyph = ({ name, size = 20 }: { name: GlyphName; size?: number }) => (
+export const Glyph = ({ name, size = 20 }: { name: keyof typeof PATHS; size?: number }) => (
   <svg className={styles.glyph} width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
     <path fillRule="evenodd" d={PATHS[name]} />
   </svg>
 );
 
-/** Below 1200 px the detail column folds into a drawer that opens over the list. */
 export const useNarrow = (): boolean => useMaxWidth(1199);
 
 /** Source mark: filled = 你说的, dot = 你确认的, half = 她看到的, dashed hatch = 她猜的; the word goes beside it. */
 export const SrcMark = ({ src }: { src: MemorySource }) => <i className={styles.sg} data-s={SRC[src].key} aria-hidden="true" />;
 
-/** Dark data panel with corner ticks; the rows and the detail sit on it in both themes. */
-export const Panel = ({ children, label }: { children: ReactNode; label?: string }) => (
-  <div className={styles.pn} data-theme="dark" role={label ? 'region' : undefined} aria-label={label}>
+export const Panel = ({ children }: { children: ReactNode }) => (
+  <div className={styles.pn} data-theme="dark">
     {children}
   </div>
 );
@@ -46,7 +42,6 @@ interface RowProps {
   onClick: NonNullable<SharedRowProps['onClick']>;
 }
 
-/** Record row: the shared list row with a lead (source mark, glyph or time) before the title and the status tags at the right. */
 export function Row({ lead, title, sub, end, selected, fresh, onClick }: RowProps) {
   const { t } = useTranslation('memory');
   return (
@@ -70,7 +65,6 @@ export function Row({ lead, title, sub, end, selected, fresh, onClick }: RowProp
   );
 }
 
-/** Detail title bar (profile tab, picked): yellow divider, title, micro label, barcode; the drawer adds a close button. */
 export function DetailHead({ title, micro, onClose }: { title: ReactNode; micro: string; onClose?: () => void }) {
   const { t } = useTranslation('common');
   return (
@@ -86,7 +80,6 @@ export function DetailHead({ title, micro, onClose }: { title: ReactNode; micro:
   );
 }
 
-/** Detail block under a group title; the note sits at the title's right end. */
 export const Block = ({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) => (
   <section className={side.blk} aria-label={title}>
     <SecHead title={title} right={note} />
@@ -94,7 +87,6 @@ export const Block = ({ title, note, children }: { title: string; note?: ReactNo
   </section>
 );
 
-/** Quoted source: a left rule, the line or what she saw, a meta line with its jump; a large closing quote mark behind. */
 export const Quote = ({ children, meta }: { children: ReactNode; meta?: ReactNode }) => (
   <div className={side.ev}>
     <div className={side.evt}>{children}</div>
@@ -102,14 +94,12 @@ export const Quote = ({ children, meta }: { children: ReactNode; meta?: ReactNod
   </div>
 );
 
-/** A jump or a reset inside a panel: the text button. */
 export const Lnk = ({ children, onClick }: { children: ReactNode; onClick: () => void }) => (
   <Btn variant="text" size="sm" onClick={onClick}>
     {children}
   </Btn>
 );
 
-/** The right column: always there when wide; below 1200 px the shared drawer, its content bringing its own title bar and close key. */
 export function DetailCol({ narrow, open, label, onClose, children }: { narrow: boolean; open: boolean; label: string; onClose: () => void; children: ReactNode }) {
   if (!narrow)
     return (
@@ -124,7 +114,6 @@ export function DetailCol({ narrow, open, label, onClose, children }: { narrow: 
   );
 }
 
-/** Scrollable list body of a panel. */
 export const List = ({ children, label }: { children: ReactNode; label?: string }) => (
   <div className={styles.list} role={label ? 'group' : undefined} aria-label={label}>
     {children}

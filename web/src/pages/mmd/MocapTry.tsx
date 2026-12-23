@@ -1,4 +1,3 @@
-// MMD ›「视频动捕」: follow a shared screen live or pick a local video, run the external mocap service + anime retarget, and preview on stage.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -10,6 +9,7 @@ import {
   type PickedHandle,
 } from '../../bridge';
 import { get } from '../../bridge/agentd';
+import { bridgeFailure } from '../../domain/errorText';
 import { MOCAP_SERVICE, type WireComponents } from '../../bridge/components';
 import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
@@ -33,8 +33,6 @@ interface MocapTryProps {
   hidden: boolean;
 }
 
-type SourceMode = 'live' | 'file';
-
 interface LiveStats {
   fps: number;
   totalMs: number;
@@ -45,8 +43,7 @@ interface LiveStats {
 }
 
 type Run =
-  | { phase: 'idle' }
-  | { phase: 'busy' }
+  | { phase: 'idle' | 'busy' }
   | { phase: 'done'; clip: Extract<MocapCaptureResult, { ok: true }> }
   | { phase: 'failed'; reason: string };
 
@@ -69,14 +66,9 @@ const REASONS = [
 ] as const;
 const known = (reason: string): reason is (typeof REASONS)[number] => (REASONS as readonly string[]).includes(reason);
 
-function mocapReason(reason: string): string {
-  return known(reason) ? i18next.t(`mmd:mocap.reason.${reason}`) : i18next.t('mmd:mocap.reason.other');
-}
+/** `reason` in words; one it has no words for reads as `other`. */
+const mocapReason = (reason: string, other: 'other' | 'unreachable' = 'other') => i18next.t(`mmd:mocap.reason.${known(reason) ? reason : other}`);
 
-/** Why the health check failed; one it has no words for reads as an unreachable service, not as a failed capture. */
-const unreachable = (reason: string) => mocapReason(known(reason) ? reason : 'unreachable');
-
-/** The engine a clip was made with, as 识别方式 names it; one it does not name reads as 自动. */
 const ENGINE_LABEL: Record<string, 'mocap.instant' | 'mocap.gpu'> = { instant: 'mocap.instant', gemx_fah: 'mocap.gpu' };
 
 // agentd's ALLOWED_VIDEO_EXTS; it reads a name without an extension as an MP4.
@@ -89,9 +81,8 @@ const videoTypeOk = (name: string) => {
 // agentd's MAX_VIDEO_BYTES (agent/agentd/mocap/service.py).
 const MAX_VIDEO_MB = 256;
 
-const codeOf = (e: unknown) => (e as { code?: string } | null)?.code ?? '';
+const errorReason = (e: unknown, other?: 'unreachable') => mocapReason(bridgeFailure(e).code ?? '', other);
 
-/** A failed call's toast: `key` is the whole sentence, the renderer's answer its reason. */
 const failed = (key: 'pickFailed' | 'playFailed', toast: Toast) => (e: unknown) => {
   toast(i18next.t(`mmd:mocap.${key}`, { reason: refusal(e) }), { severity: 'danger' });
 };
@@ -104,7 +95,7 @@ export function MocapTry(p: MocapTryProps) {
   const [unread, setUnread] = useState(false);
   // Why the set-up service did not answer 设置 › 测试's call on entering; null while it did or is not asked yet.
   const [down, setDown] = useState<string | null>(null);
-  const [sourceMode, setSourceMode] = useState<SourceMode>('live');
+  const [sourceMode, setSourceMode] = useState<'live' | 'file'>('live');
   const [video, setVideo] = useState<PickedHandle | null>(null);
   const [engine, setEngine] = useState<MocapEngine>('auto');
   const [includeHands, setIncludeHands] = useState(true);
@@ -114,7 +105,7 @@ export function MocapTry(p: MocapTryProps) {
   const [run, setRun] = useState<{ character: string; inputs: string; run: Run }>({ character: p.character, inputs: '', run: { phase: 'idle' } });
   const [sources, setSources] = useState<MocapScreenSource[]>([]);
   const [sourcesLoaded, setSourcesLoaded] = useState(false);
-  const [selectedSourceId, setSelectedSourceId] = useState<string>('');
+  const [selectedSourceId, setSelectedSourceId] = useState('');
   const [loadingSources, setLoadingSources] = useState(false);
   const [starting, setStarting] = useState(false);
   const [liveActive, setLiveActive] = useState(false);
@@ -122,51 +113,33 @@ export function MocapTry(p: MocapTryProps) {
   const [liveStats, setLiveStats] = useState<LiveStats | null>(null);
   // Null until the renderer's hello is known: the button stays on.
   const [livePose, setLivePose] = useState<boolean | null>(null);
-  const live = useRef(true);
   const asked = useRef(0);
   const [preview, setPreview] = useState('');
-  const liveActiveRef = useRef(false);
-  const streamIdRef = useRef('live-1');
-  // The shell was told of the follow in streamIdRef and not yet of its end.
-  const hostStartedRef = useRef(false);
-  // One per live follow: a stream or pump of an ended one stops instead of running beside the next.
-  const session = useRef(0);
+  // The stream id of the follow the shell was told of and not yet of its end; the loop of an ended one stops when it is another.
+  const stream = useRef<string | null>(null);
   const liveOptsRef = useRef({ includeHands: true, includeFace: true, animeStyle: true });
   liveOptsRef.current = { includeHands, includeFace, animeStyle };
   const enabled = usePlugins().motion_capture;
 
   const stopLiveStream = (reportError = false) => {
-    const wasStarted = hostStartedRef.current;
-    hostStartedRef.current = false;
-    liveActiveRef.current = false;
-    session.current += 1;
-    if (live.current) {
-      setPreview('');
-      setLiveActive(false);
-      setStarting(false);
-      setLiveStats(null);
-    }
-    if (wasStarted) {
+    const streamId = stream.current;
+    stream.current = null;
+    setPreview('');
+    setLiveActive(false);
+    setStarting(false);
+    setLiveStats(null);
+    if (streamId)
       void getBridge()
-        .mocap.stopLive({ streamId: streamIdRef.current })
+        .mocap.stopLive({ streamId })
         .catch((e: unknown) => {
-          if (reportError) p.toast(t('mocap.stopFailed', { reason: mocapReason(codeOf(e)) }), { severity: 'danger' });
+          if (reportError) p.toast(t('mocap.stopFailed', { reason: errorReason(e) }), { severity: 'danger' });
         });
-    }
   };
-
-  useEffect(() => {
-    live.current = true;
-    return () => {
-      live.current = false;
-      stopLiveStream();
-    };
-  }, []);
 
   const checkService = () =>
     void testMocap().then(
-      (r) => live.current && setDown(r.ok ? null : unreachable(r.reason ?? '')),
-      (e: unknown) => live.current && setDown(unreachable(codeOf(e))),
+      (r) => setDown(r.ok ? null : mocapReason(r.reason ?? '', 'unreachable')),
+      (e: unknown) => setDown(errorReason(e, 'unreachable')),
     );
 
   const readServices = () => {
@@ -174,7 +147,6 @@ export function MocapTry(p: MocapTryProps) {
     setDown(null);
     getBridge()
       .services.read()
-      // 应用内置 is there once it is installed.
       .then(({ mocap }) =>
         mocap.mode === 'app'
           ? get<WireComponents>('/components').then((b) => ({ none: !b.store.installed.some((c) => c.id === MOCAP_SERVICE), unpublished: noMocapVersion(b) }))
@@ -182,12 +154,11 @@ export function MocapTry(p: MocapTryProps) {
       )
       .then(
         ({ none, unpublished }) => {
-          if (!live.current) return;
           setOff(none);
           setUnpublished(unpublished);
           if (!none) checkService();
         },
-        () => live.current && setUnread(true),
+        () => setUnread(true),
       );
   };
 
@@ -198,19 +169,17 @@ export function MocapTry(p: MocapTryProps) {
     getBridge()
       .avatar.details()
       .then(
-        (d) => live.current && setLivePose(d.livePose),
-        () => live.current && setLivePose(null),
+        (d) => setLivePose(d.livePose),
+        () => setLivePose(null),
       );
   }, [enabled, p.hidden]);
 
-  useEffect(() => {
-    stopLiveStream();
-  }, [p.character]);
+  useEffect(() => () => stopLiveStream(), [p.character]);
 
   // A hidden window draws no frames, so the follow would wait on one while its capture stays open.
   useEffect(() => {
     const hide = () => {
-      if (document.visibilityState !== 'hidden' || !hostStartedRef.current) return;
+      if (document.visibilityState !== 'hidden' || !stream.current) return;
       stopLiveStream();
       setLiveError(t('mocap.hiddenStopped'));
     };
@@ -225,17 +194,15 @@ export function MocapTry(p: MocapTryProps) {
       .mocap.listSources()
       .then(
         (list) => {
-          if (!live.current) return;
           setSources(list);
+          setSelectedSourceId((prev) => (list.some((s) => s.id === prev) ? prev : list[0]?.id ?? ''));
           setSourcesLoaded(true);
-          setSelectedSourceId((prev) => (prev && list.some((s) => s.id === prev) ? prev : list[0]?.id ?? ''));
           setLoadingSources(false);
         },
         (e: unknown) => {
-          if (!live.current) return;
           setSourcesLoaded(true);
           setLoadingSources(false);
-          setLiveError(mocapReason(codeOf(e)));
+          setLiveError(errorReason(e));
         },
       );
   };
@@ -252,25 +219,13 @@ export function MocapTry(p: MocapTryProps) {
 
   const inputs = `${video?.handle ?? ''}|${engine}|${includeHands}|${animeStyle}`;
   const now = run.character === p.character && run.inputs === inputs ? run.run : ({ phase: 'idle' } as const);
-  const canCapture = video != null;
 
   const startLive = async () => {
-    if (liveActiveRef.current) {
-      stopLiveStream();
-      return;
-    }
-    const s = ++session.current;
-    const mine = () => live.current && s === session.current;
+    const streamId = crypto.randomUUID();
+    const mine = () => stream.current === streamId;
+    stream.current = streamId;
     setLiveError(null);
-    setLiveStats(null);
-    if (!selectedSourceId) {
-      setLiveError(mocapReason('capture_unavailable'));
-      return;
-    }
     setStarting(true);
-    const streamId = `live-${Date.now().toString(36)}-${s}`;
-    streamIdRef.current = streamId;
-    hostStartedRef.current = true;
     try {
       const opened = await getBridge().mocap.startLive({ streamId, sourceId: selectedSourceId });
       if (!mine()) return;
@@ -278,7 +233,6 @@ export function MocapTry(p: MocapTryProps) {
         setLiveError(mocapReason(opened.reason ?? 'capture_unavailable'));
         return stopLiveStream();
       }
-      liveActiveRef.current = true;
       setLiveActive(true);
       setStarting(false);
       while (mine()) {
@@ -303,11 +257,11 @@ export function MocapTry(p: MocapTryProps) {
           };
           return prev && (Object.keys(next) as (keyof LiveStats)[]).every((k) => prev[k] === next[k]) ? prev : next;
         });
-        await new Promise<void>(resolve => window.requestAnimationFrame(() => resolve()));
+        await new Promise((resolve) => requestAnimationFrame(resolve));
       }
     } catch (e) {
       if (mine()) {
-        setLiveError(mocapReason(codeOf(e)));
+        setLiveError(errorReason(e));
         stopLiveStream();
       }
     }
@@ -318,18 +272,15 @@ export function MocapTry(p: MocapTryProps) {
       .files.pickFile({ purpose: 'mocap_video' })
       .then(
         (picked) => {
-          if (!live.current || !picked) return;
-          if (!videoTypeOk(picked.displayName)) {
-            p.toast(t('mocap.pickFailed', { reason: mocapReason('unsupported_video_format') }), { severity: 'danger' });
-            return;
-          }
+          if (!picked) return;
           // A size the shell could not read is left for the service to judge.
-          const size = picked.size ?? null;
-          if (size === 0 || (size != null && size > MAX_VIDEO_MB * 1024 * 1024)) {
-            p.toast(t('mocap.pickFailed', { reason: size === 0 ? t('mocap.videoEmpty') : t('mocap.videoTooLarge', { limit: MAX_VIDEO_MB }) }), { severity: 'danger' });
-            return;
-          }
-          setVideo(picked);
+          const bad = !videoTypeOk(picked.displayName)
+            ? mocapReason('unsupported_video_format')
+            : picked.size === 0
+              ? t('mocap.videoEmpty')
+              : (picked.size ?? 0) > MAX_VIDEO_MB * 1024 * 1024 && t('mocap.videoTooLarge', { limit: MAX_VIDEO_MB });
+          if (bad) p.toast(t('mocap.pickFailed', { reason: bad }), { severity: 'danger' });
+          else setVideo(picked);
         },
         failed('pickFailed', p.toast),
       );
@@ -338,17 +289,10 @@ export function MocapTry(p: MocapTryProps) {
   const capture = () => {
     const character = p.character;
     const k = ++asked.current;
-    const mine = () => live.current && k === asked.current;
+    const mine = () => k === asked.current;
     setRun({ character, inputs, run: { phase: 'busy' } });
-    const opts: MocapCaptureOptions = {
-      handle: video!.handle,
-      engine,
-      includeHands,
-      // The stage preview plays a made clip without its face track.
-      includeFace: false,
-      animeStyle,
-      maxSeconds: 15,
-    };
+    // The stage preview plays a made clip without its face track.
+    const opts: MocapCaptureOptions = { handle: video!.handle, engine, includeHands, includeFace: false, animeStyle, maxSeconds: 15 };
     getBridge()
       .mocap.captureVideo(opts)
       .then(
@@ -357,7 +301,7 @@ export function MocapTry(p: MocapTryProps) {
           if (!r.ok && r.reason === 'no_service') setOff(true);
           setRun({ character, inputs, run: r.ok ? { phase: 'done', clip: r } : { phase: 'failed', reason: mocapReason(r.reason) } });
         },
-        (e: unknown) => mine() && setRun({ character, inputs, run: { phase: 'failed', reason: mocapReason(codeOf(e)) } }),
+        (e: unknown) => mine() && setRun({ character, inputs, run: { phase: 'failed', reason: errorReason(e) } }),
       );
   };
 
@@ -366,7 +310,6 @@ export function MocapTry(p: MocapTryProps) {
       .avatar.preview.playGenerated(id)
       .then((ok) => ok || p.toast(t('mocap.noStage'), { severity: 'warning' }), failed('playFailed', p.toast));
 
-  // Why every control is off: the plug-in is.
   const pluginOff = enabled ? null : offReason('motion_capture');
   if (!pluginOff) {
     if (unread) {
@@ -431,7 +374,7 @@ export function MocapTry(p: MocapTryProps) {
               { value: 'file', label: t('mocap.file') },
             ]}
             disabled={pluginOff != null || busy || liveActive || starting}
-            onChange={(v) => setSourceMode(v as SourceMode)}
+            onChange={(v) => setSourceMode(v as 'live' | 'file')}
           />,
         )}
         {file
@@ -521,7 +464,7 @@ export function MocapTry(p: MocapTryProps) {
             <div role="status" aria-label={t('mocap.statsAria')}>
               <DarkRow
                 mark="ok"
-                title={t('mocap.statsTitle', { fps: liveStats.fps.toFixed(1), ms: Math.round(liveStats.totalMs) })}
+                title={t('mocap.statsTitle', { fps: liveStats.fps.toFixed(1), ms: liveStats.totalMs })}
                 sub={`${t(liveStats.detected ? 'mocap.bodyLocked' : 'mocap.bodySearching')} │ ${liveStats.detectedFace ? t('mocap.faceControls', { n: liveStats.faceControls }) : t('mocap.noFace')} │ ${t(liveStats.delivered ? 'mocap.deskSync' : 'mocap.analyzeOnly')}`}
               />
             </div>
@@ -547,14 +490,14 @@ export function MocapTry(p: MocapTryProps) {
                 <Btn size="deck" icon="play" disabled={pluginOff != null} disabledReason={pluginOff ?? undefined} onClick={() => play(now.clip.id)}>
                   {t('common:actions.play')}
                 </Btn>
-                <Btn size="deck" icon="refresh" disabled={pluginOff != null || !canCapture} disabledReason={pluginOff ?? undefined} onClick={capture}>
+                <Btn size="deck" icon="refresh" disabled={pluginOff != null} disabledReason={pluginOff ?? undefined} onClick={capture}>
                   {t('mocap.again')}
                 </Btn>
               </div>
             </div>
           ) : (
             <div className={styles.keys}>
-              <Btn variant="primary" disabled={pluginOff != null || cut != null || !canCapture} disabledReason={pluginOff ?? cut ?? t('mocap.pickFirst')} onClick={capture}>
+              <Btn variant="primary" disabled={pluginOff != null || cut != null || !video} disabledReason={pluginOff ?? cut ?? t('mocap.pickFirst')} onClick={capture}>
                 {t('mocap.start')}
               </Btn>
             </div>
