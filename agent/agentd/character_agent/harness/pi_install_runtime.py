@@ -1,12 +1,5 @@
-"""Build-only helper: install the locked Pi npm tree without lifecycle scripts and bundle it.
-
-This never installs global packages, locates credentials, or downloads Node.
-The caller supplies an absolute npm executable. A release builder must separately
-provide a self-contained Node distribution (not a Homebrew launcher) and its
-license, then copy this destination to the harness.pi component's pi-runtime.
-The locked esbuild bundles the installed tree into Pi's own package directory;
-the rest of node_modules goes, and its license files are joined into one file.
-"""
+"""Build-only helper: install the locked Pi npm tree without lifecycle scripts and bundle it into Pi's own package
+directory with the locked esbuild; the rest of node_modules goes, and its license files are joined into one file."""
 import argparse
 import hashlib
 import json
@@ -19,8 +12,7 @@ import tempfile
 PRUNED_SCOPES = ('@aws-sdk', '@smithy', '@google')
 PI = 'node_modules/@earendil-works/pi-coding-agent'
 AI = 'node_modules/@earendil-works/pi-ai'
-# What Pi reads from its package directory, which its dist/config.js finds by the package.json above dist/: the
-# version, README.md, CHANGELOG.md and docs/, and the examples/ its system prompt points the model to.
+# What Pi reads from its package directory (its dist/config.js).
 PI_OWN = ('package.json', 'README.md', 'CHANGELOG.md', 'docs', 'examples')
 # What pi_runner.mjs imports, by bundle entry name.
 ENTRIES = {'index': PI + '/dist/index.js', 'auth-storage': PI + '/dist/core/auth-storage.js',

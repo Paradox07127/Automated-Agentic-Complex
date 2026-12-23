@@ -86,8 +86,7 @@ class KernelLogin:
 
     def _probe(self, backend, cli):
         if backend == "deepseek":
-            from character_agent.harness.acp_agents import deepseek_signed_in
-            return {"signed_in": deepseek_signed_in(cli), "email": None, "plan": None}
+            return {"signed_in": deepseek.signed_in(cli), "email": None, "plan": None}
         env = {NATIVE_HOME_VAR[backend]: str(self.home(backend))}
         try:
             if backend == "claude":
@@ -184,9 +183,7 @@ class KernelLogin:
 
     def _deepseek(self, command):
         # The desktop client signs in to the ~/.dsh it shares with dsh; this waits until dsh sees that account.
-        deepseek.wait_for_desktop_login(
-            command, self._cancel(), lambda cmd: self._probe("deepseek", cmd)["signed_in"],
-            LoginFailed, timeout=TIMEOUT, run=subprocess.run)
+        deepseek.wait_for_desktop_login(command, self._cancel(), LoginFailed, TIMEOUT)
 
     def _acp(self, agent, method):
         if method.get("type") == "terminal":

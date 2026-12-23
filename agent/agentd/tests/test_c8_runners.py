@@ -39,7 +39,7 @@ class CodexLogDatabaseTests(unittest.IsolatedAsyncioTestCase):
                                          "initialize": {}, "config/read": {"config": {}},
                                          "thread/start": {"thread": {"id": "thread-1"}}}[method]))
             subject.read = lambda loop: None
-            subject.queue.put_nowait({"type": "init", "tools": [], "config": {
+            subject.queue.put_nowait({"type": "init", "tools": [], "system_prompt": "", "config": {
                 "state_dir": directory, "model": "gpt-6.1-sol", "cli_path": sys.executable, **WIRE}})
             subject.queue.put_nowait({"type": "close"})
             stdout = SimpleNamespace(buffer=SimpleNamespace(write=lambda raw: None, flush=lambda: None))

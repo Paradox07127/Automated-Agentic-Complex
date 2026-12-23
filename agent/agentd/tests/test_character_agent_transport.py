@@ -92,9 +92,8 @@ class ManagedTransportTests(unittest.TestCase):
     def session(self, permission_handler=None, **config):
         cfg = CodexConfig(str(self.root / "state"), "fixture-model", "fixture-key", cli_path=str(self.root / "codex"), **config, **WORK)
         session = ManagedRunnerSession(cfg, [{"name": "fixture", "description": "Test only",
-                                              "input_schema": {"type": "object"}}],
-                                      lambda name, args, **_: {"answer": args["query"]}, permission_handler,
-                                      runner_path=self.runner)
+                                              "input_schema": {"type": "object"}}], permission_handler)
+        session.RUNNER = self.runner
         self.sessions.append(session)
         return session
 
@@ -167,9 +166,10 @@ class ManagedTransportTests(unittest.TestCase):
 
     def test_frame_log_keeps_agent_env_and_model_errors_out_and_survives_a_lone_surrogate(self):
         log = self.root / "frames.jsonl"
-        acp = AcpConfig(str(self.root / "acp"), "", "deepseek-harness", [sys.executable],
+        acp = AcpConfig(str(self.root / "acp"), "", agent_command=[sys.executable],
                         agent_env={"DEEPSEEK_API_KEY": "sk-x", "SERVICE_TOKEN": "tok-x"}, python=sys.executable, **WORK)
-        session = ManagedAcpSession(acp, runner_path=self.runner)
+        session = ManagedAcpSession(acp)
+        session.RUNNER = self.runner
         self.sessions.append(session)
         with patch("character_agent.harness.transport.FRAME_LOG", str(log)):
             events = list(session.stream("surrogate", system_prompt="persona"))

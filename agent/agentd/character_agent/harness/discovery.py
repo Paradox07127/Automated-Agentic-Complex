@@ -14,16 +14,15 @@ import time
 from fsutil import atomic_write_json, read_json
 from infra.platform import agent_cli_dirs, run_tree, store_app_folders
 
+from .transport import runner_environment
+
 LOG = logging.getLogger(__name__)
 
 
-def _probe(argv, backend, timeout, env=None):
-    from character_agent.harness.transport import runner_environment
+def _probe(argv, backend, timeout, env=()):
     with tempfile.TemporaryDirectory(prefix='.agentic-complex-native-probe-', ignore_cleanup_errors=True) as directory:
         root = Path(directory)
-        protected_env = runner_environment(root, auth_mode='existing_login')
-        if env:
-            protected_env.update({k:v for k,v in env.items() if k in ('HOME','USER','LOGNAME','CLAUDE_CONFIG_DIR','CODEX_HOME','SSL_CERT_FILE','SSL_CERT_DIR')})
+        protected_env = {**runner_environment(root, auth_mode='existing_login'), **dict(env)}
         if backend == 'codex':
             argv = [argv[0], '-c', 'sqlite_home='+json.dumps(str(root/'sqlite')),
                     '-c', 'log_dir='+json.dumps(str(root/'logs')), *argv[1:]]
@@ -33,14 +32,11 @@ def _probe(argv, backend, timeout, env=None):
 def native_status(path, backend):
     """Return only auth category/boolean. Account identities never leave here."""
     argv = [str(path), "auth", "status", "--json"] if backend == "claude" else [str(path), "login", "status"]
-    env = {k: v for k, v in os.environ.items() if k in (
-        "HOME", "USER", "LOGNAME", "PATH", "LANG", "LC_ALL", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "SSL_CERT_FILE", "SSL_CERT_DIR")}
     try:
-        process = _probe(argv, backend, 8, env)
+        process = _probe(argv, backend, 8)
         if backend == "claude":
             result = json.loads(process.stdout)
-            result = result if isinstance(result, dict) else {}
-            mode = result.get("authMethod", "unknown")
+            mode = result.get("authMethod")
             mode = mode if mode in ("claude.ai", "api_key", "oauth_token", "api_key_helper", "third_party", "none") else "unknown"
             authenticated = process.returncode == 0 and result.get("loggedIn") is True
         else:
@@ -50,7 +46,7 @@ def native_status(path, backend):
             authenticated = process.returncode == 0
         return {"authenticated": authenticated, "auth_mode": "existing_login" if authenticated else "none",
                 "auth_method": mode if authenticated else "none"}
-    except (OSError, ValueError, subprocess.TimeoutExpired):
+    except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired):
         return {"authenticated": False, "auth_mode": "none", "auth_method": "unknown", "auth_error": "status_unavailable"}
 
 
@@ -64,27 +60,25 @@ def runtime_version(path, backend, timeout=5):
         return None
 
 
-def entry_supported(path, backend, timeout=5):
-    """Probe the required protocol entry; the version is diagnostic metadata."""
+def entry_supported(path, backend):
     argv = [str(path), "--help"] if backend == "claude" else [str(path), "app-server", "--help"]
     try:
-        result = _probe(argv, backend, timeout)
+        result = _probe(argv, backend, 5)
         return result.returncode == 0 and ("--input-format" in result.stdout and "--output-format" in result.stdout
                                            if backend == "claude" else "--listen" in result.stdout)
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return False
 
 
-def _parallel(fn, items, width):
-    """`fn` over `items`, `width` at a time, in order. Daemon threads: agentd's exit does not wait out probes, which
+def _parallel(fn, items):
+    """`fn` over `items` at once, in order. Daemon threads: agentd's exit does not wait out probes, which
     ThreadPoolExecutor's workers would (they are joined at interpreter exit)."""
-    results, errors, gate = [None] * len(items), [], threading.Semaphore(width)
+    results, errors = [None] * len(items), []
     def run(i, item):
-        with gate:
-            try:
-                results[i] = fn(item)
-            except BaseException as exc:
-                errors.append(exc)
+        try:
+            results[i] = fn(item)
+        except BaseException as exc:
+            errors.append(exc)
     threads = [threading.Thread(target=run, args=(i, item), name="runtime-discovery", daemon=True)
                for i, item in enumerate(items)]
     for t in threads:
@@ -98,12 +92,11 @@ def _parallel(fn, items, width):
 
 AUTH_KEYS = ("authenticated", "auth_mode", "auth_method", "auth_error")  # the fields native_status answers
 SCAN_SECONDS = 600  # how long a scan of unchanged executables holds
+LOGIN_SECONDS = 30  # how long a login state holds, since it can change outside
 
 
 class DiscoveryService:
-    """cache_seconds: how long a login state holds, since it can change outside."""
-    def __init__(self, cache_seconds=30, *, path=None, on_change=None):
-        self.cache_seconds = cache_seconds
+    def __init__(self, *, path, on_change=lambda: None):
         self.path = path  # the last completed scan, kept across restarts
         self.on_change = on_change  # () after a probe run stored what it found
         self._lock = threading.Lock()  # guards the cache; held only for bookkeeping, never across probes
@@ -118,8 +111,6 @@ class DiscoveryService:
         self._load()
 
     def _load(self):
-        if self.path is None:
-            return
         try:
             value = read_json(self.path)
             runtimes, identities, scanned_at = value["runtimes"], value["identities"], float(value["scanned_at"])
@@ -144,16 +135,12 @@ class DiscoveryService:
 
     def _inspect(self, candidate):
         backend, source, path = candidate
-        version = runtime_version(path, backend)
         supported = entry_supported(path, backend)
-        # Login/help are not a tool-boundary audit. The actual app-server
-        # verifies effective policy and exposed tools before a model can use them.
-        info = {"backend":backend, "runtime_source":source, "path":str(Path(path).absolute()),
-                "version":version or "unknown", "entry_supported":supported, "boundary_verified":None,
-                "reason":None if supported else "runtime_protocol_unavailable",
-                "compatibility":{"strategy":"runtime_capabilities", "version_required":False,
-                                 "policy_verification":"on_session_start"}, **native_status(path,backend)}
-        return info
+        return {"backend": backend, "runtime_source": source, "path": str(path.absolute()),
+                "version": runtime_version(path, backend) or "unknown", "entry_supported": supported,
+                "boundary_verified": None, "reason": None if supported else "runtime_protocol_unavailable",
+                "compatibility": {"strategy": "runtime_capabilities", "version_required": False,
+                                  "policy_verification": "on_session_start"}, **native_status(path, backend)}
 
     def _local_candidates(self):
         home = Path.home()
@@ -166,8 +153,7 @@ class DiscoveryService:
             if entry:
                 paths.insert(0, Path(entry))
             result.extend((backend, "local_cli", path) for path in paths)
-        # Only documented CLI-shaped resource locations; never execute the GUI
-        # application's CFBundleExecutable as though it were a CLI.
+        # The CLIs inside the apps; never the app's own CFBundleExecutable.
         for directory in (Path("/Applications"), home / "Applications"):
             result.append(("codex", "app_cli", directory / "Codex.app/Contents/Resources/codex"))
             result.append(("codex", "app_cli", directory / "ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"))
@@ -181,9 +167,9 @@ class DiscoveryService:
         if not refresh:
             with self._lock:
                 if self._cached is not None:
-                    if self._stale():
+                    if self._changed() or not self._fresh(self._cached["scanned_at"], SCAN_SECONDS):
                         self._start_background()
-                    elif not self._fresh(self._login_at, self.cache_seconds):
+                    elif not self._fresh(self._login_at, LOGIN_SECONDS):
                         self._start_background(login=True)
                     return copy.deepcopy(self._cached)
                 if not wait:
@@ -192,7 +178,6 @@ class DiscoveryService:
         return self._scan(refresh, called)
 
     def warm(self):
-        """Starts a background scan, so the first request after agentd starts finds the probes done."""
         with self._lock:
             self._start_background()
 
@@ -202,9 +187,6 @@ class DiscoveryService:
     def _fresh(self, at, seconds):
         """Whether `at` is less than `seconds` ago; a wall clock set back before it expires it as well."""
         return 0 <= time.time() - at < seconds
-
-    def _stale(self):
-        return self._changed() or not self._fresh(self._cached["scanned_at"], SCAN_SECONDS)
 
     def _start_background(self, login=False):
         if self._background is None:
@@ -221,15 +203,10 @@ class DiscoveryService:
             now = time.time()
             selected, seen = [], set()
             for backend, source, path in self._local_candidates():
-                path = Path(path)
-                if not path.is_file() or not os.access(path, os.X_OK):
-                    continue
-                resolved = str(path.resolve())
-                if (backend, resolved) in seen:
-                    continue
-                seen.add((backend, resolved))
-                selected.append((backend,source,path))
-            result = _parallel(self._inspect, selected, 4)
+                if (backend, path.resolve()) not in seen and path.is_file() and os.access(path, os.X_OK):
+                    seen.add((backend, path.resolve()))
+                    selected.append((backend, source, path))
+            result = _parallel(self._inspect, selected)
             identities = [self._identity(row['path']) for row in result]
             with self._lock:
                 self._cached = {"runtimes": result, "scanned_at": now}
@@ -238,15 +215,14 @@ class DiscoveryService:
                 self._scans += 1
                 value = copy.deepcopy(self._cached)
             self._save(value, identities)
-            self._changed_now()
+            self.on_change()
             return value
 
     def _save(self, value, identities):
-        if self.path is not None:
-            try:
-                atomic_write_json(self.path, {**value, "identities": identities})
-            except OSError as exc:
-                LOG.warning("runtime discovery not saved: %s", type(exc).__name__)
+        try:
+            atomic_write_json(self.path, {**value, "identities": identities})
+        except OSError as exc:
+            LOG.warning("runtime discovery not saved: %s", type(exc).__name__)
 
     def _rescan(self, called):
         try:
@@ -263,7 +239,7 @@ class DiscoveryService:
                         return
                     rows = self._cached["runtimes"]
                 now = time.time()
-                logins = _parallel(lambda row: native_status(row["path"], row["backend"]), rows, 4)
+                logins = _parallel(lambda row: native_status(row["path"], row["backend"]), rows)
                 with self._lock:
                     if self._scans != called:
                         return
@@ -273,25 +249,21 @@ class DiscoveryService:
                     self._login_at = now
                     value, identities = copy.deepcopy(self._cached), self._identities
                 self._save(value, identities)
-            self._changed_now()
+            self.on_change()
         finally:
             self._background = None
 
     def inspect_runtime(self, path, backend, refresh=False, *, wait=True):
-        """Inspect an explicitly selected executable without changing native auth."""
-        if backend not in ("codex", "claude") or not isinstance(path, (str, Path)):
-            return None
         candidate = Path(path)
-        if not candidate.is_absolute() or not candidate.is_file() or not os.access(candidate, os.X_OK):
+        if not candidate.is_file() or not os.access(candidate, os.X_OK):
             return None
         identity = self._identity(candidate)
-        if identity is None: return None
         key = (backend, str(candidate))
         with self._lock:
             cached = self._inspected.get(key)
-            if not refresh and cached and cached[0] == identity and self._fresh(cached[1], self.cache_seconds):
+            if not refresh and cached and cached[0] == identity and self._fresh(cached[1], LOGIN_SECONDS):
                 return copy.deepcopy(cached[2])
-            if not refresh and self._cached is not None and self._fresh(self._login_at, self.cache_seconds):
+            if not refresh and self._cached is not None and self._fresh(self._login_at, LOGIN_SECONDS):
                 for row, scanned_identity in zip(self._cached['runtimes'], self._identities):
                     if row.get('backend') == backend and scanned_identity == identity:
                         return {**copy.deepcopy(row), 'path': str(candidate), 'runtime_source': 'local_cli'}
@@ -305,15 +277,8 @@ class DiscoveryService:
                             with self._lock: self._inspecting.discard(key)
                     threading.Thread(target=inspect, name='runtime-explicit-probe', daemon=True).start()
                 return None
-        # Reuse the same bounded probes and schema as discovery; this path is
-        # selected by the user, never inferred from model output.
         found = self._inspect((backend, 'local_cli', candidate))
         with self._lock:
-            if len(self._inspected) >= 32: self._inspected.clear()
             self._inspected[key] = (identity,time.time(),found)
-        self._changed_now()
+        self.on_change()
         return copy.deepcopy(found)
-
-    def _changed_now(self):
-        if self.on_change:
-            self.on_change()

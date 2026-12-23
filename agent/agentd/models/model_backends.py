@@ -11,8 +11,7 @@ from fsutil import atomic_write_json
 from models.model_auth import ChatGPTAuth, RESOURCE, read_json
 import re
 
-from character_agent.harness.pi_config import THINKING_LEVELS
-from character_agent.harness.transport import classify_failure, failure_detail
+from character_agent.harness.transport import EFFORT_LEVELS, classify_failure, failure_detail
 from character_agent.services.providers import DEEPSEEK_BASE_URL, XAI_BASE_URL
 from infra import service_ensure
 from infra.secrets import ModelError, setting_secret
@@ -242,7 +241,7 @@ class ModelSettings:
                     raise ModelError("invalid_output_budget")
                 config["max_output_tokens"] = budget
             if "reasoning_effort" in body:
-                if body["reasoning_effort"] not in ("", *THINKING_LEVELS):
+                if body["reasoning_effort"] not in ("", *EFFORT_LEVELS):
                     raise ModelError("invalid_reasoning_effort")
                 config["reasoning_effort"] = body["reasoning_effort"]
             if provider == "compatible" and "supports_images" in body:

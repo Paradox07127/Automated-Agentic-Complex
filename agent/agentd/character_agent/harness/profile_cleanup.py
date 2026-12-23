@@ -1,8 +1,6 @@
-"""Remove idle runner actors and disposable native-history indexes.
-
-Never open the user's native profile. Product Memory/History/RunStore databases,
-credentials, config, goals and task checkpoints are outside the accepted paths.
-"""
+"""Remove idle runner actors and disposable native-history indexes under the product's runner directory, never the
+user's native profile."""
+from contextlib import closing
 from dataclasses import dataclass
 import os
 from pathlib import Path
@@ -12,7 +10,7 @@ import sqlite3
 import time
 
 from infra import paths
-from infra.platform import dir_lock_path, dir_may_be_locked, lock_dir
+from infra.platform import dir_lock_path, lock_dir
 
 SQLITE_NAME = re.compile(r'state_[0-9]+\.sqlite')
 RUNNER_BACKENDS = ('codex', 'pi', 'claude', 'acp')
@@ -69,49 +67,7 @@ def remove_runner_actor(actor, lease):
         pass
 
 
-def _job_actor(path, runner):
-    """The job actor directory under runner that path lies in; None outside jobs."""
-    parts = path.relative_to(runner).parts
-    return runner.joinpath(*parts[:3]) if len(parts) > 3 and parts[1] == 'jobs' else None
-
-
-def runner_indexes(runner):
-    """The paths of the Codex thread indexes under runner."""
-    runner = Path(runner).absolute()
-    if runner.is_symlink() or os.path.isjunction(runner) or not runner.is_dir(): return []
-    # isolated-state-v1/sqlite is the runner's Codex sqlite_home (codex_runner.policy_settings).
-    directories = [runner / 'codex' / 'isolated-state-v1' / 'sqlite', *runner.glob('codex/jobs/*/isolated-state-v1/sqlite')]
-    result = []
-    for directory in directories:
-        if not _inside(directory, runner) or not directory.is_dir(): continue
-        lease = None
-        try:
-            actor = _job_actor(directory, runner)
-            if actor is not None and dir_may_be_locked(actor):
-                try: lease = lock_runner_actor(actor)
-                except (BlockingIOError, FileNotFoundError): continue
-                if lease is None: continue
-            for path in directory.glob('state_*.sqlite'):
-                if not SQLITE_NAME.fullmatch(path.name) or not _inside(path, runner): continue
-                if path.stat().st_nlink != 1: raise ValueError('native_cache_hardlink_refused')
-                for suffix in ('-wal', '-shm'):
-                    sidecar = path.with_name(path.name + suffix)
-                    if sidecar.is_symlink() or sidecar.exists() and sidecar.stat().st_nlink != 1:
-                        raise ValueError('native_cache_sidecar_refused')
-                db = sqlite3.connect(path.as_uri() + '?mode=ro', uri=True, timeout=1)
-                try:
-                    fields = {row[1] for row in db.execute('PRAGMA table_info(threads)')}
-                    if not {'id', 'rollout_path', 'cwd', 'source'} <= fields: continue
-                    result.append(path)
-                # Not known to be Codex's index, so it stays; startup goes on without it.
-                except sqlite3.DatabaseError: continue
-                finally: db.close()
-        finally: release_runner_actor(lease)
-    return result
-
-
 def purge_idle_runner_actors(runner, *, stopped=lambda: False):
-    """Disposable tree removal may be slow; keep it outside readiness checks."""
     runner = Path(runner).absolute()
     if runner.parts[-2:] != OWNED_RUNNER:
         raise ValueError('unowned_native_cache_root')
@@ -132,24 +88,28 @@ def purge_idle_runner_actors(runner, *, stopped=lambda: False):
 
 
 def purge_runner_indexes(runner):
+    """Unlinks Codex's thread indexes under runner, disposable copies of the user's own session list."""
     runner = Path(runner).absolute()
-    # Accept only the product's runner location, never an arbitrary native home.
     if runner.parts[-2:] != OWNED_RUNNER:
         raise ValueError('unowned_native_cache_root')
-    for path in runner_indexes(runner):
-        lease = None
+    # isolated-state-v1/sqlite is the runner's Codex sqlite_home (codex_runner.policy_settings).
+    for directory in (runner / 'codex/isolated-state-v1/sqlite', *runner.glob('codex/jobs/*/isolated-state-v1/sqlite')):
+        if not _inside(directory, runner) or not directory.is_dir(): continue
+        lease, actor = None, directory.parents[1]
         try:
-            actor = _job_actor(path, runner)
-            if actor is not None:
+            if actor.parent.name == 'jobs':
                 try: lease = lock_runner_actor(actor)
                 except (BlockingIOError, FileNotFoundError): continue
                 if lease is None: continue
-            if not _inside(path, runner) or path.stat().st_nlink != 1: raise ValueError('native_cache_changed')
-            # Unlink the disposable vendor index, including WAL; no export.
-            for suffix in ('', '-wal', '-shm'):
-                candidate = path.with_name(path.name + suffix)
-                if candidate.is_symlink(): raise ValueError('native_cache_changed')
-                if candidate.exists():
-                    if candidate.stat().st_nlink != 1: raise ValueError('native_cache_changed')
-                    candidate.unlink()
+            for path in directory.glob('state_*.sqlite'):
+                if not SQLITE_NAME.fullmatch(path.name) or not _inside(path, runner): continue
+                files = [path.with_name(path.name + suffix) for suffix in ('', '-wal', '-shm')]
+                if any(file.is_symlink() or file.exists() and file.stat().st_nlink != 1 for file in files):
+                    raise ValueError('native_cache_hardlink_refused')
+                try:
+                    with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True, timeout=1)) as db:
+                        fields = {row[1] for row in db.execute('PRAGMA table_info(threads)')}
+                except sqlite3.DatabaseError: continue  # not known to be Codex's index, so it stays
+                if {'id', 'rollout_path', 'cwd', 'source'} <= fields:
+                    for file in files: file.unlink(missing_ok=True)
         finally: release_runner_actor(lease)

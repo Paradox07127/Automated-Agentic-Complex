@@ -1,6 +1,7 @@
 """Local ACP agents: the registry snapshot, what is installed here, an initialize-only probe and sign-in."""
 import asyncio
 import contextlib
+import functools
 import json
 import os
 from pathlib import Path
@@ -10,17 +11,15 @@ import tempfile
 
 from infra.platform import agent_cli_dirs
 from . import deepseek
-from .acp_runner import INITIALIZE, AcpAgent, AcpError, RunnerFailure
+from .acp_runner import INITIALIZE, AcpAgent
+from .codex_runner import RpcError, RunnerFailure, refuse
 from .transport import without_own_env
 
-REGISTRY = Path(__file__).resolve().with_name("acp_registry.json")
 _native, _managers = agent_cli_dirs()
 SEARCH_DIRS = (*(str(directory) for directory, _ in _managers + _native), "~/.npm-global/bin", "~/.bun/bin", "~/.cargo/bin",
                "~/.opencode/bin", deepseek.SEARCH_DIR)
 
-# Registry id -> (command name after a global install, ACP arguments). Binary entries use the
-# registry's darwin-aarch64 cmd file name and args; npm and uv entries use the package's `bin` or
-# console script name with the registry's args.
+# Registry id -> (command name after a global install, ACP arguments), from the registry's entry.
 LOCAL_COMMANDS = {
     "amp-acp": ("amp-acp", []),
     # Local only: the registry entry is a binary archive, which is never launched from here.
@@ -79,7 +78,6 @@ NATIVE_WEB = {"claude-acp": frozenset({"search", "fetch"})}
 
 # Registry source -> (installer, arguments before the package spec) of a global install.
 INSTALLERS = {"npx": ("npm", ["install", "-g"]), "uvx": ("uv", ["tool", "install"])}
-INSTALL_TIMEOUT = 300
 
 # What keeps a background semantic task from the agent's own tools and the user's own configuration.
 LOCKS = {
@@ -102,21 +100,14 @@ def launch(agent, native_tools):
     return command, {**env, **lock.get("env", {})}, lock.get("session_meta"), lock.get("mode")
 
 
-_registry_cache = {}
-
-
+@functools.cache
 def registry():
-    """The shipped snapshot, parsed once per path; callers only read it."""
-    if REGISTRY not in _registry_cache:
-        with open(REGISTRY, encoding="utf-8") as f:
-            _registry_cache[REGISTRY] = json.load(f)
-    return _registry_cache[REGISTRY]
+    return json.loads(Path(__file__).with_name("acp_registry.json").read_text(encoding="utf-8"))
 
 
-def search_path(paths=None):
-    if paths is None:
-        paths = [p for p in os.environ.get("PATH", "").split(os.pathsep) if p] + list(SEARCH_DIRS)
-    return os.pathsep.join(os.path.expanduser(p) for p in paths)
+def search_path():
+    paths = [p for p in os.environ.get("PATH", "").split(os.pathsep) if p]
+    return os.pathsep.join(os.path.expanduser(p) for p in (*paths, *SEARCH_DIRS))
 
 
 def _which(name, path):
@@ -144,11 +135,12 @@ def registry_env(distribution):
     return {}
 
 
-def find_local(paths=None):
-    path = search_path(paths)
+def find_local(ids=LOCAL_COMMANDS):
+    path = search_path()
     agents = {agent["id"]: agent for agent in registry()["agents"]}
     found = []
-    for agent_id, (command, args) in LOCAL_COMMANDS.items():
+    for agent_id in ids:
+        command, args = LOCAL_COMMANDS.get(agent_id, ("", []))
         executable = _which(command, path)
         if executable:
             row = {"id": agent_id, "name": agents[agent_id]["name"], "command": [executable, *args], "source": "local"}
@@ -157,9 +149,8 @@ def find_local(paths=None):
     return found
 
 
-def launchable(paths=None):
-    """Registry npx/uvx agents, installed here or not, as commands; nothing is run."""
-    path = search_path(paths)
+def launchable():
+    path = search_path()
     runners = {source: _which(source, path) for source in ("npx", "uvx")}
     entries = []
     for agent in registry()["agents"]:
@@ -173,8 +164,8 @@ def launchable(paths=None):
     return entries
 
 
-def install_command(agent_id, paths=None):
-    """The global install argv of a registry npx/uvx agent; ValueError when it has no such package or no installer."""
+def install(agent_id):
+    """The exit code and output end of the agent's global install; ValueError without a package or its installer."""
     agent = next((a for a in registry()["agents"] if a["id"] == agent_id), None)
     if agent is None:
         raise ValueError("invalid_acp_agent")
@@ -182,20 +173,13 @@ def install_command(agent_id, paths=None):
     if source is None:
         raise ValueError("acp_install_unsupported")
     installer, args = INSTALLERS[source]
-    executable = _which(installer, search_path(paths))
+    executable = _which(installer, search_path())
     if executable is None:
         raise ValueError("acp_installer_missing")
-    return [executable, *args, agent["distribution"][source]["package"]]
-
-
-def install(agent_id, paths=None, timeout=INSTALL_TIMEOUT):
-    """Run the global install of one registry agent; returns its exit code and the end of its output."""
-    command = install_command(agent_id, paths)
-    # npm and uv are scripts that find node or python on PATH.
-    env = acp_child_env({"PATH": search_path(paths)})
+    command = [executable, *args, agent["distribution"][source]["package"]]
     try:
-        done = subprocess.run(command, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                              stderr=subprocess.STDOUT, timeout=timeout)
+        done = subprocess.run(command, env=acp_child_env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, timeout=300)
         code, output = done.returncode, done.stdout
     except subprocess.TimeoutExpired as error:
         code, output = None, error.output or b""
@@ -207,11 +191,8 @@ def install(agent_id, paths=None, timeout=INSTALL_TIMEOUT):
 async def initialized_agent(command, env, timeout, prefix):
     """(agent, its initialize reply): `command` started with acp_child_env(env) in a new temporary directory named with
     prefix, which the block ends with the agent. The agent's own requests are refused."""
-    async def no_requests(_method, _params):
-        return None
-
     with tempfile.TemporaryDirectory(prefix=prefix, ignore_cleanup_errors=True) as cwd:
-        agent = AcpAgent(command, acp_child_env(env), cwd, no_requests, lambda *_: None, lambda _code: None)
+        agent = AcpAgent(command, acp_child_env(env), cwd, refuse, lambda *_: None, lambda _code: None)
         try:
             await agent.start()
             yield agent, await agent.request("initialize", INITIALIZE, timeout=timeout)
@@ -226,14 +207,12 @@ async def _probe(command, env, timeout):
             return {"ok": ok, "agent_info": init.get("agentInfo"), "auth_methods": init.get("authMethods", []),
                     "capabilities": init.get("agentCapabilities"),
                     "error": None if ok else "acp_protocol_version_unsupported"}
-    except (RunnerFailure, AcpError) as error:
-        code = str(error) if isinstance(error, RunnerFailure) else "acp_request_rejected"
-        return {"ok": False, "agent_info": None, "auth_methods": [], "capabilities": None, "error": code}
+    except RunnerFailure as error:
+        return {"ok": False, "agent_info": None, "auth_methods": [], "capabilities": None, "error": str(error)}
 
 
 def probe(command, env=None, timeout=10):
-    """Start the agent, send ACP initialize only (no session), then end the process."""
-    return asyncio.run(_probe(list(command), env, timeout))
+    return asyncio.run(_probe(command, env, timeout))
 
 
 async def _auth_call(command, env, method, params, timeout, cancel):
@@ -251,23 +230,16 @@ async def _auth_call(command, env, method, params, timeout, cancel):
                     return ""
             call.result()
             return None
-    except RunnerFailure:
-        return ""
-    except AcpError as error:
-        return str(error)
+    except RunnerFailure as error:
+        return error.detail if isinstance(error, RpcError) else ""
 
 
 def authenticate(command, env, method_id, timeout, cancel):
     """ACP authenticate with one of the agent's own (type "agent") methods; the agent opens the browser itself. None when
     signed in, else the agent's reason ("" without one)."""
-    return asyncio.run(_auth_call(list(command), env, "authenticate", {"methodId": method_id}, timeout, cancel))
+    return asyncio.run(_auth_call(command, env, "authenticate", {"methodId": method_id}, timeout, cancel))
 
 
 def logout(command, env):
     """ACP logout; False when the agent does not offer it or refuses."""
-    return asyncio.run(_auth_call(list(command), env, "logout", {}, 30, None)) is None
-
-
-def deepseek_signed_in(command, timeout=20):
-    """Whether dsh `command` (DSH_ACCOUNT_PATCH applied) has a DeepSeek account signed in."""
-    return deepseek.signed_in(command, timeout=timeout)
+    return asyncio.run(_auth_call(command, env, "logout", {}, 30, None)) is None

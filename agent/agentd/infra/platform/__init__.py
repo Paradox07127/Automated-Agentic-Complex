@@ -46,8 +46,6 @@ lock_dir(root, directory)          locks directory, below root, without blocking
                                    dir fds); BlockingIOError when another open file holds the lock. On POSIX it opens
                                    each directory from root down without following a symlink, and the dir fds are those
                                    of directory's parent and directory; none on Windows. Closing the fds releases it.
-dir_may_be_locked(directory)       whether another process can hold directory's lock: on POSIX when dir_lock_path(directory)
-                                   exists; always on Windows, whose lock file exists only while it is held.
 clone_file(source, destination)    makes the new destination an APFS clone of source, sharing its data extents: True when
                                    done, False when the file system cannot clone (always off macOS); OSError otherwise.
 user_app_dir(mac_dir, windows_name, local=False)
@@ -262,7 +260,7 @@ else:
 
 if sys.platform == "win32":
     from infra.platform.windows import (child_environment, clone_file, connect_ipc, connect_ipc_until, connect_tcp,
-                                        dir_lock_path, dir_may_be_locked, interrupt_socket, launch_desktop_app,
+                                        dir_lock_path, interrupt_socket, launch_desktop_app,
                                         lock_dir, lock_file, machine_memory, make_private_dir, make_private_tree,
                                         new_group_options, on_stop_signals, open_private_file, own_memory,
                                         owned_by_current_user, private_mode, read_ac_power, release_group, secret_store,
@@ -270,7 +268,7 @@ if sys.platform == "win32":
                                         store_app_folders, sync_directory, track_group, unlock_file, user_app_dir, watch_parent)
 else:
     from infra.platform.posix import (child_environment, clone_file, connect_ipc, connect_ipc_until, connect_tcp,
-                                      dir_lock_path, dir_may_be_locked, interrupt_socket, launch_desktop_app, lock_dir,
+                                      dir_lock_path, interrupt_socket, launch_desktop_app, lock_dir,
                                       lock_file, machine_memory, make_private_dir, make_private_tree, new_group_options,
                                       on_stop_signals, open_private_file, own_memory, owned_by_current_user,
                                       private_ipc_endpoint, private_mode, read_ac_power, release_group, secret_store,

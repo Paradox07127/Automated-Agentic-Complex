@@ -162,7 +162,7 @@ class DesktopTaskTests(unittest.TestCase):
                 self.assertFalse(common['native_tools'])
                 self.assertEqual(common.get('max_turns'), 9 if backend == 'pi' else None)
                 if check is not None:
-                    check(**common, cli_path=str(Path(tmp.name, backend)), auth_mode='existing_login').validate()
+                    check(**common, cli_path=str(Path(tmp.name, backend)), auth_mode='existing_login')
                 workspace = Path(common['workspace_dir'])
                 self.assertEqual(workspace.parent, Path(tmp.name, 'character-agent', 'runner', backend, 'jobs', 'desktop-task-x'))
                 self.assertEqual(list(workspace.iterdir()), [])

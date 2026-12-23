@@ -130,7 +130,7 @@ class SessionTests(PiConnectionCase):
         runner = self.root / "fake_runner.py"; runner.write_text(FAKE_RUNNER, encoding="utf-8")
         config = self.config(runtime_source="local", executable=sys.executable)
         session = self.controller._session_factory([], config)
-        session.runner_path = runner
+        session.RUNNER = runner
         try:
             for run in ("run-1", "run-2"):
                 events = list(session.stream("hi", system_prompt="You are Mira.", run_id=run))

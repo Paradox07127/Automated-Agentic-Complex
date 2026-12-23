@@ -3,7 +3,7 @@ import type { WireDiagBudget, WireDiagConnections, WireDiagGate, WireDiagHooks, 
 
 export type ModelProvider = 'anthropic' | 'chatgpt' | 'openai' | 'compatible' | 'deepseek' | 'xai' | 'pi_catalog';
 
-/** pi_config.py THINKING_LEVELS: the Pi SDK's thinking levels. */
+/** transport.py EFFORT_LEVELS: the Pi SDK's thinking levels. */
 export type ThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
 /** model_backends.py public(): one saved connection per provider; the key itself never comes back. */

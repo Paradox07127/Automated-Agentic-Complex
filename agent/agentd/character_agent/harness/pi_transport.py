@@ -10,9 +10,9 @@ import time
 
 from infra.platform import new_group_options, release_group, signal_group, track_group
 
-from .pi_config import PiConfig, pi_runner_environment
-from .transport import MAX_FRAME, HarnessError, ManagedRunnerSession, cancelled_now, classify_failure, failure_detail
-from .transport import FAILURE_TEXT, LOCAL_REFUSED, local_refused_port
+from .pi_config import pi_runner_environment
+from .transport import (FAILURE_TEXT, LOCAL_REFUSED, HarnessError, ManagedRunnerSession, cancelled_now,
+                        classify_failure, failure_detail, local_refused_port)
 
 RUNNER = Path(__file__).with_name("pi_runner.mjs")
 # pi_runner's result subtype when a run stops at config max_budget_usd or max_turns -> its failure code.
@@ -24,26 +24,25 @@ NO_RETRY = {"local": ["local_model_offline", LOCAL_REFUSED.pattern],
             "codes": ["local_model_offline", "model_tools_unsupported"]}
 
 
-def list_models(node, runtime_dir, state_dir, provider, timeout=30.0):
+def list_models(node, runtime_dir, state_dir, provider):
     """Pi's offline catalog from a runner of its own: {providers, models of `provider`}; no key, no network.
     `provider` None lists only the providers."""
     env = pi_runner_environment(state_dir)
     try:
         proc = subprocess.Popen([node, str(RUNNER)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL, cwd=str(Path(state_dir).resolve() / "workspace"), env=env,
-            bufsize=0, close_fds=True, **new_group_options())
+            stderr=subprocess.DEVNULL, cwd=Path(state_dir).resolve() / "workspace", env=env, **new_group_options())
         track_group(proc)
     except OSError as error:
         raise ValueError("pi_runtime_unavailable") from error
     lines = queue.Queue()
-    threading.Thread(target=lambda: lines.put(proc.stdout.readline(MAX_FRAME + 1)), name="pi-catalog-reader",
+    threading.Thread(target=lambda: lines.put(proc.stdout.readline()), name="pi-catalog-reader",
                      daemon=True).start()
     try:
         # stdin stays open until the answer: the runner exits when it closes.
         proc.stdin.write((json.dumps({"v": 1, "type": "list_models", "runtime_dir": runtime_dir,
                                       "provider": provider}) + "\n").encode())
         proc.stdin.flush()
-        raw = lines.get(timeout=timeout)
+        raw = lines.get(timeout=30)
     except OSError:
         raw = b""
     except queue.Empty:
@@ -62,37 +61,23 @@ def list_models(node, runtime_dir, state_dir, provider, timeout=30.0):
         finally:
             release_group(proc)
             proc.stdout.close()
-    try:
-        frame = json.loads(raw) if raw else {"code": "pi_runtime_unavailable"}
-    except ValueError:
-        frame = None
-    if not isinstance(frame, dict):
-        raise ValueError("pi_runner_error")
-    if frame.get("type") != "models":
-        raise ValueError(frame.get("code") or "pi_runner_error")
+    frame = json.loads(raw) if raw else {"type": "error", "code": "pi_runtime_unavailable"}
+    if frame["type"] != "models":
+        raise ValueError(frame["code"])
     return {"providers": frame["providers"], "models": frame["models"]}
 
 
 class ManagedPiSession(ManagedRunnerSession):
-    """Pi's Node runner over the shared runner IPC."""
     UNAVAILABLE = "pi_runtime_unavailable"
-    # It loads Pi's SDK meanwhile; the first query's init, which needs that query's system prompt and tools, only
-    # builds the session.
+    # It loads Pi's SDK meanwhile; the first query's init builds the session.
     PREWARM_FRAME = False
     RUNNER = RUNNER
-
-    def __init__(self, config: PiConfig, tool_definitions=None, tool_handler=None, permission_handler=None, *,
-                 runner_path=None, credential=None, on_ready=None, service_ready=None):
-        super().__init__(config, tool_definitions, tool_handler, permission_handler, runner_path=runner_path)
-        # () -> the connection's current key, sent with every query.
-        self.credential = credential
-        # The key the last query carried: the provider may echo it in its error text.
-        self._sent_key = None
-        # (ready frame) -> None, each time a runner starts.
-        self.on_ready = on_ready
-        # (cancelled=, timeout=) -> whether the compatible API can take a query, asked before each one (it may start
-        # the API).
-        self.service_ready = service_ready
+    # () -> the connection's current key, sent with every query.
+    credential = None
+    # The key the last query carried: the provider may echo it in its error text.
+    _sent_key = None
+    # (cancelled=, timeout=) -> whether the compatible API, which it may start, can take the next query.
+    service_ready = None
 
     def _queue(self, event, events, proc):
         # The provider's error text is classified here and goes on as the failure's detail, without credentials.
@@ -149,14 +134,7 @@ class ManagedPiSession(ManagedRunnerSession):
 
     def _command(self):
         # The runtime directory lets the runner import the SDK before its init arrives.
-        return [self.config.node, str(self.runner_path), str(self.config.runtime_dir)]
+        return [self.config.node, str(self.RUNNER), self.config.runtime_dir]
 
     def _environment(self):
         return pi_runner_environment(self.config.state_dir)
-
-    def _cwd(self):
-        return str(Path(self.config.state_dir).resolve() / "workspace")
-
-    def _on_ready(self, event):
-        if self.on_ready is not None:
-            self.on_ready(event)

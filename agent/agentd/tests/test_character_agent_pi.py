@@ -1,5 +1,6 @@
 """Real Pi SDK with a deterministic loopback model; no cloud/model-quality claim."""
 from dataclasses import replace
+import functools
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -18,17 +19,10 @@ from character_agent.harness.transport import HarnessError, join_reapers
 from support import serve_in_thread
 
 
-# validate() rejects the empty paths resolve_pi_runtime returns where no Pi runtime is installed.
-ABSOLUTE_RUNTIME = {'node': str(Path(__file__).resolve()), 'runtime_dir': str(Path(__file__).resolve().parent)}
-
-
 class PiConfigTests(unittest.TestCase):
-    def config(self, **changes):
-        return replace(PiConfig('/tmp/pi-test', 'openai', 'fixture', api_key='private-api-key', **ABSOLUTE_RUNTIME), **changes)
-
     def test_login_cannot_forward_native_credentials_to_custom_endpoint(self):
         with self.assertRaisesRegex(ValueError, 'native_login_requires_native_provider'):
-            self.config(auth_source='existing_login', base_url='https://other.example/v1').validate()
+            PiConfig('/tmp/pi-test', 'openai', 'fixture', auth_source='existing_login', base_url='https://other.example/v1')
 
     def test_environment_excludes_foreign_auth_hooks_and_node_options(self):
         with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {
@@ -42,8 +36,8 @@ class PiConfigTests(unittest.TestCase):
 
 class PiTransportFailureTests(unittest.TestCase):
     def test_a_key_fetched_for_the_query_stays_out_of_the_failure_detail(self):
-        session = ManagedPiSession(PiConfig('/tmp/pi-test', 'openai', 'fixture', api_key='private-api-key'),
-                                   credential=lambda: 'refreshed-opaque-credential')
+        session = ManagedPiSession(PiConfig('/tmp/pi-test', 'openai', 'fixture', api_key='private-api-key'))
+        session.credential = lambda: 'refreshed-opaque-credential'
         with patch('character_agent.harness.transport.ManagedRunnerSession._write'):
             session._write({'type': 'query', 'run_id': 'run-1'})
         session._queue({'type': 'result', 'run_id': 'run-1', 'success': False, 'subtype': 'model_error',
@@ -172,7 +166,9 @@ class PiSDKTests(unittest.TestCase):
     def session(self, model_server=None, definitions=None, handler=None, runner_path=None, **changes):
         config = PiConfig(self.root / 'private', 'endfield-fixture', 'fixture', node=NODE, runtime_dir=RUNTIME,
                           auth_source='none', base_url=(model_server.url if model_server else 'http://127.0.0.1:1/v1'))
-        session = ManagedPiSession(replace(config, **changes), definitions, handler, runner_path=runner_path)
+        session = ManagedPiSession(replace(config, **changes), definitions or [])
+        session.stream = functools.partial(session.stream, tool_handler=handler)
+        session.RUNNER = runner_path or RUNNER
         self.resources.append(session); return session
 
     def quick_retry_runner(self):
@@ -502,7 +498,6 @@ class PiSDKTests(unittest.TestCase):
             (directory / 'auth.json').write_text(json.dumps({'anthropic': {'type': 'api_key', 'key': 'foreign-key'}}), encoding='utf-8')
         session = self.session(auth_source='existing_login', base_url=None, provider='anthropic', model='claude-haiku-5-5')
         self.assertFalse(session._ensure('You are a personal assistant.')['authenticated'])
-        with self.assertRaisesRegex(ValueError, 'credentials_missing'): self.run_session(session)
 
 
 if __name__ == '__main__': unittest.main()

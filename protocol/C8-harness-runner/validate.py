@@ -62,7 +62,6 @@ OPTIONAL = {
     "result": {"session_id": "str", "steers_dropped": "str_array"},
     "error": {"run_id": "str", "message": "str", "failure": "object"},
 }
-# Equals CAPABILITIES in agent/agentd/character_agent/harness/transport.py.
 CAPABILITIES = {
     "cancel": ("native", "process_kill"),
     "tool_injection": ("in_process", "dynamic_tools", "mcp_stdio", "mcp_http"),

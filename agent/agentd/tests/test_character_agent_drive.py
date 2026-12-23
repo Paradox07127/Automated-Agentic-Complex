@@ -43,7 +43,7 @@ class DriveTests(unittest.TestCase):
             with self.subTest(binary=binary), tempfile.TemporaryDirectory() as tmp, ResponsesFixture({
                     'type': 'function_call', 'name': 'fixture_read', 'arguments': '{}'}) as fixture:
                 config = CodexConfig(Path(tmp) / 'state', 'gpt-6.1-sol', 'synthetic-fixture-key', cli_path=binary,
-                    runtime_source='local', base_url=fixture.url, effort='medium', **WORK)
+                    base_url=fixture.url, effort='medium', **WORK)
                 receipt = 'C8 Codex canned receipt confirmed.'
                 scenario = {
                     'init': {'v': 1, 'type': 'init', 'config': config.wire(),

@@ -111,7 +111,7 @@ class CodexPolicyTests(unittest.TestCase):
         integration = SimpleNamespace(_selected_runtime=lambda config: {'entry_supported': True, 'path': '/fixture/codex'},
                                       python='/fixture/python', server=SimpleNamespace(models=SimpleNamespace(
                                           snapshot=lambda: saved)))
-        common = dict(state_dir='/tmp/codex', api_key='old-key', model='m', runtime_source='local', **WORK)
+        common = dict(state_dir='/tmp/codex', api_key='old-key', model='m', **WORK)
         with self.assertRaisesRegex(ValueError, 'missing_provider_api_key'):
             _codex_session(integration, {'backend': 'codex', 'auth_source': 'api_key'}, common, [])
         saved['backends']['openai']['api_key'] = 'new-key'
@@ -133,10 +133,11 @@ class CodexNativeConfigTests(unittest.IsolatedAsyncioTestCase):
         backfilled(directory)
         with patch.object(codex_runner, "AppServer", return_value=client) as server, \
                 patch.object(subject, "_command", command):
-            await subject.initialize({"tools": [], "system_prompt": "Persona fixture.", "config": {
+            await subject.start_client({
                 "state_dir": directory, "model": "gpt-6.1-sol", "cli_path": sys.executable,
                 "auth_mode": "existing_login", "workspace_dir": directory, "native_tools": False,
-                "web_access": "off"}})
+                "web_access": "off"})
+            await subject.initialize({"tools": [], "system_prompt": "Persona fixture."})
         argv = server.call_args.args[0]
         keys = [argv[i + 1].split("=", 1)[0] for i, value in enumerate(argv) if value == "-c"]
         return keys, ready[0]
@@ -232,11 +233,12 @@ class CodexTurnTests(unittest.IsolatedAsyncioTestCase):
 class CodexLocalProtocolTests(unittest.TestCase):
     def run_fixture(self, binary, fixture, root):
         config = CodexConfig(root / "state", "gpt-6.1-sol", "synthetic-fixture-key", cli_path=binary,
-                             runtime_source="local", base_url=fixture.url, effort='medium', **WORK)
+                             base_url=fixture.url, effort='medium', **WORK)
         definitions = [{"name": "fixture_read", "description": "Read synthetic fixture",
                         "input_schema": {"type": "object", "properties": {}, "additionalProperties": False}}]
-        with closing(ManagedCodexSession(config, definitions, lambda *_: {"checked": True})) as session:
-            events = list(session.stream("Use the fixture tool, then report its result.", system_prompt="Synthetic personal assistant."))
+        with closing(ManagedCodexSession(config, definitions)) as session:
+            events = list(session.stream("Use the fixture tool, then report its result.", system_prompt="Synthetic personal assistant.",
+                                         tool_handler=lambda *_: {"checked": True}))
         return events
 
     def test_guessed_hidden_apply_patch_cannot_read_or_change_private_file(self):
@@ -277,7 +279,7 @@ class CodexLocalProtocolTests(unittest.TestCase):
                 self.poison_profile(root / 'native-profile', marker)
                 with patch.dict(os.environ, {'CODEX_HOME': str(root / 'native-profile')}):
                     config = CodexConfig(root / 'state', 'default', cli_path=binary,
-                                         runtime_source='local', auth_mode='existing_login', **WORK)
+                                         auth_mode='existing_login', **WORK)
                     session = ManagedCodexSession(config)
                     try:
                         ready = session._ensure("You are a personal assistant.")
@@ -312,12 +314,12 @@ class CodexLocalProtocolTests(unittest.TestCase):
                 def handler(_name, _args, **_):
                     entered.set(); release.wait(10); return {'late': True}
                 config = CodexConfig(Path(tmp) / 'state', 'default', 'fixture-key', cli_path=binary,
-                                     runtime_source='local', base_url=fixture.url, **WORK)
+                                     base_url=fixture.url, **WORK)
                 definitions = [{'name': 'fixture_read', 'description': 'Synthetic',
                                 'input_schema': {'type': 'object', 'properties': {}}}]
-                with closing(ManagedCodexSession(config, definitions, handler)) as session:
+                with closing(ManagedCodexSession(config, definitions)) as session:
                     def consume():
-                        try: events.extend(session.stream('Synthetic', system_prompt='Synthetic', cancelled=cancel))
+                        try: events.extend(session.stream('Synthetic', system_prompt='Synthetic', cancelled=cancel, tool_handler=handler))
                         except Exception as error: errors.append(error)
                     worker = threading.Thread(target=consume); worker.start()
                     try:
@@ -332,7 +334,7 @@ class CodexLocalProtocolTests(unittest.TestCase):
     def test_parent_pipe_loss_reaps_actual_app_server(self):
         for binary in binaries():
             with self.subTest(binary=binary), tempfile.TemporaryDirectory() as tmp:
-                session = ManagedCodexSession(CodexConfig(tmp, 'default', cli_path=binary, runtime_source='local', **WORK))
+                session = ManagedCodexSession(CodexConfig(tmp, 'default', cli_path=binary, **WORK))
                 try:
                     ready = session._ensure("You are a personal assistant.")
                     pid = ready['cli_pid']

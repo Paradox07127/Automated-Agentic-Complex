@@ -21,7 +21,7 @@ class PiNoRetryTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         config = PiConfig(Path(tmp.name) / 'private', 'endfield-fixture', 'fixture', node=NODE, runtime_dir=RUNTIME,
                           auth_source='none', base_url=model.url)
-        session = ManagedPiSession(replace(config, **changes), None, None)
+        session = ManagedPiSession(replace(config, **changes))
         started = time.monotonic()
         try:
             result = list(session.stream('ping', system_prompt='Reply.', run_id='run-1'))[-1]

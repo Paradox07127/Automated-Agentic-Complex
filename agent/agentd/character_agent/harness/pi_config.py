@@ -2,26 +2,19 @@
 from dataclasses import dataclass, field
 import os
 from pathlib import Path
-import re
 import shutil
 
 from infra.platform import NODE_EXE, PROGRAM_DIR_VARS, child_environment, make_private_dir
-from infra.urls import api_url_problem, is_loopback
+from infra.urls import is_loopback
 from models.usage import UNPRICED_USD_PER_MTOK
 from tool_gateway.policy import WINDOWS
 
-from .transport import STARTUP_TIMEOUT, TOOL_TIMEOUT
-
-# The SDK's thinking levels; a model's own catalog entry narrows them.
-THINKING_LEVELS = ("off", "minimal", "low", "medium", "high", "xhigh", "max")
+from .transport import STARTUP_TIMEOUT, TOOL_TIMEOUT, HarnessConfig
 
 
 def resolve_pi_runtime(site=None):
-    """Return (Node executable, npm root): the packaged harness.pi site, else a source checkout's isolated
-    .local tree with the system Node; ("", "") when neither is there.
-
-    The site never falls back to a developer installation; a Pi CLI is not a Node executable.
-    """
+    """(Node executable, npm root): the packaged harness.pi site, else a source checkout's isolated .local tree with the
+    system Node; ("", "") when neither is there."""
     if site is not None:
         root = Path(site).resolve()
         return str(root / "node" / NODE_EXE), str(root / "pi-runtime")
@@ -32,13 +25,13 @@ def resolve_pi_runtime(site=None):
 
 
 @dataclass(frozen=True)
-class PiConfig:
+class PiConfig(HarnessConfig):
     state_dir: str | Path
     provider: str
     model: str
     api_key: str = field(default="", repr=False)
-    node: str = field(default_factory=lambda: resolve_pi_runtime()[0])
-    runtime_dir: str = field(default_factory=lambda: resolve_pi_runtime()[1])
+    node: str = ""
+    runtime_dir: str = ""
     # existing_login, like api_key: the key of the connection Agentic Complex holds.
     auth_source: str = "api_key"
     base_url: str | None = None
@@ -56,57 +49,31 @@ class PiConfig:
     startup_timeout: float = STARTUP_TIMEOUT
     tool_timeout: float = TOOL_TIMEOUT
     # Pi's own tools work in workspace_dir; native_tools False keeps them off (semantic work).
-    workspace_dir: str | Path | None = None
+    workspace_dir: str | None = None
     native_tools: bool = False
     # An approval card before each bash, powershell, write and edit call; a refusal or timeout blocks the call.
     tool_approval: bool = True
     permission_timeout: float = WINDOWS["exact_call"]
     # With native_tools: the user's own Pi agent directory (its mcp.json) and the Skill directories Pi reads.
-    user_agent_dir: str | Path | None = None
+    user_agent_dir: str | None = None
     skill_dirs: tuple = ()
     # False: a failed model call is not retried (the connection test reports the first failure).
     retry: bool = True
 
-    def validate(self, require_key=True):
-        if self.auth_source not in ("api_key", "existing_login", "none"):
-            raise ValueError("unsupported_auth_source")
-        if not isinstance(self.provider, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}", self.provider):
-            raise ValueError("invalid_provider")
-        if self.base_url and api_url_problem(self.base_url):
-            raise ValueError("invalid_api_url")
+    def __post_init__(self):
         if self.auth_source == "none" and not (self.base_url and is_loopback(self.base_url)):
             raise ValueError("unauthenticated_provider_requires_loopback")
         if self.auth_source == "existing_login" and self.base_url:
             raise ValueError("native_login_requires_native_provider")
-        if require_key and self.auth_source != "none" and (not isinstance(self.api_key, str) or not self.api_key.strip()):
-            raise ValueError("credentials_missing")
-        for path in (self.node, self.runtime_dir, self.workspace_dir, self.user_agent_dir, *self.skill_dirs):
-            if path is not None and not Path(path).is_absolute():
-                raise ValueError("pi_path_must_be_absolute")
-        return self
 
     def wire(self):
-        return {"state_dir": str(Path(self.state_dir).resolve()), "runtime_dir": self.runtime_dir,
-                "provider": self.provider, "model": self.model, "api_key": self.api_key,
-                "auth_source": self.auth_source,
-                "base_url": self.base_url, "api": self.api, "supports_images": self.supports_images,
-                "thinking_level": self.effort or "off", "max_output_tokens": self.max_output_tokens,
-                "context_window": self.context_window, "reasoning": self.reasoning,
-                "max_turns": self.max_turns, "max_budget_usd": self.max_budget_usd,
-                "unpriced_usd_per_mtok": dict(self.unpriced_usd_per_mtok),
-                "tool_timeout": self.tool_timeout,
-                "workspace_dir": str(self.workspace_dir) if self.workspace_dir else None,
-                "native_tools": self.native_tools, "tool_approval": self.tool_approval,
-                "permission_timeout": self.permission_timeout,
-                "user_agent_dir": str(self.user_agent_dir) if self.user_agent_dir else None,
-                "skill_dirs": [str(path) for path in self.skill_dirs], "retry": self.retry}
+        return {**super().wire(), "thinking_level": self.effort or "off"}
 
 
 def user_pi_dirs():
-    """The user's own Pi agent directory, found as Pi finds it (PI_CODING_AGENT_DIR, else ~/.pi/agent), and the Skill
-    directories Pi reads for that user: its skills/ and the shared ~/.agents/skills."""
+    """The user's own Pi agent directory, found as Pi finds it, and the Skill directories Pi reads for that user."""
     agent = Path(os.environ.get("PI_CODING_AGENT_DIR") or Path.home() / ".pi" / "agent").expanduser().resolve()
-    return agent, (agent / "skills", Path.home() / ".agents" / "skills")
+    return str(agent), (str(agent / "skills"), str(Path.home() / ".agents" / "skills"))
 
 
 def pi_runner_environment(state_dir):

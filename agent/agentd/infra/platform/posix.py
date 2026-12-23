@@ -207,10 +207,6 @@ def lock_dir(root, directory):
         raise
 
 
-def dir_may_be_locked(directory):
-    return dir_lock_path(directory).exists()
-
-
 @functools.cache
 def _clonefile():
     clone = C.CDLL(None, use_errno=True).clonefile

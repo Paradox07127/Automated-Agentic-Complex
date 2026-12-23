@@ -481,10 +481,6 @@ def lock_dir(root, directory):
         raise
 
 
-def dir_may_be_locked(directory):
-    return True
-
-
 def clone_file(source, destination):
     return False
 

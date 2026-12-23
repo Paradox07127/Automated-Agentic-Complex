@@ -74,7 +74,7 @@ class AcpSessionTest(AcpHarnessCase):
 
     def session(self):
         config = {**DEFAULTS, **ACP, "_turn_effort": None}
-        common = dict(state_dir=self.root / "runner" / "acp", api_key="", model="", runtime_source="local",
+        common = dict(state_dir=self.root / "runner" / "acp", api_key="", model="",
                       workspace_dir=str(self.root), native_tools=True)
         session = HARNESSES["acp"].session(self.controller, config, common, TOOLS)
         self.addCleanup(session.close)

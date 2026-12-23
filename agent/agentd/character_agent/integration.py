@@ -729,10 +729,7 @@ class CharacterAgentController:
         if agent is None:
             return "acp_agent_missing"
         if agent["id"] == deepseek.AGENT_ID:
-            return deepseek.acp_error(
-                config, agent, wait,
-                key=self.deepseek_key() if config["auth_source"] == "api_key" else None,
-                signed_in_fn=self.logins.signed_in)
+            return deepseek.acp_error(self, config, agent, wait)
         probe = self._acp_probes.get(agent["id"])
         if probe is not None and not probe["ok"]:
             return "acp_auth_required"
@@ -787,7 +784,7 @@ class CharacterAgentController:
             state = "unsupported" if not row["entry_supported"] else "ready" if row["authenticated"] else "signed_out"
             if kept is not None and order.index(state) > order.index(kept["state"]):
                 kept.update(version=row["version"], state=state)
-        dsh = deepseek.local_kernel_row(acp_agents.find_local(), signed_in_fn=acp_agents.deepseek_signed_in)
+        dsh = deepseek.local_kernel_row(acp_agents.find_local())
         return {"kernels": [*rows.values(), dsh]}
 
     def acp_agents(self, refresh=False):

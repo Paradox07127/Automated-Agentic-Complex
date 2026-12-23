@@ -1,50 +1,37 @@
 """The local Claude Code CLI, Codex and ACP agents behind the shared product-facing stream contract."""
-from dataclasses import dataclass, field
+from dataclasses import KW_ONLY, dataclass, field
 from pathlib import Path
 import sys
 
-from infra.urls import api_url_problem
-from tool_gateway.policy import WINDOWS
-
 from .acp_agents import search_path
-from .transport import (STARTUP_TIMEOUT, TOOL_TIMEOUT, HarnessError, ManagedRunnerSession, check_cli_path,
-                        check_local_config)
+from .transport import STARTUP_TIMEOUT, TOOL_TIMEOUT, HarnessConfig, HarnessError, ManagedRunnerSession
 
 
 @dataclass(frozen=True)
-class ClaudeConfig:
+class LocalConfig(HarnessConfig):
     state_dir: str | Path
-    # Empty: the CLI's own model.
+    # Empty: the kernel's own model.
     model: str
     api_key: str = field(default="", repr=False)
+    _: KW_ONLY
     python: str = sys.executable
-    cli_path: str | None = None
     startup_timeout: float = STARTUP_TIMEOUT
     tool_timeout: float = TOOL_TIMEOUT
-    # The CLI owns its login.
     auth_mode: str = "existing_login"
-    # product_login: Agentic Complex's own profile directory of the CLI; None with the other auth modes.
+    # With product_login, Agentic Complex's own profile directory of the CLI.
     native_home: str | None = None
-    runtime_source: str = "local"
     effort: str | None = None
-    # The runtime setting: which of the CLI's own WebSearch and WebFetch a native turn keeps.
+    # The runtime setting: which web tools of its own the kernel keeps on a native turn.
     web_access: str = "off"
-    backend: str = field(default="claude", init=False)
     # The directory the harness's own tools work in; native_tools False: the harness offers none of them.
-    workspace_dir: str = field(kw_only=True)
-    native_tools: bool = field(kw_only=True)
+    workspace_dir: str
+    native_tools: bool
 
-    def validate(self, require_key=True):
-        check_local_config(self)
-        if self.auth_mode not in ("existing_login", "product_login"):
-            raise ValueError("unsupported_auth_source")
-        check_cli_path(self.cli_path)
-        return self
 
-    def wire(self):
-        return {"state_dir": str(Path(self.state_dir).resolve()), "model": self.model, "cli_path": self.cli_path,
-                "tool_timeout": self.tool_timeout, "effort": self.effort, "workspace_dir": self.workspace_dir,
-                "native_tools": self.native_tools, "web_access": self.web_access}
+@dataclass(frozen=True)
+class ClaudeConfig(LocalConfig):
+    _: KW_ONLY
+    cli_path: str
 
 
 class ManagedClaudeCodeSession(ManagedRunnerSession):
@@ -52,48 +39,11 @@ class ManagedClaudeCodeSession(ManagedRunnerSession):
 
 
 @dataclass(frozen=True)
-class CodexConfig:
-    state_dir: str | Path
-    model: str
-    api_key: str = field(default="", repr=False)
-    python: str = sys.executable
-    cli_path: str | None = None
-    startup_timeout: float = STARTUP_TIMEOUT
-    tool_timeout: float = TOOL_TIMEOUT
+class CodexConfig(LocalConfig):
+    _: KW_ONLY
+    cli_path: str
     base_url: str = "https://api.openai.com/v1"
     auth_mode: str = "api_key"
-    # product_login: Agentic Complex's own profile directory of the CLI; None with the other auth modes.
-    native_home: str | None = None
-    runtime_source: str = "local"
-    effort: str | None = None
-    # The runtime setting: whether a native turn keeps Codex's own web_search.
-    web_access: str = "off"
-    backend: str = field(default="codex", init=False)
-    # The directory the harness's own tools work in; native_tools False: the harness offers none of them.
-    workspace_dir: str = field(kw_only=True)
-    native_tools: bool = field(kw_only=True)
-
-    def validate(self, require_key=True):
-        check_local_config(self)
-        if self.auth_mode not in ("api_key", "existing_login", "product_login"):
-            raise ValueError("unsupported_auth_source")
-        if require_key and self.auth_mode == "api_key" and (not isinstance(self.api_key, str) or not self.api_key.strip()):
-            raise ValueError("credentials_missing")
-        if not self.model.strip():
-            raise ValueError("invalid_model")
-        if api_url_problem(self.base_url):
-            raise ValueError("invalid_api_url")
-        check_cli_path(self.cli_path)
-        if self.auth_mode != "api_key" and self.base_url != "https://api.openai.com/v1":
-            raise ValueError("native_login_requires_native_provider")
-        return self
-
-    def wire(self):
-        return {"state_dir": str(Path(self.state_dir).resolve()), "model": self.model,
-                "api_key": self.api_key, "cli_path": self.cli_path, "tool_timeout": self.tool_timeout,
-                "base_url": self.base_url, "auth_mode": self.auth_mode,
-                "effort": self.effort, "workspace_dir": self.workspace_dir, "native_tools": self.native_tools,
-                "web_access": self.web_access}
 
 
 class ManagedCodexSession(ManagedRunnerSession):
@@ -103,43 +53,17 @@ class ManagedCodexSession(ManagedRunnerSession):
 
 
 @dataclass(frozen=True)
-class AcpConfig:
-    state_dir: str | Path
-    model: str
-    agent_id: str
-    agent_command: tuple | list
+class AcpConfig(LocalConfig):
+    _: KW_ONLY
+    agent_command: list
     agent_env: dict = field(default_factory=dict, repr=False)
     session_meta: dict | None = None
     mode: str | None = None
-    permission_timeout: float = WINDOWS["exact_call"]
-    effort: str | None = None
-    # The runtime setting: "off" refuses the agent's fetch-kind permission requests unasked on a native turn.
-    web_access: str = "off"
-    api_key: str = field(default="", repr=False)
-    python: str = sys.executable
     startup_timeout: float = 120.0
-    tool_timeout: float = TOOL_TIMEOUT
-    runtime_source: str = "local"
-    # The agent owns its credentials.
-    auth_mode: str = field(default="existing_login", init=False)
-    backend: str = field(default="acp", init=False)
-    # The directory the harness's own tools work in; native_tools False: the harness offers none of them.
-    workspace_dir: str = field(kw_only=True)
-    native_tools: bool = field(kw_only=True)
-
-    def validate(self, require_key=True):
-        check_local_config(self)
-        if not Path(self.agent_command[0]).is_absolute():
-            raise ValueError("agent_command_must_be_absolute")
-        return self
 
     def wire(self):
         # agentd's PATH plus the usual install directories; `#!/usr/bin/env node` agents need them.
-        env = {"PATH": search_path(), **self.agent_env}
-        return {"state_dir": str(Path(self.state_dir).resolve()), "agent_command": list(self.agent_command),
-                "agent_env": env, "model": self.model, "session_meta": self.session_meta, "mode": self.mode,
-                "tool_timeout": self.tool_timeout, "permission_timeout": self.permission_timeout, "effort": self.effort,
-                "workspace_dir": self.workspace_dir, "native_tools": self.native_tools, "web_access": self.web_access}
+        return {**super().wire(), "agent_env": {"PATH": search_path(), **self.agent_env}}
 
 
 class ManagedAcpSession(ManagedRunnerSession):
@@ -147,30 +71,18 @@ class ManagedAcpSession(ManagedRunnerSession):
     CLOSE_WAIT = 5
     RUNNER = Path(__file__).with_name("acp_runner.py")
 
-    def __init__(self, config: AcpConfig, tool_definitions=None, tool_handler=None, permission_handler=None, *,
-                 runner_path=None, on_auth=None):
-        super().__init__(config, tool_definitions, tool_handler, permission_handler, runner_path=runner_path)
-        # (bool) -> None: whether a session start got past the agent's authentication.
-        self.on_auth = on_auth
-
-    def _ensure(self, system_prompt, cancelled=None):
-        try:
-            ready = super()._ensure(system_prompt, cancelled)
-        except HarnessError as error:
-            if error.code == "acp_auth_required" and self.on_auth:
-                self.on_auth(False)
-            raise
-        if self.on_auth:
-            self.on_auth(True)
-        return ready
+    def on_auth(self, ok):
+        """Whether the agent's login got a session start or a prompt through; the registry's own takes its place."""
 
     def stream(self, *args, **kwargs):
-        # The agent may accept session/new and still reject session/prompt for its login.
         try:
-            yield from super().stream(*args, **kwargs)
+            for event in super().stream(*args, **kwargs):
+                if event["type"] == "ready":
+                    self.on_auth(True)
+                yield event
         except HarnessError as error:
+            # The agent may accept session/new and still reject session/prompt for its login.
             if error.code == "acp_auth_required":
-                if self.on_auth:
-                    self.on_auth(False)
+                self.on_auth(False)
                 self.close()
             raise

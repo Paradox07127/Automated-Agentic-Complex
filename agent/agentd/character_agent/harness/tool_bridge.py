@@ -1,13 +1,9 @@
 #!/usr/bin/env python3
-"""How a runner's Agentic Complex tools reach an agent CLI: a stdio MCP server the CLI launches calls back into the runner.
+"""How a runner's Agentic Complex tools reach an agent CLI: a stdio MCP server the CLI launches (this file as a script)
+calls back into the runner (BridgeServer) over infra.platform's private IPC endpoint.
 
-Runner side, BridgeServer: listens on infra.platform's private IPC endpoint (a unix socket, a named pipe on Windows).
-A connection's first line must carry the per-process token; a wrong one is answered {"ok": false} and closed, the
-right one gets the tool list. After that each {"id", "name", "arguments"} line gets its {"id", "result"} when the
-runner's call returns, in any order.
-MCP side, this file run as a script: stdout is MCP JSON-RPC only. The runner owns the tool list and every result;
-a connection whose token the runner rejects ends this process before any MCP reply.
-"""
+A connection's first line must carry the per-process token; the right one gets the tool list. After that each
+{"id", "name", "arguments"} line gets its {"id", "result"}, in any order."""
 import argparse
 import asyncio
 import hmac
@@ -27,6 +23,10 @@ BRIDGE = Path(__file__).resolve()
 MAX_FRAME = 40 * 1024 * 1024
 
 
+def error_result(text):
+    return {"isError": True, "content": [{"type": "text", "text": text}]}
+
+
 class BridgeServer:
     """Serves tools (MCP definitions) to the bridge process; call(name, arguments) is awaited for each tools/call."""
 
@@ -39,7 +39,6 @@ class BridgeServer:
         self.server, self.address = await serve_ipc(self.connection, prefix, limit=MAX_FRAME)
 
     def command(self):
-        """The MCP server's command and arguments, for the agent to launch."""
         return sys.executable, ["-I", "-B", "-X", "utf8", str(BRIDGE), "--endpoint", self.address, "--token", self.token]
 
     def close(self):
@@ -57,11 +56,10 @@ class BridgeServer:
 
         async def call(request):
             try:
-                result = await self.call(request.get("name"), request.get("arguments"))
-                await reply({"id": request.get("id"), "result": result})
+                await reply({"id": request["id"], "result": await self.call(request["name"], request["arguments"])})
             except Exception:
                 try:
-                    await reply({"id": request.get("id"), "result": error_result("tool_failed")})
+                    await reply({"id": request["id"], "result": error_result("tool_failed")})
                 except Exception:
                     # Without a reply the bridge's call would wait forever; the closed connection ends it.
                     writer.close()
@@ -73,15 +71,10 @@ class BridgeServer:
                 await reply({"ok": False})
                 return
             await reply({"ok": True, "tools": self.tools})
-            while True:
-                line = await reader.readline()
-                if not line:
-                    break
-                request = json.loads(line)
-                if isinstance(request, dict):
-                    task = asyncio.create_task(call(request))
-                    tasks.add(task)
-                    task.add_done_callback(tasks.discard)
+            while line := await reader.readline():
+                task = asyncio.create_task(call(json.loads(line)))
+                tasks.add(task)
+                task.add_done_callback(tasks.discard)
         except (ValueError, OSError):
             pass
         finally:
@@ -91,15 +84,13 @@ class BridgeServer:
 
 
 class Upstream:
-    """One authenticated connection to the runner; calls are multiplexed by id."""
 
     def __init__(self, address, token):
         self.connection = connect_ipc(address)
         self.write_lock = threading.Lock()
         self.send({"token": token})
-        line = self.connection.readline(MAX_FRAME + 1)
-        reply = json.loads(line) if line.endswith(b"\n") else {}
-        if not isinstance(reply, dict) or reply.get("ok") is not True or not isinstance(reply.get("tools"), list):
+        reply = json.loads(self.connection.readline(MAX_FRAME + 1))
+        if reply["ok"] is not True:
             raise PermissionError("token rejected")
         self.tools = reply["tools"]
         self.lock = threading.Lock()
@@ -115,17 +106,14 @@ class Upstream:
 
     def read(self):
         try:
-            while True:
-                line = self.connection.readline(MAX_FRAME + 1)
-                if not line or not line.endswith(b"\n"):
-                    break
+            while line := self.connection.readline(MAX_FRAME + 1):
                 message = json.loads(line)
                 with self.lock:
-                    slot = self.waiting.get(message.get("id"))
+                    slot = self.waiting.get(message["id"])
                 if slot:
-                    slot[1].append(message.get("result"))
+                    slot[1].append(message["result"])
                     slot[0].set()
-        except (OSError, ValueError, AttributeError):
+        except (OSError, ValueError):
             pass
         finally:
             with self.lock:
@@ -150,15 +138,21 @@ class Upstream:
         finally:
             with self.lock:
                 self.waiting.pop(call_id, None)
-        result = box[0] if box else None
-        return result if isinstance(result, dict) else error_result("agentic_complex_runner_unavailable")
+        return box[0] if box else error_result("agentic_complex_runner_unavailable")
 
 
-def error_result(text):
-    return {"isError": True, "content": [{"type": "text", "text": text}]}
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--endpoint", required=True)
+    parser.add_argument("--token", required=True)
+    args = parser.parse_args()
+    # The agent starts this in the runner's workspace; as a working directory it would keep Windows from removing it.
+    os.chdir(BRIDGE.parent)
+    try:
+        upstream = Upstream(args.endpoint, args.token)
+    except (OSError, ValueError) as error:
+        sys.exit(f"MCP bridge refused: {error}")
 
-
-def serve(upstream, source, output):
     def handle(method, params):
         if method == "initialize":
             return {"protocolVersion": negotiated_version(params),
@@ -171,22 +165,7 @@ def serve(upstream, source, output):
             return Later(lambda: upstream.call(params.get("name"), params.get("arguments", {})))
         raise RpcError(-32601, "Method not found")
 
-    serve_stdio(source, output, handle, MAX_FRAME)
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--endpoint", required=True)
-    parser.add_argument("--token", required=True)
-    args = parser.parse_args()
-    # The agent starts this in the runner's workspace; as a working directory it would keep Windows from removing it.
-    os.chdir(BRIDGE.parent)
-    try:
-        upstream = Upstream(args.endpoint, args.token)
-    except (OSError, ValueError) as error:
-        print(f"MCP bridge refused: {error}", file=sys.stderr)
-        sys.exit(1)
-    serve(upstream, sys.stdin.buffer, sys.stdout)
+    serve_stdio(sys.stdin.buffer, sys.stdout, handle, MAX_FRAME)
 
 
 if __name__ == "__main__":

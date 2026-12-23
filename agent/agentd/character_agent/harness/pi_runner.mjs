@@ -1,13 +1,13 @@
-// Agentic Complex private IPC adapter for a capability-checked Pi SDK. No second agent loop.
+// C8 runner for the Pi SDK.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { randomUUID } from "node:crypto";
 
-// Match the host IPC ceiling; buffers still grow only with actual payloads.
+// Equals transport.py's MAX_FRAME.
 const MAX_FRAME = 40 * 1024 * 1024;
-let seq = 0, session, config, modelRuntime, active, initialized = false, closing = false, acceptsImages = false, priced = false;
+let seq = 0, session, config, modelRuntime, active, closing = false, acceptsImages = false, priced = false;
 // The transcript entry the latest run started after.
 let runStart;
 // agentd's rules for the failures no retry fixes (pi_transport.NO_RETRY); null when init sent none.
@@ -41,9 +41,7 @@ function emit(type, fields = {}) {
   if (Buffer.byteLength(frame) > MAX_FRAME) return shutdown(2);
   process.stdout.write(frame + "\n");
 }
-function fail(code, runId) { emit("error", { code, ...(runId ? { run_id: runId } : {}) }); }
-// Whether agentd's classify_failure gives Pi's error text one of the codes no retry fixes: a refused connect to the
-// configured service on this machine first, else the first class one of whose fragments the text holds.
+function fail(code) { emit("error", { code }); }
 function retryCannotHelp(errorMessage) {
   if (!noRetry) return false;
   const text = `model_error ${errorMessage}`.toLowerCase();
@@ -80,18 +78,16 @@ function ownResources(systemPrompt, own, runtime, skills) {
     reload: async () => {},
   };
 }
-function toolResult(message) {
-  const value = message.result;
-  // Keep receipts/structured results visible to the model; they remain host-owned.
-  const content = Array.isArray(value?.content) ? value.content.filter(item =>
-    item && ((item.type === "text" && typeof item.text === "string") ||
-      (item.type === "image" && typeof item.data === "string" && typeof item.mimeType === "string"))) : null;
-  if (content?.length) {
-    const { content: _content, ...structured } = value;
+function toolResult({ result, is_error }) {
+  // Only MCP blocks pass as content; a tool's own `content` text stays in the JSON.
+  const content = Array.isArray(result?.content)
+    ? result.content.filter(item => ["text", "image"].includes(item?.type)) : [];
+  if (content.length) {
+    const { content: _content, ...structured } = result;
     if (Object.keys(structured).length) content.push({ type: "text", text: JSON.stringify(structured) });
   }
-  return { content: content?.length ? content : [{ type: "text", text: JSON.stringify(value ?? null) }],
-    details: value, isError: !!message.is_error };
+  return { content: content.length ? content : [{ type: "text", text: JSON.stringify(result) }],
+    details: result, isError: is_error };
 }
 async function callTool(name, toolCallId, args, signal) {
   const run = active;
@@ -116,8 +112,8 @@ async function callTool(name, toolCallId, args, signal) {
     emit("tool_request", { run_id: run.id, tool_call_id: toolCallId, name, args });
   });
 }
-// The path Pi's tool opens, by Pi's rules: pi-coding-agent dist/utils/paths.js normalizePath and resolvePath, and
-// for read dist/core/tools/path-utils.js resolveReadPath. Null when Pi cannot resolve it.
+// The path Pi's tool opens, by pi-coding-agent dist/utils/paths.js normalizePath and resolvePath, and for read
+// dist/core/tools/path-utils.js resolveReadPath. Null when Pi cannot resolve it.
 function resolveToolPath(rawPath, cwd, toolName) {
   let target = typeof rawPath === "string" && rawPath.length > 0 ? rawPath : ".";
   target = target.replace(UNICODE_SPACES, " ");
@@ -181,46 +177,34 @@ function isSecretName(target) {
   const norm = path.posix.normalize((nameAlias(target) ?? target).replace(/\\/g, "/").replace(/\/+/g, "/")).toLowerCase();
   const normSlash = norm === "/" ? "/" : norm.endsWith("/") ? norm : norm + "/";
   if (SYSTEM_SECRET_DIRS.some(dir => normSlash.startsWith(dir)) || WIN_SYSTEM_RE.test(normSlash)) return true;
-  const home = path.posix.normalize(os.homedir().replace(/\\/g, "/").replace(/\/+/g, "/")).toLowerCase();
-  if (home && home !== "/" && normSlash.startsWith(home + "/")) {
-    const rel = normSlash.slice(home.length + 1);
-    if (HOME_SECRET_DIRS.some(entry => rel.startsWith(entry + "/"))) return true;
-  }
-  const match = HOME_ROOT_RE.exec(normSlash);
-  if (match) {
-    const rel = normSlash.slice(match[0].length);
-    if (HOME_SECRET_DIRS.some(entry => rel.startsWith(entry + "/"))) return true;
+  const home = path.posix.normalize(os.homedir().replace(/\\/g, "/").replace(/\/+/g, "/")).toLowerCase() + "/";
+  for (const root of [normSlash.startsWith(home) ? home : null, HOME_ROOT_RE.exec(normSlash)?.[0]]) {
+    if (root && HOME_SECRET_DIRS.some(entry => normSlash.slice(root.length).startsWith(entry + "/"))) return true;
   }
   const parts = norm.split("/").filter(Boolean);
-  if (parts.some(seg => SECRET_SEGMENTS.has(seg))) return true;
-  const base = parts[parts.length - 1] || "";
-  if (SECRET_BASENAMES.has(base)) return true;
-  if (SECRET_PREFIXES.some(prefix => base.startsWith(prefix))) return true;
-  if (SECRET_EXTENSIONS.some(ext => base.endsWith(ext))) return true;
-  return false;
+  return parts.some(seg => SECRET_SEGMENTS.has(seg)) || isSecretBase(parts.at(-1) ?? "");
+}
+function isSecretBase(base) {
+  return SECRET_BASENAMES.has(base) || SECRET_PREFIXES.some(prefix => base.startsWith(prefix)) ||
+    SECRET_EXTENSIONS.some(ext => base.endsWith(ext));
 }
 function globTargetsSecretOrEscape(value) {
   if (typeof value !== "string" || !value) return false;
   const norm = value.replace(/\\/g, "/").toLowerCase();
   if (/(?:^|\/)\.\.(?:\/|$)/.test(norm)) return true;
   const parts = norm.split("/").filter(Boolean);
-  if (parts.some(seg => SECRET_SEGMENTS.has(seg.replace(/[*?]/g, "")))) return true;
-  const base = (parts[parts.length - 1] || "").replace(/[*?[\]]+/g, "");
-  if (SECRET_BASENAMES.has(base) || SECRET_PREFIXES.some(prefix => base.startsWith(prefix)) ||
-      SECRET_EXTENSIONS.some(ext => base.endsWith(ext))) return true;
-  return false;
+  return parts.some(seg => SECRET_SEGMENTS.has(seg.replace(/[*?]/g, ""))) ||
+    isSecretBase((parts.at(-1) ?? "").replace(/[*?[\]]+/g, ""));
 }
 function readNeedsApproval(toolName, input, cwd) {
-  const rawPath = typeof input.path === "string" && input.path.length > 0 ? input.path : ".";
-  const resolved = resolveToolPath(rawPath, cwd, toolName);
+  const resolved = resolveToolPath(input.path, cwd, toolName);
   if (resolved === null) return true;
   const realTarget = realOrNearest(resolved);
   const realCwd = realOrNearest(cwd);
   if (!isWithin(resolved, path.resolve(cwd)) || !isWithin(realTarget, realCwd)) return true;
-  if (isSecretPath(resolved) || isSecretPath(realTarget)) return true;
-  if (toolName === "grep" && globTargetsSecretOrEscape(input.glob)) return true;
-  if (toolName === "find" && globTargetsSecretOrEscape(input.pattern)) return true;
-  return false;
+  return isSecretPath(resolved) || isSecretPath(realTarget) ||
+    toolName === "grep" && globTargetsSecretOrEscape(input.glob) ||
+    toolName === "find" && globTargetsSecretOrEscape(input.pattern);
 }
 const GREP_WITHHELD = "The search results were withheld: a line could not be traced to a file in the Workspace that is not private.";
 // Pi's tool_result hook: drops each grep line of an existing secret file and keeps those of an existing other file.
@@ -262,7 +246,6 @@ function redactGrepResult(event, cwd) {
   if (untraced) return { content: [{ type: "text", text: GREP_WITHHELD }] };
   return changed ? { content } : undefined;
 }
-// Pi's tool_call hook: the call waits for agentd's approval card; anything but an allow blocks it.
 async function approve(event, cwd) {
   const mcp = event.toolName.startsWith("mcp__") || event.toolName === "read_mcp_resource";
   const input = event.input ?? {};
@@ -279,15 +262,13 @@ async function approve(event, cwd) {
   const kind = mcp ? "other"
     : event.toolName === "bash" || event.toolName === "powershell" ? "execute"
     : gatedRead ? "read" : "edit";
-  const frame = { run_id: run.id, request_id: requestId, title: (subject ? `${event.toolName}: ${subject}` : event.toolName).slice(0, 500),
-    kind,
-    locations: location ? [location] : null, raw_input: input,
-    options: PERMISSION_OPTIONS };
   const option = await new Promise(resolve => {
     const timer = setTimeout(() => finish(null), config.permission_timeout * 1000);
     function finish(value) { clearTimeout(timer); permissions.delete(requestId); resolve(value); }
     permissions.set(requestId, { run_id: run.id, resolve: finish });
-    emit("permission_request", frame);
+    emit("permission_request", { run_id: run.id, request_id: requestId, kind,
+      title: (subject ? `${event.toolName}: ${subject}` : event.toolName).slice(0, 500),
+      locations: location ? [location] : null, raw_input: input, options: PERMISSION_OPTIONS });
   });
   if (option === "allow_once" && active === run && !run.cancelled) return undefined;
   return { block: true, reason: "The user did not allow this call." };
@@ -321,7 +302,6 @@ function newestMaterialOnly(messages) {
   });
   return changed ? out : messages;
 }
-// Pi's context_with_system hook: one model request's messages; the transcript keeps its own.
 function modelRequest(event) {
   let messages = event.messages;
   // Product history written before Pi's first prompt sits ahead of the system message that prompt declares.
@@ -352,8 +332,7 @@ async function builtinTools(sdk, packageDir) {
   return { names, shell, unavailable };
 }
 async function loadSdk(runtimeDir) {
-  const major = Number(process.versions.node.split(".")[0]);
-  const minor = Number(process.versions.node.split(".")[1]);
+  const [major, minor] = process.versions.node.split(".").map(Number);
   if (major < 22 || (major === 22 && minor < 19)) throw new Error("pi_node_version_mismatch");
   const packageDir = path.join(runtimeDir, "node_modules/@earendil-works/pi-coding-agent");
   const pkg = JSON.parse(fs.readFileSync(path.join(packageDir, "package.json"), "utf8"));
@@ -376,7 +355,6 @@ async function listModels(message) {
   const { runtime, packageDir } = await loadSdk(message.runtime_dir);
   const ai = await import(pathToFileURL(path.join(packageDir, "dist/pi-ai.js")).href);
   const runnable = id => runtime.getModels(id).filter(model => !PRUNED_APIS.has(model.api));
-  // An API key is the only credential Agentic Complex keeps for a catalog provider.
   const providers = runtime.getProviders().filter(provider => provider.auth?.apiKey && runnable(provider.id).length)
     .map(provider => ({ id: provider.id, name: provider.name || provider.id }));
   const models = message.provider ? runnable(message.provider).map(model => ({ id: model.id, name: model.name || model.id,
@@ -386,7 +364,6 @@ async function listModels(message) {
   emit("models", { providers, models });
 }
 async function init(message) {
-  if (initialized || session) throw new Error("already_initialized");
   config = message.config;
   const rules = message.no_retry;
   noRetry = rules ? { local: new RegExp(rules.local[1], "g"), localCode: rules.local[0], localPort: rules.local_port ?? null,
@@ -412,24 +389,15 @@ async function init(message) {
   if (!model) throw new Error("pi_model_unavailable");
   acceptsImages = model.input?.includes("image") === true;
   priced = !!listed && Object.values(model.cost ?? {}).some(value => typeof value === "number" && value > 0);
-  // The selected model, not the adapter name, determines whether image tools make sense.
-  const definitions = (Array.isArray(message.tools) ? message.tools : []).filter(tool =>
-    acceptsImages || tool.name !== "screenshot");
-  if (!acceptsImages) {
-    for (const tool of definitions) {
-      if (tool.name === "desktop_observe") {
-        if (tool.input_schema?.properties) delete tool.input_schema.properties.include_image;
-        tool.description = "Read the window's controls as text, including element IDs. Images are unavailable.";
-      }
-    }
+  const definitions = message.tools.filter(tool => acceptsImages || tool.name !== "screenshot");
+  const observe = !acceptsImages && definitions.find(tool => tool.name === "desktop_observe");
+  if (observe) {
+    delete observe.input_schema.properties.include_image;
+    observe.description = "Read the window's controls as text, including element IDs. Images are unavailable.";
   }
   const names = definitions.map(tool => tool.name);
-  const reserved = new Set(["read", "write", "edit", "bash", "grep", "find", "ls", "powershell", "codemode", "tool_search"]);
-  if (names.some(name => typeof name !== "string" || !/^[a-zA-Z_][a-zA-Z0-9_]{0,127}$/.test(name)) ||
-      names.some(name => reserved.has(name)) || new Set(names).size !== names.length ||
-      definitions.some(tool => !tool.input_schema || tool.input_schema.type !== "object")) throw new Error("invalid_tool_inventory");
   const customTools = definitions.map(tool => ({ name: tool.name, label: tool.name,
-    description: tool.description || tool.name, parameters: tool.input_schema,
+    description: tool.description, parameters: tool.input_schema,
     executionMode: "sequential", execute: (id, args, signal) => callTool(tool.name, id, args, signal) }));
   const builtin = config.native_tools ? await builtinTools(sdk, packageDir)
     : { names: [], shell: { bash: null, powershell: null }, unavailable: {} };
@@ -460,8 +428,6 @@ async function init(message) {
     }
     ({ skills } = sdk.loadSkills({ cwd, agentDir: config.user_agent_dir, skillPaths: config.skill_dirs, includeDefaults: false }));
   }
-  // Retries keep the SDK defaults, except that the subscriber below stops one retryCannotHelp names; config.retry
-  // false (a connection test the user waits on) turns them off.
   const settingsManager = sdk.SettingsManager.inMemory({ cacheWarming: "off", enableAnalytics: false,
     // Product history is rebuilt on invalidation; no automatic hidden model work.
     compaction: { enabled: false }, defaultThinkingLevel: config.thinking_level,
@@ -471,7 +437,7 @@ async function init(message) {
     agentDir: path.join(config.state_dir, "agent"), modelRuntime, model,
     thinkingLevel: config.thinking_level, ...(config.native_tools ? { tools: [...expected, ...MCP_TOOLS] } : { noTools: "builtin", tools: expected }),
     customTools, settingsManager, sessionManager: sdk.SessionManager.inMemory(path.join(config.state_dir, "workspace")),
-    resourceLoader: ownResources(!acceptsImages && names.includes("desktop_observe")
+    resourceLoader: ownResources(observe
       ? message.system_prompt + "\nThis model accepts text only. Use desktop_observe and control IDs. If the control tree lacks the target, stop and explain."
       : message.system_prompt, own, extensionRuntime, skills) }));
   // The allowlist lets codemode, tool_search and MCP tools register; the MCP extension activates them as servers connect.
@@ -479,7 +445,6 @@ async function init(message) {
   const actual = session.getActiveToolNames().sort();
   if (JSON.stringify(actual) !== JSON.stringify([...expected].sort())) throw new Error("tool_inventory_mismatch");
   if (config.native_tools) await session.bindExtensions({});
-  // PiConfig.wire sends both limits, validated.
   const maxTurns = config.max_turns, maxBudget = config.max_budget_usd, rate = config.unpriced_usd_per_mtok;
   // An unpriced model's cost is 0; agentd's estimate rate stands in so max_budget still stops it.
   const spent = usage => priced ? Number(usage?.cost?.total || 0) :
@@ -495,8 +460,6 @@ async function init(message) {
       queueMicrotask(() => session.abortRetry());
     }
     if (event.type === "message_update" && event.assistantMessageEvent?.type === "text_delta") {
-      // Each assistant message is one final-answer item; final_text below is all of them, as the calls that ended
-      // without an error wrote them.
       const item = { kind: "assistant_text", phase: "final" };
       // Pi's retry of a failed call streams the answer from its start into the same item: the part a failed call
       // already sent is not sent again, and a retry that says something else starts the item over with its words.
@@ -536,10 +499,8 @@ async function init(message) {
       }
     }
   });
-  initialized = true;
   emit("ready", { backend: "pi", sdk_version: pkg.version, node_version: process.versions.node,
     session_id: session.sessionId, tool_names: actual, tool_inventory_verified: true,
-    // Pi's own tools, the shells it found and whether bash, powershell, write and edit wait for a card.
     builtin_tools: builtin.names, builtin_tools_unavailable: builtin.unavailable, shell: builtin.shell,
     tool_approval: approval, workspace_dir: config.native_tools ? cwd : null,
     provider: config.provider, model: config.model,
@@ -560,11 +521,9 @@ function assistantMessage(content, stopReason, timestamp) {
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
 }
 function historyMessages(history) {
-  if (!Array.isArray(history)) return [];
   const timestamp = Date.now();
-  // History arrives as [user, assistant] pairs.
-  return history.filter(Array.isArray).flat().filter(item => item && ["user", "assistant"].includes(item.role) && typeof item.content === "string")
-    .map(item => item.role === "user" ? { role: "user", content: [{ type: "text", text: item.content }], timestamp }
+  return (history ?? []).flat().map(item => item.role === "user"
+      ? { role: "user", content: [{ type: "text", text: item.content }], timestamp }
       : assistantMessage([{ type: "text", text: item.content }], "stop", timestamp));
 }
 function endText(run) {
@@ -577,9 +536,7 @@ function usage(run) {
     cache_read_input_tokens: run.usage.cacheRead, cache_creation_input_tokens: run.usage.cacheWrite };
 }
 async function query(message) {
-  if (!initialized) return fail("pi_not_initialized", message.run_id);
-  if (active) return fail("run_busy", message.run_id);
-  const run = { id: message.run_id, started: Date.now(), cancelled: false, turns: 0, cost: 0, text: [], textItem: null,
+  const run = { id: message.run_id, cancelled: false, turns: 0, cost: 0, text: [], textItem: null,
     streamed: "", shown: "", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 }, steers: [] };
   active = run;
   try {
@@ -643,7 +600,6 @@ async function query(message) {
   }
 }
 // The run's accepted steers Pi never started, as result fields; they leave the queue so they cannot open the next run.
-// Only the active run queues steers, so the whole steering queue is this run's.
 function unread(run) {
   if (!run.steers.length) return {};
   session.agent.clearSteeringQueue();
@@ -652,9 +608,8 @@ function unread(run) {
 function steerResult(message, code = null) {
   emit("steer_result", { run_id: message.run_id, steer_id: message.steer_id, accepted: code === null, code });
 }
-// Pi hands a steering message to the model after the current assistant turn and its tool calls. It goes onto the
-// agent's queue directly: AgentSession.steer would expand skill commands and prompt templates in the user's words,
-// and its await would let the run end before the message is queued.
+// Onto the agent's queue directly: AgentSession.steer would expand skill commands and prompt templates in the user's
+// words, and its await would let the run end before the message is queued.
 function steer(message) {
   const run = active;
   if (!run || run.id !== message.run_id || run.cancelled || run.limit) return steerResult(message, "no_active_run");
@@ -664,7 +619,6 @@ function steer(message) {
   steerResult(message);
 }
 async function command(message) {
-  if (!message || message.v !== 1) throw new Error("invalid_protocol");
   switch (message.type) {
     case "init": await init(message); break;
     case "list_models": await listModels(message); break;
@@ -682,12 +636,11 @@ async function command(message) {
     case "interrupt":
       if (active?.id === message.run_id) { active.cancelled = true; endPending(); void session.abort(); }
       break;
-    case "steer": void steer(message); break;
+    case "steer": steer(message); break;
     case "close": await shutdown(); break;
     default: throw new Error("invalid_command");
   }
 }
-// The chunks of the frame still incomplete; each chunk is searched for its line end once and joined once.
 let chunks = [], size = 0, chain = Promise.resolve();
 process.stdin.on("data", data => {
   let start = 0, boundary;
@@ -696,7 +649,7 @@ process.stdin.on("data", data => {
     chunks = []; size = 0; start = boundary + 1;
     if (raw.length > MAX_FRAME) return void shutdown(2);
     chain = chain.then(() => command(JSON.parse(raw.toString("utf8")))).catch(error => {
-      const safe = new Set(["pi_node_version_mismatch", "pi_model_unavailable", "tool_inventory_mismatch", "invalid_tool_inventory"]);
+      const safe = new Set(["pi_node_version_mismatch", "pi_model_unavailable", "tool_inventory_mismatch"]);
       fail(safe.has(error.message) ? error.message : "pi_runner_error");
     });
   }

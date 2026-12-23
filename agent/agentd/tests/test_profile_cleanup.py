@@ -11,7 +11,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.harness.cli_transports import CodexConfig, ManagedCodexSession
-from character_agent.harness.profile_cleanup import purge_idle_runner_actors, purge_runner_indexes, runner_indexes
+from character_agent.harness.profile_cleanup import purge_idle_runner_actors, purge_runner_indexes
 from character_agent.harness.transport import join_reapers
 from support import link_dir
 from test_character_agent_transport import FAKE_RUNNER
@@ -39,7 +39,7 @@ class OwnedCleanupTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'unowned'):purge_runner_indexes(original.parent)
         runner=self.root/'product/character-agent/runner';directory=runner/'codex/isolated-state-v1/sqlite';directory.mkdir(parents=True)
         (directory/'state_5.sqlite').symlink_to(original)
-        self.assertEqual(runner_indexes(runner),[]);purge_runner_indexes(runner)
+        purge_runner_indexes(runner);self.assertEqual(sha(original),before)
         (directory/'state_5.sqlite').unlink();os.link(original,directory/'state_5.sqlite')
         with self.assertRaisesRegex(ValueError,'hardlink'):purge_runner_indexes(runner)
         self.assertEqual(sha(original),before)
@@ -62,8 +62,8 @@ class RunnerCleanupTests(unittest.TestCase):
 
     def session(self, backend, ident):
         actor = self.runner / backend / 'jobs' / ident
-        session = ManagedCodexSession(CodexConfig(actor, 'fixture-model', 'fixture-key', cli_path=str(self.root / 'codex'), **WORK),
-                                      runner_path=self.script)
+        session = ManagedCodexSession(CodexConfig(actor, 'fixture-model', 'fixture-key', cli_path=str(self.root / 'codex'), **WORK))
+        session.RUNNER = self.script
         self.sessions.append(session)
         session._ensure('You are a personal assistant.')
         return session, actor
