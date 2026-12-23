@@ -14,6 +14,7 @@ import type { Toast } from '../../shell/feedback';
 import i18next, { tKey } from '../../i18n';
 import { useImportState } from '../../features/character/useImportState';
 import { FixActions } from '../../features/fix';
+import { TroubleLink } from '../../features/help';
 import { useDevMode } from '../../shell/devMode';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
@@ -825,7 +826,11 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
       state="unlinked"
       mode="block"
       title={t('voice.synthesis')}
-      reason={why}
+      reason={
+        <>
+          {why} <TroubleLink entry="no-voice" />
+        </>
+      }
       more={why === i18next.t('domain:voice.result.other') && <FixActions code={reason} ids={['copy_diagnostics']} />}
       action={{ label: t('voice.toSetup'), onClick: () => navigate({ page: 'settings', group: 'perm', item: 'svc_tts' }) }}>
       {content}

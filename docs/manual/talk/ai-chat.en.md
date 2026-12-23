@@ -149,7 +149,7 @@ With the app’s built-in Pi engine, web search also needs a search service (Bra
 
 **This request is too long for the model to read**: start a new topic, or raise the model’s context length.
 
-**The Operator’s chat context isn’t ready yet**: there is no Operator yet. Import one and let her appear on the desktop.
+**No Operator is loaded yet: import an Operator Pack on the Operator page; if one is already listed there, wait a moment**: no Operator has been imported, or the one you imported is still loading. Import one and let her appear on the desktop; if one is listed, wait until she has loaded, then send again.
 
 **An external AI Engine says “Not signed in”**: sign in from a terminal, then click “Check Again”.
 
@@ -160,8 +160,6 @@ For other cases, see [The Model Won’t Connect](../trouble/model-offline.md).
 - [Voice](voice.md): hear her talk, and talk to her.
 - [Read My Screen](../sense/screen-reading.md): point at something on the screen and ask her.
 - [Memory page](memory.md): see what she remembers, and change or delete it.
-
-<!-- web -->
 
 ## Host your own model service
 

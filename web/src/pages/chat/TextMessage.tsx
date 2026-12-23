@@ -4,6 +4,7 @@ import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { navigate, type NavTarget } from '../../shell/nav';
 import { Btn } from '../../ui';
 import { ChatLine } from '../../ui/game';
+import { TroubleLink } from '../../features/help';
 import { MessageText } from '../../features/message';
 import { GuideActions, type GuideActionItem } from '../../features/message/GuideActions';
 import { useMessageMenu, type MessageMenuProps } from './MessageMenu';
@@ -21,7 +22,7 @@ export interface TextMessageProps extends MessageMenuProps {
   /** Turn end state; cancelled, interrupted and failed show at the reply's end. */
   state?: string;
   /** Why a failed turn failed, its next step and the model service's own text, in place of the bare 失败. */
-  failure?: { reason: string; detail: string | null; next: { label: string; to: NavTarget } | null; retry?: () => void } | null;
+  failure?: { reason: string; detail: string | null; next: { label: string; to: NavTarget } | null; retry?: () => void; trouble?: boolean } | null;
   /** Turn source; anything but typed text is read out with the time. */
   source?: string;
   /** Live reply still coming in. */
@@ -82,6 +83,7 @@ export function TextMessage({ mine, at, text, roleName, latest, state, failure, 
                 {t('common:actions.retry')}
               </Btn>
             )}
+            {failure?.trouble && <TroubleLink entry="model-offline" />}
             {failure?.detail && (
               <Btn size="sm" variant="text" aria-expanded={raw} onClick={() => setRaw(!raw)}>
                 {t('common:actions.details')}

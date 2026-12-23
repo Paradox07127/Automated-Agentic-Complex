@@ -646,6 +646,7 @@
     "sendFailedWhy": "That wasn't sent: {{reason}}. Please say it again on the Chat page",
     "quickActions": "Quick actions",
     "moreOnWeb": "Read the rest on the website",
+    "troubleLink": "See troubleshooting steps",
     "manualLanguages": "The manual is only in Chinese and English for now. This is the English version",
     "webFailed": "Couldn't open the browser",
     "recent": "Recent errors",

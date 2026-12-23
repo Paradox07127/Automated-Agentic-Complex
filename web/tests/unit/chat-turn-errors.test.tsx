@@ -1,7 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { StreamEvent } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
@@ -10,6 +10,7 @@ import i18n from '../../src/i18n';
 import type { MockRoute } from '../../src/mock';
 import { NOW } from '../../src/mock/fixtures';
 import { C1 } from '../../src/mock/fixtures/ids';
+import { OPEN_HELP } from '../../src/features/help';
 import { ChatPage } from '../../src/pages/chat/Page';
 import { setDevMode } from '../../src/shell/devMode';
 
@@ -287,6 +288,47 @@ describe('a failed chat turn says why and what to do next', () => {
     expect(window.location.hash).toContain('item=chatModel');
     fireEvent.click(within(thread).getByRole('button', { name: '去测试连接' }));
     expect(window.location.hash).toContain('item=mtest');
+  });
+
+  it('a reply that failed for a cause fixed in AI 引擎 links last to 排障’s 模型连不上, live and read back; a rate limit does not', async () => {
+    const opened = vi.fn();
+    const onOpen = (e: Event) => opened((e as CustomEvent).detail);
+    window.addEventListener(OPEN_HELP, onOpen);
+    onTestFinished(() => window.removeEventListener(OPEN_HELP, onOpen));
+    const emit = bridge();
+    const thread = await mount();
+    const auth = await send(thread, '第一句', 1);
+    fail(emit, 1, 'auth_expired', { code: 'auth_expired', retryable: false, public_message: '-' });
+    const busy = await send(thread, '第二句', 2);
+    fail(emit, 2, 'rate_limited', { code: 'rate_limited', retryable: true, public_message: '-' });
+    const link = await within(auth).findByRole('button', { name: /排障/ });
+    const keys = within(auth).getAllByRole('button');
+    expect(keys[keys.length - 1]).toBe(link);
+    fireEvent.click(link);
+    expect(opened).toHaveBeenCalledWith({ entryId: 'model-offline' });
+    expect(within(busy).queryByRole('button', { name: /排障/ })).toBeNull();
+    cleanup();
+
+    const at = NOW / 1000 - 60;
+    const stored: MockRoute = { method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 200, body: { before: null, turns: [
+      { id: 1, event_id: 'e1', source: 'text', character_id: 'aster', persona_revision: null, started_at: at, ended_at: at + 2, conversation_id: C1, reply: '', state: 'failed', turn_id: 'line-local', user_text: '在吗' },
+    ] } }) };
+    const base = createFakeBridge({ surface: 'main', still: true, routes: [stored] });
+    const record = { source: 'agentd' as const, component: 'provider', message: 'text turn failed', trace_id: null, req: null, count: 1, detail: null };
+    const errors = async () => ({ records: [{ ...record, at: NOW - 50_000, code: 'local_model_offline', turn_id: 'line-local' }] });
+    window.agenticComplex = { ...base, logs: { ...base.logs, errors }, feed: { subscribe: () => () => {} } };
+    const root = createRootRoute({ component: ChatPage });
+    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const back = await screen.findByRole('region', { name: '消息' });
+    await within(back).findByRole('button', { name: '去测试连接' });
+    opened.mockClear();
+    fireEvent.click(within(back).getByRole('button', { name: /排障/ }));
+    expect(opened).toHaveBeenCalledWith({ entryId: 'model-offline' });
   });
 
   it('a failed turn read back from the conversation offers the retry its reason asks for', async () => {

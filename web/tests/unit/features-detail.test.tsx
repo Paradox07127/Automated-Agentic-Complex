@@ -76,9 +76,42 @@ describe('a plug-in\'s details', () => {
     pluginsOn('screen_awareness');
     await mount('&item=plugins.screen_awareness');
     await waitFor(() => within(side()).getByRole('heading', { name: /缺 \d+ 项权限/ }));
-    expect(side().textContent).toContain(i18n.t('settings:featureBoard.permWhy', { perms: '屏幕录制' }));
+    expect(side().textContent).toContain(i18n.t('settings:featureBoard.awarenessPermWhy', { perms: '屏幕录制' }));
     fireEvent.click(within(side()).getByRole('button', { name: /屏幕录制.*未授权/ }));
     expect(window.location.hash).toMatch(/^#\/settings\?.*item=screenRecording/);
+  });
+
+  it('says Screen Awareness without Accessibility runs in part and still sends the apps and times it records', async () => {
+    window.location.hash = '#/?perms=denied:accessibility';
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+    pluginsOn('screen_awareness');
+    await mount('&item=plugins.screen_awareness');
+    await waitFor(() => within(side()).getByRole('heading', { name: /缺 \d+ 项权限/ }));
+    expect(side().textContent).toContain('部分运行');
+    expect(side().textContent).not.toContain('没在运行');
+  });
+
+  it('does not call Voice ready to use while its service is not connected', async () => {
+    window.location.hash = '#/?feature=service';
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+    pluginsOn('voice');
+    await mount('&item=plugins.voice', FeaturesPage, { voiceProvider: 'breeze_api' });
+    const title = await within(await screen.findByRole('complementary')).findByRole('heading', { level: 3 });
+    await waitFor(() => expect(title.textContent).toContain(i18n.t('settings:feature.state.missing_service')));
+    expect(title.textContent).not.toContain('开箱即用');
+  });
+
+  it('opens Breeze\'s own manual page, not the GPT-SoVITS guide, from Voice\'s deployment guide while Breeze speaks', async () => {
+    const opened = vi.fn();
+    window.addEventListener(OPEN_HELP, opened);
+    try {
+      pluginsOn('voice');
+      await mount('&item=plugins.voice', FeaturesPage, { voiceProvider: 'breeze_cpp' });
+      fireEvent.click(await within(await screen.findByRole('complementary')).findByRole('button', { name: '部署指南' }));
+      expect(opened.mock.calls[0]?.[0]).toMatchObject({ detail: { entryId: 'breeze-voice' } });
+    } finally {
+      window.removeEventListener(OPEN_HELP, opened);
+    }
   });
 
   it('links what it sends out to 外部数据流向 under 设置 › 隐私与数据', async () => {

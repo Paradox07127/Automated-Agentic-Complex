@@ -3,7 +3,11 @@ import i18next from '../i18n';
 import type { ErrorRecordRow } from '../bridge/logs';
 import type { NavTarget } from '../shell/nav';
 import { failureReason } from './adapt/runs';
-import { codeText } from './errorText';
+import { codeText, failureEntry } from './errorText';
+
+/** A failure the manual's 模型连不上 covers: the error table fixes it in AI 引擎 settings or by testing the model. */
+export const modelTrouble = (code: string | null | undefined): boolean =>
+  !!failureEntry(code)?.actions.some((a) => a === 'open_kernel' || a === 'retest_model');
 
 /** The one next step a failed reply offers for its code; labels are read in the display language. */
 export const NEXT: Readonly<Record<string, { readonly label: string; readonly to: NavTarget }>> = {

@@ -7,7 +7,7 @@ import { getBridge } from '../../bridge';
 import { appNow } from '../../bridge/clock';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { bridgeFailure, codeText } from '../../domain/errorText';
-import { failedOf, storedFailure } from '../../domain/replyFailure';
+import { failedOf, modelTrouble, storedFailure } from '../../domain/replyFailure';
 import { pronounOf } from '../../i18n';
 import { stopSpeech } from '../../shell/desktopOps';
 import { useToast } from '../../shell/toast';
@@ -196,7 +196,7 @@ export function ChatPage() {
     // A line already sent again and answered is not offered again.
     const answered = wire.slice(at + 1).some((w) => w.user_text === said && w.state !== 'failed');
     const retry = said && !answered ? { retry: () => void resend.current(said) } : {};
-    return f ? { reason: f.reason, detail: dev ? f.detail : null, next: nextOf(f.code, dev) ?? null, ...retry } : { reason: t('turn.failedUnknown'), detail: null, next: null, ...retry };
+    return f ? { reason: f.reason, detail: dev ? f.detail : null, next: nextOf(f.code, dev) ?? null, trouble: modelTrouble(f.code), ...retry } : { reason: t('turn.failedUnknown'), detail: null, next: null, ...retry };
   };
   const memsOf = (turnId: string | undefined) => ({ mems: (turnId && facts.data?.get(turnId)) || [], learned: turnId ? learnedOf(src, turnId) : [] });
 

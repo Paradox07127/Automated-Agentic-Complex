@@ -642,6 +642,7 @@
     "sendFailedWhy": "送信できませんでした：{{reason}}。チャット画面でもう一度話しかけてください",
     "quickActions": "クイックアクション",
     "moreOnWeb": "続きをウェブサイトで読む",
+    "troubleLink": "トラブル対応を見る",
     "manualLanguages": "このマニュアルは今のところ中国語と英語だけです。ここでは英語版を表示しています",
     "webFailed": "ブラウザを開けませんでした",
     "recent": "最近のエラー",

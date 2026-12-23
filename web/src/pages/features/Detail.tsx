@@ -16,7 +16,7 @@ import { toast } from '../../shell/toast';
 import { pluginKey, usePlugins } from '../../shell/plugins';
 import { kernelOff, offReason, openable, PLUGIN_OPEN, pluginSaveChanges, switchRoute } from '../../shell/switches';
 import { openHelp } from '../../features/help';
-import { CodexSchematic, SHOWCASE_ITEMS } from '../../features/codex';
+import { CodexSchematic, guideOf, SHOWCASE_ITEMS } from '../../features/codex';
 import { startTour } from '../../guide/GuideLayer';
 import { Btn, Pill, SRow, SRowCompactScope, StatusTag } from '../../ui';
 import { FeatureIcon, SideKV } from '../../ui/game';
@@ -165,6 +165,9 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
   const to = PLUGIN_OPEN[id];
   const showcase = SHOWCASE_ITEMS.find((s) => s.id === id);
   const tierLabel = t(`featureBoard.tier.${showcase?.tier ?? 'account'}`);
+  // 开箱即用 beside 服务未连接 would read as a contradiction.
+  const tierShown = !(showcase?.tier === 'ready' && f.state === 'missing_service');
+  const guide = showcase ? guideOf(showcase, model.value('voiceProvider')) : null;
   const openOff = !openable(id, running) ? offReason(id) : f.state === 'missing_prerequisite' ? f.why : null;
   const go = to && (
     <Btn size="sm" go disabled={openOff != null} disabledReason={openOff ?? undefined} onClick={() => navigate(to)}>
@@ -241,7 +244,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
             <h3 className={styles.dname}>
               {nameOf(id)}
               <Pill tone={TAG_TONE[state]}>{t(`featureBoard.tagState.${state}`)}</Pill>
-              <Pill tone="neutral">{tierLabel}</Pill>
+              {tierShown && <Pill tone="neutral">{tierLabel}</Pill>}
               {switching ? (
                 <StatusTag state="waiting" label={t(switching.on ? 'feature.switching.on' : 'feature.switching.off')} />
               ) : f.state !== 'usable' && f.state !== 'off' && (
@@ -268,8 +271,8 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
               <Btn size="sm" variant="secondary" icon="help" onClick={() => openHelp({ entryId: showcase.docId })}>
                 {t('features:help.tabs.manual')}
               </Btn>
-              {(showcase.guideId || showcase.guideEntryId) && (
-                <Btn size="sm" variant="secondary" onClick={() => openHelp(showcase.guideEntryId ? { entryId: showcase.guideEntryId } : { guideId: showcase.guideId! })}>
+              {guide && (
+                <Btn size="sm" variant="secondary" onClick={() => openHelp(guide)}>
                   {t('featureBoard.guide')}
                 </Btn>
               )}
@@ -283,7 +286,8 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
         )}
         {isOn && f.state === 'missing_permission' && (
           <div className={styles.why}>
-            <span>{t('featureBoard.permWhy', { perms: lacking.map((row) => row.label).join(t('listSep')) })}</span>
+            {/* Screen Awareness keeps recording the front app and its time without them. */}
+            <span>{t(id === 'screen_awareness' ? 'featureBoard.awarenessPermWhy' : 'featureBoard.permWhy', { perms: lacking.map((row) => row.label).join(t('listSep')) })}</span>
           </div>
         )}
         {need.length > 0 && <SideKV look="need" items={need} />}

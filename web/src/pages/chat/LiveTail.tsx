@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { appNow } from '../../bridge/clock';
 import { unmarked } from '../../domain/markers';
-import { failedOf, NEXT } from '../../domain/replyFailure';
+import { failedOf, modelTrouble, NEXT } from '../../domain/replyFailure';
 import { FixActions } from '../../features/fix';
+import { TroubleLink } from '../../features/help';
 import { useDevMode } from '../../shell/devMode';
 import { navigate } from '../../shell/nav';
 import { Btn } from '../../ui';
@@ -128,6 +129,7 @@ export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, r
                 )}
                 {/* The next step's settings row opens the engine and tests it; the stored turn offers neither beside it. */}
                 {failed.code && <FixActions code={failed.code} omit={next?.to.page === 'settings' ? ['open_kernel', 'retest_model'] : undefined} />}
+                {modelTrouble(failed.code) && <TroubleLink entry="model-offline" />}
                 {dev && failed.detail && (
                   <Btn size="sm" variant="text" aria-expanded={!!raw[r.line_id]} onClick={() => setRaw((m) => ({ ...m, [r.line_id]: !m[r.line_id] }))}>
                     {t('common:actions.details')}

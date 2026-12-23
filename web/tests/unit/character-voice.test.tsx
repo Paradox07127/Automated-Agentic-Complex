@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
+import { OPEN_HELP } from '../../src/features/help';
 import type { WireVoiceProfile, WireVoiceTuning } from '../../src/domain/wire';
 import { MOTIONS } from '../../src/mock/character';
 import type { MockRoute } from '../../src/mock/types';
@@ -418,6 +419,18 @@ describe('声线 failures', () => {
     const known = await screen.findByRole('status', { name: '语音合成' });
     expect(known.textContent).not.toContain('原因未知');
     expect(within(known).queryByRole('button', { name: '复制诊断信息' })).toBeNull();
+  });
+
+  it('a service down links from its reason to 排障’s 她不说话或没声音', async () => {
+    const opened = vi.fn();
+    const onOpen = (e: Event) => opened((e as CustomEvent).detail);
+    window.addEventListener(OPEN_HELP, onOpen);
+    onTestFinished(() => window.removeEventListener(OPEN_HELP, onOpen));
+    const read: MockRoute = { method: 'GET', path: '/characters/:character_id/voice', handler: () => ({ status: 200, body: { tuning: UNSET_TUNING, gsv_api: null, openai_speech: null, language: 'zh', service: { profiles: [], reason: 'unreachable' }, openai_voices: [] } }) };
+    await open({ voiceTab: 'cfg' }, [read]);
+    const strip = await screen.findByRole('status', { name: '语音合成' });
+    fireEvent.click(within(strip).getByRole('button', { name: /排障/ }));
+    expect(opened).toHaveBeenCalledWith({ entryId: 'no-voice' });
   });
 });
 

@@ -2,6 +2,7 @@
 // and protocol/plugins/plugins.generated.mts. The website (docs-site/) reads the same files on its own.
 import manualIndex from '../../../../docs/manual/index.json' with { type: 'json' };
 import { PLUGINS, type PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
+import { voiceInterface } from '../../domain/voiceState';
 import i18next, { language } from '../../i18n';
 import type { NavTarget } from '../../shell/nav';
 import type {
@@ -10,6 +11,7 @@ import type {
   CodexGroup,
   CodexGuide,
   CodexNotice,
+  CodexOpenDetail,
   CodexShowcaseItem,
   SetupTier,
 } from './types';
@@ -285,6 +287,13 @@ export function setupTierOf(pluginId: PluginId): SetupTier {
 }
 
 export const SHOWCASE_ITEMS: readonly CodexShowcaseItem[] = PLUGINS.map((p) => ({ id: p.id, tier: setupTierOf(p.id), ...SHOWCASE_META[p.id] }));
+
+/** What a feature's 部署指南 opens; null for none. The voice guide is GPT-SoVITS's, so Breeze opens its own manual page. */
+export function guideOf(item: CodexShowcaseItem, voiceProvider: unknown): CodexOpenDetail | null {
+  if (item.id === 'voice' && voiceInterface(voiceProvider) === 'breeze') return { entryId: 'breeze-voice' };
+  if (item.guideEntryId) return { entryId: item.guideEntryId };
+  return item.guideId ? { guideId: item.guideId } : null;
+}
 
 export interface Codex {
   entries: readonly CodexEntry[];

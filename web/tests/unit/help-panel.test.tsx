@@ -158,6 +158,12 @@ describe('公告 window', () => {
     expect(voice.body).not.toContain('api_v2.py');
   });
 
+  it('AI 对话 holds in the app the Ollama step its own text points to, in Chinese and English', () => {
+    const chat = codexEntry('ai-chat')!;
+    expect(chat.zh.body).toContain('OLLAMA_CONTEXT_LENGTH');
+    expect(chat.en!.body).toContain('OLLAMA_CONTEXT_LENGTH');
+  });
+
   it('a manual entry in Japanese says the manual is only in Chinese and English, and shows the English text', async () => {
     await act(() => i18n.changeLanguage('ja'));
     try {

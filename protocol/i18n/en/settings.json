@@ -1296,6 +1296,7 @@
     "permOptional": "{{perm}} · optional",
     "permOptionalMissing": "{{perm}} · optional · not granted",
     "permWhy": "Turned on but not running: {{perms}} is not allowed for this app. Click what is not granted under Permissions in Permissions & cost below to allow it, and it can run.",
+    "awarenessPermWhy": "Running in part: {{perms}} is not allowed for this app, so what needs it is not recorded. The apps you use and for how long are still recorded and sent to the model with your chats. Click what is not granted under Permissions in Permissions & cost below to allow it, and it can run in full.",
     "listCount": "{{on}} on, {{off}} off",
     "needOn": "Needs: {{name}}",
     "listOr": " or ",
