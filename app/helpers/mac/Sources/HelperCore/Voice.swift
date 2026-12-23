@@ -385,9 +385,9 @@ enum Mic {
                 throw Failure.localeUnsupported
             }
             locale = supported.identifier(.bcp47)
-            // Faster hypotheses are only appropriate for editable dictation, never auto-sent chat.
+            // Faster hypotheses are only appropriate for editable dictation, never auto-sent chat; `watch` needs them as they change.
             let transcriber = SpeechTranscriber(locale: supported, transcriptionOptions: [],
-                                                reportingOptions: preview ? [.volatileResults, .fastResults] : [.volatileResults],
+                                                reportingOptions: preview ? [.volatileResults, .fastResults] : watch != nil ? [.volatileResults] : [],
                                                 attributeOptions: [])
             guard await AssetInventory.status(forModules: [transcriber]) == .installed else { throw Failure.modelMissing }
             guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else {
@@ -397,7 +397,7 @@ enum Mic {
             try await analyzer.prepareToAnalyze(in: format)
             let (stream, input) = AsyncStream.makeStream(of: AnalyzerInput.self)
             let text = Task {
-                // The final pieces; the volatile one after them gives way to the next result.
+                // The final pieces; the volatile one after them, when asked for, gives way to the next result.
                 var final = "", last = ""
                 do {
                     for try await result in transcriber.results {
@@ -408,7 +408,7 @@ enum Mic {
                             last = words
                             if !words.isEmpty { recording.lock.withLock { recording.feed }?.words() }
                         }
-                        Events.emit("speech.partial", ["session": recording.id, "text": sofar], live: { live(recording) })
+                        if preview { Events.emit("speech.partial", ["session": recording.id, "text": sofar], live: { live(recording) }) }
                     }
                 } catch is CancellationError {
                 } catch {
