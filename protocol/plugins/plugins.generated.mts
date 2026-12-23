@@ -39,7 +39,6 @@ export const PLUGINS = [
       "subsystems": []
     },
     "web": {
-      "pages": [],
       "settings": []
     }
   },
@@ -86,7 +85,6 @@ export const PLUGINS = [
       ]
     },
     "web": {
-      "pages": [],
       "settings": [
         "features.mute",
         "features.voice_volume",
@@ -137,9 +135,6 @@ export const PLUGINS = [
       "subsystems": []
     },
     "web": {
-      "pages": [
-        "tasks"
-      ],
       "settings": [
         "features.scope",
         "keys.hk_new"
@@ -177,7 +172,6 @@ export const PLUGINS = [
       "subsystems": []
     },
     "web": {
-      "pages": [],
       "settings": []
     }
   },
@@ -211,7 +205,6 @@ export const PLUGINS = [
       "subsystems": []
     },
     "web": {
-      "pages": [],
       "settings": [
         "features.motionBackend",
         "features.motionAmbient",
@@ -251,7 +244,6 @@ export const PLUGINS = [
       "subsystems": []
     },
     "web": {
-      "pages": [],
       "settings": [
         "features.mocapToken"
       ]
@@ -281,7 +273,6 @@ export const PLUGINS = [
       "subsystems": []
     },
     "web": {
-      "pages": [],
       "settings": []
     }
   },
@@ -310,7 +301,6 @@ export const PLUGINS = [
       "subsystems": []
     },
     "web": {
-      "pages": [],
       "settings": []
     }
   },
@@ -348,7 +338,6 @@ export const PLUGINS = [
       "subsystems": []
     },
     "web": {
-      "pages": [],
       "settings": [
         "kernel"
       ]
@@ -388,9 +377,6 @@ export const PLUGINS = [
       ]
     },
     "web": {
-      "pages": [
-        "tasks"
-      ],
       "settings": [
         "features.hooks",
         "features.agent_sessions"
@@ -430,7 +416,6 @@ export const PLUGINS = [
       "subsystems": []
     },
     "web": {
-      "pages": [],
       "settings": []
     }
   },
@@ -474,7 +459,6 @@ export const PLUGINS = [
       ]
     },
     "web": {
-      "pages": [],
       "settings": [
         "keys.hk_look",
         "keys.hk_sel",
@@ -512,7 +496,6 @@ export const PLUGINS = [
       "subsystems": []
     },
     "web": {
-      "pages": [],
       "settings": []
     }
   },
@@ -572,7 +555,6 @@ export const PLUGINS = [
       ]
     },
     "web": {
-      "pages": [],
       "settings": [
         "features.wintext",
         "features.web",
@@ -618,9 +600,6 @@ export const PLUGINS = [
       "subsystems": []
     },
     "web": {
-      "pages": [
-        "overview"
-      ],
       "settings": [
         "features.brief_weekly",
         "features.briefHour",

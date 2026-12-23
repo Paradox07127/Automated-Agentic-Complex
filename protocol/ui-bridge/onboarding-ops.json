@@ -1,9 +1,0 @@
-{
-  "ops": [
-    "onboarding.state",
-    "onboarding.advance",
-    "onboarding.goto",
-    "onboarding.skip",
-    "onboarding.complete"
-  ]
-}

@@ -6,7 +6,7 @@ import {
   type NativeImage, type Rectangle, type WebContents,
 } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { release } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import routes from '../../../../protocol/ui-bridge/routes.json' with { type: 'json' };
@@ -86,14 +86,14 @@ import { appendLog, flushErrors, flushLogs, logPath, recordError } from './log.t
 import { closesOnceGone, hideOnClose, keptBounds, mainWindowOpener, mainWindowSize, reloadOnceGone, startupWindow } from './main-window.ts';
 import { appMenu, closeShortcut, pageShortcut } from './menus/app.ts';
 import { SettingsChanges } from './menus/items.ts';
-import { type IconBitmap, iconBitmap, whiteIcon } from './menus/icon.ts';
+import { iconFile } from './menus/icon.ts';
 import { shellMenus } from './menus/shell.ts';
 import { trayContextMenu } from './menus/tray.ts';
 import { SystemNotifier } from './notify/system.ts';
-import { greetOnDesktop, onboardingWindow } from './onboarding/window.ts';
+import { onboardingWindow } from './onboarding/window.ts';
 import { adoptPasted, adoptPaths, dropOldPasted, filePage, SCOPE_FILE_TYPES } from './ops/adopt.ts';
 import { bundleBuild } from './ops/app.ts';
-import { processUsageReader, resendOverrides } from './ops/avatar.ts';
+import { resendOverrides } from './ops/avatar.ts';
 import { catalogGender, characterArt, danceOn, dropMmdScans, endLiveFollows, importMotion, shellMmdSync, stopTools as stopCharacterTools } from './ops/character.ts';
 import { generatedClipDir } from './ops/preview.ts';
 import { reloadAvatar } from './ops/holding.ts';
@@ -492,7 +492,6 @@ const supervisor = new AgentdSupervisor({
     if (state.kind === 'running' || state.kind === 'failed') agentdRestart.over();
     // Before agentd first runs there is no ui-runtime.json; connecting earlier only grows the reconnect backoff.
     if (state.kind === 'running') {
-      setAppMenu();
       // A `--config` run may point the browsers at itself (its pages need them) and never removes the installed app's registration.
       if (!explicitConfig || supervisor.plugins.screen_awareness) void syncBrowserHost(supervisor.plugins.screen_awareness, { supportDir, agentdStateDir: config.agentdStateDir,
         python: config.python, pythonFlags: PYTHON_FLAGS, script: resolve(config.agentdDir, '..', 'browser', 'native_host.py'),
@@ -727,7 +726,6 @@ const screenKeys = new DisplayKeys((op) => helper.request(op), (line) => appendL
   savedDisplayKeys(supportDir));
 axWatch = readsUser ? new AxWatchMux(helper) : null;
 workspaceWatch = readsUser ? new WorkspaceWatch(helper) : null;
-const cpuSeconds = processUsageReader(helper);
 const processHistory = new ProcessHistory();
 
 const noPushToTalk = process.argv.includes('--no-push-to-talk');
@@ -1091,7 +1089,7 @@ function makeMainWindow(route: string): BrowserWindow {
       win.close();
       return;
     }
-    const route = pageShortcut(shellPlatform(), input, supervisor.plugins ?? DEFAULT_PLUGINS);
+    const route = pageShortcut(shellPlatform(), input);
     if (route === null) return;
     e.preventDefault();
     openMainAt(route);
@@ -1127,9 +1125,20 @@ function makeMainWindow(route: string): BrowserWindow {
 const mainOpener = mainWindowOpener({ current: () => mainWindow, make: makeMainWindow,
   go: (win, route) => pages.get(win.webContents.id)?.page.pushRoute(route), firstActivates: supportDir === DEFAULT_SUPPORT_DIR });
 
-function trayIcon(icon: IconBitmap): NativeImage {
-  const b = themedTrayIcon() && nativeTheme.shouldUseDarkColorsForSystemIntegratedUI ? whiteIcon(icon) : icon;
-  return trayImage(nativeImage.createFromBitmap(Buffer.from(b.pixels), { width: b.width, height: b.height, scaleFactor: 2 }));
+const trayImages = new Map<string, NativeImage>();
+/** The picture `file` of menus/icon.ts, white on a dark Windows task bar. */
+function trayIcon(file: string): NativeImage {
+  const white = themedTrayIcon() && nativeTheme.shouldUseDarkColorsForSystemIntegratedUI, key = `${white} ${file}`;
+  let image = trayImages.get(key);
+  if (!image) {
+    image = nativeImage.createFromBuffer(readFileSync(join(import.meta.dirname, '../tray', file)), { scaleFactor: 2 });
+    if (white) {
+      const { width, height } = image.getSize(), pixels = image.toBitmap({ scaleFactor: 2 });
+      image = nativeImage.createFromBitmap(pixels.map((_, i) => pixels[i | 3]!) as Buffer, { width: width * 2, height: height * 2, scaleFactor: 2 });
+    }
+    trayImages.set(key, image = trayImage(image));
+  }
+  return image;
 }
 
 async function confirm(text: string): Promise<boolean> {
@@ -1178,7 +1187,7 @@ function opsContext(surface: Surface): OpsContext {
     avatar: hostLink, setAvatarHidden,
     lookThumbs,
     // agentd sends no voice_state when its voice engine restarts: each read asks it for the pids again.
-    cpuSeconds, processHistory, voicePids: async () => (agentdState.kind === 'running' ? diagVoicePids(await readConnections()) : null),
+    processHistory, voicePids: async () => (agentdState.kind === 'running' ? diagVoicePids(await readConnections()) : null),
     looks, switcher, mmdSync,
     placement: placer,
     preview,
@@ -1189,7 +1198,6 @@ function opsContext(surface: Surface): OpsContext {
     dockOpen: () => desktop?.holdsWalks ?? false, reducedMotion: () => systemPreferences.getAnimationSettings().prefersReducedMotion,
     library: {
       catalog: config.characterCatalog, get launched() { return launched; },
-      characterName: config.characters.find((c) => c.id === config.character)?.name ?? '',
       hookCommand: hookCommand(config.python, config.agentdDir, supportDir,
         { port: config.agentdPort, stateDir: config.agentdStateDir }, shellPlatform(), PYTHON_FLAGS),
       runTool: (script, args, progress, signal) => runAgentdTool(config.python, PYTHON_FLAGS, config.agentdDir, script, args, progress, signal),
@@ -1258,9 +1266,8 @@ function opsContext(surface: Surface): OpsContext {
     quit: () => app.quit(),
     adjustCamera: () => camera.camera.begin(),
     ...(updatesOn && { updater }),
-    endOnboarding: (destination) => guide.end(destination),
+    endOnboarding: (completed) => guide.end(completed),
     openQuickInput: () => { desktop?.openQuickInput(); },
-    greet: (destination) => void greetOnDesktop(hostLink, agentdClient, companionLog, destination),
     openMain: openMainAt,
     unregisteredHotkeys: () => unregisteredHotkeys(hotkeys, desktop?.quickInputFailed ?? null, pushToTalk?.failedHotkey ?? null),
     hotkeyRefusalCodes: (): Record<string, string> => (pushToTalk?.failedCode ? { voice_hotkey: pushToTalk.failedCode } : {}),
@@ -1282,8 +1289,8 @@ function opsContext(surface: Surface): OpsContext {
 /** What a page has where config.json did not load. */
 const NO_PARTS = {
   config: { path: configPath, supportDir: null, devResources: null }, agentd: null, feedSource: null, diag: null, supervisor: null, services: null, avatar: null,
-  lookThumbs: null, cpuSeconds: null, looks: null, switcher: null, mmdSync: null, placement: null, preview: null, helper: null, dropped: null, turnMarks: null,
-  library: null, adjustCamera: null, openQuickInput: null, greet: null, look: null, lookTarget: null, computerUse: null,
+  lookThumbs: null, looks: null, switcher: null, mmdSync: null, placement: null, preview: null, helper: null, dropped: null, turnMarks: null,
+  library: null, adjustCamera: null, openQuickInput: null, look: null, lookTarget: null, computerUse: null,
 } satisfies Partial<OpsContext>;
 
 function makeServe(): UiServe | null {
@@ -1320,6 +1327,8 @@ const guide = onboardingWindow({
   register: (contents, page, guideOps) => pages.set(contents.id, { surface: 'onboarding', page, ops: guideOps }),
   unregister: (id) => pages.delete(id),
   openMain: openMainAt,
+  greet: () => void agentdClient.text('POST', '/character/greeting', {}).then((r) => { if (r.status !== 200) log(`ONBOARDING no greeting: ${r.status} ${r.body}`); },
+    (e: unknown) => log(`ONBOARDING no greeting: ${errorText(e)}`)),
   activate: supportDir === DEFAULT_SUPPORT_DIR,
   guard: webGuard,
   log, companionLog,
@@ -1422,7 +1431,7 @@ const menus = shellMenus({
   },
   openMain: openMainAt, quit: () => app.quit(),
   notice: (id, title) => desktop?.source.addFailure(id, title),
-  setIcon: (icon: IconBitmap) => tray?.setImage(trayIcon(icon)),
+  setIcon: (file) => tray?.setImage(trayIcon(file)),
 });
 const updatesOn = CONTENTS !== null && !explicitConfig && typeof AAC_UPDATE_REPO === 'string' && PACKED !== null;
 /** A beta build without a saved channel saves its own, or a stable release from the beta feed would move the user to 稳定版. */
@@ -1599,12 +1608,11 @@ ipcMain.handle(BRIDGE_INVOKE, (e, message: unknown): Reply | Promise<Reply> => {
   return reply;
 });
 
-/** The Mac's app menu, its 前往 by the plug-ins agentd runs with; set again at each start of agentd. Windows gets none, not
+/** The Mac's app menu. Windows gets none, not
  *  Electron's default menu bar: its page keys are the main window's `pageShortcut`. */
 function setAppMenu(): void {
   if (!menuBarKeys()) return Menu.setApplicationMenu(null);
-  Menu.setApplicationMenu(Menu.buildFromTemplate(appMenu({ openMain: openMainAt, quit: () => app.quit(), checkUpdates },
-    supervisor.plugins ?? DEFAULT_PLUGINS)));
+  Menu.setApplicationMenu(Menu.buildFromTemplate(appMenu({ openMain: openMainAt, quit: () => app.quit(), checkUpdates })));
 }
 
 function syncHotkeys(): void {
@@ -1679,7 +1687,7 @@ app.on('will-quit', (e) => {
 
 void app.whenReady().then(async () => {
   dropOldPasted(supportDir);
-  setInterval(() => dropOldPasted(supportDir), 3600_000);
+  setInterval(() => dropOldPasted(supportDir), 24 * 3600_000);
   try {
     dropMmdScans(supportDir);
   } catch (e) {
@@ -1789,7 +1797,7 @@ void app.whenReady().then(async () => {
   store.subscribe(table.feed);
   store.onReload(() => void table.reload());
   store.subscribe((e) => inbox.receive(e));
-  tray = new Tray(trayIcon(iconBitmap('normal')));
+  tray = new Tray(trayIcon(iconFile('normal', 0, themedTrayIcon())));
   tray.setToolTip(statusTitle(supportDir, DEFAULT_SUPPORT_DIR));
   // Windows has no title beside the icon; the tooltip (statusTitle) says 测试 there.
   setTrayTitle(tray, () => (configError === null && supportDir !== DEFAULT_SUPPORT_DIR ? i18n.t('appCommon:test') : ''));

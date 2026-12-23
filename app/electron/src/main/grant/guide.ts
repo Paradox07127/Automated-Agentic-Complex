@@ -147,7 +147,6 @@ export class GrantGuide extends InteractiveOverlay<GrantGuideOptions> {
     };
   }
 
-  protected key(): boolean { return false; }
   protected cancel(): void { this.stop(); }
   protected end(): void { this.stop(); }
 

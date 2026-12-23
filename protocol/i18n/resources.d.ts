@@ -103,12 +103,6 @@ export interface Resources {
       "reminder": "提醒"
     },
     "onboarding": {
-      "steps": {
-        "operator": "角色",
-        "chat": "对话",
-        "voice": "声音",
-        "finish": "完成"
-      },
       "notSaved": "配置未能保存，请检查配置文件写入权限后重试"
     },
     "pushToTalk": {
@@ -5441,7 +5435,6 @@ export interface Resources {
     "listSep": "、",
     "page": {
       "finished": "首次设置已完成",
-      "loading": "正在加载首次设置…",
       "region": "首次设置 │ {{step}}",
       "steps": "首次设置的步骤",
       "skipGuide": "跳过引导",
@@ -5530,6 +5523,7 @@ export interface Resources {
       "hidden": "已隐藏"
     },
     "chat": {
+      "localCommand": "现在由本机命令启动。填写地址并保存后改用该地址，不再启动它。",
       "modelId": "模型 ID",
       "keyTooShort": "API Key 长度过短，未保存",
       "keySaved": "API Key 已保存",
@@ -5647,9 +5641,6 @@ export interface Resources {
       "goConfigure": "前往配置"
     },
     "op": {
-      "busy": "上一步操作仍在处理，请稍候重试",
-      "invalid_state": "当前步骤无法执行该操作，请重新打开首次设置",
-      "offline": "这一步未能完成：本窗口暂时连不上应用。请重试；仍失败时请退出并重新打开应用。",
       "switchFailed": "切换角色失败：{{reason}}"
     }
   };

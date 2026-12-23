@@ -2897,9 +2897,6 @@ export type TapResponse = { kind: null } | { line_id: string; kind: string };
 /** protocol/C6-agentd-api/schemas/gift.json */
 export interface GiftResponse { gift_id: string }
 
-/** protocol/C6-agentd-api/schemas/character-greeting.json */
-export interface CharacterGreetingResponse { line_id: string | null }
-
 /** protocol/C6-agentd-api/schemas/model-settings-saved.json */
 export interface ModelSettingsSavedResponse {
   provider: string;
@@ -3609,7 +3606,7 @@ export interface AgentdResponses {
   'POST /motions/library/:motion_id/play': MotionsLibraryPlayResponse;
   'POST /interaction/tap': TapResponse;
   'POST /interaction/gift': GiftResponse;
-  'POST /character/greeting': CharacterGreetingResponse;
+  'POST /character/greeting': OkResponse;
   'POST /model/settings': ModelSettingsSavedResponse;
   'POST /model/test': ModelTestResponse;
   'POST /model/chatgpt/start': ChatgptAuthResponse;

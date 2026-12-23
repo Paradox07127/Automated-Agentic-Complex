@@ -56,7 +56,7 @@ export function ValueBox({ label, value, min, max, unit, digits = 0, onCommit, o
     if (next !== value) onCommit(next);
     if (next !== typed) onNote({ kind: 'ok', text: t(next > typed ? 'ui:valueNote.atMin' : 'ui:valueNote.atMax', { label, value: next.toFixed(digits), unit }) });
   };
-  // Enter and Esc stay in the box: the page's own Enter and Esc finish or leave the overlay. The shell takes Esc before the page.
+  // Enter and Esc stay in the box: the page's own Enter and Esc finish or leave the overlay.
   const key = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.stopPropagation();

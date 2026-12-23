@@ -1,7 +1,6 @@
 // The main process side of `window.agenticComplex`: op names and surfaces from protocol/ui-bridge/ops.json.
 import ops from '../../../../protocol/ui-bridge/ops.json' with { type: 'json' };
 import helper from '../../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
-import onboarding from '../../../../protocol/ui-bridge/onboarding-ops.json' with { type: 'json' };
 import { ORIGIN } from './ui.ts';
 import type { UiLanguage } from '../../../../protocol/i18n/language.mts';
 import { errorText } from '../../../../protocol/ui-bridge/values.mts';
@@ -44,7 +43,7 @@ export function boot(surface: Surface, platform: ShellPlatform, host: { avatar: 
     bits.filesOrFolderPicker = false;
   }
   bits.desktopShortcut = desktopShortcut;
-  return { surface, platform, capabilities: bits, ops: [...ops.ops, ...onboarding.ops], kinds: ops.kinds, language };
+  return { surface, platform, capabilities: bits, ops: ops.ops, kinds: ops.kinds, language };
 }
 
 const allowed: Record<Surface, ReadonlySet<string>> = {

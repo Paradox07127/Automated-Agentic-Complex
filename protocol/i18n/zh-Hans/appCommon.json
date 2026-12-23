@@ -101,12 +101,6 @@
     "reminder": "提醒"
   },
   "onboarding": {
-    "steps": {
-      "operator": "角色",
-      "chat": "对话",
-      "voice": "声音",
-      "finish": "完成"
-    },
     "notSaved": "配置未能保存，请检查配置文件写入权限后重试"
   },
   "pushToTalk": {

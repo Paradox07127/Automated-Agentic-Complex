@@ -71,7 +71,7 @@ function fixture(extra: Partial<OpsContext> = {}) {
         link.hello = null;
         setTimeout(() => { link.hello = hello; }, 50);
       } },
-    library: { catalog: join(library, 'current.json'), launched: 'si', characterName: 'Si', hookCommand: '',
+    library: { catalog: join(library, 'current.json'), launched: 'si', hookCommand: '',
       rosterChanged: () => { f.rosters += 1; },
       runTool: async (script, args, progress, signal) => {
         f.tools.push([script, ...args]);

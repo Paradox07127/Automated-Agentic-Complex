@@ -6,7 +6,7 @@ from brain import persona
 from brain.persona import BASE_LANGUAGE, cue
 from character.thoughts import THOUGHTS
 from daemon.named_sessions import named_sessions
-from personal.rituals import GREETING, TAP, TAPS, TEMPLATES, pick_line
+from personal.rituals import TAP, TAPS, TEMPLATES, pick_line
 from sessions import day_summary, threads
 from infra.localtime import wall
 
@@ -97,24 +97,6 @@ class RitualsGlueMixin:
                 self.rituals.settled(line_id, "cancelled")
                 return 409, {"error": "busy", "while": "dancing"}
         return 202, {"line_id": line_id, "kind": kind}
-
-    def greet(self):
-        lane = self._line_lane()
-        with self._slot_lock, self._switch_lock:
-            if self.switch is not None:
-                return 409, {"error": "switching"}
-            scripted = self._scripted_line("greeting_morning")
-            if scripted is None and (self.mouth is None or not lane):
-                return (503, {"error": "no_llm"}) if self.mouth is None else (200, {"line_id": None})
-            if self.spatial.dancing() or self._occupied():
-                return 409, {"error": "busy"}
-            facts, aim = GREETING
-            line_id = secrets.token_hex(6)
-            if self.start_line(line_id, cue("first_meeting", facts.format(user_title=self.user_title()), aim),
-                               reason={"code": "ritual", "kind": "greeting"}, source="ritual",
-                               scripted=scripted) is False:
-                return 409, {"error": "busy", "while": "dancing"}
-        return 202, {"line_id": line_id}
 
     def gift(self, body):
         with self._slot_lock:

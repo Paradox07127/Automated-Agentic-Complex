@@ -33,7 +33,6 @@ import { pluginState } from '../../shell/plugins';
 import { pinClock } from '../clock';
 import { hashQuery } from '../../ui/pageQuery';
 import ops from '../../../../protocol/ui-bridge/ops.json' with { type: 'json' };
-import onboardingOps from '../../../../protocol/ui-bridge/onboarding-ops.json' with { type: 'json' };
 import { createDispatcher } from './agentd';
 import { fakeCharacterImport } from './characterImport';
 import { createFakeDesktop, demoThought, inboxRoutes } from './desktop';
@@ -44,7 +43,6 @@ import { fakeLogs } from './logs';
 import { fakeHistory, fakeUsage } from './processHistory';
 import { fakeMotion, guardCharacter } from './motion';
 import { motionGroupRoutes } from './motionGroups';
-import { createFakeOnboarding } from './onboarding';
 import { fakeOutfit } from './outfit';
 import { FAKE_RUNNING, releaseMailRoutes } from './releaseMail';
 import { fakeServices } from './services';
@@ -56,7 +54,7 @@ import { isUiLanguage, systemLanguage } from '../../../../protocol/i18n/language
 
 pinClock(NOW);
 
-const BRIDGE_OPS: readonly string[] = [...ops.ops, ...onboardingOps.ops];
+const BRIDGE_OPS: readonly string[] = ops.ops;
 const SURFACE_OPS: Readonly<Record<Surface, readonly string[]>> = ops.surfaces;
 const SYNC_OPS: readonly string[] = ops.kinds.sync;
 /** A `'host:…'` bit is on only when the native host has what it names. */
@@ -125,7 +123,7 @@ const none: Unsubscribe = () => {};
 /** The host's render stats over the fixture minute; it sends none for the suspended seconds. */
 const FAKE_STATS: AvatarStats[] = RENDER_STATS.flatMap((s) => {
   if (s.fps == null) return [];
-  const stats: AvatarStats = { at: s.at, fps: s.fps, frameMs: Math.round((1000 / s.fps) * 10) / 10, cpuPercent: 18, gpuLoad: null };
+  const stats: AvatarStats = { at: s.at, fps: s.fps, gpuLoad: null };
   if (s.p95_ms != null) stats.frameMsP95 = s.p95_ms;
   if (s.gpu_ms != null) stats.gpuMs = s.gpu_ms;
   return [stats];
@@ -383,7 +381,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         return (permissions[kind] = 'granted');
       },
     },
-    onboarding: createFakeOnboarding(),
+    onboarding: { finish: async () => null },
     guide: createFakeGuide(hashQuery),
     avatar: {
       details: async () => fakeDetails(),

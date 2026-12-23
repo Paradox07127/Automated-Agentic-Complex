@@ -476,13 +476,14 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
 
 
 def stage_electron_app(app, electron_dir, sdk_files, product_name, app_version):
-    """Copy ELECTRON_APP_FILES and sdk_files from the built electron_dir into the host's resources app and write its
+    """Copy ELECTRON_APP_FILES, sdk_files and the tray icons from the built electron_dir into the host's resources app and write its
     package.json."""
     source = json.loads((Path(electron_dir) / 'package.json').read_text(encoding='utf-8'))
     if source['main'] not in ELECTRON_APP_FILES: raise ValueError('electron_main_not_built: ' + source['main'])
     for relative in ELECTRON_APP_FILES + sdk_files:
         (app / relative).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(Path(electron_dir) / relative, app / relative)
+    shutil.copytree(Path(electron_dir) / 'tray', app / 'tray')
     write_json(app / 'package.json', dict(name=source['name'], productName=product_name, version=app_version,
                                           private=True, type=source['type'], main=source['main']))
 

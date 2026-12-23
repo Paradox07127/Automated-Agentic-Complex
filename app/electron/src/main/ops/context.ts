@@ -81,8 +81,6 @@ export interface OpsContext {
   setAvatarHidden(hidden: boolean): void;
   /** The pictures of the current character's looks (renderer/look-thumbs.ts). */
   lookThumbs?: (Pick<LookThumbs, 'urls'> & { events: EventSource }) | null;
-  /** A process's user + system CPU seconds, null when unreadable. */
-  cpuSeconds?: ((pid: number) => number | null) | null;
   /** agentd's local voice engine's pids, read from `/diag/state` at each call. */
   voicePids?: (() => Promise<VoicePids | null>) | null;
   /** The shell's ProcessHistory, one for every surface. */
@@ -118,8 +116,6 @@ export interface OpsContext {
     catalog: string | null;
     /** The character agentd was started with; empty for none. */
     launched: string;
-    /** The configured character's name, for the onboarding guide. */
-    characterName: string;
     /** The command that installs session hooks. */
     hookCommand: string;
     /** Runs `<python> <agentd_dir>/<script> <args>` in the agentd directory; `progress` gets each progress line as it comes;
@@ -179,16 +175,13 @@ export interface OpsContext {
   adjustCamera?: (() => boolean) | null;
   /** Absent where this run checks for no updates. */
   updater?: Pick<Updater, 'check' | 'download' | 'install'>;
-  /** Closes the guide's window and opens the main window at `destination`'s route, when it has one (onboarding/window.ts). */
-  endOnboarding?: ((destination: 'home' | 'talk' | null) => void) | null;
+  /** Closes the guide's window; one that was `completed` opens 主页 and has her greet. */
+  endOnboarding(completed: boolean): void;
   /** Opens the main window at a hash route without `#` and brings it front.
    *  `activate: false` is the agent's entry: shown without taking the focus, and a focused main window keeps its page. */
   openMain(route: string, activate?: boolean): void;
   /** The desktop panels' 快速输入 (`app.openQuickInput`); null when config.json did not load. */
   openQuickInput?: (() => void) | null;
-  /** Her greeting on the desktop when the guide completes toward `destination` (onboarding/window.ts greetOnDesktop); null
-   *  without her link or agentd. */
-  greet?: ((destination: 'home' | 'talk' | null) => void) | null;
   log(line: string): void;
   /** The hot keys the system refused or that are no hot key, by config.json key. */
   unregisteredHotkeys?: (() => Record<string, string>) | null;

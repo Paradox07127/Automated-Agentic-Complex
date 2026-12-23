@@ -956,7 +956,7 @@ export class HostLink {
   }
 
   /** Waits while the avatar restarts for her hello, at most LINK_TIMING.relink seconds. */
-  private linked(): Promise<void> {
+  linked(): Promise<void> {
     if (this.connected) return Promise.resolve();
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {

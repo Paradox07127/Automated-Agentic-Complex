@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { trayClick } from '../src/main/desktop/tray.ts';
-import { iconBitmap } from '../src/main/menus/icon.ts';
+import type { MenuBarIconState } from '../src/common/menus.ts';
+import { iconFile } from '../src/main/menus/icon.ts';
 
 test('tray: a left click opens the console at the icon; a right click closes it and pops the menu up', () => {
   const calls: unknown[] = [], bounds = { x: 1700, y: 1040, width: 24, height: 24 };
@@ -12,13 +15,16 @@ test('tray: a left click opens the console at the icon; a right click closes it 
   assert.deepEqual(calls, [{ x: 1700, y: 16, w: 24, h: 24 }, 'close', 'menu']);
 });
 
-test('a state mark leaves the emblem of the Windows notification area icon at its size', () => {
-  const plain = iconBitmap('normal', 0, true);
-  const top = (b: typeof plain) => b.pixels.subarray(0, b.width * 4 * (b.height / 3));
-  for (const state of ['recording', 'error', 'pendingApproval'] as const) {
-    const marked = iconBitmap(state, 3, true);
-    assert.deepEqual([marked.width, marked.height], [plain.width, plain.height]);
-    if (state !== 'pendingApproval') assert.deepEqual(top(marked), top(plain));
-    assert.notDeepEqual(marked.pixels, plain.pixels);
+test('every state and count has its picture, and the Windows notification area icon keeps one size', () => {
+  const states = Object.keys({ normal: 0, pendingApproval: 0, recording: 0, error: 0, restarting: 0, hidden: 0, switching: 0, observationPaused: 0,
+    meetingMode: 0, clickThroughAll: 0, quiet: 0 } satisfies Record<MenuBarIconState, 0>) as MenuBarIconState[];
+  for (const square of [false, true]) {
+    for (const state of states) {
+      for (const badge of state === 'pendingApproval' ? [1, 9, 10, 42] : [0]) {
+        const png = readFileSync(join(import.meta.dirname, '../tray', iconFile(state, badge, square)));
+        const width = png.readUInt32BE(16), height = png.readUInt32BE(20);
+        assert.ok(height === 36 && (square ? width === 36 : width >= 36), `${state} ${badge} ${width}x${height}`);
+      }
+    }
   }
 });

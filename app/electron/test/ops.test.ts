@@ -2,7 +2,7 @@
 // a wipe or a failed request leaves behind.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir, userInfo } from 'node:os';
@@ -16,7 +16,6 @@ import { checkRequest, isExportPath, RouteTable, swapHandles } from '../src/comm
 import { current, ROWS, settingValues } from '../src/common/settings.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
-import { adoptPasted, dropOldPasted, PASTED_KEEP_MS } from '../src/main/ops/adopt.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { localPath, shellPlatform } from '../src/main/platform/index.ts';
 import { opsContext } from './ops-context.ts';
@@ -139,20 +138,7 @@ test('a pasted file stays with the page while agentd did not take it, and on dis
   assert.equal(keys.length, count);
 });
 
-test('a pasted image sent long after its paste stays as long after its sending as agentd may read it, then goes', async (t) => {
-  const dir = scratch(t), page = new PageSession(() => {});
-  const [pasted] = await adoptPasted([{ type: 'image/png', data: new Uint8Array([0x89, 0x50, 0x4e, 0x47]).buffer }], page, join(dir, 'pasted'));
-  const entry = page.picked.get(pasted!.handle)!, pastedAt = (Date.now() - PASTED_KEEP_MS + 3600_000) / 1000;
-  utimesSync(entry.path, pastedAt, pastedAt);
-  entry.purpose = 'session_cwd';
-  await caller(opsContext(dir, { agentd: fakeAgentd(() => ({ status: 201 })) }), page)('agentd.request', 'POST', '/sessions', { cwd: { handle: pasted!.handle } });
-  dropOldPasted(dir, Date.now() + 2 * 3600_000);
-  assert.ok(existsSync(entry.path));
-  dropOldPasted(dir, Date.now() + PASTED_KEEP_MS + 60_000);
-  assert.ok(!existsSync(entry.path));
-});
-
-test('a page cannot delete all data and an export with the text asks first; an export serves memory and turns only', async (t) => {
+test('a page\'s delete of all data and an export with the text ask first; an export serves memory and turns only', async (t) => {
   const sent: string[] = [], call = caller(opsContext(scratch(t), { confirm: async () => false, agentd: fakeAgentd((_m, path) => { sent.push(path); return { status: 200 }; }),
     dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => true } }));
   assert.equal(codeOf(await call('agentd.request', 'POST', '/reset', { confirm: 'delete all local data' })), 'surface_not_allowed');

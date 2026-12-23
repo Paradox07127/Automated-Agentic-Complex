@@ -8,6 +8,7 @@
     "app.setDevMode",
     "app.runtime",
     "app.onRuntime",
+    "onboarding.finish",
     "agentd.request",
     "feed.subscribe",
     "diag.subscribe",
@@ -385,11 +386,7 @@
       "clipboard.writeText",
       "window.onRoute",
       "desktop.onState",
-      "onboarding.state",
-      "onboarding.advance",
-      "onboarding.goto",
-      "onboarding.skip",
-      "onboarding.complete",
+      "onboarding.finish",
       "events.unsubscribe"
     ]
   },

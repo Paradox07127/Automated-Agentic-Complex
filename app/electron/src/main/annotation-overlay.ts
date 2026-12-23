@@ -127,8 +127,6 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
     };
   }
 
-  protected key(): boolean { return false; }
-
   protected cancel(): void {
     const lost = this.list;
     this.end();

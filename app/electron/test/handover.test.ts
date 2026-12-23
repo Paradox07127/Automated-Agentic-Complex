@@ -58,7 +58,7 @@ function importContext() {
     diag: null, avatar: null, switcher: null,
     supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restart: () => {}, avatar: () => ({ kind: 'running' }),
       restartAvatar() {} },
-    library: { catalog: join(dir, 'library', 'current.json'), launched: 'si', characterName: 'Si', hookCommand: '',
+    library: { catalog: join(dir, 'library', 'current.json'), launched: 'si', hookCommand: '',
       rosterChanged: () => {},
       runTool: async () => ({ last: '', status: 0, stderr: '' }) },
     confirm: async () => true,

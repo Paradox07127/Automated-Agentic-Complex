@@ -34,7 +34,7 @@ async function shell(run: (f: { dir: string; sent: unknown[]; held: boolean[]; r
   const ops = registry(opsContext(dir, { avatar: link, switcher,
     supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restartSoon: () => {}, restart: () => {}, avatar: () => ({ kind: 'running' }),
       restartAvatar: () => { held.push(switcher.held); Object.assign(link, { hello: { ...link.hello } }); } },
-    library: { catalog: join(dir, 'library', 'current.json'), launched: '', characterName: 'Si', hookCommand: '', rosterChanged: () => {},
+    library: { catalog: join(dir, 'library', 'current.json'), launched: '', hookCommand: '', rosterChanged: () => {},
       runTool: async () => { held.push(switcher.held); return { last: '{"ok":true,"character":"si","version":"1.2.43"}', status: 0, stderr: '' }; } } }));
   const page = new PageSession(() => {});
   try {
@@ -48,6 +48,13 @@ async function shell(run: (f: { dir: string; sent: unknown[]; held: boolean[]; r
     rmSync(dir, { recursive: true, force: true });
   }
 }
+
+test('a chain played while her renderer stays away says that the connection is lost', async () => {
+  const link = { hello: null, currentCharacter: 'si', on: () => () => {}, linked: async () => { throw new ActionFailure('failed', 'x'); } } as unknown as AvatarHost;
+  const ops = registry(opsContext(tmpdir(), { avatar: link }));
+  assert.deepEqual(await handle('main', { mainFrame: true, origin: ORIGIN }, { op: 'avatar.playChain', args: ['si', { start: 'wave' }] }, ops, new PageSession(() => {})),
+    { ok: false, error: { code: 'failed', detail: '与角色的连接已断开' } });
+});
 
 test('a motion save keeps the whole set beside the other characters\', sends it, and stays stored when she refuses it', async () => {
   await shell(async (f) => {

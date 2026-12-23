@@ -1,23 +1,16 @@
 import type { Input } from 'electron';
 import { i18n } from '../../common/i18n.ts';
-import type { Plugins } from '../../common/plugins.ts';
-import { PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
 import { isOverlay, menuBarKeys } from '../platform/index.ts';
 import { item, type MenuItem, type MenuPorts, SEPARATOR } from './items.ts';
 import type { TrayPorts } from './tray.ts';
 import { KEYED_PAGES, PAGES } from '../../../../../protocol/ui-bridge/pages.mts';
 import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 
-/** The pages with a key, without those whose plug-ins are all off. */
-function pages(plugins: Plugins) {
-  const on = new Set<string>(PLUGINS.filter((p) => plugins[p.id]).flatMap((p) => p.web.pages));
-  const off = new Set<string>(PLUGINS.flatMap((p) => p.web.pages).filter((page) => !on.has(page)));
-  return KEYED_PAGES.filter((id) => !off.has(id)).map((id) => ({ id, key: PAGES[id].hotkey.slice(1), route: `/${id}` }));
-}
+const pageKey = (id: (typeof KEYED_PAGES)[number]) => PAGES[id].hotkey.slice(1);
 
-export function appMenu(ports: Pick<MenuPorts, 'openMain' | 'quit'> & Pick<TrayPorts, 'checkUpdates'>, plugins: Plugins): MenuItem[] {
-  const items = pages(plugins).map(({ id, key, route }): MenuItem =>
-    ({ id: id === 'settings' ? id : `go.${id}`, label: i18n.t(`menus:app.${id}`), accelerator: `Command+${key}`, click: () => ports.openMain(route) }));
+export function appMenu(ports: Pick<MenuPorts, 'openMain' | 'quit'> & Pick<TrayPorts, 'checkUpdates'>): MenuItem[] {
+  const items = KEYED_PAGES.map((id): MenuItem =>
+    ({ id: id === 'settings' ? id : `go.${id}`, label: i18n.t(`menus:app.${id}`), accelerator: `Command+${pageKey(id)}`, click: () => ports.openMain(`/${id}`) }));
   return [
     { label: 'Agentic Complex', submenu: [...items.filter((i) => i.id === 'settings'), item('checkUpdates', i18n.t('menus:app.checkUpdates'), ports.checkUpdates), SEPARATOR,
       { id: 'quit', label: i18n.t('menus:app.quit'), accelerator: 'Command+Q', click: () => ports.quit() }] },
@@ -45,9 +38,9 @@ function ctrlKey(platform: ShellPlatform, input: KeyInput): string | null {
 }
 
 /** Windows shows no menu bar, so the main window asks this for the menu's keys with Ctrl. */
-export function pageShortcut(platform: ShellPlatform, input: KeyInput, plugins: Plugins): string | null {
-  const pressed = ctrlKey(platform, input);
-  return pages(plugins).find((p) => p.key === pressed)?.route ?? null;
+export function pageShortcut(platform: ShellPlatform, input: KeyInput): string | null {
+  const pressed = ctrlKey(platform, input), id = KEYED_PAGES.find((p) => pageKey(p) === pressed);
+  return id ? `/${id}` : null;
 }
 
 export function closeShortcut(platform: ShellPlatform, input: KeyInput): boolean {

@@ -36,7 +36,6 @@ export function PhotoRoot() {
     setCloseFailed(null);
     void photo.close().catch((e: unknown) => setCloseFailed(t('photo.closeFailed', { reason: reasonText(e) })));
   };
-  // The shell takes Esc itself once the panel has the keyboard; this covers the page when the key reaches it.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;

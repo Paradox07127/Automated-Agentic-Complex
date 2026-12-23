@@ -101,12 +101,6 @@
     "reminder": "リマインダー"
   },
   "onboarding": {
-    "steps": {
-      "operator": "オペレーター",
-      "chat": "会話",
-      "voice": "ボイス",
-      "finish": "完了"
-    },
     "notSaved": "設定を保存できませんでした。設定ファイルへの書き込み権限を確認して、もう一度お試しください"
   },
   "pushToTalk": {

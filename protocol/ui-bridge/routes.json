@@ -201,7 +201,7 @@
   {"method": "POST", "path": "/interaction/tap", "surfaces": [], "response": "tap.json"},
   {"method": "POST", "path": "/interaction/gift", "surfaces": [], "response": "gift.json"},
   {"method": "POST", "path": "/interaction/record", "surfaces": []},
-  {"method": "POST", "path": "/character/greeting", "surfaces": [], "response": "character-greeting.json"},
+  {"method": "POST", "path": "/character/greeting", "surfaces": [], "response": "ok.json"},
   {"method": "POST", "path": "/model/settings", "surfaces": ["main", "onboarding"], "plugin": "light_ai", "response": "model-settings-saved.json"},
   {"method": "POST", "path": "/model/catalog", "surfaces": ["main", "onboarding"], "plugin": "light_ai"},
   {"method": "POST", "path": "/model/test", "surfaces": ["main", "onboarding"], "plugin": "light_ai", "response": "model-test.json"},

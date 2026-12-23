@@ -78,18 +78,12 @@ test('on a HiDPI display (200% Windows placement units), begin and pressed scale
   }
 });
 
-test('Esc cancels, a press outside the area and the panel cancels, one inside does not', () => {
-  const o = overlayWith(), begin = () => {
-    o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, zoom: 1 }, null, 'full');
-    o.call('window.setInteractiveRegions', [{ x: 76, y: 351, width: 248, height: 448 }]);
-  };
-  begin();
+test('a press outside the area and the panel cancels, one inside does not', () => {
+  const o = overlayWith();
+  o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, zoom: 1 }, null, 'full');
+  o.call('window.setInteractiveRegions', [{ x: 76, y: 351, width: 248, height: 448 }]);
   o.press({ x: 150, y: 300 });
-  o.emit('before-input-event', { preventDefault: () => {} }, { type: 'keyDown', key: 'Enter' });
-  assert.equal(o.overlay.open, true, 'Return is the page\'s, whose number boxes take it');
-  o.emit('before-input-event', { preventDefault: () => {} }, { type: 'keyDown', key: 'Escape' });
-  assert.equal(o.overlay.open, false);
-  begin();
+  assert.equal(o.overlay.open, true);
   o.press({ x: 900, y: 300 });
   assert.equal(o.overlay.open, false);
 });

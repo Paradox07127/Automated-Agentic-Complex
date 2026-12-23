@@ -102,12 +102,6 @@
     "reminder": "Reminder"
   },
   "onboarding": {
-    "steps": {
-      "operator": "Operator",
-      "chat": "Chat",
-      "voice": "Voice",
-      "finish": "Finish"
-    },
     "notSaved": "Could not save settings. Check write permissions for the config file and try again."
   },
   "pushToTalk": {
