@@ -111,6 +111,75 @@ describe('CommandBar', () => {
     expect(onChange).toHaveBeenLastCalledWith('1');
   });
 
+  /** As in English: the plate keeps 13 px ends, the arrow over its end is 24 px wide, and a cut tab is hidden whole. A
+   *  plate `room` px wide holds three 100 px tabs 1 px apart: 328 px of tabs and ends. Returns the undo. */
+  function stubPlate(room: number) {
+    const sheet = document.createElement('style');
+    sheet.textContent = '[data-slot="tabs"] { padding-left: 13px } [data-dir] { width: 24px } [data-clip] { visibility: hidden }';
+    document.head.append(sheet);
+    const isPlate = (el: Element) => el instanceof HTMLElement && el.dataset.slot === 'tabs';
+    const width = (_plate: Element) => room;
+    let scroll = 0;
+    const scrollLeft = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollLeft')!;
+    Object.defineProperty(Element.prototype, 'scrollLeft', {
+      configurable: true,
+      get(this: Element) {
+        return isPlate(this) ? Math.max(0, Math.min(scroll, 328 - width(this))) : 0;
+      },
+      set(this: Element, v: number) {
+        if (isPlate(this)) scroll = Math.max(0, Math.min(v, 328 - width(this)));
+      },
+    });
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(function (this: Element) {
+      return isPlate(this) ? width(this) : 0;
+    });
+    vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(function (this: Element) {
+      return isPlate(this) ? 328 : 0;
+    });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const plate = document.querySelector('[data-slot="tabs"]')!;
+      const i = [...plate.querySelectorAll('[role="tab"]')].indexOf(this);
+      const [left, w] = isPlate(this) ? [0, width(this)] : i >= 0 ? [13 + i * 101 - plate.scrollLeft, 100] : [0, 0];
+      return { left, right: left + w, top: 0, bottom: 40, width: w, height: 40, x: left, y: 0, toJSON: () => ({}) } as DOMRect;
+    });
+    return () => {
+      Object.defineProperty(Element.prototype, 'scrollLeft', scrollLeft);
+      sheet.remove();
+    };
+  }
+  const threeTabs = (value: string) => () => (
+    <PageHeaderSlot tabs={<Tabs keys={false} value={value} onChange={() => {}} tabs={['一', '二', '三'].map((label, i) => ({ id: String(i + 1), label }))} />} />
+  );
+
+  it('moves a scroll arrow in over the blank a hidden cut tab leaves and clips the plate there, leaving its width and scroll alone', async () => {
+    const undo = stubPlate(260);
+    try {
+      await mountCommandBar('tasks', threeTabs('3'));
+      const prev = document.querySelector<HTMLElement>('[data-dir="prev"]')!;
+      const next = document.querySelector<HTMLElement>('[data-dir="next"]')!;
+      await waitFor(() => expect(prev.hidden).toBe(false));
+      const plate = document.querySelector<HTMLElement>('[data-slot="tabs"]')!;
+      const [first] = document.querySelectorAll('[role="tab"]');
+      expect(first!.hasAttribute('data-clip')).toBe(true);
+      // Scrolled to the end (68 px), the hidden first tab ends at 45: the 24 px arrow moves 21 px, a cell gap before the second tab.
+      expect(prev.style.transform).toBe('translateX(21px)');
+      expect(next.style.transform).toBe('');
+      expect(plate.style.clipPath).toBe('inset(0px 0px 0px 21px)');
+      expect(plate.scrollLeft).toBe(68);
+      expect(plate.style.maxWidth).toBe('');
+      // Back at the start the hidden third tab starts at 215, 21 px short of the next arrow's room.
+      plate.scrollLeft = 0;
+      fireEvent.scroll(plate);
+      expect(prev.style.transform).toBe('');
+      expect(next.style.transform).toBe('translateX(-21px)');
+      expect(plate.style.clipPath).toBe('inset(0px 21px 0px 0px)');
+      expect(plate.scrollLeft).toBe(0);
+      expect(plate.style.maxWidth).toBe('');
+    } finally {
+      undo();
+    }
+  });
+
   it('measures the status readouts again for a new readout, not for each change of a readout\'s words', async () => {
     let setN: (n: number) => void = () => {};
     function Readout() {

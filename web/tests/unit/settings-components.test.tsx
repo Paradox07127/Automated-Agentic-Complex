@@ -99,7 +99,7 @@ describe('settings › 服务 › 组件', () => {
 
   it('安装 posts the entry\'s id and version', async () => {
     const { request } = await draw();
-    await act(async () => void fireEvent.click(within(row('视频动捕引擎')).getByRole('button', { name: '安装视频动捕引擎' })));
+    await act(async () => void fireEvent.click(within(row('Video Mocap Engine')).getByRole('button', { name: '安装Video Mocap Engine' })));
     expect(request).toHaveBeenCalledWith('POST', '/components/install', { id: 'engine.mocap', version: '2.0.0' }, undefined);
   });
 
@@ -175,7 +175,7 @@ describe('settings › 服务 › 组件', () => {
   it('a failed install says neither an exception\'s class nor a reason it does not know, and keeps them under ⓘ', async () => {
     const failed = (reason: string) => ({ ...componentsBody(), jobs: [{ ...job('done', 1), id: 'engine.mocap', version: '2.0.0', state: 'failed' as const, reason }] });
     await draw([sequence([failed('error:PermissionError')])]);
-    const note = () => within(row('视频动捕引擎')).getByText(/^安装失败/);
+    const note = () => within(row('Video Mocap Engine')).getByText(/^安装失败/);
     expect(note().textContent).not.toContain('PermissionError');
     expect(note().textContent).toContain(i18n.t('settingsGroups:components.jobReason.error'));
     expect(document.body.innerHTML).toContain(i18n.t('settingsGroups:components.reasonInfo', { detail: 'PermissionError' }));

@@ -17,8 +17,8 @@ const entry = (e: Pick<WireComponentEntry, 'id' | 'version' | 'kind' | 'title' |
 const AVAILABLE: readonly WireComponentEntry[] = [
   entry({ id: 'voice.gsv', version: '1.1.0', kind: 'engine', title: 'GPT-SoVITS 引擎', bytes: 398_458_880 }),
   entry({ id: 'service.mocap', version: '1.0', kind: 'engine', title: 'Motion capture service', bytes: 237_771_514, installed_bytes: 529_000_000 }),
-  entry({ id: 'engine.mocap', version: '2.0.0', kind: 'engine', title: '视频动捕引擎', bytes: 1_288_490_188 }),
-  entry({ id: 'runtime.cuda', version: '12.4', kind: 'runtime', title: 'CUDA 运行时', bytes: 2_147_483_648, revoked: '签名密钥已轮换', installable: false }),
+  entry({ id: 'engine.mocap', version: '2.0.0', kind: 'engine', title: 'Video Mocap Engine', bytes: 1_288_490_188 }),
+  entry({ id: 'runtime.cuda', version: '12.4', kind: 'runtime', title: 'CUDA Runtime', bytes: 2_147_483_648, revoked: '签名密钥已轮换', installable: false }),
 ];
 
 /** GET /components: the index read at 11:20 local, the voice engine's update at 42 % and the mocap engine's install failed.

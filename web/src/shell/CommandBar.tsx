@@ -147,6 +147,12 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
     if (!host) return;
     const plate = host.querySelector<HTMLElement>('[data-slot="tabs"]');
     const refit = () => setRefits((n) => n + 1);
+    const [prevKey, nextKey] = host.querySelectorAll<HTMLElement>('[data-dir]');
+    // A transform moves neither the plate's width nor its scroll, so moving an arrow never calls ends() again.
+    const slide = (key: HTMLElement | undefined, x: number) => {
+      const to = x ? `translateX(${x}px)` : '';
+      if (key && key.style.transform !== to) key.style.transform = to;
+    };
     const ends = () => {
       if (!plate) return;
       const prev = plate.scrollLeft > 1;
@@ -155,11 +161,27 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
       // Cells cut by the plate's ends carry data-clip; where the words run long the stylesheet hides them, not half a name.
       const pad = parseFloat(getComputedStyle(plate).paddingLeft) || 0;
       const p = plate.getBoundingClientRect();
+      // The room a hidden cut cell leaves blank past the arrow at its end: the arrow moves in over it.
+      const arrow = (prevKey && parseFloat(getComputedStyle(prevKey).width)) || 0;
+      let left = 0;
+      let right = 0;
       for (const c of plate.querySelectorAll<HTMLElement>('[role="tab"], [data-tab]')) {
         const b = c.getBoundingClientRect();
-        const cut = (b.left < p.left + pad - 1 && b.right > p.left) || (b.right > p.right - pad + 1 && b.left < p.right);
+        const atLeft = b.left < p.left + pad - 1 && b.right > p.left;
+        const cut = atLeft || (b.right > p.right - pad + 1 && b.left < p.right);
         if (cut !== c.hasAttribute('data-clip')) c.toggleAttribute('data-clip', cut);
+        if (!cut || getComputedStyle(c).visibility !== 'hidden') continue;
+        if (atLeft) left = Math.max(left, b.right - p.left - arrow);
+        else right = Math.max(right, p.right - arrow - b.left);
       }
+      // Whole pixels: the style reads back as written, so an unchanged place is not written again.
+      left = Math.round(left);
+      right = Math.round(right);
+      slide(prevKey, left);
+      slide(nextKey, -right);
+      // The band under the cells stops at the moved arrows; a clip, like the transform, lays nothing out again.
+      const clip = left || right ? `inset(0px ${right}px 0px ${left}px)` : '';
+      if (plate.style.clipPath !== clip) plate.style.clipPath = clip;
     };
     const read = () => {
       const on = host.querySelector<HTMLElement>('[role="tab"][aria-selected="true"], [data-tab][data-on]');
