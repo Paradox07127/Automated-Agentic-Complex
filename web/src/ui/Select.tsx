@@ -1,5 +1,4 @@
 import { createPortal } from 'react-dom';
-import { useTranslation } from 'react-i18next';
 import { useCompact } from './compact';
 import { Icon } from './Icon';
 import { ExitFade } from './overlay';
@@ -19,7 +18,7 @@ const place = (r: DOMRect, list: HTMLElement) => {
 
 export interface SelectProps {
   value: string;
-  options: Array<{ value: string; label: string; risky?: boolean; /** 不能选的原因 */ off?: string | undefined }>;
+  options: Array<{ value: string; label: string; /** 不能选的原因 */ off?: string | undefined }>;
   label: string;
   prefix?: string;
   disabled?: boolean;
@@ -31,7 +30,6 @@ export interface SelectProps {
 }
 
 export function Select({ value, options, label, prefix, disabled, width, look = 'light', onChange }: SelectProps) {
-  const { t } = useTranslation('ui');
   const compact = useCompact();
   // md 27 high; in an SRowCompactScope xs: 22 high, 12 px text, as wide as its words within 96–150 (.fc-dd).
   const size = compact ? 'xs' : 'md';
@@ -86,11 +84,6 @@ export function Select({ value, options, label, prefix, disabled, width, look = 
               title={o.off ?? text(o.value)}
             >
               <span className={styles.optLabel}>{text(o.value)}</span>
-              {o.risky && (
-                <span className={styles.risk} title={t('select.risky')}>
-                  ▲<span className={styles.riskText}>{t('select.risky')}</span>
-                </span>
-              )}
               {o.value === value && <Icon name="check" size={12} />}
             </li>
           ))}

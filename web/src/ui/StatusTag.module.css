@@ -15,6 +15,15 @@
   padding: 0;
 }
 
+.tag[data-wrap] {
+  flex: 0 1 auto;
+  height: auto;
+  min-height: 17px;
+  padding-bottom: var(--ef-sp-2);
+  line-height: 1.25;
+  white-space: normal;
+}
+
 .text {
   overflow: hidden;
   text-overflow: ellipsis;

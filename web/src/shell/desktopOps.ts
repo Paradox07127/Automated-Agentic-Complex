@@ -11,8 +11,8 @@ function lookWhy(e: unknown): string {
   const { code, detail } = bridgeFailure(e);
   // The shell names its own lack of 屏幕识读 in the detail; an empty one is agentd gone.
   if (code === 'offline') return detail || i18next.t('shell:agentdOffline');
-  // A `failed` detail reads `POST /say status <status> <code>`.
-  const failed = code === 'failed' ? /^(\S+ \S+) status (\d+) (\S*)$/.exec(detail ?? '') : null;
+  // An `op_failed` detail reads `POST /say status <status> <code>`.
+  const failed = code === 'op_failed' ? /^(\S+ \S+) status (\d+) (\S*)$/.exec(detail ?? '') : null;
   if (failed) return failureText({ status: Number(failed[2]), code: failed[3] || null, body: { route: failed[1] } }).text;
   const why = LOOK_WHY.find((k) => k === detail);
   if (why === 'browser_unknown') return browserUnknownText();

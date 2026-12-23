@@ -244,6 +244,6 @@
   margin-top: var(--ef-sp-6);
 }
 
-.row:has([data-stub='Select'][data-open]) {
+.row:has([data-stub='Select'][data-open], [data-part='limit']) {
   z-index: 5;
 }

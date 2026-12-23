@@ -74,9 +74,6 @@
   "searchField": {
     "clear": "Clear search"
   },
-  "select": {
-    "risky": "Risky"
-  },
   "slider": {
     "defaultMark": "Default {{value}}"
   },
@@ -98,5 +95,10 @@
     },
     "empty": "Empty",
     "pick": "Choose {{label}}"
+  },
+  "valueNote": {
+    "notNumber": "{{label}} not changed: enter a number",
+    "atMax": "{{label}} goes up to {{value}}{{unit}}, so it was set to the maximum",
+    "atMin": "{{label}} goes down to {{value}}{{unit}}, so it was set to the minimum"
   }
 }

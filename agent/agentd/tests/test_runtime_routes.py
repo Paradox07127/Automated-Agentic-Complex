@@ -146,6 +146,22 @@ class RuntimeRouteTests(unittest.TestCase):
                 self.assertEqual({key: after[key] for key in expected}, expected)
                 self.assertEqual(RuntimeSettings(self.root).snapshot(), {**expected, 'routes': {}})
 
+    def test_a_switch_that_names_only_the_engine_is_accepted_from_every_other_one(self):
+        engines = {'pi': {'auth_source': 'local_no_auth'}, 'codex': {'auth_source': 'product_login', 'provider': 'openai'},
+                   'claude': {'auth_source': 'product_login', 'provider': 'anthropic'},
+                   'acp': {'acp_agent': 'deepseek-harness', 'auth_source': 'api_key', 'acp_launcher': 'npx'}}
+        picked = {name: {'backend': name, **({'acp_agent': 'deepseek-harness'} if name == 'acp' else {})} for name in engines}
+        for was, own in engines.items():
+            for name, switch in picked.items():
+                if name == was: continue
+                with self.subTest(was=was, now=name):
+                    self.put({**picked[was], **own, 'model': was + '-model', 'effort': 'high'})
+                    now = self.put({**switch, 'model': ''})
+                    self.assertEqual([now[key] for key in ('backend', 'auth_source', 'provider', 'effort')], [name, 'existing_login', '', None])
+                    self.assertEqual(self.put({'backend': was})['acp_launcher'], now['acp_launcher'], 'the agent keeps how it is launched')
+        self.put({**picked['acp'], **engines['acp'], 'model': 'its-own'})
+        self.assertEqual([self.put({'acp_agent': 'goose'})[key] for key in ('auth_source', 'model', 'acp_launcher')], ['existing_login', '', 'local'])
+
     def test_a_reset_puts_plain_settings_back_and_leaves_the_engine_and_the_spending_cap(self):
         self.put({'model': 'chosen-model', 'max_budget_usd': 2.5, 'reply_language': 'ja', 'history_retention': '7d',
                   'pi_tool_approval': False})

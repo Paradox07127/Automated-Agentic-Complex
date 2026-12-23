@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBridge, type AvatarAction, type DesktopCommand } from '../../../../bridge';
-import type { ShownDesktopState } from '../../hooks/useDesktopState';
+import { getBridge, type AvatarAction, type DesktopCommand, type DesktopState } from '../../../../bridge';
 import type { WheelPress } from '../../../../ui/game/GameWheel';
 import { actionItems, danceItems, giftOff, liveLabel, placeItems, playItems, poseItems, quietItems, viewItems, wheelItems, type CmdItem, type CmdLevel } from '../actions';
 import { CommandRing } from './CommandRing';
@@ -26,7 +25,7 @@ const OPENED_BY = {
 /** Her wheel, centred where she was right-clicked. A `deeper` item opens its level in place, 自定义时长 its card in the wheel's
  *  place; any other closes the panel, and its receipt goes to her bubble. `command`: the last one native sent; the opening one
  *  arrives before the slot mounts. */
-export function RingSlot({ state, command, close }: { state: ShownDesktopState | null; command: DesktopCommand | null; close: () => void }) {
+export function RingSlot({ state, command, close }: { state: DesktopState | null; command: DesktopCommand | null; close: () => void }) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const bridge = getBridge();
   const [at, setAt] = useState<{ x: number; y: number } | undefined>(undefined);

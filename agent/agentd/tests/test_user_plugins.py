@@ -79,6 +79,10 @@ class ManifestTest(Scratch):
 
 class StoreTest(Scratch):
 
+    def test_an_import_may_not_take_the_id_of_one_made_in_the_app(self):
+        with self.assertRaisesRegex(PluginError, "^invalid_manifest: id$"):
+            self.store().stage(package(self.tmp / "v1", changed(id="mine.0123abcd")))
+
     def test_reimport_names_what_the_new_version_adds_and_keeps_settings(self):
         store = self.store()
         store.confirm(store.stage(package(self.tmp / "v1"))["token"])

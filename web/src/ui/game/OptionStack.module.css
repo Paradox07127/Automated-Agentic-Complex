@@ -1,54 +1,56 @@
-/* The F interaction options (interactoptionpanel) at half size; the plate is dark in both themes, as the game's. */
+/* The dialogue options at half size: the rim is the plate, the fill the row's ::before, the pointed row's triangle its ::after.
+   Dark in both themes, as the game's. */
 .stack {
   --os-fill: rgb(46 46 46 / 80%);
   --os-rim: rgb(255 255 255 / 55%);
   --os-shade: rgb(18 18 18 / 70%);
-  --os-ink: var(--os-hot);
   --os-icon: rgb(238 238 238 / 50%);
   --os-hot: #fff;
+  --os-on-hot: #1f1f1f;
   --os-sel: rgb(255 255 255 / 71%);
   --os-sel-down: rgb(255 255 255 / 35%);
   --os-down: rgb(166 166 166 / 80%);
   --os-cap: 17px;
-  --os-fade: calc(var(--ef-sp-48) + var(--ef-sp-24));
-  --os-dir: 90deg;
-  /* Where the plate enters from: outside, away from her. */
+  /* Where a row enters from: outside, away from her. */
   --os-in: 10px;
   --os-out: 167ms;
 
   position: relative;
   display: grid;
+  row-gap: var(--ef-sp-4);
   justify-items: stretch;
   width: max-content;
 }
 
 .stack[data-side='left'] {
-  --os-dir: 270deg;
   --os-in: -10px;
 }
 
-/* The row is the hit area; the plate sits 3 px in from its top and bottom, as the game's 66 in 78. */
+.stack[data-compact] {
+  row-gap: 0;
+}
+
 .opt {
   position: relative;
   display: flex;
-  gap: var(--ef-sp-8);
+  gap: var(--ef-sp-10);
   align-items: center;
-  min-width: 204px;
-  height: 40px;
-  padding: 0 var(--os-fade) 0 var(--ef-sp-6);
+  min-width: 256px;
+  height: var(--ef-sp-46);
+  padding: 0 var(--ef-sp-60) 0 var(--ef-sp-26);
   border: 0;
   background: none;
-  color: var(--os-ink);
+  color: var(--os-hot);
   font: inherit;
   text-align: left;
   cursor: pointer;
-  animation: os-grow var(--ef-dur-g-cell-in) var(--ef-ease-g-enter) both;
-  animation-delay: calc(var(--i) * 40ms);
+  animation: os-row-in 583ms var(--ef-ease-g-enter) both;
+  animation-delay: calc(var(--i) * 60ms);
 }
 
 .stack[data-side='left'] .opt {
   flex-direction: row-reverse;
-  padding: 0 var(--ef-sp-6) 0 var(--os-fade);
+  padding: 0 var(--ef-sp-26) 0 var(--ef-sp-60);
   text-align: right;
 }
 
@@ -56,63 +58,65 @@
   outline: none;
 }
 
-/* The plate, the pressed shade under it and the hover frame over it share the cap and the fade. */
 .plate,
 .opt::before,
 .opt::after {
   position: absolute;
-  inset: 3px 0;
-  border-radius: var(--os-cap) 0 0 var(--os-cap);
   pointer-events: none;
 }
 
-.stack[data-side='left'] .plate,
-.stack[data-side='left'] .opt::before,
-.stack[data-side='left'] .opt::after {
-  border-radius: 0 var(--os-cap) var(--os-cap) 0;
-}
-
 .plate {
-  border: var(--ef-lw-hair) solid var(--os-rim);
-  border-right: 0;
-  background: var(--os-fill) padding-box;
-  mask: linear-gradient(var(--os-dir), var(--os-hot) calc(100% - var(--os-fade)), transparent);
-  animation: os-slide 167ms var(--ef-ease-g-enter) both;
-  animation-delay: inherit;
+  inset: 0;
+  background: var(--os-rim);
 }
 
-.stack[data-side='left'] .plate {
-  border-right: var(--ef-lw-hair) solid var(--os-rim);
-  border-left: 0;
-}
-
-/* The game's LightImg: 6 px shorter than the plate, shown only while pressed. */
 .opt::before {
   content: '';
-  inset: var(--ef-sp-6) 0;
-  display: none;
-  background: var(--os-shade);
-  mask: linear-gradient(var(--os-dir), var(--os-hot) calc(100% - var(--os-fade)), transparent);
+  inset: 2px;
+  background: var(--os-fill);
 }
 
-/* The game's BgSelect: its top and bottom lines fade out from a quarter to four fifths of the plate. */
+/* The triangle, outside the round end. */
 .opt::after {
   content: '';
+  top: calc(50% - 7px);
+  left: -14px;
+  width: 12px;
+  height: 14px;
   border: 1px solid transparent;
   border-right: 0;
-  mask: linear-gradient(var(--os-dir), var(--os-hot) 25%, transparent calc(100% - 40px));
+  background: var(--ef-accent);
+  opacity: 0;
+}
+
+/* The left column mirrors the sprites: round toward her on the right, the triangle past it. */
+.stack[data-side='left'] .plate,
+.stack[data-side='left'] .opt::before {
+  scale: -1 1;
 }
 
 .stack[data-side='left'] .opt::after {
-  border-right-width: 1px;
+  right: -14px;
+  left: auto;
   border-left-width: 0;
+  scale: -1 1;
+}
+
+:global(html[data-kit]) .stack:not([data-compact]) .plate {
+  mask: url('/game-ui/kit/dialog_option_line2.png') 0 0 / 100% 100% no-repeat;
+}
+
+:global(html[data-kit]) .stack:not([data-compact]) .opt::before {
+  mask: url('/game-ui/kit/dialog_option_bg2.png') 0 0 / 100% 100% no-repeat;
+}
+
+:global(html[data-kit]) .stack:not([data-compact]) .opt::after {
+  mask: url('/game-ui/kit/bg_assembly_triangle.png') center / contain no-repeat;
 }
 
 .ico,
 .name {
   position: relative;
-  animation: os-show 333ms var(--ef-ease-g-enter) both;
-  animation-delay: inherit;
 }
 
 .ico {
@@ -122,7 +126,6 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  color: var(--os-icon);
 }
 
 .ico svg {
@@ -130,16 +133,10 @@
   height: 100%;
 }
 
-/* A sprite (board .d-opt .ic) takes its own width, so the name sits where the board has it; without the game's sprites the
-   line icon fills the disc as before, and the round key fits the sprite into it. */
-:global(html[data-kit]) .stack:not([data-compact]) .ico[data-sprite] {
+/* A sprite (board .d-opt .ic) takes its own width, so the name sits where the board has it; the round key fits it in. */
+.ico[data-sprite] {
   width: auto;
   height: auto;
-  border-radius: 0;
-}
-
-:global(html:not([data-kit])) .ico[data-sprite] > span {
-  display: contents;
 }
 
 .stack[data-compact] .ico[data-sprite] > span {
@@ -148,7 +145,7 @@
 }
 
 .name {
-  font: var(--ef-fw-regular) var(--ef-fs-title-2) / var(--ef-lh-text) var(--ef-font-sans);
+  font: var(--ef-fw-regular) var(--ef-fs-text) / var(--ef-lh-text) var(--ef-font-sans);
   white-space: nowrap;
 }
 
@@ -157,50 +154,118 @@
   top: 1px;
 }
 
-/* Hovered or keyed: the frame and white ink, switched at once as the game's Animator.Play does. */
+/* Cannot run here: dimmer ink. */
+.opt[data-off] {
+  color: color-mix(in srgb, var(--os-hot) 50%, transparent);
+  cursor: default;
+}
+
+/* An off row the caller still takes (to the switch in 设置). */
+.opt[data-off='go'] {
+  cursor: pointer;
+}
+
+/* Hovered or keyed: a white fill, dark ink and the triangle, switched at once as the game's Animator.Play does. */
 .opt:is(:hover, :focus-visible):not([data-off='']) {
-  color: var(--os-hot);
+  color: var(--os-on-hot);
+}
+
+.opt:is(:hover, :focus-visible):not([data-off=''])::before {
+  background: var(--os-hot);
 }
 
 .opt:is(:hover, :focus-visible):not([data-off=''])::after {
   border-color: var(--os-sel);
+  opacity: 1;
+  animation: os-nudge 667ms linear infinite;
 }
 
-.opt:is(:hover, :focus-visible):not([data-off='']) .ico {
-  color: var(--os-hot);
-}
-
-/* Pressed: the shade under the plate, a dimmer frame, grey ink, and the row 3 px down (the game's -6 on y). */
+/* Pressed: the row nudges 2 px away from her. */
 .opt:active:not([data-off]) {
-  color: var(--os-down);
-  transform: translateY(3px);
+  color: var(--os-on-hot);
+  transform: translateX(2px);
 }
 
-.opt:active:not([data-off])::before {
-  display: block;
+.stack[data-side='left'] .opt:active:not([data-off]) {
+  transform: translateX(-2px);
 }
 
 .opt:active:not([data-off])::after {
   border-color: var(--os-sel-down);
 }
 
-.opt:active:not([data-off]) .ico {
-  color: var(--os-down);
+/* Compact: a round key, the icon alone; hovered, a frame; pressed, a shade under the plate and the key 3 px down. */
+.stack[data-compact] .opt {
+  min-width: 0;
+  width: 34px;
+  height: 40px;
+  padding: 0 var(--ef-sp-6);
+  animation: os-grow var(--ef-dur-g-cell-in) var(--ef-ease-g-enter) both;
+  animation-delay: calc(var(--i) * 40ms);
 }
 
-/* Cannot run here: dimmer ink. */
-.opt[data-off] {
-  color: color-mix(in srgb, var(--os-ink) 55%, transparent);
-  cursor: default;
+.stack[data-compact] .plate {
+  inset: 3px 0;
+  border: 2px solid var(--os-rim);
+  border-radius: var(--os-cap);
+  background: var(--os-fill) padding-box;
+  scale: none;
+  animation: os-slide 167ms var(--ef-ease-g-enter) both;
+  animation-delay: inherit;
 }
 
-.opt[data-off] .ico {
+.stack[data-compact] .opt::before {
+  inset: var(--ef-sp-6) 0;
+  display: none;
+  border-radius: var(--os-cap);
+  background: var(--os-shade);
+  scale: none;
+}
+
+.stack[data-compact] .opt::after {
+  inset: 3px 0;
+  width: auto;
+  height: auto;
+  border-width: 1px;
+  border-radius: var(--os-cap);
+  background: none;
+  opacity: 1;
+  scale: none;
+  animation: none;
+}
+
+.stack[data-compact] .ico {
+  width: 22px;
+  height: 22px;
+  color: var(--os-icon);
+  animation: os-show 333ms var(--ef-ease-g-enter) both;
+  animation-delay: inherit;
+}
+
+.stack[data-compact] .opt[data-off] {
+  color: color-mix(in srgb, var(--os-hot) 55%, transparent);
+}
+
+.stack[data-compact] .opt[data-off] .ico {
   color: color-mix(in srgb, var(--os-icon) 55%, transparent);
 }
 
-/* An off row the caller still takes (to the switch in 设置). */
-.opt[data-off='go'] {
-  cursor: pointer;
+.stack[data-compact] .opt:is(:hover, :focus-visible):not([data-off='']),
+.stack[data-compact] .opt:is(:hover, :focus-visible):not([data-off='']) .ico {
+  color: var(--os-hot);
+}
+
+.stack[data-compact] .opt:active:not([data-off]) {
+  color: var(--os-down);
+  transform: translateY(3px);
+}
+
+.stack[data-compact] .opt:active:not([data-off])::before {
+  display: block;
+}
+
+.stack[data-compact] .opt:active:not([data-off], [data-live]) .ico {
+  color: var(--os-down);
 }
 
 /* Recording: the icon white on a red disc that reaches past it, pressed too. */
@@ -210,35 +275,8 @@
   box-shadow: 0 0 0 3px var(--ef-danger-vivid);
 }
 
-:global(html[data-kit]) .stack:not([data-compact]) .opt[data-live] .ico[data-sprite] {
-  border-radius: 50%;
-}
-
-.opt[data-live] .ico svg,
-:global(html[data-kit]) .opt[data-live] .ico[data-sprite] > span {
+.opt[data-live] .ico > * {
   animation: os-pulse var(--ef-dur-g-pulse) var(--ef-ease-g-fade) infinite;
-}
-
-/* Compact: a round key, the icon alone. */
-.stack[data-compact] .opt {
-  min-width: 0;
-  width: 34px;
-  padding: 0 var(--ef-sp-6);
-}
-
-.stack[data-compact] .plate,
-.stack[data-compact] .opt::before,
-.stack[data-compact] .opt::after {
-  border-radius: var(--os-cap);
-  mask: none;
-}
-
-.stack[data-compact] .plate {
-  border: 2px solid var(--os-rim);
-}
-
-.stack[data-compact] .opt::after {
-  border-width: 1px;
 }
 
 .note {
@@ -251,7 +289,7 @@
   padding: 0 var(--ef-sp-12);
   border-left: 3px solid var(--ef-accent);
   background: linear-gradient(90deg, var(--os-fill), transparent);
-  color: var(--os-ink);
+  color: var(--os-hot);
   font: var(--ef-fw-regular) var(--ef-fs-caption) / var(--ef-lh-text) var(--ef-font-sans);
 }
 
@@ -259,129 +297,7 @@
   justify-self: end;
 }
 
-/* The dialogue option cell at half size: the rim is the plate, the fill its ::before. */
-:global(html[data-kit]) .stack:not([data-compact]) {
-  --os-kit-ink: #1f1f1f;
-
-  row-gap: var(--ef-sp-4);
-}
-
-:global(html[data-kit]) .stack:not([data-compact]) .opt {
-  gap: var(--ef-sp-10);
-  min-width: 256px;
-  height: var(--ef-sp-46);
-  padding: 0 var(--ef-sp-60) 0 var(--ef-sp-26);
-  color: var(--os-hot);
-  animation: os-kit-in 583ms var(--ef-ease-g-enter) both;
-  animation-delay: calc(var(--i) * 60ms);
-}
-
-:global(html[data-kit]) .stack:not([data-compact]) .opt:is(:hover, :focus-visible):not([data-off=''])::after {
-  animation: os-nudge 667ms linear infinite;
-}
-
-:global(html[data-kit]) .stack[data-side='left']:not([data-compact]) .opt {
-  padding: 0 var(--ef-sp-26) 0 var(--ef-sp-60);
-}
-
-:global(html[data-kit]) .stack:not([data-compact]) .plate,
-:global(html[data-kit]) .stack:not([data-compact]) .opt::before {
-  border: 0;
-  border-radius: 0;
-  animation: none;
-}
-
-:global(html[data-kit]) .stack:not([data-compact]) .opt::before {
-  inset: 2px;
-  display: block;
-  background: var(--os-fill);
-  mask: url('/game-ui/kit/dialog_option_bg2.png') 0 0 / 100% 100% no-repeat;
-}
-
-:global(html[data-kit]) .stack:not([data-compact]) .plate {
-  inset: 0;
-  background: var(--os-rim);
-  mask: url('/game-ui/kit/dialog_option_line2.png') 0 0 / 100% 100% no-repeat;
-}
-
-/* The triangle, outside the round end. */
-:global(html[data-kit]) .stack:not([data-compact]) .opt::after {
-  inset: auto;
-  top: calc(50% - 7px);
-  left: -14px;
-  display: block;
-  width: 12px;
-  height: 14px;
-  border-radius: 0;
-  background: var(--ef-accent);
-  opacity: 0;
-  mask: url('/game-ui/kit/bg_assembly_triangle.png') center / contain no-repeat;
-}
-
-:global(html[data-kit]) .stack:not([data-compact]) :is(.ico, .name) {
-  animation: none;
-}
-
-:global(html[data-kit]) .stack:not([data-compact]) .ico {
-  color: inherit;
-}
-
-:global(html[data-kit]) .stack:not([data-compact]) .name {
-  font-size: var(--ef-fs-text);
-}
-
-/* The left column mirrors the sprites: round toward her on the right, the triangle past it. */
-:global(html[data-kit]) .stack[data-side='left']:not([data-compact]) .plate,
-:global(html[data-kit]) .stack[data-side='left']:not([data-compact]) .opt::before {
-  scale: -1 1;
-}
-
-:global(html[data-kit]) .stack[data-side='left']:not([data-compact]) .opt::after {
-  right: -14px;
-  left: auto;
-  scale: -1 1;
-}
-
-:global(html[data-kit]) .stack:not([data-compact]) .opt:is(:hover, :focus-visible):not([data-off='']) {
-  color: var(--os-kit-ink);
-}
-
-:global(html[data-kit]) .stack:not([data-compact]) .opt:is(:hover, :focus-visible):not([data-off=''])::before {
-  background: var(--os-hot);
-}
-
-:global(html[data-kit]) .stack:not([data-compact]) .opt:is(:hover, :focus-visible):not([data-off=''])::after {
-  opacity: 1;
-}
-
-:global(html[data-kit]) .stack:not([data-compact]) .opt:is(:hover, :focus-visible):not([data-off='']) .ico {
-  color: inherit;
-}
-
-/* Pressed: the row nudges 2 px away from her, its ink and fill as pointed. */
-:global(html[data-kit]) .stack:not([data-compact]) .opt:active:not([data-off]) {
-  color: var(--os-kit-ink);
-  transform: translateX(2px);
-}
-
-:global(html[data-kit]) .stack[data-side='left']:not([data-compact]) .opt:active:not([data-off]) {
-  transform: translateX(-2px);
-}
-
-:global(html[data-kit]) .stack[data-leaving]:not([data-compact]) .opt {
-  animation: os-away var(--os-out) var(--ef-ease-g-exit) both;
-  animation-delay: calc(var(--o) * 40ms);
-}
-
-:global(html[data-kit]) .stack:not([data-compact]) .opt[data-off] {
-  color: color-mix(in srgb, var(--os-hot) 50%, transparent);
-}
-
-:global(html[data-kit]) .stack:not([data-compact]) .opt[data-live] .ico {
-  color: var(--os-hot);
-}
-
-@keyframes os-kit-in {
+@keyframes os-row-in {
   from {
     opacity: 0;
     translate: var(--os-in) 0;

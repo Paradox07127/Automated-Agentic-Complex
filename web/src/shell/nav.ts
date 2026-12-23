@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useRouterState, type AnyRouter } from '@tanstack/react-router';
 import i18next from '../i18n';
+import { PAGES, type RouteId } from '../../../protocol/ui-bridge/pages.mts';
 import type { BriefTab } from '../domain/pageTabs';
 import { hashQuery } from '../ui/pageQuery';
 
@@ -63,24 +64,8 @@ export type PageId = NavTarget['page'];
 
 export type Go = (target: NavTarget) => void;
 
-const PAGE_NAME = {
-  home: 'home',
-  chat: 'chat',
-  overview: 'dailyReport',
-  tasks: 'tasks',
-  memory: 'memory',
-  character: 'operator',
-  diag: 'diagnostics',
-  settings: 'settings',
-  features: 'features',
-  inbox: 'inbox',
-  onboarding: 'firstTimeSetup',
-} as const;
-
-export type RouteId = keyof typeof PAGE_NAME;
-
 /** A page's name in the display language. */
-export const pageTitle = (id: RouteId): string => i18next.t(`common:nav.${PAGE_NAME[id]}`);
+export const pageTitle = (id: RouteId): string => i18next.t(`common:nav.${PAGES[id].name}`);
 
 /** View flags a jump keeps, so a light-theme or still screenshot session stays in that mode. */
 const CARRY = ['theme', 'still'];

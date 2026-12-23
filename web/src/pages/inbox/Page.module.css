@@ -1,5 +1,5 @@
 /* The mailbox: the list at a third of the width, the open mail beside it, the keys under both, a thin edge of marks at the
-   bottom. The page runs on under the shell's top (Layout UNDER_TOP), whose height it keeps free. */
+   bottom. The page runs on under the shell's top (pages.mts `underTop`), whose height it keeps free. */
 .page {
   --side: calc(var(--ef-sp-26) + var(--ef-sp-5));
   --mail-rule: var(--ef-line-strong);

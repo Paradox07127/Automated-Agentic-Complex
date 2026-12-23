@@ -20,12 +20,11 @@ export const RUNTIME_DOWN: ReadonlySet<string> = new Set(['stopped', 'backoff', 
 
 const UNKNOWN: HostCharacter = { current: null, shown: null, known: false, switching: false, avatar: null };
 
-export function useHostCharacter(canAvatar: boolean): HostCharacter & { confirm: (id: string) => void } {
+export function useHostCharacter(): HostCharacter & { confirm: (id: string) => void } {
   const snapshot = useRuntimeSnapshot();
   // A confirmed switch holds until a snapshot newer than the one it was made over.
   const [confirmed, setConfirmed] = useState<{ id: string; over: RuntimeSnapshot | null } | null>(null);
-  const s = canAvatar ? snapshot : null;
-  const host: HostCharacter = s ? { current: s.character.current, shown: s.character.shown, known: true, switching: s.character.switching, avatar: s.processes.avatar } : UNKNOWN;
+  const host: HostCharacter = snapshot ? { current: snapshot.character.current, shown: snapshot.character.shown, known: true, switching: snapshot.character.switching, avatar: snapshot.processes.avatar } : UNKNOWN;
   const confirm = (id: string) => setConfirmed({ id, over: snapshot });
   return { ...host, ...(confirmed && confirmed.over === snapshot ? { current: confirmed.id, known: true } : {}), confirm };
 }
@@ -34,11 +33,11 @@ export const currentOf = (roster: CharacterEntry[] | undefined, host: string | n
 
 const SYNC_IDLE: MmdSyncState = { running: false, character: null, total: 0, done: 0, failed: 0, stage: null, fraction: 0 };
 
-export function useMmdSync(canAvatar: boolean): MmdSyncState {
+export function useMmdSync(on = true): MmdSyncState {
   const qc = useQueryClient();
   const [sync, setSync] = useState<MmdSyncState>(SYNC_IDLE);
   useEffect(() => {
-    if (!canAvatar) return;
+    if (!on) return;
     let running = false;
     let pushed = false;
     let live = true;
@@ -61,6 +60,6 @@ export function useMmdSync(canAvatar: boolean): MmdSyncState {
       live = false;
       off();
     };
-  }, [canAvatar, qc]);
+  }, [on, qc]);
   return sync;
 }

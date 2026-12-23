@@ -55,7 +55,6 @@ def check_downloads(test, output, resources):
     component_index.index(sorted((output / 'components').glob('*.json')), 'https://example.invalid/', index)
     entries = {entry['id']: entry for entry in parse((index / component_index.INDEX).read_bytes())}
     test.assertEqual(entries.keys(), downloads)
-    test.assertEqual(entries['voice.gsv']['requires'], {'runtime.python': lock['runtime.python']})
     store = Store(output / 'store', opener=Archives(output / 'components'))
     for entry in entries.values(): store.install(entry)
     while not all(job['state'] in ('done', 'failed') for job in store.jobs()): time.sleep(0.05)

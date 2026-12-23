@@ -1,7 +1,9 @@
-// What a choice that is on needs and the app has no copy of, downloaded at the app's start without asking.
+// What a choice that is on needs and the app has no copy of, downloaded at the app's start without asking; and agentd started
+// again with every component installed or removed, whoever asked.
 import type { AgentdApi } from './c6.ts';
 import type { SettingValue } from './settings.ts';
-import { CARD_TABLE, offerOf, RUNNING, type StartInstalls, VOICE_ENGINE, type WireComponents } from '../../../../protocol/ui-bridge/components.mts';
+import { isObject, parseJson } from './json.ts';
+import { CARD_TABLE, offerOf, MOCAP_SERVICE, RUNNING, type StartInstalls, VOICE_ENGINE, type WireComponents } from '../../../../protocol/ui-bridge/components.mts';
 
 const POLL_MS = 1000;
 
@@ -13,9 +15,10 @@ export function startInstalls(o: {
   saved(): Record<string, SettingValue>;
   wait(ms: number): Promise<void>;
   changed(installs: StartInstalls): void;
-  /** Starts agentd again with what was installed. */
-  restart(): void;
-}): { run(live: () => boolean): Promise<void>; told(): void } {
+  restart(id: string): void;
+}): { run(live: () => boolean): Promise<void>; told(): void; ended(data: string): void } {
+  /** Installed or removed since agentd started. */
+  let due: string | null = null;
   /** Not begun again in this launch: why, null once canceled or told. */
   const ended = new Map<string, StartInstalls[string] | null>();
   const tell = (under: StartInstalls = {}) =>
@@ -24,6 +27,7 @@ export function startInstalls(o: {
   return {
     /** Once an agentd runs; `live` is false when that one has ended, whose downloads the next run begins again. */
     async run(live) {
+      due = null;
       const used = o.used(), saved = o.saved();
       if (used === null) return;
       for (const { id } of used) ended.delete(id);
@@ -49,11 +53,18 @@ export function startInstalls(o: {
           else under[id] = job.state === 'done' ? { ...job, state: 'installing', fraction: null } : job;
         }
         tell(under);
-        if (Object.keys(under).length === 0) return;
-        // A restart ends every download.
-        if (!body.jobs.some((j) => RUNNING.has(j.state))) return o.restart();
+        if (!body.jobs.some((j) => RUNNING.has(j.state))) return;
         await o.wait(POLL_MS);
       }
+    },
+    /** agentd's `components_changed`. A restart ends every download, so it waits for the last; the mocap service is started when used. */
+    ended(data) {
+      const e = parseJson(data);
+      if (!isObject(e)) return;
+      if (e.changed === true && e.id !== MOCAP_SERVICE) due = String(e.id);
+      if (due === null || e.running === true) return;
+      o.restart(due);
+      due = null;
     },
     /** The window that showed the failures is gone. */
     told() {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { getBridge, type PointerState, type Unsubscribe } from '../../bridge';
+import { getBridge, type PointerState, type Unsubscribe } from '../../../bridge';
 
 const hovers = new Set<(p: PointerState) => void>();
 let stopPointer: Unsubscribe | null = null;

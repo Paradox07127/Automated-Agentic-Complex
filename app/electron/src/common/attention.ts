@@ -36,8 +36,6 @@ interface InputSnapshot {
   scrolls30s: number;
   moves10s: number;
   switches60s: number;
-  /** Left clicks near her but not on her; null leaves the field out. */
-  nearClicks10s: number | null;
 }
 
 export type PresenceEdge = 'lock' | 'unlock' | 'sleep' | 'wake';
@@ -1048,7 +1046,7 @@ export class InputActivity {
     const sum = (window: number, key: 'keys' | 'clicks' | 'scrolls' | 'moves' | 'switches') =>
       this.steps.filter((s) => ts - s.ts < window).reduce((n, s) => n + s[key], 0);
     return { idles, keys10s: sum(10, 'keys'), keys60s: sum(60, 'keys'), clicks10s: sum(10, 'clicks'), scrolls30s: sum(30, 'scrolls'),
-      moves10s: sum(10, 'moves'), switches60s: sum(60, 'switches'), nearClicks10s: null };
+      moves10s: sum(10, 'moves'), switches60s: sum(60, 'switches') };
   }
 }
 
@@ -1207,13 +1205,11 @@ export function attentionPayload(s: AttentionSample, rules: BlacklistRules, ownP
   payload.focus_window = frontHidden ? null : s.focusWindow;
   if (s.input) {
     const i = s.input;
-    const input: Record<string, unknown> = {
+    payload.input = {
       key_idle_s: i.idles.key, pointer_idle_s: i.idles.pointer, scroll_idle_s: i.idles.scroll, click_idle_s: i.idles.click,
       keys_10s: i.keys10s, keys_60s: i.keys60s, clicks_10s: i.clicks10s, scrolls_30s: i.scrolls30s, moves_10s: i.moves10s,
       switches_60s: i.switches60s,
     };
-    if (i.nearClicks10s !== null) input.near_clicks_10s = i.nearClicks10s;
-    payload.input = input;
   }
   return payload;
 }

@@ -2,7 +2,6 @@
   "page": {
     "tabLibrary": "Dance Library",
     "tabMocap": "Video Motion Capture",
-    "noRenderer": "The Operator view didn’t load this time, so motions can’t play on the desktop. Reinstall or update the app.",
     "noOperators": "No Operators available",
     "loadingOperator": "Loading the Operator",
     "processDown": "The Operator view isn’t running",

@@ -1,5 +1,4 @@
-#!/usr/bin/env python3
-"""Compile a VMD onto a character's native rig, into its overlay stage; the command line writes a NEW offline library generation."""
+"""Compile a VMD onto a character's native rig, into its overlay stage."""
 from pathlib import Path, PurePosixPath
 import math
 import os
@@ -17,7 +16,7 @@ from .common import clip_name
 from .package_copy import slug, unique
 from .stance import stances
 from .motion_import.edit import write_document
-from .motion_import.take import MAX_SECONDS, audio_track, report_document
+from .motion_import.take import FPS, MAX_SECONDS, audio_track, report_document
 from .motion_graph import FILE as GRAPH,pack_graph,write_graph
 
 MAX_MUSIC_BYTES = 256 * 1024**2
@@ -82,25 +81,6 @@ def checked_morph_vmd(path):
     return vmd
 
 
-def checked_pmd(path):
-    from .mmd.io import read_pmd
-    path=Path(path);need(path.is_file() and path.stat().st_size<=64*1024**2,'pmd_file_limit')
-    try: model=read_pmd(path)
-    except (ValueError,struct.error,IndexError) as error:raise ValueError('invalid_pmd') from error
-    count=len(model.bones)
-    need(0<count<=4096 and len({b.name for b in model.bones})==count,'invalid_source_bones')
-    for i,bone in enumerate(model.bones):
-        need(-1<=bone.parent<count and all(math.isfinite(x) for x in bone.pos),'invalid_source_bone')
-        seen=set();cursor=i
-        while cursor>=0:
-            need(cursor not in seen and len(seen)<256,'cyclic_or_deep_source_rig')
-            seen.add(cursor);cursor=model.bones[cursor].parent
-    for ik in model.iks:
-        need(all(0<=x<count for x in [ik.bone,ik.target,*ik.chain]) and
-             0<ik.iterations<=256 and math.isfinite(ik.limit) and 0<ik.limit<=math.pi,'invalid_source_ik')
-    return model
-
-
 def _s3_pchip_quat_derivatives(q_track, sample_rate):
     import numpy as np
     from .mmd import rotation
@@ -119,7 +99,6 @@ def _s3_pchip_quat_derivatives(q_track, sample_rate):
 def encode_clip(rig_doc, name, q, t, sample_rate, provenance, tangent_mode='linear'):
     """q is made sign-continuous and normalised in place; 'pchip' emits C1 monotone Hermite tangents, 'linear' secants."""
     import numpy as np
-    need(tangent_mode in ('linear', 'pchip'), 'invalid_tangent_mode')
     frames, nodes = q.shape[:2]; need(frames >= 2 and nodes == len(rig_doc['nodes']), 'invalid_bake_shape')
     need(np.isfinite(q).all() and np.isfinite(t).all(), 'nonfinite_bake')
     # ActorClip samples quaternion components independently, so adjacent signs stay continuous.
@@ -358,15 +337,13 @@ def taken_names(package):
     return {name.casefold() for name in names}
 
 
-def import_motion(package, vmd_path, stage, source_model=None, duration=None, start=0,
-                  title=None, bgm=None, bgm_start=None, foot_ik=True, camera=None, progress=None,
-                  source_fps=None, morph_vmd=None, morph_fps=30.0, sample_rate=30, preroll=0.0, identity=None):
+def import_motion(package, vmd_path, stage, title=None, bgm=None, bgm_start=None, foot_ik=True, camera=None, progress=None,
+                  morph_vmd=None, identity=None):
     """Write the VMD's clip into stage, package's overlay; progress(stage, fraction) is told sample, retarget and write. identity
     names the clip imported_vmd_<identity> and the action mmd_<identity>; without it, a free slug of the VMD's file name."""
     import numpy as np
-    from .mmd.io import last_frame, detect_source_fps
-    from .mmd.skeleton import MmdSkeleton, add_semi_standard_bones
-    from .mmd.reference import build_pmd
+    from .mmd.io import last_frame
+    from .mmd.skeleton import MmdSkeleton
     from .mmd.native_rig import NativeRig, package_humanoid
     from .mmd.rig_math import Retarget
     from .mmd.retarget import VmdToNative
@@ -374,33 +351,13 @@ def import_motion(package, vmd_path, stage, source_model=None, duration=None, st
     progress = progress or (lambda stage, fraction: None)
     progress('sample', 0)
     stage = Path(stage)
-    need(math.isfinite(start) and start >= 0, 'invalid_motion_start')
-    need(15 <= sample_rate <= 120, 'invalid_sample_rate')
-    need(1 <= morph_fps <= 240, 'invalid_morph_fps')
-    need(0 <= preroll <= 10.0, 'invalid_preroll')
     vmd=checked_vmd(vmd_path)
     extra_morph=checked_morph_vmd(morph_vmd) if morph_vmd else None
     camera_vmd=checked_camera_vmd(camera) if camera else None
-    if source_fps is None:
-        src_fps = 30.0
-    elif source_fps == 'auto':
-        src_fps = detect_source_fps(vmd, extra_morph)
-    else:
-        src_fps = float(source_fps)
-        need(1 <= src_fps <= 240, 'invalid_source_fps')
-    source_frames=last_frame(vmd)+1
-    first_src=round(start*src_fps); available=(source_frames-1-first_src)/src_fps
-    seconds=available if duration is None else duration
-    need(math.isfinite(seconds) and 0 < seconds <= MAX_SECONDS and seconds <= available+1e-6, 'motion_range_limit_360_seconds')
-    count=round(seconds*sample_rate)+1; need(count>=2,'invalid_bake_shape')
-    start=first_src/src_fps; seconds=(count-1)/sample_rate
-    frame_times=first_src + np.arange(count, dtype=float)*(src_fps/sample_rate)
-    if source_model:
-        model=checked_pmd(source_model); model_source=Path(source_model).name
-    else: model=build_pmd(); model_source='authored-standard-control-reference-v1'
-    model=add_semi_standard_bones(model); sk=MmdSkeleton(model)
-    need(count*sk.B<=4_000_000,'source_evaluation_budget')
-    ev=sk.evaluate_vmd(vmd, frame_times=frame_times)
+    last=last_frame(vmd); need(0 < last <= MAX_SECONDS*FPS, 'motion_range_limit_360_seconds')
+    frames=np.arange(last+1, dtype=float)
+    sk=MmdSkeleton()
+    ev=sk.evaluate_vmd(vmd, frames)
     progress('sample', 1); progress('retarget', 0)
     if identity is None:
         taken=taken_names(package)
@@ -409,80 +366,31 @@ def import_motion(package, vmd_path, stage, source_model=None, duration=None, st
     rig_doc,rig_package=package_rig(package); rig=NativeRig(rig_doc,package_humanoid(package))
     conv=VmdToNative(rig,Retarget,sk); bake=conv.bake(ev,foot_ik=foot_ik,progress=lambda fraction:progress('retarget',fraction))
     q,t=rig.unity_pose(bake['Q'],bake['T'])
-    preroll_frames=round(preroll*sample_rate)
-    preroll_seconds=preroll_frames/sample_rate
-    if preroll_frames > 0:
-        from .mmd import rotation
-        from .mmd.rotation import qconj, qmul
-        q_rest,t_rest=rig.unity_pose(rig.q0[None],rig.t0[None])
-        q_rest=rotation.normalize(q_rest)
-        q=rotation.normalize(q)
-        def limited(v, most):
-            n=np.linalg.norm(v, axis=-1, keepdims=True)
-            return np.where(n > most, v * (most / np.maximum(n, 1e-12)), v)
-        def turn(a, b):
-            dq=qmul(a, qconj(b))
-            return rotation.as_rotvec(dq * np.where(dq[..., 3:4] < 0, -1.0, 1.0))
-        v0_t=limited((t[1]-t[0])*sample_rate, 3.0)
-        omega0=limited(turn(q[1], q[0]) * sample_rate, 6.0)
-        u=np.arange(preroll_frames, dtype=float)/preroll_frames
-        h01=(u**3)*(10.0+u*(-15.0+6.0*u))
-        h11=(u**3)*(-4.0+u*(7.0-3.0*u))
-        rv=(turn(q_rest[0], q[0])[None,:,:] * (1.0 - h01)[:,None,None]
-            + (omega0 * preroll_seconds)[None,:,:] * h11[:,None,None])
-        pre_q=rotation.normalize(qmul(rotation.from_rotvec(rv), np.broadcast_to(q[0], (preroll_frames, rig.N, 4))))
-        pre_t=(t_rest[0][None,:,:] + (t[0]-t_rest[0])[None,:,:] * h01[:,None,None]
-               + (v0_t * preroll_seconds)[None,:,:] * h11[:,None,None])
-        q=np.concatenate([pre_q,q],axis=0)
-        t=np.concatenate([pre_t,t],axis=0)
-    total_frames=q.shape[0]; total_seconds=(total_frames-1)/sample_rate
-    provenance=dict(vmd=Path(vmd_path).name,source_model=model_source,source_start_seconds=start,foot_ik=foot_ik,
-                    rig_package=rig_package,coordinate_boundary='MMD mirrorZ -> calibrated RH -> Unity mirrorX',
-                    **({'source_fps': src_fps} if source_fps is not None else {}),
-                    **({'preroll_seconds': preroll_seconds} if preroll_frames > 0 else {}))
+    provenance=dict(vmd=Path(vmd_path).name,source_model='authored-standard-control-reference-v1',source_start_seconds=0.0,foot_ik=foot_ik,
+                    rig_package=rig_package,coordinate_boundary='MMD mirrorZ -> calibrated RH -> Unity mirrorX')
     clip=dict(dance=True,name=name,action=action,title=title or Path(vmd_path).stem,trigger='导入 VMD · 手动播放',q=q,t=t,provenance=provenance,
-              sample_rate=sample_rate,
-              bgm=dict(source=bgm,start=(start if bgm_start is None else bgm_start)-preroll_seconds,file=identity+'.wav') if bgm else None)
+              bgm=dict(source=bgm,start=float(bgm_start or 0),file=identity+'.wav') if bgm else None)
     if camera_vmd:
         from .mmd import camera as mmd_camera
-        # A camera VMD counts 30 fps frames whatever the body's source fps; the track is written at the renderer's 30 fps.
-        count30=round(seconds*30)+1
-        sampled=mmd_camera.sample(camera_vmd.cameras,first_src,count30,frame_times=first_src*30/src_fps+np.arange(count30,dtype=float))
-        if (preroll30:=round(preroll_seconds*30)):
-            sampled={k:([v[0]]*preroll30+list(v) if k=='perspective' else [c+preroll30 for c in v] if k=='cuts' else
-                        np.concatenate([np.repeat(np.asarray(v)[:1],preroll30,0),v])) for k,v in sampled.items()}
+        sampled=mmd_camera.sample(camera_vmd.cameras,frames)
         source_origin=conv.src.positions(ev['wp'][:1],ev['wq'][:1])[0,conv.ret.si['Hips']]
         to_rig=dict(scale=float(conv.ret.scale),basis=conv.C.tolist(),source_origin=source_origin.tolist(),
                     rig_origin=conv.rig.rest[conv.rig.hips,:3,3].tolist(),unity_mirror='x')
         clip['camera']=mmd_camera.document(name,sampled,to_rig)
     warnings=[]
-    inputs=package_face(package) if vmd.morphs or extra_morph else None
-    if inputs:
+    if vmd.morphs or extra_morph:
         from .mmd import morph
-        mapping=morph.resolve(*inputs)
-        sources=[(vmd.morphs,first_src,frame_times)] if vmd.morphs else []
-        if extra_morph:sources.append((extra_morph.morphs,0,start*morph_fps+np.arange(count,dtype=float)*(morph_fps/sample_rate)))
-        dense={}; mapped=set(); unmapped=set()
-        for morphs,first,times in sources:
-            found,m,u=morph.bake(morphs,first,count,mapping,frame_times=times)
-            for k,arr in found.items():dense[k]=np.clip(dense[k]+arr,0,1) if k in dense else arr
-            mapped.update(m);unmapped.update(u)
-        mapped,unmapped=sorted(mapped),sorted(unmapped-mapped)
-        result=morph.budgeted(dense,fps=sample_rate,time_offset=preroll_seconds) if mapped else None
-        if mapped and result is None:warnings.append('face_budget')
-        if result:
-            curves,_=result;slots=morph.load_slots()
-            blink=any(slots.get(x) in ('blink','blink_l','blink_r') for x in mapped)
-            clip['face']=dict(document=morph.clip_document(clip['title'],total_seconds,curves,blink,fps=sample_rate,time_offset=preroll_seconds),
-                              mapped=mapped,unmapped=unmapped)
+        clip['face'],full=face_clip(package,clip['title'],[morph.sampled(x.morphs,frames) for x in (vmd,extra_morph) if x],morph.load_slots())
+        if full:warnings.append('face_budget')
+    face=clip.get('face')
     def report(installed):
         [(metadata,music_info)]=installed
         return report_document(character=package.id,format='vmd',
-            action=dict(id=action,clip=name,title=clip['title'],duration_s=metadata['length'],frames=total_frames,has_bgm=music_info is not None),
-            source=dict(name=Path(vmd_path).name,take=0,takes=1,frame_rate=src_fps,frames=source_frames,zip=None,expressions=[]),
+            action=dict(id=action,clip=name,title=clip['title'],duration_s=metadata['length'],frames=len(q),has_bgm=music_info is not None),
+            source=dict(name=Path(vmd_path).name,take=0,takes=1,frame_rate=float(FPS),frames=last+1,zip=None,expressions=[]),
             tracks=dict(body=dict(retarget='mmd-vmd',unmapped=[],fingers='retargeted',foot_lock=foot_ik),
-                        face=dict(facial_animation=action,file='animation/face/'+name+'.json',mapping='package' if inputs[2] is not None else 'default',
-                                  mapped=clip['face']['mapped'],unmapped=clip['face']['unmapped'],applied=True) if 'face' in clip else None,
+                        face=dict(facial_animation=action,file='animation/face/'+name+'.json',mapping=face['mapping'],mapped=face['mapped'],unmapped=face['unmapped'],
+                                  applied=True) if face else None,
                         camera=dict(file='animation/camera/'+name+'.json',source=Path(camera).name,frames=clip['camera']['frames'],
                                     cuts=clip['camera']['cuts'],perspective=all(clip['camera']['perspective']),
                                     coordinate_boundary=provenance['coordinate_boundary'],applied=False) if camera_vmd else None,
@@ -510,6 +418,26 @@ def package_face(package):
     curves=palette.get('blink',{}).get('curves')
     blink={c['control']:max(k['value'] for k in c['curve']['m_Curve']) for c in curves} if curves else None
     return read_json(controls),read_json(emotion),read_json(override) if override.is_file() else None,blink
+
+
+def face_clip(package,title,sources,slots):
+    """(clip['face'] or None when her face takes none of the names, whether it is over the clip limits) of sources, each
+    {name: its weight at every frame}; slots: the slot of each known name."""
+    import numpy as np
+    from .mmd import morph
+    inputs=package_face(package)
+    if not inputs:return None,False
+    mapping=morph.resolve(*inputs,slots)
+    names=set().union(*sources); mapped=sorted(names&mapping.keys()); dense={}
+    if not mapped:return None,False
+    for tracks in sources:
+        for k,arr in morph.bake(tracks,mapping).items():dense[k]=np.clip(dense[k]+arr,0,1) if k in dense else arr
+    result=morph.budgeted(dense)
+    if result is None:return None,True
+    curves,_=result; frames=len(next(iter(dense.values())))
+    blink=any(slots.get(x) in ('blink','blink_l','blink_r') for x in mapped)
+    return dict(document=morph.clip_document(title,(frames-1)/morph.FPS,curves,blink),mapped=mapped,unmapped=sorted(names-mapping.keys()),
+                mapping='package' if inputs[2] is not None else 'default'),False
 
 
 def load_media(root):
@@ -584,24 +512,3 @@ def install_clips(package,stage,clips,report_name,report):
     document=report(installed)
     write_json(stage/'provenance'/(report_name+'.json'),document)
     return document
-
-
-def main():
-    from .import_motion import arguments,offline
-    p=arguments(__doc__,'vmd')
-    p.add_argument('--source-model',type=Path,help='optional original PMD skeleton; default authored standard MMD control reference')
-    p.add_argument('--start',type=float,default=0);p.add_argument('--duration',type=float)
-    p.add_argument('--no-foot-ik',action='store_true')
-    p.add_argument('--source-fps',default=None,help='source VMD frame rate (30, 60, or auto)')
-    p.add_argument('--sample-rate',type=int,default=30,help='target baked clip frame rate (15..120)')
-    p.add_argument('--morph-vmd',type=Path,help='optional paired morph-only VMD')
-    p.add_argument('--morph-fps',type=float,default=30.0,help='paired morph VMD frame rate')
-    p.add_argument('--preroll',type=float,default=0.0,help='seconds of rest-to-frame-0 C2 ease-in preroll')
-    a=p.parse_args()
-    offline(a,lambda package:import_motion(package,a.vmd,package.overlay,a.source_model,a.duration,a.start,a.title,a.bgm,a.bgm_start,
-                                           not a.no_foot_ik,source_fps=a.source_fps,morph_vmd=a.morph_vmd,morph_fps=a.morph_fps,
-                                           sample_rate=a.sample_rate,preroll=a.preroll),
-            lambda reports:dict(passed=True,catalog=str(a.output/'library/current.json'),reports=reports))
-
-
-if __name__=='__main__':main()

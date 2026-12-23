@@ -69,8 +69,6 @@ export interface AttentionPorts {
   ownPids(): readonly number[];
   /** Whether the push-to-talk key is held; null without push-to-talk. */
   userSpeaking(): boolean | null;
-  /** Clicks near her in the last 10 s; null leaves `near_clicks_10s` out. */
-  nearClicks(): number | null;
   /** Our own screen capture lights the capture indicator. */
   ownCaptureRecent(): boolean;
   /** Unix milliseconds. */
@@ -79,6 +77,8 @@ export interface AttentionPorts {
   after(ms: number, fn: () => void): () => void;
   log(line: string): void;
   onSample(sample: AttentionSample, freshWorkspace: boolean): void;
+  /** At once each time `reading` changes; it starts false. */
+  onIntake(on: boolean): void;
   /** True when the screen locks or the display or system sleeps, false once unlocked and awake. */
   onSystemPaused(paused: boolean): void;
   /** The reflex rect's C3 y (`helperYFor`). */
@@ -90,8 +90,6 @@ export class AttentionSampler {
   private readonly edges = new PresenceEdges();
   private readonly sleepState = new AttentionSleepState();
   private inputActivity = new InputActivity();
-  /** `now()` of the first beat with `sense_input_counts` on since a beat saw it off; null while off. */
-  private inputOnAt: number | null = -Infinity;
   private readonly capture = new CaptureTracker();
   private readonly callMic = new CallMic();
   /** Browsers whose Automation grant this run asked for. */
@@ -169,9 +167,17 @@ export class AttentionSampler {
     // Bumped before any answer too: the first answer may come to a beat sent before the pause.
     this.pauseMark += 1;
     if (!this.reading) return;
-    this.answer = { ...this.answer!, paused: true };
-    this.ports.axWatch.pause(true);
-    void this.ports.axWatch.set('attention', null);
+    this.setAnswer({ ...this.answer!, paused: true });
+  }
+
+  private setAnswer(answer: UserAnswer | null): void {
+    const was = this.reading;
+    this.answer = answer;
+    if (this.reading === was) return;
+    this.ports.axWatch.pause(was);
+    if (was) void this.ports.axWatch.set('attention', null);
+    else this.workspaceDirty = true;
+    this.ports.onIntake(!was);
   }
 
   /** The front window's pid and id read once now, without titles, for an ask of the user's own while not `reading`; the
@@ -236,11 +242,9 @@ export class AttentionSampler {
     this.workspaceSample = null;
     this.mediaSample = null;
     this.mediaDue = false;
-    this.ports.axWatch.pause(true);
-    void this.ports.axWatch.set('attention', null);
     this.pendingEdges = [];
     this.coarseEdges = [];
-    this.answer = null;
+    this.setAnswer(null);
   }
 
   private schedule(): void {
@@ -254,9 +258,9 @@ export class AttentionSampler {
     this.presence(locked ? 'lock' : 'unlock', locked ? 'lock' : 'unlock', 'power');
   }
 
-  /** Host `powerMonitor` suspend/resume signal alongside helper `presence.watch`. */
+  /** Host `powerMonitor` suspend/resume signal alongside helper `presence.watch`; it says nothing of the display. */
   setSystemSleep(asleep: boolean): void {
-    const edge = this.sleepState.update({ system: asleep, display: asleep });
+    const edge = this.sleepState.update({ system: asleep });
     if (edge !== null) this.presence(edge, asleep ? 'sleep' : 'wake', 'power');
   }
 
@@ -409,16 +413,13 @@ export class AttentionSampler {
       posted = true;
       const [{ status, body: answer }] = await Promise.all([this.ports.postCoarse(coarseBody), body && this.ports.post(body)]);
       if (generation !== this.beatGeneration) return;
-      const ok = status >= 200 && status < 300, wasReading = this.reading, known = this.answer !== null;
+      const ok = status >= 200 && status < 300, known = this.answer !== null;
       const decoded = ok ? decodeAnswer(answer) : null;
       this.coarseFails = decoded ? 0 : this.coarseFails + 1;
       // agentd may still be paused: reading resumes only once it says it is not, to a beat sent after the shell saw a pause.
-      this.answer = decoded ?? (this.answer && { ...NO_ANSWER, paused: this.answer.paused });
-      if (this.answer && (pauseMark !== this.pauseMark || this.coarseFails >= COARSE_FAILS_PAUSE)) this.answer = { ...this.answer, paused: true };
+      const next = decoded ?? (this.answer && { ...NO_ANSWER, paused: this.answer.paused });
+      this.setAnswer(next && { ...next, paused: next.paused || pauseMark !== this.pauseMark || this.coarseFails >= COARSE_FAILS_PAUSE });
       opened = !known && this.reading && this.ports.aware();
-      if (this.reading !== wasReading) this.ports.axWatch.pause(!this.reading);
-      if (!this.reading && wasReading) void this.ports.axWatch.set('attention', null);
-      else if (this.reading && !wasReading) this.workspaceDirty = true;
       if (ok) {
         if (coarseEdge !== null) this.coarseEdges.shift();
         coarseSent = true;
@@ -516,11 +517,8 @@ export class AttentionSampler {
     // The Settings switch `sense_input_counts`: off leaves `input` out and does not record it;
     // the helper's counters keep counting, so turning it back on starts from a fresh baseline.
     if (!sensing.input) this.inputActivity = new InputActivity();
-    this.inputOnAt = !sensing.input ? null : this.inputOnAt ?? nowMs;
     const input = sensing.input && raw.input_counters !== null && raw.input_idles !== null
       ? this.inputActivity.record(raw.ts, raw.input_counters, bundleId, raw.input_idles) : null;
-    // The watcher's near clicks keep counting while the switch is off: left out until its 10 s window holds none of those.
-    if (input !== null) input.nearClicks10s = nowMs - this.inputOnAt! >= 10_000 ? this.ports.nearClicks() : null;
     const sample = composeSample(raw, {
       browser: browserState(bundleId, tab, windowId), displays: frames.map((s) => s.frame), asleep: this.sleepState.asleep,
       userSpeaking: this.ports.userSpeaking(), input,

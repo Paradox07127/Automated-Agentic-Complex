@@ -164,8 +164,8 @@ test('an appearance or layer change the renderer does not answer fails, and what
   }
 });
 
-test('her start neither sends nor stores the mod settings her launch arguments gave her; a set she takes is stored as she drew it', async () => {
-  const stored = { default: { coat: 2 }, plain: { coat: 1 } };
+test('her start neither sends nor drops stored mod settings, also of an outfit her package lacks; a set she takes is stored as she drew it', async () => {
+  const stored = { default: { coat: 2 }, plain: { coat: 1 }, mod_waiting: { coat: 1 } };
   const s = await stack({ config: { mod_settings: { aster: stored } } });
   const a = new LooksAvatar(s.link, { hello: { appearances: [...APPEARANCES, { id: 'plain', name: '素' }] } });
   try {

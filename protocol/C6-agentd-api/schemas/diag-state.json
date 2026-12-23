@@ -958,14 +958,10 @@
           "properties": {
             "speech_readers": {
               "type": "number"
-            },
-            "heartbeat_at": {
-              "type": "null"
             }
           },
           "required": [
-            "speech_readers",
-            "heartbeat_at"
+            "speech_readers"
           ],
           "additionalProperties": false
         },
@@ -1997,8 +1993,7 @@
           "last_message_at": "2026-11-03T04:32:36.372-05:00"
         },
         "avatar": {
-          "speech_readers": 0,
-          "heartbeat_at": null
+          "speech_readers": 0
         },
         "updated_at": "2026-11-03T04:32:36.399-05:00"
       },

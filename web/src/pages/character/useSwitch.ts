@@ -64,6 +64,5 @@ export function useSwitch(o: SwitchOptions) {
     request,
     retry: () => state.phase === 'failed' && start(state.target),
     dismiss: () => setState({ phase: 'idle' }),
-    set: setState,
   };
 }

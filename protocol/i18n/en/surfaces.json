@@ -172,9 +172,7 @@
     "actionFailed": "Adjustment failed: {{reason}}"
   },
   "valueBox": {
-    "notNumber": "{{label}} not changed: that isn't a number. Enter a number from {{min}} to {{max}}",
-    "atMax": "{{label}} goes up to {{value}}{{unit}}, so it was set to the maximum",
-    "atMin": "{{label}} goes down to {{value}}{{unit}}, so it was set to the minimum"
+    "notNumber": "{{label}} not changed: that isn't a number. Enter a number from {{min}} to {{max}}"
   },
   "console": {
     "label": "Agentic Complex Menu",
@@ -299,9 +297,7 @@
   },
   "comm": {
     "lost": "The connection to the background service dropped, so this reply may be incomplete. See the full reply in Chat in the main window, or send again",
-    "failed": "This reply failed for an unknown reason and is incomplete. Send again; if it keeps happening, copy the diagnostics from Diagnostics",
-    "noReply": "The background service never answered this turn. Send again; if it keeps happening, quit and reopen Agentic Complex",
-    "stalled": "This reply stopped coming in for a long time, so it may be incomplete. See the full reply in Chat in the main window, or send again"
+    "failed": "This reply failed for an unknown reason and is incomplete. Send again; if it keeps happening, copy the diagnostics from Diagnostics"
   },
   "presence": {
     "state": {
@@ -399,7 +395,6 @@
         "cancel": "Couldn't cancel the download: {{reason}}"
       },
       "importFolder": "Import from Folder",
-      "label": "Voice: {{title}}",
       "openedPerms": "Opened in the main window: Settings › Privacy & Data › System Permissions",
       "goPerms": "Go to System Permissions",
       "openedVoice": "Opened in the main window: Features › Voice",

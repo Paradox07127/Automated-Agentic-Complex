@@ -4,8 +4,8 @@ from dataclasses import replace
 import numpy as np
 
 from ..import_generated import contact_intervals, despike, lock_ankles
-from ..import_vmd import install_clips, package_rig, taken_names
-from ..mmd import rotation
+from ..import_vmd import face_clip, install_clips, package_rig, taken_names
+from ..mmd import morph, rotation
 from ..mmd.native_rig import NativeRig, package_humanoid
 from ..mmd.retarget import SIDES
 from ..mmd.rig_math import Retarget, bone, spread_twists, swing, twists
@@ -91,7 +91,7 @@ def resample_fingers(take, fps=FPS):
     return {name: (take.fingers[name][0], moved.R[:, k]) for k, name in enumerate(names)}
 
 
-def import_take(package, take, stage, *, title, bgm=None, bgm_start=None, foot_lock=True, bone_map=None, progress=None):
+def import_take(package, take, stage, *, title, bgm=None, bgm_start=None, foot_lock=True, progress=None):
     """Bake the take onto the package's rig into stage, the overlay package reads (package_copy.overlay_stage); the import
     result's parts. Its clip is imported_<format>_<name>, its action <format>_<name>: name the source's file name made a slug,
     -2, -3 ... when package has those names. progress(stage, fraction) is told the stages retarget and write, each from 0 to 1."""
@@ -107,12 +107,17 @@ def import_take(package, take, stage, *, title, bgm=None, bgm_start=None, foot_l
     rig_doc, rig_package = package_rig(package); rig = NativeRig(rig_doc, package_humanoid(package))
     Q, T, info = HumanoidToRig(rig, take).bake(foot_lock); fingers = info['finger_nodes'] > 0
     q, t = rig.unity_pose(Q, T)
+    # A track that stays at 0 shows nothing, and VRM's neutral is her own face.
+    expressions = {morph.expression_key(e.name): e for e in take.expressions if np.any(e.weights) and e.name != 'neutral'}
+    face, _ = face_clip(package, title, [{key: e.weights for key, e in expressions.items()}], morph.expression_slots())
+    shown = [expressions[key].name for key in face['mapped']] if face else []
+    lost = [e.name for e in expressions.values() if e.name not in shown]
     progress('retarget', 1)
     provenance =dict(kind=KIND, format=take.format, source=take.source_name, take=take.take, foot_lock=foot_lock,
                       unmapped=list(take.unmapped), rig_package=rig_package,
                       coordinate_boundary=take.format+' RH -> calibrated RH -> Unity mirrorX')
     clip = dict(name=name, action=action, title=title, trigger='导入 '+TRIGGER_NAMES[take.format]+' · 手动播放', q=q, t=t,
-                provenance=provenance,
+                provenance=provenance, face=face,
                 # Named after the action: a VMD of the same name has music <identity>.wav.
                 bgm=dict(source=bgm, start=0 if bgm_start is None else bgm_start, file=action+'.wav') if bgm else None)
     source = {'name': take.source_name, 'take': take.take, 'takes': take.takes,
@@ -126,8 +131,9 @@ def import_take(package, take, stage, *, title, bgm=None, bgm_start=None, foot_l
             source=source,
             tracks={'body': {'retarget': 'humanoid-bone-direction', 'unmapped': list(take.unmapped),
                              'fingers': 'retargeted' if fingers else 'rest', 'foot_lock': foot_lock},
-                    'face': None, 'camera': None, 'audio': audio_track(music_info, action)},
-            warnings=take.warnings + ([] if fingers else ['fingers_rest']))
+                    'face': dict(facial_animation=action, file='animation/face/'+name+'.json', mapping=face['mapping'], mapped=shown,
+                                 unmapped=lost, applied=True) if face else None, 'camera': None, 'audio': audio_track(music_info, action)},
+            warnings=take.warnings + ['expressions_not_applied'] * bool(lost) + ([] if fingers else ['fingers_rest']))
     progress('write', 0)
     document = install_clips(package, stage, [clip], take.format+'-'+identity, report)
     progress('write', 1)

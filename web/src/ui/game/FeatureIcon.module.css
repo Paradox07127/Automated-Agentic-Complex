@@ -37,12 +37,8 @@
   mask: url('/game-ui/kit/deco_factechtree_line_bg.png') center / 38px 38px no-repeat;
 }
 
-.icon {
-  composes: glyph from './KitGlyph.module.css';
-}
-
 /* A plug-in's own icon is no game sprite: a mask with or without the sprites. */
-.icon[data-src] {
+.icon {
   background: currentColor;
   mask: var(--kg-img) center / contain no-repeat;
 }

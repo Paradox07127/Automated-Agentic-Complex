@@ -112,8 +112,9 @@
       "provider_unreachable": "无法连接模型服务",
       "provider_request_failed": "模型服务返回了错误。请稍后再试；一直失败时请检查所选模型和 API Key",
       "sign_in_pending": "已有登录流程进行中",
-      "hook_file_unavailable": "后台服务未找到该工具的配置文件",
-      "hook_settings_unreadable_or_changed": "配置文件正被其他程序占用或修改",
+      "hook_file_unavailable": "后台服务未找到该工具的配置文件，请重启后台服务后重试",
+      "hook_settings_unreadable_or_changed": "配置文件无法解析，或正被其他程序修改。请检查该文件后重试",
+      "hook_settings_write_failed": "无法读取或写入配置文件，请检查文件权限后重试",
       "invalid_scope": "所选文件夹不可用",
       "scope_expired": "该目录授权已过期",
       "no_attention": "后台观察模块未运行",
@@ -214,11 +215,6 @@
     "deletes": "关闭将删除数据",
     "restart": "⟳ 重启后台服务后生效"
   },
-  "helper": {
-    "title": "系统辅助组件",
-    "reason": "尚未检测到所需系统辅助能力，请先检查对应系统权限是否已授予",
-    "action": "查看系统权限"
-  },
   "search": {
     "placeholder": "搜索设置",
     "deletes": "关闭删数据",
@@ -238,7 +234,8 @@
     "unreadTip": "{{label}}：尚未读取后台设置",
     "unread": "未读取",
     "pluginOff": "「{{plugin}}」已关闭，在「{{group}}」开启",
-    "turnOnAbove": "请先在「功能」里开启「{{plugin}}」"
+    "turnOnAbove": "请先在「功能」里开启「{{plugin}}」",
+    "voiceNeedsMacos": "语音输入需要 macOS 26 或更新"
   },
   "overlays": {
     "failed": "未能完成「{{action}}」：{{reason}}。请再试一次；反复出现时复制诊断信息",
@@ -285,19 +282,10 @@
     "savedNeedsRestart": "已保存，{{list}}须重启 Agentic Complex 后生效",
     "changed": "已更改「{{label}}」",
     "restartFailed": "未能重启后台服务：桌面端无响应",
-    "restarting": "后台服务正在重启，完成后改动生效",
     "keyCleared": "模型服务地址已更改，原来的 API Key 已清除，请在「API Key」一行重新填写",
     "defaults": "默认设置"
   },
   "services": {
-    "problem": {
-      "urlEmpty": "请填写服务地址（必填），例如 http://127.0.0.1:8000",
-      "scheme": "地址须以 http:// 或 https:// 开头",
-      "parts": "地址不得包含用户名、密码、查询参数或片段标识符",
-      "loopback": "本机命令须填写回环地址与端口号",
-      "https": "请改用 https://：不加密的 http:// 只能用于本机或局域网",
-      "command": "请填写启动命令"
-    },
     "saveReason": {
       "config_unreadable": "无法读取配置文件",
       "write_failed": "写入配置文件失败",
@@ -317,7 +305,6 @@
   "kernelActions": {
     "copied": "已复制：{{cmd}}",
     "ran": "已在终端运行：{{cmd}} │ 登录后请点击「重新检测」",
-    "pasteToRun": "已复制「{{cmd}}」 │ 当前环境无法直接拉起终端，请粘贴至终端运行后点击「重新检测」",
     "switchTo": "改用 {{name}}",
     "switched": "已改用 {{name}}",
     "recheckFailed": "重新检测失败：后台服务无响应",
@@ -481,7 +468,6 @@
     "revoke": "撤销授权",
     "revoked": "已撤销授权",
     "revokeFailed": "未能撤销授权",
-    "noPicker": "当前平台不支持原生文件夹选择器",
     "add": "添加文件夹",
     "desc": "添加的文件夹在撤销前一直有效；拖给{{ta}}的文件 24 小时后到期",
     "folder": "目录",

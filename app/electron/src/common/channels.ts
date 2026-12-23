@@ -17,5 +17,5 @@ export const PREVIEW_CLEAR = 'preview:clear';
 
 /** A page's root attributes (common/appearance.ts `PageAppearance`), sent at each dom-ready and save. */
 export const APPEARANCE_CHANNEL = 'appearance';
-/** main → every page's preload: the display language changed (a UiLanguage); the preload sets `<html lang>`. */
+/** main → every page's preload: the display language changed (a UiLanguage). */
 export const LANGUAGE_CHANNEL = 'language';

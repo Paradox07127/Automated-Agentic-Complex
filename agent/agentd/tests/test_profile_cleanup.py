@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.harness.cli_transports import CodexConfig, ManagedCodexSession
 from character_agent.harness.profile_cleanup import purge_idle_runner_actors, purge_runner_indexes
 from character_agent.harness.transport import join_reapers
-from support import link_dir
+from support import link_dir, linked_file
 from test_character_agent_transport import FAKE_RUNNER
 
 # Every bridged harness config names the directory its own tools work in.
@@ -37,10 +37,13 @@ class OwnedCleanupTests(unittest.TestCase):
     def test_native_root_arbitrary_files_and_links_cannot_be_cleanup_targets(self):
         original=self.root/'native/state_5.sqlite';index(original);before=sha(original)
         with self.assertRaisesRegex(ValueError,'unowned'):purge_runner_indexes(original.parent)
-        runner=self.root/'product/character-agent/runner';directory=runner/'codex/isolated-state-v1/sqlite';directory.mkdir(parents=True)
-        (directory/'state_5.sqlite').symlink_to(original)
-        purge_runner_indexes(runner);self.assertEqual(sha(original),before)
-        (directory/'state_5.sqlite').unlink();os.link(original,directory/'state_5.sqlite')
+        runner=self.root/'product/character-agent/runner';directory=runner/'codex/isolated-state-v1/sqlite';directory.parent.mkdir(parents=True)
+        link_dir(directory,original.parent);purge_runner_indexes(runner);self.assertEqual(sha(original),before)
+        os.rmdir(directory) if os.name=='nt' else directory.unlink()
+        directory.mkdir()
+        if linked_file(directory/'state_5.sqlite',original):
+            purge_runner_indexes(runner);self.assertEqual(sha(original),before);(directory/'state_5.sqlite').unlink()
+        os.link(original,directory/'state_5.sqlite')
         with self.assertRaisesRegex(ValueError,'hardlink'):purge_runner_indexes(runner)
         self.assertEqual(sha(original),before)
 

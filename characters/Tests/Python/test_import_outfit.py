@@ -103,6 +103,15 @@ class ModSettingsTests(unittest.TestCase):
         self.assertEqual({k: e[0] for k, e in plan.extras.items()}, {(0, (0, 15)): {'outfit': [2]}})
         self.assertEqual((plan.used(), plan.warnings), (['outfit'], []))
 
+    def test_a_switch_of_any_name_is_a_setting_with_all_its_values_and_the_mods_default(self):
+        ini = ('[Constants]\nglobal persist $pants = 1\n\n[KeyPants]\nkey = p\ntype = cycle\n$pants = 0,1,2\n'+COMPONENT+
+               '\n[CommandList_Draw0]\ndrawindexed = 3, 0, 0\nif $pants == 1\n    drawindexed = 3, 3, 0\nendif\nif $pants == 2\n    drawindexed = 3, 6, 0\nendif\n')
+        plan = self.plan(self.mod(ini))
+        self.assertEqual([(s.id, s.states) for s in plan.settings], [('pants', [{}, {'$pants': 2.0}, {'$pants': 0.0}])])
+        self.assertEqual(plan.controlled, {(0, (3, 3)): {'pants': [0]}})
+        self.assertEqual({k: e[0] for k, e in plan.extras.items()}, {(0, (6, 3)): {'pants': [1]}})
+        self.assertEqual((plan.used(), plan.fixed, plan.warnings), (['pants'], [], []))
+
     def test_a_variable_computed_from_two_switches_draws_under_both_of_their_values(self):
         ini = ('[Constants]\nglobal persist $a = 0\nglobal persist $b = 0\nglobal $both = 0\nglobal $differ = 0\n'+key('A', '$a')+key('B', '$b')+
                '\n[Present]\nrun = CommandListDerive\n\n[CommandListDerive]\n$both = ($a == 1 && $b == 1)\n$differ = ($a != $b)\n'+COMPONENT+

@@ -43,9 +43,8 @@ export interface GameWheelProps {
   onClose: () => void;
 }
 
-/** Radii of the desktop ring: the shade fades out at 261, the line ring, the yellow arrow's centre, the slots' centres,
- *  the cancel circle and its red ring. */
-const R = { shade: 261, line: 99, arrow: 122, icon: 178, cancel: 30, cancelRing: 60 } as const;
+/** Radii of the desktop ring: the shade fades out at 261, the slots' centres, the cancel circle and its red ring. */
+const R = { shade: 261, icon: 178, cancel: 30, cancelRing: 60 } as const;
 /** Shade alpha by radius share: 0.7 out past the names so white names read over a light desktop, gone at the edge. */
 const SHADE: ReadonlyArray<readonly [number, number]> = [[0, 0.7], [0.8, 0.7], [0.92, 0.35], [1, 0]];
 /** How far the wheel reaches from its centre: half a slot past the slots' circle. */
@@ -64,9 +63,6 @@ const HALF = WHEEL_BOX / 2;
 const SLOTS = 8;
 
 const ang = (i: number) => -Math.PI / 2 + (i * Math.PI) / 4;
-const pt = (r: number, a: number) => `${(r * Math.cos(a)).toFixed(2)} ${(r * Math.sin(a)).toFixed(2)}`;
-const arc = (r: number, a0: number, a1: number) => `M${pt(r, a0)}A${r} ${r} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${pt(r, a1)}`;
-
 type Sel = number | 'cancel' | null;
 
 /** The held right button the shell forwards, in client px. */
@@ -285,16 +281,6 @@ export function GameWheel({ items, center, origin, press, label, level, onRun, o
           </defs>
           <g transform={`translate(${HALF} ${HALF})`}>
             <circle r={R.shade} fill={`url(#${uid}s)`} />
-            {/* The ring without the game's sprites: the outer line with its gap at the top right, a short second line beside it. */}
-            <path d={arc(R.line, -Math.PI / 2 + 0.52, (3 * Math.PI) / 2 + 0.12)} className={styles.line} data-g="mainCycle" />
-            <path d={arc(R.line + 6, -1.05, -0.62)} className={styles.lineThin} />
-            {typeof sel === 'number' && (
-              <path
-                key={sel}
-                d={`M${pt(R.arrow + 7, ang(sel))}L${pt(R.arrow - 7, ang(sel) - 0.07)}L${pt(R.arrow - 7, ang(sel) + 0.07)}Z`}
-                className={`${styles.arrow} ${styles.selIn}`}
-              />
-            )}
             <circle r={R.cancel} className={styles.cancel} data-on={sel === 'cancel' || undefined} />
             {sel === 'cancel' && <circle r={R.cancelRing} className={styles.cancelRing} />}
           </g>
@@ -303,7 +289,7 @@ export function GameWheel({ items, center, origin, press, label, level, onRun, o
           <i className={styles.ringOut} />
           <i className={styles.ringIn} />
         </div>
-        {typeof sel === 'number' && <i key={sel} className={`${styles.arrowKit} ${styles.selIn}`} style={{ '--a': `${sel * 45}deg` } as CSSProperties} aria-hidden="true" />}
+        {typeof sel === 'number' && <i key={sel} className={`${styles.arrow} ${styles.selIn}`} style={{ '--a': `${sel * 45}deg` } as CSSProperties} aria-hidden="true" />}
         {leaving && (
           <div key={`out ${leaving.level ?? ''}`} className={styles.slots} data-turn="out" aria-hidden="true">
             {leaving.items.slice(0, SLOTS).map((it, i) => (it ? <WheelSlot key={i} item={it} index={i} sel={false} gone /> : null))}

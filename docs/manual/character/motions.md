@@ -108,6 +108,6 @@ related: motion-graph, motion-generation, mmd, look-and-motion
 
 <!-- web -->
 
-## 批量导入和格式细节
+## 格式细节
 
-上面的办法一次导入一个动作。要用命令行把动作装进多个角色的角色包，或想知道每种格式支持哪些内容，看[导入外部动作](../../guides/motion-import.md)。
+上面的办法一次导入一个动作。想知道每种格式支持哪些内容，看[导入外部动作](../../guides/motion-import.md)。

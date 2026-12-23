@@ -2,7 +2,7 @@
 // pick, agentd's `/say` limit, and the chip's, console's and wheel's page geometry in CSS px.
 
 export const DESKTOP_ACTIONS = [
-  'look', 'hide', 'show', 'clickThroughAll',
+  'look', 'hide', 'show',
   'gift', 'freeRoam', 'resetPosition',
   /** Her wheel's 调整大小: the resize frame on her. */
   'resize',

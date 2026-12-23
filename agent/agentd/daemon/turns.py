@@ -760,8 +760,7 @@ class TurnsMixin:
             for dropped in markers.dropped:
                 self._step(trace, "marker.dropped", new_span_id(), attrs=dropped)
             self._step(trace, "line.parsed", new_span_id(), texts={"text": words},
-                       attrs={"line_id": line_id, "intents": intents, "target": None,
-                              "first_sentence_only": False})
+                       attrs={"line_id": line_id, "intents": intents})
             if state == "completed":
                 show(words)
                 agent = self.character_agent

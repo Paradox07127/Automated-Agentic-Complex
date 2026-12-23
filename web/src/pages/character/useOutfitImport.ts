@@ -9,7 +9,8 @@ import { outfitDone, outfitImportReason } from './labels';
 
 export interface OutfitImport {
   state: 'idle' | 'busy';
-  run: () => void;
+  /** `waiting`: the appearance whose mod folder is chosen; none for a new one. */
+  run: (waiting?: string) => void;
   remove: (id: string, name: string) => void;
   removing: boolean;
   /** The last import's appearance and its warnings, until `dismiss`. */
@@ -18,7 +19,7 @@ export interface OutfitImport {
 }
 
 /**
- * `character.importOutfit` and `removeOutfit` of `character`: one at a time; on success the roster is read again so the appearance list shows the change,
+ * `character.importOutfit`, `outfitFolder` and `removeOutfit` of `character`: one at a time; on success the roster is read again so the appearance list shows the change,
  * then `onImported` gets the new appearance while the page and `character` that started it are still there (`owns` says whether they still are); the import is done when what it returns settles.
  */
 export function useOutfitImport(
@@ -50,12 +51,12 @@ export function useOutfitImport(
     void qc.invalidateQueries({ queryKey: ['character', 'motion-graph', of] });
     void qc.invalidateQueries({ queryKey: ['character', 'motion-groups', of] });
   };
-  const run = () => {
+  const run = (waiting?: string) => {
     const of = character;
     const owns = () => now.current.live && now.current.character === of;
     setState('busy');
-    getBridge()
-      .character.importOutfit()
+    const { character: ops } = getBridge();
+    (waiting === undefined ? ops.importOutfit() : ops.outfitFolder(of, waiting))
       .then(
         (r) => {
           if (!r.ok) return setState('idle');

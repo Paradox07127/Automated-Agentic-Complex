@@ -4,7 +4,7 @@
 
 ## 传递形状
 
-每层传的失败都是 `{code, detail?}`：`code` 取自本表；`detail` 给排障用，是英文或原文细节（错误原文、路径、步骤名），1 到 `detail_max` 个字符，界面折叠显示，不翻译。表里没有的码，界面显示通用文案并带上码和 detail。
+每层传的失败都是 `{code, detail?}`：`code` 取自本表；`detail` 给排障用，是英文或原文细节（错误原文、路径、步骤名），1 到 `detail_max` 个字符，界面折叠显示，不翻译。表里没有的码，界面显示通用文案并带上码和 detail。例外只有外壳的 `failed`：它的 `detail` 是用界面语言写好的整句原因，界面原样显示；没写成句子的意外错误用 `op_failed`。
 
 - C3（`protocol/C3-host-ipc/validate.py`）：`character_change_failed` 的 `reason` 就是 code，可选 `detail`；`reason` 可取本表 `component` 为 `renderer` 或 `library` 的码。efw 的 `character_answer` 发的就是这条消息。a2c `hello` 可带 `fallback: {requested, code, detail?}`：启动时要载入的角色 `requested` 没载入、改载了 `character`，`code` 同上。这两处的 `detail` 不受 C3 每个字符串 256 字节的限制。外壳解析：`app/electron/src/common/c3.ts` 的 `failureOf`、`helloFallback`、`detailOf`。
 - 实时预览的 `error` 事件：`{event: "error", load_id, reason: <code>, detail?}`，`reason` 取本表 `preview`、`renderer` 或 `library` 的码，原来的英文原因放进 `detail`；外壳用 `failureOf` 解析。

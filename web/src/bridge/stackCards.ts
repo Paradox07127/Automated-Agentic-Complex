@@ -50,7 +50,7 @@ export type DesktopStackCard =
     });
 
 /** A history row whose card may be a native one. */
-export type StackHistoryEntry = Omit<DomainStackHistoryEntry, 'card'> & { card: DomainStackCard | DesktopStackCard };
+type StackHistoryEntry = Omit<DomainStackHistoryEntry, 'card'> & { card: DomainStackCard | DesktopStackCard };
 
 /** Card set the stack receives: the domain cards and the native ones. */
 export type StackPayload = Omit<DomainStackPayload, 'cards' | 'history'> & {

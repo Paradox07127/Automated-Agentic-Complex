@@ -141,10 +141,10 @@ class IntegrationTests(IntegrationFixture):
 
     def test_history_clear_takes_what_was_said_out_of_a_memory_extraction_s_detail_and_keeps_the_run(self):
         detail = {'user_input': '', 'request': json.dumps({'evidence': {'turns': ['我住在杭州']}}, ensure_ascii=False),
-                  'request_truncated': False, 'proposals': [], 'context_refs': [], 'output': '{"facts": []}'}
+                  'proposals': [], 'output': '{"facts": []}'}
         with self.server.memory.lock:
             self.server.memory.db.execute("INSERT INTO memory_agent_runs VALUES(?,?,?,?,?,?,'committed',?,?,?,NULL)",
-                ('extract', 'pi', 'native', 'aster', time.time(), time.time(), 'memory_extract-v2', 'sha',
+                ('extract', 'pi', 'native', 'aster', time.time(), time.time(), 'memory_extract', 'sha',
                  json.dumps(detail, ensure_ascii=False)))
             self.server.memory.db.commit()
         self.assertIn('我住在杭州', json.dumps(self.request('GET', '/memory/runs/extract')[1], ensure_ascii=False))

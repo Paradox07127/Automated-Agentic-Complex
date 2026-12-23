@@ -207,18 +207,6 @@
   color: currentColor;
 }
 
-.risk {
-  padding: 0 var(--ef-sp-4);
-  background: var(--ef-accent);
-  color: var(--ef-on-accent);
-  font: var(--ef-t-num);
-  font-weight: var(--ef-fw-semibold);
-}
-
-.riskText {
-  composes: vh from './Parts.module.css';
-}
-
 .drop[data-size='xs'] {
   width: auto;
   min-width: 96px;

@@ -70,6 +70,7 @@ describe('what a service record may hold', () => {
       ['tts', { url: 'http://me:pw@127.0.0.1:9880' }],
       ['tts', { url: 'http://127.0.0.1:9880/?key=1' }],
       ['motion', { mode: 'local', url: 'http://gpu-box:7860', command: 'run' }],
+      ['motion', { mode: 'local', url: 'http://127.0.0.1:7860', command: '"" run' }],
       ['llm', { url: 'http://llm.example:8000/v1' }],
       ['tts_openai', { url: 'http://api.example.com' }],
       ['motion', { url: '' }],

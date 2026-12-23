@@ -45,6 +45,8 @@
       "archived": "Restore this chat from the archive first",
       "conversation_not_active": "Choose Continue This Chat first, then send your message",
       "no_history": "Chat history is off, so history can’t be read or managed; enable it in Settings › Privacy & Data",
+      "no_memory": "Memory is off. Turn on AI Chat in Features, then try again",
+      "voice_model_missing": "Enter a model name: the voice service needs one to speak",
       "invalid_goal": "The goal’s title or description is empty or too long; edit it and try again",
       "invalid_job": "The task title is empty or too long; edit it and try again",
       "background_queue_full": "The background task queue is full; wait for some tasks to finish, then try again",

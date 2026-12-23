@@ -4,7 +4,7 @@
 
 ## 概述
 
-`characters/build.py import_motion`（`characters/agentic_complex_build/import_motion.py`）把 VMD、BVH、glTF/GLB、VRMA、FBX 动作离线导入现有角色包，发布一个新的离线角色库。每个角色都走 `motion_import.pipeline.import_file`；App 里的 `agent/agentd/motion_tool.py import` 用同一个 Python 入口，结果是同一种 `endfield-motion-import/v1`。`build.py import_vmd` 是 VMD 专用的离线入口，多了音乐片段和源模型骨架等选项，见「VMD 导入」。
+App 用 `agent/agentd/motion_tool.py import` 把 VMD、BVH、glTF/GLB、VRMA、FBX 动作导入当前角色。所有格式都走 `motion_import.pipeline.import_file`，结果是 `endfield-motion-import/v1`。
 
 在 App 里，在「角色 › 动作」导入动作，或直接把 `.vmd`（进舞蹈库）、`.bvh` / `.vrma`（进当前角色动作）拖到桌面角色身上。
 
@@ -39,38 +39,6 @@
 - `motion_tool.py import` 的 `--morph` 给口型 VMD、`--camera` 给镜头 VMD，两者只配 VMD 身体；`--project`、`--role` 记下曲名和这支身体的角色。直接拖进来的多个文件或 ZIP 也按同样的分类取缺省选择，没用上的文件记成告警 `ignored_file`，不再因为「多于一个」失败。
 - `motion_tool.py mmd-media` 给库里的一首换音乐或偏移：只换音乐，不重新烘焙，id 不变；当前角色的那一行马上换，别的角色在下一次 `mmd-sync` 只换音乐。
 - 上限：ZIP 文件 512 MiB；一个 ZIP 或文件夹最多 256 个文件、合计 1 GiB。
-
-## 工具环境
-
-在仓库根目录创建 pipeline 工具环境（Python 3.12），按 `requirements-mmd.txt` 安装 NumPy：
-
-```sh
-uv venv --python 3.12 .local/venvs/pipeline
-uv pip install --python .local/venvs/pipeline/bin/python3 \
-  -r characters/agentic_complex_build/requirements-mmd.txt
-```
-
-## 命令与输出
-
-```sh
-.local/venvs/pipeline/bin/python3 -I \
-  characters/build.py import_motion \
-  --library /absolute/path/to/existing-library \
-  --character <id> --character <id> \
-  --source /absolute/path/to/walk.bvh \
-  --title '导入走路' --output .local/cache/my-motion-generation --export
-```
-
-`--output` 必须是新目录，不能在输入库里面。
-
-输出：
-
-- `packages-built/<id>/`：导入后的角色包。
-- `library/current.json`：新库，含全部原角色；选中角色的包版本补丁号加 1，默认角色保留。包用 APFS 克隆复制，不改输入库。
-- `import-result.json`：数组，每个角色一项，每项是 `take.build_result(...)` 的结果，`created_at` 为 UTC 秒；可用 `take.check_result` 校验。
-- 加 `--export` 后还有 `<id>.acchar`。
-
-失败时删掉整个输出目录。离线入口不写库索引 `motion-imports/<角色>/imports.json`；这一步只在 App 的 `motion_tool.py import` 里做。
 
 ## 格式
 
@@ -111,46 +79,23 @@ uv pip install --python .local/venvs/pipeline/bin/python3 \
 
 - 身体和根位移：所有能导入的格式都导入。
 - 手指：VMD 照常重定向（`fingers: "retargeted"`）。其他格式的手指骨能映射时也重定向；映射不到时保持 rest（`fingers: "rest"`，告警 `fingers_rest`）。
-- 表情：VMD 的表情（身体 VMD 自带的，或 `--morph` 给的口型 VMD）进 `tracks.face`。glTF morph 权重和 VRMA 表情只解析，列在 `source.expressions`，不进包（告警 `expressions_not_applied`）。
-- 相机：VMD 相机进 `tracks.camera`，只能经 App 导入；离线入口没有相机旗标，其他格式不导入相机。
+- 表情：VMD 的表情（身体 VMD 自带的，或 `--morph` 给的口型 VMD）进 `tracks.face`。VRMA 表情和 glTF morph 权重也进 `tracks.face`：`mmd/expression-names.json` 把 VRM 的预设表情（happy、angry、sad、relaxed、surprised、aa/ih/ou/ee/oh、blink）以及 VRoid、ARKit 的 morph 名对到角色的脸，MMD 的 morph 名也认。源文件的全部名字列在 `source.expressions`；对不上的列在 `tracks.face.unmapped`，告警 `expressions_not_applied`；lookLeft/Right/Up/Down 也在其中，眼睛朝哪看由她自己的注视决定。
+- 相机：VMD 相机进 `tracks.camera`；其他格式不导入相机。
 - VRMA 的 `lookAt` 忽略；VRMA 非 hips 的平移和所有缩放通道忽略（`translation_ignored`、`scale_ignored`）。
 
 ## VMD 导入
 
-`build.py import_vmd`（`characters/agentic_complex_build/import_vmd.py`）读取现有角色包的真实骨架，生成原生 `ActorArchive` 曲线、动作菜单项和完整包库存，再发布到一个新的离线角色库。它用「工具环境」里的 pipeline 环境，不需要 SciPy；App 的 VMD 导入用 App 内置的 NumPy。
-
-```sh
-.local/venvs/pipeline/bin/python3 -I \
-  characters/build.py import_vmd \
-  --library /absolute/path/to/existing-library \
-  --character <id> --character <id> \
-  --vmd /absolute/path/to/motion.vmd \
-  --bgm /absolute/path/to/music.wav \
-  --title '导入舞蹈' --output .local/cache/my-vmd-generation --export
-```
-
-- 输出同 `import_motion`：`packages-built/<id>/`、`library/current.json`、`import-result.json`，加 `--export` 后还有各角色的 `.acchar`。导入的动作出现在角色现有的动作菜单里。
-- `--source-model original.pmd` 用动作原模型的 PMD 骨架校准；省略时用项目自行编写的标准 MMD 控制骨架。原模型比例不同会影响重定向效果。角色骨架、rest scale、原有动作、网格、shader 和光照资产保留。
-- `--start 30 --duration 4` 只导入一段，起止量化到 30 fps。单段最多 360 秒，输入范围和求值内存都有上限；长文件可以分段导入。`--no-foot-ik` 关闭目标脚部修正。
-- 每次输出必须是新目录，不能在输入包或输入库里面。失败时清理本次的暂存目录。
-
 ### 音乐同步
 
-- `--bgm` 解码为双声道 48 kHz 16 位 PCM：macOS 用系统的 `/usr/bin/afconvert`；Windows 用 `music-decode.exe`（系统的 Media Foundation），来历同 `fbx-tool`。Media Foundation 不读 AIFF，Windows 上 `.aif`/`.aiff`（PCM，或未压缩的 AIFF-C `NONE`/`sowt`）先在 Python 里转成 WAV；Windows N 版要先装 Media Feature Pack。默认从动作的 `--start` 位置截取音乐；`--bgm-start` 单独指定音轨起点（动作第 0 帧对应源音频的这一秒；负数时音乐先补这么多秒静音）。音轨截到动作长度，不够的部分补静音，补齐的帧数记进报告。
+- `--bgm` 解码为双声道 48 kHz 16 位 PCM：macOS 用系统的 `/usr/bin/afconvert`；Windows 用 `music-decode.exe`（系统的 Media Foundation），来历同 `fbx-tool`。Media Foundation 不读 AIFF，Windows 上 `.aif`/`.aiff`（PCM，或未压缩的 AIFF-C `NONE`/`sowt`）先在 Python 里转成 WAV；Windows N 版要先装 Media Feature Pack。默认从音乐开头取；`--bgm-start` 指定音轨起点（动作第 0 帧对应源音频的这一秒；负数时音乐先补这么多秒静音）。音轨截到动作长度，不够的部分补静音，补齐的帧数记进报告。
 - 音乐在这次动作的第一个真实 Metal 提交帧确认后开始。动画时间跟随 `AVAudioPlayerNode` 消费的源采样位置；角色画面隐藏或暂停时两者一起冻结，恢复后继续。循环播放时音轨从零开始；动作被替换或停止时旧音轨停下。
 - 这个时钟表示源音频的渲染进度；显示器呈现、音频设备和扬声器各有延迟。回执里的 `max_animation_clock_drift_s` 不是声学或端到端的同步精度。
 
-### 库代际与回滚
-
-离线命令不改写输入库，也不改安装版。输出库用独立的 APFS 克隆文件，没有共享的可写链接。新库包含所有原角色，选中角色的包版本补丁号加 1，默认角色保留。
-
-角色包安装器拒绝替换同 ID 的已有包；App 的 VMD 导入走单独的升级流程。离线输出包可以导入一个全新的库；已有 ID 的更新要在离线库切换或发行种子迁移中完成。在 App 里试新库时，把 config.json 的 `character_catalog` 指向新库的 `library/current.json`。回滚时把它改回原库。
-
 ### 覆盖与限制
 
-- 支持 VMD 0002 的身体、根位移、Bezier 插值、手指、扭转和标准足/趾 IK。源模型只接受 PMD。未知控制骨骼的覆盖情况写进每次的导入报告。
+- 支持 VMD 0002 的身体、根位移、Bezier 插值、手指、扭转和标准足/趾 IK。重定向以项目自行编写的标准 MMD 控制骨架为源，动作原模型的比例不同会影响效果。
 - 表情：VMD 带 morph，且角色包有 `original-face-controls.json`（`endfield-original-face-controls-v2`）和 `emotion-lipsync.json` 时，`import_vmd.py` 用 `mmd/morph.py` 把能映射的 morph 写成 `animation/face/<clip>.json`，登记进表情库 `facial-animations.json`，宿主随动作播放。包里的 `mmd-morph-map.json` 覆盖默认映射。
-- 相机：`motion_tool.py` 的导入从输入文件里认出相机 VMD 时，`import_vmd.py` 写出 `animation/camera/<clip>.json`；宿主只在 `set_render.camera.track` 为 `stage` 时按它在舞台框里取景。`build.py import_vmd` 命令行不收相机 VMD。
+- 相机：`motion_tool.py` 的导入从输入文件里认出相机 VMD 时，`import_vmd.py` 写出 `animation/camera/<clip>.json`；宿主只在 `set_render.camera.track` 为 `stage` 时按它在舞台框里取景。
 - 不导入灯光和 PMX 模型，不做完整的 MMD 物理。
 - 竖版取景沿用角色原来的构图，大幅横移或伸展可能超出画框。
 

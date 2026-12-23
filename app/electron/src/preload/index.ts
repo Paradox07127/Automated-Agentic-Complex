@@ -4,7 +4,7 @@ import { contextBridge, ipcRenderer, sharedTexture, webUtils } from 'electron';
 import { installCollaboration } from './collaboration.ts';
 import { MEDIA_ROLE, PANEL_ROLE } from '../common/capture.ts';
 import { installCapture } from './capture.ts';
-import { HTML_LANG, type UiLanguage } from '../../../../protocol/i18n/language.mts';
+import type { UiLanguage } from '../../../../protocol/i18n/language.mts';
 import { MAX_SCOPE_FILES } from '../../../../protocol/ui-bridge/shell.mts';
 import { pastedImages } from '../common/adoption.ts';
 import { applyPage, type PageAppearance } from '../common/appearance.ts';
@@ -15,23 +15,19 @@ import {
 } from '../common/channels.ts';
 import { installBridge, type Push } from '../common/shim.ts';
 
-/** Frames from the main process, fitted inside the rect the page reported; clicks pass through to the page. The canvas fills the
- *  page's `[data-preview-layer]` when it has one (the page's UI stands over it), else it stands over the rect above everything.
+/** Frames from the main process, fitted inside the page's `[data-preview-layer]`; clicks pass through to the page.
  *  Its pixels are the frame's and CSS fits them: setting a canvas's size clears it, so a resize that set it would blank her until
  *  the next frame. */
 function installPreview(): void {
   let canvas: HTMLCanvasElement | null = null;
-  ipcRenderer.on(PREVIEW_PLACE, (_e, r: { x: number; y: number; w: number; h: number }) => {
+  ipcRenderer.on(PREVIEW_PLACE, () => {
     if (!canvas) {
       canvas = document.createElement('canvas');
       canvas.id = 'agentic-complex-preview';
+      canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;background:transparent;object-fit:contain';
     }
     const layer = document.querySelector('[data-preview-layer]');
-    if (canvas.parentElement !== (layer ?? document.documentElement)) (layer ?? document.documentElement).appendChild(canvas);
-    canvas.style.cssText = (layer
-      ? 'position:absolute;inset:0;width:100%;height:100%;'
-      : `position:fixed;z-index:2147483647;left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px;`)
-      + 'pointer-events:none;background:transparent;object-fit:contain';
+    if (canvas.parentElement !== layer) layer?.appendChild(canvas);
   });
   // Discard the backing store and any detached preview layer when the page leaves the preview.
   ipcRenderer.on(PREVIEW_HIDE, () => {
@@ -76,12 +72,18 @@ if (panel) installCollaboration();
 if (!media && !panel) ipcRenderer.on(APPEARANCE_CHANNEL, (_e, page: PageAppearance) => applyPage(document.documentElement, page));
 const boot = media || panel ? null : ipcRenderer.sendSync(BRIDGE_BOOT) as Boot | null;
 if (boot) {
+  let language = boot.language;
+  ipcRenderer.on(LANGUAGE_CHANNEL, (_e, next: UiLanguage) => { language = next; });
   contextBridge.executeInMainWorld({
     func: installBridge,
     args: [
       boot,
       (op: string, args: unknown[]) => ipcRenderer.invoke(BRIDGE_INVOKE, { op, args: sentArgs(op, args) }) as Promise<Reply>,
       (push: Push) => { ipcRenderer.on(BRIDGE_PUSH, (_e, id, stream, kind, payload) => push(id, stream, kind, payload)); },
+      (cb: (language: UiLanguage) => void) => {
+        cb(language);
+        ipcRenderer.on(LANGUAGE_CHANNEL, (_e, next: UiLanguage) => cb(next));
+      },
       boot.surface === 'main' ? {
         // getPathForFile gives '' for a File the page built itself, so only real drops reach main.
         adopt: (files: File[]) => {
@@ -94,6 +96,4 @@ if (boot) {
     ],
   });
   if (boot.surface === 'main') installPreview();
-  // The page's i18n watches `<html lang>` (web/src/i18n.ts) and switches to it.
-  ipcRenderer.on(LANGUAGE_CHANNEL, (_e, language: UiLanguage) => { document.documentElement.lang = HTML_LANG[language]; });
 }

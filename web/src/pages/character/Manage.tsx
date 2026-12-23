@@ -44,7 +44,7 @@ export const monthDay = (ms: number) => {
 };
 
 /** The first one besides `id` whose package is readable and was not refused by the renderer. */
-export const otherThan = (roster: readonly CharacterEntry[], id: string) => roster.find((c) => c.id !== id && !c.damaged && !c.loadFailure);
+const otherThan = (roster: readonly CharacterEntry[], id: string) => roster.find((c) => c.id !== id && !c.damaged && !c.loadFailure);
 
 /** What the packages take on disk, a damaged one counting nothing; null when no size is known. */
 export function bytesOf(cs: readonly CharacterProfile[]): number | null {

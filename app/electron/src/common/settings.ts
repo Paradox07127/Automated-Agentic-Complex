@@ -9,6 +9,7 @@ import { UNSURE } from './push-to-talk.ts';
 import { contextPolicy, revokedKinds } from './screen-context.ts';
 import { i18n, tKey } from './i18n.ts';
 import type { OpAnswer } from './op-types.ts';
+import { KEYED_PAGES, PAGES } from '../../../../protocol/ui-bridge/pages.mts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** A config.json value a setting stores. */
@@ -326,12 +327,10 @@ function parseValue(raw: unknown, row: Setting, platform: ShellPlatform): Settin
   throw new Rejection(i18n.t('settingsItems:messages.cannotSet', { label: itemLabel(row.key), value: shown(describe(raw)), allowed: shown(allowed) }));
 }
 
-/** The main window's fixed keys after ⌘ (web Keys.tsx `FIXED_KEYS` that a hot key can be), with what each does there. */
+/** The main window's fixed keys after ⌘, with what each does there. */
 const MAIN_WINDOW_KEYS: readonly [key: string, label: () => string][] = [
-  ['k', () => i18n.t('settingsItems:messages.palette')], ['0', () => i18n.t('menus:app.home')], ['1', () => i18n.t('menus:app.overview')],
-  ['2', () => i18n.t('menus:app.chat')], ['3', () => i18n.t('menus:app.memory')], ['4', () => i18n.t('menus:app.character')],
-  ['5', () => i18n.t('menus:app.tasks')], ['6', () => i18n.t('menus:app.features')], ['n', () => i18n.t('menus:app.chat')],
-  ['f', () => i18n.t('settingsItems:messages.palette')],
+  ...KEYED_PAGES.map((id): [string, () => string] => [PAGES[id].hotkey.slice(1), () => i18n.t(`menus:app.${id}`)]),
+  ['k', () => i18n.t('settingsItems:messages.palette')], ['n', () => i18n.t('menus:app.chat')], ['f', () => i18n.t('settingsItems:messages.palette')],
 ];
 
 /** What the main window's fixed key `name` does there, ⌘ read as Ctrl on Windows as the page does; undefined for any other. */

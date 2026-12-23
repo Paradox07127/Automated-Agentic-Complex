@@ -31,7 +31,7 @@ export async function reloadAvatar(ctx: { switcher?: { readonly busy: boolean } 
 export async function holdingMotions<T>(link: AvatarHost, sw: NonNullable<OpsContext['switcher']>,
   body: (character: string) => Promise<T>): Promise<T> {
   const character = link.currentCharacter;
-  if (character === null) throw new BridgeFailure('internal', i18n.t('appMain:shared.notConnected'));
+  if (character === null) throw new BridgeFailure('failed', i18n.t('appMain:shared.notConnected'));
   if (sw.busy || sw.held) throw new BridgeFailure('busy', i18n.t('appMain:shared.switchingOrImporting'));
   sw.held = true;
   try {

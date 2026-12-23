@@ -14,6 +14,6 @@ export type * from './ids';
 export type * from './wire';
 export { isAgentdTask } from './ids';
 export { activityLabel, CORRECTABLE_ACTIVITIES } from './activity';
-export { isoToMs, isoToMsOrNull, isoWithOffset, secToMs, secToMsOrNull } from './units';
+export { isoToMs, isoWithOffset, secToMs } from './units';
 export * from './adapt';
 export * from './bodies';

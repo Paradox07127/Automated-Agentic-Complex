@@ -22,6 +22,7 @@ COUNTED = ("said",)
 TERMINAL = frozenset({"dispatch_done", "dispatch_returned", "dispatch_review", "dispatch_failed", "dispatch_closed",
                       "session_failed", "task_expired", "task_interrupted", "reminder_set", "reminder_due",
                       "reminder_missed"})
+PURGE_EVERY = 3600.0  # seconds between looks for run details past their keep time
 RITUAL_EVERY = 30.0  # seconds; pending rituals can change by the clock alone
 EXPIRE_EVERY = 60.0  # seconds; the timeline otherwise expires only when it opens
 JOB_REPORT_WITHIN = 24 * 3600.0  # seconds after a conversation job ends that she still tells its result
@@ -58,7 +59,7 @@ class AnnounceMixin:
 
     def _tick_loop(self, interval):
         second = expiry = errors = 0.0  # time.monotonic() when each is due
-        ritual = time.monotonic() + RITUAL_EVERY
+        ritual, purge = time.monotonic() + RITUAL_EVERY, time.monotonic() + PURGE_EVERY
         summaries = self.summarizer = Summarizer(self) if plugins.on("screen_awareness") else None
         while not self._stopped.wait(interval if self.avatar["visible"] or self._announce_slots else 2 * interval):
             now, controller = time.monotonic(), self.character_agent
@@ -69,6 +70,10 @@ class AnnounceMixin:
                 if controller is not None and controller.observation_briefs is not None:
                     with FAILURES("observation_briefs.tick"):
                         controller.observation_briefs.tick()
+                if controller is not None and now >= purge:
+                    purge = now + PURGE_EVERY
+                    with FAILURES("memory_journal.purge"):
+                        controller.memory_journal.purge()
                 if self.sessions is not None:
                     self.sessions.reap()
                 if self._diag_clients:
@@ -445,13 +450,14 @@ class AnnounceMixin:
                                   material=material)
 
     def _voice_announcement(self, seq, headline, kind):
+        """The utterance that says it; None when it stays text."""
         if not self.voice.voiced():
-            self._text_announcement(seq, headline, kind)
-            return
+            return self._text_announcement(seq, headline, kind)
         utterance = self._begin_utterance(f"announce-{seq}", self.turn_generation, None, "clause_end")
         self._speaking = self.speech.add_clause(utterance, headline,
                                                 text_language=TEXT_LANGUAGES[self.word_language()])
         self.speech.end_utterance(utterance)
+        return utterance
 
     def _text_announcement(self, seq, headline, kind):
         if kind != "reminder_due" or not self.avatar["visible"] or self.spatial.dancing() \

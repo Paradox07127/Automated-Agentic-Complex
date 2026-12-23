@@ -53,14 +53,6 @@ interface PresenceSession {
   updatedAt: number;
 }
 
-/** Her latest thought (thoughts.py `latest`); `offer` is her question, `reply` the user's acceptance. */
-export interface PresenceThought {
-  id: string;
-  text: string;
-  offer: string | null;
-  reply: string | null;
-}
-
 /** Her one state for the status tag (registry.py `agent_state`); `since` in epoch seconds. */
 interface PresenceAgent {
   state: string | null;
@@ -81,7 +73,6 @@ export interface PresenceView {
   agent: PresenceAgent;
   /** When the running focus session ends (focus.py `presence`), in epoch seconds. */
   focusUntil: number | null;
-  thought: PresenceThought | null;
   /** Today's reminder rows (`_more` has none): `dueAt` in epoch seconds; a row without either field counts as due. */
   reminders: { dueAt: number | null; state: string | null }[];
   /** Native could not reach agentd for a while; the rest is the last presence it had. */
@@ -106,9 +97,6 @@ export function readPresence(raw: unknown): PresenceView {
   const ritualKind = nonEmptyString(rit?.kind);
   const ritualSince = finiteNumber(rit?.since);
   const agent = asObject(p?.agent);
-  const thought = asObject(p?.thought);
-  const thoughtId = nonEmptyString(thought?.id);
-  const thoughtText = nonEmptyString(thought?.text);
   const body = asObject(r?.body);
   return {
     sampledAt: finiteNumber(p?.sampled_at),
@@ -137,7 +125,6 @@ export function readPresence(raw: unknown): PresenceView {
     ritual: ritualKind ? { kind: ritualKind, since: ritualSince != null ? ritualSince * 1000 : Date.now() } : null,
     agent: { state: nonEmptyString(agent?.state), since: finiteNumber(agent?.since) },
     focusUntil: finiteNumber(asObject(p?.focus)?.until),
-    thought: p?.proactive_speech !== false && thoughtId && thoughtText ? { id: thoughtId, text: thoughtText, offer: nonEmptyString(thought?.offer), reply: nonEmptyString(thought?.reply) } : null,
     reminders: (Array.isArray(pending?.reminders) ? pending.reminders : []).map((x) => ({ dueAt: finiteNumber(asObject(x)?.due_at), state: nonEmptyString(asObject(x)?.state) })),
     offline: p?.offline === true,
     muted: asObject(p?.voice)?.muted === true,

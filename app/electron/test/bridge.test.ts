@@ -25,5 +25,5 @@ test('a failed op is recorded without its arguments or the detail, which may hol
   const recorded: unknown[] = [];
   const handlers = new Map<string, Handler>([['app.info', () => { throw new Error('boom /Users/someone/secret'); }]]);
   await handle('main', page, { op: 'app.info', args: ['private'] }, handlers, undefined, (...args) => recorded.push(args));
-  assert.deepEqual(recorded, [['app.info', 'failed']]);
+  assert.deepEqual(recorded, [['app.info', 'op_failed']]);
 });

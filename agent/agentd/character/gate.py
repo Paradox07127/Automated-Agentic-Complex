@@ -258,7 +258,7 @@ class Gate:
             if category in self.muted and level != "P1":
                 return "muted"
             reason = self.user_reason(level)
-            if reason is not None:
+            if reason is not None and (category, reason) != ("thought", "typing"):
                 return reason
             return self.own_reason(category, level, subject, value)
 
@@ -274,10 +274,10 @@ class Gate:
             return "focus"
         if self.user_speaking:
             return "user_speaking"
-        if self.typing and level != "P1":
-            return "typing"
         if self.fullscreen and level != "P1":
             return "fullscreen"
+        if self.typing and level != "P1":
+            return "typing"
         return None
 
     def own_reason(self, category, level=None, subject=None, value=1.0):

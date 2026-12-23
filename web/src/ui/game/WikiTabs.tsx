@@ -1,5 +1,6 @@
 import { useRef, type KeyboardEvent } from 'react';
 import { Icon, type IconName } from '../Icon';
+import { stepTab } from '../overlay';
 import { KitGlyph, type KitGlyphName } from './KitGlyph';
 import { Diamond } from './Marks';
 import styles from './WikiTabs.module.css';
@@ -27,12 +28,11 @@ export function WikiTabs({ tabs, value, label, onChange }: WikiTabsProps) {
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const at = Math.max(0, tabs.findIndex((t) => t.id === value));
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tabs.length - 1 }[e.key];
-    if (to == null) return;
+    const to = stepTab(e.key, at, tabs.length);
+    if (to === undefined) return;
     e.preventDefault();
-    const j = (to + tabs.length) % tabs.length;
-    onChange(tabs[j]!.id);
-    refs.current[j]?.focus();
+    if (to !== at) onChange(tabs[to]!.id);
+    refs.current[to]?.focus();
   };
   return (
     <div role="tablist" aria-label={label} className={styles.tabs} data-stub="WikiTabs" data-page-tabs="" onKeyDown={onKeyDown}>
@@ -57,7 +57,7 @@ export function WikiTabs({ tabs, value, label, onChange }: WikiTabsProps) {
             onClick={() => onChange(t.id)}
           >
             {t.sprite && !t.dormant ? (
-              <KitGlyph name={t.sprite} size={18} plain={<Icon name={t.icon} size={16} />} />
+              <KitGlyph name={t.sprite} size={18} />
             ) : (
               <span className={styles.ic} aria-hidden="true">
                 <Icon name={t.dormant ? 'lock' : t.icon} size={16} />

@@ -1,5 +1,5 @@
 /* Item slot (.t-item): the plate at 52 px, white icon, the quality bar 3 px high along its foot, the version in
-   the corner. Without the sprites the plate is the dark item square with a hairline ring. */
+   the corner. */
 .slot {
   position: relative;
   display: grid;

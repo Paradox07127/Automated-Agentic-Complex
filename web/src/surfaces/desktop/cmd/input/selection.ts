@@ -82,11 +82,10 @@ export type SelectionAction = (typeof ACTIONS)[number];
 export const REMIND_AT = ['minutes10', 'hour1', 'tomorrow9'] as const;
 export type RemindAt = (typeof REMIND_AT)[number];
 
-/** The `/say` request of `action` on `text` in the display language; 提醒 takes `when`. 解释, 翻译 and 改错 go out with
- *  `no_memory`: a one-off look at the selection stays out of memory. */
+/** The `/say` request of `action` on `text` in the display language; 提醒 takes `when`. */
 export function selectionSay(action: SelectionAction, text: string, when?: RemindAt): SayRequest {
   const t = i18next.t;
   if (action === 'remember') return { text: t('surfaces:quickInput.say.remember', { text }) };
   if (action === 'remind') return { text: t('surfaces:quickInput.say.remind', { when: t(`surfaces:quickInput.remindSpoken.${when!}`), text }) };
-  return { text: `${t(`surfaces:quickInput.instruction.${action}`)}\n\n${text}`, no_memory: true };
+  return { text: `${t(`surfaces:quickInput.instruction.${action}`)}\n\n${text}` };
 }

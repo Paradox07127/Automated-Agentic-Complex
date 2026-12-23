@@ -57,9 +57,9 @@ it('asks once before 退出, and Escape takes the question back without closing 
 });
 
 it.each([['隐藏', false, 'hide'], ['显示', true, 'show']])('%s on her card does what it says', async (name, hidden, sent) => {
-  const { bridge, push } = mount({ hidden });
+  const { bridge, push } = mount();
   const action = vi.spyOn(bridge.desktop, 'action').mockResolvedValue(undefined);
-  push(state());
+  push(state({ hidden }));
   await flush(async () => {});
   await flush(async () => void fireEvent.click(screen.getByRole('button', { name })));
   expect(action.mock.calls).toEqual([[sent]]);

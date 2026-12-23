@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -95,8 +96,11 @@ class HarnessPackagingTests(unittest.TestCase):
     def test_external_symlink_is_not_a_bundled_dependency(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary); directory = root / 'runtime'; directory.mkdir()
-            (root / 'outside').write_text('external', encoding='utf-8')
-            (directory / 'escape').symlink_to(root / 'outside')
+            (root / 'outside').mkdir(); (root / 'outside/file').write_text('external', encoding='utf-8')
+            if os.name == 'nt':  # a junction, which needs no privilege
+                import _winapi
+                _winapi.CreateJunction(str(root / 'outside'), str(directory / 'escape'))
+            else: (directory / 'escape').symlink_to(root / 'outside')
             with self.assertRaisesRegex(ValueError, 'external_symlink'): inventory_tree(directory)
 
     def test_homebrew_linkage_is_rejected_even_for_matching_node_version(self):

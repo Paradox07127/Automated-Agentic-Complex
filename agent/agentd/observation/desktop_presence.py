@@ -245,13 +245,11 @@ def snapshot(server, now=None):
             if server._ritual_kinds:
                 ritual = {'kind': server._ritual_kinds[0], 'since': server._ritual_since}
     ended = [(row['effective_state'], row['since']) for row in work if row['effective_state'] in ('done', 'error')]
-    thoughts = server.thoughts
     proactive = plugins.on('light_ai') and server.gate.enabled
     return {'sampled_at': now, 'character_id': character_id, 'role': role,
             'sessions': sessions[:SESSIONS_SHOWN],
             'pending': pending, 'ritual': ritual, 'agent': agent_state({'sessions': work}, waiting, ended, now),
             'focus': server.focus.presence(), 'proactive_speech': proactive,
-            'thought': thoughts.latest() if proactive and thoughts is not None else None,
             'voice': {'muted': server.muted},
             'observation': {'active': server.attention is not None and not server.observation_paused()}}
 

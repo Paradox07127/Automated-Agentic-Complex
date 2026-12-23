@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CHIP_COLUMN, CHIP_PANEL } from '../../../../protocol/ui-bridge/desktop.mts';
-import { getBridge, type DesktopAnchor } from '../../bridge';
+import { getBridge, type DesktopAnchor, type DesktopState } from '../../bridge';
 import { watchStack } from '../../bridge/stackWatch';
 import { useBackendRecovering } from '../../data/runtimeSnapshot';
 import { navRoute } from '../../shell/nav';
@@ -16,9 +16,9 @@ import { runCmdAction } from './cmd/ring/run';
 import type { Bar } from './comm/commReducer';
 import { useComm } from './comm/useComm';
 import { useAnchor } from './hooks/useAnchor';
-import { useBrief } from './hooks/useBrief';
+import { useBrief } from '../../ui/useBrief';
 import { useDeskPage } from './hooks/useDeskPage';
-import { type ShownDesktopState, useDesktopState } from './hooks/useDesktopState';
+import { useDesktopState } from './hooks/useDesktopState';
 import { useMountedLog } from './hooks/useMountedLog';
 import { usePresence } from './hooks/usePresence';
 import { useRegions } from './hooks/useRegions';
@@ -43,7 +43,7 @@ function firstSentence(text: string): string {
 const placeOf = (a: DesktopAnchor | null) => ({ docked: a?.docked ?? null, tipSide: (a?.toHead?.dx ?? 0) > 0 ? ('left' as const) : ('right' as const) });
 
 /** What the column reads of the desktop state; 免打扰's click hands it on to runCmdAction. */
-const chipState = (s: ShownDesktopState | null) =>
+const chipState = (s: DesktopState | null) =>
   s && {
     dockOpen: s.dock.open, hidden: s.hidden, gpuLoad: s.gpuLoad, live: s.live, unread: s.unread, bubbleOpacity: s.bubbleOpacity,
     quiet: s.quiet, freeRoam: s.freeRoam, framing: s.framing,

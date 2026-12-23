@@ -84,7 +84,7 @@ export function StepChar({ o }: { o: Onboarding }) {
           {list.map((r) => (
             <button key={r.id} type="button" role="radio" aria-checked={r.active} className={styles.rc} data-g="row" title={r.name} onClick={() => !r.active && o.pick(r.id)}>
               <span className={styles.art}>
-                <CharacterArt src={r.head ?? r.portrait} name={r.name} kind={r.head ? 'head' : 'portrait'} w={210} h={480} />
+                <CharacterArt src={r.head ?? r.portrait} name={r.name} kind={r.head ? 'head' : 'portrait'} shape="bare" w={210} h={480} />
               </span>
               {r.active && (
                 <span className={styles.chk} aria-hidden="true">

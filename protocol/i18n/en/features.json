@@ -287,7 +287,7 @@
     "motionWarning": {
       "bones_filled": "The motion file lacks some bones; they follow the bones next to them",
       "unmapped_bones": "Some bones do not match the Operator’s skeleton and were left out",
-      "expressions_not_applied": "The expressions in the motion were not applied",
+      "expressions_not_applied": "Some expressions in the motion do not match the Operator’s face and were left out",
       "bone_moves_ignored": "Bone scaling or shifts in the motion were not applied",
       "look_at_ignored": "The gaze in the motion was not applied",
       "fingers_rest": "The motion has no finger movement; the fingers keep a natural pose",

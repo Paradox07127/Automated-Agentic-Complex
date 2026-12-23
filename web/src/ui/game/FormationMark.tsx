@@ -1,4 +1,4 @@
-import { StatusLamp } from './StatusLamp';
+import { KitGlyph } from './KitGlyph';
 import styles from './FormationMark.module.css';
 
 /** 编队标 */
@@ -10,7 +10,7 @@ export interface FormationMarkProps {
 export function FormationMark({ label }: FormationMarkProps) {
   return (
     <span className={styles.mark} data-stub="FormationMark" role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : 'true'}>
-      <StatusLamp state="running" />
+      <KitGlyph name="icon_charformationmark" size={14} />
     </span>
   );
 }

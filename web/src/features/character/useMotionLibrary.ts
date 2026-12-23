@@ -18,7 +18,6 @@ export interface MotionLibrary {
 }
 
 export function useMotionLibrary({ character, onChanged }: { character: string; onChanged: () => void }): MotionLibrary {
-  const enabled = getBridge().capabilities.avatar && character !== '';
   const list = useQuery({
     queryKey: ['character', 'importedMotions', character],
     queryFn: async () => {
@@ -26,7 +25,7 @@ export function useMotionLibrary({ character, onChanged }: { character: string; 
       if (!r.ok) throw r;
       return r.motions;
     },
-    enabled,
+    enabled: character !== '',
   });
   const [busy, setBusy] = useState(false);
   const data = list.data;

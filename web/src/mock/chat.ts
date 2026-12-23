@@ -106,8 +106,7 @@ export function chatRoutes({ present, said }: ChatMockHooks): MockRoute[] {
     }
     return null;
   };
-  // 主页's `demo=palette`: C1 as long as the mockup's ⌘K says.
-  const shown = (p: Pool, c: WireConversation): WireConversation => ({ ...c, active: p.actives[c.character_id] === c.id, ...(c.id === C1 && hashQuery().get('demo') === 'palette' ? { turn_count: 33 } : {}) });
+  const shown = (p: Pool, c: WireConversation): WireConversation => ({ ...c, active: p.actives[c.character_id] === c.id });
   const busyFor = (p: Pool, character: string) => p === full && WIRE_CONVERSATIONS_BUSY && character === present();
   let created = 0;
   let lines = 0;

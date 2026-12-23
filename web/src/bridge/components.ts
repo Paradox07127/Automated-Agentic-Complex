@@ -14,6 +14,3 @@ export interface ComponentsOps {
   /** null outside a packaged app, whose parts are the checkout's. */
   list(): Promise<ComponentInUse[] | null>;
 }
-
-/** The mocap service's component: shown on its card under 应用内置, not in 组件. agentd runs it straight from the store. */
-export const MOCAP_SERVICE = 'service.mocap';

@@ -5,6 +5,7 @@ import { execFile } from 'node:child_process';
 import { accessSync, constants } from 'node:fs';
 import { glob, readFile } from 'node:fs/promises';
 import { basename, join, win32 } from 'node:path';
+import { BridgeFailure } from '../../common/bridge.ts';
 import { i18n } from '../../common/i18n.ts';
 import type { JumpPlan } from '../../common/session-jump.ts';
 import { parseJson } from '../../common/json.ts';
@@ -59,7 +60,7 @@ async function helperReply<K extends HelperOp>(ctx: OpsContext, op: K, params: R
   const reply: HelperAnswer<K> = ctx.helper ? await ctx.helper.request(op, params) : { ok: false, error: { code: 'helper_exited', message: 'no helper' } };
   if (reply.ok || allowed.includes(reply.error.code)) return reply;
   ctx.log(`helper ${op} failed code=${reply.error.code} message=${reply.error.message}`);
-  throw new Error(i18n.t('appMain:jump.helperFailed', { op, code: reply.error.code }));
+  throw new BridgeFailure('failed', i18n.t('appMain:jump.helperFailed', { op, code: reply.error.code }));
 }
 
 /** `NSRunningApplication.activate()` through the helper; a process that is gone activates nothing. */

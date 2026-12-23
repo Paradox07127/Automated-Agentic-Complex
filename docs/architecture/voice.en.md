@@ -21,7 +21,7 @@
 | `mfa_worker.py` | MFA subprocess (kalpy in-process alignment, CPU, beam 10); one JSON object per line on stdin/stdout |
 | `gsv_shared.py` | The GSV phone tables, `is_phone`, the sample rate and repo paths shared by `cues.py`, `mfa_worker.py`, `tts_runtime.py` and `serve_tts.py`. Standard library only |
 | `requirements-mfa.lock` | Explicit Linux Conda artifact URLs and MD5 hashes for the MFA subprocess environment |
-| `test_*.py` | Unit tests with a fake engine and a fake MFA subprocess |
+| `test_*.py` | Unit tests with a fake engine |
 | `deploy/` | Docker deployment: `Dockerfile`, `compose.yaml`, `deploy.sh` |
 
 ## Endpoints

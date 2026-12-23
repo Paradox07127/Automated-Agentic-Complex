@@ -6,7 +6,6 @@ import { get, readVoiceBinding, seg } from '../../bridge/agentd';
 import { unloadable, type PackageProfile } from './NameBlock';
 import { bridgeFailure, type Failure } from '../../domain/errorText';
 import type { CharacterProfile, CharacterState } from '../../domain';
-import { useDevMode } from '../../shell/devMode';
 import { FullWindow, PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
@@ -80,7 +79,6 @@ export interface OperatorProps {
   motionView?: 'generate' | 'switches';
   voiceTab?: 'cfg';
   charState: CharacterState | null;
-  playing?: string | undefined;
   toast: Toast;
   ask: (spec: ConfirmSpec) => void;
   imported?: number;
@@ -119,7 +117,6 @@ export function Operator(p: OperatorProps) {
   }
   const [modes, setModes] = useState(ONCE);
   const loop = modes.loop === 'one';
-  const canAvatar = getBridge().capabilities.avatar;
   // Only a click on a row plays a motion in the live preview; a new character starts on her idle.
   const [previewAction, setPreviewAction] = useState<{ character: string; id: string; request: number }>();
   const previewRequest = useRef(0);
@@ -132,14 +129,12 @@ export function Operator(p: OperatorProps) {
     character: p.current,
     actions,
     toast: p.toast,
-    playing: p.playing,
     reported: transport.progress,
   });
   looping.current = m.play?.loop === true;
   const look = useLook();
   useRosterFollowsLook(look.id);
   const importState = useImportState();
-  const dev = useDevMode();
   const plugins = usePlugins();
   const pane = p.pane ?? 'motion';
   const [lookTab, setLookTab] = useState<LookTab>('look');
@@ -280,18 +275,11 @@ export function Operator(p: OperatorProps) {
   };
   const library = removing ? { ...p.library, busy: true } : p.library;
 
-  const noAvatar = canAvatar ? null : t(dev ? 'operator.noAvatar.dev' : 'operator.noAvatar.user');
   // A hidden avatar owns no renderer process: showing her starts it, a restart does nothing.
   const hidden = look.visible === false;
   const wake = hidden
     ? { label: t('name.show'), onClick: () => void getBridge().avatar.setVisible(true).catch(failed(t('name.show'), p.toast)) }
     : { label: t('name.restart'), onClick: p.onRestart };
-  const unlinked = (reason: string | null, node: ReactNode) =>
-    reason == null ? node : (
-      <PowerState state="unlinked" mode="block" title={t('stage.desk')} reason={reason} action={wake}>
-        {node}
-      </PowerState>
-    );
   const unread = p.motionsError ? (
     <ErrBar message={t('operator.readFailed', { error: p.motionsError })} onRetry={p.onRetryMotions} />
   ) : (
@@ -341,18 +329,19 @@ export function Operator(p: OperatorProps) {
       {pane === 'motion' && (
         // Stays mounted, hidden, under the pane's other tabs: a return to 动作表 does not build every row again.
         <section className={styles.motions} aria-label={t('operator.tab.library')} hidden={motionTab !== 'motion'}>
-          {unlinked(noAvatar, table)}
+          {table}
         </section>
       )}
       {pane === 'motion' ? motionTab !== 'motion' && (
         <section className={styles.motions} aria-label={motionTabs[motionTab].label}>
-          {unlinked(noAvatar, motionTabs[motionTab].node)}
+          {motionTabs[motionTab].node}
         </section>
       ) : pane === 'look' ? (
         <LookPane
           tab={lt}
           character={p.current}
           appearances={appearances}
+          missing={ch?.missingOutfits ?? []}
           lookId={lookId}
           onWear={(l) => void wear(l)}
           layers={layers}
@@ -364,9 +353,9 @@ export function Operator(p: OperatorProps) {
           ro={p.offline ? t('commit.offline') : switching ? t('operator.switching') : null}
           outfit={{
             ...outfit,
-            run: () => {
+            run: (waiting) => {
               importedFrom.current = place.current;
-              outfit.run();
+              outfit.run(waiting);
             },
           }}
           importing={importState}
@@ -374,10 +363,11 @@ export function Operator(p: OperatorProps) {
           onMods={() => setLookTab('mod')}
         />
       ) : (
-        unlinked(
-          noAvatar ?? (p.offline ? t('operator.importPaused') : null),
-          <ImportPane importing={importState} motionImport={p.motionImport} />,
-        )
+        p.offline ? (
+          <PowerState state="unlinked" mode="block" title={t('stage.desk')} reason={t('operator.importPaused')} action={wake}>
+            <ImportPane importing={importState} motionImport={p.motionImport} />
+          </PowerState>
+        ) : <ImportPane importing={importState} motionImport={p.motionImport} />
       )}
     </Panel>
   );
@@ -501,7 +491,7 @@ export function Operator(p: OperatorProps) {
       {right}
       {chain && (
         <div ref={chainRef} className={styles.chain}>
-          <ChainKey label={t('operator.tab.chain')} onClick={() => go({ pane: 'chain' })} disabledReason={canAvatar ? undefined : t('operator.noAvatar.dev')} />
+          <ChainKey label={t('operator.tab.chain')} onClick={() => go({ pane: 'chain' })} />
         </div>
       )}
       <Rail

@@ -34,7 +34,7 @@ const placeholders = (s, lng) => [...new Set([...s.matchAll(/\{\{\s*([\w.]+)/g)]
 
 /** Faults of `file`'s parsed tables by language (`tables[SOURCE]` and the others that have the file): empty values, plural forms
  *  that differ in placeholders, keys or placeholders another language does not share with SOURCE. */
-export function tableFaults(file, tables) {
+function tableFaults(file, tables) {
   const faults = [];
   /** base key → placeholders, from each language's plural forms merged. */
   const shape = (lng) => {
@@ -64,7 +64,7 @@ const CJK = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/;
 
 /** `[line, text]` of each string, template piece and JSX text with Chinese or Japanese in a ts/tsx module; comments and regex
  *  literals are not read. */
-export function cjkLiterals(file, code) {
+function cjkLiterals(file, code) {
   // A literal may spell its Chinese or Japanese as \u escapes only; the parsed value has the characters.
   if (!CJK.test(code) && !/\\u\{?[0-9a-fA-F]/.test(code)) return [];
   const starts = [0, ...[...code.matchAll(/\n/g)].map((m) => m.index + 1)];

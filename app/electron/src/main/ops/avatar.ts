@@ -296,10 +296,9 @@ export function avatarOps(ctx: OpsContext): PageOps {
     'avatar.actions': () => bridged(async () => {
       const table = await host().actions(current());
       return table.actions.map((a) => {
-        const defaultEnabled = a.default_enabled ?? true;
-        const row: OpAnswer<'avatar.actions'>[number] = { id: a.id, label: a.name, enabled: table.switches[a.id] ?? defaultEnabled, section: a.section,
-          trigger: a.trigger === '' ? null : a.trigger, durationS: a.duration, isNew: false,
-          missingReason: a.missing, playable: playsAlone(a), defaultEnabled };
+        const row: OpAnswer<'avatar.actions'>[number] = { id: a.id, label: a.name, enabled: table.switches[a.id] ?? a.default_enabled ?? true, section: a.section,
+          trigger: a.trigger === '' ? null : a.trigger, durationS: a.duration,
+          missingReason: a.missing, playable: playsAlone(a) };
         if (a.missing !== null) row.missing = true;
         if (a.required_reason !== null) row.requiredReason = a.required_reason;
         if (a.media !== undefined) row.media = a.media;

@@ -17,10 +17,10 @@ interface ShellMenusOptions {
   characters(): MenuOption[] | null;
   currentCharacter(): string | null;
   processes(): Pick<MenuBarStatus, 'agentdConnected' | 'childFailed' | 'restarting'>;
-  link: Pick<HostLink, 'hidden' | 'connected' | 'clickThroughAll'> | null;
+  link: Pick<HostLink, 'hidden' | 'connected' | 'clickThroughAll'>;
   setHidden(hidden: boolean): void;
-  switcher: Pick<CharacterSwitch, 'busy' | 'switchOutcome'> | null;
-  observation: Pick<ObservationControl, 'state' | 'load'> | null;
+  switcher: Pick<CharacterSwitch, 'busy' | 'switchOutcome'>;
+  observation: Pick<ObservationControl, 'state' | 'load'>;
   pushToTalk: Pick<PushToTalk, 'speaking'> | null;
   desktop(): Pick<DesktopAssembly, 'resetOffsets'> | null;
   placer(): Pick<AvatarPlacer, 'resetPosition'> | null;
@@ -63,23 +63,23 @@ export function shellMenus(o: ShellMenusOptions): ShellMenus {
   const refreshIcon = () => {
     o.setIcon(iconBitmap(iconState({
       ...o.processes(),
-      pendingApprovals: pending, recording: o.pushToTalk?.speaking ?? false, avatarHidden: link?.hidden ?? false,
-      switching: switcher?.busy ?? false,
-      clickThroughAll: link?.clickThroughAll ?? false, quiet: observation?.state.quiet ?? false,
+      pendingApprovals: pending, recording: o.pushToTalk?.speaking ?? false, avatarHidden: link.hidden,
+      switching: switcher.busy,
+      clickThroughAll: link.clickThroughAll, quiet: observation.state.quiet,
     }), pending, themedTrayIcon()));
   };
 
   const state = (): MenuState => {
     const characters = o.characters();
-    if (observation && o.processes().agentdConnected) void observation.load().then(refreshIcon);
+    if (o.processes().agentdConnected) void observation.load().then(refreshIcon);
     return {
       ...MENU_STATE_DEFAULTS,
       recent: o.recent.rows(),
       configError: characters ? null : i18n.t('menus:shell.configError'),
       characters: characters ?? [],
       currentCharacter: o.currentCharacter(),
-      characterSwitching: switcher?.busy ?? false,
-      avatarHidden: link?.hidden ?? false, avatarConnected: link?.connected ?? false,
+      characterSwitching: switcher.busy,
+      avatarHidden: link.hidden, avatarConnected: link.connected,
     };
   };
 
@@ -89,17 +89,17 @@ export function shellMenus(o: ShellMenusOptions): ShellMenus {
       openMain: o.openMain, quit: o.quit,
       openAnnouncement: (id) => { openAnnouncement(recent, o.openMain, id); },
       markAllAnnouncementsRead: () => recent.markAllRead(),
-      setHidden: link ? o.setHidden : undefined,
+      setHidden: o.setHidden,
       resetPosition: placer ? () => placer.resetPosition() : undefined,
       resetPanels: desktop ? () => desktop.resetOffsets() : undefined,
-      switchCharacter: switcher ? (id) => {
+      switchCharacter: (id) => {
         void switcher.switchOutcome(id).then((outcome) => {
           const why = switchFailure(outcome);
           if (why === null) return;
           const name = o.characters()?.find((c) => c.id === id)?.name ?? id;
           o.notice('switch-failed', why === '' ? i18n.t('menus:shell.switchFailed', { name }) : i18n.t('menus:shell.switchFailedWhy', { name, why }));
         });
-      } : undefined,
+      },
       restartChildren: o.restartChildren,
     };
   };

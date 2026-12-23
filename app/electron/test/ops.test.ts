@@ -183,7 +183,7 @@ test('settings.save writes only what changed, says what was not applied, and a f
   const save = ((call) => (changes: unknown) => call('settings.save', changes))(caller(opsContext(dir, {
     saved: { fps: () => {}, hotkey: (...a) => { hotkeys.push(a); }, touch: () => { throw new Error('touch port broke'); } },
     loginItem: { enabled: () => login, set: (on) => { if (on) login = on; } } })));
-  assert.equal(await save({ 'beh.pat': false }), 'failed');
+  assert.equal(await save({ 'beh.pat': false }), 'op_failed');
   assert.deepEqual(await save({ mute: true, login: true, 'plugins.daily_brief': true, hk_quick: '⌃⌥K' }), { restart: 'backend', notApplied: [] });
   assert.deepEqual([login, hotkeys], [true, [['hotkey_quick_input', 'control+option+k']]]);
   assert.deepEqual(await save({ login: false }), { restart: 'none', notApplied: ['login'] });

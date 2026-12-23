@@ -20,22 +20,35 @@ function app(available: WireComponentEntry[], poll: () => void) {
       return { status: 200, body: body as unknown as Record<string, unknown> };
     } } as unknown as AgentdApi,
     used: () => used, saved: () => ({ 'plugins.voice': true, voice_provider: 'gsv_cpp', 'plugins.card_game': true }),
-    wait: async () => poll(), changed: (list) => { state.shown = list; }, restart: () => { sent.push('restart'); },
+    wait: async () => poll(), changed: (list) => { state.shown = list; }, restart: (id) => { sent.push(`restart ${id}`); },
   });
-  return { ...state, state, run: () => installs.run(() => state.live), told: installs.told };
+  return { ...state, state, run: () => installs.run(() => state.live), told: installs.told,
+    ended: (id: string, changed: boolean, running: boolean) => installs.ended(JSON.stringify({ seq: 1, id, changed, running })) };
 }
 
-test('what is on and not in the app is downloaded, and the backend starts again once with all of it', async () => {
+test('what is on and not in the app is downloaded', async () => {
   const polls = [() => t.job('voice.gsv', { state: 'done' }), () => t.job('props.cardtable', { state: 'done' })];
   const t = app([offer('voice.gsv', '1.9.0'), offer('voice.gsv', '1.10.0'), offer('props.cardtable', '1.0.0')], () => {
     assert.equal((t.state.shown['props.cardtable'] as WireComponentJob).fraction, 0.4);
     polls.shift()!();
   });
   await t.run();
-  assert.deepEqual(t.sent, ['install voice.gsv 1.10.0', 'install props.cardtable 1.0.0', 'restart']);
+  assert.deepEqual(t.sent, ['install voice.gsv 1.10.0', 'install props.cardtable 1.0.0']);
   t.used.push({ id: 'voice.gsv' }, { id: 'props.cardtable' });
   await t.run();
-  assert.deepEqual([t.state.shown, t.sent.length], [{}, 3]);
+  assert.deepEqual([t.state.shown, t.sent.length], [{}, 2]);
+});
+
+test('with no window open the backend starts again once with what was installed or removed, after the last download, and not for the mocap service', () => {
+  const t = app([], () => {});
+  t.ended('service.mocap', true, false);
+  t.ended('voice.gsv', false, false);
+  assert.deepEqual(t.sent, []);
+  t.ended('voice.gsv', true, true);
+  t.ended('props.cardtable', true, true);
+  assert.deepEqual(t.sent, []);
+  t.ended('harness.pi', false, false);
+  assert.deepEqual(t.sent, ['restart props.cardtable']);
 });
 
 test('a restart of the backend under a download begins it again; a canceled one stays canceled, a failed one says why until a window showed it', async () => {

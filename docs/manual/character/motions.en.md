@@ -108,6 +108,6 @@ You can only change motions you imported and motions she made.
 
 <!-- web -->
 
-## Batch import and format details
+## Format details
 
-The steps above import one motion at a time. To install motions into the Operator packs of several Operators from the command line, or to learn what each format supports, see [Import External Motions](../../guides/motion-import.md).
+The steps above import one motion at a time. To learn what each format supports, see [Import External Motions](../../guides/motion-import.md).

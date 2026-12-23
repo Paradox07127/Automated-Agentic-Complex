@@ -2,9 +2,9 @@
 // actions of the user's plug-ins as 快速输入's 「/」 list and ⌘K's 插件 group both offer them.
 import { useEffect, useState } from 'react';
 import { get } from '../bridge/agentd';
+import type { PluginsTableResponse } from '../bridge/agentd-routes.generated';
 import i18next from '../i18n';
 import { prerequisiteReason } from './switches';
-import type { PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 
 /** A text of the plug-in's own: one string, or one per language code. */
 type Localized = string | Readonly<Record<string, string>>;
@@ -16,62 +16,11 @@ export function localized(value: Localized | null | undefined): string {
   return value[i18next.language] ??value['zh-Hans'] ?? value.en ?? value.ja ?? Object.values(value)[0] ?? '';
 }
 
-export type ActionInput = 'screenshot' | 'selection' | 'typed';
-
-interface UserPluginAction {
-  id: string;
-  title: Localized;
-  inputs: readonly ActionInput[];
-}
-
-export type UserPluginSetting = { key: string; title: Localized; description: Localized | null } & (
-  | { kind: 'switch'; default: boolean; value: boolean }
-  | { kind: 'select'; options: ReadonlyArray<{ value: string; label: Localized }>; default: string; value: string }
-  | { kind: 'slider'; min: number; max: number; step: number; default: number; value: number }
-  | { kind: 'text'; default: string; value: string }
-);
-
-interface BuiltinPlugin {
-  /** Its switch, and whether it runs: on with one part of each of its `requires` running. */
-  on: boolean;
-  runs: boolean;
-  state: 'off' | 'missing_prerequisite' | 'missing_account' | 'missing_service' | 'usable';
-  unmet: readonly string[];
-  /** The kernel's readiness, for a plug-in that spends model quota. */
-  account: { ready: boolean; error: string | null; source?: 'screen_live' | 'kernel' } | null;
-  services: Record<string, { state: string; reason: string | null }>;
-}
-
-export interface UserPlugin {
-  kind: 'user';
-  id: string;
-  /** A data: URL, or null. */
-  icon: string | null;
-  section: string;
-  default: true;
-  requires: readonly string[];
-  permissions: readonly string[];
-  outbound: readonly string[];
-  cost: 'model';
-  on: boolean;
-  name: Localized;
-  description: Localized | null;
-  author: string | null;
-  version: string | null;
-  /** What one made in the app asks, for its form; null for an imported one. */
-  prompt: string | null;
-  settings: readonly UserPluginSetting[];
-  actions: readonly UserPluginAction[];
-  state: 'off' | 'missing_prerequisite' | 'missing_account' | 'usable' | 'broken';
-  /** Why a broken one did not load. */
-  reason: string | null;
-  unmet: readonly string[];
-}
-
-export interface PluginTable {
-  builtin: Readonly<Record<PluginId, BuiltinPlugin>>;
-  user: readonly UserPlugin[];
-}
+export type PluginTable = PluginsTableResponse;
+/** One of the user's own plug-ins; `prompt` is what one made in the app asks, `reason` why a broken one did not load. */
+export type UserPlugin = PluginTable['user'][number];
+export type UserPluginSetting = UserPlugin['settings'][number];
+export type ActionInput = UserPlugin['actions'][number]['inputs'][number];
 
 /** Every read of the table starts with this key; a change of a user plug-in invalidates it. */
 export const PLUGIN_TABLE_KEY = ['plugins', 'table'] as const;

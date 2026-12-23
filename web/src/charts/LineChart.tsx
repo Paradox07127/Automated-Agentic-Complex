@@ -10,7 +10,7 @@ import s from './LineChart.module.css';
 export type Pt = [number, number | null];
 type Full = [number, number];
 
-export interface LineSeries {
+interface LineSeries {
   id: string;
   label: string;
   pts: Pt[];

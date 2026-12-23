@@ -60,7 +60,7 @@ const KERNELS = [
   { backend: 'acp', acp_agent: 'deepseek-harness', name: 'DeepSeek Harness', version: null, state: 'ready' },
 ];
 const localKernels = { 'GET /character/local-kernels': () => ({ status: 200, body: { kernels: KERNELS } }) };
-const PI = { provider: '', model: '', effort: null, backend: 'pi', runtime_source: 'bundled', auth_source: 'existing_login' };
+const PI = { backend: 'pi', auth_source: 'existing_login' };
 
 async function pick(select: string, option: string) {
   fireEvent.click(await screen.findByRole('button', { name: select }));
@@ -187,7 +187,7 @@ describe('首次设置', () => {
     await choose(/^Pi/);
     await waitFor(async () => expect(await harnessBridge()).toBe(false));
     expect(bodies('PUT /character/runtime')).toEqual([
-      { ...PI, backend: 'acp', runtime_source: 'local', acp_agent: 'deepseek-harness', acp_launcher: 'local' },
+      { ...PI, backend: 'acp', acp_agent: 'deepseek-harness' },
       PI,
     ]);
   });

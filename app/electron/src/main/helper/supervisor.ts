@@ -1,13 +1,13 @@
 // Starts the platform helper (ac-helper on macOS, ac-helper.exe on Windows), says hello and watches it:
 // restarts after a crash with the 1, 2, 4 … 30 s backoff (every 60 s past Backoff's crash limit) and asks the new helper
-// for the watches in effect, gives up on a protocol mismatch (exit 3), and on quit sends shutdown, then ends the process.
+// for the watches in effect, gives up on a helper of another version (exit 3, or ops missing from its hello), and on quit sends shutdown, then ends the process.
 import type { ChildProcess } from 'node:child_process';
 import { type ChildState, crashState, failedState } from '../../common/agentd.ts';
 import { ChildSupervisor } from '../agentd/supervisor.ts';
 import { running, stopChild } from '../child.ts';
 import { recordError } from '../log.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
-import { HelperConnection, type HelperEvent, localError, PROTOCOL } from './client.ts';
+import { HelperConnection, type HelperEvent, localError, opsOf, PROTOCOL } from './client.ts';
 import type { HelperOp } from '../../common/ops.generated.ts';
 
 /** Seconds. */
@@ -47,7 +47,7 @@ export interface HelperOptions {
   /** Multiplies the request timeouts but hello's (see ConnectionOptions), for the test that waits one out: a helper
    *  answering slowly under load must not outlast a timeout the backoff tests shortened. */
   requestTimeScale?: number;
-  /** This app's processes but the helper, now; with the helper's own they are each `input.watch` enable's `own_pids`. */
+  /** This app's processes now: each `input.watch` enable's `own_pids`. */
   ownPids?: () => readonly number[];
 }
 
@@ -58,6 +58,8 @@ export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: 
   protected readonly grace = HELPER_TIMING.shutdownGrace + HELPER_TIMING.killGrace;
   private connection: HelperConnection | null = null;
   private helloResult: Record<string, unknown> | null = null;
+  /** The ops the last hello should have listed and did not. */
+  private missing: string[] = [];
   /** The watches in effect, replayed after a restart; `seq` drops an answer that a later request to the same watch overtook. */
   private readonly watches = new Map<HelperOp, Record<string, unknown>>();
   private readonly watchSeq = new Map<HelperOp, number>();
@@ -90,7 +92,7 @@ export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: 
         return Promise.resolve({ ok: true, result: { watching: true } } as HelperAnswer<'input.watch'> as HelperAnswer<K>);
       }
       if (params.enabled === true) params = this.inputParams(params);
-    } else this.resendOwnPids();
+    }
     const on = watchOn(op, params), seq = (this.watchSeq.get(op) ?? 0) + 1;
     if (on !== null) this.watchSeq.set(op, seq);
     // A stop holds even when no helper runs or its answer never comes; a start counts once the helper confirms it, or
@@ -122,6 +124,7 @@ export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: 
   protected startChild(): void {
     const child = this.launch(this.options.executable, this.options.prefix ?? [], {}, 'pipe', 'pipe');
     if (child === null) return;
+    this.missing = [];
     const gen = this.generation;
     // Writing to a helper that has just exited fails with EPIPE, which unhandled would end the shell.
     child.stdin!.on('error', () => {});
@@ -150,15 +153,20 @@ export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: 
       if (reply.error.code !== 'protocol_mismatch' && this.child) this.terminate(this.child);
       return;
     }
+    this.missing = opsOf(reply.result.platform).filter((op) => !reply.result.ops.includes(op));
+    if (this.missing.length > 0) {
+      this.terminate(this.child!);
+      return;
+    }
     this.helloResult = reply.result;
     this.log(`helper hello platform=${reply.result.platform} version=${this.options.clientVersion} pid=${reply.result.pid}`);
     this.replayWatches(connection);
     this.setState({ kind: 'running' });
   }
 
-  /** This app's processes now, the helper's included. */
+  /** With this helper's own, which the app knows only once it runs. */
   private ownPids(): number[] {
-    return [...(this.options.ownPids?.() ?? []), ...(this.child?.pid === undefined ? [] : [this.child.pid])];
+    return [...new Set([...(this.options.ownPids?.() ?? []), ...(this.child?.pid === undefined ? [] : [this.child.pid])])].sort();
   }
 
   /** Mouse presses are all that 'mouse' reads: no event goes out for the user's typing and moves while it is alone. */
@@ -171,9 +179,8 @@ export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: 
     return { ...params, own_pids: pids, presses_only: this.onlyPresses() };
   }
 
-  /** The input watch in effect is asked for again when this app's processes changed since it was sent; looked at on each
-   *  request. */
-  private resendOwnPids(): void {
+  /** This app's processes may have changed: the input watch in effect is asked for again when they did. */
+  ownPidsChanged(): void {
     const last = this.watches.get('input.watch'), connection = this.connection;
     if (last === undefined || connection === null || this.current.kind !== 'running') return;
     if (this.ownPids().join(',') === this.sentOwnPids) return;
@@ -199,6 +206,7 @@ export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: 
   protected exited(code: number | null, _signal: NodeJS.Signals | null, message: string, cause: string | null): ChildState {
     const detail = cause !== null && { detail: cause };
     recordError(this.options.supportDir, { component: 'helper', code: 'helper_exit', message, ...detail });
+    if (this.missing.length > 0) return failedState({ code: 'helper_protocol_mismatch', detail: `wrong version: no ${this.missing.join(', ')}` });
     return code === 3 ? failedState({ code: 'helper_protocol_mismatch', detail: `client protocol ${PROTOCOL}` })
       : crashState(this.backoff.recordCrash(), { code: 'helper_exit', ...detail });
   }

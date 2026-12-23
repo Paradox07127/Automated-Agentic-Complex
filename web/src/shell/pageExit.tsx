@@ -1,18 +1,8 @@
 import { Component, type ReactNode, type RefObject } from 'react';
-import { gameClips, type GameClip } from '../design/gameClips.generated';
+import { gameClips } from '../design/gameClips.generated';
 import { fxCalm, playOnce } from '../ui/fx';
 import { runsEnd, startClip } from '../ui/ToggleClip';
-
-/** The out clip each page plays on its leaving copy. */
-const OUT: Partial<Record<string, GameClip>> = {
-  home: gameClips.watchOut,
-  overview: gameClips.missionOut,
-  chat: gameClips.snsFriendOut,
-  settings: gameClips.settingOut,
-  character: gameClips.charInfoOut,
-  memory: gameClips.prtsOut,
-  inbox: gameClips.mailOut,
-};
+import { findRoute } from './registry';
 
 /** Pages without a clip, or whose clip finds none of its nodes, fade with missionOut's timing. */
 const FADE = gameClips.missionOut;
@@ -87,8 +77,8 @@ function copy(id: string, box: HTMLElement): Copy | null {
 
 function leave({ id, box, ghost }: Copy) {
   box.appendChild(ghost);
-  const clip = OUT[id];
-  const runs = clip ? startClip(clip, ghost) : [];
+  const exit = findRoute(`/${id}`)?.exit;
+  const runs = exit ? startClip(gameClips[exit], ghost) : [];
   if (runs.length === 0) {
     const ease = FADE.tracks.find((t) => t.property === 'opacity')?.keyframes[0]?.easing;
     const a = playOnce(ghost, [{ opacity: 1 }, { opacity: 0 }], { duration: FADE.duration, easing: ease ?? 'linear' });

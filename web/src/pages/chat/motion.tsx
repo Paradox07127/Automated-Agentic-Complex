@@ -37,13 +37,12 @@ export function useChatMotion(conv: string | null) {
   return { ref, node };
 }
 
-/** No conversation: snsEmptyIn's backdrop mask and tips bar around the empty state. */
+/** No conversation: snsEmptyIn's tips bar around the empty state. */
 export function ChatEmpty({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useGameClip(gameClips.snsEmptyIn, ref, { autoplay: true });
   return (
     <div ref={ref} className={chat.empty}>
-      <i className={chat.emptyMask} data-g="mask" aria-hidden="true" />
       <div className={chat.tips} data-g="tips">
         {children}
       </div>

@@ -74,8 +74,8 @@ const hasReason = (code: string): code is (typeof REASON_CODES)[number] => (REAS
 /** Toast text for a failed write: offline, someone else's change, or a short reason; null when its plug-in is off. */
 export function failMessage(e: unknown): string | null {
   if (!(e instanceof AgentdCallError)) {
-    // A refused bridge op's message is its code before its sentence.
-    const message = bridgeFailure(e).detail ?? (e instanceof Error ? e.message : '');
+    const { code, detail } = bridgeFailure(e);
+    const message = code === 'failed' ? detail : code ? codeText(code) : e instanceof Error ? e.message : '';
     return message ? i18next.t('tasks:actions.incompleteWith', { message }) : i18next.t('tasks:actions.incomplete');
   }
   if (isPluginOff(e)) return null;

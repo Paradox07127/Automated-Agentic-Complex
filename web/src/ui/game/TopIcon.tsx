@@ -1,5 +1,4 @@
 import { gameClips } from '../../design/gameClips.generated';
-import { Icon } from '../Icon';
 import { KitGlyph } from './KitGlyph';
 import { placeAt, useClipHover, type Box } from './WatchKey';
 import keyStyles from './WatchKey.module.css';
@@ -23,7 +22,7 @@ export function TopIcon({ box, icon, label, dot, g, onClick }: TopIconProps) {
     <span className={styles.slot} {...placeAt(box)} data-g={g} data-stub="TopIcon">
       <button type="button" className={styles.top} aria-label={label} title={label} onClick={onClick} {...hover}>
         <span className={styles.topIcon} data-g="icon">
-          <KitGlyph name={SPRITE[icon]} size={30} height={26} plain={<Icon name={icon} size={20} />} />
+          <KitGlyph name={SPRITE[icon]} size={30} height={26} />
         </span>
         <span className={styles.bar} aria-hidden="true">
           <span className={styles.barLit} data-g="frame" />

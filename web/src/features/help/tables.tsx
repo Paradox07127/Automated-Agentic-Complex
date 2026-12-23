@@ -2,10 +2,10 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
+import { KEYED_PAGES, PAGES } from '../../../../protocol/ui-bridge/pages.mts';
 import { shellPlatform } from '../../bridge/platformText';
 import i18next from '../../i18n';
 import { costText } from '../../pages/features/entries';
-import { PAGE_KEYS } from '../../pages/settings/groups/Keys';
 import { labelOf } from '../../pages/settings/registry';
 import { pluginKey, usePlugins } from '../../shell/plugins';
 import { Kbd } from '../../ui';
@@ -20,7 +20,7 @@ const GLOBAL_KEYS = ['hk_ptt', 'hk_talk', 'hk_quick', 'hk_look', 'hk_sel', 'hk_w
 const WINDOW_KEYS = [
   ['hk_cmdk', 'common:nav.quickSearch'],
   ['hk_new', 'common:actions.assignTask'],
-  ...PAGE_KEYS.map(([id, name]) => [`hk_page_${id}`, `common:nav.${name}`] as const),
+  ...KEYED_PAGES.map((id) => [`hk_page_${id}`, `common:nav.${PAGES[id].name}`] as const),
 ] as const;
 
 function Table({ label, head, rows }: { label: string; head: string[]; rows: Array<{ id: string; cells: ReactNode[] }> }) {

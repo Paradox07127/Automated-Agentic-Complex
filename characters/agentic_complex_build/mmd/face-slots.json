@@ -31,4 +31,9 @@
 "mouth_smirk":{"poses":["data_facialmorph_emotion_confidencea"],"controls":"mouth","weight":1},
 "mouth_pout":{"direct":{"mouth_pout_a_ctrl":1}},
 "mouth_tongue":{"poses":["data_facialmorph_emotion_happys"],"controls":"mouth","weight":1},
-"mouth_wide":{"poses":["data_facialmorph_emotion_surprisedlb"],"controls":"mouth","weight":1}}}
+"mouth_wide":{"poses":["data_facialmorph_emotion_surprisedlb"],"controls":"mouth","weight":1},
+"face_happy":{"poses":["data_facialmorph_emotion_happym"],"weight":1},
+"face_angry":{"poses":["data_facialmorph_emotion_angrym"],"weight":1},
+"face_sad":{"poses":["data_facialmorph_emotion_sadm","data_facialmorph_emotion_sads"],"weight":1},
+"face_relaxed":{"poses":["data_facialmorph_emotion_relaxa","data_facialmorph_emotion_favoura"],"weight":1},
+"face_surprised":{"poses":["data_facialmorph_emotion_surprisedsa"],"weight":1}}}

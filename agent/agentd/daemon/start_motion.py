@@ -64,7 +64,10 @@ def start(server, args, motion_settings, mocap_settings):
         server.spatial.director.ambient = Ambient(server.motion, lambda: effective(server)["motion"]["driver"],
                                                   lambda: server.turn_generation,
                                                   lambda: server.user_now.snapshot()["stage"])
-    server.component_store = ComponentStore(args.component_store or paths.local_support_dir(state_dir) / "components")
+    server.component_store = ComponentStore(
+        args.component_store or paths.local_support_dir(state_dir) / "components",
+        on_end=lambda id, changed, running: server.feed.publish("components_changed",
+                                                                {"id": id, "changed": changed, "running": running}))
     server.mocap = MocapService(mocap_settings,
                                 lambda: server.characters.package(server.character), state_dir / "mocap-cache",
                                 state_dir / "motion-cache",

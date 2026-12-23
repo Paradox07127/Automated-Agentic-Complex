@@ -16,28 +16,10 @@ const HEADS: HeadStripProps['heads'] = [
 const head = (name: string) => screen.getByRole('button', { name });
 
 describe('HeadStrip', () => {
-  it('steps with Q and E when keys is on, skipping heads that cannot be picked, and not while typing', () => {
-    const onPick = vi.fn();
-    render(
-      <>
-        <input aria-label="输入" />
-        <HeadStrip label="角色" keys heads={[...HEADS, { id: 'd', name: '丁', damaged: true }]} current="c" onPick={onPick} />
-      </>,
-    );
-    fireEvent.keyDown(document.body, { key: 'e' });
-    expect(onPick).toHaveBeenLastCalledWith('a');
-    fireEvent.keyDown(document.body, { key: 'Q' });
-    expect(onPick).toHaveBeenLastCalledWith('b');
-    fireEvent.keyDown(screen.getByRole('textbox', { name: '输入' }), { key: 'e' });
-    fireEvent.keyDown(document.body, { key: 'e', metaKey: true });
-    expect(onPick).toHaveBeenCalledTimes(2);
-  });
-
   it.each([{ pending: 'b' }, { offline: true }, { importing: true }])('picks no one with %o', (busy) => {
     const onPick = vi.fn();
-    render(<HeadStrip label="角色" keys heads={HEADS} current="a" onPick={onPick} {...busy} />);
+    render(<HeadStrip label="角色" heads={HEADS} current="a" onPick={onPick} {...busy} />);
     fireEvent.click(head('丙'));
-    fireEvent.keyDown(document.body, { key: 'e' });
     expect(onPick).not.toHaveBeenCalled();
   });
 

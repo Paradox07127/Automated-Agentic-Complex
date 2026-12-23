@@ -15,9 +15,9 @@ export const readFail = (e: unknown): string => {
   return i18next.t(code === 'config_unreadable' ? 'character:settings.configUnreadable' : code === 'not_implemented' ? 'features:character.notSupported' : 'character:settings.noResponse');
 };
 
-export function useCharSettings(enabled = true) {
+export function useCharSettings() {
   const qc = useQueryClient();
-  return { q: useNative(enabled), merge: (changes: Record<string, SettingValue>) => mergeSaved(qc, changes) };
+  return { q: useNative(), merge: (changes: Record<string, SettingValue>) => mergeSaved(qc, changes) };
 }
 
 export async function saveSettings(

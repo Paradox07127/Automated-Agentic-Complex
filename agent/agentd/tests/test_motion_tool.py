@@ -273,14 +273,9 @@ class MotionToolTests(unittest.TestCase):
         imported = documents()
         clip = next(row["clips"][0] for row in imported["animation/actions.json"]["actions"] if row["id"] == action)
         chain = lambda edit: self.assertEqual(self.main(library, "chain", "--proposal", self.proposal(library, edit))[0], 0)  # noqa: E731
-        newer, same = self.newer(), library.package("fixture").path
-        flags = lambda: (bool(library.package("fixture").chain_edits()), library.check(newer)["chains_lost"],  # noqa: E731
-                         library.check(same)["chains_lost"])
-        self.assertEqual(flags(), (False, False, False))
         chain(dict(op="set", clip="idle", next=clip))
-        self.assertEqual(flags(), (True, True, False))
+        self.assertNotEqual(documents(), imported)
         chain(dict(op="restore"))
-        self.assertEqual(flags(), (False, False, False))
         self.assertEqual(documents(), imported)
 
 

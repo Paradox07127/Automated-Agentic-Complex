@@ -9,7 +9,7 @@ import { toast } from './toast';
 import styles from './ErrorPage.module.css';
 
 /** `message\nstack` of whatever a page threw. */
-export function errorText(error: unknown): string {
+function errorText(error: unknown): string {
   if (error instanceof Error) return error.stack?.includes(error.message) ? error.stack : `${error.message}\n${error.stack ?? ''}`;
   return String(error);
 }
