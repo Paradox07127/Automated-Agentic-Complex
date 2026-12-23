@@ -3901,7 +3901,6 @@ export interface SayRequestRequest {
   text: string;
   source?: 'text' | 'voice';
   look?: boolean;
-  no_memory?: boolean;
   voice_timing?: null | { pressed_ms: number; released_ms: number; final_ms: number };
   surface?: 'quick_input' | 'bubble_reply' | 'thought_offer' | 'chat' | null;
   quote?: null | { text: string; app?: string | null };

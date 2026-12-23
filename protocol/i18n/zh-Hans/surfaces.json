@@ -171,9 +171,7 @@
     "actionFailed": "调整失败：{{reason}}"
   },
   "valueBox": {
-    "notNumber": "{{label}}没有更改：输入的不是数字。请输入 {{min}}–{{max}} 之间的数字",
-    "atMax": "{{label}}最大为 {{value}}{{unit}}，已按上限取值",
-    "atMin": "{{label}}最小为 {{value}}{{unit}}，已按下限取值"
+    "notNumber": "{{label}}没有更改：输入的不是数字。请输入 {{min}}–{{max}} 之间的数字"
   },
   "console": {
     "label": "Agentic Complex 菜单",
@@ -301,9 +299,7 @@
   },
   "comm": {
     "lost": "与后台服务的连接中断过，本轮回复可能没有显示完整。可在主窗口「对话」里看完整回复，或重新发送",
-    "failed": "本轮回复出错，原因未知，未能完整输出。可重新发送；反复出现时在「诊断」复制诊断信息",
-    "noReply": "后台服务一直没有回复这一轮。可重新发送；反复出现时退出并重新打开 Agentic Complex",
-    "stalled": "这句回复等了很久没有等到后续，可能没有显示完整。可在主窗口「对话」里看完整回复，或重新发送"
+    "failed": "本轮回复出错，原因未知，未能完整输出。可重新发送；反复出现时在「诊断」复制诊断信息"
   },
   "presence": {
     "state": {
@@ -397,7 +393,6 @@
         "cancel": "取消下载失败：{{reason}}"
       },
       "importFolder": "从文件夹导入",
-      "label": "语音：{{title}}",
       "openedPerms": "已在主窗口打开：设置 › 隐私与数据 › 系统权限",
       "goPerms": "前往系统权限",
       "openedVoice": "已在主窗口打开：功能 › 语音",

@@ -16,7 +16,7 @@ import { runCmdAction } from './cmd/ring/run';
 import type { Bar } from './comm/commReducer';
 import { useComm } from './comm/useComm';
 import { useAnchor } from './hooks/useAnchor';
-import { useBrief } from './hooks/useBrief';
+import { useBrief } from '../../ui/useBrief';
 import { useDeskPage } from './hooks/useDeskPage';
 import { type ShownDesktopState, useDesktopState } from './hooks/useDesktopState';
 import { useMountedLog } from './hooks/useMountedLog';

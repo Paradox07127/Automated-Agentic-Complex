@@ -14,9 +14,6 @@ import { usePlugins } from '../../shell/plugins';
 import { Btn } from '../../ui/Btn';
 import type { IconName } from '../../ui/Icon';
 import type { KitGlyphName } from '../../ui/game/KitGlyph';
-import { VoiceHintStackCard } from '../stack/cards/VoiceHintStackCard';
-import { useHover } from '../stack/useHover';
-import { useStackActions } from '../stack/useStackActions';
 import { Acts, type ActsProps, CloseAct, type Vote } from './bubble/Acts';
 import { bubbleAlpha } from './bubble/alpha';
 import { BubbleInput } from './bubble/BubbleInput';
@@ -29,14 +26,17 @@ import { sayOrWhy } from './bubble/why';
 import { useBubbleCards } from './bubble/useBubbleCards';
 import { CARD_W, useCardWidth } from './bubble/useCardWidth';
 import { useCollapse } from './bubble/useCollapse';
+import { useHover } from './bubble/useHover';
 import { useQuickInput, type SentLine } from './bubble/useQuickInput';
 import { useHold, useSpeech } from './bubble/useSpeech';
+import { useStackActions } from './bubble/useStackActions';
 import { saidBar, useTalkLog, type Heard, type HerRow } from './bubble/useTalkLog';
+import { VoiceHint } from './bubble/VoiceHint';
 import { asksFeedback, ERROR_MS, failedThere, isLive, isThought, lingerMs, type Bar } from './comm/commReducer';
 import { Subtitle } from './comm/Subtitle';
 import { useActiveCharacter } from './hooks/useActiveCharacter';
 import { useAnchor } from './hooks/useAnchor';
-import { useBrief } from './hooks/useBrief';
+import { useBrief } from '../../ui/useBrief';
 import { NOTICE_MS, useCommands } from './hooks/useCommands';
 import { useContentSize } from './hooks/useContentSize';
 import { useDeskPage } from './hooks/useDeskPage';
@@ -107,8 +107,8 @@ interface Say {
   text: string;
   /** A system event shows in the notice strip, with its kind's colour, icon and word. */
   strip?: { tone: NoticeTone; icon: IconName | KitGlyphName; word: string; time?: string; sub?: string | undefined; tag?: string };
-  /** The strip's words as they are drawn; without it the strip draws `text` as its bold line. */
-  main?: ReactNode;
+  /** What the strip shows under its words. */
+  under?: ReactNode;
   /** The next step the strip always shows. */
   one?: ReactNode;
   /** How long it stays; absent, until it is closed or replaced. */
@@ -414,8 +414,20 @@ export function BubbleRoot() {
         link(t('bubble.adjustLimit'), () => go({ page: 'settings', group: 'kernel', item: 'capUsd' })));
     if (brief && pick === `card:${brief.id}`)
       return event(brief.id, brief.title, lingerMs(brief.title + (brief.body ?? '')), { tone: 'done', icon: 'narrate', word: t('bubble.kind.brief'), sub: brief.body, time: formatClock(brief.at) });
-    if (hint && pick === `card:${hint.id}`)
-      return { main: <VoiceHintStackCard card={hint} act={act} />, text: hint.title, strip: { tone: 'warn', icon: hint.phase === 'mic_denied' ? 'mic' : 'voice', word: t('plugins:voice') } };
+    if (hint && pick === `card:${hint.id}`) {
+      const denied = hint.phase === 'mic_denied', loading = hint.phase === 'downloading';
+      return {
+        text: hint.title,
+        strip: {
+          tone: 'warn', icon: denied ? 'mic' : 'voice', word: t('plugins:voice'),
+          sub: loading ? `${hint.text ?? t('stack.voice.downloadingHint')} │ ${Math.round((hint.fraction ?? 0) * 100)}%` : hint.text,
+          ...(loading && hint.total_mb && { time: `${Math.round(hint.received_mb ?? 0)} / ${Math.round(hint.total_mb)} MB` }),
+        },
+        under: <VoiceHint key={hint.id} card={hint} act={act} />,
+        one: denied && link(t('stack.voice.goPerms'), () => act({ type: 'open', to: { page: 'settings', group: 'privacy', item: 'perms' }, message: t('stack.voice.openedPerms') })),
+        ...((denied || hint.phase === 'download_failed') && { onClose: () => act({ type: 'archive', id: hint.id }) }),
+      };
+    }
     if (lineShown && thinks) {
       const own = itemOf(thinks);
       return { text: thinks.text, replyTo: { kind: 'thought', id: thinks.id }, vote: voteOn(thinks.id), onClose: () => closeLine(thinks), ms: lingerMs(thinks.text), own, wide: Boolean(thinks.offer && thinks.reply) };
@@ -438,7 +450,7 @@ export function BubbleRoot() {
     }
     return null;
   })();
-  const { text = '', strip, one, main, replyTo, vote = null, line = false } = say ?? {};
+  const { text = '', strip, one, under, replyTo, vote = null, line = false } = say ?? {};
   const stop = line || typing ? (bar && !thinks && stopOf(bar)) || (side && stopOf(side)) : null;
   // The window stays longer for each line above the newest.
   const stay = resting ? REST_MS : say?.ms != null && windowed && !strip ? Math.min(MAX_TALK_MS, say.ms + TALK_ROW_MS * (lately - 1)) : say?.ms;
@@ -551,8 +563,8 @@ export function BubbleRoot() {
     );
   } else if (!typing && !docked && said && strip) {
     body = (
-      <NoticeStrip key={textKey} {...strip} title={main ? undefined : text} one={one} close={say.onClose && <CloseAct onClose={say.onClose} />} timer={timer}>
-        {main}
+      <NoticeStrip key={textKey} {...strip} title={text} one={one} close={say.onClose && <CloseAct onClose={say.onClose} />} timer={timer}>
+        {under}
         {notes}
       </NoticeStrip>
     );

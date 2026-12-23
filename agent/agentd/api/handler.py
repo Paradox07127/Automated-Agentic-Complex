@@ -599,8 +599,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                     with server._receipts_lock:
                         if server._receipts.get(key) is receipt:
                             del server._receipts[key]
-            # 这一轮不记: even a digest of a short private text could be matched against guesses.
-            if receipt["answer"][0] < 500 and server.receipts_db is not None and not (isinstance(body, dict) and body.get("no_memory") is True):
+            if receipt["answer"][0] < 500 and server.receipts_db is not None:
                 with server._receipts_lock, server.receipts_db as db:
                     db.execute("INSERT OR REPLACE INTO idempotency_receipts (key, request, answer, at)"
                                " VALUES (?, ?, ?, ?)",

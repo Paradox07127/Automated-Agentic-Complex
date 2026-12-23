@@ -13,7 +13,7 @@ import { hashQuery } from '../ui/pageQuery';
 import styles from './CommandBar.module.css';
 
 /** The tabs a page draws itself, under `data-page-tabs`, rather than in the bar. */
-const PAGE_TABS = '[data-page-tabs] [role="tab"], [data-page-tabs] [data-tab]';
+const PAGE_TABS = '[data-page-tabs] [role="tab"]:not(:disabled)';
 
 /** How a page's top is drawn, after its screen on the design board: the page's mark (// 任务) unless listed; a path bar
  *  (icon › 记忆 › level) on 记忆, 每日简报 and 信箱; on 角色, her name and the panel over her stage. */
@@ -136,10 +136,9 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
         upRef.current();
         return;
       }
-      // 设置's group cells are buttons with data-tab, selected by data-on.
-      const inBar = [...(bar.current?.querySelectorAll<HTMLElement>('[role="tab"], [data-tab]') ?? [])];
+      const inBar = [...(bar.current?.querySelectorAll<HTMLElement>('[role="tab"]:not(:disabled)') ?? [])];
       const tabs = inBar.length > 0 ? inBar : [...document.querySelectorAll<HTMLElement>(PAGE_TABS)];
-      const idx = tabs.findIndex((t) => t.getAttribute('aria-selected') === 'true' || t.hasAttribute('data-on'));
+      const idx = tabs.findIndex((t) => t.getAttribute('aria-selected') === 'true');
       const to = idx + (k === 'q' ? -1 : 1);
       // Steps stop at either end: Q on the first step is not a jump to the last.
       const next = tabs[tabs[0]?.closest('[data-variant="steps"]') ? to : (to + tabs.length) % tabs.length];

@@ -20,7 +20,7 @@ interface NoticeStripProps {
   /** After the word: how long ago a reminder came, 刚刚 for a result. */
   time?: string | undefined;
   /** The first line, bold; three lines at most. */
-  title?: string | undefined;
+  title: string;
   /** The second line, small and dimmer. */
   sub?: string | undefined;
   /** 新 on the plate's top right. */
@@ -31,7 +31,7 @@ interface NoticeStripProps {
   close: ReactNode;
   /** The time line along the bottom. */
   timer: CollapseTimer | null;
-  /** A stack card shown in the strip without its own frame, and the bubble's notes. */
+  /** What goes under the words: a download's progress and keys, and the bubble's notes. */
   children: ReactNode;
 }
 
@@ -56,7 +56,7 @@ export function NoticeStrip({ tone, icon: sprite, word, time, title, sub, tag, o
         {isKitGlyph(sprite) ? <KitGlyph name={sprite} size={31} /> : <Icon name={sprite} size={24} />}
       </span>
       <div className={styles.body}>
-        {title && <p className={styles.text} data-g="text">{title}</p>}
+        <p className={styles.text} data-g="text">{title}</p>
         {sub && <p className={styles.sub}>{sub}</p>}
         {children}
       </div>

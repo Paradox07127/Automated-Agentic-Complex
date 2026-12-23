@@ -410,6 +410,17 @@ describe('what she says', () => {
     screen.getByText(/^与后台服务的连接中断过/);
   });
 
+  it('waits for her however long she works without a word, and shows all of it', async () => {
+    vi.useFakeTimers();
+    const h = mount();
+    await h.push.accepted('l1');
+    await run(300_000);
+    await h.push.line('l1', '查到第一处，');
+    await run(300_000);
+    await h.push.line('l1', '第二处也找到了。', { final: true });
+    said('查到第一处，第二处也找到了。')!.getBoundingClientRect();
+  });
+
   it('keeps every line of a batch', async () => {
     const h = mount();
     await h.push.lines(['p1', '全绿了。'], ['p2', '又超时了。'], ['p3', '要看吗？']);
@@ -609,5 +620,15 @@ describe('the shell\'s own notices', () => {
     expect([h.posted('/voice/base/retry').length, decide.mock.calls.length]).toEqual([0, 0]);
     await click('下载');
     expect([h.posted('/voice/base/retry').length, decide.mock.calls.length]).toEqual([agentd, shell]);
+  });
+
+  it.each([
+    ['downloading', ['取消']],
+    ['download_failed', ['关闭', '重试', '从文件夹导入']],
+    ['mic_denied', ['关闭', '前往系统权限']],
+  ] as const)('%s offers its way on', async (phase, keys) => {
+    const h = mount();
+    await h.push.cards({ id: 'voice-base', kind: 'notice', variant: 'voice', at: 1, phase, title: '语音模型' });
+    for (const name of keys) screen.getByRole('button', { name });
   });
 });

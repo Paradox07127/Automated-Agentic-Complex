@@ -6,7 +6,7 @@ import type { AnnotateOverlayState, Rect } from '../../bridge/protocol';
 import { IconBtn } from '../../ui';
 import { HudBrief } from '../../ui/game';
 import { fxCalm } from '../../ui/fx/motion';
-import { srgbLinear } from './cards/cardRainbow';
+import { srgbLinear } from './gl';
 import { useOwnSize } from './hooks/useOwnSize';
 import { useRegions } from './hooks/useRegions';
 import { type BrushLine, clocks, ease, type InkDrop, inkReach, inkRendererNow, lineLength, normals, type Point, smooth, useInkRenderer } from './inkBrush';

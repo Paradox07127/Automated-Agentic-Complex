@@ -730,14 +730,6 @@ class ReceiptStoreTest(unittest.TestCase):
         self.assertNotIn("银行卡", str(row))
         self.assertEqual(self.keyed(again, {**body, "text": "别的"}, "k-say"), (409, {"error": "idempotency_conflict"}))
 
-    def test_a_no_memory_request_keeps_its_receipt_in_memory_only(self):
-        server = self.start()
-        body = {"text": "这句别记", "source": "text", "no_memory": True}
-        first = self.keyed(server, body, "k-private")
-        self.assertEqual(first[0], 202)
-        self.assertEqual(self.keyed(server, body, "k-private"), first)
-        self.assertEqual(self.rows(), [])
-
 
 class FakeProcess:
     """An own-session backend that only records; its turn ends when the test calls turn_ended."""

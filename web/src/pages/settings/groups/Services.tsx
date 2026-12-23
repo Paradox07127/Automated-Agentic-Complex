@@ -530,7 +530,7 @@ function VoiceCard({ records, runtimes, components, ...run }: VoiceCardProps) {
         }
       />
       <div className={styles.state}>
-        <StatusTag state={tone} label={text} />
+        <StatusTag wrap state={tone} label={text} />
         {est && <span className={styles.est}>{est}</span>}
         {id && runState.controls}
       </div>

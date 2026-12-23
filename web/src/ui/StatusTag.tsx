@@ -6,6 +6,8 @@ export interface StatusTagProps {
   state: VisualStateKey;
   label?: string;
   iconOnly?: boolean;
+  /** A label that can be a sentence runs onto more lines rather than past its place. */
+  wrap?: boolean;
 }
 
 const HUE: Record<VisualTone, string> = {
@@ -18,7 +20,7 @@ const HUE: Record<VisualTone, string> = {
   cancelled: 'grey',
 };
 
-export function StatusTag({ state, label, iconOnly }: StatusTagProps) {
+export function StatusTag({ state, label, iconOnly, wrap }: StatusTagProps) {
   const v = stateVisual(state);
   const text = label ?? v.label;
   // A leading glyph in a custom label would duplicate the shape channel.
@@ -31,6 +33,7 @@ export function StatusTag({ state, label, iconOnly }: StatusTagProps) {
       data-hue={HUE[v.tone]}
       data-shape={v.shape}
       data-icon-only={iconOnly || undefined}
+      data-wrap={wrap || undefined}
       role={iconOnly ? 'img' : undefined}
       aria-label={iconOnly ? text : undefined}
       title={iconOnly ? text : undefined}

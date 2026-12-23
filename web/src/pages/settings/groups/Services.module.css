@@ -64,15 +64,6 @@
   font-size: var(--ef-fs-caption);
 }
 
-/* Why she has no voice can be a whole sentence: the tag takes more lines rather than leave the card. */
-.state > [data-stub='StatusTag'] {
-  flex: 0 1 auto;
-  height: auto;
-  min-height: 17px;
-  line-height: 1.3;
-  white-space: normal;
-}
-
 .state .est {
   margin-left: 0;
 }

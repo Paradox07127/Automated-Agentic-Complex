@@ -353,10 +353,10 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 #### `bubble`
 
-- 作用：她头边的气泡：审批纸卡、她的话或想法、通知条（提醒、失败、结果、用量、语音提示）。一次按优先级显示一件。她的话由 `bubble/Talk.tsx` 一个组件画：短的一句是小气泡，放不下、连着第二句或回复时，同一个元素展开成对话窗；对话记录在 `bubble/useTalkLog.ts`，窗的部件是 `ui/game/CommFloat`。快速输入在同一处打开。气泡也画卡片栈的 `AvatarLoading` 和 `VoiceHint` 卡。
+- 作用：她头边的气泡：审批纸卡、她的话或想法、通知条（提醒、失败、结果、用量、语音提示）。一次按优先级显示一件。她的话由 `bubble/Talk.tsx` 一个组件画：短的一句是小气泡，放不下、连着第二句或回复时，同一个元素展开成对话窗；对话记录在 `bubble/useTalkLog.ts`，窗的部件是 `ui/game/CommFloat`。快速输入在同一处打开。
 - 入口：`stack.html#/bubble`，`BubbleRoot.tsx`；子目录 `bubble/`。
 - 数据：agentd `/desktop/inbox/unread`、`/feed`、`/turn/cancel`、`/feedback`、`/say`、`/agent/scopes`、`/character/runtime`、`POST /commitments/:id/seen`（提醒卡关闭时）；`/desktop/presence` 由原生经桥 `desktop.onPresence` 推来（`hooks/usePresence`）；桥 `desktop.onCommand`、`desktop.say`、`desktop.action`、`feed.subscribe`、`stack.collapse`、`window.releaseKey`、`window.openMain`、`avatar.stopSpeech`、`character.list`；`data/reminders`。
-- 测试：单测 `comm-reducer`、`quick-input-voice`、`selection-actions`；e2e `bubble`、`command-ring`、`shell-appearance`、`desktop-panels`。
+- 测试：单测 `bubble`、`quick-input-voice`、`selection-actions`；e2e `bubble`、`command-ring`、`shell-appearance`、`desktop-panels`。
 
 #### `camera`
 
@@ -430,17 +430,10 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 #### 共用代码
 
-- 作用：各桌面面板共用的代码：`hooks/`（如 `useAnchor`、`useDesktopState`、`usePresence`、`useRegions`、`useContentSize`）、`tags/`、`comm/`（她的话的 `commReducer`、`useComm`、`Subtitle`）、`DeskPanel`、`TaskTrack`、`inkBrush.ts`、`resizeLayout.ts`、`reason.ts`。
+- 作用：各桌面面板共用的代码：`hooks/`（如 `useAnchor`、`useDesktopState`、`usePresence`、`useRegions`、`useContentSize`）、`tags/`、`comm/`（她的话的 `commReducer`、`useComm`、`Subtitle`）、`DeskPanel`、`TaskTrack`、`StackErrorBoundary`（`stack.tsx` 用它包住每个面板）、`gl.ts`、`inkBrush.ts`、`resizeLayout.ts`、`reason.ts`。
 - 入口：没有入口，由各 `*Root.tsx` 导入。
 - 数据：不直接调 agentd。`hooks/usePresence.ts` 收原生转来的 `/desktop/presence`（桥 `desktop.onPresence`），`TaskTrack.tsx` 和 `comm/useComm.ts` 收 `/feed`（桥 `feed.subscribe`）；桥 `window.onAnchor`、`window.setInteractiveRegions`、`window.setContentSize`、`window.openMain`、`desktop.onState`、`desktop.onPresence`、`desktop.onCommand`、`feed.subscribe`；`data/runtimeSnapshot`。
 - 测试：单测 `use-regions`、`ink-brush`；e2e `desktop-panels` 检查交互区域和内容尺寸。
-
-### `surfaces/stack/`
-
-- 作用：桌面卡片栈的模型和部件：`StackCard` 模型（审批、提问、原生通知）、`HudCard`、`StackErrorBoundary`、栈卡 `AvatarLoading` 和 `VoiceHint`，以及 `useStackActions`、`useHover`。
-- 入口：没有自己的窗口。`BubbleRoot.tsx`、`ChipRoot.tsx`、`bubble/CommWindow.tsx`、`bubble/useBubbleCards.ts`、`stack.tsx` 使用它。`stack.tsx` 用 `StackErrorBoundary` 包住每个面板。
-- 数据：`useStackActions.ts` 发 agentd `POST /approvals/:id/decision`、`/agent/interactions/:id/answer`、`/agent/interactions/:id/dismiss`；桥 `stack.decide`、`window.openMain`、`window.onPointer`、`window.setInteractiveRegions`；`data/reminders`。
-- 测试：单测 `dangerous-approve`、`error-page`。
 
 ### `ui/`
 

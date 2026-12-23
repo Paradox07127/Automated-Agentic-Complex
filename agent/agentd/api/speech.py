@@ -95,7 +95,7 @@ class SpeechMixin:
             return 400, {"error": str(error)}
         if reply_to is not None:
             self.server.inbox.drop_unread(reply_to["id"])
-        return self.server.say(text, source, not body.get("no_memory", False), body.get("look", False),
+        return self.server.say(text, source, look=body.get("look", False),
                                voice_timing=voice_timing, surface=body.get("surface"), quote=quote, reply_to=reply_to,
                                look_window=look_window, read_url=read_url, **options)
 

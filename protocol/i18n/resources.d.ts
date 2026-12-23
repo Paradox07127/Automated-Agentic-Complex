@@ -989,7 +989,7 @@ export interface Resources {
     },
     "importPane": {
       "busy": "上一项更改尚未完成",
-      "running": "导入中…",
+      "running": "导入​中…",
       "start": "导入动作…",
       "hint": "选择动作文件，可选配一首背景音乐",
       "drop": "也可直接将动作文件拖放到桌面角色上",
@@ -1165,7 +1165,7 @@ export interface Resources {
       "layers": "服装分层",
       "allShown": "已全部显示",
       "showAll": "全部显示",
-      "importMod": "导入外观模组",
+      "importMod": "导入​外观​模组",
       "removeTitle": "删除「{{name}}」",
       "removeNote": "将永久删除此外观及其模组设置，并将角色包恢复至导入前状态；完成后角色将重新加载",
       "wardrobe": "{{ta}}的衣柜",
@@ -9178,9 +9178,7 @@ export interface Resources {
       "actionFailed": "调整失败：{{reason}}"
     },
     "valueBox": {
-      "notNumber": "{{label}}没有更改：输入的不是数字。请输入 {{min}}–{{max}} 之间的数字",
-      "atMax": "{{label}}最大为 {{value}}{{unit}}，已按上限取值",
-      "atMin": "{{label}}最小为 {{value}}{{unit}}，已按下限取值"
+      "notNumber": "{{label}}没有更改：输入的不是数字。请输入 {{min}}–{{max}} 之间的数字"
     },
     "console": {
       "label": "Agentic Complex 菜单",
@@ -9308,9 +9306,7 @@ export interface Resources {
     },
     "comm": {
       "lost": "与后台服务的连接中断过，本轮回复可能没有显示完整。可在主窗口「对话」里看完整回复，或重新发送",
-      "failed": "本轮回复出错，原因未知，未能完整输出。可重新发送；反复出现时在「诊断」复制诊断信息",
-      "noReply": "后台服务一直没有回复这一轮。可重新发送；反复出现时退出并重新打开 Agentic Complex",
-      "stalled": "这句回复等了很久没有等到后续，可能没有显示完整。可在主窗口「对话」里看完整回复，或重新发送"
+      "failed": "本轮回复出错，原因未知，未能完整输出。可重新发送；反复出现时在「诊断」复制诊断信息"
     },
     "presence": {
       "state": {
@@ -9404,7 +9400,6 @@ export interface Resources {
           "cancel": "取消下载失败：{{reason}}"
         },
         "importFolder": "从文件夹导入",
-        "label": "语音：{{title}}",
         "openedPerms": "已在主窗口打开：设置 › 隐私与数据 › 系统权限",
         "goPerms": "前往系统权限",
         "openedVoice": "已在主窗口打开：功能 › 语音",
@@ -10234,9 +10229,6 @@ export interface Resources {
     "searchField": {
       "clear": "清除搜索"
     },
-    "select": {
-      "risky": "有风险"
-    },
     "slider": {
       "defaultMark": "默认 {{value}}"
     },
@@ -10258,6 +10250,11 @@ export interface Resources {
       },
       "empty": "未填写",
       "pick": "选择{{label}}"
+    },
+    "valueNote": {
+      "notNumber": "{{label}}没有更改：请输入数字",
+      "atMax": "{{label}}最大为 {{value}}{{unit}}，已按上限取值",
+      "atMin": "{{label}}最小为 {{value}}{{unit}}，已按下限取值"
     }
   };
   "userPlugins": {

@@ -38,7 +38,7 @@ Turn on [Read My Screen](app:features/plugins.screen_reading) first. Select some
 | Remember | Saves it to her [Memory](../talk/memory.md) |
 | Remind | Reminds you in 10 minutes, in 1 hour, or tomorrow at 9 AM. It is sent when you pick a time |
 
-When no text is selected, she reads what is on the clipboard. At most 7,900 characters of selected text are taken. The first three options are not saved to memory.
+When no text is selected, she reads what is on the clipboard. At most 7,900 characters of selected text are taken.
 
 ## Type when you click her
 

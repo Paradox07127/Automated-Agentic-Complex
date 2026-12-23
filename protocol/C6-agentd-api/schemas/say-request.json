@@ -13,9 +13,6 @@
     "look": {
       "type": "boolean"
     },
-    "no_memory": {
-      "type": "boolean"
-    },
     "voice_timing": {
       "anyOf": [
         {
@@ -204,8 +201,7 @@
   ],
   "examples": [
     {
-      "text": "帮我看看周报",
-      "no_memory": true
+      "text": "帮我看看周报"
     }
   ]
 }

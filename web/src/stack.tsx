@@ -7,7 +7,7 @@ import { getBridge, loadFakeBridge } from './bridge';
 import { trackKeyboardFocus } from './design/keyboardFocus';
 import { followReducedMotion } from './design/reduceMotion';
 import { LanguageRoot } from './shell/LanguageRoot';
-import { StackErrorBoundary } from './surfaces/stack/StackErrorBoundary';
+import { StackErrorBoundary } from './surfaces/desktop/StackErrorBoundary';
 import { applyInitialTheme } from './shell/useSystemTheme';
 
 // Native loads each desktop panel with its own hash path: `#/bubble`, `#/chip`, `#/dock`, `#/cmd`, `#/console`,

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { CharacterArt } from '../CharacterArt';
-import { pageKeysOff } from '../overlay';
+import { stepTab } from '../overlay';
 import { FormationMark } from './FormationMark';
 import styles from './HeadStrip.module.css';
 
@@ -26,8 +26,6 @@ export interface HeadStripProps {
   offline?: boolean;
   importing?: boolean;
   tabs?: boolean;
-  /** Q / E 前后换人，跳过不能选的；输入框里、弹层开着时不响应 */
-  keys?: boolean;
   onPick: (id: string) => void;
   onMenu?: (id: string, at: { x: number; y: number }) => void;
   add?: { label: string; onClick: () => void; disabled?: boolean; reason?: string | undefined };
@@ -147,39 +145,11 @@ export function HeadStrip(p: HeadStripProps) {
     if (rowRef.current) revealCurrent(rowRef.current);
   }, [p.current, ids]);
 
-  const now = { heads: p.heads, states, current: p.current, onPick: p.onPick };
-  const latest = useRef(now);
-  latest.current = now;
-  useEffect(() => {
-    if (!p.keys) return;
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.defaultPrevented) return;
-      const k = e.key.toLowerCase();
-      if ((k !== 'q' && k !== 'e') || pageKeysOff(e)) return;
-      const { heads, states: s, current, onPick } = latest.current;
-      const at = heads.findIndex((h) => h.id === current);
-      const n = heads.length;
-      if (at < 0) return;
-      for (let i = 1; i < n; i++) {
-        const j = (at + (k === 'e' ? i : n - i)) % n;
-        if (s[j]?.disabled) continue;
-        // The shell's command bar steps page tabs on the same keys; this one is handled.
-        e.preventDefault();
-        onPick(heads[j]!.id);
-        return;
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [p.keys]);
-
   const at = p.heads.findIndex((h) => h.id === p.current);
   const enabled = states.flatMap((s, i) => (s.disabled ? [] : [i]));
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!p.tabs || !(e.target as Element).closest('[data-head]')) return;
-    const after = enabled.find((i) => i > at) ?? enabled[0];
-    const before = enabled.findLast((i) => i < at) ?? enabled.at(-1);
-    const j = { ArrowRight: after, ArrowLeft: before, Home: enabled[0], End: enabled.at(-1) }[e.key];
+    const j = enabled[stepTab(e.key, enabled.indexOf(at), enabled.length) ?? -1];
     if (j === undefined) return;
     e.preventDefault();
     if (j === at) return;

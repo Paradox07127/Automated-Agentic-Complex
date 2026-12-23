@@ -261,9 +261,7 @@ function KernelPick({ acp }: { acp: AcpState }) {
                       </>
                     )}
                     <TableCell>
-                      <span className={styles.wrapTag}>
-                        <StatusTag state={usable(r) && why == null ? 'ok' : gated(r) || r.pending ? 'idle' : 'broken'} label={status} />
-                      </span>
+                      <StatusTag wrap state={usable(r) && why == null ? 'ok' : gated(r) || r.pending ? 'idle' : 'broken'} label={status} />
                     </TableCell>
                   </TableRow>
                 );

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { getBridge, type UnreadItem } from '../../../bridge';
-import { useBrief } from './useBrief';
+import { useBrief } from '../../../ui/useBrief';
 
 /** How long native's `notice` line and a 屏幕识读 receipt stay. */
 export const NOTICE_MS = 4000;

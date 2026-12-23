@@ -1,9 +1,30 @@
 import { useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
+import { clamp } from '../../../protocol/ui-bridge/values.mts';
+import { useBrief } from './useBrief';
 import styles from './Field.module.css';
 
 /** Drops float noise such as 0.30000000000000004. */
 export const tidy = (v: number) => Number(v.toFixed(6));
+
+/** Typed text as a number, full-width digits too; a comma counts only as a thousands separator ("1,000"), anything else is NaN. */
+export function parseNumber(text: string): number {
+  const s = text.normalize('NFKC').trim();
+  if (s === '' || (s.includes(',') && !/^[-+]?\d{1,3}(,\d{3})+(\.\d*)?$/.test(s))) return NaN;
+  const n = Number(s.replace(/,/g, ''));
+  return Number.isFinite(n) ? n : NaN;
+}
+
+const NOTE_MS = 4000;
+
+/** The field's own note for a few seconds: `tell(n)` with a typed number out of range, which took the limit, or NaN, which was refused. */
+export function useValueNote({ label, min, max, unit = '' }: { label: string; min: number; max: number; unit?: string | undefined }) {
+  const { t } = useTranslation('ui');
+  const [note, setNote] = useBrief<string>(NOTE_MS);
+  const tell = (n: number) =>
+    setNote(Number.isNaN(n) ? t('valueNote.notNumber', { label }) : n > max ? t('valueNote.atMax', { label, value: max, unit }) : n < min ? t('valueNote.atMin', { label, value: min, unit }) : null);
+  return [note && <span className={styles.limit} data-part="limit" role="status">{note}</span>, tell] as const;
+}
 
 export function Slot({ children }: { children?: ReactNode }) {
   return children == null ? null : <span className={styles.slot}>{children}</span>;
@@ -42,6 +63,7 @@ export function TypeIn({
 }) {
   const { t } = useTranslation('ui');
   const [draft, setDraftState] = useState<string | null>(null);
+  const [note, tell] = useValueNote({ label, min, max });
   // The box's text as typed, read by commit: Enter commits and the blur that follows finds nothing left to commit.
   const typed = useRef<string | null>(null);
   const setDraft = (s: string | null) => {
@@ -53,25 +75,30 @@ export function TypeIn({
     const s = typed.current;
     if (s === null) return;
     setDraft(null);
-    const n = Number(s);
-    if (disabled || s.trim() === '' || !Number.isFinite(n)) return;
-    onCommit(n);
+    if (disabled || s.trim() === '') return;
+    const n = parseNumber(s);
+    tell(n);
+    if (!Number.isNaN(n)) onCommit(n);
   };
   if (draft === null)
     return (
-      <button type="button" className={className} disabled={disabled} aria-label={t('clickToType', { label, value: text })} onClick={() => setDraft(String(value))}>
-        {children}
-      </button>
+      <>
+        <button type="button" className={className} disabled={disabled} aria-label={t('clickToType', { label, value: text })} onClick={() => setDraft(String(value))}>
+          {children}
+        </button>
+        {note}
+      </>
     );
   return (
     <input
       className={editClassName}
-      type="number"
+      role="spinbutton"
       inputMode="decimal"
+      autoComplete="off"
       aria-label={t('range', { label, min, max })}
-      min={min}
-      max={max}
-      step="any"
+      aria-valuenow={value}
+      aria-valuemin={min}
+      aria-valuemax={max}
       value={draft}
       autoFocus
       onChange={(e) => setDraft(e.currentTarget.value)}
@@ -84,6 +111,11 @@ export function TypeIn({
         if (e.key === 'Escape') {
           setDraft(null);
           onDone?.();
+        }
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          const n = parseNumber(draft);
+          setDraft(String(tidy(clamp((Number.isNaN(n) ? value : n) + (e.key === 'ArrowUp' ? 1 : -1), min, max))));
         }
       }}
     />

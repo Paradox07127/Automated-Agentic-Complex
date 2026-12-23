@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { RootErrorBoundary } from '../../src/shell/ErrorPage';
 import { createAppRouter } from '../../src/shell/router';
-import { StackErrorBoundary } from '../../src/surfaces/stack/StackErrorBoundary';
+import { StackErrorBoundary } from '../../src/surfaces/desktop/StackErrorBoundary';
 import { stubMatchMedia } from './mediaStub';
 import { WithQuery } from './withQuery';
 

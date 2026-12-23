@@ -41,12 +41,11 @@ export interface Bar {
   text: string;
   phase: Phase;
   reason: LineReason | null;
-  /** An error bar's code: the line's `error`, or `LOST` / `NO_REPLY` when the panel ended the line itself. */
+  /** An error bar's code: the line's `error`, or `LOST` when the feed broke off. */
   error: string | null;
   held: boolean;
-  /** ms left in the current timed phase; total is that phase's whole time. */
+  /** ms left in the current phase; Infinity while agentd works on the line, which it always ends itself. */
   left: number;
-  total: number;
   /** The line's `speak` and the first `utterance_id` it carried; absent on a thinking bar. */
   speak?: boolean;
   utterance?: string | null;
@@ -89,21 +88,12 @@ export type CommAction =
 const INTERRUPTED_MS = 4000;
 export const ERROR_MS = 8000;
 const FADE_MS = 200;
-/** A thinking bar whose line never came turns into a `NO_REPLY` error after this long. */
-const THINKING_MAX_MS = 120_000;
-/** A streaming bar that gets no event of its line for this long turns into a `STALLED` error and its line is closed. Longer
- * than agentd's own ends of a stalled reply (120 s without output, 210 s for a tool call), so only a line it lost ends here. */
-const STREAM_IDLE_MS = 240_000;
 
 /** Error codes of lines the panel ended itself. */
 const LOST = 'feed_lost';
-const NO_REPLY = 'no_reply';
-const STALLED = 'stream_stalled';
 const EMPTY = 'empty_reply';
-const ENDED: Record<string, 'surfaces:comm.lost' | 'surfaces:comm.noReply' | 'surfaces:comm.stalled' | 'domain:reply.empty'> = {
+const ENDED: Record<string, 'surfaces:comm.lost' | 'domain:reply.empty'> = {
   [LOST]: 'surfaces:comm.lost',
-  [NO_REPLY]: 'surfaces:comm.noReply',
-  [STALLED]: 'surfaces:comm.stalled',
   [EMPTY]: 'domain:reply.empty',
 };
 
@@ -132,11 +122,10 @@ export function lingerMs(text: string): number {
 /** The phase a final event moves a streaming bar to; null when nothing is left to show. */
 function settle(bar: Bar, e: LineEvent): Bar | null {
   if (!e.final) return bar;
-  if (e.error) return { ...bar, phase: 'error', error: e.error, left: ERROR_MS, total: ERROR_MS };
+  if (e.error) return { ...bar, phase: 'error', error: e.error, left: ERROR_MS };
   if (!bar.text.trim()) return null;
-  if (e.cancelled) return { ...bar, phase: 'interrupted', left: INTERRUPTED_MS, total: INTERRUPTED_MS };
-  const t = lingerMs(bar.text);
-  return { ...bar, phase: 'linger', left: t, total: t };
+  if (e.cancelled) return { ...bar, phase: 'interrupted', left: INTERRUPTED_MS };
+  return { ...bar, phase: 'linger', left: lingerMs(bar.text) };
 }
 
 const order = (bars: Bar[]) => [...bars.filter((b) => b.kind === 'main'), ...bars.filter((b) => b.kind === 'side')];
@@ -152,9 +141,9 @@ function onLine(s: CommState, e: LineEvent): CommState {
   const run = e.lane === 'agent' ? (e.final ? (s.run === id ? null : s.run) : id) : s.run;
   if (s.closed.includes(id)) return { ...s, run, closed: e.final ? s.closed.filter((x) => x !== id) : s.closed };
   const old = s.bars.find((b) => b.id === id);
-  const said = { speak: e.speak, utterance: old?.utterance ?? e.utterance_id, phase: 'streaming' as const, error: null, left: STREAM_IDLE_MS, total: STREAM_IDLE_MS };
+  const said = { speak: e.speak, utterance: old?.utterance ?? e.utterance_id, phase: 'streaming' as const, error: null, left: Infinity };
   if (old) {
-    const waiting = old.phase === 'thinking' || old.error === NO_REPLY;
+    const waiting = old.phase === 'thinking';
     if (waiting ? !e.text_delta && !e.final : old.phase !== 'streaming') return { ...s, run };
     // An accepted turn that ends without a word or an error: the model sent nothing, and the bar must not just vanish.
     const empty = waiting && e.final && !e.error && !e.cancelled && !e.text_delta.trim();
@@ -172,7 +161,7 @@ function onLine(s: CommState, e: LineEvent): CommState {
 function onAccepted(s: CommState, { id, side, plugin, conversation }: Extract<CommAction, { type: 'accepted' }>): CommState {
   if (s.bars.some((b) => b.id === id)) return s;
   const kind = side ? 'side' : 'main';
-  const fresh: Bar = { id, kind, text: '', phase: 'thinking', reason: null, error: null, held: false, left: THINKING_MAX_MS, total: THINKING_MAX_MS, plugin, conversation };
+  const fresh: Bar = { id, kind, text: '', phase: 'thinking', reason: null, error: null, held: false, left: Infinity, plugin, conversation };
   return { ...s, ...add(s, s.bars.filter((b) => b.phase !== 'thinking' || b.kind !== kind), fresh) };
 }
 
@@ -181,7 +170,7 @@ export const isLive = (b: Bar) => b.phase === 'thinking' || b.phase === 'streami
 
 function onLost(s: CommState): CommState {
   if (s.run === null && !s.bars.some(isLive)) return s;
-  const bars = s.bars.map((b): Bar => (isLive(b) ? { ...b, phase: 'error', error: LOST, left: ERROR_MS, total: ERROR_MS } : b));
+  const bars = s.bars.map((b): Bar => (isLive(b) ? { ...b, phase: 'error', error: LOST, left: ERROR_MS } : b));
   return { ...s, bars, run: null };
 }
 
@@ -194,23 +183,17 @@ function onDeleted(s: CommState, conversation: string): CommState {
 function onTick(s: CommState, dt: number): CommState {
   let changed = false;
   const bars: Bar[] = [];
-  const lost: string[] = [];
   for (const b of s.bars) {
-    if (b.phase !== 'fading' && b.held) {
+    if (isLive(b) || (b.phase !== 'fading' && b.held)) {
       bars.push(b);
       continue;
     }
     changed = true;
     const left = b.left - dt;
     if (left > 0) bars.push({ ...b, left });
-    else if (b.phase === 'thinking') bars.push({ ...b, phase: 'error', error: NO_REPLY, left: ERROR_MS, total: ERROR_MS });
-    else if (b.phase === 'streaming') {
-      bars.push({ ...b, phase: 'error', error: STALLED, left: ERROR_MS, total: ERROR_MS });
-      lost.push(b.id);
-    } else if (b.phase !== 'fading') bars.push({ ...b, phase: 'fading', left: FADE_MS });
+    else if (b.phase !== 'fading') bars.push({ ...b, phase: 'fading', left: FADE_MS });
   }
-  if (!changed) return s;
-  return { ...s, bars, closed: [...s.closed, ...lost] };
+  return changed ? { ...s, bars } : s;
 }
 
 export function commReducer(was: CommState, a: CommAction): CommState {

@@ -149,7 +149,7 @@ const centre = (b: CanvasRect, size: { w: number; h: number }, zoom: number): Ca
 /** The scale that fits `b` into `size` less `pad` on each side. */
 const fitScale = (b: CanvasRect, size: { w: number; h: number }, pad: number) => Math.min((size.w - pad * 2) / Math.max(b.w, 1), (size.h - pad * 2) / Math.max(b.h, 1));
 
-/** The view that shows every rect inside `size` less `pad`, centred, zoom within 50–200 %. */
+/** The view that shows every rect inside `size` less `pad`, centred. */
 export function fitView(rects: CanvasRect[], size: { w: number; h: number }, pad = 32): CanvasView {
   const b = boundsOf(rects);
   return centre(b, size, clampZoom(fitScale(b, size, pad)));

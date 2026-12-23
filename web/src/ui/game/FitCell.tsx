@@ -46,6 +46,7 @@ export function FitCell({ label, thumb, source, mark, pressed = false, pending, 
 
 /** 衣柜最后一格（.cr-fit.add） */
 export interface FitAddProps {
+  /** Breaks only at a space or U+200B (word-break: keep-all). */
   label: string;
   /** 0–1：正在导入的进度；不给是空闲 */
   progress?: number | undefined;
@@ -54,21 +55,7 @@ export interface FitAddProps {
   children?: ReactNode;
 }
 
-const KATAKANA = /[\u30a0-\u30ff]/;
-
-/** The words with a <wbr> between each two, for a label that may break only there (word-break: keep-all). */
-function wordBreaks(text: string, lang: string): ReactNode[] {
-  const out: ReactNode[] = [];
-  for (const { segment, index } of new Intl.Segmenter(lang, { granularity: 'word' }).segment(text)) {
-    // ICU cuts some katakana loanwords in two (インポート → イン ポート).
-    if (index > 0 && !(KATAKANA.test(text[index - 1]!) && KATAKANA.test(segment[0]!))) out.push(<wbr key={index} />);
-    out.push(segment);
-  }
-  return out;
-}
-
 export function FitAdd({ label, progress, disabledReason, onClick, children }: FitAddProps) {
-  const { i18n } = useTranslation();
   const off = disabledReason != null || progress != null;
   return (
     <button
@@ -88,7 +75,7 @@ export function FitAdd({ label, progress, disabledReason, onClick, children }: F
           <small>%</small>
         </span>
       )}
-      <span className={styles.lb}>{wordBreaks(label, i18n.language)}</span>
+      <span className={styles.lb}>{label}</span>
       {children}
     </button>
   );

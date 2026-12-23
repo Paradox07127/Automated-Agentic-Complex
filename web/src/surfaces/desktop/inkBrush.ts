@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
-import { glProgram } from './cards/cardRainbow';
+import { glProgram } from './gl';
 
 // Her ink strokes drawn with the game's brush textures: each stroke is a triangle strip along its centre line whose texture
 // runs along it, the texture's pressed start at the stroke's start and its dry tail over the stroke's dry end. One shared
