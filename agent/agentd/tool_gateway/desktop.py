@@ -4,7 +4,7 @@ import queue
 import threading
 import time
 
-from tool_gateway.computer_use import (ComputerControlClient, ComputerUseError, SHOW_TEXT, mcp_result, validate,
+from tool_gateway.computer_use import (CALL_SECONDS, ComputerControlClient, ComputerUseError, SHOW_TEXT, mcp_result, validate,
                                        wait_user)
 from tool_gateway.registry import tool_error
 
@@ -127,7 +127,7 @@ class DesktopLeases:
             opened = client is None
             if opened:
                 client = self._held[_lease(key)] = ComputerControlClient(config, key.native_session,
-                    allow_control=True, timeout=195)
+                    allow_control=True, timeout=CALL_SECONDS)
             pending = list(self._releasing) if opened else ()
             if key.conversation_id is not None:
                 self._owner[key.conversation_id] = key.run_id

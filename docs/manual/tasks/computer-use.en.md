@@ -47,7 +47,7 @@ Once she starts, “Computer Control in Progress” appears at the top of the ma
 2. She does one action.
 3. She reads the window again, checks the result, and then decides the next step.
 
-She can press buttons, fill in text, select text, click, right-click, double-click, drag, scroll and press shortcuts. One continuous job takes at most 30 steps or 3 minutes. Then she stops and tells you how far she got. Only one job at a time can control the computer.
+She can press buttons, fill in text, select text, click, right-click, double-click, drag, scroll and press shortcuts. There is no limit on steps or time: she goes on until the job is done. To end it early, click “Stop”. Only one job at a time can control the computer.
 
 For sign-in, payment, delete and send steps that you did not ask for clearly, she stops and asks. She judges this by understanding, not by a hard block. For important actions, make the last click yourself.
 

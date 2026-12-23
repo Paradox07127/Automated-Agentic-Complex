@@ -1,5 +1,6 @@
 """The kernel session and desktop bridge are scripted fakes; no model or desktop input is used."""
 import base64
+import itertools
 import json
 from pathlib import Path
 import sys
@@ -131,13 +132,14 @@ class DesktopTaskTests(unittest.TestCase):
         self.assertEqual((result['code'], result['actions']), ('stopped', 2))
         self.assertEqual([c[0] for c in self.bridge.calls], ['desktop_observe', 'desktop_observe', 'desktop_act'])
 
-    def test_step_limit_stops_a_looping_kernel(self):
-        result = self.run_task(('screenshot', {}), loop=True)
-        self.assertEqual((result['code'], result['actions']), ('action_limit', computer_toolset.MAX_STEPS))
-        self.assertEqual(len(self.bridge.calls), 1 + computer_toolset.MAX_STEPS, 'the read before the kernel starts is no step')
-        self.assertTrue(self.session.cancelled_seen)
-        result = self.run_task(('screenshot', {}), loop=True, args={'target': TARGET, 'goal': 'look', 'max_actions': 2})
-        self.assertEqual((result['code'], result['actions'], len(self.bridge.calls)), ('action_limit', 2, 3))
+    def test_a_task_of_many_steps_goes_on_to_its_end(self):
+        for mode, step in (('act', 'press'), ('guide', 'desktop_show')):
+            minutes = itertools.count(step=60)
+            steps = [(step, {'element_id': 'e0', **({'text': 'Here'} if mode == 'guide' else {})})] * 40
+            with self.subTest(mode=mode), patch.object(computer_toolset.time, 'monotonic', lambda: next(minutes)):
+                result = self.run_task(*steps, ('done', {'result': 'All filled in.'}),
+                                       args={'target': TARGET, 'goal': 'Fill in the form', 'mode': mode})
+            self.assertEqual((result['code'], result['actions'], result['result']), ('completed', 40, 'All filled in.'))
 
     def test_run_going_stale_cancels_before_the_next_action(self):
         state = {'current': True}

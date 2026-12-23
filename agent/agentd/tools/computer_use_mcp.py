@@ -7,8 +7,8 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from infra.mcp_stdio import serve_stdio
-from tool_gateway.computer_use import (ComputerControlClient, ComputerControlConfig, ComputerUseError, MAX_REQUEST, TOOLS,
-                                       mcp_result)
+from tool_gateway.computer_use import (CALL_SECONDS, ComputerControlClient, ComputerControlConfig, ComputerUseError, MAX_REQUEST,
+                                       TOOLS, mcp_result)
 
 
 def serve(client, source=sys.stdin.buffer, output=sys.stdout):
@@ -36,7 +36,7 @@ def main():
     parser.add_argument("--mode", choices=("read_only", "workspace_write"), default="read_only")
     args = parser.parse_args()
     client = ComputerControlClient(ComputerControlConfig(args.socket), args.session_id,
-                                   allow_control=args.mode == "workspace_write", timeout=195)
+                                   allow_control=args.mode == "workspace_write", timeout=CALL_SECONDS)
     serve(client)
 
 
