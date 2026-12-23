@@ -35,18 +35,11 @@
 }
 
 .head {
+  composes: paper from '../../ui/game/SegPaper.module.css';
   display: flex;
   align-items: center;
   gap: 12px;
   min-width: 0;
-}
-
-/* On the light page the range switch takes the paper look a light SRow hands GameSeg. */
-:global([data-theme='light']) .head {
-  --plate-seg-track: var(--ef-kit-seg-paper-track);
-  --plate-seg-knob: var(--ef-kit-seg-paper-knob);
-  --plate-seg-knob-ink: var(--ef-kit-seg-paper-knob-ink);
-  --plate-seg-ink: var(--ef-kit-seg-paper-ink);
 }
 
 .count {

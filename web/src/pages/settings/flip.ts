@@ -46,7 +46,7 @@ export function dailyOnAfter(saved: void | Promise<boolean>, model: { notify: (t
 }
 
 /** How long a plug-in switch's backend restart reads as under way: it takes about a minute on Windows. */
-export const SWITCH_RESTART_MS = 90_000;
+const SWITCH_RESTART_MS = 90_000;
 
 export interface Switching {
   id: PluginId;

@@ -1,0 +1,7 @@
+/* A GameSeg on a light ground takes the paper look (.cr-band .fg .g-seg): what holds the switch composes this. */
+:global([data-theme='light']) .paper:not([data-theme='dark']) {
+  --plate-seg-track: var(--ef-kit-seg-paper-track);
+  --plate-seg-knob: var(--ef-kit-seg-paper-knob);
+  --plate-seg-knob-ink: var(--ef-kit-seg-paper-knob-ink);
+  --plate-seg-ink: var(--ef-kit-seg-paper-ink);
+}

@@ -2,6 +2,7 @@
    left end; the title 34 px in at 15 px regular, the controls at their own width on the right (a page may fix the column
    with --cw). In a light page the plate takes the theme's tokens; tone="dark" is the character panel's row (.cr .g-row). */
 .row {
+  composes: paper from './game/SegPaper.module.css';
   --sr-plate: var(--ef-k-row);
   --sr-rim: var(--ef-k-row-rim);
   --sr-ink: var(--ef-hud-ink);
@@ -28,11 +29,6 @@
   --sr-ink: var(--ef-text-1);
   --sr-ink-2: var(--ef-text-2);
   --sr-deco: var(--ef-text-1);
-  /* A segmented switch on this light plate takes the paper look (.cr-band .fg .g-seg). */
-  --plate-seg-track: var(--ef-kit-seg-paper-track);
-  --plate-seg-knob: var(--ef-kit-seg-paper-knob);
-  --plate-seg-knob-ink: var(--ef-kit-seg-paper-knob-ink);
-  --plate-seg-ink: var(--ef-kit-seg-paper-ink);
 }
 
 /* The character panel's row: a darker flat plate, 14.5 px titles, a 12 px right end. */

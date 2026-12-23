@@ -6,7 +6,6 @@
  "src/bridge/character.ts: MocapLiveStopResult",
  "src/bridge/character.ts: MocapQuality",
  "src/bridge/character.ts: MotionTryResult",
- "src/bridge/character.ts: PackageCheckResult",
  "src/bridge/character.ts: PackageOutcome",
  "src/bridge/character.ts: VoicePackImportResult",
  "src/bridge/components.ts: WireComponentIndex",

@@ -168,7 +168,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 ### `features/help/`
 
 - Does: the 公告 (notices) window. It shows notices, the manual and what to do about errors, over the current page.
-- Entry: the shell's `CmdPalette.tsx`, the settings groups `Services.tsx` and `Model.tsx`, `pages/home/Page.tsx`, `pages/features/Detail.tsx` and `features/message/GuideActions.tsx` open it with `openHelp` from `help/open.ts`. The shell's `Layout.tsx` listens for the `OPEN_HELP` event and mounts the lazily loaded `HelpPanel`.
+- Entry: the shell's `CmdPalette.tsx`, the settings groups `Services.tsx` and `Model.tsx`, `pages/home/Page.tsx`, `pages/features/Detail.tsx` and `features/message/GuideActions.tsx` open it with `openHelp` from `help/open.ts`. The shell's `Layout.tsx` listens for the `OPEN_HELP` event and mounts the lazily loaded `HelpPanel`. The chat page and the Operator's voice pane open a failure's troubleshooting article with `TroubleLink`.
 - Data: agentd `/say` (`ManualTab.tsx`); bridge `logs.errors`, `open.url`; `data/releaseMail`.
 - Tests: unit `help-panel`, `fix-look`; e2e `help-panel`.
 

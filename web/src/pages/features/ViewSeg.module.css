@@ -1,11 +1,5 @@
 /* On the light top bar the switch takes the paper look a light SRow hands it (.cr-band .fg .g-seg). */
 .view {
+  composes: paper from '../../ui/game/SegPaper.module.css';
   display: contents;
-}
-
-:global([data-theme='light']) .view {
-  --plate-seg-track: var(--ef-kit-seg-paper-track);
-  --plate-seg-knob: var(--ef-kit-seg-paper-knob);
-  --plate-seg-knob-ink: var(--ef-kit-seg-paper-knob-ink);
-  --plate-seg-ink: var(--ef-kit-seg-paper-ink);
 }

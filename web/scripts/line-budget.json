@@ -17,8 +17,10 @@
     "src/surfaces": 12173,
     "src/ui": 13252,
     "styles": 49014,
-    "tests": 57123,
+    "tests": 58600,
     "texts": 35365
   },
-  "reasons": []
+  "reasons": [
+    "tests: +379 lines over the first budget from the tests of the fixes merged with it (settings foot bar, chat approvals, reminders, import notes); each covers a behaviour no test had."
+  ]
 }

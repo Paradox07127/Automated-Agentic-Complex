@@ -168,7 +168,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 ### `features/help/`
 
 - 作用：「公告」窗。它在当前页上方显示公告、手册和报错的处理办法。
-- 入口：外壳的 `CmdPalette.tsx`、设置分组 `Services.tsx` 和 `Model.tsx`、`pages/home/Page.tsx`、`pages/features/Detail.tsx`、`features/message/GuideActions.tsx` 调 `help/open.ts` 的 `openHelp` 打开它。外壳的 `Layout.tsx` 监听 `OPEN_HELP` 事件，懒加载并挂上 `HelpPanel`。
+- 入口：外壳的 `CmdPalette.tsx`、设置分组 `Services.tsx` 和 `Model.tsx`、`pages/home/Page.tsx`、`pages/features/Detail.tsx`、`features/message/GuideActions.tsx` 调 `help/open.ts` 的 `openHelp` 打开它。外壳的 `Layout.tsx` 监听 `OPEN_HELP` 事件，懒加载并挂上 `HelpPanel`。对话页和角色语音页用 `TroubleLink` 从一条失败打开对应的排障文章。
 - 数据：agentd `/say`（`ManualTab.tsx`）；桥 `logs.errors`、`open.url`；`data/releaseMail`。
 - 测试：单测 `help-panel`、`fix-look`；e2e `help-panel`。
 
