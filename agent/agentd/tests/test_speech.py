@@ -296,18 +296,39 @@ class UtteranceTest(unittest.TestCase):
         self.assertTrue(wait_for(lambda: len(tts.bodies) == 2))
         relay.receipt(ids[0], "started", 0, 48000)
         relay.receipt(ids[0], "ended", 89600, 48000)
-        refs = relay.hold(0.4)
+        now = [relay.clock()]
+        relay.clock = lambda: now[0]
+        refs = relay.hold(60)
         self.assertEqual([(r["clause_id"], r["spoken_text_revision"]) for r in refs], [(f"{utterance_id}.c1", 2)])
-        self.assertEqual(relay.hold(0.4), [])  # asked again: only longer
+        self.assertEqual(relay.hold(60), [])  # asked again: only longer
         relay.add_clause(utterance_id, "第三句。")
         relay.end_utterance(utterance_id)
         release.set()
         self.assertFalse(wait_for(lambda: len(tts.bodies) > 2, 0.2))
+        now[0] += 61
+        with relay._wake:  # the worker reads the clock again
+            relay._wake.notify_all()
         self.assertEqual(self.states(relay, utterance_id, 3), ["ready"] * 3)
         self.assertEqual([(b["clause_id"], b["clause_index"], b["spoken_text_revision"]) for _, b in tts.bodies[2:]],
                          [(f"{utterance_id}.c1", 0, 2), (f"{utterance_id}.c2", 1, 2)])
         for stream in self.streams(self.collect(relay, 4)).values():
             self.assertIsNone(c2.check([json.dumps(line) for line in stream]))
+
+    def test_a_clause_heard_whole_whose_end_is_told_after_the_hold_is_not_said_again(self):
+        for texts in (["只有一句。"], ["第一句。", "第二句。"]):
+            with self.subTest(clauses=len(texts)):
+                tts, relay = self.relay()
+                utterance_id, ids = self.spoken(relay, texts)
+                self.states(relay, utterance_id, len(texts))
+                relay.receipt(ids[0], "started", 0, 48000)
+                relay.hold(60)
+                self.assertEqual(relay.receipt(ids[0], "ended", 89600, 48000), (True, None))
+                relay.release()
+                self.assertEqual(self.states(relay, utterance_id, len(texts)), ["ready"] * len(texts))
+                self.assertTrue(relay._utterances[utterance_id].finished.wait(2))
+                self.assertEqual([(b["text"], b["clause_index"], b["spoken_text_revision"]) for _, b in tts.bodies[len(texts):]],
+                                 [(text, n, 2) for n, text in enumerate(texts[1:])])
+                self.assertEqual((relay.heard_utterance(utterance_id), relay.interrupted()), (texts[0], None))
 
     def test_a_chinese_voice_is_sent_the_spoken_text_and_keeps_the_written_one(self):
         tts, relay = self.relay()

@@ -607,9 +607,27 @@ class SpeechRelay:
             speech.played, speech.receipt_at = state, self.clock()
             speech.played_samples = round(sample * SAMPLE_RATE / rate)
             speech.began = speech.began or state in PLAYING or speech.played_samples > 0
-            if speech.replaced_by is not None and not self._utterances[speech.v2["utterance_id"]].cut:
+            if speech.replaced_by is not None and not self._utterances[speech.v2["utterance_id"]].cut \
+                    and not (state == "ended" and self._drop_repeat(speech)):
                 return False, "superseded"
             return True, None
+
+    def _drop_repeat(self, speech):
+        """Whether hold()'s repeat of a clause that was heard whole after all was still queued: it is then over unsaid."""
+        repeat = speech
+        while repeat.replaced_by is not None:
+            repeat = repeat.replaced_by
+        utterance = self._utterances[speech.v2["utterance_id"]]
+        if repeat not in utterance.queue:
+            return False
+        utterance.queue.remove(repeat)
+        utterance.base += 1  # the clauses after it are the revision's first
+        for clause in utterance.queue:
+            clause.v2["clause_index"] -= 1
+        repeat.state, repeat.prepared = "ready", None
+        repeat.done.set()
+        self._wake.notify_all()
+        return True
 
     def heard(self, speech_id):
         """(the part of the text the user heard, the whole text), without inline sounds."""
