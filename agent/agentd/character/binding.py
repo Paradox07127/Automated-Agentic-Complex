@@ -65,10 +65,12 @@ def _titled(record):
 
 
 def _untitled(record):
+    """record with that name beside the persona, where it is kept and nothing reads it."""
     if not _titled(record):
         return record
     overrides = {key: value for key, value in record["persona"]["overrides"].items() if key != "user_title"}
-    rest = {key: value for key, value in record.items() if key != "persona"}
+    rest = {**{key: value for key, value in record.items() if key != "persona"},
+            "user_title": record["persona"]["overrides"]["user_title"]}
     return {**rest, "persona": {"overrides": overrides}} if overrides else rest
 
 

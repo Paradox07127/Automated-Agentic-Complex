@@ -127,8 +127,9 @@ class BindingsTest(BindingCase):
                 move_user_title(self.server)
                 self.assertEqual((memory.title(), self.server.user_title()), (name, name))
                 self.assertEqual(json.loads(self.path.read_text(encoding="utf-8"))["characters"],
-                                 {"aster": {}, "birch": {"motion": {"driver": "generated"},
-                                                         "persona": {"overrides": {"identity": "测试员"}}}})
+                                 {"aster": {"user_title": "队长"},
+                                  "birch": {"motion": {"driver": "generated"}, "user_title": "老师",
+                                            "persona": {"overrides": {"identity": "测试员"}}}})
                 memory.delete(memory.visible(None)[0]["fact_id"])
                 self.server.bindings = self.load()
                 move_user_title(self.server)
