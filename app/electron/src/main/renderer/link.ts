@@ -27,8 +27,6 @@ export const hostSocketPath = (supportDir: string, uid: number): string => runEn
 /** Passed to the Windows renderer as `--agentic-complex-host-socket`. */
 export const hostPipePath = (supportDir: string): string => runEndpoint(supportDir, 'avatar', 'windows', 0);
 
-/** The character page's preview pipe, which this shell's process `pid` creates (`--agentic-complex-preview-rendezvous`). */
-export const previewPipePath = (supportDir: string, pid: number): string => runEndpoint(supportDir, `preview-${pid}`, 'windows', 0);
 
 export type LinkEvent =
   | { kind: 'hello'; hello: AvatarHello }
