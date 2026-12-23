@@ -19,10 +19,12 @@
       "type": [
         "string",
         "null"
-      ]
+      ],
+      "minLength": 1
     },
     "detail": {
-      "type": "string"
+      "type": "string",
+      "minLength": 1
     },
     "at_ms": {
       "type": "integer"

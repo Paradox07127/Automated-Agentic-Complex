@@ -8,7 +8,8 @@
       "type": [
         "number",
         "null"
-      ]
+      ],
+      "minimum": 0
     },
     "front": {
       "type": "object",
@@ -88,37 +89,48 @@
       "type": "object",
       "properties": {
         "key_idle_s": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "pointer_idle_s": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "scroll_idle_s": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "click_idle_s": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "keys_10s": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "keys_60s": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "clicks_10s": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "scrolls_30s": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "moves_10s": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "switches_60s": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "near_clicks_10s": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         }
       },
       "required": [],
@@ -146,7 +158,9 @@
       "type": [
         "number",
         "null"
-      ]
+      ],
+      "minimum": 0,
+      "maximum": 1
     },
     "screen_mode": {
       "enum": [

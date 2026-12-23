@@ -2,7 +2,8 @@
   "type": "object",
   "properties": {
     "session_id": {
-      "type": "string"
+      "type": "string",
+      "minLength": 1
     },
     "mode": {
       "enum": [
@@ -19,7 +20,8 @@
       "type": "string"
     },
     "seq": {
-      "type": "integer"
+      "type": "integer",
+      "minimum": 0
     },
     "bars": {
       "type": "array",
@@ -33,10 +35,12 @@
             "type": "number"
           },
           "width": {
-            "type": "number"
+            "type": "number",
+            "exclusiveMinimum": 0
           },
           "height": {
-            "type": "number"
+            "type": "number",
+            "exclusiveMinimum": 0
           }
         },
         "required": [
@@ -50,9 +54,19 @@
     },
     "lines": {},
     "text": {},
-    "input": {},
+    "input": {
+      "enum": [
+        "move",
+        "key",
+        "click",
+        "drag",
+        "wheel"
+      ]
+    },
     "draft_id": {
-      "type": "string"
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
     },
     "unbound": {
       "const": true
@@ -61,10 +75,12 @@
       "type": "object",
       "properties": {
         "pid": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 1
         },
         "window_id": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 1
         },
         "bounds": {
           "type": "object",
@@ -76,10 +92,12 @@
               "type": "number"
             },
             "width": {
-              "type": "number"
+              "type": "number",
+              "exclusiveMinimum": 0
             },
             "height": {
-              "type": "number"
+              "type": "number",
+              "exclusiveMinimum": 0
             }
           },
           "required": [
@@ -91,10 +109,13 @@
           "additionalProperties": false
         },
         "focus_id": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
         },
         "caret_offset": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         }
       },
       "required": [
@@ -102,10 +123,17 @@
         "window_id",
         "bounds"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "dependentRequired": {
+        "caret_offset": [
+          "focus_id"
+        ]
+      }
     },
     "request_id": {
-      "type": "string"
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
     }
   },
   "required": [
@@ -114,6 +142,11 @@
     "phase"
   ],
   "additionalProperties": false,
+  "dependentRequired": {
+    "target": [
+      "draft_id"
+    ]
+  },
   "examples": [
     {
       "session_id": "b02882780445dcf3b6593e27",

@@ -1,12 +1,11 @@
 // What the renderer said of a character's package it did not load, as character.list marks her: kept until a launch or
 // switch shows her, or the catalog names another package file for her.
+import errors from '../../../../../protocol/errors/errors.json' with { type: 'json' };
 import type { Failure } from '../../common/c3.ts';
 import type { CharacterEvent } from '../../common/switch.ts';
 import { readCatalogDocument } from '../catalog.ts';
 
-/** The renderer's codes for a package it does not load (protocol/errors/errors.json). */
-const PACKAGE_CODES: ReadonlySet<string> = new Set(['load_failed', 'pack_rejected', 'pack_frame_missing', 'pack_clip_missing',
-  'expression_mapping_unadaptable']);
+const PACKAGE_CODES: ReadonlySet<string> = new Set(errors.errors.filter((e) => 'package' in e).map((e) => e.code));
 
 /** The package file `catalog` names for a character now; null for none or an unreadable catalog. */
 export const catalogPackage = (catalog: string) => (id: string): string | null => {

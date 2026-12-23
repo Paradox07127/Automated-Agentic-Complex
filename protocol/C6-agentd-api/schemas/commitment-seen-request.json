@@ -2,7 +2,8 @@
   "type": "object",
   "properties": {
     "revision": {
-      "type": "integer"
+      "type": "integer",
+      "minimum": 2
     }
   },
   "required": [

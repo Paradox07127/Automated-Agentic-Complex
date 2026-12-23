@@ -142,12 +142,6 @@ class OpenAiRouteTest(Case):
         self.assertEqual(check(endpoint(self.url, f"sk-abc\n{secret}"), "voice_a", "zh")["reason"], "invalid_token")
         self.assertEqual(self.service.requests, [])
 
-    def test_the_saved_key_does_not_go_to_another_address(self):
-        other = self.serve(FakeService())
-        self.assertEqual(self.request({"url": f"http://127.0.0.1:{other.server_port}/kokoro"}),
-                         (503, {"error": "no_tts"}))
-        self.assertEqual((other.requests, self.service.requests), ([], []))
-
 
 if __name__ == "__main__":
     unittest.main()

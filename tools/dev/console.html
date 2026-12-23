@@ -489,7 +489,7 @@ const card = (tone, name, pill, detail) =>
 
 function gateRuns(g) {
   const land = (g.land?.runs ?? []).map((r) => [`land ${r.n}`, `#${r.n} ${r.result === 'PASS' ? '通过' : r.result === 'FAIL' ? '红' : '运行中'}`, TONES[r.result] ?? 'wait', r]);
-  const daemon = g.daemon_runs.map((r) => [`daemon ${r.key}`, r.key === 'last' ? '守护·验证' : '守护·最近红', TONES[r.result] ?? 'off', r]);
+  const daemon = g.daemon_runs.map((r) => [`daemon ${r.key}`, { last: '守护·验证', last_red: '守护·最近红', last_mac_red: '守护·mac 最近红' }[r.key], TONES[r.result] ?? 'off', r]);
   return [...land, ...daemon];
 }
 

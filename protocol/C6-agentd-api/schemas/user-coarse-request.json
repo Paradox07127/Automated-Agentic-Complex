@@ -8,7 +8,8 @@
       "type": [
         "number",
         "null"
-      ]
+      ],
+      "minimum": 0
     },
     "locked": {
       "type": "boolean"
@@ -68,7 +69,9 @@
       "type": [
         "number",
         "null"
-      ]
+      ],
+      "minimum": 0,
+      "maximum": 1
     },
     "screen_mode": {
       "enum": [
@@ -83,19 +86,24 @@
       "type": "object",
       "properties": {
         "key_idle_s": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "pointer_idle_s": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "keys_10s": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "keys_60s": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "switches_60s": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         }
       },
       "required": [],

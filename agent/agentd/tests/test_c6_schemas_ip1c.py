@@ -3,6 +3,7 @@ route_registry names."""
 import datetime
 from pathlib import Path
 import sys
+import threading
 import time
 from types import SimpleNamespace
 import unittest
@@ -27,7 +28,7 @@ class WriteBodiesTest(unittest.TestCase):
     def call(self, method, path, body=None, token=c6.UI, status=200):
         """The body of a request that must answer status, after checking it against its route's response schema."""
         route = next(r for r in REGISTRY if r.method == method and matches(r.path, path.split("?")[0]))
-        if body is None and method != "DELETE":
+        if body is None and method not in ("GET", "DELETE"):
             body = {}
         code, reply = self.fixture.send(method, path, token, body)
         self.assertEqual(code, status, (method, path, reply))
@@ -134,6 +135,27 @@ class WriteBodiesTest(unittest.TestCase):
         self.call("POST", f"/agent/scopes/{scope}/revoke")
         [question] = self.agent.interactions.list()
         self.call("POST", f"/agent/interactions/{question['request_id']}/dismiss", {"expected_version": question["revision"]})
+
+    def test_an_answered_approval_of_a_file_edit(self):
+        store, interactions = self.agent.store, self.agent.interactions
+        store.begin("edit-run", self.fixture.params["conversation_id"], self.server.character, 1)
+        preview = {"source": "agentd", "title": "Edit notes.md", "kind": "edit",
+                   "raw_input": {"path": "/Users/demo/work/orbit/notes.md", "lines": [1, 2]}}
+        allowed = []
+        asking = threading.Thread(target=lambda: allowed.append(interactions.approve(
+            "edit-run", preview, valid=lambda: True, character_id=self.server.character)))
+        asking.start()
+        self.addCleanup(asking.join, 5)
+        self.addCleanup(interactions.close)
+        deadline = time.monotonic() + 5
+        while not (cards := [r for r in interactions.list() if r["kind"] == "approval"]) and time.monotonic() < deadline:
+            time.sleep(0.01)
+        [card] = cards
+        self.assertIn(card["request_id"], [r["request_id"] for r in self.call("GET", "/agent/interactions")["requests"]])
+        self.call("POST", f"/agent/interactions/{card['request_id']}/answer",
+                  {"expected_version": card["revision"], "answers": {"decision": ["allow"]}})
+        asking.join(5)
+        self.assertEqual(allowed, [None])  # a refusal raises
 
     def test_tasks_and_deliveries(self):
         tasks = self.server.tasks

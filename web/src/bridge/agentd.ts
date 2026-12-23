@@ -151,7 +151,7 @@ export const readBreezeReferences = (character: string, language: string) =>
 export const readBreezeVoice = (character: string) => get<WireBreezeVoice>(`/characters/${seg(character)}/voice/breeze`);
 
 /** Synthesizes a short line on `url` (or the running address) without playing it (main surface only). */
-export const testVoice = (body: { url?: string; token?: string }) => post<WireVoiceTest>('/voice/test', body);
+export const testVoice = (body: { token?: string }) => post<WireVoiceTest>('/voice/test', body);
 
 /** The voice a character speaks with, from her effective binding; null when neither her package nor the user names one (main surface only). */
 export const readVoiceBinding = (character: string) =>

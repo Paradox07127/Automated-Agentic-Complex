@@ -2,7 +2,9 @@
   "type": "object",
   "properties": {
     "behavior_id": {
-      "type": "string"
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
     },
     "phase": {
       "enum": [
@@ -11,13 +13,18 @@
       ]
     },
     "at_ms": {
-      "type": "integer"
+      "type": "integer",
+      "minimum": 0
     },
     "point": {
       "type": "array",
       "items": {
-        "type": "number"
-      }
+        "type": "number",
+        "minimum": -100000,
+        "maximum": 100000
+      },
+      "minItems": 2,
+      "maxItems": 2
     }
   },
   "required": [

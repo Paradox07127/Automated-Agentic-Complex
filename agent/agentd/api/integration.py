@@ -1,13 +1,10 @@
 from collections import OrderedDict
 import math
-import re
 import secrets
 import threading
 import time
 from urllib.parse import parse_qs, urlparse
 
-from api.views import MAX_FACT
-from brain.markers import MOTION_SECONDS
 from brain.persona import cue
 from daemon.announce import COUNTED
 from observation.timeline import SEGMENT_S
@@ -17,12 +14,7 @@ from traces.trace_store import new_trace_id
 
 KIND = "integration_notice"
 SAY_KIND = "integration_say"
-SOURCE = re.compile(r"[A-Za-z0-9._-]{1,40}")
-NOTICE_MAX = 2000
-SAY_MAX = 200
-PHRASE_MAX = 160
 GESTURE_SECONDS = 3
-REMINDER_MAX = 200
 REMINDER_AHEAD = 366 * 86400
 REMINDER_WINDOW = 600  # seconds a reminder card waits for the user; agentd's hook cards wait about a minute
 PROPOSALS = 256
@@ -44,14 +36,6 @@ def route(h, method, path):
                 "/integration/motions": _motions}[path](h, query)
     {"/integration/notify": _notify, "/integration/say": _say, "/integration/motion": _motion,
      "/integration/reminders": _propose_reminder, "/integration/memory": _propose_fact}[path](h, h.body())
-
-
-def _source(body):
-    return SOURCE.fullmatch(body.get("source", "external")) is not None
-
-
-def _text(value, limit):
-    return value if value.strip() and len(value) <= limit else None
 
 
 def _speakable(server, kind):
@@ -81,9 +65,7 @@ def _card(h, kind, source, text, reason):
 
 
 def _notify(h, body):
-    text = _text(body["text"], NOTICE_MAX)
-    if text is None or not _source(body):
-        return h.json(400, {"error": "invalid_payload"})
+    text = body["text"]
     server, source = h.server, body.get("source", "external")
     speak, reason = _speakable(server, KIND)
     if speak:
@@ -104,9 +86,7 @@ def _notify(h, body):
 
 
 def _say(h, body):
-    text = _text(body["text"], SAY_MAX)
-    if text is None or not _source(body):
-        return h.json(400, {"error": "invalid_payload"})
+    text = body["text"]
     server, source = h.server, body.get("source", "external")
     speak, reason = _speakable(server, SAY_KIND)
     if speak:
@@ -121,9 +101,7 @@ def _say(h, body):
 
 
 def _motion(h, body):
-    phrase, seconds = _text(body["phrase"], PHRASE_MAX), body.get("seconds", GESTURE_SECONDS)
-    if phrase is None or not MOTION_SECONDS[0] <= seconds <= MOTION_SECONDS[1]:
-        return h.json(400, {"error": "invalid_payload"})
+    phrase, seconds = body["phrase"], body.get("seconds", GESTURE_SECONDS)
     server = h.server
     motion = getattr(server, "motion", None)
     if motion is None:
@@ -146,8 +124,8 @@ def _motions(h, query):
 
 
 def _propose_reminder(h, body):
-    text, due_at, now = _text(body["text"], REMINDER_MAX), body["due_at"], time.time()
-    if text is None or not _source(body) or not math.isfinite(due_at) or not now < due_at <= now + REMINDER_AHEAD:
+    text, due_at, now = body["text"], body["due_at"], time.time()
+    if not now < due_at <= now + REMINDER_AHEAD:
         return h.json(400, {"error": "invalid_payload"})
     server = h.server
     if server.commitments is None:
@@ -205,9 +183,7 @@ def _memory_search(h, query):
 
 
 def _propose_fact(h, body):
-    text, kind = _text(body["text"], MAX_FACT), body.get("kind", "fact")
-    if text is None or not _source(body):
-        return h.json(400, {"error": "invalid_payload"})
+    text, kind = body["text"], body.get("kind", "fact")
     memory = h.server.memory
     if memory is None:
         return h.json(503, {"error": "no_memory"})

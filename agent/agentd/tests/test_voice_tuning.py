@@ -176,8 +176,8 @@ class PreviewTest(RouteCase):
             asked = []
             with mock.patch("api.speech.engine_preview", lambda engine, request: asked.append(request) or {}):
                 body = {"character": "aster", "text": "下午 3:20 见", "tuning": EMPTY}
-                for emotion in ("happy", None):
-                    self.assertEqual(self.request("POST", "/voice/preview", {**body, "emotion": emotion})[0], 200)
+                for chosen in ({"emotion": "happy"}, {}):
+                    self.assertEqual(self.request("POST", "/voice/preview", body | chosen)[0], 200)
                 self.assertEqual(self.request("POST", "/voice/preview", {**body, "emotion": "bored"})[0], 400)
         happy, calm = asked
         said = [speech_fields({**EMPTY_BREEZE, "emotion_strength": strength}, happy) for strength in (1, 1.5, 3)]

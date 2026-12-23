@@ -245,8 +245,6 @@ def route(handler, method, path):
             return reply(202, {"task_id": task[1], "cancellation_requested": True})
         if item["state"] == "accepted":
             return reply(409, {"error": "task_already_accepted"})
-        if len(body.get("text", "")) > 8000:
-            return reply(400, {"error": "invalid_payload"})
         for background in controller.jobs.store.list(limit=None):
             run = controller.store.get(background['run_id'])
             if run and run.get('task_id') == task[1]:

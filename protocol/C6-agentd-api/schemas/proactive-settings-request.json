@@ -9,9 +9,15 @@
       "items": {
         "type": "array",
         "items": {
-          "type": "integer"
-        }
-      }
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1439
+        },
+        "minItems": 2,
+        "maxItems": 2,
+        "uniqueItems": true
+      },
+      "maxItems": 8
     }
   },
   "required": [],

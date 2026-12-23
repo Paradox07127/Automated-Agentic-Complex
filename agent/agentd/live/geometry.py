@@ -24,10 +24,6 @@ def projection(frame, x, y, width=0, height=0, *, input_point=False):
 TILE = 64
 
 
-def tile_count(width, height):
-    return ((width + TILE - 1) // TILE) * ((height + TILE - 1) // TILE)
-
-
 def changes(previous, regions, seq, same):
     if not previous:
         return None

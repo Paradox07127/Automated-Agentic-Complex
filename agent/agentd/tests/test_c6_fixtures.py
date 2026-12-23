@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from infra.schema import problems
+from infra.schema import load, problems
 from infra.secrets import MemorySecrets
 from support import enable_plugins, dev_character
 from brain.egress import EgressPolicy  # noqa: E402
@@ -78,7 +78,7 @@ PROFILE = "00000000-0000-4000-8000-000000000001"
 
 
 def schema(name):
-    return json.loads((SCHEMAS / name).read_text(encoding="utf-8"))
+    return load(SCHEMAS / name)
 
 
 def at(value, path):
@@ -100,6 +100,8 @@ BAD_BODIES = {
     "approval-decision-request.json": ({"decision": "allow", "generation": 1, "note": "x"}, "note"),
     "session-start-request.json": ({"target": "gemini", "cwd": "/tmp", "prompt": "p"}, "target"),
     "reset-request.json": ({"confirm": "yes"}, "confirm"),
+    "commitment-snooze-request.json": ({"minutes": 1441}, "minutes"),
+    "observation-quiet-request.json": ({"until": float("inf")}, "until"),
 }
 # GET routes whose bodies need rows or files seed_reads does not make; no body of theirs is checked here.
 NOT_SEEDED = {"/components", "/live/key", "/motion/settings", "/motions/library", "/mocap/settings", "/mocap/health",
@@ -128,12 +130,13 @@ def fitting(schema, rng, root, key=None):
                                   else ["null", "boolean", "integer", "string"])
     kind = rng.choice(kind) if isinstance(kind, list) else kind
     if kind in ("integer", "number"):
-        low, high = schema.get("minimum", -1), schema.get("maximum", 10 ** 6)
+        low, high = schema.get("minimum", schema.get("exclusiveMinimum", -2) + 1), schema.get("maximum", 10 ** 6)
         value = min(max(rng.choice((low, low + 1, 0, 1, 60, 1000, rng.randint(int(low), int(high)))), low), high)
         return value + 0.5 if kind == "number" and value + 0.5 <= high and rng.random() < 0.3 else value
     if kind == "string":
         text = str(root / rng.choice(("", "missing", "missing/a.txt"))) if key in PATH_KEYS \
-            else "http://127.0.0.1:9" if key in URL_KEYS else rng.choice(STRINGS)
+            else "http://127.0.0.1:9" if key in URL_KEYS \
+            else rng.choice([t for t in STRINGS if not any(problems(schema, t))] or STRINGS)
         return text[:schema.get("maxLength")]
     if kind == "array":
         low = schema.get("minItems", 0)
@@ -325,6 +328,9 @@ class C6SchemaTest(unittest.TestCase):
         server.commitments.add("提醒喝水", time.time() + 3600)
         server.schedules_store().add('日报', '总结仓库变化',
             {'kind': 'daily', 'at': '18:30', 'weekdays': [1, 2, 3, 4, 5]}, enabled=True)
+        schedules = server.schedules_store()
+        failed = schedules.add('周报', '汇总本周完成的任务', {'kind': 'weekly', 'at': '17:00', 'weekday': 5}, scope_id='scope-1')
+        schedules.submitted(schedules.run_now(failed['schedule_id']), error='workspace_missing')
         runs = controller.store
         runs.begin("run-1", conversation, server.character, 1, delivery_eligible=True)
         runs.finish("run-1", "completed", task_id="a" * 32, result={"artifacts": [

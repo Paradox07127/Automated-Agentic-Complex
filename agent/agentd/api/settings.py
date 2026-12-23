@@ -115,8 +115,6 @@ class SettingsMixin:
     def _capabilities_put(self):
         body = self.body()
         character, caps = body["character_id"], body["capabilities"]
-        if not character or any(v is not None and (not v or len(v.encode()) > 512) for v in caps.values()):
-            return self.json(400, {"error": "invalid_capabilities"})
         with self.server._switch_lock:  # a commit clears the capabilities under it
             if character != self.server.character:
                 return self.json(409, {"error": "character_changed"})
@@ -141,10 +139,7 @@ class SettingsMixin:
 
     def _proactive_settings_put(self):
         body = self.body()
-        minute = lambda v: 0 <= v <= 1439  # noqa: E731
-        if not body or "quiet_ranges" in body and not (
-                len(body["quiet_ranges"]) <= 8
-                and all(len(r) == 2 and minute(r[0]) and minute(r[1]) and r[0] != r[1] for r in body["quiet_ranges"])):
+        if not body:
             return self.json(400, {"error": "invalid_payload"})
         gate = self.server.gate
         on, ranges = gate.quiet_settings

@@ -4,7 +4,7 @@ from urllib.parse import parse_qs, urlparse
 
 import idna
 
-from observation.blacklist import ALLOW_FIELDS, FIELDS, bare_host, entry_hides, normal_host
+from observation.blacklist import bare_host, entry_hides, normal_host
 from observation.privacy import PAUSE_MAX, delete_stored_since
 from observation.timeline import SEGMENT_S
 from daemon.constants import CLEARABLE, SEEN
@@ -22,8 +22,6 @@ GONE_EPISODE = ("json_extract(d.value,'$.kind')='episode' AND NOT EXISTS ("
 GONE_WORK_EVENT = ("json_extract(d.value,'$.kind')='work_event' AND NOT EXISTS ("
                    "SELECT 1 FROM observation_work_events w WHERE w.id=json_extract(d.value,'$.id'))")
 GONE_SUMMARY = "json_extract(d.value,'$.kind')='timeline_summary' AND CAST(json_extract(d.value,'$.id') AS INTEGER) > ?"
-BLACKLIST_VALUE_MAX = 200
-CORRECTION_MAX = 240
 
 
 def _entry(field, value):
@@ -58,8 +56,6 @@ class ObservationMixin:
             self.server.set_meeting(on)
             return self.json(200, {"meeting": on})
         minutes = body["minutes"]
-        if not 0 <= minutes <= PAUSE_MAX:
-            return self.json(400, {"error": "invalid_payload"})
         self.server.set_paused_until(self.server.clock() + minutes * 60 if minutes else None)
         self.json(200, {"paused_until": self.server.observation_state()["paused_until"]})
 
@@ -71,8 +67,6 @@ class ObservationMixin:
             server._context_changed("activity")
             return self.json(200, {"activity": None, "until": None})
         chosen, minutes = body["activity"], body["minutes"]
-        if not 1 <= minutes <= CORRECTION_MAX:
-            return self.json(400, {"error": "invalid_payload"})
         scene = server.activity()
         until, focus_id = server.clock() + minutes * 60, scene and scene["focus_id"]
         server.correction = {"activity": chosen, "until": until, "focus_id": focus_id}
@@ -153,13 +147,9 @@ class ObservationMixin:
         self.json(200, {"type": kind, "cleared": cleared})
 
     def _blacklist_remove(self):
-        body = self.body_or_none()
-        field, value = (body.get("field"), body.get("value")) if isinstance(body, dict) else (None, None)
-        allow = isinstance(body, dict) and body.get("list") == "allow"
-        if not (isinstance(body, dict) and body.get("list", "deny") in ("allow", "deny")
-                and field in (ALLOW_FIELDS if allow else FIELDS)
-                and isinstance(value, str) and 0 < len(value) <= BLACKLIST_VALUE_MAX
-                and (value := _entry(field, value)) is not None):
+        body = self.body()
+        field, value, allow = body["field"], _entry(body["field"], body["value"]), body.get("list") == "allow"
+        if value is None:
             return self.json(400, {"error": "invalid_payload"})
         if self.server.attention is None:
             return self.json(503, {"error": "no_attention"})
@@ -183,8 +173,8 @@ class ObservationMixin:
         attention = self.server.attention
         if attention is None:
             return self.json(503, {"error": "no_attention"})
-        field, value = body["field"], body["value"]
-        if not (0 < len(value) <= BLACKLIST_VALUE_MAX and (value := _entry(field, value)) is not None):
+        field, value = body["field"], _entry(body["field"], body["value"])
+        if value is None:
             return self.json(400, {"error": "invalid_payload"})
         if body.get("list") == "allow":
             return self.json(200, {"added": attention.blacklist.add(field, value, allow=True),

@@ -2,10 +2,12 @@
   "type": "object",
   "properties": {
     "rev": {
-      "type": "integer"
+      "type": "integer",
+      "minimum": 0
     },
     "at_ms": {
-      "type": "integer"
+      "type": "integer",
+      "minimum": 0
     },
     "holder": {
       "enum": [
@@ -58,7 +60,8 @@
                 "type": [
                   "string",
                   "null"
-                ]
+                ],
+                "minLength": 1
               },
               "sit": {
                 "type": "boolean"
@@ -92,7 +95,8 @@
                 "type": [
                   "string",
                   "null"
-                ]
+                ],
+                "minLength": 1
               },
               "side": {
                 "enum": [

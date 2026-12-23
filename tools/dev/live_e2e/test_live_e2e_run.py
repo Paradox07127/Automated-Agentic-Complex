@@ -74,7 +74,8 @@ class PrivacyTest(Case):
         return json.dumps(self.h.focus_owner(), ensure_ascii=False)
 
     def test_another_programs_window_stays_out_of_the_notes(self):
-        seen = self.focus({'pid': 999, 'top': {'name': 'Secret', 'owner': 'Mail'}})
+        seen = self.focus({'pid': 999, 'bundle': 'com.apple.mail', 'top': {'name': 'Secret', 'owner': 'Mail'}})
+        self.assertNotIn('com.apple.mail', seen)
         self.assertNotIn('Secret', seen)
         self.assertNotIn('Mail', seen)
         seen = self.focus({'pid': FIXTURE_PID, 'top': {'name': 'Secret', 'owner': 'Mail', 'pid': 999}})
@@ -84,6 +85,7 @@ class PrivacyTest(Case):
         with mock.patch.object(run, 'foreground_window', lambda: {'pid': 999, 'class': 'Mail', 'title': 'Secret'}):
             seen = json.dumps(h.focus_owner(), ensure_ascii=False)
         self.assertNotIn('Secret', seen)
+        self.assertNotIn('Mail', seen)
 
 
 if __name__ == '__main__':

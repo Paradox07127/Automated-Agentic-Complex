@@ -35,7 +35,7 @@ export function testFailureNote(reason: string | null | undefined, own: OwnFailu
   return namedFailure(reason, own) ? undefined : i18next.t('settingsGroups:shared.testFailNote.other');
 }
 
-const VOICE_FAIL = ['invalid_url', 'bad_stream', 'no_voice'] as const;
+const VOICE_FAIL = ['bad_stream', 'no_voice'] as const;
 
 const voiceOwn: OwnFailure = (r) => {
   const known = VOICE_FAIL.find((x) => x === r);

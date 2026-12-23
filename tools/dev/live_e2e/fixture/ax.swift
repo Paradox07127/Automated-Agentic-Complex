@@ -20,14 +20,6 @@ func text(_ element: AXUIElement, _ name: String) -> String? {
     attribute(element, name) as? String
 }
 
-func frame(_ element: AXUIElement) -> [String: Double]? {
-    guard let position = attribute(element, kAXPositionAttribute), let size = attribute(element, kAXSizeAttribute) else { return nil }
-    var point = CGPoint.zero, extent = CGSize.zero
-    AXValueGetValue(position as! AXValue, .cgPoint, &point)
-    AXValueGetValue(size as! AXValue, .cgSize, &extent)
-    return ["x": point.x, "y": point.y, "width": extent.width, "height": extent.height]
-}
-
 func children(_ element: AXUIElement) -> [AXUIElement] {
     (attribute(element, kAXChildrenAttribute) as? [AXUIElement]) ?? []
 }
@@ -75,14 +67,13 @@ case "tree" where arguments.count == 2:
     let pid = pid_t(arguments[1]) ?? 0
     emit(["pid": Int(pid), "windows": windows(of: pid).map { window -> [String: Any] in
         var entry: [String: Any] = ["title": text(window, kAXTitleAttribute) ?? "", "controls": controls(window)]
-        if let rect = frame(window) { entry["frame"] = rect }
         if let subrole = text(window, kAXSubroleAttribute) { entry["subrole"] = subrole }
         return entry
     }])
 case "front":
     let app = NSWorkspace.shared.frontmostApplication
     let top = windowList().first { ($0[kCGWindowLayer as String] as? Int) == 0 }
-    emit(["pid": Int(app?.processIdentifier ?? 0), "bundle": app?.bundleIdentifier ?? "", "top": top.map(describe) ?? [:]])
+    emit(["pid": Int(app?.processIdentifier ?? 0), "top": top.map(describe) ?? [:]])
 case "press" where arguments.count == 3:
     let pid = pid_t(arguments[1]) ?? 0
     var pressed = false

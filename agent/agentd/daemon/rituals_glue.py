@@ -4,7 +4,6 @@ import secrets
 from brain.language import localized
 from brain import persona
 from brain.persona import BASE_LANGUAGE, cue
-from daemon.constants import FEEDBACK
 from daemon.named_sessions import named_sessions
 from personal.rituals import GREETING, TAP, TAPS, TEMPLATES, pick_line
 from sessions import day_summary, threads
@@ -117,8 +116,6 @@ class RitualsGlueMixin:
         return 202, {"line_id": line_id}
 
     def gift(self, body):
-        if len(body.get("action_id", "").encode()) > 64:
-            return 400, {"error": "invalid_payload"}
         with self._slot_lock:
             if self._gift_pending is None:
                 self._gift_pending = {"gift_id": secrets.token_hex(6), "count": 0, "action_ids": []}
@@ -221,7 +218,7 @@ class RitualsGlueMixin:
 
     def feedback(self, line_id, value):
         with self._feedback_lock:
-            if self.resetting or value not in FEEDBACK:
+            if self.resetting:
                 return False
             if line_id in self._proactive_lines:
                 channel = "line"
@@ -234,7 +231,7 @@ class RitualsGlueMixin:
                 if not entry or entry[0] != "thought":
                     return False
                 channel = "thought"
-                if entry[1] in FEEDBACK:
+                if entry[1] not in (None, "ignored", "accepted", "replied"):
                     return True
             self._decision("proactive.feedback", {"line_id": line_id, "value": value}, line_id)
             if self.proactive is not None:

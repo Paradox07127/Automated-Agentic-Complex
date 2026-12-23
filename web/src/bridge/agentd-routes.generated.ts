@@ -1692,63 +1692,15 @@ export interface SchedulesResponse {
     schedule_id: string;
     title: string;
     instruction: string;
-    trigger: { kind: 'daily'; at: string; weekdays: number[] };
+    trigger: { kind: 'daily'; at: string; weekdays: number[] } | { kind: 'weekly'; weekday: number; at: string } | { kind: 'session_done'; target: 'claude' | 'codex' | null; project: string | null };
     enabled: boolean;
     created_from: string;
     conversation_id: string | null;
-    scope_id: null;
+    scope_id: string | null;
     next_run_at: number | null;
     last_run_at: number | null;
     last_job_id: string | null;
-    last_error: null;
-    created_at: number;
-    updated_at: number;
-    accepted_at: number | null;
-  } | {
-    schedule_id: string;
-    title: string;
-    instruction: string;
-    trigger: { kind: 'weekly'; weekday: number; at: string };
-    enabled: boolean;
-    created_from: string;
-    conversation_id: string | null;
-    scope_id: null;
-    next_run_at: number | null;
-    last_run_at: number | null;
-    last_job_id: string | null;
-    last_error: null;
-    created_at: number;
-    updated_at: number;
-    accepted_at: number | null;
-  } | {
-    schedule_id: string;
-    title: string;
-    instruction: string;
-    trigger: { kind: 'session_done'; target: 'claude' | null; project: string | null };
-    enabled: boolean;
-    created_from: string;
-    conversation_id: string | null;
-    scope_id: null;
-    next_run_at: number | null;
-    last_run_at: number | null;
-    last_job_id: string | null;
-    last_error: null;
-    created_at: number;
-    updated_at: number;
-    accepted_at: number | null;
-  } | {
-    schedule_id: string;
-    title: string;
-    instruction: string;
-    trigger: { kind: 'session_done'; target: 'codex' | null; project: string | null };
-    enabled: boolean;
-    created_from: string;
-    conversation_id: string | null;
-    scope_id: null;
-    next_run_at: number | null;
-    last_run_at: number | null;
-    last_job_id: string | null;
-    last_error: null;
+    last_error: string | null;
     created_at: number;
     updated_at: number;
     accepted_at: number | null;
@@ -1761,63 +1713,15 @@ export interface ScheduleResponse {
     schedule_id: string;
     title: string;
     instruction: string;
-    trigger: { kind: 'daily'; at: string; weekdays: number[] };
+    trigger: { kind: 'daily'; at: string; weekdays: number[] } | { kind: 'weekly'; weekday: number; at: string } | { kind: 'session_done'; target: 'claude' | 'codex' | null; project: string | null };
     enabled: boolean;
     created_from: string;
     conversation_id: string | null;
-    scope_id: null;
+    scope_id: string | null;
     next_run_at: number | null;
     last_run_at: number | null;
     last_job_id: string | null;
-    last_error: null;
-    created_at: number;
-    updated_at: number;
-    accepted_at: number | null;
-  } | {
-    schedule_id: string;
-    title: string;
-    instruction: string;
-    trigger: { kind: 'weekly'; weekday: number; at: string };
-    enabled: boolean;
-    created_from: string;
-    conversation_id: string | null;
-    scope_id: null;
-    next_run_at: number | null;
-    last_run_at: number | null;
-    last_job_id: string | null;
-    last_error: null;
-    created_at: number;
-    updated_at: number;
-    accepted_at: number | null;
-  } | {
-    schedule_id: string;
-    title: string;
-    instruction: string;
-    trigger: { kind: 'session_done'; target: 'claude' | null; project: string | null };
-    enabled: boolean;
-    created_from: string;
-    conversation_id: string | null;
-    scope_id: null;
-    next_run_at: number | null;
-    last_run_at: number | null;
-    last_job_id: string | null;
-    last_error: null;
-    created_at: number;
-    updated_at: number;
-    accepted_at: number | null;
-  } | {
-    schedule_id: string;
-    title: string;
-    instruction: string;
-    trigger: { kind: 'session_done'; target: 'codex' | null; project: string | null };
-    enabled: boolean;
-    created_from: string;
-    conversation_id: string | null;
-    scope_id: null;
-    next_run_at: number | null;
-    last_run_at: number | null;
-    last_job_id: string | null;
-    last_error: null;
+    last_error: string | null;
     created_at: number;
     updated_at: number;
     accepted_at: number | null;
@@ -3423,6 +3327,31 @@ export interface CharacterLoginResponse {
 
 /** protocol/C6-agentd-api/schemas/agent-interaction-action.json */
 export type AgentInteractionActionResponse = { dismissed: true } | {
+  request_id: string;
+  run_id: string;
+  kind: 'question' | 'approval';
+  state: string;
+  revision: number;
+  data: {
+    questions: Array<{ id: string; question: string; options?: Array<{ label: string; description?: string }> }>;
+    preview: unknown;
+    preview_text?: string;
+    dangerous?: boolean;
+    danger_rule?: string | null;
+    approval_answers?: Array<'allow' | 'deny'>;
+    character_id: string | null;
+    scope_id: string | null;
+    user_text: string;
+    job_id: string | null;
+  } | null;
+  answer: unknown;
+  created_at: number;
+  expires_at: number;
+  conversation_id: string | null;
+  generation: number;
+  resume_required: boolean;
+  resume_reason?: 'character_busy';
+} | {
   job_id: string;
   goal_id: string | null;
   title: string;
@@ -3444,32 +3373,7 @@ export type AgentInteractionActionResponse = { dismissed: true } | {
   run_id: string;
   runtime: string | null;
   runtime_reason?: 'temporary_read_only';
-} | {
-  request_id: string;
-  run_id: string;
-  kind: string;
-  state: string;
-  revision: number;
-  data: {
-    questions: Array<{ id: string; question: string; options?: Array<{ label: string; description?: string }> }>;
-    preview: unknown;
-    preview_text?: string;
-    dangerous?: boolean;
-    danger_rule?: string | null;
-    approval_answers?: Array<'allow' | 'deny'>;
-    character_id: string | null;
-    scope_id: string | null;
-    user_text: string;
-    job_id: string | null;
-  } | null;
-  answer: unknown;
-  created_at: number;
-  expires_at: number;
-  conversation_id: string | null;
-  generation: number;
-  resume_required?: boolean;
-  resume_reason?: string;
-};
+} | { command: 'stop' | 'mute' | 'unmute' | 'deny'; request_id?: string };
 
 /** protocol/C6-agentd-api/schemas/agent-job.json */
 export interface AgentJobResponse {
@@ -4044,6 +3948,9 @@ export interface ContextBrowserRequestRequest { type: 'heartbeat' | 'page' | 'se
 /** protocol/C6-agentd-api/schemas/integration-line-request.json */
 export interface IntegrationLineRequestRequest { text: string; source?: string }
 
+/** protocol/C6-agentd-api/schemas/integration-say-request.json */
+export interface IntegrationSayRequestRequest { text: string; source?: string }
+
 /** protocol/C6-agentd-api/schemas/integration-motion-request.json */
 export interface IntegrationMotionRequestRequest { phrase: string; seconds?: number }
 
@@ -4132,7 +4039,27 @@ export interface PlayBlackjackActRequestRequest { action: 'hit' | 'stand' | 'adv
 export type PlayBlackjackShopRequestRequest = { action: 'buy' | 'lock'; slot: number } | { action: 'refresh' | 'finish' } | { action: 'pick'; choice: unknown };
 
 /** protocol/C6-agentd-api/schemas/voice-test.json */
-export interface VoiceTestRequest { url?: string; token?: string }
+export interface VoiceTestRequest { token?: string }
+
+/** protocol/C6-agentd-api/schemas/voice-preview-request.json */
+export interface VoicePreviewRequestRequest {
+  character: string;
+  text: string;
+  tuning: {
+    profile: string | null;
+    postprocess: 'fix' | 'none' | null;
+    reference_id: string | null;
+    temperature: number | null;
+    top_k: number | null;
+    sample_steps: number | null;
+    cfg_rate: number | null;
+    loudness_db: number | null;
+  };
+  emotion?: 'happy' | 'sad' | 'angry' | 'surprised' | 'afraid' | 'shy' | 'worried' | 'puzzled' | 'serious' | 'confident' | 'sulky' | 'disdain' | 'hurt' | 'sleepy' | 'calm';
+}
+
+/** protocol/C6-agentd-api/schemas/voice-packs-request.json */
+export interface VoicePacksRequestRequest { path: string; character: string }
 
 /** protocol/C6-agentd-api/schemas/voice-reference-request.json */
 export interface VoiceReferenceRequestRequest { pcm_base64: string; name: string; text: string; language: 'zh' | 'en' }
@@ -4231,7 +4158,7 @@ export interface LiveInputRequestRequest {
   bars?: Array<{ x: number; y: number; width: number; height: number }>;
   lines?: unknown;
   text?: unknown;
-  input?: unknown;
+  input?: 'move' | 'key' | 'click' | 'drag' | 'wheel';
   draft_id?: string;
   unbound?: true;
   target?: {
@@ -4493,8 +4420,14 @@ export interface ApprovalDecisionRequestRequest {
   message?: string | null;
 }
 
+/** protocol/C6-agentd-api/schemas/session-message-request.json */
+export interface SessionMessageRequestRequest { text: string }
+
 /** protocol/C6-agentd-api/schemas/memory-fact-version-request.json */
 export interface MemoryFactVersionRequestRequest { expected_version: number }
+
+/** protocol/C6-agentd-api/schemas/commitment-snooze-request.json */
+export interface CommitmentSnoozeRequestRequest { minutes: number }
 
 /** protocol/C6-agentd-api/schemas/commitment-seen-request.json */
 export interface CommitmentSeenRequestRequest { revision: number }
@@ -4819,6 +4752,9 @@ export interface CharacterBindingRequestRequest {
 /** protocol/C6-agentd-api/schemas/memory-fact-patch-request.json */
 export interface MemoryFactPatchRequestRequest { text: string; expected_version: number }
 
+/** protocol/C6-agentd-api/schemas/blacklist-remove-request.json */
+export type BlacklistRemoveRequestRequest = { list: 'allow'; field: 'bundle_ids' | 'app_names' | 'domains'; value: string } | { list?: 'deny'; field: 'bundle_ids' | 'app_names' | 'domains' | 'title_patterns'; value: string };
+
 /** protocol/C6-agentd-api/schemas/character-state-reset-request.json */
 export interface CharacterStateResetRequestRequest { character_id: string }
 
@@ -4844,7 +4780,7 @@ export interface AgentdRequests {
   'POST /task-understanding/:item_id/correct': TaskUnderstandingCorrectionRequestRequest;
   'POST /context/browser': ContextBrowserRequestRequest;
   'POST /integration/notify': IntegrationLineRequestRequest;
-  'POST /integration/say': IntegrationLineRequestRequest;
+  'POST /integration/say': IntegrationSayRequestRequest;
   'POST /integration/motion': IntegrationMotionRequestRequest;
   'POST /integration/reminders': IntegrationRemindersRequestRequest;
   'POST /integration/memory': IntegrationMemoryRequestRequest;
@@ -4867,6 +4803,8 @@ export interface AgentdRequests {
   'POST /play/blackjack/act': PlayBlackjackActRequestRequest;
   'POST /play/blackjack/shop': PlayBlackjackShopRequestRequest;
   'POST /voice/test': VoiceTestRequest;
+  'POST /voice/preview': VoicePreviewRequestRequest;
+  'POST /voice/packs': VoicePacksRequestRequest;
   'POST /characters/:character_id/voice/references': VoiceReferenceRequestRequest;
   'POST /voice/token': VoiceTokenRequestRequest;
   'POST /turn/cancel': TurnCancelRequestRequest;
@@ -4919,8 +4857,10 @@ export interface AgentdRequests {
   'POST /character/commit': CharacterSwitchRequestRequest;
   'POST /character/abort': CharacterSwitchRequestRequest;
   'POST /approvals/:request_id/decision': ApprovalDecisionRequestRequest;
+  'POST /sessions/:session_id/messages': SessionMessageRequestRequest;
   'POST /memory/facts/:fact_id/confirm': MemoryFactVersionRequestRequest;
   'POST /memory/facts/:fact_id/reject': MemoryFactVersionRequestRequest;
+  'POST /commitments/:commitment_id/snooze': CommitmentSnoozeRequestRequest;
   'POST /commitments/:commitment_id/seen': CommitmentSeenRequestRequest;
   'POST /conversations': ConversationCreateRequestRequest;
   'POST /conversations/:conversation_id/activate': ConversationActionRequestRequest;
@@ -4967,5 +4907,6 @@ export interface AgentdRequests {
   'PUT /characters/:character_id/voice/breeze': CharacterVoiceBreezeRequestRequest;
   'PUT /characters/:character_id/binding': CharacterBindingRequestRequest;
   'PATCH /memory/facts/:fact_id': MemoryFactPatchRequestRequest;
+  'DELETE /blacklist': BlacklistRemoveRequestRequest;
   'DELETE /character/state': CharacterStateResetRequestRequest;
 }

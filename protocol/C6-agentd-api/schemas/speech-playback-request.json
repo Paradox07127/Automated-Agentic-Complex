@@ -2,7 +2,9 @@
   "type": "object",
   "properties": {
     "speech_id": {
-      "type": "string"
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
     },
     "clause_id": {
       "type": [
@@ -22,10 +24,12 @@
       ]
     },
     "sample": {
-      "type": "integer"
+      "type": "integer",
+      "minimum": 0
     },
     "rate": {
-      "type": "integer"
+      "type": "integer",
+      "minimum": 1
     },
     "reason": {
       "type": [

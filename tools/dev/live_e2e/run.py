@@ -17,6 +17,7 @@ import subprocess
 import sys
 import threading
 import time
+from types import SimpleNamespace
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -52,28 +53,6 @@ BAR, ENTRY = LABELS['collaboration'], LABELS['liveEntry']
 # The bar's fixed texts that end a request.
 FIXED = set(BAR.values())
 RESULTS = FIXED - {BAR[k] for k in ('sending', 'sent', 'acting', 'connecting', 'yielding')}
-NAMES = {
-    'pick_to_bar_ms': '选「协作」→ 协作栏窗口出现 ms', 'pick_to_bar_ready_ms': '→ 协作栏文字就绪 ms',
-    'pick_to_session_on_ms': '→ agentd 会话开启 ms', 'consent_dialog': '弹出首次说明', 'input_focused': '输入框获得焦点',
-    'bar_window_focused': '协作栏窗口为键盘焦点', 'fixture_front': '目标窗口仍在前台', 'wheel_keys': '轮盘按键生效',
-    'enter_to_accepted_ms': '回车 → 已受理 ms', 'enter_to_first_text_ms': '回车 → 第一句可见文字 ms',
-    'enter_to_first_audio_ms': '回车 → 开始出声 ms', 'answer_matches': '答案与窗口一致', 'submit_to_first_frame': '提交 → 首帧 ms',
-    'request_to_first_token': '提交 → 首 token ms', 'enter_to_announce_ms': '回车 → 宣布行 ms',
-    'submit_to_first_action': '提交 → 首次派发 ms', 'enter_to_first_press_ms': '回车 → 目标收到点击 ms',
-    'submit_to_verified': '提交 → 核实 ms', 'enter_to_result_ms': '回车 → 结果行 ms', 'step_after': '读回步数',
-    'review_shown': '出现确认卡', 'presses': '目标收到点击', 'steps_verified': '核实步数', 'progress_lines': '进度行数',
-    'progress_lines_shown': '栏里出现的进度行', 'total_ms': '总用时 ms', 'malformed_lines': '模型坏行',
-    'ignored_lines': '忽略行', 'unknown_results': '结果未知', 'enter_to_last_press_ms': '「等等」回车 → 最后一次点击 ms',
-    'presses_after_stop': '「等等」后点击数', 'presses_after_settle': '停稳后又点击', 'session_on_after': '会话仍开着',
-    'idle_to_dormant_s': '空闲 → 待命 s', 'dormant_logged': '记了待命', 'frames_while_dormant': '待命时收到帧',
-    'stream_starts_while_dormant': '待命时开流次数', 'key_to_awake_ms': '按键 → 醒来 ms', 'key_to_accepted_ms': '按键 → 请求受理 ms',
-    'woke_by_key': '按键唤醒', 'poke_to_resume_ms': '用户点击 → 她恢复点击 ms', 'presses_while_yielding': '让开期间点击数',
-    'extra_presses': '多点次数', 'route_by': '去向由谁定', 'route_ms': '去向耗时 ms', 'send_to_first_token': '发出请求 → 首 token ms',
-    'submit_to_playback': '提交 → 开始播放 ms', 'presses_after_ask': '提问后点击数',
-    'ask_to_last_press_ms': '提问回车 → 最后一次点击 ms', 'ask_to_answer_ms': '提问回车 → 栏里出现回答 ms',
-    'answer_after_acting': '回答在操作结束之后', 'not_interrupted': '操作没被打断',
-    'requests': '模型请求', 'input_tokens': '输入 token', 'output_tokens': '输出 token', 'image_tokens': '图像 token',
-}
 
 
 def log(message):
@@ -266,10 +245,10 @@ class Harness:
         shell = self.shell_pids()
         owner = lambda pid: 'fixture' if pid == self.fixture.pid else 'shell' if pid in shell else 'other'  # noqa: E731
         top = front.get('top') or {}
-        # Another program's window name and owner stay out of the report.
+        # Which other program the user has in front, and its window's name and owner, stay out of the report.
         if owner(top.get('pid')) == 'other':
             top = {k: v for k, v in top.items() if k not in ('name', 'owner')}
-        return {**front, 'is': owner(front.get('pid')), 'top': top}
+        return {'is': owner(front.get('pid')), 'top': top}
 
     def bring_fixture_front(self):
         if self.front_is_fixture():
@@ -663,14 +642,8 @@ class Harness:
             raise NotRun('上一个请求 60 s 内没结束')
 
     def reset_fixture(self):
-        """Puts the fixture at step 1 and waits for agentd to get that picture: a later one cancels the request."""
-        step = evidence.step_of(self.fixture_tree())
-        frames = self.usage().get('frames_received', 0)
         self.tell_fixture('reset')
         time.sleep(0.5)
-        if step and step[0] != 1:
-            if not wait(lambda: self.usage().get('frames_received', 0) > frames, 5, 0.1):
-                self.events.append('目标窗口回到第 1 步后 5 s 内 agentd 没收到新画面')
         step = evidence.step_of(self.fixture_tree())
         if not step or step[0] != 1:
             raise NotRun(f'目标窗口没回到第 1 步（读回 {step}）')
@@ -684,8 +657,8 @@ class Harness:
         usage = self.usage()
         return self.submit(text), usage
 
-    def until_third(self, name, what):
-        """Types the many-step task and waits for the third press of Next; the Enter's time and the usage before."""
+    def after_third(self, name, what, act, seconds, approve):
+        """The many-step task with `act`, which gives its time, done at the third press of Next, until the bar is quiet."""
         enter, usage = self.begin(PROMPTS['act-many'])
 
         def third():
@@ -697,7 +670,19 @@ class Harness:
         if not wait(third, 180, 0.05):
             detail = self.finish(name, enter, time.time(), usage)[1]
             raise NotRun(f'180 s 内没点到第三步，无法测{what}：{detail["ledger"]}')
-        return enter, usage
+        acted = act()
+        if not self.settle(acted, seconds, approve):
+            self.events.append(f'{seconds} s 内{what}没结束')
+        settled = time.time()
+        time.sleep(5)
+        metrics, detail, record, mine, ledger, tree = self.finish(name, enter, settled, usage)
+        step = evidence.step_of(tree)
+        metrics = {**{k: metrics[k] for k in KEPT_METRICS}, 'step_after': step and step[0],
+                   'session_on_after': (self.live_state() or {}).get('on') is True}
+        notes = [f'{what}时已点 {len(evidence.presses_between(ledger, enter, acted))} 次；栏里依次出现：'
+                 f'{" → ".join(r["text"] for r in evidence.status_after(record, acted) if r["text"])}']
+        return SimpleNamespace(enter=enter, acted=acted, settled=settled, metrics=metrics, notes=notes, detail=detail,
+                               record=record, requests=mine, ledger=ledger, step=step)
 
     def one_request(self, name, text, timeout, approve=False):
         """Types one request into the bar and waits until agentd finishes it: the Enter's time, then finish()'s values."""
@@ -787,44 +772,21 @@ class Harness:
         return metrics, notes + stopped_short(step), detail
 
     def scenario_stop(self, i):
-        enter, usage = self.until_third(f'stop-{i}', '「等等」')
-        stop = self.submit(PROMPTS['stop'])
-        if not self.settle(stop, 120):
-            self.events.append('120 s 内「等等」没结束')
-        settled = time.time()
-        time.sleep(5)
-        metrics, detail, record, mine, ledger, tree = self.finish(f'stop-{i}', enter, settled, usage)
-        after = evidence.presses_between(ledger, stop)
-        state = self.live_state() or {}
-        step = evidence.step_of(tree)
-        metrics = {k: metrics[k] for k in KEPT_METRICS}
-        metrics.update(enter_to_last_press_ms=evidence.ms(stop, after[-1]['t']) if after else 0, presses_after_stop=len(after),
-                       presses_after_settle=len(evidence.presses_between(ledger, settled)), session_on_after=state.get('on') is True,
-                       step_after=step and step[0],
-                       enter_to_accepted_ms=self.accepted_ms(record, stop),
-                       **evidence.request_timings(evidence.request_at(mine, stop)))
-        notes = [f'「等等」时已点 {len(evidence.presses_between(ledger, enter, stop))} 次；栏里依次出现：'
-                 f'{" → ".join(r["text"] for r in evidence.status_after(record, stop) if r["text"])}']
-        return metrics, notes, detail
+        run = self.after_third(f'stop-{i}', '「等等」', lambda: self.submit(PROMPTS['stop']), 120, False)
+        after = evidence.presses_between(run.ledger, run.acted)
+        run.metrics.update(enter_to_last_press_ms=evidence.ms(run.acted, after[-1]['t']) if after else 0,
+                           presses_after_stop=len(after),
+                           presses_after_settle=len(evidence.presses_between(run.ledger, run.settled)),
+                           enter_to_accepted_ms=self.accepted_ms(run.record, run.acted))
+        return run.metrics, run.notes, run.detail
 
     def scenario_ask_while_acting(self, i):
-        enter, usage = self.until_third(f'ask-while-acting-{i}', '操作中提问')
-        ask = self.submit(PROMPTS['ask-while-acting'])
-        if not self.settle(ask, 420, True):
-            self.events.append('420 s 内提问和操作没结束')
-        settled = time.time()
-        time.sleep(2)
-        metrics, detail, record, mine, ledger, tree = self.finish(f'ask-while-acting-{i}', enter, settled, usage)
-        state = self.live_state() or {}
-        step = evidence.step_of(tree)
-        metrics = {k: metrics[k] for k in KEPT_METRICS}
-        metrics.update(evidence.asked_while_acting(ledger, record, enter, ask, step and step[0], STEPS),
-                       step_after=step and step[0], session_on_after=state.get('on') is True,
-                       enter_to_accepted_ms=self.accepted_ms(record, ask),
-                       **evidence.request_timings(evidence.request_at(mine, ask)))
-        notes = [f'提问时已点 {len(evidence.presses_between(ledger, enter, ask))} 次；栏里依次出现：'
-                 f'{" → ".join(r["text"] for r in evidence.status_after(record, ask) if r["text"])}']
-        return metrics, notes + stopped_short(step), detail
+        run = self.after_third(f'ask-while-acting-{i}', '操作中提问', lambda: self.submit(PROMPTS['ask-while-acting']), 420, True)
+        run.metrics.update(evidence.asked_while_acting(run.ledger, run.record, run.enter, run.acted, run.metrics['step_after'],
+                                                       STEPS),
+                           enter_to_accepted_ms=self.accepted_ms(run.record, run.acted),
+                           **evidence.request_timings(evidence.request_at(run.requests, run.acted)))
+        return run.metrics, run.notes + stopped_short(run.step), run.detail
 
     def poke(self):
         """The fixture clicks once in its own blank corner as the user would, with input no helper marked; when it did."""
@@ -836,18 +798,10 @@ class Harness:
         return found
 
     def scenario_yield(self, i):
-        enter, usage = self.until_third(f'yield-{i}', '让开')
-        poked = self.poke()
-        if not self.settle(enter, 420, True):
-            self.events.append('420 s 内请求没结束')
-        done = time.time()
-        metrics, detail, record, mine, ledger, tree = self.finish(f'yield-{i}', enter, done, usage)
-        step = evidence.step_of(tree)
-        metrics = {k: metrics[k] for k in KEPT_METRICS}
-        metrics.update(evidence.yielded(ledger, enter, poked, STEPS), step_after=step and step[0],
-                       **evidence.request_timings(mine[0] if mine else None))
-        notes = [f'栏里依次出现：{" → ".join(r["text"] for r in evidence.status_after(record, poked) if r["text"])}']
-        return metrics, notes + stopped_short(step), detail
+        run = self.after_third(f'yield-{i}', '让开', self.poke, 420, True)
+        run.metrics.update(evidence.yielded(run.ledger, run.enter, run.acted, STEPS),
+                           **evidence.request_timings(run.requests[0] if run.requests else None))
+        return run.metrics, run.notes + stopped_short(run.step), run.detail
 
     def scenario_dormant_wake(self, i):
         self.ready()
@@ -999,8 +953,8 @@ class WindowsHarness(Harness):
         window = foreground_window()
         shell = self.console.pid if self.console else None
         owner = 'fixture' if window['pid'] == self.fixture.pid else 'shell' if window['pid'] == shell else 'other'
-        # Another program's window title stays out of the report.
-        return {**window, 'is': owner, **({'title': None} if owner == 'other' else {})}
+        # Another program's window class and title stay out of the report.
+        return {'is': owner} if owner == 'other' else {**window, 'is': owner}
 
     def bring_fixture_front(self):
         idle = input_idle_seconds()
@@ -1219,7 +1173,6 @@ def main(argv=None):
             report['finished'] = time.strftime('%Y-%m-%d %H:%M:%S %z')
             report['speech'] = h.speech
             (args.out / 'report.json').write_text(json.dumps(report, indent=1, ensure_ascii=False), encoding='utf-8')
-            (args.out / 'report.md').write_text(evidence.render(report, NAMES), encoding='utf-8')
             log(f'report in {args.out}')
         for step in (end_session, h.stop_console, quit_fixture, h.restore_settings, read_logs, write_report):
             cleanup(step)

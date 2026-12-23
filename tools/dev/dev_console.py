@@ -107,10 +107,6 @@ CREATE_NEW_PROCESS_GROUP = 0x200
 # Hosts a request may name (DNS rebinding).
 HOSTS = {f'{h}:{PORT}' for h in ('127.0.0.1', 'localhost')}
 ORIGINS = {'http://' + h for h in HOSTS}
-# packaged.ts's defaults for what the shell may sense and share.
-DEFAULTS = {'plugins': {'screen_awareness': False, 'computer_use': False}, 'sense_input_counts': False, 
-            'share_page_text': False, 'share_window_text': False, 'share_typed_text': False, 'share_screenshots': False,
-            'proactive_speech': False, 'system_notifications': False}
 # The checkouts of the parts the shell runs; changing one restarts the shell.
 PARTS = {'agentd': str(ROOT), 'renderer': str(ROOT)}
 
@@ -201,7 +197,7 @@ def shell_config(existing, agentd, renderer, platform=sys.platform):
     else:
         host = renderer / RENDERER / 'host/.build' / RENDERER_BUILD
         executable = host / 'metal-avatar-host'
-    config = {**DEFAULTS, **(existing or {}),
+    config = {**(existing or {}),
               'agentd_dir': str(agentd / 'agent/agentd'), 'python': agentd_python(platform),
               'agentd_port': AGENTD_PORT, 'support_dir': str(SUPPORT_DIR), 'agentd_state_dir': str(STATE_DIR),
               'character_catalog': CATALOG, 'avatar_app': str(host),
@@ -271,7 +267,7 @@ class Component:
     def snapshot(self):
         with self.lock:
             phase = self.phase
-            if (self.name == 'shell' and phase in ('preparing', 'running') and self.proc and self.proc.poll() is None
+            if (self.name == 'shell' and phase == 'running' and self.proc and self.proc.poll() is None
                     and (gpu := fifo_lock.holders('gpu', LOCK_DIR))
                     and not any(h['label'].startswith('devconsole:') for h in gpu)):
                 phase = 'gpuHold'
@@ -557,6 +553,15 @@ def gate_suites(receipt, logs):
             for s in (read_json(receipt) or {}).get('suites', [])]
 
 
+def daemon_suites(run):
+    """The suites of a daemon run from its receipt, or its red ones alone once the receipt is pruned."""
+    receipt = Path(run['receipt'])
+    if receipt.exists():
+        return gate_suites(receipt, receipt.parent)
+    return [{'id': suite, 'status': 'FAIL', 'seconds': None, 'tests': None, 'failures': None, 'cached': False, 'lines': [],
+             'log': run['logs'].get(suite)} for suite in run.get('suites', [])]
+
+
 def land_batch():
     """The gate runs in the newest land.py log that has one, None without; a run without a result still goes."""
     for log in sorted(LAND_LOGS.glob('land-*.log'), key=lambda p: p.stat().st_mtime, reverse=True):
@@ -592,8 +597,8 @@ def gate_state():
     sha, _, subject = subprocess.run(['git', '-C', str(MAIN), 'log', '-1', '--format=%H %s', 'main'], capture_output=True,
                                      text=True, encoding='utf-8').stdout.strip().partition(' ')
     daemon_runs = [{'key': key, 'sha': status[key]['sha'], 'result': status[key].get('result', 'FAIL'),
-                    'suites': gate_suites(Path(status[key]['receipt']), Path(status[key]['receipt']).parent)}
-                   for key in ('last', 'last_red') if (status.get(key) or {}).get('receipt')]
+                    'suites': daemon_suites(status[key])}
+                   for key in ('last', 'last_red', 'last_mac_red') if (status.get(key) or {}).get('receipt')]
     keys = ('current', 'current_mac', 'current_win', 'verified', 'mac_verified', 'win_verified', 'last', 'last_mac', 'last_win')
     return {'main': {'sha': sha, 'subject': subject}, 'daemon': {k: status[k] for k in keys if k in status},
             'flaky': status.get('flaky', [])[-5:], 'locks': locks, 'land': land_batch(), 'daemon_runs': daemon_runs}

@@ -1031,7 +1031,6 @@
     "rangeDelete": "Delete range {{n}}"
   },
   "voiceTest": {
-    "invalid_url": "Invalid address: it must start with http:// or https://",
     "bad_stream": "The reply isn’t a valid voice stream",
     "no_voice": "The current Operator has no voice style",
     "passed": "Passed │ First audio in {{ms}} ms │ No sound played",

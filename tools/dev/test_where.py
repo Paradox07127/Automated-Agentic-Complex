@@ -35,5 +35,14 @@ class WhereTest(unittest.TestCase):
             self.assertIn("自有private 未提交1", line)
             self.assertNotIn("已合入无改动", line)
 
+    def test_the_report_keeps_the_last_windows_result(self):
+        with tempfile.TemporaryDirectory() as d:
+            repo = make_repo(d)
+            os.makedirs(repo + "/tools/qa")
+            with open(repo + "/tools/qa/gate_daemon.py", "w", encoding="utf-8") as f:
+                f.write("print('line\\n' * 20 + 'last win: abc FAIL')\n")
+            self.assertIn("last win: abc FAIL", where.report(repo))
+
+
 if __name__ == "__main__":
     unittest.main()

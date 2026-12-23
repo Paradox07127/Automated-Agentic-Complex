@@ -15,6 +15,7 @@ from brain.language import localized
 from character_agent.services import documents
 from character_agent.services.interactions import REFUSED
 from fsutil import atomic_write_json
+from infra.schema import first_problem
 from infra.secrets import setting_secret
 from infra.set_aside import load_json
 from tool_gateway import net_guard
@@ -219,19 +220,6 @@ def fetch_page(url, *, fetch=net_guard.fetch):
     return result.url, result.content_type, title, text, truncated
 
 
-def _valid(args, schema):
-    if not isinstance(args, dict) or set(args) - set(schema["properties"]) or set(schema["required"]) - set(args):
-        return False
-    for name, value in args.items():
-        rule = schema["properties"][name]
-        if rule["type"] == "string":
-            if not isinstance(value, str) or not rule.get("minLength", 0) <= len(value) <= rule["maxLength"]:
-                return False
-        elif type(value) is not int or value < rule["minimum"] or value > rule.get("maximum", value):
-            return False
-    return True
-
-
 class WebTurn:
     """observed(text) is the egress for text bound to the model."""
 
@@ -258,7 +246,7 @@ class WebTurn:
     def call(self, name, args):
         if name not in self.names:
             return tool_error("tool_not_available")
-        if not _valid(args, (SEARCH_TOOL if name == "web_search" else FETCH_TOOL)["input_schema"]):
+        if first_problem((SEARCH_TOOL if name == "web_search" else FETCH_TOOL)["input_schema"], args) is not None:
             return tool_error("invalid_arguments")
         try:
             return self._search(args) if name == "web_search" else self._fetch(args)

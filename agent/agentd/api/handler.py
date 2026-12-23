@@ -244,13 +244,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             raise ValueError("invalid_payload") from None
         return self._read_body[0]
 
-    def body_or_none(self):
-        """The JSON body, or None for a missing, oversized or malformed one."""
-        try:
-            return self.body()
-        except ValueError:
-            return None
-
     def do_GET(self):
         self._replied = False
         stage = self.server.startup_stage

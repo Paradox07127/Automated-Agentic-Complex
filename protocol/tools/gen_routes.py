@@ -8,6 +8,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from emit import ROOT, run  # noqa: E402
+from infra.schema import load  # noqa: E402
 from route_registry import REGISTRY  # noqa: E402
 from ts_types import ts_str, ts_type  # noqa: E402
 
@@ -34,7 +35,7 @@ def render_routes_json():
 
 
 def _schema(name):
-    return json.loads((ROOT / "protocol/C6-agentd-api/schemas" / name).read_text(encoding="utf-8"))
+    return load(ROOT / "protocol/C6-agentd-api/schemas" / name)
 
 
 def _ts_schemas(part, suffix, comment):

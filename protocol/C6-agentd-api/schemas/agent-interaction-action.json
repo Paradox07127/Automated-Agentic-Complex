@@ -13,263 +13,27 @@
       "additionalProperties": false
     },
     {
-      "type": "object",
+      "$ref": "agent-interactions.json#/properties/requests/items",
       "properties": {
-        "job_id": {
-          "type": "string"
-        },
-        "goal_id": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "title": {
-          "type": "string"
-        },
         "state": {
           "type": "string"
-        },
-        "run_id": {
-          "type": "string"
-        },
-        "previous_run_id": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "result": {},
-        "created_at": {
-          "type": "number"
-        },
-        "updated_at": {
-          "type": "number"
-        },
-        "conversation_id": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "source_turn_id": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "generation": {
-          "type": "number"
-        }
-      },
-      "required": [
-        "job_id",
-        "goal_id",
-        "title",
-        "state",
-        "run_id",
-        "previous_run_id",
-        "result",
-        "created_at",
-        "updated_at",
-        "conversation_id",
-        "source_turn_id",
-        "generation"
-      ],
-      "additionalProperties": false
-    },
-    {
-      "type": "object",
-      "properties": {
-        "line_id": {
-          "type": "string"
-        },
-        "generation": {
-          "type": "number"
-        },
-        "trace_id": {
-          "type": "string"
-        },
-        "scope_warning": {
-          "type": "string"
-        },
-        "command": {
-          "const": "look"
-        },
-        "run_id": {
-          "type": "string"
-        },
-        "runtime": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "runtime_reason": {
-          "const": "temporary_read_only"
-        }
-      },
-      "required": [
-        "line_id",
-        "generation",
-        "trace_id",
-        "run_id",
-        "runtime"
-      ],
-      "additionalProperties": false
-    },
-    {
-      "type": "object",
-      "properties": {
-        "request_id": {
-          "type": "string"
-        },
-        "run_id": {
-          "type": "string"
-        },
-        "kind": {
-          "type": "string"
-        },
-        "state": {
-          "type": "string"
-        },
-        "revision": {
-          "type": "number"
-        },
-        "data": {
-          "type": [
-            "object",
-            "null"
-          ],
-          "properties": {
-            "questions": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string"
-                  },
-                  "question": {
-                    "type": "string"
-                  },
-                  "options": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "label": {
-                          "type": "string"
-                        },
-                        "description": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "label"
-                      ],
-                      "additionalProperties": false
-                    }
-                  }
-                },
-                "required": [
-                  "id",
-                  "question"
-                ],
-                "additionalProperties": false
-              }
-            },
-            "preview": {},
-            "preview_text": {
-              "type": "string"
-            },
-            "dangerous": {
-              "type": "boolean"
-            },
-            "danger_rule": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "approval_answers": {
-              "type": "array",
-              "items": {
-                "enum": [
-                  "allow",
-                  "deny"
-                ]
-              }
-            },
-            "character_id": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "scope_id": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "user_text": {
-              "type": "string"
-            },
-            "job_id": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          "required": [
-            "questions",
-            "preview",
-            "character_id",
-            "scope_id",
-            "user_text",
-            "job_id"
-          ],
-          "additionalProperties": false
-        },
-        "answer": {},
-        "created_at": {
-          "type": "number"
-        },
-        "expires_at": {
-          "type": "number"
-        },
-        "conversation_id": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "generation": {
-          "type": "number"
         },
         "resume_required": {
           "type": "boolean"
         },
         "resume_reason": {
-          "type": "string"
+          "const": "character_busy"
         }
       },
       "required": [
-        "request_id",
-        "run_id",
-        "kind",
-        "state",
-        "revision",
-        "data",
-        "answer",
-        "created_at",
-        "expires_at",
-        "conversation_id",
-        "generation"
-      ],
-      "additionalProperties": false
+        "resume_required"
+      ]
+    },
+    {
+      "$ref": "agent-job.json"
+    },
+    {
+      "$ref": "say.json"
     }
   ],
   "examples": [
