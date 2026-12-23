@@ -61,7 +61,7 @@ interface ShellWatchers {
   onMouseDown(listener: (at: { x: number; y: number }) => void): () => void;
   /** HostLink.cursorState.nearClicks10s, for the attention sampler's `near_clicks_10s`. */
   nearClicks10s(): number;
-  /** HostLink.buttonsDown: a button is down, or with a helper that sends no `mouse_up` a press came since the last tick. */
+  /** HostLink.buttonsDown: a button is down. */
   readonly buttonsDown: boolean;
   stop(): void;
 }
@@ -139,7 +139,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
     }
   });
   const unwatchWorkspace = o.workspace.subscribe(() => syncClock());
-  /** A press since the last tick, and `buttonsDown()` with mouse.buttonsDown. */
+  /** A press since the last tick. */
   let pressed = false;
   /** Where the latest press began. */
   let pressAt: { x: number; y: number } | null = null;
@@ -251,7 +251,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
       };
     },
     nearClicks10s: () => kinematics.count(seconds()),
-    get buttonsDown() { return pressed || mouse.buttonsDown; },
+    get buttonsDown() { return mouse.buttonsDown; },
     stop() {
       wantsWatcherTick = false;
       surfaceTicks.clear();
@@ -275,8 +275,6 @@ interface RecorderOptions {
   ownPids(): readonly number[];
   /** shellPlan of the plug-ins agentd runs with, read each time agentd starts. */
   plan(): ReadonlySet<Subsystem>;
-  /** The attention sampler: both recorders run only while its `reading` says agentd confirmed its intake is on; null without one. */
-  attention(): { readonly reading: boolean } | null;
   log(line: string): void;
   /** Tests drive the timers. */
   clock?: { every(ms: number, fn: () => void): () => void };
@@ -287,13 +285,13 @@ interface ShellRecorders {
   event(name: string, data: Record<string, unknown>): void;
   sampled(s: AttentionSample): void;
   agentd(running: boolean): void;
+  /** AttentionPorts.onIntake: both recorders gather only while it is on. */
+  intake(on: boolean): void;
   stop(): void;
 }
 
 export function shellRecorders(o: RecorderOptions): ShellRecorders {
   const clock = o.clock ?? { every };
-  // Until agentd answers, its intake may be paused: the recorders wait.
-  const intakePaused = () => !(o.attention()?.reading ?? false);
   // The status, 0 when agentd could not be reached.
   const postStatus = (path: string) => async (body: unknown) => {
     try {
@@ -309,10 +307,11 @@ export function shellRecorders(o: RecorderOptions): ShellRecorders {
     policy: (): TimelinePolicy => {
       const s = o.saved();
       if (s === null) return DEFAULT_TIMELINE_POLICY;
-      return { allowActions: s.share_actions === true, allowWindowText: s.share_window_text === true,
+      // agentd drops the tree at any other level (api/context.py).
+      return { allowActions: s.share_actions === true, allowWindowText: s.share_window_text === true && s.screen_context_level === 'window',
         allowTypedText: s.share_typed_text === true, redact: s.redact_sensitive !== false };
     },
-    intakePaused, pauses: () => o.axWatch.pauses, ownPids: o.ownPids, now: Date.now, every: clock.every, log: o.log,
+    ownPids: o.ownPids, now: Date.now, every: clock.every, log: o.log,
   });
   const activity = new ActivityRecorder({
     helper: o.helper,
@@ -325,7 +324,7 @@ export function shellRecorders(o: RecorderOptions): ShellRecorders {
       if (s === null) return DEFAULT_POLICY;
       return { allowTypedText: s.share_typed_text === true, senseCounts: s.sense_input_counts !== false, redact: s.redact_sensitive !== false };
     },
-    intakePaused, ownPids: o.ownPids, now: Date.now, every: clock.every, log: o.log, timeline: (e) => timeline.mirror(e),
+    ownPids: o.ownPids, now: Date.now, every: clock.every, log: o.log, timeline: (e) => timeline.mirror(e),
   });
   return {
     helper: (running) => activity.helper(running),
@@ -342,6 +341,10 @@ export function shellRecorders(o: RecorderOptions): ShellRecorders {
       else activity.stop();
       if (running && plan.has('timeline')) timeline.start();
       else timeline.stop();
+    },
+    intake(on) {
+      activity.intake(on);
+      timeline.intake(on);
     },
     stop() {
       activity.stop();

@@ -790,6 +790,7 @@ const attention = config && helper && agentdClient !== null && workspaceWatch &&
     context?.update(s, freshWorkspace);
     live?.sampled(s);
   },
+  onIntake: (on) => { recorders?.intake(on); context?.intake(on); },
   helperY: helperYFor(),
   ownCaptureRecent: (): boolean => (context?.ownCaptureRecent() ?? false) || (live?.ownCaptureRecent() ?? false) || mocap.captureRecent(),
   nearClicks: (): number | null => watchers?.nearClicks10s() ?? null,
@@ -828,7 +829,6 @@ const watchers = config && hostLink && helper && workspaceWatch ? shellWatchers(
 const recorders = config && helper && agentdClient !== null && workspaceWatch && axWatch && sharedBlacklist ? shellRecorders({
   helper, axWatch, workspace: workspaceWatch, blacklist: sharedBlacklist, agentd: agentdClient,
   saved: peekObject, ownPids: shellPids, plan,
-  attention: () => attention,
   log: companionLog,
 }) : null;
 const context = config && helper && agentdClient !== null && axWatch && sharedBlacklist ? shellContext({

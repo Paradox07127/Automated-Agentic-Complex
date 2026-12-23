@@ -441,6 +441,38 @@ test('automatic: a scheduled read does not fire and a read in flight is not post
   assert.equal(textPosts(s.posts).length, 0, 'in flight');
 });
 
+test('a picture she is asked for during an automatic read is captured and sent, and two requests at once are both answered; the read\'s text still goes out', async () => {
+  const s = await running({ policy: ALL_ON });
+  let release: (a: FakeAnswer) => void = () => {};
+  s.helper['ax.window_text'] = () => new Promise((resolve) => { release = resolve; });
+  const other = attentionSample({ front: win({ windowId: 77, pid: 800, app: 'Notes', bundleId: 'com.apple.Notes', title: 'Groceries' }) });
+  await s.beat(other);
+  await s.beat(other);
+  assert.equal(s.reads(), 1);
+  void s.request('image', 640, 'look', 'r1');
+  await s.request('image', 77, 'look', 'r2');
+  assert.deepEqual(imagePosts(s.posts).map((b) => [b.request_id, 'jpeg_base64' in b]), [['r1', true], ['r2', true]]);
+  release(axText('automatic'));
+  await settle(30);
+  await s.beat(other);
+  assert.deepEqual(textPosts(s.posts).map((b) => b.text), ['automatic']);
+});
+
+test('automatic: a text read before a pause that is over again is not posted; the window is read afresh after it', async () => {
+  const s = await running();
+  const other = attentionSample({ front: win({ windowId: 641, title: 'other.txt' }) });
+  await s.beat(other);
+  assert.equal(s.reads(), 1);
+  s.c.intake(false);
+  s.c.intake(true);
+  await s.beat(other);
+  assert.equal(textPosts(s.posts).length, 0);
+  s.notify({ pid: 702, notification: 'value' });
+  await s.advance(5000);
+  await s.beat(other);
+  assert.equal(textPosts(s.posts).length, 1);
+});
+
 test('automatic: a refused watch is asked again every 5 s, not on each beat, and works once Accessibility is granted; a refusal is logged once', async () => {
   const s = setup({ helper: { 'ax.watch': err('permission_denied') } });
   const watches = () => s.requests.filter(([op, p]) => op === 'ax.watch' && p.pid === 702).length;

@@ -57,6 +57,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
   const logs: string[] = [];
   const samples: AttentionSample[] = [];
   const pauses: boolean[] = [];
+  const intakes: boolean[] = [];
   const helper: Record<string, Answer> = {
     'attention.sample': ok(sampleResult()), 'screens.list': SCREENS, 'presence.watch': (p) => ok({ watching: p.enabled }),
     ...o.helper,
@@ -91,11 +92,12 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     after: (_ms, fn) => { timers.add(fn); return () => { timers.delete(fn); }; },
     log: (line) => logs.push(line),
     onSample: (s) => samples.push(s),
+    onIntake: (on) => intakes.push(on),
     onSystemPaused: (p) => pauses.push(p),
   };
   const sampler = new AttentionSampler(ports);
   return {
-    sampler, helper, requests, posts, coarse, logs, samples, pauses, axWatch: ports.axWatch,
+    sampler, helper, requests, posts, coarse, logs, samples, pauses, intakes, axWatch: ports.axWatch,
     async second() { clock += 1000; fire?.(); await settle(20); },
     /** The window-event debounce runs out. */
     async debounce() {
@@ -225,6 +227,22 @@ test('a browser tab answer counts only for the window it names: another window, 
   t.sampler.agentd(false);
 });
 
+test('a resume while the display is still asleep keeps her paused until the display wakes; without a display edge it ends the pause', async () => {
+  const t = setup();
+  t.sampler.agentd(true);
+  await t.edge('display_sleep');
+  t.sampler.setSystemSleep(true);
+  t.sampler.setSystemSleep(false);
+  assert.equal(t.sampler.systemPaused, true);
+  await t.edge('display_wake');
+  assert.equal(t.sampler.systemPaused, false);
+  t.sampler.setSystemSleep(true);
+  assert.equal(t.sampler.systemPaused, true);
+  t.sampler.setSystemSleep(false);
+  assert.equal(t.sampler.systemPaused, false);
+  t.sampler.agentd(false);
+});
+
 test('a browser tab answer kept over 5 s is asked again on a beat that reads no window; a younger one is not', async () => {
   let host = 'docs.example';
   const chrome = sampleResult({ front: { pid: 9, name: 'Google Chrome', app_id: 'com.google.Chrome', focused_window_title: 'Docs',
@@ -347,7 +365,7 @@ test('a pause the shell sees stops reading at once; the answer to a beat sent be
   await t.second();
   t.sampler.pauseIntake();
   await settle(5);
-  assert.deepEqual([t.sampler.reading, t.sampler.user.paused, watches()], [false, true, [702, null]]);
+  assert.deepEqual([t.sampler.reading, t.sampler.user.paused, watches(), t.intakes], [false, true, [702, null], [true, false]]);
   held = null;
   inFlight.resolve(200);
   await settle(5);

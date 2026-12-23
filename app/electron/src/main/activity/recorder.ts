@@ -20,8 +20,6 @@ export interface ActivityPorts {
   blacklist(): BlacklistRules;
   /** Read at each notification and tick: `share_typed_text`, `sense_input_counts`, `redact_sensitive`. */
   policy(): ActivityPolicy;
-  /** agentd's screen intake is off or not yet confirmed on: nothing is watched. */
-  intakePaused(): boolean;
   ownPids(): readonly number[];
   /** Unix milliseconds. */
   now(): number;
@@ -43,7 +41,7 @@ interface Front { pid: number; name: string | null; app_id: string | null; exe?:
 export class ActivityRecorder {
   private readonly ports: ActivityPorts;
   private coalescer = new ActivityCoalescer();
-  private readonly queue = new BoundedQueue<ActivityEvent>();
+  private queue = new BoundedQueue<ActivityEvent>();
   private latestSample: AttentionSample | null = null;
   private cancelTick: (() => void) | null = null;
   private stopWorkspace: (() => void) | null = null;
@@ -52,22 +50,17 @@ export class ActivityRecorder {
   private watched: boolean | null = null;
   /** `workspace.watch` answered; after a restart the supervisor asks for it and the `ax.watch` again. */
   private workspaceWatched = false;
-  /** The last tick found the intake paused and detached the watch. */
-  private intakeOff = false;
+  /** agentd's screen intake is on; while it is not nothing is watched. */
+  private on = false;
   private focusedInfo: ActivityElement | null = null;
-  /** Bumped by each attach and stop, so an older attach's answers are dropped. */
+  /** Bumped by each attach, stop and intake pause, so an older attach's answers are dropped. */
   private generation = 0;
-  /** Bumped by each intake pause, so a batch posted before it is not put back after it. */
-  private pauses = 0;
-  /** `axWatch.pauses` at the last pauseIntake: a pause begun and ended between two ticks, or while stopped, is one more. */
-  private pausesSeen: number;
   private posting = false;
   private lastPost = 0;
   private loggedFailure: string | null = null;
 
   constructor(ports: ActivityPorts) {
     this.ports = ports;
-    this.pausesSeen = ports.axWatch.pauses;
   }
 
   private get running(): boolean {
@@ -93,9 +86,23 @@ export class ActivityRecorder {
     this.cancelTick = null;
     this.stopWorkspace?.();
     this.stopWorkspace = null;
-    this.intakeOff = false;
     this.generation += 1;
     this.detach();
+    void this.unwatch();
+  }
+
+  /** AttentionSampler's `onIntake`, also while stopped: a pause drops what was gathered before it. */
+  intake(on: boolean): void {
+    this.on = on;
+    if (on) {
+      if (this.running) void this.attachFront();
+      return;
+    }
+    this.generation += 1;
+    this.detach();
+    this.coalescer = new ActivityCoalescer();
+    // A new one, so a batch on its way is not put back into it.
+    this.queue = new BoundedQueue();
     void this.unwatch();
   }
 
@@ -131,13 +138,7 @@ export class ActivityRecorder {
 
   /** NSWorkspace.frontmostApplication: the front of an `attention.sample` without titles, input or audio. */
   private async attachFront(): Promise<void> {
-    if (this.ports.intakePaused()) {
-      // The first unpaused tick attaches.
-      this.pauseIntake();
-      return;
-    }
-    // It gathers again before a tick sees the resume, so the next pause must drop what it gathers.
-    this.intakeOff = false;
+    if (!this.on) return;
     const generation = ++this.generation;
     const reply = await this.ports.helper.request('attention.sample', {});
     if (generation !== this.generation) return;
@@ -199,7 +200,7 @@ export class ActivityRecorder {
    *  element stands in for the one notified. */
   private handle(data: Record<string, unknown>): void {
     const target = this.target;
-    if (!target || data.pid !== target.pid || this.paused() || this.ports.intakePaused()) return;
+    if (!target || data.pid !== target.pid || this.paused()) return;
     const now = this.seconds();
     const element = decodeElement(data.element, target.pid, target.name, target.app_id);
     const source = str(data.source_key);
@@ -232,33 +233,7 @@ export class ActivityRecorder {
     }
   }
 
-  private pauseIntake(): void {
-    this.pausesSeen = this.ports.axWatch.pauses;
-    if (this.intakeOff) return;
-    this.intakeOff = true;
-    this.generation += 1;
-    this.pauses += 1;
-    this.detach();
-    // What it gathered before the pause would be posted after it.
-    this.coalescer = new ActivityCoalescer();
-    this.queue.drain(BoundedQueue.CAPACITY);
-    void this.unwatch();
-  }
-
   private tick(): void {
-    if (this.ports.intakePaused()) {
-      this.pauseIntake();
-      return;
-    }
-    if (this.ports.axWatch.pauses !== this.pausesSeen) {
-      // A pause no tick saw drops what was gathered before it like one a tick saw, then attaches again.
-      this.intakeOff = false;
-      this.pauseIntake();
-    }
-    if (this.intakeOff) {
-      this.intakeOff = false;
-      void this.attachFront();
-    }
     const now = this.seconds();
     const policy = this.ports.policy();
     // `ax.watch` reads the selected text and the value only when asked: a change of share_typed_text watches again.
@@ -276,13 +251,12 @@ export class ActivityRecorder {
     }
     if (this.posting || this.queue.count === 0
       || (this.queue.count < BoundedQueue.BATCH && now - this.lastPost < POST_SECONDS)) return;
-    const batch = this.queue.drain();
+    const queue = this.queue, batch = queue.drain();
     this.posting = true;
     this.lastPost = now;
-    const pauses = this.pauses;
     void this.ports.post({ events: batch }).then((status) => {
       this.posting = false;
-      if ((status < 200 || status >= 300) && pauses === this.pauses) this.queue.putBack(batch);
+      if (status < 200 || status >= 300) queue.putBack(batch);
     });
   }
 
