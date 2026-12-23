@@ -195,7 +195,7 @@ class _Window:
             code = result['error'].get('code')
             if code == 'stale_snapshot':
                 raise _ActionError(*self.again)
-            if code == 'action_refused':
+            if code in ('action_refused', 'elevated_window'):
                 raise _ActionError(code, result['error'].get('message') or 'The control refused that action.')
             if code == 'permission_denied':
                 raise _Stop(code, result['error'].get('message') or '')

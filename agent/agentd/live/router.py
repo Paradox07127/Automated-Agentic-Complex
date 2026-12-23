@@ -8,7 +8,8 @@ from live.realtime import receive, send
 
 ROUTES = ("ask", "guide", "act", "handoff", "stop")
 WHEN = ("now", "after")
-BUDGET = 1.2  # seconds a request waits for the router before the local rules decide
+TARGETS = ("app", "website", "search")
+BUDGET = 1.2  # seconds a request waits for the router before she only looks and answers
 
 # A forced function call: the realtime models do not keep to "the first line is one JSON object" in plain text.
 TOOL = {"type": "function", "name": "route", "description": "Say where this request goes. Call it exactly once.",
@@ -18,6 +19,10 @@ TOOL = {"type": "function", "name": "route", "description": "Say where this requ
             "view": {"type": "boolean", "description": "true when answering needs the user's screen"},
             "steps": {"type": "string", "enum": ["one", "many"],
                       "description": "many: an act that goes on over several screens until its goal is reached"},
+            "target": {"type": "object", "additionalProperties": False, "required": ["kind", "value"],
+                       "description": "only for an act that is nothing but opening one app or website or searching the web",
+                       "properties": {"kind": {"type": "string", "enum": list(TARGETS)},
+                                      "value": {"type": "string", "description": "copied from the request, word for word"}}},
             "when": {"type": "string", "enum": list(WHEN),
                      "description": "after: wait until the operation in progress is done; always now when idle"}}}}
 
@@ -31,6 +36,7 @@ route:
 If the user forbids acting ("don't click", "only tell me", "I'll do it myself"), never choose "act".
 view: true when the request is about something on the screen or needs the screen to carry out. false for general knowledge, chat, and whenever the user forbids looking at the screen.
 steps: "many" only for an act that is a whole task over several screens or fields until a goal is reached: finish this setup, fill in this form, keep going until X. "one" for a single action however it is worded (next, continue, close this, click X, scroll down) and for every other route.
+target: only for an "act" that is nothing but opening one app, opening one website or searching the web; otherwise leave it out, also when anything is to be done after opening. value is copied word for word from the request: the app's name, the address or the site's name, or the words to search for.
 when: the State line says "idle", or "operating: " and the start of the request you are carrying out right now. When idle, always "now". When operating:
 - "now": a correction, change or addition to what you are doing ("not that one, the left one", "use my work address instead", "make the title bold too"), or the user wants you to stop it at once and do something else instead.
 - "after": a separate new task, or a question that can wait until what you are doing is done.
@@ -40,6 +46,10 @@ User: 往下翻一点 -> act, view true, steps one, when now
 User: 下一页 -> act, view true, steps one, when now
 User: 接着来 -> act, view true, steps one, when now
 User: 帮我把这个安装程序一路装完 -> act, view true, steps many, when now
+User: 打开计算器 -> act, view false, steps one, when now, target app 计算器
+User: open the Blender website -> act, view false, steps one, when now, target website Blender
+User: 帮我搜一下手冲咖啡比例 -> act, view false, steps one, when now, target search 手冲咖啡比例
+User: 打开设置把深色模式关掉 -> act, view true, steps many, when now
 User: Where do I change the font size? -> guide, view true, steps one, when now
 User: 这个选项是什么意思 -> ask, view true, steps one, when now
 User: 不要看屏幕，番茄炒蛋先放什么 -> ask, view false, steps one, when now
@@ -61,11 +71,16 @@ def parse(arguments):
         value = json.loads(arguments)
     except ValueError:
         return None
-    if not isinstance(value, dict) or set(value) - {"steps", "when"} != {"route", "view"} or value["route"] not in ROUTES or \
+    if not isinstance(value, dict) or set(value) - {"steps", "when", "target"} != {"route", "view"} or value["route"] not in ROUTES or \
             not isinstance(value["view"], bool) or value.get("steps", "one") not in ("one", "many") or \
-            value.get("when", "now") not in WHEN:
+            value.get("when", "now") not in WHEN or not _target(value.get("target")):
         return None
     return value
+
+
+def _target(value):
+    return value is None or isinstance(value, dict) and set(value) == {"kind", "value"} and value["kind"] in TARGETS and \
+        isinstance(value["value"], str)
 
 
 class Router:

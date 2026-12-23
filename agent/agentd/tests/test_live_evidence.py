@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -14,6 +15,7 @@ from brain.egress import EgressPolicy
 from infra.store import open_store
 from live import provider, sites, tables
 from live.commands import Lines
+from test_live_session import ACT, ASK, opens
 from traces.trace_store import TraceStore
 
 
@@ -27,6 +29,7 @@ def stream(case):
 class ConsentAndEffects(unittest.TestCase):
     def test_question_and_quoted_verb_do_not_grant_a_click(self):
         s = stream(self)
+        s.router.always = ASK
         for text in ("点击审核有什么作用", "点击审核有什么作用？", "点击审核会怎样", "点击审核的后果",
                      "What happens if I click Review", "How can I click Review?", "Don’t click Review",
                      "审核をクリックしないで", "クリックするとどうなる", "请解释“点击审核”"):
@@ -37,6 +40,7 @@ class ConsentAndEffects(unittest.TestCase):
                 s.done()
         self.assertEqual(s.dispatches, [])
         s.events.clear()
+        s.router.always = ACT
         s.request("点击审核", "auto")
         s.emit("click", "审核")
         s.done()
@@ -114,6 +118,7 @@ class ReadTable(unittest.TestCase):
         items = self.items()
         s = stream(self)
         s.live.allow_text = lambda: True
+        s.router.always = ASK
         instructions = tables.instructions
 
         def switched_off(*args):
@@ -146,6 +151,31 @@ class ReadTable(unittest.TestCase):
         self.assertEqual(tables.compute(two_thirds, ("average", "Amount"), "en"), "(1 + 1 + 0) ÷ 3 ≈ 0.66666667")
 
 
+class SearchService(unittest.TestCase):
+    def test_a_chosen_service_without_its_key_is_reported_and_no_browser_opens(self):
+        for chosen, ends in (("brave", "search_unavailable"), (None, None)):
+            for text, target in (("帮我打开示例工具官网", opens("website", "示例工具官网")), ("上海今天天气", ASK)):
+                with self.subTest(chosen=chosen, text=text):
+                    s = stream(self)
+                    s.controller.settings = SimpleNamespace(snapshot=lambda: {"web_access": "search"})
+                    s.controller.web_search = SimpleNamespace(backend=lambda: None, public=lambda: {"provider": chosen})
+                    s.router.always = target
+                    results = s.results()
+                    with patch("live.turn.launch") as launch:
+                        s.request(text, "auto")
+                        if chosen:
+                            self.assertTrue(support.wait_for(lambda: results))
+                        elif target is ASK:
+                            self.assertTrue(support.wait_for(lambda: s.provider.texts))
+                            s.emit("tool", "browser")
+                            s.provider.emit(provider.Say("", True, 1, s.revision))
+                        if not chosen:
+                            self.assertTrue(support.wait_for(lambda: launch.called))
+                            s.live.stop()
+                    self.assertEqual((launch.called, results[:1]), (not chosen, [ends] if chosen else results[:1]))
+                    self.assertNotIn("review", [d.get("code") for _, d in s.events])
+
+
 class ReadBrowser(unittest.TestCase):
     def test_a_blocked_word_past_the_shown_title_still_hides_the_result(self):
         class Denied:
@@ -170,6 +200,7 @@ class ReadBrowser(unittest.TestCase):
         """What she says when answer is the model's reply to the one search result row."""
         s.events.clear()
         s.provider.texts.clear()
+        s.router.always = ASK
         with patch("live.lookup.search_backend", return_value="service"), patch("live.lookup.search", return_value=[row]):
             s.request("今天天气怎么样", "auto")
             for n, command in enumerate((("tool", "search"), ("say", answer)), 1):
@@ -195,6 +226,19 @@ class ReadBrowser(unittest.TestCase):
             self.assertEqual(["alice@" in sent, "bob@" in sent], [not on] * 2)
             self.assertEqual(sum(egress.redactions.values()), 2 * on)
 
+    def test_an_excluded_site_is_not_opened(self):
+        s = stream(self)
+        s.live.blacklist = SimpleNamespace(hides=lambda window: "Sample" in (window.get("title") or ""))
+        results, s.router.always = s.results(), opens("website", "示例工具官网")
+        with patch("live.sites.lookup", return_value={"tool.example.org": "Sample tools"}), \
+                patch("live.turn.launch") as launch:
+            s.request("帮我打开示例工具官网", "auto")
+            s.emit("site", "tool.example.org")
+            s.provider.emit(provider.Say("", True, 1, s.revision))
+            self.assertTrue(support.wait_for(lambda: results))
+        launch.assert_not_called()
+        self.assertEqual(results, ["blocked"])
+
     def test_a_title_rule_added_while_the_site_review_is_open_stops_the_launch(self):
         s = stream(self)
 
@@ -207,7 +251,8 @@ class ReadBrowser(unittest.TestCase):
         results = s.results()
         with patch("live.sites.lookup", return_value={"tool.example.org": "Sample tools"}), \
                 patch("live.turn.launch") as launch:
-            s.request("帮我打开示例工具官网", "auto")
+            s.router.always = opens("website", "示例工具官网")
+            s.request("帮我打开示例工具官网，先问我", "auto")
             s.emit("site", "tool.example.org")
             s.provider.emit(provider.Say("", True, 1, s.revision))
             review = s.notice("review")

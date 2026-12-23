@@ -5,7 +5,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from live.desktop import Action, Refused
-from live.intent import needs_view
+from live.intent import no_view
 from brain.request_bounds import forbids_save, forbids_send, needs_save
 from live.steps import ClickSteps
 from test_live_review import view
@@ -43,7 +43,7 @@ class ViewWords(unittest.TestCase):
         )
         for text, view in table:
             with self.subTest(text=text):
-                self.assertEqual(needs_view(text, "ask"), view)
+                self.assertEqual(no_view(text), not view)
 
 
 class ClickGrammar(unittest.TestCase):

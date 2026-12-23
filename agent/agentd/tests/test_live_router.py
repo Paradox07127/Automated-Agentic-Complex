@@ -123,7 +123,7 @@ class SessionRoutingTest(unittest.TestCase):
         self.addCleanup(s.doCleanups)
         s.setUp()
         s.live.stop()
-        s.live._router = lambda key: fake
+        s.router = fake
         s.session = s.live.start()[1]["session_id"]
         if frame:
             s.frame(1)
@@ -137,6 +137,23 @@ class SessionRoutingTest(unittest.TestCase):
         self.assertEqual(s.provider.mode, "plain")
         self.assertNotIn("capture_id", s.live.state())
         self.assertEqual(fake.calls, [])
+
+    def test_the_router_decides_what_every_other_request_is(self):
+        for text, answer, mode in (("用三点概括这一页", "ask", "ask"), ("把这一页的重点讲给我听", "ask", "ask"),
+                                   ("make this easier to understand", "ask", "ask"), ("把这个注册表填写完", "act", "act"),
+                                   ("帮我把这个表填完", "act", "act"), ("点击审核", None, "ask")):
+            with self.subTest(text=text):
+                fake = FakeRouter(answer and {"route": answer, "view": True})
+                s = self.stream(fake)
+                with patch("live.turn.Turn.start"):
+                    s.request(text, "auto")
+                self.assertEqual(([call[0] for call in fake.calls], s.live._live.turn.mode), ([text], mode))
+
+    def test_a_malformed_target_is_no_answer(self):
+        self.assertEqual(router.parse('{"route":"act","view":false,"target":{"kind":"app","value":"Notes"}}')["target"],
+                         {"kind": "app", "value": "Notes"})
+        for target in ('"Notes"', '{"kind":"file","value":"a"}', '{"kind":"app"}', '{"kind":"app","value":3}'):
+            self.assertIsNone(router.parse('{"route":"act","view":false,"target":' + target + '}'), target)
 
     def test_a_negation_wins_over_the_routers_act(self):
         fake = FakeRouter({"route": "act", "view": True})

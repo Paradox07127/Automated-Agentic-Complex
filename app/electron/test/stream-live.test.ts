@@ -234,6 +234,16 @@ test('the panel can stop the current action before a hint arrives and after reco
   stream.agentd(false);
 });
 
+test('a step whose name is private is read from the panel phase and shown', async () => {
+  const shown: unknown[] = [];
+  const { h, stream } = await streaming({ review: Promise.resolve({ code: 'acting', token: 'one', label: 'tool.example.org' }),
+    notice: (code, request) => shown.push([code, request]) });
+  h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'acting', token: 'one', private: true }) });
+  await settle(8);
+  assert.deepEqual(shown.at(-1), ['acting', { token: 'one', label: 'tool.example.org' }]);
+  stream.agentd(false);
+});
+
 test('reconnecting during a review never replays approval or revives withdrawn text', async () => {
   const request = Promise.withResolvers<Record<string, unknown>>(), shown: string[] = [];
   const { h, stream } = await streaming({ review: request.promise, notice: code => shown.push(code) });

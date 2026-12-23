@@ -59,13 +59,17 @@ class Reactor:
                 LOG.warning("live acknowledgement unavailable")
         threading.Thread(target=prepare, name="live-voice-cue", daemon=True).start()
 
-    def acknowledge(self):
-        """True when it began. Never wait for it, never claim success."""
+    def cue(self):
+        """The line prepared since listen(), for acknowledge() after a close(); None when it is not ready."""
         prepared, ticket = self._prepared, self._listening
         self._prepared = self._listening = None
-        if not prepared or ticket is not prepared[0]:
+        return prepared if prepared and ticket is prepared[0] else None
+
+    def acknowledge(self, cue):
+        """True when it began. Never wait for it, never claim success."""
+        if not cue or self._line is not None:
             return False
-        _, relay, text, ready = prepared
+        _, relay, text, ready = cue
         if relay is not self._voice() or relay.busy() or not relay.prepared_for(ready, text):
             return False
         self._begin(relay)

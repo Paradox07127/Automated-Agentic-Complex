@@ -186,7 +186,7 @@ const HELPER_CODES: Record<string, [string, string]> = {
   too_large: ['image_too_large', 'imageTooLarge'],
   invalid_key: ['invalid_key', 'keyInvalid'],
   invalid_range: ['invalid_range', 'rangeInvalid'],
-  elevated_window: ['action_refused', 'elevatedWindow'],
+  elevated_window: ['elevated_window', 'elevatedWindow'],
   own_shortcut: ['action_refused', 'actionRefused'],
   wheel_route: ['action_refused', 'actionRefused'],
   // The secure desktop (a UAC prompt) is up: macOS refuses the same case as secure input.

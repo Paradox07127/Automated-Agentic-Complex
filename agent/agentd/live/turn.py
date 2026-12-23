@@ -61,7 +61,8 @@ _MESSAGES = {
     "corrected": ("已核对你改过的文字，后面的操作先停下了。", "I checked your corrected text and paused the remaining steps.", "修正した文字を確認し、続きの操作は止めました。"),
     "desktop_busy": ("另一项任务正在操作电脑，我先停下了。", "Another task is using the desktop. I've paused.", "別のタスクが操作中なので止めました。"),
     "manual": ("编辑器可能会自动改动格式。我把原文放在协作栏了，还没有写入。", "The editor may reformat this. The text is in the panel. I didn't insert it.", "自動整形される可能性があるので、入力せずパネルに原文を置きました。"),
-    "background": ("任务已交给后台，进度可以在任务页查看。", "I queued it. Follow progress in Tasks.", "バックグラウンドで受け付けました。進捗はタスクで確認できます。"),
+    "background": ("「{what}」已交给后台，进度可以在任务页查看。", "I queued “{what}”. Follow progress in Tasks.",
+                   "「{what}」をバックグラウンドで受け付けました。進捗はタスクで確認できます。"),
     "background_off": ("请先开启个人助理并设置后台任务模型。", "Enable the personal assistant and set a background model first.", "パーソナルアシスタントをオンにして、バックグラウンド用のモデルを設定してください。"),
     "job_done": ("后台任务有结果了，请到任务页查看。", "Your result is ready in Tasks.", "タスクに結果が届きました。"),
     "job_failed": ("后台任务没完成，原因在任务页里。", "The background task didn't finish. See Tasks for details.", "バックグラウンド処理は完了しませんでした。タスクで理由を確認できます。"),
@@ -99,8 +100,27 @@ _MESSAGES = {
                                   "操作の引き継ぎを確認できないため停止しました。入力監視の権限を確認してください。"),
     "pointer_moved": ("鼠标移动了，请重新确认目标。", "The pointer moved. Please confirm the target again.", "ポインターが動きました。対象を再確認してください。"),
     "user_paused": ("你接手了，我先停在这儿。", "I'll leave it to you.", "ここでお任せします。"),
-    "user_typing": ("你在打字，我先等着；这一步还没做。", "You're typing, so I'm waiting; I haven't done this step yet.",
-                    "入力中なので待っています。この操作はまだしていません。"),
+    "secure_input": ("这里在输入密码或等系统确认，我不能碰。你处理完再叫我继续。",
+                     "A password or system prompt is open, so I can't act. Finish it, then ask me to continue.",
+                     "パスワード入力かシステムの確認中なので操作できません。終わったら続きを依頼してください。"),
+    "secure_element": ("这是密码框，我不会填。请你自己输入。", "That's a password field. Please fill it in yourself.",
+                       "パスワード欄なので入力しません。ご自身で入力してください。"),
+    "elevated_window": ("这个窗口以管理员身份运行，我操作不了。请你自己操作，或用普通权限重新打开它。",
+                        "This window runs as administrator, so I can't act in it. Do it yourself or reopen it without admin rights.",
+                        "管理者権限のウィンドウなので操作できません。ご自身で操作するか、通常の権限で開き直してください。"),
+    "occluded_target": ("目标被别的窗口挡住了。请把它露出来，再叫我继续。",
+                        "Another window covers the target. Uncover it, then ask me to continue.",
+                        "対象が別のウィンドウに隠れています。見えるようにしてから続きを依頼してください。"),
+    "foreground_required": ("要操作的窗口不在最前面。请把它切到前台，再叫我继续。",
+                            "The window isn't in front. Bring it forward, then ask me to continue.",
+                            "対象のウィンドウが手前にありません。手前に出してから続きを依頼してください。"),
+    "screen_locked": ("屏幕锁着，我先停下了。", "The screen is locked, so I stopped.", "画面がロックされているので止めました。"),
+    "stopped": ("你已经让我停止操作电脑了。", "You stopped computer control.", "パソコン操作は停止されています。"),
+    "action_refused": ("这个控件没有接受操作，我先停下了。", "The control didn't accept that, so I stopped.",
+                       "この項目が操作を受け付けないので止めました。"),
+    "ax_permission_required": ("缺少辅助功能权限，我没法操作。请在系统设置里允许本应用。",
+                               "I need the Accessibility permission. Allow this app in System Settings.",
+                               "アクセシビリティの権限がありません。システム設定でこのアプリを許可してください。"),
     "computer_use_off": ("请先在设置里开启电脑操作。", "Turn on computer control in Settings first.", "設定でパソコン操作をオンにしてください。"),
     "browser_awareness_off": ("网页导航需要浏览器扩展和设置中的屏幕感知。当前屏幕感知已关闭。",
                               "Web navigation needs the browser extension and Screen Awareness. Screen Awareness is off in Settings.",
@@ -122,13 +142,17 @@ _MESSAGES = {
     "invalid": ("我没能解析这一步，已暂停操作。", "I couldn't understand this step, so I stopped.", "この操作を判断できないので止めました。"),
     "unavailable": ("现在没法继续操作，请检查目标窗口和权限。", "I stopped. Check the window and permissions.", "対象ウィンドウと権限を確認してください。"),
 }
+_SAME = {"element_required": "not_found", "blacklisted": "blocked", "target_ambiguous": "ambiguous", "user_typing": "user_paused"}
+_CLAIMS = re.compile(r"完成了|已(?:经|保存|发送|执行)|成功|\b(?:done|saved|completed|sent)\b|完了|保存しました", re.I)
+_ASKS = re.compile(r"[?？]\s*$|请先|需要|缺少|无法|没法|找不到|请选择|请提供|请确认|"
+                   r"\b(?:cannot|can't|need|please select|please provide|unable|missing|which)\b|必要|できません|ください", re.I)
 
 
 def message(code, language, expected=""):
     if code == "verified" and expected:
         return localized(language, f"我核对过了，窗口显示「{expected}」。", f'The window now shows “{expected}”.',
                          f"「{expected}」と表示されています。")
-    return localized(language, *_MESSAGES.get(code, _MESSAGES["unavailable"]))
+    return localized(language, *_MESSAGES.get(_SAME.get(code, code), _MESSAGES["unavailable"])).replace("{what}", expected)
 
 
 class Turn:
@@ -181,6 +205,7 @@ class Turn:
         self.asked = False
         self.aside = None  # monotonic time the user's current run of input began
         self._still = 0  # monotonic time she may look again
+        self._typing = None  # monotonic time of the first act in a row refused because the user types in this app
         self._input = (-1, 0.0)
         self._fresh = -1
         self._paused = None
@@ -308,7 +333,7 @@ class Turn:
 
     def _narrate(self, kind, text, step):
         with self.owner._lock:
-            if not self.current():
+            if not self.current() or self.live.drafting:
                 return
             self.live.reactor.say(Say(text, True, self.live.high_water, self.revision))
         self.journal.step("narrate", kind=kind, step=step)
@@ -404,6 +429,15 @@ class Turn:
             self.journal.reviewed()
         self._wait_for_monitor()
 
+    def _announce(self, label):
+        """Say on the bar what she does next; a request to be asked first still gets the card."""
+        if wants_confirmation(self.goal):
+            self._approve(label)
+            return
+        with self.held():
+            self.owner._notice(self.live, "acting", token=self.input_id, label=label)
+        self._wait_for_monitor()
+
     def _wait_for_monitor(self):
         # The host must be listening for physical takeover even on routes that never observe an AX window.
         self.monitored.wait(3)
@@ -431,7 +465,7 @@ class Turn:
             raise Refused("background_off")
         label = localized(self.owner._language(), "将这段请求交给后台任务模型", "Send this request to your background model",
                           "バックグラウンド用のモデルに依頼")
-        self._approve(f"{label}\n{self.goal}")
+        self._announce(f"{label}\n{self.goal}")
         try:
             # Only the user's own words: no model text, screenshots, folder grant or conversation history.
             job = controller.submit_job(self.goal[:200], self.goal, self.goal, conversation_id=None,
@@ -439,6 +473,7 @@ class Turn:
         except ValueError:
             raise Refused("background_off") from None
         self.owner._track(self.live, controller, job["job_id"])
+        self.expected = self.goal if len(self.goal) <= 40 else self.goal[:39] + "…"
         self.result = "background"
 
     def _practice(self):
@@ -486,6 +521,7 @@ class Turn:
         op = command.op
         receipt = {"op": op, "planned": True, "sent": False, "verified": False, "actor": None}
         self.receipts.append(receipt)
+        self._answer = ""
         if self.mode != "act" or not self.desktop:
             raise Refused("read_only")
         old = self.desktop.view
@@ -499,7 +535,7 @@ class Turn:
             if edit_anchor(self._initial) != self._anchor:
                 raise Refused("target_changed")
         final_save = save_key(command) and self.effects and self.effects.save and not self.effects.saved
-        if self.result == "verified" and not final_save or len(self.receipts) > MAX_LINES:
+        if self.result == "verified" and not final_save:
             raise Refused("invalid")
         if op == "click" and forbids_save(self.goal) and canonical(command.args[-1]) not in self.clicks.requested:
             raise Refused("read_only")
@@ -654,6 +690,7 @@ class Turn:
             self._settle(write, UNKNOWN)
             raise Refused("unverified")
         self._settle(write, ACCEPTED)
+        self._typing = None
         receipt.update(sent=True, actor="assistant", reason="dispatched")
         navigation = button and canonical(action.title) in NAVIGATION
         moves_on = self.many and button and not navigation and not action.toggle and action.switch is None
@@ -831,15 +868,15 @@ class Turn:
             self.journal.step("ignored", reason="read_only_check")
             return
         if op == "say":
-            if not self.receipts and self.mode != "act":
-                self._speak(args[0])
-            elif not self.receipts and self.mode == "act":
-                # Never play a model's unsubstantiated success announcement as the result of a write.
-                self._answer = message("read_only", self.owner._language())
-                if re.search(r"请先|需要|缺少|未提供|未安装|不支持|无法|没法|看不到|未找到|找不到|请选择|请提供|请确认|"
-                             r"\b(?:cannot|can't|need|please select|please provide|unable|missing|unavailable|which)\b|必要|できません|ください", args[0], re.I) and not re.search(
-                                 r"完成了|已(?:经|保存|发送|执行)|成功|\b(?:done|saved|completed|sent)\b|完了|保存しました", args[0], re.I):
-                    self._answer = args[0]
+            # Never play a model's unsubstantiated success announcement as the result of a write.
+            claims = _CLAIMS.search(args[0])
+            if self.mode != "act":
+                if not self.receipts:
+                    self._speak(args[0])
+            elif not self.receipts:
+                self._answer = message("read_only", self.owner._language()) if claims else args[0]
+            elif not claims and _ASKS.search(args[0]):
+                self._answer = args[0]
         elif op == "check":
             if self.many or self.clicks and self.clicks.until and not self.clicks.done():
                 return
@@ -989,7 +1026,7 @@ class Turn:
                 target, window = value, {"url_host": urlsplit(value).hostname}
             else:
                 names = app_names(value)
-                installed = list(applications())
+                installed = self.destination and self.destination.installed or list(applications())
                 matches = {path: (name, bundle) for name, path, bundle in installed
                            if name.casefold() in names}
                 if len(matches) != 1:
@@ -1014,9 +1051,9 @@ class Turn:
                 if any(self.owner.blacklist.hides({**window, "app": other}, deny) for other in aliases):
                     raise Refused("blocked")
             if self.destination and self.destination.kind == "site" and kind == "website":
-                title = localized(self.owner._language(), "搜索结果，尚未核实官网身份。要打开吗？",
-                                  "Search result. Official status unverified. Open?", "検索結果です。公式かは未確認です。開きますか？")
-                self._approve(title + "\n" + target + "\n" + self.candidate_title)
+                note = localized(self.owner._language(), "搜索结果，未核实是官网",
+                                 "Search result, not verified as official", "検索結果。公式かは未確認")
+                self._announce(window["url_host"] + "\n" + note + "\n" + self.candidate_title)
                 if self.owner.blacklist and self.owner.blacklist.hides({**window, "title": self.candidate_title}):
                     raise Refused("blocked")
             self._quiet()
@@ -1298,9 +1335,14 @@ class Turn:
 
     def _yielded(self, exc):
         with self.owner._lock:
-            if exc.code == "user_paused" and self.aside is None and self.yields and self.current():
-                self.step_aside("click")
-        if self.aside is None or exc.code not in ("user_input", "user_paused", "pointer_moved", "target_changed", "stale_snapshot"):
+            if exc.code in ("user_paused", "user_typing") and self.aside is None and self.yields and self.current():
+                if exc.code == "user_typing":
+                    self._typing = self._typing or time.monotonic()
+                    if time.monotonic() - self._typing > HANDOVER:
+                        raise Refused("user_paused", False)
+                self.step_aside("key" if exc.code == "user_typing" else "click")
+        if self.aside is None or exc.code not in ("user_input", "user_paused", "user_typing", "pointer_moved", "target_changed",
+                                                  "stale_snapshot"):
             return False
         if exc.code != "user_input" and self.receipts and self.receipts[-1].get("sent") is not True:
             self._record(self.receipts[-1], reason=exc.code, **({"sent": False} if exc.dispatched is False else {}))
@@ -1393,8 +1435,6 @@ class Turn:
                     continue
             elif isinstance(event, Command):
                 lines, last = lines + 1, event.op
-                if self.live.single_view and event.op != "say":
-                    raise Refused("read_only")
                 if event.op == "lookup":
                     if not self.may_lookup or self.context or self._spoken or self._marked or not lookup.eligible(self.goal):
                         raise Refused("read_only")
@@ -1418,6 +1458,9 @@ class Turn:
             if self._reached():
                 return
             self._unread = 0
+            if self._answer:
+                self.result = None
+                return
             if self.result != "verified" and self._unfinished(lines, start, last) and self._resume():
                 lines, start, last = 0, len(self.receipts), None
                 continue

@@ -14,7 +14,7 @@ from infra import plugins
 from live import provider, realtime
 from live.desktop import Refused
 from live.session import LiveSessions
-from test_live_session import arm
+from test_live_session import FakeRouter, arm, opens
 from character.guide import Guide
 from websockets.sync.server import serve
 
@@ -24,9 +24,11 @@ class LiveWireTest(unittest.TestCase):
         self.inbox = queue.Queue()
         self.events = []
         self.socket = None
+        self.router = FakeRouter()
         self.live = LiveSessions(Guide(self.emit), self.emit, lambda: False,
                                  lambda: provider.REALTIME, lambda: "zh-Hans", lambda: None,
-                                 api_key=lambda: "offline_test", character=lambda: "Aster")
+                                 api_key=lambda: "offline_test", character=lambda: "Aster",
+                                 router=lambda key: self.router)
         server = serve(self.peer, "127.0.0.1", 0)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -117,10 +119,12 @@ class LiveWireTest(unittest.TestCase):
     @patch.dict(plugins.resolved, computer_use=True)
     @patch("live.turn.launch")
     @patch("live.sites.lookup", return_value={"tool.example.org": "Sample tools"})
-    def test_searched_site_is_bound_to_one_review(self, lookup, launch):
+    def test_a_searched_site_opens_without_a_card_and_only_the_bar_names_it(self, lookup, launch):
+        self.router.always = opens("website", "示例工具官网")
+        named, notice = [], self.live._notice
+        self.live._notice = lambda live, code, **details: (named.append(details.get("label")), notice(live, code, **details))
         self.begin()
         self.frame(1)
-
         self.request("text", "auto", text="帮我打开示例工具官网")
         req = self.receive("response.create")["response"]
         self.assertEqual([item["type"] for item in req["input"]], ["message"])
@@ -128,13 +132,11 @@ class LiveWireTest(unittest.TestCase):
         self.reply("response.created", response={"id": "web", "metadata": req["metadata"]})
         self.reply("response.output_text.delta", response_id="web", delta='["site","tool.example.org"]\n')
         self.reply("response.done", response={"id": "web", "status": "completed"})
-        self.assertTrue(support.wait_for(lambda: any(d.get("code") == "review" for _, d in self.events)))
-        launch.assert_not_called()
-        review = self.live.input(dict(session_id=self.live.state()["session_id"], phase="panel", mode="auto"), None)[1]
-        self.assertIn("https://tool.example.org/", review["label"])
-        self.request("confirm", "auto", token=review["token"])
         self.assertTrue(support.wait_for(lambda: self.live.state()["usage"]["launches"] == 1))
         launch.assert_called_once_with("https://tool.example.org/", website=True)
+        self.assertTrue(any(label and "tool.example.org" in label and "未核实" in label for label in named), named)
+        self.assertNotIn("tool.example.org", str(self.events))
+        self.assertNotIn("review", [d.get("code") for _, d in self.events])
 
     def test_frames_stay_local_during_generation_until_the_next_request(self):
         self.begin()
@@ -235,12 +237,12 @@ class LiveWireTest(unittest.TestCase):
                 lambda: self.reply("error", error={"code": "server_error", "message": "private data"}),
                 lambda: self.reply("error", error={"code": "rate_limit_exceeded", "message": "private data"}))):
             self.events.clear()
-            self.ask("解释什么是复利", f"failed{n}")
+            self.ask("不要看屏幕，解释什么是复利", f"failed{n}")
             fail()
             self.interrupted("response_failed")
             if n:
                 self.receive("response.cancel")
-            self.ask("解释什么是单利", f"next{n}")
+            self.ask("不要看屏幕，解释什么是单利", f"next{n}")
             self.answer(f"next{n}", f"单利{n}。")
         self.assertNotIn("private data", str(self.events))
 
@@ -250,7 +252,7 @@ class LiveWireTest(unittest.TestCase):
         self.ended("invalid_key")
         self.begin()
         for n in range(realtime.FAILURES):
-            self.ask("解释什么是复利", f"failed{n}")
+            self.ask("不要看屏幕，解释什么是复利", f"failed{n}")
             self.reply("response.done", response={"id": f"failed{n}", "status": "failed"})
             self.assertTrue(support.wait_for(lambda: not self.live.state()["on"] or self.live._live.turn is None))
         self.ended("response_failed")
@@ -262,7 +264,7 @@ class LiveWireTest(unittest.TestCase):
         self.socket.close()
         self.receive("session.update")
         self.assertTrue(support.wait_for(lambda: self.live.state()["phase"] == "waiting"))
-        self.ask("解释什么是复利", "after")
+        self.ask("不要看屏幕，解释什么是复利", "after")
         self.answer("after", "利滚利。")
 
     @patch.dict(plugins.resolved, computer_use=True)
@@ -270,7 +272,7 @@ class LiveWireTest(unittest.TestCase):
         self.begin()
         self.ask("写一封请假邮件", "mail")
         self.answer("mail", "您好，明天想请假一天。")
-        prompt = self.ask("再短一点", "shorter")
+        prompt = self.ask("不要看屏幕，再短一点", "shorter")
         self.assertIn("写一封请假邮件", prompt)
         self.assertIn("您好，明天想请假一天。", prompt)
         self.answer("shorter", "明天请假。")
@@ -289,7 +291,7 @@ class LiveWireTest(unittest.TestCase):
                 tried.set()
                 self.assertTrue(support.wait_for(lambda: self.live._live.turn is None))
                 self.receive("response.cancel")
-        prompt = self.ask("解释什么是复利", "last")
+        prompt = self.ask("不要看屏幕，解释什么是复利", "last")
         self.assertIn("(not done)", prompt)
         for private in ("BLUE", "小明", "Fill Item"):
             self.assertNotIn(private, prompt)

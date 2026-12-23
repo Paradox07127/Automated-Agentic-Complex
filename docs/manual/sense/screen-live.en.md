@@ -51,7 +51,7 @@ The actions below first show a card that says what she will do. She does it only
 - Text with line breaks, and most drags
 - Buttons whose name she cannot read or that she cannot tell apart
 - “OK” in dialogs for sending, deleting and the like
-- Handing work to the background, or changing VS Code settings
+- Changing VS Code settings
 
 A confirmation covers only that one step. You can edit the text on the card. After you edit it, she types it only this once and pauses the steps that follow.
 
@@ -156,7 +156,7 @@ In VS Code, VSCodium and Cursor, the editor easily changes text that has bracket
 
 - She finds apps by their installed name, and knows common names such as “Calculator”, “Notes” and “Calendar”.
 - Say an address and it opens in your default browser.
-- If you only name an official website, she searches first and gives you a candidate address. It opens only after you confirm.
+- If you only name an official website, she searches first and then opens the site. The collaboration bar shows the address with the note “Search result, not verified as official”.
 - Search words are sent to the search service or Google.
 
 ### Control a web page
@@ -170,7 +170,7 @@ On a web page she can only go back, go forward, reload and scroll, and only when
 
 ### Hand work to the background
 
-Say “Please organize these meeting notes in the background” and add the material. She asks you to confirm first, and hands over only this text, without the screen picture. It needs [Tasks & Schedules](app:features/plugins.personal_agent) and Computer Control turned on. Follow the progress on the [Tasks](app:tasks) page. The cost is that of the model used in the background.
+Say “Please organize these meeting notes in the background” and add the material. She hands it over at once and says what she handed over: only this text, without the screen picture. To check first, add “ask me first” to the request. It needs [Tasks & Schedules](app:features/plugins.personal_agent) and Computer Control turned on. Follow the progress on the [Tasks](app:tasks) page. The cost is that of the model used in the background.
 
 ## Read tables and charts
 
@@ -184,7 +184,7 @@ The text is recognized on your computer. Maximum, minimum, total and average are
 
 ## Look up current information
 
-For example, “Check today’s weather in Shanghai”. If a search service is set up, she uses it. If not, she offers to open a browser or an app to look it up, and opens it only after you confirm. Look at the search words before you confirm.
+For example, “Check today’s weather in Shanghai”. If a search service is set up, she uses it. If not, she opens a browser or an app to look it up, and the collaboration bar shows what she searches for or which app she opens. If you chose a search service but its key or address is missing, she tells you that search is unavailable and does not use the browser instead.
 
 ## Notes and marks
 

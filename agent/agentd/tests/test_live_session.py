@@ -114,17 +114,25 @@ class FakeRelay:
         return False
 
 
-class FakeRouter:
-    """Answers each route() with the next of answers once `go` is set (None when none is left); records the calls."""
+ACT = {"route": "act", "view": True}
+ASK = {"route": "ask", "view": True}
 
-    def __init__(self, *answers):
-        self.answers, self.calls = list(answers), []
+
+def opens(kind, value):
+    return {"route": "act", "view": False, "target": {"kind": kind, "value": value}}
+
+
+class FakeRouter:
+    """Answers each route() with the next of answers once `go` is set, then with always; records the calls."""
+
+    def __init__(self, *answers, always=None):
+        self.answers, self.always, self.calls = list(answers), always, []
         self.go, self.answered = threading.Event(), threading.Event()
         self.go.set()
 
     def route(self, text, state, timeout):
         self.calls.append((text, state, timeout))
-        answer = self.answers[len(self.calls) - 1] if len(self.calls) <= len(self.answers) else None  # by call order
+        answer = self.answers[len(self.calls) - 1] if len(self.calls) <= len(self.answers) else self.always  # by call order
         self.go.wait(5)
         self.answered.set()
         return answer
@@ -149,7 +157,7 @@ def arm(live, event, data):
 class LiveSessionTest(unittest.TestCase):
     def setUp(self):
         self.now, self.paused, self.events, self.opened = 100.0, False, [], []
-        self.relay = FakeRelay()
+        self.relay, self.router = FakeRelay(), FakeRouter()
         self.guide = Guide(lambda event, data: self.events.append((event, data)))
         registered = patch.dict(provider.PROVIDERS, {"scripted": self.open})
         registered.start()
@@ -163,7 +171,8 @@ class LiveSessionTest(unittest.TestCase):
 
         self.live = LiveSessions(self.guide, publish,
                                  paused=lambda: self.paused, provider=lambda: "scripted",
-                                 language=lambda: "zh-Hans", voice=lambda: self.relay, clock=lambda: self.now)
+                                 language=lambda: "zh-Hans", voice=lambda: self.relay, clock=lambda: self.now,
+                                 router=lambda key: self.router)
         self.assertEqual(self.live.start()[0], 200)
         self.addCleanup(self.live.stop)
         self.session = self.opened[0]
@@ -236,6 +245,7 @@ class LiveSessionTest(unittest.TestCase):
         self.assertEqual(decide(token, text="点击发送"), 409)
         self.assertEqual(self.session.texts, [])
         self.assertEqual(decide(token), 200)
+        self.assertTrue(support.wait_for(lambda: self.session.texts))
         self.assertEqual(self.session.mode, "ask")
         self.assertEqual(decide(token), 409)
         self.assertEqual(self.session.texts, [text])
@@ -273,7 +283,8 @@ class LiveSessionTest(unittest.TestCase):
     @patch.dict(plugins.resolved, computer_use=True)
     @patch("live.turn.launch")
     def test_launch_requires_an_exact_installed_app_and_respects_privacy(self, launch):
-        with patch("live.turn.applications", return_value=[("Calculator", "calculator-id", "calculator")]):
+        self.router.always = opens("app", "计算器")
+        with patch("live.intent.applications", return_value=[("Calculator", "calculator-id", "calculator")]):
             self.ask("启动计算器", "auto")
             self.assertTrue(support.wait_for(lambda: self.live.state()["usage"]["launches"] == 1))
         launch.assert_called_once_with("calculator-id", website=False)
@@ -283,7 +294,7 @@ class LiveSessionTest(unittest.TestCase):
         self.assertTrue(support.wait_for(lambda: any(d.get("code") == "blocked" for _, d in self.events)))
         self.assertEqual(launch.call_count, 1)
         with patch.dict(plugins.resolved, computer_use=False), self.assertRaisesRegex(provider.ProviderError, "computer_use_off"):
-            self.ask("打开计算器", "auto")
+            self.ask("打开 example.org", "auto")
 
     @patch.dict(plugins.resolved, computer_use=True)
     @patch("live.turn.launch")
@@ -373,14 +384,50 @@ class LiveSessionTest(unittest.TestCase):
         self.assertIsNone(self.frame(3))
         self.assertEqual(self.session.frames, [3])
 
+    def test_a_spoken_request_gets_one_short_answer_before_the_reply_and_nothing_else_does(self):
+        voice = self.relay
+
+        def ready(reactor, frame, current):
+            reactor._listening = ticket = object()
+            reactor._prepared = (ticket, voice, "嗯，我在。", object())
+
+        self.relay.prepared_for = lambda ready, text: True
+        add = self.relay.add_clause
+        self.relay.add_clause = lambda utterance, text, prepared=None: add(utterance, text)
+        self.router.always = ASK
+        self.frame(1)
+
+        def spoken(text, *phases, draft=True):
+            before = len(self.relay.calls)
+            for phase in phases:
+                self.live.input(dict(session_id=self.live.state()["session_id"], phase=phase, mode="auto", draft_id="d"), None)
+            if text:
+                data = dict(session_id=self.live.state()["session_id"], phase="text", mode="auto", text=text)
+                self.live.input({**data, **({"draft_id": "d"} if draft else {})}, None)
+            return [c[2] for c in self.relay.calls[before:] if c[0] == "clause"]
+
+        with patch("live.reactor.Reactor.listen", ready):
+            self.assertEqual(spoken("这是什么", "draft_begin", "draft_ready"), ["嗯，我在。"])
+            self.assertTrue(support.wait_for(lambda: self.live._live.turn))
+            self.session.emit(Command("say", ("这是一张表。",), 1, self.session.revision))
+            self.session.emit(Say("", True, 1, self.session.revision))
+            self.assertTrue(support.wait_for(lambda: any(c[0] == "clause" and "表" in c[2] for c in self.relay.calls)))
+            self.assertEqual(sum(c[0] == "begin" for c in self.relay.calls), 1)
+            self.assertEqual(spoken("这是什么", draft=False), [])
+            self.assertEqual(spoken("我自己来", "draft_begin", "draft_ready").count("嗯，我在。"), 0)
+            self.assertEqual(spoken("等等", "draft_begin", "draft_ready"), [])
+            self.assertEqual(spoken(None, "draft_begin", "draft_ready", "draft_discard"), [])
+            before, self.live._live.reactor._voice = len(voice.calls), lambda: None  # muted
+            spoken("这是什么", "draft_begin", "draft_ready")
+            self.assertFalse([c for c in voice.calls[before:] if c[0] == "clause"])
+
     def routed(self, answer):
         """The session restarted with a router that gives answer."""
-        router = FakeRouter(answer)
+        self.router = FakeRouter(answer)
         self.live.stop()
-        self.live._router = lambda key: router
         self.live.start()
         self.session = self.opened[-1]
-        return router
+        return self.router
 
     def test_a_refusal_the_router_reads_as_a_stop_ends_her_work(self):
         router = self.routed({"route": "stop"})
@@ -450,13 +497,74 @@ class QueuedRequestTest(unittest.TestCase):
             with self.subTest(stop=stops.index(stop)):
                 s = self.stream()
                 turn = self.acting(s)
+                s.router.always = ASK
                 self.type(s, "这个按钮是干什么的")
+                self.assertTrue(support.wait_for(lambda: s.live._live.queued))
                 self.assertEqual(stop(s, turn)[0], 200)
                 self.assertTrue(turn.cancelled.is_set())
                 self.assertFalse(s.live._live.queued)
                 support.settle(self, "live-commands")
                 self.assertIsNone(s.live._live.turn)
                 self.assertNotIn("这个按钮是干什么的", s.provider.texts)
+
+    def draft(self, s, phase, **extra):
+        return s.live.input(dict(phase=phase, session_id=s.session, mode="auto", draft_id="spoken", **extra), None)[0]
+
+    def dictate(self, s, text):
+        """The talk key pressed, then text sent, while she acts."""
+        for phase in ("draft_begin", "draft_ready"):
+            self.assertEqual(self.draft(s, phase), 200)
+        self.assertEqual(self.draft(s, "text", text=text, request_id="spoken"), 200)
+
+    def test_the_talk_key_leaves_her_work_running_and_the_words_decide(self):
+        s = self.stream()
+        turn = self.acting(s)
+        self.assertEqual(self.draft(s, "draft_begin"), 200)
+        s.provider.emit(Command("click", ("保存草稿",), 1, s.live._live.revision))
+        self.assertTrue(support.wait_for(lambda: s.dispatches == ["1"]))
+        self.assertIs(s.live._live.turn, turn)
+        self.assertEqual(self.draft(s, "draft_discard"), 200)
+        self.assertIs(s.live._live.turn, turn)
+
+        s = self.stream()
+        turn = self.acting(s)
+        s.router.always = ASK
+        self.dictate(s, "这个按钮是干什么的")
+        self.assertTrue(support.wait_for(lambda: s.live._live.queued))
+        self.assertIs(s.live._live.turn, turn)
+        s.provider.emit(Say("", True, 1, s.live._live.revision))
+        self.assertTrue(support.wait_for(lambda: s.provider.texts[-1] == "这个按钮是干什么的"))
+
+        s = self.stream()
+        turn = self.acting(s)
+        self.dictate(s, "不是这个，点击审核")
+        self.assertTrue(support.wait_for(lambda: turn.cancelled.is_set() and s.live._live.turn))
+        self.assertEqual(s.live._live.turn.goal, "不是这个，点击审核")
+
+        s = self.stream()
+        turn = self.acting(s)
+        self.dictate(s, "停")
+        self.assertTrue(turn.cancelled.is_set())
+        self.assertEqual((s.live._live.turn, s.live.state()["on"]), (None, True))
+
+    def test_a_spoken_request_that_waited_does_not_write_into_a_field_that_changed(self):
+        s = self.stream()
+        s.form()
+        turn = self.acting(s)
+        s.router.always = dict(ACT, when="after")
+        self.assertEqual(self.draft(s, "draft_begin"), 200)
+        self.assertTrue(support.wait_for(lambda: s.live._live.voice_anchor))
+        self.assertEqual(self.draft(s, "draft_ready"), 200)
+        self.assertEqual(self.draft(s, "text", text='Fill Name with "Bob"', request_id="spoken"), 200)
+        self.assertTrue(support.wait_for(lambda: s.live._live.queued))
+        plain, results = s.client.call, s.results()
+        s.client.call = lambda *a, **k: dict(plain(*a, **k), focused="1")
+        s.provider.emit(Say("", True, 1, s.live._live.revision))
+        self.assertTrue(support.wait_for(lambda: s.live._live.turn not in (None, turn)))
+        self.assertTrue(support.wait_for(lambda: s.provider.texts[-1] == 'Fill Name with "Bob"'))
+        s.provider.emit(Command("fill", ("Bob",), 1, s.live._live.revision))
+        self.assertTrue(support.wait_for(lambda: results))
+        self.assertEqual((s.dispatches, results[0]), ([], "target_changed"))
 
 
 class ReconnectTest(unittest.TestCase):
@@ -567,18 +675,22 @@ class ReconnectTest(unittest.TestCase):
         self.assertEqual(fresh.texts, [])
         self.assertEqual((notices, s.live._live.turn), (["interrupted"], None))
 
-    def test_a_message_refused_after_the_reconnect_tells_the_user(self):
-        s = self.stream()
-        gate = threading.Event()
-        opened = self.connections(s, gate)
-        self.acting(s)
-        s.provider.emit(Ended("connection_lost"), wait=False)
-        self.assertTrue(support.wait_for(lambda: s.live.state()["phase"] == "reconnecting"))
-        self.assertEqual(s.live.input(dict(phase="text", session_id=s.session, mode="auto", text="标题是什么",
-                                           draft_id="gone", request_id="gone"), None)[0], 200)
-        gate.set()
-        self.assertTrue(support.wait_for(lambda: opened and s.live._live.backlog is None))
-        self.assertIn("stale_draft", [d["code"] for e, d in s.events if e == "live.notice"])
+    def test_a_text_refused_after_the_reconnect_is_told(self):
+        for draft, told in (({"draft_id": "gone"}, True), ({}, False)):
+            with self.subTest(draft=draft):
+                s = self.stream()
+                gate = threading.Event()
+                opened = self.connections(s, gate)
+                self.acting(s).asked = False
+                s.provider.emit(Ended("connection_lost"), wait=False)
+                self.assertTrue(support.wait_for(lambda: s.live.state()["phase"] == "reconnecting"))
+                since = len(s.events)
+                s.live.input(dict(phase="text", session_id=s.session, mode="auto", text="点击审核", request_id="r", **draft), None)
+                gate.set()
+                self.assertTrue(support.wait_for(lambda: opened and s.live._live.backlog is None))
+                with s.live._lock:
+                    codes = [d["code"] for e, d in s.events[since:] if e == "live.notice"]
+                self.assertEqual("stale_draft" in codes, told)
 
     def test_a_cut_form_fill_or_unasked_act_is_not_sent_again_and_its_capture_ends(self):
         # A form's private value and window picture leave the device only on its own form request.

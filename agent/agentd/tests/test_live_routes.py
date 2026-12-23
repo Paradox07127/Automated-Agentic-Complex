@@ -18,7 +18,7 @@ from live import provider  # noqa: E402
 from live.credential import LiveCredential  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
 from models.model_backends import ModelSettings  # noqa: E402
-from test_live_session import ScriptedSession  # noqa: E402
+from test_live_session import ACT, ASK, FakeRouter, ScriptedSession  # noqa: E402
 
 HOOK = "hook-token"
 
@@ -96,14 +96,16 @@ class LiveRoutesTest(unittest.TestCase):
         support.enable_plugins(self, "computer_use")
         self.server.avatar["visible"] = True
         self.provide("scripted")
+        self.server.live._router = lambda key: FakeRouter(ACT, ASK)
         sid = self.request("POST", "/live/start")[1]["session_id"]
 
         def post(phase, **fields):
             return self.request("POST", "/live/input", dict(session_id=sid, mode="act", phase=phase, **fields))
 
         first = self.visual_request(sid, "点击审核")
+        self.assertTrue(support.wait_for(lambda: post("panel")[1].get("monitor")))
         waiting = post("panel")[1]
-        self.assertEqual((waiting["code"], waiting["monitor"]), ("readingView", True))
+        self.assertEqual(waiting["code"], "readingView")
         self.assertEqual(post("nudge", token=waiting["token"])[0], 200)
         self.assertEqual(self.server.live.state()["capture_id"], first)
         self.assertEqual(post("interrupt", token=waiting["token"], input="hover")[0], 400)
@@ -168,6 +170,7 @@ class LiveRoutesTest(unittest.TestCase):
     def test_local_dictation_sends_only_the_edited_draft_once_and_rejects_a_replaced_window(self):
         self.provide("scripted")
         self.server.avatar["visible"] = True
+        self.server.live._router = lambda key: FakeRouter(ASK, ACT)
         status, state = self.request("POST", "/live/start")
         self.assertEqual(status, 200)
         sid = state["session_id"]
@@ -198,7 +201,9 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertEqual(post("draft_begin", "two", target=target), 200)
         self.assertNotIn("capture_id", self.server.live.state())
         self.assertEqual(post("draft_ready", "two"), 200)
-        self.assertEqual(post("text", "two", text="打开计算器", request_id="late", target=dict(target, window_id=10)), 409)
+        self.assertEqual(post("text", "two", text="打开计算器", request_id="late", target=dict(target, window_id=10)), 200)
+        self.assertTrue(support.wait_for(lambda: any(
+            i["event"] == "live.notice" and i["data"]["code"] == "stale_draft" for i in self.server.feed.since(0))))
         self.assertEqual(session.texts, [line["text"]])
 
     def test_each_privacy_or_owner_change_ends_the_session_and_the_log_holds_no_request(self):

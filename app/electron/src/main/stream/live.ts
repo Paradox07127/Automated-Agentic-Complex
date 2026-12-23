@@ -472,7 +472,8 @@ export class LiveStream {
     if (typeof token === 'string' && (this.inputToken || (this.waitingForHost(code) &&
         !['review', 'manual', 'practice'].includes(code)))) {
       if (code === 'acting') void this.arm(token);
-      this.ports.notice(code, { token, label: typeof hint === 'string' ? hint : '' });
+      this.ports.notice(code, { token, label: typeof hint === 'string' ? hint : typeof label === 'string' ? label : '' });
+      if (data.private === true) void this.refreshPanel();
     } else if (code !== 'review' && code !== 'manual') this.ports.notice(code);
     else if (!privateCard) void this.refreshPanel();
     else if (typeof token === 'string' && typeof label === 'string') {

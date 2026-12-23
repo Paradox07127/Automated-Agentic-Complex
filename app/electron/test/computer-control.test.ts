@@ -119,6 +119,6 @@ test('controlTokenPath: sibling .token for Unix sockets and LocalAppData run dir
   );
 });
 
-test('a password field, secure input and a gone snapshot refuse an act under a code of their own', () => {
-  for (const c of ['secure_element', 'secure_input', 'stale_snapshot']) assert.equal(helperFailure(c, '').code, c);
+test('a password field, secure input, an administrator window and a gone snapshot refuse an act under a code of their own', () => {
+  for (const c of ['secure_element', 'secure_input', 'elevated_window', 'stale_snapshot']) assert.equal(helperFailure(c, '').code, c);
 });
