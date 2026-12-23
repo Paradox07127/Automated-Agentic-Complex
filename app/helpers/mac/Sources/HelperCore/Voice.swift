@@ -22,8 +22,8 @@ struct SilenceWatch {
     private var heard = false
     /// Since the words last changed; nil before any.
     private var unchanged: TimeInterval?
-    /// Speech was heard, by its level or its words.
-    var spoken: Bool { heard || unchanged != nil }
+    /// Speech was heard: words, since a level alone may be a television or the keys.
+    var spoken: Bool { unchanged != nil }
     /// `elapsed` when the first speech began; 0 when only its words were heard, which do not tell their start.
     private var began: TimeInterval = 0
     /// Seconds from the first speech's start to the end of the audio added last.
