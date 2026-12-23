@@ -1189,7 +1189,7 @@ Outcome keyboard_on(IUIAutomation* automation, const Snapshot& snapshot, const s
 std::optional<Outcome> focus_refusal() {
     HWND front = GetForegroundWindow();
     if (front && !uia::answers(front)) return uia::timeout();
-    if (!front || focus_blocked(win32::owner_pid(front), false).value_or(true)) {
+    if (!front || uia::read_focus(win32::owner_pid(front), false).blocked.value_or(true)) {
         return failure("secure_input", "secure event input is on");
     }
     return std::nullopt;

@@ -1,10 +1,9 @@
-// The UIA thread, the reads the ax.* handlers share, ax.focused, ax.selected_text, ax.watch and input.actions.
+// The UIA threads, the reads the ax.* handlers share, ax.focused, ax.selected_text, ax.watch and input.actions.
 #include "uia.h"
 
 #include "ancestors.h"
 
 #include <algorithm>
-#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -42,9 +41,13 @@ struct Task {
     const char* op = crash_op();  // the queuing thread's
 };
 
-std::mutex g_queue_lock;
-std::condition_variable g_queue_ready;
-std::deque<Task> g_queue;
+// One thread with its own IUIAutomation, taking its tasks in order.
+struct Queue {
+    std::mutex lock;
+    std::condition_variable ready;
+    std::deque<Task> tasks;
+};
+Queue g_reads, g_focus_reads;
 std::mutex g_skip_lock;
 std::map<DWORD, ULONGLONG> g_skip_until;
 
@@ -55,7 +58,7 @@ void set_patience(IUIAutomation* automation, DWORD ms) {
     limits->put_TransactionTimeout(ms);
 }
 
-void thread_main(std::promise<bool> started) {
+void thread_main(Queue& queue, std::promise<bool> started) {
     win32::Com com;
     ComPtr<IUIAutomation> automation;
     CoCreateInstance(__uuidof(CUIAutomation8), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&automation));
@@ -69,10 +72,10 @@ void thread_main(std::promise<bool> started) {
     for (;;) {
         Task task;
         {
-            std::unique_lock<std::mutex> hold(g_queue_lock);
-            g_queue_ready.wait(hold, [] { return !g_queue.empty(); });
-            task = std::move(g_queue.front());
-            g_queue.pop_front();
+            std::unique_lock<std::mutex> hold(queue.lock);
+            queue.ready.wait(hold, [&] { return !queue.tasks.empty(); });
+            task = std::move(queue.tasks.front());
+            queue.tasks.pop_front();
         }
         if (task.done) {
             std::lock_guard<std::mutex> hold(task.done->lock);
@@ -96,12 +99,12 @@ void thread_main(std::promise<bool> started) {
     }
 }
 
-void enqueue(Task task) {
+void enqueue(Queue& queue, Task task) {
     {
-        std::lock_guard<std::mutex> hold(g_queue_lock);
-        g_queue.push_back(std::move(task));
+        std::lock_guard<std::mutex> hold(queue.lock);
+        queue.tasks.push_back(std::move(task));
     }
-    g_queue_ready.notify_one();
+    queue.ready.notify_one();
 }
 
 bool range_rect(IUIAutomationTextRange* range, Reads& reads, RECT& out) {
@@ -141,7 +144,7 @@ int prefix_units(IUIAutomationTextPattern* pattern, IUIAutomationTextRange* firs
 }
 
 void post(std::function<void(IUIAutomation*)> work) {
-    if (available()) enqueue({std::move(work), nullptr});
+    if (available()) enqueue(g_reads, {std::move(work), nullptr});
 }
 
 void back_off(DWORD pid) {
@@ -151,10 +154,10 @@ void back_off(DWORD pid) {
 
 }  // namespace
 
-bool call(DWORD limit_ms, DWORD pid, std::function<void(IUIAutomation*)> work) {
+bool call(DWORD limit_ms, DWORD pid, std::function<void(IUIAutomation*)> work, On on) {
     if (!available()) return false;
     auto done = std::make_shared<Done>();
-    enqueue({std::move(work), done});
+    enqueue(on == On::focus ? g_focus_reads : g_reads, {std::move(work), done});
     std::unique_lock<std::mutex> hold(done->lock);
     if (done->finished.wait_for(hold, std::chrono::milliseconds(limit_ms), [&] { return done->done; })) {
         return !done->threw;
@@ -166,10 +169,14 @@ bool call(DWORD limit_ms, DWORD pid, std::function<void(IUIAutomation*)> work) {
 
 bool available() {
     static const bool started = [] {
-        std::promise<bool> up;
-        std::future<bool> answer = up.get_future();
-        std::thread(thread_main, std::move(up)).detach();
-        return answer.get();
+        // One after the other: started together, one of them often gets no cache request from UIA, and then reads nothing.
+        for (Queue* queue : {&g_reads, &g_focus_reads}) {
+            std::promise<bool> up;
+            std::future<bool> answer = up.get_future();
+            std::thread(thread_main, std::ref(*queue), std::move(up)).detach();
+            if (!answer.get()) return false;
+        }
+        return true;
     }();
     return started;
 }
@@ -205,7 +212,8 @@ ComPtr<IUIAutomationCacheRequest> make_cache(IUIAutomation* automation, std::ini
 }
 
 IUIAutomationCacheRequest* cache_request(IUIAutomation* automation) {
-    static const auto cache = make_cache(
+    // Each thread's own, made with its automation.
+    static thread_local const auto cache = make_cache(
         automation, {UIA_ControlTypePropertyId, UIA_BoundingRectanglePropertyId, UIA_IsPasswordPropertyId,
                      UIA_IsOffscreenPropertyId, UIA_ProcessIdPropertyId, UIA_NamePropertyId, UIA_HelpTextPropertyId,
                      UIA_ClassNamePropertyId, UIA_IsValuePatternAvailablePropertyId, UIA_ValueIsReadOnlyPropertyId,
@@ -290,9 +298,9 @@ Condition secure_keyword(IUIAutomation* automation, std::initializer_list<PROPER
 
 namespace {
 
-// UIA thread only. Null when UIA cannot make it.
+// UIA threads only. Null when UIA cannot make it.
 IUIAutomationCondition* secure_control(IUIAutomation* automation) {
-    static const Condition made = [automation] {
+    static thread_local const Condition made = [automation] {
         Condition page = all_of(automation, {condition(automation, UIA_FrameworkIdPropertyId, kPageFramework),
                                              condition(automation, UIA_ValueIsReadOnlyPropertyId, true)});
         Condition typed = all_of(automation, {of_type(automation, UIA_DocumentControlTypeId),
@@ -344,13 +352,14 @@ bool walk_up(IUIAutomation* automation, IUIAutomationElement* element, const std
         [&] { return GetTickCount64() >= until; }, unfinished);
 }
 
-// UIA thread only: what secure_or_under found last.
+// What secure_or_under found last.
 struct Above {
     DWORD pid = 0;
     std::string key;
     bool secure = false;
     ULONGLONG at = 0;
 };
+std::mutex g_above_lock;
 Above g_above;
 
 }  // namespace
@@ -359,17 +368,24 @@ bool secure_or_under(IUIAutomation* automation, IUIAutomationElement* element, c
     if (info.secure) return true;
     json::Value key = element_key(element);
     const ULONGLONG now = GetTickCount64();
-    if (key.type == json::Type::Str && g_above.pid == info.pid && g_above.key == key.s && now - g_above.at < kAncestorKeepMs) {
-        return g_above.secure;
+    if (key.type == json::Type::Str) {
+        std::lock_guard<std::mutex> hold(g_above_lock);
+        if (g_above.pid == info.pid && g_above.key == key.s && now - g_above.at < kAncestorKeepMs) return g_above.secure;
     }
     const bool secure = walk_up(
         automation, element,
         [&](const Node& node) { return node.Get() == element ? info.secure : uia::info(node.Get()).secure; }, reads, true);
-    if (key.type == json::Type::Str && !reads.timed_out) g_above = {info.pid, key.s, secure, now};
+    if (key.type == json::Type::Str && !reads.timed_out) {
+        std::lock_guard<std::mutex> hold(g_above_lock);
+        g_above = {info.pid, key.s, secure, now};
+    }
     return secure;
 }
 
-void forget_ancestors() { g_above = {}; }
+void forget_ancestors() {
+    std::lock_guard<std::mutex> hold(g_above_lock);
+    g_above = {};
+}
 
 bool inside_password(IUIAutomation* automation, IUIAutomationElement* element) {
     Patience brief(automation, kAncestorMs);
@@ -529,28 +545,43 @@ json::Value element_json(IUIAutomation* automation, IUIAutomationElement* elemen
 
 }  // namespace
 
-void set_focus_roles(json::Value& result, DWORD front) {
-    static const char* const keys[] = {"focus_role", "focus_native_role", "focus_window_role",
-                                       "focus_window_native_role", "focus_window_subrole"};
-    auto read = std::make_shared<std::array<json::Value, 5>>();
-    auto work = [read, front](IUIAutomation* automation) {
-        Reads reads{front};
-        ComPtr<IUIAutomationElement> element = focused(automation, 0, reads);
-        if (!element) return;
-        Info i = info(element.Get());
-        reads.pid = i.pid;
-        Info w = info(nearest(automation, element.Get(), UIA_WindowControlTypeId, reads).Get());
-        if (reads.timed_out) return;
-        (*read)[0] = json::str(role(i.type));
-        (*read)[1] = json::str(native_role(i.type));
-        if (w.type != UIA_WindowControlTypeId) return;
-        (*read)[2] = json::str(role(w.type));
-        (*read)[3] = json::str(native_role(w.type));
-        (*read)[4] = subrole(w);
+Focus read_focus(DWORD front, bool guard, bool roles) {
+    struct Found {
+        std::atomic<std::optional<bool>> blocked{std::nullopt};  // counts also when the roles after it come too late
+        std::vector<json::Value> roles;
     };
-    // No back-off for a wait that other ops' reads made long; a timeout of the app itself backs it off.
-    bool done = !(front && skipped(front)) && call(kSampleMs, 0, work);
-    for (size_t k = 0; k < 5; ++k) result.set(keys[k], done ? (*read)[k] : json::null());
+    auto found = std::make_shared<Found>();
+    auto work = [found, front, guard, roles](IUIAutomation* automation) {
+        Reads reads{front};
+        ComPtr<IUIAutomationElement> element;
+        if (!reads.ok(automation->GetFocusedElementBuildCache(cache_request(automation), &element))) return;
+        // Nothing has the focus: no password control has it, but a live picture needs a focus that is shown clear.
+        if (!element || is_desktop(automation, element.Get())) {
+            if (!guard) found->blocked = false;
+            return;
+        }
+        const Info i = info(element.Get());
+        // The focused element of a Store or WebView2 app is of another process than the window in front.
+        reads.pid = i.pid;
+        // Info::password stays false when IsPassword did not come back.
+        BOOL on = FALSE;
+        if (i.type && i.pid && SUCCEEDED(element->get_CachedIsPassword(&on))) {
+            // A picture shows what an inner text field of a password control holds.
+            const bool blocked = guard ? secure_or_under(automation, element.Get(), i, reads) : i.password;
+            if (!reads.timed_out) found->blocked = blocked;
+        }
+        if (!roles) return;
+        const Info w = info(nearest(automation, element.Get(), UIA_WindowControlTypeId, reads).Get());
+        if (reads.timed_out) return;
+        found->roles = {json::str(role(i.type)), json::str(native_role(i.type))};
+        if (w.type != UIA_WindowControlTypeId) return;
+        for (json::Value v : {json::str(role(w.type)), json::str(native_role(w.type)), subrole(w)}) found->roles.push_back(v);
+    };
+    // No back-off for a wait that another read made long; a timeout of the app itself backs it off.
+    const bool done = !(front && skipped(front)) && call(kSampleMs, 0, work, On::focus);
+    Focus focus{found->blocked, done ? found->roles : std::vector<json::Value>()};
+    focus.roles.resize(5);
+    return focus;
 }
 
 // ---- input.actions
@@ -921,7 +952,7 @@ Outcome ax_focused(const json::Value& params) {
     const bool check = win32::flag(params, "check_selection");
     return uia::on_uia(uia::kProbeMs, pid, [pid, check](IUIAutomation* automation) {
         return uia::focused_read(automation, pid, check);
-    });
+    }, uia::On::focus);
 }
 
 Outcome ax_selected_text(const json::Value& params) {

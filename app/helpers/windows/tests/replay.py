@@ -287,6 +287,12 @@ def centre(hwnd):
     return {'x': r['x'] + r['width'] // 2, 'y': r['y'] + r['height'] // 2}
 
 
+def pid_of(hwnd):
+    pid = wintypes.DWORD()
+    user.GetWindowThreadProcessId(wintypes.HWND(hwnd), ctypes.byref(pid))
+    return pid.value
+
+
 def bring_front(hwnd):
     user.SetForegroundWindow(wintypes.HWND(hwnd))
     return soon(lambda: user.GetForegroundWindow() == hwnd)
@@ -297,6 +303,7 @@ class Window:
     text, style, x, y, width, height, the control it is in)}, their handles after. clicks counts those of button."""
 
     flyout = False  # it hides once another window comes to the front
+    slow = 0  # seconds until it answers UI Automation
     base = None  # main's window: it takes the front from one that closes, else the replay could not take it back
 
     def __init__(self, title, x=160, y=160, width=640, height=420, controls=None):
@@ -333,6 +340,8 @@ class Window:
             self.clicks += 1
         if message == 0x0006 and not wparam & 0xFFFF and self.flyout:  # WM_ACTIVATE, WA_INACTIVE
             user.ShowWindow(hwnd, 0)
+        if message == 0x003D:  # WM_GETOBJECT
+            time.sleep(self.slow)
         if message == 0x8001:  # its thread's keyboard focus
             return user.GetFocus() or 0
         if message == 0x0002 and hwnd == self.hwnd:  # WM_DESTROY
@@ -373,8 +382,9 @@ class Window:
 
 def other_app_main(mode):
     """The process of other_app: its window in front until stdin closes; locked, no other program may take the front and
-    its thread answers nothing."""
+    its thread answers nothing; slow, it answers UI Automation late."""
     window = Window('C12 replay other app', 900, 500, 240, 120)
+    window.slow = 1.5 if mode == 'slow' else 0
     bring_front(window.hwnd)
     if mode == 'locked':
         user.LockSetForegroundWindow(1)
@@ -873,6 +883,18 @@ def hung_app(checks, scratch, desktop):
         checks.expect(got['secure_input'] is None and got['focus_clear'] is False, 'an unread focus does not count as clear', got)
         got = soon(lambda: (helper.ask('ax.focused').get('focus') or {}).get('role'), 10)
         checks.expect(got == 'AXTextField', 'the app is read again once it answers', got)
+        with other_app('slow') as slow:
+            helper.ask('apps.activate', pid=os.getpid())
+            window.focus('edit')
+            text = helper.start('ax.window_text', pid=pid_of(slow), level='window')
+            time.sleep(0.1)
+            started = time.monotonic()
+            got = helper.ask('attention.sample')
+            took = time.monotonic() - started
+            checks.expect(got['secure_input'] is False and got['focus_role'] == 'AXTextField' and text not in helper.answered
+                          and took < 0.4, 'the focus is known while another app is read slowly',
+                          f'{took:.2f} s, {got["secure_input"]}, {got["focus_role"]}, {helper.answered.get(text)!a:.200}')
+            helper.outcome(text)
 
 
 CONTROL = {'edit': ('EDIT', 'milk and eggs', EDIT, 8, 8, 220, 24), 'button': ('BUTTON', 'Press', TABSTOP, 240, 8, 80, 24),

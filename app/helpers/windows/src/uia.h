@@ -1,4 +1,5 @@
-// UI Automation: one dedicated MTA thread owns IUIAutomation and makes every UIA call.
+// UI Automation: two MTA threads make every UIA call, each with an IUIAutomation of its own. One reads windows and has the
+// event handlers, the other only what has the focus, so that a slow window holds no focus read up.
 #pragma once
 
 #define NOMINMAX
@@ -35,14 +36,12 @@ Outcome browser_front_tab(const json::Value& params);
 Outcome control_observe(const json::Value& params);
 Outcome control_act(const json::Value& params);
 Outcome control_read(const json::Value& params);
-// Whether a password control (guard: Info::secure) has the focus; empty: UIA cannot tell. Not from the UIA thread.
-std::optional<bool> focus_blocked(DWORD front, bool guard);
 
 namespace uia {
 
 using Microsoft::WRL::ComPtr;
 
-// Waits for the UIA thread, inside the ops' timeout_ms of ops.json.
+// Waits for a UIA thread, inside the ops' timeout_ms of ops.json.
 constexpr DWORD kProbeMs = 800;
 constexpr DWORD kWatchMs = 1500;
 constexpr DWORD kTextMs = 2500;
@@ -58,7 +57,8 @@ constexpr ULONGLONG kAncestorKeepMs = 2000;
 constexpr int kMaxTextUnits = 1 << 18;
 
 // Work that starts after limit_ms still runs, so it may only touch what it owns; pid (not 0) gets the back-off.
-bool call(DWORD limit_ms, DWORD pid, std::function<void(IUIAutomation*)> work);
+enum class On { windows, focus };  // which of the two threads
+bool call(DWORD limit_ms, DWORD pid, std::function<void(IUIAutomation*)> work, On on = On::windows);
 bool available();
 
 // An app that timed out answers ax_timeout for 2 s without being asked.
@@ -67,7 +67,7 @@ bool skipped(DWORD pid);
 inline Outcome timeout() { return failure("ax_timeout", "the app did not answer UI Automation in time", true); }
 inline Outcome gone() { return failure("process_gone", "no process has that pid"); }
 
-inline Outcome on_uia(DWORD limit_ms, DWORD pid, std::function<Outcome(IUIAutomation*)> read) {
+inline Outcome on_uia(DWORD limit_ms, DWORD pid, std::function<Outcome(IUIAutomation*)> read, On on = On::windows) {
     if (!available()) return failure("internal", "UI Automation could not start");
     auto out = std::make_shared<Outcome>();
     if (!call(limit_ms, pid, [out, read](IUIAutomation* automation) {
@@ -76,7 +76,7 @@ inline Outcome on_uia(DWORD limit_ms, DWORD pid, std::function<Outcome(IUIAutoma
             } catch (const std::exception&) {
                 *out = failure("internal", "the UI Automation read threw");
             }
-        })) {
+        }, on)) {
         return timeout();
     }
     return *out;
@@ -89,7 +89,7 @@ struct Reads {
     bool ok(HRESULT hr);
 };
 
-// While it lives, a UIA call waits at most ms for an app. UIA thread only.
+// While it lives, a UIA call waits at most ms for an app.
 class Patience {
 public:
     Patience(IUIAutomation* automation, ULONGLONG ms);
@@ -138,7 +138,7 @@ struct Info;
 bool secure_or_under(IUIAutomation* automation, IUIAutomationElement* element, const Info& info, Reads& reads);
 // Before typing, not before a read: only a password control found above element counts, an unfinished walk does not.
 bool inside_password(IUIAutomation* automation, IUIAutomationElement* element);
-// UIA thread only; after a focus change.
+// After a focus change.
 void forget_ancestors();
 // False too when the page around element, whose text holds theirs, has a password control or could not be searched.
 bool reads_selection(IUIAutomation* automation, IUIAutomationElement* element, const Info& info, Reads& reads);
@@ -150,8 +150,12 @@ json::Value selected_text(IUIAutomation* automation, IUIAutomationElement* eleme
 json::Value value_text(IUIAutomationElement* element, const Info& info, int max_units, Reads& reads,
                        bool* cut = nullptr, bool* unread = nullptr);
 
-// attention.sample's focus_* fields; null where UIA does not answer.
-void set_focus_roles(json::Value& result, DWORD front);
+struct Focus {
+    std::optional<bool> blocked;     // a password control (guard: Info::secure) has the focus; empty: UIA cannot tell
+    std::vector<json::Value> roles;  // role, native role, then the window's and its subrole; null where UIA does not answer
+};
+// Not from a UIA thread.
+Focus read_focus(DWORD front, bool guard, bool roles = false);
 
 bool actions_on();
 void click_action(POINT p, bool context_menu);
