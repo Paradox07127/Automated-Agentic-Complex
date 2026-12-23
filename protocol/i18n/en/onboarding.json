@@ -135,7 +135,6 @@
   },
   "test": {
     "ok": "Connected │ took {{seconds}} s",
-    "noResponse": "Connection failed: the model gave no reply. Check your network, API Key and model name, then try again",
     "failed": "Connection failed: {{reason}}"
   },
   "voice": {

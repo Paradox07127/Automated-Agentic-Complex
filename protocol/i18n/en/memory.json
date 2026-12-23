@@ -124,7 +124,6 @@
     "no_episodes": "Activity records are off. Turn on Daily Report in Features, then try again",
     "unknown_episode": "This activity segment no longer exists",
     "invalid_title": "The title is empty or too long",
-    "invalid_description": "The description is empty or too long",
     "page_text_off": "Reading window text is off. Turn on “Window Text and Page Text” in Settings › Privacy, then try again",
     "source_permission_revoked": "Access to the source was revoked",
     "evidence_expired": "Sources are kept for 48 hours; this one has been cleared",

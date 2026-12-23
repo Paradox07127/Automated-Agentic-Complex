@@ -135,7 +135,6 @@
   },
   "test": {
     "ok": "已连接 │ 耗时 {{seconds}} s",
-    "noResponse": "连接失败：模型没有给出回复。请检查网络、API Key 和模型名称后重试",
     "failed": "连接失败：{{reason}}"
   },
   "voice": {

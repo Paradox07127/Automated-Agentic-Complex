@@ -4696,7 +4696,6 @@ export interface Resources {
       "no_episodes": "活动记录未开启，请在「功能」中开启每日简报后重试",
       "unknown_episode": "该活动片段已不存在",
       "invalid_title": "标题为空或过长",
-      "invalid_description": "描述为空或过长",
       "page_text_off": "未开启读取窗口文字，请在「设置 › 隐私」中开启「窗口文字与网页正文」后重试",
       "source_permission_revoked": "来源授权已撤销",
       "evidence_expired": "出处原文仅保留 48 小时，该片段已过期清理",
@@ -6018,7 +6017,6 @@ export interface Resources {
     },
     "test": {
       "ok": "已连接 │ 耗时 {{seconds}} s",
-      "noResponse": "连接失败：模型没有给出回复。请检查网络、API Key 和模型名称后重试",
       "failed": "连接失败：{{reason}}"
     },
     "voice": {
