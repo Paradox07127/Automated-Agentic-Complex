@@ -84,12 +84,11 @@ export interface PackageAbout {
 }
 
 /** One package a check found; `error` (character_tool's reason) when it could not be read. `file` is the picked path's name.
- *  `installedImports` counts the user's live outfit and motion imports in the installed package of its id; `chainsLost`: the
- *  user changed that package's motion chains, and this version starts from its own; `ownModel`: it is a model of the user's own,
- *  whose kept source goes with it. */
+ *  `installedImports` counts the user's live outfit and motion imports in the installed package of its id; `ownModel`: it is
+ *  a model of the user's own, whose kept source goes with it. */
 export type PackageCandidate = { index: number; source: string; file: string } & (
   | { id: string; name: string; incomingVersion: string; installedVersion: string | null; relation: PackageRelation;
-    installedImports: { outfits: number; motions: number }; chainsLost: boolean; ownModel: boolean;
+    installedImports: { outfits: number; motions: number }; ownModel: boolean;
     /** `character.import` only. */
     about?: PackageAbout }
   | { error: string }

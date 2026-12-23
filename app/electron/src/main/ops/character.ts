@@ -435,14 +435,14 @@ const mocapFlags = (o: Json) => ({ include_hands: o.includeHands, include_face: 
 /** One package found by `character_tool check`; web/src/bridge/character.ts says what its fields mean. */
 type PackageCandidate = { index: number; source: string; file: string } & ({ id: string; name: string; incomingVersion: string;
   installedVersion: string | null; relation: 'new' | 'newer' | 'older' | 'same' | 'same_version_different_content' | 'damaged';
-  installedImports: { outfits: number; motions: number }; chainsLost: boolean; ownModel: boolean } | { error: string });
+  installedImports: { outfits: number; motions: number }; ownModel: boolean } | { error: string });
 
 function checkedPackages(rows: Json[]): PackageCandidate[] {
   return rows.map((row, index) => {
     const at = { index, source: row.source as string, file: basename(row.source as string) };
     return ('error' in row ? { ...at, error: row.error }
       : { ...at, id: row.id, name: row.name, incomingVersion: row.incoming_version, installedVersion: row.installed_version, relation: row.relation,
-        installedImports: row.installed_imports, chainsLost: row.chains_lost, ownModel: row.own_model }) as PackageCandidate;
+        installedImports: row.installed_imports, ownModel: row.own_model }) as PackageCandidate;
   });
 }
 
@@ -874,7 +874,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     const now = checkedPackages(await run(ctx, 'character_tool', ['check', ...replacing.map((c) => c.source), '--library', library],
       undefined, quitting.signal) as unknown as Json[]);
     const shown = (c: PackageCandidate | undefined) => (c === undefined || 'error' in c ? null
-      : JSON.stringify([c.id, c.name, c.incomingVersion, c.relation, c.installedVersion, c.ownModel, c.chainsLost, c.installedImports.outfits,
+      : JSON.stringify([c.id, c.name, c.incomingVersion, c.relation, c.installedVersion, c.ownModel, c.installedImports.outfits,
         c.installedImports.motions]));
     return replacing.every((c) => shown(now.find((n) => n.source === c.source)) === shown(c));
   }

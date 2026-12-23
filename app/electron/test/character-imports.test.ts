@@ -271,7 +271,7 @@ over('character.list names every character though one package is broken, and say
 /** character_tool's check of three packages, of another one it cannot read, and the request that inspected them. */
 function packages(f: Fixture) {
   const row = (id: string, installed: string | null, relation: string) => ({ source: `/${id}.acchar`, id, name: id, incoming_version: '2.0.0',
-    installed_version: installed, relation, installed_imports: { outfits: 0, motions: 0 }, chains_lost: false, own_model: false,
+    installed_version: installed, relation, installed_imports: { outfits: 0, motions: 0 }, own_model: false,
     profile: [], appearances: [], motions: 0, expressions: 0, voice_languages: [], bytes: 9 });
   const rows: Record<string, unknown>[] = [row('aster', null, 'new'), row('si', '1.0.0', 'newer'), row('birch', '1.0.0', 'older'),
     { source: '/notes.txt', error: 'unsupported_package_file' }];

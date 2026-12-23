@@ -94,7 +94,7 @@ it('comes back to the model with the reason when its conversion fails, so it can
 
 it('changes only the model whose file is picked, whatever else was set meanwhile, and stays usable when the source changed', async () => {
   const members = { ...MODEL, members: ['box.vrm', 'light.vrm', 'dark.vrm'] };
-  const newer: PackageCandidate = { index: 1, source: '/x', file: 'x', id: 'cedar', name: '较新', incomingVersion: '2', installedVersion: '1', relation: 'newer', installedImports: { outfits: 0, motions: 0 }, chainsLost: false, ownModel: false };
+  const newer: PackageCandidate = { index: 1, source: '/x', file: 'x', id: 'cedar', name: '较新', incomingVersion: '2', installedVersion: '1', relation: 'newer', installedImports: { outfits: 0, motions: 0 }, ownModel: false };
   let read: (r: unknown) => void = () => {};
   await open(held({ model: members }), () => new Promise((r) => (read = r)), [newer]);
   const pick = async (name: string) => {

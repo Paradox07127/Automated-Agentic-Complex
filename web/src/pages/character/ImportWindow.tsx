@@ -139,7 +139,7 @@ function ReplaceRow({ c, on, onChange, size }: { c: Readable; on: boolean; onCha
 }
 
 const replaceNote = (c: Readable, on: boolean) =>
-  [note(c.relation), c.ownModel ? i18next.t('character:packages.own') : null, ...(on ? [importsNote(c.installedImports), c.chainsLost ? i18next.t('character:packages.chainsLost') : null] : [])].filter(Boolean).join(i18next.t('character:packages.noteJoin'));
+  [note(c.relation), c.ownModel ? i18next.t('character:packages.own') : null, on ? importsNote(c.installedImports) : null].filter(Boolean).join(i18next.t('character:packages.noteJoin'));
 
 function PackageView({ c, on, onReplace }: { c: Readable; on: boolean; onReplace: (on: boolean) => void }) {
   const { t } = useTranslation(['character', 'common']);

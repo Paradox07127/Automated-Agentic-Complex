@@ -13,7 +13,7 @@ import { ToastHost } from '../../src/shell/toast';
 
 const noop = () => {};
 const src = (file: string) => ({ source: `/picked/${file}`, file });
-const none = { installedImports: { outfits: 0, motions: 0 }, chainsLost: false, ownModel: false };
+const none = { installedImports: { outfits: 0, motions: 0 }, ownModel: false };
 const CANDIDATES: PackageCandidate[] = [
   { index: 0, ...src('aurora'), id: 'aurora', name: '新角色', incomingVersion: '1.0.0', installedVersion: null, relation: 'new', ...none },
   { index: 1, ...src('si'), id: 'si', name: '较新', incomingVersion: '1.2.2', installedVersion: '1.2.1', relation: 'newer', ...none },
@@ -71,15 +71,6 @@ describe('the import confirm', () => {
     expect(replace(1)?.getAttribute('aria-checked')).toBe('false');
     for (const at of [1, 2]) expect(row(at).textContent).toContain('会换掉你自己的模型，留着用来重做的原文件也会删除');
     expect(within(dialog).getByRole('button', { name: '导入 1 个' })).toBeTruthy();
-  });
-
-  it('warns that the changed motion chains do not come along, while 覆盖 is on', async () => {
-    await confirm([{ ...CANDIDATES[1]!, chainsLost: true } as PackageCandidate, CANDIDATES[2]!]);
-    expect(row(1).textContent).toContain('动作编排里重建过的改动会丢失');
-    fireEvent.click(screen.getByRole('switch', { name: '覆盖已安装版本：较旧' }));
-    expect(row(2).textContent).not.toContain('动作编排');
-    fireEvent.click(screen.getByRole('switch', { name: '覆盖已安装版本：较新' }));
-    expect(row(1).textContent).not.toContain('动作编排');
   });
 });
 

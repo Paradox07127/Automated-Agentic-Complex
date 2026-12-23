@@ -663,8 +663,7 @@ class Library:
 
     def check(self, source):
         """What installing the package file at source would do, read from its character.json alone. relation is new,
-        newer, older, same, same_version_different_content or damaged to the installed package; chains_lost: the
-        installed package's chain_edits would not come along; own_model: the installed character is of the user's own
+        newer, older, same, same_version_different_content or damaged to the installed package; own_model: the installed character is of the user's own
         model or has its source kept."""
         source = Path(source)
         need(source.is_file() and source.suffix.lower() == SUFFIX, "unsupported_package_file")
@@ -687,19 +686,18 @@ class Library:
         outfits, motions = self.import_counts(installed) if installed is not None else (0, 0)
         return dict(id=character, name=name, incoming_version=incoming,
                     installed_version=installed_version, relation=relation, installed_imports=dict(outfits=outfits, motions=motions),
-                    chains_lost=bool(installed is not None and installed.version != incoming and installed.chain_edits()),
                     own_model=installed is not None and own_model(installed.document) or (self.imports_dir(character) / "model").exists())
 
     def import_counts(self, package):
-        """(outfits, motions): the user's live imports of package's character, with the shared MMD dances it has
-        baked."""
+        """(outfits, motions): the user's live imports of package's character, an outfit imported again counted once, with
+        the shared MMD dances it has baked."""
         def live(path, key):
             return [entry for entry in read_json(path).get(key, []) if isinstance(entry, dict) and entry.get("removed_at") is None] \
                 if path.exists() else []
         outfits, takes = (live(self.import_index(package.id, kind), "imports") for kind in ("outfit", "motion"))
         baked = {read_json(path)["action"] for path in (package.root / "provenance").glob("vmd-*.json")}
         dances = [entry for entry in live(self.root / "mmd-library" / "index.json", "entries") if entry.get("id") in baked]
-        return len(outfits), len(takes) + len(dances)
+        return len({entry.get("appearance") for entry in outfits}), len(takes) + len(dances)
 
     def _read_indexes(self, character):
         """{kind: character's import records, {} for none}."""

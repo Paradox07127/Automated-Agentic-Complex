@@ -328,7 +328,6 @@
     "install_other": "导入 {{count}} 个",
     "list": "角色包",
     "own": "会换掉你自己的模型，留着用来重做的原文件也会删除",
-    "chainsLost": "动作编排里重建过的改动会丢失",
     "noteJoin": "；",
     "repair": "修复已安装角色包",
     "replace": "覆盖已安装版本",

@@ -336,7 +336,6 @@
     "install_other": "Import {{count}}",
     "list": "Operator packs",
     "own": "This replaces your own model and also deletes the original file kept to rebuild it",
-    "chainsLost": "Your rebuilt motion chain changes will be lost",
     "noteJoin": "; ",
     "repair": "Repair Installed Pack",
     "replace": "Replace Installed Version",
