@@ -1,7 +1,7 @@
 // Computer control's rules: what the plug-ins allow, the snapshots an act may point at, the socket
 // request and answer shapes, and what each request asks of the platform helper. Times are Unix seconds.
 import spec from '../../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
-import { hides, type RawWindow, type Rect, redactText } from './attention.ts';
+import { hideAlso, hides, PRIVATE_KEY, type RawWindow, type Rect, redactText } from './attention.ts';
 import { readGate, type ReadState } from './capture-rules.ts';
 import { i18n, tKey } from './i18n.ts';
 import { utf8Bytes } from './json.ts';
@@ -366,10 +366,34 @@ export function observedElements(raw: unknown): Record<string, unknown>[] {
 
 const nullableText = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
-/** A tree line with its text redacted; its diff sign, indent and number stay as they are. */
+const lineHead = (line: string): string => /^[~+-]?\t*(?:\d+ )?/.exec(line)![0];
+
+/** A tree line with its text redacted; its diff sign, indent and number stay as they are. The helper writes a value's
+ *  line break as `\n`, so the text is read with each as a break too, and what either reading hides is hidden. */
 function redactedLine(line: string): string {
-  const head = /^[~+-]?\t*(?:\d+ )?/.exec(line)![0];
-  return head + redactText(line.slice(head.length));
+  const head = lineHead(line), text = line.slice(head.length), out = redactText(text);
+  if (!text.includes('\\n')) return head + out;
+  return head + hideAlso(text, out, redactText(text.replaceAll('\\n', '\n')).replaceAll('\n', '\\n'));
+}
+
+/** The tree's lines with what a private key block spans of each line's text one marker: line by line only its BEGIN
+ *  line would be found, and its body and END line would stay. */
+function keyBlocksMasked(tree: string): string[] {
+  const lines = tree.split('\n');
+  const blocks = [...tree.matchAll(PRIVATE_KEY)].map((m) => [m.index, m.index + m[0].length] as const);
+  if (blocks.length === 0) return lines;
+  let pos = 0;
+  return lines.map((line) => {
+    const start = pos, from = start + lineHead(line).length, end = start + line.length;
+    pos = end + 1;
+    let out = '', at = start;
+    for (const [s, e] of blocks) {
+      if (e <= from || s >= end) continue;
+      out += tree.slice(at, Math.max(s, from)) + '[已遮蔽:私钥]';
+      at = Math.min(e, end);
+    }
+    return out + tree.slice(at, end);
+  });
 }
 
 /** `control.observe`'s text tree and what the user points at, as `desktop_observe` gives them; text redacted and only when asked. */
@@ -378,7 +402,7 @@ export function observedTree(r: Record<string, unknown>, text: boolean): Record<
   return {
     // Redacted line by line and not cut: safeText's 512 characters would drop most lines, and a redaction that ran across
     // a line's start would take its number, which control.act addresses it by.
-    tree: typeof r.tree === 'string' ? r.tree.split('\n').map(redactedLine).join('\n') : '',
+    tree: typeof r.tree === 'string' ? keyBlocksMasked(r.tree).map(redactedLine).join('\n') : '',
     mode: r.mode === 'diff' ? 'diff' : 'full',
     lines: Number.isInteger(r.lines) && (r.lines as number) >= 0 ? r.lines : 0,
     truncated: r.truncated === true,

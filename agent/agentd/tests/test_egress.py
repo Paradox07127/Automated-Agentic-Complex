@@ -30,7 +30,7 @@ PLAIN = ["12345678901234567890", "991380013800099", "1.2.3", "sk-short", "今天
          "UTC+0800", "x86_64", "21808263-4061-4375-b1eb-fe27eea55af9", "192.168.1.20", "¥1,234,567.89",
          "the bearer bonds were sold", "Bearer tokens are sent in a header", "api_key=<YOUR_API_KEY>", "sk-folding-cube",
          "commit 9f3040970d8b64c9fc83c073fab7eee7909bbe62", "Enter your password:\nThen click OK",
-         "Password:\n    Then click OK", "DBPASSWORD: see the vault", "resetpassword=true", "the TOPSECRET stamp",
+         "Password:\n    Then click OK", "the TOPSECRET stamp",
          "PASSWORDLESS=1", "password=<your password here>", 'class WithToken:\n    """The relay."""'] + [
             f"-----BEGIN {label}-----{nl}mQENBGfakeArmorBody{nl}-----END {label}-----"
             for label in ("PUBLIC KEY", "PGP PUBLIC KEY BLOCK", "CERTIFICATE", "PGP MESSAGE", "PGP SIGNATURE")
@@ -378,18 +378,18 @@ print('complete long body and email redaction verified')
                     "xoxb-123-abc", "xoxp-123-abc", "xoxr-123-abc", "xoxs-123-abc",
                     "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.signature", "Bearer secret-value",
                     "AGE-SECRET-KEY-1QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7LQPZRY9X8GF2TVDW0S3JN54KH"],
-            "email": ["alice+work@example.com"],
+            "email": ["alice+work@example.com", "deploy@10.0.0.12"],
             "phone": ["13800138000", "+86 138 0013 8000", "86-138-0013-8000", "+1-212-555-0123",
                       "+12345678", "+123456789012345", "+1 (415) 555-2671", "+1(415)555-2671",
                       "+44 (0)20 7946 0958", "+1.415.555.2671", "+33.1.23.45.67.89", "+44 20.7946.0958",
-                      "+1 (415) 555.2671"],
+                      "+1 (415) 555.2671", "１３８００１３８０００", "＋８６　１３８－００１３－８０００"],
             "private_key": ["-----BEGIN RSA PRIVATE KEY-----\nMIIBOgIBAAJBAK+/=\nabcDEF==\n-----END RSA PRIVATE KEY-----",
                             "-----BEGIN PRIVATE KEY-----\nMIIEvQ\n-----END PRIVATE KEY-----",
                             "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n",
                             "-----BEGIN PGP PRIVATE KEY BLOCK-----\nlQOYBGfakeKEYbody\n"],
             "card": ["4111 1111 1111 1111", "4111-1111-1111-1111", "4111111111111111", "378282246310005",
-                     "6222021234567890128"],
-            "id_card": ["11010519491231002X", "11010519491231002x"],
+                     "6222021234567890128", "４１１１ １１１１ １１１１ １１１１"],
+            "id_card": ["11010519491231002X", "11010519491231002x", "１１０１０５１９４９１２３１００２Ｘ"],
             "ssn": ["123-45-6789"],
         }
         labels = {"key": "密钥", "email": "邮箱", "phone": "电话", "private_key": "私钥", "card": "银行卡",
@@ -401,6 +401,21 @@ print('complete long body and email redaction verified')
                     prefix = "Bearer " if value.startswith("Bearer ") else ""
                     self.assertEqual(masked, prefix + f"[已遮蔽:{labels[kind]}]")
                     self.assertEqual(counts, {key: int(key == kind) for key in labels})
+        # A number right after a letter or an escaped line break, and a diff's added line of a Chinese mobile.
+        for given, sent in (("abc+16623666926", "abc[已遮蔽:电话]"), ("abc3692-394135-6132", "abc[已遮蔽:银行卡]"),
+                            ('"x\\n13800138000"', '"x\\n[已遮蔽:电话]"'),
+                            ("@@ -1,2 +1,2 @@\n+13800138000", "@@ -1,2 +1,2 @@\n[已遮蔽:电话]")):
+            with self.subTest(value=given):
+                self.assertEqual(redact(given)[0], sent)
+        for kept in ("abc13800138000", "react@18.2.0", "共 １２３ 元", "@@ -1,2 +1,2 @@\n+12345678"):
+            with self.subTest(value=kept):
+                self.assertEqual(redact(kept)[0], kept)
+        # A scheme after an escaped line break.
+        self.assertNotIn("8pLmQ2vR7sT9uW1xY3zA5bCd", redact("x\\nBearer 8pLmQ2vR7sT9uW1xY3zA5bCd")[0])
+        # A + that is a space in a URL's query stays.
+        for kept in ("https://example.com/s?q=foo+592442350&page=2",):
+            with self.subTest(value=kept):
+                self.assertEqual(redact(kept)[0], kept)
 
     def test_named_secret_values_and_basic_credentials(self):
         from brain.egress import redact
@@ -481,6 +496,8 @@ print('complete long body and email redaction verified')
             "Authorization: Bearer\n abcdef0123456789xyz": "Authorization: Bearer\n [已遮蔽:密钥]",
             "Authorization: Token\n\tabc123secret": "Authorization: [已遮蔽:密钥]",
             "DBPASSWORD=hunter22": "DBPASSWORD=[已遮蔽:密钥]",
+            "DBPASSWORD: hunter22": "DBPASSWORD: [已遮蔽:密钥]",
+            "mytoken=abc123": "mytoken=[已遮蔽:密钥]",
             "AWSSECRETACCESSKEY=1234": "AWSSECRETACCESSKEY=[已遮蔽:密钥]",
             "PASSWORD=<actual-secret": "PASSWORD=[已遮蔽:密钥]",
             "password=abc；xyz": "password=[已遮蔽:密钥]",
@@ -491,7 +508,7 @@ print('complete long body and email redaction verified')
                 self.assertEqual(masked, expected)
                 self.assertEqual(counts, {"key": 1, "email": 0, "phone": 0, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0})
                 self.assertEqual(redact(masked), (masked, dict.fromkeys(counts, 0)))
-        for value in ("Password:\n    Then click OK", "DBPASSWORD: see the vault", "resetpassword=true", "PASSWORDLESS=1",
+        for value in ("Password:\n    Then click OK", "PASSWORDLESS=1",
                       "password=<your password here>", "api_key=<YOUR_API_KEY>"):
             with self.subTest(value=value):
                 self.assertEqual(redact(value)[0], value)
@@ -522,7 +539,8 @@ for body in ('aB' * (n // 2), 'secret_' + 'aB' * (n // 2), 'Authorization: Token
              'DB' * (n // 2) + '=', 'DBPASSWORD' * (n // 10), 'Authorization: ' + 'a' * n, 'Authorization: ' + 'a\\n ' * (n // 3),
              'password=' + 'a；' * (n // 2), 'password=<' + 'a' * n, '"password":' + '\\n' * n, '+1 2' + '.2' * (n // 2),
              '+12345678' + '.2' * (n // 2) + 'a', '://a:' * (n // 5), '://' + 'a:' * (n // 2), '://a:' + '@' * n + '/',
-             '密码：' * (n // 3), '密码：' + 'a' * n + '位', '密码是' + ' ' * n, '密码："' * (n // 4), 'hf_' * (n // 3), 'glpat-' * (n // 6)):
+             '密码：' * (n // 3), '密码：' + 'a' * n + '位', '密码是' + ' ' * n, '密码："' * (n // 4), 'hf_' * (n // 3), 'glpat-' * (n // 6),
+             '１－' * (n // 2), 'a+1' * (n // 3), 'password=a，' + '[已遮蔽:电话]' * (n // 9)):
     start = time.monotonic()
     redact(body)
     assert time.monotonic() - start < 1, body[:30]

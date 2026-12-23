@@ -274,13 +274,20 @@ test('redactText: credentials, secret values, API keys and the key vectors of ag
     ['id AKIA1234567890ABCDEF end', `id ${key} end`], ['xoxb-123-abc', key], ['xoxp-123-abc', key],
     ['eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.signature', key], ['github_pat_abcdef', key], ['ghp_abcdef', key],
     ['+12345678', '[已遮蔽:电话]'], ['+123456789012345', '[已遮蔽:电话]'],
+    ['@@ -1,2 +1,2 @@\n+13800138000', '@@ -1,2 +1,2 @@\n[已遮蔽:电话]'], ['abc+16623666926', 'abc[已遮蔽:电话]'],
+    ['"x\\n13800138000"', '"x\\n[已遮蔽:电话]"'], ['ssh deploy@10.0.0.12', 'ssh [已遮蔽:邮箱]'], ['电话：１３８００１３８０００', '电话：[已遮蔽:电话]'],
   ]) assert.equal(redactText(given!), sent, given);
   // An Authorization header value whatever its shape.
   for (const [given, secret] of [['Authorization: Bearer abcdefgh', 'abcdefgh'], ['Authorization: Basic dXNlcjpwYXNz', 'dXNlcjpwYXNz'],
     ['Authorization: Basic concepts', 'concepts']]) assert.ok(!redactText(given!).includes(secret!), given);
+  // A scheme after an escaped line break.
+  assert.ok(!redactText('x\\nBearer 8pLmQ2vR7sT9uW1xY3zA5bCd').includes('8pLmQ2vR7sT9uW1xY3zA5bCd'));
+  // A + that is a space in a URL's query stays.
+  assert.equal(redactText('https://example.com/s?q=foo+592442350&page=2'), 'https://example.com/s?q=foo+592442350&page=2');
   // Only `+` numbers and Chinese mobiles are phones; long digit runs, version numbers and failed checks stay.
   for (const kept of ['Meeting 10 20 30 40 50', 'token_count=5', 'secretary: Alice', '12345678901234567890', '991380013800099',
-    '1.2.3', 'sk-short', '+1234567', '+1234567890123456', '@@ -1,2 +1,2 @@\n+13800138000']) assert.equal(redactText(kept), kept, kept);
+    '1.2.3', 'sk-short', '+1234567', '+1234567890123456', '@@ -1,2 +1,2 @@\n+12345678', 'abc13800138000', 'react@18.2.0',
+    '共 １２３ 元']) assert.equal(redactText(kept), kept, kept);
 });
 
 test('redactText: credentials across lines, glued or after odd spaces, as test_egress.py masks them; the label forms left alone stay', () => {
@@ -293,13 +300,14 @@ test('redactText: credentials across lines, glued or after odd spaces, as test_e
     ['Authorization: Bearer\n abcdef0123456789xyz', `Authorization: Bearer\n ${key}`],
     ['Authorization: Token\n\tabc123secret', `Authorization: ${key}`],
     ['DBPASSWORD=hunter22', `DBPASSWORD=${key}`], ['AWSSECRETACCESSKEY=1234', `AWSSECRETACCESSKEY=${key}`],
+    ['DBPASSWORD: hunter22', `DBPASSWORD: ${key}`], ['mytoken=abc123', `mytoken=${key}`],
     ['PASSWORD=<actual-secret', `PASSWORD=${key}`], ['password=abc；xyz', `password=${key}`],
     ['+1 2025550.123', '[已遮蔽:电话]'], ['+44 12345678.901', '[已遮蔽:电话]'], ['+1 415 555 2671.5', '[已遮蔽:电话]'],
   ]) {
     assert.equal(redactText(given!), sent, given);
     assert.equal(redactText(sent!), sent, `second pass: ${given}`);
   }
-  for (const kept of ['Password:\n    Then click OK', 'DBPASSWORD: see the vault', 'resetpassword=true', 'PASSWORDLESS=1',
+  for (const kept of ['Password:\n    Then click OK', 'PASSWORDLESS=1',
     'password=<your password here>', 'api_key=<YOUR_API_KEY>', '+1.25 -0.5 3.75 4.0', 'class WithToken:\n    """The relay."""']) {
     assert.equal(redactText(kept), kept, kept);
   }

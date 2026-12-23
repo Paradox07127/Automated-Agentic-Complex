@@ -113,6 +113,18 @@ test('observedTree: the tree redacted but whole, selected text only when asked a
   assert.deepEqual(observedTree({ tree: 3, mode: 'other', lines: -1, truncated: 'yes', focused: 5, pointer: null }, true),
     { tree: '', mode: 'full', lines: 0, truncated: false, focused: null, selected_text: null, pointer: null });
 });
+test('observedTree: a value\'s escaped line breaks are read as breaks too, and what either reading hides is hidden', () => {
+  const line = '12 text field Notes, Value: 卡号\\n4111 1111 1111 1111\\ncurl -H x\\nBearer abcdef0123456789xyz\\npassword:\\nhunter22';
+  assert.equal(observedTree({ tree: line }, true).tree,
+    '12 text field Notes, Value: 卡号\\n[已遮蔽:银行卡]\\ncurl -H x\\nBearer [已遮蔽:密钥]\\npassword:[已遮蔽:密钥]');
+});
+test('observedTree: a private key block given line by line loses the text of each of its lines, a cut one to the tree\'s end', () => {
+  const key = '[已遮蔽:私钥]';
+  const tree = '1 AXStaticText "-----BEGIN RSA PRIVATE KEY-----"\n~\t2 AXStaticText "MIIEowIBAAKCAQEAx1y2z3KEYBODY"\n'
+    + '3 AXStaticText "-----END RSA PRIVATE KEY-----"\n4 AXButton "OK"\n5 AXStaticText "-----BEGIN OPENSSH PRIVATE KEY-----"\n6 b3BlbnNzaC1rZXk';
+  assert.equal(observedTree({ tree }, true).tree,
+    `1 AXStaticText "${key}\n~\t2 ${key}\n3 ${key}"\n4 AXButton "OK"\n5 AXStaticText "${key}\n6 ${key}`);
+});
 test('helperFailure: every control.act refusal but layout_changed has its own code, not the catch-all native_error', () => {
   const codes = ops.ops['control.act'].errors;
   assert.ok(codes.includes('elevated_window'));

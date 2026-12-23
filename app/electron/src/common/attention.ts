@@ -362,22 +362,27 @@ const NAMED = String.raw`(?:(?<![A-Za-z0-9])["']?|(?<=[a-z0-9])(?=[A-Z]))`;
 // on the next line, as formatted JSON puts it; after a bare one that is code, `class Token:` and its docstring.
 const SPACE = String.raw`[ \t\u00a0\u2000-\u200a\u202f\u3000]`;
 const SEP = String.raw`(?:["']${SPACE}*:${SPACE}*\r?\n${SPACE}*(?=["'])|["']?${SPACE}*[:=]${SPACE}*)`;
-// Upper-case words written together name a secret only when assigned: `DBPASSWORD=…`, `AWSSECRETACCESSKEY=…`.
-const GLUED = String.raw`(?<![A-Za-z0-9_])[A-Z0-9_]+(?:PASSWORD|PASSWD|SECRET|TOKEN|ACCESSKEY|APIKEY|PRIVATEKEY)["']?${SPACE}*=${SPACE}*`;
+// A word written together with a secret word at its end names a secret too: `DBPASSWORD=…`, `mytoken: …`; a GitHub
+// token is no name.
+const GLUED = String.raw`(?<![A-Za-z0-9_])(?!gh[pousr]_|github_pat_)[A-Za-z0-9_]+(?i:password|passwd|secret|token|access[_-]?key|api[_-]?key|private[_-]?key|authorization)`
+  + String.raw`["']?${SPACE}*[:=]${SPACE}*`;
 // A quote cut before its close, or in its final escape, runs to the end of the text.
 const QUOTED = String.raw`"(?:\\[\s\S]|[^"\\])*(?:"|\\?$)|'(?:\\[\s\S]|[^'\\])*(?:'|\\?$)`;
 // A value ends at a comma or semicolon, a full-width one too, so it does not take the number written after it; a
-// full-width semicolon before ASCII that starts no new field is part of it. It may hold `<` and `>`, but one opening
-// with a `<…>` closed on its line is a placeholder.
-const VALUE = String.raw`(?:[^\s,;，；。、"'<>}]|<(?![^<>\r\n]*>))(?:[^\s,;，；。、"'}]|；(?![A-Za-z0-9_-]+[:=])(?=[\x21-\x7e])(?![,;"'}]))*`;
-// A scheme word's credential may stand on the next line, indented as a folded header line is.
-const GAP = String.raw`(?:[ \t]+|[ \t]*\r?\n[ \t]+)`;
+// full-width semicolon before ASCII that starts no new field is part of it. It may hold `<` and `>`, but one that is
+// only a `<…>` closed on its line, or one before a name, is a placeholder, and a lone `>` is an arrow. One ending in a
+// separator took a name, so a quoted value after it is taken too.
+const VALUE = String.raw`(?:[^\s,;，；。、"'<>}]|>(?=[^\s,;，；。、"'}])|<(?![^<>\r\n]*>(?:(?![^\s,;，；。、"'}])|`
+  + String.raw`[A-Za-z0-9_-]*(?i:password|passwd|secret|token|key|authorization)["']?${SPACE}*[:=])))`
+  + String.raw`(?:[^\s,;，；。、"'}]|；(?![A-Za-z0-9_-]+[:=])(?=[\x21-\x7e])(?![,;"'}]))*(?:(?<=[:=：＝])${SPACE}*(?:${QUOTED}))?`;
+// A scheme word's credential may stand after any spaces and line breaks.
+const GAP = String.raw`(?:${SPACE}|[\r\n\u2028\u2029])+`;
 const NO_SCHEME = String.raw`(?!(?i:bearer|basic)${GAP}[^\s,;"'<>])(?!\[已遮蔽:密钥\])`;
 const KEY = new RegExp(
   // Any Authorization scheme but Bearer and Basic (`Token`, `Digest`, `Negotiate`) is masked with its credential to the
   // end of the line, a credential folded onto the next line too; a quote opened there at a word's start or after `=` or
   // `:` is taken to its close, on a later line too.
-  String.raw`(?<authz>${NAMED}(?i:authorization)${SEP})${NO_SCHEME}(?:[A-Za-z]+[ \t]*\r?\n[ \t]+)?${VALUE}`
+  String.raw`(?<authz>(?:${NAMED}|(?<![A-Za-z0-9_])[A-Za-z0-9_]+)(?i:authorization)${SEP})${NO_SCHEME}(?:[A-Za-z]+[ \t]*\r?\n[ \t]+)?${VALUE}`
   + String.raw`(?:[ \t]+(?:${QUOTED}|[^ \t\r\n"'])(?:(?<=[=:])(?:${QUOTED})|[^ \t\r\n])*)*[ \t]*|`
   // A named value: `password=…`, `api_key: …`, `"token": "…"`; after a scheme word only the credential is masked.
   + String.raw`(?<named>${NAMED}${SECRET_NAME}${SEP}|${GLUED})`
@@ -386,8 +391,8 @@ const KEY = new RegExp(
   // Elsewhere a scheme word counts only before a credential-shaped value, so prose keeps it.
   // The credential is a whole word; a closing bracket or text in another script may follow it, and a full stop or a
   // hyphen, which base64 does not hold, a Basic one.
-  + String.raw`(?<![A-Za-z0-9])(?:(?<basic>(?i:basic)[ \t]+)(?<b64>[A-Za-z0-9+/]{4,}={0,2})(?![^\s,;"'<>)\]}.\-\u{80}-\u{10FFFF}])|`
-  + String.raw`(?<bearer>(?i:bearer)[ \t]+)(?=[A-Za-z0-9._~+/_-]*?(?:[0-9]|[._~+/_-][A-Za-z0-9]))[A-Za-z0-9._~+/_-]+=*`
+  + String.raw`(?:(?<![A-Za-z0-9])|(?<=\\[nrt]))(?:(?<basic>(?i:basic)${GAP})(?<b64>[A-Za-z0-9+/]{4,}={0,2})(?![^\s,;"'<>)\]}.\-\u{80}-\u{10FFFF}])|`
+  + String.raw`(?<bearer>(?i:bearer)${GAP})(?=[A-Za-z0-9._~+/_-]*?(?:[0-9]|[._~+/_-][A-Za-z0-9]))[A-Za-z0-9._~+/_-]+=*`
   + String.raw`(?![^\s,;"'<>)\]}\u{80}-\u{10FFFF}]))|`
   + String.raw`(?<![A-Za-z0-9_])(?:sk-ant-[A-Za-z0-9_-]+|sk-[A-Za-z0-9_-]{20,}|(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+|`
   + String.raw`AKIA[A-Z0-9]{16}(?![A-Za-z0-9])|xox[abprs]-[A-Za-z0-9-]+|AGE-SECRET-KEY-1[0-9A-Z]+|eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)`,
@@ -432,12 +437,26 @@ function idCheck(value: string): boolean {
   return '10X98765432'[ID_WEIGHTS.reduce((sum, w, i) => sum + Number(value[i]) * w, 0) % 11] === value[17]!.toUpperCase();
 }
 
-function checked(label: string, valid: (value: string) => boolean): (match: string) => string {
-  return (match) => (valid(match) ? `[已遮蔽:${label}]` : match);
+/** Phone, card and ID numbers are found with full-width digits, signs, brackets and spaces read as ASCII, one for one. */
+const halfWidth = (text: string): string => text.replace(/[\uff08\uff09\uff0b\uff0d\uff10-\uff19\u3000]/gu,
+  (c) => (c === '\u3000' ? ' ' : String.fromCharCode(c.charCodeAt(0) - 0xfee0)));
+
+// Written whole or as 6-8-4 with one kind of separator, its X full-width too; its check digit lets it stand right after
+// a letter or `_`.
+const ID_CARD = /(?<![0-9])[1-9][0-9]{5}([ -]?)[0-9]{8}\1[0-9]{3}[0-9XxＸｘ](?![0-9A-Za-z_])/gu;
+
+function idCards(text: string): string {
+  let out = '', pos = 0;
+  for (const m of halfWidth(text).matchAll(ID_CARD)) {
+    if (!idCheck(m[0].replace(/[ -]/gu, '').replace(/[Ｘｘ]/u, 'X'))) continue;
+    out += `${text.slice(pos, m.index)}[已遮蔽:身份证]`;
+    pos = m.index + m[0].length;
+  }
+  return out + text.slice(pos);
 }
 
 // Digit groups joined by single spaces or hyphens; a card number is a stretch of whole groups in one.
-const DIGIT_RUN = new RegExp(String.raw`(${UUID})|[0-9]+(?:[ -][0-9]+)*`, 'gu');
+const DIGIT_RUN = new RegExp(String.raw`(${UUID})|[0-9]+(?:[ -]+[0-9]+)*`, 'gu');
 
 /** Group sizes as card numbers are written: whole, fours with a shorter last group, or 4-6-4 and 4-6-5. */
 function cardLayout(sizes: number[]): boolean {
@@ -455,8 +474,9 @@ function cardSpans(text: string, phones: Uint8Array): [number, number][] {
     const sizes = groups.map(([start, end]) => end - start);
     const runEnd = run.index + run[0].length;
     const last = groups.length - 1;
-    // No card starts right after a letter, digit, `_`, `+` or `-`, or ends right before a letter or `_`.
-    const opens = !/[0-9A-Za-z_+-]/u.test(text.slice(run.index - 1, run.index) || ' ');
+    // No card starts right after a digit or `+`, or ends right before a letter or `_`; its Luhn digit lets it start right
+    // after a letter, `_` or `-`.
+    const opens = !/[0-9+]/u.test(text.slice(run.index - 1, run.index) || ' ');
     const closes = !/[A-Za-z_]/u.test(text.slice(runEnd, runEnd + 1) || ' ');
     const card = (i: number, j: number, starts: boolean, ends: boolean): boolean => {
       const length = sizes.slice(i, j + 1).reduce((sum, n) => sum + n, 0);
@@ -491,37 +511,70 @@ function cardSpans(text: string, phones: Uint8Array): [number, number][] {
   return spans;
 }
 
-// International and Chinese mobile numbers are found apart, so neither takes the first digits of the other. A digit
-// may come right before `+`: it ends the number before, as when two phones are written together. Dots count only after
-// the country code and area group and with no space after them, so `+1.25 -0.5` stays; digits after a dot that follows
-// a number are taken with it. Possessive runs of agentd's pattern are written as a lookahead and its backreference.
+// International and Chinese mobile numbers are found apart, so neither takes the first digits of the other. Anything
+// may come right before `+`: a digit ends the number before, as when two phones are written together, and a letter may
+// be a word written right before it or the `n` of an escaped line break. Dots count only after the country code and
+// area group and with no space after them, so `+1.25 -0.5` stays; digits after a dot that follows a number are taken
+// with it. Possessive runs of agentd's pattern are written as a lookahead and its backreference.
 const PHONES = [
-  String.raw`(?<![A-Za-z_+])(?:\+[0-9](?:(?:(?=(?<s1>[ -]*))\k<s1>\(?|\)(?=(?<s2>[ -]*))\k<s2>)[0-9]){7,14}(?:\.[0-9]+)*|`
+  String.raw`(?:\+[0-9](?:(?:(?=(?<s1>[ -]*))\k<s1>\(?|\)(?=(?<s2>[ -]*))\k<s2>)[0-9]){7,14}(?:\.[0-9]+)*|`
     + String.raw`(?<dotted>\+[0-9]{1,3}(?:(?=(?<s3>[ -]*))\k<s3>\((?=(?<d1>[0-9]+))\k<d1>\)(?=(?<s4>[ -]*))\k<s4>|(?=(?<s5>[ -]+))\k<s5>|\.)`
     + String.raw`(?=(?<d2>[0-9]+))\k<d2>(?=(?<d3>(?:\.[0-9]+)+))\k<d3>))`,
-  String.raw`(?<![0-9A-Za-z_+])(?:86[ -]*)?1[3-9](?:[ -]*[0-9]){9}`,
+  String.raw`(?:(?<![0-9A-Za-z_+])|(?<=\\[nrt]))(?:86[ -]*)?1[3-9](?:[ ()-]*[0-9]){9}`,
 ].map((number) => new RegExp(String.raw`(?<uuid>${UUID})|(?<hex32>(?<![0-9A-Za-z_])[0-9A-Fa-f]{32}(?![0-9A-Za-z_]))|`
   + String.raw`(?:${number})(?:(?:x|ext)[0-9]+)?(?![0-9A-Za-z_])`, 'gu'));
 
-function phone(match: RegExpExecArray, diff: boolean): boolean {
+/** Where each line of a unified diff's hunk starts: the lines after an `@@ -` line that open with a sign or a space. */
+function hunkLines(text: string): Set<number> {
+  const starts = new Set<number>();
+  if (!text.includes('@@ -')) return starts;
+  let inside = false, pos = 0;
+  for (const line of text.split('\n')) {
+    if (/^@@ -[0-9]/u.test(line)) inside = true;
+    else if (inside && /^[ +\\-]/u.test(line)) starts.add(pos);
+    else inside = false;
+    pos += line.length + 1;
+  }
+  return starts;
+}
+
+/** Where a URL's query runs: from a word's first `?` to the word's end, when an `=` follows the `?`. */
+function querySpans(text: string): [number, number][] {
+  const spans: [number, number][] = [];
+  if (text.includes('?')) for (const w of text.matchAll(/\S+/gu)) {
+    const q = w[0].indexOf('?');
+    if (q >= 0 && w[0].includes('=', q)) spans.push([w.index + q, w.index + w[0].length]);
+  }
+  return spans;
+}
+
+function phone(match: RegExpExecArray, hunk: Set<number>, queries: [number, number][]): boolean {
   const g = match.groups!;
   if (g.uuid !== undefined || g.hex32 !== undefined) return false;
   if (g.dotted !== undefined) {
     const digits = g.dotted.replace(/[^0-9]/gu, '').length;
     if (digits < 8 || digits > 15) return false;
   }
-  // In a unified diff a line of `+digits` is an added line, not a phone number.
-  return !(diff && /^\+[0-9]+$/u.test(match[0]) && match.input[match.index - 1] === '\n');
+  // In a URL's query a `+` right after a letter is a space: `q=shoes+592442350`.
+  if (match[0][0] === '+' && /[A-Za-z]/u.test(match.input[match.index - 1] ?? '')) {
+    let lo = 0, hi = queries.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (queries[mid]![0] <= match.index) lo = mid + 1; else hi = mid; }
+    if (lo > 0 && match.index < queries[lo - 1]![1]) return false;
+  }
+  // In a unified diff's hunk a line of only `+digits` is an added line, not a phone number, unless it is a Chinese mobile.
+  const next = match.input[match.index + match[0].length];
+  return !(hunk.has(match.index) && /^\+[0-9]+$/u.test(match[0]) && !/^\+(?:86)?1[3-9][0-9]{9}$/u.test(match[0])
+    && (next === undefined || next === '\n' || next === '\r'));
 }
 
 /** Both are found in the same text and masked together, so a phone cannot take the first digits of a card written
  *  after it, nor a card stretch the middle of a phone; a masked stretch holding a card is a card. */
 function cardsAndPhones(text: string): string {
-  const diff = /^@@ -[0-9]/mu.test(text);
-  const phones = PHONES.flatMap((pattern) => [...text.matchAll(pattern)]).filter((m) => phone(m, diff)).map((m) => [m.index, m.index + m[0].length] as const);
+  const hunk = hunkLines(text), queries = querySpans(text), folded = halfWidth(text);
+  const phones = PHONES.flatMap((pattern) => [...folded.matchAll(pattern)]).filter((m) => phone(m, hunk, queries)).map((m) => [m.index, m.index + m[0].length] as const);
   const marked = new Uint8Array(text.length);
   for (const [start, end] of phones) marked.fill(1, start, end);
-  const marks: [number, number, boolean][] = [...cardSpans(text, marked).map(([s, e]) => [s, e, true] as [number, number, boolean]),
+  const marks: [number, number, boolean][] = [...cardSpans(folded, marked).map(([s, e]) => [s, e, true] as [number, number, boolean]),
     ...phones.map(([s, e]) => [s, e, false] as [number, number, boolean])];
   marks.sort((a, b) => a[0] - b[0] || a[1] - b[1] || Number(a[2]) - Number(b[2]));
   const merged: [number, number, boolean][] = [];
@@ -539,23 +592,50 @@ function cardsAndPhones(text: string): string {
   return out + text.slice(pos);
 }
 
-const DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+const DIGITS = [...'0123456789０１２３４５６７８９'];
+
+// A local part starts at a boundary, so a long token is not tried from every character; it holds at most 64
+// characters, and a quote ends it, so a quoted address keeps its quotes. An address written right after another is
+// taken with it.
+const EMAIL = /(?<![A-Za-z0-9._%+-])(?:(?=[A-Za-z0-9._%+-]{1,64}@)[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63})+/gu;
+// Masked too: a local part of any character an address may hold, a quote among them right after a letter or digit
+// (`o'connor@`), and a domain whose last label starts with a letter (`example.xn--p1ai`), whose first label holds one
+// (`host.8`) or that is an IPv4 address (`deploy@10.0.0.12`), so a version (`react@18.2.0`, `pkg@1.0.0-rc.1`) stays.
+const ATEXT = '[A-Za-z0-9.!#$%&*+/=?^_`{|}~-]';
+const LABEL = '[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?';
+const EMAIL_WIDE = new RegExp(String.raw`(?<!${ATEXT})${ATEXT}+(?:(?<=[A-Za-z0-9])'${ATEXT}*)?@`
+  + String.raw`(?:(?:${LABEL}\.)+(?=[A-Za-z])${LABEL}|(?=[A-Za-z0-9-]*[A-Za-z])(?:${LABEL}\.)+${LABEL}|`
+  + String.raw`[0-9]{1,3}(?:\.[0-9]{1,3}){3}(?![0-9A-Za-z-]|\.[0-9]))`, 'gu');
+
+/** What either address pattern takes is masked, overlapping stretches as one address. */
+function emails(text: string): string {
+  const spans = [EMAIL, EMAIL_WIDE].flatMap((pattern) => [...text.matchAll(pattern)].map((m) => [m.index, m.index + m[0].length]));
+  spans.sort((a, b) => a[0]! - b[0]! || a[1]! - b[1]!);
+  const merged: number[][] = [];
+  for (const [start, end] of spans) {
+    const top = merged[merged.length - 1];
+    if (top !== undefined && start! < top[1]!) top[1] = Math.max(top[1]!, end!);
+    else merged.push([start!, end!]);
+  }
+  let out = '', pos = 0;
+  for (const [start, end] of merged) {
+    out += `${text.slice(pos, start)}[已遮蔽:邮箱]`;
+    pos = end!;
+  }
+  return out + text.slice(pos);
+}
+
+/** A private key block; one cut before its END line runs to the end of the text. */
+export const PRIVATE_KEY = /-----BEGIN ((?:[A-Z0-9]+ )*)PRIVATE KEY((?: BLOCK)?)-----[\s\S]*?(?:-----END \1PRIVATE KEY\2-----|$)/gu;
 
 const REDACTIONS: { markers: string[]; expression: RegExp; replacement: string | ((...args: never[]) => string) }[] = [
-  // A block cut before its END line is masked to the end of the text.
-  { markers: ['-----begin '], expression: /-----BEGIN ((?:[A-Z0-9]+ )*)PRIVATE KEY((?: BLOCK)?)-----[\s\S]*?(?:-----END \1PRIVATE KEY\2-----|$)/gu,
-    replacement: '[已遮蔽:私钥]' },
+  { markers: ['-----begin '], expression: PRIVATE_KEY, replacement: '[已遮蔽:私钥]' },
   { markers: KEY_MARKERS, expression: KEY, replacement: key },
-  // A local part starts at a boundary, so a long token is not tried from every character; it holds at most 64
-  // characters, and a quote ends it, so a quoted address keeps its quotes. An address written right after another is
-  // taken with it.
-  { markers: ['@'], expression: /(?<![A-Za-z0-9._%+-])(?:(?=[A-Za-z0-9._%+-]{1,64}@)[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63})+/gu,
-    replacement: '[已遮蔽:邮箱]' },
-  // Before the phone rule, which would take a run of 11 digits inside a longer number.
-  // Written whole or as 6-8-4 with one kind of separator.
-  { markers: DIGITS, expression: /(?<![0-9A-Za-z_])[1-9][0-9]{5}([ -]?)[0-9]{8}\1[0-9]{3}[0-9Xx](?![0-9A-Za-z_])/gu,
-    replacement: checked('身份证', (value) => idCheck(value.replace(/[ -]/gu, ''))) },
-  { markers: DIGITS, expression: /(?<![0-9A-Za-z_-])(?!000|666|9)[0-9]{3}-(?!00)[0-9]{2}-(?!0000)[0-9]{4}(?![0-9A-Za-z_-])/gu,
+  // The whole text, for the addresses either e-mail pattern takes.
+  { markers: ['@'], expression: /[\s\S]+/u, replacement: emails },
+  // Before the phone rule, which would take a run of 11 digits inside a longer number; the whole text, for the ID numbers.
+  { markers: DIGITS, expression: /[\s\S]+/u, replacement: idCards },
+  { markers: DIGITS, expression: /(?:(?<![0-9A-Za-z_-])|(?<=\\[nrt]))(?!000|666|9)[0-9]{3}-(?!00)[0-9]{2}-(?!0000)[0-9]{4}(?![0-9A-Za-z_-])/gu,
     replacement: '[已遮蔽:社会安全号]' },
 ];
 
@@ -582,6 +662,11 @@ const NAMED_VALUE = String.raw`(?:(?<quote>["'])(?<quoted>(?:\\[\s\S]|(?!\k<quot
 const MARK_VALUE = String.raw`(?<sep>${SPACE}*[:=：＝]${SPACE}*)${NAMED_VALUE}`;
 // A secret name before a full-width `=` or `:`, which the first pass's separator lacks: `TOKEN：value`.
 const FULL_WIDTH = String.raw`(?<named>${NAMED}${SECRET_NAME}["']?${SPACE}*[：＝]${SPACE}*)${NAMED_VALUE}`;
+// What a named value runs on with after the full-width comma, semicolon or stop the first pass ended it at, to the next
+// space or Chinese, Japanese or Korean letter, which starts the prose after it: a password may hold one, and the first
+// pass reads a field or number after it on its own.
+const AFTER_NAMED = String.raw`(?:${NAMED}${SECRET_NAME}${SEP}|${GLUED})\[已遮蔽:密钥\][，；。、]`
+  + String.raw`(?<run>(?:\[已遮蔽:(?:密钥|邮箱|电话|私钥|银行卡|身份证|社会安全号)\]|(?!\[已遮蔽:)[^\s,;"'}\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af])+)`;
 // A pattern as agentd's Python re reads it: its \s lacks \ufeff and holds \x1c-\x1f and \x85, and under (?i:) it takes
 // İ and ı for i, which JavaScript does not. The first pass's words with an i are spelled out.
 const asPython = (source: string) => source.replaceAll(String.raw`\s`, PY_SPACE)
@@ -736,10 +821,11 @@ function between(text: string, first: (text: string) => string): string {
 }
 
 /** The first pass and the patterns the second pass runs, as JavaScript or as agentd's Python reads the text. */
-interface Reading { first: (text: string) => string; key: RegExp; after: RegExp; next: RegExp; fullWidth: RegExp }
+interface Reading { first: (text: string) => string; key: RegExp; after: RegExp; next: RegExp; fullWidth: RegExp; afterNamed: RegExp }
 const reading = (first: (text: string) => string, source: (pattern: string) => string): Reading => ({
   first, key: new RegExp(source(KEY.source), 'gud'), after: new RegExp(String.raw`\[已遮蔽:密钥\]${source(MARK_VALUE)}`, 'gud'),
-  next: new RegExp(source(MARK_VALUE), 'yud'), fullWidth: new RegExp(source(FULL_WIDTH), 'gud') });
+  next: new RegExp(source(MARK_VALUE), 'yud'), fullWidth: new RegExp(source(FULL_WIDTH), 'gud'),
+  afterNamed: new RegExp(source(AFTER_NAMED), 'gud') });
 const JAVASCRIPT = reading(redactFirstPass, (pattern) => pattern);
 const PYTHON = reading(pythonFirstPass, asPython);
 
@@ -751,6 +837,7 @@ export function redactSecondPass(text: string, read: Reading = JAVASCRIPT): stri
     text = cover(text, keySpans(text, read.key));
     text = cover(text, afterKeySpans(text, read.after, read.next));
     text = cover(text, [...text.matchAll(read.fullWidth)].map((m) => valueSpan(m, ['named'])));
+    text = cover(text, [...text.matchAll(read.afterNamed)].map((m) => m.indices!.groups!.run!));
     text = cover(text, prefixedSpans(text));
     text = cover(text, passwordSpans(text));
     if (text === before) return text;
@@ -776,9 +863,9 @@ function lineUp(text: string, out: string): { chunks: string[]; at: number[]; ea
   return { chunks, at, early, late };
 }
 
-/** `out` with every character of `text` agentd's reading `python` may hide hidden too. A character of `out` is hidden
- *  where any place it may stand in `text` is one `python` may hide; all of `out` where it does not line up. */
-function hideAlso(text: string, out: string, python: string): string {
+/** `out` with every character of `text` another reading `python`, agentd's here, may hide hidden too. A character of
+ *  `out` is hidden where any place it may stand in `text` is one `python` may hide; all of `out` where it does not line up. */
+export function hideAlso(text: string, out: string, python: string): string {
   const o = lineUp(text, out), p = lineUp(text, python);
   if (o === null) return cover(out, [[0, out.length]]);
   const shown = new Uint8Array(text.length);
