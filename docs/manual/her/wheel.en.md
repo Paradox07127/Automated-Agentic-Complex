@@ -19,14 +19,14 @@ Counting clockwise from the top:
 
 | Key | Slot | What is in it |
 | --- | --- | --- |
-| 1 | Motions › | Dances, the setlist, Poses. Becomes **Stop Motion** while she plays a motion |
+| 1 | Motions › | Dances (pick one and she dances at once; the last slot opens the Dance page), the setlist, Poses. Becomes **Stop Motion** while she plays a motion |
 | 2 | DND › | See below. Becomes **End DND** while it is on |
 | 3 | Display › | Upper Body, Adjust Camera, Take Photo |
 | 4 | Hide | Makes her disappear. For how to call her back, see [Show or hide her](hide.md) |
 | 5 | Spot & Size › | Resize, Reset Spot, Free Roam. In upper-body framing it is **Reset Spot** directly |
 | 6 | Open Chat | Opens the Chat page in the main window. This slot is missing when **AI Chat** and **External AI Engines** are both off |
 | 7 | Give Gift | Plays her gift-receiving motion, then she says a line. Grey when the Operator has no such motion |
-| 8 | Play › | Dance when on, Motion Generation and Video Motion Capture (grey with the reason when off), Cards and Collaborate when on, then **More Features**. While you collaborate this slot is **Stop collaborating** |
+| 8 | Play › | Motion Generation, Video Motion Capture, Cards and Collaborate, each only when on, then **More Features**. While you collaborate this slot is **Stop collaborating** |
 
 ## Choosing Do Not Disturb
 

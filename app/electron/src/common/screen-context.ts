@@ -1,4 +1,4 @@
-import { MAX_SAY } from '../../../../protocol/ui-bridge/desktop.mts';
+import { MAX_MESSAGE } from '../../../../protocol/ui-bridge/desktop.mts';
 import type { C12ClipItem, C12Window, HelperResults } from './ops.generated.ts';
 import { type AttentionSample, type BlacklistRules, isBrowser, mayBePrivate, type RawWindow, type Rect, redactText } from './attention.ts';
 import { type CaptureWindow, captureBlockReason, isSecureNode, readGate } from './capture-rules.ts';
@@ -354,8 +354,8 @@ export function resultText(r: ContextResult | LookResult | null): string {
   }
 }
 
-/** 100 scalars under `MAX_SAY` leave room for a quick input action's instruction or prefix. */
-const SELECTION_LIMIT = MAX_SAY - 100;
+/** 100 scalars under `MAX_MESSAGE` leave room for a quick input action's instruction or prefix. */
+const SELECTION_LIMIT = MAX_MESSAGE - 100;
 /** nspasteboard.org markers of a password or a one-off item. */
 const SKIPPED_TYPES = ['org.nspasteboard.ConcealedType', 'org.nspasteboard.TransientType'];
 

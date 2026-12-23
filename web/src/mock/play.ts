@@ -1,5 +1,5 @@
 // GET /play/blackjack and POST /play/blackjack/start|act|leave as agentd answers them (play/blackjack.py, play/table.py),
-// without the table's clock: a choice here never times out. A settled round's summary counts down, then opens the next round
+// without the leave after ten minutes. A settled round's summary counts down, then opens the next round
 // or, after the last round, ends the summary, and tells onTableChange. `demo=peek` lays a pending relic choice over the table;
 // POST /play/blackjack/shop picks from it.
 import type { Action, WireCard, WireEvent, WireGame, WireSide, Who } from '../surfaces/desktop/cards/api';
@@ -11,7 +11,6 @@ const SUITS = ['spades', 'hearts', 'diamonds', 'clubs'] as const;
 const SEATS = ['user', 'character'] as const;
 const CAP = 21;
 const MAX_HP = 10;
-const CHOICE_S = 15;
 const HAND_CAP = 15;
 /** blackjack.py SETTLE_IN_S + SETTLE_COUNT_S. */
 const SETTLE_IN_S = 3;
@@ -187,7 +186,7 @@ class Game {
       const points = pointsOf(s.hand);
       return {
         hand: s.hand.map((c) => ({ ...c })), points, score_cap: CAP, base_cap: CAP, extra_points: 0, base_extra: 0, busted: points > CAP, stood: s.stood,
-        timed_out: false, hp: s.hp, hp_lost: s.lost, deck: [...s.hand, ...s.deck], gold: 0, relics: [], relics_used: 0, relic_slots: 4, slotless_relics: ['R95', 'R96', 'R98', 'R99'], ready: false,
+        hp: s.hp, hp_lost: s.lost, deck: [...s.hand, ...s.deck], gold: 0, relics: [], relics_used: 0, relic_slots: 4, slotless_relics: ['R95', 'R96', 'R98', 'R99'], ready: false,
         // blackjack.py `bust_pct`: the share of the cards left that would take the points over the cap, an ace as 1.
         bust_pct: s.deck.length ? Math.floor((s.deck.filter((c) => points + Math.min(c.rank, 10) > CAP).length * 100) / s.deck.length + 0.5) : 0,
         pick_tip: !s.deck.length ? 'no_cards' : s.hand.length >= HAND_CAP ? 'full' : 'bust',
@@ -196,7 +195,7 @@ class Game {
     };
     return {
       round: this.round, turn: this.turn, phase: this.phase, dealer: this.dealer,
-      legal_actions: legal, choice_left_s: choosing.includes('user') ? CHOICE_S : null, max_hp: MAX_HP, hp_at_stake: hpLoss(this.round),
+      legal_actions: legal, max_hp: MAX_HP, hp_at_stake: hpLoss(this.round),
       settle_left_s: this.settleLeft(), settle_count_s: SETTLE_COUNT_S,
       round_winner: this.roundWinner, winner: this.winner,
       events: this.events.map((e) => ({ ...e })),

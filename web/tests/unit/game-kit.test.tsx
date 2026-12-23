@@ -147,7 +147,7 @@ it('GameWheel: resting on a slot opens its level once; that slot, or a level tha
 it('GameWheel: resting opens nothing on a slot that is off or that changed meanwhile', () => {
   vi.useFakeTimers();
   const { onRun, send } = wheel();
-  send(ON_2, DEEP.map((it) => ({ ...it, off: '已关闭', offRuns: true })));
+  send(ON_2, DEEP.map((it) => ({ ...it, off: '已关闭' })));
   act(() => vi.advanceTimersByTime(300));
   cleanup();
   const turned = wheel();

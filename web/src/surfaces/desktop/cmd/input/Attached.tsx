@@ -13,15 +13,21 @@ interface AttachedProps {
   sending: boolean;
   /** ✕: 快速输入 goes on without it. */
   onDrop: (() => void) | undefined;
-  /** A picked action's request, exactly as previewed. */
+  /** A picked action's request. */
   onSend: (r: SayRequest) => void;
 }
 
-/** What 快速输入 opened with: a selection with its six actions, a drop scope, a window, or why nothing was read. */
+/** What 快速输入 opened with: a selection with its actions, a drop scope, a window, or why nothing was read. */
 export function Attached({ attachment: a, typed, sending, onDrop, onSend }: AttachedProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins', 'shell']);
-  const [action, setAction] = useState<SelectionAction | null>(null);
-  const [when, setWhen] = useState<RemindAt | null>(null);
+  const [reminding, setReminding] = useState(false);
+  /** The chip whose request went out last. */
+  const [picked, setPicked] = useState<string | null>(null);
+  const go = (chip: string, r: SayRequest) => {
+    if (sending) return;
+    setPicked(chip);
+    onSend(r);
+  };
 
   if (a.kind === 'selectionRefused') return <p className={styles.line}>{a.message}</p>;
   if (a.kind === 'scope') {
@@ -66,7 +72,6 @@ export function Attached({ attachment: a, typed, sending, onDrop, onSend }: Atta
     );
   }
 
-  const request = action && (action !== 'remind' || when) ? selectionSay(action, a.text, when ?? undefined) : null;
   const meta = [t(`quickInput.source.${a.source}`), a.app, t('quickInput.chars', { count: [...a.text].length }), a.truncated && t('quickInput.truncated')].filter(Boolean).join(' │ ');
   return (
     <div className={styles.att}>
@@ -78,15 +83,15 @@ export function Attached({ attachment: a, typed, sending, onDrop, onSend }: Atta
         {a.text}
       </pre>
       <div className={styles.chips}>
-        {action === 'remind' ? (
+        {reminding ? (
           <>
             <Chips
               label={t('quickInput.remindWhen')}
               options={REMIND_AT.map((id) => ({ value: id, label: t(`quickInput.remindAt.${id}`) }))}
-              value={when}
-              onPick={(v) => !sending && setWhen(v as RemindAt)}
+              value={sending ? picked : null}
+              onPick={(v) => go(v, selectionSay('remind', a.text, v as RemindAt))}
             />
-            <Btn variant="text" size="sm" disabled={sending} disabledReason={t('quickInput.sending')} onClick={() => setAction(null)}>
+            <Btn variant="text" size="sm" disabled={sending} disabledReason={t('quickInput.sending')} onClick={() => setReminding(false)}>
               {t('common:actions.back')}
             </Btn>
           </>
@@ -94,26 +99,11 @@ export function Attached({ attachment: a, typed, sending, onDrop, onSend }: Atta
           <Chips
             label={t('quickInput.withText')}
             options={ACTIONS.map((value) => ({ value, label: t(`quickInput.action.${value}`) }))}
-            value={action}
-            onPick={(v) => {
-              if (sending) return;
-              setAction(v as SelectionAction);
-              setWhen(null);
-            }}
+            value={sending ? picked : null}
+            onPick={(v) => (v === 'remind' ? !sending && setReminding(true) : go(v, selectionSay(v as SelectionAction, a.text)))}
           />
         )}
       </div>
-      {request && (
-        <div className={styles.preview}>
-          <span className={styles.label}>{action === 'remember' ? t('quickInput.sendToRemember') : t('quickInput.sendTo')}</span>
-          <pre className={styles.text} data-say-preview="">
-            {request.text}
-          </pre>
-          <Btn variant="secondary" size="sm" loading={sending} onClick={() => onSend(request)}>
-            {t('quickInput.send')}
-          </Btn>
-        </div>
-      )}
     </div>
   );
 }

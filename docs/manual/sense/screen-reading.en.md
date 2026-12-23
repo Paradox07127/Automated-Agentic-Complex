@@ -57,7 +57,7 @@ While you hold {key:hk_ptt} and talk, she sees your front window by herself. You
 2. The input box opens and shows what you selected.
 3. Click “Explain”, “Translate”, “Fix Errors”, “Remember” or “Remind”, or type your own question.
 
-When nothing is selected, the text on the clipboard is used. At most about 1900 characters are taken at once. The rest is cut off.
+When nothing is selected, the text on the clipboard is used. At most 7900 characters are taken at once. The rest is cut off.
 
 ### Type a question about an app
 

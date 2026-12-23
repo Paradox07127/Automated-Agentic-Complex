@@ -90,7 +90,7 @@ related: voice, reply-language, other-kernels, model-offline
 | 直接说话 | 按住 {key:hk_ptt}，见[语音](voice.md) |
 | 聊长内容、看以前的对话 | 打开主窗口的「对话」页 |
 
-快速输入一次最多 2000 字，对话页一次最多 8000 字。
+一次最多 8000 字。
 
 **在「对话」页里**：
 

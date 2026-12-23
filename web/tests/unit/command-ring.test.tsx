@@ -17,6 +17,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   delete window.agenticComplex;
   window.location.hash = '';
+  localStorage.clear();
 });
 
 const STATE: DesktopState = {
@@ -120,7 +121,7 @@ describe('her wheel', () => {
     const { action, press, push, open } = await wheelOn(state);
     let started = () => {};
     action.mockImplementation((name, arg) => (name === 'collaborate' && arg === undefined ? new Promise<void>((r) => { started = r; }) : Promise.resolve()));
-    await press('8', '4');
+    await press('8', '1');
     await push({ ...STATE, ...state, live: { on: false, scope: 'window', phase: 'starting', receiving: false, pending: 0, voice: false, ended: null } });
     await open();
     await press('8');
@@ -128,10 +129,23 @@ describe('her wheel', () => {
     await flush(async () => started());
   });
 
+  it.each<[DesktopState['plugins'], string[]]>([
+    [['light_ai', 'dance'], ['1 更多功能']],
+    [['dance', 'motion_generation', 'motion_capture', 'card_game', 'screen_live'], ['1 动作生成', '2 视频动捕', '3 打牌', '4 协作', '5 更多功能']],
+  ])('玩法 with %j on lists only that and 更多功能, in developer mode too', async (plugins, slots) => {
+    for (const developer of [false, true]) {
+      localStorage.setItem('ef.devMode', developer ? '1' : '0');
+      const { press } = await wheelOn({ plugins });
+      await press('8');
+      expect(screen.getAllByRole('menuitem').map((s) => s.getAttribute('aria-label'))).toEqual(slots);
+      cleanup();
+    }
+  });
+
   it('打牌 leaves a game already on the table as it is', async () => {
     const { request, press } = await wheelOn({ plugins: ['card_game'] });
     request.mockResolvedValue({ status: 200, body: { game: { phase: 'play' } } } as never);
-    await press('8', '3');
+    await press('8', '1');
     expect(request.mock.calls.map(([, path]) => path)).toEqual(['/play/blackjack']);
     expect(writes(request)).toEqual([]);
   });
@@ -209,12 +223,15 @@ describe('快速输入 under the bubble', () => {
     expect(say.mock.calls).toEqual([1, 2].map(() => [{ text: '你好', attachWindow: false, surface: 'quick_input' }]));
   });
 
-  it('sends nothing past 2000 characters and says where a long text goes', async () => {
+  it('sends 8000 characters; one more stays in the box, with why', async () => {
     const { say, type, key } = await openInput();
-    type('长'.repeat(2001));
-    expect(screen.getByRole('alert').textContent).toContain('最多 2000 字，长文请在对话页发送');
+    type('长'.repeat(8001));
+    expect(screen.getByRole('alert').textContent).toContain('内容超过 8000 字');
     await key('Enter');
     expect(say).not.toHaveBeenCalled();
+    type('长'.repeat(8000));
+    await key('Enter');
+    expect(say).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: '长'.repeat(8000) }));
   });
 
   it('a draft put away by esc is there on the next open, until it is sent', async () => {

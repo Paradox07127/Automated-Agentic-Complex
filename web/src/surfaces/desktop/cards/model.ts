@@ -32,7 +32,7 @@ export interface SideView extends WireSide {
 }
 
 type Status =
-  | 'none' | 'turn' | 'wait' | 'waitDone' | 'timedOut' | 'roundWon' | 'roundLost' | 'roundTie' | 'roundBothLost' | 'shop' | 'shopWait' | 'gameWon' | 'gameLost' | 'gameTie';
+  | 'none' | 'turn' | 'wait' | 'waitDone' | 'roundWon' | 'roundLost' | 'roundTie' | 'roundBothLost' | 'shop' | 'shopWait' | 'gameWon' | 'gameLost' | 'gameTie';
 
 export interface TableView {
   phase: Phase;
@@ -73,7 +73,7 @@ function side(game: WireGame, who: Who, phase: Phase): SideView {
 
 function statusOf({ sides: { user }, winner, round_winner }: WireGame, phase: Phase): Status {
   // A bust or the cap ended the user's turn, not a stand.
-  if (phase === 'wait') return user.timed_out ? 'timedOut' : user.busted || user.points === user.score_cap ? 'waitDone' : 'wait';
+  if (phase === 'wait') return user.busted || user.points === user.score_cap ? 'waitDone' : 'wait';
   if (phase === 'shop') return user.ready ? 'shopWait' : 'shop';
   if (phase === 'over') return winner === 'user' ? 'gameWon' : winner === 'character' ? 'gameLost' : 'gameTie';
   if (phase !== 'round') return phase;

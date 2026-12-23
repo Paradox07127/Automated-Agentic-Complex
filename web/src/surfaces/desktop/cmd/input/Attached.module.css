@@ -42,22 +42,3 @@
   gap: var(--ef-sp-6);
   padding: 0 var(--ef-sp-12) var(--ef-sp-8);
 }
-
-.preview {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--ef-sp-4);
-  padding: var(--ef-sp-6) 0 var(--ef-sp-8);
-  border-top: var(--ef-lw-hair) solid var(--ef-rule);
-}
-
-.preview > :last-child {
-  margin-left: var(--ef-sp-12);
-}
-
-.label {
-  padding: 0 var(--ef-sp-12);
-  color: var(--ef-text-3);
-  font-size: var(--ef-fs-caption);
-}

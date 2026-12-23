@@ -1,17 +1,4 @@
-/* 要你批准 (ConfirmCard) on PopWin, and the paper card 拖给角色 (DropCard) shares: its width, entrance, scroll, note and tail. */
-.card {
-  --tail-bottom: -9px;
-  --tail-fill: var(--ef-raised);
-  position: relative;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  width: 300px;
-  max-height: var(--card-max, none);
-  font: var(--ef-fw-regular) 13px / 20px var(--ef-font-sans);
-  animation: cc-in 250ms cubic-bezier(0.333, 0, 0, 1) both;
-}
-
+/* 要你批准 (ConfirmCard) and 拖给角色 (DropCard) on PopWin: its entrance, note and tail. */
 @keyframes cc-in {
   from {
     opacity: 0;
@@ -20,10 +7,8 @@
 }
 
 .confirm {
-  /* The keys hang 19 px below the window. */
-  --tail-bottom: 10px;
-  --tail-fill: var(--ef-pop-body);
   position: relative;
+  isolation: isolate;
   width: fit-content;
   max-height: var(--card-max, none);
   animation: cc-in 250ms cubic-bezier(0.333, 0, 0, 1) both;
@@ -57,26 +42,15 @@
   color: var(--ef-danger-text);
 }
 
-.scroll {
-  min-height: 0;
-  padding: var(--ef-sp-8) var(--ef-sp-16) 0;
-  overflow-y: auto;
-}
-
-.err {
-  margin: 8px var(--ef-sp-16) 0;
-  color: var(--ef-danger-text);
-  font-size: 13px;
-  line-height: 18px;
-}
-
 .tail {
   position: absolute;
-  bottom: var(--tail-bottom);
+  /* Behind the window. */
+  z-index: -1;
+  bottom: -9px;
   width: 12px;
   height: 10px;
   overflow: visible;
-  fill: var(--tail-fill);
+  fill: var(--ef-pop-body);
 }
 
 .tail[data-tail='right'] {

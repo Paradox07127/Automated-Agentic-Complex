@@ -8,7 +8,7 @@ import type { Tab } from './InfoPanel';
 import type { SideView } from './model';
 import type { Seat } from './Settle';
 import { Avatar } from './Avatar';
-import { Carrots, Coin, entryOf, GameKey, isExtra, ItemIcon, TableClock } from './art';
+import { Carrots, Coin, entryOf, GameKey, isExtra, ItemIcon } from './art';
 import { hud } from './gameUi';
 import styles from './ShopPanel.module.css';
 
@@ -19,8 +19,6 @@ interface ShopPanelProps {
   sides: Record<Who, SideView>;
   faces: CardFaces | null;
   seats: Record<Who, Seat>;
-  /** Seconds left of the shop. */
-  left: number | null;
   /** The step whose request is out. */
   busy: string | null;
   onShop: (body: ShopAction, key: string) => void;
@@ -39,7 +37,7 @@ interface SlotView {
   off: number;
 }
 
-export function ShopPanel({ shop, round, maxHp, sides: { user: me, character: she }, faces, seats, left, busy, onShop, onLeave, onInfo, inert }: ShopPanelProps) {
+export function ShopPanel({ shop, round, maxHp, sides: { user: me, character: she }, faces, seats, busy, onShop, onLeave, onInfo, inert }: ShopPanelProps) {
   const { t } = useTranslation('play');
   const art = faces?.shop ?? null;
   const shelf = shop.slots.map((slot, index): SlotView => ({
@@ -64,10 +62,6 @@ export function ShopPanel({ shop, round, maxHp, sides: { user: me, character: sh
           </GameKey>
         </span>
         <span className={styles.round}>{t('round', { round })}</span>
-        <TableClock className={styles.clock} left={left} warnUnder={10}>
-          <span>{t('shop.closes')}</span>
-          <img className={styles.bunny} src={hud('icon_shopmain_2')} alt="" draggable={false} />
-        </TableClock>
         <span className={styles.gold} aria-label={t('shop.goldHave', { n: me.gold })}>
           <Coin />
           <b aria-hidden="true">{me.gold}</b>

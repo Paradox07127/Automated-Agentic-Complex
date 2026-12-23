@@ -1,26 +1,9 @@
-/* 拖给角色 on ConfirmCard's paper: the dropped items, one row each, icon then the name in full (it wraps, never cut). */
-/* No taller than the card: the items scroll, the tag and the choices stay. */
-[data-drop] > [data-stub='Paper'] {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.tag {
-  display: flex;
-  flex: none;
-  gap: var(--ef-sp-6);
-  align-items: center;
-  margin: 0;
-  color: var(--ef-paper-text);
-  font: var(--ef-fw-semibold) var(--ef-fs-body) / 18px var(--ef-font-sans);
-}
-
+/* 拖给角色 in ConfirmCard's window: the dropped items, one row each, icon then the name in full (it wraps, never cut). */
 .items {
   display: flex;
   flex-direction: column;
   gap: var(--ef-sp-4);
-  margin: var(--ef-sp-8) 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -61,7 +44,6 @@
 
 .quote {
   display: block;
-  margin: var(--ef-sp-8) 0 0;
   padding: var(--ef-sp-6) var(--ef-sp-12);
   border-left: 3px solid var(--ef-paper-text);
   background: var(--ef-step-bg);
@@ -71,31 +53,21 @@
   quotes: none;
 }
 
-/* What goes out is cut to /say's length; it stays under the scrolling part. */
-.cut {
-  flex: none;
-  margin: var(--ef-sp-8) 0 0;
-  color: var(--ef-paper-text-2);
-  font: var(--ef-fs-caption) / 18px var(--ef-font-sans);
+/* Over the items and in view as they scroll. */
+.notes {
+  position: sticky;
+  top: 0;
+  padding-bottom: var(--ef-sp-6);
+  background: var(--ef-pop-body);
 }
 
-/* 问角色… on the left, the choices on the right with room between them; a choice that does not fit goes to a row of its own. */
-.row {
+.notes p {
+  margin: 0;
+}
+
+.keys {
   display: flex;
-  flex: none;
   flex-wrap: wrap;
-  gap: var(--ef-sp-6) var(--ef-sp-8);
-  align-items: center;
-  justify-content: flex-end;
-  margin-top: var(--ef-sp-12);
-}
-
-.ask {
-  display: flex;
-  margin-right: auto;
-}
-
-/* ✕: the game close key at the tag row's right end. */
-.tag > [data-stub='CloseKey'] {
-  margin-left: auto;
+  gap: var(--ef-sp-8);
+  justify-content: center;
 }

@@ -100,7 +100,6 @@ Some rows only appear when the matching AI Engine is selected.
 - A dance's expression count, camera cuts and field of view; the frame rate, latency and quality figures of motion capture; the AI Engine, model and time in an episode's source.
 - "Logs" next to each service on the Features page.
 - Right-click the app icon: the menu has "Diagnostics" and "Chat Turns".
-- "Collaborate" is always in "Play" on the Quick Wheel.
 
 ## Where the logs are
 

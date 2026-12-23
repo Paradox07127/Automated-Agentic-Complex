@@ -16,7 +16,7 @@ import { Settle, type Seat } from './cards/Settle';
 import { Avatar } from './cards/Avatar';
 import { FinalSettle } from './cards/FinalSettle';
 import { ShopPanel } from './cards/ShopPanel';
-import { cardLabel, Carrots, TableClock } from './cards/art';
+import { cardLabel, Carrots } from './cards/art';
 import { GameCardBack, GameCardFace } from './GameCard';
 import { useActiveCharacter } from './hooks/useActiveCharacter';
 import { useOut } from './hooks/useOut';
@@ -99,9 +99,6 @@ const BACKDROPS = [
 ];
 const BACKDROP_STYLE = Object.fromEntries(BACKDROPS.map((n) => [`--${n}`, `url("${hud(n)}")`])) as CSSProperties;
 
-/** agentd's seconds left, which may be fractional, as the whole seconds a countdown shows. */
-const wholeSeconds = (s: number | null | undefined) => (s == null ? null : Math.ceil(s));
-
 /** How long a piece that goes stays for its out animation: --ef-dur-g-panel-out. */
 const OUT_MS = 167;
 
@@ -130,10 +127,7 @@ export function CardsRoot() {
   const her: Seat = active ? { name: active.name, head: active.head, theme: active.portrait } : { name: t('side.character') };
   const name = her.name;
   const seats: Record<Who, Seat> = { user: { name: t('side.user') }, character: her };
-  // agentd gives the user the whole choice time again at each step, often the same seconds as the table before.
-  const left = useCountdown(wholeSeconds(game?.choice_left_s), true, game);
-  const shopLeft = useCountdown(wholeSeconds(game?.shop_left_s));
-  const settleLeft = useCountdown(wholeSeconds(game?.settle_left_s));
+  const settleLeft = useCountdown(game?.settle_left_s == null ? null : Math.ceil(game.settle_left_s));
   const [info, setInfo] = useState<{ who: Who; tab?: Tab | undefined } | null>(null);
   const [asking, setAsking] = useState(false);
   const v = tableView(game);
@@ -142,7 +136,7 @@ export function CardsRoot() {
   useEffect(() => {
     if (!v.leave) setAsking(false);
   }, [v.leave]);
-  // A new phase or choice runs its own countdown: the details must not cover it.
+  // The details must not cover a new phase or choice.
   useEffect(() => setInfo(null), [v.phase, v.pending != null]);
   useRegions(ref);
   const user = v.sides?.user;
@@ -154,7 +148,6 @@ export function CardsRoot() {
   const infoSide = info && v.sides?.[info.who];
   // Under an open dialog the table and the shop take no focus and no clicks.
   const covered = v.pending != null || infoSide != null || leaving;
-  const clock = v.phase === 'shop' ? shopLeft : left;
   const stand = useOut(v.stand, OUT_MS);
   const keyOf = (k: KeyView, out = false) => (
     <TableKey
@@ -199,7 +192,6 @@ export function CardsRoot() {
               <Fan side={user} round={v.round} faces={faces} missing={missing} />
               {missing && <p className={styles.artMissing}>{t('artMissing')}</p>}
               {user.mark && <Bubble state={user.mark} cap={user.cap} />}
-              {(v.phase === 'turn' || v.phase === 'shop') && clock != null && <TableClock className={styles.clock} left={clock} warnUnder={5} />}
               <span className={styles.row}>
                 {game?.dealer === 'user' && <Dealer />}
                 <span className={styles.emblem}>
@@ -234,13 +226,13 @@ export function CardsRoot() {
         </section>
       )}
       {(v.phase === 'round' || (v.phase === 'over' && !final)) && (
-        <Settle view={v} faces={faces} seats={seats} next={v.phase === 'over' ? 'over' : game?.shop_s != null ? 'shop' : null} left={settleLeft} count={count} />
+        <Settle view={v} faces={faces} seats={seats} next={v.phase === 'over' ? 'over' : 'shop'} left={settleLeft} count={count} />
       )}
       {final && user && (
         <FinalSettle me={user} faces={faces} user={seats.user} winner={game?.winner ?? null} busy={busy != null} onLobby={leave} onAgain={() => press('again')} />
       )}
       {shelf && v.sides && (
-        <ShopPanel shop={shelf} round={v.round} maxHp={v.maxHp} sides={v.sides} faces={faces} seats={seats} left={shopLeft} busy={busy} onShop={shop} onLeave={() => setAsking(true)} onInfo={(who, tab) => setInfo({ who, tab })} inert={covered} />
+        <ShopPanel shop={shelf} round={v.round} maxHp={v.maxHp} sides={v.sides} faces={faces} seats={seats} busy={busy} onShop={shop} onLeave={() => setAsking(true)} onInfo={(who, tab) => setInfo({ who, tab })} inert={covered} />
       )}
       {!final && <EffectReport game={game} art={faces?.shop ?? null} held={v.pending != null} />}
       {v.pending && user && (
@@ -248,7 +240,6 @@ export function CardsRoot() {
           pending={v.pending}
           deck={user.deck}
           faces={faces}
-          left={clock}
           busy={busy != null}
           onPick={(choice) => shop({ action: 'pick', choice }, 'pick')}
         />

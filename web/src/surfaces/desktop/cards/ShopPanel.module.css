@@ -72,30 +72,6 @@
   font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 22)) / 1 var(--ef-font-num);
 }
 
-.clock {
-  composes: clock from './panel.module.css';
-  --clock-w: calc(var(--u) * 266);
-  --clock-end: calc(var(--u) * 10);
-}
-
-.clock b {
-  min-width: 2ch;
-}
-
-.clock > span {
-  flex: 1;
-  color: var(--ink-2);
-  font-size: max(var(--ef-fs-caption), calc(var(--u) * 12));
-  text-align: center;
-}
-
-/* The game's bunny at the clock's right end, on a white tab. */
-.bunny {
-  height: calc(var(--u) * 40);
-  padding: 0 calc(var(--u) * 4);
-  border-left: calc(var(--u) * 2) solid color-mix(in srgb, var(--ef-hud-ink) 30%, transparent);
-}
-
 /* The user's gold at the top right: the icon and the count on a dark bar. */
 .gold {
   display: inline-flex;

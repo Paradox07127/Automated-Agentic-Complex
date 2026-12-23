@@ -29,7 +29,7 @@ export function Settle({ view, faces, seats, next, left, count }: {
   view: TableView;
   faces: CardFaces | null;
   seats: Record<SideView['who'], Seat>;
-  next: 'shop' | 'over' | null;
+  next: 'shop' | 'over';
   left: number | null;
   count: number | null;
 }) {
@@ -37,9 +37,9 @@ export function Settle({ view, faces, seats, next, left, count }: {
   if (!view.sides) return null;
   const rows = [view.sides.user, view.sides.character].sort((a, b) => Number(bust(a)) - Number(bust(b)) || settled(b) - settled(a));
   const title = t('settle.title', { round: view.round });
-  const counting = next != null && left != null && count != null && left <= Math.ceil(count);
+  const counting = left != null && count != null && left <= Math.ceil(count);
   return (
-    <section className={styles.summary} aria-label={title} data-next={next ?? undefined}>
+    <section className={styles.summary} aria-label={title} data-next={next}>
       <header className={styles.bar}>
         <h2>{title}</h2>
         <span className={styles.blocks} aria-hidden="true">

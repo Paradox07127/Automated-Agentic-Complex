@@ -1,7 +1,6 @@
 """The game publishes neither its odds nor its later refresh costs: GENRE_WEIGHT, DISCOUNT_P and the costs are ours."""
 import itertools
 
-SHOP_S = 90
 HIT, STAND = "hit", "stand"
 HAND_CAP = 15
 SUITS = ("spades", "hearts", "diamonds", "clubs")

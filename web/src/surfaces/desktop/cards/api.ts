@@ -33,8 +33,6 @@ export interface WireSide {
   base_cap: number;
   /** The extra points that last from round to round. */
   base_extra: number;
-  /** The user's last choice ran out of time this round. */
-  timed_out: boolean;
   /** Relic ids in slot order, the ones that take no slot included. */
   relics: string[];
   /** Relics that take a slot. */
@@ -104,8 +102,7 @@ export interface WireShop {
   refresh_cost: number;
 }
 
-/** play/table.py's body: blackjack.py `Game.snapshot()` and the seconds left of the user's choice, of a settled round's summary
- *  and of the shop. */
+/** play/table.py's body: blackjack.py `Game.snapshot()` and the seconds left of a settled round's summary. */
 export interface WireGame {
   round: number;
   turn: number;
@@ -113,22 +110,17 @@ export interface WireGame {
   /** Whose reveal comes first this round; it moves on each round. */
   dealer: Who;
   legal_actions: Action[];
-  /** Seconds left of the user's choice when agentd answered; null while the user does not choose. */
-  choice_left_s: number | null;
   max_hp: number;
   hp_at_stake: number;
   sides: Record<Who, WireSide>;
   round_winner: Who | null;
   winner: Who | null;
   events: WireEvent[];
-  shop_s?: number;
   /** Seconds left of the settled round's summary when agentd answered, which then opens the shop or, after the game's last
    *  round, its result; null while no summary is up. */
   settle_left_s?: number | null;
   /** The summary's last seconds, which it counts down. */
   settle_count_s?: number;
-  /** Seconds left of the shop when agentd answered; null outside it. */
-  shop_left_s?: number | null;
   /** The user's shelf in the shop phase. */
   shop?: WireShop | null;
   /** The user's open choice; null when nothing waits. */
@@ -146,7 +138,7 @@ export type Choice = number | CardSuit | 'keep' | 'discard' | { card: number; op
 
 export type ShopAction = { action: 'buy' | 'lock'; slot: number } | { action: 'refresh' | 'finish' } | { action: 'pick'; choice: Choice };
 
-/** The /feed event agentd sends after each step of the game, its own (a choice timed out, her lone turn) included. */
+/** The /feed event agentd sends after each step of the game, its own (her lone turn) included. */
 export const TABLE_EVENT = 'blackjack';
 
 export const readTable = () => get<WireTable>('/play/blackjack');

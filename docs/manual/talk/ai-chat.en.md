@@ -90,7 +90,7 @@ All three steps say “Done”, the test row says “Connected” with the time 
 | Talk out loud | Hold {key:hk_ptt}. See [Voice](voice.md) |
 | Long messages, or past chats | Open the “Chat” page in the main window |
 
-Quick Input takes at most 2000 characters at a time. The Chat page takes at most 8000.
+A message can be at most 8000 characters.
 
 **On the Chat page**:
 

@@ -608,7 +608,6 @@ export interface PlayBlackjackResponse {
     phase: string;
     dealer: string;
     legal_actions: Array<'hit' | 'stand' | 'advance'>;
-    shop_s: number;
     settle_count_s: number;
     max_hp: number;
     hp_at_stake: number;
@@ -622,7 +621,6 @@ export interface PlayBlackjackResponse {
         base_extra: number;
         busted: boolean;
         stood: boolean;
-        timed_out: boolean;
         hp: number;
         hp_lost: number;
         deck_backs: Array<string | null>;
@@ -648,7 +646,6 @@ export interface PlayBlackjackResponse {
         base_extra: number;
         busted: boolean;
         stood: boolean;
-        timed_out: boolean;
         hp: number;
         hp_lost: number;
         deck_backs: Array<string | null>;
@@ -671,9 +668,7 @@ export interface PlayBlackjackResponse {
     round_winner: string | null;
     winner: string | null;
     events: Array<{ type: string }>;
-    choice_left_s: number | null;
     settle_left_s: number | null;
-    shop_left_s: number | null;
   };
 }
 

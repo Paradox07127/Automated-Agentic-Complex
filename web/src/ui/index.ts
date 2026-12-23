@@ -29,7 +29,6 @@ export * from './OptionRow';
 export * from './OrbitPad';
 export * from './PageIssues';
 export * from './RadioDot';
-export * from './Paper';
 export * from './Pill';
 export * from './Plate';
 export * from './PresetField';

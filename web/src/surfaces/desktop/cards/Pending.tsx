@@ -4,9 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { useOverlayFocus } from '../../../ui/Dialog';
 import type { CardFaces, CardSuit } from '../../../bridge';
 import type { ChangeOption, Choice, WireCard, WirePending } from './api';
-import { entryOf, GameKey, ItemIcon, rankText, SuitFigure, TableCard, TableClock } from './art';
+import { entryOf, GameKey, ItemIcon, rankText, SuitFigure, TableCard } from './art';
 import { hud, SUITS } from './gameUi';
-import panel from './panel.module.css';
 import styles from './Pending.module.css';
 import shop from './ShopPanel.module.css';
 
@@ -15,7 +14,6 @@ interface PendingProps {
   /** The user's deck: a card change names its cards by index into it. */
   deck: WireCard[];
   faces: CardFaces | null;
-  left: number | null;
   busy: boolean;
   onPick: (choice: Choice) => void;
 }
@@ -56,8 +54,8 @@ function Key({ k, busy }: { k: KeySpec; busy: boolean }) {
   );
 }
 
-function Frame({ kind, title, line, left, busy, children, keys }: {
-  kind: string; title: string; line: string; left: number | null; busy: boolean; children: ReactNode; keys: KeySpec[];
+function Frame({ kind, title, line, busy, children, keys }: {
+  kind: string; title: string; line: string; busy: boolean; children: ReactNode; keys: KeySpec[];
 }) {
   const ref = useRef<HTMLElement>(null);
   const trap = useOverlayFocus(ref, undefined);
@@ -68,7 +66,6 @@ function Frame({ kind, title, line, left, busy, children, keys }: {
           <h2>{title}</h2>
           <p>{line}</p>
         </header>
-        {left != null && <TableClock className={panel.clock} left={left} warnUnder={6} />}
         <div className={styles.body}>{children}</div>
         <footer className={styles.keys}>
           {keys
@@ -89,13 +86,13 @@ function Frame({ kind, title, line, left, busy, children, keys }: {
 }
 
 /** A card pack's 3 cards (one goes into the deck, or none) or a look at 3 cards (one is this draw). */
-function PickCard({ offer, kind, faces, left, busy, onPick }: PendingProps & { offer: WireCard[]; kind: 'pack' | 'peek' }) {
+function PickCard({ offer, kind, faces, busy, onPick }: PendingProps & { offer: WireCard[]; kind: 'pack' | 'peek' }) {
   const { t } = useTranslation('play');
   const [at, setAt] = useState<number | null>(null);
   const confirm: KeySpec = { tone: 'go', label: t('pick.confirm'), need: at == null ? t('pick.chooseCard') : null, onPress: () => onPick(at) };
   const skip: KeySpec = { tone: 'skip', label: t('pick.skip'), onPress: () => onPick(null) };
   return (
-    <Frame kind={kind} title={t(`pick.${kind}.title`)} line={t(`pick.${kind}.line`, { n: 1 })} left={left} busy={busy} keys={kind === 'pack' ? [skip, confirm] : [confirm]}>
+    <Frame kind={kind} title={t(`pick.${kind}.title`)} line={t(`pick.${kind}.line`, { n: 1 })} busy={busy} keys={kind === 'pack' ? [skip, confirm] : [confirm]}>
       <ol className={styles.cards}>
         {offer.map((c, i) => (
           <li key={i} data-picked={at === i || undefined}>
@@ -118,7 +115,7 @@ function changes(option: ChangeOption, card: WireCard): boolean {
 
 /** A card change: one of its options down the left, then one of the deck cards; an option that would not change the picked
  *  card is off. */
-function Change({ pending, deck, faces, left, busy, onPick }: PendingProps & { pending: Extract<WirePending, { kind: 'change' }> }) {
+function Change({ pending, deck, faces, busy, onPick }: PendingProps & { pending: Extract<WirePending, { kind: 'change' }> }) {
   const { t } = useTranslation('play');
   const art = faces?.shop ?? null;
   const [card, setCard] = useState<number | null>(null);
@@ -132,7 +129,7 @@ function Change({ pending, deck, faces, left, busy, onPick }: PendingProps & { p
     { tone: 'go', label: t('pick.confirm'), need: card == null || option == null ? t('pick.change.need') : null, onPress: () => onPick({ card: card!, option: option! }) },
   ];
   return (
-    <Frame kind="change" title={t('pick.change.title', { n: pending.options.length })} line={t('pick.change.line')} left={left} busy={busy} keys={keys}>
+    <Frame kind="change" title={t('pick.change.title', { n: pending.options.length })} line={t('pick.change.line')} busy={busy} keys={keys}>
       <div className={styles.options} role="radiogroup" aria-label={t('pick.change.options')}>
         {pending.options.map((o, i) => (
           <button key={i} type="button" role="radio" aria-checked={option === i} disabled={!usable(o)} title={usable(o) ? undefined : t('pick.change.same')} onClick={() => setOption(i)}>
@@ -211,13 +208,13 @@ function OptionMark({ o, art }: { o: ChangeOption; art: CardFaces['shop'] | null
 }
 
 /** A relic's suit: the four suits with the deck's count of each, and the last pick. */
-function PickSuit({ pending, faces, left, busy, onPick }: PendingProps & { pending: Extract<WirePending, { kind: 'suit' }> }) {
+function PickSuit({ pending, faces, busy, onPick }: PendingProps & { pending: Extract<WirePending, { kind: 'suit' }> }) {
   const { t } = useTranslation('play');
   const [suit, setSuit] = useState<CardSuit | null>(null);
   const relic = entryOf(faces?.shop, 'relic', pending.relic);
   const keys: KeySpec[] = [{ tone: 'go', label: t('pick.confirm'), need: suit ? null : t('pick.suit.need'), onPress: () => onPick(suit) }];
   return (
-    <Frame kind="suit" title={t('pick.suit.title')} line={relic?.name ?? t('shop.kind.relic')} left={left} busy={busy} keys={keys}>
+    <Frame kind="suit" title={t('pick.suit.title')} line={relic?.name ?? t('shop.kind.relic')} busy={busy} keys={keys}>
       <div className={styles.suitRelic}>
         <span className={styles.relicIcon}>
           <ItemIcon entry={relic} kind="relic" />
@@ -239,14 +236,14 @@ function PickSuit({ pending, faces, left, busy, onPick }: PendingProps & { pendi
 }
 
 /** A drawn rewind card: keep it in the hand or discard it. */
-function Rewind({ card, faces, left, busy, onPick }: PendingProps & { card: WireCard }) {
+function Rewind({ card, faces, busy, onPick }: PendingProps & { card: WireCard }) {
   const { t } = useTranslation('play');
   const keys: KeySpec[] = [
     { tone: 'alt', label: t('pick.rewind.keep'), onPress: () => onPick('keep') },
     { tone: 'go', label: t('pick.rewind.discard'), onPress: () => onPick('discard') },
   ];
   return (
-    <Frame kind="rewind" title={t('pick.rewind.title')} line={t('pick.rewind.line')} left={left} busy={busy} keys={keys}>
+    <Frame kind="rewind" title={t('pick.rewind.title')} line={t('pick.rewind.line')} busy={busy} keys={keys}>
       <ol className={styles.cards}>
         <li>
           <span className={styles.still}>

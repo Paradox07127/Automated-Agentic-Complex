@@ -18,6 +18,7 @@ def route(h, method, path):
         server = h.server
         table.stepped = lambda body, cause, rev: _stepped(server, body, cause, rev)
         table.bought = lambda relic: _bought(server, relic)
+        table.away = lambda game: leave_table(server, "leave", game)
         body, game = table.start()
         h.json(200, body)
         if not seat(server).open_table(lambda ok: _opened(server, game, ok)) \

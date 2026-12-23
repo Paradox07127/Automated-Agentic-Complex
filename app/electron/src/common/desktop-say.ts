@@ -1,4 +1,4 @@
-import { MAX_SAY } from '../../../../protocol/ui-bridge/desktop.mts';
+import { MAX_MESSAGE } from '../../../../protocol/ui-bridge/desktop.mts';
 import { BridgeFailure } from './bridge.ts';
 import type { AgentdApi } from './c6.ts';
 import { parseJson } from './json.ts';
@@ -17,7 +17,7 @@ type SayResult = { ok: true; line?: string } | { ok: false; reason: 'agentd' } |
 const SURFACES = new Set(['quick_input', 'bubble_reply', 'thought_offer']);
 const ARGS = '{text, attachWindow, noMemory?, scopeId?, surface?, quote?, replyTo?, lookWindow?, readUrl?}';
 
-const sayable = (t: unknown): t is string => typeof t === 'string' && t.trim() !== '' && [...t.trim()].length <= MAX_SAY;
+const sayable = (t: unknown): t is string => typeof t === 'string' && t.trim() !== '' && [...t.trim()].length <= MAX_MESSAGE;
 const whole = (v: unknown, max: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= max;
 
 export function parseSay(arg: unknown): SayRequest {

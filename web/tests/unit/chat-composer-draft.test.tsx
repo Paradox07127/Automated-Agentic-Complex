@@ -84,6 +84,9 @@ describe('the draft', () => {
     send();
     expect(onSend).not.toHaveBeenCalled();
     expect(screen.getByText(/8000/)).toBeTruthy();
+    type('长'.repeat(8000));
+    send();
+    expect(onSend).toHaveBeenCalledTimes(1);
   });
 
   it('goes with its topic, and the shell gets its files back', async () => {

@@ -6,7 +6,7 @@ import time
 from urllib.parse import parse_qs, urlparse
 
 from character.binding import INTERFACE_FIELDS, interface_voice
-from daemon.constants import MAX_SAY, say_text
+from daemon.constants import MAX_MESSAGE, say_text
 from infra.secrets import ModelError
 from voice.providers.base import ClauseRequest
 from voice.providers.gsv_cpp import package_profile, voice_clip
@@ -66,7 +66,7 @@ class SpeechMixin:
 
     def _say(self, body):
         text = body["text"]
-        if not say_text(text, MAX_SAY):
+        if not say_text(text, MAX_MESSAGE):
             return 400, {"error": "invalid_text"}
         source = body.get("source", "text")
         cwd = body.get("cwd")
@@ -81,7 +81,7 @@ class SpeechMixin:
             voice_timing = dict(zip(keys, marks))
         quote = body.get("quote")
         if quote is not None:
-            if not say_text(quote["text"], MAX_SAY):
+            if not say_text(quote["text"], MAX_MESSAGE):
                 return 400, {"error": "invalid_payload", "field": "quote"}
             quote = {"text": quote["text"], "app": quote.get("app")}
         reply_to = body.get("reply_to")

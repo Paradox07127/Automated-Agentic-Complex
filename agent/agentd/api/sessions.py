@@ -1,7 +1,7 @@
 import os
 from urllib.parse import parse_qs, urlparse
 
-from daemon.constants import MAX_SAY
+from daemon.constants import MAX_MESSAGE
 
 UNKNOWN_ORIGIN = {"kind": "unknown", "term_program": None, "pid": None, "entrypoint": None, "bundle_id": None}
 
@@ -77,7 +77,7 @@ class SessionsMixin:
             result = manager.interrupt(session_id)
         else:
             text = body.get("text") if isinstance(body, dict) else None
-            if not isinstance(text, str) or not text.strip() or len(text) > MAX_SAY:
+            if not isinstance(text, str) or not text.strip() or len(text) > MAX_MESSAGE:
                 return 400, {"error": "invalid_text"}
             with self.server._announce_lock:  # before the turn starts, so its own end is not forgotten
                 self.server._ended.pop(session_id, None)

@@ -12,7 +12,7 @@ You can type to the Operator without opening the main window.
 1. Press {key:hk_quick}. You can also rest the mouse on her and click **Say something to the Operator** when it appears.
 2. When you are done, press Return.
 
-The input box becomes the [chat panel](bubble.md) beside her. What you say and her answers are all in it, and you can keep talking. Click **End** or ✕, or press Esc, to close it. When she has finished answering, you are not typing and the mouse is not over it, it closes by itself after 30 seconds. At most 2,000 characters at a time; send longer text on the Chat page.
+The input box becomes the [chat panel](bubble.md) beside her. What you say and her answers are all in it, and you can keep talking. Click **End** or ✕, or press Esc, to close it. When she has finished answering, you are not typing and the mouse is not over it, it closes by itself after 30 seconds. At most 8,000 characters at a time.
 
 ## Keys in the input box
 
@@ -28,18 +28,17 @@ When the box has just opened and holds only the input field, there may be two mo
 
 ## Do something with selected text
 
-Turn on [Read My Screen](app:features/plugins.screen_reading) first. Select some text, press {key:hk_sel}, then click one option:
+Turn on [Read My Screen](app:features/plugins.screen_reading) first. Select some text, press {key:hk_sel}, then click one option to send it at once. Or type a question, and the text goes along with it:
 
 | Option | What she does |
 | --- | --- |
 | Explain | Tells you what the text means |
 | Translate | Depends on the Display Language. English: English into Chinese, other languages into English. Japanese: Japanese into English, other languages into Japanese |
 | Fix Errors | Fixes typos and grammar mistakes |
-| Ask Operator | You write a question, and the text is added after it |
 | Remember | Saves it to her [Memory](../talk/memory.md) |
-| Remind | Reminds you in 10 minutes, in 1 hour, or tomorrow at 9 AM |
+| Remind | Reminds you in 10 minutes, in 1 hour, or tomorrow at 9 AM. It is sent when you pick a time |
 
-When no text is selected, she reads what is on the clipboard. At most 1,900 characters of selected text are taken. The first four options are not saved to memory.
+When no text is selected, she reads what is on the clipboard. At most 7,900 characters of selected text are taken. The first three options are not saved to memory.
 
 ## Type when you click her
 

@@ -46,7 +46,7 @@ The app works out “Sends out” from what the plug-in really uses. The plug-in
 
 **In Quick Input**:
 
-1. Press {key:hk_quick} to open Quick Input. If the action uses selected text, select the text first, then press {key:hk_sel} and choose “Ask Operator”.
+1. Press {key:hk_quick} to open Quick Input. If the action uses selected text, select the text first, then press {key:hk_sel}.
 2. Type `/` to list all plug-in actions that are on. Keep typing to filter.
 3. Choose one and press Enter. For an action that needs a line from you, type a space after the action name, write the line, then press Enter.
 
@@ -90,7 +90,7 @@ For a plug-in from someone you do not know, read the “Sends out” row careful
 | No plug-in action is on | Import one first, or turn it on on the Features page |
 | “…” needs a line typed after it | Write the content after the action name, then press Enter |
 | “…” needs selected text: select some, then open quick input | Close the input box, select the text, and press {key:hk_sel}. |
-| The attached text is marked “Too long; cut to the first 2000 characters” | At most about 1900 characters are read at once. The rest is not sent to her. Select it in several parts and use the action on each |
+| The attached text is marked “Too long; only the beginning is kept” | At most 7900 characters are read at once. The rest is not sent to her. Select it in several parts and use the action on each |
 | She says she cannot see the window | That window has no readable text. Turn on [Attach Screenshots](app:features/shot) and try again |
 | The AI engine is not ready yet | Connect a model first. See [AI Chat](../talk/ai-chat.md) |
 | Unreadable | The plug-in’s files are broken or missing. Import it again |
@@ -135,7 +135,7 @@ Make a folder with a `plugin.json` in it, and that is a plug-in.
 
 1. Save it as `polite-rewrite/plugin.json`, in UTF-8.
 2. On the Features page, click “Import plug-in…” and choose the `polite-rewrite` folder.
-3. Select some text, press {key:hk_sel}, choose “Ask Operator”, type `/`, and choose “Rewrite selected text”.
+3. Select some text, press {key:hk_sel}, type `/`, and choose “Rewrite selected text”.
 
 After you change the file, import it again. To give it to others, zip the folder as `.zip`, or change the extension to `.acplugin`.
 
@@ -166,8 +166,8 @@ Text for people (name, title, description, prompt) can be one string, or split b
 | Value of `inputs` | What it brings |
 | --- | --- |
 | `screenshot` | The window attached in Quick Input. Without an attached window, the front-most window at the moment of use. Text is read first; a screenshot is used when there is no text and “Attach Screenshots” is on |
-| `selection` | The selected text, at most about 1900 characters |
-| `typed` | The line typed after the action name, at most 2000 characters, added after `prompt` |
+| `selection` | The selected text, at most 7900 characters |
+| `typed` | The line typed after the action name, at most 8000 characters, added after `prompt` |
 
 ### Setting rows
 

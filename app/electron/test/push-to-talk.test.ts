@@ -475,7 +475,7 @@ test('the microphone inside an input box answers the box once, with the words or
   const words = (key: 'micDenied' | 'micAllowed' | 'modelNeeded' | 'notStarted' | 'recognitionFailed') => i18n.t(`appCommon:pushToTalk.hint.${key}`);
   const ends: [Record<string, Answer>, Heard, VoiceHint[]][] = [
     [{}, { text: '明天下午三点开会' }, []],
-    [{ 'mic.stop': ok({ text: '长'.repeat(2001) }) }, { text: '长'.repeat(2001) }, []],
+    [{ 'mic.stop': ok({ text: '长'.repeat(8001) }) }, { text: '长'.repeat(8001) }, []],
     [{ 'permissions.status': ok({ microphone: 'denied' }) }, { why: words('micDenied') }, [{ kind: 'micDenied' }]],
     [{ 'permissions.status': ok({ microphone: 'notDetermined' }), 'permissions.request': ok({ state: 'granted' }) }, { why: words('micAllowed') }, []],
     [{ 'permissions.status': err('helper_timeout') }, { why: words('notStarted') }, []],
