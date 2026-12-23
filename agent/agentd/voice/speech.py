@@ -700,7 +700,7 @@ class SpeechRelay:
             return  # still connecting or ensuring: the worker sees the close when that ends, before any line
         stopped.append(speech)
 
-    def _request(self, text, text_language=None, ids={}, v2=None, emotion=None):
+    def request(self, text, text_language=None, ids={}, v2=None, emotion=None):
         return self.request_for(text, self.character, self.language, self.tuning(), self.on_screen(), self.package,
                                 text_language=text_language or self.text_language(), ids=ids, v2=v2, emotion=emotion)
 
@@ -711,13 +711,13 @@ class SpeechRelay:
                              tuning, text_language, character, package, emotion)
 
     def _clause_request(self, speech, text):
-        return self._request(text, speech.text_language, self._ids(speech), speech.v2, speech.emotion)
+        return self.request(text, speech.text_language, self._ids(speech), speech.v2, speech.emotion)
 
     def prepare_local(self, text, current):
         """During push-to-talk only. A remote voice must never be requested to predict a future utterance."""
         if not ENGINE_INFO[self.engine.provider].local or self.busy() or not current():
             return None
-        request = self._request(text)
+        request = self.request(text)
         voicing = self._voicing(request)
         chunks = []
         stream = self.engine.synthesize_clause(request)
@@ -740,7 +740,7 @@ class SpeechRelay:
         """Whether prepared is what text would sound like now."""
         if prepared is None:
             return False
-        before, now = prepared.request, self._request(text)
+        before, now = prepared.request, self.request(text)
         return ENGINE_INFO[self.engine.provider].local and all(getattr(before, key) == getattr(now, key)
             for key in ("text", "voice", "language", "tuning", "text_language", "character", "package")) \
             and prepared.voicing == self._voicing(now)

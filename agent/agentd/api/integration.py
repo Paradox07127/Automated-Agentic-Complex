@@ -6,7 +6,6 @@ import time
 from urllib.parse import parse_qs, urlparse
 
 from brain.persona import cue
-from daemon.announce import COUNTED
 from observation.timeline import SEGMENT_S
 from personal.memory import RELEVANT, bigrams, overlap
 from route_registry import INTEGRATION_REMINDER_PATH
@@ -44,6 +43,8 @@ def _speakable(server, kind):
         speak, reason = False, "hidden"
     if speak and server.muted:
         speak, reason = False, "muted"
+    if speak and not server.gate.moment().voice:
+        speak, reason = False, "typing"
     if speak and (server.speech is None or not server.character_voice_enabled or not server.voice.voiced()):
         speak, reason = False, "no_voice"
     return speak, reason
@@ -52,7 +53,7 @@ def _speakable(server, kind):
 def _recheck(server, kind):
     def recheck():
         return not server.resetting and not server.closing \
-            and server.gate.check(kind, level="P2") in (None, *COUNTED)
+            and server.gate.check(kind) is None
     return recheck
 
 
@@ -102,7 +103,7 @@ def _motion(h, body):
     motion = getattr(server, "motion", None)
     if motion is None:
         return h.json(503, {"error": "no_motion"})
-    refused = "hidden" if not server.avatar["visible"] else server.gate.user_reason(body=True)
+    refused = "hidden" if not server.avatar["visible"] else server.gate.moment().still
     if refused is not None:
         return h.json(200, {"accepted": False, "reason": refused})
     played = motion.gesture([(phrase, seconds)], server.turn_generation, new_trace_id(), remember=False)

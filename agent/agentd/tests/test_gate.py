@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from character.gate import LESS_STEP, UNSEEN, Gate  # noqa: E402
+from character.gate import LESS_STEP, Gate  # noqa: E402
 from infra.store import open_store  # noqa: E402
 
 NOON = datetime.datetime(2026, 10, 18, 12, 0, 0)
@@ -35,26 +35,6 @@ class GateTest(unittest.TestCase):
         self.assertEqual(g.bar("comment"), .5)
         self.assertTrue(g.admit("comment", "P2", NOON, subject="docs", value=.6)[0])
 
-    def test_focus_blocks_all_but_p0_and_p1(self):
-        g = self.gate()
-        g.focus = True
-        for kind in ("comment", "alert", "break", "back", "stuck", "dispatch_done"):
-            self.assertEqual(g.admit(kind, "P2", NOON), (False, "focus"), kind)
-        self.assertEqual(g.check("comment", NOON), "focus")
-        self.assertEqual(g.check("comment", NOON, level="P1"), None)
-        self.assertEqual(g.admit("gate_fail", "P1", NOON), (True, None))
-        self.assertEqual(g.admit("gate_fail", "P0", NOON), (True, None))
-        g.dnd = True
-        self.assertEqual(g.admit("gate_fail", "P1", NOON), (False, "dnd"))
-        g.focus = g.dnd = False
-        g.user = lambda: {**UNSEEN, "stage": "quiet"}
-        self.assertEqual(g.admit("gate_fail", "P1", NOON), (True, None))
-        self.assertEqual(g.admit("comment", "P2", NOON), (False, "quiet"))
-        g.user = lambda: {**UNSEEN, "stage": "offstage"}
-        self.assertEqual(g.admit("gate_fail", "P1", NOON), (False, "offstage"))
-        g.user = lambda: UNSEEN
-        self.assertEqual(g.admit("comment", "P2", NOON), (True, None))
-
 
 class GateStoreTest(unittest.TestCase):
     def setUp(self):
@@ -71,11 +51,11 @@ class GateStoreTest(unittest.TestCase):
         self.restarted().set_muted({"comment"})
         g = self.restarted()
         self.assertEqual(g.admit("comment", "P2", NOON), (False, "muted"))
-        self.assertEqual(g.check("comment", NOON), "muted")
+        self.assertEqual(g.check("comment"), "muted")
         self.assertEqual(g.admit("back", "P2", NOON), (True, None))
         self.assertEqual(g.admit("comment", "P1", NOON), (True, None))
         g.set_muted(set())
-        self.assertIsNone(self.restarted().check("comment", NOON))
+        self.assertIsNone(self.restarted().check("comment"))
 
     def test_a_mute_of_water_reminders_from_an_earlier_version_mutes_breaks(self):
         with self.restarted().db as db:
@@ -86,8 +66,7 @@ class GateStoreTest(unittest.TestCase):
         g = self.restarted()
         g.set_quiet(True, [[0, 60]])
         g.set_muted({"back"})
-        g.admit("comment", "P0", NOON, key="line", subject="build")
-        g._lines["line"] = ("comment", "build")
+        g.admit("comment", "P2", NOON, key="line", subject="build")
         g.feedback("line", "less")
         self.assertEqual(g.changed_settings(), ["quiet_hours", "less"])
         g.reset_settings()

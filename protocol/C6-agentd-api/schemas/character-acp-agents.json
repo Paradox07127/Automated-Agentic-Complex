@@ -69,6 +69,9 @@
               "string",
               "null"
             ]
+          },
+          "lockable": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -78,7 +81,8 @@
           "source",
           "command",
           "probe",
-          "native_backend"
+          "native_backend",
+          "lockable"
         ],
         "additionalProperties": false
       }
@@ -108,7 +112,8 @@
             "/opt/homebrew/bin/claude-agent-acp"
           ],
           "probe": null,
-          "native_backend": "claude"
+          "native_backend": "claude",
+          "lockable": true
         },
         {
           "id": "qwen-code",
@@ -122,7 +127,8 @@
             "--acp"
           ],
           "probe": null,
-          "native_backend": null
+          "native_backend": null,
+          "lockable": false
         }
       ],
       "npx": true,

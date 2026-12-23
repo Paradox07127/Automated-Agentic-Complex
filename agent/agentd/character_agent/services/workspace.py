@@ -9,7 +9,6 @@ import threading
 import time
 from infra import paths
 from infra.platform import name_alias
-from infra.schema import first_problem
 from infra.store import open_private_db
 from infra.canonical_json import dump
 
@@ -162,10 +161,6 @@ def _version(target, version):
 
 def _schema(properties, required=()):
     return {'type': 'object', 'properties': properties, 'required': list(required), 'additionalProperties': False}
-
-
-def _validate_arguments(value, schema):
-    if first_problem(schema, value) is not None: raise WorkspaceError('invalid_arguments')
 
 
 class WorkspaceService:
@@ -349,7 +344,8 @@ class WorkspaceService:
             known = {artifact['path'] for artifact in self.run_artifacts(run_id)}
             recorded, left_out = False, 0
             for directory, folders, names in os.walk(folder):
-                folders[:] = sorted(name for name in folders if not name.startswith('.'))
+                # os.walk goes into a junction even with followlinks=False.
+                folders[:] = sorted(name for name in folders if not name.startswith('.') and not os.path.isjunction(Path(directory, name)))
                 for name in sorted(names):
                     file = Path(directory, name)
                     path = file.relative_to(folder).as_posix()
@@ -456,7 +452,6 @@ class WorkspaceService:
         ]
 
     def call(self, name, args, *, scope_id, run_id, is_current=lambda: True, previous_run_id=None):
-        _validate_arguments(args, {d['name']: d['input_schema'] for d in self.tool_definitions()}[name])
         if not is_current(): raise WorkspaceError('run_cancelled')
         if name == 'document_read':
             return self.read_document(scope_id, **args)

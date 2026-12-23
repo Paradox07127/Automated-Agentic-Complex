@@ -16,9 +16,8 @@ SAVED_LIVE = ("mute", "proactive_speech", "interaction_preset", "redact_sensitiv
               "share_typed_text", "share_agent_sessions", "share_screenshots", "share_background_screenshots", "voice_volume")
 SAVE_WAIT_S = 10.0
 # user_now event -> the gate event lines held for it wait for
-GATE_WAKES = {"user.typing_ended": "typing_stops", "user.fullscreen_ended": "fullscreen_ends",
-              "user.user_speaking_ended": "user_speech_ends", "user.leave.meeting": "meeting_ends",
-              "user.leave.sharing": "meeting_ends", "stage.normal": "stage_normal"}
+GATE_WAKES = {"user.fullscreen_ended": "fullscreen_ends", "user.user_speaking_ended": "user_speech_ends",
+              "user.leave.meeting": "meeting_ends", "user.leave.sharing": "meeting_ends", "stage.normal": "stage_normal"}
 
 
 class SwitchesMixin:
@@ -39,6 +38,15 @@ class SwitchesMixin:
             self._settings_saves.pop(request_id, None)
             # a shell that connects again later must not write what was answered as not saved
             self.feed.redact(lambda item: None if item is asked else item)
+
+    def save_runtime(self, values):
+        """Changes settings of the character agent, also while no plug-in runs it."""
+        if self.character_agent is not None:
+            self.character_agent.configure(values)
+        else:
+            from character_agent.services.settings import RuntimeSettings
+            settings = RuntimeSettings(self.state_dir)
+            settings.save({**settings.snapshot(), **values})
 
     def page_text_allowed(self):
         return self.consent.snapshot()[0]["page_text"]
@@ -227,8 +235,11 @@ class SwitchesMixin:
         until = self.quiet_until
         return until is not None and self.clock() < until
 
+    def hidden(self):
+        return not self.avatar["visible"]
+
     def screen_paused(self):
-        return not self.avatar["visible"] or self.observation_paused()
+        return self.hidden() or self.observation_paused()
 
     def paused_at(self, ts):
         return any(start <= ts <= end for start, end in self._quiets + self._hides)
@@ -257,11 +268,12 @@ class SwitchesMixin:
             # a restart finds what the quiet hours turned on in the hours themselves
             self.memory.set_setting("quiet_until", None if until is None or by_hours else repr(until))
         self.sync_session_logs()
-        self.refresh_quiet()
         self.feed.publish("observation_state", self.observation_state())
 
     def _withdraw_screen(self, reason):
-        self.live.stop(reason)
+        """What reads the screen by itself; a collaboration the user started goes on until she is hidden."""
+        if reason == "hidden":
+            self.live.stop(reason)
         self.guide.clear(reason)
         if self.capture is not None:
             self.capture.withdraw("paused" if reason == "hidden" else reason)
@@ -296,7 +308,7 @@ class SwitchesMixin:
             now = self.clock()
             if self.quiet_until is not None and now < self.quiet_until:
                 return
-            end = None if now < self._hours_skipped or self.live.active() else self._hours_end()
+            end = None if now < self._hours_skipped else self._hours_end()
             # past: in the hour that a clock change repeats, the end lies in its first pass
             if end is not None and end <= now:
                 end = None
@@ -304,14 +316,11 @@ class SwitchesMixin:
             if end != self.quiet_until:
                 self._set_quiet(end, by_hours=end is not None)
 
-    def refresh_quiet(self):
-        self.registry.set_quiet(self.user_now.snapshot()["stage"] in ("offstage", "quiet") or self.gate.dnd)
-
     def user_event(self, event):
         if event["name"] in GATE_WAKES:
             self.gate.wake(GATE_WAKES[event["name"]])
         if event["name"].startswith("stage."):
-            self.refresh_quiet()
+            self.registry.set_quiet(event["name"] != "stage.normal")
             self.spatial.stage_event(event["name"])
         elif event["name"] == "user.typing":
             self.spatial.user_typing()

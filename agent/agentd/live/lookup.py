@@ -4,7 +4,6 @@ import json
 import re
 import time
 
-from brain.egress import redact
 from infra import plugins
 from live.desktop import Refused
 from live.guidance import localized
@@ -25,14 +24,14 @@ _EXCLUDE = re.compile(
     r"screen|screenshot|draw|write|highlight|window|button)s?\b", re.I)
 
 
-def eligible(text):
+def eligible(text, egress):
     return (text and len(text) <= 400 and outside(text) == text.strip()
             and not _EXCLUDE.search(text) and not re.search(r'[\x00-\x1f\u202a-\u202e\u2066-\u2069]', text)
-            and redact(text)[0] == text and "已遮蔽" not in text)
+            and egress.user_text(text) == text and "已遮蔽" not in text)
 
 
-def requested(text):
-    return bool(eligible(text) and _FRESH.search(text))
+def requested(text, egress):
+    return bool(_FRESH.search(text) and eligible(text, egress))
 
 
 def _sources(turn, backend):
@@ -84,9 +83,8 @@ def _open(turn, tool, name):
     turn._announce(label[0 if browser else 1] + "\n" + (turn.goal if browser else name))
     with turn.owner._lock:
         turn.reading_launch = True
-        if turn.live.capture_id:
-            turn.owner._release_view(turn.live)
-            turn.owner._announce()
+        turn.owner._release_view(turn.live)
+        turn.owner._announce()
         after = turn.live.high_water
     try:
         turn._launch("search" if browser else "app", search_for(turn.goal).value if browser else name)
@@ -166,17 +164,11 @@ def run(turn):
                 if exc.code != "app_missing":
                     raise
                 continue
-            try:
-                if seq is None:
-                    continue
-                response = _ask(turn, "readback", _ANSWER)
-                if response.seq < seq:
-                    raise Refused("lookup_empty")
-            finally:
-                with turn.owner._lock:
-                    if turn.current():
-                        turn.owner._release_view(turn.live)
-                        turn.owner._announce()
+            if seq is None:
+                continue
+            response = _ask(turn, "readback", _ANSWER)
+            if response.seq < seq:
+                raise Refused("lookup_empty")
         if response.op == "say" and response.args[0].strip():
             turn._answer = response.args[0]
             turn.context = "lookup"

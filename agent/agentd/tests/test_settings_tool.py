@@ -1,4 +1,4 @@
-"""settings_update: a few of the user's settings, each change applied directly."""
+"""app_config_change: a few of the user's settings, each change applied directly and undone by one button."""
 from pathlib import Path
 import threading
 import time
@@ -8,7 +8,8 @@ from unittest.mock import Mock, patch
 
 from support import enable_plugins
 from brain.language import ReplyLanguage
-from character_agent.services.orchestration import OrchestrationTurn
+from brain.product_guide import ProductGuideTurn, apply_config_changes, read_settings
+from tool_gateway.registry import Offer
 from daemon.agentd_server import AgentdServer
 from daemon.arguments import carried_silence, carry_over_silence
 from infra.store import open_store
@@ -38,23 +39,28 @@ class SettingsToolTests(unittest.TestCase):
         self.controller = self.server.character_agent = SimpleNamespace(
             jobs=SimpleNamespace(), server=self.server, close=lambda: None,
             settings=SimpleNamespace(snapshot=lambda: dict(self.runtime)), reply_language=ReplyLanguage(),
-            configure=Mock(side_effect=lambda data: self.runtime.update(data)),
+            store=Mock(), configure=Mock(side_effect=lambda data: self.runtime.update(data)),
             knowledge=lambda: SimpleNamespace(sanitize=lambda value, **kw: value),
             semantic=SimpleNamespace(reply=lambda: 'zh-Hans'))
 
     def turn(self):
-        turn = OrchestrationTurn(self.controller, '把设置改一下', {}, self.server.character, None, 'run-1')
+        turn = ProductGuideTurn(self.controller, 'run-1')
         turn.open(lambda: True)
         return turn
+
+    def change(self, args, turn=None):
+        turn = turn or self.turn()
+        _, args, error = Offer('actions', [turn]).admit('app_config_change', args)
+        return error or turn.call('app_config_change', args)
 
     def state(self):
         gate = self.server.gate
         return (gate.enabled, gate.quiet_settings, sorted(gate.muted), self.server.quiet_until, self.runtime['reply_language'])
 
     def test_update_keeps_what_it_does_not_name(self):
-        self.turn().call('settings_update', {'quiet_enabled': True})
+        self.change({'quiet_enabled': True})
         self.assertEqual(self.state(), (True, (True, [[22 * 60, 8 * 60]]), ['break'], None, 'auto'))
-        self.turn().call('settings_update', {'quiet_ranges': []})
+        self.change({'quiet_ranges': []})
         self.assertEqual(self.server.gate.quiet_settings, (True, []))
         self.controller.configure.assert_not_called()
 
@@ -62,14 +68,27 @@ class SettingsToolTests(unittest.TestCase):
         saved = {}
         self.server.save_settings = lambda values, run_id=None: saved.update(values)
         for on, reason in ((False, 'disabled'), (True, None)):
-            self.assertEqual(self.turn().call('settings_update', {'proactive_speech': on})['proactive_speech'], on)
+            self.assertTrue(self.change({'proactive_speech': on})['applied'])
+            self.assertEqual(read_settings(self.controller)['proactive_speech'], on)
             self.assertEqual({kind: self.server.gate.check(kind) for kind in ('comment', 'back', 'stuck', 'thought', 'session')},
                              dict.fromkeys(('comment', 'back', 'stuck', 'thought', 'session'), reason))
             self.assertEqual(saved, {'proactive_speech': on})
         self.server.save_settings = lambda values, run_id=None: 'timeout'
         before = self.state()
-        self.assertEqual(self.turn().call('settings_update', {'proactive_speech': False, 'quiet_enabled': True})['error']['code'],
+        self.assertEqual(self.change({'proactive_speech': False, 'quiet_enabled': True})['error']['code'],
                          'setting_not_saved')
+        self.assertEqual(self.state(), before)
+
+    def test_one_undo_puts_back_everything_one_reply_changed(self):
+        self.server.save_settings = lambda values, run_id=None: None
+        self.server.set_quiet_until(self.now + 600)
+        before, turn = self.state(), self.turn()
+        self.change({'proactive_speech': False, 'muted': [], 'quiet_minutes': 0}, turn)
+        self.change({'quiet_ranges': [[60, 120]], 'quiet_minutes': 30, 'reply_language': 'ja'}, turn)
+        self.assertNotEqual(self.state(), before)
+        [undo] = turn.guide_actions
+        self.assertEqual((undo['kind'], undo['label']), ('undo_settings', '撤销'))
+        self.assertTrue(apply_config_changes(self.server, undo['changes'])['applied'])
         self.assertEqual(self.state(), before)
 
     def test_an_older_companion_switch_that_silenced_her_becomes_the_setting_once_the_shell_saved_it(self):
@@ -85,9 +104,10 @@ class SettingsToolTests(unittest.TestCase):
 
     def test_settings_outside_the_list_are_refused_and_nothing_changes(self):
         before = self.state()
-        for args in ({}, {'backend': 'codex'}, {'scope_id': 'scope-1'}, {'blacklist': []}, {'credential': 'x'},
+        for args in ({}, {'backend': 'codex'}, {'scope_id': 'scope-1'}, {'blacklist': []}, {'openai_api_key': 'x'},
+                     {'plugins': {'no_such_plugin': True}}, {'quiet_ranges': [[60, 60]]}, {'quiet_until': 0},
                      {'quiet_enabled': True, 'history_retention': '7d'}):
             with self.subTest(args=args):
-                self.assertIn('error', self.turn().call('settings_update', args))
+                self.assertIn('error', self.change(args))
         self.assertEqual(self.state(), before)
         self.controller.configure.assert_not_called()

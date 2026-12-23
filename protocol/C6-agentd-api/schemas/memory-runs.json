@@ -63,6 +63,7 @@
     "paused": {
       "enum": [
         "usage_cap",
+        "day_cap",
         null
       ]
     }

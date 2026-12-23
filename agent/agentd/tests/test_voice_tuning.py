@@ -148,7 +148,7 @@ class PreviewTest(RouteCase):
         self.assertEqual([fields["cfg_scale"] for fields in said], ["1", "1.5", "3"])
         self.assertEqual({fields["instruction"] for fields in said}, {BREEZE_INSTRUCTIONS["zh"]["happy"]})
         self.assertEqual(speech_fields(EMPTY_BREEZE, calm)["instruction"], "")
-        self.assertEqual(happy.text, relay._request("下午 3:20 见").text)
+        self.assertEqual(happy.text, relay.request("下午 3:20 见").text)
         self.assertNotIn("3:20", happy.text)
 
 

@@ -7,7 +7,7 @@ For each tool call offered to a model, `agent/agentd/tool_gateway/` selects the 
 | Module | Contents |
 |---|---|
 | [policy.py](../../agent/agentd/tool_gateway/policy.py) | `ApprovalPolicy` (the `POLICY` singleton), `Verdict`, and `WINDOWS`. The only module that calls `danger.classify`. |
-| [registry.py](../../agent/agentd/tool_gateway/registry.py) | `ToolSpec`, `BUILTIN` (family and modes of every built-in tool), `EFFECT_TOOLS`, and `offer()`. |
+| [registry.py](../../agent/agentd/tool_gateway/registry.py) | `ToolSpec`, `BUILTIN` (family and modes of every built-in tool), `STARTS`, `EFFECT_TOOLS`, `ToolSource`, `check()`, and `Offer`. |
 | [ledger.py](../../agent/agentd/tool_gateway/ledger.py) | `EffectLedger`, the bookkeeping API for the `character_effects` table in `runs.sqlite` (`infra.paths.runs_db()`): effects are prepared and settled only through it. |
 | [desktop.py](../../agent/agentd/tool_gateway/desktop.py) | `DesktopLeases` for character runs, plus `release_session` and `status` for app-owned sessions. This module is the only constructor of `ComputerControlClient`. |
 | [computer_toolset.py](../../agent/agentd/tool_gateway/computer_toolset.py) | `available()` and `run_desktop_task()`: `desktop_task` as one bounded sub-run on the `computer` route's AI Engine. Actions use the same lease through the host, independently of the CLI's computer-use tools. |
@@ -25,11 +25,11 @@ Rules for dangerous commands and paths live in [danger.py](../../agent/agentd/se
 | Codex `desktop_act` approval form (app-owned session) | `mcpServer/elicitation/request` in `own.py` | `POLICY.desktop_elicitation` | `native_panel`, `card` | When Companion reports computer use enabled, the form is accepted directly and Companion decides. Otherwise the broker presents a card. | `tool.verdict` |
 | Character `desktop_*` | Native handler in `integration.py` → `tools.desktop.call` | — | `none`, `native_panel` | Companion executor | `desktop.lease_*`. `desktop_act` and `desktop_task` write to the ledger. |
 | Character `schedule_update` (enable, disable, edit, delete or run a schedule now) | `OrchestrationTurn._schedule_update` in `orchestration.py` → `interactions.approve` | —. Every call shows a card. | `card` | Individual approval inbox | Inbox entry |
-| Character `settings_update` (proactive speech and quiet hours, muted line kinds, Do Not Disturb, reply language; never credentials, AI Engine, privacy blacklist or folder scopes) | `OrchestrationTurn._settings_update` in `orchestration.py` | —. Applied at once, without a card. | `none` | — | — |
+| Character `app_config_change` (plug-in switches, speaking on her own, muted line kinds, Do Not Disturb and its hours, her voice, the voice engine, reply language; never keys, passwords or any other setting) | `ProductGuideTurn._change` in `product_guide.py` | —. Only in the user's own turn. Applied at once, without a card; an Undo button appears under the reply (`POST /settings/undo`). | `none` | — | — |
 | App-owned session `desktop_*` (MCP facade) | `tools/computer_use_mcp.py` | Companion decides | `native_panel` | Companion executor | — |
 | Approval for an AI Engine's own tools, including the user's own MCP servers | AI Engine runner permission request → `_harness_permission` in `integration.py` → `interactions.approve` | —. Pi's own tools are in chat only while Tasks & Schedules (`personal_agent`) is on; with approval on, Pi then asks for `bash`, `powershell`, `write`, `edit`, and every `mcp__*` call. codex, claude, and acp ask when their CLI asks. | `exact_call` | Individual approval inbox | Inbox entry |
 | Other built-in character tools | `runtime.py` → `registry.offer(mode, ...)` | Availability determined by mode | `none`, `run_actions`, `scope` | — | — |
-| Character `web_search`, `web_fetch` | `runtime.py` → `WebTurn.call` in `tool_gateway/web.py` → `interactions.approved` | Search shows no card; fetch shows one card per new host in a run and does not follow a redirect to another host. | `none`, `card` | Individual approval inbox | Inbox entry |
+| Character `web_search`, `web_fetch` | `runtime.py` → `WebTurn.call` in `tool_gateway/web.py` → `interactions.approved` | Search shows no card. Fetching a link the user sent or a page of a search result shows none either; any other page shows one card per new host in a run. A redirect to another host is not followed. | `none`, `card` | Individual approval inbox | Inbox entry |
 
 `tool.verdict` carries `tool, method, dangerous, rule, reason`. `ApprovalBroker.report` writes it to the decision trace (see [trace_format.py](../../agent/agentd/traces/trace_format.py)). App-owned sessions use the session ID.
 
@@ -111,7 +111,9 @@ An app-owned session uses its session ID as the native session ID. Each turn end
 
 ## Registry
 
-`BUILTIN` provides a `ToolSpec` for each built-in tool. The schemas live in their owning modules. `offer(mode, definitions)` keeps every registered definition whatever the mode and drops unregistered names (deny by default). A tool the mode does not allow returns `tool_not_allowed_in_mode` from `call()` in `runtime.py`. The app-owned session MCP facade lists `computer_use.TOOLS`.
+`BUILTIN` provides a `ToolSpec` for each built-in tool. The schemas live in their owning modules. The tools of a run come from a list of `ToolSource`s (each has `open`, `tool_definitions` and `call`), which `runtime.offer(mode, knowledge, …)` joins in a fixed order into one `Offer`; unregistered names are dropped (deny by default). Every call of the model goes through `Offer.admit` first: a tool the mode does not allow returns `tool_not_allowed_in_mode`, and `check` compares the arguments with the tool's schema once; arguments that do not fit return `invalid_arguments` with the reason and never reach the tool. Desktop tools are the exception: `computer_use.validate` checks them on every path. The background work in `semantic.py` calls the same `check`.
+
+A chat (`actions`) and a background job (`background`) start with the usual tools in `STARTS`; the others are marked `deferred`, and the AI Engine's own search loads them when they are needed: Claude Code through its tool search (the usual ones are marked `anthropic/alwaysLoad`), Codex through `deferLoading` in a namespace (only for a model in its own catalog), Pi through `tool_search`. ACP agents, models outside the Codex catalog and the other modes hold all their tools from the start. The app-owned session MCP facade lists `computer_use.TOOLS`.
 
 | Family | Tools | Methods | Callers | Modes |
 |---|---|---|---|---|
@@ -122,7 +124,7 @@ An app-owned session uses its session ID as the native session ID. Each turn end
 | `workspace` | `artifact_write`, `artifact_read`, `document_read` | `scope` | `character`, `character_background` | `actions`, `background` |
 | `task` | `task_plan`, `artifact_read_previous` | `run_actions`, `scope` | `character`, `character_background` | `actions`, `background` |
 | `memory` | `memory_propose` | `run_actions` | `character` | `actions` |
-| `orchestration` | `dispatch_session`, `dispatch_status`, `reminders_list`, `reminder_create`, `reminder_update`, `focus_start`, `focus_status`, `focus_stop`, `background_start`, `background_status`, `background_cancel`, `task_continue`, `schedule_propose`, `schedules_list`, `schedule_update`, `settings_read`, `settings_update` | `none`, `card`, `run_actions` | `character` | `actions` |
+| `orchestration` | `dispatch_session`, `dispatch_status`, `reminders_list`, `reminder_create`, `reminder_update`, `focus_start`, `focus_status`, `focus_stop`, `background_start`, `background_status`, `background_cancel`, `task_continue`, `schedule_propose`, `schedules_list`, `schedule_update` | `none`, `card`, `run_actions` | `character` | `actions` |
 | `interaction` | `ask_user` | `none` | `character`, `character_background` | `actions`, `background` |
 | `web` | `web_search`, `web_fetch` | `none`, `card` | `character`, `character_background` | `actions`, `read_only`, `background` |
 

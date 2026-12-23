@@ -8,6 +8,6 @@
   ],
   "checks": [
     {"t": 10, "activity": "unreadable"},
-    {"t": 38, "activity": "unreadable", "can_interrupt": false}
+    {"t": 38, "activity": "unreadable"}
   ]
 }

@@ -278,7 +278,6 @@
     "collaborate": "协作",
     "stopShare": "结束协作",
     "shareHint": "按已设范围开始 │ 单独按量计费",
-    "sharePaused": "请先结束免打扰",
     "shareHidden": "请先显示桌面角色",
     "actionsUnread": "没有读到{{ta}}的动作列表，暂时不能送礼物。关掉轮盘再打开会重新读取"
   },
@@ -411,8 +410,7 @@
   },
   "live": {
     "window": "当前窗口",
-    "desktop": "所有屏幕",
-    "display": "鼠标所在的屏幕",
+    "display": "整个屏幕",
     "waiting": "已连接，按需查看",
     "sharing": "正在协作",
     "dormant": "待命",

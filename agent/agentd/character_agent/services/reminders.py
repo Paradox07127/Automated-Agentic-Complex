@@ -1,7 +1,6 @@
 from datetime import datetime
 import hashlib
 
-from character_agent.services.workspace import _validate_arguments
 from personal.commitments import occurrence
 from tool_gateway.registry import paged, tool
 
@@ -17,12 +16,9 @@ class ReminderTurn:
     @staticmethod
     def tool_definitions():
         due = {'type': 'string', 'minLength': 20, 'maxLength': 64,
-               'description': 'Future ISO 8601 date and time with an explicit UTC offset, e.g. 2026-11-18T09:00:00+08:00. Ask the user if their date/time is ambiguous.'}
-        due_in = {'type': 'integer', 'minimum': 1, 'maximum': 366 * 86400,
-                  'description': 'Seconds from now, counted on the program\'s clock when it gets this call; '
-                                 'prefer it to due_at for any "in N seconds/minutes/hours" request.'}
+               'description': 'With UTC offset: 2026-11-18T09:00:00+08:00.'}
+        due_in = {'type': 'integer', 'minimum': 1, 'maximum': 366 * 86400}
         trigger = {'type': 'object', 'additionalProperties': False, 'required': ['kind'],
-                   'description': 'Instead of due_at: session_done fires when a Claude or Codex session finishes (agent omitted: either; session_id: only that one); approval_waiting fires when an approval has waited minutes. Missed if it has not fired within 24 h.',
                    'properties': {'kind': {'type': 'string', 'enum': ['session_done', 'approval_waiting']},
                                   'agent': {'type': 'string', 'enum': ['claude', 'codex']},
                                   'session_id': {'type': 'string', 'minLength': 1, 'maxLength': 128},
@@ -34,14 +30,11 @@ class ReminderTurn:
                  {'offset': {'type': 'integer', 'minimum': 0, 'maximum': 10000},
                   'limit': {'type': 'integer', 'minimum': 1, 'maximum': 20},
                   'active_only': {'type': 'boolean', 'description': 'Only armed or triggered reminders; defaults to true.'}}),
-            tool('reminder_create', 'Save a reminder that notifies the user later; '
-                 'for work you should do on a schedule use schedule_propose, and a long-term wish is a memory of kind agreement. '
-                 'Timing, exactly one of: due_in_seconds when the user says how long from now ("in 90 seconds", "in 2 hours"); '
-                 'due_at for a clock time or date, plus repeat daily or weekdays (Mon-Fri) at that local time when repeating; '
-                 'or trigger for when a session finishes or an approval has waited. Returns the saved id and exact time.',
-                 {'text': {'type': 'string', 'minLength': 1, 'maxLength': 500, 'description': 'What to remind about.'}, 'due_at': due,
-                  'due_in_seconds': due_in,
-                  'repeat': {'type': 'string', 'enum': ['daily', 'weekdays'], 'description': 'For repeating reminders.'}, 'trigger': trigger},
+            tool('reminder_create', 'Notify the user later; to do work yourself on a schedule use schedule_propose. '
+                 'Give one of due_in_seconds, due_at and trigger; ask if the time is unclear.',
+                 {'text': {'type': 'string', 'minLength': 1, 'maxLength': 500}, 'due_at': due, 'due_in_seconds': due_in,
+                  'repeat': {'type': 'string', 'enum': ['daily', 'weekdays'], 'description': 'At the local time of due_at.'},
+                  'trigger': trigger},
                  ('text',)),
             tool('reminder_update', 'Cancel, reschedule, complete or snooze a saved reminder, with its id and current revision from reminders_list. '
                  'For reschedule and snooze give exactly one of the new due_at or due_in_seconds: snooze moves only this occurrence of a repeating reminder, '
@@ -50,7 +43,7 @@ class ReminderTurn:
                   'expected_revision': {'type': 'integer', 'minimum': 1, 'description': 'The reminder\'s current revision from reminders_list.'},
                   'action': {'type': 'string', 'enum': ['cancel', 'reschedule', 'complete', 'snooze']},
                   'due_at': {**due, 'description': 'reschedule and snooze only: the new time. ' + due['description']},
-                  'due_in_seconds': {**due_in, 'description': 'reschedule and snooze only: the new time. ' + due_in['description']}},
+                  'due_in_seconds': {**due_in, 'description': 'reschedule and snooze only: the new time.'}},
                  ('reminder_id', 'expected_revision', 'action')),
         ]
 
@@ -84,7 +77,6 @@ class ReminderTurn:
 
     def call(self, name, args):
         try:
-            _validate_arguments(args, {t['name']: t['input_schema'] for t in self.tool_definitions()}[name])
             store = self.controller.server.commitments
             if store is None:
                 raise ValueError('reminders_unavailable')

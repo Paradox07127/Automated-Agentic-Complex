@@ -14,6 +14,7 @@ from brain.language import SUPPORTED, mismatch
 from brain.markers import MarkerStream, Unsounded, unsounded
 from character.binding import effective, motion_service_available
 from brain.parser import parse_command
+from brain.request_bounds import about_screen
 from character_agent.harness.transport import failure_detail
 from daemon.constants import LINE_ENTRIES
 from observation.facing_decisions import glance_yaw
@@ -99,8 +100,7 @@ class TurnsMixin:
                 return 503, {"error": chat["error"], "runtime": chat["backend"]}
         if conversation_id and conversation_id != self.history.conversations.active:
             return 409, {"error": "conversation_not_active"}
-        with self._announce_lock:  # nothing slotted before the user's input is voiced after it
-            self._announce_slots.clear()
+        self._user_took_over()
         self.guide.clear("user_spoke")
         if self.proactive is not None:
             self.proactive.said(reply_to)
@@ -151,6 +151,11 @@ class TurnsMixin:
                                    ("quote", quote), ("reply_to", reply_to)):
                     if value:
                         trace[key] = value
+                if source == "voice" and look_window and not look and not about_screen(text):
+                    target = self._controls_target(look_window) if self.capture is not None else None
+                    if target is not None:
+                        trace["window_in_front"] = target
+                    look_window = None
                 if look_window:
                     # the user's own ask names the window: read even while the screen intake is off, and nothing kept
                     trace['look_window'] = {k: look_window[k] for k in ("window_id", "pid") if k in look_window}
@@ -270,8 +275,9 @@ class TurnsMixin:
         return {"pid": window["pid"], "window_id": window["window_id"]}
 
     def start_line(self, line_id, text, recheck=None, reason=None, source="proactive", material=None, gift=None,
-                   conversation_id=None, resume_run_id=None, scripted=None, on_voiced=None):
-        """Callers check busy() first. material: observed text for this line's live context only; history never keeps it."""
+                   conversation_id=None, resume_run_id=None, scripted=None, on_voiced=None, own=False):
+        """Callers check busy() first. material: observed text for this line's live context only; history never keeps it.
+        own: a line of her own, shown without her voice where Moment.voice says so."""
         with self._switch_lock:
             if self.closing or self.resetting or self.spatial.dancing():
                 return False
@@ -286,6 +292,7 @@ class TurnsMixin:
             trace = self._open_trace(line_id, generation, source, text,
                                      *((decided["trace_id"], decided["last"]) if decided else ()), gift=gift)
             trace["conversation_id"] = conversation_id if conversation_id is not None else self._active_conversation()
+            trace["own"] = own
             if resume_run_id is not None:
                 trace["resume_run_id"] = resume_run_id
             self._live_lines.add(cancel)  # live from now, not from when its thread first runs (see claim_line)
@@ -343,7 +350,7 @@ class TurnsMixin:
         trace["glance_over"] = over
 
     def claim_line(self, line_id, text, recheck=None, reason=None, material=None, conversation_id=None,
-                   resume_run_id=None, on_voiced=None, scripted=None):
+                   resume_run_id=None, on_voiced=None, scripted=None, own=False):
         lane = self._line_lane()
         with self._switch_lock:
             if self._occupied():
@@ -354,7 +361,7 @@ class TurnsMixin:
                 if scripted is None:
                     return False
             return self.start_line(line_id, text, recheck, reason, material=material, conversation_id=conversation_id,
-                                   resume_run_id=resume_run_id, scripted=scripted, on_voiced=on_voiced) is not False
+                                   resume_run_id=resume_run_id, scripted=scripted, on_voiced=on_voiced, own=own) is not False
 
     def _run_character_line(self, line_id, text, cancel, generation, wait=None, refused=None, source="text", trace=None,
                             remember=True, scope_id=None, expected_outputs=None, resume_run_id=None,
@@ -675,7 +682,8 @@ class TurnsMixin:
                     for key in [key for key in tuple(self._line_context) if key not in self._side_lines]:
                         self._line_context.pop(key, None)
                 self._line_context[cancel] = (line_id, prepared_kinds if prepared_line == line_id else set())
-            trace["held"] = self.speech is not None and not self._text_only(source) and not self.voice.voiced()
+            trace["held"] = self.speech is not None and not self._text_only(source) \
+                and (not self.voice.voiced() or trace.get("own", False) and not self.gate.moment().voice)
             if scripted is None:
                 from character_agent.presentation import StreamedReply
                 if isinstance(prepared, StreamedReply):
@@ -883,6 +891,9 @@ class TurnsMixin:
               reason=None, *, privacy_failed=False):
         if text or intents or final:
             empty_failure = privacy_failed and final and error is not None and not (text or intents)
+            # What she changed stays changed when the reply fails or is stopped: so does the button that puts it back.
+            guide = trace.get("product_guide")
+            actions = trace.get("guide_actions") or guide and guide.undo and [guide.undo]
             # applying a revocation may emit cancellation traces, which also take _write_lock
             stale = self.closing if empty_failure else self._stale(cancel, generation)
             with self._write_lock:
@@ -902,6 +913,6 @@ class TurnsMixin:
                                            "lane": "agent" if run_id else "side" if cancel in self._side_lines else "character",
                                            "conversation_id": trace["conversation_id"],
                                            **({'final_item_id': trace['final_item_id']} if final and 'final_item_id' in trace else {}),
-                                           **({'guide_actions': trace['guide_actions']} if final and trace.get('guide_actions') else {})})
+                                           **({'guide_actions': actions} if final and actions else {})})
                 if text and not stale:
                     self._tell_unspoken(source)

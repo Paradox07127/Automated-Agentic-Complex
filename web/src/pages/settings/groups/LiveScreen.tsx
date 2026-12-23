@@ -144,8 +144,8 @@ export function LiveScreen() {
     : error === 'model_denied' ? t('liveScreen.denied')
     : error === 'permission_denied' || error === 'capture_failed' ? t('liveScreen.capture')
     : error === 'secret_store_unavailable' ? t('liveScreen.storageError')
-    : error ? t('liveScreen.failed') : phase === 'idle' && scope === 'window' ? t('liveScreen.windowCost')
-    : phase === 'idle' && scope === 'display' ? t('liveScreen.displayCost') : t(`liveScreen.${phase}`);
+    : error ? t('liveScreen.failed') : phase === 'idle' ? t(scope === 'window' ? 'liveScreen.windowCost' : 'liveScreen.displayCost')
+    : t(`liveScreen.${phase}`);
   return (
     <>
       <SRow data-keep-description id="live-key" indent wrap title="OpenAI API Key" desc={t('liveScreen.keyDesc')} tip={t('liveScreen.keyTip')}

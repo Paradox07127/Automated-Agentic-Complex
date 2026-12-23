@@ -92,7 +92,7 @@ class Server:
     def screen_paused(self):
         return not self.visible or self.paused
 
-    def run(self, purpose, instructions, evidence, *, validate_output, valid=lambda: True):
+    def run(self, purpose, instructions, evidence, *, schema, validate_output, valid=lambda: True):
         self.asked.append(purpose)
         self.usage.attempt(purpose, "admitted")  # as semantic.run counts it
         if self.during:
@@ -138,12 +138,13 @@ class SummarizerTest(unittest.TestCase):
             self.drain()
         return len(self.server.asked)
 
-    def test_each_closed_segment_is_summarized_once_and_the_usage_meter_caps_the_hour(self):
-        hour = PURPOSES["observation_summary"].hour
+    def test_each_closed_segment_is_summarized_once_and_the_usage_meter_caps_the_day(self):
+        runs = 12
         self.segments(*(T0 + i * SEGMENT_S for i in range(16)))
         self.segments(T0 - SEGMENT_S, records=summary.MIN_RECORDS - 1)
-        self.assertEqual(self.drained(), hour)
-        self.assertEqual(sorted(self.timeline.summarized()), [T0 + i * SEGMENT_S for i in range(hour)])
+        with mock.patch.dict(PURPOSES, observation_summary=PURPOSES["observation_summary"]._replace(day=runs)):
+            self.assertEqual(self.drained(), runs)
+        self.assertEqual(sorted(self.timeline.summarized()), [T0 + i * SEGMENT_S for i in range(runs)])
         self.assertEqual(self.summarizer.failures, {})  # a capped segment waits; it has not failed
         self.server.now += 3600  # segment 15 has closed meanwhile
         self.assertEqual(self.drained(), 16)

@@ -8,6 +8,6 @@
     {"t": 0, "kind": "sessions", "body": {"session_id": "own-a", "target": "claude", "cwd": "/Users/dev/projects/project-a", "state": "awaiting_approval", "title": "Task A"}}
   ],
   "checks": [
-    {"t": 30, "activity": "waiting_approval", "can_interrupt": true, "related_session_ids": ["own-a"]}
+    {"t": 30, "activity": "waiting_approval", "related_session_ids": ["own-a"]}
   ]
 }

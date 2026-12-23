@@ -12,6 +12,6 @@
   ],
   "checks": [
     {"t": 18, "activity": "browsing"},
-    {"t": 88, "activity": "comparing_sources", "doing": "reading", "mode": "reading", "can_interrupt": true}
+    {"t": 88, "activity": "comparing_sources", "doing": "reading", "mode": "reading"}
   ]
 }

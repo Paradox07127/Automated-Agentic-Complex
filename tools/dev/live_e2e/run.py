@@ -849,8 +849,8 @@ class Harness:
         # A click that woke it is the user's presence, not the key: the key times stay empty.
         metrics.update(idle_to_dormant_s=round((logged or dormant_at) - idle_from, 1), dormant_logged=logged is not None,
                        frames_while_dormant=held_after.get('frames_received', 0) - held.get('frames_received', 0),
-                       stream_starts_while_dormant=sum(1 for line in shell if line['t'] and line['t'] >= dormant_at
-                                                       and line['message'].startswith('LIVE stream window=')),
+                       shares_while_dormant=sum(1 for line in shell if line['t'] and line['t'] >= dormant_at
+                                                       and line['message'].startswith('LIVE share on')),
                        key_to_awake_ms=evidence.ms(key, awake_at) if by_key else None, woke_by_key=by_key,
                        key_to_accepted_ms=evidence.ms(key, enter + accepted / 1000) if by_key and accepted is not None
                        else None)

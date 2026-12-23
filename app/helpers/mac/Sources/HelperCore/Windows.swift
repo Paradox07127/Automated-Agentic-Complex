@@ -72,6 +72,14 @@ enum Windows {
         return info.compactMap { window($0, titles: titles) }
     }
 
+    /// The process that owns the window; nil once it is gone.
+    static func owner(_ id: Int) -> Int32? {
+        guard id <= Int(UInt32.max),
+              let info = CGWindowListCopyWindowInfo([.optionIncludingWindow], CGWindowID(id)) as? [[String: Any]],
+              let found = info.first.flatMap({ window($0, titles: false) }), found.id == id else { return nil }
+        return found.pid
+    }
+
     static func window(_ w: [String: Any], titles: Bool) -> Window? {
         guard let id = (w[kCGWindowNumber as String] as? NSNumber)?.intValue, id > 0,
               let pid = (w[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value, pid > 0,

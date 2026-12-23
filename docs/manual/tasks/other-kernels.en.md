@@ -66,6 +66,8 @@ ACP agents use their own sign-in, so there is no “Account Source” here. Deep
 > [!WARNING]
 > An external AI engine brings its own file and command tools into chat, and also uses the plug-ins and instructions you set up for it. When it wants to change files or run commands, an approval card appears. If nobody answers within 3 minutes, it counts as denied. Actions you already allowed in its own settings may not be asked again.
 
+Background work such as organizing memories and writing briefs goes only to an AI engine whose own tools can be turned off. If you pick an ACP agent that cannot do that, your chats still use it; background work uses the built-in Pi with a model you connected, or stops and tells you why when there is none.
+
 The built-in Pi has the same tools, but only after you turn on [Tasks & Schedules](app:features/plugins.personal_agent). These settings control it:
 
 | Setting | What it controls | Default | Which AI engine has it |

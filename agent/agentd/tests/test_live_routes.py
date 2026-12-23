@@ -22,6 +22,7 @@ from models.model_backends import ModelSettings  # noqa: E402
 from test_live_session import ACT, ASK, FakeRouter, ScriptedSession  # noqa: E402
 
 HOOK = "hook-token"
+WINDOW = {"x": 0, "y": 25, "width": 1280, "height": 800}
 
 
 def jpeg(width, height):
@@ -32,14 +33,14 @@ def jpeg(width, height):
 
 def frame_body(seq, **changes):
     return {"capture_id": "inactive", "pid": 22, "seq": seq, "jpeg_base64": base64.b64encode(jpeg(640, 400)).decode(), "width": 640, "height": 400,
-            "window_id": 7, "window": {"x": 0, "y": 25, "width": 1280, "height": 800}, "captured_at": 1765800000.5,
+            "window_id": 7, "screens": [WINDOW], "views": [{"x": 0, "y": 0, "width": 640, "height": 400}], "focus": WINDOW, "captured_at": 1765800000.5,
             **changes}
 
 
 class LiveRoutesTest(unittest.TestCase):
     def request(self, method, path, body=None):
         if path == "/live/start" and body is None:
-            body = {"scope": "window", "fps": 30, "video": False}
+            body = {"scope": "display"}
         return support.request(self, method, path, body)
 
     def setUp(self):
@@ -93,6 +94,20 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertEqual(status, 200)
         return self.server.live.state()["capture_id"]
 
+    def test_a_session_starts_and_goes_on_under_do_not_disturb_and_ends_when_she_is_hidden(self):
+        self.provide("scripted")
+        self.server.set_avatar(True, "user")
+        self.server.set_quiet_until(self.server.clock() + 600)
+        self.assertEqual(self.request("POST", "/live/start")[0], 200)
+        self.server.set_quiet_until(None)
+        self.server.set_quiet_until(self.server.clock() + 600)
+        state = self.request("GET", "/live/state")[1]
+        self.assertEqual((state["on"], state["wanted"]), (True, True))
+        frame = frame_body(1, session_id=state["session_id"], capture_id=state["capture_id"])
+        self.assertTrue(self.request("POST", "/live/frame", frame)[1]["taken"])
+        self.server.set_avatar(False, "user")
+        self.assertFalse(self.server.live.state()["on"])
+
     def test_a_cold_request_cannot_follow_a_replaced_window_or_a_cancelled_question(self):
         support.enable_plugins(self, "computer_use")
         self.server.avatar["visible"] = True
@@ -111,14 +126,15 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertEqual(self.server.live.state()["capture_id"], first)
         self.assertEqual(post("interrupt", token=waiting["token"], input="hover")[0], 400)
         self.assertEqual(post("interrupt", token=waiting["token"], input="click")[0], 200)
-        second = self.visual_request(sid)
+        self.assertEqual(self.visual_request(sid), first)
         self.assertEqual(post("interrupt", token=waiting["token"])[0], 409)
-        self.assertTrue(self.request("POST", "/live/invalidate", dict(session_id=sid, seq=1, capture_id=second))[1]["ok"])
-        for i, capture in enumerate((first, second), 2):
-            frame = frame_body(i, session_id=sid, capture_id=capture, window_id=99)
-            self.assertEqual(self.request("POST", "/live/frame", frame)[1]["reason"], "stale_capture")
-        self.assertNotIn("capture_id", self.server.live.state())
-        self.assertFalse(self.opened[0].texts or self.opened[0].frames)
+        self.assertTrue(support.wait_for(lambda: self.server.live.state()["phase"] == "readingView"))
+        self.assertTrue(self.request("POST", "/live/invalidate", dict(session_id=sid, seq=1, capture_id=first))[1]["ok"])
+        frame = frame_body(2, session_id=sid, capture_id="another", window_id=99)
+        self.assertEqual(self.request("POST", "/live/frame", frame)[1]["reason"], "stale_capture")
+        self.assertTrue(self.request("POST", "/live/frame", {**frame, "seq": 3, "capture_id": first})[1]["taken"])
+        support.settle(self, "live-view", "live-route")
+        self.assertFalse(self.opened[0].texts)
 
     def test_live_key_is_independent_persistent_and_never_returned(self):
         self.server.avatar["visible"] = True
@@ -179,8 +195,7 @@ class LiveRoutesTest(unittest.TestCase):
         def post(phase, draft="one", **kw):
             return self.request("POST", "/live/input", dict(session_id=sid, phase=phase,
                                                            mode="auto", draft_id=draft, **kw))[0]
-        target = dict(pid=22, window_id=7, bounds=frame_body(1)["window"])
-        self.assertNotIn("capture_id", state)
+        target = dict(pid=22, window_id=7, bounds=WINDOW)
         self.assertEqual(post("draft_begin", pcm="AAAA"), 400)
         self.assertEqual(post("draft_begin", unbound="true"), 400)
         self.assertEqual(post("draft_begin", unbound=True), 200)
@@ -200,7 +215,6 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertTrue(self.request("POST", "/live/frame", frame_body(1, session_id=sid, capture_id=capture))[1]["taken"])
         self.assertTrue(support.wait_for(lambda: session.texts))
         self.assertEqual(post("draft_begin", "two", target=target), 200)
-        self.assertNotIn("capture_id", self.server.live.state())
         self.assertEqual(post("draft_ready", "two"), 200)
         self.assertEqual(post("text", "two", text="打开计算器", request_id="late", target=dict(target, window_id=10)), 200)
         self.assertTrue(support.wait_for(lambda: any(
@@ -227,7 +241,6 @@ class LiveRoutesTest(unittest.TestCase):
         self.server.avatar["visible"] = True
         asked = "斑马七十二号是什么"
         for name, ending in (("key", lambda: self.request("POST", "/live/key", {"api_key": "fixture-only-key"})),
-                             ("quiet", lambda: self.server.set_quiet_until(self.server.clock() + 600)),
                              ("privacy", lambda: self.server.sync_privacy({"screenshots"})),
                              ("character", self.server._switch_cut),
                              ("hidden", lambda: self.server.set_avatar(False, "user")),

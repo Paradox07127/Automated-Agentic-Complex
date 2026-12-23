@@ -10,12 +10,14 @@ import uuid
 from brain import language
 from brain.persona import addressed, called, localized
 from character.binding import bound, effective
+from character_agent.harness.registry import HARNESSES
 from character_agent.harness.transport import HarnessError
 from character_agent.services.knowledge import DEFINITIONS
-from character_agent.services.settings import RuntimeSettings
 from infra.errors_generated import ERRORS
 from infra.platform import USER_MACHINE
-from models.usage import BACKGROUND, PURPOSES
+from infra.schema import TEXT, array_of, closed
+from models.usage import CAPS, PURPOSES
+from tool_gateway.registry import check
 
 LOG = logging.getLogger(__name__)
 
@@ -111,7 +113,6 @@ class SemanticScheduler:
 
     def acquire(self, purpose, valid):
         request = object()
-        deadline = time.monotonic()+30
         with self.condition:
             self.pending[purpose] = request
             self.condition.notify_all()
@@ -119,11 +120,9 @@ class SemanticScheduler:
                 while True:
                     if self.pending.get(purpose) is not request or not valid():
                         raise ValueError('semantic_cancelled')
-                    remaining = deadline-time.monotonic()
-                    if purpose in BACKGROUND and remaining <= 0: raise ValueError('semantic_busy')
                     first = min(self.pending,key=self.priority)
                     if first == purpose and self.slot.acquire(blocking=False): return
-                    self.condition.wait(min(.1,max(.001,remaining)) if purpose in BACKGROUND else .1)
+                    self.condition.wait(.1)
             finally:
                 if self.pending.get(purpose) is request: self.pending.pop(purpose)
                 self.condition.notify_all()
@@ -156,11 +155,11 @@ class SemanticService:
             with scheduler.condition: scheduler.condition.notify_all()
         for session in sessions: session.interrupt()
 
-    def run(self, purpose, instructions, evidence, *, valid=lambda: True, image=None, validate_output=None, knowledge_service=None, character_id=None):
+    def run(self, purpose, instructions, evidence, *, schema=None, valid=lambda: True, image=None, validate_output=None, knowledge_service=None, character_id=None):
         c, s = self.controller, self.controller.server
         row = PURPOSES[purpose]
         settings = c.settings.snapshot()
-        config = RuntimeSettings.route(settings, row.route)
+        config = c.engine.route(settings, row.route)
         if row.route in settings['routes'] or config['backend'] in ('pi', 'acp'):
             failure = c.engine.route_error(config)
             if failure: raise ValueError(failure)
@@ -171,21 +170,21 @@ class SemanticService:
         with self.lock: epoch = self.epoch
         queued_current = lambda: valid() and epoch == self.epoch and not s.closing and not s.resetting
         paused = lambda: purpose == 'memory_extract' and s.feed.publish('memory',{'action':'paused'})
-        if meter and not meter.admit(purpose):
-            meter.attempt(purpose,'usage_cap',conversation=conversation)
+        if meter and (cap := meter.refusal(purpose)):
+            meter.attempt(purpose,cap,conversation=conversation)
             paused()
-            raise ValueError('usage_cap')
+            raise ValueError(cap)
         queued_at = time.monotonic()
         try:
             scheduler.acquire(purpose,queued_current)
-        except ValueError as exc:
-            if meter: meter.attempt(purpose,'busy' if str(exc)=='semantic_busy' else 'cancelled',conversation=conversation)
+        except ValueError:
+            if meter: meter.attempt(purpose,'cancelled',conversation=conversation)
             raise
         attempt = None
         try:
             if meter:
                 attempt,outcome = meter.attempt(purpose,'admitted',conversation=conversation)
-                if outcome == 'usage_cap': paused(); raise ValueError('usage_cap')
+                if outcome in CAPS: paused(); raise ValueError(outcome)
         except BaseException:
             scheduler.release()
             raise
@@ -193,10 +192,8 @@ class SemanticService:
         session, journal = None, None
         state, output, sdk_result, error_code = 'failed', '', {}, None
         output_parts, trace_parts = [], []
-        output_chars = 0
         token_seen = False
         tool_errors=[]
-        tool_count = 0
         reported_usage, reported_costs = {}, []
 
         def flush_text():
@@ -208,7 +205,7 @@ class SemanticService:
         try:
             settings = c.settings.snapshot()
             route = settings['routes'].get(row.route)
-            config = RuntimeSettings.route(settings, row.route)
+            config = c.engine.route(settings, row.route)
             _, consent = s.sync_privacy()
             selected_character=s.character
             if character_id is not None and purpose not in ('observation_interpret', 'memory_extract'): raise ValueError('invalid_semantic_character')
@@ -230,6 +227,9 @@ class SemanticService:
                 'leave a field without support empty.\n'
                 'Return exactly one JSON object, with no explanation or code fence around it.\n</semantic_task>')
             system += '\n' + addressed(instructions, called(card, title))
+            enforced = schema is not None and HARNESSES[config['backend']].output_schema
+            if schema is not None and not enforced:
+                system += '\nThe returned object follows this JSON Schema: ' + json.dumps(schema, ensure_ascii=False)
             if row.shown and reply:
                 system += (f'\nWrite the free-text values in {language.SUPPORTED[reply]}; keep JSON keys, enum values, ids, '
                            'names and verbatim quotes as they are.')
@@ -253,21 +253,19 @@ class SemanticService:
             journal.open(current)
             c.store.begin(ident, c.store.conversation_id, cid, 0)
             c._event({'run_id':ident, 'phase':'semantic_started','purpose':purpose,'queue_ms':timing['queue_ms']})
-            session = c.engine._session_factory(tools, {**config, '_semantic_effort':policy['effort']}, actor_id=ident,
-                native_tools=False)
+            session_config = {**config, '_semantic_effort':policy['effort'], **({'_output_schema':schema} if enforced else {})}
+            session = c.engine._session_factory(tools, session_config, actor_id=ident, native_tools=False)
             with self.lock: self.sessions[ident] = session
 
             def call(name, args, **_):
-                nonlocal tool_count
-                tool_count += 1
-                if row.calls is not None and tool_count > row.calls:
-                    tool_errors.append('semantic_tool_limit')
-                    return {'error':{'code':'semantic_tool_limit'}}
                 if not current(): return {'error':{'code':'semantic_cancelled'}}
                 if name == 'observation_image' and image is not None and args == {}:
                     # PNG or JPEG, which starts with its SOI marker.
                     media = 'image/jpeg' if image[:2] == b'\xff\xd8' else 'image/png'
                     return {'content':[{'type':'image','mimeType':media,'data':base64.b64encode(image).decode()}]}
+                definition = next((tool for tool in tools if tool['name'] == name), None)
+                if definition is None: return {'error':{'code':'tool_not_available'}}
+                if (error := check(definition, args)) is not None: return error
                 try:
                     value = knowledge.call(name,args)
                     knowledge.record_prompt_uses(ident)
@@ -276,26 +274,21 @@ class SemanticService:
                     LOG.exception('knowledge tool %s failed', name)
                     tool_errors.append('knowledge_tool_failed')
                     return {'error':{'code':'knowledge_tool_failed'}}
-            semantic_deadline = time.monotonic() + policy['timeout_seconds']
+            deadline = None if row.seconds is None else time.monotonic()+row.seconds
             attempt_prompt = prompt
             for validation_attempt in range(2):
                 if not current(): raise ValueError('semantic_cancelled')
                 if validation_attempt:
-                    remaining = semantic_deadline-time.monotonic()
-                    calls_left = None if row.calls is None else row.calls-tool_count
-                    if remaining <= 0 or calls_left is not None and calls_left <= 0: raise ValueError('semantic_repair_budget')
-                    journal.record('repair_request',{'prompt':attempt_prompt,'timeout_seconds':remaining})
+                    journal.record('repair_request',{'prompt':attempt_prompt})
                     session.close()
-                    session = c.engine._session_factory(tools, {**config, '_semantic_effort':policy['effort']},
-                        actor_id=ident+'-repair', native_tools=False)
+                    session = c.engine._session_factory(tools, session_config, actor_id=ident+'-repair', native_tools=False)
                     with self.lock: self.sessions[ident] = session
                 output_parts.clear()
-                prior_output_chars = output_chars
                 sdk_result = {}
                 requested_at = time.monotonic()
                 knowledge.record_prompt_uses(ident)
                 for event in session.stream(attempt_prompt, system_prompt=system, history=[], cancelled=lambda:not current(), run_id=ident, tool_handler=call,
-                        timeout=semantic_deadline-time.monotonic()):
+                        timeout=None if deadline is None else deadline-time.monotonic()):
                     if tool_errors: raise ValueError(tool_errors[0])
                     kind = event.get('type')
                     if kind == 'ready': timing['adapter_ready_ms'] = round((time.monotonic()-requested_at)*1000)
@@ -306,8 +299,6 @@ class SemanticService:
                     if not current(): raise ValueError('semantic_cancelled')
                     if kind == 'text_delta':
                         chunk = event.get('text','')
-                        output_chars += len(chunk)
-                        if row.output is not None and output_chars > row.output: raise ValueError('semantic_output_limit')
                         output_parts.append(chunk); trace_parts.append(chunk)
                         continue
                     flush_text()
@@ -340,8 +331,6 @@ class SemanticService:
                 reported_costs.append(sdk_result.get('cost_usd'))
                 if not sdk_result.get('success'): raise ValueError(failure_code(sdk_result,sdk_result.get('error') or 'semantic_incomplete'))
                 output = sdk_result.get('text') or ''.join(output_parts)
-                output_chars = prior_output_chars + max(output_chars-prior_output_chars,len(output))
-                if row.output is not None and output_chars > row.output: raise ValueError('semantic_output_limit')
                 if not output_parts: journal.record('assistant_text',{'text':output})
                 try:
                     result = structured(output)
@@ -411,6 +400,7 @@ class SemanticService:
 
 class SemanticJudge:
     name = 'character_agent'
+    SCHEMA = closed(answers=array_of(closed(id=TEXT, value={'anyOf':[{'type':'boolean'},{'type':'number'},TEXT]}, prob={'type':'number'})))
     def __init__(self, service, purpose): self.service, self.purpose = service, purpose
     def answer(self, state, questions, valid):
         window = 'category' in state
@@ -431,7 +421,7 @@ class SemanticJudge:
             'A window appearing, a long stay or typing only shows they are doing that thing, not that they finished, decided or need help.\n'
             'Return {"answers":[{"id":"question id","value":answer,"prob":0 to 1}]}, one item per question, in question order. '
             'value is true or false for yes_no, one of options for choice, a number within scale for score; prob is how sure you are.\n</judge>',
-            {'state':state,'questions':questions}, valid=valid)
+            {'state':state,'questions':questions}, schema=self.SCHEMA, valid=valid)
         return result['value'].get('answers')
 
 
@@ -452,5 +442,5 @@ class SemanticVision:
             'Say so for parts that are blurred, covered or cut off, and do not guess. For passwords, verification codes, keys, tokens, '
             'card numbers and private chat text, note only that sensitive content is there, never the text itself. '
             'Do not judge the user\'s mood or intent without evidence.\n</vision>', {},
-            image=png, validate_output=self.validate_output)['value']
+            image=png, schema=closed(description=TEXT), validate_output=self.validate_output)['value']
         return value['description']

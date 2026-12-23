@@ -11,12 +11,12 @@ from infra.localtime import ms_since, wall
 
 LOG = logging.getLogger(__name__)
 
-# by None: no trace; look: its pending look is cancelled; relay_reason None: the caller's.
+# by None: no trace; look: its pending look is cancelled; relay_reason None: the caller's; slots: announcements that wait, own: hers alone.
 _ENDS_TURN = {"line": True, "look": True, "new_turn": True, "speech": "immediate", "relay_reason": "client_cancel",
               "notify": "always", "slots": False, "warm": False}
 _SPEECH_ONLY = {"by": None, "line": False, "look": False, "new_turn": False, "speech": "immediate",
                 "relay_reason": "client_cancel", "notify": "cut", "slots": False, "warm": False}
-CUTS = {"barge_in": {**_ENDS_TURN, "by": "ptt", "slots": True, "warm": True},
+CUTS = {"barge_in": {**_ENDS_TURN, "by": "ptt", "slots": "own", "warm": True},
         "client_cancel": {**_ENDS_TURN, "by": "text", "slots": True},
         "stop": {**_ENDS_TURN, "by": "stop_command", "slots": True},
         "supersede": {**_ENDS_TURN, "by": "supersede", "look": False, "speech": "policy",
@@ -26,7 +26,7 @@ CUTS = {"barge_in": {**_ENDS_TURN, "by": "ptt", "slots": True, "warm": True},
         "mute": _SPEECH_ONLY,
         "hide": _SPEECH_ONLY,
         "tap": {**_SPEECH_ONLY, "relay_reason": None},
-        "barge_in_keep": {**_ENDS_TURN, "by": "ptt", "line": False, "new_turn": False, "slots": True, "warm": True},
+        "barge_in_keep": {**_ENDS_TURN, "by": "ptt", "line": False, "new_turn": False, "slots": "own", "warm": True},
         "stop_keep": {**_ENDS_TURN, "by": "stop_command", "line": False, "new_turn": False, "slots": True}}
 KEEPS = {"barge_in": "barge_in_keep", "client_cancel": "stop_keep", "stop": "stop_keep"}
 FORGETS_MOTIONS = {"client_cancel", "stop", "stop_keep", "switch", "context_cleared"}
@@ -281,7 +281,9 @@ class SpeechControlMixin:
             if {"always": True, "cut": bool(speech),
                     "immediate_cut": bool(speech) and voiced is not None and voiced[2] == "immediate"}[row["notify"]]:
                 self._speech_cancelled(speech, reason)
-            if row["slots"]:
+            if row["slots"] == "own":
+                self._user_took_over()
+            elif row["slots"]:
                 with self._announce_lock:
                     self._announce_slots.clear()
             if row["warm"] and not self.muted:

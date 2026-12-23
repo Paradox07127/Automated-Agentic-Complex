@@ -13,7 +13,6 @@ from observation import user_state
 from observation.privacy import saved_value
 from observation.summary import digest
 from observation.timeline import READS, SEGMENT_S
-from observation.user_now import ABSENT
 from api.views import _window_id
 
 RECALL = re.compile(r"刚才(那|的)?(个)?(网)?页|上一页|之前(那|的)(个)?(网)?页")
@@ -86,7 +85,7 @@ class ContextMixin:
         window_id = run[2].get("window_id") if run is not None else None
         focus = self.registry.body_focus()
         trace, user = self._turn_trace, self.user_now.snapshot()
-        situation = {"fullscreen": self.gate.fullscreen, "user_speaking": self.gate.user_speaking,
+        situation = {"fullscreen": user["flags"]["fullscreen"], "user_speaking": user["flags"]["user_speaking"],
                 "speaking": self.busy() or bool(self._live_lines),
                 "voicing": self.speech is not None and self.speech.busy(), "line_id": trace and trace["turn_id"],
                 "voice_started": trace is not None and self._played_turn == trace["turn_id"],
@@ -97,9 +96,7 @@ class ContextMixin:
                 "idle_s": self.attention.idle_s() if self.attention is not None else None}
         if trace is not None and not trace["done"] and self._traced(trace):
             situation["turn_trace"] = (trace["trace_id"], trace["turn_id"], self._trace_epoch())
-        situation["may_turn"] = not self.closing and not self.resetting and not situation["fullscreen"] \
-            and not self.gate.dnd and user["stage"] == "normal" and user["presence"] not in ABSENT \
-            and user["doing"] not in ("meeting", "sharing") \
+        situation["may_turn"] = not self.closing and not self.resetting and self.gate.moment().look \
             and saved_value(self.privacy_config, 'render_facing_mode') == 'auto'
         return situation
 
@@ -163,7 +160,7 @@ class ContextMixin:
             return None
         correction = self.correction
         inputs = activity.snapshot(self.attention, self.registry, self.capture, self.sessions,
-                                   self.user_now.snapshot(), self.gate.fullscreen)
+                                   self.user_now.snapshot())
         service = getattr(self.character_agent, "observations", None)
         understanding = service.understanding() if service else None
         inputs["interpreted"] = activity.interpreted(understanding, service.get, inputs["now"]) if service else []

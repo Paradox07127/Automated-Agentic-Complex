@@ -66,7 +66,7 @@ If you hold while she is speaking, she goes quiet; once you speak, she drops tha
 Speech recognition understands Chinese, English and Japanese. On a Mac it listens for one language at a time: the language she replies in, or the Display Language if that is not decided yet. To speak another language, switch to it in [Reply Language](reply-language.md) first. The first switch downloads the recognition model for that language. On Windows you can mix all three.
 
 > [!NOTE]
-> When [Read My Screen](../sense/screen-reading.md) is on, the two shortcuts and the “Hold to talk” button also send her the content of your front window at that moment, so you can simply ask “What does this button do?”.
+> When [Read My Screen](../sense/screen-reading.md) is on, and what you say with the two shortcuts or the “Hold to talk” button is about the screen, she first reads the window that was in front at that moment, so you can simply ask “What does this button do?”. For something like “What time is it?” she reads no window.
 
 ## Which voice to use
 

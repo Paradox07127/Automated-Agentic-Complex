@@ -10,8 +10,8 @@ import time
 from brain.persona import PROMPT_USER, USER_SLOT
 from character_agent.services.semantic import room
 from infra.localtime import wall
+from infra.schema import TEXT, closed, nullable
 from observation.activity import CONFIDENCE, INTERPRETED_FRESH
-from observation.user_now import ABSENT
 
 CATEGORY = "thought"
 LEVEL = "P2"
@@ -62,6 +62,7 @@ ASK = ("This is not a conversation: you are watching {user_title}'s desktop and 
        "or 6 words, reply at most 12 characters or 5 words; few ellipses.\n"
        'Return only one JSON object: {"thought": "...", "offer": "..." or null, "reply": "..." or null}, with no other text '
        'or code fence.')
+SCHEMA = closed(thought=TEXT, offer=nullable(TEXT), reply=nullable(TEXT))
 WORK_ASK = "\nWhen work memory names a next step, build the offer around that next step."
 AGENTS = {"claude": "Claude", "codex": "Codex"}
 
@@ -117,11 +118,9 @@ def session_names(rows, titles=None):
 class Thoughts:
     def __init__(self, gate, publish, semantic, scene=lambda: None, context=lambda: "",
                  sessions=lambda: {"sessions": []}, consent=lambda: False, *, egress, log,
-                 clock=time.time, spawn=_thread, work=lambda cwds: "", user=lambda: PROMPT_USER,
-                 presence=lambda: "unknown"):
+                 clock=time.time, spawn=_thread, work=lambda cwds: "", user=lambda: PROMPT_USER):
         """consent() -> titles and text may reach the model."""
         self.gate, self.publish, self.semantic, self.user = gate, publish, semantic, user
-        self.presence = presence
         self.scene, self.context, self.sessions, self.consent = scene, context, sessions, consent
         self.work, self.log = work, log
         self.egress, self.clock, self.spawn = egress, clock, spawn
@@ -143,8 +142,6 @@ class Thoughts:
         was = self._seen
         if scene["activity"] not in PASSING:
             self._seen = scene["activity"]
-        if self.presence() in ABSENT:
-            return
         if scene["activity"] != was and was != "away" and scene["confidence"] >= MIN_CONFIDENCE \
                 and scene["activity"] not in ("away", "unknown") + PASSING:
             self.notice("activity", {"activity": scene["activity"], "confidence": scene["confidence"]})
@@ -203,8 +200,6 @@ class Thoughts:
 
     def _think(self, reason, detail, generation):
         try:
-            if self.presence() in ABSENT:
-                return
             scene = self.scene()
             rows = self.sessions()["sessions"]
             facts = (scene and scene.get("activity"), tuple(sorted((s["display_session"], s["effective_state"])
@@ -217,7 +212,7 @@ class Thoughts:
             subject, value = repr((reason, detail.get("session_id"), facts)), VALUES[reason]
             if self.gate.waiting(CATEGORY, subject):
                 return
-            refused = self.gate.check(CATEGORY, datetime.datetime.fromtimestamp(now), LEVEL, subject=subject, value=value)
+            refused = self.gate.check(CATEGORY, subject=subject, value=value)
             if refused is not None:
                 self.gate.refuse(CATEGORY, LEVEL, refused, subject=subject,
                                  retry=lambda: self._retry(reason, detail, generation, now))
@@ -254,11 +249,9 @@ class Thoughts:
         self.notice(reason, detail)
 
     def _show(self, now, data, subject, value):
-        """Publishes a made thought unless the user or the gate stops it now; the caller holds the lock."""
-        at = datetime.datetime.fromtimestamp(now)
-        if self.presence() in ABSENT or self.gate.check(CATEGORY, at, LEVEL, subject=subject, value=value) is not None \
-                or not self.gate.admit(CATEGORY, LEVEL, at, key=data["id"], subject=subject,
-                                       value=value)[0]:
+        """Publishes a made thought unless the gate stops it now; the caller holds the lock."""
+        if not self.gate.admit(CATEGORY, LEVEL, datetime.datetime.fromtimestamp(now), key=data["id"], subject=subject,
+                               value=value)[0]:
             self._dropped("not_showable", data)
             return
         self.gate.voiced(data["id"])
@@ -306,7 +299,7 @@ class Thoughts:
         deadline = time.monotonic() + TIMEOUT
         language = self.semantic.reply()
         try:
-            result = self.semantic.run(CATEGORY, instructions, evidence,
+            result = self.semantic.run(CATEGORY, instructions, evidence, schema=SCHEMA,
                                        validate_output=lambda value: parse(value, language),
                                        valid=lambda: generation == self._generation and time.monotonic() < deadline)
             return parse(result["value"], language)

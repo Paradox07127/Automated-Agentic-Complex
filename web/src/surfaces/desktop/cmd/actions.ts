@@ -72,7 +72,7 @@ export function wheelItems(s: DesktopState | null, actions: readonly AvatarActio
 export function playItems(s: DesktopState | null): CmdItem[] {
   const on = (id: PluginId) => s?.plugins.includes(id) ?? false;
   const t = i18next.t;
-  const off = s?.hidden ? t('surfaces:ring.shareHidden') : s?.quiet ? t('surfaces:ring.sharePaused') : null;
+  const off = s?.hidden ? t('surfaces:ring.shareHidden') : null;
   const items: (CmdItem | false)[] = [
     on('motion_generation') && { id: 'goGenerate', label: t('surfaces:ring.goGenerate'), icon: 'bolt', desc: t('surfaces:ring.goGenerateDesc'), to: { page: 'character', pane: 'motion', view: 'generate' } },
     on('motion_capture') && { id: 'goMocap', label: t('surfaces:ring.goMocap'), icon: 'eye', desc: t('surfaces:ring.goMocapDesc'), to: { page: 'character', pane: 'mmd', view: 'mocap' } },

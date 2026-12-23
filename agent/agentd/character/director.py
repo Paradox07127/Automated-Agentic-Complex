@@ -226,7 +226,7 @@ class Director:
         previous, self._asked = self._asked, place
         if place is None:
             self.port.end_units()
-        if previous != place and any(p and p.get("gesture") for p in (previous, place)):
+        if previous != place and any(p and (p.get("gesture") or p.get("act")) for p in (previous, place)):
             # Only schedule the normal poll. Never do a synchronous poll under Guide's callback lock.
             self.port.wake()
 

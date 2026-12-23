@@ -18,13 +18,13 @@ T0 = datetime.datetime(2026, 11, 2, 12).timestamp()
 
 class SignalsTest(unittest.TestCase):
     def setUp(self):
-        self.now, self.posts, self.absent = T0, [], False
-        self.gate = Gate(enabled=True)
+        self.now, self.posts, self.presence = T0, [], 'present'
+        self.gate = Gate(enabled=True, spawn=lambda fn: fn())
         self.registry = Registry(clock=lambda: self.now)
         self.signals = Signals(self.gate, NS(post=lambda data: self.posts.append(data), log=NO_LOG), self.registry,
-                               semantic=NO_SEMANTIC, egress=EgressPolicy(), sessions=NS(own_id=lambda sid: sid), presence=lambda: 'present',
+                               semantic=NO_SEMANTIC, egress=EgressPolicy(), sessions=NS(own_id=lambda sid: sid), presence=lambda: self.presence,
                                allowed=lambda row: True, pending=lambda: [],
-                               clock=lambda: self.now, absent=lambda: self.absent)
+                               clock=lambda: self.now)
 
     def hook(self, name, sid='A', **body):
         event = normalize_claude({'hook_event_name': name, 'session_id': sid, 'cwd': '/work/Endfield', **body},
@@ -64,14 +64,55 @@ class SignalsTest(unittest.TestCase):
         self.signals.tick(self.now)
         self.assertEqual([post['reason'] for post in self.posts], ['signal.approval_wait'])
 
+    def away(self, away):
+        self.presence = 'away' if away else 'present'
+        self.gate.user = lambda: user(presence=self.presence, stage='offstage' if away else 'normal')
+        if not away:
+            self.gate.wake('stage_normal')
+
+    def test_while_the_user_types_a_signal_shows_at_once(self):
+        self.gate.user = lambda: user(typing=True)
+        self.failed()
+        self.assertEqual([post['reason'] for post in self.posts], ['signal.check_failed'])
+
+    def test_of_two_sessions_that_ended_while_the_user_was_away_only_the_newest_is_told(self):
+        for again, posts in ((None, ['claude:B']), ('B', []), ('A', ['claude:B'])):
+            with self.subTest(again=again):
+                self.setUp()
+                self.away(True)
+                self.failed('A')
+                self.failed('B')
+                if again:  # a new prompt makes what ended before it old news
+                    self.hook('UserPromptSubmit', again)
+                self.away(False)
+                self.signals.returned()
+                self.assertEqual([post['session_id'] for post in self.posts], posts)
+
+    def test_an_approval_that_waited_while_the_user_was_away_is_told_unless_the_welcome_named_it(self):
+        for told, posts in (((), ['signal.approval_wait']), (('claude:A',), [])):
+            with self.subTest(told=told):
+                self.setUp()
+                self.away(True)
+                self.hook('UserPromptSubmit')
+                self.hook('PermissionRequest', tool_name='Bash', tool_input={'command': 'swift test'})
+                self.now += 95
+                self.signals.tick(self.now)
+                self.assertEqual(self.posts, [])
+                self.away(False)
+                self.signals.returned(told)
+                for _ in range(2):
+                    self.now += 5
+                    self.signals.tick(self.now)
+                self.assertEqual([post['reason'] for post in self.posts], posts)
+
     def test_a_session_that_ended_while_the_user_was_away_is_told_once(self):
         for told, posts in (((), ['signal.check_failed']), (('claude:B',), ['signal.check_failed']), (('claude:A',), [])):
             with self.subTest(told=told):
                 self.setUp()
-                self.absent = True
+                self.away(True)
                 self.failed()
                 self.assertEqual(self.posts, [])
-                self.absent = False
+                self.away(False)
                 self.signals.returned(told)
                 self.now += 5
                 self.signals.tick(self.now)
@@ -135,8 +176,7 @@ class WorkSignalsTest(unittest.TestCase):
         self.client = FakeSemantic()
         self.signals = Signals(self.gate, NS(post=self.posts.append, log=NO_LOG), NS(snapshot=lambda now: {'sessions': []}),
                                worklog=self.worklog, semantic=self.client, egress=EgressPolicy(), presence=lambda: 'present',
-                               allowed=lambda row: self.allowed, clock=lambda: self.now, spawn=lambda fn: fn(),
-                               absent=lambda: False)
+                               allowed=lambda row: self.allowed, clock=lambda: self.now, spawn=lambda fn: fn())
 
     def tick(self, seconds=0):
         self.now += seconds

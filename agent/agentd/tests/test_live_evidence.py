@@ -15,7 +15,7 @@ from brain.egress import EgressPolicy
 from infra.store import open_store
 from live import provider, sites, tables
 from live.commands import Lines
-from test_live_session import ACT, ASK, opens
+from test_live_session import ACT, ASK, opens, window_view
 from traces.trace_store import TraceStore
 
 
@@ -141,7 +141,7 @@ class ReadTable(unittest.TestCase):
     def test_a_detached_minus_sign_never_reads_as_a_positive_number(self):
         items = self.items()
         items.append({"text": "-", "bounds": {"x": .15 + 2 * .19 - .03, "y": .4 + .031, "height": .021, "width": .008}})
-        grid = tables.grid(items, {"width": 1280, "height": 720})
+        grid = tables.grid(items, dict(width=1280, height=720, **window_view(dict(x=0, y=0, width=1280, height=720), 1280, 720)))
         self.assertFalse(grid and any(row[2] == "12" for row in grid[1:]))
 
     def test_arithmetic_keeps_every_digit_and_marks_a_rounded_average(self):
