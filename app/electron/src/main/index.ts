@@ -124,9 +124,9 @@ import { displayCache, DisplayKeys, placementScale } from './platform/screens.ts
 import { PreviewController, previewFailureRecord } from './preview/controller.ts';
 import { loadMotionLibrary } from './preview/library.ts';
 import { activeDevice, PipeTransport } from './preview/pipe.ts';
-import { macTransport, type PreviewAddon, WindowPreview } from './preview/window.ts';
+import { macTransport, WindowPreview } from './preview/window.ts';
 import { LookThumbs } from './renderer/look-thumbs.ts';
-import { HostLink, hostPipePath, hostSocketPath, previewPipePath } from './renderer/link.ts';
+import { HostLink, hostPipePath, hostSocketPath } from './renderer/link.ts';
 import { AvatarLooks, linkSwitchPorts, rememberedLooks } from './renderer/looks.ts';
 import { rendererReports } from './renderer/reports.ts';
 import { sendLiveRender } from './renderer/saved.ts';
@@ -445,7 +445,7 @@ const renderer = new RendererSupervisor({
   config, reload: () => loadConfig(configPath), settings: readObject, state: () => configStore.read(join(supportDir, 'state.json')) ?? {},
   character: () => childCharacter(config),
   placement: (character) => placer?.launchPlacement(character) ?? null, link: hostLink,
-  captureDir: CAPTURE_DIR, platform: shellPlatform(), previewRendezvous: () => addon?.rendezvous() ?? undefined, props: propsFile,
+  captureDir: CAPTURE_DIR, platform: shellPlatform(), previewRendezvous: () => macAddon?.rendezvous(), props: propsFile,
   onStatus: (state) => {
     rendererState = state;
     helper.ownPidsChanged();
@@ -540,12 +540,12 @@ const installs = startInstalls({
 /** shellPlan of the plug-ins agentd runs with: a 重启后台 after a plug-in changed applies it to what starts with agentd. */
 const plan = (): ReadonlySet<Subsystem> => shellPlan(supervisor.plugins ?? DEFAULT_PLUGINS);
 /** The platform addon: on macOS the preview's Mach rendezvous with the renderer and the desktop panels' `setPreventsActivation`,
- *  on Windows the preview's named pipe and the foreground our windows give back. */
+ *  on Windows the preview's shared textures and the foreground our windows give back. */
 const nativeAddon = previewAddon(join(import.meta.dirname, 'native/preview.node'));
 const macAddon = nativeAddon && 'mac' in nativeAddon ? nativeAddon.mac : null;
 watchForeground(nativeAddon);
-const addon: PreviewAddon | null = nativeAddon === null ? null : 'mac' in nativeAddon ? macTransport(nativeAddon.mac) : new PipeTransport({
-  addon: nativeAddon.pipe, name: previewPipePath(supportDir, process.pid), log,
+const previewTransport = nativeAddon && ('mac' in nativeAddon ? macTransport(nativeAddon.mac) : new PipeTransport({
+  addon: nativeAddon.win, link: hostLink, log,
   gpu: async () => {
     // Shorter than the session's first-frame timeout, so a GPU process that never reports fails the adapter check first.
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -556,12 +556,12 @@ const addon: PreviewAddon | null = nativeAddon === null ? null : 'mac' in native
       clearTimeout(timer);
     }
   },
-});
+}));
 const preview = (() => {
-  if (!addon || addon.rendezvous() === null) return null;
+  if (!previewTransport) return null;
   const catalog = config.characterCatalog;
   return new PreviewController({
-    view: new WindowPreview({ addon, window: () => mainWindow, log }),
+    view: new WindowPreview({ transport: previewTransport, window: () => mainWindow, log }),
     avatar: () => ({ character: shownCharacter() || null, appearance: hostLink.currentAppearance,
       hiddenLayers: hostLink.hiddenLayers }),
     library: async (id) => (catalog ? loadMotionLibrary(catalog, id, shellPlatform()) : null),
