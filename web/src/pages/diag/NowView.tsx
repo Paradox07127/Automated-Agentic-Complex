@@ -350,15 +350,13 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
                 t={t}
                 i18nKey="now.linkReads"
                 values={{ ok: linkOk, bad: linkBad }}
-                components={{ long: <span className={styles.long} />, num: <b className="num" />, sl: <span className={styles.sl} />, bad: <b className="num" data-bad={linkBad > 0 || undefined} /> }}
+                components={{ long: <span className={styles.long} data-fold="1" />, num: <b className="num" />, sl: <span className={styles.sl} />, bad: <b className="num" data-bad={linkBad > 0 || undefined} /> }}
               />
             )}
             <span className={styles.lamp} role="status">
               <StatusLamp
-                size="sm"
                 state={offline ? 'broken' : unreadAt != null ? 'warning' : paused ? 'paused' : 'ok'}
                 label={offline ? t('common:status.disconnected') : unreadAt != null ? t('now.readFailed') : paused ? t('common:status.paused') : t('now.live')}
-                onDark
               />
               {staleAt || unreadAt ? <Trans t={t} i18nKey="now.asOf" values={{ time: formatClock(staleAt || unreadAt || 0) }} components={{ num: <span className="num" /> }} /> : null}
             </span>
@@ -373,7 +371,7 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
               held
               items={[
                 { keys: ['Q', 'E'], label: t('now.keys.switchTab') },
-                { keys: ['1', '9'], label: t('now.keys.jumpTab') },
+                { keys: ['1', '9'], label: t('now.keys.jumpTab'), more: true },
                 { keys: ['Space'], label: t('common:actions.pause'), more: true },
                 { keys: ['esc'], label: node ? t('shared.deselect') : t('common:nav.home') },
               ].map((it) => ({ ...it, keys: it.keys.map((k) => keyText(k)) }))}
@@ -382,10 +380,10 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
         }
         actions={
           <>
-            <Btn size="sm" icon={paused ? 'play' : 'stop'} disabled={offline} disabledReason={t('shared.agentdGone')} onClick={togglePause}>
+            <Btn icon={paused ? 'play' : 'stop'} disabled={offline} disabledReason={t('shared.agentdGone')} onClick={togglePause}>
               {paused ? t('common:actions.continue') : t('common:actions.pause')}
             </Btn>
-            <Btn size="sm" icon="copy" onClick={act.copyDiag}>
+            <Btn icon="copy" onClick={act.copyDiag}>
               {t('now.copyDiag')}
             </Btn>
             <Menu

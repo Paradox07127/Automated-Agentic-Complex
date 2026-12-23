@@ -8,6 +8,7 @@ import type { ProcessState, StreamEvent } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { DIAG_STATE } from '../../src/mock/diag';
 import { setDevMode } from '../../src/shell/devMode';
+import { HeaderSlotContext } from '../../src/shell/headerSlot';
 import { ToastHost } from '../../src/shell/toast';
 import { NOW } from '../../src/mock/fixtures';
 import { DiagPage } from '../../src/pages/diag/Page';
@@ -283,5 +284,65 @@ describe('diag reads off the tabs that show them', () => {
     moving('proc');
     await screen.findByRole('tablist', { name: '诊断页签' });
     await waitFor(() => expect(every.mock.calls.filter((c) => c[1] === 2000)).toHaveLength(1));
+  });
+});
+
+describe('diag top and bottom bars', () => {
+  const made: HTMLElement[] = [];
+  /** The page on `tab` inside the shell's slots: the top's tab plate and readouts, and the bottom bar. */
+  function inShell(tab: string) {
+    const slot = () => {
+      const el = document.body.appendChild(document.createElement('div'));
+      made.push(el);
+      return el;
+    };
+    const [tabs, right, action, bottom] = [slot(), slot(), slot(), slot()];
+    window.location.hash = `#/diag?tab=${tab}`;
+    const root = createRootRoute({
+      component: () => (
+        <HeaderSlotContext.Provider value={{ tabs, right, action, bottom }}>
+          <DiagPage />
+        </HeaderSlotContext.Provider>
+      ),
+    });
+    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1&tab=${tab}`] }) });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    return { tabs, right, bottom };
+  }
+  afterEach(() => {
+    for (const el of made.splice(0)) el.remove();
+  });
+
+  it.each(['overview', 'turns', 'lanes'])('on %s the tabs lie straight in the top\'s plate, so a narrow window gets its arrow to the tabs past the end', async (tab) => {
+    const slots = inShell(tab);
+    const list = await within(slots.tabs).findByRole('tablist', { name: '诊断页签' });
+    expect(list.parentElement).toBe(slots.tabs);
+  });
+
+  it('总览\'s readouts fold 服务 away before the bar cuts its 实时 lamp', async () => {
+    const slots = inShell('overview');
+    expect((await within(slots.right).findByText('服务')).hasAttribute('data-fold')).toBe(true);
+  });
+
+  it('总览\'s 实时 lamp is drawn as on 对话轮次', async () => {
+    const look = async (tab: string) => {
+      const slots = inShell(tab);
+      const lamp = (await within(slots.right).findByText('实时')).closest<HTMLElement>('[data-stub="StatusLamp"]')!;
+      const seen = { size: lamp.dataset.size, onDark: lamp.dataset.onDark };
+      cleanup();
+      return seen;
+    };
+    expect(await look('overview')).toEqual(await look('turns'));
+  });
+
+  it('总览\'s bottom keys are one height: 暂停 and 复制诊断信息 are the size of the 重启 menu key', async () => {
+    const slots = inShell('overview');
+    const size = async (name: RegExp) => (await within(slots.bottom).findByRole('button', { name })).dataset.size;
+    expect(await size(/暂停/)).toBe(await size(/重启/));
+    expect(await size(/复制诊断信息/)).toBe(await size(/重启/));
   });
 });
