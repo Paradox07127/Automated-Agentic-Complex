@@ -536,12 +536,15 @@ Outcome ax_overlays(const json::Value&) {
         if (exe->second == L"shellexperiencehost.exe" && std::wcscmp(type, L"Windows.UI.Core.CoreWindow") == 0) {
             banners.push(win32::rect(w.bounds));
         }
+        const bool input_host = exe->second == L"textinputhost.exe";
+        // An input method keeps its candidates above every window.
+        if (w.layer != 1 && !input_host) continue;
         DWORD thread = GetWindowThreadProcessId(w.hwnd, nullptr);
         auto known = answering.find(thread);
         if (known == answering.end()) {
             known = answering.emplace(thread, GetTickCount64() < deadline && uia::answers(w.hwnd)).first;
         }
-        if (known->second) windows.push_back({w.hwnd, exe->second == L"textinputhost.exe"});
+        if (known->second) windows.push_back({w.hwnd, input_host});
     }
     ULONGLONG now = GetTickCount64();
     DWORD left = now < deadline ? static_cast<DWORD>(deadline - now) : 0;
