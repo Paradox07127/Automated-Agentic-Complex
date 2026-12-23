@@ -37,6 +37,7 @@ import { DEV_WEB_FLAG, devWebServer } from '../common/dev-web.ts';
 import { type LookWindow, PushToTalk, replyLocale, voiceFrontWindow } from '../common/push-to-talk.ts';
 import { afterSeconds, sleep } from '../common/sleep.ts';
 import { startInstalls } from '../common/start-installs.ts';
+import { wishFile } from './component-wishes.ts';
 import { TurnMarks } from '../common/turn-marks.ts';
 import { agentdTts, diagTts, diagVoicePids, RuntimeState, type ServiceView } from '../common/runtime.ts';
 import { current, desktopBubble, desktopHotkeys, settingValues, stayInPlace } from '../common/settings.ts';
@@ -527,7 +528,8 @@ const supervisor = config && new AgentdSupervisor({
 });
 const agentdRestart = supervisor && coalescedRestart((full) => { void supervisor.restart(); restartServices('backend', full ? undefined : 'changed'); });
 const installs = agentdClient && agentdRestart && startInstalls({
-  agentd: agentdClient, used: () => composition?.inUse ?? null, saved: () => settingValues(readObject()), wait: sleep,
+  agentd: agentdClient, used: () => composition?.inUse ?? null, saved: () => settingValues(readObject()), wait: sleep, log: companionLog,
+  save: (values) => { saveSettings(configPath, values); settingsChanges.changed(Object.keys(values)); }, wishes: wishFile(supportDir, companionLog),
   changed: (list) => runtime.set({ installs: list }), restart: () => agentdRestart.restart(),
 });
 /** shellPlan of the plug-ins agentd runs with: a 重启后台 after a plug-in changed applies it to what starts with agentd. */
@@ -1157,7 +1159,7 @@ function opsContext(surface: Surface): OpsContext {
       agentdStateDir: config?.agentdStateDir ?? null },
     agentd: agentdClient, feedSource: store,
     diag: diagSource,
-    components: () => composition?.inUse ?? null,
+    components: () => composition?.inUse ?? null, installs,
     supervisor: supervisor && agentdRestart && {
       state: () => supervisor.state, pid: () => supervisor.pid, ...agentdRestart, avatar: () => rendererState,
       restartAvatar: renderer ? restartAfterPackageChange : undefined, avatarPid: () => renderer?.pid,
