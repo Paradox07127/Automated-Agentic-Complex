@@ -157,19 +157,20 @@ export const frontRunning = (runs: ReadonlyArray<{ run_id: string; state: string
 
 /**
  * The three reads behind the inline task, its panel and the conversation's requests (`/agent/runs` gives the live run).
- * They are 派发任务与定时任务's: with it off nothing is read, `refetch` included (a query's own refetch reads even while disabled).
+ * The tasks and runs are 派发任务与定时任务's: with it off only the requests are read. Nothing is read while disabled, `refetch`
+ * included (a query's own refetch reads even while disabled).
  */
 export function useChatTasks(conv: string | null, enabled: boolean) {
   const agent = usePlugins().personal_agent;
   const query = useQuery({
-    queryKey: ['chat-tasks', conv],
+    queryKey: ['chat-tasks', conv, agent],
     queryFn: async (): Promise<ChatTasks> => {
       const conn = await getBridge().agentd.connection();
       const [tasks, interactions, runs, ledger] = await Promise.all([
-        conversationTasks(conv ?? ''),
+        agent ? conversationTasks(conv ?? '') : [],
         get<{ requests: WireInteraction[] }>('/agent/interactions'),
-        get<{ runs: WireRun[] }>('/agent/runs'),
-        get<{ tasks: WireLedgerTask[] }>('/tasks'),
+        agent ? get<{ runs: WireRun[] }>('/agent/runs') : { runs: [] },
+        agent ? get<{ tasks: WireLedgerTask[] }>('/tasks') : { tasks: [] },
       ]).catch((e: unknown) => {
         throw loadError(e, conn, i18next.t('chat:load.tasks'));
       });
@@ -193,14 +194,14 @@ export function useChatTasks(conv: string | null, enabled: boolean) {
         ...(activeTurn ? { activeTurn } : {}),
       };
     },
-    enabled: enabled && agent && conv != null,
+    enabled: enabled && conv != null,
     staleTime: 5_000,
     refetchOnMount: 'always',
     // A run waiting for the user moves on only through feed events (agent_run, agent_interaction), which read these again.
     refetchInterval: (query) => (document.hidden ? false
       : query.state.data?.frontRunning || Object.values(query.state.data?.base.activeRuns ?? {}).some((r) => r.state === 'running') ? 30_000 : false),
   });
-  return { query, refetch: () => void (agent && query.refetch()) };
+  return { query, refetch: () => void (enabled && conv != null && query.refetch()) };
 }
 
 export interface ChatRuntime {

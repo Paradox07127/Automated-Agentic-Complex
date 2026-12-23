@@ -121,12 +121,13 @@ export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, r
                     {next.label}
                   </Btn>
                 )}
-                {r.failure?.retryable && retried[r.line_id] !== 'sent' && (
+                {retried[r.line_id] !== 'sent' && (
                   <Btn size="sm" variant="text" loading={sending || retried[r.line_id] === 'going'} onClick={() => retry(r)}>
                     {t('common:actions.retry')}
                   </Btn>
                 )}
-                {failed.code && <FixActions code={failed.code} omit={next?.to.page === 'settings' ? ['open_kernel'] : undefined} />}
+                {/* The next step's settings row opens the engine and tests it; the stored turn offers neither beside it. */}
+                {failed.code && <FixActions code={failed.code} omit={next?.to.page === 'settings' ? ['open_kernel', 'retest_model'] : undefined} />}
                 {dev && failed.detail && (
                   <Btn size="sm" variant="text" aria-expanded={!!raw[r.line_id]} onClick={() => setRaw((m) => ({ ...m, [r.line_id]: !m[r.line_id] }))}>
                     {t('common:actions.details')}

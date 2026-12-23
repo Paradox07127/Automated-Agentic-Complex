@@ -6,7 +6,7 @@ import { resumeOf, StopConfirm } from '../../features/task';
 import { getBridge } from '../../bridge';
 import { appNow } from '../../bridge/clock';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
-import { codeText } from '../../domain/errorText';
+import { bridgeFailure, codeText } from '../../domain/errorText';
 import { failedOf, storedFailure } from '../../domain/replyFailure';
 import { pronounOf } from '../../i18n';
 import { stopSpeech } from '../../shell/desktopOps';
@@ -21,6 +21,7 @@ import { MoreMenu, SnsHead, TimeMark } from '../../ui/game';
 import { navigate } from '../../shell/nav';
 import { createChatActions, type StopTarget } from './actions';
 import { CharTabs } from './CharTabs';
+import { ChatApproval } from './ChatApproval';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { ChatReadBanner } from './ChatReadBanner';
 import { Composer } from './Composer';
@@ -28,7 +29,7 @@ import { DeleteCard, SwapCard } from './ConvDialogs';
 import { ConvList } from './ConvList';
 import { LiveTail, nextOf } from './LiveTail';
 import { manageItems } from './manage';
-import { Examples, MessageList, timeLine, walkLines } from './MessageList';
+import { Examples, MessageList, timeLine, useOneTabStop, walkLines } from './MessageList';
 import { ChatEmpty, useChatMotion } from './motion';
 import { RosterEnd } from './RosterEnd';
 import { chatStream, runEndLabel } from './stream';
@@ -138,7 +139,10 @@ export function ChatPage() {
   const topBusy = convs.data?.busy ?? false;
   const owner = tasksQ.data?.runConversation ?? {};
   // Requests of this topic still waiting: the stream shows one line that leads to them on the tasks page.
-  const requests: Question[] = useMemo(() => (tasksQ.data?.base.questions ?? []).filter((r) => r.state === 'pending' && (r.conversation_id ?? owner[r.run_id ?? '']) === conv), [tasksQ.data, conv]);
+  const waits: Question[] = useMemo(() => (tasksQ.data?.base.questions ?? []).filter((r) => r.state === 'pending' && (r.conversation_id ?? owner[r.run_id ?? '']) === conv), [tasksQ.data, conv]);
+  // A role approval is decided at the stream's end, under the reply that waits for it.
+  const asks = waits.filter((r): r is Question & { interaction_kind: 'approval' } => r.interaction_kind === 'approval');
+  const requests = useMemo(() => waits.filter((r) => r.interaction_kind !== 'approval'), [waits]);
   // A line whose run stopped to ask the user a question is stored as a completed turn with no words too: only a trace
   // that settled completed makes such a turn an empty reply.
   const kept = useMemo(() => turns.messages.filter((m) => !(m.kind === 'ai' && m.state === 'completed' && !m.text.trim() && !m.guide_actions?.length && (!m.turn_id || traceRows.data?.get(m.turn_id)?.turn_state !== 'completed'))), [turns.messages, traceRows.data]);
@@ -185,10 +189,13 @@ export function ChatPage() {
     const live = liveCodes.current.get(turnId);
     const f = (errorLog.data && storedFailure(errorLog.data.records, turnId)) || (live ? { reason: codeText(live)!, code: live, detail: null } : null);
     if (!f && errorLog.isPending) return null;
-    const turn = history ? undefined : wire.find((w) => w.turn_id === turnId);
+    const at = history ? -1 : wire.findIndex((w) => w.turn_id === turnId);
+    const turn = wire[at];
     // Other sources store her cue as user_text, which he never said.
     const said = turn && (turn.source === 'text' || turn.source === 'voice') ? turn.user_text : undefined;
-    const retry = said ? { retry: () => void resend.current(said) } : {};
+    // A line already sent again and answered is not offered again.
+    const answered = wire.slice(at + 1).some((w) => w.user_text === said && w.state !== 'failed');
+    const retry = said && !answered ? { retry: () => void resend.current(said) } : {};
     return f ? { reason: f.reason, detail: dev ? f.detail : null, next: nextOf(f.code, dev) ?? null, ...retry } : { reason: t('turn.failedUnknown'), detail: null, next: null, ...retry };
   };
   const memsOf = (turnId: string | undefined) => ({ mems: (turnId && facts.data?.get(turnId)) || [], learned: turnId ? learnedOf(src, turnId) : [] });
@@ -296,17 +303,24 @@ export function ChatPage() {
   const noChar = character == null && !chars.isPending && !presentQ.isPending;
   // No topic yet: the input is there with example lines, and the first line opens a topic.
   const fresh = empty && !noChar && (state == null || state === 'empty');
+  useOneTabStop(scroller, !(fresh && replies.length === 0));
   const writable = (current != null && state == null && !empty) || fresh || listFailed;
   // Only a thread that shows a writable input takes files; elsewhere a drop is left alone.
   const takesFiles = writable && !history;
   const traceProps = dev ? { onOpenTrace: (turn: string) => navigate({ page: 'diag', tab: 'turns', turn }) } : {};
-  const tail = <LiveTail replies={replies} roleName={roleName} {...headUrl} frontTitle={headerRun ? (defaultTask?.title ?? null) : null} incomplete={feed.incomplete && replies.some((r) => !r.final)} runEnd={runEnd} onFront={openTask} onQueue={(t) => void actions.queueSide(t)} queueOff={queueOff} onRetry={(r) => actions.resend(r.said, r.options)} sending={sending} textOnly={textOnly} {...(history ? {} : { onQuote: quoteLive })} {...traceProps} />;
+  const tail = (
+    <>
+      <LiveTail replies={replies} roleName={roleName} {...headUrl} frontTitle={headerRun ? (defaultTask?.title ?? null) : null} incomplete={feed.incomplete && replies.some((r) => !r.final)} runEnd={runEnd} onFront={openTask} onQueue={(t) => void actions.queueSide(t)} queueOff={queueOff} onRetry={(r) => actions.resend(r.said, r.options)} sending={sending} textOnly={textOnly} {...(history ? {} : { onQuote: quoteLive })} {...traceProps} />
+      {asks.map((q) => <ChatApproval key={q.id} item={q} onDone={refetchTasks} />)}
+    </>
+  );
   let body;
   if (state === 'loading' || (!noChar && ((convs.isPending && !off) || (live && conv != null && turns.query.isPending && replies.length === 0)))) body = <Skel rows={6} />;
   else if (noChar)
     body = (
       <RosterEnd
         failed={chars.isError}
+        detail={bridgeFailure(chars.error).detail}
         onRetry={() => {
           void chars.refetch();
           void presentQ.refetch();
@@ -386,7 +400,7 @@ export function ChatPage() {
             <Examples onPick={(text) => setDraft({ text, topic: slot })} />
           </ChatEmpty>
         ) : (
-          <div className={styles.msgs} ref={scroller} data-g="messages" tabIndex={0} onKeyDown={walkLines}>
+          <div className={styles.msgs} ref={scroller} data-g="messages" role="log" aria-label={t('page.messages')} tabIndex={0} onKeyDown={walkLines}>
             <div>{body}</div>
           </div>
         )}

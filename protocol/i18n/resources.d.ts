@@ -2002,7 +2002,8 @@ export interface Resources {
       "view": "查看任务"
     },
     "roster": {
-      "failed": "读取角色列表失败：后台服务未响应",
+      "failed": "读取角色列表失败：{{reason}}",
+      "noAnswer": "后台服务未响应",
       "import": "前往角色页导入",
       "empty": "尚无可用角色",
       "emptyDesc": "对话需要一位角色来回复，目前还没有导入角色。AI 引擎的设置会保留；请先在角色页导入角色包，再回来开始对话。"
@@ -2010,6 +2011,7 @@ export interface Resources {
     "actions": {
       "failed": "{{what}}：{{reason}}",
       "stopFailed": "停止失败",
+      "decideFailed": "审批决定没有送出：{{reason}}。卡片还在，可以再点一次",
       "stopRequested": "已请求停止「{{title}}」",
       "resumeFailed": "未能继续执行",
       "resumed": "已继续执行",

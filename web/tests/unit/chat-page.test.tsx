@@ -6,7 +6,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { createQueryClient } from '../../src/data/queryClient';
 import type { MockRoute } from '../../src/mock';
-import { NOW, WIRE_RUNS } from '../../src/mock/fixtures';
+import { NOW, WIRE_INTERACTION_APPROVAL, WIRE_RUNS } from '../../src/mock/fixtures';
 import { C1, T1 } from '../../src/mock/fixtures/ids';
 import { WIRE_CONVERSATIONS } from '../../src/mock/fixtures/wire/chat';
 import { WIRE_TASK_ROWS } from '../../src/mock/fixtures/wire/work';
@@ -68,6 +68,75 @@ describe('chat page', () => {
     expect(document.activeElement).toBe(lines.at(-2));
     fireEvent.keyDown(lines.at(-2)!, { key: 'ArrowDown' });
     expect(document.activeElement).toBe(lines.at(-1));
+  });
+
+  it('the messages are a named log whose buttons take no Tab stop of their own, and the arrows reach them', async () => {
+    const thread = await mount('&demo=full');
+    const tag = await within(thread).findByRole('button', { name: /新增记忆 1 条/ });
+    const list = within(thread).getByRole('log', { name: '消息' });
+    const keys = [...list.querySelectorAll<HTMLElement>('button, a[href]')];
+    expect(keys.length).toBeGreaterThan(1);
+    expect(keys.filter((k) => k.tabIndex >= 0)).toEqual([]);
+    const row = tag.closest<HTMLElement>('[data-kind="ai"]')!;
+    let at = row.querySelector<HTMLElement>('[data-bub]')!;
+    at.focus();
+    for (let i = 0; i < 5 && at !== tag; i += 1) {
+      fireEvent.keyDown(at, { key: 'ArrowDown' });
+      at = document.activeElement as HTMLElement;
+    }
+    expect(at).toBe(tag);
+    fireEvent.keyDown(tag, { key: 'ArrowUp' });
+    expect(document.activeElement).not.toBe(tag);
+    expect(row.contains(document.activeElement)).toBe(true);
+  });
+
+  /** The shell's character.list rejects as bridge.ts sends a failure, and no character is on the desk either. */
+  function rosterFails(detail: string) {
+    const base = createFakeBridge({ surface: 'main', still: true });
+    const list = async () => {
+      throw Object.assign(new Error(`failed: ${detail}`), { code: 'failed', detail });
+    };
+    const request = (async (...a: Parameters<typeof base.agentd.request>) => {
+      const out = await base.agentd.request(...a);
+      return a[1] === '/state' ? { ...out, body: { ...(out.body as object), character: null } } : out;
+    }) as typeof base.agentd.request;
+    window.agenticComplex = { ...base, character: { ...base.character, list }, agentd: { ...base.agentd, request }, avatar: { ...base.avatar, onState: () => () => {} } };
+  }
+
+  it('a roster the shell cannot read says the shell’s reason, not that the background service is silent', async () => {
+    rosterFails('未配置角色库目录');
+    const thread = await mount();
+    expect(await within(thread).findByText('读取角色列表失败：未配置角色库目录')).toBeTruthy();
+    expect(within(thread).queryByText(/后台服务未响应/)).toBeNull();
+  });
+
+  it('a roster read that fails with a code or a raw exception shows neither', async () => {
+    rosterFails('unsupported_catalog_schema');
+    const thread = await mount();
+    expect(await within(thread).findByText('读取角色列表失败：后台服务未响应')).toBeTruthy();
+    expect(within(thread).queryByText(/unsupported_catalog_schema/)).toBeNull();
+  });
+
+  it('a role approval her reply waits on is decided in the chat with the bubble’s 批准 / 拒绝, with 派发任务 off', async () => {
+    pluginsReset();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    const now = NOW / 1000;
+    const forget = { ...WIRE_INTERACTION_APPROVAL, conversation_id: C1, created_at: now - 5, expires_at: now + 120,
+      data: { ...WIRE_INTERACTION_APPROVAL.data, questions: [{ id: 'decision', question: '忘记记忆', options: [{ label: '允许' }, { label: '拒绝' }] }], preview: null, preview_text: '内容：管理员的测试颜色是青色（teal）。', job_id: null } };
+    let pending = [forget];
+    const answers: unknown[] = [];
+    const routes: MockRoute[] = [
+      { method: 'GET', path: '/agent/interactions', handler: () => ({ status: 200, body: { requests: pending } }) },
+      { method: 'POST', path: '/agent/interactions/:id/answer', handler: ({ body }) => (answers.push(body), (pending = []), { status: 200, body: {} }) },
+    ];
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes });
+    const thread = await mount();
+    const card = await within(thread).findByRole('article', { name: /忘记记忆/ });
+    expect(within(card).getByRole('button', { name: '拒绝' })).toBeTruthy();
+    fireEvent.click(within(card).getByRole('button', { name: /^批准/ }));
+    await waitFor(() => expect(answers).toEqual([{ expected_version: forget.revision, answers: { decision: ['允许'] } }]));
+    await waitFor(() => expect(within(thread).queryByRole('article', { name: /忘记记忆/ })).toBeNull());
   });
 });
 

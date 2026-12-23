@@ -179,6 +179,66 @@ describe('a failed chat turn says why and what to do next', () => {
     expect(seen).toBe(false);
   });
 
+  it('a line whose local model service is off offers the same keys live and once its turn is read back', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    let ended = false;
+    const at = NOW / 1000 - 5;
+    const stored: MockRoute = { method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 200, body: { before: null, turns: ended ? [
+      { id: 1, event_id: 'e1', source: 'text', character_id: 'aster', persona_revision: null, started_at: at, ended_at: at + 2, conversation_id: C1, turn_id: 'line-1', user_text: '你好', reply: '', state: 'failed' },
+    ] : [] } }) };
+    const say: MockRoute = { method: 'POST', path: '/conversations/:id/messages', handler: () => ({ status: 202, body: { line_id: 'line-1', generation: 43, run_id: 'run-1', runtime: 'codex' } }) };
+    const base = createFakeBridge({ surface: 'main', still: true, routes: [stored, say] });
+    let onEvent: ((e: StreamEvent) => void) | null = null;
+    const record = { source: 'agentd' as const, component: 'provider', message: 'text turn failed', trace_id: null, req: null, count: 1, at: NOW, code: 'local_model_offline', detail: null, turn_id: 'line-1' };
+    window.agenticComplex = { ...base, logs: { ...base.logs, errors: async () => ({ records: ended ? [record] : [] }) }, feed: { subscribe: (e) => ((onEvent = e), () => {}) } };
+    const emit = (event: string, data: unknown) => act(() => onEvent?.({ event, id: null, data: JSON.stringify(data) }));
+    const root = createRootRoute({ component: ChatPage });
+    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const thread = await screen.findByRole('region', { name: '消息' });
+    await within(thread).findByRole('textbox', { name: '消息' });
+    const row = await send(thread, '你好', 1);
+    fail(emit, 1, 'model_error', { code: 'local_model_offline', retryable: false, public_message: '-' });
+    await within(row).findByText(/本机的模型服务没有运行/);
+    const keys = (el: HTMLElement) => within(el).getAllByRole('button').map((b) => b.textContent);
+    const live = keys(row);
+    ended = true;
+    emit('line', { line_id: 'line-1', text_delta: '', final: true, conversation_id: C1, run_id: 'run-1', error: 'model_error', cancelled: false });
+    await waitFor(() => expect(thread.querySelector('[data-live="line-1"]')).toBeNull());
+    const read = (await within(thread).findByText(/本机的模型服务没有运行/)).closest('p')!;
+    expect(keys(read)).toEqual(live);
+  });
+
+  it('a failed line sent again with success offers no 重试 any more', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    const at = NOW / 1000 - 60;
+    const turn = { id: 1, event_id: 'e1', source: 'text', character_id: 'aster', persona_revision: null, started_at: at, ended_at: at + 2, conversation_id: C1, user_text: '讲个长故事' };
+    const stored: MockRoute = { method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 200, body: { before: null, turns: [
+      { ...turn, turn_id: 'line-cut', reply: '', state: 'failed' },
+      { ...turn, id: 3, event_id: 'e3', started_at: at + 10, ended_at: at + 12, turn_id: 'line-new', reply: '从前有座山。', state: 'completed' },
+    ] } }) };
+    const base = createFakeBridge({ surface: 'main', still: true, routes: [stored] });
+    const errors = async () => ({ records: [{ source: 'agentd' as const, component: 'agentd', message: 'text turn failed', trace_id: null, req: null, count: 1, at: NOW - 60_000, code: 'restarted_mid_reply', detail: null, turn_id: 'line-cut' }] });
+    window.agenticComplex = { ...base, logs: { ...base.logs, errors }, feed: { subscribe: () => () => {} } };
+    const root = createRootRoute({ component: ChatPage });
+    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const thread = await screen.findByRole('region', { name: '消息' });
+    await within(thread).findByText('从前有座山。');
+    expect(await within(thread).findByText(/回复写到一半时程序重新启动了/)).toBeTruthy();
+    expect(within(thread).queryByRole('button', { name: '重试' })).toBeNull();
+  });
+
   it('a reply cut off by the background service stopping ends at once with 重试, and the page says when the service restarts', async () => {
     const emit = bridge();
     const native = window.agenticComplex!;

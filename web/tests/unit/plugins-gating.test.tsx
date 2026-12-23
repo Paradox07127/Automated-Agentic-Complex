@@ -90,7 +90,8 @@ describe('core pages with the plug-ins at their defaults', () => {
     });
     return paths;
   }
-  const OFF_READS = /^\/(agent\/(tasks|runs|interactions)|tasks|schedules|observation|memory\/tasks)(\/|$)/;
+  // `/agent/interactions` is AI 对话's (PendingReads): a reply may wait for an approval with 派发任务 off.
+  const OFF_READS = /^\/(agent\/(tasks|runs)|tasks|schedules|observation|memory\/tasks)(\/|$)/;
 
   it('read nothing of 派发任务与定时任务, 屏幕感知 or 日报与简报 on 对话 and 记忆, and 记忆 opens on 档案 with 项目 and 回顾 已关闭', async () => {
     const paths = spyPaths();

@@ -203,7 +203,8 @@
     "view": "View Task"
   },
   "roster": {
-    "failed": "Couldn’t load the Operator list: the background service isn’t responding",
+    "failed": "Couldn’t load the Operator list: {{reason}}",
+    "noAnswer": "the background service isn’t responding",
     "import": "Import on the Operator Page",
     "empty": "No Operators Yet",
     "emptyDesc": "Chat needs an Operator to reply, and none is imported yet. Your AI engine setup is kept; import an Operator Pack on the Operator page, then come back here to chat."
@@ -211,6 +212,7 @@
   "actions": {
     "failed": "{{what}}: {{reason}}",
     "stopFailed": "Couldn’t stop",
+    "decideFailed": "Your decision wasn’t sent: {{reason}}. The card is still here, so you can press it again",
     "stopRequested": "Asked to stop “{{title}}”",
     "resumeFailed": "Couldn’t continue",
     "resumed": "Continued",

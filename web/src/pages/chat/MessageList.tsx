@@ -1,4 +1,4 @@
-import { Fragment, memo, useCallback, useMemo, useRef, type KeyboardEvent } from 'react';
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, type KeyboardEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Message, Question } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
@@ -169,18 +169,36 @@ export function Examples({ onPick }: { onPick: (text: string) => void }) {
   );
 }
 
-/** ↑ / ↓ in the message area, which is one Tab stop: from the area to its last line or first, from a line to the one before or after it. */
+const LINE = '[data-bub][tabindex]';
+const KEY = 'button:not(:disabled), a[href]';
+
+/** ↑ / ↓ in the message area, which is one Tab stop: from the area to its last line or first, from a line or a button in the
+ *  area to the line or button before or after it. */
 export function walkLines(e: KeyboardEvent<HTMLElement>) {
   if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
-  const lines = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-bub][tabindex]')];
-  const at = lines.indexOf(e.target as HTMLElement);
-  // A key in a line's menu or on one of its buttons is theirs.
+  const lines = [...e.currentTarget.querySelectorAll<HTMLElement>(LINE)];
+  const stops = [...e.currentTarget.querySelectorAll<HTMLElement>(`${LINE}, ${KEY}`)];
+  const at = stops.indexOf(e.target as HTMLElement);
+  // A key in a line's menu or a field is theirs.
   if (at < 0 && e.target !== e.currentTarget) return;
   const up = e.key === 'ArrowUp';
-  const next = at < 0 ? (up ? lines.at(-1) : lines[0]) : lines[at + (up ? -1 : 1)];
+  const next = at < 0 ? (up ? lines.at(-1) : lines[0]) : stops[at + (up ? -1 : 1)];
   if (!next) return;
   e.preventDefault();
   next.focus();
+}
+
+/** The buttons and links in `area` (shown while `shown`) take no Tab stop of their own: the area is one, and walkLines reaches them. */
+export function useOneTabStop(area: RefObject<HTMLElement | null>, shown: boolean) {
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    const off = () => el.querySelectorAll<HTMLElement>(`${KEY}, [tabindex="0"]`).forEach((k) => (k.tabIndex = -1));
+    off();
+    const watch = new MutationObserver(off);
+    watch.observe(el, { childList: true, subtree: true });
+    return () => watch.disconnect();
+  }, [shown]);
 }
 
 /** Keys by turn or request id; the user's lines have none, so time and text, told apart by their order. */
