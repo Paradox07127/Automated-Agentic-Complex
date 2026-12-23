@@ -3,8 +3,10 @@
 
 usage: check_notice.py [--notice PATH]
 Names come from the locks and lists the packaging reads: the runtime.python and service.mocap Python locks, the runtime
-npm trees of the web interface, the desktop shell and Pi, the voice engines' locks and LICENSES/, the motion capture
-component's notice, the voice model manifests and, where the checkout has them, the renderer's third_party/ directories.
+npm trees of the web interface, the desktop shell and Pi, the Electron and Node.js runtime locks, the native libraries
+whose licences build_components copies, the voice engines' locks and LICENSES/, the GSV text frontend's licences and nltk
+data, the motion capture component's notice, the voice model manifests and, where the checkout has them, the renderer's
+third_party/ directories.
 It checks only that each name is listed, not versions or licence texts.
 """
 import argparse
@@ -22,13 +24,19 @@ from pi_install_runtime import PRUNED_SCOPES  # noqa: E402
 MOCAP_LOCKS = 'mocap/requirements-instant-*.lock'
 NPM_PROJECTS = ('web', 'app/electron')
 PI_LOCK = 'agent/agentd/character_agent/pi-runtime/package-lock.json'
+# The runtimes these locks pin, by the names NOTICE gives them.
+RUNTIME_LOCKS = {'app/packaging/electron-runtime.lock.json': 'Electron', 'app/packaging/node-runtime.lock.json': 'Node.js'}
+BUILD_COMPONENTS = 'tools/release/build_components.py'
 VOICE = ('voice/gsv', 'voice/breeze')
+GSV_FRONTEND = 'voice/gsv/stage_frontend.py'
+GSV_FRONTEND_LOCK = 'voice/gsv/frontend.lock.json'
 MOCAP_COMPONENT = 'tools/release/build_mocap_component.py'
 MOCAP_SETUP = 'mocap/setup_windows.py'
 GSV_MODELS = 'agent/agentd/voice/gsv_base_manifest.json'
 BREEZE_MODELS = 'agent/agentd/voice/breeze_models.json'
 RENDERER = 'private/renderer'
-LICENSE_SUFFIX = re.compile(r'-(MIT|Apache-2\.0|BSD-\d-Clause)$')
+LICENCES = r'MIT|Apache-2\.0|BSD-\d-Clause'
+LICENSE_SUFFIX = re.compile(rf'-({LICENCES})$')
 REPOSITORY = re.compile(r'https://(?:huggingface\.co|github\.com)/([\w.-]+/[\w.-]+)/')
 
 
@@ -65,8 +73,10 @@ def constants(path, *names):
 
 
 def packages(root):
-    """{source: names} of packages, which NOTICE lists as items of comma-separated lists."""
+    """{source: names} of packages and runtimes, which NOTICE lists as items of comma-separated lists; the names of the
+    .lock sources are Python's, which compare normalized."""
     found = {lock: lock_names(root / lock) for lock in LOCKS if lock.endswith('.lock')}
+    found |= {lock: [name] for lock, name in RUNTIME_LOCKS.items()}
     found |= {path.relative_to(root).as_posix(): lock_names(path) for path in sorted(root.glob(MOCAP_LOCKS))}
     found |= {project + '/package-lock.json': sorted(npm_tree(root / project)) for project in NPM_PROJECTS}
     pi = json.loads((root / PI_LOCK).read_text(encoding='utf-8'))['packages']
@@ -78,11 +88,23 @@ def packages(root):
 def components(root):
     """{source: names} of components, which NOTICE may name anywhere in a line."""
     found = {}
+    # build_components copies the licence of each X_LICENSE and IMAGE_LICENSES entry.
+    found[BUILD_COMPONENTS] = []
+    for node in ast.parse((root / BUILD_COMPONENTS).read_text(encoding='utf-8')).body:
+        target = node.targets[0].id if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name) else ''
+        if target.endswith('_LICENSE'):
+            found[BUILD_COMPONENTS].append(target.removesuffix('_LICENSE').lower())
+        elif target == 'IMAGE_LICENSES':
+            found[BUILD_COMPONENTS] += [ast.literal_eval(key) for key in node.value.keys]
     for engine in VOICE:
         lock = json.loads((root / engine / 'lock.json').read_text(encoding='utf-8'))
         found[engine + '/lock.json'] = [key for key, value in lock.items() if isinstance(value, dict) and 'url' in value]
         found[engine + '/LICENSES'] = [LICENSE_SUFFIX.sub('', path.stem) for path in sorted((root / engine / 'LICENSES').rglob('*'))
                                        if path.is_file()]
+    frontend = constants(root / GSV_FRONTEND, 'LICENSES')['LICENSES'].values()
+    found[GSV_FRONTEND] = [re.sub(r'-LICENSE(\.txt)?$', '', name) for name in frontend if re.search(r'-LICENSE(\.txt)?$', name)]
+    nltk = json.loads((root / GSV_FRONTEND_LOCK).read_text(encoding='utf-8'))['nltk_data']
+    found[GSV_FRONTEND_LOCK] = [Path(entry['path']).stem for entry in nltk]
     notice = constants(root / MOCAP_COMPONENT, 'NOTICE')['NOTICE']
     found[MOCAP_COMPONENT] = [Path(line.split()[0]).name for line in notice.splitlines()[1:] if line.strip()]
     setup = constants(root / MOCAP_SETUP, 'INSTANTHMR_CODE', 'INSTANTHMR_MODEL', 'OTHER_MODELS')
@@ -97,20 +119,24 @@ def components(root):
 
 
 def listed(text):
-    """The normalized names NOTICE gives as list items: a word alone between commas or full stops, or before a '('."""
+    """The names NOTICE gives as list items: a word alone between commas or full stops, or before a '('."""
     names = set()
     for segment in re.split(r',\s*|\.\s+|\.$|;\s*|\n', text, flags=re.M):
         match = re.match(r'\s*(\S+?)(?:\s*$|\s+\()', segment)
-        if match: names.add(normalized(match[1]))
+        if match: names.add(match[1])
     return names
 
 
 def missing(text, root=ROOT):
     """[(source, name)] of the names text does not list."""
     items, lower = listed(text), text.lower()
-    gaps = [(source, name) for source, names in packages(root).items() for name in names if normalized(name) not in items]
+    python = {normalized(item) for item in items}
+    gaps = [(source, name) for source, names in packages(root).items() for name in names
+            if (normalized(name) not in python if source.endswith('.lock') else name not in items)]
+    # A component's name counts as a whole name or as the start of its licence text's name (ggml-MIT.txt), not as a part
+    # of a longer name such as ggml-llama.cpp.
     gaps += [(source, name) for source, names in components(root).items() for name in names
-             if not re.search(r'(?<![\w.])' + re.escape(name.lower()) + r'(?!\w)', lower)]
+             if not re.search(rf'(?<![-\w.]){re.escape(name.lower())}(?!\w|-(?!(?i:{LICENCES})\b))', lower)]
     return gaps
 
 

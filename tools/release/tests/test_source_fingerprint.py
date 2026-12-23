@@ -42,8 +42,10 @@ class SourceFingerprintTests(unittest.TestCase):
                 props.write_bytes(b'two')
                 self.assertNotEqual(source_fingerprint.compute(root)[1], first[1])
 
-    def test_the_shipped_mocap_code_docs_and_protocol_files_enter_the_fingerprint(self):
-        shipped = ('mocap/server.py', 'docs/manual/start/a.md', 'docs/manual/index.json', 'docs/guides/x.md', 'docs/product.md',
+    def test_the_shipped_mocap_code_docs_protocol_and_renderer_library_files_enter_the_fingerprint(self):
+        # host-common compiles meshoptimizer from its third_party/, and the agentd component ships its licence.
+        shipped = ('private/renderer/common/third_party/meshoptimizer/simplifier.cpp',
+                   'private/renderer/common/third_party/meshoptimizer/LICENSE.md', 'mocap/server.py', 'docs/manual/start/a.md', 'docs/manual/index.json', 'docs/guides/x.md', 'docs/product.md',
                    'docs/product.en.md', 'docs/troubleshooting.md', 'docs/troubleshooting.en.md',
                    'docs/guides/build/x.md', 'docs/manual/dist/a.md', 'docs/manual/tests/index.json',
                    'docs/notices/2026-12-20-zero-deploy.md', 'docs/images/voice-settings.webp',

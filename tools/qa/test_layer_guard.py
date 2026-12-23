@@ -54,6 +54,16 @@ class LayerGuard(unittest.TestCase):
         self.assertFlags('LAYER app/electron/src/preload/index.ts:1 imports ../main/x.ts: src/preload runs in the '
                          'renderer and does not import src/main. Move the shared piece into src/common')
 
+    def test_imports_are_read_across_lines_and_not_from_strings_comments_or_regular_expressions(self):
+        self.source('app/electron/src/common/b.ts',
+                    "import\n  * as api from \"../main/api.ts\";\n"
+                    "const s = \"import x from '../main/in-string.ts'\"; // import y from '../main/in-comment.ts'\n"
+                    "/* import z from\n   '../main/in-block.ts' */ const r = /['\"`]/g, half = 1 / 2;\n"
+                    "const t = `${s.replace(r, '`')} import w from '../main/in-template.ts'`;\n"
+                    "const m = await import(`../main/template.ts`);\nimport { ok } from './json.ts';\n")
+        self.assertFlags('LAYER app/electron/src/common/b.ts:2 imports ../main/api.ts: src/common is shared',
+                         'LAYER app/electron/src/common/b.ts:7 imports ../main/template.ts: src/common is shared')
+
     def test_infra_imports_only_infra_stdlib_and_third_party(self):
         self.source('agent/agentd/infra/paths.py', 'import os\nimport httpx\nimport fsutil\nfrom infra import store\n'
                                                    'def later():\n    from character import x\n')

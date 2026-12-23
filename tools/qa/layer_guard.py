@@ -10,9 +10,17 @@ from pathlib import Path
 SHELL = 'app/electron/src/'
 AGENTD = 'agent/agentd/'
 ALLOW = 'tools/qa/layer_guard_allow.json'
-# `from '…'` (import, import type, export), `import '…'`, `import('…')` and `require('…')`.
-TS_IMPORT = re.compile(r'''(?:\bfrom|\bimport\s*\(?|\brequire\s*\()\s*['"]([^'"]+)['"]''')
-TS_COMMENT = re.compile(r'^\s*(?://|/?\*).*$', re.M)
+# `from '…'` (import, import type, export), `import '…'`, `import('…')` and `require('…')`, read from code_only's text,
+# whose strings are blank between their quotes.
+TS_IMPORT = re.compile(r'''(?:\bfrom|\bimport\s*\(?|\brequire\s*\()\s*(?=['"`])''')
+TS_SPECIAL = re.compile(r'''[/'"`{}]''')
+TS_STRING = re.compile(r'''(['"])((?:\\.|(?!\1)[^\\\n])*)\1?''', re.S)
+TS_TEMPLATE = re.compile(r'\\.|`|\$\{', re.S)
+TS_REGEX = re.compile(r'/(?:[^/\\\[\n]|\\.|\[(?:[^\]\\\n]|\\.)*\])*/?')
+# After these a `/` starts a regular expression, after anything else it divides.
+TS_REGEX_AFTER = set('(,=:[!&|?{};+-*%<>~^') | {''}
+TS_REGEX_WORDS = {'return', 'typeof', 'case', 'do', 'else', 'in', 'of', 'new', 'delete', 'void', 'throw', 'instanceof',
+                  'yield', 'await'}
 SHARED = 'src/common is shared by main and preload and imports neither'
 SHELL_RULES = {
     ('common', 'main'): (SHARED, 'Move the shared type into src/common, or move this code into src/main'),
@@ -35,12 +43,81 @@ def ls_files(root, *paths):
     return sorted({p.decode('utf-8', 'surrogateescape') for p in out.split(b'\0') if p})
 
 
+def code_only(text):
+    """(text with its comments, regular expressions and the insides of its strings blanked, line breaks kept,
+    {offset of each string's opening quote: its text}); a template string with ${…} has no entry."""
+    def blank(s):
+        return re.sub(r'[^\n]', ' ', s)
+    out, strings, holes = [], {}, []
+    pos, braces, last = 0, 0, ''
+
+    def template(at, opening):
+        """Scans from at, inside a template string, to its closing backtick or its next ${."""
+        nonlocal pos
+        for m in TS_TEMPLATE.finditer(text, at):
+            if m[0] == '`':
+                if opening is not None:
+                    strings[opening] = text[at:m.start()]
+                out.append(blank(text[at:m.start()]) + '`')
+                pos = m.end()
+                return
+            if m[0] == '${':
+                holes.append(braces)
+                out.append(blank(text[at:m.start()]) + '${')
+                pos = m.end()
+                return
+        out.append(blank(text[at:]))
+        pos = len(text)
+
+    while m := TS_SPECIAL.search(text, pos):
+        chunk, c, at = text[pos:m.start()], m[0], m.start()
+        out.append(chunk)
+        if chunk.strip():
+            last = chunk.rstrip()
+        if c in '\'"':
+            s = TS_STRING.match(text, at)
+            strings[at] = s[2]
+            out.append(c + blank(s[2]) + s[0][len(s[2]) + 1:])
+            pos, last = s.end(), c
+        elif c == '`':
+            out.append(c)
+            template(at + 1, at)
+            last = c
+        elif c == '}' and holes and holes[-1] == braces:
+            holes.pop()
+            out.append(c)
+            template(at + 1, None)
+            last = '`'
+        elif c in '{}':
+            braces += 1 if c == '{' else -1
+            out.append(c)
+            pos, last = at + 1, c
+        elif text.startswith('//', at) or text.startswith('/*', at):
+            end = text.find('\n', at) if text[at + 1] == '/' else text.find('*/', at + 2) + 2
+            end = len(text) if end < at + 2 else end
+            out.append(blank(text[at:end]))
+            pos = end
+        else:
+            word = re.search(r'[\w$]+$', last)
+            if word[0] in TS_REGEX_WORDS if word else last[-1:] in TS_REGEX_AFTER:
+                r = TS_REGEX.match(text, at)
+                out.append(blank(r[0]))
+                pos, last = r.end(), '/'
+            else:
+                out.append(c)
+                pos, last = at + 1, c
+    out.append(text[pos:])
+    return ''.join(out), strings
+
+
 def shell_imports(root, path):
     """(line, specifier, importing layer, imported layer or None) for each import in a shell source."""
-    text = TS_COMMENT.sub('', (root / path).read_text(encoding='utf-8', errors='replace'))
+    text, strings = code_only((root / path).read_text(encoding='utf-8', errors='replace'))
     layer = path[len(SHELL):].split('/', 1)[0]
     for match in TS_IMPORT.finditer(text):
-        spec = match.group(1)
+        spec = strings.get(match.end())
+        if not spec:
+            continue
         target = posixpath.normpath(posixpath.join(posixpath.dirname(path), spec)) if spec.startswith('.') else ''
         into = target[len(SHELL):].split('/', 1)[0] if target.startswith(SHELL) else None
         yield text.count('\n', 0, match.start()) + 1, spec, layer, into

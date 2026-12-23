@@ -13,7 +13,7 @@ from pathlib import Path, PurePosixPath
 RENDERER = 'private/renderer'
 # The player core's and host-common's static libraries, which core/build.sh and common/build.sh build and the host links.
 RENDERER_LIBRARIES = [f'{RENDERER}/core/src', f'{RENDERER}/core/include', f'{RENDERER}/core/third_party',
-    f'{RENDERER}/common/src', f'{RENDERER}/common/include']
+    f'{RENDERER}/common/src', f'{RENDERER}/common/include', f'{RENDERER}/common/third_party']
 # The motion, outfit and model importers and the live Kimodo retarget staged in the agentd component's content/.
 CONTENT_SOURCES = ('characters/agentic_complex_build/import_vmd.py', 'characters/agentic_complex_build/common.py',
     'characters/agentic_complex_build/stance.py', 'characters/packaging/container.py', 'characters/packaging/native_bundle.py', 'characters/packaging/neutral_package.py',

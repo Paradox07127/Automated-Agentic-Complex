@@ -20,7 +20,7 @@ def main():
     args = parser.parse_args()
     run = args.support_dir / "run"
     client = ComputerControlClient(ComputerControlConfig(str(run / "computer-control.sock")), args.session, allow_control=args.exercise_fixture)
-    target = {"bundle_id": "local.agenticcomplex.controlfixture"}
+    fixture = "local.agenticcomplex.controlfixture"
     checks = []
 
     def emit(name, **fields):
@@ -37,8 +37,13 @@ def main():
             raise RuntimeError("Fixture element was missing or ambiguous; no action taken")
         return candidates[0]
 
-    status = client.call("desktop_status", {"target": target})
+    status = client.call("desktop_status", {"target": {"bundle_id": fixture}})
     emit("status", enabled=status["enabled"], ax_trusted=status["ax_trusted"], windows=len(status.get("windows", [])))
+    # The shell also matches an app by its exe or shown name, so only a window of this exact id is read, by pid and window.
+    windows = [w for w in status.get("windows", []) if w["bundle_id"] == fixture]
+    if len(windows) != 1:
+        raise RuntimeError("Fixture window was missing or ambiguous; no action taken")
+    target = {"pid": windows[0]["pid"], "window_id": windows[0]["window_id"]}
     snapshot = observe()
     emit("observation", lines=snapshot["lines"], includes_image="image" in snapshot)
     if not args.exercise_fixture:
