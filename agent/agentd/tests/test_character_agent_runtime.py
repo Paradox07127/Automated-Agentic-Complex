@@ -107,7 +107,7 @@ class RuntimeTests(unittest.TestCase):
         return KnowledgeService(memory=self.memory, history=self.history, egress=EgressPolicy(),
                                 permitted=lambda source, row: self.permissions.get(source, False))
 
-    def factory(self, definitions):
+    def factory(self, definitions, harness_tools=True):
         self.definitions.append(definitions)
         session = FakeSession(self.script); self.sessions.append(session)
         return session
@@ -115,14 +115,14 @@ class RuntimeTests(unittest.TestCase):
     def make_runtime(self, run_store=None):
         """tearDown closes the runtime's store."""
         store = run_store or RunStore(self.root / 'runtime' / 'runs.sqlite')
-        return PersonalAgentRuntime(self.root / 'runtime', self.factory, self.knowledge, self.workspace,
+        return PersonalAgentRuntime(self.root / 'runtime', self.factory, self.workspace, egress=EgressPolicy(),
                                     run_store=store, tools=ToolGateway(store),
                                     tasks=self.tasks, backend='test-adapter', model='test-model',
                                     event_sink=self.events.append)
 
     def run_agent(self, run='run-1', **kwargs):
         values = dict(run_id=run, text='Please help with the report', system_prompt='You are a personal companion.',
-                      history=[], character_id='one', generation=1, scope_id=self.scope)
+                      history=[], character_id='one', generation=1, scope_id=self.scope, knowledge=self.knowledge())
         values.update(kwargs)
         return self.runtime.run(**values)
 
@@ -381,17 +381,13 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(duplicate.error, 'duplicate_run')
 
     def test_factory_failure_releases_serialization_lock(self):
-        original = self.runtime.knowledge_factory
-        self.runtime.knowledge_factory = lambda: (_ for _ in ()).throw(ValueError('knowledge_unavailable'))
-        try:
-            failed = self.run_agent()
-        except Exception as error:
-            self.fail('knowledge_factory exception escaped run cleanup: ' + type(error).__name__)
-        self.assertIsNotNone(failed.error)
-        self.runtime.knowledge_factory = original
+        original = self.runtime.session_factory
+        self.runtime.session_factory = lambda *_: (_ for _ in ()).throw(ValueError('runtime_unavailable'))
+        self.assertEqual(self.run_agent().error, 'runtime_unavailable')
+        self.runtime.session_factory = original
         result = []; worker = threading.Thread(target=lambda: result.append(self.run_agent('run-2')), daemon=True)
         worker.start(); worker.join(1)
-        self.assertFalse(worker.is_alive(), 'knowledge factory failure leaked _serial')
+        self.assertFalse(worker.is_alive(), 'session factory failure leaked _serial')
         self.assertIsNone(result[0].error)
 
     def test_trace_omits_prompt_tool_arguments_results_and_generated_text(self):

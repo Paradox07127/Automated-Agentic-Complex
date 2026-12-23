@@ -19,7 +19,7 @@ from character_agent.integration import CharacterAgentController
 from daemon.agentd_server import AgentdServer
 from infra.store import open_store
 from personal.history import History
-from support import deny_blacklist, enable_plugins, HANG, dev_character
+from support import deny_blacklist, enable_plugins, HANG, dev_character, model_services
 from personal.memory import Memory
 from test_character_agent_runtime import FakeSession
 from test_character_agent_runtime import chat
@@ -40,6 +40,7 @@ class DispatchToolTests(unittest.TestCase):
         self.server.state_dir = self.root; deny_blacklist(self.root / 'blacklist.json')  # lists that can be read and hide no session
         self.server.history, self.server.memory, self.server.tasks = History(self.db, character_id="birch"), Memory(self.db), TaskLedger(self.db)
         self.server.egress = EgressPolicy()
+        model_services(self.server, self.root, self.db)
         self.server.mouth = Mouth(**dev_character())
         self.script = chat; self.sessions = []
         self.controller = self.server.character_agent = CharacterAgentController(self.server, self.root, session_factory=self.factory)

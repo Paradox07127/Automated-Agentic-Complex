@@ -1,6 +1,4 @@
-"""Authenticated inspection/correction of provisional task context."""
 from character_agent.routes import service_or_refusal
-from route_registry import TASK_UNDERSTANDING_PATH
 
 
 def _service(server):
@@ -22,7 +20,6 @@ def route(handler, method, path):
         return reply(*snapshot(server))
     refused, service = _service(server)
     if refused: return reply(*refused)
-    if method != 'POST' or not TASK_UNDERSTANDING_PATH.fullmatch(path): return reply(405, {'error':'method_not_allowed'})
     try:
         body = handler.body()
         return reply(200, service.correct_task(path.split('/')[2], body['revision'], action=body.get('action'), text=body.get('text')))

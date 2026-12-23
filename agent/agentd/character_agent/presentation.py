@@ -6,24 +6,22 @@ from character_agent.harness.transport import HarnessError
 
 class PreparedReply:
     history_text = None  # what the mouth's history keeps of the turn's text, when not the text stream gets
-    history_lock = None  # the lock guarding mouth.history mutations; the turn sets it before stream()
+    history_lock = None  # guards mouth.history; the turn sets it before stream()
     turn = None  # the turn stream() put in the mouth's history, once it did
 
     def __init__(self, mouth, text, model, usage=None, facts=None, error=None, *, failure=None, final_item_id=None,
                  remember=True, guide_actions=None):
-        """remember False: the line is delivered but its turn stays out of the mouth's history. failure: the failed
-        run's classify_failure result."""
-        self.history = mouth.history
-        self.remember = remember
-        self.max_turns = mouth.max_turns
-        self.model = model
-        self.usage = None
-        self.result_usage = SimpleNamespace(**(usage or {}))
-        self.text, self.error, self.run_failure = text, error, failure
-        self.final_item_id = final_item_id
-        self.facts = facts or {"trusted": [], "low_trust": []}
-        self.guide_actions = list(guide_actions or ())
+        """remember False: the line is delivered but its turn stays out of the mouth's history."""
+        self.history, self.max_turns = mouth.history, mouth.max_turns
+        self.model, self.usage, self.remember = model, None, remember
+        self._take(text, error, failure, usage, facts, final_item_id, guide_actions)
         self.dispatch_allowed = lambda: True
+
+    def _take(self, text, error, failure, usage, facts, final_item_id, guide_actions):
+        self.text, self.error, self.run_failure, self.final_item_id = text, error, failure, final_item_id
+        self.result_usage = SimpleNamespace(**(usage or {}))
+        self.facts = facts or {"trusted": [], "low_trust": []}
+        self.guide_actions = guide_actions or []
 
     def pick_facts(self, *_args, **_kwargs):
         return self.facts
@@ -34,19 +32,21 @@ class PreparedReply:
         if self.error:
             raise HarnessError(self.error, failure=self.run_failure)
         yield self.text
+        self._keep(text, self.text)
+
+    def _keep(self, text, reply):
         if self.dispatch_allowed():
             self.usage = self.result_usage
             if self.remember:
                 self.turn = [{"role": "user", "content": text if self.history_text is None else self.history_text},
-                             {"role": "assistant", "content": self.text}]
+                             {"role": "assistant", "content": reply}]
                 with self.history_lock:
                     self.history.append(self.turn)
                     del self.history[:-self.max_turns]
 
 
 def _rest(said, final, leads=()):
-    """What final adds to the text already said: its tail, or a prefix put after it; else what follows the longest of
-    leads (the whole items said before the last one) final starts with, or all of final."""
+    """What final adds to the text already said. leads: the whole items said before the last one."""
     if final.startswith(said):
         return final[len(said):]
     if said and final.endswith(said):
@@ -57,10 +57,8 @@ def _rest(said, final, leads=()):
 
 
 class StreamedReply(PreparedReply):
-    """A PreparedReply whose run is still writing it. The run calls delta() with the text of its top-level
-    commentary (the words before a tool call) and final answer, and ended() as it returns; the thread running
-    prepare calls prepared(). stream() yields each delta as it comes, then only what the final text adds to
-    the final answer's deltas."""
+    """A PreparedReply whose run is still writing it: the run calls delta() with its top-level commentary and final answer
+    and ended() as it returns; the thread running prepare calls prepared()."""
 
     history = property(lambda self: self._mouth.history)  # read only once an answer streams
     max_turns = property(lambda self: self._mouth.max_turns)
@@ -68,9 +66,9 @@ class StreamedReply(PreparedReply):
     def __init__(self, mouth):
         self._mouth, self.model, self.usage = mouth, None, None
         self.remember = True  # prepare's reply sets it
-        self._take("", None, None, None, None, None)
+        self._take("", None, None, None, None, None, None)
         self.dispatch_allowed = lambda: True
-        self.settled = lambda: None  # run in stream() once the final text, facts and final_item_id are known
+        self.settled = lambda: None  # run in stream() once the final text is known
         self.memory_changed = False  # the run changed memory: prepare needs the mouth lock its line holds
         self.reply = self.failure = None  # what prepare returned or raised
         self._parts = []
@@ -86,7 +84,7 @@ class StreamedReply(PreparedReply):
         with self._cv:
             if reply is not None:
                 self._take(reply.text, reply.error, reply.failure, reply.usage, reply.facts, reply.final_item_id,
-                           getattr(reply, "guide_actions", None))
+                           reply.guide_actions)
             self._ended, self.memory_changed = reply is not None, memory_changed
             self._cv.notify_all()
 
@@ -95,22 +93,16 @@ class StreamedReply(PreparedReply):
             if reply is not None and self._parts:  # with no delta yet, the line gets reply itself as before
                 if not self._ended:
                     self._take(reply.text, reply.error, reply.run_failure, vars(reply.result_usage), reply.facts,
-                               reply.final_item_id, getattr(reply, "guide_actions", None))
+                               reply.final_item_id, reply.guide_actions)
                 self.model, self.remember = reply.model, reply.remember
             self.reply, self.failure, self._done = reply, failure, True
             self._cv.notify_all()
 
     def begun(self):
-        """Waits for the first delta or prepare's end; True when there is a delta."""
+        """Waits for the first delta or prepare's end; whether there is a delta."""
         with self._cv:
             self._cv.wait_for(lambda: self._parts or self._done)
             return bool(self._parts)
-
-    def _take(self, text, error, failure, usage, facts, final_item_id, guide_actions=None):
-        self.text, self.error, self.run_failure, self.final_item_id = text, error, failure, final_item_id
-        self.result_usage = SimpleNamespace(**(usage or {}))
-        self.facts = facts or {"trusted": [], "low_trust": []}
-        self.guide_actions = list(guide_actions or ())
 
     def stream(self, text, _context):
         said, final_said, final_parts, leads, taken, item = [], [], [], [], 0, None
@@ -128,14 +120,14 @@ class StreamedReply(PreparedReply):
                 if not part:
                     continue
                 if final and final_said and part_item != item:
-                    leads += ["".join(final_said), "".join(final_parts)]  # the final items so far, with and without gaps
+                    leads += ["".join(final_said), "".join(final_parts)]
                 if said and part_item != item:
-                    # one blank line between items, counting the newlines either side already has
+                    # One blank line between items, counting the newlines either side already has.
                     told = "".join(said)
                     gap = "\n" * max(0, 2 - (len(told) - len(told.rstrip("\n"))) - (len(part) - len(part.lstrip("\n"))))
                     if gap:
                         said.append(gap)
-                        if final and final_said:  # a final text may join its items with the same gap
+                        if final and final_said:
                             final_said.append(gap)
                         yield gap
                 item = part_item
@@ -161,11 +153,4 @@ class StreamedReply(PreparedReply):
         if rest:
             said.append(rest)
             yield rest
-        if self.dispatch_allowed():
-            self.usage = self.result_usage
-            if self.remember:
-                self.turn = [{"role": "user", "content": text if self.history_text is None else self.history_text},
-                             {"role": "assistant", "content": "".join(said)}]
-                with self.history_lock:
-                    self.history.append(self.turn)
-                    del self.history[:-self.max_turns]
+        self._keep(text, "".join(said))

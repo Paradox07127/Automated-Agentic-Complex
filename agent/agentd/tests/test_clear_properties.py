@@ -98,6 +98,7 @@ class World:
         server.timeline = Timeline(paths.timeline_db(root), server.attention.blacklist)
         server.capture = build_capture(server.feed, server.attention, root, True, budget_db=db, budget_lock=lock)
         server.egress = EgressPolicy()
+        support.model_services(server, root, db, lock)
         server.share_page_text = server.share_typed_text = True
         server.mouth = Mouth(**support.dev_character())
         self.replies, self.hold, self.entered = [], None, threading.Event()

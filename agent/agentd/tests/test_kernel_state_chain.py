@@ -36,11 +36,11 @@ class Chain:
         self.workspace = WorkspaceService(self.root / 'workspace', egress=EgressPolicy())
         self.addCleanup(self.workspace.close)
         self.events = []
-        knowledge = lambda: KnowledgeService(memory=memory, history=history, egress=EgressPolicy(),
-                                             permitted=lambda source, row: False)
+        self.knowledge = lambda: KnowledgeService(memory=memory, history=history, egress=EgressPolicy(),
+                                                  permitted=lambda source, row: False)
         store = RunStore(self.root / 'runtime' / 'runs.sqlite')
         self.addCleanup(store.close)
-        self.runtime = PersonalAgentRuntime(self.root / 'runtime', self.make_session, knowledge, self.workspace,
+        self.runtime = PersonalAgentRuntime(self.root / 'runtime', self.make_session, self.workspace, egress=EgressPolicy(),
                                             run_store=store, tools=ToolGateway(store),
                                             tasks=TaskLedger(self.db), backend=self.backend, model='fixture',
                                             event_sink=self.events.append)
@@ -48,7 +48,7 @@ class Chain:
 
     def run_turn(self):
         return self.runtime.run(run_id='run-1', text='Read my notes', system_prompt='Synthetic assistant.', history=[],
-                                character_id='one', generation=1)
+                                character_id='one', generation=1, knowledge=self.knowledge())
 
     def assert_answered(self, answer):
         self.start_runtime()
@@ -68,7 +68,7 @@ class Chain:
 class AcpChainTest(Chain, AcpHarnessCase):
     backend = 'acp'
 
-    def make_session(self, definitions):
+    def make_session(self, definitions, harness_tools):
         store = self.runtime.store
         controller = SimpleNamespace(python=sys.executable, store=store, interactions=None, _acp_logins={},
                                      _harness_permission=lambda request, source, name: None)
@@ -97,7 +97,7 @@ class ClaudeChainTest(Chain, unittest.TestCase):
         self.root = Path(tmp.name)
         self.cli, _ = fake_cli(self.root)
 
-    def make_session(self, definitions):
+    def make_session(self, definitions, harness_tools):
         self.first_tool = definitions[0]['name']
         controller = SimpleNamespace(python=sys.executable,
                                      _selected_runtime=lambda config: {'path': self.cli, 'entry_supported': True},
@@ -127,7 +127,7 @@ class PiChainTest(Chain, unittest.TestCase):
         self.model = FixtureModel(['finished'])
         self.addCleanup(self.model.close)
 
-    def make_session(self, definitions):
+    def make_session(self, definitions, harness_tools):
         config = PiConfig(self.root / 'private', 'endfield-fixture', 'fixture', node=NODE, runtime_dir=RUNTIME,
                           auth_source='none', base_url=self.model.url)
         session = ManagedPiSession(config, definitions)

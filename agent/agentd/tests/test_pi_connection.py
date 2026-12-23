@@ -75,7 +75,7 @@ class PiConnectionCase(unittest.TestCase):
         c.settings = RuntimeSettings(c.state_dir)
         c.settings.data["workspace_dir"] = str(self.root / "workspace")
         c.harness_sites = {"harness.pi": str(site)}
-        c.session_factory_override = c.credential_override = None
+        c.session_factory_override = None
         c._auto_chosen = False
         c._pi_facts, c._pi_prices = None, {}
         c.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {"runtimes": self.rows, "scanned_at": 0})

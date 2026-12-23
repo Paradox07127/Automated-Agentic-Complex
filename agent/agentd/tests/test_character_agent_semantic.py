@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from support import enable_plugins, dev_character
+from support import enable_plugins, dev_character, model_services
 from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from character_agent.integration import CharacterAgentController
@@ -19,7 +19,6 @@ from personal.memory import Memory
 from daemon.agentd_server import AgentdServer
 from daemon.main import startup_privacy
 from infra.store import open_store
-from models.usage import UsageMeter
 from sessions.tasks import TaskLedger
 from test_character_agent_runtime import FakeSession
 
@@ -38,7 +37,7 @@ class SemanticTests(unittest.TestCase):
             s = self.server = AgentdServer(('127.0.0.1',48810),'hook','ui')
         s.character = 'aster'  # these fixtures start as aster and switch to birch
         s.memory, s.history, s.tasks, s.episodes = Memory(self.db,lock=lock), History(self.db,lock=lock,character_id=s.character), TaskLedger(self.db,lock=lock), Episodes(self.db,lock=lock)
-        s.egress = EgressPolicy(); s.mouth = Mouth(**dev_character()); s.usage = UsageMeter(self.db,lock=lock)
+        s.egress = EgressPolicy(); s.mouth = Mouth(**dev_character()); model_services(s,self.root,self.db,lock)
         self.sessions=[]; self.definitions=[]; self.reply={'no_new_knowledge':True,'projects':[],'memories':[]}
         self.during = lambda:None
         self.c = s.character_agent = CharacterAgentController(s,self.root,session_factory=self.factory)
@@ -181,7 +180,8 @@ class SemanticTests(unittest.TestCase):
         self.c.session_factory_override = factory
         runtime = self.c._ensure_runtime()
         worker = threading.Thread(target=lambda: replies.append(runtime.run(run_id=run_id, text='核对已存约定',
-            system_prompt='只使用已授权事实', history=[], character_id='aster', generation=self.server.turn_generation)), daemon=True)
+            system_prompt='只使用已授权事实', history=[], character_id='aster', generation=self.server.turn_generation,
+            knowledge=self.c.knowledge())), daemon=True)
         worker.start()
         try:
             self.assertTrue(read.wait(2))

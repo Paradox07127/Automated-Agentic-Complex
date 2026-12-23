@@ -449,7 +449,7 @@ class Spatial:
 
     def request_facing(self, yaw, reason, hold_seconds=60, valid=lambda:True, *,
                        trace_id=None, trace_turn_id=None, trace_epoch=None):
-        """An explicit decision of the model, which facing_decisions.validate has checked."""
+        """An explicit model/tool decision, never derived here from focus duration."""
         s = self.observe()
         with self._lock:
             self._trace_observed(s, "facing")

@@ -24,13 +24,6 @@ FACING_STATUS_TOOL = {'name':'avatar_facing_status','description':
     'requested_yaw is the requested target, not a live measurement; the body turns at most 30 degrees to either side, so beyond that the actual angle is 30 degrees.',
     'input_schema':{'type':'object','properties':{'behavior_id':{'type':'string','maxLength':64,'description':'Optional behavior_id from avatar_face; omit for the latest request.'}},'additionalProperties':False}}
 
-def validate(value):
-    yaw, hold, reason = value['yaw_degrees'], value['hold_seconds'], value['reason']
-    if type(yaw) not in (int, float) or not -180 <= yaw <= 180 \
-            or type(hold) not in (int, float) or not 1 <= hold <= 10 \
-            or not isinstance(reason, str) or not 1 <= len(reason) <= 200:
-        raise ValueError('invalid_facing_decision')
-
 
 GLANCE_LEASE = 6.0  # seconds; the renderer ends its eyes and body behaviors then
 GLANCE_OVER = 2.0  # hold_seconds of the face back toward the user that ends a glance

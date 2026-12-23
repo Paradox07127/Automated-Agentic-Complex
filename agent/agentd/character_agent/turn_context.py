@@ -31,32 +31,28 @@ SIDE_INSTRUCTIONS = (
     "A reminder asked for here is not set: say so, and that they can ask again once the current work is done.\n"
     "</side_session>")
 
-# Goes ahead of the user's own words when they reach the foreground run through C8 steer.
 STEER_NOTE = ("The user said this while you were working. A separate reply has already answered them aloud, so do not "
               "answer it again. If it changes what you are doing, adjust the work; otherwise continue.\n\n")
 
-# Leads the turn's last instructions while the system prompt carries a motion rule.
 MOTION_REMINDER = ("A [motion:...|seconds] marker may follow the intent marker when this line carries a clear feeling or "
                    "gesture: a greeting, good news, comfort, embarrassment or a goodbye.")
-# Follows the motion reminder: her last replies' [motion:] prompts, so one gesture does not repeat in every reply.
+# {} is her last replies' prompts; the note after it lists her library's others, which play at once when written again.
 MOTION_RECENT_NOTE = "Motions in your last replies: {}. Pick a different motion this time, or none."
-# Follows MOTION_RECENT_NOTE: her library's prompts but those, which play at once when written again.
 MOTION_LIBRARY_NOTE = "Motions you have done: {}. When a motion means the same, copy its description exactly."
-# Follows the style note, right before the user's words, while the motion driver is generated.
+# While the motion driver is generated.
 MOTION_ASKED_NOTE = ("The user may ask you to act something out, imitate something or play a game with you. Then your marker is no "
                      "listed act: write it yourself for exactly that thing. Asked for a duck, for example: "
                      "[motion:walks like a duck while swinging her arms|5].")
-# In place of all of the above while her posture holds her body (Spatial.holds_posture), which plays no [motion:].
+# While her posture holds her body, which plays no [motion:].
 MOTION_BUSY_NOTE = "No [motion:] marker this turn."
-# In its place on a turn the user began, while she can stand up from her seat (Spatial.can_rise).
+# In its place on a turn the user began, while she can stand up from her seat.
 MOTION_RISE_NOTE = ("You are seated. Write a [motion:...|seconds] marker only if this message of the user's asks you to do a motion: "
                     "you will stand up first by yourself, so leave standing up out of it, and going somewhere is not an act.")
 
-# Her last replies whose catchphrases the turn's tail names; with 8 to 11 phrases a card, about three stay barred at a time.
-CATCHPHRASE_REPLIES = 3
+CATCHPHRASE_REPLIES = 3  # of 8 to 11 phrases a card, about three stay barred at a time
 CATCHPHRASE_NOTE = ("Catchphrases in your last {} replies: {}. Word this reply another way from its first word; never "
                     "mention this note, those phrases or that you are avoiding them.")
-# The openings of her last lines on an <event>, named in the tail of a line she starts herself (proactive, ritual).
+# For a line she starts herself (proactive, ritual).
 OPENING_REPLIES = 3
 OPENING_NOTE = "Your last lines on an event opened with: {}. Open this one another way, without mentioning this note."
 _OPENING = re.compile(r"[^，。！？、；：…,.!?;:~\s]{1,8}")  # up to the first punctuation or space
@@ -64,7 +60,7 @@ _OPENING = re.compile(r"[^，。！？、；：…,.!?;:~\s]{1,8}")  # up to the
 CONTROLS_NOTE = "\nThe user's window, just read as its controls (the number that starts a line is that line's number):\n"
 GUIDE_NOTE = ("\nHow you explain a window and point at it, from your examples (your voice and length only: their windows and "
               "numbers are not this one):\n")
-# The turn directive beside a window's control tree while desktop_task is offered; {act} is ACT_WAY or ACT_OFF_WAY.
+# Beside a window's control tree while desktop_task is offered; {act} is ACT_WAY or ACT_OFF_WAY.
 WAYS_NOTE = ("The user's window is in the material as controls. Help the way they want it, judged by what they want to happen, "
              "not by single words:\n"
              "- Explain, when they ask where or what something is, or what happened: answer in your reply and point with "
@@ -82,8 +78,7 @@ ACT_OFF_WAY = ("- When they want it done for them, guide them with mode guide in
                "「帮我把字号改成 24」 or \"Change it for me\" is guide too, with that sentence.")
 
 
-# These hints are priorities for the existing foreground decision, never permissions or commands.
-# Match only the user's own words. In particular, a file or screen containing "click" is not a GUI request.
+# Priorities, never permissions. Only the user's own words match: a file that contains "click" is no GUI request.
 _PROGRAM = re.compile(r"脚本|命令行|批量|编译|跑测试|转换格式|重命名|スクリプト|一括|コマンド|"
                       r"\b(?:cli|script|shell|python|batch|rename|compile|run tests|csv|json|git)\b", re.I)
 _VISUAL = re.compile(r"实时协作|实时桌面|一边.*一边|边.{1,10}边|跟着我|标注|便签|圈出|画个|画一|简笔画|"
@@ -110,14 +105,12 @@ def execution_hint(text, offered):
 
 
 def controls_material(card, controls):
-    """The turn material of a window's control tree (daemon.turns), with card's guide examples after it."""
     guide = render_guide_examples(card)
     return CONTROLS_NOTE + controls + (GUIDE_NOTE + guide if guide else "")
 
 
 def ways_directive(offered):
-    """The turn directive on the ways to help with a window the turn holds as controls, naming only the ways offered
-    (offered: the turn's tool names); "" without desktop_task."""
+    """The ways to help with a window the turn holds as controls, naming only the offered ones; "" without desktop_task."""
     if "desktop_task" not in offered:
         return ""
     act, example = ACT_WAY if "desktop_act" in offered else ACT_OFF_WAY
@@ -125,7 +118,6 @@ def ways_directive(offered):
 
 
 def foreground_instructions(offered):
-    """The main session's rules, naming only the tools in offered (the names in this turn's tool table)."""
     verify = ", ".join(name for name in ("artifact_verify", "desktop_verify") if name in offered)
     receipts = "; ".join(part for part in (verify, "avatar_facing_status" if "avatar_facing_status" in offered else "") if part)
     return (
@@ -175,7 +167,7 @@ def foreground_instructions(offered):
         "</main_session>")
 
 
-# /say `surface` values as the context names them; api/speech.py accepts only these.
+# /say `surface` values as the context names them.
 SURFACE_NAMES = {
     'quick_input': 'desktop quick input',
     'bubble_reply': 'a reply to your bubble',
@@ -194,18 +186,17 @@ PROFILE_CHARS = 2000
 PROFILE_NOTE = "What you know about the user (their own stated preferences and agreements; follow the agreements):"
 LORE_TOPICS_NOTE = ("Topics of your own past and world (a topic's note comes in the turn's material when it comes up{}; "
                     "never recite one unasked):")
-RELATED_FACTS = 4  # confirmed memory facts a turn's context carries beside the profile, matched on the user's words
-RELATED_FACTS_CHARS = 1200  # characters of those facts' JSON (summed per item), the introducing sentence excluded
-RECALLED_EPISODE_CHARS = 1500  # characters of the JSON of the one episode a line that recalls an earlier time brings along
-SOURCE_PREVIEW_CHARS = 600  # characters of each current window's text in the observation block
+RELATED_FACTS = 4  # confirmed facts beside the profile, matched on the user's words
+RELATED_FACTS_CHARS = 1200  # of those facts' JSON
+RECALLED_EPISODE_CHARS = 1500  # of the JSON of the one episode a line that recalls an earlier time brings along
+SOURCE_PREVIEW_CHARS = 600  # of each current window's text in the observation block
 OBSERVATIONS_NOTE = ("Screen observations (inferred, not facts: never state them as fact; look back with observation_read or "
                      "observation_image, which also read changes not yet analyzed):")
 _LOCAL_TIME_SECONDS = re.compile(r"^(Local time: \d{4}-\d{2}-\d{2} \d{2}:\d{2}):\d{2}\b")
 
 
 def _extract_local_time(context):
-    """Splits a leading 'Local time: ...' line from server.context() and strips any seconds so the stable
-    prefix stays cacheable across turns."""
+    """(the leading 'Local time: ...' line without its seconds, the rest): apart, the rest stays cacheable across turns."""
     if not context.startswith("Local time: "):
         return "", context
     first, sep, rest = context.partition("\n")
@@ -213,9 +204,8 @@ def _extract_local_time(context):
 
 
 def render_observations(observed, offered):
-    """observations.context() as the turn's lines: tasks, facts and the current windows' text, without the ids, evidence
-    and queue figures the program keeps; "" when it holds none of them. offered: the turn's tool names, which decide
-    whether a window carries the id observation_read takes."""
+    """observations.context() as the turn's lines; "" when it holds none. A window carries its id only while
+    observation_read is offered."""
     lines = []
     if observed.get('error'):
         lines.append('Screen reading is not working right now.')
@@ -249,7 +239,6 @@ def render_observations(observed, offered):
 
 
 def _egressed(history, egress):
-    """history, a copy of the mouth's, changed in place to what the harness gets."""
     for turn in history:
         for message in turn:
             # Her lines may retell the screen; the user's own words keep their contacts.
@@ -260,9 +249,8 @@ def _egressed(history, egress):
 
 def assemble_turn_context(controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
                           source, side, resume_run_id, lore, egress, card, offered, knowledge, profile):
-    """Build turn context string and outside-context runtime directives.
-    offered: the tool names this turn's run offers the model; profile: the personal_profile items the system prompt
-    carries, which the related facts leave out."""
+    """(the turn's context, its directives). profile: the personal_profile items the system prompt carries, which the
+    related facts leave out."""
     used = []
     directives = []
     if not side and source in ("text", "voice") and trace.get("remember", True) and not resume_run_id:
@@ -275,7 +263,7 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
     held = False
     if front is not None and observed is not None:
         raw_text = front['text']
-        sanitized_text = redact(raw_text)[0]  # compared only: egress counts what leaves
+        sanitized_text = redact(raw_text)[0]
         for s in observed.get('current_sources', ()):
             meta = s.get('metadata') or {}
             if meta.get('app') not in (None, front.get('app')) or meta.get('title') not in (None, front.get('title')):
@@ -288,12 +276,11 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
                 break
     local_time_line, context = _extract_local_time(
         server.context(text, wait, refused, used, now=turn_started, window=not held, directives=directives))
-    if trace.get('controls'):  # the look's window as a control snapshot (daemon.turns), whose lines she can point at
+    if trace.get('controls'):
         context += controls_material(card, trace['controls'])
         ways = ways_directive(offered)
         if ways:
             directives.append(ways)
-    # Only the personal agent's tasks page shows a question's card and takes its answer.
     if not side and not resume_run_id and server.history and plugins.on('personal_agent'):
         asked = controller.interactions.pending_questions(server.history.conversations.active)
         if asked:
@@ -319,7 +306,7 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
     elif trace.get('reply_to'):
         replied = server.proactive_log and server.proactive_log.text(trace['reply_to']['kind'], trace['reply_to']['id'])
         if not replied and trace['reply_to']['kind'] == 'line' and server.history:
-            # Her answers are not in proactive_log: the line_id is the turn_id of its row in this conversation.
+            # Her answers are not in proactive_log.
             conversations = server.history.conversations
             row = conversations.turn(conversations.active, trace['reply_to']['id'], states=('completed', 'interrupted'),
                                      model=True)
@@ -348,15 +335,11 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
                       key=lambda job: (job['conversation_id'] != active, -job['updated_at']))[:10]
         jobs = [f"- {job['title'][:60]} ({job['state']})" + (" (this conversation)" if job['conversation_id'] == active else "")
                 for job in jobs]
-        while len("\n".join(jobs)) > 2000:
-            jobs.pop()
         owned = controller._job_tasks()
         tasks = [f"- {task['title'][:60]} ({task['state']})" + (" (this conversation)" if run['conversation_id'] == active else "")
                  for run in controller.store.tasks_since(server.character, now - 7 * 86400)
                  if run['task_id'] not in owned
-                 for task in [server.tasks.get(run['task_id']) if server.tasks else None] if task][:5]
-        while len("\n".join(tasks)) > 800:
-            tasks.pop()
+                 for task in [server.tasks.get(run['task_id'])] if task][:5]
         work = [line for label, items in (('Goals:', goals), ('Background jobs:', jobs), ('Tasks:', tasks)) if items
                 for line in [label] + items]
         if work:
@@ -384,11 +367,7 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
     directives_text = egress.observed("\n".join(directives)) if directives else ""
     server._line_context[cancel] = (line_id, {kind for kind, _ in used})
     # Stable material (lore) precedes dynamic per-turn context and Local time to maximize prompt prefix reuse.
-    parts = []
-    if lore_block:
-        parts.append(lore_block)
-    if dynamic_context:
-        parts.append(dynamic_context)
+    parts = [part for part in (lore_block, dynamic_context) if part]
     facts = knowledge.related_facts(text, {item["id"] for item in profile},
                                     limit=RELATED_FACTS, max_chars=RELATED_FACTS_CHARS)
     if facts:
@@ -419,10 +398,8 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
 def build_turn_prompts(controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
                        source, side, resume_run_id, scope_id, setting, card, motion, embodied, own_model, mouth,
                        history, lore, unheard, egress, offered, mode):
-    """Assemble system_prompt, before_input, egressed history, unheard text, context, knowledge, and directives.
-    offered: the tool names this turn's run offers the model; mode: the run's tool mode (tool_gateway.registry.MODES),
-    whose embodied_only turns get neither session's rules nor the personal instructions."""
-    phrases = getattr(mouth, "motion_phrases", None)
+    """Assemble system_prompt, before_input, egressed history, unheard text, context, knowledge, and directives."""
+    phrases = mouth.motion_phrases
     server.sync_privacy()  # a consent revoked in the saved config holds for the profile and observation context too
     knowledge = controller.knowledge(temporary=not trace.get("remember", True))
     knowledge.lore = mouth.lore
@@ -439,7 +416,7 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
         system += ("\nThis is a temporary conversation: nothing enters long-term memory, so propose no memory changes, write no files, "
                    "take no desktop actions and start no background work; only answer and read existing knowledge. If the user wants "
                    "those, ask them to switch back to a normal conversation first.")
-    # Stable for one character and one memory, so the prompt prefix stays cached across turns.
+    # Nothing here changes from turn to turn, so the prompt prefix stays cached.
     if profile:
         system += "\n" + PROFILE_NOTE + "".join(f"\n- {item['text']}" for item in profile)
     if mouth.lore is not None and mouth.lore.entries:
@@ -447,7 +424,6 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
             "".join(f"\n- {entry['keys'][0]}" for entry in mouth.lore.entries)
     if setting != "harness":
         system += "\n" + SYSTEM_RULE
-    # The card's style note, the reply language and her state come last, right before the user's words.
     mine = server.state_view.summary(prompt_user(card))  # "" with affects_behavior off or no character
     used = catchphrases_in(card, [turn[1]["content"] for turn in history[-CATCHPHRASE_REPLIES:]])
     on_event = [turn[0]["content"].startswith("<event ") for turn in history]
@@ -460,7 +436,7 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     held = reminded and server.spatial.holds_posture(asked=asked)
     rises = held and asked and server.spatial.can_rise()
     recent = server.motion.recent_prompts() if motion is True and not held else []
-    known = server.motion.library_prompts() if motion is True and not held else []  # in the tail: the system prompt stays cached
+    known = server.motion.library_prompts() if motion is True and not held else []
     before_input = (CATCHPHRASE_NOTE.format(CATCHPHRASE_REPLIES, ", ".join(f'"{p}"' for p in used)) + "\n" if used else "") + \
         (OPENING_NOTE.format(", ".join(f'"{o}"' for o in openings)) + "\n" if openings else "") + \
         (MOTION_RISE_NOTE + "\n" if rises else MOTION_BUSY_NOTE + "\n" if held else MOTION_REMINDER + "\n" if reminded else "") + \

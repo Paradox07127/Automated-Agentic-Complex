@@ -292,8 +292,9 @@ class C6SchemaTest(unittest.TestCase):
         server.state.on_event("dispatch_done")
         server.registry.ingest(normalize_claude({"hook_event_name": "UserPromptSubmit", "session_id": "s1",
                                                  "cwd": "/Users/demo/work/orbit"}))
+        server.usage = UsageMeter(self.db, lock=lock)
         controller = server.character_agent = CharacterAgentController(server, state)
-        server.usage = UsageMeter(self.db, limits=controller.settings.snapshot)
+        server.usage.limits = controller.settings.snapshot
         # A logged-in local Codex row as DiscoveryService._inspect builds it, so selected_runtime and
         # installed_runtimes are filled without probing this Mac.
         controller.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {"runtimes": [

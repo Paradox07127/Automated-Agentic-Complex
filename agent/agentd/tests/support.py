@@ -232,6 +232,14 @@ def local(day, hour, minute=0):
     return time.mktime((2026, 10, day, hour, minute, 0, 0, 0, -1))
 
 
+def model_services(server, root, db, lock=None):
+    """The model settings and usage meter main() gives a server before its character agent."""
+    from infra.secrets import MemorySecrets
+    from models.model_backends import ModelSettings
+    from models.usage import UsageMeter
+    server.models, server.usage = ModelSettings(root, MemorySecrets()), UsageMeter(db, lock=lock)
+
+
 def wait_for(predicate, timeout=5.0, step=0.02):
     """The last truthy predicate() within timeout seconds (checked once more at the deadline), else False."""
     deadline = time.monotonic() + timeout

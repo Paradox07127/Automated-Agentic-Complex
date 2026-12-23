@@ -162,9 +162,6 @@ HARNESSES = {
         session=_claude_session),
 }
 
-# DiscoveryService backend name -> settings backend.
-DISCOVERED = {h.discovery_name: key for key, h in HARNESSES.items() if h.discovery_name}
-
 
 def native_web(config):
     """The web tools ("search", "fetch") the config's kernel has of its own on a native turn."""

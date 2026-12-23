@@ -20,7 +20,7 @@ from daemon.agentd_server import AgentdServer
 from api.handler import Handler
 from infra.store import open_store
 from sessions.tasks import TaskLedger
-from support import enable_plugins, dev_character
+from support import enable_plugins, dev_character, model_services
 from test_character_agent_runtime import FakeSession
 from test_run_items import item
 import test_server
@@ -54,6 +54,7 @@ class AgentItemStreamTests(unittest.TestCase):
         lock = threading.RLock()
         s.history, s.memory, s.tasks = History(self.db, lock=lock, character_id="birch"), Memory(self.db, lock=lock), TaskLedger(self.db, lock=lock)
         s.egress = EgressPolicy()
+        model_services(s, root, self.db, lock)
         s.mouth = Mouth(**dev_character())
         s.speech = test_server.FakeRelay()
         self.frames = []

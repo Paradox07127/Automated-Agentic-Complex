@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from support import until, HANG, dev_character  # noqa: E402
+from support import until, HANG, dev_character, model_services  # noqa: E402
 from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from character_agent.integration import CharacterAgentController
@@ -40,6 +40,7 @@ class IntegrationFixture(test_server.FeedServerCase):
         domain_lock = threading.RLock()
         s.history, s.memory, s.tasks = History(self.db, lock=domain_lock, character_id=s.character), Memory(self.db, lock=domain_lock), TaskLedger(self.db, lock=domain_lock)
         s.egress = EgressPolicy()
+        model_services(s, self.root, self.db, domain_lock)
         s.mouth = Mouth(**dev_character())
         self.script = chat; self.sessions = []; self.definitions = []
         self.controller = s.character_agent = CharacterAgentController(s, self.root, session_factory=self.factory)
@@ -769,7 +770,7 @@ class ScopedCancelTests(unittest.TestCase):
         runtime = self.c._ensure_runtime()
         worker = threading.Thread(target=lambda: runtime.run(run_id=ident, text='synthetic foreground',
             system_prompt='role', history=[], character_id='aster', generation=generation, conversation_id=self.a,
-            scope_id=scope_id))
+            scope_id=scope_id, knowledge=self.c.knowledge()))
         worker.start(); self.addCleanup(lambda: (self.release.set(), worker.join(3)))
         self.wait(lambda: ident in self.sessions)
         return runtime
@@ -1015,6 +1016,7 @@ class RuntimeAutoSelectTests(test_server.FeedServerCase):
         domain_lock = threading.RLock()
         s.history, s.memory, s.tasks = History(self.db, lock=domain_lock, character_id=s.character), Memory(self.db, lock=domain_lock), TaskLedger(self.db, lock=domain_lock)
         s.egress = EgressPolicy()
+        model_services(s, self.root, self.db, domain_lock)
         s.mouth = Mouth(**dev_character())
         self.rows = []
         self.controller = s.character_agent = CharacterAgentController(s, self.root)

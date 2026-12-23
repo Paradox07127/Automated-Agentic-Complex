@@ -8,12 +8,11 @@ import threading
 import time
 import uuid
 
-from brain.egress import EgressPolicy
 from brain.voice_check import for_replay, out_of_voice
-from character_agent.services.interactions import REFUSED
+from character_agent.services.interactions import ASK_TOOL, REFUSED
 from character_agent.services.store import TERMINAL
 from character_agent.services.workspace import WorkspaceError, _validate_arguments
-from tool_gateway.registry import BUILTIN
+from tool_gateway.registry import BUILTIN, tool
 from brain.language import localized
 from infra.canonical_json import digest
 
@@ -26,10 +25,10 @@ def _tool_failed(value):
     code = error.get('code') if isinstance(error, dict) else error
     return bool(error or value.get('isError')) and code not in REFUSED.values()
 
-# The note added to a reply whose check failed, by reply language code; None takes the Chinese one.
-CHECK_NOTES = {'zh-Hans': {'failed': '（产物检查没通过，这项任务不算完成，检查结果在任务卡里。）'},
-               'en': {'failed': '(The output check did not pass, so this task is not complete; the results are on the task card.)'},
-               'ja': {'failed': '（成果物のチェックが通らなかったので、このタスクは完了扱いになりません。結果はタスクカードにあります。）'}}
+
+CHECK_FAILED = {'zh-Hans': '（产物检查没通过，这项任务不算完成，检查结果在任务卡里。）',
+               'en': '(The output check did not pass, so this task is not complete; the results are on the task card.)',
+               'ja': '（成果物のチェックが通らなかったので、このタスクは完了扱いになりません。結果はタスクカードにあります。）'}
 
 
 @dataclass
@@ -38,51 +37,42 @@ class AgentReply:
     model: str = ""
     usage: dict = field(default_factory=dict)
     error: str | None = None
-    # classify_failure's result for a failed run; its detail goes to the line.
+    failure: dict | None = None  # classify_failure's result
     failure: dict | None = None
     task_id: str | None = None
     result: dict | None = None
     facts: dict = field(default_factory=lambda: {"trusted": [], "low_trust": []})
     cost_usd: float | None = None
-    model_usage: dict = field(default_factory=dict)
     final_item_id: str | None = None
-    # Prompt tokens of the run's last model call; None when the harness did not report them.
+    # Prompt tokens of the run's last model call; None when unreported.
     context_tokens: int | None = None
     guide_actions: list = field(default_factory=list)
-    # {served_window, context_tokens, new} when the model's server kept only part of the prompt (prompt_truncated);
-    # new: the session's first such run.
+    # {served_window, context_tokens, new: the session's first such run} when the server kept only part of the prompt.
     prompt_truncated: dict | None = None
 
 
-TASK_TOOL = {"name": "task_plan", "description":
-             "Record the deliverable files of the user's request before producing them, so the product can track the task and check each output. "
-             "Use it once, at the start of work whose result is one or more files (a report, a sheet, a converted document), not to answer a question. "
-             "title is a short name for the task; outputs lists every file path you will write, and files require an authorized folder for this run. "
-             "It records a plan only: it grants no permission and marks no success, and each output still has to be written and checked with artifact_verify.",
-             "input_schema": {"type": "object", "properties": {
-                 "title": {"type": "string", "maxLength": 200},
-                 "outputs": {"type": "array", "maxItems": 12, "items": {"type": "string", "maxLength": 256}}},
-                 "required": ["title", "outputs"], "additionalProperties": False}}
+TASK_TOOL = tool("task_plan",
+    "Record the deliverable files of the user's request before producing them, so the product can track the task and check each output. "
+    "Use it once, at the start of work whose result is one or more files (a report, a sheet, a converted document), not to answer a question. "
+    "title is a short name for the task; outputs lists every file path you will write, and files require an authorized folder for this run. "
+    "It records a plan only: it grants no permission and marks no success, and each output still has to be written and checked with artifact_verify.",
+    {"title": {"type": "string", "maxLength": 200},
+     "outputs": {"type": "array", "maxItems": 12, "items": {"type": "string", "maxLength": 256}}}, ("title", "outputs"))
 
-PREVIOUS_ARTIFACT_TOOL = {"name": "artifact_read_previous", "description":
+PREVIOUS_ARTIFACT_TOOL = tool("artifact_read_previous",
     "Read the verified bytes of an artifact from the earlier run the user explicitly asked to continue; "
     "path is one of the previous_artifacts listed in the task checkpoint. "
     "Use it to revise or extend that earlier deliverable, not to read the user's current files. "
     "It only reads: it never reruns old actions, and an unknown or changed artifact returns an error. "
     "Write revisions in this run and verify them again; the old artifact is not this run's result.",
-    "input_schema": {"type": "object", "properties": {"path": {"type": "string"}},
-                     "required": ["path"], "additionalProperties": False}}
+    {"path": {"type": "string"}}, ("path",))
 
-# Prompt tokens of a turn's last model call before rebuilding the SDK session when the harness does not report
-# its context window; when reported, rebuild at three quarters of context_window. A smaller served_window wins.
-SESSION_CONTEXT_TOKENS = 96000
+SESSION_CONTEXT_TOKENS = 96000  # prompt tokens before the session is rebuilt when the harness reports no context window
 _UNREAD = object()
 
 
 def prompt_truncated(window, tokens):
-    """Whether an Ollama-style server holding the model with window dropped part of a prompt it counted as tokens: it
-    keeps only the last window // 2 tokens of a system prompt and turn too long for it, else drops the oldest messages
-    until the rest nearly fills the window. It answers either way without an error."""
+    """Ollama keeps window // 2 tokens of a too long turn, else drops old messages until the rest nearly fills it."""
     return window is not None and isinstance(tokens, int) and (tokens >= window - 64 or tokens == window // 2 + 2)
 
 
@@ -90,7 +80,6 @@ UNCHANGED_LEFT_OUT = "Lines left out here are unchanged since your earlier turns
 
 
 def _blocks(context):
-    """{heading: set of its "- " lines} of context; lines before any heading go under None."""
     blocks, heading = {}, None
     for line in context.split("\n"):
         if line.startswith("- "):
@@ -101,8 +90,7 @@ def _blocks(context):
 
 
 def _unsent(context, sent, last):
-    """context without the "- " lines in sent, and without a heading left with none; a block that lost a line of the
-    last turn's (last: _blocks of it) goes whole, since a line gone would read as left out and still true."""
+    """context without the "- " lines in sent; a block that lost a line since the last turn goes whole."""
     current = _blocks(context)
     whole = {heading for heading, items in last.items() if not items <= current.get(heading, set())}
     out, heading, skipped = [], None, False
@@ -119,20 +107,18 @@ def _unsent(context, sent, last):
     return UNCHANGED_LEFT_OUT + "\n" + "\n".join(out) if skipped else context
 
 
-# A Codex app directive line, e.g. ::browser-complete{title=…} or ::git-commit{cwd="…"}: no surface here consumes it.
+# A Codex app directive line, e.g. ::git-commit{cwd="…"}: no surface here consumes it.
 DIRECTIVE = re.compile(r"::[a-z][a-z0-9]*(?:-[a-z0-9]+)*\{(?:[A-Za-z_][\w-]*=[^\n]*)?\}[ \t]*\r?")
 DIRECTIVE_START = re.compile(r":{1,2}|::[a-z][a-z0-9-]*(?:\{[^\n]*)?")  # a line start that may still become one
 
 
 class _Directives:
-    """One text's directive lines dropped as it streams, outside code fences; a line that may become one waits for its end."""
     def __init__(self):
         self.held, self.start, self.fenced = "", True, False
 
     def feed(self, text, end=False):
         out, text, self.held = [], self.held + text, ""
         tail = "\r" if not end and text.endswith("\r") else ""  # it may be the first half of a \r\n
-        # A lone \r ends a directive line, but what follows it does not start a line.
         for line in re.findall(r"[^\r\n]*(?:\r\n?|\n)|[^\r\n]+", text[:len(text) - len(tail)]):
             whole, ended = line.endswith("\n"), line.endswith(("\n", "\r"))
             if self.start and not self.fenced and (ended or end) and DIRECTIVE.fullmatch(line.rstrip("\r\n")):
@@ -151,7 +137,6 @@ class _Directives:
 
 
 def _without_directives(events):
-    """The kernel's events with directive lines out of each item's text deltas and the final text."""
     open_items, sent, shown = {}, {}, {}  # each item's text as the kernel sent it and as it streamed out
     for event in events:
         key = event.get("item_id")
@@ -166,7 +151,6 @@ def _without_directives(events):
                     shown[item] += rest
                     yield {"type": "text_delta", "item_id": item, "status": "delta", "text": rest}
             if event.get("type") == "result":
-                # A final text made of the items' texts back to back is what streamed: each item began its own line.
                 event = {**event, **{k: _Directives().feed("".join(shown.values()), end=True) if event[k] == "".join(sent.values())
                                      else _Directives().feed(event[k], end=True)
                                      for k in ("text", "final_text") if isinstance(event.get(k), str)}}
@@ -184,27 +168,19 @@ def _turn_prompt(text, before_input, context, directives=""):
 
 
 class PersonalAgentRuntime:
-    """One foreground conversation; personal data and task truth stay outside the harness.
-
-    session_factory(definitions) returns an adapter exposing stream/interrupt/steer/close and a writable tool_definitions.
-    knowledge_factory() returns a new run-scoped KnowledgeService. Factories make this
-    usable with vendor SDKs and explicitly selected local runtimes alike.
-    """
-    def __init__(self, state_dir, session_factory, knowledge_factory, workspace, *, run_store, tools, tasks=None,
-                 backend="", model="", event_sink=None, native_tools=(), native_handler=None, effort=None, egress=None,
-                 fresh_turns=False, served_window=None):
-        """fresh_turns: close the session as each run ends, so the next run starts a new one with only its history; for
-        harnesses that cannot drop an earlier turn's material from a session they keep.
-        served_window(): the context window the model's server holds the model with, None when unread; called once a
-        session. None: the server's window is never read."""
+    """session_factory(definitions, harness_tools) returns an adapter: stream, interrupt, steer, close, tool_definitions."""
+    def __init__(self, state_dir, session_factory, workspace, *, run_store, tools, egress, tasks=None,
+                 backend="", model="", event_sink=None, native_tools=(), native_handler=None, effort=None,
+                 fresh_turns=False, served_window=lambda: None):
+        """fresh_turns: for harnesses that cannot drop an earlier turn's material from a session they keep."""
         self.state_dir = Path(state_dir)
         self.fresh_turns = fresh_turns
         self.served_window = served_window
-        self.session_factory, self.knowledge_factory = session_factory, knowledge_factory
+        self.session_factory = session_factory
         self.workspace, self.tasks = workspace, tasks
         self.backend, self.model, self.event_sink = backend, model, event_sink
         self.effort = effort
-        self.egress = egress if egress is not None else EgressPolicy()
+        self.egress = egress
         self.native_tools, self.native_handler = list(native_tools), native_handler
         self.store = run_store
         self.tools = tools
@@ -220,13 +196,12 @@ class PersonalAgentRuntime:
         self._last_blocks = {}  # _blocks of the current session's last turn's material
         self._served = _UNREAD  # the current session's served_window()
         self._truncation_told = False  # whether a run of the current session reported a truncated prompt
-        # The harness_tools warm_session built the current session for, until a run takes it over; else None.
+        # The harness_tools of a session warm_session built that no run has taken over; else None.
         self._warm = None
         self._closed = False
         self.conversation_id = self.store.conversation_id
 
     def task_tool_definitions(self):
-        """The workspace's tools with task_plan and artifact_read_previous; none without a workspace."""
         return [*self.workspace.tool_definitions(), TASK_TOOL, PREVIOUS_ARTIFACT_TOOL] if self.workspace is not None else []
 
     def busy(self):
@@ -256,8 +231,7 @@ class PersonalAgentRuntime:
         return active["run_id"] if active else None
 
     def steer(self, text, settled):
-        """Hands text to the active run's model after its current tool call (C8 steer). settled(accepted, code) gets the
-        answer, and once more (False, "steer_dropped") when the run ends before its model read the accepted text."""
+        """settled(accepted, code) gets the answer, and once more (False, "steer_dropped") when no model read the text."""
         with self._lock:
             active = self._active
             session = self._session if active is not None else None
@@ -283,7 +257,6 @@ class PersonalAgentRuntime:
             settled(accepted, code)
 
     def _steers_dropped(self, active, texts):
-        """texts: the accepted steers the run's model never read, from its harness result (steers_dropped)."""
         told = []
         with self._lock:
             for text in texts:
@@ -299,8 +272,7 @@ class PersonalAgentRuntime:
                 steer["settled"](False, "steer_dropped")
 
     def warm_session(self, harness_tools=True):
-        """The harness session the next run takes over, made now so the caller can start it ahead of that run; None
-        while a run holds the runtime. harness_tools: what that run passes to run(); a run passing otherwise builds its own."""
+        """None while a run holds the runtime. harness_tools: what the next run passes to run()."""
         if not self._serial.acquire(blocking=False):
             return None
         try:
@@ -309,7 +281,7 @@ class PersonalAgentRuntime:
                     raise ValueError("runtime_changed")
                 if self._session is not None:
                     return self._session
-            session = self.session_factory([])
+            session = self.session_factory([], harness_tools)
             with self._lock:
                 if self._closed:
                     session.close()
@@ -360,16 +332,12 @@ class PersonalAgentRuntime:
         if seq is not None and self.event_sink:
             self.event_sink({"run_id": run_id, "seq": seq, "phase": kind, **metadata, "at": time.time()})
 
-    def run(self, *, run_id, text, system_prompt, history, character_id, generation,
-            scope_id=None, context="", directives="", unheard=None, before_input="", cancelled=None, is_current=lambda: True, expected_outputs=None, resume_run_id=None, allow_actions=True, knowledge_service=None, memory_session=None, orchestration_session=None, question_session=None, product_guide_session=None, conversation_id=None, remember=True, mode=None,
+    def run(self, *, run_id, text, system_prompt, history, character_id, generation, knowledge,
+            scope_id=None, context="", directives="", unheard=None, before_input="", cancelled=None, is_current=lambda: True,
+            expected_outputs=None, resume_run_id=None, allow_actions=True, memory_session=None, orchestration_session=None,
+            question_session=None, product_guide_session=None, conversation_id=None, remember=True, mode=None,
             setup_ms=None, on_first_token=None, on_tool=None, language=None, harness_tools=True, web_session=None):
-        """before_input: lines the prompt carries after the context, right before the user's text.
-        unheard: context lines on the turns this session has not seen; only a reused session gets them, a new one replays history.
-        harness_tools: whether the session factory turns the harness's own tools on for this turn.
-        setup_ms: the caller's own preparation times in ms, recorded on the running event.
-        on_first_token() runs when the harness reports the first text.
-        language: the reply language code for the check notes this adds to the reply.
-        web_session: the run's tool_gateway.web.WebTurn; None offers no web tool."""
+        """before_input: lines right before the user's text. unheard: context lines only a reused session gets."""
         enqueued_at = time.monotonic()
         cancel = cancelled or threading.Event()
         answer = getattr(cancel, 'answer', None)  # a StreamedReply its line delivers while this run writes it
@@ -381,17 +349,16 @@ class PersonalAgentRuntime:
         active = {"run_id": run_id, "cancel": cancel, "reason": None, "generation": generation,
                   "conversation_id": conversation_id if conversation_id is not None else self.conversation_id,
                   "steers": [], "answering": False}  # answering: its final answer streams, no tool call after it yet
-        knowledge = None
         task_id, result, sdk_result = None, None, None
         outcome = "answered"
         output, dependencies = [], []
         begun = False
         native_verified = native_acted = False
         last_act = None  # effect id of the latest receipt action; a check counts only if none began while it ran
-        running_acts = set()  # receipt actions not yet returned: a check begun while one runs checks nothing
+        running_acts = set()  # receipt actions not yet returned
         previous = None
         planned_outputs = None
-        write_attempted = False  # a refused artifact_write leaves no artifact, yet the run did try to deliver a file
+        write_attempted = False  # a refused artifact_write leaves no artifact
         pending_tool = None
         checkpointed = False
         suspended = False
@@ -406,7 +373,7 @@ class PersonalAgentRuntime:
         published = {}
         restarted = set()  # item ids a runner started over
         plan_revision, plan_seq = 0, None
-        # While the plan shown is task_plan's: its title and {output path: step status}, which the writes and checks advance.
+        # The title and {output path: step status} of task_plan's plan while it is the one shown.
         plan_title, plan_outputs = '', {}
 
         def publish_item(item, status):
@@ -453,13 +420,12 @@ class PersonalAgentRuntime:
 
         def save_checkpoint():
             nonlocal checkpointed
-            # Shares the short write fence with cancellation/reset. No model or native wait is held here.
             with self._lock:
                 if not begun or task_id is None and pending_tool is None and not checkpointed or not allow_actions or not current():
                     return False
                 checkpointed = True
                 return self.store.checkpoint(run_id, task_id, {"task_id": task_id, "goal": original_goal,
-                    "scope_id": scope_id, "dependencies": knowledge.dependencies() if knowledge else [],
+                    "scope_id": scope_id, "dependencies": knowledge.dependencies(),
                     "expected_outputs": expected_outputs, "planned_outputs": planned_outputs,
                     "artifacts": self.workspace.run_artifacts(run_id) if self.workspace is not None else [], "backend": self.backend,
                     "source_run_id": resume_run_id, "pending_tool": pending_tool})
@@ -469,9 +435,6 @@ class PersonalAgentRuntime:
                 raise ValueError("read_only_run")
             if self.store.get(run_id) is not None:
                 return AgentReply(model=self.model, error="duplicate_run")
-            at = time.monotonic()
-            knowledge = knowledge_service or self.knowledge_factory()
-            segments["knowledge_ms"] = round((time.monotonic()-at)*1000)
             if resume_run_id:
                 previous = self.store.load_checkpoint(run_id=resume_run_id)
                 if previous is None:
@@ -528,7 +491,6 @@ class PersonalAgentRuntime:
                 question_session.open(current)
             if product_guide_session is not None:
                 product_guide_session.open(current)
-            # embodied_only lets the role turn its body without file, desktop, memory or background-work mutations.
             mode = mode or ("actions" if allow_actions else "read_only")
             at = time.monotonic()
             offer = self.tools.registry.offer(mode, [*knowledge.tool_definitions(), *self.native_tools,
@@ -549,12 +511,11 @@ class PersonalAgentRuntime:
             segments["session_reused"] = session_reused
             if not session_reused:
                 if self._session is not None and self._warm == harness_tools:
-                    # A warm session has not sent its harness any tools yet.
                     self._session.tool_definitions = list(definitions)
                 else:
                     if self._session:
                         self._session.close()
-                    self._session = self.session_factory(definitions)
+                    self._session = self.session_factory(definitions, harness_tools)
                 self._session_key, self._warm = session_key, None
                 self._previous_dependencies, self._session_runs, self._sent_lines, self._last_blocks = [], set(), set(), {}
                 self._served, self._truncation_told = _UNREAD, False
@@ -590,8 +551,6 @@ class PersonalAgentRuntime:
                     return {"error": {"code": "tool_not_available"}}
                 if offer.refusal(name):
                     return offer.refusal(name)
-                # Parallel tool calls may race. A pending transfer and ordinary desktop inputs
-                # for the same instruction must not both reach their executors.
                 if "desktop_live" in offer.families and name in (
                         "desktop_live", "desktop_act", "desktop_task", "desktop_show", "desktop_wait_user"):
                     path = "live" if name == "desktop_live" else "ordinary"
@@ -600,7 +559,6 @@ class PersonalAgentRuntime:
                             return {"error": {"code": "desktop_path_already_selected"}}
                         desktop_path = path
                 if family == 'interaction':
-                    from character_agent.services.interactions import ASK_TOOL
                     _validate_arguments(args, ASK_TOOL['input_schema'])
                     pending_tool = {'name': name, 'args': args, 'tool_call_id': tool_call_id or uuid.uuid4().hex}
                     save_checkpoint()
@@ -629,15 +587,13 @@ class PersonalAgentRuntime:
                     if not value.get("error") and value.get("outcome") in ("corrected", "forgotten"):
                         knowledge.own_memory_change(value["fact_id"])
                     if not value.get('error') and value.get('outcome') in ('stored', 'unchanged', 'corrected'):
-                        # Bind this turn to the fact it just stored so subsequent
-                        # correction/deletion can retract its old assertions too.
+                        # The turn depends on the fact it just stored, so its correction can retract the turn too.
                         knowledge.call('knowledge_read', {'source': 'memory', 'id': value['fact_id']})
                         knowledge.record_prompt_uses(run_id)
                         memory_session.context(knowledge.dependencies())
                 elif family == "orchestration":
                     value = orchestration_session.call(name, args, tool_call_id)
                     if name == "desktop_live" and isinstance(value, dict) and value.get("error"):
-                        # Nothing went to the panel: the ordinary path or another offer may still be taken.
                         with self._lock:
                             if desktop_path == "live":
                                 desktop_path = None
@@ -706,7 +662,6 @@ class PersonalAgentRuntime:
                                 receipt.update(code=value.get("code"), effect="not_executed" if value.get("error") else receipt["effect"])
                                 settled = receipt["effect"] == "not_executed" or receipt["code"] == "completed"
                             effect.settle("committed" if settled else "unknown", receipt)
-                            # A screen check confirms only an action that ran; after a refused one it checks nothing.
                             native_acted = receipt["effect"] != "not_executed"
                         finally:
                             running_acts.discard(token)
@@ -714,14 +669,12 @@ class PersonalAgentRuntime:
                         value = self.native_handler(name, args, run_id=run_id, is_current=current)
                     if name == "desktop_verify" and ("expected_value" in args or "expected_title" in args) and last_act == checked_act:
                         native_verified = native_acted and value.get("effect") == "confirmed"
-                        # A matching observation is not a receipt for an earlier unknown action.
-                        # Only the action's own bridge receipt may settle its effect identity.
+                        # Only the action's own receipt may settle its effect.
                 else:
                     return {"error": {"code": "tool_not_available"}}
                 if not isinstance(value, dict) or not value.get("error") and not value.get("isError"):
                     save_checkpoint()
                 if not current():
-                    # Check after checkpoint waits too; effects retain their service receipt.
                     return {"error": {"code": "run_cancelled", "effect_may_have_completed": True}}
                 if name == "task_plan":
                     plan_title, plan_outputs = args['title'], dict.fromkeys(args['outputs'], 'pending')
@@ -742,7 +695,6 @@ class PersonalAgentRuntime:
                        queue_ms=round((acquired_at-enqueued_at)*1000),
                        context_setup_ms=round((time.monotonic()-acquired_at)*1000),
                        work_kind='background' if mode == 'background' else 'foreground', **segments, **(setup_ms or {}))
-            # Pi drops an earlier turn's material from its session itself, so each turn there carries all of it.
             blocks = _blocks(context)
             if session_reused and self.backend != "pi":
                 context = _unsent(context, self._sent_lines, self._last_blocks)
@@ -751,7 +703,6 @@ class PersonalAgentRuntime:
             if unheard and session_reused:
                 context += unheard
             prompt = _turn_prompt(text, before_input, context, directives)
-            # Strip only AI self-reference leaks on replay; preserve Markdown formatting in assistant turns.
             replayed = [[{**m, "content": for_replay(m["content"])} if m.get("role") == "assistant" and "ai_self_reference" in out_of_voice(m["content"]) else m
                          for m in turn] for turn in history]
             resume_options = {'ask_user_result': previous['pending_tool']} if previous and (previous.get('pending_tool') or {}).get('result') else {}
@@ -779,8 +730,7 @@ class PersonalAgentRuntime:
                             'kind': event.get('kind', 'other'), 'phase': None, 'name': None, 'summary': None,
                             'parent_item_id': None, 'text': bytearray()}
                     elif event.get('type') == 'item' and event['status'] == 'started' and items[event['item_id']]['text']:
-                        # A runner starts an item over when a retried model call says something else: its text is the
-                        # retry's, which the line gets from the final text, after the words it already said.
+                        # A retried model call starts the item over; the line gets its text from the final text.
                         items[event['item_id']]['text'] = bytearray()
                         published.pop(event['item_id'], None)
                         restarted.add(event['item_id'])
@@ -791,8 +741,7 @@ class PersonalAgentRuntime:
                             item[key] = event[key]
                     if summary is not None:
                         item['summary'] = self.egress.user_text(summary)[:200]
-                    # A tool the agent runs itself (a command, an edit) never passes the tool handler, so its item is
-                    # the only report of that work; Agentic Complex's own tools are reported by the transport's events.
+                        # A tool the agent runs itself never passes the tool handler: its item is the only report.
                     native = event.get('type') == 'item' and item['kind'] == 'tool_call' and item['name'] not in own_tools
                     if native and event['status'] == 'started' and item['item_id'] not in native_open:
                         active["answering"] = False
@@ -836,7 +785,7 @@ class PersonalAgentRuntime:
                 if kind == "waiting_user":
                     raise ValueError("interaction_pending")
                 if kind == "plan":
-                    plan_outputs = {}  # the harness's own plan is shown now, and only the harness updates it
+                    plan_outputs = {}  # the harness's own plan is shown now
                     publish_plan(event['title'], event['steps'], event['source'])
                 elif kind == "ready":
                     actual_model = event.get('model') or actual_model
@@ -858,7 +807,6 @@ class PersonalAgentRuntime:
                         on_first_token()
                     owner = items.get(event.get('item_id'), {})
                     if owner.get('phase') == 'final' and not owner.get('parent_item_id'):
-                        # Only a tool call ends it; a child item's or a loose delta does not.
                         with self._lock:
                             active["answering"] = True
                     if answer is not None and owner.get('phase') in ('final', 'commentary') and not owner.get('parent_item_id') \
@@ -868,7 +816,7 @@ class PersonalAgentRuntime:
                         self._emit(run_id, "first_token", model_wait_ms=round((first_at - requested_at) * 1000),
                                    elapsed_ms=round((first_at - enqueued_at) * 1000))
                 elif kind in ("tool_started", "tool_finished"):
-                    # Names and opaque IDs only: neither arguments nor tool bodies enter the trace.
+                    # Neither arguments nor tool bodies enter the trace.
                     self._emit(run_id, kind, tool=event.get("name", "unknown"), tool_call_id=event.get("tool_call_id"),
                                **({"ok": not _tool_failed(event.get("result"))} if kind == "tool_finished" else {}))
                 elif kind == "result":
@@ -886,8 +834,7 @@ class PersonalAgentRuntime:
             background_only = bool(orchestration_session and orchestration_session.spawned) and \
                 not self.workspace.run_artifacts(run_id) and not self.tools.ledger.effects(run_id)
             if background_only:
-                # A main-session plan can track child work without pretending
-                # its files already exist in the parent's output directory.
+                # The parent's plan can name files its children have not written yet.
                 result = {'background_jobs': list(orchestration_session.spawned), 'validation_scope': 'child_tasks_only'}
                 outcome = 'background_pending'
                 self._emit(run_id, 'background_pending', task_id=task_id)
@@ -903,7 +850,6 @@ class PersonalAgentRuntime:
                 artifacts = self.workspace.run_artifacts(run_id)
                 # A refused desktop task settles committed but unchecked, so its task ends needs_review, not succeeded.
                 effects = self.tools.ledger.effects(run_id)
-                # A read-only answer that opened a task has nothing to verify.
                 no_deliverable = expected_outputs is None and not planned_outputs and not artifacts and not effects and not write_attempted
                 result = {"ok": True, "artifacts": [], "checks": [], "validation_scope": "no_deliverable"} if no_deliverable \
                     else self.workspace.verify_run(run_id, scope_id) if artifacts or expected_outputs is not None or planned_outputs \
@@ -917,20 +863,17 @@ class PersonalAgentRuntime:
                         and (e['receipt'] or {}).get('effect') == 'unverifiable' for e in effects)
                     check = {"name": "external_operation_returned" if has_mcp else "native_effect_confirmed", "ok": effects_ok}
                     checked = native_verified and not has_mcp
-                    # Files and effects are checked apart; the task passes only when both do.
                     result = {"ok": effects_ok, "self_checked": checked, "artifacts": [], "checks": [check], "effects": effects} \
                         if result is None else {**result, "ok": result["ok"] and effects_ok, "checks": [*result["checks"], check],
                                                 "self_checked": result.get("self_checked", False) and checked, "effects": effects}
                 checked = {a['path']: (a.get('validation') or {}).get('ok') for a in result.get('artifacts', [])}
                 advance_plan({path: 'completed' if checked.get(path) else 'in_progress' if path in checked else 'pending'
                               for path in plan_outputs})
-                # A verified run with planned deliverables succeeds even without an external expected_outputs spec.
                 verified = result["ok"] and result.get("self_checked", False)
                 state = "succeeded" if no_deliverable or verified else "needs_review"
-                notes = localized(CHECK_NOTES, language)
                 if not result["ok"]:
                     state = "failed"
-                    final_text = notes["failed"] + ("\n\n" + final_text if final_text else "")
+                    final_text = localized(CHECK_FAILED, language) + ("\n\n" + final_text if final_text else "")
                 with self._lock:
                     if not current():
                         raise ValueError("cancelled")
@@ -941,20 +884,19 @@ class PersonalAgentRuntime:
                 phase = "verified" if state == "succeeded" else "verification_failed" if state == "failed" else "needs_review"
                 self._emit(run_id, phase, task_id=task_id, ok=result["ok"])
             facts = {"trusted": [], "low_trust": []}
-            if knowledge.memory is not None:
-                ids = {d.get("id") for d in dependencies if d.get("source") == "memory"}
-                for fact in knowledge.memory.visible(knowledge.character_id):
-                    if fact["fact_id"] in ids or "memory:" + fact["fact_id"] in ids:
-                        key = "trusted" if fact["source"] in ("asserted_by_user", "confirmed_by_user") else "low_trust"
-                        facts[key].append(fact)
+            ids = {d.get("id") for d in dependencies if d.get("source") == "memory"}
+            for fact in knowledge.memory.visible(knowledge.character_id) if ids else ():
+                if fact["fact_id"] in ids or "memory:" + fact["fact_id"] in ids:
+                    key = "trusted" if fact["source"] in ("asserted_by_user", "confirmed_by_user") else "low_trust"
+                    facts[key].append(fact)
             if voice := out_of_voice(final_text):
                 logging.getLogger(__name__).info("reply_out_of_voice %s", ",".join(voice))
             guide_actions = list(product_guide_session.guide_actions) if product_guide_session is not None else []
             stored_result = {**(result or {}), "guide_actions": guide_actions} if guide_actions else result
             context_tokens = sdk_result.get("context_tokens")
             if self._served is _UNREAD:
-                # After the session's first answer: a server loads the model, with its window, on the first request.
-                self._served = self.served_window() if self.served_window is not None else None
+                # After the first answer: a server loads the model, with its window, on the first request.
+                self._served = self.served_window()
             truncated = None
             if prompt_truncated(self._served, context_tokens):
                 truncated = {"served_window": self._served, "context_tokens": context_tokens, "new": not self._truncation_told}
@@ -963,7 +905,6 @@ class PersonalAgentRuntime:
                 if not current(): raise ValueError(active["reason"] or "cancelled")
                 self._previous_knowledge = knowledge
                 self._previous_dependencies += [d for d in dependencies if d not in self._previous_dependencies]
-                # Delivery updates the projection; caller supplies it using delivered().
                 self._last_projection = None
                 limit = SESSION_CONTEXT_TOKENS if context_window is None else context_window * 3 // 4
                 if self._served is not None:
@@ -973,7 +914,6 @@ class PersonalAgentRuntime:
                 self.store.finish(run_id, "completed", task_id=task_id, sdk_session_id=sdk_result.get("session_id"),
                                   dependencies=dependencies, result=stored_result)
             save_checkpoint()
-            # Ending the model turn is separate from verifying the user's task.
             reasoning = (sdk_result.get("usage") or {}).get("reasoning_output_tokens")
             self._emit(run_id, "completed", task_id=task_id, outcome=outcome,
                        duration_ms=round((time.monotonic()-enqueued_at)*1000),
@@ -985,7 +925,7 @@ class PersonalAgentRuntime:
                 item['text'].decode('utf-8', errors='ignore') == final_text), None)
             reply = AgentReply(final_text, sdk_result.get("model") or actual_model,
                                sdk_result.get("usage") or {}, task_id=task_id, result=stored_result, facts=facts,
-                               cost_usd=sdk_result.get("cost_usd"), model_usage=sdk_result.get("model_usage") or {},
+                               cost_usd=sdk_result.get("cost_usd"),
                                final_item_id=final_item_id, context_tokens=context_tokens,
                                guide_actions=guide_actions, prompt_truncated=truncated)
             return reply
@@ -1007,12 +947,11 @@ class PersonalAgentRuntime:
                 reply = AgentReply(model=actual_model, task_id=task_id, result={'state': 'waiting_user'})
                 return reply
             state = "interrupted" if cancelled_now and active.get('interrupted') else "cancelled" if cancelled_now else "failed"
-            dependencies = knowledge.dependencies() if knowledge else dependencies
+            dependencies = knowledge.dependencies()
             from character_agent.harness.transport import classify_failure
             failure = (sdk_result or {}).get('failure') or getattr(error, 'failure', None) or classify_failure(code)
             memory_state = state
-            # Under the store's lock: a job cancel can end this suspended run at once (CharacterAgentController.
-            # _cancel_job), and only the one that finds it unended moves its task.
+            # Under the store's lock: a job cancel can end this suspended run at once (CharacterAgentController._cancel_job).
             with self.store.lock:
                 stored = self.store.get(run_id) if begun else None
                 if task_id is not None and self.tasks is not None and (not begun or stored and stored["state"] not in TERMINAL):
@@ -1026,20 +965,17 @@ class PersonalAgentRuntime:
                     self.store.finish(run_id, state, task_id=task_id, dependencies=dependencies, result={"error": code, "failure": failure})
             if begun:
                 save_checkpoint()
-                # RunStore.event rejects the failure fields; only the live event carries them.
                 seq = self.store.event(run_id, state, {'task_id': task_id, 'error': code})
                 if seq is not None and self.event_sink:
                     self.event_sink({'run_id': run_id, 'seq': seq, 'phase': state,
                                      'task_id': task_id, 'error': code, **failure})
             self._session_key = None
             from infra.errors_generated import ERRORS
-            # The reply's code is what the line, the desktop bar and the error log show: the run's class, unless the
-            # class is unknown or the run's own code already has words for the user.
+            # The run's class says more than its own code, unless that code already has words for the user.
             if state == "failed" and failure["code"] != "unknown" and code not in ERRORS:
                 code = failure["code"]
             reply = AgentReply(model=self.model, error=code, failure=failure, task_id=task_id,
-                               usage=(sdk_result or {}).get("usage") or {}, cost_usd=(sdk_result or {}).get("cost_usd"),
-                               model_usage=(sdk_result or {}).get("model_usage") or {})
+                               usage=(sdk_result or {}).get("usage") or {}, cost_usd=(sdk_result or {}).get("cost_usd"))
             return reply
         finally:
             try:

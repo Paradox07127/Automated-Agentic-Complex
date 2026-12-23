@@ -219,7 +219,7 @@ class CharacterSwitchMixin:
             LOG.error("character switch to %s: retiring foreground failed: %s", cid, exception_detail(error))
         if self.character_agent is not None:
             try:
-                self.character_agent.character_switched()
+                self.character_agent.restart_lines()
             except Exception as error:
                 LOG.error("character switch to %s: character agent switch failed: %s", cid, exception_detail(error))
         try:

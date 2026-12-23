@@ -24,7 +24,7 @@ RECENT = 24 * 3600  # segments that ended before this were stored when they clos
 ATTEMPTS = 3
 RETRY = 600  # seconds before a failed segment is asked again
 # Semantic failures that leave no answer to judge: the segment keeps waiting without spending an attempt.
-UNAVAILABLE = {"semantic_busy", "semantic_cancelled", "unsupported_harness", "runtime_unavailable", "acp_agent_missing",
+UNAVAILABLE = {"semantic_busy", "semantic_cancelled", "runtime_unavailable", "acp_agent_missing",
                "pi_connection_missing", "select_model", "memory_journal_unavailable", "auth_expired", "quota_exhausted",
                "rate_limited", "network", "provider_overloaded", "provider_error", "access_denied", "model_unavailable",
                "settings_unreadable", "secret_store_unavailable", "local_model_offline", "runner_disconnected"}

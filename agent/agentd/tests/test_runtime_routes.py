@@ -16,7 +16,9 @@ import test_character_agent_semantic as semantic_fixture
 import test_route_registry
 from test_character_agent_runtime import FakeSession
 
-from support import enable_plugins
+from infra.store import open_store
+from personal.memory import Memory
+from support import enable_plugins, model_services
 
 PORT = 48810
 
@@ -35,6 +37,10 @@ class RuntimeRouteTests(unittest.TestCase):
             self.server = AgentdServer(('127.0.0.1', PORT), 'hook-token', 'ui-token')
         self.server.server_port = PORT
         self.server.egress = EgressPolicy()
+        db = open_store(self.root / 'agentd.sqlite')
+        self.addCleanup(db.close)
+        self.server.memory = Memory(db)
+        model_services(self.server, self.root, db)
         self.server.mouth = object()
         self.controller = self.server.character_agent = CharacterAgentController(self.server, self.root)
         self.addCleanup(self.controller.store.close)

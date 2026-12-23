@@ -482,7 +482,7 @@ class KernelLines:
         from tool_gateway.desktop import DesktopLeases
         self.tools = SimpleNamespace(desktop=DesktopLeases(lambda: None, lambda: None, lambda *args: None))
 
-    def character_switched(self):
+    def restart_lines(self):
         pass  # no spare runtime
 
     def refresh_presentation(self):

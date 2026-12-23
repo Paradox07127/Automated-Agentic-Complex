@@ -80,7 +80,7 @@ class EpisodesMixin:
         if server.character_agent:
             controller = server.character_agent
             if not controller._permitted('episodes',episode): return self.json(403, {'error':'source_permission_revoked'})
-            run = controller.memory_run_details(episode['run_id'])
+            run = controller.memory_journal.get(episode['run_id'])
             raw = run['detail'].get('request') if run and run['detail'] else None
             try: request = json.loads(raw) if isinstance(raw, str) and raw else None
             except ValueError: request = None

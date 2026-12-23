@@ -43,7 +43,7 @@ const runKey = (id: string) => [...RUN_KEY, id] as const;
 
 /**
  * When the last consolidation batch finished; `pending` until the runs are read. `capped` while a daily usage cap
- * holds back the next batch (integration.py `memory_paused`).
+ * holds back the next batch (GET /memory/runs `paused`).
  */
 export function useLastConsolidation(enabled: boolean) {
   const runs = useQuery({

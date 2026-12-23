@@ -1,4 +1,3 @@
-"""UI-authenticated reads and user corrections of work memory."""
 import datetime
 import re
 from urllib.parse import parse_qs, urlparse
@@ -27,19 +26,7 @@ def _session(row):
     return {**{key: row[key] for key in SESSION_FIELDS}, 'agent_name': APPS.get(row['agent'], row['agent']),
             **{key: row['body'].get(key, '' if key in ('goal', 'outcome') else [])
                for key in ('goal', 'outcome', 'did')},
-            # The summarizer stores {text}; the C6 shape lists the text.
             'next_steps': [step['text'] for step in row['body'].get('next_steps', [])]}
-
-
-def _task(row):
-    return {key: row[key] for key in TASK_FIELDS}
-
-
-def _stored(server):
-    """With the daily brief off, the work memory over the store for this request alone; None without a store."""
-    memory = getattr(server, 'memory', None)
-    return None if memory is None else WorkLog(memory.db, lambda: server.character, lock=memory.lock,
-                                               blacklist=server.stored_blacklist())
 
 
 def route(handler, method, path):
@@ -50,7 +37,10 @@ def route(handler, method, path):
         handler.json(code, body)
         return True
 
-    refused, work = service_or_refusal(server, getattr(server, 'worklog', None) or _stored(server), 'worklog_unavailable')
+    # With the daily brief off, the work memory over the store for this request alone.
+    refused, work = service_or_refusal(server, server.worklog or WorkLog(
+        server.memory.db, lambda: server.character, lock=server.memory.lock, blacklist=server.stored_blacklist()),
+        'worklog_unavailable')
     if refused: return reply(*refused)
 
     def allowed(row):
@@ -59,6 +49,9 @@ def route(handler, method, path):
     def sessions(rows):
         return [_session(row) for row in rows if row['state'] == 'completed' and allowed(row)]
 
+    def shown(task):
+        return {key: task[key] for key in TASK_FIELDS}
+
     query = parse_qs(urlparse(handler.path).query, keep_blank_values=True)
     today = datetime.date.today().isoformat()
     try:
@@ -66,25 +59,22 @@ def route(handler, method, path):
             task = work.task(task_match[1])
             if not allowed(task): return reply(404, {'error': 'task_not_found'})
             if method == 'GET':
-                return reply(200, {'task': _task(task), 'sessions': sessions(work.sessions_for_task(task['id']))})
-            if method != 'PATCH': return reply(405, {'error': 'method_not_allowed'})
+                return reply(200, {'task': shown(task), 'sessions': sessions(work.sessions_for_task(task['id']))})
             body = handler.body()
             if body['expected_revision'] < 0 or not set(body).intersection(('status', 'title', 'goal')) \
                     or any(not body[key].strip() for key in ('title', 'goal') if key in body):
                 raise ValueError('invalid_payload')
             result, card = work.edit_task(task['id'], **body)
             if result == 'missing' or not allowed(card): return reply(404, {'error': 'task_not_found'})
-            if result == 'conflict': return reply(409, {'error': 'revision_conflict', 'task': _task(card)})
-            return reply(200, _task(card))
-        if method != 'GET': return reply(405, {'error': 'method_not_allowed'})
+            if result == 'conflict': return reply(409, {'error': 'revision_conflict', 'task': shown(card)})
+            return reply(200, shown(card))
         if path == '/memory/sessions':
             day = _date(query.get('day', [today])[0]).isoformat()
             return reply(200, {'day': day, 'sessions': sessions(work.sessions_on(day))})
-        if path == '/memory/tasks':
-            statuses = query['status'][0].split(',') if 'status' in query else STATUSES
-            if any(status not in STATUSES for status in statuses): raise ValueError('invalid_status')
-            cards = [row for row in work.tasks() if allowed(row)]
-            return reply(200, {'tasks': [_task(row) for row in cards if row['status'] in statuses],
-                               'counts': {status: sum(row['status'] == status for row in cards) for status in STATUSES}})
+        statuses = query['status'][0].split(',') if 'status' in query else STATUSES
+        if any(status not in STATUSES for status in statuses): raise ValueError('invalid_status')
+        cards = [row for row in work.tasks() if allowed(row)]
+        return reply(200, {'tasks': [shown(row) for row in cards if row['status'] in statuses],
+                           'counts': {status: sum(row['status'] == status for row in cards) for status in STATUSES}})
     except ValueError as error:
         return reply(400, {'error': str(error)})
