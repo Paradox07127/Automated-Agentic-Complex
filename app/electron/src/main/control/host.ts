@@ -82,7 +82,7 @@ export class ControlHost {
    *  ids, whether it was read with text and the `inputRevision` its read began at, null when no input was watched since;
    *  `named`: agentd's observe named its window_id. */
   private readonly observed = new Map<string, { session: string; target: ControlTarget; elements: Set<string>; text: boolean;
-    input: number | null; takeover: number; streaming: boolean; focused: unknown; named?: boolean }>();
+    input: number | null; takeover: number; streaming: boolean; focused: unknown; heard: number; named?: boolean }>();
   /** Per session, aborted by its cancel or release and by a Stop: every request it sent before stops at its next step. */
   private readonly cancels = new Map<string, { controller: AbortController; pending: number }>();
   /** Sessions that observed, acted or verified since agentd last released them. */
@@ -94,13 +94,18 @@ export class ControlHost {
   private readonly tasks = new Map<string, Set<number>>();
   /** agentd's foreground runs going on, by run id, and the session each acts as. */
   private readonly runs = new Map<string, string>();
-  /** Per session, the windows it was told look the same as another (`desktop_status`, a refusal) since the user last spoke.
-   *  agentd's release keeps them: the user's answer comes after the turn, or the idle release, ended. */
+  /** Per session, the windows a refusal told it look the same as another since the user last spoke. agentd's release
+   *  keeps them: the user's answer comes after the turn, or the idle release, ended. */
   private readonly told = new Map<string, Set<number>>();
-  /** Per session, the windows it was told of before the user last spoke (`feed`'s `turn_accepted`). A session whose user
-   *  lines the feed does not carry (an own session) never has any. agentd's release ends them: an answer holds for the
-   *  turn it was given to. */
-  private readonly answered = new Map<string, Set<number>>();
+  /** Per session, the windows `desktop_status` alone told it look the same since the user last spoke; agentd's release
+   *  ends them, as no act of hers waited for the user's answer. */
+  private readonly listedSame = new Map<string, Set<number>>();
+  /** Per session, the windows it was told of before the user spoke (`feed`'s `turn_accepted`), with `heard` at that line. A
+   *  session whose user lines the feed does not carry (an own session) never has any. agentd's release ends them: an
+   *  answer holds for the turn it was given to. */
+  private readonly answered = new Map<string, Map<number, number>>();
+  /** Bumped by each user line on the feed: a read begun before the line that answered acts on no answer. */
+  private heard = 0;
   /** A live turn keeps one writer across native reads. Other sessions may still inspect the screen. */
   private writer: string | null = null;
   /** Sessions a Stop ended: refused until agentd releases them or the user speaks to them again. */
@@ -183,6 +188,7 @@ export class ControlHost {
     this.stopped.clear();
     this.runs.clear();
     this.told.clear();
+    this.listedSame.clear();
     this.answered.clear();
     void this.enqueue(() => {
       this.dropObservations();
@@ -200,8 +206,12 @@ export class ControlHost {
       const line = asObject(parseJson(e.data));
       if (typeof line?.line_id !== 'string' || line.side === true) return;
       const session = `character:${typeof line.conversation_id === 'string' && line.conversation_id !== '' ? line.conversation_id : line.line_id}`;
-      this.answered.set(session, new Set([...this.answered.get(session) ?? [], ...this.told.get(session) ?? []]));
+      this.heard += 1;
+      const answered = new Map(this.answered.get(session));
+      for (const id of [...this.told.get(session) ?? [], ...this.listedSame.get(session) ?? []]) answered.set(id, this.heard);
+      this.answered.set(session, answered);
       this.told.delete(session);
+      this.listedSame.delete(session);
       if (this.stopped.delete(session)) void this.enqueue(() => this.publishRest());
       return;
     }
@@ -325,6 +335,7 @@ export class ControlHost {
         this.stopped.delete(session);
         this.tasks.delete(session);
         this.answered.delete(session);
+        this.listedSame.delete(session);
         for (const [run, of] of this.runs) if (of === session) this.runs.delete(run);
         this.intervened.delete(session);
         const watched = [this.acted.delete(session), this.watching.delete(session)].includes(true);
@@ -390,33 +401,47 @@ export class ControlHost {
   private async statusTargets(session: string, raw: Record<string, unknown>): Promise<Record<string, unknown>[]> {
     if (requestedInteger(raw, 'pid', PID_MAX) === null && typeof raw.bundle_id !== 'string') throw new ControlError('target_required', 'targetRequired');
     const { app, windows, secureInput, state } = await this.appWindows(raw);
-    const mine = windows.filter((w) => controlRefusal(app, w.title, secureInput, state) === null), listed = await this.listed();
-    const elsewhere = mine.flatMap((w) => lookalikes(listed, w.windowId)).filter((w) => w.pid !== app.pid);
+    const mine = windows.filter((w) => controlRefusal(app, w.title, secureInput, state) === null);
+    const listed = await this.listed(mine.map((w) => w.windowId));
+    const others = mine.flatMap((w) => lookalikes(listed, w.windowId)).filter((w) => w.pid !== app.pid);
+    // Another process's window is judged by its own app, as a read of it would be.
+    const running = others.length > 0 ? decodeApps(await this.call('apps.running', {})) : [];
+    const elsewhere = others.filter((w) => {
+      const of = running.find((a) => a.pid === w.pid);
+      return of !== undefined && controlRefusal(of, w.title, secureInput, state) === null;
+    });
     const shown = [...new Map([...mine, ...elsewhere].map((w) => [w.windowId, w])).values()].slice(0, 32);
     const same = new Set(shown.filter((w) => lookalikes(listed, w.windowId).length > 0).map((w) => w.windowId));
-    this.tell(session, same);
+    // A look-alike the rules keep out of the list still waits for the same answer, as it did when it was listed.
+    const hidden = others.filter((w) => !elsewhere.includes(w)).map((w) => w.windowId);
+    this.listedSame.set(session, new Set([...this.listedSame.get(session) ?? [], ...same, ...hidden]));
     return shown.map((w) => ({ window_id: w.windowId, pid: w.pid, bundle_id: app.appId, bounds: w.bounds,
       ...(same.has(w.windowId) && { same_title: true }) }));
   }
 
-  /** The windows on screen, titled, without this shell's own. */
-  private async listed(signal?: AbortSignal): Promise<RawWindow[]> {
+  /** The windows on screen of the apps `windowIds` are windows of, titled, without this shell's own: no other app's titles
+   *  are read. */
+  private async listed(windowIds: readonly number[], signal?: AbortSignal): Promise<RawWindow[]> {
     const own = this.ports.ownPids();
-    return decodeWindows(await this.call('windows.list', { layer0_only: true, include_titles: true }, signal)).filter((w) => !own.includes(w.pid));
-  }
-
-  private tell(session: string, windowIds: Iterable<number>): void {
-    this.told.set(session, new Set([...this.told.get(session) ?? [], ...windowIds]));
+    const all = decodeWindows(await this.call('windows.list', { layer0_only: true }, signal)).filter((w) => !own.includes(w.pid));
+    const apps = new Set(all.filter((w) => windowIds.includes(w.windowId) && w.appId !== null).map((w) => w.appId));
+    const pids = [...new Set(all.filter((w) => apps.has(w.appId)).map((w) => w.pid))];
+    const titled: RawWindow[] = [];
+    for (const pid of pids) {
+      titled.push(...decodeWindows(await this.call('windows.list', { pid, layer0_only: true, include_titles: true }, signal))
+        .filter((w) => w.pid === pid && apps.has(w.appId)));
+    }
+    return titled;
   }
 
   /** An act in a window the user cannot tell from another is refused, naming the others, so that she asks which one. It goes
-   *  in a window her task already acts in, or on a read that `named` the window once the user spoke after she was told of
-   *  them all; a retry or `desktop_status` in the same turn does not answer. */
-  private async tellApart(session: string, windowId: number, named: boolean, signal: AbortSignal): Promise<void> {
+   *  in a window her task already acts in, or on a read that `named` the window, begun after the user's line that came after
+   *  she was told of them all (`heard`); a retry or `desktop_status` in the same turn does not answer. */
+  private async tellApart(session: string, windowId: number, named: boolean, heard: number, signal: AbortSignal): Promise<void> {
     if (this.tasks.get(session)?.has(windowId)) return;
-    const others = lookalikes(await this.listed(signal), windowId).map((w) => w.windowId), answered = this.answered.get(session);
-    if (others.length === 0 || (named && [windowId, ...others].every((id) => answered?.has(id)))) return;
-    this.tell(session, [windowId, ...others]);
+    const others = lookalikes(await this.listed([windowId], signal), windowId).map((w) => w.windowId), answered = this.answered.get(session);
+    if (others.length === 0 || (named && [windowId, ...others].every((id) => (answered?.get(id) ?? Infinity) <= heard))) return;
+    this.told.set(session, new Set([...this.told.get(session) ?? [], windowId, ...others]));
     throw new ControlError('target_ambiguous', 'windowLookalike', { windows: others.join(', ') });
   }
 
@@ -505,7 +530,7 @@ export class ControlHost {
     const asked = asObject(params.target) ?? params, named = requestedInteger(asked, 'window_id', WINDOW_ID_MAX) !== null;
     const { target, app } = await this.resolve(asked, signal);
     if (!named && !this.tasks.get(session)?.has(target.windowId)
-      && lookalikes(await this.listed(signal), target.windowId).length > 0) throw new ControlError('target_ambiguous', 'windowAmbiguous');
+      && lookalikes(await this.listed([target.windowId], signal), target.windowId).length > 0) throw new ControlError('target_ambiguous', 'windowAmbiguous');
     await this.require('read', session, target, params.watch_input === true);
     const text = params.include_text === true, image = params.include_image === true;
     // The user's inputs counted before the read, so that one during it shows at the next.
@@ -546,7 +571,7 @@ export class ControlHost {
    *  observation of that window after. */
   private async read(session: string, target: ControlTarget, text: boolean, image: boolean, previous: string | undefined,
     signal: AbortSignal, streaming = false): Promise<Record<string, unknown>> {
-    const input = this.inputMonitorAvailable ? this.inputRevision : null, takeover = this.takeoverRevision;
+    const input = this.inputMonitorAvailable ? this.inputRevision : null, takeover = this.takeoverRevision, heard = this.heard;
     let crop = image ? await this.ports.sharedCrop?.(target) : null;
     // A window the user is sharing now needs no other consent for its picture.
     const pictured = () => image && (!!crop || this.ports.enabled().images);
@@ -555,11 +580,19 @@ export class ControlHost {
       include_text: text, include_image: pictured() && !crop, ...(previous !== undefined && { previous }),
       ...(text && streaming && { selection_range: true }) }, signal);
     // A share stopped or paused during the walk no longer vouches for the window's picture: cut it again from the share now.
-    const cropped = !!crop;
+    const cropped = !!crop, first = crop;
     if (crop) crop = await this.ports.sharedCrop?.(target);
+    if (crop && crop !== first) {
+      // The window changed during the walk: what is in the new cut is walked again.
+      const again = await this.call('control.observe', { pid: target.pid, window_id: target.windowId, lifetime_ms: SNAPSHOT.seconds * 1000,
+        include_text: false, include_image: false }, signal);
+      if (again.image_sensitive !== false) throw new ControlError('secure_input', 'secureInput');
+    }
     const current = await this.current(target, signal);
     if ((crop || streaming) && !sameFrame(current, target)) throw new ControlError('target_changed', 'targetChangedGeometry');
     await this.require('read', session, target);
+    // Nothing is awaited after this: a share stopped until here gives no picture.
+    if (crop && !await this.ports.sharedCrop?.(target)) crop = null;
     throwIfAborted(signal);
     // A shared crop must pass the native control walk too. A partial or unknown tree
     // cannot vouch for the image, even when control.observe did not capture it itself.
@@ -571,7 +604,8 @@ export class ControlHost {
     this.snapshots.add(session, target, this.now(), snapshotId);
     const elements = observedElements(r.elements);
     const { tree, mode, lines, truncated, focused, selected_text, pointer } = observedTree(r, text);
-    this.observed.set(snapshotId, { session, target, elements: new Set(elements.map((e) => e.element_id as string)), text, input, takeover, streaming, focused });
+    this.observed.set(snapshotId, { session, target, elements: new Set(elements.map((e) => e.element_id as string)), text, input, takeover, streaming, focused,
+      heard });
     const result: Record<string, unknown> = { snapshot_id: snapshotId, target: targetJSON(target), tree, mode, lines, truncated, elements,
       focused, selected_text, pointer, expires_in_s: SNAPSHOT.seconds };
     if (streaming) {
@@ -621,7 +655,7 @@ export class ControlHost {
     const received = this.ports.now();
     if (this.writer && this.writer !== session) throw new ControlError('desktop_busy', 'desktopBusy');
     if (this.intervened.delete(session)) throw new ControlError('user_paused', 'userTookInput');
-    const { id, target, elements, text, input, takeover, freshTarget, streaming, focused, named } = await this.valid(session, params, 'act', signal);
+    const { id, target, elements, text, input, takeover, freshTarget, streaming, focused, heard, named } = await this.valid(session, params, 'act', signal);
     const action = params.action;
     if (typeof action !== 'string') throw new ControlError('invalid_action', 'actionMissing');
     if (!ACTIONS.includes(action)) throw new ControlError('unsupported', 'onlySupports', { actions: ACTIONS.join(' / ') });
@@ -629,8 +663,7 @@ export class ControlHost {
       throw new ControlError('target_changed', 'targetMoved');
     }
     // Not in a live collaboration: the user picked its window and watches each step.
-    if (!streaming) await this.tellApart(session, target.windowId, named === true, signal);
-    this.tasks.set(session, new Set([...this.tasks.get(session) ?? [], target.windowId]));
+    if (!streaming) await this.tellApart(session, target.windowId, named === true, heard, signal);
     this.publish('executing', i18n.t('appMain:control.executing', { action }));
     const elementId = params.element_id;
     const helperParams = actParams(id, params, target.frame, typeof elementId === 'string' && elements.has(elementId));
@@ -704,7 +737,7 @@ export class ControlHost {
       const r = await this.call('control.act', helperParams, stop).catch((e: unknown) => {
         // Only the helper's own refusal says nothing was done; after a timeout, an exit or an interruption the action may have run.
         if (e instanceof ControlError && ['native_error', 'stopped', 'user_paused'].includes(e.code)) this.dropObservations(mutated);
-        if (e instanceof ControlError && action === 'key' && e.code === 'action_refused') {
+        if (e instanceof ControlError && action === 'key' && ['action_refused', 'own_shortcut'].includes(e.helperCode ?? '')) {
           throw new ControlError(e.code, 'keyRefused', {}, e.helperCode, e.detail);
         }
         if (e instanceof ControlError && action === 'select' && e.code === 'unsupported') {
@@ -712,6 +745,7 @@ export class ControlHost {
         }
         throw e;
       });
+      this.tasks.set(session, new Set([...this.tasks.get(session) ?? [], target.windowId]));
       this.dropObservations(mutated);
       const said = (effect: string) => (effect === 'confirmed' ? i18n.t('appMain:control.actConfirmed') : i18n.t('appMain:control.actSent'));
       // A diff can be a blinking caret or a clock. Only a readback can confirm an effect.

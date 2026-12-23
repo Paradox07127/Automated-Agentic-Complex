@@ -307,8 +307,8 @@ test('with 附带截图 off a window she is sharing gives its picture, cut at th
     assert.deepEqual([r.result?.image, r.result?.image_withheld], [{ mime_type: 'image/png', data: 'shared-crop-pixels' }, undefined]);
     // A crop at any other frame or window would hand the model pixels of whatever else is on screen there.
     const frame = { bundleId: 'com.apple.TextEdit', pid: 702, windowId: 640, launchedAt: 1000, frame: WINDOWS[0].bounds };
-    // Cut once to know the helper needs no picture, and again after the walk while the share still holds.
-    assert.deepEqual(shared.asked, [frame, frame]);
+    // Cut once to know the helper needs no picture, again after the walk, and asked once more that the share still holds as the result goes back.
+    assert.deepEqual(shared.asked, [frame, frame, frame]);
     assert.equal(h.sent('control.observe').at(-1)![1].include_image, false, 'the helper takes no picture of its own');
     for (const sensitive of [true, undefined]) {
       h.helper['control.observe'] = () => ok({ snapshot_id: 'blocked', image_sensitive: sensitive });
@@ -334,9 +334,49 @@ for (const images of [false, true]) {
       h.helper['control.observe'] = walk;
       const shared = await h.ask('desktop_observe', { ...TARGET, include_image: true });
       assert.deepEqual([shared.result?.image, shared.result?.image_withheld], [{ mime_type: 'image/png', data: 'shared-crop-pixels' }, undefined]);
+      // The share stops after the second cut, while the window is found again.
+      const list = h.helper['windows.list'] as Exclude<Answer, FakeAnswer>;
+      h.helper['control.observe'] = (p, signal, watcher) => {
+        h.helper['windows.list'] = (q, s, w) => { live = false; return list(q, s, w); };
+        return walk(p, signal, watcher);
+      };
+      const late = await h.ask('desktop_observe', { ...TARGET, include_image: true });
+      assert.deepEqual([late.result?.image, late.result?.image_withheld], [undefined, 'screenshots_off']);
+      assert.ok(!JSON.stringify(late).includes('shared-crop-pixels'));
     } finally { h.cleanup(); }
   });
 }
+
+test('a shared window whose picture changed during the control walk goes out only after another walk finds nothing sensitive', async () => {
+  const crops = ['before-walk-pixels', 'after-walk-pixels'];
+  let walked = false, sensitive: unknown[] = [];
+  const h = await setup({ plugins: { read: true, act: true, images: false }, sharedCrop: async () => crops[walked ? 1 : 0] });
+  const walk = h.helper['control.observe'] as (p: Record<string, unknown>) => FakeAnswer & { ok: true };
+  h.helper['control.observe'] = (p) => {
+    walked = true;
+    return ok({ ...walk(p).result, image_sensitive: sensitive.length > 0 ? sensitive.shift() : false });
+  };
+  const look = () => {
+    walked = false;
+    return h.ask('desktop_observe', { ...TARGET, include_image: true });
+  };
+  try {
+    for (const second of [true, undefined]) {
+      sensitive = [false, second];
+      const refused = await look();
+      assert.equal(refused.error?.code, 'secure_input', String(second));
+      assert.ok(!JSON.stringify(refused).includes('-pixels'));
+    }
+    sensitive = [false, false];
+    const walks = h.sent('control.observe').length;
+    assert.deepEqual((await look()).result?.image, { mime_type: 'image/png', data: 'after-walk-pixels' });
+    assert.equal(h.sent('control.observe').length, walks + 2);
+    assert.equal(h.sent('control.observe').at(-1)![1].include_image, false);
+    crops[1] = crops[0];
+    assert.deepEqual((await look()).result?.image, { mime_type: 'image/png', data: 'before-walk-pixels' });
+    assert.equal(h.sent('control.observe').length, walks + 3, 'an unchanged picture needs no second walk');
+  } finally { h.cleanup(); }
+});
 
 test('a shared window that is blacklisted, or blacklisted during the read, gives no picture and is not cut out', async () => {
   const shared = sharing();
@@ -858,6 +898,17 @@ test('a refused key combination and a select the control cannot take say so; a p
   } finally { h.cleanup(); }
 });
 
+test('a key refused for its window, not its combination, keeps that reason', async () => {
+  const h = await setup();
+  try {
+    for (const [code, said] of [['elevated_window', 'elevatedWindow'], ['own_shortcut', 'keyRefused'], ['action_refused', 'keyRefused']] as const) {
+      h.helper['control.act'] = err(code);
+      const r = await h.ask('desktop_act', { snapshot_id: await h.observe(), action: 'key', key: 'q', modifiers: ['cmd'] });
+      assert.deepEqual([r.error?.code, r.error?.message], ['action_refused', i18n.t(`appMain:controlError.${said}`, { lng: 'zh-Hans' })], code);
+    }
+  } finally { h.cleanup(); }
+});
+
 test('Stop: an act waiting on the helper sends nothing after it, and the session stays stopped until agentd releases it', async () => {
   let release: () => void = () => {};
   const h = await setup();
@@ -1269,6 +1320,74 @@ test('the user\'s answer about two same windows counts after agentd released the
     h.host.agentd(true);
     h.host.feed(userLine({ line_id: 'l3' }));
     await refused('a new agentd starts with nothing told', { pid: 1, window_id: 11 });
+
+    // desktop_status alone never refused her: what it told does not wait past the release for the user's next line.
+    await h.ask('desktop_status', { target: { pid: 5 } }, chat);
+    await turnEnds();
+    h.host.feed(userLine({ line_id: 'l4' }));
+    await refused('desktop_status before a release', { pid: 5, window_id: 55 });
+  } finally { h.cleanup(); }
+});
+
+/** Windows 11 and 22 of the app com.example.Form, each in its own process (pid 1, 2), with the same title; the helper
+ *  gives titles only when asked for them. `names`: the apps' shown names by pid. */
+async function sameWindows(o: Parameters<typeof setup>[0] = {}, names: Record<number, string> = {}) {
+  const form = (pid: number, window_id: number, app_id = 'com.example.Form') =>
+    ({ window_id, pid, bounds: { x: pid, y: 0, width: 800, height: 600 }, layer: 0, title: 'Form', app_name: names[pid] ?? 'Form', app_id });
+  const h = await setup(o);
+  const all = { windows: [form(1, 11), form(2, 22), form(4, 44, 'other.app')] };
+  h.helper['apps.running'] = (p) => ok({ apps: all.windows.filter((w) => p.pid === undefined || w.pid === p.pid)
+    .map((w) => ({ pid: w.pid, name: names[w.pid] ?? 'Form', app_id: w.app_id, launched_at: 1000, regular: true })) });
+  h.helper['windows.list'] = (p) => ok({ windows: all.windows.filter((w) => p.pid === undefined || w.pid === p.pid)
+    .map((w) => (p.include_titles === true ? w : { ...w, title: undefined, app_name: undefined })) });
+  return { h, all, form };
+}
+
+test('an act refused before it went out does not make its window one her task acts in', async () => {
+  const { h, all, form } = await sameWindows(), chat = { session_id: 'character:c1' };
+  const twin = all.windows.splice(1, 1)[0];
+  try {
+    h.host.feed(agentRun('running'));
+    const id = await h.observe({ pid: 1, window_id: 11 }, chat);
+    assert.equal((await h.ask('desktop_act', { snapshot_id: id, action: 'press', element_id: 'e7' }, chat)).error?.code, 'element_required');
+    all.windows.push(twin);
+    assert.equal((await h.ask('desktop_observe', { pid: 1 }, chat)).error?.code, 'target_ambiguous', 'a read that names no window');
+    const named = await h.observe({ pid: 1, window_id: 11 }, chat);
+    const error = (await h.ask('desktop_act', { snapshot_id: named, ...PRESS }, chat)).error;
+    assert.deepEqual([error?.code, error?.dispatched, h.sent('control.act').length], ['target_ambiguous', false, 0]);
+    all.windows = all.windows.filter((w) => w !== twin);
+    assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe({ pid: 1, window_id: 11 }, chat), ...PRESS }, chat)).result);
+    all.windows.push(form(2, 22));
+    assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe({ pid: 1, window_id: 11 }, chat), ...PRESS }, chat)).result,
+      'an act that went out keeps her task in its window');
+  } finally { h.cleanup(); }
+});
+
+test('a read taken before the user answered which of two same windows does not act on that answer; one taken after does', async () => {
+  const { h } = await sameWindows(), chat = { session_id: 'character:c1' };
+  try {
+    await h.ask('desktop_status', { target: { pid: 1 } }, chat);
+    const early = await h.observe({ pid: 1, window_id: 11 }, chat);
+    h.host.feed(userLine());
+    const error = (await h.ask('desktop_act', { snapshot_id: early, ...PRESS }, chat)).error;
+    assert.deepEqual([error?.code, error?.dispatched, h.sent('control.act').length], ['target_ambiguous', false, 0]);
+    assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe({ pid: 1, window_id: 11 }, chat), ...PRESS }, chat)).result);
+  } finally { h.cleanup(); }
+});
+
+test('desktop_status names another process\'s same window only when the rules let that process be read, and reads no other app\'s titles', async () => {
+  const { h, form } = await sameWindows({ blacklist: parseBlacklist({ mode: 'deny', app_names: ['Secret Form'] }) }, { 2: 'Secret Form' });
+  const chat = { session_id: 'character:c1' };
+  const own = (w: ReturnType<typeof form>) => ({ window_id: w.window_id, pid: w.pid, bundle_id: w.app_id, bounds: w.bounds, same_title: true });
+  try {
+    assert.deepEqual((await h.ask('desktop_status', { target: { pid: 1 } }, chat)).result?.windows, [own(form(1, 11))]);
+    assert.equal((await h.ask('desktop_observe', { pid: 1 }, chat)).error?.code, 'target_ambiguous', 'the hidden window still looks the same');
+    assert.equal((await h.ask('desktop_act', { snapshot_id: await h.observe({ pid: 1, window_id: 11 }, chat), ...PRESS }, chat)).error?.code,
+      'target_ambiguous');
+    h.state.blacklist = NO_RULES;
+    assert.deepEqual((await h.ask('desktop_status', { target: { pid: 1 } }, chat)).result?.windows, [own(form(1, 11)), own(form(2, 22))]);
+    const titled = h.sent('windows.list').filter(([, p]) => p.include_titles === true);
+    assert.ok(titled.length > 0 && titled.every(([, p]) => p.pid === 1 || p.pid === 2), JSON.stringify(titled));
   } finally { h.cleanup(); }
 });
 
