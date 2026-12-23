@@ -252,6 +252,8 @@ describe('settings › 服务 cards', () => {
     expect(save).toHaveBeenLastCalledWith({ voiceProvider: 'gsv_api' });
     expect(services.mock.invocationCallOrder[0]).toBeLessThan(save.mock.invocationCallOrder[0]!);
     await pickVoice('应用内置', 'GPT-SoVITS 接口');
+    expect(save).toHaveBeenLastCalledWith({ voiceProvider: 'gsv_api' });
+    await apply();
     expect(save).toHaveBeenLastCalledWith({ voiceProvider: 'gsv_cpp' });
     expect(fields()).toEqual([]);
   });
@@ -287,6 +289,8 @@ describe('settings › 服务 cards', () => {
     expect(services).toHaveBeenCalledWith('tts_breeze', { ...OFF, mode: 'url', url: 'http://127.0.0.1:8090' });
     expect(save).toHaveBeenLastCalledWith({ voiceProvider: 'breeze_api' });
     await pickVoice('应用内置', 'Breeze');
+    expect(save).toHaveBeenLastCalledWith({ voiceProvider: 'breeze_api' });
+    await apply();
     expect(save).toHaveBeenLastCalledWith({ voiceProvider: 'breeze_cpp' });
     expect(fields()).toEqual([]);
     expect(within(card(VOICE)).queryByLabelText('令牌', { selector: 'input' })).toBeNull();
@@ -311,10 +315,28 @@ describe('settings › 服务 cards', () => {
     const grid = () => within(card(VOICE)).getByRole('grid', { name: '语音合成接口' });
     await click(within(grid()).getByRole('radio', { name: 'OpenAI 兼容接口' }));
     expect(save).not.toHaveBeenCalled();
-    expect(screen.getByRole('region', { name: '未应用的改动' }).textContent).toContain('未应用 1 项');
+    expect(screen.getByRole('region', { name: '未应用的改动' }).textContent).toContain('未应用 2 项');
     await click(within(grid()).getByRole('radio', { name: SYNC }));
     expect(screen.queryByRole('region', { name: '未应用的改动' })).toBeNull();
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it('opens the address of an OpenAI 兼容接口 picked on a service with no 接法, and keeps 应用 from saving the switch while that address is empty', async () => {
+    const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+    const services = vi.spyOn(window.agenticComplex!.services, 'save');
+    draw(ALL_OFF, NONE);
+    await click(within(within(card(VOICE)).getByRole('grid', { name: '语音合成接口' })).getByRole('radio', { name: 'OpenAI 兼容接口' }));
+    expect(pickedVoice('OpenAI 兼容接口')).toBe('地址');
+    const url = () => within(card(VOICE)).getByRole('group', { name: '地址' });
+    expect(url().textContent).toContain('请填写服务地址');
+    await apply();
+    expect(services).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+    expect(toast()).toContain('未能保存OpenAI 兼容接口：请填写服务地址');
+    type('OpenAI 兼容接口 地址', 'https://api.example.com');
+    await apply();
+    expect(services).toHaveBeenCalledWith('tts_openai', { ...OFF, mode: 'url', url: 'https://api.example.com' });
+    expect(save).toHaveBeenLastCalledWith({ voiceProvider: 'openai_speech' });
   });
 
   it('holds the voice interface while 应用 writes its service, so the one saved is the one last picked', async () => {
@@ -440,12 +462,21 @@ describe('settings › 服务 cards', () => {
     expect(within(card(VOICE)).queryByRole('button', { name: '选择音色' })).toBeNull();
   });
 
-  it('after a switch of interface, says 重启后台服务后生效 in place of the lamp and the test until the backend restarts', async () => {
+  it('holds a switch of interface for 应用, then says 重启后台服务后生效 in place of the lamp and the test until the backend restarts', async () => {
     native = { ...native, saved: { ...native.saved, voiceProvider: 'gsv_api' } };
     diag = { ...DIAG_STATE, connections: { ...WIRE_DIAG_CONNECTIONS, tts: WIRE_TTS.ready } };
+    const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     draw({ ...ALL_OFF, tts_api: { ...OFF, mode: 'url', url: 'http://127.0.0.1:9880' }, tts_openai: { ...OFF, mode: 'url', url: 'http://127.0.0.1:8880' } }, NONE);
     expect(providerLamp('gsv')).toBe('就绪');
     await click(within(within(card(VOICE)).getByRole('grid', { name: '语音合成接口' })).getByRole('radio', { name: 'OpenAI 兼容接口' }));
+    expect(save).not.toHaveBeenCalled();
+    // The running engine is still GPT-SoVITS: neither its 就绪 nor a test of it may show under the interface not applied.
+    expect(providerLamp('openai')).toBe('未应用 │ 点击底部「应用」后切换');
+    expect(within(within(card(VOICE)).getByRole('group', { name: '测试连接' })).getByRole('button', { name: '测试' }).getAttribute('aria-disabled')).toBe('true');
+    expect(within(card(VOICE)).getByRole('group', { name: 'API Key' }).textContent).not.toContain('API Key 已保存');
+    expect(screen.getByRole('region', { name: '未应用的改动' }).textContent).toContain('未应用 1 项');
+    await apply();
+    expect(save).toHaveBeenLastCalledWith({ voiceProvider: 'openai_speech' });
     expect(providerLamp('openai')).toBe('重启后台服务后生效');
     const test = within(card(VOICE)).getByRole('group', { name: '测试连接' });
     expect(within(test).queryByRole('button', { name: '测试' })).toBeNull();

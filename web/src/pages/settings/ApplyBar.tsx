@@ -63,14 +63,14 @@ export function ApplyBar({ group = null, features = false }: { group?: GroupId |
         </Btn>
       )}
       {drafts > 0 && (
-        <>
+        <span className={styles.choice}>
           <Btn size="sm" disabled={model.applying} disabledReason={t('applyBar.applying')} onClick={model.revertAll}>
             {t('common:actions.undo')}
           </Btn>
           <Btn size="sm" variant="primary" loading={model.applying} disabled={ro || (agentdOff && needsAgentd)} disabledReason={agentdOff && needsAgentd ? t('applyBar.agentdDown') : t('page.nativeRo')} onClick={() => void model.applyAll()}>
             {t('common:actions.apply')}
           </Btn>
-        </>
+        </span>
       )}
       {!waits && agentdOff && (
         <Btn size="sm" loading={model.restarting || restarting} onClick={() => void model.restartBackend()}>

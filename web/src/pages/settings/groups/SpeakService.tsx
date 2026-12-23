@@ -58,7 +58,7 @@ function openaiTestFailure(reason: string | null, keyGiven: boolean, unvoiced: b
     : { text: i18next.t('settingsGroups:voiceTest.noKey'), note: i18next.t('settingsGroups:voiceTest.noKeyNote') };
 }
 
-/** 测试连接 of the voice provider in use, with `token` when one is on screen. `pending`: the card has a
+/** 测试连接 of the voice provider in use, with `token` when one is on screen. `pending`: the card or the interface has a
  *  draft, so the running address is not the one shown; `waiting`: the interface shown runs only after a backend restart;
  *  `apiKey`: the OpenAI 兼容接口's, which agentd tests by its address and key while her voice there is not chosen;
  *  `saves`: tokens saved on this card, as `voiceTokenSet` stays true when one replaces another. */
@@ -147,8 +147,8 @@ export function TtsSecretRows({ pending, waiting, service }: { pending: boolean;
       <SetRow
         id="ttsToken"
         title={what}
-        // diag reads the running interface's token, which is not this one's while it waits for the restart.
-        desc={diag.voiceTokenSet && !waiting ? (apiKey ? t('ttsSecret.apiKey.saved') : t('ttsSecret.token.saved')) : apiKey ? t('ttsSecret.apiKey.stored') : t('ttsSecret.token.stored')}
+        // diag reads the running interface's token, which is not this one's while it waits for 应用 or the restart.
+        desc={diag.voiceTokenSet && !waiting && !pending ?(apiKey ? t('ttsSecret.apiKey.saved') : t('ttsSecret.token.saved')) : apiKey ? t('ttsSecret.apiKey.stored') : t('ttsSecret.token.stored')}
         info={apiKey ? t('ttsSecret.apiKey.info', { service: SERVICE_NAME[service] }) : t('ttsSecret.token.info', { service: SERVICE_NAME[service] })}
         control={
           <>

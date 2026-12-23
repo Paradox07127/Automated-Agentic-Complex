@@ -377,28 +377,31 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
   const record = id ? records[id] : null;
   const runState = useRun(id ?? 'tts', record ?? records.tts, id ? runtimes[id] : null, run, !voiceOn);
 
-  // diag.voice is the engine that runs, which a switch saved but not restarted into is not.
+  // diag.voice is the engine that runs, which a switch not applied, or saved but not restarted into, is not.
+  const drafted = 'voiceProvider' in model.draft;
   const waiting = 'voiceProvider' in model.pending;
-  const [tone, text]: [VisualStateKey, string] = record?.mode === 'off' ? ['broken', t('services.noUrl')] : waiting ? ['waiting', t('shared.restartToApply')]
+  const [tone, text]: [VisualStateKey, string] = drafted ? ['waiting', t('kernelCard.notApplied')] : record?.mode === 'off' ? ['broken', t('services.noUrl')] : waiting ? ['waiting', t('shared.restartToApply')]
     : !diag.voice ? ['idle', t('shared.unread')]
     : breeze && diag.voice.reason === 'breeze_model_absent' ? ['waiting', t('breeze.noModel')]
     : voiceLamp(diag.voice, null);
-  // A provider on a service not saved yet is part of that service's draft, so 撤销 or a refused 应用 keeps the engine that works.
+  // The provider is a draft of the page, applied after its service's record, so 撤销 or a refused 应用 keeps the engine that works.
   // Leaving it drops the draft of every other unsaved service, whose fields are no longer shown.
   const setProvider = (v: string) => {
     const own = SERVICE_OF[v];
-    const drafted = own !== undefined && records[own].mode === 'off';
     const left = new Set(Object.values(SERVICE_OF).filter((s) => s !== own && records[s].mode === 'off').map(serviceRow));
     model.setDraft(({ voiceProvider: _old, ...rest }) => {
       const kept = Object.fromEntries(Object.entries(rest).filter(([row]) => !left.has(row)));
-      return drafted && v !== model.vals.voiceProvider ? { ...kept, voiceProvider: v } : kept;
+      return v !== model.vals.voiceProvider ? { ...kept, voiceProvider: v } : kept;
     });
-    if (!drafted) model.set('voiceProvider', v);
   };
   const pick = (i: VoiceInterface) => {
     if (picked && runs && (provider === runs.builtin || provider === runs.service)) localStorage.setItem(LAST_RUN, JSON.stringify({ ...lastRuns(), [picked]: provider }));
     const r = RUNS[i];
-    setProvider(r ? (lastRuns()[i] === r.builtin || cards[INTERFACE_SERVICE[i]].draft.mode === 'off' ? r.builtin : r.service) : i === 'openai' ? 'openai_speech' : 'gsv_remote');
+    const v = r ? (lastRuns()[i] === r.builtin || cards[INTERFACE_SERVICE[i]].draft.mode === 'off' ? r.builtin : r.service) : i === 'openai' ? 'openai_speech' : 'gsv_remote';
+    setProvider(v);
+    // An interface with no built-in engine runs only on its service: its address shows, and 应用 checks it before the switch.
+    const own = cards[INTERFACE_SERVICE[i]];
+    if (!r && v !== model.vals.voiceProvider && own.draft.mode === 'off') own.put({ mode: 'url' });
   };
 
   // 运行方式: 应用内置 is the built-in provider; a service's 接法 is its record's mode, and on an interface that also runs built in
@@ -472,7 +475,7 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
               }
             />
           )}
-          <TtsSecretRows key={`${id} ${record?.url ?? ''}`} pending={card.dirty} waiting={waiting} service={id} />
+          <TtsSecretRows key={`${id} ${record?.url ?? ''}`} pending={card.dirty || drafted} waiting={waiting} service={id} />
         </>
       )}
     </>
