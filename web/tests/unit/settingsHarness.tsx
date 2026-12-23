@@ -1,9 +1,10 @@
 // One settings group's context for tests: nothing loaded, agentd up, every row writable; a test overrides only what differs.
-import { useState, type ReactNode } from 'react';
-import { QueryClientProvider } from '@tanstack/react-query';
+import { useMemo, useState, type ReactNode } from 'react';
+import { QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import type { PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 import { createQueryClient } from '../../src/data/queryClient';
+import { SAVED_QUERY } from '../../src/data/settings';
 import { fireEvent } from '@testing-library/react';
 import type { PermissionRow } from '../../src/domain';
 import type { WireRuntimePublic } from '../../src/domain/wire';
@@ -69,7 +70,11 @@ export function FeatureRows() {
 
 /** The model starts from the context's native, runtime and models; its confirm card and toast are drawn after `children`. */
 export function SettingsHost(props: SettingsHostProps) {
-  const [client] = useState(createQueryClient);
+  const [client] = useState(() => {
+    const made = createQueryClient();
+    if (props.native) made.setQueryData(SAVED_QUERY.queryKey, props.native);
+    return made;
+  });
   return <QueryClientProvider client={client}><Host {...props} /></QueryClientProvider>;
 }
 
@@ -78,8 +83,11 @@ function Host({ children, ...over }: SettingsHostProps) {
   const [replies, setReplies] = useState<{ runtime?: WireRuntimePublic; models?: WireModelSettings }>({});
   const runtime = replies.runtime ? runtimeView(replies.runtime) : (over.runtime ?? null);
   const models = replies.models ?? over.models ?? null;
+  // The test's values, then what a save put over them.
+  const { data: read } = useQuery({ ...SAVED_QUERY, enabled: false });
+  const native = useMemo(() => (over.native ? { ...over.native, ...read } : null), [over.native, read]);
   const model = useSettingsModel({
-    native: over.native ?? null, runtime: runtime?.wire ?? null, models,
+    native, runtime: runtime?.wire ?? null, models,
     merge: (target, reply) => setReplies((r) => ({ ...r, [target]: reply })),
   });
   const ctx: SettingsCtxValue = {

@@ -4,7 +4,7 @@ import { useGameClip } from '../../ui';
 import { animate, fxCalm } from '../../ui/fx';
 import { runsEnd } from '../../ui/ToggleClip';
 
-/** Up to this operator width the detail panel is a drawer over the stage (OperatorPart1.css). */
+/** Up to this operator width the detail panel is a drawer over the stage (Operator.module.css). */
 const DRAWER_MAX = 1040;
 
 function runOn(el: Element | null | undefined, clip: GameClip, fill: FillMode): Animation[] {

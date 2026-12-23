@@ -1,5 +1,89 @@
 /* 角色页: the scene layout. */
-@import './OperatorPart1.css';
+
+.op {
+  /* The scene's sizes: no head strip on the left (the heads are in the shell's top bar), the rail's cells and its inset from
+     the right edge (--rail is all it takes from the right), the name column; --panel-w comes from the view's tier below. */
+  --strip: 0px;
+  --rail-w: 96px;
+  --rail-inset: 22px;
+  --rail: calc(var(--rail-w) + var(--rail-inset));
+  --rail-item: clamp(48px, calc((100cqh - 120px) / 6), 60px);
+  --gap: 22px;
+  --info-w: min(292px, calc(28cqw - var(--strip) - 27px));
+  --panel-w: 0px;
+  /* What the panel takes from the stage's width; 0 where it is a drawer over the stage. */
+  --panel-room: var(--panel-w);
+
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  container: op / size;
+  color: #262626;
+}
+
+/* The detail panel: 580 of the board's 1280 wide screen. The character page's room, outside .op, leaves her the same width (Page.module.css). */
+.op[data-panel='wide'],
+[data-stage-span] > [data-training-room] {
+  --panel-w: clamp(440px, 45.3125cqw, 900px);
+}
+
+/* Up to 1040 px the panel would leave the stage under about 480 px (Stage.module.css: 1040 − 52 rail − 12 gap − 45 % panel
+   − 20 edges ≈ 478), so the stage takes the whole width and the panel lies over it as a drawer (Panel.module.css). */
+@container op (max-width: 1040px) {
+  .op > * {
+    --panel-room: 0px;
+  }
+}
+
+/* The stage layer: no box of its own to click, and no scroll box (it would cut the shell's live preview). */
+.mid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Hidden UI: the stage and the key that brings the rest back. */
+.op[data-bare] > :not(.mid, [data-char-keys]),
+.op[data-bare] .mid [data-g='info'] {
+  visibility: hidden;
+}
+
+/* Compact (925 × 515 and alike): a narrower name column and rail, shorter rail cells. */
+@container op (max-width: 1100px) or (max-height: 560px) {
+  .op > * {
+    --rail-w: 64px;
+    --rail-inset: 8px;
+    --rail: 72px;
+    --gap: 12px;
+    --info-w: min(196px, calc(30cqw - var(--strip) - 20px));
+  }
+}
+
+/* English and Japanese rail names do not fit 64 px: the rail stays wider there. */
+@container op (max-width: 1100px) or (max-height: 560px) {
+  .op:not(:lang(zh)) > * {
+    --rail-w: 84px;
+    --rail: 92px;
+  }
+}
+
+/* The motion list fills the panel and scrolls inside it. */
+.motions {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.motions[hidden] {
+  display: none;
+}
+
+.motions > [data-motions] {
+  flex: 1;
+  min-height: 0;
+  margin-bottom: 0;
+}
 
 /* The 动作 deck (Commit.module.css) under the panel: the panel ends 12 px above it. */
 .op[data-deck] > [data-g='detail'],

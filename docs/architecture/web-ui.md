@@ -243,7 +243,7 @@ scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
 
 - 作用：对话列表、消息流、输入框和旁支回复。
 - 入口：`main.html#/chat`；`order` 20，快捷键 `⌘2`。`pluginsAny` 是 `light_ai`、`harness_bridge`，经 `Gate.tsx` 的 `ChatGate` 打开。
-- 数据：agentd `/state`、`/chat/prewarm`、`/agent/jobs`、`/conversations`、`/agent/scopes`、`/agent/tasks`、`/agent/runs`、`/agent/interactions`、`/tasks`、`/trace/turns`（`useTurnData.ts`，轮次标签和「轮次详情」）、`/feed`，`/model/settings` 经 `pages/settings/api.ts` 的 `readModels`；桥 `feed.subscribe`、`files.pickFile`、`files.release`、`character.switchTo`、`desktop.dictate`、`desktop.onState`、`app.onRuntime`、`logs.errors`；localStorage `ef.chat.seenTurns.<id>`（`useChatData.ts`）。
+- 数据：agentd `/state`、`/chat/prewarm`、`/agent/jobs`、`/conversations`、`/agent/scopes`、`/agent/tasks`、`/agent/runs`、`/agent/interactions`、`/tasks`、`/trace/turns?turn_id=…`（`useTurnData.ts`，只查没有文字的回答是否真的结束）、`/feed`，`/model/settings` 经 `pages/settings/api.ts` 的 `readModels`；桥 `feed.subscribe`、`files.pickFile`、`files.release`、`character.switchTo`、`desktop.dictate`、`desktop.onState`、`app.onRuntime`、`logs.errors`；localStorage `ef.chat.seenTurns.<id>`（`useChatData.ts`）。
 - 测试：单测 `chat-*`（`chat-messages-rich` 除外，它测 `features/message`）；e2e `chat`、`fix-card`、`guide`；`e2e:smoke`。
 
 ### `pages/diag/`（诊断）
@@ -327,7 +327,7 @@ scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
 
 - 作用：诊断页的「对话轮次」「日志」页签。
 - 入口：没有 `route.ts`。`pages/diag/Page.tsx` 挂 `TraceView`。
-- 数据：agentd `/trace/turns`、`/trace/turns/:id?with_text=1`、`/agent/runs/:id/items`（`trace/data.ts`）；轮次列表的行来自 `pages/chat/useTurnData.ts` 的 `useTraceRows`（`/trace/turns?since=…`）；另用 `pages/diag` 的 `useDiagStream`；桥 `logs.sources`、`logs.read`、`app.info`、`app.action`、`clipboard.writeText`；`data/conversations`。
+- 数据：agentd `/trace/turns`、`/trace/turns/:id?with_text=1`、`/agent/runs/:id/items`（`trace/data.ts`）；另用 `pages/diag` 的 `useDiagStream`；桥 `logs.sources`、`logs.read`、`app.info`、`app.action`、`clipboard.writeText`；`data/conversations`。
 - 测试：单测 `log-poll`、`log-report`、`trace-page`；e2e 用 `diag?tab=turns|logs` 打开它：`light-text`、`overflow-guard`。
 
 ### `shell/`

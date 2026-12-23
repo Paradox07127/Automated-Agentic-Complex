@@ -31,8 +31,9 @@ export function LiveScreen() {
   const [editing, setEditing] = useState(false);
   const [writing, setWriting] = useState(false);
   const [testing, setTesting] = useState(false);
-  const [tested, setTested] = useState(false);
-  useEffect(() => { setTested(false); }, [selected]);
+  /** The model the last test reached. */
+  const [reached, setReached] = useState<string | null>(null);
+  const tested = reached === selected;
   const [phase, setPhase] = useState<'idle' | 'starting' | 'watching' | 'stopping' | 'waiting'>('idle');
   const [error, setError] = useState('');
   const generation = useRef(0);
@@ -41,7 +42,7 @@ export function LiveScreen() {
   useEffect(() => {
     if (!enabled) {
       setPhase('idle');
-      setTested(false);
+      setReached(null);
       setEditing(false);
       return;
     }
@@ -77,7 +78,7 @@ export function LiveScreen() {
       generation.current++;
       setPhase('idle');
       setError('');
-      setTested(false);
+      setReached(null);
       await client.cancelQueries({ queryKey: keyQuery });
       client.setQueryData(keyQuery, status);
       void client.invalidateQueries({ queryKey: PLUGIN_TABLE_KEY });
@@ -88,13 +89,13 @@ export function LiveScreen() {
 
   const test = async () => {
     const at = ++generation.current;
-    setTested(false);
+    setReached(null);
     setTesting(true);
     setError('');
     try {
       const result = await testLiveConnection();
       if (at === generation.current) {
-        setTested(result.ok);
+        if (result.ok) setReached(selected);
         if (!result.ok) setError('connection_failed');
       }
     } catch (e) {
@@ -107,7 +108,7 @@ export function LiveScreen() {
   const change = async () => {
     const at = ++generation.current;
     setError('');
-    setTested(false);
+    setReached(null);
     setPhase(active ? 'stopping' : 'starting');
     try {
       // Through the host: its start runs the first-start notice and grant checks, and its stop also cancels a start still awaiting

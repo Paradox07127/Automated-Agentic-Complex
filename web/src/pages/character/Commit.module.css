@@ -18,7 +18,7 @@
   color: var(--ef-text-2);
 }
 
-/* The panel is a drawer over the stage (OperatorPart1.css): the deck takes the stage's width, so every control fits. */
+/* The panel is a drawer over the stage (Operator.module.css): the deck takes the stage's width, so every control fits. */
 @container op (max-width: 1040px) {
   .deck {
     left: var(--ef-sp-16);

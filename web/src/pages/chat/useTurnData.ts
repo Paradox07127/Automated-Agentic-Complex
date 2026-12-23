@@ -1,23 +1,21 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { get } from '../../bridge/agentd';
 import { useMemory, type MemoryView } from '../../data/memory';
-import { isoWithOffset, type Fact, type FactUse } from '../../domain';
-import { DAY } from '../../domain/units';
+import type { Fact, FactUse } from '../../domain';
 import type { WireTraceTurn } from '../../domain/wire';
-import { appNow } from '../../bridge/clock';
 
-/** trace_store.py PAGE_MAX. */
-const ROW_LIMIT = 200;
-
-/** `/trace/turns` of the last 24 h by turn_id. */
-export function useTraceRows() {
+/** The turns of `ids` whose trace settled completed. */
+export function useSettledTurns(ids: readonly string[]) {
   return useQuery({
-    queryKey: ['chat-trace-rows'],
-    queryFn: async (): Promise<Map<string, WireTraceTurn>> => {
-      const { turns } = await get<{ turns: WireTraceTurn[] }>(`/trace/turns?since=${encodeURIComponent(isoWithOffset(appNow() - DAY))}&limit=${ROW_LIMIT}`);
-      return new Map(turns.map((r) => [r.turn_id, r]));
+    queryKey: ['chat-settled', ids],
+    queryFn: async () => {
+      const reads = await Promise.all(ids.map((id) => get<{ turns: WireTraceTurn[] }>(`/trace/turns?turn_id=${encodeURIComponent(id)}`)));
+      return new Set(reads.flatMap((r) => r.turns).filter((r) => r.turn_state === 'completed').map((r) => r.turn_id));
     },
+    enabled: ids.length > 0,
     staleTime: 30_000,
+    // A new empty reply leaves the ones already shown on screen while it is read.
+    placeholderData: keepPreviousData,
   });
 }
 

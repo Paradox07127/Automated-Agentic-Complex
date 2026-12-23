@@ -23,18 +23,15 @@ export function RenderLoad({ cap, reloading }: { cap: number; reloading: boolean
   const state = rt?.processes.avatar.state;
   const why = reloading || state === 'starting' ? 'reloading' : state && RUNTIME_DOWN.has(state) ? 'down' : rt?.visibility.hidden ? 'hidden' : null;
   // A reading from before she went away is not hers now.
-  useEffect(() => {
-    if (why) setStats(null);
-  }, [why]);
+  if (why && stats) setStats(null);
 
   const budget = 1000 / cap;
-  const shown = why ? null : stats;
   // The state is toned so that it stays in a narrow window, where a plain description is hidden.
-  const desc = !shown
+  const desc = !stats
     ? undefined
-    : shown.gpuLoad === 'background'
+    : stats.gpuLoad === 'background'
       ? t('surfaces:chip.loadBackground')
-      : shown.gpuLoad === 'settings'
+      : stats.gpuLoad === 'settings'
         ? t('surfaces:chip.loadSettings')
         : t('renderLoad.ok');
   return (
@@ -42,19 +39,19 @@ export function RenderLoad({ cap, reloading }: { cap: number; reloading: boolean
       id="render-load"
       title={t('renderLoad.title')}
       desc={desc}
-      descTone={shown ? (shown.gpuLoad ? 'attention' : 'ok') : undefined}
+      descTone={stats ? (stats.gpuLoad ? 'attention' : 'ok') : undefined}
       control={
-        !shown ? (
+        !stats ? (
           <span className={styles.loadNone}>{t(`renderLoad.${why ?? 'waiting'}`)}</span>
         ) : (
           <div className={styles.load}>
             <span className={styles.loadKey}>{t('renderLoad.fps')}</span>
-            <span className={styles.loadValue}>{t('renderLoad.fpsValue', { fps: Math.round(shown.fps), cap })}</span>
+            <span className={styles.loadValue}>{t('renderLoad.fpsValue', { fps: Math.round(stats.fps), cap })}</span>
             <span className={styles.loadKey}>{t('renderLoad.gpu')}</span>
-            {shown.gpuMs != null ? (
+            {stats.gpuMs != null ? (
               <>
-                <LoadBar variant="port" label={t('renderLoad.gpuMeter')} fraction={shown.gpuMs / budget} />
-                <span className={styles.loadValue}>{t('renderLoad.gpuValue', { ms: ms(shown.gpuMs), budget: ms(budget) })}</span>
+                <LoadBar variant="port" label={t('renderLoad.gpuMeter')} fraction={stats.gpuMs / budget} />
+                <span className={styles.loadValue}>{t('renderLoad.gpuValue', { ms: ms(stats.gpuMs), budget: ms(budget) })}</span>
               </>
             ) : (
               <span className={styles.loadNone}>{t('renderLoad.gpuNone')}</span>

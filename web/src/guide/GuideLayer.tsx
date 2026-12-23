@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { lazy, startTransition, useEffect, useRef, useState } from 'react';
 import { getBridge } from '../bridge';
 import { useRoster } from '../data/roster';
@@ -73,13 +74,14 @@ export function GuideLayer({ page, still }: GuideLayerProps) {
   const roster = useRoster(getBridge().capabilities.avatar && run != null);
   const me = roster.data?.find((c) => c.active);
   const [voice, setVoice] = useState<Narrator | null>(null);
+  const client = useQueryClient();
 
   // Her voice for this tour, asked once as it opens.
   useEffect(() => {
     if (!run || !me || unread) return;
     let live = true;
     let mine: Narrator | null = null;
-    void narrator(me.id, (saved.voice_volume as number | undefined) ?? 1).then(
+    void narrator(client, me.id, (saved.voice_volume as number | undefined) ?? 1).then(
       (n) => {
         if (live) setVoice((mine = n));
         else n?.close();

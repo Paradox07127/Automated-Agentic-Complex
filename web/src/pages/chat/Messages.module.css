@@ -1,7 +1,211 @@
 /* Chat dialog rows: the shared bubbles, hers on the left and the user's on the right; tool calls are plates set in under her
    bubbles; notices are the system band, a run's end the end line. */
-@import './MessagesPart1.css';
-@import './MessagesPart2.css';
+
+/* Message row (.g-msg), 26 px in from the plate's edge and 9 under the one before: the line with its head, and the lines over and
+   under it set in past the 42 px head. */
+.msg {
+  --head-in: calc(42px + var(--ef-sp-12));
+  position: relative;
+  display: grid;
+  gap: var(--ef-sp-6);
+  min-width: 0;
+  padding: 0 var(--ef-sp-24) var(--ef-sp-8);
+}
+
+/* MessageList skips a past day whole while off screen: thousands of rows skipped one by one still cost 20 ms a frame. Its first
+   row's margin stays inside: a day measured without it is shorter while skipped, and the stream lets go of its bottom. */
+.day {
+  display: flow-root;
+  overflow-clip-margin: 12px;
+}
+
+/* Skip layout and paint for off-screen historical rows; keep generous clip margin for bubble outsets, shadows and focus rings. */
+.msg:not([data-new]) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
+  overflow-clip-margin: 12px;
+}
+
+/* Cards and tool rows, and the lines over and under her bubble, start where her bubbles do. */
+.stack,
+.foot {
+  min-width: 0;
+  margin-inline-start: var(--head-in);
+}
+
+.stack {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+/* The turn open in 轮次详情. */
+.msg[data-sel] [data-bub] {
+  outline: 1.5px solid var(--ef-accent);
+  outline-offset: 2px;
+}
+
+/* Typing: three dots in her thinking bubble, each lifting in turn. */
+.typing {
+  display: inline-flex;
+  gap: 6px;
+  padding: 7px 2px;
+}
+
+.typing > i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ef-text-1);
+  opacity: 0.3;
+  animation: typing-dot var(--ef-dur-g-pulse) var(--ef-ease-g-fade) infinite;
+}
+
+.typing > i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.typing > i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+/* Visually hidden, read by screen readers. */
+.sr {
+  composes: vh from '../../ui/Parts.module.css';
+}
+
+/* The turn end state under her text. */
+.ended {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  opacity: 0.8;
+}
+
+/* The kit draws her bubble dark in the light theme too: its keys take the dark theme's text-button ink there. */
+:global(html[data-kit][data-theme='light']) .ended [data-stub='Btn'] {
+  --btn-fg: color-mix(in srgb, var(--ef-bubble-her-text) 78%, transparent);
+}
+
+:global(html[data-kit][data-theme='light']) .ended [data-stub='Btn']:hover:not([aria-disabled='true']) {
+  --btn-fg: var(--ef-k-ink-gs);
+}
+
+/* Chips under her reply: memory added or used. */
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 旁路: the tag and 只读 over the bubble, the link up to the task, 派发任务. */
+.sideHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ef-text-2);
+  font: 400 12px/18px var(--ef-font-sans);
+}
+
+.tag {
+  padding: 0 6px;
+  border-radius: 2px;
+  background: var(--ef-mission-accent);
+  color: var(--ef-on-mission-accent);
+  font-weight: 500;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cap {
+  color: var(--ef-text-2);
+  font: 400 12px/18px var(--ef-font-sans);
+}
+
+/* System band: centred 12 px text between two flexible lines. */
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 25px;
+  margin: 0;
+  padding: 12px 25px 4px;
+  color: var(--ef-text-2);
+  font: 400 12px/18px var(--ef-font-sans);
+  text-align: center;
+  animation: cell-fade var(--ef-dur-g-panel-out) var(--ef-ease-g-fade) 83ms both;
+}
+
+/* A failed reply's cause as the model service wrote it: its own full-width line under the reason, selectable to copy. */
+.cause {
+  flex: 1 0 100%;
+  order: 100;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+/* In her bubble it keeps the bubble's ink. */
+.note > .cause {
+  color: var(--ef-text-3);
+}
+
+.note::before,
+.note::after {
+  content: '';
+  flex: 1 1 24px;
+  height: 1px;
+  background: var(--ef-line-strong);
+}
+
+.note::before {
+  order: -1;
+}
+
+.note::after {
+  order: 99;
+}
+
+/* End line: a line that flickers in, ticks at its right, the run-end words below. */
+.endline {
+  position: relative;
+  margin: 0;
+  padding: 30px 25px 0;
+  color: var(--ef-text-2);
+  font: 400 12px/18px var(--ef-font-sans);
+  text-align: right;
+}
+
+.endline::before {
+  content: '';
+  display: block;
+  height: 2px;
+  margin-bottom: 8px;
+  background: var(--ef-line-strong);
+  animation: end-flicker calc(var(--ef-dur-g-flicker-step) * 6) steps(1, end) both;
+}
+
+.endDeco {
+  position: absolute;
+  top: 35px;
+  right: 25px;
+  width: 89.5px;
+  height: 6px;
+  background: repeating-linear-gradient(90deg, var(--ef-line-strong) 0 1px, transparent 1px 5px);
+  animation: end-flicker calc(var(--ef-dur-g-flicker-step) * 6) steps(1, end) calc(var(--ef-dur-g-flicker-step) * 5) both;
+}
+
+.endText {
+  display: inline-block;
+  margin-right: 100px;
+}
 
 @keyframes cell-fade {
   from {

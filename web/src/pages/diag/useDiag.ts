@@ -3,12 +3,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
 import { get } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
+import { CAPABILITIES_QUERY } from '../../data/capabilities';
 import { pushDiagState, useDiagState } from '../../data/diag';
 import { fromTraceTurn } from '../../domain/adapt';
 import { useRuntimePublic } from '../../data/runtime';
 import type { RenderSample, WireTraceTurn } from '../../domain';
 import { HOUR, isoWithOffset } from '../../domain/units';
-import type { CapabilitiesResponse } from '../../bridge/agentd-routes.generated';
 import type { WireDiagItem } from './wire';
 import { agentdUp } from '../../data/agentdUp';
 import { useAgentdConnection } from '../../data/runtimeSnapshot';
@@ -28,7 +28,7 @@ export function useDiagSnap() {
 export function useSideReads() {
   const bridge = getBridge();
   const connection = useAgentdConnection();
-  const caps = useQuery({ queryKey: ['diag', 'capabilities'], queryFn: () => get<CapabilitiesResponse>('/capabilities'), ...opts });
+  const caps = useQuery({ ...CAPABILITIES_QUERY, refetchOnMount: 'always' });
   const avatar = useQuery({ queryKey: ['diag', 'avatar'], queryFn: () => bridge.avatar.details(), enabled: bridge.capabilities.avatar, ...opts });
   const runtime = useRuntimePublic();
   const perms = useQuery({ queryKey: ['diag', 'permissions'], queryFn: () => bridge.permissions.status(), ...opts, refetchOnMount: 'always' });
@@ -75,7 +75,7 @@ export function useDiagStream(live: boolean, onItem: (kind: 'trace' | 'decision'
         if (e.event === 'state' || e.event === 'blocks') {
           pushDiagState(qc, e.event, e.data);
           const pushed = JSON.parse(e.data) as object;
-          if ('connections' in pushed || 'budget' in pushed) void qc.invalidateQueries({ queryKey: ['diag', 'capabilities'] });
+          if ('connections' in pushed || 'budget' in pushed) void qc.invalidateQueries({ queryKey: CAPABILITIES_QUERY.queryKey });
         } else if (e.event === 'trace' || e.event === 'decision') item.current(e.event, JSON.parse(e.data) as WireDiagItem);
         else if (e.event === 'reset' || e.event === 'gap') reset();
       },

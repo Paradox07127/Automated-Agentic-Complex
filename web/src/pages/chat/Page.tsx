@@ -8,6 +8,7 @@ import { CONVERSATIONS_KEY } from '../../data/conversations';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { bridgeFailure, codeText } from '../../domain/errorText';
 import { canRetry, failedOf } from '../../domain/replyFailure';
+import { DAY } from '../../domain/units';
 import { pronounOf } from '../../i18n';
 import { stopSpeech } from '../../shell/desktopOps';
 import { toast } from '../../shell/toast';
@@ -34,7 +35,7 @@ import { RosterEnd } from './RosterEnd';
 import { chatStream, runEndLabel } from './stream';
 import { kernelState, useCharacters, useChatTasks, useConversations, useConvOwner, usePiKeyMissing, usePresent, useRuntime, useTurns, type ChatCharacter } from './useChatData';
 import { useChatFeed } from './useChatFeed';
-import { useTraceRows, useTurnFacts } from './useTurnData';
+import { useSettledTurns, useTurnFacts } from './useTurnData';
 import styles from './Chat.module.css';
 import { newTopic, useSendState } from './useSendState';
 import { useStreamScroll } from './useStreamScroll';
@@ -85,7 +86,10 @@ export function ChatPage() {
   const { query: runtime, recheck: recheckRuntime } = useRuntime();
   const plugins = usePlugins();
   const lookOff = pluginBlock('screen_reading', plugins)?.reason ?? null;
-  const traceRows = useTraceRows();
+  // A line whose run stopped to ask the user a question is stored as a completed turn with no words too: only a trace
+  // that settled completed, today's, makes such a turn an empty reply.
+  const wordless = useMemo(() => turns.messages.filter((m) => m.kind === 'ai' && m.state === 'completed' && !m.text.trim() && !m.guide_actions?.length), [turns.messages]);
+  const settled = useSettledTurns(wordless.flatMap((m) => ('turn_id' in m && m.turn_id && m.at >= now - DAY ? [m.turn_id] : [])));
   const facts = useTurnFacts();
   const [stopAsk, setStopAsk] = useState<{ target: StopTarget; task: Task | null; title: string } | null>(null);
   const [deleting, setDeleting] = useState<Conversation | null>(null);
@@ -101,7 +105,7 @@ export function ChatPage() {
   const reloadTurns = (newest = false) => {
     if (newest) turns.refetchNewest();
     else turns.refetch();
-    void traceRows.refetch();
+    if (wordless.length > 0) void settled.refetch();
     void convs.refetch();
   };
   const reloadAll = () => {
@@ -131,9 +135,7 @@ export function ChatPage() {
   // A role approval is decided at the stream's end, under the reply that waits for it.
   const asks = waits.filter((r) => r.interaction_kind === 'approval');
   const requests = useMemo(() => waits.filter((r) => r.interaction_kind !== 'approval'), [waits]);
-  // A line whose run stopped to ask the user a question is stored as a completed turn with no words too: only a trace
-  // that settled completed makes such a turn an empty reply.
-  const kept = useMemo(() => turns.messages.filter((m) => !(m.kind === 'ai' && m.state === 'completed' && !m.text.trim() && !m.guide_actions?.length && (!m.turn_id || traceRows.data?.get(m.turn_id)?.turn_state !== 'completed'))), [turns.messages, traceRows.data]);
+  const kept = useMemo(() => turns.messages.filter((m) => !wordless.includes(m) || ('turn_id' in m && settled.data?.has(m.turn_id ?? ''))), [turns.messages, settled.data]);
   const messages = useMemo(() => chatStream(kept, requests), [kept, requests]);
   // A line shows under her no-topic key only until the list names the topic it opened: once that topic is deleted it stays gone.
   const named = useRef(new Set<string>());
@@ -295,7 +297,7 @@ export function ChatPage() {
   const chatReady = runtime.data?.info.ready === true && runtime.data.wire.routes.chat.ready;
   // agentd's ready reading checks the engine reasons itself, so for those it is enough.
   const sendError = chatReady && (rechecked === failed || (failed?.code != null && ENGINE_CHECKED.has(failed.code))) ? null : failed?.code;
-  const lineError = sendError ?? (chatReady ? null : (failed?.code ?? replies.at(-1)?.error ?? traceRows.data?.get(wire.at(-1)?.turn_id ?? '')?.error_code));
+  const lineError = sendError ?? (chatReady ? null : (failed?.code ?? replies.at(-1)?.error ?? wire.at(-1)?.failure?.code));
   const modelError = lineError ?? (selected?.id === 'pi' && runtime.data?.info.error === 'pi_connection_missing' ? 'pi_connection_missing' : null);
   const piKey = usePiKeyMissing(modelError === 'pi_connection_missing' && selected?.id === 'pi', runtime.data?.info.runtimes);
 

@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatTokens } from '../../../domain';
@@ -60,6 +61,7 @@ export function ModelTestNote({ test }: Pick<ModelTest, 'test'>) {
 /** The key of the saved provider and, where it has one of its own, its API address: the address goes with the key, by one 保存. */
 function ApiAccount({ svc, disabled, onSaved }: { svc: ModelProvider; disabled: boolean; onSaved: () => void }) {
   const { model, ro, agentdOff, models } = useSettings();
+  const qc = useQueryClient();
   const [typed, setTyped] = useState<string | null>(null);
   const url = String(model.value('apiBase') ?? '');
   const moved = typed !== null && typed.trim() !== url;
@@ -85,7 +87,7 @@ function ApiAccount({ svc, disabled, onSaved }: { svc: ModelProvider; disabled: 
             address={moved ? typed.trim() : undefined}
             onSaved={(r) => {
               setTyped(null);
-              model.setVals((v) => ({ ...v, apiBase: r.backends[svc].base_url ?? '' }));
+              qc.setQueryData(['settings', 'models'], r);
               onSaved();
             }}
           />

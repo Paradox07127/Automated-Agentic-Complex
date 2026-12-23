@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { getBridge, type PickedHandle, type SettingValue } from '../../bridge';
 import { saveRefused } from '../../domain/errorText';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
@@ -33,7 +33,7 @@ export interface ToastSpec {
   action?: { label: string; onClick: () => void };
 }
 
-/** What the model writes against: the native schema and the last agentd reads; `merge` folds a write's reply into the read. */
+/** What the model shows and writes against: the saved settings (`SAVED_QUERY`) and the last agentd reads; `merge` folds a write's reply into the read. */
 export interface Sources {
   native?: Native | null;
   runtime?: WireRuntimePublic | null;
@@ -62,11 +62,10 @@ function deleteConfirm(id: string, onConfirm: ConfirmSpec['onConfirm'], count?: 
 export function useSettingsModel(src: Sources) {
   const bridge = getBridge();
   const qc = useQueryClient();
-  const [vals, setVals] = useState<Vals>(() => ({
-    ...src.native?.saved,
-    ...(src.runtime && runtimeVals(src.runtime)),
-    ...(src.models && modelVals(src.models)),
-  }));
+  const vals = useMemo<Vals>(
+    () => ({ ...src.native?.saved, ...(src.runtime && runtimeVals(src.runtime)), ...(src.models && modelVals(src.models)) }),
+    [src.native, src.runtime, src.models],
+  );
   const rt = useRuntimeSnapshot();
   const [ok, setOk] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
@@ -75,10 +74,6 @@ export function useSettingsModel(src: Sources) {
   s.current = src;
   const now = useRef(vals);
   now.current = vals;
-
-  useEffect(() => void (src.native && setVals((v) => ({ ...v, ...src.native?.saved }))), [src.native]);
-  useEffect(() => void (src.runtime && setVals((v) => ({ ...v, ...runtimeVals(src.runtime as WireRuntimePublic) }))), [src.runtime]);
-  useEffect(() => void (src.models && setVals((v) => ({ ...v, ...modelVals(src.models as WireModelSettings) }))), [src.models]);
 
   const value = useCallback((id: string): SettingValue | undefined => vals[id], [vals]);
 
@@ -104,7 +99,6 @@ export function useSettingsModel(src: Sources) {
         setToast({ message: i18next.t('settings:model.notSaved', { what, reason: saveRefused(res) }), severity: 'danger' });
         return failed;
       }
-      setVals((v) => ({ ...v, ...changes }));
       if (res.notApplied.length) setToast({ message: i18next.t('settings:model.savedNeedsRestart', { list: res.notApplied.map(labelOf).join(i18next.t('settings:listSep')) }), severity: 'warning' });
       return { saved: true, notApplied: res.notApplied.length > 0 };
     },
@@ -131,14 +125,12 @@ export function useSettingsModel(src: Sources) {
           const reply = await saveRuntime(runtimeBody(s.current.runtime, by.runtime, handles));
           s.current = { ...s.current, runtime: reply };
           s.current.merge?.('runtime', reply);
-          setVals((v) => ({ ...v, ...runtimeVals(reply) }));
         }
         if (by.models) {
           if (!s.current.models) return refuse(i18next.t('settings:model.noModels'));
           const reply = await saveModels(modelsBody(s.current.models, by.models));
           s.current = { ...s.current, models: reply };
           s.current.merge?.('models', reply);
-          setVals((v) => ({ ...v, ...modelVals(reply) }));
         }
       } catch (e) {
         const f = failure(e);
@@ -241,7 +233,6 @@ export function useSettingsModel(src: Sources) {
     setHandle,
     save,
     resetTo,
-    setVals,
     ask: setConfirm,
     notify: setToast,
   };
