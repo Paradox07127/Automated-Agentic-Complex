@@ -209,7 +209,7 @@
   },
   "look": {
     "unanswered": "$t(plugins:screen_reading) Can’t Answer",
-    "unansweredWhy": "Click to open Features, then turn on $t(plugins:personal_agent) or $t(plugins:harness_bridge)"
+    "unansweredWhy": "Click to open Features, then turn on $t(plugins:light_ai) or $t(plugins:harness_bridge)"
   },
   "capture": {
     "saved": "Screenshot Saved"

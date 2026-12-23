@@ -199,6 +199,16 @@ class MotionToolTests(unittest.TestCase):
         self.assertEqual(traces(set(made.files()) - character_tool.left_behind(made)), [])
         self.assertEqual(traces(set(package.files()) & character_tool.left_behind(package)), [])
 
+        edit = self.proposal(other, dict(op="set", clip="idle", next=None))
+        self.assertEqual(self.main(other, "chain", "--proposal", edit)[0], 0)
+        (self.root / "stride.bvh").write_text(cmu_bvh_text(), encoding="utf-8")
+        for args in (("remove", "--action", walk["id"]), ("import", "--source", self.root / "stride.bvh", "--bgm", self.wav("c.wav"))):
+            stride = self.success(tool_command("motion_tool.py", *args[:1], "--library", other.root, "--character", "fixture", *args[1:])).get("action")
+        package = other.package("fixture")
+        self.assertEqual([(item["kind"], item["id"]) for item in character_tool.additions(other, package)],
+                         [("motion", stride["id"]), ("music", stride["id"])], "music deleted here comes back with the next import")
+        self.assertEqual(traces(set(package.files()) - character_tool.left_behind(package)), [])
+
     @needs_numpy
     def test_a_motion_change_built_before_another_publish_is_refused_and_the_other_overlay_stays(self):
         from character_library import write_json
