@@ -108,16 +108,15 @@ export function hourStack(categories: readonly BriefCategory[], total: readonly 
   return { of: 'cat', rows };
 }
 
-export const stanceStack = (hours: Record<Stance, number[]> | null): HourStack => ({
+export const stanceStack = (hours: Record<Stance, number[]>): HourStack => ({
   of: 'state',
-  rows: Array.from({ length: 24 }, (_, h) => STANCES.map((k) => hours?.[k]?.[h] ?? 0)),
+  rows: Array.from({ length: 24 }, (_, h) => STANCES.map((k) => hours[k][h]!)),
 });
 
-export function stanceBand(hours: Record<Stance, number[]> | null): Array<Stance | null> | null {
-  if (!hours) return null;
+export function stanceBand(hours: Record<Stance, number[]>): Array<Stance | null> {
   return Array.from({ length: 24 }, (_, h) => {
     let best: Stance | null = null;
-    for (const k of STANCES) if ((hours[k]?.[h] ?? 0) > (best ? (hours[best]?.[h] ?? 0) : 0)) best = k;
+    for (const k of STANCES) if (hours[k][h]! > (best ? hours[best][h]! : 0)) best = k;
     return best;
   });
 }

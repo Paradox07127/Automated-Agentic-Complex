@@ -7,7 +7,6 @@ import { readRunningTasks } from '../../src/pages/character/api';
 import { ChatGate } from '../../src/pages/chat/Gate';
 import { ChatPage } from '../../src/pages/chat/Page';
 import { MemoryPage } from '../../src/pages/memory/Page';
-import { OverviewGate } from '../../src/pages/overview/Gate';
 import { TasksGate } from '../../src/pages/tasks/Gate';
 import { pluginsReset, setPlugins } from './plugins';
 import { WithQuery } from './withQuery';
@@ -36,7 +35,6 @@ async function open(Page: RouteComponent, name: string | RegExp, role = 'status'
 }
 
 it.each([
-  ['每日简报', OverviewGate, '每日简报', 'plugins.daily_brief'],
   ['任务', TasksGate, '派发任务与定时任务', 'plugins.personal_agent'],
   ['对话', ChatGate, 'AI 对话', 'plugins.light_ai'],
 ])('%s', async (_, Gate, board, item) => {

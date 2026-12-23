@@ -237,7 +237,6 @@ class C6SchemaTest(unittest.TestCase):
         "memory.json": ("facts",),
         "memory-task.json": ("sessions",),
         "memory-tasks.json": ("tasks",),
-        "memory-versions.json": ("versions",),
         "memory-export.json": ("facts",),
         "memory-runs.json": ("runs",),
         "model-settings.json": ("chatgpt.profiles",),

@@ -305,7 +305,7 @@ scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
 ### `pages/overview/`（每日简报）
 
 - 作用：类似屏幕使用时间的统计页，分一天、7 天、30 天。URL 带 `range=` 和 `date=`。页内嵌入观察简报和片段时间线。
-- 入口：`main.html#/overview`；`order` 10，快捷键 `⌘1`。`plugin` 是 `daily_brief`，经 `Gate.tsx` 的 `OverviewGate` 打开。
+- 入口：`main.html#/overview`；`order` 10，快捷键 `⌘1`。不属于任何插件；`daily_brief` 只管观察日报那一块，关着时那里是开启它的键。
 - 数据：agentd `/brief/day`、`/brief/range`、`/memory/sessions`、`/agent/snapshot`、`/agent/runs`、`/sessions`、`/diag/state`、`/attention/summary`；桥 `feed.subscribe`；`data/conversations`、`data/diag`、`data/episodes`、`data/memory`、`data/roster`、`data/runTools`、`data/runtime`、`data/runtimeSnapshot`。
 - 测试：单测 `overview-page`、`overview-wiring`、`episode-sheet`、`today`；e2e `overview`、`today`、`command-palette`、`computer-use-banner`、`nav`、`shell-appearance`；`e2e:smoke`。
 

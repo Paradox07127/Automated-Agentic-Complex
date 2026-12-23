@@ -88,7 +88,9 @@ def probe():
         code, caps = request(server, "GET", "/capabilities")
         assert code == 200
         agent = server.character_agent
-        snapshot = {"caps": caps, "degraded": server.degraded}
+        today = time.strftime("%Y-%m-%d")
+        snapshot = {"caps": caps, "degraded": server.degraded,
+                    "brief": [request(server, "GET", f"/brief/{query}")[0] for query in (f"day?date={today}", f"range?from={today}&to={today}")]}
         if os.environ.get("TEST_USER_COARSE"):
             assert request(server, "POST", "/user/coarse", {"ts": time.time(), "idle_s": 0})[0] == 200
             snapshot["attention_db"] = paths.attention_db(state).exists()
@@ -252,6 +254,7 @@ class PluginStartupTest(unittest.TestCase):
         self.assertTrue(state["privacy_rules"])
         self.assertFalse(state["ambient_capture"])
         self.assertFalse(state["attention_db"])
+        self.assertEqual(state["brief"], [200, 200])
 
     def test_a_restart_keeps_what_the_screenshot_switches_still_allow_and_takes_what_they_no_longer_do(self):
         background, attached, text = "background_screenshots", "screenshots", "window_text"

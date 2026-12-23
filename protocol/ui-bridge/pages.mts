@@ -32,7 +32,7 @@ export interface Page<Icon = string, Glyph = string, Clip = string> {
 /** Every main-window page by its route id, those with a key in the keys' order. */
 export const PAGES = {
   home: { name: 'home', icon: 'grid', en: 'Home', order: 5, hotkey: '⌘0', exit: 'watchOut' },
-  overview: { name: 'dailyReport', icon: 'sun', en: 'Briefing', order: 10, hotkey: '⌘1', pluginsAny: ['daily_brief'],
+  overview: { name: 'dailyReport', icon: 'sun', en: 'Briefing', order: 10, hotkey: '⌘1',
     look: 'path', glyph: 'adventurebook_icon', underTop: true, exit: 'missionOut' },
   chat: { name: 'chat', icon: 'send', en: 'Chat', order: 20, hotkey: '⌘2', pluginsAny: ['light_ai', 'harness_bridge'], lattice: false, exit: 'snsFriendOut' },
   memory: { name: 'memory', icon: 'data', en: 'Memory', order: 30, hotkey: '⌘3', pluginsAny: ['light_ai', 'daily_brief', 'screen_awareness'],

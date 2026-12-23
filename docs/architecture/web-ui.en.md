@@ -305,7 +305,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 ### `pages/overview/` (Daily brief)
 
 - Does: a stats page like Screen Time, for one day, 7 days or 30 days. The URL holds `range=` and `date=`. The page shows observation briefs and the episode timeline.
-- Entry: `main.html#/overview`; `order` 10, hotkey `⌘1`. `plugin` is `daily_brief`; `OverviewGate` in `Gate.tsx` opens it.
+- Entry: `main.html#/overview`; `order` 10, hotkey `⌘1`. No plug-in owns it; `daily_brief` only owns the observation report's panel, which holds the key that turns it on while it is off.
 - Data: agentd `/brief/day`, `/brief/range`, `/memory/sessions`, `/agent/snapshot`, `/agent/runs`, `/sessions`, `/diag/state`, `/attention/summary`; bridge `feed.subscribe`; `data/conversations`, `data/diag`, `data/episodes`, `data/memory`, `data/roster`, `data/runTools`, `data/runtime`, `data/runtimeSnapshot`.
 - Tests: unit `overview-page`, `overview-wiring`, `episode-sheet`, `today`; e2e `overview`, `today`, `command-palette`, `computer-use-banner`, `nav`, `shell-appearance`; `e2e:smoke`.
 

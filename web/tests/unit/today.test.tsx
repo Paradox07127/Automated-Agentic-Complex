@@ -5,7 +5,7 @@ import { afterEach, expect, it } from 'vitest';
 import { createQueryClient } from '../../src/data/queryClient';
 import { A1 } from '../../src/mock/fixtures/ids';
 import type { SettingsChange } from '../../src/bridge/protocol';
-import { OverviewGate } from '../../src/pages/overview/Gate';
+import { OverviewPage } from '../../src/pages/overview/Page';
 import { followSettings } from '../../src/data/accessReset';
 import { pluginsOn, pluginsReset } from './plugins';
 
@@ -18,7 +18,7 @@ afterEach(() => {
 
 it('lists an unresolved approval among the day’s events with 外部智能体接入 the only work plug-in on', async () => {
   pluginsOn('daily_brief', 'screen_awareness', 'external_access');
-  const router = createRouter({ routeTree: createRootRoute({ component: OverviewGate }), history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
+  const router = createRouter({ routeTree: createRootRoute({ component: OverviewPage }), history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
   render(
     <QueryClientProvider client={createQueryClient()}>
       <RouterProvider router={router} />

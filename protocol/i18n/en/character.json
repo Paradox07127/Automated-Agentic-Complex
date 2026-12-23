@@ -798,7 +798,8 @@
     "restore": "Restore package text",
     "asPackage": "Already matches the package default",
     "more": "More for “{{label}}”",
-    "blank": "Nothing yet; click to write"
+    "blank": "Nothing yet; click to write",
+    "inMemory": "Change “{{label}}” in Memory"
   },
   "renderLoad": {
     "title": "Live Load",

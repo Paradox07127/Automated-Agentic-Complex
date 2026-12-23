@@ -806,7 +806,7 @@
       "tip": "When on, the Claude Code and Codex session logs on this computer are read to follow their progress; after installing the approval integration once in a terminal, you can approve Claude Code’s permission requests on the desktop, while Codex still asks in its own window. That integration is written into Claude Code’s own settings file (~/.claude/settings.json); Codex’s settings aren’t changed. Uninstall it from Claude Code Desktop Approvals, or turn this feature off, and it is removed from that file once the background service restarts. Session details are kept on this computer for 48 hours; turning it off clears what was kept once the background service restarts. Takes effect after the background service restarts."
     },
     "daily_brief": {
-      "desc": "Writes daily and weekly reports on schedule and tallies the Operator’s day; view them on the Daily Report page.",
+      "desc": "Writes daily and weekly reports on schedule and records the Operator’s desktop time, stances and motions. While it is off, the statistics on the Daily Report page still show.",
       "tip": "At the set daily or weekly time, what memory kept from your chats and the Screen Awareness records are summed up into a report. Each report uses the model, a few more times when it retries after a failure or looks something up. Without Screen Awareness on, the report covers only what memory kept from chats, and computer and app time stay blank; while memory recording is paused, chats from that time don’t go into the report. Takes effect after the background service restarts."
     },
     "computer_use": {
@@ -1033,8 +1033,7 @@
         "hotkey": "Read the screen, read the selection"
       },
       "daily_brief": {
-        "page": "Full page (daily, weekly & timeline)",
-        "keys": "The Daily Report, Today and Time keys",
+        "reports": "Daily and weekly reports on the Daily Report page",
         "projects": "The Projects tab"
       },
       "coding_sessions": {

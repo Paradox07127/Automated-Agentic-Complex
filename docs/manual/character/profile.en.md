@@ -15,7 +15,7 @@ See her details, change her personality and way of speaking, and listen to her v
 | [Appearance](app:character/look) | Outfits and mods. See [Appearance and Appearance Mods](look-and-motion.md) |
 | [Motions](app:character/motion) | Motions and expressions. See [Motions and Expressions](motions.md) |
 | [Voice](app:character/voice) | Preview her voice, adjust the voice style |
-| [Persona](app:character/persona) | Personality, how she addresses you, catchphrases |
+| [Persona](app:character/persona) | Personality, way of speaking, catchphrases |
 | [Dance](app:character/mmd) | See [Dance](mmd.md) |
 
 ## Overview
@@ -34,7 +34,6 @@ In [Persona](app:character/persona), click an item to change it:
 
 | Item | What it affects |
 | --- | --- |
-| Addresses you as | What she calls you |
 | Identity | Who she thinks she is |
 | Traits | Her temper |
 | Relationship | Who you are to her |
@@ -51,6 +50,8 @@ Changed items are marked "Changed". To undo one, click its "···" and choose "
 
 > [!NOTE]
 > The persona is sent, along with your messages, to the model you chose in [AI Chat](../talk/ai-chat.md). Don't write passwords or the like in it.
+
+"Addresses you as" at the top only shows what she calls you now. Click it to go to [Memory](app:memory) and change it there; when no name is kept yet, click "Add" and write one.
 
 Changing the persona doesn't touch her [memories](../talk/memory.md) of you.
 
@@ -72,7 +73,7 @@ Changes are saved as you make them; click a line in "Audio Log" to hear the resu
 
 ## Common problems
 
-**I changed how she addresses me, but she still uses another name**: if you told her something like "call me Lin", she uses the name in [Memory](app:memory). Change it there, or tell her the new name again.
+**I want her to call me something else**: change it in [Memory](app:memory), or tell her "call me Lin". Every Operator uses the name in memory; without one, the name you once wrote in the persona, else the one in her package.
 
 **It says "Cannot be empty"**: every item needs content. If you don't want your own text, use "Restore package text".
 

@@ -35,7 +35,7 @@ These need no switch. The linked pages are in Chinese.
 | Know what she does by herself and with your windows | [What she does](manual/her/behavior.md), [playing with windows](manual/look/window-play.md) |
 | Change the character, her outfit, or add an outfit mod | [Switching characters](manual/character/switch-character.md), [outfits and mods](manual/character/look-and-motion.md) |
 | Pick motions, import motion files, change how motions connect | [Motions and expressions](manual/character/motions.md), [arranging motions](manual/character/motion-graph.md) |
-| Change her personality, what she calls you, and how she speaks | [Her profile and voice](manual/character/profile.md) |
+| Change her personality and how she speaks | [Her profile and voice](manual/character/profile.md) |
 | Set picture quality and the camera, take a photo of her | [Picture quality](manual/look/picture.md), [camera and photos](manual/look/camera.md) |
 | Set reminders, focus together, see what she remembers | [Reminders](manual/talk/reminders.md), [focus](manual/talk/focus.md), [memory](manual/talk/memory.md) |
 | Make or import plug-ins for one-press questions | [Your own plug-ins](manual/tasks/plugins.md) |

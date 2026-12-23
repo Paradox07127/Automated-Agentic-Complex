@@ -2,7 +2,7 @@
 import i18next from '../../i18n';
 import type { AppTime, Conversation, Episode, Fact, FactUse, Message } from '../context';
 import type { FactKind } from '../states';
-import { DAY, isoToMs, secToMs, secToMsOrNull } from '../units';
+import { isoToMs, secToMs, secToMsOrNull } from '../units';
 import type {
   WireAttention,
   WireConversation,
@@ -66,12 +66,9 @@ export function turnsToMessages(turns: readonly WireTurn[]): Message[] {
   return out;
 }
 
-const STALE_AFTER_MS = 30 * DAY;
 const EPISODE_REF = /^episode:(\d+)@(\d{4}-\d{2}-\d{2})$/;
 
-export function fromFact(w: WireFact, nowMs: number): Fact {
-  const lastUsed = secToMsOrNull(w.last_used_at);
-  const recorded = secToMs(w.recorded_at);
+export function fromFact(w: WireFact): Fact {
   const uses: FactUse[] = w.recent_uses.map((u) => ({ at: secToMs(u.at), line_id: u.line_id, how: u.mode }));
   const episodeRefs = w.evidence.flatMap((e) => {
     const m = EPISODE_REF.exec(e);
@@ -85,17 +82,14 @@ export function fromFact(w: WireFact, nowMs: number): Fact {
     text: w.text,
     source: w.source,
     ...(w.state === 'candidate' ? { state: 'candidate' as const } : {}),
-    recorded_at: recorded,
+    recorded_at: secToMs(w.recorded_at),
     how: i18next.t(`domain:fact.source.${w.source}`),
-    // An agentd before use_count sends only the kept uses.
-    use_count: w.use_count ?? w.recent_uses.length,
-    last_used_at: lastUsed,
+    use_count: w.use_count,
+    last_used_at: secToMsOrNull(w.last_used_at),
     uses,
     evidence: w.evidence,
     episode_refs: episodeRefs,
-    locked: w.locked,
     quiet: w.quiet,
-    ...(nowMs - (lastUsed ?? recorded) > STALE_AFTER_MS ? { stale: true } : {}),
   };
 }
 

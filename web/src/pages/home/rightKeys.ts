@@ -24,16 +24,13 @@ interface RightSpec {
   to?: NavTarget;
 }
 
-/** What keeps a key's place from use: 档案 needs 「AI 对话」 itself, whichever kernel runs the chat; 时间 屏幕感知 too; another key
- *  its plug-in. */
+/** What keeps a key's place from use: 档案 needs 「AI 对话」 itself, whichever kernel runs the chat; another key its plug-in. */
 export const rightBlock = (k: RightSpec, plugins: PluginState): Blocked | undefined =>
   k.id === 'facts'
     ? profileBlock(plugins)
-    : k.id === 'time'
-      ? (pluginBlock('daily_brief', plugins) ?? pluginBlock('screen_awareness', plugins))
-      : k.plugin
-        ? pluginBlock(k.plugin, plugins)
-        : undefined;
+    : k.plugin
+      ? pluginBlock(k.plugin, plugins)
+      : undefined;
 
 /** `title` read in the display language each time it is read. */
 const named = (title: () => string, spec: Omit<RightSpec, 'title'>): RightSpec => ({
@@ -56,9 +53,9 @@ export const RIGHT: readonly RightSpec[] = [
   named(() => i18next.t('common:nav.motions'), { id: 'motions', icon: 'play', to: { page: 'character', pane: 'motion' } }),
   named(() => i18next.t('plugins:motion_generation'), { id: 'generate', icon: 'bolt', plugin: 'motion_generation', to: { page: 'character', pane: 'motion', view: 'generate' } }),
   named(() => i18next.t('common:nav.dance'), { id: 'mmd', icon: 'radio', plugin: 'dance', to: { page: 'character', pane: 'mmd' } }),
-  named(() => i18next.t('home:right.her'), { id: 'her', icon: 'user', plugin: 'daily_brief', to: { page: 'overview', tab: 'char' } }),
-  // 每日简报 has its 时间 tab only while 屏幕感知 is on (agentd's brief focus.enabled); rightBlock marks it off without it.
-  named(() => i18next.t('home:right.time'), { id: 'time', icon: 'g-trace', plugin: 'daily_brief', to: { page: 'overview', tab: 'tm' } }),
+  named(() => i18next.t('home:right.her'), { id: 'her', icon: 'user', to: { page: 'overview', tab: 'char' } }),
+  // The page fills its 应用 tab only while 屏幕感知 is on (agentd's brief focus.enabled).
+  named(() => i18next.t('home:right.time'), { id: 'time', icon: 'g-trace', plugin: 'screen_awareness', to: { page: 'overview', tab: 'tm' } }),
   named(() => i18next.t('common:nav.features'), { id: 'features', icon: 'hand', hotkey: '⌘6', to: { page: 'features' } }),
   named(() => i18next.t('home:right.privacy'), { id: 'privacy', icon: 'privacy', to: { page: 'settings', group: 'privacy' } }),
   named(() => i18next.t('common:nav.diagnostics'), { id: 'diag', icon: 'd-overview', dev: true, to: { page: 'diag', tab: 'overview' } }),

@@ -777,7 +777,8 @@
     "restore": "恢复角色包原文",
     "asPackage": "此项与角色包原文一致",
     "more": "「{{label}}」的更多操作",
-    "blank": "还没写，点这里写"
+    "blank": "还没写，点这里写",
+    "inMemory": "到记忆里改「{{label}}」"
   },
   "renderLoad": {
     "title": "实时负载",

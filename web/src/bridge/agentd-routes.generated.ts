@@ -56,6 +56,7 @@ export interface CharacterBindingResponse {
       tone_rules?: string[];
       catchphrases?: Array<{ phrase: string; when: string }>;
     };
+    user_title: { text: string; fact_id: string | null };
   };
 }
 
@@ -733,14 +734,9 @@ export interface MemoryResponse {
     occurred_at: number | null;
     recorded_at: number;
     last_used_at: number | null;
-    stale: boolean;
     score: number;
-    locked: boolean;
     quiet: boolean;
-    uses_today: number;
-    use_count?: number;
-    last_injected_at: number | null;
-    last_mentioned_at: number | null;
+    use_count: number;
     recent_uses: Array<{ line_id: string; at: number; mode: 'injected' | 'mentioned' }>;
   }>;
   counts: {
@@ -848,21 +844,8 @@ export interface MemoryExportResponse {
     recorded_at: number;
     last_used_at: number | null;
     owner: string | null;
-    locked: boolean;
     quiet: boolean;
-    stale: boolean;
     score: number;
-  }>;
-}
-
-/** protocol/C6-agentd-api/schemas/memory-versions.json */
-export interface MemoryVersionsResponse {
-  versions: Array<{
-    version: number;
-    text: string;
-    source: 'asserted_by_user' | 'observed_context' | 'inferred_hypothesis' | 'confirmed_by_user';
-    by: 'user' | 'character' | 'pipeline' | 'integration' | null;
-    at: number;
   }>;
 }
 
@@ -3341,8 +3324,8 @@ export interface CharacterStateSwitchResponse { affects_behavior: boolean }
 /** protocol/C6-agentd-api/schemas/memory-paused.json */
 export interface MemoryPausedResponse { paused: boolean }
 
-/** protocol/C6-agentd-api/schemas/memory-fact-mark.json */
-export type MemoryFactMarkResponse = { locked: boolean } | { quiet: boolean };
+/** protocol/C6-agentd-api/schemas/memory-fact-quiet.json */
+export interface MemoryFactQuietResponse { quiet: boolean }
 
 /** protocol/C6-agentd-api/schemas/session.json */
 export interface SessionResponse {
@@ -3479,7 +3462,6 @@ export interface AgentdResponses {
   'GET /memory/tasks/:task_id': MemoryTaskResponse;
   'PATCH /memory/tasks/:task_id': MemoryTaskCardResponse;
   'GET /memory/export': MemoryExportResponse;
-  'GET /memory/facts/:fact_id/versions': MemoryVersionsResponse;
   'GET /memory/facts/:fact_id/cascade': MemoryCascadeResponse;
   'GET /diag/state': DiagStateResponse;
   'GET /blacklist': BlacklistResponse;
@@ -3686,8 +3668,7 @@ export interface AgentdResponses {
   'PUT /avatar/visibility': AvatarVisibilityResponse;
   'PUT /character/state/switch': CharacterStateSwitchResponse;
   'PUT /memory/paused': MemoryPausedResponse;
-  'PUT /memory/facts/:fact_id/locked': MemoryFactMarkResponse;
-  'PUT /memory/facts/:fact_id/quiet': MemoryFactMarkResponse;
+  'PUT /memory/facts/:fact_id/quiet': MemoryFactQuietResponse;
   'PUT /conversations/:conversation_id': ConversationResponse;
   'PUT /sessions/:session_id': SessionResponse;
   'PUT /character/runtime': CharacterRuntimeResponse;
@@ -4427,8 +4408,8 @@ export interface CharacterStateSwitchRequest { affects_behavior: boolean }
 /** protocol/C6-agentd-api/schemas/memory-paused.json */
 export interface MemoryPausedRequest { paused: boolean }
 
-/** protocol/C6-agentd-api/schemas/memory-fact-mark-request.json */
-export type MemoryFactMarkRequestRequest = { locked: boolean } | { quiet: boolean };
+/** protocol/C6-agentd-api/schemas/memory-fact-quiet-request.json */
+export interface MemoryFactQuietRequestRequest { quiet: boolean }
 
 /** protocol/C6-agentd-api/schemas/conversation-update-request.json */
 export interface ConversationUpdateRequestRequest { expected_version: number; title?: string; pinned?: boolean; archived?: boolean }
@@ -4731,8 +4712,7 @@ export interface AgentdRequests {
   'PUT /avatar/visibility': AvatarVisibilityRequestRequest;
   'PUT /character/state/switch': CharacterStateSwitchRequest;
   'PUT /memory/paused': MemoryPausedRequest;
-  'PUT /memory/facts/:fact_id/locked': MemoryFactMarkRequestRequest;
-  'PUT /memory/facts/:fact_id/quiet': MemoryFactMarkRequestRequest;
+  'PUT /memory/facts/:fact_id/quiet': MemoryFactQuietRequestRequest;
   'PUT /conversations/:conversation_id': ConversationUpdateRequestRequest;
   'PUT /sessions/:session_id': SessionUpdateRequestRequest;
   'PUT /character/runtime': CharacterRuntimeRequestRequest;

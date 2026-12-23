@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 import support  # noqa: E402
-from support import deny_blacklist, HANG, NO_LOG  # noqa: E402
+from support import deny_blacklist, HANG, lock_fact, NO_LOG  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
 from character.character_state import CharacterState  # noqa: E402
@@ -151,7 +151,7 @@ class ResetTest(unittest.TestCase):
         server._open_trace("line-1", 1, "text", "你好")
         fact=server.memory.add("管理员喜欢猫", "asserted_by_user")
         server.memory.record_uses([(fact,1)],"seed-memory-line","injected")
-        server.memory.set_mark(fact, "locked", True)
+        lock_fact(server.memory, fact)
         with server.memory.lock:
             server.memory.db.execute("INSERT INTO fact_sightings VALUES(?,'seed','2026-01-01',0.9)", (fact,)); server.memory.db.commit()
         server.rituals.begin("morning","seed-ritual")

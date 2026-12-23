@@ -4,6 +4,7 @@ import secrets
 from brain.language import localized
 from brain import persona
 from brain.persona import BASE_LANGUAGE, cue
+from character.binding import effective
 from character.thoughts import THOUGHTS
 from daemon.named_sessions import named_sessions
 from personal.rituals import TAP, TAPS, TEMPLATES, pick_line
@@ -38,7 +39,7 @@ class RitualsGlueMixin:
             return None
         card = self.characters.load_card(self.character)
         language = self.reply_language_now() or BASE_LANGUAGE
-        title = None if self.memory is None else self.memory.title()
+        title = self.memory and self.memory.title() or effective(self)["persona"]["overrides"].get("user_title")
         own = persona.localized(card, language).get("user_title", "")
         if title is not None and len(own) >= 2:
             card = {**card, "lines": {event: [{code: text.replace(own, title) for code, text in entry.items()}

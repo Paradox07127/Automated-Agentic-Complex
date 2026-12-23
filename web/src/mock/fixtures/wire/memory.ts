@@ -1,5 +1,5 @@
 // Memory, episodes and attention as agentd sends them.
-import type { WireAttention, WireEpisode, WireFact, WireFactVersion } from '../../../domain/wire';
+import type { WireAttention, WireEpisode, WireFact } from '../../../domain/wire';
 import { at, DAY, isoAt, NOW, seeded, TODAY } from '../clock';
 import { CHARACTER, E1, E2, E3, E4, E5, v31Id } from '../ids';
 
@@ -68,32 +68,15 @@ function evidenceOf(s: Seed): string[] {
   return [`episode:${s.origin.ep}@${s.origin.date ?? TODAY}`];
 }
 
-/**
- * `GET /memory/facts/{id}/versions` of the facts with more than one version (oldest first, the current text last);
- * every other fact has only its current version.
- */
-export const WIRE_FACT_VERSIONS: Record<string, WireFactVersion[]> = Object.fromEntries(
-  (
-    [
-      ['a3', [['在 demo-app 仓库工作', day(10, 26, 21, 30), 'pipeline', 'observed_context'], ['在 demo-app 仓库开发角色应用，主要改 app/ 和 agent/', at(14, 20), 'pipeline', 'observed_context']]],
-      ['p1', [['回答尽量简短', day(10, 12, 22, 40), 'pipeline', 'inferred_hypothesis'], ['回答先给结论，再给细节', day(10, 18, 10, 3), 'user', 'asserted_by_user']]],
-      ['g1', [['周五写周报', day(10, 17, 21, 30), 'pipeline', 'inferred_hypothesis'], ['每周五下午写周报', day(10, 24, 16, 5), 'user', 'confirmed_by_user'], ['每周五下午写周报', at(21, 30) - DAY, 'pipeline', 'confirmed_by_user']]],
-      ['g2', [['提交前跑测试', day(10, 21, 21, 30), 'pipeline', 'inferred_hypothesis'], ['提交前先跑 swift test', day(10, 21, 21, 42), 'character', 'asserted_by_user']]],
-    ] as Array<[string, Array<[string, number, WireFactVersion['by'], Source]>]>
-  ).map(([key, rows]) => [v31Id(key), rows.map(([text, when, by, source], i) => ({ version: i + 1, text, source, by, at: S(when) }))]),
-);
-
-/** The facts the user locked, and the ones marked 不再提及. */
-const LOCKED = ['p1', 'g2'];
+/** The fact marked 不再提及. */
 const QUIET = ['x4'];
 
 function wire(s: Seed): WireFact {
   const times = useTimes(s);
-  const midnight = at(0, 0);
   const recorded = s.upd > 0 ? at(21, 30) - s.upd * DAY : s.key === 'x1' ? at(11, 52) : at(14, 20);
   return {
     fact_id: v31Id(s.key),
-    version: WIRE_FACT_VERSIONS[v31Id(s.key)]?.length ?? 1,
+    version: 1,
     owner: s.owner ?? null,
     kind: s.kind,
     text: s.text,
@@ -103,13 +86,9 @@ function wire(s: Seed): WireFact {
     occurred_at: null,
     recorded_at: S(s.candidate ? recordedCandidate(s) : recorded),
     last_used_at: times[0] != null ? S(times[0]) : null,
-    stale: false,
     score: s.src === 'observed_context' || s.src === 'inferred_hypothesis' ? 0.58 : 0,
-    locked: LOCKED.includes(s.key),
     quiet: QUIET.includes(s.key),
-    uses_today: times.filter((t) => t >= midnight).length,
-    last_injected_at: times[0] != null ? S(times[0]) : null,
-    last_mentioned_at: times[2] != null ? S(times[2]) : null,
+    use_count: times.length,
     recent_uses: times.slice(0, 5).map((t, i) => ({ line_id: `l-${s.key}-${i}`, at: S(t), mode: i % 3 === 2 ? 'mentioned' : 'injected' })),
   };
 }

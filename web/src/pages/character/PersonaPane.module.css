@@ -28,6 +28,14 @@
   cursor: text;
 }
 
+/* The name is kept in memory: pressing it goes there. */
+.go {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  cursor: pointer;
+}
+
 /* A field nobody wrote yet. */
 .blank {
   color: var(--ef-k-w50);

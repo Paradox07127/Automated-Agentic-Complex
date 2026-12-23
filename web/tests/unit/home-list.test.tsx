@@ -65,6 +65,7 @@ describe('home right list keys', () => {
     setDevMode(false);
     const list = await mount();
     expect(key(list, '回顾').getAttribute('aria-description')).toBeTruthy();
+    expect(key(list, '当日动态').getAttribute('aria-description')).toBeNull();
     fireEvent.click(key(list, '回顾'));
     expect(window.location.hash).toMatch(/^#\/features\?/);
     expect(query().get('item')).toBe('plugins.screen_awareness');

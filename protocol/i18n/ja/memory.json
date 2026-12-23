@@ -34,8 +34,6 @@
       "correct": "修正できませんでした：{{reason}}",
       "ignore": "無視できませんでした：{{reason}}",
       "delete": "削除できませんでした：{{reason}}",
-      "lock": "ロックできませんでした：{{reason}}",
-      "unlock": "ロックを解除できませんでした：{{reason}}",
       "quiet": "言及しない設定にできませんでした：{{reason}}",
       "unquiet": "言及を再開できませんでした：{{reason}}",
       "save": "保存できませんでした：{{reason}}",
@@ -52,8 +50,6 @@
     "updated": "記憶を更新しました。以降の会話では新しい内容が使われます",
     "ignored": "無視しました：{{text}}",
     "deleted": "削除しました：{{text}}",
-    "locked": "ロックしました：{{text}}",
-    "unlocked": "ロックを解除しました：{{text}}",
     "quieted": "言及しない設定にしました：{{text}} │ 記憶は残ります",
     "unquieted": "言及を再開しました：{{text}}",
     "reinforced": "同じ記憶がすでにあるため、重みを強めました",
@@ -73,11 +69,6 @@
       "confirmed_by_user": "確認",
       "inferred_hypothesis": "推測"
     }
-  },
-  "by": {
-    "user": "あなた",
-    "pipeline": "バックグラウンド整理",
-    "integration": "外部ツール"
   },
   "how": {
     "asserted": "会話の中であなたが直接伝えました",
@@ -132,10 +123,7 @@
     "noNameHint": "会話で一度伝えると自動で記録されます"
   },
   "tag": {
-    "locked": "ロック中",
     "quiet": "言及しない",
-    "dormantRow": "30日未使用",
-    "dormant": "30日未使用",
     "new": "新着"
   },
   "keys": {
@@ -145,7 +133,6 @@
   "archive": {
     "scope": "{{who}}専用の記憶だけを表示しています",
     "deleteFailed": "削除できませんでした：{{reason}}",
-    "uses_other": "14日間で <num>{{n}}</num> 回使用",
     "readFailed": "記憶を読み込めませんでした：{{reason}}",
     "emptyTitle": "あなたに関する情報はまだ記録されていません",
     "emptyDesc": "会話で伝えた好み・約束・経験がここに記録されます。「覚えて……」と送るとすぐに記憶されます。",
@@ -161,34 +148,16 @@
     "detailLabel": "記憶の詳細"
   },
   "detail": {
-    "axisLabel_other": "直近14日間で {{count}} 回使用",
     "editKeys": "Enter で保存 │ Esc でキャンセル",
     "edit": "修正",
     "more": "その他",
-    "lock": "ロック",
-    "unlock": "ロック解除",
     "unquiet": "言及を再開",
     "updatedElsewhere": "別の場所で「{{text}}」に更新されました",
     "loadLatest": "最新版を読み込む",
     "editLabel": "この記憶を編集",
     "source": "出典",
     "recordedAt": "記録日時",
-    "evidence": "出典の詳細",
-    "usage": "使用状況",
-    "uses": "使用の詳細",
-    "history": "使用の詳細とバージョン履歴",
-    "use": {
-      "injected": "返答時に参照",
-      "mentioned": "返答の中で言及"
-    },
-    "dormantNote": "30日間続けて使われていません。話題にしてほしくない場合は「言及しない」に設定してください（検索は引き続き可能です）",
-    "neverUsed": "まだ使われていません",
-    "versions": "バージョン履歴",
-    "versionsFailed": "バージョン履歴を読み込めませんでした：{{reason}}",
-    "versionCount_other": "<num>{{count}}</num> 版",
-    "current": "現在",
-    "restore": "復元",
-    "restoring": "復元中…"
+    "evidence": "出典の詳細"
   },
   "source": {
     "manual": "手動で追加されたか、外部ツールが書き込みました（関連する会話や観察記録はありません）",

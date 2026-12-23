@@ -251,7 +251,7 @@ class IntegrationTests(IntegrationFixture):
     def read_fact(self):
         """(a stored fact, the dependencies of a run that read it)"""
         fact = self.server.memory.add('旧资料', 'asserted_by_user')
-        return fact, [{'source': 'memory', 'id': fact, 'version': self.server.memory.versions(fact)[-1]['version']}]
+        return fact, [{'source': 'memory', 'id': fact, 'version': 1}]
 
     def take_back(self, fact):
         self.server.memory.delete(fact)

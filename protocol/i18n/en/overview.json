@@ -11,9 +11,7 @@
     "offlineReason": "{{lost}}; below is cached data read at {{time}}",
     "reread": "Read Again",
     "refreshed": "Data refreshed",
-    "stillOffline": "Couldn’t refresh: {{lost}}. Still showing the data read last time; it updates once the background service is back",
-    "gateOff": "Daily Report isn’t on yet. Turn it on in Features for a daily summary of {{name}}’s activity and tasks.",
-    "gateOffNoName": "Daily Report isn’t on yet. Turn it on in Features for a daily summary of the Operator’s activity and tasks."
+    "stillOffline": "Couldn’t refresh: {{lost}}. Still showing the data read last time; it updates once the background service is back"
   },
   "obs": {
     "title": "Observation Report │ {{date}}",
@@ -24,7 +22,9 @@
     "pending": "Written at {{time}}",
     "details": "Observed Details",
     "problems": "Recurring Problems",
-    "steps": "Suggested Next Steps"
+    "steps": "Suggested Next Steps",
+    "off": "Reports are off. Turn them on and the Operator writes one every day and every week, sending the records to the model you chose; time on the desktop, stances, motions and touches are recorded from then on.",
+    "turnOn": "Turn On Reports"
   },
   "errors": {
     "title": "Errors",
@@ -264,7 +264,6 @@
     },
     "touch": {
       "drag": "Drag",
-      "wheel": "Quick Wheel",
       "pat": "Head pat",
       "pinch": "Cheek pinch"
     }

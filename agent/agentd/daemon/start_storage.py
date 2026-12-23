@@ -57,7 +57,8 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
     server.trace = TraceStore(store_db, lock=store_lock, producer_epoch=server.registry.epoch, retention=server.history_retention)
     server.load_quiet()  # after trace: the daily brief reads the start of a do not disturb there
     server.desk = DeskLog(store_db, lock=store_lock, retention=server.history_retention)
-    if attention is None and plugins.on("daily_brief"):
+    # with it off, only a file that already holds her days is opened: the brief still shows them
+    if attention is None and (plugins.on("daily_brief") or paths.attention_db(state_dir).exists()):
         server.her_tally = AttentionStore(paths.attention_db(state_dir), Blacklist(paths.blacklist(state_dir), errors))
     if server.tally is not None:
         server.tally.retention = server.history_retention

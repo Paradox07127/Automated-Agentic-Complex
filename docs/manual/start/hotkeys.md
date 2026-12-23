@@ -41,7 +41,7 @@ related: first-steps, wheel, quick-input, voice
 | 换到上一个或下一个页签 | Q、E |
 | 回上一级，已在页面最上层时回主页 | Esc |
 
-[每日简报](app:features/plugins.daily_brief)关着时，⌘1 没有反应，设置里的这张表也不列出它；要先在功能页打开每日简报。[派发任务与定时任务](app:features/plugins.personal_agent)关着时，表里不列出 ⌘N，但照样能按：它直接带你到这个功能的开关。
+[派发任务与定时任务](app:features/plugins.personal_agent)关着时，表里不列出 ⌘N，但照样能按：它直接带你到这个功能的开关。
 
 按住 ⌘ 时，界面上会显示各个位置对应的键。正在输入框里打字时，Q、E 和 Esc 不会切换页面。
 

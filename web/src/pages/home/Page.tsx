@@ -24,7 +24,7 @@ import { OPEN_PALETTE } from '../../shell/Layout';
 import { pageTitle, navigate as go, type PageId } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { useVisibleRoutes } from '../../shell/registry';
-import { pluginBlock, routeBlock } from '../../shell/switches';
+import { routeBlock } from '../../shell/switches';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import { Btn, Dialog, fxCalm, useGameClip } from '../../ui';
 import { CharCard, CloseKey, NewsBanner, TopIcon, WatchKey, type NewsItem } from '../../ui/game';
@@ -125,9 +125,8 @@ export function HomePage() {
   const attended = useAttended();
   const tilt = useRef<HTMLDivElement>(null);
   const dev = useDevMode();
-  // Each widget reads only from the plug-in(s) that own its data; daily_brief owns only the today card and brief reads.
-  const todayOff = pluginBlock('daily_brief', plugins);
-  const todayOn = !todayOff;
+  // Each widget reads only from the plug-in(s) that own its data.
+  const todayOn = plugins.daily_brief;
   const pendingOn = plugins.personal_agent || plugins.coding_sessions || plugins.external_access;
   const remindersOn = plugins.personal_agent || plugins.external_access || todayOn;
   const deliveriesOn = plugins.personal_agent;
@@ -299,8 +298,8 @@ export function HomePage() {
     const chat = routeOf('chat');
     const chatOff = chat && routeBlock(chat, plugins);
     const talk = { icon: 'send', title: t('page.openChat'), dormant: chatOff?.reason, onClick: () => go(chatOff ? chatOff.to : { page: 'chat' }) } as const;
-    return <BottomBar left={talk} right={today && { icon: 'grid', title: pageTitle(today.id), dormant: todayOff?.reason, onClick: () => go(todayOff ? todayOff.to : { page: 'overview' }) }} />;
-    // `routeOf` reads `routes`; `todayOff` follows `plugins`.
+    return <BottomBar left={talk} right={today && { icon: 'grid', title: pageTitle(today.id), onClick: () => go({ page: 'overview' }) }} />;
+    // `routeOf` reads `routes`.
   }, [routes, plugins, today, t]);
 
   return (

@@ -12,7 +12,7 @@ import type { WireBriefError } from '../../src/domain/wire';
 import type { BriefDay } from '../../src/pages/overview/briefDay';
 import { ErrorSheet } from '../../src/pages/overview/ErrorSheet';
 import { dayEvents } from '../../src/pages/overview/events';
-import { OverviewGate } from '../../src/pages/overview/Gate';
+import { OverviewPage } from '../../src/pages/overview/Page';
 import { shift } from '../../src/pages/overview/stats';
 import { setDevMode } from '../../src/shell/devMode';
 import { pluginKey } from '../../src/shell/plugins';
@@ -36,7 +36,7 @@ afterEach(() => {
 });
 
 function mount(search = '', client = createQueryClient()) {
-  const root = createRootRoute({ component: OverviewGate });
+  const root = createRootRoute({ component: OverviewPage });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
   render(
     <QueryClientProvider client={client}>
@@ -63,6 +63,17 @@ it('opens with 屏幕感知 off: the hour bars are her minutes, and 应用 says 
   await screen.findByRole('table', { name: '角色每小时在桌面（分钟）' }, T);
   fireEvent.click(screen.getByRole('radio', { name: '应用' }));
   expect(await screen.findByRole('button', { name: '开启屏幕感知' })).toBeTruthy();
+});
+
+it('with 每日简报 off shows the statistics, reads no report, and one key turns the reports on', async () => {
+  setPlugins(Object.fromEntries(PLUGINS.map((p) => [pluginKey(p.id), false])));
+  const save = vi.spyOn(getBridge().settings, 'save');
+  const request = vi.spyOn(getBridge().agentd, 'request');
+  mount();
+  expect(await events()).toBeTruthy();
+  fireEvent.click(within(screen.getByRole('region', { name: '观察日报' })).getByRole('button', { name: '开启日报' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith({ 'plugins.daily_brief': true }));
+  expect(request.mock.calls.filter(([, path]) => String(path).startsWith('/observation'))).toEqual([]);
 });
 
 it.each([

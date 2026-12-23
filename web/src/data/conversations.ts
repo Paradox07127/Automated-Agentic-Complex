@@ -3,7 +3,7 @@ import { get } from '../bridge/agentd';
 import type { ConversationsResponse } from '../bridge/agentd-routes.generated';
 import { topicTitle, type WireConversation } from '../domain';
 
-/** Every cached read of `GET /conversations`; one character's own list (对话) has her id after it. */
+/** Every cached read of `GET /conversations`; one character's own list (对话) has her id after it, the desktop's list 'desk'. */
 export const CONVERSATIONS_KEY = ['conversations'] as const;
 
 /** `GET /conversations` of the character on the desktop. */
@@ -12,4 +12,4 @@ export const readConversations = () =>
 
 /** The topics of the character on the desktop: the trace page's titles and ⌘K read them. */
 export const useDeskConversations = <T = WireConversation[]>(opts: Pick<UseQueryOptions<WireConversation[], Error, T>, 'enabled' | 'staleTime' | 'select'>) =>
-  useQuery({ ...opts, queryKey: [...CONVERSATIONS_KEY, null], queryFn: () => readConversations().then((r) => r.conversations) });
+  useQuery({ ...opts, queryKey: [...CONVERSATIONS_KEY, 'desk'], queryFn: () => readConversations().then((r) => r.conversations) });

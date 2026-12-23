@@ -36,7 +36,7 @@ class Harness {
   hidden = false;
   granted = true;
   sounds = 0;
-  plugins = { personal_agent: false, daily_brief: false };
+  plugins = { personal_agent: false };
   counts: number[] = [];
   posted: SystemNote[] = [];
   withdrawn: string[][] = [];
@@ -128,7 +128,7 @@ test('a stack read answered after a newer stack event or a newer read is dropped
 });
 
 test("a reminder's notification opens the page that lists reminders with the plug-ins that run", async () => {
-  for (const [on, path] of [[{ personal_agent: true }, '/tasks?tab=sched'], [{ daily_brief: true }, '/overview?focus=reminders'], [{}, '/home']] as const) {
+  for (const [on, path] of [[{ personal_agent: true }, '/tasks?tab=sched'], [{}, '/overview?focus=reminders']] as const) {
     const h = new Harness();
     h.hidden = true;
     Object.assign(h.plugins, on);
@@ -146,7 +146,7 @@ test('while she is hidden a card agentd lets go to a notification is posted once
   await flush();
   assert.deepEqual(h.posted, [{ id: 'rem-c1', kind: 'reminder', text: '交周报', sound: false, sessionId: null, traceId: null, commitmentId: 'c1' }]);
   assert.deepEqual(h.transport.calls.at(-1), { method: 'POST', path: '/stack/cards/rem-c1/presented', json: { posted: true } });
-  assert.equal(h.source.notificationPath('rem-c1'), '/home');
+  assert.equal(h.source.notificationPath('rem-c1'), '/overview?focus=reminders');
   h.feed.push(view([reminder('rem-c1')]));
   h.feed.push(view([], { notes: ['rem-c1'] }));
   await flush();

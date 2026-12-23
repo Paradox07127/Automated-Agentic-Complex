@@ -29,7 +29,7 @@ QUERIES = {"DELETE /memory": "?scope=all", "DELETE /memory/facts/:fact_id": "?ex
            "DELETE /observation": "?range=15m", "GET /history": "?character=aster&q=" + quote("乌龙茶")}
 BODIES = {"POST /memory/facts": {"text": "喜欢乌龙茶"}, "POST /memory/facts/:fact_id/confirm": {"expected_version": 1},
           "POST /memory/facts/:fact_id/reject": {"expected_version": 1}, "PUT /memory/paused": {"paused": True},
-          "PUT /memory/facts/:fact_id/locked": {"locked": True},
+          "PUT /memory/facts/:fact_id/quiet": {"quiet": True},
           "PATCH /memory/facts/:fact_id": {"text": "喜欢红茶", "expected_version": 1},
           "PATCH /memory/tasks/:task_id": {"expected_revision": 0, "title": "整理笔记"}}
 # A value for each path parameter that its route's pattern takes; others take 32 zeros.

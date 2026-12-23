@@ -8,11 +8,11 @@ target: {"page":"features","item":"plugins.daily_brief"}
 related: screen-awareness, coding-sessions, review, usage-cap
 ---
 
-The Operator writes a daily report every day and a weekly report every week. They tell you what you did the day or week before, and what you could do next. The same page also shows the record of your day with her. It is off by default.
+The Operator writes a daily report every day and a weekly report every week. They tell you what you did the day or week before, and what you could do next. Writing them is off by default. The same page also shows the statistics of your day with her: they are always there, without turning anything on, and cost nothing.
 
 ## Turn it on
 
-1. In [Features › Daily Report](app:features/plugins.daily_brief), click “Turn On” and wait a few seconds.
+1. Click “Turn On Reports” at the lower right of the [Daily Report](app:overview) page, or “Turn On” in [Features › Daily Report](app:features/plugins.daily_brief), and wait a few seconds.
 2. Open “Details” below the card. It holds “Enable Weekly Report” and “Report Time”. Set [Report Time](app:features/briefHour) to an hour when your computer is usually on. The default is 09:00.
 3. Open [Daily Report](app:overview) in the main window. When the lower right says something like “Written at 09:00”, you are set.
 
@@ -53,6 +53,8 @@ To stop seeing a report, click “Don’t Show Again”. It will not be written 
 
 ## What else is on this page
 
+These statistics come straight from the records, without the model, and show while reports are off too. Her time on the desktop, stances, motions and touches are recorded only on days when reports are on.
+
 At the top, choose “Day”, “7 Days” or “30 Days”. The arrows next to it change the date.
 
 | Area | What it shows |
@@ -76,7 +78,7 @@ Daily and weekly reports are kept at most 30 days, or shorter when [History Rete
 
 ## Turn it off
 
-In [Features › Daily Report](app:features/plugins.daily_brief), turn the switch off and wait a few seconds. This page and [Projects](review.md) both stop working.
+In [Features › Daily Report](app:features/plugins.daily_brief), turn the switch off and wait a few seconds. She writes no more reports, and no longer records her time on the desktop, stances, motions and touches; [Projects](review.md) stops working. The statistics still show.
 
 ## Common questions
 

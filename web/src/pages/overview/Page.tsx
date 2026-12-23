@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { getBridge, type AgentdConnection } from '../../bridge';
 import { get } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
@@ -37,8 +37,10 @@ import { useAgentdConnection } from '../../data/runtimeSnapshot';
 /** Links name the side tab by its old brief name: `char` opens her column, `tm` the apps. */
 const SIDE_OF: Record<string, SideTab> = { char: 'her', tm: 'apps' };
 
-/** `path` and `search`: this route's address, as the gate keeps it. */
-export function OverviewPage({ path, search }: { path: string; search: string }) {
+export function OverviewPage() {
+  // A jump elsewhere keeps this route on screen under the new URL until the next page loads; only its own path's query counts.
+  const [path] = useState(useRouterState({ select: (s) => s.location.pathname }));
+  const search = useRouterState({ select: (s) => (s.location.pathname === path ? s.location.searchStr : '') });
   const { t } = useTranslation(['overview', 'common', 'plugins']);
   const dev = useDevMode();
   const plugins = usePlugins();

@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Trans, useTranslation } from 'react-i18next';
+import { useTranslation } from 'react-i18next';
 import { get, seg } from '../../bridge/agentd';
 import type { MemoryCascadeResponse } from '../../bridge/agentd-routes.generated';
 import { keyText } from '../../bridge/platformText';
@@ -13,7 +13,7 @@ import { IndexCell } from '../../ui/game';
 import type { Evidence } from './data';
 import { Detail } from './Detail';
 import { LeftCol, Plate } from './Index';
-import { catName, catOf, CATS, factText, isCandidate, isDormant, matches, recentText, SORTERS, SORTS, SRC, ymd, type Cat, type Sort } from './model';
+import { catName, catOf, CATS, factText, isCandidate, matches, SORTERS, SORTS, SRC, ymd, type Cat, type Sort } from './model';
 import { AddPop, DeleteCard } from './Papers';
 import { DetailCol, List, Panel, Row, SrcMark, useNarrow } from './parts';
 import { errorText } from './errors';
@@ -28,11 +28,10 @@ interface FactRowProps {
   fact: Fact;
   selected: boolean;
   fresh: boolean;
-  uses: string | null;
   onActivate: (fact: Fact, edit: boolean) => void;
 }
 
-const FactRow = memo(function FactRow({ fact, selected, fresh, uses, onActivate }: FactRowProps) {
+const FactRow = memo(function FactRow({ fact, selected, fresh, onActivate }: FactRowProps) {
   const { t } = useTranslation('memory');
   return (
     <div className={styles.factRow} data-fact={fact.id}>
@@ -45,20 +44,9 @@ const FactRow = memo(function FactRow({ fact, selected, fresh, uses, onActivate 
           <>
             <span>{SRC[fact.source].full}</span>
             <span className="num">{ymd(fact.recorded_at)}</span>
-            {uses && (
-              <span>
-                <Trans t={t} i18nKey="archive.uses" count={Number.parseInt(uses, 10)} values={{ n: uses }} components={{ num: <span className="num" /> }} />
-              </span>
-            )}
           </>
         }
-        end={
-          <>
-            {fact.locked && <Pill tone="mission">{t('tag.locked')}</Pill>}
-            {fact.quiet && <Pill tone="mission">{t('tag.quiet')}</Pill>}
-            {isDormant(fact) && <Pill>{t('tag.dormantRow')}</Pill>}
-          </>
-        }
+        end={fact.quiet && <Pill tone="mission">{t('tag.quiet')}</Pill>}
         // The row takes Enter before the page's keys do: Enter on a focused row edits it, as the legend says.
         onClick={(e) => onActivate(fact, 'key' in e && e.key === 'Enter')}
       />
@@ -187,7 +175,6 @@ export function Archive({ facts, fetched, error, onRetry, now, still, interactiv
       fact={f}
       selected={open?.id === f.id}
       fresh={fresh.has(f.id)}
-      uses={recentText(f, now)}
       onActivate={onActivate}
     />
   );
@@ -293,7 +280,7 @@ export function Archive({ facts, fetched, error, onRetry, now, still, interactiv
             onEdit={setEditing}
             onSave={(text, from) => write.correct(from, text)}
             onDelete={() => askDelete(open)}
-            onMark={(mark, on) => void write.mark(open, mark, on)}
+            onQuiet={(on) => void write.quiet(open, on)}
             onJump={onJump}
             {...(narrow ? { onClose: () => (setDrawer(false), setEditing(false)) } : {})}
           />

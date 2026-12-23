@@ -1443,7 +1443,8 @@ export interface Resources {
       "restore": "恢复角色包原文",
       "asPackage": "此项与角色包原文一致",
       "more": "「{{label}}」的更多操作",
-      "blank": "还没写，点这里写"
+      "blank": "还没写，点这里写",
+      "inMemory": "到记忆里改「{{label}}」"
     },
     "renderLoad": {
       "title": "实时负载",
@@ -4186,8 +4187,6 @@ export interface Resources {
         "correct": "未能修改：{{reason}}",
         "ignore": "未能忽略：{{reason}}",
         "delete": "未能删除：{{reason}}",
-        "lock": "未能锁定：{{reason}}",
-        "unlock": "未能解锁：{{reason}}",
         "quiet": "未能设为不再提及：{{reason}}",
         "unquiet": "未能恢复提及：{{reason}}",
         "save": "未能保存：{{reason}}",
@@ -4204,8 +4203,6 @@ export interface Resources {
       "updated": "已更新记忆，后续对话将按新内容生效",
       "ignored": "已忽略：{{text}}",
       "deleted": "已删除：{{text}}",
-      "locked": "已锁定：{{text}}",
-      "unlocked": "已解锁：{{text}}",
       "quieted": "已设为不再提及：{{text}} │ 记忆仍保留",
       "unquieted": "已恢复提及：{{text}}",
       "reinforced": "已存在该条记忆，已强化权重",
@@ -4225,11 +4222,6 @@ export interface Resources {
         "confirmed_by_user": "确认",
         "inferred_hypothesis": "推断"
       }
-    },
-    "by": {
-      "user": "用户",
-      "pipeline": "后台整理",
-      "integration": "外部工具"
     },
     "how": {
       "asserted": "由您在对话中直接陈述",
@@ -4284,10 +4276,7 @@ export interface Resources {
       "noNameHint": "在对话中提及一次即可自动记录"
     },
     "tag": {
-      "locked": "已锁定",
       "quiet": "不再提及",
-      "dormantRow": "30 天未使用",
-      "dormant": "30 天未使用",
       "new": "新"
     },
     "keys": {
@@ -4297,7 +4286,6 @@ export interface Resources {
     "archive": {
       "scope": "当前仅显示 {{who}} 的专属记忆",
       "deleteFailed": "未能删除：{{reason}}",
-      "uses_other": "近 14 天引用 <num>{{n}}</num> 次",
       "readFailed": "未能读取记忆：{{reason}}",
       "emptyTitle": "尚未记录您的相关信息",
       "emptyDesc": "您在对话中表达的偏好、约定与经历将记录于此；发送「记住……」可立即写入记忆。",
@@ -4313,34 +4301,16 @@ export interface Resources {
       "detailLabel": "记忆详情"
     },
     "detail": {
-      "axisLabel_other": "近 14 天引用 {{count}} 次",
       "editKeys": "Enter 保存 │ Esc 取消",
       "edit": "修改",
       "more": "更多",
-      "lock": "锁定",
-      "unlock": "解锁",
       "unquiet": "恢复提及",
       "updatedElsewhere": "已在其他位置更新为「{{text}}」",
       "loadLatest": "载入最新版本",
       "editLabel": "编辑此条记忆",
       "source": "来源",
       "recordedAt": "记录时间",
-      "evidence": "来源出处",
-      "usage": "使用情况",
-      "uses": "使用明细",
-      "history": "使用明细与版本历史",
-      "use": {
-        "injected": "回复时参考",
-        "mentioned": "在回复中被提及"
-      },
-      "dormantNote": "已连续 30 天未被使用。想让她不再提起，可设为「不再提及」（仍可检索）",
-      "neverUsed": "尚未被引用",
-      "versions": "版本历史",
-      "versionsFailed": "未能读取版本历史：{{reason}}",
-      "versionCount_other": "<num>{{count}}</num> 版",
-      "current": "当前",
-      "restore": "恢复",
-      "restoring": "恢复中…"
+      "evidence": "来源出处"
     },
     "source": {
       "manual": "由手动添加，或由外部工具写入（无关联对话或观察记录）",
@@ -5673,9 +5643,7 @@ export interface Resources {
       "offlineReason": "{{lost}}，以下为 {{time}} 读取的缓存数据",
       "reread": "重新读取",
       "refreshed": "已刷新数据",
-      "stillOffline": "未能刷新：{{lost}}。仍显示上次读取的数据，后台服务恢复后会自动更新",
-      "gateOff": "每日简报尚未开启。请在「功能」中开启，开启后将每日汇总{{name}}的互动与任务动态。",
-      "gateOffNoName": "每日简报尚未开启。请在「功能」中开启，开启后将每日汇总{{ta}}的互动与任务动态。"
+      "stillOffline": "未能刷新：{{lost}}。仍显示上次读取的数据，后台服务恢复后会自动更新"
     },
     "obs": {
       "title": "观察日报 │ {{date}}",
@@ -5686,7 +5654,9 @@ export interface Resources {
       "pending": "将于 {{time}} 生成",
       "details": "观察细节",
       "problems": "反复出现的问题",
-      "steps": "下一步建议"
+      "steps": "下一步建议",
+      "off": "日报还没开启。开启后，{{ta}}每天写一份日报、每周写一份周报，写的时候会把记录发给你选的模型；同时开始记录{{ta}}在桌面的时长、姿态、动作和触碰。",
+      "turnOn": "开启日报"
     },
     "errors": {
       "title": "异常记录",
@@ -5920,7 +5890,6 @@ export interface Resources {
       },
       "touch": {
         "drag": "拖",
-        "wheel": "快捷轮盘",
         "pat": "摸头",
         "pinch": "捏脸"
       }
@@ -7014,7 +6983,7 @@ export interface Resources {
         "tip": "开启后读取本机 Claude Code 与 Codex 的会话日志以同步运行进度；在终端安装一次审批接入后可在桌面审批 Claude Code 的权限请求，Codex 仍在其自身界面审批。该审批接入会写入 Claude Code 自己的设置文件（~/.claude/settings.json），不改动 Codex 的设置；在「Claude Code 桌面审批」里卸载，或关闭本功能并重启后台服务，即从该文件中移除。会话详情在本机保留 48 小时；关闭并重启后台服务时将清除已存内容。修改后需重启后台服务生效。"
       },
       "daily_brief": {
-        "desc": "按设定时间写日报和周报，并统计{{ta}}这一天的活动，在「每日简报」页查看。",
+        "desc": "按设定时间写日报和周报，并记录{{ta}}在桌面的时长、姿态和动作。关着时，「每日简报」页的统计照样能看。",
         "tip": "每日/每周到达设定时间后，根据记忆里记下的聊天内容和屏幕感知记录写成总结。每次生成要用模型，遇到失败重试或要查资料时会多用几次。屏幕感知关着时，日报只写从聊天里记下的事，电脑和应用的使用时长留空；暂停记录记忆时，这段时间的聊天不会写进日报。修改后需重启后台服务生效。"
       },
       "computer_use": {
@@ -7241,8 +7210,7 @@ export interface Resources {
           "hotkey": "触发屏幕识读、读取当前选中文本"
         },
         "daily_brief": {
-          "page": "整页（日报、周报与时间线）",
-          "keys": "「每日简报」「当日动态」「时间」键",
+          "reports": "「每日简报」页里的日报和周报",
           "projects": "「项目」页签"
         },
         "coding_sessions": {

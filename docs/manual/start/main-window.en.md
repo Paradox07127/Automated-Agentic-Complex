@@ -81,7 +81,7 @@ The time and date are at the top right.
 
 - **Operator card**: shows her name, the current app and her appearance; click it to open the **Operator** page.
 - **Open Chat**: goes to the Chat page.
-- **Daily Report**: today's summary. Locked while the feature is off; click it to turn it on.
+- **Daily Report**: today's summary.
 - **Red power button**: quits the whole app.
 
 > [!WARNING]

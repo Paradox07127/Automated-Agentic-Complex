@@ -571,8 +571,7 @@ export const PLUGINS = [
     "icon": "history",
     "section": "screen",
     "entries": [
-      "dailyReport.page",
-      "home.keys",
+      "dailyReport.reports",
       "memory.projects"
     ],
     "permissions": [],
@@ -586,8 +585,6 @@ export const PLUGINS = [
     "agentd": {
       "routes": [
         "/observation/briefs",
-        "/brief/day",
-        "/brief/range",
         "/memory/sessions",
         "/memory/tasks",
         "/episodes",
@@ -600,8 +597,7 @@ export const PLUGINS = [
     "web": {
       "settings": [
         "features.brief_weekly",
-        "features.briefHour",
-        "keys.hk_page_overview"
+        "features.briefHour"
       ]
     }
   }

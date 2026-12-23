@@ -41,7 +41,7 @@ These keys are fixed and cannot be changed. On Windows, use Ctrl in place of ⌘
 | Previous or next tab | Q, E |
 | Go up one level; at the top of a page, go Home | Esc |
 
-While [Daily Report](app:features/plugins.daily_brief) is off, ⌘1 does nothing and the table in Settings does not list it; turn Daily Report on in Features first. While [Tasks & Schedules](app:features/plugins.personal_agent) is off, the table does not list ⌘N, but the key still works: it takes you to that feature's switch.
+While [Tasks & Schedules](app:features/plugins.personal_agent) is off, the table does not list ⌘N, but the key still works: it takes you to that feature's switch.
 
 While you hold ⌘, the screen shows the key for each place. While you are typing in a text field, Q, E and Esc do not switch pages.
 

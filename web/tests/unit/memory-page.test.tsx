@@ -215,17 +215,12 @@ describe('what is private', () => {
     expect(writes()).toEqual([]);
   });
 
-  it('锁定 and 不再提及 each turn on their own mark', async () => {
+  it('不再提及 marks the memory open in the detail', async () => {
     const id = v31Id('g1');
     mount(`&sel=${id}`);
-    const pick = async (name: string) => {
-      fireEvent.click(within(await detail()).getByRole('button', { name: '更多' }));
-      fireEvent.click(await screen.findByRole('menuitem', { name }));
-    };
-    await pick('锁定');
-    await waitFor(() => expect(writes()).toEqual([['PUT', `/memory/facts/${id}/locked`, { locked: true }]]));
-    await pick('不再提及');
-    await waitFor(() => expect(writes().at(-1)).toEqual(['PUT', `/memory/facts/${id}/quiet`, { quiet: true }]));
+    fireEvent.click(within(await detail()).getByRole('button', { name: '更多' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: '不再提及' }));
+    await waitFor(() => expect(writes()).toEqual([['PUT', `/memory/facts/${id}/quiet`, { quiet: true }]]));
   });
 
   it('with AI 对话 off no chat run is read for the line a memory came from', async () => {

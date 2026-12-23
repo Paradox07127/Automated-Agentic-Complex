@@ -37,7 +37,7 @@
 | 知道她平时会做什么，怎么和窗口互动 | [她平时会做什么](manual/her/behavior.md)、[和窗口互动](manual/look/window-play.md) |
 | 换角色、换衣服、装外观模组 | [切换角色](manual/character/switch-character.md)、[外观和外观模组](manual/character/look-and-motion.md) |
 | 挑动作，导入动作文件，改动作怎么接 | [动作和表情](manual/character/motions.md)、[动作编排](manual/character/motion-graph.md) |
-| 改她的性格、称呼和说话方式 | [总览、设定和语音面板](manual/character/profile.md) |
+| 改她的性格和说话方式 | [总览、设定和语音面板](manual/character/profile.md) |
 | 调画质、镜头，给她拍照 | [画质、帧率、光照和天气](manual/look/picture.md)、[全身、半身和拍照](manual/look/camera.md) |
 | 设提醒、陪你专注、看她记住了什么 | [提醒](manual/talk/reminders.md)、[陪你专注](manual/talk/focus.md)、[记忆](manual/talk/memory.md) |
 | 新建或导入插件，多几个一键的问法 | [自定义插件](manual/tasks/plugins.md) |

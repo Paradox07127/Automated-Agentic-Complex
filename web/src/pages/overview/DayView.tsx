@@ -1,8 +1,10 @@
 import { DAY } from '../../domain/units';
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { dayKey } from '../../domain';
 import { useDiagState } from '../../data/diag';
+import { writeSettings } from '../../data/settings';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { Btn, Region, Sheet } from '../../ui';
 import { secToMs } from '../../domain/units';
@@ -15,6 +17,9 @@ import { useBriefs } from '../observe/useBriefs';
 import { Tally, HourChart, type LaneMark, type Span } from './Charts';
 import { itemLanding, LANE_KINDS, type DayEvent } from './events';
 import type { Go } from '../../shell/nav';
+import { pluginKey, usePlugins } from '../../shell/plugins';
+import { toast } from '../../shell/toast';
+import { saveRefused } from '../../domain/errorText';
 import { AppRows, ClipRows, Kpis, OffNote, Side, StanceRows, type Kpi, type SideTab } from './Parts';
 import { CAT_GROUPS, dayStart, dur, hm, hoursMinutes, hourStack, md, ms, shift, stanceBand, stanceStack, sum } from './stats';
 import s from './Stats.module.css';
@@ -185,7 +190,7 @@ function whyNote(why: BriefDay['her']['why']): string {
 
 function HerRows({ day }: { day: BriefDay }) {
   const her = day.her;
-  const touches = (['drag', 'wheel', 'pat', 'pinch'] as const).filter((k) => her.touch[k] > 0);
+  const touches = (['drag', 'pat', 'pinch'] as const).filter((k) => her.touch[k] > 0);
   const voice = day.items.voice;
   return (
     <>
@@ -221,6 +226,32 @@ function EventRow({ e, go, day0 }: { e: DayEvent; go: Go; day0: number }) {
   );
   // A pending row lands as itself; the first one also as the list's 待处理.
   return own && e.land ? <div data-nav-target={e.land}>{row}</div> : row;
+}
+
+/** In the report's place while 每日简报 is off: what it does, and the key that turns it on. */
+function ObsOff() {
+  const client = useQueryClient();
+  // Pressed, it stays busy until the backend has restarted with it, which draws the report instead.
+  const [busy, setBusy] = useState(false);
+  const turnOn = async () => {
+    setBusy(true);
+    const refused = await writeSettings(client, { [pluginKey('daily_brief')]: true }).then((r) => r.error && saveRefused(r), () => i18next.t('settings:api.noNative'));
+    if (!refused) return;
+    setBusy(false);
+    toast(refused, { severity: 'danger' });
+  };
+  return (
+    <StatPanel title={tKey('overview:obs.what')} nav="obs">
+      <div className={s.list}>
+        <div className={s.off} role="note">
+          <span>{tKey('overview:obs.off')}</span>
+          <Btn size="sm" variant="ghost" loading={busy} onClick={() => void turnOn()}>
+            {tKey('overview:obs.turnOn')}
+          </Btn>
+        </div>
+      </div>
+    </StatPanel>
+  );
 }
 
 /** Her daily observation brief of the shown day, or of yesterday on today, which agentd writes the next day at the brief time. */
@@ -290,6 +321,7 @@ export function DayView(p: DayViewProps) {
   const { day, isToday, events, side, onSide, go } = p;
   const f = day.focus;
   const half = Math.ceil(events.length / 2);
+  const writes = usePlugins().daily_brief;
   const day0 = dayStart(day.date);
   const shots = useDiagState({ enabled: isToday && side === 'apps' && f.enabled, select: (d) => d.budget.screenshots }).data;
   const appsNote = !day.switches.read ? t('apps.noRead') : !day.switches.sites ? t('apps.noSites') : undefined;
@@ -339,7 +371,7 @@ export function DayView(p: DayViewProps) {
           </div>
         )}
       </StatPanel>
-      <ObsBrief date={day.date} isToday={isToday} />
+      {writes ? <ObsBrief date={day.date} isToday={isToday} /> : <ObsOff />}
     </div>
   );
 }
