@@ -3,12 +3,6 @@ import type { WireCharacterVoice, WireGsvApiVoice, WireOpenaiVoice, WireVoicePro
 import { NO_VOICE } from '../../mock/fixtures';
 import type { MockRoute } from '../../mock/types';
 
-/** `demo=voice-down`: the TTS service does not answer, so the voice pane is blocked. */
-const VOICE_DEMO: Readonly<Record<string, string>> = { 'voice-down': 'unreachable' };
-
-/** `demo=voice-breeze-en` and `voice-breeze-ja`: her voice in English or Japanese. */
-const DEMO_LANGUAGE: Readonly<Record<string, string>> = { 'voice-breeze-en': 'en', 'voice-breeze-ja': 'ja' };
-
 const UNSET: WireVoiceTuning = { profile: null, postprocess: null, reference_id: null, temperature: null, top_k: null, sample_steps: null, cfg_rate: null, loudness_db: null };
 
 const REFERENCES = [
@@ -61,7 +55,7 @@ type Saved = Pick<WireCharacterVoice, 'tuning' | 'gsv_api' | 'openai_speech'>;
 /** The voice routes; `demo` reads the page's `demo=` parameter. Saved voices live as long as the bridge. */
 export function voiceRoutes(demo: () => string | null): MockRoute[] {
   const saved = new Map<string, Saved>();
-  const reason = (id: string) => VOICE_DEMO[demo() ?? ''] ?? (NO_VOICE.has(id) ? 'no_voice' : null);
+  const reason = (id: string) => (NO_VOICE.has(id) ? 'no_voice' : null);
   const initial = (): Saved => ({ tuning: UNSET, gsv_api: demo() === 'voice-api' ? GSV_API : null, openai_speech: demo() === 'voice-openai' ? OPENAI : null });
   return [
     {
@@ -72,7 +66,7 @@ export function voiceRoutes(demo: () => string | null): MockRoute[] {
         const why = reason(id);
         const profiles = demo()?.startsWith('voice-builtin') ? PACKAGE_PROFILES : PROFILES;
         const body: WireCharacterVoice = {
-          ...(saved.get(id) ?? initial()), language: why === 'no_voice' ? null : DEMO_LANGUAGE[demo() ?? ''] ?? 'zh', service: { profiles: why ? [] : profiles, reason: why }, openai_voices: OPENAI_VOICES,
+          ...(saved.get(id) ?? initial()), language: why ? null : 'zh', service: { profiles: why ? [] : profiles, reason: why }, openai_voices: OPENAI_VOICES,
         };
         return { status: 200, body };
       },

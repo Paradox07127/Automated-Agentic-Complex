@@ -92,7 +92,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: the one door to the shell and agentd. `protocol.ts` holds the bridge types and capability bits. `agentd.ts` wraps agentd requests. `agentd-routes.generated.ts` is the generated route table. Each area has typed helpers. `fake/` is the fake bridge.
 - Entry: `main.tsx` and `stack.tsx` call `loadFakeBridge()` first. After that, code calls `getBridge()` from `bridge/index.ts`: the native bridge when `window.agenticComplex` exists, else the fake bridge.
-- Data: `protocol/tools/gen_routes.py` writes the route table and also `protocol/ui-bridge/routes.json` from `agent/agentd/route_registry.py`. The fake bridge dispatches in `bridge/fake/agentd.ts`; its example endpoint is in `bridge/fake/endpoints.ts`. The page clock is `appNow()` in `bridge/clock.ts`.
+- Data: `protocol/tools/gen_routes.py` writes the route table and also `protocol/ui-bridge/routes.json` from `agent/agentd/route_registry.py`. The fake bridge dispatches in `bridge/fake/agentd.ts`; its example endpoint `/health` is in `mock/shared.ts`. The page clock is `appNow()` in `bridge/clock.ts`.
 - Tests: unit `agentd-calls`, `agentd-routes`, `agentd-connection`, `agentd-errors`, `bridge-shared-streams`, `platform-text`, `wire-fixtures`; `npm run check:routes`.
 
 ### `charts/`
@@ -445,7 +445,7 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 ### `surfaces/stack/`
 
 - Does: the model and parts of the desktop card stack: the `StackCard` model (approvals, questions, native notices), `HudCard`, `StackErrorBoundary`, the stack cards `AvatarLoading` and `VoiceHint`, and `useStackActions` and `useHover`.
-- Entry: no window of its own. `BubbleRoot.tsx`, `ChipRoot.tsx`, `bubble/CommWindow.tsx`, `bubble/useBubbleCards.ts`, `stack.tsx` and `mock/stack.ts` use it. `stack.tsx` wraps each panel in `StackErrorBoundary`.
+- Entry: no window of its own. `BubbleRoot.tsx`, `ChipRoot.tsx`, `bubble/CommWindow.tsx`, `bubble/useBubbleCards.ts`, and `stack.tsx` use it. `stack.tsx` wraps each panel in `StackErrorBoundary`.
 - Data: `useStackActions.ts` sends agentd `POST /approvals/:id/decision`, `/agent/interactions/:id/answer` and `/agent/interactions/:id/dismiss`; bridge `stack.decide`, `window.openMain`, `window.onPointer`, `window.setInteractiveRegions`; `data/reminders`.
 - Tests: unit `dangerous-approve`, `error-page`.
 
@@ -466,7 +466,7 @@ Development builds include `tests/fixtures/catalog/index.html#?c=<Name>&d=<demo>
 
 ## Mock
 
-The fake bridge's `agentd.request(method, path)` dispatches by method and path pattern (`:name` segments allowed) to handlers. The sources are, in order, the example endpoint in `src/bridge/fake/endpoints.ts` (`/health`) and `src/mock/*.ts`; a later registration of the same pattern overrides an earlier one.
+The fake bridge's `agentd.request(method, path)` dispatches by method and path pattern (`:name` segments allowed) to handlers. The source is `src/mock/*.ts`; a later registration of the same pattern overrides an earlier one.
 
 To add a mock, create `src/mock/<page id>.ts` and export `routes: MockRoute[]`. `src/mock/index.ts` collects it with no change.
 

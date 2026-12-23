@@ -4,7 +4,6 @@ import { at } from './clock';
 import { S_5E10, S_9A41, S_C07A, S_D0C2 } from './ids';
 import { WIRE_SESSIONS } from './wire/work';
 
-/** `/sessions`. Overview writes「3 个会话 · 运行 1 · 等批准 1 · 空闲 1」for the ext ones. */
 export const SESSIONS: Session[] = WIRE_SESSIONS.map(fromSession);
 
 /** Presence role line (desktop_presence.py:63-68), mirrors the foreground run of T1. */

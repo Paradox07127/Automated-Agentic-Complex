@@ -9,14 +9,10 @@ export const CHARACTERS: CharacterProfile[] = [
   { id: 'si', name: '祀', en: 'JSSPSI', active: true },
   { id: 'voice_a', name: '佩丽卡', en: 'PELICA', active: false },
   { id: 'cedar', name: '陈千语', en: 'CHEN', active: false },
-  // Listed by the fake bridge only with `male=1` in the page address.
-  { id: 'argentflow', name: '明河', en: 'ARGENTFLOW', active: false },
 ];
 
-/** The demo roster's 性别 (CharacterEntry `gender`). */
-export const GENDERS: Readonly<Record<string, 'female' | 'male'>> = { si: 'female', voice_a: 'female', cedar: 'female', argentflow: 'male' };
+export const GENDERS: Readonly<Record<string, 'female' | 'male'>> = { si: 'female', voice_a: 'female', cedar: 'female' };
 
-/** Characters whose package has no voice profile (佩丽卡). */
 export const NO_VOICE: ReadonlySet<string> = new Set(['voice_a']);
 
 /** Range rule for valence: baseline ± 0.6, may go negative (character_state.py:11,23,266-270). */
@@ -95,22 +91,11 @@ export const MOD_SETTINGS: Record<string, ModSettingsTable['appearances']> = {
   },
 };
 
-/** `board=1`: 夏装's switch table as the mockup's 模组开关 draws it. */
-export const BOARD_SUMMER_SETTINGS: ModSettingsTable['appearances'][string]['settings'] = [
-  { id: 'coat', name: '外套', category: 'clothing', default: 0, values: [{ value: 0, name: '显示' }, { value: 1, name: '隐藏' }] },
-  { id: 'belt', name: '腰带挂件', category: 'clothing', default: 0, values: [{ value: 0, name: '显示' }, { value: 1, name: '隐藏' }] },
-  { id: 'socks', name: '袜子', category: 'clothing', default: 0, values: [{ value: 0, name: '长袜' }, { value: 1, name: '短袜' }] },
-  { id: 'hair', name: '发型', category: 'hair', default: 0, values: [{ value: 0, name: '双髻' }, { value: 1, name: '单马尾' }, { value: 2, name: '披发' }] },
-  { id: 'tint', name: '发色', category: 'color', default: 0, values: [{ value: 0, name: '原色' }, { value: 1, name: '银白' }, { value: 2, name: '墨绿' }] },
-  { id: 'hem', name: '裙摆', category: 'color', default: 0, values: [{ value: 0, name: '白' }, { value: 1, name: '黑' }, { value: 2, name: '蓝' }, { value: 3, name: '粉' }] },
-];
-
 /** The installed packages' install times (`CharacterEntry.installedAt`) and the user's imports in them (`imports`). */
 export const PACKAGE_FACTS: Readonly<Record<string, { installedAt: number; imports: { outfits: number; motions: number } }>> = {
   si: { installedAt: new Date(2026, 9, 2, 10, 12).getTime(), imports: { outfits: 2, motions: 2 } },
   voice_a: { installedAt: new Date(2026, 8, 18, 16, 40).getTime(), imports: { outfits: 0, motions: 0 } },
   cedar: { installedAt: new Date(2025, 10, 30, 11, 5).getTime(), imports: { outfits: 1, motions: 1 } },
-  argentflow: { installedAt: new Date(2026, 10, 4, 9, 30).getTime(), imports: { outfits: 0, motions: 0 } },
 };
 
 /** Outfit layers of the current character's appearance (`CharacterEntry.layers`); the fake bridge sets `visible`. */

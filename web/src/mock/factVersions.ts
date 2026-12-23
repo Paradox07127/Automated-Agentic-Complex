@@ -1,6 +1,6 @@
 import type { WireFact, WireFactVersion } from '../domain/wire';
 import type { MockRoute } from './types';
-import { obj } from './respond';
+import { bad, ok } from './respond';
 import { V31_VERSIONS } from './memory-v31';
 
 // GET /memory/facts/{id}/versions and PUT …/locked, …/quiet over the facts src/mock/memory.ts keeps.
@@ -12,7 +12,7 @@ export const versionsOf = (f: WireFact) => versions[f.fact_id] ?? [current(f)];
 /** memory.py `_revise` wrote f's new version; `kept` is what versionsOf(f) gave before it. */
 export const addVersion = (f: WireFact, kept: WireFactVersion[]) => void (versions[f.fact_id] = [...kept, current(f)]);
 
-const unknown = { status: 404, body: { error: 'unknown_fact' } };
+const unknown = bad('unknown_fact', 404);
 
 export const factVersionRoutes = (facts: () => WireFact[]): MockRoute[] => [
   {
@@ -20,7 +20,7 @@ export const factVersionRoutes = (facts: () => WireFact[]): MockRoute[] => [
     path: '/memory/facts/:id/versions',
     handler: ({ params }) => {
       const f = facts().find((x) => x.fact_id === params.id);
-      return f ? { status: 200, body: { versions: versionsOf(f) } } : unknown;
+      return f ? ok({ versions: versionsOf(f) }) : unknown;
     },
   },
   ...(['locked', 'quiet'] as const).map(
@@ -28,12 +28,10 @@ export const factVersionRoutes = (facts: () => WireFact[]): MockRoute[] => [
       method: 'PUT',
       path: `/memory/facts/:id/${mark}`,
       handler: ({ params, body }) => {
-        const on = obj(body)[mark];
-        if (typeof on !== 'boolean') return { status: 400, body: { error: 'invalid_payload' } };
         const f = facts().find((x) => x.fact_id === params.id);
         if (!f) return unknown;
-        f[mark] = on;
-        return { status: 200, body: { [mark]: on } };
+        f[mark] = (body as Record<typeof mark, boolean>)[mark];
+        return ok({ [mark]: f[mark] });
       },
     }),
   ),

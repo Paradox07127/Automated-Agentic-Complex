@@ -1,22 +1,26 @@
 import type { BridgeError, AgenticComplexBridge, OnboardingResult, OnboardingState, OnboardingStep } from '../protocol';
-import { ONBOARDING_PROFILE, ONBOARDING_STEPS } from '../../mock/onboarding';
 
 const fail = (code: string, detail: string): Promise<never> => Promise.reject({ code, detail } satisfies BridgeError);
 
-const LAST = ONBOARDING_STEPS.length;
+const STEPS: Array<Omit<OnboardingState['steps'][number], 'result'>> = [
+  { id: 1, number: '01', title: '角色' },
+  { id: 2, number: '02', title: '对话' },
+  { id: 3, number: '03', title: '声音' },
+  { id: 4, number: '04', title: '完成' },
+];
+const LAST = STEPS.length;
 
-/** The `onboarding` ops over the board's sample guide. */
 export function createFakeOnboarding(): AgenticComplexBridge['onboarding'] {
   let step: OnboardingStep = 1;
   let done = false;
   const results = new Map<number, OnboardingResult>();
 
   const snapshot = (): OnboardingState => ({
-    steps: ONBOARDING_STEPS.map((s) => ({ ...s, result: results.get(s.id) ?? 'todo' })),
+    steps: STEPS.map((s) => ({ ...s, result: results.get(s.id) ?? 'todo' })),
     step,
     done,
     canAdvance: !done && step < LAST,
-    characterName: ONBOARDING_PROFILE.characterName,
+    characterName: '祀',
     completionError: null,
   });
 

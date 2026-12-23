@@ -5,7 +5,6 @@ import type { MockRoute } from '../../mock/types';
 import type { ReleaseMailResponse } from '../agentd-routes.generated';
 import { appNow } from '../clock';
 
-/** The app the fake `app.info` says is running. */
 export const FAKE_RUNNING = { version: '0.2.0', build: '20261028.41230' };
 
 type Release = ReleaseMailResponse['releases'][number];

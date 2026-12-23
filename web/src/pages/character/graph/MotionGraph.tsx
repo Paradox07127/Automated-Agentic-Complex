@@ -15,7 +15,6 @@ import { shellFailure } from '../labels';
 import { go } from '../Side';
 import { proposedSegs } from './chainEdit';
 import { indexGraph } from './chainPath';
-import { demo as slot } from './demoSlot';
 import { blendsOf, chainOn, setPool, withEdit, type GraphDraft } from './draft';
 import { clipName, groupName, readGraph, type MotionGraph as Graph } from './graph';
 import { GraphInspector, MAX_ENTRIES, type GraphCtx } from './GraphInspector';
@@ -111,7 +110,6 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
       void qc.invalidateQueries({ queryKey: ['character', 'motion-groups', id] });
     },
     onRefused: () => setSide('check'),
-    opened: slot.opened?.(stored),
   });
   const draft = edit.now;
 

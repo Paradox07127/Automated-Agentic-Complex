@@ -21,7 +21,6 @@ export const use = (calls: number, input: number, cache: number, out: number, co
   estimated_usd: 0,
 });
 
-/** Today's tokens by billing channel (usage.py by_channel). */
 export const BY_CHANNEL: Record<string, WireUsage> = {
   anthropic_api: use(160, 92_000, 400_000, 48_000, 0.4),
   chatgpt_subscription: use(12, 60_000, 90_000, 10_000, 0, 12),

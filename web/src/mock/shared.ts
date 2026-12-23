@@ -1,18 +1,16 @@
 // Endpoints more than one page calls, in agentd's shapes; registered only here. Nothing checks that a method + path is
 // registered once: the dispatcher answers a second registration and never reaches the first.
-import { RUNTIME_KEYS } from '../domain/bodies';
 import { isoWithOffset } from '../domain/units';
-import type { WireRuntimeSettings } from '../domain/wire';
 import { NOW, WIRE_APPROVALS, WIRE_RUNTIME, WIRE_SESSIONS, WIRE_TASK_ROWS } from './fixtures';
 import { runtime } from './runtime';
 import type { MockRoute } from './types';
-import { bad, obj } from './respond';
+import { obj } from './respond';
 
-const PAUSE_MAX_MIN = 1440;
 const NOW_S = NOW / 1000;
 const iso = (s: number | null) => (s == null ? null : isoWithOffset(s * 1000));
 
 export const routes: MockRoute[] = [
+  { method: 'GET', path: '/health', handler: () => ({ status: 200, body: { status: 'ok', degraded: [], c6_contract: 'v1' } }) },
   { method: 'GET', path: '/approvals', handler: () => ({ status: 200, body: { approvals: WIRE_APPROVALS } }) },
   { method: 'GET', path: '/sessions', handler: () => ({ status: 200, body: { sessions: WIRE_SESSIONS } }) },
   { method: 'POST', path: '/voice/reset', handler: () => ({ status: 200, body: { tts: { provider: 'remote-ws', state: 'ready', reason: null, retry_after_s: null } } }) },
@@ -22,42 +20,22 @@ export const routes: MockRoute[] = [
     method: 'PUT',
     path: '/observation/paused',
     handler: ({ body }) => {
-      const m = obj(body).minutes;
-      if (typeof m !== 'number' || !Number.isInteger(m) || m < 0 || m > PAUSE_MAX_MIN) return bad('invalid_payload');
+      const m = obj(body).minutes as number;
       return { status: 200, body: { paused_until: m ? iso(NOW_S + m * 60) : null } };
     },
   },
-  {
-    method: 'PUT',
-    path: '/observation/quiet',
-    handler: ({ body }) => {
-      const b = obj(body);
-      const until = b.until;
-      // The fake clock is frozen at NOW while callers may use the real clock, so only the lower bound is checked.
-      if (!('until' in b) || (until !== null && (typeof until !== 'number' || until <= NOW_S))) return bad('invalid_payload');
-      return { status: 200, body: { quiet_until: iso(until) } };
-    },
-  },
-  {
-    method: 'PUT',
-    path: '/observation/meeting',
-    handler: ({ body }) => {
-      const on = obj(body).on;
-      return typeof on === 'boolean' ? { status: 200, body: { meeting: on } } : bad('invalid_payload');
-    },
-  },
+  { method: 'PUT', path: '/observation/quiet', handler: ({ body }) => ({ status: 200, body: { quiet_until: iso(obj(body).until as number | null) } }) },
+  { method: 'PUT', path: '/observation/meeting', handler: ({ body }) => ({ status: 200, body: { meeting: obj(body).on } }) },
   {
     method: 'PUT',
     path: '/character/runtime',
     handler: ({ body }) => {
       const b = obj(body);
-      if (body == null || typeof body !== 'object' || Object.keys(b).some((k) => !RUNTIME_KEYS.includes(k as keyof WireRuntimeSettings))) return bad('invalid_runtime_settings');
       // integration.py configure(): the executable belongs to the kernel it was picked for; the reply is the whole public().
       const carried = 'backend' in b && b.backend !== WIRE_RUNTIME.backend ? { executable: null } : {};
       return { status: 200, body: { ...runtime(null), ...carried, ...b } };
     },
   },
-  /** ⌘K and the task page stop a role task through its job and a ledger task through `/tasks` (http.py:178-187). */
   // jobs.py cancel settles only a live job; a job waiting for review answers cancelled:false.
   {
     method: 'POST',

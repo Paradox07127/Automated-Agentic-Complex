@@ -1,12 +1,9 @@
-// Proactive settings and stats (api/settings.py `_proactive_*`): settings PUT takes any non-empty subset of {companion_mode, quiet_enabled: boolean, quiet_ranges: up to 8 [start, end] minutes of the day 0-1439, start != end}.
+// Proactive settings and stats (api/settings.py `_proactive_*`): settings PUT takes any non-empty subset of the settings, `quiet_ranges` in minutes of the day.
 import type { ProactiveStats } from '../pages/settings/api';
-import { obj } from './respond';
+import { ok } from './respond';
 import type { MockRoute } from './types';
 
 let settings = { companion_mode: false, quiet_enabled: false, quiet_ranges: [[22 * 60, 8 * 60]] };
-const minute = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 1439;
-const ranges = (v: unknown) =>
-  Array.isArray(v) && v.length <= 8 && v.every((r) => Array.isArray(r) && r.length === 2 && minute(r[0]) && minute(r[1]) && r[0] !== r[1]);
 
 const STATS: ProactiveStats = {
   comment: { shown: 5, replied: 2, accepted: 0, feedback: 1 },
@@ -15,31 +12,7 @@ const STATS: ProactiveStats = {
 };
 
 export const routes: MockRoute[] = [
-  { method: 'GET', path: '/proactive/settings', handler: () => ({ status: 200, body: settings }) },
-  {
-    method: 'PUT',
-    path: '/proactive/settings',
-    handler: ({ body }) => {
-      const b = obj(body);
-      const keys = Object.keys(b);
-      if (
-        keys.length === 0 ||
-        !keys.every((k) => k in settings) ||
-        ['companion_mode', 'quiet_enabled'].some((k) => k in b && typeof b[k] !== 'boolean') ||
-        ('quiet_ranges' in b && !ranges(b.quiet_ranges))
-      )
-        return { status: 400, body: { error: 'invalid_payload' } };
-      settings = { ...settings, ...(b as Partial<typeof settings>) };
-      return { status: 200, body: settings };
-    },
-  },
-  {
-    method: 'GET',
-    path: '/proactive/stats',
-    handler: ({ query }) => {
-      const days = Number(query.get('days') ?? '7');
-      if (!Number.isInteger(days) || days < 1) return { status: 400, body: { error: 'invalid_days' } };
-      return { status: 200, body: STATS };
-    },
-  },
+  { method: 'GET', path: '/proactive/settings', handler: () => ok(settings) },
+  { method: 'PUT', path: '/proactive/settings', handler: ({ body }) => ok((settings = { ...settings, ...(body as Partial<typeof settings>) })) },
+  { method: 'GET', path: '/proactive/stats', handler: () => ok(STATS) },
 ];

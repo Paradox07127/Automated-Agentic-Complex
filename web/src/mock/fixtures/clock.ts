@@ -3,12 +3,10 @@ import { isoWithOffset } from '../../domain/units';
 
 export { SECOND, MINUTE, HOUR, DAY } from '../../domain/units';
 
-/** Local time on the fixture day (month is 0-based: 9 = October). */
 export function at(h: number, m: number, s = 0): number {
   return new Date(2026, 9, 29, h, m, s).getTime();
 }
 
-/** The same local time as epoch seconds, the unit agentd's float timestamps use. */
 export function atS(h: number, m: number, s = 0): number {
   return at(h, m, s) / 1000;
 }
@@ -20,7 +18,6 @@ export function isoAt(h: number, m: number, s = 0): string {
 
 export const NOW = at(14, 32, 10);
 
-/** The fixture day as agentd's `YYYY-MM-DD`. */
 export const TODAY = isoAt(0, 0).slice(0, 10);
 
 /** Deterministic PRNG (same generator as the prototype) so every run of the fixtures is identical. */

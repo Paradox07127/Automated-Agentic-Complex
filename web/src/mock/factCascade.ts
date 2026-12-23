@@ -1,5 +1,6 @@
 import type { WireFact } from '../domain/wire';
-import type { MockResponse, MockRoute } from './types';
+import { bad, ok } from './respond';
+import type { MockRoute } from './types';
 
 // GET /memory/facts/{id}/cascade, DELETE /memory/facts/{id}, and the check PATCH makes, over the facts src/mock/memory.ts keeps.
 
@@ -11,12 +12,6 @@ const cascadeOf = (facts: WireFact[], f: WireFact) =>
     .filter((x) => x !== f && x.evidence.some((r) => episode(r) != null && f.evidence.map(episode).includes(episode(r))))
     .sort((a, b) => (a.fact_id < b.fact_id ? -1 : 1));
 
-/** 409 when `seen`, the cascade the client previewed, is not f's cascade now; null when it is. */
-const cascadeChanged = (facts: WireFact[], f: WireFact, seen: string[]): MockResponse | null => {
-  const ids = cascadeOf(facts, f).map((x) => x.fact_id);
-  return [...new Set(seen)].sort().join(',') === ids.join(',') ? null : { status: 409, body: { error: 'cascade_changed', fact_ids: ids } };
-};
-
 // PATCH keeps the cascade, so a demo can correct each; DELETE takes it.
 export const factCascadeRoutes = (facts: () => WireFact[], setFacts: (next: WireFact[]) => void): MockRoute[] => [
   {
@@ -24,25 +19,21 @@ export const factCascadeRoutes = (facts: () => WireFact[], setFacts: (next: Wire
     path: '/memory/facts/:id/cascade',
     handler: ({ params }) => {
       const f = facts().find((x) => x.fact_id === params.id);
-      return f ? { status: 200, body: { fact_ids: cascadeOf(facts(), f).map((x) => x.fact_id) } } : { status: 404, body: { error: 'unknown_fact' } };
+      return f ? ok({ fact_ids: cascadeOf(facts(), f).map((x) => x.fact_id) }) : bad('unknown_fact', 404);
     },
   },
   {
     method: 'DELETE',
     path: '/memory/facts/:id',
     handler: ({ params, query }) => {
-      const v = Number(query.get('expected_version') ?? 'x');
-      if (!Number.isInteger(v)) return { status: 400, body: { error: 'expected_version_required' } };
-      const seen = query.get('cascade');
-      if (seen == null) return { status: 400, body: { error: 'cascade_required' } };
       const f = facts().find((x) => x.fact_id === params.id);
-      if (!f) return { status: 404, body: { error: 'unknown_fact' } };
-      if (f.version !== v) return { status: 409, body: { error: 'version_conflict', current_version: f.version } };
-      const changed = cascadeChanged(facts(), f, seen.split(',').filter(Boolean));
-      if (changed) return changed;
-      const gone = cascadeOf(facts(), f);
-      setFacts(facts().filter((x) => x !== f && !gone.includes(x)));
-      return { status: 200, body: { deleted: true } };
+      if (!f) return bad('unknown_fact', 404);
+      if (f.version !== Number(query.get('expected_version'))) return bad('version_conflict', 409, { current_version: f.version });
+      const gone = cascadeOf(facts(), f).map((x) => x.fact_id);
+      // The client sends the cascade it previewed.
+      if ([...new Set((query.get('cascade') ?? '').split(',').filter(Boolean))].sort().join() !== gone.join()) return bad('cascade_changed', 409, { fact_ids: gone });
+      setFacts(facts().filter((x) => x !== f && !gone.includes(x.fact_id)));
+      return ok({ deleted: true });
     },
   },
 ];

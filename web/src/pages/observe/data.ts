@@ -11,7 +11,7 @@ export const isOne = <T extends string>(list: readonly T[], v: string): v is T =
 /** agentd daemon/constants.py CLEARABLE plus `lore`, which only the turn itself drops. */
 const ITEMS = ['view', 'window_text', 'page', 'selection', 'lore'] as const;
 /** agentd daemon/constants.py CLEARABLE: the kinds DELETE /context/items/{type} takes. */
-export const CLEARABLE: ReadonlySet<string> = new Set(['view', 'window_text', 'page', 'selection']);
+const CLEARABLE: ReadonlySet<string> = new Set(['view', 'window_text', 'page', 'selection']);
 export const itemLabel = (type: string) => i18next.t(isOne(ITEMS, type) ? `observe:now.item.${type}` : 'observe:now.item.other');
 
 export interface NowData {

@@ -46,14 +46,12 @@ const FEED: Partial<Record<TaskKey, Partial<Task>>> = {
   },
 };
 
-/** Task list: `/agent/tasks` rows (with their `/tasks` ledger row), ledger-only rows, and one `ext:` row per external session. */
 export const TASKS: Task[] = mergeTasks(
   WIRE_TASK_ROWS.map((r) => fromTaskRow(r, WIRE_LEDGER.find((l) => l.task_id === r.task_id), WIRE_TASK_RUNS.find((x) => x.run_id === r.run_id))),
   WIRE_LEDGER.map(fromLedgerTask),
   SESSIONS,
 ).map((t) => ({ ...t, ...FEED[t.id] }));
 
-/** File impact per task. Writes match the delivered artifacts. */
 export const FILE_EFFECTS: Record<string, FileEffect[]> = {
   [T1]: [
     { path: '~/Documents/周报/2026-W44 周报.md', op: 'write', added: 86, removed: 0 },

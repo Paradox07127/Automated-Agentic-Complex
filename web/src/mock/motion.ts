@@ -1,31 +1,18 @@
-// The motion source switch and her motion library in agentd's shapes (agent/agentd/motion/settings.py, routes.py); the demo
-// starts on the `game` backend (`generated` under `demo=motion-generated`) with six motions, none under `demo=motion-empty`.
+// The motion source switch and her motion library in agentd's shapes (agent/agentd/motion/settings.py, routes.py).
 import type { MotionSource } from '../pages/settings/api';
 import { NOW } from './fixtures';
-import { bad, obj, ok } from './respond';
-import type { MockResponse, MockRoute } from './types';
-import { hashQuery } from '../ui/pageQuery';
+import { bad, ok } from './respond';
+import type { MockRoute } from './types';
 
-const unknown: MockResponse = { status: 404, body: { error: 'unknown_motion' } };
+const unknown = bad('unknown_motion', 404);
 
-const SAVED: { backend: MotionSource['backend'] | null; token: string; ambient: boolean; parameters: MotionSource['parameters'] } = { backend: null, token: '', ambient: false, parameters: {} };
+let settings: Pick<MotionSource, 'backend' | 'ambient' | 'parameters'> = { backend: 'game', ambient: false, parameters: {} };
+let token = '';
 
 const RANGES = { steps: { min: 1, max: 10, default: 8 }, text_weight: { min: 0, max: 5, default: 2 }, path_weight: { min: 0, max: 5, default: 2 } };
 
-const generated = () => hashQuery().get('demo') === 'motion-generated';
+const pub = (): MotionSource => ({ ...settings, token_set: token !== '', ranges: RANGES });
 
-const pub = (): MotionSource => ({
-  backend: SAVED.backend ?? (generated() ? 'generated' : 'game'), token_set: SAVED.token !== '', ambient: SAVED.ambient, parameters: SAVED.parameters, ranges: RANGES,
-});
-
-const inRange = (parameters: unknown) =>
-  Object.entries(obj(parameters)).every(([k, v]) => {
-    const r = Object.entries(RANGES).find(([name]) => name === k)?.[1];
-    return r !== undefined && typeof v === 'number' && v >= r.min && v <= r.max && (k !== 'steps' || Number.isInteger(v));
-  });
-
-/** agentd's LIBRARY_KEPT. */
-const KEPT_MAX = 200;
 /** agentd's recent_limit: the not-kept motions it holds. */
 const RECENT_MAX = 10;
 const NOW_S = NOW / 1000;
@@ -41,8 +28,7 @@ const LIBRARY = [
   { id: 'gm-00000000000000a1', prompt: '开心地挥手，再转一圈', source: 'try', length_s: 4, created: NOW_S - 50000, plays: 3, kept: false },
 ];
 
-const empty = () => hashQuery().get('demo') === 'motion-empty';
-const find = (id: string | undefined) => (empty() ? undefined : LIBRARY.find((m) => m.id === id));
+const find = (id: string | undefined) => LIBRARY.find((m) => m.id === id);
 
 export const routes: MockRoute[] = [
   { method: 'GET', path: '/motion/settings', handler: () => ok(pub()) },
@@ -50,27 +36,20 @@ export const routes: MockRoute[] = [
     method: 'PUT',
     path: '/motion/settings',
     handler: ({ body }) => {
-      const b = obj(body);
-      if (!('backend' in b) || Object.keys(b).some((k) => !['backend', 'token', 'ambient', 'parameters'].includes(k))) return bad('invalid_payload');
-      if (b.backend !== 'game' && b.backend !== 'generated') return bad('invalid_backend');
-      if ('token' in b && (typeof b.token !== 'string' || b.token.length > 4096)) return bad('invalid_token');
-      if ('ambient' in b && typeof b.ambient !== 'boolean') return bad('invalid_payload');
-      if ('parameters' in b && !inRange(b.parameters)) return bad('invalid_parameters');
-      Object.assign(SAVED, { backend: b.backend }, typeof b.token === 'string' ? { token: b.token } : {}, typeof b.ambient === 'boolean' ? { ambient: b.ambient } : {}, 'parameters' in b ? { parameters: b.parameters } : {});
+      const { token: typed = token, ...sent } = body as Partial<typeof settings> & { token?: string };
+      token = typed;
+      settings = { ...settings, ...sent };
       return ok(pub());
     },
   },
-  { method: 'GET', path: '/motions/library', handler: () => ok({ motions: empty() ? [] : LIBRARY.map((m) => ({ ...m })), recent_limit: RECENT_MAX }) },
+  { method: 'GET', path: '/motions/library', handler: () => ok({ motions: LIBRARY.map((m) => ({ ...m })), recent_limit: RECENT_MAX }) },
   {
     method: 'PUT',
     path: '/motions/library/:id',
     handler: ({ params, body }) => {
       const m = find(params.id);
       if (!m) return unknown;
-      const b = obj(body);
-      if (Object.keys(b).join() !== 'kept' || typeof b.kept !== 'boolean') return bad('invalid_payload');
-      if (b.kept && !m.kept && LIBRARY.filter((r) => r.kept).length >= KEPT_MAX) return { status: 409, body: { error: 'library_full' } };
-      m.kept = b.kept;
+      m.kept = (body as { kept: boolean }).kept;
       return ok({ ...m });
     },
   },

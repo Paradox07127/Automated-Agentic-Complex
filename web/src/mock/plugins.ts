@@ -5,12 +5,11 @@ import type { UserPlugin } from '../shell/pluginTable';
 const CALLS = { calls: 1, input_tokens: 100, cache_creation_input_tokens: 0, cache_read_input_tokens: 20, output_tokens: 10, cost_usd: 0,
   unpriced: 1, incomplete: 0, failed: 0, cancelled: 0, local: 0, usage_missing: 0, pricing_unverified: 0, estimated_usd: 0.00051 };
 
-/** agentd's reading of each built-in: `on` are the running plug-ins. With a ready kernel and every needed service up, but
- *  `feature=account` in the page address: the kernel has no model connection; `feature=service`: each plug-in's first service is not set up. */
+/** agentd's reading of each built-in: `on` are the running plug-ins. `feature=service` in the page address: each plug-in's first service is not set up. */
 function builtinState(on: Readonly<Record<string, boolean>>, demo: string | null, liveKey: boolean) {
   const live = { ready: liveKey, error: liveKey ? null : 'missing_api_key' };
-  const kernel = demo === 'account' ? { ready: false, error: 'pi_connection_missing' } : { ready: true, error: null };
-  const useLive = on.computer_use && on.screen_live && (!kernel.ready || !(on.light_ai || on.harness_bridge));
+  const kernel = { ready: true, error: null };
+  const useLive = on.computer_use && on.screen_live && !(on.light_ai || on.harness_bridge);
   return Object.fromEntries(PLUGINS.map((p) => {
     const running = on[p.id] === true;
     const unmet = unmetRequires(p.id, on);
@@ -42,7 +41,6 @@ export const USER_PLUGIN: UserPlugin = {
   state: 'usable', reason: null, requires_unmet: [],
 };
 
-/** A package's own icon as agentd hands it over: a speech bubble with two lines. */
 export const PLUGIN_ICON = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZD0iTTQgNGgxNmExIDEgMCAwIDEgMSAxdjExYTEgMSAwIDAgMS0xIDFoLTlsLTUgNHYtNEg0YTEgMSAwIDAgMS0xLTFWNWExIDEgMCAwIDEgMS0xem0zIDR2MmgxMFY4em0wIDR2Mmg3di0yeiIgZmlsbD0iIzAwMCIgZmlsbC1ydWxlPSJldmVub2RkIi8+PC9zdmc+';
 
 /** What 导入插件… stages in the demo: 礼貌改写 with its own icon, one action on the selection. */
@@ -53,7 +51,6 @@ export const STAGED_PLUGIN: UserPlugin = {
   actions: [{ id: 'polish', title: { 'zh-Hans': '改得客气些', en: 'Make it polite', ja: '丁寧にする' }, inputs: ['selection'] }],
 };
 
-/** The user plug-ins' state of one fake agentd, which the install, switch, settings and removal routes change. */
 export function userPluginStore(initial: readonly UserPlugin[]) {
   let users = [...initial];
   const staged = new Map<string, UserPlugin>();

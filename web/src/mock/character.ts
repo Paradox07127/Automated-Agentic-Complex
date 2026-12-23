@@ -1,6 +1,5 @@
 import type { AvatarAction } from '../bridge/protocol';
 import { fromCharacterState, isoToMs, isoWithOffset, msToEpochSec, type CharacterState, type WireCharacterState } from '../domain';
-import { demo as slot } from '../pages/character/demoSlot';
 import type { MockRoute } from './types';
 import { obj, ok } from './respond';
 import { at, HOUR, NOW, STATE_LOG, WIRE_CHARACTER_STATE } from './fixtures';
@@ -27,7 +26,6 @@ const WIRE_STATE_WITH_CAUSES: WireCharacterState = {
   causes: [...WIRE_CHARACTER_STATE.causes, ...EXTRA_CAUSES].sort((a, b) => isoToMs(b.at) - isoToMs(a.at)).slice(0, CAUSE_LIMIT),
 };
 
-/** What the page shows for it. */
 export const STATE_WITH_CAUSES: CharacterState = fromCharacterState(WIRE_STATE_WITH_CAUSES);
 
 /** After DELETE /character/state: energy back to her target, mood at the baseline, no causes, nothing logged. */
@@ -49,7 +47,6 @@ const meta = (trigger: string, durationS: number | null, extra: Partial<AvatarAc
 });
 const lacks = (reason: string): Partial<AvatarAction> => ({ missing: true, missingReason: reason, playable: false });
 
-/** What the fake bridge's `avatar.actions()` answers, in the protocol's shape (the prototype's motion table). */
 export const MOTIONS: AvatarAction[] = [
   act('talk', 'talk', '开口说话', true, { requiredReason: '说话时必须有口型动作', ...meta('说话时', 2.4) }),
   act('talk', 'nod', '点头附和', true, meta('批准之后', 1.6)),
@@ -68,21 +65,6 @@ export const MOTIONS: AvatarAction[] = [
   act('battle', 'pose', '转身亮相', true, meta('待机时偶尔亮个相', 2.4)),
 ];
 
-/** `board=1`: her own motions as the mockup's 动作库 draws them, in its order (坐在窗口顶上 plays on until stopped). */
-export const BOARD_MOTIONS: AvatarAction[] = [
-  act('idle', 'stretch', '伸懒腰', true, meta('久坐提醒', 4)),
-  act('talk', 'nod', '点头附和', true, meta('批准之后', 1.6)),
-  act('react', 'click', '被点击', true, meta('点击角色', 1.2, { media: { face: true, camera: false, bgm: false } })),
-  act('idle', 'watch', '看手表', false, meta('待批准超 5 分钟', 3.2)),
-  act('move', 'sit', '坐在窗口顶上', true, meta('窗口静止 30 秒', null)),
-];
-
-/** `board=1`: the 语音记录 lines the mockup marks 已缓存, and 被点击 framed as the line last pressed. */
-Object.assign(slot, {
-  voiceHeard: () => (hashQuery().get('board') === '1' ? ['morning', 'poke', 'sitting', 'done'] : []),
-  voicePicked: () => (hashQuery().get('board') === '1' ? 'poke' : null),
-});
-
 /** `?demo=state-none`: agentd runs without a character state. */
 const noState = () => hashQuery().get('demo') === 'state-none';
 /** `?demo=sparse`: the log starts at 13:20. */
@@ -98,8 +80,6 @@ export const routes: MockRoute[] = [
       if (noState()) return NO_STATE;
       const since = Number(query.get('since') ?? '-Infinity');
       const limit = Number(query.get('limit') ?? '1000');
-      if (Number.isNaN(since)) return { status: 400, body: { error: 'invalid_since' } };
-      if (!(limit >= 1 && limit <= 5000)) return { status: 400, body: { error: 'invalid_limit' } };
       // The fixture keeps a fine day and a coarse week; a range longer than a day reads the week.
       const all = since < msToEpochSec(NOW) - 25 * 3600 ? STATE_LOG.d7 : STATE_LOG.d24;
       const rows = hashQuery().get('demo') === 'sparse' ? all.filter((p) => p.at >= SPARSE_FROM) : all;
@@ -111,7 +91,6 @@ export const routes: MockRoute[] = [
     path: '/character/state',
     handler: ({ body }) => {
       const id = obj(body).character_id;
-      if (typeof id !== 'string' || !id) return { status: 400, body: { error: 'invalid_character_id' } };
       if (noState()) return NO_STATE;
       if (id !== WIRE_STATE_WITH_CAUSES.character_id) return { status: 409, body: { error: 'character_changed', character_id: WIRE_STATE_WITH_CAUSES.character_id } };
       return ok(WIRE_STATE_FRESH);

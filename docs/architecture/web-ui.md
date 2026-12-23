@@ -92,7 +92,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 - 作用：通往外壳和 agentd 的唯一入口。`protocol.ts` 是桥的类型和能力位。`agentd.ts` 包装 agentd 请求。`agentd-routes.generated.ts` 是生成的路由表。各区域有带类型的辅助函数。`fake/` 是假桥。
 - 入口：`main.tsx` 和 `stack.tsx` 先调 `loadFakeBridge()`。之后各处用 `bridge/index.ts` 的 `getBridge()`：有 `window.agenticComplex` 就用原生桥，否则用假桥。
-- 数据：`protocol/tools/gen_routes.py` 从 `agent/agentd/route_registry.py` 生成路由表，也生成 `protocol/ui-bridge/routes.json`。假桥在 `bridge/fake/agentd.ts` 分发请求，示例端点在 `bridge/fake/endpoints.ts`。页面时钟是 `bridge/clock.ts` 的 `appNow()`。
+- 数据：`protocol/tools/gen_routes.py` 从 `agent/agentd/route_registry.py` 生成路由表，也生成 `protocol/ui-bridge/routes.json`。假桥在 `bridge/fake/agentd.ts` 分发请求，示例端点 `/health` 在 `mock/shared.ts`。页面时钟是 `bridge/clock.ts` 的 `appNow()`。
 - 测试：单测 `agentd-calls`、`agentd-routes`、`agentd-connection`、`agentd-errors`、`bridge-shared-streams`、`platform-text`、`wire-fixtures`；`npm run check:routes`。
 
 ### `charts/`
@@ -445,7 +445,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 ### `surfaces/stack/`
 
 - 作用：桌面卡片栈的模型和部件：`StackCard` 模型（审批、提问、原生通知）、`HudCard`、`StackErrorBoundary`、栈卡 `AvatarLoading` 和 `VoiceHint`，以及 `useStackActions`、`useHover`。
-- 入口：没有自己的窗口。`BubbleRoot.tsx`、`ChipRoot.tsx`、`bubble/CommWindow.tsx`、`bubble/useBubbleCards.ts`、`stack.tsx` 和 `mock/stack.ts` 使用它。`stack.tsx` 用 `StackErrorBoundary` 包住每个面板。
+- 入口：没有自己的窗口。`BubbleRoot.tsx`、`ChipRoot.tsx`、`bubble/CommWindow.tsx`、`bubble/useBubbleCards.ts`、`stack.tsx` 使用它。`stack.tsx` 用 `StackErrorBoundary` 包住每个面板。
 - 数据：`useStackActions.ts` 发 agentd `POST /approvals/:id/decision`、`/agent/interactions/:id/answer`、`/agent/interactions/:id/dismiss`；桥 `stack.decide`、`window.openMain`、`window.onPointer`、`window.setInteractiveRegions`；`data/reminders`。
 - 测试：单测 `dangerous-approve`、`error-page`。
 
@@ -466,7 +466,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 ## mock
 
-假桥的 `agentd.request(method, path)` 按 method 和 path 模式（支持 `:name` 段）分发到处理函数。来源依次是 `src/bridge/fake/endpoints.ts` 的示例端点（`/health`）和 `src/mock/*.ts`；同一模式后注册的覆盖先注册的。
+假桥的 `agentd.request(method, path)` 按 method 和 path 模式（支持 `:name` 段）分发到处理函数。来源是 `src/mock/*.ts`；同一模式后注册的覆盖先注册的。
 
 加 mock：新建 `src/mock/<页面 id>.ts`，导出 `routes: MockRoute[]`。`src/mock/index.ts` 自动收集，不用改。
 

@@ -133,7 +133,6 @@ const HEAD: Record<string, [string, number]> = {
 };
 
 const C1_IDS = new Set(C1_TURNS.map((t) => t.turn_id));
-/** The owning conversation of the list: C1's own turns, then typed or spoken turns today by when each conversation ran. */
 function ownerOf(id: string, label: string, t: number): string | null {
   if (C1_IDS.has(id)) return C1;
   if (!['对话', '语音'].includes(label.split(' · ')[0] ?? label) || t < at(9, 0)) return null;
@@ -179,7 +178,6 @@ export const TRACE_TURNS: WireTraceTurn[] = [
   ...WEEK.filter((w) => isoToMs(w.started_at) < NOW - DAY),
 ].sort((a, b) => isoToMs(b.started_at) - isoToMs(a.started_at));
 
-/** `demo=sparse` rows, newest first. */
 const SPARSE_TRACE: WireTraceTurn[] = SPARSE_TURNS.map(([h, m, source, result, duration_ms], i) => ({
   trace_id: `sp${i}`,
   turn_id: `sp${i}`,
@@ -326,21 +324,14 @@ const SUMMARY_RUNS: WireSummaryRun[] = [
 ];
 
 /** The voice demos: `voice-builtin` / `voice-builtin-base` speak through the built-in engine, ready or with its base model downloading;
- *  `voice-builtin-nomodel` has it picked but the current package carries no voice model; `voice-breeze`, `-mine`, `-en` and `-ja` speak through Breeze, `voice-breeze-none`, `-job` and
- *  `-failed` have it picked with no model yet (voiceModels.ts has the library); `voice-api`, `voice-openai` and
+ *  `voice-builtin-nomodel` has it picked but the current package carries no voice model; `voice-api`, `voice-openai` and
  *  `voice-sync` speak through that interface, `voice-breeze-api` through a Breeze 服务; `voice-api-empty` has the GPT-SoVITS 接口 with no voice named for the character. */
 const localVoice = (): WireDiagState | null => {
   const ready = WIRE_TTS.ready;
-  const breeze = { ...WIRE_TTS_LOCAL.ready, provider: 'local-breeze' as const, breeze_model: 'q8_0' };
   const tts = {
     'voice-builtin': WIRE_TTS_LOCAL.ready,
     'voice-builtin-base': WIRE_TTS_LOCAL.base_downloading,
     'voice-builtin-nomodel': { ...WIRE_TTS.off, reason: 'unsupported:no_model' },
-    'voice-breeze': breeze,
-    'voice-breeze-mine': breeze,
-    'voice-breeze-en': breeze,
-    'voice-breeze-ja': breeze,
-    'voice-breeze-none': { ...WIRE_TTS.off, reason: 'breeze_model_absent' },
     'voice-api': { ...ready, provider: 'gsv-api' as const },
     'voice-api-empty': { ...WIRE_TTS.off, provider: 'gsv-api' as const, reason: 'unsupported:no_api_voice' },
     'voice-openai': { ...ready, provider: 'openai-speech' as const },
@@ -361,7 +352,6 @@ export const routes: MockRoute[] = [
     path: '/summary/runs',
     handler: ({ query }) => {
       const day = query.get('date') ?? TODAY;
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return { status: 400, body: { error: 'invalid_date' } };
       const kinds = query.get('kinds')?.split(',');
       const all = hashQuery().get('demo') === 'sparse' ? SUMMARY_RUNS.filter((r) => r.run_id === 'mr-1') : SUMMARY_RUNS;
       return ok({ date: day, runs: day === TODAY && hashQuery().get('state') !== 'empty' ? all.filter((r) => !kinds || kinds.includes(r.kind)) : [] });
@@ -371,7 +361,7 @@ export const routes: MockRoute[] = [
     method: 'GET',
     path: '/diag/observations/:id',
     handler: ({ params }) => {
-      const body = /^[0-9a-f]{12}$/.test(params.id ?? '') ? observationDetail(params.id ?? '') : null;
+      const body = observationDetail(params.id ?? '');
       return body ? ok(body) : { status: 404, body: { error: 'observation_not_found' } };
     },
   },
@@ -383,7 +373,6 @@ export const routes: MockRoute[] = [
       const limit = Number(query.get('limit') ?? 50);
       const turnId = query.get('turn_id');
       const traceId = query.get('trace_id');
-      if (since != null && !/[+-]\d{2}:\d{2}$|Z$/.test(since)) return { status: 400, body: { error: 'invalid_query' } };
       if (hashQuery().get('state') === 'empty') return ok({ turns: [] });
       const from = since != null ? isoToMs(since) : -Infinity;
       const rows = hashQuery().get('demo') === 'sparse' ? SPARSE_TRACE : TRACE_TURNS;

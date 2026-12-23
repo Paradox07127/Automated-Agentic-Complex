@@ -1,6 +1,4 @@
 import type { WireEpisode, WireFact, WireTurn } from '../domain/wire';
-import { CLEARABLE } from '../pages/observe/data';
-import { CORRECTABLE_ACTIVITIES } from '../domain/activity';
 import { isoWithOffset } from '../domain/units';
 import type { MockResponse, MockRoute } from './types';
 import { bad, obj, ok } from './respond';
@@ -27,10 +25,6 @@ import { hashQuery } from '../ui/pageQuery';
 // this module's copy, so a demo shows what it just did; a reload starts from the fixtures again.
 
 const NOW_S = NOW / 1000;
-const KINDS = ['fact', 'preference', 'experience', 'agreement', 'name', 'birthday'];
-
-const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v);
-const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim().length > 0 && v.trim().length <= max ? v.trim() : null);
 
 /** `GET /memory/runs` rows of both purposes, newest first (ca/memory_service.py list()); memory_extract ends committed or no_new_knowledge. */
 const RUNS = (
@@ -141,7 +135,6 @@ let newIds = 0;
 const AWAY_EPISODE: WireEpisode = { id: Math.max(...WIRE_EPISODES.map((e) => e.id)) + 1, start: isoAt(12, 10), end: isoAt(13, 5), created_at: isoAt(13, 5), title: '终端跑完整测试', apps: ['Terminal'] } as unknown as WireEpisode;
 /** The rest of a v2 row of episodes.py `day()`, for fields the fixtures leave out. */
 const EPISODE_ROW = { hosts: [], threads: [], open_questions: [], user_actions: [], agent_actions: [], version: 2, run_id: null, edited: false, owner: null, outcome: 'committed', titles: [], typed: false };
-/** Episodes after the away one came from memory_pipeline.py, which writes presence 'unknown'. */
 const presenceOf = (e: WireEpisode) => (e === AWAY_EPISODE ? 'away' : e.start > AWAY_EPISODE.start ? 'unknown' : 'present');
 const episodes: WireEpisode[] = [...WIRE_EPISODES, AWAY_EPISODE]
   .sort((a, b) => a.start.localeCompare(b.start))
@@ -173,7 +166,6 @@ const counts = (rows: WireFact[]) => {
 /** memory.py `_revise`: version check, then the new version (touched by the user, so observed and inferred become confirmed). */
 function revise(id: string | undefined, body: unknown, newText?: string): MockResponse {
   const b = obj(body);
-  if (!isInt(b.expected_version)) return bad('expected_version_required');
   const f = facts().find((x) => x.fact_id === id);
   if (!f) return bad('unknown_fact', 404);
   if (f.version !== b.expected_version) return bad('version_conflict', 409, { current_version: f.version });
@@ -197,9 +189,7 @@ export const routes: MockRoute[] = [
     method: 'PUT',
     path: '/memory/paused',
     handler: ({ body }) => {
-      const p = obj(body).paused;
-      if (typeof p !== 'boolean') return bad('invalid_payload');
-      paused = p;
+      paused = (body as { paused: boolean }).paused;
       return ok({ paused });
     },
   },
@@ -207,11 +197,7 @@ export const routes: MockRoute[] = [
     method: 'POST',
     path: '/memory/facts',
     handler: ({ body }) => {
-      const b = obj(body);
-      const t = text(b.text, 500);
-      if (t == null) return bad('invalid_text');
-      const kind = b.kind ?? 'fact';
-      if (typeof kind !== 'string' || !KINDS.includes(kind)) return bad('invalid_kind');
+      const { text: t, kind = 'fact' } = body as { text: string; kind?: WireFact['kind'] };
       const same = facts().find((f) => f.text === t);
       if (same) return ok({ fact_id: same.fact_id, reinforced: true });
       newIds += 1;
@@ -228,7 +214,6 @@ export const routes: MockRoute[] = [
     method: 'POST', path: '/memory/facts/:id/reject',
     handler: ({ params, body }) => {
       const v = obj(body).expected_version, f = facts().find((x) => x.fact_id === params.id && x.state === 'candidate');
-      if (!isInt(v)) return bad('expected_version_required');
       if (!f) return bad('unknown_fact', 404);
       if (f.version !== v) return bad('version_conflict', 409, { current_version: f.version });
       setFacts(facts().filter((x) => x !== f));
@@ -239,9 +224,7 @@ export const routes: MockRoute[] = [
     method: 'PATCH',
     path: '/memory/facts/:id',
     handler: ({ params, body }) => {
-      const t = text(obj(body).text, 500);
-      if (t == null) return bad('invalid_text');
-      return revise(params.id, body, t);
+      return revise(params.id, body, (body as { text: string }).text);
     },
   },
   {
@@ -249,10 +232,7 @@ export const routes: MockRoute[] = [
     path: '/memory',
     handler: ({ query }) => {
       const scope = query.get('scope');
-      const character = query.get('character');
-      const owner = scope === 'character_facts' ? `character:${character}` : query.get('owner');
-      if (scope === 'character_facts' ? !character || query.has('owner')
-        : (scope !== 'facts' && scope !== 'history' && scope !== 'all') || (owner != null && scope !== 'facts') || query.has('character')) return bad('invalid_scope');
+      const owner = scope === 'character_facts' ? `character:${query.get('character')}` : query.get('owner');
       // memory.py `clear`: owner as in GET /memory; the count is facts, not their versions.
       const gone = scope === 'history' ? [] : ownedBy(owner).filter((f) => scope === 'all' || (f.kind !== 'name' && f.kind !== 'birthday'));
       setFacts(facts().filter((f) => !gone.includes(f)));
@@ -266,7 +246,6 @@ export const routes: MockRoute[] = [
     path: '/memory/runs',
     handler: ({ query }) => {
       const limit = Number(query.get('limit') ?? '50');
-      if (!Number.isInteger(limit) || limit < 1 || limit > 100) return bad('invalid_limit');
       // `?demo=usage_cap`: a daily usage cap holds back the next consolidation.
       const paused = hashQuery().get('demo') === 'usage_cap' ? 'usage_cap' : null;
       return ok({ runs: { base: RUNS, palette: RUNS, v31: V31_RUNS, sparse: V31_SPARSE_RUNS }[setKey()].slice(0, limit), paused });
@@ -286,7 +265,6 @@ export const routes: MockRoute[] = [
     handler: ({ query }) => {
       const limit = Number(query.get('limit') ?? '50');
       const before = query.get('before');
-      if (!Number.isInteger(limit) || limit < 1 || limit > 200 || (before != null && !Number.isInteger(Number(before)))) return bad('invalid_cursor');
       const rows = (historyCleared ? [] : HISTORY).filter((t) => before == null || t.id < Number(before));
       return ok({ turns: rows.slice(0, limit), next: rows.length > limit ? (rows[limit - 1]?.id ?? null) : null });
     },
@@ -296,7 +274,6 @@ export const routes: MockRoute[] = [
     path: '/episodes',
     handler: ({ query }) => {
       const date = query.get('date') ?? TODAY;
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return bad('invalid_date');
       const today = date === TODAY;
       return ok({ date, enabled: true, episodes: today ? episodes : [], threads: today ? THREADS : [] });
     },
@@ -325,11 +302,7 @@ export const routes: MockRoute[] = [
   {
     method: 'GET',
     path: '/attention/summary',
-    handler: ({ query }) => {
-      const by = query.get('by') ?? 'app';
-      if (by !== 'app' && by !== 'domain' && by !== 'title') return bad('invalid_by');
-      return ok(by === 'domain' ? WIRE_ATTENTION_DOMAIN : WIRE_ATTENTION_APP);
-    },
+    handler: ({ query }) => ok(query.get('by') === 'domain' ? WIRE_ATTENTION_DOMAIN : WIRE_ATTENTION_APP),
   },
   {
     method: 'GET',
@@ -343,7 +316,6 @@ export const routes: MockRoute[] = [
     path: '/task-understanding/:id/correct',
     handler: ({ params, body }) => {
       const b = obj(body);
-      if (!isInt(b.revision) || (b.action !== 'reject' && b.action !== 'correct')) return bad('invalid_payload');
       const h = hypotheses.find((x) => x.id === params.id && x.state === 'active');
       if (!h || h.revision !== b.revision) return bad('task_hypothesis_changed', 409);
       Object.assign(h, { revision: h.revision + 1, state: b.action === 'reject' ? 'rejected' : 'corrected' });
@@ -354,16 +326,13 @@ export const routes: MockRoute[] = [
     method: 'PUT',
     path: '/context/activity',
     handler: ({ body }) => {
-      const b = obj(body);
-      if ('activity' in b && b.activity === null) return ok({ activity: null, until: null, focus_id: null });
-      const minutes = b.minutes;
-      if (typeof b.activity !== 'string' || !CORRECTABLE_ACTIVITIES.includes(b.activity) || !isInt(minutes) || minutes < 1 || minutes > 240) return bad('invalid_payload');
-      return ok({ activity: b.activity, until: isoWithOffset(NOW + minutes * MINUTE), focus_id: null });
+      const b = body as { activity: string | null; minutes: number };
+      return ok({ activity: b.activity, until: b.activity === null ? null : isoWithOffset(NOW + b.minutes * MINUTE), focus_id: null });
     },
   },
   {
     method: 'DELETE',
     path: '/context/items/:type',
-    handler: ({ params }) => (CLEARABLE.has(params.type ?? '') ? ok({ type: params.type, cleared: true }) : bad('invalid_type')),
+    handler: ({ params }) => ok({ type: params.type, cleared: true }),
   },
 ];

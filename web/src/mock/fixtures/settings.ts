@@ -3,7 +3,6 @@ import { fromRuntimePublic } from '../../domain/adapt';
 import type { WireKernelModels } from '../../domain/wire';
 import { WIRE_RUNTIME } from './wire/system';
 
-/** Kernel runtimes, one per backend (`/character/runtime` available_backends + installed_runtimes). */
 export const RUNTIMES: RuntimeInfo[] = fromRuntimePublic(WIRE_RUNTIME).runtimes;
 
 /**

@@ -1,5 +1,6 @@
 // GET and PUT /characters/:character_id/binding (binding.py): `si` speaks with her package voice; the others have none. A PUT replaces her persona overrides.
 import { CHARACTERS } from './fixtures';
+import { bad, ok } from './respond';
 import type { MockRoute } from './types';
 
 const VOICES: Record<string, { voice_id: string; language: string; source: 'package' | 'user' }> = {
@@ -28,37 +29,19 @@ const persona = (id: string) => {
   return { overrides, defaults: DEFAULTS, source: Object.keys(overrides).length ? 'user' : 'package' };
 };
 
+const binding = (id: string, revision: number) => ({ character_id: id, revision, voice: VOICES[id] ?? null, motion: { driver: 'game', source: 'global' }, persona: persona(id) });
+const known = (id: string) => CHARACTERS.some((c) => c.id === id);
+
 export const routes: MockRoute[] = [
-  {
-    method: 'GET',
-    path: '/characters/:character_id/binding',
-    handler: ({ params }) => {
-      const id = params.character_id ?? '';
-      if (!CHARACTERS.some((c) => c.id === id)) return { status: 404, body: { error: 'unknown_character' } };
-      return {
-        status: 200,
-        body: {
-          character_id: id,
-          revision: 0,
-          voice: VOICES[id] ?? null,
-          motion: { driver: 'game', source: 'global' },
-          persona: persona(id),
-        },
-      };
-    },
-  },
+  { method: 'GET', path: '/characters/:character_id/binding', handler: ({ params: { character_id: id = '' } }) => (known(id) ? ok(binding(id, 0)) : bad('unknown_character', 404)) },
   {
     method: 'PUT',
     path: '/characters/:character_id/binding',
-    handler: ({ params, body }) => {
-      const id = params.character_id ?? '';
-      if (!CHARACTERS.some((c) => c.id === id)) return { status: 404, body: { error: 'unknown_character' } };
+    handler: ({ params: { character_id: id = '' }, body }) => {
+      if (!known(id)) return bad('unknown_character', 404);
       const p = (body as { persona?: { overrides: Record<string, unknown> } | null }).persona;
       if (p !== undefined) OVERRIDES[id] = p?.overrides ?? {};
-      return {
-        status: 200,
-        body: { character_id: id, revision: 1, voice: VOICES[id] ?? null, motion: { driver: 'game', source: 'global' }, persona: persona(id) },
-      };
+      return ok(binding(id, 1));
     },
   },
 ];

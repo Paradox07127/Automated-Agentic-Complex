@@ -3,22 +3,17 @@ import type { CharacterAppearance, AvatarState, BridgeError, AgenticComplexBridg
 import { guardCharacter } from './motion';
 
 const OUTFIT: CharacterAppearance = { id: 'mod_1a2b3c4d', name: '示例外观', desc: '导入的外观', kind: 'imported' };
-/** `demo=outfitwarn`: the import left two textures and a shader of the mod out. */
-const WARNINGS = ['texture_unbound:Textures/Body-Emission.dds', 'needs_mips:Textures/Body-Diffuse.dds', 'custom_shader_ignored:ResourceGlow'];
-/** Any other import: one switch of the mod could not be made switchable. */
-const WARNING = ['setting_fixed:glow'];
+/** One switch of the mod could not be made switchable. */
+const WARNINGS = ['setting_fixed:glow'];
 
-/** `character.importOutfit` and `removeOutfit` on the `current()` character; `looks(id)` is what it added to that character's appearances,
- *  with the warnings that import returned. */
-export function fakeOutfit(current: () => string, avatar: AvatarState, demo: () => string | null) {
-  /** Character → the warnings of her import. */
-  const owners = new Map<string, string[]>();
+/** `character.importOutfit` and `removeOutfit` on the `current()` character; `looks(id)` is what it added to that character's appearances. */
+export function fakeOutfit(current: () => string, avatar: AvatarState) {
+  const owners = new Set<string>();
   const mine = guardCharacter(current);
   const ops: Pick<AgenticComplexBridge['character'], 'importOutfit' | 'removeOutfit'> = {
     importOutfit: async () => {
-      const warnings = demo() === 'outfitwarn' ? WARNINGS : WARNING;
-      owners.set(current(), warnings);
-      return { ok: true, appearance: { id: OUTFIT.id, name: OUTFIT.name }, warnings: [...warnings] };
+      owners.add(current());
+      return { ok: true, appearance: { id: OUTFIT.id, name: OUTFIT.name }, warnings: [...WARNINGS] };
     },
     removeOutfit: async (c, id) => {
       mine(c);
@@ -30,9 +25,6 @@ export function fakeOutfit(current: () => string, avatar: AvatarState, demo: () 
       return { ok: true, appearance: { id } };
     },
   };
-  const looks = (id: string): CharacterAppearance[] => {
-    const warnings = owners.get(id);
-    return warnings ? [{ ...OUTFIT, warnings: [...warnings] }] : [];
-  };
+  const looks = (id: string): CharacterAppearance[] => (owners.has(id) ? [{ ...OUTFIT, warnings: [...WARNINGS] }] : []);
   return { ops, looks };
 }

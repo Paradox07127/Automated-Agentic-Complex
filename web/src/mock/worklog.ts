@@ -3,43 +3,27 @@ import memorySessionsSchema from '../../../protocol/C6-agentd-api/schemas/memory
 import memoryTaskSchema from '../../../protocol/C6-agentd-api/schemas/memory-task.json';
 import memoryTasksSchema from '../../../protocol/C6-agentd-api/schemas/memory-tasks.json';
 import { paused } from './memory';
-import { bad, obj, ok } from './respond';
-import type { MockResponse, MockRoute } from './types';
+import { bad, ok } from './respond';
+import type { MockRoute } from './types';
 
 const memorySessions = memorySessionsSchema.examples[0]!;
 const memoryTasks = memoryTasksSchema.examples[0]!;
 const memoryTask = memoryTaskSchema.examples[0]!;
 
-const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v);
-/** `?demo=absent`, which the 今天 page sends to the fake bridge only: an agentd without these routes. */
-const absent = (query: URLSearchParams): MockResponse | null => (query.get('demo') === 'absent' ? { status: 0, body: null, error: { code: 'unclassified_route' } } : null);
-
 const workTasks = memoryTasks.tasks.map((task) => ({ ...task }));
 const workStatuses = ['active', 'done', 'parked', 'uncertain'];
-const workDate = (value: string) => {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
-};
-
 export const routes: MockRoute[] = [
   {
     method: 'GET', path: '/memory/sessions',
     handler: ({ query }) => {
-      const no = absent(query);
-      if (no) return no;
       const day = query.get('day') ?? memorySessions.day;
-      if (!workDate(day)) return bad('invalid_date');
       return ok({ day, sessions: paused || day !== memorySessions.day ? [] : memorySessions.sessions });
     },
   },
   {
     method: 'GET', path: '/memory/tasks',
     handler: ({ query }) => {
-      const no = absent(query);
-      if (no) return no;
       const statuses = query.has('status') ? query.get('status')!.split(',') : workStatuses;
-      if (statuses.some((status) => !workStatuses.includes(status))) return bad('invalid_status');
       const tasks = paused ? [] : workTasks;
       return ok({ tasks: tasks.filter((task) => statuses.includes(task.status)),
         counts: Object.fromEntries(workStatuses.map((status) => [status, tasks.filter((task) => task.status === status).length])) });
@@ -57,15 +41,9 @@ export const routes: MockRoute[] = [
     handler: ({ params, body }) => {
       const task = paused ? undefined : workTasks.find((task) => task.id === params.task_id);
       if (!task) return bad('task_not_found', 404);
-      const b = obj(body);
-      if (!isInt(b.expected_revision) || b.expected_revision < 0 ||
-        Object.keys(b).some((key) => !['expected_revision', 'status', 'title', 'goal'].includes(key)) ||
-        !['status', 'title', 'goal'].some((key) => key in b)) return bad('invalid_payload');
-      if ('status' in b && (typeof b.status !== 'string' || !workStatuses.includes(b.status))) return bad('invalid_status');
-      if (['title', 'goal'].some((key) => key in b && (typeof b[key] !== 'string' || !b[key].trim()))) return bad('invalid_payload');
-      if (task.revision !== b.expected_revision) return bad('revision_conflict', 409, { task });
-      Object.assign(task, { ...('status' in b ? { status: b.status } : {}), ...('title' in b ? { title: b.title } : {}),
-        ...('goal' in b ? { goal: b.goal, goal_authority: 'user_corrected' } : {}), edited: true, revision: task.revision + 1 });
+      const { expected_revision, ...sent } = body as { expected_revision: number; status?: string; title?: string; goal?: string };
+      if (task.revision !== expected_revision) return bad('revision_conflict', 409, { task });
+      Object.assign(task, sent, { ...('goal' in sent ? { goal_authority: 'user_corrected' } : {}), edited: true, revision: task.revision + 1 });
       return ok({ ...task });
     },
   },

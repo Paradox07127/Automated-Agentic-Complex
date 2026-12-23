@@ -205,7 +205,6 @@ function day(date: string, on: Record<BriefSwitch, boolean>): BriefDay {
   };
 }
 
-/** One day of a range: the same day /brief/day reads, by hour; all 0 on a day the app did not run. */
 function rangeDay(d: BriefDay): BriefRangeDay {
   if (UNRECORDED(d.date)) return { date: d.date, recorded: false, active_min: z(24), said: z(24), tasks: z(24), total: { active_min: 0, said: 0, self: 0, replied: 0, done: 0, err: 0 } };
   const at = (id: BriefItemId) => d.items[id].hours ?? z(24);
@@ -251,78 +250,6 @@ function range(from: string, to: string, on: Record<BriefSwitch, boolean>): Brie
   };
 }
 
-/** `board=1`: the day the mockup draws, read back whole as of 21:30 (the page's own clock stays the fixtures'). */
-function boardDay(date: string): BriefDay {
-  const base = build(date, Object.fromEntries(SWITCHES.map((s) => [s, true])) as Record<BriefSwitch, boolean>);
-  const day0 = new Date(`${date}T00:00:00`).getTime() / 1000;
-  const at = (h: number, m = 0) => day0 + h * 3600 + m * 60;
-  const H = (...v: number[]) => [...z(8), ...v];
-  const fg = H(8, 38, 47, 55, 25, 55, 45, 38, 52, 47, 18, 0, 29, 16, 17, 1);
-  const item = (today: number, hours: number[] | null, yesterday: number | null = null, avg7: number | null = null) => ({ enabled: true, today, hours, yesterday, avg7 });
-  const cats: Array<[string, number[]]> = [
-    ['coding', H(5, 24, 29, 34, 16, 34, 28, 24, 32, 29, 4, 0, 7, 4, 4, 0)],
-    ['chat', H(1, 7, 8, 10, 4, 10, 8, 7, 9, 8, 3, 0, 5, 3, 3, 0)],
-    ['browsing', H(1, 3, 4, 4, 2, 4, 4, 3, 4, 4, 10, 0, 16, 9, 9, 1)],
-    ['files', H(1, 4, 6, 7, 3, 7, 5, 4, 7, 6, 1, 0, 1, 0, 1, 0)],
-  ];
-  return {
-    ...base,
-    partial: false,
-    items: {
-      ...base.items,
-      fg: item(491, fg, null, 340),
-      done: item(5, null, 3, 5.1),
-      err: item(1, null, 0, 0.6),
-      mem: item(3, null, null, 3.4),
-      voice: item(660, null),
-      mask: item(3, null),
-    },
-    focus: {
-      ...base.focus,
-      apps: [{ name: 'Xcode', minutes: 125 }, { name: '终端', minutes: 92 }, { name: 'Safari', minutes: 58 }, { name: '飞书', minutes: 41 }, { name: 'Codex', minutes: 30 }, { name: '访达', minutes: 12 }],
-      sites: [{ host: 'github.com', minutes: 32 }, { host: 'developer.apple.com', minutes: 14 }, { host: 'bilibili.com', minutes: 8 }],
-      categories: cats.map(([key, hours]) => ({ key, minutes: hours.reduce((a, b) => a + b, 0), hours })),
-      quiet: [
-        { kind: 'meeting', start: at(10, 30), end: at(11) },
-        { kind: 'pause', start: at(14, 30), end: at(15, 30) },
-        { kind: 'meeting', start: at(16, 30), end: at(17, 20) },
-      ],
-      away: [[at(18, 40), at(20, 12)]],
-    },
-    her: {
-      ...base.her,
-      said: { total: 34, self: 6, replied: 5 },
-      lines: [{ at: at(8, 51), kind: 'self', text: '上桌面，说了早上好' }],
-      touch: { drag: 4, wheel: 9, pat: 2, pinch: 0 },
-      why: [
-        { key: 'break', label: 'break', count: 2 },
-        { key: 'comment', label: 'comment', count: 2 },
-        { key: 'water', label: 'water', count: 1 },
-        { key: 'back', label: 'back', count: 1 },
-      ],
-      desk: [{ key: 'give_way', label: '避让前台窗口', count: 7, minutes: null }],
-      on_desk_min: 462,
-      states: { sit: 336, sit_window: 44, stand: 172, walk: 18 },
-      state_hours: {
-        sit: H(0, 32, 60, 54, 0, 0, 48, 60, 54, 0, 0, 0, 42, 54, 0, 0),
-        sit_window: H(0, 0, 0, 0, 0, 38, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-        stand: H(9, 24, 0, 0, 39, 0, 0, 0, 0, 60, 40, 0, 0, 0, 0, 0),
-        walk: H(0, 5, 0, 6, 0, 5, 6, 0, 6, 0, 0, 0, 6, 0, 0, 0),
-      },
-      seats: [{ start: at(13, 22), end: at(14, 6) }],
-    },
-    errors: [{ kind: 'task', id: 'task-board-err', title: '下载资源索引', reason: 'timeout', task_id: 'task-board-err', run_id: null, turn_id: null, trace_id: null, session_id: null, at: at(10, 15) }],
-    masked: [{ key: 'key', count: 2 }, { key: 'email', count: 1 }],
-    reminders: ([[10, 30, '站会'], [12, 0, '午餐'], [15, 0, '交报销单'], [16, 30, '周会']] as const).map(([h, m, title]) => ({ title, due_at: at(h, m), state: 'fulfilled' })),
-    memories: [
-      { at: at(14, 24), text: '周报按项目分组，不按日期', pending: false },
-      { at: at(19, 48), text: '每周五下午不排会', pending: true },
-      { at: at(21, 6), text: '周末想去看展', pending: true },
-    ],
-  };
-}
-
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const switches = (query: URLSearchParams) => {
   const sw = query.get('sw') ?? hashQuery().get('sw');
   const on = Object.fromEntries(SWITCHES.map((s) => [s, sw == null || sw.split(',').includes(s)])) as Record<BriefSwitch, boolean>;
@@ -334,35 +261,11 @@ export const routes: MockRoute[] = [
   {
     method: 'GET',
     path: '/brief/day',
-    handler: ({ query }) => {
-      const date = query.get('date') ?? '';
-      if (!DATE.test(date)) return { status: 400, body: { error: 'invalid_date' } };
-      return { status: 200, body: day(date, switches(query)) };
-    },
+    handler: ({ query }) => ({ status: 200, body: day(query.get('date')!, switches(query)) }),
   },
   {
     method: 'GET',
     path: '/brief/range',
-    handler: ({ query }) => {
-      const from = query.get('from') ?? '';
-      const to = query.get('to') ?? '';
-      if (!DATE.test(from) || !DATE.test(to)) return { status: 400, body: { error: 'invalid_date' } };
-      if (to < from) return { status: 400, body: { error: 'invalid_range' } };
-      if ((new Date(`${to}T12:00:00`).getTime() - new Date(`${from}T12:00:00`).getTime()) / 86400_000 >= 31) return { status: 400, body: { error: 'range_too_long' } };
-      return { status: 200, body: range(from, to, switches(query)) };
-    },
-  },
-];
-
-/** `board=1` in the page address: /brief/day answers the mockup's day; /brief/range stays as above. */
-export const boardRoutes: MockRoute[] = [
-  {
-    method: 'GET',
-    path: '/brief/day',
-    handler: ({ query }) => {
-      const date = query.get('date') ?? '';
-      if (!DATE.test(date)) return { status: 400, body: { error: 'invalid_date' } };
-      return { status: 200, body: boardDay(date) };
-    },
+    handler: ({ query }) => ({ status: 200, body: range(query.get('from')!, query.get('to')!, switches(query)) }),
   },
 ];

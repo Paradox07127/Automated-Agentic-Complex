@@ -25,7 +25,6 @@ import { Panel } from './Panel';
 import { readFail, useCharSettings } from './settings';
 import { usePcmPlayer } from './usePcmPlayer';
 import { voiceLanguage } from '../../domain/pcm';
-import { demo as slot } from './demoSlot';
 import { voiceLines } from './voiceLines';
 import type { ImportState } from '../../../../protocol/ui-bridge/motion.mts';
 import rowStyles from './SettingRows.module.css';
@@ -249,7 +248,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   const [last, setLast] = useState<{ first: number | null; rtf: number | null } | null>(null);
   const [text, setText] = useState('');
   const lineBox = useRef<HTMLInputElement>(null);
-  const [picked, setPicked] = useState<string | null>(() => slot.voicePicked?.() ?? null);
+  const [picked, setPicked] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const live = useRef(true);
   // Only the newest request plays.
@@ -286,17 +285,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   // Synthesized clips by text and tuning, in the query cache so the pane opened again within a few minutes still has them; an
   // import or a package change invalidates the voice key and so drops them.
   const clipsKey = ['character', 'voice', character, 'clips'];
-  const clips =
-    useQuery({
-      queryKey: clipsKey,
-      queryFn: async () => {
-        const heard = slot.voiceHeard?.() ?? [];
-        const lines = voiceLines(voiceLanguage(voice.language)).flatMap((g) => g.lines).filter((l) => heard.includes(l.id));
-        const got = await Promise.all(lines.map((l) => previewVoice({ character, text: l.text, tuning: listen }).then((r) => [clipKey(l.text), r] as const)));
-        return Object.fromEntries(got.flatMap(([k, r]) => (r.ok && r.pcm_base64 != null && r.sample_rate != null ? [[k, { pcm: r.pcm_base64, rate: r.sample_rate }]] : [])));
-      },
-      staleTime: Infinity,
-    }).data ?? {};
+  const clips = useQuery({ queryKey: clipsKey, queryFn: (): Record<string, Clip> => ({}), staleTime: Infinity }).data ?? {};
   const gain = speechGain(volume, listen.loudness_db);
   const profiles = voice.service.profiles;
   const prof = profiles.find((x) => x.id === (cur.profile ?? '')) ?? profiles[0];

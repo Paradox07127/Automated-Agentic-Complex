@@ -15,7 +15,7 @@ import {
   WIRE_TASK_ROWS,
 } from './fixtures';
 import { CODE_FAILED, CODE_REVIEW, S_C07A, T1, T3, T4, T6 } from './fixtures/ids';
-import type { MockRoute, MockResponse } from './types';
+import type { MockRoute } from './types';
 import { bad, obj, ok } from './respond';
 
 // Task page endpoints in agentd's shapes (http.py, deliveries.py, server.py). `?fail=…` selects an error demo; the page
@@ -23,26 +23,8 @@ import { bad, obj, ok } from './respond';
 
 const NOW_S = NOW / 1000;
 
-/** own.py `manage`: PUT/DELETE /sessions/<own id> with {expected_version, …}; the fixture row is not changed, so every demo write starts from revision 1. */
-function manageSession(id: string, body: unknown, del: boolean): MockResponse {
-  const s = WIRE_SESSIONS.find((x) => x.own && x.session_id === id) as Extract<(typeof WIRE_SESSIONS)[number], { own: true }> | undefined;
-  if (!s) return bad('unknown_session', 404);
-  const b = obj(body);
-  if (typeof b.expected_version !== 'number' || !Number.isInteger(b.expected_version)) return bad('invalid_session_update');
-  if (b.expected_version !== s.revision) return bad('version_conflict', 409);
-  const allowed = del ? ['expected_version'] : ['expected_version', 'title', 'pinned', 'archived'];
-  if (Object.keys(b).some((k) => !allowed.includes(k)) || (!del && Object.keys(b).length < 2)) return bad('invalid_session_update');
-  if (['pinned', 'archived'].some((k) => k in b && typeof b[k] !== 'boolean')) return bad('invalid_session_update');
-  if ('title' in b && (typeof b.title !== 'string' || !b.title.trim() || b.title.trim().length > 80)) return bad('invalid_title');
-  if (del) return ok({ deleted: true });
-  const { expected_version: _v, ...fields } = b;
-  return ok({ ...s, ...fields, ...(typeof b.title === 'string' ? { title: b.title.trim() } : {}), revision: (s.revision ?? 0) + 1 });
-}
-/** True when `b` has exactly these keys (agentd's `set(body) != {...}` checks). */
-const keysAre = (b: unknown, ...keys: string[]) => {
-  const k = Object.keys(obj(b)).sort();
-  return k.length === keys.length && [...keys].sort().every((x, i) => x === k[i]);
-};
+/** own.py `manage`: PUT /sessions/<own id> with {expected_version, …}; the fixture row is not changed, so every demo write starts from revision 1. */
+const ownSession = (id: string | undefined) => WIRE_SESSIONS.find((x) => x.own && x.session_id === id) as Extract<(typeof WIRE_SESSIONS)[number], { own: true }> | undefined;
 const hex32 = (n: number) => n.toString(16).padStart(32, '0');
 
 /** What `result` a finished task run stores (store.py finish: `{error, failure}` or verify_run's checks). */
@@ -166,7 +148,6 @@ const LINES: Record<string, string[]> = {
 
 function decide(action: 'accept' | 'reject'): MockRoute['handler'] {
   return ({ params, body }) => {
-    if (!keysAre(body, 'expected_revision', 'generation', 'delivery_id')) return bad('invalid_delivery_payload');
     const row = rowOf(params.id ?? '');
     if (!row) return bad('unknown_task', 404);
     const b = obj(body);
@@ -181,7 +162,6 @@ function decide(action: 'accept' | 'reject'): MockRoute['handler'] {
 
 function receipt(kind: 'presented' | 'viewed'): MockRoute['handler'] {
   return ({ params, body }) => {
-    if (!keysAre(body, 'expected_revision', 'generation')) return bad('invalid_delivery_payload');
     const d = WIRE_DELIVERIES.find((x) => x.delivery_id === params.id);
     if (!d) return bad('unknown_delivery', 404);
     const b = obj(body);
@@ -194,7 +174,6 @@ function receipt(kind: 'presented' | 'viewed'): MockRoute['handler'] {
 
 /** deliveries.py opened: the artifact's first opened_at; the revision stays. */
 const opened: MockRoute['handler'] = ({ params, body }) => {
-  if (!keysAre(body, 'artifact_id') || typeof obj(body).artifact_id !== 'string') return bad('invalid_delivery_payload');
   const d = WIRE_DELIVERIES.find((x) => x.delivery_id === params.id);
   if (!d) return bad('unknown_delivery', 404);
   if (d.redacted) return bad('delivery_revoked', 409);
@@ -271,32 +250,22 @@ export const routes: MockRoute[] = [
   { method: 'POST', path: '/agent/deliveries/:id/presented', handler: receipt('presented') },
   { method: 'POST', path: '/agent/deliveries/:id/viewed', handler: receipt('viewed') },
   { method: 'POST', path: '/agent/deliveries/:id/opened', handler: opened },
-  {
-    method: 'POST',
-    path: '/approvals/:id/decision',
-    handler: ({ body }) => {
-      const b = obj(body);
-      if (typeof b.generation !== 'number') return { status: 409, body: { ok: false, error: 'generation_mismatch' } };
-      return ['allow', 'allow_session', 'deny'].includes(String(b.decision)) ? ok({ ok: true }) : { status: 400, body: { ok: false, error: 'invalid_decision' } };
-    },
-  },
+  { method: 'POST', path: '/approvals/:id/decision', handler: () => ok({ ok: true }) },
   {
     method: 'POST',
     path: '/agent/interactions/:id/answer',
     handler: ({ params, body }) => {
       const q = WIRE_INTERACTIONS.find((x) => x.request_id === params.id);
-      if (!keysAre(body, 'expected_version', 'answers')) return bad('invalid_interaction');
-      if (!q || obj(body).expected_version !== q.revision) return bad('interaction_version_changed', 409);
+        if (!q || obj(body).expected_version !== q.revision) return bad('interaction_version_changed', 409);
       return ok({ ...q, state: 'answered', revision: q.revision + 1, answer: { answers: obj(body).answers }, resume_required: false });
     },
   },
-  { method: 'POST', path: '/agent/interactions/:id/dismiss', handler: ({ body }) => (keysAre(body, 'expected_version') ? ok({ dismissed: true }) : bad('invalid_interaction')) },
-  { method: 'POST', path: '/agent/interactions/:id/continue', handler: ({ body }) => (keysAre(body, 'expected_version') ? ok({ state: 'accepted' }, 202) : bad('invalid_interaction')) },
+  { method: 'POST', path: '/agent/interactions/:id/dismiss', handler: () => ok({ dismissed: true }) },
+  { method: 'POST', path: '/agent/interactions/:id/continue', handler: () => ok({ state: 'accepted' }, 202) },
   {
     method: 'POST',
     path: '/agent/jobs/:id/resume',
-    handler: ({ params, body }) => {
-      if (!Object.keys(obj(body)).every((k) => k === 'text' || k === 'use_current_backend')) return bad('invalid_payload');
+    handler: ({ params }) => {
       return WIRE_TASK_ROWS.some((r) => r.job_id === params.id) ? ok(jobRecord(params.id ?? '', ''), 202) : bad('unknown_job');
     },
   },
@@ -304,8 +273,7 @@ export const routes: MockRoute[] = [
     method: 'POST',
     path: '/tasks/:id/continue',
     // http.py: a character ledger task its job owns resumes that job; another character task starts a resumed turn (server.say).
-    handler: ({ params, body }) => {
-      if (!Object.keys(obj(body)).every((k) => k === 'text')) return bad('invalid_payload');
+    handler: ({ params }) => {
       // A job's run records its ledger id as `character-<run_id>` (store.py).
       const owned = WIRE_TASK_ROWS.find((r) => r.job_id && (r.task_id ?? `character-${r.run_id}`) === params.id);
       if (owned?.job_id) return ok(jobRecord(owned.job_id, ''), 202);
@@ -313,31 +281,27 @@ export const routes: MockRoute[] = [
       return ok({ line_id: '5ay0c0ffee13', generation: 43, run_id: '5ay0c0ffee13', runtime: 'codex' }, 202);
     },
   },
-  { method: 'POST', path: '/agent/runs/:id/cancel', handler: ({ params, body }) => (keysAre(body, 'generation') ? ok({ run_id: params.id, cancellation_requested: true }, 202) : bad('invalid_payload')) },
+  { method: 'POST', path: '/agent/runs/:id/cancel', handler: ({ params }) => ok({ run_id: params.id, cancellation_requested: true }, 202) },
   {
     method: 'POST',
     path: '/agent/jobs',
     handler: ({ body }) => {
       const b = obj(body);
-      if (typeof b.title !== 'string' || typeof b.text !== 'string' || Object.keys(b).some((k) => !['title', 'text', 'scope_id', 'expected_outputs', 'goal_id'].includes(k))) return bad('invalid_job');
       return ok(jobRecord(hex32(NOW), String(b.title), { goal_id: b.goal_id ?? null, created_at: NOW_S, previous_run_id: null }), 202);
     },
   },
+  { method: 'POST', path: '/sessions', handler: () => ok({ session_id: 'own:0f1e2d3c4b5a', state: 'accepted' }, 201) },
+  { method: 'POST', path: '/sessions/:id/interrupt', handler: () => ok({ state: 'accepted' }, 202) },
   {
-    method: 'POST',
-    path: '/sessions',
-    handler: ({ body }) => {
-      const b = obj(body);
-      if (b.target !== 'claude' && b.target !== 'codex') return { status: 400, body: { error: 'invalid_session', field: 'target' } };
-      // The bridge turns the picked handle into the path; agentd then checks it is a directory.
-      if (b.cwd == null) return { status: 400, body: { error: 'invalid_session', field: 'cwd' } };
-      if (typeof b.prompt !== 'string' || !b.prompt.trim()) return { status: 400, body: { error: 'invalid_session', field: 'prompt' } };
-      if (b.mode !== undefined && b.mode !== 'read_only' && b.mode !== 'workspace_write') return bad('unsupported_mode');
-      return ok({ session_id: 'own:0f1e2d3c4b5a', state: 'accepted' }, 201);
+    method: 'PUT',
+    path: '/sessions/:id',
+    handler: ({ params, body }) => {
+      const s = ownSession(params.id);
+      if (!s) return bad('unknown_session', 404);
+      const { expected_version, ...fields } = obj(body);
+      return expected_version === s.revision ? ok({ ...s, ...fields, revision: expected_version + 1 }) : bad('version_conflict', 409);
     },
   },
-  { method: 'POST', path: '/sessions/:id/interrupt', handler: () => ok({ state: 'accepted' }, 202) },
-  { method: 'PUT', path: '/sessions/:id', handler: ({ params, body }) => manageSession(params.id ?? '', body, false) },
-  { method: 'DELETE', path: '/sessions/:id', handler: ({ params, body }) => manageSession(params.id ?? '', body, true) },
-  { method: 'POST', path: '/sessions/:id/messages', handler: ({ body }) => (typeof obj(body).text === 'string' && String(obj(body).text).trim() ? ok({ state: 'accepted' }, 202) : bad('invalid_text')) },
+  { method: 'DELETE', path: '/sessions/:id', handler: ({ params }) => (ownSession(params.id) ? ok({ deleted: true }) : bad('unknown_session', 404)) },
+  { method: 'POST', path: '/sessions/:id/messages', handler: () => ok({ state: 'accepted' }, 202) },
 ];

@@ -33,30 +33,24 @@ export const A3 = 'a3a7e9d1f2c4b6e8';
 /** `/agent/interactions` request ids (32 hex). */
 export const Q1 = 'b1c2d3e4f5a60718293a4b5c6d7e8f90';
 export const Q_APPROVAL = 'b2d3e4f5a60718293a4b5c6d7e8f9012';
-export const Q_APPROVAL_DANGER = 'b3e4f5a60718293a4b5c6d7e8f901234';
-export const Q_APPROVAL_AGENTD = 'b4f5a60718293a4b5c6d7e8f90123456';
 
 /** Deliveries (`delivery-<32hex>`). */
 export const DLV_T1_V1 = 'delivery-d1e1a0b9c8d7e6f5a4b3c2d1e0f9a8b1';
 export const DLV_T1_V2 = 'delivery-d1e2b1c0d9e8f7a6b5c4d3e2f1a0b9c2';
 export const DLV_T4_V1 = 'delivery-d4e1c2d3e4f5a6b7c8d9e0f1a2b3c4d5';
 
-/** Conversations (32 hex). */
 export const C1 = 'c1f0e9d8c7b6a5f4e3d2c1b0a9f8e7d1';
 export const C2 = 'c2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c2';
 export const C3 = 'c3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d3';
 export const C4 = 'c4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e4';
 export const C5 = 'c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f5';
-/** Archived conversations. */
 export const C6 = 'c6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a6';
 export const C7 = 'c7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b7';
 export const C8 = 'c8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c8';
 
-/** Goals (32 hex). */
 export const G1 = 'a9e1b2c3d4e5f60718293a4b5c6d7e01';
 export const G2 = 'a9e2c3d4e5f6071829304a5b6c7d8e02';
 
-/** Memory facts (`fact_id`). */
 export const F1 = 'f1a0c2e4b6d84f1a9c3e5b7d9f1a3c51';
 export const F2 = 'f2b1d3f5c7e94a2b8d4f6c8e0a2b4d62';
 export const F3 = 'f3c2e4a6d8f05b3c9e5a7d9f1b3c5e73';
@@ -80,5 +74,4 @@ export const CODE_FAILED = 'task:2c3d4e5f6a7b8c92';
 /** Fact id in agentd's 32-hex form for a prototype key (`a3` → `f31a3…`). */
 export const v31Id = (key: string) => `f31${key}`.padEnd(32, '0');
 
-/** Character the fixtures run as. */
 export const CHARACTER = 'si';

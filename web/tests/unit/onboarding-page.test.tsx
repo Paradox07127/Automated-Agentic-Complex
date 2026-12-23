@@ -292,15 +292,13 @@ describe('首次设置', () => {
   });
 
   it('shows a voice test only for the character it ran for', async () => {
-    window.location.hash = '#/?male=1';
-    open();
+    open({}, (fake) => ({ character: { ...fake.character, list: async () => (await fake.character.list()).map((c) => ({ ...c, voice: true })) } }));
     await toStep(3);
     fireEvent.click(await screen.findByRole('button', { name: '测试' }));
     await screen.findByText(/^语音正常/);
     fireEvent.click(screen.getByRole('tab', { name: '01 角色' }));
-    const other = await screen.findByRole('radio', { name: /^祀/ });
-    fireEvent.click(other);
-    await waitFor(() => expect(screen.getByRole('radio', { name: /^祀/ }).getAttribute('aria-checked')).toBe('true'));
+    fireEvent.click(await screen.findByRole('radio', { name: /^佩丽卡/ }));
+    await waitFor(() => expect(screen.getByRole('radio', { name: /^佩丽卡/ }).getAttribute('aria-checked')).toBe('true'));
     fireEvent.click(screen.getByRole('tab', { name: '03 声音' }));
     await screen.findByRole('button', { name: '测试' });
     expect(screen.queryByText(/^语音正常/)).toBeNull();

@@ -34,7 +34,6 @@ function conversationRuns(count: number): WireRun[] {
 /** `GET /agent/runs`: exactly the 50 the backend returns, oldest first. */
 export const WIRE_RUNS: WireRun[] = [...conversationRuns(45), ...WIRE_TASK_RUNS].sort((a, b) => a.started_at - b.started_at);
 
-
 const planOf = (taskId: TaskKey) => {
   const t = TASKS.find((x) => x.id === taskId);
   return t && t.steps.length > 0 ? { revision: 2, steps: t.steps } : null;
@@ -50,4 +49,3 @@ const LIVE: Partial<Record<TaskKey, Partial<ActiveRun>>> = {
 export const ACTIVE_RUNS: Record<string, ActiveRun> = Object.fromEntries(
   Object.entries(indexActiveRuns(WIRE_RUNS, TASKS)).map(([k, r]) => [k, { ...r, ...LIVE[k as TaskKey] }]),
 );
-

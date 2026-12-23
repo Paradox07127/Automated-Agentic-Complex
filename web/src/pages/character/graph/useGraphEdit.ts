@@ -51,14 +51,10 @@ interface GraphEditDeps {
   onStored: (o: MotionOverrides) => void;
   onApplied: () => void;
   onRefused: () => void;
-  opened?: GraphDraft[];
 }
 
 export function useGraphEdit(d: GraphEditDeps) {
-  const [h, setH] = useState<History>(() => {
-    const all = [EMPTY_DRAFT, ...(d.opened ?? [])];
-    return { past: all.slice(0, -1), now: all.at(-1)!, future: [] };
-  });
+  const [h, setH] = useState<History>({ past: [], now: EMPTY_DRAFT, future: [] });
   const [pinned, setPinned] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const [adjusted, setAdjusted] = useState<Record<Kind, Record<string, string>>>({ chain: {}, pool: {}, blend_in: {} });

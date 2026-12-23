@@ -1,7 +1,7 @@
 import { replyText } from '../bridge/fake/feed';
 import type { WireConversation, WireTurn } from '../domain/wire';
 import { atS, CHARACTERS, DAY, NOW, WIRE_CONVERSATIONS, WIRE_CONVERSATIONS_BUSY, wireTurn } from './fixtures';
-import { BOARD_C1_TURNS, C1_TURNS, MEETUP, MEETUP_CONV, MEETUP_TURNS, OTHER_CONVS, OTHER_TURNS, S1, SPARSE_CONV, SPARSE_TURNS } from './fixtures/chatDemo';
+import { C1_TURNS, MEETUP, MEETUP_CONV, MEETUP_TURNS, OTHER_CONVS, OTHER_TURNS, S1, SPARSE_CONV, SPARSE_TURNS } from './fixtures/chatDemo';
 import { bad, obj, ok } from './respond';
 import type { MockRoute } from './types';
 import { C1, C2, C3, C4, C5, C6, C7, C8, CHARACTER } from './fixtures/ids';
@@ -12,7 +12,6 @@ import { hashQuery } from '../ui/pageQuery';
 
 const DAY_S = DAY / 1000;
 
-/** Turns of the history conversations; times stay inside each conversation's day. */
 const HISTORY: Record<string, WireTurn[]> = {
   [C2]: [
     wireTurn(C2, 198, 'tr198', 'text', 'HostLink 重连要多久？', '从断开到重连成功平均 2.4 s，最长一次 6.1 s。', atS(10, 42), atS(10, 43)),
@@ -57,23 +56,8 @@ const ROWS: WireConversation[] = [
   ...OTHER_CONVS,
 ].map((c) => ({ ...c, preview: previewOf(TURNS[c.id], c.preview) }));
 
-/** `board=1`: her list as the mockup draws it, 日常 with two topics and three archived; previews as the mockup cuts them. */
-const BOARD_ROWS: WireConversation[] = [
-  ...ROWS.filter((c) => c.character_id !== CHARACTER || c.archived),
-  { ...ROWS.find((c) => c.id === C1)!, title: '日常', pinned: false, turn_count: 33, updated_at: atS(14, 29, 46), preview: BOARD_C1_TURNS.at(-1)!.reply },
-  { ...MEETUP_CONV, preview: '去了可不能白去啊，你得给我出点主意…' },
-  { ...ROWS.find((c) => c.id === C4)!, preview: '主要耗时在阴影 pass，降一级阴影分辨…' },
-];
-
 /** history.py Conversations `turns` rows: history.py COLUMNS, without the conversation_id a /history row adds. */
 const asTurn = ({ conversation_id: _c, ...t }: WireTurn): WireTurn => ({ ...t, raw_reply: t.raw_reply ?? null });
-
-const versioned = (body: unknown) => Number.isInteger(obj(body).expected_version);
-/** `quote_turn` names a turn of this conversation and which side of it. */
-const quotes = (quote: unknown, of: WireTurn[]) => {
-  const q = obj(quote);
-  return Object.keys(q).length === 2 && (q.part === 'user' || q.part === 'reply') && of.some((t) => t.turn_id === q.turn_id);
-};
 
 /** A line agentd took: the fake bridge streams its reply on the feed. */
 interface SaidLine {
@@ -87,8 +71,6 @@ interface ChatMockHooks {
   present: () => string;
   /** Starts her reply; the returned stop cancels it and tells whether it cut the reply short. */
   said?: (line: SaidLine) => (() => boolean) | undefined;
-  /** `board=1`: the mockup's list and 日常, with her not busy. */
-  board?: boolean;
 }
 
 /** One list's topics with each character's selected one (conversation_settings `active:<character_id>`). */
@@ -111,12 +93,12 @@ interface Run {
 }
 
 /** The chat routes over their own copy of the rows: writes stay until the bridge that made them goes. */
-export function chatRoutes({ present, said, board = false }: ChatMockHooks): MockRoute[] {
-  const full = pool(board ? BOARD_ROWS : ROWS);
+export function chatRoutes({ present, said }: ChatMockHooks): MockRoute[] {
+  const full = pool(ROWS);
   const sparse = pool([SPARSE_CONV]);
   // Only the list read carries `?demo=sparse`; the writes after it act on the list it showed.
   let current = full;
-  const turns: Record<string, WireTurn[]> = Object.fromEntries(Object.entries({ ...TURNS, ...(board ? { [C1]: BOARD_C1_TURNS } : {}) }).map(([id, t]) => [id, [...t]]));
+  const turns: Record<string, WireTurn[]> = Object.fromEntries(Object.entries(TURNS).map(([id, t]) => [id, [...t]]));
   const runs: Record<string, Run> = {};
   const find = (id: string | undefined) => {
     for (const p of [full, sparse]) {
@@ -127,7 +109,7 @@ export function chatRoutes({ present, said, board = false }: ChatMockHooks): Moc
   };
   // 主页's `demo=palette`: C1 as long as the mockup's ⌘K says.
   const shown = (p: Pool, c: WireConversation): WireConversation => ({ ...c, active: p.actives[c.character_id] === c.id, ...(c.id === C1 && hashQuery().get('demo') === 'palette' ? { turn_count: 33 } : {}) });
-  const busyFor = (p: Pool, character: string) => p === full && !board && WIRE_CONVERSATIONS_BUSY && character === present();
+  const busyFor = (p: Pool, character: string) => p === full && WIRE_CONVERSATIONS_BUSY && character === present();
   let created = 0;
   let lines = 0;
   /** history.py Conversations `_create`: a new topic, selected for its owner. */
@@ -190,7 +172,6 @@ export function chatRoutes({ present, said, board = false }: ChatMockHooks): Moc
         const { p, row } = hit;
         const b = obj(body);
         if (busyFor(p, row.character_id) && p.actives[row.character_id] === row.id && b.archived) return bad('busy', 409);
-        if (!versioned(body) || Object.keys(b).length < 2) return bad('invalid_conversation_update');
         if (b.expected_version !== row.revision) return bad('version_conflict', 409);
         const patch = Object.fromEntries((['title', 'pinned', 'archived'] as const).filter((k) => k in b).map((k) => [k, b[k]]));
         Object.assign(row, patch, { revision: row.revision + 1 });
@@ -206,7 +187,6 @@ export function chatRoutes({ present, said, board = false }: ChatMockHooks): Moc
         if (!hit) return bad('unknown_conversation', 404);
         const { p, row } = hit;
         if (busyFor(p, row.character_id)) return bad('busy', 409);
-        if (!versioned(body)) return bad('invalid_conversation_update');
         if (obj(body).expected_version !== row.revision) return bad('version_conflict', 409);
         p.rows.splice(p.rows.indexOf(row), 1);
         delete turns[row.id];
@@ -223,7 +203,6 @@ export function chatRoutes({ present, said, board = false }: ChatMockHooks): Moc
         if (!hit) return bad('unknown_conversation', 404);
         const { p, row } = hit;
         if (busyFor(p, row.character_id)) return bad('busy', 409);
-        if (!versioned(body)) return bad('invalid_conversation_update');
         if (obj(body).expected_version !== row.revision) return bad('version_conflict', 409);
         if (row.archived) return bad('archived', 409);
         p.actives[row.character_id] = row.id;
@@ -239,16 +218,10 @@ export function chatRoutes({ present, said, board = false }: ChatMockHooks): Moc
         if (!hit) return bad('unknown_conversation', 404);
         const { p, row } = hit;
         if (query.get('fail')) return bad('no_llm', 503);
-        const b = obj(body);
-        const text = b.text;
-        if (typeof text !== 'string' || text.trim() === '' || text.length > 8000 || Object.keys(b).some((k) => !['text', 'look', 'scope_id', 'quote_turn'].includes(k))) return bad('invalid_text');
-        if ('look' in b && typeof b.look !== 'boolean') return bad('invalid_look');
-        if ('scope_id' in b && (typeof b.scope_id !== 'string' || b.scope_id.length < 1 || b.scope_id.length > 128)) return bad('invalid_scope_id');
-        if ('quote_turn' in b && !quotes(b.quote_turn, turns[row.id] ?? [])) return bad('invalid_quote_turn');
         if (row.archived) return bad('archived', 409);
         if (row.character_id !== present()) return ok({ error: 'character_not_present', character_id: row.character_id }, 409);
         if (p.actives[row.character_id] !== row.id) return bad('conversation_not_active', 409);
-        return ok(line(row, text), 202);
+        return ok(line(row, (body as { text: string }).text), 202);
       },
     },
     {
@@ -256,11 +229,9 @@ export function chatRoutes({ present, said, board = false }: ChatMockHooks): Moc
       path: '/say',
       // turns.py say(): the line goes to the active topic of the character on the desktop, opened when she has none.
       handler: ({ body }) => {
-        const text = obj(body).text;
-        if (typeof text !== 'string' || text.trim() === '') return bad('invalid_text');
         const who = present();
         const row = full.rows.find((c) => c.id === full.actives[who]) ?? open(full, who, '新对话');
-        return ok(line(row, text), 202);
+        return ok(line(row, (body as { text: string }).text), 202);
       },
     },
     {
@@ -268,7 +239,6 @@ export function chatRoutes({ present, said, board = false }: ChatMockHooks): Moc
       path: '/conversations/:id/cancel',
       handler: ({ params, body }) => {
         const b = obj(body);
-        if (Object.keys(b).length !== 2 || typeof b.run_id !== 'string' || !Number.isInteger(b.generation)) return bad('invalid_payload');
         const hit = find(params.id);
         if (!hit) return bad('unknown_conversation', 404);
         const run = runs[hit.row.id];

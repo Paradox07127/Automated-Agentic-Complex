@@ -11,8 +11,6 @@ export interface TasksParams {
   sel: string | null;
   /** Opens the editor once. */
   create: CreateKind | null;
-  /** `board=1`: the mockup's state, her question drawn with its first option picked. */
-  board: boolean;
 }
 
 const TABS: readonly string[] = ['run', 'sched', 'done'];
@@ -26,6 +24,5 @@ export function parseTasksParams(search: string): TasksParams {
     tab: TABS.includes(tab) ? (tab as TasksTab) : null,
     sel: q.get('sel'),
     create: KINDS.includes(create) ? (create as CreateKind) : null,
-    board: q.get('board') === '1',
   };
 }

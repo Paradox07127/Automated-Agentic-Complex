@@ -23,18 +23,13 @@ import { chatRoutes } from '../../mock/chat';
 import { COMPONENTS_IN_USE } from '../../mock/components';
 import { fakeAnnotate, fakeCamera, fakeCards, fakeGrant, fakeResize, PHOTO_DEMO } from './overlays';
 import { mockRoutes } from '../../mock';
-import { BOARD_MOTIONS, MOTIONS } from '../../mock/character';
-import { PRESENCE_ROLE } from '../../mock/fixtures/sessions';
+import { MOTIONS } from '../../mock/character';
 import { CHARACTER_LAYERS, CHARACTER_LOOKS, CHARACTERS, GENDERS, NO_VOICE, NOW, PACKAGE_FACTS, PIPELINE, RENDER_STATS, SWITCH_REJECT } from '../../mock/fixtures';
-import { boardRoutes as boardBriefRoutes } from '../../mock/briefDay';
-import { boardModRoutes } from '../../mock/modSettings';
 import { CAPABILITIES } from '../../mock/diag';
 import { onTableChange } from '../../mock/play';
 import { TABLE_EVENT } from '../../surfaces/desktop/cards/api';
-import { lookDemoItems } from '../../mock/look';
 import { demoNative, demoPlugins } from '../../mock/settings';
 import { pluginsBody, USER_PLUGIN, userPluginStore } from '../../mock/plugins';
-import { stackPush } from '../../mock/stack';
 import { pluginState } from '../../shell/plugins';
 import { pinClock } from '../clock';
 import { hashQuery } from '../../ui/pageQuery';
@@ -43,7 +38,6 @@ import onboardingOps from '../../../../protocol/ui-bridge/onboarding-ops.json' w
 import { createDispatcher } from './agentd';
 import { fakeCharacterImport } from './characterImport';
 import { createFakeDesktop, inboxRoutes } from './desktop';
-import { exampleRoutes } from './endpoints';
 import { playOnce, replyScript } from './feed';
 import { createFakeGuide } from './guide';
 import { busyFailure, busyReply, fakeImports } from './imports';
@@ -65,11 +59,8 @@ pinClock(NOW);
 // Page demo fillers: each file in ./demos sets up its page's demo data when the fake bridge loads.
 import.meta.glob('./demos/*.ts', { eager: true });
 
-/** Every op of `AgenticComplexBridge`, from protocol/ui-bridge/ops.json and onboarding-ops.json. */
 const BRIDGE_OPS: readonly string[] = [...ops.ops, ...onboardingOps.ops];
-/** Ops each surface may send. */
 const SURFACE_OPS: Readonly<Record<Surface, readonly string[]>> = ops.surfaces;
-/** Void ops sent without waiting for the reply. */
 const SYNC_OPS: readonly string[] = ops.kinds.sync;
 /** A `'host:…'` bit is on only when the native host has what it names. */
 const SURFACE_CAPABILITIES: Readonly<Record<Surface, Readonly<Record<string, boolean | string>>>> = ops.capabilities;
@@ -89,7 +80,6 @@ function nativeCapabilities(surface: Surface): Capabilities {
   return { ...Object.fromEntries(Object.entries(bits).map(([key, bit]) => [key, typeof bit === 'string' || bit === true])), desktopShortcut: false } as unknown as Capabilities;
 }
 
-/** The shell's hook install steps with placeholder launch paths. */
 const FAKE_HOOK_INSTALLER = "'/path/to/runtime/python/bin/python3' '/path/to/agentd/tools/install_hooks.py' --hook-script '/path/to/support/bin/agentic-complex-hook' --url http://127.0.0.1:8765 --token-file '/path/to/state/hook.token'";
 const FAKE_HOOK_INSTALL_STEPS = [
   { label: '预览将修改的项', command: `${FAKE_HOOK_INSTALLER} --dry-run`, terminal: true },
@@ -128,7 +118,6 @@ function demoPermissions(q: string | null): Partial<Record<PermissionKind, Permi
   }));
 }
 
-/** What a desktop panel told native, as a window event so e2e specs can watch it. */
 function sent(op: string, arg: unknown, glass?: GlassRect[]) {
   window.dispatchEvent(new CustomEvent('agentic-complex-fake-op', { detail: glass ? { op, arg, glass } : { op, arg } }));
 }
@@ -145,7 +134,7 @@ const FAKE_STATS: AvatarStats[] = RENDER_STATS.flatMap((s) => {
   return [stats];
 });
 
-function fakeDetails(suspended: boolean): AvatarDetails {
+function fakeDetails(): AvatarDetails {
   return {
     renderer: 'metal',
     build: '3f9c2a71d0b4e8c5a6f1',
@@ -159,7 +148,7 @@ function fakeDetails(suspended: boolean): AvatarDetails {
       unsupported: [],
       fpsRequested: PIPELINE.fps_target,
       fpsTarget: PIPELINE.fps_target,
-      suspended: suspended ? 'screen_sleep' : null,
+      suspended: null,
       gpuAllocatedMB: PIPELINE.gpu_allocated_mb,
       framesSubmitted: 318_442,
       clip: 'idle_breathe',
@@ -169,9 +158,6 @@ function fakeDetails(suspended: boolean): AvatarDetails {
     livePose: true,
   };
 }
-
-/** `demo=voice-503`: the TTS answers 503; `demo=voice-keychain`: its token could not be read, so agentd runs text only. */
-const TTS_DEMO: Readonly<Record<string, RuntimeSnapshot['tts']>> = { 'voice-503': { provider: 'remote-ws', state: 'unreachable', reason: 'probe:http_503', retry_after_s: null }, 'voice-keychain': { provider: 'none', state: 'off', reason: 'secret_store_unavailable', retry_after_s: null } };
 
 function runtimeSnapshot(
   revision: number,
@@ -190,7 +176,7 @@ function runtimeSnapshot(
     processes: { agentd: process(processes.agentd), avatar: process(processes.avatar) },
     character: { current: character, shown: character, agentd: character, pending: null, switching: false, failure: null },
     visibility: { hidden: !avatar.visible, reason: null, fullscreen_hidden: false, click_through_all: avatar.clickThroughAll },
-    tts: TTS_DEMO[hashQuery().get('demo') ?? ''] ?? { provider: 'none', state: 'off', reason: 'not_configured', retry_after_s: null },
+    tts: { provider: 'none', state: 'off', reason: 'not_configured', retry_after_s: null },
     services,
     degraded: [],
   };
@@ -201,10 +187,8 @@ const FAKE_MOODS = ['happym', 'happyl', 'happysquinta', 'seriousa', 'thinkclosee
   'surprisedsb', 'surprisedlb', 'worrieda', 'puzzlea', 'confidencea', 'shya', 'afraids', 'afraidl', 'tsunderea', 'sleepy'];
 const fakeExpressions = (): CharacterExpression[] => FAKE_MOODS.map((key) => ({ id: `data_facialmorph_emotion_${key}`, name: key }));
 
-/** The installed packages' versions, as the check below sees them. */
-const FAKE_VERSIONS: Readonly<Record<string, string>> = { si: '1.2.105', voice_a: '1.0.3', cedar: '1.1.0', argentflow: '1.0.26' };
-/** The installed packages' sizes. */
-const FAKE_BYTES: Readonly<Record<string, number>> = { si: 431030272, voice_a: 289406976, cedar: 153092096, argentflow: 268435456 };
+const FAKE_VERSIONS: Readonly<Record<string, string>> = { si: '1.2.105', voice_a: '1.0.3', cedar: '1.1.0' };
+const FAKE_BYTES: Readonly<Record<string, number>> = { si: 431030272, voice_a: 289406976, cedar: 153092096 };
 /** `pkg=damaged` in the page address: the library also holds a package that cannot be read. */
 const DAMAGED = { id: 'unnamed', name: '未命名角色包', en: 'UNKNOWN', damaged: true, appearances: [], active: false, voice: false };
 /** `pkg=unloadable` in the page address: the renderer did not load 祀's package. */
@@ -220,12 +204,9 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   const chat = chatRoutes({
     present: () => character,
     said: (line) => playOnce(replyScript(line), still, (e) => listeners.forEach((l) => l(e))),
-    board: hashQuery().get('board') === '1',
   });
   // agentd runs the plug-ins of this fake's config.json, as `settings.read` reports them.
-  // `voice=slow` in the page address: a machine her voice would be slow on.
-  const capabilities: MockRoute = { method: 'GET', path: '/capabilities', handler: () => ({ status: 200, body: { ...CAPABILITIES, items: { ...CAPABILITIES.items, ...lookDemoItems() }, plugins: pluginState({ ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }),
-    voice_slow: hashQuery().get('voice') === 'slow' } }) };
+  const capabilities: MockRoute = { method: 'GET', path: '/capabilities', handler: () => ({ status: 200, body: { ...CAPABILITIES, plugins: pluginState({ ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }), voice_slow: false } }) };
   // Only remember presence in the browser demo. Never retain a typed credential.
   let liveKey = false;
   let liveOn = false;
@@ -247,8 +228,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       return { status: 200, body: { stopped } };
     } },
   ];
-  // `userPlugins=0` in the page address: none of the user's own installed yet.
-  const users = userPluginStore(hashQuery().get('userPlugins') === '0' ? [] : [USER_PLUGIN]);
+  const users = userPluginStore([USER_PLUGIN]);
   const pluginRoutes: MockRoute[] = [
     { method: 'GET', path: '/plugins', handler: () => ({ status: 200, body: pluginsBody(pluginState({ ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }), hashQuery().get('feature'), liveKey, users.list()) }) },
     { method: 'POST', path: '/plugins/install', handler: () => ({ status: 200, body: users.stage() }) },
@@ -266,8 +246,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   ];
   const avatar: AvatarState = {
     running: true, visible: true, scale: 1, clickThroughAll: false, speaking: false,
-    // `look=<appearance id>` in the page address: she opens wearing it.
-    characterId: 'voice_a', appearanceId: hashQuery().get('look') ?? 'default',
+    characterId: 'voice_a', appearanceId: 'default',
   };
   // Kept beside `avatar`: `avatar.state()` returns AvatarState, which has no such field.
   const computerUse: ComputerUseState = { granted: ['observation'], active: false };
@@ -281,24 +260,18 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     voiceText: { state: 'running', pid: 4544, backoff: null, code: null, detail: null, cpuPercent: 0.3, memoryMB: 152, history: fakeHistory(0.3, 152) },
   };
   const desktop = createFakeDesktop(hashQuery, processes);
-  // `male=1` in the page address: the roster also holds 明河, a man, and starts on him.
-  const male = hashQuery().get('male') === '1';
-  let character = male ? 'argentflow' : CHARACTERS.find((c) => c.active)?.id ?? '';
-  const removed = new Set<string>(male ? [] : ['argentflow']);
+  let character = CHARACTERS.find((c) => c.active)!.id;
+  const removed = new Set<string>();
   const mine = guardCharacter(() => character);
-  // `board=1` in the page address: the dance library, her setlist, her own motions, the machine's load and the settings open as the mockup draws them.
-  const board = hashQuery().get('board') === '1';
-  const imports = fakeImports(() => character, board);
-  const outfit = fakeOutfit(() => character, avatar, () => hashQuery().get('demo'));
-  const importing = fakeCharacterImport(imports.progressed, still, hashQuery, outfit.ops);
-  const request = createDispatcher([...exampleRoutes, ...mockRoutes, ...(hashQuery().get('board') === '1' ? [...boardModRoutes, ...boardBriefRoutes] : []), ...chat, ...motionGroupRoutes, ...traceEventRoutes, ...releaseMailRoutes(), ...voiceRoutes(() => hashQuery().get('demo')), capabilities, ...pluginRoutes, ...liveRoutes, ...inboxRoutes(hashQuery), ...importing.routes, ...(opts.routes ?? [])], () => character);
+  const imports = fakeImports(() => character);
+  const outfit = fakeOutfit(() => character, avatar);
+  const importing = fakeCharacterImport(imports.progressed, still, hashQuery);
+  const request = createDispatcher([...mockRoutes, ...chat, ...motionGroupRoutes, ...traceEventRoutes, ...releaseMailRoutes(), ...voiceRoutes(() => hashQuery().get('demo')), capabilities, ...pluginRoutes, ...liveRoutes, ...inboxRoutes, ...importing.routes, ...(opts.routes ?? [])], () => character);
   // One list for every character, as native's `motion_playlist`.
-  let playlist: MotionPlaylist = board ? { items: ['mmd_dance_1', 'mmd_dance_2', 'mmd_dance_3'], loop: 'all', speed: 1 } : { items: [], loop: 'off', speed: 1 };
-  // `board=1`: the desktop plays the list from its first dance.
-  let playing: number | null = board ? 0 : null;
+  let playlist: MotionPlaylist = { items: [], loop: 'off', speed: 1 };
+  let playing: number | null = null;
   // The hidden outfit layers last set by `avatar.setLayers`, per character as native keeps them.
   const hiddenLayers: Record<string, string[]> = {};
-  // `motion.tryGenerate`'s clips so far.
   let tries = 0;
   const saved: Record<SettingId, SettingValue> = {};
   const services = fakeServices(hashQuery().get('demo'));
@@ -352,14 +325,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       subscribe: (onEvent) => {
         listeners.add(onEvent);
         const offTable = onTableChange((game) => onEvent({ event: TABLE_EVENT, id: null, data: JSON.stringify({ cause: 'timeout', game }) }));
-        // `demo=chip-track`: the plan of her run (PRESENCE_ROLE), four steps of five along.
-        let plan: ReturnType<typeof setTimeout> | undefined;
-        if (hashQuery().get('demo') === 'chip-track') {
-          const steps = ['读取本周提交', '按仓库分组', '汇总改动', '生成提交统计表', '写成周报'].map((text, i) => ({ text, status: i < 3 ? 'completed' : i === 3 ? 'in_progress' : 'pending' }));
-          plan = setTimeout(() => onEvent({ event: 'plan', id: null, data: JSON.stringify({ run_id: PRESENCE_ROLE.run_id, revision: 1, title: '整理本周提交周报', steps }) }), 0);
-        }
         return () => {
-          clearTimeout(plan);
           listeners.delete(onEvent);
           offTable();
         };
@@ -373,13 +339,12 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         ? Object.fromEntries(Object.entries({ ...processes, ...voiceProcesses }).map(([k, { history: _history, ...s }]) => [k, s])) as typeof processes
         : { ...processes, ...voiceProcesses }),
       restart: done,
-      usage: async () => fakeUsage(board),
+      usage: async () => fakeUsage(),
     },
     settings: {
       // The demo copy of the native schema; `demo=configerr` rejects like an unreadable config.json, `demo=pending` reads web off, `plugins=` turns plug-ins on.
       schema: async () => Object.values((await demoNative(hashQuery().get('demo'))).rows),
-      // `board=1`: 换角色时显示名字动画 off, as the settings mockup draws it.
-      read: async () => ({ saved: { ...(await demoNative(hashQuery().get('demo'))).saved, ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...(board ? { switchTitle: false } : {}), ...saved }, statuses: {}, statusActions: {} }),
+      read: async () => ({ saved: { ...(await demoNative(hashQuery().get('demo'))).saved, ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }, statuses: {}, statusActions: {} }),
       save: async (changes) => {
         Object.assign(saved, changes);
         // As the shell's preload does for 界面语言; 跟随系统 reads the browser's languages.
@@ -423,8 +388,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     guide: createFakeGuide(hashQuery),
     avatar: {
       state: async () => ({ ...avatar }),
-      // `demo=suspended`: rendering is paused, so the host reports why and sends no stats.
-      details: async () => fakeDetails(hashQuery().get('demo') === 'suspended'),
+      details: async () => fakeDetails(),
       setVisible: async (v) => {
         avatar.visible = v;
         publish();
@@ -432,7 +396,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       setScale: async (s) => void (avatar.scale = s),
       keepClearOfMain: async () => {},
       stopSpeech: async () => void (avatar.speaking = false),
-      actions: async () => [...(board ? BOARD_MOTIONS : MOTIONS).map((a) => ({ ...a })), ...imports.actions()],
+      actions: async () => [...MOTIONS.map((a) => ({ ...a })), ...imports.actions()],
       playAction: done, stopAction: done, controlAction: done, onActionProgress: () => none, ...fakeMotion(() => character),
       setActionSwitches: async (c, switches) => (mine(c), { switches, adjusted: [] }),
       setAppearance: async (id) => void (avatar.appearanceId = id),
@@ -453,17 +417,11 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       playlistState: async () => ({ playing: playing !== null, index: playing, id: playing === null ? null : playlist.items[playing] ?? null }),
       // A browser has no live preview: the stage keeps its art.
       preview: { show: async () => false, hide: done, sequence: async () => false, onProgress: () => none, view: done,
-        // `board=1`: the stage preview paused 42 s into the first dance, as the mockup's timeline shows it.
-        onPosition: (cb) => {
-          if (!board) return none;
-          const at = setTimeout(() => cb({ action: 'mmd_dance_1', t: 42, duration: 178, playing: false }), 0);
-          return () => clearTimeout(at);
-        },
-        facial: async () => false, playGenerated: async () => false, control: done },
+        onPosition: () => none, facial: async () => false, playGenerated: async () => false, control: done },
       onState: () => none,
       onStats: (cb) => {
         // `stats=none`: the renderer has sent nothing yet.
-        if (hashQuery().get('demo') === 'suspended' || hashQuery().get('stats') === 'none') return none;
+        if (hashQuery().get('stats') === 'none') return none;
         // `gpu=background|settings`: the renderer reports high GPU load; `gpums=<ms>`: its GPU time per frame.
         const gpu = hashQuery().get('gpu');
         const gpuLoad = gpu === 'background' || gpu === 'settings' ? gpu : null;
@@ -473,7 +431,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         return () => void (live = false);
       },
       onGpuLoad: (cb) => {
-        if (hashQuery().get('demo') === 'suspended' || hashQuery().get('stats') === 'none') return none;
+        if (hashQuery().get('stats') === 'none') return none;
         const gpu = hashQuery().get('gpu');
         let live = true;
         queueMicrotask(() => live && cb({ gpuLoad: gpu === 'background' || gpu === 'settings' ? gpu : null }));
@@ -488,7 +446,6 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         ...(c.id === character ? { layers: CHARACTER_LAYERS.map((l) => ({ ...l, visible: !(hiddenLayers[c.id] ?? []).includes(l.id) })) } : {}),
         ...(hashQuery().get('pkg') === 'unloadable' ? UNLOADABLE[c.id as keyof typeof UNLOADABLE] : {}),
       })), ...(hashQuery().get('pkg') === 'damaged' ? [{ ...DAMAGED }] : []), ...importing.roster(character).filter((c) => !removed.has(c.id))],
-      // The fake roster's pictures are already listed.
       onLooks: () => none,
       switchTo: async (id) => {
         if (id === SWITCH_REJECT.id) return { ok: false, stage: SWITCH_REJECT.stage, reason: SWITCH_REJECT.reason };
@@ -516,7 +473,6 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       setPlaylist: async (c, p) => (mine(c), (playlist = { ...p, items: [...p.items] }), { ok: true }),
       expressions: async () => fakeExpressions(),
     },
-    // As if the motion model took a second for each clip.
     motion: {
       tryGenerate: async (prompt) => {
         if ([...prompt].length > MOTION_PROMPT_MAX) return { ok: false, reason: 'invalid' };
@@ -526,7 +482,6 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       },
     },
     voice: {
-      // As if the user picked si-20261130.1.endfield-voice and the service took it.
       importPack: () => imports.progressed('voice', 'si-20261130.1', still ? 0 : 4000, () => ({
         ok: true as const, voiceId: 'si', version: '20261130.1', languages: ['ja', 'zh'], bound: { voiceId: 'si', language: 'zh' },
       })).catch(busyReply),
@@ -580,8 +535,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     },
     mmd: imports.mmd,
     files: {
-      // A Breeze reference clip picks `clip=` of the page URL (mock/breezeVoice.ts refuses by its name), else take.wav.
-      pickFile: async (o) => (o.purpose === 'voice_reference' ? { handle: 'demo-clip', displayName: hashQuery().get('clip') ?? 'take.wav', size: 480_044 }
+      pickFile: async (o) => (o.purpose === 'voice_reference' ? { handle: 'demo-clip', displayName: 'take.wav', size: 480_044 }
         : o.purpose === 'plugin_package' ? { handle: 'demo-plugin', displayName: 'polite-rewrite.acplugin', size: 24_576 }
         : o.purpose === 'voice_model' ? { handle: 'demo-model', displayName: 'breeze-Q4_K_M.gguf', size: 1_073_741_824 } : null),
       pickFolder: async () => null,
@@ -595,12 +549,12 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       stop: async () => void (computerUse.active = false),
       onState: () => none,
     },
-    camera: fakeCamera(hashQuery),
-    resize: fakeResize(hashQuery),
-    grant: fakeGrant(hashQuery),
-    cards: fakeCards(hashQuery),
+    camera: fakeCamera(),
+    resize: fakeResize(),
+    grant: fakeGrant,
+    cards: fakeCards,
     photo: { onState: (cb) => (cb(PHOTO_DEMO), none), capture: async () => ({ file: `Agentic Complex-${character}-20261116-120000.png` }), copy: done, reveal: done, close: done },
-    annotate: fakeAnnotate(hashQuery),
+    annotate: fakeAnnotate,
     window: {
       setInteractiveRegions: (r, glass) => sent('window.setInteractiveRegions', r, glass),
       setContentSize: (s) => sent('window.setContentSize', s),
@@ -615,14 +569,9 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       onAnchor: desktop.onAnchor,
     },
     stack: {
-      onCards: (cb, onError) => {
+      onCards: (cb) => {
         let live = true;
-        void Promise.resolve(stackPush(hashQuery())).then((body) => {
-          if (!live) return;
-          // Native pushes `{error}` on the same channel when its card source stops; the shim routes it to onError.
-          if ('error' in body) onError?.(body.error);
-          else cb(body);
-        });
+        queueMicrotask(() => live && cb({ now: NOW, cards: [], history: [] }));
         return () => void (live = false);
       },
       decide: done,

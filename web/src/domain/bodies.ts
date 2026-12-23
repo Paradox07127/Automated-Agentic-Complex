@@ -68,7 +68,7 @@ export const paused = (minutes: number) => ({ minutes });
 export const meeting = (on: boolean) => ({ on });
 
 /** settings.py DEFAULTS keys; PUT /character/runtime refuses any other key. */
-export const RUNTIME_KEYS = [
+const RUNTIME_KEYS = [
   'backend',
   'runtime_source',
   'executable',

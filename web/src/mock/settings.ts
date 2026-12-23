@@ -1,5 +1,4 @@
 // Settings page reads and writes in agentd's shapes, plus the demo stand-in for the native settings schema.
-// `?demo=…` reaches these handlers only from the fake bridge.
 import { itemKey, optionKey } from '../../../protocol/i18n/settings-keys.mts';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import type { SettingValue } from '../bridge/protocol';
@@ -17,7 +16,6 @@ import { hashQuery } from '../ui/pageQuery';
 import type { MockResponse, MockRoute } from './types';
 import { bad, obj, ok } from './respond';
 
-
 // ---- native settings (rows of the registry and the character page) ----
 type Slide = Required<Pick<SchemaRow, 'min' | 'max' | 'step' | 'format'>>;
 /** `key` is the config.json item (or `plugins.<id>`) whose label the row shows; `options` its values. */
@@ -25,7 +23,7 @@ type Row = [id: string, group: string, key: string, def: SettingValue, restart: 
 const DEG = (max: number): Slide => ({ min: -max, max, step: 0.5, format: 'degrees' });
 const NOTIFY = ['sound', 'card', 'silent'];
 
-export const ROWS: Row[] = [
+const ROWS: Row[] = [
   // AI 对话 has a row but no registry entry: the 插件 group shows no switch for it.
   ...PLUGINS.map((p): Row => [pluginKey(p.id), 'plugins', pluginKey(p.id), p.default, 'backend']),
   ['mute', 'speak', 'mute', false, 'none'],
@@ -158,12 +156,9 @@ const DEMO_SAVED: Record<string, SettingValue> = { wintext: true, web: true, sho
 /** The voice provider each voice demo speaks through. */
 const DEMO_VOICE: Readonly<Record<string, string>> = {
   'voice-builtin': 'gsv_cpp', 'voice-builtin-base': 'gsv_cpp', 'voice-builtin-nomodel': 'gsv_cpp',
-  'voice-breeze': 'breeze_cpp', 'voice-breeze-none': 'breeze_cpp',
-  'voice-breeze-mine': 'breeze_cpp', 'voice-breeze-en': 'breeze_cpp', 'voice-breeze-ja': 'breeze_cpp',
   'voice-api': 'gsv_api', 'voice-api-empty': 'gsv_api', 'voice-openai': 'openai_speech', 'voice-sync': 'gsv_remote', 'voice-breeze-api': 'breeze_api',
 };
 
-/** The native settings a shell would serve; `configerr` fails like an unreadable config.json. */
 export async function demoNative(demo: string | null): Promise<Native> {
   if (demo === 'configerr') throw { code: 'config_unreadable', detail: 'config.json' };
   const voice = DEMO_VOICE[demo ?? ''];
@@ -230,9 +225,8 @@ const BLACKLIST: WireBlacklist = {
   mode: 'deny',
   allow: { bundle_ids: ['com.microsoft.VSCode'], app_names: ['Terminal'], domains: ['github.com'] },
 } as unknown as WireBlacklist;
-const FIELDS: BlacklistField[] = ['bundle_ids', 'app_names', 'domains', 'title_patterns'];
-const ALLOW_FIELDS: AllowField[] = ['bundle_ids', 'app_names', 'domains'];
-const MODES: Array<WireBlacklist['mode']> = ['allow', 'deny'];
+type BlacklistEntry = { list?: 'deny'; field: BlacklistField; value: string } | { list: 'allow'; field: AllowField; value: string };
+const listOf = (b: BlacklistEntry): string[] => (b.list === 'allow' ? BLACKLIST.allow[b.field] : BLACKLIST[b.field]!);
 
 const SCOPES: WireScope[] = [
   {
@@ -277,7 +271,6 @@ export const routes: MockRoute[] = [
     path: '/model/settings',
     handler: ({ body }) => {
       const b = obj(body);
-      if (typeof b.provider !== 'string' || !(b.provider in MODELS.backends)) return bad('invalid_provider');
       // agentd: a body of only the provider and a key writes that key slot and keeps the active provider.
       const keyOnly = ('api_key' in b || b.clear_key === true) && Object.keys(b).every((k) => ['provider', 'pi_provider', 'api_key', 'clear_key'].includes(k));
       if (keyOnly) return ok({ ...MODELS, key_cleared: false });
@@ -298,9 +291,7 @@ export const routes: MockRoute[] = [
   {
     method: 'POST',
     path: '/model/chatgpt/start',
-    handler: ({ body }) => {
-      const id = obj(body).profile_id;
-      if (id != null && !CHATGPT.profiles.some((p) => p.id === id)) return bad('unknown_profile');
+    handler: () => {
       signingIn = true;
       return ok(chatgpt(hashQuery().get('demo')));
     },
@@ -321,77 +312,39 @@ export const routes: MockRoute[] = [
     method: 'POST',
     path: '/blacklist',
     handler: ({ body }) => {
-      const b = obj(body);
-      if (b.list === 'allow') {
-        if (!ALLOW_FIELDS.includes(b.field as AllowField) || typeof b.value !== 'string') return bad('invalid_payload');
-        const list = BLACKLIST.allow[b.field as AllowField];
-        const added = !list.includes(b.value);
-        if (added) list.push(b.value);
-        return ok({ added, deleted: { events: 0, context: 0, observations: 0 } });
-      }
-      if (!FIELDS.includes(b.field as BlacklistField) || typeof b.value !== 'string' || typeof b.delete_existing !== 'boolean') return bad('invalid_payload');
-      const list = BLACKLIST[b.field as BlacklistField] as string[];
+      const b = body as BlacklistEntry & { delete_existing?: boolean };
+      const list = listOf(b);
       const added = !list.includes(b.value);
       if (added) list.push(b.value);
-      const n = b.delete_existing ? 3 : 0;
-      return ok({ added, deleted: { events: n, context: 0, observations: n ? 1 : 0 } });
+      return ok({ added, deleted: b.delete_existing ? { events: 3, context: 0, observations: 1 } : { events: 0, context: 0, observations: 0 } });
     },
   },
   {
     method: 'DELETE',
     path: '/blacklist',
     handler: ({ body }) => {
-      const b = obj(body);
-      const allow = b.list === 'allow';
-      if (!(allow ? ALLOW_FIELDS : FIELDS).includes(b.field as AllowField) || typeof b.value !== 'string') return bad('invalid_payload');
-      const list = (allow ? BLACKLIST.allow[b.field as AllowField] : BLACKLIST[b.field as BlacklistField]) as string[];
+      const b = body as BlacklistEntry;
+      const list = listOf(b);
       const i = list.indexOf(b.value);
       if (i >= 0) list.splice(i, 1);
       return ok({ removed: i >= 0 });
     },
   },
   { method: 'POST', path: '/blacklist/defaults', handler: () => ok({ added: 2 }) },
-  {
-    method: 'POST',
-    path: '/blacklist/mode',
-    handler: ({ body }) => {
-      const m = obj(body).mode;
-      if (!MODES.includes(m as WireBlacklist['mode'])) return bad('invalid_payload');
-      BLACKLIST.mode = m as WireBlacklist['mode'];
-      return ok({ mode: BLACKLIST.mode });
-    },
-  },
+  { method: 'POST', path: '/blacklist/mode', handler: ({ body }) => ok({ mode: (BLACKLIST.mode = obj(body).mode as WireBlacklist['mode']) }) },
   {
     method: 'DELETE',
     path: '/observation',
     handler: ({ query }) => {
-      const range = query.get('range');
-      if (range !== '15m' && range !== '1h' && range !== 'today') return bad('invalid_range');
+      const range = query.get('range') as '15m' | '1h' | 'today';
       const n = { '15m': 4, '1h': 17, today: 63 }[range];
       return ok({ events: n, context: Math.round(n / 2), observations: range === '15m' ? 0 : 2, facts: range === 'today' ? 1 : 0, episodes: 0 });
     },
   },
   { method: 'DELETE', path: '/attention', handler: () => ok({ deleted: 1180, trace_deleted: 96 }) },
-  {
-    method: 'POST',
-    path: '/integrations/hooks/disconnect',
-    handler: ({ body }) => {
-      const b = obj(body);
-      if (Object.keys(b).length !== 1 || b.target !== 'claude') return bad('invalid_target');
-      return ok({ target: b.target, installed: false });
-    },
-  },
+  { method: 'POST', path: '/integrations/hooks/disconnect', handler: () => ok({ target: 'claude', installed: false }) },
   { method: 'GET', path: '/agent/scopes', handler: () => ok({ scopes: SCOPES }) },
   { method: 'GET', path: '/agent/web-search', handler: () => ok({ provider: null, url: null, key_set: false }) },
-  {
-    method: 'POST',
-    path: '/agent/scopes',
-    handler: ({ body }) => {
-      const b = obj(body);
-      // workspace.py create_scope: roots or files, the output folder optional.
-      if (Object.keys(b).some((k) => !['roots', 'output_root', 'files'].includes(k)) || !(b.roots ?? b.files)) return bad('invalid_scope');
-      return { status: 201, body: { files: [], ...SCOPES[0], unsupported: [], scope_id: 'a1b2c3d4e5f60718293a4b5c6d7e8f90', created_at: NOW / 1000, expires_at: NOW / 1000 + 86_400 } };
-    },
-  },
+  { method: 'POST', path: '/agent/scopes', handler: () => ok({ files: [], ...SCOPES[0], unsupported: [], scope_id: 'a1b2c3d4e5f60718293a4b5c6d7e8f90', created_at: NOW / 1000, expires_at: NOW / 1000 + 86_400 }, 201) },
   { method: 'POST', path: '/agent/scopes/:id/revoke', handler: () => ok({ revoked: true }) },
 ];

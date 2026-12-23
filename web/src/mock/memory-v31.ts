@@ -14,12 +14,9 @@ interface Seed {
   kind: Kind;
   text: string;
   src: Source;
-  /** Days since the current version was written. */
   upd: number;
   uses: number;
-  /** Uses in the last 14 days. */
   n14: number;
-  /** Days since the last use. */
   idle: number;
   origin: Origin;
   candidate?: boolean;
@@ -149,7 +146,6 @@ const SEEDS: Seed[] = [
 
 const SPARSE_KEYS = ['a1', 'a3', 'p1', 'p2', 'g1', 'x1'];
 
-/** `GET /memory` facts of the prototype's 正常 demo. */
 export const V31_FACTS: WireFact[] = SEEDS.map(wire);
 
 /** The 数据少 demo: six facts with few uses, no candidates. */

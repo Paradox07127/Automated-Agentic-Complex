@@ -1,8 +1,10 @@
 // GET /characters/:character_id/motion-graph (C6): a small `endfield-motion-graph/v1` for `si`; `voice_a` has a pack without one.
 import { CHARACTERS } from './fixtures';
-import { BOARD_GRAPH, edge, SEATED, STAND } from './motionGraphBoard';
 import type { MockRoute } from './types';
-import { hashQuery } from '../ui/pageQuery';
+
+const STAND = { start: 'stand', end: 'stand' };
+const SEATED = { start: 'sit', end: 'sit' };
+const edge = (from: string, to: string, kind: string, gap: number | null, blend_s = 0.25) => ({ id: `edge:${from}>${to}`, from, to, kind, gap, blend_s });
 
 const THINK = 'think_a';
 const IDLE = 'idle_a';
@@ -153,7 +155,7 @@ export const routes: MockRoute[] = [
     handler: ({ params }) => {
       if (!CHARACTERS.some((c) => c.id === params.character_id)) return { status: 404, body: { error: 'unknown_character' } };
       if (params.character_id !== MOTION_GRAPH.character) return { status: 404, body: { error: 'motion_graph_missing' } };
-      return { status: 200, body: hashQuery().get('board') === '1' ? BOARD_GRAPH : MOTION_GRAPH };
+      return { status: 200, body: MOTION_GRAPH };
     },
   },
 ];

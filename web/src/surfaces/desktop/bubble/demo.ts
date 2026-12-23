@@ -6,7 +6,6 @@ import i18next from '../../../i18n';
 import type { useComm } from '../comm/useComm';
 import { saidBar, type CommEntry } from './useQuickInput';
 import type { TalkRow } from './useTalkLog';
-import { pageQuery } from '../../../ui/pageQuery';
 
 type Obj = Record<string, unknown>;
 type Card = StackPayload['cards'][number];
@@ -52,11 +51,6 @@ export function bubbleCards(demo: string | null): StackPayload | null {
   const cards: Partial<Record<string, Card>> = {
     reminder: { id: 'rem-d1', kind: 'notice', variant: 'reminder', at: now - MIN, title: '16:00 组会：带上周报', commitment_id: 'd1', commitment_revisions: { d1: 2 } },
     done: { id: 'done-d1', kind: 'notice', variant: 'done', at: now, title: '桌面叠卡的设计说明补好了，三处截图已更新。', task_id: null },
-    // `board=1`: the design board's two pickup toasts.
-    ...(pageQuery().get('board') === '1' && {
-      reminder: { id: 'rem-d1', kind: 'notice', variant: 'reminder', at: now - MIN, title: '交报销单', body: '还有 28 分钟', commitment_id: 'd1', commitment_revisions: { d1: 2 } },
-      done: { id: 'done-d1', kind: 'notice', variant: 'done', at: now, title: '2026-W44 周报.md', body: '第二版写好了，等你复核', task_id: null },
-    }),
     error: { id: 'err-d1', kind: 'error', at: now, task_id: 't-d1', title: '构建替换测试包', reason: 'swift build 在 HostLink 处失败：缺少 import' },
     voice: { id: 'voice-hint', kind: 'notice', variant: 'voice', at: now, phase: 'listening', title: '正在录音', elapsed_s: 3 },
     mic: { id: 'voice-hint', kind: 'notice', variant: 'voice', at: now, phase: 'mic_denied', title: '麦克风被拒', text: 'Agentic Complex 没有麦克风权限，按住说话用不了' },
@@ -94,14 +88,6 @@ export function commLog(demo: string | null): CommEntry[] | undefined {
     return [{ kind: 'her', of: 'line', bar: { ...said, plugin: 'alice.screenshot-translate.translate' }, at: 0 }];
   }
   if (demo !== 'comm') return undefined;
-  // `board=1`: the design board's 通讯浮窗.
-  if (pageQuery().get('board') === '1') {
-    return [
-      { kind: 'her', of: 'line', bar: saidBar('d-comm-b1', '构建失败在 HostLink.swift，少了一个 retry 方法。'), at: 0 },
-      { kind: 'her', of: 'line', bar: saidBar('d-comm-b2', '要我查一下是哪次提交删掉的吗？'), at: 0 },
-      { kind: 'you', id: 1, text: '查一下' },
-    ];
-  }
   return [
     { kind: 'you', id: 1, text: '构建为什么失败了？' },
     { kind: 'her', of: 'line', bar: saidBar('d-comm-1', COMM_LONG), at: 0 },

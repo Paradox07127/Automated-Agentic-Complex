@@ -1,14 +1,12 @@
 // Overview reads in agentd's shapes. `?demo=…` and `?fail=1` pick a demo; the page sends them only to the fake bridge.
 import { isoWithOffset } from '../domain/units';
 import type { WireCommitment, WireDaySegments, WireDaySession, WireState } from '../pages/overview/wire';
-import { atS, BOARD_DELIVERIES, BOARD_INTERACTIONS, BOARD_TASK_ROWS, DAY, MINUTE, NOW, PRESENCE_ROLE, TODAY, WIRE_APPROVALS, WIRE_DELIVERIES, WIRE_INTERACTIONS, WIRE_LEDGER, WIRE_OBSERVATION, WIRE_SESSIONS, WIRE_TASK_ROWS } from './fixtures';
+import { atS, DAY, MINUTE, NOW, PRESENCE_ROLE, TODAY, WIRE_APPROVALS, WIRE_DELIVERIES, WIRE_INTERACTIONS, WIRE_LEDGER, WIRE_OBSERVATION, WIRE_SESSIONS, WIRE_TASK_ROWS } from './fixtures';
 import { C1, CHARACTER, S_3C77, S_41B0, S_5E10, S_9A41, S_C07A, S_D0C2, T2_LEDGER } from './fixtures/ids';
 import type { MockResponse, MockRoute } from './types';
-import { obj, ok } from './respond';
-import { hashQuery } from '../ui/pageQuery';
+import { bad, ok } from './respond';
 
 const NOW_S = NOW / 1000;
-/** agentd's default `date` (server.py: today); the fixtures' day. */
 
 /** `commitments` rows (commitments.py COLUMNS): two went off this morning (the first one's card was shown), two armed this afternoon, one daily 14:30 snoozed to 14:45, one tomorrow morning. */
 const WIRE_COMMITMENTS: Array<WireCommitment & { revision: number }> = [
@@ -65,25 +63,19 @@ function daySegments(date: string): WireDaySegments {
 }
 
 /** `GET /agent/snapshot`: every part is that route's body; conversations, jobs and task_understanding answer 503 here. */
-function snapshot(demo: string | null) {
-  const nowait = demo === 'nowait';
-  // `board=1`: the brief mockup's day, with no approval waiting.
-  const board = hashQuery().get('board') === '1';
-  const deliveries = board ? BOARD_DELIVERIES : WIRE_DELIVERIES;
-  return {
-    stream_epoch: '7c1e0a42',
-    seq: 18422,
-    conversations: null,
-    interactions: { requests: nowait ? [] : board ? BOARD_INTERACTIONS : WIRE_INTERACTIONS },
-    jobs: null,
-    tasks: { tasks: WIRE_LEDGER },
-    personal_tasks: { tasks: board ? BOARD_TASK_ROWS : WIRE_TASK_ROWS, next_cursor: null },
-    deliveries: { deliveries: nowait ? deliveries.filter((d) => d.decided_at != null) : deliveries, next_cursor: null },
-    task_understanding: null,
-    commitments: { commitments: WIRE_COMMITMENTS },
-    approvals: { approvals: nowait || board ? [] : WIRE_APPROVALS },
-  };
-}
+const SNAPSHOT = {
+  stream_epoch: '7c1e0a42',
+  seq: 18422,
+  conversations: null,
+  interactions: { requests: WIRE_INTERACTIONS },
+  jobs: null,
+  tasks: { tasks: WIRE_LEDGER },
+  personal_tasks: { tasks: WIRE_TASK_ROWS, next_cursor: null },
+  deliveries: { deliveries: WIRE_DELIVERIES, next_cursor: null },
+  task_understanding: null,
+  commitments: { commitments: WIRE_COMMITMENTS },
+  approvals: { approvals: WIRE_APPROVALS },
+};
 
 /** registry.py Session.to_dict() of the external `/sessions` rows; priority is the state's index in registry.py STATES. */
 const STATES = ['awaiting_approval', 'awaiting_input', 'error', 'running_tool', 'thinking', 'compacting', 'subagent', 'done', 'background', 'stale', 'idle'];
@@ -108,7 +100,7 @@ const ROLE_FOCUS = {
   background: [],
 };
 
-/** `GET /state`; `demo=pause|quiet` sets a window in force. */
+/** `GET /state`; `demo=quiet` sets a quiet window. */
 function state(demo: string | null): WireState & Record<string, unknown> {
   return {
     epoch: Math.floor(atS(8, 0)),
@@ -124,23 +116,18 @@ function state(demo: string | null): WireState & Record<string, unknown> {
     reply_language: 'zh-Hans',
     observation: {
       ...WIRE_OBSERVATION,
-      paused_until: demo === 'pause' ? isoWithOffset(NOW + 18 * MINUTE) : null,
+      paused_until: null,
       quiet_until: demo === 'quiet' ? isoWithOffset(NOW + 58 * MINUTE) : null,
     },
     avatar: { visible: true, reason: null, since: isoWithOffset(NOW - 90 * MINUTE) },
   };
 }
 
-/** server.py `_commitment_action`: snooze takes exactly {minutes: 5 | 10 | 15 | 60}; replies {commitment}. */
+/** server.py `_commitment_action`: snooze takes {minutes}; replies {commitment}. */
 function settle(id: string | undefined, action: 'snooze' | 'complete' | 'cancel', body: unknown): MockResponse {
   const row = WIRE_COMMITMENTS.find((c) => c.id === id);
-  if (action === 'snooze') {
-    const b = obj(body);
-    if (Object.keys(b).join() !== 'minutes' || ![5, 10, 15, 60].includes(b.minutes as number)) return { status: 400, body: { error: 'invalid_payload', field: 'minutes' } };
-  }
-  if (!row) return { status: 404, body: { error: 'unknown_commitment' } };
-  const minutes = obj(body).minutes as number;
-  const next = action === 'snooze' ? { state: 'armed', due_at: NOW_S + minutes * 60 } : { state: action === 'complete' ? 'fulfilled' : 'cancelled' };
+  if (!row) return bad('unknown_commitment', 404);
+  const next = action === 'snooze' ? { state: 'armed', due_at: NOW_S + (body as { minutes: number }).minutes * 60 } : { state: action === 'complete' ? 'fulfilled' : 'cancelled' };
   return ok({ commitment: { ...row, ...next, updated_at: NOW_S } });
 }
 
@@ -148,18 +135,13 @@ export const routes: MockRoute[] = [
   {
     method: 'GET',
     path: '/agent/snapshot',
-    handler: ({ query }) => (query.get('fail') ? { status: 500, body: { error: 'internal_error' } } : ok(snapshot(query.get('demo')))),
+    handler: ({ query }) => (query.get('fail') ? bad('internal_error', 500) : ok(SNAPSHOT)),
   },
   { method: 'GET', path: '/state', handler: ({ query }) => ok(state(query.get('demo'))) },
   {
     method: 'GET',
     path: '/day/segments',
-    handler: ({ query }) => {
-      const date = query.get('date') ?? TODAY;
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { status: 400, body: { error: 'invalid_date' } };
-      if (query.get('demo') === 'ov2-lane-error') return { status: 500, body: { error: 'internal_error' } };
-      return ok(daySegments(date));
-    },
+    handler: ({ query }) => ok(daySegments(query.get('date') ?? TODAY)),
   },
   { method: 'GET', path: '/commitments', handler: () => ok({ commitments: WIRE_COMMITMENTS }) },
   { method: 'POST', path: '/commitments/:id/snooze', handler: ({ params, body }) => settle(params.id, 'snooze', body) },

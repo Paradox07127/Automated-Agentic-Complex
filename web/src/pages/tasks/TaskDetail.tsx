@@ -43,11 +43,9 @@ export interface TaskDetailProps {
   focus?: string | undefined;
   /** 时间线 ↗ of a card asked in a turn; only in 开发者模式. */
   onOpenTurn?: ((trace: string) => void) | undefined;
-  /** `board=1`: her question shows its first option picked, as the mockup draws it. */
-  board?: boolean | undefined;
 }
 
-export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, onReject, focus, onOpenTurn, board }: TaskDetailProps) {
+export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, onReject, focus, onOpenTurn }: TaskDetailProps) {
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
   const view = desk.view!;
   const actions = desk.actions!;
@@ -85,7 +83,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
       onOpenTimeline={onOpenTurn && shown.kind === 'approval' && shown.trace_id ? () => onOpenTurn(shown.trace_id!) : undefined}
     />
   ) : (
-    <StepQuestion key={shown.id} question={shown} now={desk.now} shownPick={board ? shown.questions[0]?.options[0]?.label : undefined} onAnswer={(ans) => actions.answer(shown, ans)} />
+    <StepQuestion key={shown.id} question={shown} now={desk.now} onAnswer={(ans) => actions.answer(shown, ans)} />
   );
   const decision = shown ? { title: shown.title, note: t(isAsk(shown) ? 'steps.waitApproval' : 'steps.waitAnswer'), papers } : null;
 

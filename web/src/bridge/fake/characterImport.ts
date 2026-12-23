@@ -1,11 +1,9 @@
-// The fake bridge's `character.import`. `imp=` in the page address picks what the panel, a drop or a token hands over: `package`, `newer`,
-// `vrm`, `pmx`, `denied` (its author forbids changes), `nobase` (no character is installed), `motion`, `bad`, `file`, else `many`.
+// The fake bridge's `character.import`: a folder of packages, one of each relation to what is installed.
 // `own=1`: the roster also holds a character made from the user's own model.
 import type { CharacterEntry, CharacterOps, HeldFile, HeldModel, ImportInspection, ModelBase, ModelOrigin, PackageAbout, PackageCandidate, PackageInstallResult } from '../character';
 import { routes as packaged } from '../../mock/binding';
 import type { MockRoute } from '../../mock/types';
 import { busyReply, type fakeImports } from './imports';
-import type { fakeOutfit } from './outfit';
 
 const picture = (label: string, from: string, to: string) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><linearGradient id="g" x2="0" y2="1"><stop stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient><rect width="96" height="96" fill="url(#g)"/><circle cx="48" cy="40" r="18" fill="#fff8"/><path d="M14 96a34 34 0 0 1 68 0z" fill="#fff8"/><title>${label}</title></svg>`)}`;
@@ -23,7 +21,6 @@ const ABOUT: PackageAbout = {
 
 const FOLDER = '/Users/demo/Downloads/角色';
 const NONE = { outfits: 0, motions: 0 };
-/** A new character with a long name, a newer 祀, the installed 陈千语, an older 佩丽卡 and an archive without character.json. */
 const PACKAGES: PackageCandidate[] = [
   { index: 0, source: `${FOLDER}/aurora.acchar`, file: 'aurora.acchar', id: 'aurora', name: '示例丁_character_package_exported_from_the_mod_workbench_v2.3.1_with_all_motions_and_outfits',
     incomingVersion: '1.0.0', installedVersion: null, relation: 'new', installedImports: NONE, chainsLost: false, ownModel: false, about: ABOUT },
@@ -47,33 +44,9 @@ const VRM: HeldModel = {
     license: { avatarPermission: 'everyone', modification: 'allowModificationRedistribution', creditNotation: 'unnecessary', licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' } },
   body: { bones: true, missing: [], expressions: 18, eyes: true, swings: true }, leftOut: [], missingTextures: [], triangles: 43000, bytes: 16791024, bases: BASES, base: 'voice_a',
 };
-const PMX = (member: string, name: string): HeldModel => ({
-  ...VRM, format: 'pmx', members: ['gene-main/Gene.pmx', 'gene-main/Gene_light.pmx'], member,
-  info: { name, author: null, version: null, license: {}, mayChange: null, thumbnail: null, comment: '示例模型\r\n(C) 示例工作室\r\nv1.0  2022/2/3\r\nv2.3  2022/10/18' },
-  body: { ...VRM.body, expressions: 180 }, leftOut: ['material_morph:青ざめ', 'material_morph:どんより', 'uv_morph:メッシュなし', 'hidden_material:イライラ'],
-  missingTextures: ['tex/hair_spa.dds', 'tex/体.png'], bytes: 75058984,
-});
-const file = (index: number, name: string, more: Partial<HeldFile>): HeldFile => ({ index, file: name, kind: 'model', also: [], model: null, error: null, ...more });
 const DENIED = { ...VRM, info: { ...VRM.info, name: '大肥鱼', author: 'NeetFan', version: null, mayChange: false, thumbnail: null, license: { avatarPermission: 'onlyAuthor', modification: 'prohibited', creditNotation: 'required' } } };
-const UNKNOWN = file(0, 'notes.txt', { kind: null, error: { code: 'unsupported_model:unknown_file', detail: 'notes.txt' } });
-
-/** The files and packages of one case. */
-function held(q: string | null): { files: HeldFile[]; packages: PackageCandidate[] } {
-  const files = (...f: HeldFile[]) => ({ files: f, packages: [] });
-  switch (q) {
-    case 'package': return { files: [], packages: [{ ...PACKAGES[0]!, name: '示例丁' } as PackageCandidate] };
-    case 'newer': return { files: [], packages: [{ ...PACKAGES[1]!, index: 0 }] };
-    case 'vrm': return files(file(0, 'clip.vrm', { model: VRM }));
-    case 'pmx': return files(file(0, 'gene.zip', { model: PMX('gene-main/Gene.pmx', 'ジェネ / Gene'), also: ['dance'] }));
-    case 'denied': return files(file(0, 'whale.vrm', { model: DENIED }));
-    case 'nobase': return files(file(0, 'clip.vrm', { model: { ...VRM, bases: [], base: null } }));
-    case 'motion': return files(file(0, 'wave.vrma', { kind: 'motion' }));
-    case 'bad': return files(file(0, 'statue.glb', { model: { ...VRM, format: 'glb', info: { name: null, author: null, version: null, comment: null, license: {}, mayChange: null, thumbnail: null },
-      leftOut: [], bytes: 77903772 }, error: { code: 'unsupported_model:no_skeleton', detail: '' } }));
-    case 'file': return files(UNKNOWN);
-    default: return { files: [], packages: PACKAGES };
-  }
-}
+/** What 重新转换 reads back of a character made from the user's own model. */
+const SOURCE: HeldFile = { index: 0, file: 'source.zip', kind: 'model', also: [], model: DENIED, error: null };
 
 /** A character made from the user's own model, as the roster lists her; her persona is blank. */
 const own = (id: string, name: string, origin: ModelOrigin): CharacterEntry => ({
@@ -84,7 +57,7 @@ const origin = (m: HeldModel): ModelOrigin => ({ kind: 'model', base: 'voice_a',
 /** The editable fields of model_tool.py's CARD. */
 const BLANK = { identity: '', personality: '', relationship: '', tone_rules: [], catchphrases: [] };
 
-export function fakeCharacterImport(progressed: ReturnType<typeof fakeImports>['progressed'], still: boolean, query: () => URLSearchParams, outfit: ReturnType<typeof fakeOutfit>['ops']) {
+export function fakeCharacterImport(progressed: ReturnType<typeof fakeImports>['progressed'], still: boolean, query: () => URLSearchParams) {
   const mine: CharacterEntry[] = query().get('own') === '1' ? [own('whale', '大肥鱼', origin(DENIED))] : [];
   const overrides: Record<string, Record<string, unknown>> = {};
   let last: { task: string; files: HeldFile[]; packages: PackageCandidate[]; rebuild: string | null } | null = null;
@@ -112,7 +85,7 @@ export function fakeCharacterImport(progressed: ReturnType<typeof fakeImports>['
       return reason === null ? { ...base, outcome: 'installed' } : { ...base, outcome: 'error' in c ? 'failed' : 'skipped', reason };
     }) };
   };
-  type Request = { step: string; task?: string; index?: number; member?: string; rebuild?: string; as?: string; name?: string; items?: { index: number; replace: boolean }[] };
+  type Request = { step: string; task?: string; rebuild?: string; name?: string; items?: { index: number; replace: boolean }[] };
   const run = async (r: Request) => {
     if (r.step === 'cancel') {
       if (converting === null || converting.task !== r.task) return { ok: false };
@@ -121,26 +94,15 @@ export function fakeCharacterImport(progressed: ReturnType<typeof fakeImports>['
     }
     if (r.step === 'inspect' && r.task === undefined) {
       const again = mine.find((c) => c.id === r.rebuild);
-      return again ? inspected({ files: [file(0, 'source.zip', { model: DENIED })], packages: [] }, again.id) : inspected(held(query().get('imp')));
+      return again ? inspected({ files: [SOURCE], packages: [] }, again.id) : inspected({ files: [], packages: PACKAGES });
     }
     if (last === null || last.task !== r.task) return refuse('scan_gone', '识别结果已失效，请重新导入');
-    const { files, packages, rebuild } = last;
+    const { packages, rebuild } = last;
     if (r.items) return install(r.items, packages);
-    if (r.as === 'dance') return { ok: true, drop: 'fake-drop' };
-    const f = files.find((x) => x.index === r.index)!;
-    if (r.step === 'inspect') {
-      f.model = PMX(r.member!, r.member!.includes('light') ? 'ジェネ / Gene (light)' : 'ジェネ / Gene');
-      return { ok: true, task: last.task, files, packages };
-    }
-    if (r.as === 'outfit') return outfit.importOutfit();
-    if (r.as === 'motion') return progressed('motion', f.file, 600, () => ({ ok: true, action: { id: 'imported_wave', title: 'wave', durationS: 3, hasBgm: false, format: 'vrma', warnings: [] } })).catch(busyReply);
     const conversion = (converting = { task: r.task!, stopped: false });
     return progressed('package', r.name!, still ? 0 : 8000, () => {
       if (conversion.stopped) return refuse('cancelled');
-      if (rebuild !== null) return { ok: true, id: rebuild, name: r.name!, leftOut: [] };
-      const id = `model${mine.length + 1}`;
-      mine.push(own(id, r.name!, origin(f.model!)));
-      return { ok: true, id, name: r.name!, leftOut: [] };
+      return { ok: true, id: rebuild, name: r.name!, leftOut: [] };
     }, () => conversion.stopped).catch(busyReply).finally(() => (converting = null));
   };
   const binding = (id: string) => ({ character_id: id, revision: 1, voice: null, motion: { driver: 'game', source: 'global' },
