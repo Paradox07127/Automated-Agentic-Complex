@@ -61,7 +61,7 @@ export function readCatalog(path: string, platform: ShellPlatform): Catalog | nu
       return [];
     }
   });
-  return { characters, defaultCharacterID: characters.some((c) => c.id === doc.defaultCharacter) ? doc.defaultCharacter : characters[0]?.id ?? null,
+  return { characters, defaultCharacterID: (characters.find((c) => c.id === doc.defaultCharacter) ?? characters.find((c) => c.renderEnabled) ?? characters[0])?.id ?? null,
     ...(damagedCharacters.length > 0 && { damagedCharacters }),
     ...(doc.defaultCharacter !== null && damagedCharacters.includes(doc.defaultCharacter) && { damagedDefault: doc.defaultCharacter }),
   };

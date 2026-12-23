@@ -406,11 +406,12 @@ test('a push of cards the bubble already had does not load a reaped bubble again
   }
 });
 
-test('what the talk key has to say opens a bubble not loaded yet, unless she is hidden', () => {
-  for (const hidden of [false, true]) {
+test('what the talk key has to say, and a failure, open a bubble not loaded yet, unless she is hidden', () => {
+  for (const hidden of [false, true]) for (const failure of [false, true]) {
     const kinds: string[] = [], h = setup({ makeWindow: (kind) => kinds.push(kind), hidden: () => hidden });
     h.desktop.start();
-    h.desktop.source.setVoiceHint({ kind: 'downloadAsk', bytes: null, source: 'apple' });
+    if (failure) h.desktop.source.addFailure('stand-in', 'damaged');
+    else h.desktop.source.setVoiceHint({ kind: 'downloadAsk', bytes: null, source: 'apple' });
     assert.equal(kinds.includes('bubble'), !hidden);
     h.done();
   }

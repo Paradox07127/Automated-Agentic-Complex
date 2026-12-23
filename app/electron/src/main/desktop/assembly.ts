@@ -447,10 +447,10 @@ export class DesktopAssembly {
     this.panels[kind].start();
   }
 
-  /** A reminder, and what the talk key has to say, show in a bubble not loaded yet too. */
+  /** A reminder, a failure, and what the talk key has to say, show in a bubble not loaded yet too. */
   private wakeForNotice(): void {
     if (!this.panels.bubble.loaded && !this.o.avatarHidden()
-      && this.source.snapshot().cards.some((c) => (c.variant === 'reminder' || c.id === VOICE_HINT_ID) && c.collapsed !== true)) this.wakeBubble();
+      && this.source.snapshot().cards.some((c) => (c.variant === 'reminder' || c.variant === 'brief' || c.id === VOICE_HINT_ID) && c.collapsed !== true)) this.wakeBubble();
   }
 
   private wakeForLine(): void {
