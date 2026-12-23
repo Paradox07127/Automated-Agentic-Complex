@@ -226,7 +226,6 @@ export interface AgenticComplexBridge {
   motion: MotionOps;
   /** 视频动捕: external mocap service connected through agentd. */
   mocap: MocapOps;
-  /** 声线包: the voice service's voices, uploaded through agentd. */
   mmd: MmdOps;
   files: FileAdopt & {
     /** voice_model: a Breeze .gguf for POST /voice/models/import;
