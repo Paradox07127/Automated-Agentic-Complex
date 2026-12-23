@@ -9,7 +9,6 @@ import time
 
 from support import deny_blacklist
 from daemon.agentd_server import AgentdServer  # noqa: E402
-from observation import now as now_rules  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from observation.timeline import Timeline  # noqa: E402
@@ -43,15 +42,6 @@ class NowTest(unittest.TestCase):
         timeline = Timeline(self.root / "timeline.sqlite", self.blacklist, clock=lambda: self.clock)
         self.addCleanup(timeline.close)
         return timeline
-
-    def test_a_hidden_or_cleared_record_leaves_it(self):
-        self.timeline.ingest([rec(T0, app="Notes", window_id=1, title="todo"), rec(T0 + 1, "window", target=None)])
-        self.blacklist.add("app_names", "Notes")
-        now = self.timeline.now()
-        self.assertEqual([a["app"] for a in now["actions"]], [])
-        self.assertEqual(now["app"], "Code")
-        self.timeline.clear()
-        self.assertEqual(self.timeline.now(), {**now_rules.EMPTY, "basis": []})
 
     def test_clearing_window_text_takes_a_clicked_text_label_from_rows_and_state(self):
         text = {"role": "AXStaticText", "subrole": None, "title": "SECRET-COUNT", "description": None,

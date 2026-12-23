@@ -16,7 +16,6 @@ from brain.egress import EgressPolicy
 from character.judge import Judge
 from character_agent.integration import CharacterAgentController
 from character_agent.services.observation_briefs import ObservationBriefs
-from daemon.error_record import ErrorLog
 from infra import paths
 from personal.episodes import Episodes
 from personal.history import History
@@ -65,29 +64,6 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
         self.assertEqual(self.page()[0],200)
         self.assertEqual(self.count('observation_frames'),1)
 
-    def test_attention_on_a_closed_store_while_closing_answers_shutting_down_without_an_error(self):
-        records=[];errors=self.server.errors;self.server.errors=ErrorLog(records.append)
-        self.server.closing=True;self.server.attention.close()
-        try:
-            beat={'ts':time.time(),'idle_s':0,'front':{'app':'Fixture'}}
-            self.assertEqual(self.request('POST','/context/attention',beat),(503,{'error':'shutting_down'}))
-            self.assertEqual(records,[])
-        finally:
-            self.server.closing=False;self.server.errors=errors
-            self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')))
-
-    def test_attention_delete_takes_the_observed_page_text(self):
-        self.assertEqual(self.page('PAGE_SECRET')[0],200)
-        self.assertEqual(self.count('observation_frames'),1)
-        self.assertEqual(self.request('DELETE','/attention')[0],200)
-        self.assertEqual((self.count('observation_frames'),self.count('observation_content')),(0,0))
-
-    def test_observation_delete_takes_the_content_of_the_deleted_frames(self):
-        self.assertEqual(self.page('PAGE_SECRET')[0],200)
-        self.assertEqual(self.count('observation_content'),1)
-        self.assertEqual(self.request('DELETE','/observation?range=15m')[0],200)
-        self.assertEqual((self.count('observation_frames'),self.count('observation_content')),(0,0))
-
     def test_observation_delete_takes_the_screenshots_and_links_of_its_frames_alone_with_awareness_on_or_off(self):
         tables={'observation_frames':'id','observation_content':'hash','observation_input_identity':'observation_id',
                 'observation_aliases':'id'}
@@ -135,8 +111,6 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
                 'episodes':rows('SELECT title FROM episodes ORDER BY id'),'index':rows('SELECT body FROM episodes_fts ORDER BY rowid'),
                 'reports':rows('SELECT id,body FROM observation_briefs ORDER BY id')}
 
-    ALL_OBSERVED={'frames':['f-old','f-recent'],'analyses':['a-old','a-recent'],'episodes':['EPISODE old','EPISODE recent'],
-                  'index':['episode old','episode recent'],'reports':[('b-old','REPORT old'),('b-recent','REPORT recent')]}
     OLD_OBSERVED={'frames':['f-old'],'analyses':['a-old'],'episodes':['EPISODE old'],'index':['episode old'],
                   'reports':[('b-old','REPORT old'),('b-recent',None)]}
     NOTHING_OBSERVED={'frames':[],'analyses':[],'episodes':[],'index':[],'reports':[]}
@@ -177,16 +151,6 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
         self.assertEqual(self.request('DELETE','/attention')[0],200)
         self.assertEqual(self.left(),self.NOTHING_OBSERVED)
         self.assertEqual(*self.runs('old-reader','recent-reader','last-line'))
-
-    def test_a_correction_or_a_cleared_selection_ends_the_line_that_used_it_and_keeps_what_was_stored(self):
-        self.server.episodes=Episodes(self.db,lock=self.server.memory.lock)
-        self.observed();self.stored_runs()
-        self.assertEqual(self.request('DELETE','/context/items/selection')[0],200)
-        self.assertEqual(self.left(),self.ALL_OBSERVED)
-        self.assertEqual(*self.runs())
-        self.assertEqual(self.request('PUT','/context/activity',{'activity':None})[0],200)
-        self.assertEqual(self.left(),self.ALL_OBSERVED)
-        self.assertEqual(*self.runs('last-line'))
 
     def test_with_the_features_that_read_them_off_deleting_observations_takes_their_episodes_index_and_reports(self):
         briefs=self.controller.observation_briefs

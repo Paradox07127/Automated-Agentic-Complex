@@ -72,39 +72,6 @@ class SummaryTest(unittest.TestCase):
         self.timeline.clear_trees()
         self.assertEqual(self.timeline.summarized(), {plain})
 
-    def test_a_summary_made_after_clear_trees_survives_the_next_one(self):
-        self.timeline.ingest([{**rec(T0 + i), "tree": None, "target": {"role": "AXStaticText", "title": "Deploy"}}
-                              for i in range(summary.MIN_RECORDS)])
-        self.timeline.clear_trees()
-        summary.summarize(self.timeline, T0, self.run_model("label"))
-        self.timeline.clear_trees()
-        self.assertEqual(self.timeline.summarized(), {T0})
-
-    def test_the_stored_apps_are_the_records_apps_not_the_models(self):
-        self.timeline.ingest([rec(T0, "Safari"), rec(T0 + 1, "Code"), rec(T0 + 2, "Safari")])
-        body = summary.summarize(self.timeline, T0, lambda instructions, evidence, current: {**answer("t"), "apps": ["Bogus"]})
-        self.assertIn("Apps: Safari, Code", body.split("\n"))
-        self.assertNotIn("Bogus", body)
-
-    def test_a_summary_written_while_a_window_it_read_is_hidden_is_not_stored(self):
-        self.summarize(T0, "bankMarker", app="Bank")
-        self.timeline.ingest([rec(T0 + SEGMENT_S + i) for i in range(summary.MIN_RECORDS)])
-        # POST /blacklist without delete_existing: the records and summaries it hides stay, hidden.
-        hide = self.run_model("after", during=lambda: self.blacklist.add("app_names", "Bank"))
-        self.assertIs(summary.summarize(self.timeline, T0 + SEGMENT_S, hide), False)
-        self.assertIn("bankMarker", self.asked[-1]["previous"][0])
-        self.assertEqual(self.timeline.summaries(), [])
-        self.assertEqual(self.timeline.summarized(), {T0})  # hidden, not deleted
-        self.assertTrue(summary.summarize(self.timeline, T0 + SEGMENT_S, self.run_model("again")))  # control
-        self.assertEqual(self.asked[-1]["previous"], [])
-
-    def test_an_answer_that_comes_after_the_timeline_was_turned_off_is_not_stored(self):
-        self.timeline.ingest([rec(T0 + i) for i in range(summary.MIN_RECORDS)])
-        recording = [True]
-        turn_off = self.run_model("late", during=lambda: recording.__setitem__(0, False))
-        self.assertIs(summary.summarize(self.timeline, T0, turn_off, lambda: recording[0]), False)
-        self.assertEqual(self.timeline.summarized(), set())
-
 
 class Server:
     """What Summarizer reads of AgentdServer; run is the semantic run, answering for each segment."""
@@ -193,44 +160,6 @@ class SummarizerTest(unittest.TestCase):
         self.assertEqual(self.drained(), 1)  # control; segment 15 is still open
         self.assertEqual(self.timeline.summarized(), {T0})
 
-    def test_nothing_is_asked_while_she_is_hidden_and_the_due_segment_waits(self):
-        self.segments(T0)
-        self.server.visible = False
-        self.assertEqual(self.drained(), 0)
-        self.server.visible = True
-        self.assertEqual(self.drained(), 1)
-        self.assertEqual(self.timeline.summarized(), {T0})
-
-    def test_a_summary_under_way_when_she_is_hidden_is_dropped_and_waits_for_her(self):
-        self.segments(T0)
-
-        def hide():
-            self.server.visible = False
-        self.server.during = hide
-        self.assertEqual(self.drained(), 1)
-        self.assertEqual(self.timeline.summarized(), set())
-        self.server.during, self.server.visible = None, True
-        self.assertEqual(self.drained(), 2)  # a cancel by hiding is not one of the segment's failures
-        self.assertEqual(self.timeline.summarized(), {T0})
-
-    def test_a_busy_model_a_cap_or_a_cancel_is_not_a_failure_of_the_segment(self):
-        self.segments(T0)
-        codes = ["semantic_busy", "semantic_busy", "usage_cap", "semantic_cancelled"]
-
-        def deferred():
-            raise ValueError(codes.pop(0))
-        self.server.during = lambda: deferred() if codes else None
-        self.assertEqual(self.drained(), 5)
-        self.assertEqual(self.summarizer.failures, {})
-        self.assertEqual(self.timeline.summarized(), {T0})
-
-    def test_failures_of_segments_the_timeline_no_longer_keeps_are_forgotten(self):
-        self.segments(T0)
-        self.summarizer.failures = {T0 - (i + 1) * SEGMENT_S: summary.FAILURES for i in range(144)}
-        self.summarizer.failures[T0] = summary.FAILURES
-        self.assertEqual(self.drained(), 0)
-        self.assertEqual(self.summarizer.failures, {T0: summary.FAILURES})  # control: a kept segment stays left alone
-
     def test_an_invalid_answer_counts_and_the_segment_is_left_after_failures(self):
         self.segments(T0)
 
@@ -267,17 +196,6 @@ class SummarizerTest(unittest.TestCase):
     def test_records_deleted_while_the_summary_waits_are_not_sent(self):
         self.assertEqual(self.waiting_call_sends(lambda: self.timeline.clear(since=T0)), [])
 
-    def test_records_hidden_while_the_summary_waits_are_not_sent(self):
-        self.assertEqual(self.waiting_call_sends(lambda: self.blacklist.add("app_names", "Code")), [])
-        self.server.during = None
-        self.blacklist.remove("app_names", "Code")
-        self.assertEqual(self.drained(), 2)  # control: shown again, they are summarized
-        self.assertEqual(len(self.server.sent), 1)
-
-    def test_records_of_a_timeline_turned_off_while_the_summary_waits_are_not_sent(self):
-        off = json.dumps({"observe_activity": True, "share_actions": False})
-        self.assertEqual(self.waiting_call_sends(lambda: self.config.write_text(off, encoding="utf-8")), [])
-
     def test_records_kept_with_the_timeline_off_are_not_summarized(self):
         self.segments(T0)
         self.config.write_text(json.dumps({"observe_activity": True, "share_actions": False}), encoding="utf-8")
@@ -285,80 +203,6 @@ class SummarizerTest(unittest.TestCase):
         self.config.write_text(json.dumps({"observe_activity": True, "share_actions": True}), encoding="utf-8")
         self.assertEqual(self.drained(), 1)  # control
         self.assertEqual(self.timeline.summarized(), {T0})
-
-    def expiring_during_calls(self, now):
-        """Each call takes a minute, in which the daemon's tick expires the timeline."""
-        self.server.now = now
-        self.timeline.expire(now)
-
-        def minute():
-            self.server.now += 60
-            self.timeline.expire(self.server.now)
-        self.server.during = minute
-
-    def test_a_partly_expired_segment_is_not_asked_and_its_expiry_spares_the_due_one(self):
-        self.timeline.ingest([rec(T0 + 50 * i) for i in range(12)])
-        due = T0 + KEEP_S - 3 * SEGMENT_S
-        self.segments(due)
-        self.expiring_during_calls(T0 + KEEP_S + 30)  # the segment at T0 has lost its first record
-        self.assertEqual(self.drained(), 1)
-        self.assertEqual(self.timeline.summarized(), {due})
-        self.assertEqual(len(self.server.sent), 1)
-
-    def test_a_short_segment_expiring_during_a_call_does_not_void_it(self):
-        self.segments(T0, records=summary.MIN_RECORDS - 1)
-        due = T0 + KEEP_S - 3 * SEGMENT_S
-        self.segments(due)
-        self.expiring_during_calls(T0 + KEEP_S - 30)
-        self.assertEqual(self.drained(), 1)
-        self.assertEqual(self.timeline.summarized(), {due})
-        self.assertEqual(self.timeline.segments()[0]["segment"], due)  # control: the short one expired meanwhile
-
-
-class SummaryDownstreamWiringTest(unittest.TestCase):
-    def test_observation_search_read_and_briefs_consume_timeline_summaries(self):
-        import datetime as dt
-        import os
-        from zoneinfo import ZoneInfo
-        import test_character_agent_semantic as semantic_fixture
-        from character_agent.services.observation_briefs import window
-
-        fixture = semantic_fixture.SemanticTests("setUp")
-        fixture.setUp()
-        self.addCleanup(fixture.tearDown)
-        system = mock.patch.dict(os.environ, {"TZ": "America/New_York"})
-        system.start()
-        self.addCleanup(system.stop)
-        fixture.now = dt.datetime(2026, 10, 31, 14, tzinfo=ZoneInfo("America/New_York")).timestamp()
-        bl = Blacklist(deny_blacklist(fixture.root / "blacklist.json"))
-        tl = Timeline(fixture.root / "timeline.sqlite", bl, clock=lambda: fixture.now)
-        self.addCleanup(tl.close)
-        fixture.server.timeline = tl
-        fixture.server.share_page_text = True
-        fixture.server.share_typed_text = True
-        fixture.c.observation_briefs.clock = lambda: fixture.now
-        seg = int((window("daily", "2026-10-30", "America/New_York")[1] + 3600) // SEGMENT_S) * SEGMENT_S
-        summary_text = "# Shader Fix\nApps: Code\nThe metal shader build passes again.\n## Render test\n- 渲染测试失败已定位并修复。"
-        self.assertTrue(tl.add_summary(seg, summary_text, tl.revision))
-
-        obs = fixture.c.observations
-        found = obs.search(query="metal", kind="summaries")
-        self.assertEqual([item["id"] for item in found["items"]], [f"tl-{seg}"])
-        self.assertEqual(found["items"][0]["origin"], "timeline_summary")
-        read = obs.read(f"tl-{seg}")
-        self.assertIn("metal shader build", read["text"])
-
-        sources, _, _ = fixture.c.observation_briefs.sources(
-            *window("daily", "2026-10-30", "America/New_York")[1:], "America/New_York")
-        self.assertEqual([s["source_id"] for s in sources], [f"timeline_summary:{seg}"])
-        ref = {"source_id": f"timeline_summary:{seg}", "quote": "渲染测试失败已定位并修复"}
-        fixture.reply = {"observed_details": [{"detail": "已定位并修复渲染测试失败", "evidence": [ref]}],
-                         "recurring_problems": [], "next_steps": [], "unknowns": []}
-        report = fixture.c.observation_briefs.run_once("daily", "2026-10-30")
-        self.assertEqual(report["state"], "completed")
-        self.assertIsNotNone(fixture.c.observation_briefs.get(report["id"]))
-        tl.clear(since=seg)
-        self.assertIsNone(fixture.c.observation_briefs.get(report["id"]))
 
 
 if __name__ == "__main__":

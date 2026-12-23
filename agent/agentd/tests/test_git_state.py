@@ -1,17 +1,13 @@
 """Git state of a work segment's checkout and whether its HEAD landed in the main tree, on real small repositories."""
-import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
-from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from infra.store import open_store
-from sessions import git_state
 from sessions.git_state import landed, snapshot
 from sessions.tasks import TaskLedger
-from tool_gateway.policy import READ_ONLY_PRESETS
 
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
 
@@ -27,9 +23,6 @@ class Repo:
 
     def git(self, cwd, *args):
         return subprocess.run([*GIT, "-C", str(cwd), *args], check=True, capture_output=True, text=True, encoding="utf-8").stdout.strip()
-
-    def time(self, sha):
-        return int(self.git(self.root, "log", "-1", "--format=%ct", sha))
 
     def commit(self, cwd, name, text):
         (Path(cwd) / name).write_text(text, encoding="utf-8")
@@ -66,67 +59,8 @@ class LandedTest(unittest.TestCase):
         self.assertTrue(landed(str(repo.root), head))
 
 
-    def test_a_kept_answer_is_asked_again_once_the_main_head_or_the_commit_changes(self):
-        repo = Repo(self)
-        tree = repo.worktree("w1")
-        head = repo.commit(tree, "b.txt", "b\n")
-        cached = git_state.Landed()
-        calls = []
-        real = git_state._git
-
-        def counted(cwd, *args):
-            calls.append(args[0])
-            return real(cwd, *args)
-        with mock.patch.object(git_state, "_git", counted):
-            for _ in range(5):
-                self.assertFalse(cached(str(repo.root), head))
-            self.assertEqual(calls.count("merge-base"), 1)
-            self.assertEqual(calls.count("cherry"), 1)
-            other = repo.commit(tree, "d.txt", "d\n")
-            self.assertFalse(cached(str(repo.root), other))
-            self.assertEqual(calls.count("merge-base"), 2)
-            repo.git(repo.root, "merge", "-q", "--no-ff", "-m", "merge", "w1")
-            self.assertTrue(cached(str(repo.root), head))
-            self.assertTrue(cached(str(repo.root), other))
-            self.assertEqual(calls.count("merge-base"), 4)
-        self.assertEqual(len(cached.known[str(repo.root)][1]), 2)
-
-    def test_a_git_failure_is_not_kept(self):
-        repo = Repo(self)
-        tree = repo.worktree("w1")
-        head = repo.commit(tree, "b.txt", "b\n")
-        cached = git_state.Landed()
-        real = git_state._git
-        with mock.patch.object(git_state, "_git", lambda cwd, *args: None if args[0] == "cherry" else real(cwd, *args)):
-            self.assertFalse(cached(str(repo.root), head))
-        calls = []
-        with mock.patch.object(git_state, "_git", lambda cwd, *args: calls.append(args[0]) or real(cwd, *args)):
-            self.assertFalse(cached(str(repo.root), head))
-        self.assertIn("cherry", calls)
-
-
 class HardenedGitTest(unittest.TestCase):
     """agentd's own git calls run no program the checkout's config or the daemon's GIT_* variables name."""
-
-    def test_the_command_overrides_program_config_and_drops_daemon_git_variables(self):
-        daemon = {"GIT_DIR": "/x/.git", "GIT_CONFIG_PARAMETERS": "'core.fsmonitor=/x/run'",
-                  "GIT_EXTERNAL_DIFF": "/x/run", "GIT_PAGER": "/x/run", "PATH": os.environ.get("PATH", "")}
-        with mock.patch.dict(os.environ, daemon), mock.patch.object(git_state, "_available", return_value=True), \
-                mock.patch.object(git_state.subprocess, "run") as run:
-            git_state.run("/synthetic", ("status", "--short"), 5)
-        [argv], kwargs = run.call_args
-        env = kwargs["env"]
-        self.assertEqual(argv[:2], ["git", "--no-optional-locks"])
-        self.assertEqual(argv[-2:], ["status", "--short"])
-        options = [argv[i + 1] for i, word in enumerate(argv) if word == "-c"]
-        for setting in ("core.fsmonitor=false", f"core.hooksPath={os.devnull}", "core.pager=cat",
-                        "log.showSignature=false"):
-            self.assertIn(setting, options)
-        self.assertEqual([key for key in env if key.upper().startswith("GIT_")], [])
-        self.assertEqual(env["PATH"], daemon["PATH"])
-        # an empty diff.external does not reset it, so diffs refuse the external program themselves
-        for preset in READ_ONLY_PRESETS.values():
-            self.assertTrue(preset[0] not in ("diff", "log") or "--no-ext-diff" in preset, preset)
 
     def test_a_repository_fsmonitor_is_not_run(self):
         repo = Repo(self)

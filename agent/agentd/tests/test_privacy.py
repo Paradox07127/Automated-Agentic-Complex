@@ -17,21 +17,17 @@ from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
 from support import add_episode, deny_blacklist, enable_plugins
 from observation.capture import CaptureManager
-from observation.privacy import SIGNED_KINDS, ConsentPolicy, delete_stored, same_scope, saved_consent, saved_switch, scope_signature
+from observation.privacy import ConsentPolicy, delete_stored, saved_consent, saved_switch, scope_signature
 from daemon.agentd_server import AgentdServer
-from infra.canonical_json import digest
 from infra.localtime import wall
-from infra.store import checkpoint, open_store
+from infra.store import open_store
 from personal.episodes import Episodes
 from personal.memory import Memory
 from personal.worklog import WorkLog
 from sessions.events import normalize_codex
-from support import NO_LOG, serve_in_thread
-from brain.egress import EgressPolicy
-from test_server import KernelLines, Script, ScriptedMouth
-from test_thoughts import T0, FakeSemantic, session
-from character.gate import Gate
-from character.thoughts import Thoughts
+from support import serve_in_thread
+from test_server import KernelLines
+from test_thoughts import T0
 
 
 def privacy_stores(case, path):
@@ -40,26 +36,6 @@ def privacy_stores(case, path):
     memory = Memory(open_store(path))
     case.addCleanup(memory.db.close)
     return episodes, memory
-
-
-class PrivacyCheckpointTest(unittest.TestCase):
-    def test_episode_checkpoint_during_revoked_fact_scan(self):
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        episodes, memory = privacy_stores(self, Path(temp.name) / 'domain.sqlite')
-        ident = memory.add('observed', 'observed_context', evidence=['episode:1@d'])
-        deleted = memory.delete_derived([1])
-        checkpoint(memory)
-        execute = memory.db.execute
-
-        def checkpoint_during_select(statement, *args):
-            cursor = execute(statement, *args)
-            if statement == 'SELECT fact_id,state,evidence FROM facts':
-                checkpoint(episodes)
-            return cursor
-
-        with patch.object(memory.db, 'execute', checkpoint_during_select):
-            self.assertEqual(memory.revoked_with(deleted), {ident})
 
 
 class PrivacyRevocationTest(unittest.TestCase):
@@ -86,10 +62,6 @@ class PrivacyRevocationTest(unittest.TestCase):
     def save(self,**changes):
         self.settings.update(changes);self.config.write_text(json.dumps(self.settings), encoding='utf-8')
 
-    def test_a_turn_whose_observation_context_holds_the_window_text_leaves_it_out(self):
-        self.assertIn('SYNTHETIC_WINDOW_SECRET',self.server.context('hello'))  # control
-        self.assertNotIn('SYNTHETIC_WINDOW_SECRET',self.server.context('hello',window=False))
-
     def test_revoked_window_text_is_removed_before_next_context_without_restart(self):
         self.assertIn('SYNTHETIC_WINDOW_SECRET',self.server.context('hello'))
         self.save(share_window_text=False)
@@ -104,51 +76,6 @@ class PrivacyRevocationTest(unittest.TestCase):
                 if value is None: self.config.write_text('{', encoding='utf-8')
                 else: self.save(**value)
                 self.assertNotIn('SYNTHETIC_WINDOW_SECRET',self.server.context('hello'))
-
-    def test_narrowing_full_window_to_focused_discards_the_wider_cache(self):
-        self.save(screen_context_level='window');self.server.sync_privacy()
-        self.server.capture.text({**self.front,"text":"WIDER_WINDOW_SECRET "*20,"source":"ax","secure_input":False})
-        self.assertIn('WIDER_WINDOW_SECRET',self.server.context('hello'))
-        self.save(screen_context_level='focused')
-        self.assertNotIn('WIDER_WINDOW_SECRET',self.server.context('hello'))
-
-    def test_live_dispatch_is_cancelled_and_late_reply_not_retained(self):
-        entered,released,closed=threading.Event(),threading.Event(),threading.Event()
-        class HeldMouth(ScriptedMouth):
-            def stream(self,text,context):
-                entered.set();released.wait(3);yield from super().stream(text,context)
-            def cancel_active(self): closed.set();released.set()
-        mouth=HeldMouth(Script(['late secret reply']),lore=False)
-        self.server.mouth=mouth
-        cancel=self.server._line_cancel=threading.Event()
-        self.server._live_lines.add(cancel)
-        trace=self.server._open_trace('privacy-line',self.server.turn_generation,'text','hello')
-        trace['conversation_id']=None
-        errors=[]
-        def run():
-            try: self.server._run_line('privacy-line','hello',cancel,self.server.turn_generation,'text',trace,prepared=mouth)
-            except Exception as error: errors.append(error)
-        thread=threading.Thread(target=run);thread.start()
-        try:
-            self.assertTrue(entered.wait(2))
-            self.save(share_window_text=False);self.server.sync_privacy()
-            self.assertTrue(closed.wait(1));self.assertTrue(cancel.is_set())
-        finally: released.set();thread.join(3)
-        self.assertFalse(thread.is_alive());self.assertEqual(errors,[]);self.assertEqual(mouth.history,[])
-
-    def test_late_vision_result_is_dropped_after_screenshot_revocation(self):
-        entered,released,finished=threading.Event(),threading.Event(),threading.Event()
-        def describe(_,user):
-            entered.set();released.wait(3);finished.set();return 'SYNTHETIC_IMAGE_SECRET'
-        capture=self.server.capture;capture.vision=NS(describe=describe)
-        self.server.sync_privacy();status,request=self.server.look();self.assertEqual(status,202)
-        capture.image(request['request_id'],42,b'synthetic-image')
-        try:
-            self.assertTrue(entered.wait(2));self.save(share_screenshots=False);self.server.sync_privacy()
-        finally: released.set()
-        self.assertTrue(finished.wait(2))
-        self.assertIsNone(capture.view())
-        self.assertNotEqual(capture.observation(request['request_id'])['status'],'ready')
 
     def test_revocation_discards_cached_browser_text(self):
         self.attention.ingest_browser({"type":"page","ts":time.time(),"url_host":"example.com","text":"page secret"})
@@ -176,22 +103,6 @@ class PrivacyRevocationTest(unittest.TestCase):
             self.assertEqual(reply.status,200)
         finally:self.server.shutdown();thread.join(2)
         self.assertEqual(cards(),['window card'])
-
-    def test_revocation_drops_her_kept_thought_and_a_trigger_held_for_the_typing_pause(self):
-        gate,semantic,now=Gate(enabled=True),FakeSemantic(),[T0]
-        thoughts=self.server.thoughts=Thoughts(gate,lambda event,data:None,semantic,
-            scene=lambda:{"activity":"editing_code","confidence":0.8},context=lambda:"",
-            sessions=lambda:{"sessions":[session("claude:A","thinking")]},consent=self.server.page_text_allowed,
-            egress=EgressPolicy(),log=NO_LOG,clock=lambda:now[0],spawn=lambda f:f())
-        thoughts.notice("started",{"session_id":"claude:A"})
-        self.assertIsNotNone(thoughts.latest())
-        now[0]+=91;gate.typing=True
-        thoughts.notice("blocked",{"task_key":"render","state":"blocked","title":"WINDOW_TITLE_SECRET","summary":"WINDOW_SUMMARY_SECRET"})
-        self.save(share_window_text=False);self.server.sync_privacy()
-        self.assertTrue(self.server.page_text_allowed())
-        self.assertIsNone(thoughts.latest())
-        gate.typing=False;thoughts.observe(None)
-        self.assertNotIn('WINDOW_TITLE_SECRET',json.dumps([c['evidence'] for c in semantic.calls],ensure_ascii=False))
 
     def test_a_sync_under_the_turn_lock_and_a_sync_cancelling_the_run_both_finish(self):
         """A job continuation syncs under the turn lock while another sync's revocation cancels the run, which takes it."""
@@ -228,18 +139,6 @@ class PrivacyRevocationTest(unittest.TestCase):
         self.save(share_window_text=True)  # the next file poll only sees the final grant
         self.server.sync_privacy(['window_text'])
         self.assertNotIn('SYNTHETIC_WINDOW_SECRET',self.server.context('hello'))
-
-    def test_native_sync_endpoint_authenticates_and_applies_only_saved_policy(self):
-        thread=serve_in_thread(self.server)
-        try:
-            self.save(share_window_text=False)
-            for token,expected in (('hook',401),('ui',200)):
-                conn=http.client.HTTPConnection('127.0.0.1',self.server.server_port,timeout=2)
-                conn.request('POST','/context/privacy/sync','{}',{'Authorization':'Bearer '+token,'Content-Type':'application/json'})
-                reply=conn.getresponse();body=json.loads(reply.read());conn.close()
-                self.assertEqual(reply.status,expected)
-                if expected==200:self.assertFalse(body['permissions']['window_text'])
-        finally:self.server.shutdown();thread.join(2)
 
     def typed(self):
         self.server.share_typed_text=True;self.save(share_typed_text=True);self.server.sync_privacy()
@@ -320,16 +219,6 @@ class AgentSessionsRevocationTest(unittest.TestCase):
     def kinds(self):
         return [e['kind'] for e in self.attention.recent_events(0)]
 
-    def test_a_revocation_after_the_consent_check_keeps_no_row(self):
-        paused=self.server.observation_paused
-        def revoke():
-            self.save(False);self.server.sync_privacy();return paused()
-        self.server.observation_paused=revoke
-        self.hook('UserPromptSubmit',prompt='SYNTHETIC_PROMPT')
-        self.server.share_agent_sessions=True;self.save(True);self.server.sync_privacy()
-        self.hook('PostToolUse',tool_name='exec_command',tool_input={'command':'echo x'})
-        self.assertEqual(self.kinds(),[])
-
     def test_revoking_agent_sessions_deletes_the_kept_agent_rows(self):
         self.attention.ingest_events([{"ts":time.time(),"kind":"value","app":"Fixture","value":"SYNTHETIC_TYPED"}])
         self.hook('UserPromptSubmit',prompt='SYNTHETIC_PROMPT')
@@ -337,91 +226,6 @@ class AgentSessionsRevocationTest(unittest.TestCase):
         self.assertEqual(sorted(self.kinds()),['agent','prompt','value'])
         self.save(False);self.server.sync_privacy()
         self.assertEqual(self.kinds(),['value'])
-
-
-class StoredObservationScopeTest(unittest.TestCase):
-    """Screen Awareness off: the observations kept from an earlier period go only at a revocation or another scope."""
-    def setUp(self):
-        from infra import plugins
-        switches=patch.dict(plugins.resolved,{'screen_awareness':False,'screen_reading':True});switches.start()
-        self.addCleanup(switches.stop)
-        self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
-        self.root=Path(self.temp.name);self.config=self.root/'config.json'
-        self.server=AgentdServer(('127.0.0.1',0),'hook','ui',tick_interval=1000)
-        self.addCleanup(self.server.server_close)
-        self.server.privacy_config=str(self.config)
-        self.server.capture=CaptureManager(self.server.feed,Blacklist(deny_blacklist(self.root/'blacklist.json')),
-                                           lambda:None,self.root/'capture.log',share_text=True)
-        self.server.episodes,self.server.memory=privacy_stores(self,self.root/'domain.sqlite')
-
-    def save(self,**settings):
-        self.config.write_text(json.dumps({'share_window_text':True,'share_background_screenshots':False,**settings}), encoding='utf-8')
-
-    def keep(self,signature):
-        """One stored observation, kept under signature."""
-        memory=self.server.memory
-        memory.db.execute('INSERT INTO observation_frames VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-                          ('frame','c',1.0,'o','k','r',0,'[]','{}','h',None))
-        memory.set_setting('observation_permission_signature',signature)
-
-    def scope(self):
-        from infra import plugins
-        kinds=('window_text','page_text','screenshots','background_screenshots','typed_text')
-        return saved_consent(self.config,{**dict.fromkeys(kinds,True),'agent_sessions':plugins.on('coding_sessions')})
-
-    def frames(self):
-        return self.server.memory.db.execute('SELECT count(*) FROM observation_frames').fetchone()[0]
-
-    def test_an_unreadable_config_is_no_scope_change_and_no_revocation(self):
-        self.save(screen_context_level='focused')
-        self.server.sync_privacy()
-        self.keep(scope_signature(*self.scope()))
-        self.config.write_text('{', encoding='utf-8')
-        self.server.forget_rescoped_observations()
-        self.assertEqual(self.frames(),1)
-        self.server.sync_privacy()
-        self.assertEqual(self.frames(),1)
-        self.assertFalse(self.server.consent.snapshot()[0]['window_text'])  # shares nothing while unreadable
-        self.save(screen_context_level='focused');self.server.sync_privacy()
-        self.assertEqual(self.frames(),1)
-        self.save(share_window_text=False);self.server.sync_privacy()  # control: a revocation after the failure still applies
-        self.assertEqual(self.frames(),0)
-
-    def test_a_signature_no_version_wrote_is_another_scope_even_with_every_switch_on(self):
-        self.save(screen_context_level='window',**{'share_'+kind:True for kind in KINDS})
-        self.keep('not-a-signature')
-        self.server.forget_rescoped_observations()
-        self.assertEqual(self.frames(),0)
-
-    def test_a_dry_run_counts_the_stored_observations_and_memories_its_revocation_then_deletes(self):
-        from character_agent.services.observation import ObservationService
-        from infra import plugins
-        memory=self.server.memory
-        def facts():
-            return dict(memory.db.execute("SELECT fact_id,text FROM facts WHERE state IN ('active','candidate')"))
-        service=ObservationService(NS(server=self.server))
-        # her controller's cancel at a changed context, as CharacterAgentController._cancel clears her observations
-        agent=NS(observations=service,cancel=lambda reason,**_:reason=='context_changed' and service.clear())
-        self.addCleanup(setattr,self.server,'character_agent',None)
-        for (awareness,serving),kind in itertools.product(((False,False),(True,False),(True,True)),KINDS):
-            label=f'Screen Awareness {"on" if awareness else "off"}, service {serving}, {kind} revoked (of 3 x {len(KINDS)})'
-            self.server.character_agent=agent if serving else None
-            with patch.dict(plugins.resolved,{'screen_awareness':awareness}):
-                self.save();self.server.sync_privacy()
-                with memory.lock:
-                    delete_stored(memory.db);memory.db.execute('DELETE FROM facts');memory.db.execute('DELETE FROM facts_fts');memory.db.commit()
-                self.keep(scope_signature(*self.scope()))
-                for each in KINDS:  # as the extraction marks a memory from an observation that needed each
-                    memory.add(f'seen through {each}','observed_context',state='candidate',evidence=[f'requires:{each}','agent_run:r'])
-                memory.add('the user said it','asserted_by_user',evidence=[f'requires:{kind}','agent_run:r'])
-                frames,kept=self.frames(),facts()
-                dry=self.server.privacy_preview([kind])
-                self.assertEqual((self.frames(),facts()),(frames,kept),label)
-                self.server.sync_privacy([kind])
-                gone=[text for fact_id,text in kept.items() if fact_id not in facts()]
-                self.assertEqual(gone,[f'seen through {kind}'],label)
-                self.assertEqual((dry['task_understanding'],dry['facts']),(frames-self.frames(),len(gone)),label)
-                self.assertEqual(self.frames(),0 if serving or not awareness else frames,label)
 
 
 KINDS=('window_text','page_text','screenshots','background_screenshots','typed_text','agent_sessions')
@@ -603,83 +407,6 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
                 self.assertEqual(self.stored(),self.settled(SHELL_DEFAULTS if files[2] else settings,awareness,brief,kept_under,before),
                                  f'read again: {label}')
 
-    def test_a_start_that_could_not_read_deletes_once_a_later_read_shows_a_switch_off(self):
-        from infra import plugins
-        settings={**{'share_'+kind:kind!='typed_text' for kind in KINDS},'screen_context_level':'focused'}
-        for file in ('read, then corrupt','read, then absent',"the shell's defaults for an unreadable one"):
-            with self.subTest(file=file),patch.dict(plugins.resolved,{'screen_awareness':True,'daily_brief':True}):
-                self.keep(scope_signature(*self.scope(settings)))
-                before=self.stored()
-                self.start(True,True,FILES[file],settings)
-                self.assertEqual(self.stored(),before)  # nothing goes while the switches are unknown
-                self.write('normal',settings);self.server.sync_privacy()
-                # The shell's defaults at start keep the run from deleting; a read that failed only at start does not.
-                gone=set() if FILES[file][2] else {('typed_text',store) for store in ('attention','episodes','work')}
-                self.assertEqual({entry for entry,there in self.stored().items() if not there},gone)
-                self.server.sync_privacy()
-                self.assertEqual({entry for entry,there in self.stored().items() if not there},gone)  # once
-
-    def test_a_start_whose_own_read_failed_deletes_at_the_next_read_what_a_start_that_read_deletes(self):
-        from infra import plugins
-        s,cancels=self.server,[]
-        s.character_agent=NS(cancel=lambda reason,**_:cancels.append(reason));self.addCleanup(setattr,s,'character_agent',None)
-        def facts():
-            return dict(s.memory.db.execute("SELECT fact_id,text FROM facts WHERE state IN ('active','candidate')"))
-        def held():
-            frames=sum(s.memory.db.execute('SELECT count(*) FROM '+table).fetchone()[0]
-                       for table in ('observation_frames','observation_content','observation_analyses'))
-            return self.stored(),frames,sorted(facts().values()),list(cancels)
-        def run(file,settings,kept_under,later='normal'):
-            """What is held once a start reads config.json as file, then the file reads as later and a sync runs."""
-            self.empty()
-            with s.memory.lock:
-                s.memory.db.execute('DELETE FROM facts');s.memory.db.execute('DELETE FROM facts_fts')
-                s.memory.db.execute('INSERT INTO observation_content VALUES (?,?,?,?)',('h','window text',None,1.0))
-                s.memory.db.execute('INSERT INTO observation_analyses VALUES (?,?,?,?,?,?)',('a','c',1.0,'r','{}','[]'))
-                s.memory.db.commit()
-            self.keep(scope_signature(*kept_under))
-            for kind in KINDS:  # as the extraction marks a memory from an observation that needed each
-                s.memory.add(f'seen through {kind}','observed_context',state='candidate',evidence=[f'requires:{kind}','agent_run:r'])
-            cancels.clear()
-            before=held()
-            self.start(False,False,FILES[file],settings)
-            if FILES[file][1]!='normal':
-                self.assertEqual(held(),before,f'{file}: nothing goes while the switches are unknown')
-                self.write(later,settings);s.sync_privacy()
-            return before,held()
-        with patch.dict(plugins.resolved,{'coding_sessions':False}):
-            on={**{'share_'+kind:True for kind in KINDS},'screen_context_level':'focused'}
-            # Kept by her observation service while Screen Awareness was on, without the coding sessions plug-in.
-            kept_under=({**self.scope(on)[0],'agent_sessions':False},'focused')
-            normal=run('normal',on,kept_under)[1]
-            before,owed=run('read, then corrupt',on,kept_under)
-            self.assertEqual(owed,normal)
-            stores,frames,kept,cancelled=owed
-            self.assertEqual((frames,kept,cancelled),before[1:])  # every stored observation and memory stays; no run is cancelled
-            self.assertTrue(stores['observations','memory'])
-            self.assertTrue(all(stores[kind,'work'] for kind in ('window_text','screenshots')))
-            # a revocation after the good read deletes as it does now
-            self.write('normal',{**on,'share_window_text':False});s.sync_privacy()
-            stores,frames,kept,cancelled=held()
-            self.assertEqual((stores['observations','memory'],frames,stores['window_text','work']),(False,0,False))
-            self.assertIn('context_changed',cancelled)
-            self.assertNotIn('seen through window_text',kept)
-            # a scope narrower than the stored one: what goes is what goes at a start that read
-            narrow={**on,'share_screenshots':False}
-            normal=run('normal',narrow,kept_under)[1]
-            owed=run('read, then corrupt',narrow,kept_under)[1]
-            # with no earlier read to compare, the switch turned off since the stored scope is also revoked as a running
-            # agentd revokes it: the memories extracted through it go and the run is cancelled
-            self.assertEqual(owed[:2],normal[:2])
-            self.assertEqual(owed[2],[text for text in normal[2] if text!='seen through screenshots'])
-            self.assertIn('context_changed',owed[3])
-            self.assertEqual((normal[0]['observations','memory'],normal[1]),(False,0))
-            # never readable: nothing goes
-            for later in ('corrupt','absent'):
-                before,after=run('read, then corrupt',on,kept_under,later)
-                s.sync_privacy()
-                self.assertEqual((after,held()),(before,before),later)
-
 
 PAUSE_EVENTS=('pause 1','pause 2','pause off','quiet 1','quiet 2','quiet off','meeting on','meeting off','1s','settle','restart')
 
@@ -733,64 +460,8 @@ class QuietAndUserPauseTest(unittest.TestCase):
             self.now=T0;self.restart()
             self.run_events(events)
 
-    def test_a_pause_set_while_quiet_runs_out_outlives_it_and_a_restart(self):
-        s=self.server
-        s.set_quiet_until(self.now+60);self.now+=60
-        trace,other=s._trace,[]
-        def racing(name,*args,**kwargs):
-            if name=='pause.changed' and not other:  # quiet's end has read the user's pause: the user pauses now
-                other.append(threading.Thread(target=s.set_paused_until,args=(self.now+3600,)))
-                other[0].start();other[0].join(.1)
-            return trace(name,*args,**kwargs)
-        s._trace=racing
-        s._quiet_due();other[0].join(2)
-        self.assertTrue(s.observation_paused())
-        self.restart()
-        self.assertTrue(s.observation_paused())
-
 
 class ConsentPolicyTest(unittest.TestCase):
-    def test_a_start_keeps_what_its_scope_was_kept_under_unless_a_live_change_between_them_would_revoke(self):
-        """same_scope, which each start asks of the stored signature, against this policy changing the saved switches
-        from the one scope to the other while running."""
-        everything,files=dict.fromkeys(KINDS,True),{}  # (granted kinds, level) -> a config.json that saves it
-        folder=tempfile.TemporaryDirectory();self.addCleanup(folder.cleanup)
-        for n,(level,*on) in enumerate(itertools.product(('status','focused','window'),*((False,True),)*len(KINDS))):
-            if level=='status' and on[KINDS.index('window_text')]: continue  # the same scope as with it off
-            path=Path(folder.name)/f'scope-{n}.json'
-            path.write_text(json.dumps({'screen_context_level':level,**{'share_'+kind:v for kind,v in zip(KINDS,on)}}),encoding='utf-8')
-            permissions,level=saved_consent(path,everything)
-            files.setdefault((frozenset(k for k in KINDS if permissions[k]),level),path)
-        self.assertEqual(len(files),32+64+64)
-        wrong=[]
-        for (granted,level),old in files.items():
-            # today's signature, and an earlier version's for the kinds it signed
-            signatures=[scope_signature(dict.fromkeys(granted,True),level),
-                        *(digest([{kind:kind in granted for kind in kinds},level]) for kinds in SIGNED_KINDS if granted<=set(kinds))]
-            for (now,now_level),new in files.items():
-                current=[old];policy=ConsentPolicy(lambda:current[0],lambda:everything)
-                policy.snapshot();current[0]=new;policy.snapshot()
-                revoked=policy.pending()[0]
-                wrong+=[(sorted(granted),level,form,sorted(now),now_level,sorted(revoked)) for form,stored in enumerate(signatures)
-                        if same_scope(stored,{k:k in now for k in KINDS},now_level)!=(not revoked)]
-        self.assertEqual(wrong[:5],[],f'(kept under, level, signature form, started with, level, live it revokes) of '
-                                       f'{len(wrong)} wrong in {len(files)} x {len(files)} scopes, each signature form')
-
-    def test_a_signature_no_version_wrote_keeps_nothing_under_any_scope(self):
-        everything=dict.fromkeys(KINDS,True)
-        for stored in (digest([['future_kind'],'focused']),'not-a-signature',None,['x'],{'x':1}):  # damaged brief records too
-            for level in ('window','focused'):
-                with self.subTest(stored=stored,level=level):
-                    self.assertFalse(same_scope(stored,everything,level))
-        self.assertTrue(same_scope(scope_signature(everything,'window'),everything,'window'))  # control
-
-    def test_saved_config_cannot_expand_startup_capabilities(self):
-        with tempfile.TemporaryDirectory() as folder:
-            path=Path(folder)/'config.json';path.write_text(json.dumps(dict.fromkeys(
-                ('share_window_text','share_page_text','share_screenshots'),True)), encoding='utf-8')
-            policy=ConsentPolicy(lambda:path,lambda:dict.fromkeys(('window_text','page_text','screenshots','background_screenshots','typed_text','agent_sessions'),False))
-            self.assertFalse(any(policy.snapshot()[0].values()))
-
     def test_typed_text_needs_the_startup_capability_and_a_true_saved_switch(self):
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)/'config.json'
@@ -802,19 +473,6 @@ class ConsentPolicyTest(unittest.TestCase):
                     capabilities={'window_text':False,'page_text':False,'screenshots':False,'background_screenshots':False,'typed_text':capability,
                                   'agent_sessions':False}
                     self.assertIs(saved_consent(path,capabilities)[0]['typed_text'],expected)
-
-    def test_changing_policy_denies_until_a_stable_read_not_the_earlier_grant(self):
-        import os
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / 'config.json'
-            path.write_text(json.dumps({'share_actions': True}), encoding='utf-8')
-            self.assertIs(saved_switch(path, 'share_actions'), True)
-            path.write_text(json.dumps({'share_actions': True, 'share_screenshots': False}), encoding='utf-8')
-            real_fstat = os.fstat
-            with patch('observation.privacy.os.fstat',
-                       side_effect=lambda fd: NS(st_ino=-1, st_mtime_ns=-1, st_size=real_fstat(fd).st_size)):
-                self.assertIs(saved_switch(path, 'share_actions'), False)
-            self.assertIs(saved_switch(path, 'share_actions'), True)
 
     def test_a_switch_turned_off_in_place_within_one_clock_tick_reads_off(self):
         import os

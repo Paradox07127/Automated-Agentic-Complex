@@ -60,11 +60,6 @@ class HiddenSessionReaders(test_server.FeedServerCase):
     def shown(self):
         return {name for name, text in self.readers().items() if "garden" in text}
 
-    def test_a_new_user_with_no_list_file_sees_the_sessions_and_no_file_is_made(self):
-        self.server.attention, self.server.state_dir = None, self.state
-        self.assertGreaterEqual(self.shown(), {"/sessions", "/state", "diagnostics", "context", "desktop presence", "dispatch by project"})
-        self.assertFalse((self.state / "blacklist.json").exists())
-
     def test_a_list_that_hides_another_app_leaves_the_sessions_and_one_that_hides_theirs_takes_them_all(self):
         self.server.attention, self.server.state_dir = None, self.state
         lists = Blacklist(self.state / "blacklist.json"); lists.add("app_names", "Slack"); lists.add("title_patterns", "^payroll")

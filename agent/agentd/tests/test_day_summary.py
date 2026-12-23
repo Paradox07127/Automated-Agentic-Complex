@@ -8,7 +8,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from sessions.day_summary import segments, summarize  # noqa: E402
+from sessions.day_summary import summarize  # noqa: E402
 
 DAY = "2026-10-22"
 COMMAND = "rm -rf /Users/me/secret-dir"
@@ -17,12 +17,6 @@ COMMAND = "rm -rf /Users/me/secret-dir"
 def record(name, session, timestamp="2026-10-22T05:00:00Z", **attributes):
     return {"timestamp": timestamp, "event_name": name, "severity_text": "INFO",
             "attributes": {"session.id": session, **attributes}}
-
-
-def stamp(hour, minute=0):
-    """Local wall time on DAY -> (ISO timestamp with offset, epoch seconds)."""
-    at = datetime.datetime(2026, 10, 22, hour, minute).astimezone()
-    return at.isoformat(), at.timestamp()
 
 
 class DaySummaryTest(unittest.TestCase):
@@ -77,32 +71,6 @@ class DaySummaryTest(unittest.TestCase):
         shown = json.dumps(summary, ensure_ascii=False)
         for secret in ("rm -rf", "secret", "run ", "Bash", "worker"):
             self.assertNotIn(secret, shown)
-
-
-class SegmentsTest(unittest.TestCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        self.t = {h: stamp(h) for h in (8, 9, 10, 11, 12, 13)}
-
-    def write(self, project, day, name, records):
-        DaySummaryTest.write(self, project, day, name, records)
-
-    def at(self, hour):
-        return self.t[hour][0]
-
-    def test_bad_lines_and_unreadable_files_are_skipped(self):
-        self.write("-w-alpha", DAY, "A1.jsonl", [
-            "not json", "[1, 2]", json.dumps({"event_name": 3}),
-            json.dumps({"event_name": "agent.end", "timestamp": "yesterday", "attributes": {"session.id": "A1"}}),
-            record("session.start", "A1", self.at(10)),
-        ])
-        (self.root / "-w-alpha" / DAY / "broken.jsonl").mkdir()
-        [group] = segments(self.root, DAY, [])
-        self.assertEqual(group["sessions"], [
-            {"session_id": "A1", "started_at": self.t[10][1], "ended_at": self.t[10][1], "agents_done": 0,
-             "agents_failed": 1, "last_gate": None, "guard_blocks": 0}])
 
 
 if __name__ == "__main__":

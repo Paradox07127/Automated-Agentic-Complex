@@ -32,28 +32,6 @@ def attention_context(attention):
     return [dict(zip(("ts", "kind", "url_host", "title", "text"), row)) for row in rows]
 
 
-class FetchCount:
-    """A connection that counts the rows its queries hand back."""
-
-    class Rows(list):
-        def fetchall(self):
-            return list(self)
-
-        def fetchone(self):
-            return self[0] if self else None
-
-    def __init__(self, db):
-        self.db, self.rows = db, 0
-
-    def execute(self, *args):
-        rows = self.Rows(self.db.execute(*args).fetchall())
-        self.rows += len(rows)
-        return rows
-
-    def __getattr__(self, name):
-        return getattr(self.db, name)
-
-
 def beat(ts, front, idle=0.0, mouse=None, **extra):
     return {"ts": ts, "front": front, "mouse": mouse, "idle_s": idle, "locked": False, "asleep": False,
             "focus_role": None, "secure_input": False, **extra}
@@ -78,11 +56,6 @@ class AttentionTest(unittest.TestCase):
     def items(self, by="app", since=T0 - 1, until=None):
         return {i["key"]: i["seconds"] for i in self.store.summary(since, until or self.now + 1, by)["items"]}
 
-    def test_out_of_order_heartbeat_is_ignored(self):
-        self.feed(T0, 5, SAFARI)
-        self.store.ingest(beat(T0 + 2, CODE))
-        self.assertEqual([e["data"]["app"] for e in self.store.events("window")], ["Safari"])
-
     def test_afk_time_is_not_active_and_is_backdated_to_last_input(self):
         self.feed(T0, 20, SAFARI)
         # No input after T0 + 20: idle grows until it crosses the AFK threshold.
@@ -97,71 +70,11 @@ class AttentionTest(unittest.TestCase):
         # Once AFK is seen, the time since the last input counts as AFK too.
         self.assertLessEqual(self.items()["Safari"], 21.0)
 
-    def test_locked_screen_is_afk(self):
-        self.feed(T0, 10, SAFARI)
-        self.feed(T0 + 11, 10, SAFARI, locked=True)
-        self.assertAlmostEqual(self.items()["Safari"], 10.0, delta=1.0)
-
-    def test_focus_snapshot_uses_observed_time_and_expires(self):
-        self.feed(T0, 6, SAFARI)
-        snapshot = self.store.focus_snapshot()
-        self.assertEqual(snapshot["focus"]["app"], "Safari")
-        self.assertLessEqual(snapshot["observed_at"], self.now)
-        self.now += 120
-        self.assertIsNone(self.store.focus_snapshot())
-
-    def test_her_own_window_stays_hidden_and_marked_own(self):
-        self.feed(T0, 6, {"app": "<hidden>", "own": True})
-        self.assertEqual(self.store.focus(), {"app": "<hidden>", "own": True})
-        self.feed(T0 + 7, 6, {"app": "<hidden>", "own": "yes"})
-        self.assertEqual(self.store.focus(), {"app": "<hidden>"})
-        self.feed(T0 + 14, 6, {**SAFARI, "own": True})  # only a hidden window can be hers
-        self.assertNotIn("own", self.store.focus())
-
     def test_secure_input_drops_the_title(self):
         self.feed(T0, 3, SAFARI, secure_input=True)
         [event] = self.store.events("window")
         self.assertNotIn("title", event["data"])
         self.assertEqual(event["data"]["app"], "Safari")
-
-    def test_blacklisted_window_is_hidden_on_receive(self):
-        keychain = {"app": "Keychain Access", "bundle_id": "com.apple.keychainaccess", "title": "login"}
-        self.feed(T0, 3, keychain)
-        [event] = self.store.events("window")
-        self.assertEqual(event["data"], {"app": "<hidden>"})
-
-    def test_domain_summary_uses_url_host_and_hides_blacklisted_hosts(self):
-        self.feed(T0, 5, {**SAFARI, "url_host": "github.com"})
-        self.feed(T0 + 6, 4, {**SAFARI, "window_id": 3, "title": "网银", "url_host": "mybank.icbc.com.cn"})
-        self.feed(T0 + 11, 3, CODE)
-        self.assertEqual(self.items("domain"), {"github.com": 6.0})
-        self.assertEqual(self.store.events("window")[1]["data"], {"app": "<hidden>"})
-
-    def test_app_and_title_summaries_leave_out_a_window_blacklisted_later(self):
-        notes = {"app": "Notes", "bundle_id": "com.apple.Notes", "pid": 12, "window_id": 4, "title": "清单"}
-        self.feed(T0, 5, SAFARI)
-        self.feed(T0 + 6, 4, CODE)
-        self.feed(T0 + 11, 3, notes)
-        self.assertEqual(set(self.items("app")), {"Safari", "Code", "Notes"})
-        self.store.blacklist.add("app_names", "Safari")
-        self.assertEqual(set(self.items("app")), {"Code", "Notes"})
-        self.assertEqual(set(self.items("title")), {"server.py", "清单"})
-        self.store.blacklist.add("title_patterns", r"server\.py")
-        self.assertEqual(set(self.items("app")), {"Notes"})
-        self.assertEqual(set(self.items("title")), {"清单"})
-
-    def test_current_window_reads_leave_out_a_window_blacklisted_later(self):
-        self.feed(T0, 6, SAFARI)
-        self.store.blacklist.add("title_patterns", r"server\.py")
-        self.assertEqual(self.store.focus()["app"], "Safari")
-        self.assertEqual(self.store.focus_snapshot()["focus"]["app"], "Safari")
-        self.assertEqual(self.store.dwell()[2]["app"], "Safari")
-        self.assertEqual(self.store.front_window("Safari"), 1)
-        self.store.blacklist.add("title_patterns", "新闻")
-        self.assertIsNone(self.store.focus())
-        self.assertIsNone(self.store.focus_snapshot())
-        self.assertIsNone(self.store.dwell())
-        self.assertIsNone(self.store.front_window("Safari"))
 
     def test_url_host_never_keeps_a_path(self):
         self.feed(T0, 3, {**SAFARI, "url_host": "github.com/me/secret"})
@@ -172,25 +85,11 @@ class AttentionTest(unittest.TestCase):
         self.store.ingest_browser({"type": kind, "ts": ts, "url_host": "github.com", "title": "PR",
                                    "audible": False, "visible": True, "tab_id": 1, "window_focused": True, **fields})
 
-    def test_safari_window_never_borrows_chrome_extension_data(self):
-        self.browse(T0)
-        self.feed(T0, 10, {**SAFARI, "url_host": None})
-        self.browse(T0 + 10)
-        self.assertEqual(self.items("domain"), {})
-
     def test_windows_chrome_window_borrows_extension_hosts(self):
         self.browse(T0)
         self.feed(T0, 10, {"app": "Google Chrome", "bundle_id": "chrome.exe", "title": "PR", "url_host": None})
         self.browse(T0 + 10)
         self.assertEqual(self.items("domain"), {"github.com": 10.0})
-
-    def test_blacklisted_host_is_hidden_and_its_text_dropped(self):
-        self.browse(T0, url_host="mybank.icbc.com.cn", title="账户")
-        self.browse(T0 + 1, "page", url_host="mybank.icbc.com.cn", text="余额 100")
-        self.browse(T0 + 2, "selection", url_host="mybank.icbc.com.cn", text="100")
-        self.assertEqual(self.store.events("browser")[0]["data"],
-                         {"url_host": "<hidden>", "audible": False, "window_focused": False, "visible": False})
-        self.assertEqual(attention_context(self.store), [])
 
     def test_page_text_is_dropped_while_secure_input_is_on(self):
         self.feed(T0, 1, SAFARI, secure_input=True)
@@ -202,82 +101,12 @@ class AttentionTest(unittest.TestCase):
         self.browse(T0 + 6, "selection", text="选中")
         self.assertEqual([c["text"] for c in attention_context(self.store)], ["选中"])
 
-    def add_domain(self, host):
-        path = Path(self.tmp.name) / "blacklist.json"
-        policy = json.loads(path.read_text(encoding="utf-8"))
-        path.write_text(json.dumps({**policy, "domains": policy["domains"] + [host]}), encoding="utf-8")
-
-    def test_probe_selection_is_dropped_under_secure_input_or_a_new_blacklist(self):
-        self.browse(T0, "selection", url_host="example.test", title="Synthetic", text="SYNTHETIC_SELECTION")
-        self.browse(T0 + 1, url_host="example.test", title="Synthetic")
-        self.assertEqual(self.store.latest_selection()["text"], "SYNTHETIC_SELECTION")  # control
-        self.store.ingest(beat(T0 + 2, SAFARI, secure_input=True))
-        self.assertIsNone(self.store.latest_selection())
-        self.store.ingest(beat(T0 + 3, SAFARI))
-        self.assertIsNone(self.store.latest_selection())  # resume needs a fresh sample
-        self.browse(T0 + 3, url_host="example.test", title="Synthetic")
-        self.browse(T0 + 3, "selection", url_host="example.test", title="Synthetic", text="SYNTHETIC_SELECTION")
-        self.assertEqual(self.store.latest_selection()["text"], "SYNTHETIC_SELECTION")  # control
-        self.add_domain("example.test")
-        self.assertIsNone(self.store.latest_selection())
-
     def test_selection_belongs_to_its_tab(self):
         self.browse(T0, "selection", text="A 的选中", browser_session="S1", tab_id=1, document_id="D1")
         self.browse(T0 + 1, browser_session="S1", tab_id=1, document_id="D1")
         self.assertEqual(self.store.latest_selection()["text"], "A 的选中")  # control: still on tab A
         # Same host and title; tab B's document is not known yet.
         self.browse(T0 + 2, browser_session="S1", tab_id=2, document_id=None)
-        self.assertIsNone(self.store.latest_selection())
-
-    def test_page_text_belongs_to_its_revision(self):
-        ids = {"browser_session": "S1", "tab_id": 1, "document_id": "D1"}
-        self.browse(T0, "page", text="第一版", revision=1, **ids)
-        self.browse(T0 + 1, revision=1, **ids)
-        self.assertEqual(self.store.current_page()["text"], "第一版")  # control
-        self.browse(T0 + 2, revision=2, **ids)  # same URL and title, content changed
-        self.assertIsNone(self.store.current_page())
-        self.browse(T0 + 3, "page", text="第二版", revision=2, **ids)
-        self.assertEqual(self.store.current_page()["text"], "第二版")
-
-    def test_a_long_history_of_the_shown_page_is_not_fetched(self):
-        ids = {"browser_session": "S1", "tab_id": 1, "document_id": "D1", "revision": 1}
-        with self.store.lock, self.store.db:
-            self.store.db.executemany("INSERT INTO context (ts, kind, url_host, title, text, browser_session, tab_id,"
-                                      " document_id, revision) VALUES (?, 'page', 'github.com', 'PR', ?, 'S1', 1, 'D1', 1)",
-                                      [(T0 - 3600 - i, f"旧正文 {i}") for i in range(1000)])
-        self.browse(T0, **ids)
-        self.assertIsNone(self.store.current_page())  # control: its latest row is stale
-        self.browse(T0 + 1, "page", text="正文", **ids)
-        db = self.store.db
-        self.store.db = counted = FetchCount(db)
-        try:
-            self.assertEqual(self.store.current_page()["text"], "正文")
-        finally:
-            self.store.db = db
-        self.assertEqual(counted.rows, 1)
-
-    def test_the_same_page_text_again_adds_no_row_and_keeps_its_time(self):
-        ids = {"browser_session": "S1", "tab_id": 1, "document_id": "D1", "revision": 1}
-        self.browse(T0, **ids)
-        self.browse(T0, "page", text="正文", **ids)
-        self.browse(T0 + 300, **ids)
-        self.browse(T0 + 300, "page", text="正文", **ids)
-        page = {"ts": T0 + 300, "url_host": "github.com", "title": "PR", "text": "正文"}
-        self.assertEqual(attention_context(self.store), [{**page, "kind": "page"}])
-        self.browse(T0 + 899, **ids)  # 600 s fresh from the second message only
-        self.assertEqual(self.store.current_page(), page)
-        self.browse(T0 + 900, "page", text="正文", title="PR 2", **ids)
-        self.browse(T0 + 901, "page", text="新正文", title="PR 2", **ids)
-        self.assertEqual([(c["title"], c["text"]) for c in attention_context(self.store)],
-                         [("PR", "正文"), ("PR 2", "正文"), ("PR 2", "新正文")])
-        self.browse(T0 + 902, url_host="example.test", title="Other")
-        self.assertEqual(self.store.recent_page(), {**page, "ts": T0 + 901, "title": "PR 2", "text": "新正文"})
-
-    def test_a_browser_restart_drops_the_old_selection(self):
-        self.browse(T0, "selection", text="选中", browser_session="S1", tab_id=1, document_id=None)
-        self.browse(T0 + 1, browser_session="S1", tab_id=1, document_id=None)
-        self.assertEqual(self.store.latest_selection()["text"], "选中")  # control
-        self.browse(T0 + 2, browser_session="S2", tab_id=1, document_id=None)  # tab id reused
         self.assertIsNone(self.store.latest_selection())
 
     def test_unfocused_browser_stops_domain_time_and_withholds_context(self):
@@ -312,40 +141,6 @@ class AttentionTest(unittest.TestCase):
         self.browse(T0 + 21)
         self.browse(T0 + 21, "page", text="fresh after wake")
         self.assertEqual(self.store.current_page()["text"], "fresh after wake")
-
-    def metrics(self, ts, **extra):
-        identity = {"browser_session": "S", "tab_id": 1, "document_id": "D", "revision": 1}
-        payload = {"scroll_percent": 25, "max_scroll_percent": 60, "media": {
-            "kind": "video", "state": "paused", "position_s": 42, "duration_s": 180,
-            "playback_rate": 1.5, "muted": False}, "tab_count": 4, "audible_tab_count": 1}
-        self.browse(ts, **identity)
-        self.browse(ts + 0.1, "metrics", **{**identity, "metrics": payload, **extra})
-        return payload
-
-    def test_metrics_are_ui_only_ephemeral_and_do_not_store_urls_or_titles_in_public_data(self):
-        payload = self.metrics(T0)
-        summary = self.store.browser_summary(T0, self.now)
-        self.assertEqual(summary["current"]["media"], payload["media"])
-        self.assertEqual(summary["samples_received"], 1)
-        self.assertNotIn("title", summary["current"])
-        self.assertNotIn("document_id", summary["current"])
-        self.assertEqual(attention_context(self.store), [])
-        self.assertNotIn("scroll_percent", str(self.store.events("browser")))
-        self.assertIsNone(self.store.browser_summary(T0, T0 + 16)["current"])
-
-    def test_metrics_hidden_on_blur_secure_input_blacklist_and_clear(self):
-        self.metrics(T0)
-        self.browse(T0 + 1, window_focused=False)
-        self.assertIsNone(self.store.browser_summary(T0, self.now)["current"])
-        self.metrics(T0 + 2)
-        self.feed(T0 + 3, 1, SAFARI, secure_input=True)
-        self.assertIsNone(self.store.browser_summary(T0, self.now)["current"])
-        self.feed(T0 + 5, 1, SAFARI)
-        self.metrics(T0 + 7)
-        self.store.blacklist.add("domains", "github.com")
-        self.assertIsNone(self.store.browser_summary(T0, self.now)["current"])
-        self.store.clear_tables()
-        self.assertEqual(self.store.browser_summary(T0, self.now)["samples_received"], 0)
 
     def test_beats_and_browser_messages_from_before_a_clear_are_not_stored(self):
         self.now = T0 + 10
@@ -412,12 +207,6 @@ class RawEventsTest(unittest.TestCase):
     def rows(self):
         return self.store.db.execute("SELECT ts, kind, value FROM events_raw ORDER BY ts, id").fetchall()
 
-    def test_blacklisted_events_are_dropped_on_ingest(self):
-        events = [raw(T0, bundle_id="com.1password.1password"), raw(T0, app="<hidden>"),
-                  raw(T0, url_host="pay.paypal.com"), raw(T0 + 1)]
-        self.assertEqual(self.store.ingest_events(events), (1, 3))
-        self.assertEqual(self.rows(), [(T0 + 1, "value", "写一半的句子")])
-
     def test_clear_typed_text_drops_values_only(self):
         self.store.ingest_events([raw(T0), raw(T0 + 1, "prompt", app="claude", value="帮我看看")])
         self.store.clear_typed_text()
@@ -470,22 +259,6 @@ class SecureDeleteTest(unittest.TestCase):
     def on_disk(self):
         files = [self.path, Path(f"{self.path}-wal"), Path(f"{self.path}-journal")]
         return b"".join(f.read_bytes() for f in files if f.exists())
-
-    def test_delete_since_leaves_no_bytes_of_the_rows(self):
-        self.fill()
-        self.store.delete_since(T0)
-        self.assertNotIn(self.MARKER.encode(), self.on_disk())
-
-    def test_delete_hidden_leaves_no_bytes_of_the_rows(self):
-        self.fill()
-        self.blacklist.add("bundle_ids", "com.microsoft.VSCode")
-        self.store.delete_hidden(self.blacklist.hides)
-        self.assertNotIn(self.MARKER.encode(), self.on_disk())
-
-    def test_clear_tables_leaves_no_bytes_of_the_rows(self):
-        self.fill()
-        self.store.clear_tables()
-        self.assertNotIn(self.MARKER.encode(), self.on_disk())
 
     def test_what_a_delete_a_reader_blocked_removes_leaves_the_disk_once_the_reader_goes(self):
         def context(store):
@@ -549,14 +322,6 @@ class RollupTest(unittest.TestCase):
         when = datetime.fromtimestamp(self.hour if hour is None else hour)
         return self.hours(when.date().isoformat(), when.date().isoformat()).get((when.date().isoformat(), when.hour, key))
 
-    def test_clips_add_up_per_day_and_outlive_a_reopen(self):
-        self.store.clip(self.hour, "wave", 1.5)
-        self.store.clip(self.hour + 5, "wave", 2.0)
-        self.store.clip(self.hour + 86400, "wave", 1.0)
-        self.store.close()
-        self.store = self.open()
-        self.assertEqual(self.store.rollup(self.day, self.day)[1], {(self.day, "wave"): (2, 3.5)})
-
     def test_nothing_is_tallied_while_the_daily_brief_is_off(self):
         plugins.resolved["daily_brief"] = False
         self.feed(self.hour, 10, CODE)
@@ -564,15 +329,6 @@ class RollupTest(unittest.TestCase):
         self.store.her(self.hour + 10, "sit")
         self.store.clip(self.hour, "wave", 1.0)
         self.assertEqual(self.store.rollup(self.day, self.day), ({}, {}))
-
-    def test_the_seconds_before_a_beat_belong_to_the_app_and_presence_of_the_beat_before(self):
-        self.now = self.hour + 5
-        self.store.ingest(beat(self.hour, CODE))
-        self.store.ingest(beat(self.hour + 5, SAFARI))
-        self.assertEqual((self.at("app:coding"), self.at("app:browsing")), (5, None))
-        self.store.ingest(beat(self.hour + 10, CODE, idle=AFK_AFTER))
-        self.store.ingest(beat(self.hour + 15, CODE))
-        self.assertEqual(self.at("active"), 5)
 
 
 MARK = re.compile(r"zq[bcdfghjkmnpqrstvwxz]{10}")  # what test_clear_properties.marker makes

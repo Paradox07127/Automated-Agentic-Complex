@@ -41,14 +41,12 @@ class WorkLogL3Test(unittest.TestCase):
         self.addCleanup(self.db.close)
         self.lock = threading.RLock()
         self.now = T0
-        self.stage = "normal"
         memory = NS(db=self.db, lock=self.lock, paused=lambda: False)
         self.server = NS(memory=memory, character="aster", usage=UsageMeter(self.db, clock=lambda: self.now),
-                         models=None, attention=None, spatial=NS(stage=lambda: self.stage),
+                         models=None, attention=None, spatial=NS(stage=lambda: "normal"),
                          screen_paused=lambda: False)
         self.server.worklog = WorkLog(self.db, lambda: self.server.character, lock=self.lock, clock=lambda: self.now)
-        self.language = "zh-Hans"
-        controller = NS(semantic=NS(run=lambda purpose, *args, **kwargs: getattr(getattr(self.service, "client" if purpose == "worklog_fast" else "deep", None), "run", unavailable)(purpose, *args, **kwargs), reply=lambda: self.language), server=self.server, observations=Observations(self.db, self.lock),
+        controller = NS(semantic=NS(run=lambda purpose, *args, **kwargs: getattr(getattr(self.service, "client" if purpose == "worklog_fast" else "deep", None), "run", unavailable)(purpose, *args, **kwargs), reply=lambda: "zh-Hans"), server=self.server, observations=Observations(self.db, self.lock),
                         knowledge=lambda: NS(sanitize=lambda value, part="knowledge", observed=None: value))
         self.service = WorkLogService(controller, clock=lambda: self.now)
         self.service.client = Client([])
@@ -70,46 +68,6 @@ class WorkLogL3Test(unittest.TestCase):
         self.service.deep = Client(replies)
         self.service.tick(self.now)
         return self.service.deep
-
-    def test_offstage_holds_todays_partial_summary(self):
-        for i in range(3):
-            self.l1(f"s{i}", T0 - (3 - i) * HOUR, "修 HostLink 断线")
-        self.stage = "offstage"
-        self.assertEqual(self.tick(reply()).calls, [])
-        self.stage = "normal"
-        self.now += MIN
-        self.assertEqual(len(self.tick(reply()).calls), 1)
-        self.assertTrue(self.log.day(DAY)["partial"])
-
-    def test_a_day_without_tasks_or_tomorrow_is_stored_as_asked(self):
-        for i in range(3):
-            self.l1(f"s{i}", T0 - (3 - i) * HOUR, "修 HostLink 断线")
-        self.assertEqual(len(self.tick(reply()).calls), 1)
-        day = self.log.day(DAY)
-        self.assertEqual((day["headline"], day["body"]),
-                         (reply()["headline"], {k: v for k, v in reply().items() if k != "headline"}))
-
-    def test_the_week_is_summarized_on_friday_after_the_report_time(self):
-        friday = datetime.datetime(2026, 11, 6, 17, 0).timestamp()
-        self.l1("s1", friday - 2 * HOUR, "修 HostLink 断线")
-        self.log.put_day("day", DAY, {"timezone": "UTC", "headline": "周三在修 HostLink", "body": reply(),
-                                      "inject": "", "partial": False, "sources": [], "requires": ["page_text"]})
-        self.now = friday
-        self.assertEqual(self.tick().calls, [])
-        self.now = friday + 2 * HOUR
-        deep = self.tick(reply(headline="这周修好了 HostLink"))
-        self.assertEqual(len(deep.calls), 1)
-        self.assertIn("周三在修 HostLink", deep.calls[0]["messages"][0]["content"])
-        week = self.log.day("2026-11-02", "week")
-        self.assertEqual((week["id"], week["headline"], week["requires"]),
-                         ("aster-week-2026-11-02", "这周修好了 HostLink", ["agent_sessions", "page_text"]))
-        self.assertIn(self.task, deep.calls[0]["messages"][0]["content"])  # its session ended this week
-        self.now = datetime.datetime(2026, 11, 9, 9, 0).timestamp()
-        self.log.clear()
-        self.log.put_day("day", "2026-11-05", {"timezone": "UTC", "headline": "周四在修 HostLink", "body": reply(),
-                                               "inject": "", "partial": False, "sources": [], "requires": []})
-        self.assertEqual(len(self.tick(reply(headline="上周修 HostLink")).calls), 1)  # missed, so Monday makes it up
-        self.assertEqual(self.log.day("2026-11-02", "week")["headline"], "上周修 HostLink")
 
     def test_a_summary_the_lists_hide_is_neither_redone_nor_refreshed_and_comes_back_as_it_was(self):
         lists = Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json"))

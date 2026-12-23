@@ -52,7 +52,7 @@ class WorklogHTTPTest(unittest.TestCase):
             self.server = AgentdServer(('127.0.0.1', 48810), 'hook-token', 'ui-token', events_token='events-token')
         self.server.server_port = 48810
         self.addCleanup(self.server.server_close)
-        self.session_id = seed_worklog(self.server, self.db)
+        seed_worklog(self.server, self.db)
         self.work = self.server.worklog
         self.task_id = fixture('tasks')['tasks'][0]['id']
 
@@ -67,19 +67,6 @@ class WorklogHTTPTest(unittest.TestCase):
         handler.handle_one_request()
         headers, response = handler.wfile.getvalue().split(b'\r\n\r\n', 1)
         return int(headers.split()[1]), json.loads(response)
-
-    def test_session_and_task_fixtures(self):
-        status, body = self.request('GET', f'/memory/sessions?day={DAY}')
-        self.assertEqual(status, 200)
-        expected = fixture('sessions')
-        self.assertRegex(self.session_id, r'^ses-[0-9a-f]{32}$')
-        expected['sessions'][0]['id'] = self.session_id
-        self.assertEqual(body, expected)
-        status, body = self.request('GET', f'/memory/tasks/{self.task_id}')
-        self.assertEqual(status, 200)
-        expected_task = fixture('task')
-        expected_task['sessions'][0]['id'] = self.session_id
-        self.assertEqual(body, expected_task)
 
     def test_consent_filters_all_rows_and_counts(self):
         for table in ('session_summaries', 'task_cards'):

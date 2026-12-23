@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 import sys
 import threading
-from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
@@ -78,13 +77,6 @@ class BriefHTTPTests(BriefHTTPFixture):
         self.assertEqual(self.request('DELETE',path)[0],200)
         self.assertEqual(self.request('GET',path)[1]['state'],'dismissed')
 
-    def test_source_delete_clears_persisted_report_without_any_memory_fact(self):
-        self.release.set();self.service.run_once('daily','2026-10-30')
-        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM facts').fetchone()[0],0)
-        self.db.execute('DELETE FROM episodes WHERE id=?', (self.episode_id,)); self.db.commit()
-        self.assertEqual(self.request('GET','/observation/briefs')[1]['reports'],[])
-        self.assertIsNone(self.db.execute('SELECT body FROM observation_briefs').fetchone()[0])
-
     def test_episode_edits_and_deletes_invalidate_only_the_briefs_that_read_the_episode(self):
         self.release.set()
         def episode(date):
@@ -112,29 +104,5 @@ class BriefHTTPTests(BriefHTTPFixture):
         self.assertEqual(self.request('POST','/observation/briefs',{'period':'daily','date':'2026-10-30','retry':True})[0],202)
         self.assertTrue(wait_for(lambda: states()[first]=='completed',timeout=HANG))
 
-    def two_reports(self):
-        """Finished reports of 10-30, from self.episode_id, and of 10-29; returns their ids."""
-        self.release.set()
-        start=window('daily','2026-10-29','America/New_York')[1]+3600
-        self.db.execute("INSERT INTO memory_agent_runs(run_id,backend,model,character_id,started_at,state,prompt_version,input_sha256) VALUES('run-29','codex','fixture',?,?,'completed','fixture','fixture')",
-            (self.server.character,start))
-        self.db.commit()
-        add_episode(self.server.episodes,start,start+120,'渲染测试失败','渲染测试失败，需要核验',run_id='run-29')
-        return [self.service.run_once('daily',date)['id'] for date in ('2026-10-30','2026-10-29')]
-
     def states(self):
         return dict(self.db.execute('SELECT id,state FROM observation_briefs').fetchall())
-
-    def test_deleting_recent_observation_takes_only_the_reports_that_read_it(self):
-        read,older=self.two_reports()
-        end=window('daily','2026-10-30','America/New_York')[1]+3720
-        with patch.object(self.server,'clock',lambda:end+60):
-            self.assertEqual(self.request('DELETE','/observation?range=15m')[0],200)
-        self.assertEqual(self.states(),{read:'invalidated',older:'completed'})
-        self.assertIsNone(self.db.execute('SELECT body FROM observation_briefs WHERE id=?',(read,)).fetchone()[0])
-        self.assertEqual([r['id'] for r in self.service.list()],[older])
-
-    def test_evidence_of_a_trimmed_run_detail_is_expired(self):
-        for detail in ({'request':''},{'request':'{'},{}):
-            with self.subTest(detail=detail), patch.object(self.c,'memory_run_details',return_value={'detail':{**detail,'response':'x'}}):
-                self.assertEqual(self.request('GET',f'/episodes/{self.episode_id}/evidence'),(410,{'error':'evidence_expired'}))

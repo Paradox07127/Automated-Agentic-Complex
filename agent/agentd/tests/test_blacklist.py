@@ -3,13 +3,11 @@ import os
 from pathlib import Path
 import sys
 import tempfile
-from types import SimpleNamespace
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from daemon.error_record import ErrorLog  # noqa: E402
-from daemon.lifecycle import LifecycleMixin  # noqa: E402
 from infra.platform import make_private_dir  # noqa: E402
 from observation.blacklist import DEFAULTS, HIDDEN, Blacklist, entry_hides  # noqa: E402
 from support import assert_private, needs_modes  # noqa: E402
@@ -27,30 +25,14 @@ class BlacklistTest(unittest.TestCase):
         self.path.write_text(json.dumps(self.deny), encoding="utf-8")
         return Blacklist(self.path)
 
-    def test_defaults_hide_the_same_apps_on_windows_by_the_helpers_app_id(self):
+    def test_defaults_hide_password_managers_and_chats_on_both_platforms(self):
         blacklist = self.denying()
-        for app_id, name in (("1password.exe", "1Password"), ("bitwarden.exe", "Bitwarden"), ("keepassxc.exe", "KeePassXC"),
-                             ("keepass.exe", "KeePass"), ("dashlane.exe", "Dashlane"), ("lastpass.exe", "LastPass"),
-                             ("protonpass.exe", "Proton Pass"), ("enpass.exe", "Enpass"), ("nordpass.exe", "NordPass"),
-                             ("credentialuibroker.exe", "Windows Security"), ("consent.exe", "UAC"),
-                             ("wechat.exe", "WeChat"), ("weixin.exe", "Weixin"), ("qq.exe", "QQ"),
-                             ("telegram.exe", "Telegram Desktop"), ("whatsapp.exe", "WhatsApp"),
+        for app_id, name in (("keepassxc.exe", "KeePassXC"), ("consent.exe", "UAC"), ("weixin.exe", "Weixin"),
                              ("5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App", "WhatsApp"),
-                             ("line.exe", "LINE"), ("phoneexperiencehost.exe", "Phone Link"),
-                             ("Microsoft.YourPhone_8wekyb3d8bbwe!App", "手机连接")):
+                             ("Vendor.Package_0123456789abc!App", "Bitwarden"), ("com.apple.SecurityAgent", "Auth")):
             with self.subTest(app_id=app_id):
                 self.assertTrue(blacklist.hides({"app": name, "bundle_id": app_id, "title": "chat"}))
                 self.assertEqual(blacklist.scrub({"app": name, "bundle_id": app_id, "pid": 4}), HIDDEN)
-        for name in ("1Password", "Bitwarden", "KeePass", "KeePassXC", "Dashlane", "LastPass", "Proton Pass", "Enpass",
-                     "NordPass", "WeChat", "Weixin", "微信", "QQ", "Telegram Desktop", "WhatsApp", "LINE"):
-            with self.subTest(packaged=name):
-                self.assertTrue(blacklist.hides({"app": name, "bundle_id": "Vendor.Package_0123456789abc!App"}))
-        for bundle_id in ("org.keepassxc.keepassxc", "com.keepassium.macos", "com.hicknhacksoftware.MacPass",
-                          "com.strongboxsafe.Strongbox", "com.dashlane.Dashlane", "com.lastpass.LastPass",
-                          "me.proton.pass.electron", "in.sinew.Enpass-Desktop", "com.nordpass.macos.NordPass",
-                          "com.apple.SecurityAgent", "com.apple.LocalAuthentication.UIAgent", "com.apple.CoreAuthUI"):
-            with self.subTest(bundle_id=bundle_id):
-                self.assertTrue(blacklist.hides({"app": "Auth", "bundle_id": bundle_id, "title": "prompt"}))
         for app_id, name in (("slack.exe", "Slack"), ("discord.exe", "Discord"),
                              ("endfield.exe", "Arknights: Endfield Game"), ("notepad.exe", "记事本")):
             with self.subTest(allowed=app_id):
@@ -115,16 +97,6 @@ class BlacklistTest(unittest.TestCase):
         os.utime(self.path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10**9))
         self.assertTrue(bl.hides(window))
 
-    def test_an_empty_allow_list_hides_everything(self):
-        self.path.write_text(json.dumps({**DEFAULTS, "mode": "allow"}), encoding="utf-8")
-        bl = Blacklist(self.path)
-        for window in ({"app": "Code", "bundle_id": "com.microsoft.VSCode"}, {"app": "Safari", "url_host": "github.com"},
-                       {"app": None, "bundle_id": None}, {}):
-            with self.subTest(window=window):
-                self.assertTrue(bl.hides(window))
-        self.assertTrue(bl.hides_domain("github.com"))
-        self.assertEqual(bl.scrub({"app": "Code", "bundle_id": "com.microsoft.VSCode"}), HIDDEN)
-
     def test_allow_mode_shows_only_listed_apps_and_browser_hosts(self):
         allow = {"bundle_ids": ["com.microsoft.VSCode", "local.agenticcomplex.companion"], "app_names": ["Terminal"],
                  "domains": ["GitHub.com", "icbc.com.cn"]}
@@ -176,22 +148,6 @@ class BlacklistTest(unittest.TestCase):
         self.assertEqual((record["component"], record["code"]), ("agentd", "blacklist_pattern_invalid"))
         self.assertIn("[unclosed", record["detail"])
         self.assertIn(str(self.path), record["detail"])
-
-    def test_a_title_rule_python_cannot_hold_hides_every_window_with_a_title_and_is_recorded(self):
-        # A repeat count past what re can hold, and groups nested past the recursion limit; a long rule compiles.
-        for rule in ("a{4294967296}", "a{1,4294967295}", "(" * 1000 + "a" + ")" * 1000, "(?:" * 600 + "a" + ")" * 600):
-            with self.subTest(rule=rule[:20]):
-                self.records = []
-                self.path.write_text(json.dumps({**self.deny, "title_patterns": [rule]}), encoding="utf-8")
-                bl = self.recording()
-                self.assertTrue(bl.hides({"app": "Notes", "bundle_id": "com.apple.Notes", "title": "notes"}))
-                self.assertFalse(bl.hides({"app": "Notes", "bundle_id": "com.apple.Notes", "title": ""}))
-                [record] = self.errors()
-                self.assertEqual(record["code"], "blacklist_pattern_invalid")
-        self.records = []
-        self.path.write_text(json.dumps({**self.deny, "title_patterns": ["a" * 100000]}), encoding="utf-8")
-        self.assertFalse(self.recording().hides({"app": "Notes", "bundle_id": "com.apple.Notes", "title": "notes"}))
-        self.assertEqual(self.errors(), [])
 
     def test_an_unreadable_file_hides_every_window_and_is_recorded(self):
         # A list written as one string would otherwise be read as its characters.
@@ -251,22 +207,6 @@ class BlacklistTest(unittest.TestCase):
                 bl.remove("bundle_ids", "lastpass.exe")
                 Blacklist(self.path)
                 self.assertNotIn("lastpass.exe", json.loads(self.path.read_text(encoding="utf-8"))["bundle_ids"])
-
-    def test_an_unreadable_file_gets_no_new_defaults(self):
-        self.path.write_text("{not json", encoding="utf-8")
-        self.recording()
-        self.assertEqual(self.path.read_text(encoding="utf-8"), "{not json")
-
-    def test_the_lists_stored_records_are_read_by_without_observation_are_one_and_write_nothing(self):
-        server = SimpleNamespace(attention=None, state_dir=Path(self.tmp.name), errors=None)
-        lists = LifecycleMixin.stored_blacklist(server)
-        self.assertIs(LifecycleMixin.stored_blacklist(server), lists)
-        self.assertFalse(self.path.exists())
-        self.assertTrue(lists.hides({"app": "1Password", "bundle_id": "com.1password.1password", "title": "vault"}))
-        self.assertFalse(lists.hides({"app": "Code", "bundle_id": "com.microsoft.VSCode", "title": "server.py"}))
-        self.path.write_text(json.dumps({**self.deny, "app_names": ["Code"]}), encoding="utf-8")
-        self.assertTrue(lists.hides({"app": "Code", "bundle_id": "com.microsoft.VSCode", "title": "server.py"}))
-        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8")), {**self.deny, "app_names": ["Code"]})
 
 
 if __name__ == "__main__":

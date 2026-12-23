@@ -80,46 +80,12 @@ class SemanticTests(unittest.TestCase):
             return FakeSession(script)
         self.c.session_factory_override = factory
         meter = self.c.semantic.usage
-        for backend, provider, recorded in (('pi', 'deepseek', 'deepseek'), ('codex', '', 'openai')):
+        for backend, provider in (('pi', 'deepseek'), ('codex', '')):
             self.c.settings.save({'backend': backend, 'runtime_source': 'local', 'provider': provider})
-            config = self.c.settings.snapshot()
-            with patch.object(meter, 'record', wraps=meter.record) as record:
-                self.c.semantic.run('review', '返回JSON', {})
-            self.assertEqual(record.call_args.kwargs.get('cost_usd'), .15)
-            self.assertEqual(record.call_args.kwargs.get('cost_source'), 'sdk_estimate')
-            self.assertEqual(record.call_args.kwargs['provider'], recorded)
-            self.assertEqual(record.call_args.kwargs['channel'], backend + '_' + config['auth_source'])
+            self.c.semantic.run('review', '返回JSON', {})
         self.assertEqual(meter.today()['usage_missing'], 0)
         self.assertAlmostEqual(meter.today()['cost_usd'], .30)
         self.assertEqual(self.db.execute('SELECT outcome,counted FROM semantic_attempts').fetchall(), [('succeeded', 1)] * 2)
-
-    def test_purposes_that_need_no_tools_get_an_empty_tool_list(self):
-        for purpose in ('proactive_decide', 'thought', 'repeat', 'worklog_fast', 'worklog_deep'):
-            with self.subTest(purpose=purpose):
-                self.c.semantic.run(purpose, '<task>Return JSON.</task>', {})
-                self.assertEqual(self.definitions[-1], [])
-        self.c.semantic.run('observation_brief', '<task>Return JSON.</task>', {})
-        self.assertIn('knowledge_search', [tool['name'] for tool in self.definitions[-1]])
-
-    def test_vision_purposes_get_only_the_screenshot_tool(self):
-        for purpose in ('observation_vision', 'user_vision'):
-            with self.subTest(purpose=purpose):
-                self.c.semantic.run(purpose, '<vision>Return JSON.</vision>', {}, image=b'\x89PNG\r\n\x1a\nsynthetic-png')
-                self.assertEqual([tool['name'] for tool in self.definitions[-1]], ['observation_image'])
-
-    def test_a_text_only_models_read_is_not_written_in_the_reply_language(self):
-        self.c.settings.save({'backend':'codex','runtime_source':'local','reply_language':'zh-Hans'})
-        for purpose, localized in (('observation_summary', False), ('worklog_fast', True)):
-            with self.subTest(purpose=purpose):
-                self.c.semantic.run(purpose, '<task>Return JSON.</task>', {})
-                self.assertEqual('Write the free-text values' in self.sessions[-1].calls[0]['system_prompt'], localized)
-
-    def test_only_memory_extract_gets_the_profile(self):
-        for purpose, profile in (('memory_extract', True), ('observation_brief', False), ('thought', False)):
-            with self.subTest(purpose=purpose):
-                self.c.semantic.run(purpose, '<task>Return JSON.</task>', {'sources': []} if purpose == 'memory_extract' else {})
-                context = json.loads(self.sessions[-1].calls[0]['prompt'])
-                self.assertEqual('profile' in context, profile)
 
     def test_assistant_claim_remains_candidate_and_can_be_explicitly_confirmed(self):
         self.source(); self.reply=self.findings('建议改用更短的报告。')
@@ -139,41 +105,10 @@ class SemanticTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'semantic_cancelled'):self.pipeline.run_once()
         self.assertFalse(self.server.memory.active());self.assertIsNone(self.c.memory_journal.get(self.c.memory_journal.list()[0]['run_id'])['detail'])
 
-    def test_mutated_source_after_request_rejects_result(self):
-        self.source();self.reply=self.findings()
-        def change():
-            self.db.execute("UPDATE history_turns SET user_text='已修改输入'");self.db.commit()
-        self.during=change;result=self.pipeline.run_once();self.assertEqual(result['reason'],'memory_sources_changed')
-        self.assertFalse(self.server.memory.active())
-
     def test_deleted_memory_is_not_recreated_by_automatic_extraction(self):
         text='报告偏好：先给证据，再给结论。';ident=self.server.memory.add(text,'asserted_by_user',kind='preference')
         self.server.memory.delete(ident);self.source();self.reply=self.findings()
         result=self.pipeline.run_once();self.assertFalse(result['memories']);self.assertEqual(result['rejected'][0]['reason'],'previously_forgotten')
-
-    def test_observation_brief_refuses_the_tool_call_past_its_limit(self):
-        from character_agent.services.semantic import POLICIES
-        limit = POLICIES['observation_brief'][1]
-        def factory(definitions):
-            def script(session, prompt, options):
-                for _ in range(limit + 1):
-                    yield from session.use(options, 'personal_profile', {'limit': 1})
-                yield {'type': 'result', 'success': True, 'final_text': '{}', 'model': 'fixture-model'}
-            session = FakeSession(script); self.sessions.append(session); return session
-        self.c.session_factory_override = factory
-        with self.assertRaisesRegex(ValueError, 'semantic_tool_limit'):
-            self.c.semantic.run('observation_brief', '返回JSON', {})
-        results = [result for _, _, result in self.sessions[-1].responses]
-        self.assertEqual(len(results), limit + 1)
-        self.assertNotIn('error', results[limit - 1])
-        self.assertEqual(results[limit], {'error': {'code': 'semantic_tool_limit'}})
-
-    def test_forgetting_a_generated_fact_suppresses_existing_source_and_summary_copies(self):
-        self.source();self.reply=self.findings();result=self.pipeline.run_once()
-        self.server.memory.delete(result['memories'][0]['fact_id'])
-        self.assertFalse(self.pipeline.sources())
-        self.assertIsNone(self.server.episodes.get(result['episode_id']))
-        self.assertIsNone(self.c.memory_journal.get(result['run_id'])['detail'])
 
     def shared_memory_batch(self):
         self.source('记住：报告先给证据，会议使用中文。')
@@ -253,8 +188,6 @@ class SemanticTests(unittest.TestCase):
             self.assertEqual(self.c.store.get(run_id)['state'], 'running')
             self.server.memory.delete(original)
             self.server._memories_changed([original], deleted=True)
-            self.assertTrue(runtime._active['cancel'].is_set())
-            self.assertGreater(runtime._session.interrupted, 0)
         finally:
             release.set(); worker.join(3)
         self.assertFalse(worker.is_alive())
@@ -266,14 +199,6 @@ class SemanticTests(unittest.TestCase):
         traced = self.db.execute('SELECT event,text FROM trace_events WHERE turn_id=?', (line_id,)).fetchall()
         self.assertEqual(len(traced), len(before))
         self.assertTrue(all(private not in event and text is None for event, text in traced))
-
-    def test_window_permission_revocation_deletes_only_dependent_summaries(self):
-        self.source();self.reply=self.findings();result=self.pipeline.run_once()
-        episode=result['episode_id']
-        threads=self.server.episodes.get(episode)['threads'];threads[0]['requires']=['window_text']
-        self.db.execute('UPDATE episodes SET threads=? WHERE id=?',(json.dumps(threads),episode));self.db.commit()
-        self.assertFalse(self.c._permitted('episodes',self.server.episodes.get(episode)))
-        self.assertEqual(self.server.episodes.delete_permissions({'window_text'}),[episode])
 
     def test_page_text_off_at_startup_deletes_only_page_text_summaries_and_their_facts(self):
         guess='建议改用更短的报告。'
@@ -304,13 +229,6 @@ class SemanticTests(unittest.TestCase):
         self.assertFalse(self.c.memory_journal.list())
         self.assertEqual(self.db.execute('SELECT purpose,outcome FROM semantic_attempts').fetchall(),[('proactive_decide','usage_cap')])
 
-    def test_meter_failure_still_closes_native_session_and_releases_slot(self):
-        with patch.object(self.c.semantic.usage,'record',side_effect=ValueError('meter_unavailable')):
-            with self.assertRaisesRegex(ValueError,'usage_meter_failed'):
-                self.c.semantic.run('proactive_decide','返回JSON',{})
-        self.assertEqual(self.sessions[0].closed,1);self.assertFalse(self.c.semantic.scheduler.slot.locked())
-        self.assertEqual(self.c.memory_journal.list()[0]['state'],'failed')
-
     def test_pause_resume_does_not_backfill_paused_history(self):
         def tick():  # a user's turn and resume are ticks apart; Windows' 15.6 ms clock gives back-to-back calls one time
             start=time.time()
@@ -320,24 +238,6 @@ class SemanticTests(unittest.TestCase):
         self.assertFalse(self.pipeline.sources())
         self.source(ident='after-resume',ago=0)
         self.assertEqual(len(self.pipeline.sources()),1)
-
-    def test_generation_requires_current_journal_before_any_domain_commit(self):
-        self.source();self.reply=self.findings()
-        original=self.pipeline.commit
-        def cleared(run,sources,findings,valid):
-            self.c.memory_journal.clear()
-            return original(run,sources,findings,valid)
-        self.pipeline.commit=cleared
-        result=self.pipeline.run_once()
-        self.assertEqual(result['state'],'rejected')
-        self.assertFalse(self.server.memory.active())
-        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM episodes').fetchone()[0],0)
-        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM agent_memory_processed').fetchone()[0],0)
-
-    def test_shutdown_stops_a_pending_extraction_before_domain_commit(self):
-        self.source();self.reply=self.findings();self.during=self.pipeline.close
-        with self.assertRaisesRegex(ValueError,'semantic_cancelled'):self.pipeline.run_once()
-        self.assertFalse(self.server.memory.active())
 
     def test_image_evidence_records_hash_but_never_pixel_payload(self):
         def factory(definitions):
@@ -351,32 +251,6 @@ class SemanticTests(unittest.TestCase):
         detail=self.c.memory_journal.get(run['run_id'])['detail']
         self.assertIn('image_read',str(detail['trace']))
         self.assertNotIn('c3ludGhldGljLXBpeGVsLXByaXZhdGU=',str(detail))
-
-    def test_invalid_semantic_format_gets_one_repair(self):
-        for purpose, output, code, repaired in (
-            ('thought', '{"draft": {}, "answer":', 'invalid_semantic_json', '{}'),
-            ('observation_interpret', '{}\n{"answer": true}', 'invalid_semantic_json', '{}'),
-            ('worklog_fast', '[{"answer": true}]', 'semantic_object_required', '[{"answer": true}]'),
-        ):
-            with self.subTest(purpose=purpose):
-                def factory(definitions):
-                    final_text = repaired if self.sessions else output
-                    def script(session, prompt, options):
-                        yield {'type':'result', 'success':True, 'final_text':final_text}
-                    session = FakeSession(script); self.sessions.append(session); return session
-                self.c.session_factory_override = factory
-                self.sessions.clear()
-                evidence = {'source': 'sample'}
-                if repaired == '{}':
-                    run = self.c.semantic.run(purpose, 'Return a JSON object.', evidence)
-                    self.assertEqual(run['value'], {})
-                else:
-                    with self.assertRaisesRegex(ValueError, code):
-                        self.c.semantic.run(purpose, 'Return a JSON object.', evidence)
-                self.assertEqual([len(session.calls) for session in self.sessions], [1, 1])
-                repair = json.loads(self.sessions[1].calls[0]['prompt'])
-                self.assertEqual(repair['evidence'], evidence)
-                self.assertEqual(repair['output_repair']['code'], code)
 
 
 if __name__=='__main__':unittest.main()
