@@ -3,7 +3,7 @@ import { minSec } from '../../domain/time';
 import { memo, useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../../design/gameClips.generated';
-import { Btn, Icon, Pill, pickTracks, Row as Cell, SecHead, useCountdown, useGameClip } from '../../ui';
+import { Btn, Icon, Pill, Row as Cell, SecHead, useCountdown, useGameClip } from '../../ui';
 import { KitGlyph } from '../../ui/game';
 import type { WireCommitment } from '../overview/wire';
 import { useRowIn } from './motion';
@@ -25,12 +25,10 @@ export function ListHead({ count, extra }: { count: number | null; extra?: React
   );
 }
 
-/** The running row's two rings around ◎ (missionTrackLoop's ring and ring2). */
-const TRACK = pickTracks(gameClips.missionTrackLoop, ['ring', 'ring2']);
-
+/** The running row's two rings around ◎. */
 function Rings() {
   const ref = useRef<HTMLSpanElement>(null);
-  const clip = useGameClip(TRACK, ref, { autoplay: true });
+  const clip = useGameClip(gameClips.missionTrackLoop, ref, { autoplay: true });
   // They turn only while the window is in front.
   useEffect(() => {
     const sync = () => void (document.hasFocus() ? clip.play() : clip.pause());
