@@ -129,11 +129,6 @@ def check_message(m, direction):
     return errors or (rule(m) if rule else [])
 
 
-def check_right_drag(m, _):
-    """right_drag's problems, as c3_host_check.py asks for them."""
-    return check_message(m, "a2c")
-
-
 def reject_constant(name):
     """NaN and Infinity are not JSON numbers."""
     raise ValueError(f"non-finite number {name}")
