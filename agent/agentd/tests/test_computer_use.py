@@ -88,8 +88,6 @@ class Native:
             return {"id": request["id"], "result": result}
         if request["method"] == "desktop_act":
             return {"id": request["id"], "result": {"action_id": "a1", "effect": "unverifiable"}}
-        if request["method"] == "desktop_verify":
-            return {"id": request["id"], "result": {"effect": "confirmed", "snapshot_id": "snap-2"}}
         return {"id": request["id"], "result": {"enabled": True}}
 
     def run(self):
@@ -315,15 +313,13 @@ for line in sys.stdin:
         calls = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}}]
         for name, arguments in [("desktop_status", {}), ("desktop_observe", {"target": {"pid": 1234, "window_id": 7}}),
                                 ("desktop_act", {"snapshot_id": "snap-1", "action": "set_value", "element_id": "2", "text": "done"}),
-                                ("desktop_observe", {"target": {"pid": 1234, "window_id": 7}}),
-                                ("desktop_verify", {"snapshot_id": "snap-2", "element_id": "2", "expected_value": "done"})]:
+                                ("desktop_observe", {"target": {"pid": 1234, "window_id": 7}})]:
             calls.append({"jsonrpc": "2.0", "id": len(calls) + 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}})
         tool = subprocess.run([config["command"], *config["args"]], input="".join(json.dumps(c) + "\n" for c in calls),
                               capture_output=True, text=True, timeout=5)
         assert tool.returncode == 0, tool.stderr
         replies = [json.loads(l) for l in tool.stdout.splitlines()]
         assert all(not r.get("result", {}).get("isError") for r in replies), replies
-        assert replies[-1]["result"]["structuredContent"]["effect"] == "confirmed"
         emit({"method": "item/completed", "params": {"item": {"type": "agentMessage", "text": "desktop result verified"}}})
         emit({"method": "turn/completed", "params": {"threadId": "desktop-thread", "turn": {"id": "desktop-turn", "status": "completed"}}})
 '''
@@ -354,11 +350,10 @@ class OwnComputerEndToEndTest(unittest.TestCase):
                     time.sleep(.01)
                 self.assertEqual(session.state, "done", manager.lines(session.session_id, 0))
                 self.assertEqual(session.last_line, "desktop result verified")
-                while len(native.requests) < 6 and time.monotonic() < deadline:
+                while len(native.requests) < 5 and time.monotonic() < deadline:
                     time.sleep(.01)
                 self.assertEqual([r["method"] for r in native.requests],
-                                 ["desktop_status", "desktop_observe", "desktop_act", "desktop_observe", "desktop_verify",
-                                  "desktop_release"])
+                                 ["desktop_status", "desktop_observe", "desktop_act", "desktop_observe", "desktop_release"])
                 self.assertTrue(all(r["session_id"] == session.session_id for r in native.requests))
             finally:
                 manager.close()

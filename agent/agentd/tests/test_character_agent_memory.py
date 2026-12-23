@@ -62,10 +62,9 @@ class RoleMemoryTests(unittest.TestCase):
         t = self.turn('请改成先给详细证据，然后忘掉它', 'allowed')
         result = t.call('memory_propose', correct)
         self.assertEqual((result['outcome'], result['source']), ('corrected', 'user_approved'))
-        args, kwargs = self.approve.call_args
+        args = self.approve.call_args.args
         self.assertEqual((args[0], args[1]['source'], args[1]['kind']), ('allowed', 'agentd', 'other'))
         self.assertEqual(list(args[1]['raw_input'].values()), ['报告先给结论，再给依据', '报告先给详细证据'])
-        self.assertTrue(kwargs['single_only'])
         self.approve.side_effect = ValueError('approval_denied')
         self.assertEqual(t.call('memory_propose', {**forget, 'expected_version': 2})['error']['code'], 'user_declined')
         self.assertEqual([f['text'] for f in self.memory.active()], ['报告先给详细证据'])

@@ -226,7 +226,6 @@ export interface HelperResults {
     image_sensitive?: boolean;
   };
   'control.act': { effect: 'confirmed' | 'unverifiable' };
-  'control.read': { value: string | null; title: string | null };
   'control.listen': { endpoint: string };
   'control.respond': { sent: boolean };
   'permissions.status': {
@@ -329,7 +328,6 @@ const RESULTS: { readonly [K in HelperOp]: (v: Record<string, unknown>) => boole
   'ptt.unregister': (v) => typeof v.unregistered === 'boolean',
   'control.observe': (v) => typeof v.snapshot_id === 'string' && isC12ControlTarget(v.target) && typeof v.tree === 'string' && (['full', 'diff'] as unknown[]).includes(v.mode) && Number.isInteger(v.lines) && typeof v.truncated === 'boolean' && Array.isArray(v.elements) && v.elements.every((i1: unknown) => isC12ControlElement(i1)) && (typeof v.focused === 'string' || v.focused === null) && (typeof v.selected_text === 'string' || v.selected_text === null) && (typeof v.pointer === 'string' || v.pointer === null) && (v.image === undefined || isC12Image(v.image)) && (v.selection_start === undefined || Number.isInteger(v.selection_start)) && (v.selection_length === undefined || Number.isInteger(v.selection_length)) && (v.ax_startup_ms === undefined || typeof v.ax_startup_ms === 'number') && (v.ax_tree_ms === undefined || typeof v.ax_tree_ms === 'number') && (v.image_sensitive === undefined || typeof v.image_sensitive === 'boolean'),
   'control.act': (v) => (['confirmed', 'unverifiable'] as unknown[]).includes(v.effect),
-  'control.read': (v) => (typeof v.value === 'string' || v.value === null) && (typeof v.title === 'string' || v.title === null),
   'control.listen': (v) => typeof v.endpoint === 'string',
   'control.respond': (v) => typeof v.sent === 'boolean',
   'permissions.status': (v) => (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.accessibility) && (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.screenRecording) && (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.microphone) && (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.automation) && (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.inputMonitoring) && (v.speech === undefined || (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.speech)) && (v.notifications === undefined || (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.notifications)) && (v.browserAutomation === undefined || (['granted', 'denied', 'notDetermined', 'notApplicable'] as unknown[]).includes(v.browserAutomation)),

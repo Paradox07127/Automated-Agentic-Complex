@@ -172,6 +172,24 @@ class IntegrationTests(IntegrationFixture):
         [question] = until(self, lambda: self.request('GET', '/agent/interactions')[1]['requests'], 3)
         return submitted, self.controller.jobs.store.list()[0], question
 
+    def test_switching_question_cards_off_cancels_only_the_jobs_that_wait_for_an_answer(self):
+        _, asking, question = self.background_question()
+        gate, started = threading.Event(), []
+        self.addCleanup(gate.set)
+        def script(session, prompt, options):
+            started.append(options['run_id'])
+            while not gate.wait(.01) and not options['cancelled'](): pass
+            yield from chat(session, prompt, options)
+        self.script = script
+        jobs = [self.controller.submit_job('整理', '整理资料', '整理资料') for _ in range(3)]
+        until(self, lambda: len(started) == 2, 3)
+        before = [self.controller.jobs.store.get(job['job_id'])['state'] for job in jobs]
+        self.assertEqual(before, ['running', 'running', 'queued'])
+        self.controller.configure({'interactive_tools': False})
+        self.assertEqual([self.controller.jobs.store.get(job['job_id'])['state'] for job in jobs], before)
+        self.assertEqual(self.controller.jobs.store.get(asking['job_id'])['state'], 'cancelled')
+        self.assertEqual(self.request('GET', '/agent/interactions')[1]['requests'], [])
+
     def test_delete_conversation_removes_owned_background_text_and_preserves_other_jobs(self):
         active = self.server.history.conversations.active
         submitted, job, interaction = self.background_question()
@@ -194,24 +212,18 @@ class IntegrationTests(IntegrationFixture):
         for table in ('personal_job_events', 'personal_job_leases'):
             self.assertEqual(self.db.execute('SELECT COUNT(*) FROM ' + table + ' WHERE job_id=?', (job['job_id'],)).fetchone()[0], 0)
 
-    def test_job_still_leased_at_restart_ends_interrupted_with_its_task_once_the_lease_expires(self):
+    def test_a_job_running_at_the_crash_ends_interrupted_with_its_task_as_agentd_starts_again(self):
         job = self.controller.jobs.store.submit('未完成任务', {'user_request': '核查资料'})
-        self.controller.jobs.store.claim('crashed-owner')
+        self.controller.jobs.store.claim()
         self.controller.store.begin(job['run_id'], 'c' * 32, self.server.character, 0)
         task = self.server.tasks.create('e' * 32, 'character', self.tmp.name, '核查', 'read_only')
         self.server.tasks.transition(task['task_id'], 'approved'); self.server.tasks.transition(task['task_id'], 'running')
         runs = self.controller.store
         with runs.lock:
             runs.db.execute('UPDATE character_runs SET task_id=? WHERE run_id=?', (task['task_id'], job['run_id'])); runs.db.commit()
-        try:
-            self.controller.job_runner._recover_jobs()
-            self.assertEqual(self.controller.jobs.store.get(job['job_id'])['state'], 'running')
-            with self.server.memory.lock:
-                self.db.execute('UPDATE personal_job_leases SET expires_at=0'); self.db.commit()
-            until(self, lambda: self.controller.jobs.store.get(job['job_id'])['state'] == 'interrupted', timeout=8)
-            self.assertEqual(self.server.tasks.get(task['task_id'])['state'], 'interrupted')
-        finally:
-            self.controller.jobs.close()
+        self.controller.job_runner.recover()
+        self.assertEqual(self.controller.jobs.store.get(job['job_id'])['state'], 'interrupted')
+        self.assertEqual(self.server.tasks.get(task['task_id'])['state'], 'interrupted')
 
     def test_memory_change_revokes_retained_generation_details(self):
         self.line('查一下生成记录中已授权的来源')
@@ -589,6 +601,18 @@ class IntegrationTests(IntegrationFixture):
         until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=HANG)
         self.assertEqual(len(history_rows(self.server.history)), 2)
         self.assertEqual(len(self.server.window()), 2)
+
+    def test_a_character_switch_keeps_the_side_spare_and_its_line_speaks_as_the_new_character(self):
+        self.controller._fill_side_spare()
+        spare = self.sessions[-1]
+        self.server.character, self.server.mouth = 'birch', Mouth(**dev_character('birch'))
+        self.controller.restart_lines()
+        self.assertEqual(spare.closed, 0)
+        conn, response = self.open_feed(); self.addCleanup(conn.close)
+        self.busy_foreground()
+        _, side = self.request('POST', '/say', {'text': '顺便问一下今天几号'})
+        self.assertEqual(self.reply_of(response, side['line_id'])[0], 'Hello')
+        self.assertIn(self.server.characters.load_card('birch')['name'], spare.calls[0]['system_prompt'])
 
     def test_a_key_in_input_steered_into_the_foreground_is_masked(self):
         from character_agent.integration import STEER_NOTE

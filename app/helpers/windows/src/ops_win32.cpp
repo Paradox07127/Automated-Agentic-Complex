@@ -625,7 +625,6 @@ Handler find_handler(const std::string& name) {
         {"ax.watch", ax_watch},
         {"control.observe", control_observe},
         {"control.act", control_act},
-        {"control.read", control_read},
         {"control.listen", control_listen},
         {"control.respond", control_respond},
         {"speech.model", speech_model},

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getBridge, type StreamEvent } from '../../bridge';
-import type { Message } from '../../domain';
 import type { WireGuideAction } from '../../domain/wire/context';
 import type { SendOptions } from './Composer';
 
@@ -78,7 +77,6 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers, down = 
   const [runEnd, setRunEnd] = useState<RunEnd | null>(null);
   /** The replies still streaming when the feed last lost events, by `key ?? line_id` (a 202 changes `line_id`, not that). */
   const [gapped, setGapped] = useState<ReadonlySet<string>>(new Set());
-  const [allowedTools, setAllowedTools] = useState<Array<Extract<Message, { kind: 'tool' }>>>([]);
   const convRef = useRef(conv);
   const on = useRef(handlers);
   const live = useRef(replies);
@@ -94,7 +92,6 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers, down = 
     convRef.current = conv;
     setRunEnd(null);
     setGapped(new Set());
-    setAllowedTools([]);
   }, [conv]);
 
   useEffect(() => {
@@ -143,12 +140,6 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers, down = 
           return;
         }
         case 'agent_interaction':
-          if (mine && d.state === 'allowed_session' && d.session_allowed === true && typeof d.tool === 'string') {
-            const label = [str(d.server), d.tool].filter(Boolean).join('/');
-            setAllowedTools((rows) => [...rows, { kind: 'tool' as const, at: Number(d.at) * 1000, label }].slice(-100));
-          }
-          on.current.tasks();
-          return;
         case 'delivery':
         case 'background_job':
         case 'turn_accepted':
@@ -191,5 +182,5 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers, down = 
   const drop = useCallback((ids: ReadonlySet<string>) => setReplies((rs) => rs.filter((r) => !ids.has(r.line_id))), []);
 
   const incomplete = replies.some((r) => !r.final && gapped.has(r.key ?? r.line_id));
-  return { replies, runEnd, incomplete, allowedTools, add, settle, drop };
+  return { replies, runEnd, incomplete, add, settle, drop };
 }

@@ -385,9 +385,6 @@
     "executing": "Running {{action}} (your own input can take over and stop it at any time)",
     "actConfirmed": "Result read back and confirmed; observe again before the next action",
     "actSent": "Action sent; the result is unverified, so observe again to check",
-    "verifying": "Reading the control’s state to check the result",
-    "verified": "Read back and confirmed the expected result",
-    "unsatisfied": "The current reading doesn’t match the expectation; the action was not replayed",
     "chipWindow": "Window {{id}}",
     "chipSession": "Session {{id}}",
     "sameWindows": "Two windows look the same. Say which one to use"
@@ -436,7 +433,6 @@
     "inputMonitor": "Input monitoring is not ready, so nothing was done. Try again shortly; on macOS, also check the Accessibility or Input Monitoring permission",
     "cooldown": "Actions are too close together. Check the result first",
     "actionStopped": "The action was stopped",
-    "verifyNeedsElement": "Checking the result needs a control ID from the latest look",
     "readOff": "Read My Screen and Computer Control are both off. Turn on either one in Features",
     "actOff": "Computer Control is off, so nothing can be done for you. Turn on Computer Control in Features"
   },

@@ -81,7 +81,6 @@ async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boo
       ...(p.include_image === true && { image: { format: 'png', width: 1, height: 1, data: 'iVBORw0=' } }) });
     },
     'control.act': (p) => ok({ effect: p.action === 'set_value' ? 'confirmed' : 'unverifiable' }),
-    'control.read': ok({ value: 'hello', title: 'To' }),
     'control.listen': (p) => ok({ endpoint: p.endpoint }),
     // One answer per connection, as JSON on the wire.
     'control.respond': (p) => {
@@ -158,14 +157,12 @@ test('desktop_status lists no blacklisted app and no window whose title is refus
   } finally { h.cleanup(); }
 });
 
-test('with computer use on an act goes through and what a look and a check read comes back redacted', async () => {
-  const h = await setup({ helper: { 'control.read': ok({ value: 'write to a@b.com', title: 'To' }) } });
+test('with computer use on an act goes through and what a look reads comes back redacted', async () => {
+  const h = await setup();
   try {
     const r = await h.ask('desktop_observe', { ...TARGET, include_text: true });
     assert.equal(r.result?.tree, 'e0 window notes.txt\n\te1 text field To = write to [已遮蔽:邮箱]');
     assert.equal(r.result?.selected_text, '[已遮蔽:邮箱]');
-    const read = await h.ask('desktop_verify', { snapshot_id: r.result?.snapshot_id, element_id: 'e1', expected_value: 'write to a@b.com' });
-    assert.deepEqual([read.result?.effect, JSON.stringify(read).includes('a@b.com')], ['confirmed', false]);
     const act = await h.ask('desktop_act', { snapshot_id: r.result?.snapshot_id, action: 'set_value', element_id: 'e1', text: 'hi' });
     assert.deepEqual([act.result?.effect, h.sent('control.act').length], ['confirmed', 1]);
   } finally { h.cleanup(); }
@@ -179,8 +176,7 @@ test('only 屏幕识读 on: windows are read, no act goes out; with neither on n
     assert.deepEqual([act.error?.code, act.error?.dispatched], ['disabled', false]);
     h.state.plugins = { read: false, act: false, images: true };
     const reads = h.requests.filter(([op]) => op !== 'control.respond').length;
-    for (const [method, params] of [['desktop_observe', TARGET], ['desktop_act', { snapshot_id: id, ...PRESS }],
-      ['desktop_verify', { snapshot_id: id, element_id: 'e1' }]] as const) {
+    for (const [method, params] of [['desktop_observe', TARGET], ['desktop_act', { snapshot_id: id, ...PRESS }]] as const) {
       assert.equal((await h.ask(method, params)).error?.code, 'disabled', method);
     }
     assert.equal(h.requests.filter(([op]) => op !== 'control.respond').length, reads);
@@ -551,14 +547,13 @@ test('a window whose title is not readable is not observed while the blacklist h
   } finally { h.cleanup(); }
 });
 
-test('a window title blacklisted after the observation is neither acted on nor read', async () => {
+test('a window title blacklisted after the observation is not acted on', async () => {
   const h = await setup();
   try {
     const id = await h.observe();
     h.state.blacklist = parseBlacklist({ mode: 'deny', title_patterns: ['^notes\\.txt$'] });
     assert.equal((await h.ask('desktop_act', { snapshot_id: id, ...PRESS })).error?.code, 'blacklisted');
-    assert.equal((await h.ask('desktop_verify', { snapshot_id: id, element_id: 'e1', expected_value: 'hello' })).error?.code, 'blacklisted');
-    assert.deepEqual([h.sent('control.act'), h.sent('control.read')], [[], []]);
+    assert.deepEqual(h.sent('control.act'), []);
   } finally { h.cleanup(); }
 });
 

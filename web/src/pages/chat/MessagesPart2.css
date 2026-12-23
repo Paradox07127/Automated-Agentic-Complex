@@ -52,36 +52,6 @@
   font: 400 12px/18px var(--ef-font-sans);
 }
 
-/* Tool call: a slim plate with the mission edge. */
-.msg[data-kind='tool'] {
-  padding-top: 8px;
-}
-
-.tool {
-  display: grid;
-  width: min(620px, 100%);
-  border-left: 3px solid var(--ef-mission-accent);
-  background: linear-gradient(180deg, var(--ef-plate-top), var(--ef-fold));
-  box-shadow: inset 0 1px 0 var(--ef-plate-top), inset 0 0 0 1px color-mix(in srgb, var(--ef-popup-text) 30%, transparent);
-  color: var(--ef-text-1);
-}
-
-.tool svg {
-  flex: none;
-  color: var(--ef-text-2);
-}
-
-.tl {
-  flex: none;
-  font-weight: 600;
-}
-
-.tnote {
-  margin: 0 12px 8px;
-  color: var(--ef-text-2);
-  font: 400 12px/18px var(--ef-font-sans);
-}
-
 /* System band: centred 12 px text between two flexible lines. */
 .note {
   display: flex;

@@ -4,7 +4,7 @@ import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 import { codeText, failureLine } from '../errorText';
 import type { RunState } from '../states';
 import { secToMs } from '../units';
-import type { WireRun } from '../wire';
+import type { WireRun, WireTaskDetail } from '../wire';
 import type { ActiveRun, Task } from '../work';
 
 /** Why a run or a reply failed: the sentence of its failure's code or of its error code, else `fallback`. agentd's
@@ -15,12 +15,11 @@ export function failureReason(failure: { code?: unknown } | null | undefined, er
 }
 
 /** Why a failed run failed (failureReason; a code without words reads as the neutral unknown-cause line), with the
- *  model service's own text for it when agentd kept one; null unless the run failed. */
-export function runFailure(w: WireRun | undefined): { reason: string; fix?: string; detail?: string } | null {
-  const result = asObject(w?.result);
-  if (!w || w.state !== 'failed' || !result) return null;
-  const code = typeof result.error === 'string' ? result.error : '';
-  const failure = asObject(result.failure);
+ *  model service's own text for it when agentd kept one; null when it did not. */
+export function runFailure(failed: WireTaskDetail['failed']): { reason: string; fix?: string; detail?: string } | null {
+  if (!failed) return null;
+  const code = failed.error ?? '';
+  const failure = asObject(failed.failure);
   const detail = typeof failure?.detail === 'string' && failure.detail ? { detail: failure.detail } : {};
   const { reason } = failureReason(failure, code, code ? failureLine({ code }) : i18next.t('domain:run.failed'));
   return { reason, ...(code === 'scope_revoked' ? { fix: i18next.t('domain:run.restoreAccess') } : {}), ...detail };

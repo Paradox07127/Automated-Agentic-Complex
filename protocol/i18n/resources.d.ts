@@ -653,9 +653,6 @@ export interface Resources {
       "executing": "正在执行 {{action}}（输入操作可随时接管中止）",
       "actConfirmed": "已读回确认结果，后续操作需重新观察",
       "actSent": "操作已发送，结果待验证，请重新观察确认",
-      "verifying": "正在读取控件状态以核验结果",
-      "verified": "已读回确认预期结果",
-      "unsatisfied": "当前读数不符合预期；没有自动重放动作",
       "chipWindow": "窗口 {{id}}",
       "chipSession": "会话 {{id}}",
       "sameWindows": "有两个一样的窗口，需要你说明用哪一个"
@@ -704,7 +701,6 @@ export interface Resources {
       "inputMonitor": "输入监听尚未就绪，暂不执行操作，请稍后重试；macOS 上还请检查辅助功能或输入监控权限",
       "cooldown": "操作间隔过短，请先检查执行结果",
       "actionStopped": "操作已停止",
-      "verifyNeedsElement": "结果核验需要最新观察中的目标控件标识",
       "readOff": "「屏幕识读」与「电脑操作」均未开启：请在「功能」页开启其中至少一项",
       "actOff": "「电脑操作」未开启，无法代为执行操作：请在「功能」页开启「电脑操作」"
     },
@@ -1943,9 +1939,6 @@ export interface Resources {
       "readOnly": "只读",
       "front": "↑ 触发时前台：{{title}}",
       "note": "旁路只读，不修改文件"
-    },
-    "tool": {
-      "allowed": "已按本对话设置允许"
     },
     "taskCard": {
       "view": "查看任务"

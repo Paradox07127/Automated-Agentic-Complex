@@ -11,7 +11,7 @@ import {
   WIRE_LEDGER,
   WIRE_RUNS,
   WIRE_SESSIONS,
-  WIRE_STEPS,
+  WIRE_TASK_RUN_IDS,
   WIRE_TASK_ROWS,
 } from './fixtures';
 import { CODE_FAILED, CODE_REVIEW, S_C07A, T1, T3, T4, T6 } from './fixtures/ids';
@@ -35,10 +35,12 @@ const RESULTS: Record<string, unknown> = {
 };
 const RUNS: WireRun[] = WIRE_RUNS.map((r) => (RESULTS[r.run_id] ? { ...r, result: RESULTS[r.run_id] } : r));
 
+const planOf = (taskId: string) => (TASKS.find((t) => t.id === taskId)?.steps ?? []).map((s) => ({ text: s.text, status: s.status }));
+
 /** The plan item a run keeps (runtime.py plan sink): the steps the fixtures' tasks show. */
 const PLAN_RUN: Record<string, string> = { [T1]: 'run-8d03', [T3]: 'run-9c1e', [T4]: 'run-5b20', [T6]: 'run-0f11' };
 function planItem(taskId: string, runId: string): WireRunItem | null {
-  const steps = (TASKS.find((t) => t.id === taskId)?.steps ?? []).map((s) => ({ text: s.text, status: s.status }));
+  const steps = planOf(taskId);
   const run = RUNS.find((r) => r.run_id === runId);
   if (steps.length === 0 || !run) return null;
   const status = steps.every((s) => s.status === 'completed') ? 'completed' : 'in_progress';
@@ -154,10 +156,19 @@ export const routes: MockRoute[] = [
   { method: 'GET', path: '/agent/runs', handler: ({ query }) => ok({ runs: query.has('run_id') ? RUNS.filter((r) => query.getAll('run_id').includes(r.run_id)) : RUNS }) },
   {
     method: 'GET',
-    path: '/agent/tasks/:id/steps',
+    path: '/agent/tasks/:id/detail',
     handler: ({ params, query }) => {
-      if (query.get('fail') || !rowOf(params.id ?? '')) return bad('unknown_task', 404);
-      return ok({ steps: WIRE_STEPS[params.id ?? ''] ?? [], next_cursor: null });
+      const id = params.id ?? '';
+      if (query.get('fail') || !rowOf(id)) return bad('unknown_task', 404);
+      const runIds = WIRE_TASK_RUN_IDS[id] ?? [];
+      const last = RUNS.find((r) => r.run_id === runIds[0]);
+      const result = obj(last?.result);
+      return ok({
+        run_ids: runIds,
+        steps: planOf(id),
+        failed: last?.state === 'failed' ? { error: result.error ?? null, failure: result.failure ?? null } : null,
+        interrupted_reason: null,
+      });
     },
   },
   {

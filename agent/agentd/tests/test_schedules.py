@@ -139,9 +139,8 @@ class ScheduleTests(unittest.TestCase):
         return turn
 
     def card(self):
-        args, kwargs = self.controller.interactions.approve.call_args
+        args = self.controller.interactions.approve.call_args.args
         self.assertEqual(args[0], 'run-1')
-        self.assertTrue(kwargs['single_only'])
         self.assertEqual((args[1]['source'], args[1]['kind']), ('agentd', 'other'))
         return args[1]
 

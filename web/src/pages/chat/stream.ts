@@ -20,11 +20,10 @@ export function runEndLabel(phase: string, outcome: string | null): string {
 }
 
 /** The conversation stream: its turns as agentd stored them, with the topic's waiting requests placed at their times. */
-export function chatStream(turns: readonly Message[], requests: readonly Question[], allowedTools: readonly Extract<Message, { kind: 'tool' }>[] = []): Message[] {
-  const extra = [
-    ...allowedTools.map((m) => ({ at: m.at ?? 0, m })),
-    ...requests.map((q) => ({ at: q.since, m: { kind: 'question', question_id: q.id, at: q.since } as Message })),
-  ].sort((a, b) => a.at - b.at);
+export function chatStream(turns: readonly Message[], requests: readonly Question[]): Message[] {
+  const extra = requests
+    .map((q) => ({ at: q.since, m: { kind: 'question', question_id: q.id, at: q.since } as Message }))
+    .sort((a, b) => a.at - b.at);
   const out: Message[] = [];
   let i = 0;
   for (const m of turns) {

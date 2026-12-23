@@ -15,7 +15,7 @@ struct ControlTarget: Equatable {
     }
 }
 
-/// The observations `control.act` and `control.read` name: each lives the lifetime it was taken with, and any action ends
+/// The observations `control.act` names: each lives the lifetime it was taken with, and any action ends
 /// all of them. Ids carry a prefix drawn per process, so an id from an earlier helper is stale here.
 final class ControlSnapshots: @unchecked Sendable {
     struct Snapshot {
@@ -294,7 +294,7 @@ enum Foreground {
     }
 }
 
-/// `control.observe`, `control.act` and `control.read`, without the grants, the blacklist and the redaction, which the main
+/// `control.observe` and `control.act`, without the grants, the blacklist and the redaction, which the main
 /// process does.
 enum Control {
     static let snapshots = ControlSnapshots()
@@ -634,8 +634,8 @@ enum Control {
         }
     }
 
-    /// The target's window and the snapshot's element `id` names, after the checks `control.act` and `control.read` share: the
-    /// window has not moved, and the element exists, is in it and is no password field.
+    /// The target's window and the snapshot's element `id` names, after checking that the
+    /// window has not moved, and that the element exists, is in it and is no password field.
     private static func find(_ snapshot: ControlSnapshots.Snapshot, _ id: String?, _ reader: AXReader)
         throws(Outcome) -> (window: AXUIElement, element: AXUIElement?) {
         guard target(pid: snapshot.target.pid, windowId: snapshot.target.windowId) == snapshot.target else {
@@ -963,16 +963,5 @@ enum Control {
               AX.pid(hit) == target.pid else { return false }
         let (id, more) = reader.identity(hit, [kAXWindowAttribute])
         return !id.maybeSecure && inWindow(hit, role: id.role, owner: more[0], window)
-    }
-
-    static func read(_ params: [String: Any], cancelled: @escaping () -> Bool) throws(Outcome) -> Outcome {
-        guard let snapshot = snapshots.find(params["snapshot_id"] as! String, now: now) else { throw stale }
-        try checkSecureInput()
-        let reader = AXReader(pid: snapshot.target.pid, limit: AX.text)
-        let element = try find(snapshot, params["element_id"] as? String, reader).element!
-        guard !cancelled() else { throw .cancelled }
-        let v = reader.attributes(element, [kAXValueAttribute, kAXTitleAttribute])
-        if reader.timedOut { throw timedOut }
-        return .success(["value": JSON.optional(WindowTree.valueText(v[0])), "title": JSON.optional(v[1] as? String)])
     }
 }

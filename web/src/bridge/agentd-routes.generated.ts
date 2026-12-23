@@ -121,7 +121,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '^/memory/runs/([A-Za-z0-9_-]{1,128})$', templates: ['/memory/runs/:run_id'], class: 'read', surfaces: ['main'], plugin: 'light_ai', response: 'memory-run.json' },
   { method: 'GET', path: '/agent/goals', templates: ['/agent/goals'], class: 'read', surfaces: ['main'], plugin: 'personal_agent', response: 'agent-goals.json' },
   { method: 'GET', path: '/agent/tasks', templates: ['/agent/tasks'], class: 'read', surfaces: ['main'], plugin: 'personal_agent', response: 'agent-tasks.json' },
-  { method: 'GET', path: '^/agent/tasks/[^/]{1,196}/steps$', templates: ['/agent/tasks/:task_id/steps'], class: 'read', surfaces: ['main'], plugin: 'personal_agent', response: 'agent-task.json' },
+  { method: 'GET', path: '^/agent/tasks/[^/]{1,196}/detail$', templates: ['/agent/tasks/:task_id/detail'], class: 'read', surfaces: ['main'], plugin: 'personal_agent', response: 'agent-task-detail.json' },
   { method: 'GET', path: '/agent/deliveries', templates: ['/agent/deliveries'], class: 'read', surfaces: ['main'], plugin: 'personal_agent', response: 'agent-deliveries.json' },
   { method: 'POST', path: '^/agent/tasks/[^/]{1,196}/(accept|reject)$', templates: ['/agent/tasks/:task_id/accept', '/agent/tasks/:task_id/reject'], class: 'write', surfaces: ['main', 'stack'], plugin: 'personal_agent', request: 'agent-task-decision-request.json', response: 'agent-task-decision.json' },
   { method: 'POST', path: '^/agent/deliveries/delivery-[a-f0-9]{32}/opened$', templates: ['/agent/deliveries/:delivery_id/opened'], class: 'write', surfaces: ['main'], plugin: 'personal_agent', request: 'agent-delivery-opened-request.json', response: 'agent-delivery.json' },
@@ -136,7 +136,6 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/observation/briefs/settings', templates: ['/observation/briefs/settings'], class: 'write', surfaces: ['main'], plugin: 'daily_brief', request: 'observation-briefs-settings-request.json', response: 'observation-briefs-settings.json' },
   { method: 'DELETE', path: '^/observation/briefs/(brief-[a-f0-9]{32})$', templates: ['/observation/briefs/:brief_id'], class: 'write', surfaces: ['main'], plugin: 'daily_brief', response: 'observation-brief-dismissed.json' },
   { method: 'POST', path: '^/task-understanding/(?:seg-|hyp-)?[A-Za-z0-9_-]{1,128}/correct$', templates: ['/task-understanding/:item_id/correct'], class: 'write', surfaces: ['main'], plugin: 'screen_awareness', request: 'task-understanding-correction-request.json', response: 'task-understanding-correction.json' },
-  { method: 'GET', path: '^/agent/jobs/([a-f0-9]{32})$', templates: ['/agent/jobs/:job_id'], class: 'read', surfaces: ['main'], plugin: 'personal_agent', response: 'agent-job.json' },
   { method: 'GET', path: '/agent/interactions', templates: ['/agent/interactions'], class: 'read', surfaces: ['main'], plugins: ['light_ai', 'harness_bridge'], response: 'agent-interactions.json' },
   { method: 'POST', path: '/hook/claude', templates: ['/hook/claude'], class: 'hook_only', surfaces: [], plugins: ['personal_agent', 'coding_sessions'], response: 'hook-claude.json' },
   { method: 'POST', path: '/context/browser', templates: ['/context/browser'], class: 'hook_only', surfaces: [], plugin: 'screen_awareness', request: 'context-browser-request.json', response: 'context-browser.json' },
@@ -787,7 +786,7 @@ export interface AgentSnapshotResponse {
         preview_text?: string;
         dangerous?: boolean;
         danger_rule?: string | null;
-        approval_answers?: Array<'allow' | 'allow_session' | 'deny'>;
+        approval_answers?: Array<'allow' | 'deny'>;
         character_id: string | null;
         scope_id: string | null;
         user_text: string;
@@ -2865,20 +2864,12 @@ export interface AgentTasksResponse {
   next_cursor: string | null;
 }
 
-/** protocol/C6-agentd-api/schemas/agent-task.json */
-export interface AgentTaskResponse {
-  steps: Array<{
-    step_id: string;
-    run_id: string | null;
-    generation: number;
-    kind: string;
-    status: string | null;
-    phase: string | null;
-    name: string | null;
-    summary: string;
-    at: number;
-  }>;
-  next_cursor: string | null;
+/** protocol/C6-agentd-api/schemas/agent-task-detail.json */
+export interface AgentTaskDetailResponse {
+  run_ids: string[];
+  steps: Array<{ text: string; status: string }>;
+  failed: { error: string | null; failure: unknown } | null;
+  interrupted_reason: string | null;
 }
 
 /** protocol/C6-agentd-api/schemas/agent-deliveries.json */
@@ -3288,22 +3279,6 @@ export interface ObservationBriefDismissedResponse { id: string; state: 'dismiss
 /** protocol/C6-agentd-api/schemas/task-understanding-correction.json */
 export interface TaskUnderstandingCorrectionResponse { id: string; revision: number; action: 'correct' | 'reject'; text: string | null }
 
-/** protocol/C6-agentd-api/schemas/agent-job.json */
-export interface AgentJobResponse {
-  job_id: string;
-  goal_id: string | null;
-  title: string;
-  state: string;
-  run_id: string;
-  previous_run_id: string | null;
-  result: unknown;
-  created_at: number;
-  updated_at: number;
-  conversation_id: string | null;
-  source_turn_id: string | null;
-  generation: number;
-}
-
 /** protocol/C6-agentd-api/schemas/agent-interactions.json */
 export interface AgentInteractionsResponse {
   requests: Array<{
@@ -3318,7 +3293,7 @@ export interface AgentInteractionsResponse {
       preview_text?: string;
       dangerous?: boolean;
       danger_rule?: string | null;
-      approval_answers?: Array<'allow' | 'allow_session' | 'deny'>;
+      approval_answers?: Array<'allow' | 'deny'>;
       character_id: string | null;
       scope_id: string | null;
       user_text: string;
@@ -3785,66 +3760,16 @@ export type ConversationActionResponse = {
   state: string;
   revision: number;
   data: {
-    character_id: string | null;
-    job_id: string | null;
+    questions: Array<{ id: string; question: string; options?: Array<{ label: string; description?: string }> }>;
     preview: unknown;
-    questions: Array<{
-      id: string;
-      options: Array<{ label: string } | { label: string; description: string }>;
-      question: string;
-    }>;
+    preview_text?: string;
+    dangerous?: boolean;
+    danger_rule?: string | null;
+    approval_answers?: Array<'allow' | 'deny'>;
+    character_id: string | null;
     scope_id: string | null;
     user_text: string;
-  } | null;
-  answer: unknown;
-  created_at: number;
-  expires_at: number;
-  conversation_id: string | null;
-  generation: number;
-  resume_required?: boolean;
-  resume_reason?: string;
-} | {
-  request_id: string;
-  run_id: string;
-  kind: string;
-  state: string;
-  revision: number;
-  data: {
-    questions: Array<{ id: string; question: string; options: Array<{ label: string }> }>;
-    preview: { server: string; tool: string; catalog_sha256: string; arguments: { command: string } } | null;
-    preview_text: string;
-    dangerous: boolean;
-    danger_rule: null;
-    approval_answers: string[];
-    character_id: string | null;
-    scope_id: unknown;
-    user_text: string;
-    job_id: unknown;
-  } | null;
-  answer: unknown;
-  created_at: number;
-  expires_at: number;
-  conversation_id: string | null;
-  generation: number;
-  resume_required?: boolean;
-  resume_reason?: string;
-} | {
-  request_id: string;
-  run_id: string;
-  kind: string;
-  state: string;
-  revision: number;
-  data: {
-    questions: Array<{ id: string; question: string; options: Array<{ label: string }> }>;
-    preview: { server: string; tool: string; catalog_sha256: string; arguments: { command: string } } | null;
-    preview_text: string;
-    dangerous: boolean;
-    danger_rule: string;
-    approval_answers: string[];
-    character_id: string | null;
-    scope_id: unknown;
-    user_text: string;
-    job_id: unknown;
+    job_id: string | null;
   } | null;
   answer: unknown;
   created_at: number;
@@ -3953,66 +3878,16 @@ export type AgentInteractionActionResponse = { dismissed: true } | {
   state: string;
   revision: number;
   data: {
-    character_id: string | null;
-    job_id: string | null;
+    questions: Array<{ id: string; question: string; options?: Array<{ label: string; description?: string }> }>;
     preview: unknown;
-    questions: Array<{
-      id: string;
-      options: Array<{ label: string } | { label: string; description: string }>;
-      question: string;
-    }>;
+    preview_text?: string;
+    dangerous?: boolean;
+    danger_rule?: string | null;
+    approval_answers?: Array<'allow' | 'deny'>;
+    character_id: string | null;
     scope_id: string | null;
     user_text: string;
-  } | null;
-  answer: unknown;
-  created_at: number;
-  expires_at: number;
-  conversation_id: string | null;
-  generation: number;
-  resume_required?: boolean;
-  resume_reason?: string;
-} | {
-  request_id: string;
-  run_id: string;
-  kind: string;
-  state: string;
-  revision: number;
-  data: {
-    questions: Array<{ id: string; question: string; options: Array<{ label: string }> }>;
-    preview: { server: string; tool: string; catalog_sha256: string; arguments: { command: string } } | null;
-    preview_text: string;
-    dangerous: boolean;
-    danger_rule: null;
-    approval_answers: string[];
-    character_id: string | null;
-    scope_id: unknown;
-    user_text: string;
-    job_id: unknown;
-  } | null;
-  answer: unknown;
-  created_at: number;
-  expires_at: number;
-  conversation_id: string | null;
-  generation: number;
-  resume_required?: boolean;
-  resume_reason?: string;
-} | {
-  request_id: string;
-  run_id: string;
-  kind: string;
-  state: string;
-  revision: number;
-  data: {
-    questions: Array<{ id: string; question: string; options: Array<{ label: string }> }>;
-    preview: { server: string; tool: string; catalog_sha256: string; arguments: { command: string } } | null;
-    preview_text: string;
-    dangerous: boolean;
-    danger_rule: string;
-    approval_answers: string[];
-    character_id: string | null;
-    scope_id: unknown;
-    user_text: string;
-    job_id: unknown;
+    job_id: string | null;
   } | null;
   answer: unknown;
   created_at: number;
@@ -4022,6 +3897,22 @@ export type AgentInteractionActionResponse = { dismissed: true } | {
   resume_required?: boolean;
   resume_reason?: string;
 };
+
+/** protocol/C6-agentd-api/schemas/agent-job.json */
+export interface AgentJobResponse {
+  job_id: string;
+  goal_id: string | null;
+  title: string;
+  state: string;
+  run_id: string;
+  previous_run_id: string | null;
+  result: unknown;
+  created_at: number;
+  updated_at: number;
+  conversation_id: string | null;
+  source_turn_id: string | null;
+  generation: number;
+}
 
 /** protocol/C6-agentd-api/schemas/agent-job-action.json */
 export type AgentJobActionResponse = { job_id: string; cancelled: boolean } | {
@@ -4322,7 +4213,7 @@ export interface AgentdResponses {
   'GET /memory/runs/:run_id': MemoryRunResponse;
   'GET /agent/goals': AgentGoalsResponse;
   'GET /agent/tasks': AgentTasksResponse;
-  'GET /agent/tasks/:task_id/steps': AgentTaskResponse;
+  'GET /agent/tasks/:task_id/detail': AgentTaskDetailResponse;
   'GET /agent/deliveries': AgentDeliveriesResponse;
   'POST /agent/tasks/:task_id/accept': AgentTaskDecisionResponse;
   'POST /agent/tasks/:task_id/reject': AgentTaskDecisionResponse;
@@ -4337,7 +4228,6 @@ export interface AgentdResponses {
   'POST /observation/briefs/settings': ObservationBriefsSettingsResponse;
   'DELETE /observation/briefs/:brief_id': ObservationBriefDismissedResponse;
   'POST /task-understanding/:item_id/correct': TaskUnderstandingCorrectionResponse;
-  'GET /agent/jobs/:job_id': AgentJobResponse;
   'GET /agent/interactions': AgentInteractionsResponse;
   'POST /hook/claude': HookClaudeResponse;
   'POST /context/browser': ContextBrowserResponse;

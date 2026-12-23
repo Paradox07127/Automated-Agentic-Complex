@@ -204,6 +204,7 @@ class ResetTest(unittest.TestCase):
         goal = jobs.create_goal('测试目标', '保留来源并验证删除')
         jobs.submit('测试后台工作', {'user_request': '测试数据'}, goal['goal_id'])
         jobs.claim()
+        db.execute("INSERT INTO personal_job_leases SELECT job_id, 'owner', 0 FROM personal_jobs"); db.commit()
         db.execute("INSERT INTO personal_deliveries(delivery_id,canonical_task_id,run_id,character_id,generation,revision,state,outcome,verification_source,title,payload,produced_at) VALUES('delivery-reset','task:task-1','reset-run','aster',1,1,'produced','needs_review','unverified','synthetic result','{}',?)", (now,))
         db.execute("INSERT INTO personal_delivery_events VALUES('delivery-reset',1,'produced',?,'product')", (now,))
         db.execute("INSERT INTO observation_briefs VALUES('brief-reset','aster','daily','2026-10-30','America/New_York',?,?,?,'completed',1,'{}','[]',0)", (now-86400,now,now))

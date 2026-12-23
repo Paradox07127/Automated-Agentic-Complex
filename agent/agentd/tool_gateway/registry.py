@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
 from infra.mcp_stdio import schema
-from tool_gateway.computer_use import ACT_TOOLS, GUIDE_TOOLS, TOOLS as DESKTOP_TOOLS, desktop_task_tool
+from tool_gateway.computer_use import GUIDE_TOOLS, TOOLS as DESKTOP_TOOLS, desktop_task_tool
 
 
 def tool_error(code, **detail):
@@ -36,7 +36,7 @@ BUILTIN = {
         "knowledge_search", "knowledge_read", "observation_changes", "observation_image", "observation_refresh",
         "lore_read")),
     **_family("desktop", ("actions",), (
-        "desktop_status", "desktop_observe", "desktop_act", "desktop_verify", "desktop_cancel", "desktop_task")),
+        "desktop_status", "desktop_observe", "desktop_act", "desktop_cancel", "desktop_task")),
     **_family("desktop", ("actions", "read_only"), ("desktop_show", "desktop_wait_user")),
     **_family("embodied", ("actions", "embodied_only"), (
         "avatar_face", "avatar_facing_status", "avatar_motions_list", "avatar_motion", "avatar_move",
@@ -87,6 +87,6 @@ def native_definitions(*, desktop, act=False, desktop_task=()):
     from motion.performer import MOTION_TOOL, MOTIONS_LIST_TOOL, MOVE_TOOL
     from character.looks import OUTFIT_TOOL, OUTFITS_LIST_TOOL
     tools = [{"name": t["name"], "description": t["description"], "input_schema": t["inputSchema"]}
-             for t in DESKTOP_TOOLS + GUIDE_TOOLS if act or t["name"] not in ACT_TOOLS] if desktop else []
+             for t in DESKTOP_TOOLS + GUIDE_TOOLS if act or t["name"] != "desktop_act"] if desktop else []
     return [*tools, *([desktop_task_tool(desktop_task)] if desktop and desktop_task else []), FACING_TOOL,
             FACING_STATUS_TOOL, MOTIONS_LIST_TOOL, MOTION_TOOL, MOVE_TOOL, OUTFITS_LIST_TOOL, OUTFIT_TOOL]

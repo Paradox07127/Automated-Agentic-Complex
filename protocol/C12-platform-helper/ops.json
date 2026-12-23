@@ -893,7 +893,7 @@
     "control.observe": {
       "platforms": ["macos", "windows"],
       "timeout_ms": 5000,
-      "description": "lifetime_ms (min_lifetime_ms to max_lifetime_ms, else bad_request): how long the snapshot answers control.act and control.read and stays a base for previous; the main process sends the lifetime it gives the snapshot.",
+      "description": "lifetime_ms (min_lifetime_ms to max_lifetime_ms, else bad_request): how long the snapshot answers control.act and stays a base for previous; the main process sends the lifetime it gives the snapshot.",
       "params": {
         "type": "object",
         "properties": {
@@ -1078,21 +1078,6 @@
         "own_shortcut",
         "wheel_route"
       ]
-    },
-    "control.read": {
-      "platforms": ["macos", "windows"],
-      "timeout_ms": 2000,
-      "params": {
-        "type": "object",
-        "properties": {"snapshot_id": {"type": "string", "minLength": 1}, "element_id": {"type": "string", "minLength": 1}},
-        "required": ["snapshot_id", "element_id"]
-      },
-      "result": {
-        "type": "object",
-        "properties": {"value": {"type": ["string", "null"]}, "title": {"type": ["string", "null"]}},
-        "required": ["value", "title"]
-      },
-      "errors": ["stale_snapshot", "element_gone", "target_changed", "secure_element", "secure_input"]
     },
     "control.listen": {
       "platforms": ["macos", "windows"],

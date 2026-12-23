@@ -396,7 +396,7 @@ enum WindowTree {
         return .success(answer(walked, window: "\(reader.pid):\(CFHash(window))", previous: params["previous"] as? String))
     }
 
-    /// An AX value as a line shows it and `control.read` gives it: a switch's or a slider's number as its text.
+    /// An AX value as a line shows it: a switch's or a slider's number as its text.
     static func valueText(_ value: CFTypeRef?) -> String? { value as? String ?? (value as? NSNumber)?.stringValue }
 
     /// The value a line of `role` shows, as `values` says, from `read` (an attribute) and `ranged` (a parameterized one).

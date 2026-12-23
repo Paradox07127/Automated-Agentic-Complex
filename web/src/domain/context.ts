@@ -84,7 +84,6 @@ export type Message =
   | { kind: 'me'; at: number; text: string }
   /** `turn_id`: the `/trace/turns` row of this reply; absent when trace cannot pair it. */
   | { kind: 'ai'; at: number; text: string; turn_ms: number; turn_id?: string; state?: string; source?: string; character_id?: string; guide_actions?: readonly WireGuideAction[] }
-  | { kind: 'tool'; label: string; at: number }
   /** `question_id`: 32 hex request id. */
   | { kind: 'question'; question_id: string; at: number };
 

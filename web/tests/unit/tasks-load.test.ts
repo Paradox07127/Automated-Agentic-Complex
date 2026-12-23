@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgentdConnection, AgentdResponse } from '../../src/bridge/protocol';
 import { loadPending, loadTasksList, TasksLoadError } from '../../src/data/tasksBase';
-import { WIRE_RUNS, WIRE_TASK_RUNS } from '../../src/mock/fixtures';
+import { WIRE_RUNS } from '../../src/mock/fixtures';
 import { T3, T6 } from '../../src/mock/fixtures/ids';
 import { loadTaskExtras } from '../../src/pages/tasks/useTasksData';
 
@@ -73,23 +73,13 @@ describe('task page reads split', () => {
 });
 
 describe('what the detail adds to a task', () => {
-  const failed = { ...WIRE_TASK_RUNS.find((r) => r.run_id === 'run-0f11')!, result: { error: 'timeout' } };
-  const older = { ...failed, run_id: 'run-old', started_at: failed.started_at - 60, result: null };
-  const plan = (text: string) => ({ status: 200, body: { items: [{ item_id: 'p', kind: 'plan', updated_at: 1, steps: [{ text, status: 'completed' }] }] } });
-
-  it('the newest plan its runs wrote, and why the last run failed; a plan taken back is gone on the next read', async () => {
-    let taken = false;
-    install('connected', (path) => {
-      if (path.endsWith('/steps')) return { status: 200, body: { steps: [{ run_id: 'run-old' }, { run_id: failed.run_id }], next_cursor: null } };
-      if (path.startsWith('/agent/runs?')) return { status: 200, body: { runs: [older, failed] } };
-      if (path === '/agent/runs/run-0f11/items') return { status: 200, body: { items: [] } };
-      if (path === '/agent/runs/run-old/items') return taken ? { status: 200, body: { items: [{ item_id: 'p', kind: 'plan', updated_at: 1, steps: null }] } } : plan('读资料');
-      return null;
-    });
+  it('its newest plan and why the last run failed, in one request', async () => {
+    const asked: string[] = [];
+    const detail = { run_ids: ['run-2', 'run-1'], steps: [{ text: '读资料', status: 'completed' }], failed: { error: 'timeout', failure: null }, interrupted_reason: null };
+    install('connected', (path) => (asked.push(path), path.endsWith('/detail') ? { status: 200, body: detail } : null));
     const read = await loadTaskExtras(T6);
     expect(read.steps.map((s) => s.text)).toEqual(['读资料']);
     expect(read.failure?.reason).toContain('超时');
-    taken = true;
-    expect((await loadTaskExtras(T6)).steps).toEqual([]);
+    expect(asked).toHaveLength(1);
   });
 });

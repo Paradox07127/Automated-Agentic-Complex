@@ -23,6 +23,9 @@ sys.path.insert(0, os.environ["TEST_AGENTD"])
 import server
 from character_agent.services.observation import ObservationService
 from daemon.agentd_server import AgentdServer
+if os.environ.get("TEST_LOCK_WAIT"):
+    import daemon.main
+    daemon.main.LOCK_WAIT = float(os.environ["TEST_LOCK_WAIT"])
 release = os.environ.get("TEST_RELEASE")
 if release:
     recover = AgentdServer.recover_tasks
@@ -146,6 +149,18 @@ class MainStartupTest(unittest.TestCase):
         self.stop()
         self.assertEqual(self.process.returncode, 0, self.output)
         self.assertEqual([name for name in runtime if (self.state / name).exists()], [])
+
+    def test_a_second_agentd_on_the_same_folder_ends_and_leaves_the_first_ones_files(self):
+        self.start()
+        self.ready()
+        files = {path.name: path.read_bytes() for path in self.state.glob("*-runtime.json")}
+        second = subprocess.run([sys.executable, "-I", "-c", MAIN, "--port", "0", "--state-dir", str(self.state)],
+                                env={**os.environ, "HOME": self.tmp.name, "TEST_AGENTD": str(AGENTD), "TEST_LOCK_WAIT": "0.2"},
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=20)
+        self.assertEqual(second.returncode, 1, second.stdout)
+        self.assertIn(b"another agentd is still running", second.stdout)
+        self.assertEqual({path.name: path.read_bytes() for path in self.state.glob("*-runtime.json")}, files)
+        self.assertEqual(request(self.port, "GET", "/state", self.ui)[0], 200)
 
     def test_observation_start_failure_leaves_agentd_running_and_named_in_health(self):
         self.start(TEST_BREAK_OBSERVATIONS="1")

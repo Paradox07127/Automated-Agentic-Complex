@@ -92,8 +92,7 @@ def app_help(offered):
 
 
 def foreground_instructions(offered, motion):
-    verify = ", ".join(name for name in ("artifact_verify", "desktop_verify") if name in offered)
-    receipts = "; ".join(part for part in (verify, "avatar_facing_status" if "avatar_facing_status" in offered else "") if part)
+    receipts = "; ".join(name for name in ("artifact_verify", "avatar_facing_status") if name in offered)
     return (
         "<main_session>\n"
         "Main session: you answer the user directly; where these rules are silent, reason from them.\n"
@@ -210,7 +209,7 @@ def render_observations(observed, offered, front):
             continue
         shown.add(where)
         if front is not None and (meta.get('app'), meta.get('title')) == (front['app'], front['title']):
-            line = "- the front window, text above"
+            line = "- the front window, text below"
         else:
             line = f"- {where}: {' '.join(source['preview'].split())[:SOURCE_PREVIEW_CHARS]}"
         lines.append(line + (f" (id {source['id']})" if 'knowledge_read' in offered else ""))
@@ -282,10 +281,11 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
                           source, side, resume_run_id, lore, egress, card, offered, knowledge, profile):
     used = []
     directives = []
+    quoted = []
     observed = controller.observations.context() if controller.observations and trace.get('remember', True) else None
     front = server.capture.window_text() if server.capture is not None else None
     local_time_line, context = _extract_local_time(
-        server.context(text, wait, refused, used, now=turn_started, directives=directives))
+        server.context(text, wait, refused, used, now=turn_started, directives=directives, quoted=quoted))
     if trace.get('controls'):
         context += controls_material(card, trace['controls'])
         ways = ways_directive(offered)
@@ -310,11 +310,10 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
     if source == 'voice':
         directives.append('Sent by voice: the text is speech recognition, so a word that makes no sense may be misheard; go by the likely meaning.')
     if trace.get('quote'):
-        context += '\nQuoted selection (from ' + (trace['quote']['app'] or 'an unknown app') + '): "' + trace['quote']['text'] + '"'
+        quoted.append('\nQuoted selection (from ' + (trace['quote']['app'] or 'an unknown app') + '): "' + trace['quote']['text'] + '"')
     if trace.get('reply_to', {}).get('kind') == 'turn':
-        quoted = trace['reply_to']
         context += '\nEarlier conversation (quoted reply): ' + json.dumps(
-            {'speaker': quoted['speaker'], 'text': quoted['text']}, ensure_ascii=False)
+            {key: trace['reply_to'][key] for key in ('speaker', 'text')}, ensure_ascii=False)
     elif trace.get('reply_to'):
         replied = server.proactive_log and server.proactive_log.text(trace['reply_to']['kind'], trace['reply_to']['id'])
         if not replied and trace['reply_to']['kind'] == 'line' and server.history:
@@ -323,12 +322,12 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
                                      model=True)
             replied = row and row['reply']
         if replied:
-            context += '\nYour line the user is replying to: "' + replied + '"'
+            quoted.append('\nYour line the user is replying to: "' + replied + '"')
         directives.append('This message replies to your line quoted in the material; carry on from it.' if replied
                           else 'Replying to an earlier line of yours whose text is gone: follow this message and don\'t invent what you said.')
     material = server._line_material.pop(cancel, None)
     if material:
-        context += "\nReminder source material: " + material
+        quoted.append("\nReminder source material: " + material)
     lore_parts = []
     for tier, header in LORE_LABELS.items():
         entries = [f"\n- {entry['text']}" for entry in lore if entry["tier"] == tier]
@@ -377,7 +376,7 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
         parts.append(local_time_line)
     context = "\n".join(parts)
     server._context_assembled(trace, used, lore)
-    return context, directives_text
+    return context, egress.observed("".join(quoted)), directives_text
 
 
 def build_turn_prompts(controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
@@ -433,7 +432,7 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     missed = [{'user': turn[0]['content'], 'you': turn[1]['content']} for index, turn in enumerate(history) if index in unheard]
     unheard_text = '\nTurns this session has not seen, since its last reply here (oldest first; the user may answer them): ' + \
         json.dumps(missed, ensure_ascii=False) if missed else None
-    context, directives = assemble_turn_context(
+    context, quoted, directives = assemble_turn_context(
         controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
         source, side, resume_run_id, lore, egress, card, offered, knowledge, profile)
     if scope_id:
@@ -442,4 +441,4 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
         context += '\nSelected material (read it with your own file tools, without asking which; copy each path exactly ' \
                    'as written here, do not retype it, and do not list its folder): '
         context += egress.observed(', '.join(names[:32])) + (f' ({len(names)} in all)' if len(names) > 32 else '')
-    return system, before_input, history, unheard_text, context, knowledge, directives
+    return system, before_input, history, unheard_text, context, quoted, knowledge, directives

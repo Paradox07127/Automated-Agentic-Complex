@@ -28,14 +28,13 @@ BRIEF_PATH = re.compile(r"^/observation/briefs/(brief-[a-f0-9]{32})$")
 CHARACTER_TASK_PATH = re.compile(r"^/tasks/([^/]{1,128})/(continue|cancel)$")
 SCOPE_REVOKE_PATH = re.compile(r"^/agent/scopes/([^/]{1,128})/revoke$")
 INTERACTION_PATH = re.compile(r"^/agent/interactions/([a-f0-9]{32})/(answer|dismiss|continue)$")
-JOB_PATH = re.compile(r"^/agent/jobs/([a-f0-9]{32})$")
 JOB_ACTION_PATH = re.compile(r"^/agent/jobs/([a-f0-9]{32})/(cancel|resume)$")
 RUN_CANCEL_PATH = re.compile(r"^/agent/runs/([A-Za-z0-9_-]{1,128})/cancel$")
 RUN_ITEMS_PATH = re.compile(r"^/agent/runs/([A-Za-z0-9_-]{1,128})/items$")
 CONVERSATION_PATH = re.compile(r"^/conversations/([a-f0-9]{32})$")
 CONVERSATION_TURNS_PATH = re.compile(r"^/conversations/([a-f0-9]{32})/turns$")
 CONVERSATION_ACTION_PATH = re.compile(r"^/conversations/([a-f0-9]{32})/(activate|messages|cancel)$")
-CANONICAL_TASK_STEPS_PATH = re.compile(r"^/agent/tasks/[^/]{1,196}/steps$")
+CANONICAL_TASK_DETAIL_PATH = re.compile(r"^/agent/tasks/[^/]{1,196}/detail$")
 CANONICAL_TASK_DECISION_PATH = re.compile(r"^/agent/tasks/[^/]{1,196}/(accept|reject)$")
 DELIVERY_OPENED_PATH = re.compile(r"^/agent/deliveries/delivery-[a-f0-9]{32}/opened$")
 OBSERVATION_SOURCE_PATH = re.compile(r"^/observation/sources/(?:(?:obs-|work-)[a-f0-9]{32}(?:/image)?|tl-[0-9]{1,18})$")
@@ -270,8 +269,8 @@ REGISTRY = (
           response="memory-run.json"),
     Route("GET", "/agent/goals", UI, "read", ("main",), owner=AGENT_HTTP, response="agent-goals.json"),
     Route("GET", "/agent/tasks", UI, "read", ("main",), owner=AGENT_HTTP, response="agent-tasks.json"),
-    Route("GET", CANONICAL_TASK_STEPS_PATH, UI, "read", ("main",), templates=("/agent/tasks/:task_id/steps",),
-          owner=AGENT_HTTP, response="agent-task.json"),
+    Route("GET", CANONICAL_TASK_DETAIL_PATH, UI, "read", ("main",), templates=("/agent/tasks/:task_id/detail",),
+          owner=AGENT_HTTP, response="agent-task-detail.json"),
     Route("GET", "/agent/deliveries", UI, "read", ("main",), owner=AGENT_HTTP, response="agent-deliveries.json"),
     Route("POST", CANONICAL_TASK_DECISION_PATH, UI, "write", ("main", "stack"),
           templates=("/agent/tasks/:task_id/accept", "/agent/tasks/:task_id/reject"), owner=AGENT_HTTP,
@@ -301,8 +300,6 @@ REGISTRY = (
     Route("POST", TASK_UNDERSTANDING_PATH, UI, "write", ("main",), templates=("/task-understanding/:item_id/correct",),
           owner=UNDERSTANDING_HTTP, request="task-understanding-correction-request.json",
           response="task-understanding-correction.json"),
-    Route("GET", JOB_PATH, UI, "read", ("main",), templates=("/agent/jobs/:job_id",), owner=AGENT_HTTP,
-          response="agent-job.json"),
     Route("GET", "/agent/interactions", UI, "read", ("main",), owner=AGENT_HTTP, response="agent-interactions.json"),
     Route("POST", "/hook/claude", HOOK, "hook_only", (), action="_hook_post", response="hook-claude.json",
           neutral=True),

@@ -700,8 +700,6 @@ def secrets(checks, scratch, desktop):
                               f'{sample["secure_input"]}, {sample["focus_clear"]}, {seen!a:.200}')
         since = len(helper.events)
         selected, sample, seen = read('visible')
-        for element in seen['elements']:
-            helper.ask('control.read', snapshot_id=seen['snapshot_id'], element_id=element['element_id'])
         event = helper.event('ax.notification', since=since, notification='focus') or {}
         checks.expect(selected == {'text': VISIBLE} and sample['secure_input'] is False and sample['focus_clear'] is True
                       and VISIBLE in seen['tree'] and (event.get('element') or {}).get('value') == VISIBLE,
@@ -1106,8 +1104,6 @@ def refusals(checks, scratch, desktop):
             style = user.GetWindowLongW(edit, -16)
             user.SetWindowLongW(edit, -16, style | 0x0020)  # ES_PASSWORD
             yield
-            got = helper.ask('control.read', snapshot_id=seen['snapshot_id'], element_id=write['element_id'])
-            checks.expect(got == {'error': 'secure_element'}, 'a field that became a password field is not read', got)
             user.SetWindowLongW(edit, -16, style)
         refused('into a field that became a password field', 'secure_element', write, meanwhile=turned_password)
 

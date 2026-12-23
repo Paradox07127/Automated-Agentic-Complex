@@ -1,0 +1,79 @@
+{
+  "type": "object",
+  "properties": {
+    "run_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "status"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "failed": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "failure": {}
+      },
+      "required": [
+        "error",
+        "failure"
+      ],
+      "additionalProperties": false
+    },
+    "interrupted_reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "run_ids",
+    "steps",
+    "failed",
+    "interrupted_reason"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "run_ids": [
+        "bg-2",
+        "bg-1"
+      ],
+      "steps": [
+        {
+          "text": "report.md",
+          "status": "completed"
+        }
+      ],
+      "failed": null,
+      "interrupted_reason": null
+    }
+  ]
+}

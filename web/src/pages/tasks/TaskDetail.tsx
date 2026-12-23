@@ -21,7 +21,7 @@ import { dayText } from './schedules';
 import { SessionMenu } from './SessionMenu';
 import { Steps } from './Steps';
 import type { TaskDesk } from './useTaskDesk';
-import { useJobReason, useSessionLines, useTaskExtras } from './useTasksData';
+import { useSessionLines, useTaskExtras } from './useTasksData';
 import page from './Page.module.css';
 import paper from './Paper.module.css';
 import styles from './Detail.module.css';
@@ -49,7 +49,6 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
   const view = desk.view!;
   const actions = desk.actions!;
   const extras = useTaskExtras(task).data;
-  const jobReason = useJobReason(task);
   const { stopped, asks, questions, latest, review, codeReview } = waitsOf(view, task);
   const eff = view.effective[task.id];
   const decideFail = desk.decideFailFor(task.id);
@@ -176,7 +175,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
         )}
         {task.status === 'interrupted' && (
           <p className={styles.desc} data-dim="" role="status">
-            <Trans t={t} i18nKey={jobReason === 'plugin_off' ? 'detail.interruptedPluginOff' : 'detail.interrupted'} values={{ time }} components={{ num: <span className="num" /> }} />
+            <Trans t={t} i18nKey={extras?.interruptedReason === 'plugin_off' ? 'detail.interruptedPluginOff' : 'detail.interrupted'} values={{ time }} components={{ num: <span className="num" /> }} />
           </p>
         )}
         {task.status === 'queued' && (

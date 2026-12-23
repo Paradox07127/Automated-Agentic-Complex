@@ -176,7 +176,6 @@
                     "items": {
                       "enum": [
                         "allow",
-                        "allow_session",
                         "deny"
                       ]
                     }

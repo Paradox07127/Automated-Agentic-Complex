@@ -354,7 +354,7 @@ class C6SchemaTest(unittest.TestCase):
                            episode_id=str(episode), run_id="run-1", job_id=jobs.list()[0]["job_id"])
         # /agent/tasks/:task_id names a canonical task, not the work log card /memory/tasks/:task_id names.
         canonical = {"task_id": "task:" + "a" * 32}
-        self.route_params = {"/agent/tasks/:task_id/steps": canonical,
+        self.route_params = {"/agent/tasks/:task_id/detail": canonical,
                              "/agent/runs/:run_id/items": {"run_id": "run-1"},
                              "/characters/:character_id/mod-settings": {"character_id": server.character},
                              "/characters/:character_id/profile": {"character_id": server.character}}

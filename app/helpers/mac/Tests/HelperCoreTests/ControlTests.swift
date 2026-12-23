@@ -212,13 +212,6 @@ final class ControlTests: XCTestCase {
         }
     }
 
-    func testReadRefusesWhileSecureInputIsOn() {
-        secureInput({ true }) {
-            let id = Control.snapshots.add(target, ["0": element], lines: [], text: true, now: Date().timeIntervalSince1970, lifetime: 15)
-            XCTAssertEqual(code { try Control.read(["snapshot_id": id, "element_id": "0"], cancelled: { false }) }, "secure_input")
-        }
-    }
-
     private func secureInput(_ on: @escaping () -> Bool, _ body: () -> Void) {
         let was = Control.secureInputOn
         Control.secureInputOn = on

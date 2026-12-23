@@ -30,7 +30,7 @@ from models import plugin_state
 from plugins.store import UserPlugins
 from infra import paths, plugins
 from infra.localtime import wall
-from infra.platform import make_private_tree, watch_parent as watch_parent_process
+from infra.platform import lock_file, make_private_tree, watch_parent as watch_parent_process
 from infra.store import NewerStoreError, open_store
 from infra.tokens import ensure_state_dir, read_token, write_secret
 
@@ -67,6 +67,7 @@ class TimestampedStderr:
         return getattr(self.stream, name)
 
 
+LOCK_WAIT = 10  # seconds a previous agentd may take to end
 DISK_ROOM = 8 << 20  # bytes; with less the stores fail to open one after the other
 
 
@@ -74,6 +75,21 @@ def refuse(code, detail):
     """Ends agentd; the shell reads this last `error:` line as the failure. For what a restart cannot help."""
     print(f"error: {code}: {detail}", file=sys.stderr, flush=True)
     raise SystemExit(2)
+
+
+def hold_state_dir(state_dir):
+    """The open file whose lock keeps every other agentd out of state_dir until it closes."""
+    file = open(state_dir / "agentd.lock", "a", encoding="utf-8")
+    deadline = time.monotonic() + LOCK_WAIT
+    while True:
+        try:
+            lock_file(file, blocking=False)
+            return file
+        except BlockingIOError:
+            if time.monotonic() >= deadline:
+                LOG.error("another agentd is still running on %s", state_dir)
+                raise SystemExit(1) from None
+            time.sleep(.1)
 
 
 def main(secret_store=None):
@@ -102,6 +118,7 @@ def main(secret_store=None):
     free = shutil.disk_usage(state_dir).free
     if free < DISK_ROOM:
         refuse("no_disk_space", f"{free} bytes free")
+    state_lock = hold_state_dir(state_dir)  # noqa: F841 -- held to the end of the process
     make_private_tree(state_dir)
     remove_judge_logs(state_dir)
     from infra.platform import secret_store as system_store

@@ -157,7 +157,7 @@ class CharacterAgentController:
         self.job_runner = JobRunner(self)
         if plugins.on("personal_agent"):
             self.jobs = JobCoordinator(JobStore(memory), self.job_runner._execute_job, self._cancel_job,
-                                       emit=self.job_runner._job_event, recover=self.job_runner._recover_job)
+                                       emit=self.job_runner._job_event)
             self.deliveries = DeliveryService(memory, self.store, server.tasks, self.jobs.store,
                 emit=lambda event: server.feed.publish("delivery", event), validate_scope=self.workspace.validate_scope,
                 scope_lock=self.workspace.lock)
@@ -402,8 +402,6 @@ class CharacterAgentController:
                     self._embodied_config.update({key: config[key] for key in kept})
         if keep:
             return
-        if self.jobs and old["interactive_tools"] and not config["interactive_tools"]:
-            self.jobs.cancel_all('tools_disabled')
         self.cancel("runtime_changed")
         with self._lock:
             fresh = self.settings.snapshot()
@@ -415,7 +413,9 @@ class CharacterAgentController:
             self.settings.save(config)
             self._runtime_config = None
         if self.jobs and old["interactive_tools"] and not config["interactive_tools"]:
-            self.jobs.cancel_all('tools_disabled')
+            for job in self.jobs.store.list(states=('waiting_user',), limit=None):
+                self.jobs.cancel(job['job_id'], 'tools_disabled')
+        self._drop_side_spare()
         self.restart_lines()
 
     def continue_interaction(self, ident, revision):
@@ -683,7 +683,7 @@ class CharacterAgentController:
         self._fill_side_spare()
 
     def _fill_side_spare(self):
-        config, character = RuntimeSettings.route(self.settings.snapshot(), 'chat'), self.server.character
+        config = RuntimeSettings.route(self.settings.snapshot(), 'chat')
         with self._lock:
             if self._closing or self._side_spare is not None:
                 return
@@ -695,10 +695,10 @@ class CharacterAgentController:
             logging.getLogger(__name__).info('side spare not started: %s', error)
             return
         with self._lock:
-            keep = not self._closing and self._side_spare is None and self.server.character == character \
+            keep = not self._closing and self._side_spare is None \
                 and RuntimeSettings.route(self.settings.snapshot(), 'chat') == config
             if keep:
-                self._side_spare = (config, character, runtime)
+                self._side_spare = (config, runtime)
         if not keep:
             runtime.close()
 
@@ -706,11 +706,10 @@ class CharacterAgentController:
         with self._lock:
             spare, self._side_spare = self._side_spare, None
         if spare is not None:
-            spare[2].close()
+            spare[1].close()
 
     def restart_lines(self):
         self._drop_embodied()
-        self._drop_side_spare()
         if self.on_configured:
             self.on_configured()
 
@@ -1270,9 +1269,9 @@ class CharacterAgentController:
             runtime = self._embodied_runtime(config, native, conversation) if one_off else None
             spare = None
             if side and self._side_spare is not None:
-                *route, spare = self._side_spare
+                spared, spare = self._side_spare
                 self._side_spare = None
-                if route != [config, self.server.character]:
+                if spared != config:
                     spare.close()
                     spare = None
             if runtime is None:
@@ -1390,13 +1389,13 @@ class CharacterAgentController:
             *(orchestration.tool_definitions() if orchestration else []),
             *(question.tool_definitions() if question else []),
             *(product_guide.tool_definitions() if product_guide else [])]).definitions}
-        system, before_input, history, unheard, context, knowledge, directives = turn_context.build_turn_prompts(
+        system, before_input, history, unheard, context, quoted, knowledge, directives = turn_context.build_turn_prompts(
             self, server, trace, text, wait, refused, turn_started, cancel, line_id,
             source, side, resume_run_id, scope_id, setting, card, motion, package.render_enabled, own_model(package.document), mouth,
             history, lore, unheard, egress, offered, mode)
         route_config = RuntimeSettings.route(snapshot, "chat")
         memory_session = self.memory_journal.turn(line_id, egress.user_text(text), runtime.backend, runtime.model,
-            server.character, {"system_prompt": system, "history": history, "context": context},
+            server.character, {"system_prompt": system, "history": history, "context": context + quoted},
             allowed=source in ("text", "voice") and trace.get("remember", True)) if main_session else None
         span, started = new_span_id(), time.monotonic()
         server._step(trace, "model.started", span, attrs={"model": runtime.model or DEFAULT_MODEL, "call": "character_agent", "kernel": runtime.backend})
@@ -1411,7 +1410,7 @@ class CharacterAgentController:
             with self.tools.session(SessionKey(line_id,
                     server.history.conversations.active if server.history else None)):
                 answer = runtime.run(run_id=line_id, text=egress.user_text(text), system_prompt=system, history=history,
-                    character_id=server.character, generation=generation, scope_id=scope_id, context=context, directives=directives, unheard=unheard, before_input=before_input, language=self.semantic.reply(),
+                    character_id=server.character, generation=generation, scope_id=scope_id, context=context, quoted=quoted, directives=directives, unheard=unheard, before_input=before_input, language=self.semantic.reply(),
                     cancelled=cancel, is_current=current, expected_outputs=expected_outputs, resume_run_id=resume_run_id,
                     allow_actions=native, mode=mode,
                     remember=trace.get("remember", True),

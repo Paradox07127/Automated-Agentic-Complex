@@ -10,7 +10,7 @@ import {
   ACTIONS, actParams, chooseApp, type ComputerUseActivity, type ComputerUsePhase, type RunningApp,
   computerUseState, type ControlEnabled, ControlError, type ControlReadState, controlRefusal, type ControlRequest, type ControlResponse,
   type ControlTarget, controlTokenPath, decodeApps, decodeRequest, defaultAction, displayText, DRIVER, errorResponse, helperFailure,
-  lookalikes, observedElements, observedTree, okResponse, POINT_ACTIONS, safeText, sameFrame, sameRead, sameTarget,
+  lookalikes, observedElements, observedTree, okResponse, POINT_ACTIONS, sameFrame, sameRead, sameTarget,
   SETTLE_BUSY_MAX_MS, SETTLE_MAX_MS, AX_RETRY_MS, SETTLE_STEP_MS, showsBusy, targetJSON, USER_QUIET_MS,
 } from '../../common/computer-control.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
@@ -340,11 +340,10 @@ export class ControlHost {
       this.actSent = false;
       try {
         if (method === 'desktop_status') return okResponse(id, await this.status(session, params));
-        if (!['desktop_observe', 'desktop_act', 'desktop_verify'].includes(method)) throw new ControlError('unknown_method', 'unknownMethod');
+        if (!['desktop_observe', 'desktop_act'].includes(method)) throw new ControlError('unknown_method', 'unknownMethod');
         this.allowed(method === 'desktop_act' ? 'act' : 'read', session);
         if (method === 'desktop_observe') return okResponse(id, await this.observe(session, params, signal));
-        if (method === 'desktop_act') return okResponse(id, await this.act(session, params, signal));
-        return okResponse(id, await this.verify(session, params, signal));
+        return okResponse(id, await this.act(session, params, signal));
       } catch (e) {
         if (e instanceof ControlError) {
           if (!['user_paused', 'pointer_moved', 'user_typing'].includes(e.code)) this.publish('failed', e.shown());
@@ -610,12 +609,12 @@ export class ControlHost {
       && this.ports.now() - o.at < SNAPSHOT_MS)?.[0];
   }
 
-  /** The observation `params` names, once its window is there still and the request is allowed. */
-  private async valid(session: string, params: Record<string, unknown>, need: 'read' | 'act', signal: AbortSignal) {
+  /** The observation `params` names, once its window is there still and acting on it is allowed. */
+  private async valid(session: string, params: Record<string, unknown>, signal: AbortSignal) {
     const id = params.snapshot_id as string, look = this.observed.get(id);
     if (look === undefined) throw new ControlError('stale_snapshot', 'windowStale');
     const freshTarget = await this.current(look.target, signal);
-    await this.require(need, session, look.target);
+    await this.require('act', session, look.target);
     if (look.session !== session || !this.observed.has(id)) throw new ControlError('stale_snapshot', 'observationInvalid');
     if (this.ports.now() - look.at >= SNAPSHOT_MS) throw new ControlError('stale_snapshot', 'observationStale');
     return { id, ...look, freshTarget };
@@ -625,7 +624,7 @@ export class ControlHost {
     const received = this.ports.now();
     if (this.writer && this.writer !== session) throw new ControlError('desktop_busy', 'desktopBusy');
     if (this.intervened.delete(session)) throw new ControlError('user_paused', 'userTookInput');
-    const { id, target, elements, text, input, takeover, freshTarget, streaming, focused, heard, named } = await this.valid(session, params, 'act', signal);
+    const { id, target, elements, text, input, takeover, freshTarget, streaming, focused, heard, named } = await this.valid(session, params, signal);
     const action = params.action as string, atPoint = POINT_ACTIONS.includes(action);
     if ((streaming || atPoint) && !sameFrame(freshTarget, target)) {
       throw new ControlError('target_changed', 'targetMoved');
@@ -821,22 +820,6 @@ export class ControlHost {
       if (last !== null && still && sameRead(last, next) && !showsBusy(next.tree)) return next;
       last = next;
     }
-  }
-
-  private async verify(session: string, params: Record<string, unknown>, signal: AbortSignal): Promise<Record<string, unknown>> {
-    const { id, target, elements, text } = await this.valid(session, params, 'read', signal);
-    this.publish('verifying', i18n.t('appMain:control.verifying'));
-    const { element_id, expected_value, expected_title } = params;
-    if (!elements.has(element_id as string)) throw new ControlError('element_required', 'verifyNeedsElement');
-    if (expected_value === undefined && expected_title === undefined) return { effect: 'unknown', verified: false, reason: '需要明确预期值或标题' };
-    const { value, title } = await this.call('control.read', { snapshot_id: id, element_id }, signal);
-    const ok = (expected_value === undefined || value === expected_value) && (expected_title === undefined || title === expected_title);
-    await this.current(target, signal);
-    await this.require('read', session, target);
-    this.publish(ok ? 'completed' : 'ready', ok ? i18n.t('appMain:control.verified') : i18n.t('appMain:control.unsatisfied'));
-    // What was read goes back only to a session that observed the window with its text.
-    return { effect: ok ? 'confirmed' : 'unsatisfied', verified: ok,
-      ...(text && { value: value === null ? null : safeText(value), title: title === null ? null : safeText(title) }) };
   }
 
   /** Ends the observations `which` picks, all of them by default. */

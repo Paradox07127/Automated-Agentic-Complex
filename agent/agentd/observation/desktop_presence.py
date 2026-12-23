@@ -80,19 +80,16 @@ TOOL_INTENTIONS = {
     'zh-Hans': {'knowledge_search': '正在检索相关记录。', 'knowledge_read': '正在核对检索到的资料。',
                 'artifact_verify': '正在检查产物是否符合要求。',
                 'memory_propose': '正在整理待记录内容。',
-                'desktop_observe': '正在读取已授权窗口。', 'desktop_act': '正在操作已授权窗口。',
-                'desktop_verify': '正在确认上一步操作结果。'},
+                'desktop_observe': '正在读取已授权窗口。', 'desktop_act': '正在操作已授权窗口。'},
     'en': {'knowledge_search': "I'm checking the records about you first.", 'knowledge_read': "I'm checking what I found.",
            'artifact_verify': "I'm checking whether the result meets the requirements.",
            'memory_propose': "I'm sorting out what is worth remembering.",
            'desktop_observe': "I'm looking at the window you authorized first.",
-           'desktop_act': "I'm operating the window you authorized.",
-           'desktop_verify': "I'm checking the result of that action."},
+           'desktop_act': "I'm operating the window you authorized."},
     'ja': {'knowledge_search': 'まずあなたに関する記録を調べます。', 'knowledge_read': '見つけた資料を確かめています。',
            'artifact_verify': '結果が要件を満たすか確認しています。',
            'memory_propose': '覚えておくべきことを整理しています。',
-           'desktop_observe': 'まず許可されたウィンドウを見てみます。', 'desktop_act': '許可されたウィンドウを操作しています。',
-           'desktop_verify': 'さっきの操作の結果を確かめています。'}}
+           'desktop_observe': 'まず許可されたウィンドウを見てみます。', 'desktop_act': '許可されたウィンドウを操作しています。'}}
 ROLE_DOING = {
     'zh-Hans': {'command': '执行命令中', 'read': '读取文件中', 'write': '编辑文件中', 'search': '检索资料中'},
     'en': {'command': 'Running a command', 'read': 'Reading a file', 'write': 'Editing a file', 'search': 'Looking things up'},

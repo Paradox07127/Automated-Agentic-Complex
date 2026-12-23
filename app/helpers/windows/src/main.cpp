@@ -120,9 +120,8 @@ void hello(int64_t id, const json::Value& params) {
 // The ops a cancel stops until they answer or commit() themselves; every other op commits as it starts.
 bool commits_itself(const std::string& op) {
     static const char* const names[] = {"ax.window_text",  "ax.window_tree", "capture.window", "ocr.recognize",
-                                        "control.observe", "control.read",  "control.act",    "control.listen",
-                                        "ax.watch",        "mic.start",     "windows.nudge",  "stream.start",
-                                        "speech.fetch"};
+                                        "control.observe", "control.act",    "control.listen", "ax.watch",
+                                        "mic.start",       "windows.nudge",  "stream.start",   "speech.fetch"};
     for (const char* name : names) {
         if (op == name) return true;
     }

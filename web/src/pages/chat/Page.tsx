@@ -142,7 +142,7 @@ export function ChatPage() {
   // A line whose run stopped to ask the user a question is stored as a completed turn with no words too: only a trace
   // that settled completed makes such a turn an empty reply.
   const kept = useMemo(() => turns.messages.filter((m) => !(m.kind === 'ai' && m.state === 'completed' && !m.text.trim() && !m.guide_actions?.length && (!m.turn_id || traceRows.data?.get(m.turn_id)?.turn_state !== 'completed'))), [turns.messages, traceRows.data]);
-  const messages = useMemo(() => chatStream(kept, requests, feed.allowedTools), [kept, requests, feed.allowedTools]);
+  const messages = useMemo(() => chatStream(kept, requests), [kept, requests]);
   // A line shows under her no-topic key only until the list names the topic it opened: once that topic is deleted it stays gone.
   const named = useRef(new Set<string>());
   for (const c of [...list, ...archived]) named.current.add(c.id);

@@ -107,6 +107,11 @@ class TurnContextTests(unittest.TestCase):
         self.assertNotIn('alice@example.com', prompt); self.assertNotIn('13812345678', prompt)
         self.prepare('再说说', quote={'text': '第二段', 'app': None})
         self.assertIn('(from an unknown app): "第二段"', self.sessions[-1].calls[-1]['prompt'])
+        self.prepare('接着说', quote={'text': '第三段', 'app': '备忘录'},
+                     reply_to={'kind': 'turn', 'id': 'turn-1', 'speaker': 'user', 'text': '这段什么意思'})
+        prompt = self.sessions[-1].calls[-1]['prompt']
+        self.assertIn('\nEarlier conversation (quoted reply): {"speaker": "user", "text": "这段什么意思"}', prompt)
+        self.assertIn('\nQuoted selection (from 备忘录): "第三段"', prompt)
         self.prepare('今天天气怎么样')
         self.assertNotIn('Quoted selection', self.sessions[-1].calls[-1]['prompt'])
 

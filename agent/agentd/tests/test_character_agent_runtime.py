@@ -446,17 +446,16 @@ class RuntimeTests(unittest.TestCase):
         self.assertFalse(reply.result['ok'])
         self.assertEqual(self.tasks.get(reply.task_id)['state'], 'failed')
 
-    def test_unrelated_verification_cannot_resolve_an_unknown_native_effect(self):
+    def test_an_unrelated_observation_cannot_resolve_an_unknown_native_effect(self):
         self.runtime.native_tools = [dict(name=name, description='fixture', input_schema={'type': 'object'})
-                                 for name in ('desktop_act', 'desktop_verify')]
+                                 for name in ('desktop_act', 'desktop_observe')]
         self.runtime.native_handler = lambda name, args, **kw: {
             'effect': 'unknown' if name == 'desktop_act' else 'confirmed'}
 
         def script(session, prompt, options):
             yield from session.use(options, 'desktop_act', {
                 'snapshot_id': 'app-A', 'action': 'press', 'element_id': 'send-A'})
-            yield from session.use(options, 'desktop_verify', {
-                'snapshot_id': 'app-B', 'element_id': 'unrelated-B', 'expected_title': 'Already existed'})
+            yield from session.use(options, 'desktop_observe', {'target': {'bundle_id': 'app-B'}})
             yield {'type': 'result', 'success': True, 'final_text': 'complete'}
 
         self.script = script
@@ -468,6 +467,46 @@ class RuntimeTests(unittest.TestCase):
         resumed = self.run_agent(run='run-2', scope_id=None, resume_run_id='run-1')
         self.assertEqual(resumed.error, 'effect_unknown')
         self.assertEqual(sum(len(session.calls) for session in self.sessions), 1)
+
+    def test_a_kept_session_is_told_what_changed_since_the_turn_before(self):
+        def sent(run, *jobs, window=''):
+            context = 'Local time: 10:00' + ('\nBackground jobs:\n' + '\n'.join('- ' + job for job in jobs) if jobs else '')
+            self.run_agent(run=run, context=context, quoted=window)
+            return self.sessions[0].calls[-1]['prompt']
+        both = 'Text in the window:\n- 买牛奶\n- 交周报'
+        sent('run-1', 'scan (running)', window=both)
+        self.assertNotIn('scan', sent('run-2', window='Text in the window:\n- 交周报'))
+        third = sent('run-3', 'scan (running)', window=both)
+        self.assertIn('- scan (running)', third)
+        self.assertIn(both, third)
+        added = sent('run-4', 'scan (running)', 'build (queued)')
+        self.assertIn('- build (queued)', added); self.assertNotIn('scan', added)
+        same = sent('run-5', 'scan (running)', 'build (queued)')
+        self.assertIn('Background jobs: (unchanged)', same); self.assertNotIn('- build', same)
+        gone = sent('run-6', 'build (queued)')
+        self.assertIn('- build (queued)', gone); self.assertNotIn('(unchanged)', gone)
+
+    def test_her_acts_on_the_desktop_settle_the_task_by_what_each_was_seen_to_do(self):
+        self.runtime.native_tools = [dict(name='desktop_act', description='fixture', input_schema={'type': 'object'})]
+        refused = {'error': {'code': 'stale_snapshot', 'dispatched': False}}
+        for run, (acts, state) in enumerate((
+                (['confirmed', 'confirmed'], 'succeeded'), (['confirmed', 'unverifiable'], 'needs_review'),
+                ([refused, 'confirmed'], 'needs_review'), (['confirmed', 'unknown'], 'failed'))):
+            answers = iter(acts)
+            self.runtime.native_handler = lambda name, args, **kw: (
+                lambda answer: answer if isinstance(answer, dict) else {'effect': answer})(next(answers))
+
+            def script(session, prompt, options):
+                for step in acts:
+                    yield from session.use(options, 'desktop_act', {'action': 'press'})
+                yield {'type': 'result', 'success': True, 'final_text': 'complete'}
+
+            self.script = script
+            self.runtime._session_key = None
+            reply = self.run_agent(run=f'run-{run}', scope_id=None)
+            with self.subTest(acts=acts):
+                self.assertEqual(self.tasks.get(reply.task_id)['state'], state)
+                self.assertEqual(reply.text == 'complete', state != 'failed')
 
     def test_reset_during_task_creation_cannot_recreate_private_goal(self):
         """A reset may wait for a short admitted write; it must win over every late write."""
