@@ -127,6 +127,29 @@ test('a choice waits through a start without a network, and its download begins 
   assert.deepEqual([t.sent, disk.wishes], [['refresh', 'install voice.gsv 1.0.0', 'save {"voice_provider":"gsv_cpp"}', 'restart voice.gsv,voiceProvider'], {}]);
 });
 
+test('a download asked for once the backend started again with nothing to download begins', async () => {
+  const polls = [() => { t.job('voice.gsv', { state: 'done' }); t.state.live = false; }, () => t.job('props.cardtable', { state: 'done' })];
+  const t = app(both, () => polls.shift()!(), { wishes: {}, config: { 'plugins.voice': true, voice_provider: 'gsv_cpp' } });
+  await t.run();
+  t.used.push({ id: 'voice.gsv' });
+  t.state.live = true;
+  await t.run();
+  t.installs.install('props.cardtable', { 'plugins.card_game': true });
+  await t.settled();
+  assert.deepEqual(t.sent, ['install voice.gsv 1.0.0', 'restart voice.gsv', 'install props.cardtable 1.0.0',
+    'save {"plugins.card_game":true}', 'restart props.cardtable,plugins.card_game']);
+});
+
+test('an engine the user chose away from without a network is not downloaded once it is back', async () => {
+  const disk = { wishes: { 'voice.gsv': { voice_provider: 'gsv_cpp' }, 'props.cardtable': {} } as InstallWishes, config: { ...BREEZE } as Record<string, SettingValue> };
+  const t = app([], () => { t.state.live = false; }, disk);
+  Object.assign(t.body.index, { state: 'failed', reason: 'fetch' });
+  await t.run();
+  t.installs.chosen(['voice_provider']);
+  assert.deepEqual(disk.wishes, { 'props.cardtable': {} });
+  assert.equal(t.state.shown['voice.gsv'], undefined);
+});
+
 test('a canceled download saves nothing and does not come back; two installs save both choices', async () => {
   const disk = { wishes: {} as InstallWishes, config: { ...BREEZE } as Record<string, SettingValue> };
   const polls = [() => t.job('props.cardtable', { state: 'done' }), () => t.job('voice.gsv', { state: 'done' })];
