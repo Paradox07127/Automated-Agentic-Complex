@@ -228,18 +228,24 @@ class History:
                 for row in rows]
 
     def find(self, query, character_id, limit=20):
-        """The turns of character_id's topics that hold every term of query, newest first, for the page's search."""
+        """The turns of character_id's topics whose words the page shows hold every term of query, newest first; user_text
+        is empty where the user typed none: an event, a resumed turn."""
         match = match_query(query, " AND ")
         if match is None:
             return []
-        columns = ("turn_id", "conversation_id", "user_text", "reply", "started_at")
+        columns, words, found = ("turn_id", "conversation_id", "user_text", "reply", "started_at"), set(terms(query)), []
         with self.lock:
-            rows = self.db.execute(
-                "SELECT h.turn_id, t.conversation_id, h.user_text, h.reply, h.started_at FROM history_fts"
+            for row in self.db.execute(
+                "SELECT h.turn_id, t.conversation_id, CASE WHEN h.source IN ('text', 'voice') AND h.resume_run_id IS NULL"
+                " THEN h.user_text ELSE '' END, h.reply, h.started_at FROM history_fts"
                 " JOIN history_turns h ON h.id = history_fts.rowid JOIN conversation_turns t ON t.event_id = h.event_id"
-                f" WHERE history_fts MATCH ? AND h.{FINISHED} AND h.character_id = ? ORDER BY h.id DESC LIMIT ?",
-                (match, self._running(), character_id, limit)).fetchall()
-        return [dict(zip(columns, row)) for row in rows]
+                f" WHERE history_fts MATCH ? AND h.{FINISHED} AND h.character_id = ? ORDER BY h.id DESC",
+                (match, self._running(), character_id)):
+                if words <= set(terms(f"{row[2]} {row[3]}")):  # the index also holds the words left out above
+                    found.append(dict(zip(columns, row)))
+                    if len(found) == limit:
+                        break
+        return found
 
 
 class Conversations:

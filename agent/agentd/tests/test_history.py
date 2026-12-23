@@ -80,6 +80,17 @@ class HistoryTest(unittest.TestCase):
                          [("t-late", second), ("t-帮我部署一下服务", first)])
         self.assertEqual(self.history.find("!?", "aster"), [])
 
+    def test_find_leaves_out_the_words_of_events_and_resumed_turns_that_the_user_did_not_type(self):
+        def turn(ident, source, words, reply, **more):
+            self.history.record(turn_id=ident, source=source, character_id="aster", persona_revision="abc", user_text=words,
+                                reply=reply, state="completed", started_at=self.now, **more)
+        turn("t-typed", "text", "管理员去爬山", "好的")
+        turn("t-resumed", "text", "管理员去爬山", "接着办", resume_run_id="run-1")
+        turn("t-tap", "tap", "<event>管理员 touched your head</event>", "别摸头")
+        self.assertEqual([t["turn_id"] for t in self.history.find("管理员", "aster")], ["t-typed"])
+        self.assertEqual([(t["turn_id"], t["user_text"]) for q in ("摸头", "接着") for t in self.history.find(q, "aster")],
+                         [("t-tap", ""), ("t-resumed", "")])
+
     def test_clear_keeps_the_task_of_a_tasks_page_job_still_open_and_deletes_a_conversations_ended_one(self):
         from character_agent.services.jobs import JobStore
         from personal.memory import Memory

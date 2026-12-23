@@ -1,8 +1,8 @@
 {
  "agent/agentd": {
   "generated": 3000,
-  "product": 84870,
-  "test": 47326
+  "product": 84876,
+  "test": 47337
  },
  "app/electron": {
   "generated": 1036,
@@ -222,15 +222,15 @@
    "area": "agent/agentd",
    "kind": "product",
    "from": 84864,
-   "to": 84870,
-   "why": "Refuse a voice model file that is not GGUF, and name both places to give a chat a folder"
+   "to": 84876,
+   "why": "Refuse a voice model file that is not GGUF, name both places to give a chat a folder, and search only words the page shows"
   },
   {
    "area": "agent/agentd",
    "kind": "test",
    "from": 47325,
-   "to": 47326,
-   "why": "Refuse a voice model file that is not GGUF, and name both places to give a chat a folder"
+   "to": 47337,
+   "why": "Refuse a voice model file that is not GGUF, name both places to give a chat a folder, and search only words the page shows"
   }
  ]
 }
