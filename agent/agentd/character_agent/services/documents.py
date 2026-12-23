@@ -128,6 +128,7 @@ def _docx(stream, pages, max_chars):
 
 
 def _xlsx(stream, pages, max_chars):
+    import defusedxml  # noqa: F401  openpyxl refuses XML entities only where this is installed
     import openpyxl
     workbook = openpyxl.load_workbook(stream, read_only=True, data_only=True)
     try:

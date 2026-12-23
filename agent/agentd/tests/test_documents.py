@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -46,6 +47,18 @@ class DocumentsTest(unittest.TestCase):
     def test_zip_that_inflates_past_the_limit_is_refused_before_parsing(self):
         with patch.object(documents, 'MAX_UNZIPPED_BYTES', 4 * 1024 * 1024):
             self.assertCode('document_too_large', FIXTURES / 'inflates.docx')
+
+    def test_a_workbook_whose_xml_defines_entities_is_refused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'entities.xlsx'
+            with zipfile.ZipFile(FIXTURES / 'two-sheets.xlsx') as good, zipfile.ZipFile(path, 'w') as bad:
+                for name in good.namelist():
+                    data = good.read(name)
+                    if name == 'xl/worksheets/sheet1.xml':
+                        head, body = data.split(b'<worksheet', 1)
+                        data = head + b'<!DOCTYPE worksheet [<!ENTITY a "aaaa">]><worksheet' + body
+                    bad.writestr(name, data)
+            self.assertCode('document_unreadable', path)
 
     def test_unsupported_and_damaged_files(self):
         with tempfile.TemporaryDirectory() as directory:
