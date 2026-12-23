@@ -586,7 +586,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             if getattr(controller, "observations", None) is not None:
                 controller.observations.clear()
             elif self.server.memory is not None:
-                forget_rescoped(self.server.memory, None)
+                forget_rescoped(self.server.memory, None, self.server._stopped)
             if getattr(controller, "observation_briefs", None) is not None:
                 controller.observation_briefs.clear()
             elif self.server.memory is not None:

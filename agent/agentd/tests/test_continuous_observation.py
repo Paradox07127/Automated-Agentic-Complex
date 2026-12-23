@@ -15,9 +15,11 @@ import test_character_agent_semantic as fixture
 from observation.capture import CaptureManager
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist, entry_hides
+from observation.privacy import GONE
+from infra import plugins
 from support import budget_store, deny_blacklist  # noqa: E402
 from sessions.events import normalize_codex
-from infra.canonical_json import dump
+from infra.canonical_json import digest, dump
 from character_agent.services.observation import FRAME_KEEP_S, IMAGE_KEEP_S, ObservationService, TEXT_KEEP_S
 from character_agent.services.observation_briefs import ObservationBriefs
 from test_character_agent_runtime import FakeSession
@@ -258,6 +260,97 @@ class ObservationTests(unittest.TestCase):
         for table in ('observation_frames','observation_content','observation_analyses','observation_work_events'):
             self.assertEqual(self.db.execute('SELECT count(*) FROM '+table).fetchone()[0],0,table)
         self.assertIsNone(self.o.ingest_hook(event,body,typed_generation=attention.typed_generation))
+
+    def filled(self,frames=5000):
+        """Frames under three permissions, an analysis with its event and a brief; config.json holds the switches."""
+        self.ready();self.attend();config=self.root/'privacy.json';self.server.privacy_config=config
+        def switches(**off):
+            config.write_text(dump({'share_'+kind:True for kind in ('page_text','window_text','typed_text','agent_sessions')}|off),encoding='utf-8')
+        self.switches=switches;self.server.share_page_text=True;switches();self.server.sync_privacy()
+        self.reply=self.finding(self.source());self.o.run_once();[event]=self.o.events();now=time.time()
+        kinds=(('browser','page_text','page'),('native_ax','window_text','window'),('input_event','agent_sessions','live_hook'))
+        with self.o.lock,self.db:
+            for n in range(frames):
+                origin,requires,kind=kinds[n%3]
+                self.db.execute('INSERT INTO observation_content VALUES(?,?,NULL,?)',(f'old-{n}',f'SYNTHETIC_OLD {n} '+'x'*400,now))
+                self.db.execute('INSERT INTO observation_frames VALUES(?,?,?,?,?,?,0,?,?,?,NULL)',(f'old-{n}','aster',now-n/1000,origin,f'k{n%50}',
+                    f'r{n}',dump([requires]),dump({'app':'codex','label':f's{n%50}','kind':kind,'role':'tool_end'}),f'old-{n}'))
+            self.db.execute('INSERT INTO observation_briefs VALUES(?,?,?,?,?,?,?,?,?,?,?,?,0)',('brief-old','aster','daily','2026-12-22','UTC',now-9,now,now,
+                'completed',1,dump({'id':'brief-old'}),'[]'))
+        self.old=event['id']
+
+    def shown(self):
+        """What each reader gives of the old rows."""
+        o,now=self.o,time.time()
+        old=lambda rows:[r['id'] for r in rows if r['id'].startswith('old-') or r['id']==self.old]  # noqa: E731
+        return {'get':[i for i in ('old-0','old-1','old-2','old-4999',self.old) if o.get(i)],'read':'text' in o.read('old-0'),
+            'latest':old(o.latest(12)),'search':old(o.search('SYNTHETIC_OLD')['items'])+old(o.search('',kind='work_events')['items']),
+            'events':old(o.events()),'understanding':o.understanding()['tasks'],'context':old(o.context().get('current_sources',[])),
+            'pending':sum(1 for r in o._pending_rows() if r[1].startswith('old-') and o.allowed()),
+            'briefs':self.c.observation_briefs.list(),'worklog':old(self.c.worklog._frames(o,now-3600))}
+
+    def left(self): return self.db.execute("SELECT count(*) FROM observation_frames WHERE id LIKE 'old-%'").fetchone()[0]
+
+    def wait_deleted(self):
+        end=time.monotonic()+60
+        while self.server.memory.setting(GONE) is not None and time.monotonic()<end: time.sleep(.05)
+
+    def assert_deleted_by_the_thread(self,kept):
+        self.o.start();self.addCleanup(self.o.close);self.wait_deleted()
+        self.assertEqual(self.db.execute('SELECT id FROM observation_frames').fetchall(),[(kept,)])
+        self.assertEqual(self.db.execute('SELECT count(*) FROM observation_content').fetchone()[0],1)
+        self.assertIn('new line',self.o.get(kept)['text'])
+
+    def test_a_kind_turned_off_and_on_again_shows_nothing_from_before_and_the_thread_deletes_it(self):
+        self.filled()
+        self.assertEqual([name for name,rows in self.shown().items() if not rows],[])
+        self.switches(share_page_text=False);self.server.consent.snapshot()  # any reader's look, before the next sync
+        self.switches();hidden=self.shown()
+        self.assertEqual([name for name,rows in hidden.items() if rows],[])
+        self.server.sync_privacy()
+        self.assertGreater(self.left(),0,'the request itself deleted every row')
+        self.assertEqual([name for name,rows in self.shown().items() if rows],[])
+        kept=self.source('new line, the old window',key='k1')
+        self.assertEqual([r['id'] for r in self.o.latest()],[kept])
+        self.assert_deleted_by_the_thread(kept)
+
+    def test_a_restart_finishes_the_deletion_a_revocation_began(self):
+        self.filled();before=self.source('new line, the old window',key='k1')
+        self.switches(share_page_text=False);self.server.sync_privacy();self.switches();self.server.sync_privacy()
+        kept=self.source('new line, the old window',key='k1');self.assertNotEqual(kept,before)  # the window did not change
+        self.c.observations=self.o=ObservationService(self.c)
+        self.assertGreater(self.left(),0)
+        self.assertEqual([name for name,rows in self.shown().items() if name not in ('latest','search','context') and rows],[])
+        self.assertEqual([r['id'] for r in self.o.latest()],[kept])
+        self.assert_deleted_by_the_thread(kept)
+
+    def test_a_start_with_screen_awareness_off_finishes_it_too(self):
+        self.filled();self.switches(share_page_text=False);self.server.sync_privacy()
+        self.assertGreater(self.left(),0)
+        with patch.dict(plugins.resolved,{'screen_awareness':False}): self.server.forget_rescoped_observations()
+        self.wait_deleted();self.assertEqual(self.left(),0)
+
+    def test_a_new_frame_outlives_the_deletion_when_the_marked_rows_went_another_way(self):
+        self.filled(1000);self.switches(share_page_text=False);self.server.sync_privacy();self.assertGreater(self.left(),0)
+        self.o.forget_hidden(lambda window:window.get('app')=='codex',True);self.assertEqual(self.left(),0)
+        self.assert_deleted_by_the_thread(self.source('new line, the old window',key='k1'))
+
+    def test_a_start_under_a_narrower_scope_hides_the_rows_and_leaves_them_to_the_thread(self):
+        self.filled();self.switches(share_page_text=False);self.server.consent.snapshot();self.server.consent.revoked.clear()  # a new process
+        self.c.observations=self.o=ObservationService(self.c)
+        self.assertGreater(self.left(),0,'the start itself deleted every row')
+        self.assertEqual([name for name,rows in self.shown().items() if name!='briefs' and rows],[])
+        self.assert_deleted_by_the_thread(self.source('new line, the old window',key='k1'))
+
+    def test_a_scope_saved_as_a_digest_is_read_once_and_rewritten(self):
+        self.ready();setting=self.server.memory.setting
+        granted=sorted(kind for kind,on in self.server.consent.snapshot()[0].items() if on)
+        for extra,stays in (([],True),(['page_text'],False)):
+            with self.subTest(extra=extra):
+                ident=self.source();self.server.memory.set_setting('observation_permission_signature',digest([sorted([*granted,*extra]),'focused']))
+                self.c.observations=self.o=ObservationService(self.c)
+                self.assertEqual(self.o.get(ident) is not None,stays)
+                if stays: self.assertEqual(json.loads(setting('observation_permission_signature')),{'level':'focused','granted':granted})
 
     def test_retention_drops_the_screenshot_then_the_text_and_metadata_then_the_frame(self):
         self.ready();now=time.time();self.o.clock=lambda:now

@@ -14,7 +14,7 @@ import uuid
 from infra.store import compact, path_of
 from observation.capture import image_size
 from character_agent.services.worklog_digest import _content as hook_content, _line as hook_line
-from observation.privacy import delete_stored, delete_stored_since, same_scope, scope_signature
+from observation.privacy import GONE, GONE_ROWID, PRUNE_BATCH, delete_gone, delete_stored, delete_stored_since, same_scope, scope_signature, stored_grants
 from infra.canonical_json import digest, dump
 from infra.loop_failures import LoopFailures
 from tool_gateway.registry import tool
@@ -25,7 +25,6 @@ FAILURES = LoopFailures(LOG)
 IMAGE_KEEP_S = 2*3600
 TEXT_KEEP_S = 24*3600
 FRAME_KEEP_S = 30*86400
-PRUNE_BATCH = 500
 # Metadata a frame keeps past TEXT_KEEP_S: what SQL, the worklog's grouping and the blacklist read.
 KEPT_METADATA = ('app','bundle_id','url_host','title','window','kind','label','doc','role','subrole','ts')
 # Frames of older versions hold a window's control tree too; no model reads it.
@@ -63,7 +62,7 @@ INTERPRETED = "SELECT old.id FROM observation_frames old JOIN observation_proces
 ORIGINS = {'native_ax':('window_text',),'local_ocr':('window_text',),
            'browser':('page_text',),'selection':('typed_text',),'input_event':('typed_text',),
            'screen_keyframe':('screenshots',)}
-PENDING_ROWS = "SELECT f.rowid,f.id,f.character_id,f.at,f.origin FROM observation_frames f INDEXED BY observation_frame_expiry LEFT JOIN observation_processed p ON p.id=f.id WHERE f.at>=? AND p.id IS NULL AND COALESCE(json_extract(f.metadata,'$.kind'),'') NOT IN ('live_hook','agent','prompt') ORDER BY f.at DESC,f.rowid DESC"
+PENDING_ROWS = f"SELECT f.rowid,f.id,f.character_id,f.at,f.origin FROM observation_frames f INDEXED BY observation_frame_expiry LEFT JOIN observation_processed p ON p.id=f.id WHERE f.at>=? AND f.rowid>{GONE_ROWID} AND p.id IS NULL AND COALESCE(json_extract(f.metadata,'$.kind'),'') NOT IN ('live_hook','agent','prompt') ORDER BY f.at DESC,f.rowid DESC"
 EXPIRE = "INSERT OR IGNORE INTO observation_processed SELECT f.id,'expired:fresh',? FROM observation_frames f LEFT JOIN observation_processed p ON p.id=f.id WHERE f.at<? AND p.id IS NULL"
 IMAGE_EXPIRY = "UPDATE observation_content SET image=NULL WHERE rowid IN (SELECT c.rowid FROM observation_content c INDEXED BY observation_content_image WHERE c.image IS NOT NULL AND c.created_at<?1 AND NOT EXISTS (SELECT 1 FROM observation_frames f WHERE f.content_hash=c.hash AND f.at>=?1) LIMIT ?2)"
 TEXT_EXPIRY = "UPDATE observation_content SET text='' WHERE rowid IN (SELECT c.rowid FROM observation_content c INDEXED BY observation_content_text WHERE c.text!='' AND c.created_at<?1 AND NOT EXISTS (SELECT 1 FROM observation_frames f WHERE f.content_hash=c.hash AND f.at>=?1) LIMIT ?2)"
@@ -322,15 +321,18 @@ class ObservationService:
             self.db.execute("DELETE FROM memory_settings WHERE key='observation_held_signatures'")
             if not all(same_scope(signature,permissions,self.server.consent.level) for signature in [old,*held]):
                 delete_stored(self.db)
-            elif held:
+            else:
+                granted,level=stored_grants(old)
                 # These grants, not a later narrower capture's, cover what was held back.
+                if held: granted,level=[kind for kind,on in permissions.items() if on],self.server.consent.level
                 self.db.execute("INSERT OR REPLACE INTO memory_settings(key,value) VALUES('observation_permission_signature',?)",
-                                (scope_signature(permissions,self.server.consent.level),))
+                                (scope_signature(dict.fromkeys(granted,True),level),))
             self.db.commit()
 
     def consented(self, requires=()):
         """Whatever the pauses: whether the switches let these permissions, or without any one of them all, be read."""
         permissions = self.server.consent.snapshot()[0]
+        if self.server.consent.revoked: return False  # until sync_privacy() has marked what is stored
         return all(permissions.get(p,False) for p in requires) if requires else any(permissions.get(p,False) for p in ('window_text','page_text','typed_text','agent_sessions','screenshots','background_screenshots'))
 
     def allowed(self, requires=()):
@@ -408,7 +410,7 @@ class ObservationService:
         with self.lock:
             # A blacklist entry added since the first check, whose deletion may already have run, keeps the frame out.
             if not self.allowed(requires) or self.server.consent.snapshot()[1]!=epoch or self.generation!=generation or self.character!=character or not capture_valid() or hidden(): return None
-            previous = self.db.execute('SELECT id,revision FROM observation_frames WHERE character_id=? AND source_key=? ORDER BY rowid DESC LIMIT 1',(character,source_key)).fetchone()
+            previous = self.db.execute('SELECT id,revision FROM observation_frames WHERE character_id=? AND source_key=? AND rowid>'+GONE_ROWID+' ORDER BY rowid DESC LIMIT 1',(character,source_key)).fetchone()
             duplicate = previous and previous[1]==revision
             with self.db:
                 self.db.execute(STORE_CONTENT,(sha,text,image,self.clock()))
@@ -419,7 +421,9 @@ class ObservationService:
                     pending = requeued or not self.db.execute('SELECT 1 FROM observation_processed WHERE id=?',(ident,)).fetchone()
                 else:
                     ident = 'obs-'+uuid.uuid4().hex
-                    self.db.execute('INSERT INTO observation_frames VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                    # Above the mark also when the marked rows are gone: SQLite gives a freed rowid again.
+                    self.db.execute('INSERT INTO observation_frames(rowid,id,character_id,at,origin,source_key,revision,consent_epoch,requires,metadata,content_hash,previous_id)'
+                        ' VALUES(MAX('+GONE_ROWID+',(SELECT COALESCE(MAX(rowid),0) FROM observation_frames))+1,?,?,?,?,?,?,?,?,?,?,?)',
                         (ident,character,at,origin,source_key,revision,0,dump(requires),dump(meta),sha,previous[0] if previous else None))
                     if self.db.execute("SELECT value FROM memory_settings WHERE key='observation_permission_signature'").fetchone()!=(permission_signature,):
                         self.db.execute("INSERT OR REPLACE INTO memory_settings(key,value) VALUES('observation_permission_signature',?)",(permission_signature,))
@@ -460,7 +464,7 @@ class ObservationService:
                 'metadata':{'authority':'observed_analysis','title':body.get('title'),'summary':body.get('summary'),'state':body.get('state')},'content_hash':digest(body),
                 'previous_id':None,'text':text}
         with self.lock:
-            row = self.db.execute('SELECT f.id,f.character_id,f.at,f.origin,f.source_key,f.revision,f.requires,f.metadata,f.content_hash,f.previous_id,c.text'+(',c.image' if include_image else '')+' FROM observation_frames f JOIN observation_content c ON c.hash=f.content_hash WHERE f.id=?',(ident,)).fetchone()
+            row = self.db.execute('SELECT f.id,f.character_id,f.at,f.origin,f.source_key,f.revision,f.requires,f.metadata,f.content_hash,f.previous_id,c.text'+(',c.image' if include_image else '')+' FROM observation_frames f JOIN observation_content c ON c.hash=f.content_hash WHERE f.id=? AND f.rowid>'+GONE_ROWID,(ident,)).fetchone()
         if row is None: return None
         keys = ('id','character_id','at','origin','source_key','revision','requires','metadata','content_hash','previous_id','text')+(('image',) if include_image else ())
         result = dict(zip(keys,row))
@@ -471,7 +475,7 @@ class ObservationService:
     def latest(self, limit=12, *, since=None, user=False):
         if not self.allowed(): return []
         with self.lock:
-            ids = [r[0] for r in self.db.execute('SELECT id FROM observation_frames WHERE rowid IN (SELECT rowid FROM observation_frames WHERE character_id=? AND at>=? ORDER BY rowid DESC LIMIT 256) ORDER BY rowid DESC',
+            ids = [r[0] for r in self.db.execute('SELECT id FROM observation_frames WHERE rowid IN (SELECT rowid FROM observation_frames WHERE character_id=? AND at>=? AND rowid>'+GONE_ROWID+' ORDER BY rowid DESC LIMIT 256) ORDER BY rowid DESC',
                 (self.character,max(self.clock()-TEXT_KEEP_S,since or 0)))]
         rows,seen = [],set()
         for ident in ids:
@@ -533,7 +537,7 @@ class ObservationService:
                 if kind in ('all', 'raw'):
                     candidates.extend(self.db.execute(
                         "SELECT f.id,f.at FROM observation_frames f JOIN observation_content c ON f.content_hash=c.hash "
-                        "WHERE f.character_id=? AND f.at>=? AND (f.at,f.id)<(?,?) "
+                        f"WHERE f.character_id=? AND f.at>=? AND f.rowid>{GONE_ROWID} AND (f.at,f.id)<(?,?) "
                         "AND (?='raw' OR COALESCE(json_extract(f.metadata,'$.kind'),'') NOT IN ('live_hook','agent','prompt')) "
                         "AND (?='' OR instr(lower(c.text),lower(?))>0 "
                         "OR instr(lower(json_extract(f.metadata,'$.title')),lower(?))>0) "
@@ -880,6 +884,7 @@ class ObservationService:
             last_prune=-math.inf;cycle=0
             while not self.stopped.wait(1):
                 with FAILURES('observation.loop'):
+                    delete_gone(self.memory,self.stopped)
                     now=self.pace()
                     if now-last_prune>=60: self.prune();self.expire();self.reclaim();last_prune=now
                     cycle=self.step(cycle)
@@ -947,6 +952,7 @@ class ObservationService:
         if time.monotonic()-self.reclaim_checked<RECLAIM_CHECK: return
         self.reclaim_checked=time.monotonic()
         with self.lock:
+            if self.memory.setting(GONE) is not None: return  # VACUUM renumbers the rows
             path=path_of(self.db)
             if os.path.getsize(path)<=RECLAIM_BYTES: return
             size,free=(self.db.execute('PRAGMA '+name).fetchone()[0] for name in ('page_size','freelist_count'))

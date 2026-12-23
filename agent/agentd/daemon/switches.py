@@ -5,7 +5,7 @@ import threading
 from character.interactions import preset
 from infra import plugins
 from infra.store import checkpoint
-from observation.privacy import forget_rescoped, read_consent, saved_settings, stored_grants
+from observation.privacy import GONE_ROWID, forget_rescoped, read_consent, saved_settings, stored_grants
 from infra.localtime import wall
 from traces.trace_store import TURN_TRACE, new_trace_id
 
@@ -45,7 +45,7 @@ class SwitchesMixin:
         except (OSError, ValueError, TypeError):
             scope = self._stored_scope
         if revoked or scope != self._stored_scope:
-            forget_rescoped(self.memory, None if revoked else scope)
+            forget_rescoped(self.memory, None if revoked else scope, self._stopped)
             self._stored_scope = scope
 
     def narrowed_since_stored(self):
@@ -190,7 +190,8 @@ class SwitchesMixin:
             facts, more = self.memory.derived_preview(gone, gone, revoked)
             if not plugins.on("screen_awareness") or getattr(self.character_agent, "observations", None):
                 with self.memory.lock:
-                    counts["task_understanding"] = self.memory.db.execute("SELECT COUNT(*) FROM observation_frames").fetchone()[0]
+                    counts["task_understanding"] = self.memory.db.execute(
+                        f"SELECT COUNT(*) FROM observation_frames WHERE rowid>{GONE_ROWID}").fetchone()[0]
         counts["episodes"], counts["facts"] = len({str(ident) for ident in gone} | set(more)), len(facts)
         return counts
 

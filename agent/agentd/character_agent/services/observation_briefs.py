@@ -326,7 +326,7 @@ class ObservationBriefs:
 
     def get(self, ident, memo=None):
         self.server.consent.snapshot()
-        if not self.allowed() or not self.server.consent.readable or ident in self.unverified: return None
+        if not self.allowed() or not self.server.consent.readable or self.server.consent.revoked or ident in self.unverified: return None
         with self.lock:
             raw = self.db.execute("SELECT body,dependencies,updated_at FROM observation_briefs WHERE id=? AND character_id=? AND state='completed'", (ident,self.server.character)).fetchone()
         if raw is None: return None

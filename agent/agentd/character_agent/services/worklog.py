@@ -9,6 +9,7 @@ from character_agent.services.observation_briefs import local_timezone
 from character_agent.services.semantic import room
 from character_agent.services.worklog_digest import digest, segments
 from infra import canonical_json
+from observation.privacy import GONE_ROWID
 from personal.worklog import TASK_FIELDS
 from sessions.git_state import Landed, snapshot
 
@@ -218,7 +219,7 @@ class WorkLogService:
         with observations.lock:
             rows = observations.db.execute(
                 "SELECT id,character_id,at,requires,metadata FROM observation_frames"
-                " WHERE character_id=? AND at>=? AND json_extract(metadata,'$.kind')='live_hook' ORDER BY at,rowid",
+                f" WHERE character_id=? AND at>=? AND rowid>{GONE_ROWID} AND json_extract(metadata,'$.kind')='live_hook' ORDER BY at,rowid",
                 (observations.character, since)).fetchall()
         frames = [{"id": ident, "character_id": character, "at": at, "requires": json.loads(requires),
                    "metadata": json.loads(metadata)}
