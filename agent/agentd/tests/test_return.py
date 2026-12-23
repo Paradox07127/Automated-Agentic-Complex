@@ -131,12 +131,12 @@ class HiddenTest(ServerCase):
         shown = lambda visible: self.request("PUT", "/avatar/visibility", {"visible": visible, "reason": "user"})[0]  # noqa: E731
         self.assertEqual(shown(False), 200)
         self.assertEqual((self.server.gate.stage, self.server.registry.quiet), ("offstage", True))
-        self.assertEqual(self.server.gate.admit("back", "P2", commit=False), (False, "offstage"))
+        self.assertEqual(self.server.gate.admit("back", "P2"), (False, "offstage"))
         record = self.back()
         self.assertEqual((record["row"], record["why"], record["played"]), ("welcome", "stage", []))
         self.assertEqual(shown(True), 200)
         self.assertNotEqual(self.server.gate.stage, "offstage")
-        self.assertNotEqual(self.server.gate.admit("back", "P2", commit=False)[1], "offstage")
+        self.assertNotEqual(self.server.gate.admit("back", "P2")[1], "offstage")
         self.assertEqual(self.back(ts=time.time() + 1)["played"], ["welcome"])
 
 

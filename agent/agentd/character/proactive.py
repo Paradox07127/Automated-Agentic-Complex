@@ -265,7 +265,7 @@ class Proactive:
              retry=None):
         category = "comment" if kind == "result" else kind
         if interruptible:
-            speak, reason = self.gate.admit(category, LEVEL, self._now(), key=key, commit=False, subject=subject,
+            speak, reason = self.gate.admit(category, LEVEL, self._now(), key=key, subject=subject,
                                             value=self._value(kind), retry=retry)
         else:
             speak, reason = False, "cannot_interrupt"

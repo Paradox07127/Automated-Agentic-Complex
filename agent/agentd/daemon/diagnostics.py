@@ -1,3 +1,4 @@
+import datetime
 from functools import cache
 import json
 import os
@@ -56,10 +57,14 @@ def _why(state, detail):
 
 
 class DiagnosticsMixin:
+    def _diag_gate(self):
+        midnight = datetime.datetime.combine(datetime.datetime.fromtimestamp(self.clock()), datetime.time()).timestamp()
+        return {**self.gate.diag(), "today": self.proactive_log.count_since(midnight) if self.proactive_log is not None else 0}
+
     def diag_state(self, with_text=False, block=None):
         """Every block, or only the one named `block`; KeyError when there is none of that name."""
         observation, scene = cache(self._diag_observation), cache(self.activity)
-        readers = {"hooks": self._diag_hooks, "turn": self._diag_turn, "mouth_voice": self._diag_voice, "gate": self.gate.diag,
+        readers = {"hooks": self._diag_hooks, "turn": self._diag_turn, "mouth_voice": self._diag_voice, "gate": self._diag_gate,
                    "proactive": self._diag_proactive, "observation": lambda: observation()[0],
                    "body": lambda: {"activity": self.registry.activity, "mood": self.registry.mood},
                    "sessions": lambda: {"sessions": [{"display_session": s["display_session"],

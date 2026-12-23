@@ -48,20 +48,13 @@ export function GatePanel({ waiting, gate }: GatePanelProps) {
   const replied = entries.reduce((s, [, v]) => s + v.replied, 0);
   const accepted = entries.reduce((s, [, v]) => s + v.accepted, 0);
   const responded = replied + accepted;
-  const conds: Array<['switch' | 'meeting' | 'fullscreen' | 'speaking', boolean]> = [
-    ['switch', gate.enabled],
-    ['meeting', !gate.meeting],
-    ['fullscreen', !gate.fullscreen],
-    ['speaking', !gate.user_speaking],
-  ];
 
   return (
     <div className={styles.rows}>
-      {conds.map(([k, ok]) => (
-        <div key={k} className={styles.gr}>
-          <span className={styles.k}>{t(`gate.cond.${k}.name`)}</span>
-          <StatusLamp state={ok ? 'ok' : 'warning'} label={ok ? t(`gate.cond.${k}.ok`) : t(`gate.cond.${k}.held`)} />
-          {k === 'switch' && !ok && (
+      {gateHolds(gate).map((held, i) => (
+        <div key={held} className={styles.gr}>
+          <StatusLamp state="warning" label={held} />
+          {i === 0 && !gate.enabled && (
             <Btn size="sm" go onClick={() => navigate(SPEAK_WHEN)}>
               {t('common:actions.goToSettings')}
             </Btn>
@@ -83,10 +76,12 @@ export function GatePanel({ waiting, gate }: GatePanelProps) {
           </span>
         </span>
       </div>
-      <div className={styles.gr}>
-        <span className={styles.k}>{t('gate.quiet.name')}</span>
-        <span className={styles.v}>{gate.quiet_now ? t('gate.quiet.now') : gate.quiet_hours.length > 0 ? t('gate.quiet.set') : t('gate.quiet.unset')}</span>
-      </div>
+      {!gate.quiet_now && (
+        <div className={styles.gr}>
+          <span className={styles.k}>{t('gate.quiet.name')}</span>
+          <span className={styles.v}>{gate.quiet_hours.length > 0 ? t('gate.quiet.set') : t('gate.quiet.unset')}</span>
+        </div>
+      )}
       {!stats.data && stats.isError && (
         <>
           <MicroLabel>LAST 7 DAYS</MicroLabel>

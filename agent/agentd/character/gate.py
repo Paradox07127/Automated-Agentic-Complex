@@ -66,18 +66,13 @@ class Gate:
         self._lines = collections.OrderedDict()
         self._dismissed = collections.OrderedDict()
         self._raised = {}
-        self._day, self._count = None, 0
-        self._blocked = 0
+        self._blocked = None, 0  # (day, lines refused on it)
         self.state_scale = state_scale
         self.on_decision = None
         self.db = db
         self._db_lock = threading.RLock() if db_lock is None else db_lock
         if db is not None:
-            today = datetime.date.today()
             with self._db_lock:
-                row = db.execute("SELECT count, blocked FROM gate_day WHERE day = ?", (today.isoformat(),)).fetchone()
-                if row is not None:
-                    self._day, (self._count, self._blocked) = today, row
                 # an earlier version muted drinks of water apart from breaks
                 self.muted = frozenset("break" if kind == "water" else kind
                                        for (kind,) in db.execute("SELECT kind FROM gate_mute"))
@@ -144,21 +139,18 @@ class Gate:
     def bar(self, category):
         return min(1.0, self.interaction.threshold + self._raised.get(category, 0.0))
 
-    def admit(self, category, level, now=None, key=None, commit=True, subject=None, value=1.0, retry=None):
-        """(True, None), or (False, reason) with retry held; commit False: commit() and voiced() count it."""
+    def admit(self, category, level, now=None, key=None, subject=None, value=1.0, retry=None):
+        """(True, None), or (False, reason) with retry held; voiced() keeps the line from being said again."""
         now = now or datetime.datetime.now()
         key = key or secrets.token_hex(8)
         with self._settings_lock:
             reason = None if level == "P0" else self.check(category, now, level, subject, value)
             if reason is not None:
                 self._hold(category, subject, reason, retry)
-                self._tally(now, blocked=1)
+                self._blocked = now.date(), self._blocked_on(now) + 1
             elif level != "P0":
                 _put(self._lines, key, (category, subject))
                 self._waiting.pop((category, subject), None)
-                if commit:
-                    self.commit(now)
-                    self.voiced(key)
         self.report(category, level, reason, key)
         return reason is None, reason
 
@@ -176,10 +168,6 @@ class Gate:
             if reason in WAITS_FOR:
                 attrs["waits_for"] = WAITS_FOR[reason]
             self.on_decision("gate.decided", attrs, key or secrets.token_hex(8))
-
-    def commit(self, now=None):
-        with self._settings_lock:
-            self._tally(now or datetime.datetime.now(), count=1)
 
     def voiced(self, key):
         with self._settings_lock:
@@ -240,7 +228,7 @@ class Gate:
     def diag(self, now=None):
         now = now or datetime.datetime.now()
         with self._settings_lock:
-            today, count, blocked = self._day == now.date(), self._count, self._blocked
+            blocked = self._blocked_on(now)
             waiting = {}
             for (category, _), (event, _) in self._waiting.items():
                 waiting.setdefault(category, []).append(event)
@@ -248,19 +236,15 @@ class Gate:
                 "meeting": self.meeting or self.meeting_manual, "focus": self.focus, "typing": self.typing,
                 "stage": self.stage, "fullscreen": self.fullscreen, "user_speaking": self.user_speaking,
                 "threshold": self.interaction.threshold, "waiting": waiting,
-                "today": count if today else 0, "blocked_today": blocked if today else 0}
+                "blocked_today": blocked}
 
     def _hold(self, category, subject, reason, retry):
         _put(self._waiting, (category, subject), (WAITS_FOR.get(reason, "subject_changes"),
                                                   None if reason in NOT_RETRIED else retry))
 
-    def _tally(self, now, count=0, blocked=0):
-        if self._day != now.date():
-            self._day, self._count, self._blocked = now.date(), 0, 0
-        self._count, self._blocked = self._count + count, self._blocked + blocked
-        self._store(("INSERT OR REPLACE INTO gate_day (day, count, blocked) VALUES (?, ?, ?)",
-                     [(self._day.isoformat(), self._count, self._blocked)]),
-                    ("DELETE FROM gate_day WHERE day < ?", [((self._day - datetime.timedelta(days=6)).isoformat(),)]))
+    def _blocked_on(self, now):
+        day, count = self._blocked
+        return count if day == now.date() else 0
 
     def check(self, category, now=None, level=None, subject=None, value=1.0):
         """The reason a non-P0 admit would give now, or None; changes nothing."""

@@ -51,7 +51,9 @@ class CanonicalReleaseTests(unittest.TestCase):
             self.assertTrue(sources_moved(before,source_state(root)))
     def release_repo(self,root):
         self.repo(root);(root/'private/renderer/host').mkdir(parents=True)
-        profile=dict(schema='endfield-release-config/v1',ui_art='.local/art',output_root='out')
+        catalog=root/'library/current.json';catalog.parent.mkdir(parents=True);catalog.write_text(json.dumps(dict(default_character='her',characters=[dict(id='her',package='packages/her.acchar')])), encoding='utf-8')
+        profile=dict(schema='endfield-release-config/v1',character_catalog='library/current.json',
+            ui_art='.local/art',output_root='out')
         for name in [*release.source_fingerprint.RELEASE_TOOLS,'tools/qa/suites.json']:
             path=root/name;path.parent.mkdir(parents=True,exist_ok=True);path.touch()
         path=root/'app/packaging/release.json';path.parent.mkdir(parents=True);path.write_text(json.dumps(profile), encoding='utf-8')
@@ -156,6 +158,7 @@ class CanonicalReleaseTests(unittest.TestCase):
             if argv[:2]==['hdiutil','convert']:Path(argv[argv.index('-o')+1]).write_bytes(b'dmg')
             if 'artifact_smoke.py' in argv[2]:
                 self.assertEqual(argv[3:8],['--app',str(output/'Agentic Complex.app'),'--fingerprint','F'*64,'--output'])
+                self.assertEqual((argv[9],Path(argv[10]).name),('--package','her.acchar'))
                 Path(argv[8]).write_text(json.dumps(dict(result=smoke_result,error=None if smoke_result=='PASS' else 'no HOSTLINK hello character= within 180 s')), encoding='utf-8')
             return subprocess.CompletedProcess(argv,0 if smoke_result=='PASS' else 1)
         return run

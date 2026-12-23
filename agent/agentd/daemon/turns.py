@@ -172,8 +172,6 @@ class TurnsMixin:
                            "expected_outputs": expected_outputs, "resume_run_id": resume_run_id, "side": side,
                            "read_url": read_url, "controls": controls, "image_later": image_later}
                 body.update(run_id=line_id, runtime=chat["backend"])
-                if not remember:
-                    body["runtime_reason"] = "temporary_read_only"
                 trace["conversation_id"] = self._active_conversation()
                 self._live_lines.add(cancel)
                 accepted = {"line_id": line_id, "conversation_id": trace["conversation_id"], "source": source,

@@ -321,7 +321,11 @@ def build(args,root=ROOT):
     import inventory_app
     (output/'bundle-manifest.json').write_text(json.dumps(inventory_app.inventory(app),indent=2)+'\n', encoding='utf-8')
     smoke_path=Path(web.name)/'artifact-smoke.json'
-    subprocess.run([str(python),'-I',str(root/'tools/qa/artifact_smoke.py'),'--app',str(app),'--fingerprint',fingerprint,'--output',str(smoke_path)])
+    package=[]
+    if profile.get('character_catalog'):
+        catalog=root/profile['character_catalog'];characters=json.loads(catalog.read_text(encoding='utf-8'))
+        package=['--package',str(next(catalog.parent/row['package'] for row in characters['characters'] if row['id']==characters['default_character']))]
+    subprocess.run([str(python),'-I',str(root/'tools/qa/artifact_smoke.py'),'--app',str(app),'--fingerprint',fingerprint,'--output',str(smoke_path),*package])
     smoke=json.loads(smoke_path.read_text(encoding='utf-8')) if smoke_path.is_file() else {}
     if smoke.get('result')!='PASS':raise ValueError('Artifact smoke failed: '+str(smoke.get('error') or 'no result in '+str(smoke_path)))
     smoke.pop('support_dir',None)

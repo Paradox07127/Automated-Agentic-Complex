@@ -190,7 +190,7 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
     onSent(said, since, out.line && request ? { line: out.line, request } : undefined);
   };
   const say = (sent: SayRequest) => {
-    const r = { ...sent, surface, ...(replyTo && { replyTo }) };
+    const r = { ...sent, surface, ...(replyTo && { reply_to: replyTo }) };
     void deliver(r.text, () => bridge.desktop.say(r).catch((e: unknown) => ({ ok: false, reason: 'rejected', detail: reasonText(e) })), r);
   };
 

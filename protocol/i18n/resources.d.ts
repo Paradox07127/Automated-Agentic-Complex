@@ -2577,34 +2577,11 @@ export interface Resources {
         "fullscreen": "前台处于全屏状态，仅播报重要提醒",
         "quietHours": "免打扰时段中"
       },
-      "cond": {
-        "switch": {
-          "name": "主动发言开关",
-          "ok": "已开启",
-          "held": "已关闭"
-        },
-        "meeting": {
-          "name": "会议状态",
-          "ok": "无",
-          "held": "会议中"
-        },
-        "fullscreen": {
-          "name": "前台全屏",
-          "ok": "否",
-          "held": "全屏中"
-        },
-        "speaking": {
-          "name": "语音输入状态",
-          "ok": "无",
-          "held": "语音输入中"
-        }
-      },
       "waitsFor": "等待{{what}}",
       "today": "今天主动发言",
       "blockedCount": "被拦 <num>{{n}}</num>",
       "quiet": {
         "name": "免打扰时段",
-        "now": "生效中",
         "set": "已设置",
         "unset": "未设置"
       },

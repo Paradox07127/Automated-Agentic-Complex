@@ -214,7 +214,6 @@ class RitualsGlueMixin:
         self._log_proactive_line(line_id, text, reason)
         if self.proactive is not None:
             self.proactive.voiced(line_id)
-        self.gate.commit()
 
     def feedback(self, line_id, value):
         with self._feedback_lock:

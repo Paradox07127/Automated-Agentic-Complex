@@ -390,9 +390,8 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
         ("\n" + SIDE_INSTRUCTIONS + "\n" + app_help(offered) if side else "" if mode == "embodied_only" else
          "\n" + foreground_instructions(offered, motion))
     if not trace.get("remember", True):
-        system += ("\nThis is a temporary conversation: nothing enters long-term memory, so propose no memory changes, write no files, "
-                   "take no desktop actions and start no background work; only answer and read existing knowledge. If the user wants "
-                   "those, ask them to switch back to a normal conversation first.")
+        system += ("\nNothing in this turn enters long-term memory, so propose no memory changes, write no files, take no desktop "
+                   "actions and start no background work; only answer and read existing knowledge.")
     # Nothing here changes from turn to turn, so the prompt prefix stays cached.
     if profile:
         system += "\n" + PROFILE_NOTE + "".join(f"\n- {item['text']}" for item in profile)

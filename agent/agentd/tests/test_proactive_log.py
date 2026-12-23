@@ -1,3 +1,4 @@
+import datetime
 from pathlib import Path
 import tempfile
 import unittest
@@ -52,6 +53,14 @@ class ProactiveLoggingTest(unittest.TestCase):
         self.server.sync_privacy(revoked=("agent_sessions",))
         rows = log.db.execute("SELECT id, trigger, text, offer, reply FROM proactive_log ORDER BY id").fetchall()
         self.assertEqual(rows, [("l1", "comment", "一句话", "LINE OFFER", "LINE REPLY"), ("t1", "signal.turn_done", "", None, None)])
+
+
+    def test_the_state_page_counts_a_shown_thought(self):
+        self.server.server_port = 0
+        before = self.server.diag_state()["gate"]["today"]
+        self.server._proactive_publish("thought", {"id": "t1", "reason": "signal.turn_done", "text": "SUMMARY",
+                                                   "at": datetime.datetime.fromtimestamp(self.server.clock()).isoformat()})
+        self.assertEqual(self.server.diag_state()["gate"]["today"], before + 1)
 
 
 class ThoughtVoiceTest(unittest.TestCase):

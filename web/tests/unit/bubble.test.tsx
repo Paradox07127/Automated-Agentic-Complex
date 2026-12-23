@@ -199,7 +199,7 @@ describe('a drop on her', () => {
     await act(async () => {});
     await send('看一下');
     const sent = say.mock.calls[0]![0];
-    expect(sent.scopeId).toBe('s1');
+    expect(sent.scope_id).toBe('s1');
     for (const part of ['看一下', '/a/a.pdf', 'https://example.com/spec', '周五前交']) expect(sent.text).toContain(part);
     expect(sent.text).not.toContain('/a/资料');
   });
@@ -265,7 +265,7 @@ describe('what the user writes', () => {
     await fail('u2');
     await click('重试');
     expect(say).toHaveBeenCalledTimes(3);
-    for (const [request] of say.mock.calls) expect(request).toMatchObject({ text: '看一下', scopeId: 's1' });
+    for (const [request] of say.mock.calls) expect(request).toMatchObject({ text: '看一下', scope_id: 's1' });
     // agentd may still be at work on a line the panel gave up on, and another window may be in front of one that took it.
     await h.push.command({ kind: 'open', mode: 'input' });
     await send('提醒我关灯');

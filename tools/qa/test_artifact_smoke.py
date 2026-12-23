@@ -19,7 +19,7 @@ import component_manifest
 
 F = 'F' * 64
 ROOT = Path(__file__).resolve().parents[2]
-LIBRARY = ROOT / 'protocol/character-library/fixtures/library'
+PACKAGE = ROOT / 'protocol/character-library/fixtures/library/packages/fixture/1.0.0.acchar'
 # The agent/agentd files the stub app's agentd copies; the qa-unit suite in suites.json must list each.
 BORROWED = ('character_tool.py', 'character_library.py', 'resource_store.py', 'fsutil.py',
             'character/__init__.py', 'character/pack_rows.py', 'brain/__init__.py', 'brain/persona.py', 'brain/language.py', 'brain/lorebook.py', 'brain/markers.py',
@@ -60,7 +60,7 @@ def write(path, text, mode=None):
     if mode: path.chmod(mode)
 
 
-def stub_app(root, fingerprint=F, hello=True, reap=True, sockets=True, library=LIBRARY):
+def stub_app(root, fingerprint=F, hello=True, reap=True, sockets=True):
     app = root / 'Agentic Complex.app'
     contents = app / 'Contents'
     resources = contents / 'Resources'
@@ -69,7 +69,6 @@ def stub_app(root, fingerprint=F, hello=True, reap=True, sockets=True, library=L
         CFBundleExecutable='AgenticComplex', LSUIElement=True, AgenticComplexBuildFingerprint=fingerprint)))
     write(resources / 'distribution.json', json.dumps(dict(schema='endfield-distribution/v3', id='local.agenticcomplex.smoke-stub',
         layout='portable', buildVersion='20261126.1', port=48813)))
-    write(resources / 'stub-current.json', (library / 'current.json').read_text(encoding='utf-8'))
     components = resources / 'components'
     service = components / 'agentd/payload'
     write(service / 'agentd/server.py', SERVER if sockets else 'import time\nwhile True: time.sleep(1)\n')
@@ -96,12 +95,6 @@ def stub_app(root, fingerprint=F, hello=True, reap=True, sockets=True, library=L
     entries = {'host': {'executable': 'MacOS/AgenticComplex'}, 'renderer': {'executable': 'MacOS/AgenticComplexMetalAvatar'},
         'web-ui': {'index': 'ui/main.html'}, 'runtime.python': {'python': 'bin/python'},
         'agentd': {'launcher': 'agentd_launcher.py'}}
-    catalog = json.loads((library / 'current.json').read_text(encoding='utf-8'))
-    if catalog['characters']:
-        row = catalog['characters'][0]
-        (components / 'characters.fixture/payload').mkdir(parents=True)
-        shutil.copyfile(library / row['package'], components / 'characters.fixture/payload' / (row['id'] + '-' + row['version'] + '.acchar'))
-        entries['characters.fixture'] = {}
     refs = []
     for id, entrypoints in entries.items():
         payload = components / id / 'payload'
@@ -137,8 +130,8 @@ class ArtifactSmokeTests(unittest.TestCase):
         self.enterContext(mock.patch.object(tempfile, 'tempdir', str(self.root)))
         self.enterContext(mock.patch.object(Path, 'home', return_value=self.root / 'real-home'))
 
-    def smoke(self, app, fingerprint=F, port=None, **timeouts):
-        result = artifact_smoke.smoke(app, fingerprint, port=free_port() if port is None else port,
+    def smoke(self, app, fingerprint=F, port=None, package=None, **timeouts):
+        result = artifact_smoke.smoke(app, fingerprint, package, port=free_port() if port is None else port,
             label='test', **dict(dict(status_s=20, hello_s=20), **timeouts))
         if result['support_dir']: self.addCleanup(shutil.rmtree, result['support_dir'], True)
         return result
@@ -160,14 +153,14 @@ class ArtifactSmokeTests(unittest.TestCase):
         with mock.patch.object(artifact_smoke, 'processes', side_effect=self.stub_processes):
             return self.smoke(app, port=48812, **timeouts)
 
-    def test_empty_library_passes_without_a_renderer(self):
-        library = self.root / 'empty'
-        subprocess.run([sys.executable, '-I', '-B', str(ROOT / 'agent/agentd/character_tool.py'),
-                        'compose', '--output', str(library)], check=True, capture_output=True)
-        app = stub_app(self.root, library=library, hello=False, sockets=False)
+    def test_a_renderer_that_says_no_hello_fails_only_with_a_package(self):
+        app = stub_app(self.root, hello=False, sockets=False)
         with mock.patch.object(artifact_smoke, 'health_ok', return_value=True):
-            result = self.socketless_smoke(app, hello_s=0)
-        self.assertEqual(result['result'], 'PASS', result)
+            without = self.socketless_smoke(app, hello_s=0)
+            silent = self.socketless_smoke(app, hello_s=0, package=PACKAGE)
+        self.assertEqual((without['result'], without['renderer']), ('PASS', 'not checked'), without)
+        self.assertEqual(silent['result'], 'FAIL')
+        self.assertIn('no HOSTLINK hello', silent['error'])
 
     def test_the_release_directory_s_components_are_installed_for_the_run(self):
         app = stub_app(self.root)
@@ -199,8 +192,7 @@ class ArtifactSmokeTests(unittest.TestCase):
 
     def test_bundled_python_without_the_importer_fails_before_launch(self):
         app = stub_app(self.root)
-        self.assertIsNone(artifact_smoke.content_import_error(artifact_smoke.build_config(
-            app, self.root / 'probe')))
+        self.assertIsNone(artifact_smoke.content_import_error(artifact_smoke.build_config(app, self.root / 'probe')))
         service = app / 'Contents/Resources/components/agentd/payload'
         (service / 'agentd/numpy.py').unlink()
         (service / 'content/import_vmd.py').unlink()
@@ -212,8 +204,8 @@ class ArtifactSmokeTests(unittest.TestCase):
 
     def test_unsigned_app_fails(self):
         app = stub_app(self.root)
-        with (app / 'Contents/Resources/components/characters.fixture/payload/fixture-1.0.0.acchar').open('ab') as package:
-            package.write(b'changed')
+        with (app / 'Contents/Resources/components/web-ui/payload/ui/main.html').open('ab') as page:
+            page.write(b'changed')
         with mock.patch.object(artifact_smoke, 'launch', side_effect=AssertionError('launched')):
             result = self.smoke(app, port=artifact_smoke.PORT)
         self.assertEqual(result['result'], 'FAIL')

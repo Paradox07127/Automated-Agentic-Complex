@@ -67,9 +67,6 @@ class SpeechMixin:
         if not say_text(text, MAX_SAY):
             return 400, {"error": "invalid_text"}
         source = body.get("source", "text")
-        cwd = body.get("cwd")
-        if cwd is not None and not (os.path.isdir(cwd) and os.path.isabs(cwd)):
-            return 400, {"error": "invalid_payload", "field": "cwd"}
         voice_timing = body.get("voice_timing")
         if voice_timing is not None:
             keys = ("pressed_ms", "released_ms", "final_ms")

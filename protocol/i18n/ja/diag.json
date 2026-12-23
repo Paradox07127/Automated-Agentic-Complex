@@ -454,34 +454,11 @@
       "fullscreen": "前面が全画面、重要なお知らせのみ",
       "quietHours": "サイレント時間帯中"
     },
-    "cond": {
-      "switch": {
-        "name": "自発的な発言スイッチ",
-        "ok": "ON",
-        "held": "OFF"
-      },
-      "meeting": {
-        "name": "会議状態",
-        "ok": "なし",
-        "held": "会議中"
-      },
-      "fullscreen": {
-        "name": "前面の全画面",
-        "ok": "いいえ",
-        "held": "全画面中"
-      },
-      "speaking": {
-        "name": "音声入力状態",
-        "ok": "なし",
-        "held": "音声入力中"
-      }
-    },
     "waitsFor": "{{what}}待ち",
     "today": "今日の自発的な発言",
     "blockedCount": "保留 <num>{{n}}</num>",
     "quiet": {
       "name": "サイレント時間帯",
-      "now": "適用中",
       "set": "設定済み",
       "unset": "未設定"
     },

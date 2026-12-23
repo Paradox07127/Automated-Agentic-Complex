@@ -16,12 +16,6 @@
     "no_memory": {
       "type": "boolean"
     },
-    "cwd": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
     "voice_timing": {
       "anyOf": [
         {

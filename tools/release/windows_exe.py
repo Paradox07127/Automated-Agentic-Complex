@@ -2,91 +2,20 @@
 """The icon and version resource of a Windows executable, written with kernel32's UpdateResource."""
 import ctypes
 import struct
-import zlib
 
-ICON_SIZES = (256, 64, 48, 32, 24, 16)
 RT_ICON, RT_GROUP_ICON, RT_VERSION = 3, 14, 16
 LOAD_LIBRARY_AS_DATAFILE = 0x2
 # English (US), Unicode: the StringFileInfo table Explorer reads.
 VERSION_LANG, VERSION_CODEPAGE = 0x0409, 1200
 
 
-def _chunks(data):
-    if data[:8] != b'\x89PNG\r\n\x1a\n': raise ValueError('not a PNG')
-    at = 8
-    while at < len(data):
-        length, kind = struct.unpack('>I4s', data[at:at + 8])
-        yield kind, data[at + 8:at + 8 + length]
-        at += 12 + length
-
-
-def read_png(data):
-    """(width, height, rows of RGBA bytes) of an 8-bit RGBA, non-interlaced PNG."""
-    header, idat = None, b''
-    for kind, body in _chunks(data):
-        if kind == b'IHDR': header = struct.unpack('>IIBBBBB', body)
-        elif kind == b'IDAT': idat += body
-    width, height, depth, color, _, _, interlace = header
-    if (depth, color, interlace) != (8, 6, 0): raise ValueError('icon source must be an 8-bit RGBA PNG without interlacing')
-    raw, stride, rows, previous = zlib.decompress(idat), width * 4, [], bytearray(width * 4)
-    for y in range(height):
-        kind, line = raw[y * (stride + 1)], bytearray(raw[y * (stride + 1) + 1:(y + 1) * (stride + 1)])
-        if kind == 1:
-            for i in range(4, stride): line[i] = (line[i] + line[i - 4]) & 255
-        elif kind == 2:
-            for i in range(stride): line[i] = (line[i] + previous[i]) & 255
-        elif kind == 3:
-            for i in range(stride): line[i] = (line[i] + ((line[i - 4] if i >= 4 else 0) + previous[i]) // 2) & 255
-        elif kind == 4:
-            for i in range(stride):
-                a, b, c = (line[i - 4] if i >= 4 else 0), previous[i], (previous[i - 4] if i >= 4 else 0)
-                p = a + b - c; pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
-                line[i] = (line[i] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
-        elif kind != 0: raise ValueError('bad PNG filter')
-        rows.append(line); previous = line
-    return width, height, rows
-
-
-def write_png(width, height, rows):
-    def chunk(kind, body):
-        return struct.pack('>I', len(body)) + kind + body + struct.pack('>I', zlib.crc32(kind + body))
-    raw = b''.join(b'\x00' + bytes(row) for row in rows)
-    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 6, 0, 0, 0))
-            + chunk(b'IDAT', zlib.compress(raw, 9)) + chunk(b'IEND', b''))
-
-
-def shrink(width, height, rows, size):
-    """rows box-averaged to size x size, colour weighted by alpha so transparent edges do not darken."""
-    spans = lambda n: [(i * n // size, max((i + 1) * n // size, i * n // size + 1)) for i in range(size)]
-    xs, out = spans(width), []
-    for y0, y1 in spans(height):
-        line = bytearray(size * 4)
-        for x, (x0, x1) in enumerate(xs):
-            r = g = b = a = 0
-            for row in rows[y0:y1]:
-                for i in range(x0 * 4, x1 * 4, 4):
-                    alpha = row[i + 3]; a += alpha
-                    r += row[i] * alpha; g += row[i + 1] * alpha; b += row[i + 2] * alpha
-            count = (y1 - y0) * (x1 - x0)
-            line[x * 4:x * 4 + 4] = (bytes((r // a, g // a, b // a, (a + count // 2) // count)) if a else bytes(4))
-        out.append(line)
-    return out
-
-
-def icon(png):
-    width, height, rows = read_png(png)
-    if width != height or width < ICON_SIZES[0]: raise ValueError('icon source must be square and at least 256 pixels')
-    big = shrink(width, height, rows, ICON_SIZES[0])
-    return {size: write_png(size, size, big if size == ICON_SIZES[0] else shrink(ICON_SIZES[0], ICON_SIZES[0], big, size))
-            for size in ICON_SIZES}
-
-
-def ico(images):
-    entries, body, offset = b'', b'', 6 + 16 * len(images)
-    for size, png in images.items():
-        entries += struct.pack('<BBBBHHII', size % 256, size % 256, 0, 0, 1, 32, len(png), offset + len(body))
-        body += png
-    return struct.pack('<HHH', 0, 1, len(images)) + entries + body
+def ico_images(data):
+    """{size: PNG} of a square-image .ico file, in its order."""
+    images = {}
+    for at in range(6, 6 + 16 * struct.unpack_from('<H', data, 4)[0], 16):
+        size, length, offset = data[at], *struct.unpack_from('<II', data, at + 8)
+        images[size or 256] = data[offset:offset + length]
+    return images
 
 
 def group_icon(images):
@@ -182,12 +111,12 @@ def read_version(path):
     return out
 
 
-def brand(path, *, icon_png, product_name, app_version, build_version, executable, description=None):
-    """Replace the exe's icons (icon_png None: keep them) and version resource; return what reads back."""
+def brand(path, *, icon, product_name, app_version, build_version, executable, description=None):
+    """Replace the exe's icons from the .ico file icon (None: keep them) and version resource; return what reads back."""
     k = _kernel32()
     old = resources(path)
     groups = old[RT_GROUP_ICON]
-    images = icon(icon_png) if icon_png is not None else None
+    images = ico_images(icon.read_bytes()) if icon else None
     handle = k.BeginUpdateResourceW(str(path), False)
     if not handle: raise OSError(ctypes.get_last_error(), 'BeginUpdateResourceW ' + str(path))
     keep = []
@@ -199,7 +128,7 @@ def brand(path, *, icon_png, product_name, app_version, build_version, executabl
         if not k.UpdateResourceW(handle, kind, name_arg, lang, buffer, len(data) if data is not None else 0):
             raise OSError(ctypes.get_last_error(), f'UpdateResourceW type={kind} name={name}')
     try:
-        if images is not None:
+        if images:
             for kind in (RT_ICON, RT_GROUP_ICON):
                 for name, lang in old[kind]: update(kind, name, lang, None)
             group_name, group_lang = groups[0] if groups else (1, VERSION_LANG)
@@ -213,4 +142,4 @@ def brand(path, *, icon_png, product_name, app_version, build_version, executabl
     if not k.EndUpdateResourceW(handle, False): raise OSError(ctypes.get_last_error(), 'EndUpdateResourceW ' + str(path))
     now = resources(path)
     return dict(version=read_version(path), icons=len(now[RT_ICON]), icon_groups=[str(name) for name, _ in now[RT_GROUP_ICON]],
-                icon_sizes=list(images) if images is not None else None)
+                icon_sizes=list(images) if images else None)

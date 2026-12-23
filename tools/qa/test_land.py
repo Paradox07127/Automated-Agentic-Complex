@@ -14,7 +14,7 @@ QA = Path(__file__).resolve().parent
 LAND = QA / 'land.py'
 
 # A stub gate records each checkout and can move main or fail selected suites.
-STUB = '''import json, os, subprocess, sys
+STUB = '''import json, os, subprocess, sys, time
 from pathlib import Path
 a = sys.argv[1:]
 opt = lambda k: a[a.index(k) + 1] if k in a else None
@@ -23,6 +23,10 @@ git = lambda where, *args: subprocess.run(['git', '-C', str(where), *args], capt
 head = git(checkout, 'rev-parse', 'HEAD')
 with open(ctl / 'calls.jsonl', 'a') as f:
     f.write(json.dumps(dict(argv=a, head=head)) + '\\n')
+if (ctl / 'hold').exists():
+    (ctl / 'held').write_text(str(os.getpid()))
+    while (ctl / 'hold').exists():
+        time.sleep(0.05)
 moves = int((ctl / 'move').read_text()) if (ctl / 'move').exists() else 0
 if moves:
     (ctl / 'move').write_text(str(moves - 1))
@@ -73,7 +77,6 @@ class LandTest(unittest.TestCase):
         self.git(self.main, 'config', 'commit.gpgsign', 'false')
         self.write(self.main, '.gitignore', '.local/\n')
         self.write(self.main, 'tools/qa/gate.py', STUB)
-        self.write(self.main, 'tools/qa/main_moved.py', (QA / 'main_moved.py').read_text(encoding='utf-8'))
         self.write(self.main, 'tools/qa/gate_daemon.py', '')
         self.write(self.main, 'tools/qa/suites.json', json.dumps(SUITES))
         self.write(self.main, 'shared.txt', 'base\n')
@@ -96,13 +99,14 @@ class LandTest(unittest.TestCase):
         self.git(where, 'commit', '-q', '-m', subject)
         return self.git(where, 'rev-parse', 'HEAD')
 
-    def env(self, **extra):
+    def env(self):
         # A land.py round that gates these tests ahead of the queue passes its AAC_LOCK_FIRST down to them.
-        return dict({k: v for k, v in os.environ.items() if k != 'AAC_LOCK_FIRST'}, LAND_STUB_CTL=str(self.ctl), **extra)
+        return dict({k: v for k, v in os.environ.items() if k != 'AAC_LOCK_FIRST'}, LAND_STUB_CTL=str(self.ctl),
+                    CLAUDE_CODE_SESSION_ID='session-1')
 
-    def land(self, *args, checkout=None, **env):
+    def land(self, *args, checkout=None):
         return subprocess.run([sys.executable, '-I', str(LAND), '--checkout', str(checkout or self.wt), *args],
-                              capture_output=True, text=True, env=self.env(**env))
+                              capture_output=True, text=True, env=self.env())
 
     def worktree(self, name, files):
         """A second worktree on main with one commit that writes files ({name: text})."""
@@ -204,6 +208,43 @@ class LandTest(unittest.TestCase):
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
         self.assertEqual(self.checkouts(), [])
 
+    def held(self):
+        """Waits until the stub gate holds; its pid."""
+        deadline = time.monotonic() + 30
+        while not (self.ctl / 'held').exists() or not (self.ctl / 'held').read_text(encoding='utf-8'):
+            self.assertLess(time.monotonic(), deadline, 'no gate run within 30 s')
+            time.sleep(0.05)
+        return int((self.ctl / 'held').read_text(encoding='utf-8'))
+
+    def test_a_stopped_leader_leaves_no_gate_run_and_no_request(self):
+        (self.ctl / 'hold').touch()
+        release = self.hold_land_lock()
+        land = self.queued(self.wt)
+        release()
+        gate = self.held()
+        self.addCleanup(lambda: subprocess.run(['kill', '-KILL', str(gate)], capture_output=True))
+        land.terminate()
+        [(code, out)] = self.finish(land)
+        self.assertEqual(code, 128 + signal.SIGTERM, out)
+        self.assertRaises(ProcessLookupError, os.kill, gate, 0)
+        self.assertEqual(list((self.main / '.local/land-queue').iterdir()), [])
+
+    def test_a_request_stopped_while_the_leader_gates_does_not_land(self):
+        other, _ = self.worktree('other', {'other.txt': 'other\n'})
+        (self.ctl / 'hold').touch()
+        release = self.hold_land_lock()
+        lands = self.queued(self.wt), self.queued(other)
+        release()
+        self.held()
+        lands[1].terminate()
+        self.finish(lands[1])
+        (self.ctl / 'hold').unlink()
+        [(code, out)] = self.finish(lands[0])
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.work)
+        [record] = (self.main / '.local/gate-daemon/landed.jsonl').read_text(encoding='utf-8').splitlines()
+        self.assertEqual((json.loads(record)['session'], json.loads(record)['commits']), ('session-1', [self.work]))
+
     def test_a_dirty_worktree_or_the_main_checkout_is_refused(self):
         self.write(self.wt, 'feature.txt', 'edited\n')
         for checkout in (self.wt, self.main):
@@ -232,7 +273,6 @@ class LandTest(unittest.TestCase):
         self.assertEqual(self.calls(), [])
 
     def test_a_pass_without_a_dev_receipt_for_the_commit_is_not_merged(self):
-        # gate_guard's Bash hook does not see land.py's merge, so land.py applies its receipt rule itself.
         (self.ctl / 'no-receipt').touch()
         result = self.land()
         self.assertEqual(result.returncode, 4)

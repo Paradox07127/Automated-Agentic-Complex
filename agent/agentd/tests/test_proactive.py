@@ -71,7 +71,6 @@ class ProactiveTest(unittest.TestCase):
     def voice(self, line_id):
         """What the server does when a proactive line's first clause is voiced."""
         self.voiced_at = datetime.datetime.fromtimestamp(self.now)
-        self.gate.commit(self.voiced_at)
         self.p.voiced(line_id)
 
     def run_for(self, seconds, front, **extra):

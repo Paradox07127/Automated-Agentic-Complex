@@ -195,12 +195,11 @@ class WindowsExeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp, 'Agentic Complex.exe')
             exe.write_bytes(Path(sys.executable).read_bytes())
-            rows = [bytearray(b'\x10\x20\x30\xff' * 256) for _ in range(256)]
-            read = windows_exe.brand(exe, icon_png=windows_exe.write_png(256, 256, rows), product_name='Agentic Complex',
+            read = windows_exe.brand(exe, icon=package_windows.ROOT / 'app/packaging/ui-art' / package_windows.ICON, product_name='Agentic Complex',
                                      app_version='0.2.0', build_version='20261121.1', executable=exe.name, description='Agentic Complex Helper')
             self.assertEqual(read['version'], dict(ProductName='Agentic Complex', FileDescription='Agentic Complex Helper', FileVersion='0.2.0',
                                                    ProductVersion='0.2.0', OriginalFilename=exe.name, BuildVersion='20261121.1'))
-            self.assertEqual((read['icons'], read['icon_sizes']), (len(windows_exe.ICON_SIZES), list(windows_exe.ICON_SIZES)))
+            self.assertEqual((read['icons'], read['icon_sizes']), (6, [16, 24, 32, 48, 64, 256]))
             self.assertEqual(len(read['icon_groups']), 1)
 
 

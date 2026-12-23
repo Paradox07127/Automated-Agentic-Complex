@@ -296,7 +296,7 @@ class Thoughts:
         """Publishes a made thought unless the user or the gate stops it now; the caller holds the lock."""
         at = datetime.datetime.fromtimestamp(now)
         if self.presence() in ABSENT or self.gate.check(CATEGORY, at, LEVEL, subject=subject, value=value) is not None \
-                or not self.gate.admit(CATEGORY, LEVEL, at, key=data["id"], commit=False, subject=subject,
+                or not self.gate.admit(CATEGORY, LEVEL, at, key=data["id"], subject=subject,
                                        value=value)[0]:
             self._dropped("not_showable", data)
             return

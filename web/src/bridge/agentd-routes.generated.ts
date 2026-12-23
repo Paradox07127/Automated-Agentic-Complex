@@ -2861,7 +2861,6 @@ export type SayResponse = {
   command?: 'look';
   run_id: string;
   runtime: string | null;
-  runtime_reason?: 'temporary_read_only';
 } | { command: 'stop' | 'mute' | 'unmute' | 'deny'; request_id?: string };
 
 /** protocol/C6-agentd-api/schemas/look-preview.json */
@@ -3229,7 +3228,6 @@ export type ConversationActionResponse = {
   command?: 'look';
   run_id: string;
   runtime: string | null;
-  runtime_reason?: 'temporary_read_only';
 } | { command: 'stop' | 'mute' | 'unmute' | 'deny'; request_id?: string } | { run_id: string; cancellation_requested: true } | {
   request_id: string;
   run_id: string;
@@ -3308,7 +3306,6 @@ export type CharacterTaskResponse = { task_id: string; cancellation_requested: t
   command?: 'look';
   run_id: string;
   runtime: string | null;
-  runtime_reason?: 'temporary_read_only';
 };
 
 /** protocol/C6-agentd-api/schemas/agent-run-cancel.json */
@@ -3372,7 +3369,6 @@ export type AgentInteractionActionResponse = { dismissed: true } | {
   command?: 'look';
   run_id: string;
   runtime: string | null;
-  runtime_reason?: 'temporary_read_only';
 } | { command: 'stop' | 'mute' | 'unmute' | 'deny'; request_id?: string };
 
 /** protocol/C6-agentd-api/schemas/agent-job.json */
@@ -3975,7 +3971,6 @@ export interface SayRequestRequest {
   source?: 'text' | 'voice';
   look?: boolean;
   no_memory?: boolean;
-  cwd?: string | null;
   voice_timing?: null | { pressed_ms: number; released_ms: number; final_ms: number };
   surface?: 'quick_input' | 'bubble_reply' | 'thought_offer' | 'chat' | null;
   quote?: null | { text: string; app?: string | null };

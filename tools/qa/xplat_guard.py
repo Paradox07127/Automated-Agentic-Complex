@@ -1,21 +1,15 @@
-"""Catch uncheckable Windows paths, calls escaping the platform layer and ANSI text I/O on Windows."""
+"""Catch uncheckable Windows paths, operating-system tests outside agentd's platform package and ANSI text I/O on Windows."""
 import ast
 import re
-import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from layer_guard import AGENTD, ls_files  # noqa: E402
 
 MAX_PATH = 200
 RESERVED = {'CON', 'PRN', 'AUX', 'NUL'} | {f'COM{i}' for i in range(1, 10)} | {f'LPT{i}' for i in range(1, 10)}
 ILLEGAL = re.compile(r'[<>:"|?*\x00-\x1f]')
-ELECTRON_SRC = 'app/electron/src/'
-ELECTRON_COMMON = ELECTRON_SRC + 'common/'
-ELECTRON_PLATFORM = ELECTRON_SRC + 'main/platform/index.ts'
-ELECTRON_PLATFORM_DIR = ELECTRON_SRC + 'main/platform/'
-SHELL_IMPORT = re.compile(r'''(?:\bfrom|\bimport\s*\(?|\brequire\s*\()\s*['"](electron(?:/[^'"]*)?|node:[^'"]+)['"]''')
-PLATFORM_READ = re.compile(r'\bprocess\.platform\b')
-PLATFORM_NAME = re.compile(r'''['"`](darwin|win32|linux)['"`]''')
-AGENTD = 'agent/agentd/'
 AGENTD_PLATFORM = AGENTD + 'infra/platform/'
 OS_TEST = re.compile(r'\bsys\.platform\b|\bos\.name\b|\bplatform\.system\(\)')
 # Operating-system tests per file; this script runs without agentd's imports.
@@ -28,32 +22,9 @@ NOT_TEXT_OPEN = {'Image', 'self', 'os', 'bz2', 'gzip', 'lzma', 'shelve', 'tarfil
 MODE = re.compile(r"[rwxa+t]{1,3}")
 
 
-def ls_files(root, *args):
-    out = subprocess.run(['git', 'ls-files', '-z', *args], cwd=root, capture_output=True, check=True).stdout
-    return [p.decode('utf-8', 'surrogateescape') for p in out.split(b'\0') if p]
-
-
-def layer_violations(root):
-    found = []
-    for path in sorted(set(ls_files(root, '-c', '-o', '--exclude-standard', '--', ELECTRON_SRC))):
-        source = root / path
-        if not source.is_file():
-            continue
-        text = source.read_text(encoding='utf-8', errors='replace')
-        text = re.sub(r'^\s*//.*$', '', text, flags=re.M)
-        if path.startswith(ELECTRON_COMMON):
-            found += [(path, f"src/common imports '{m.group(1)}'") for m in SHELL_IMPORT.finditer(text)]
-        if not path.startswith(ELECTRON_PLATFORM_DIR):
-            found += [(path, f"names a platform ('{name}') outside src/main/platform/")
-                      for name in sorted(set(PLATFORM_NAME.findall(text)))]
-        if path != ELECTRON_PLATFORM and PLATFORM_READ.search(text):
-            found.append((path, 'reads process.platform outside src/main/platform/index.ts'))
-    return found
-
-
 def agentd_platform_violations(root):
     found = []
-    for path in sorted(set(ls_files(root, '-c', '-o', '--exclude-standard', '--', AGENTD))):
+    for path in ls_files(root, AGENTD):
         name = path.rsplit('/', 1)[-1]
         if (not path.endswith('.py') or path.startswith(AGENTD_PLATFORM) or '/tests/' in path
                 or name.startswith('test_') or not (root / path).is_file()):
@@ -105,7 +76,7 @@ def default_encoding(call, *, subprocess_text):
 
 def encoding_violations(root):
     # Child processes may run with the Windows code page even when the test runner uses UTF-8.
-    for path in ls_files(root, '-c', '-o', '--exclude-standard', '--', *PYTHON_DIRS):
+    for path in ls_files(root, *PYTHON_DIRS):
         source = root / path
         if not path.endswith('.py') or not source.is_file() or '/tests/' in path or source.name.startswith('test_'):
             continue
@@ -140,7 +111,6 @@ def violations(root):
         if len(group) > 1:
             for path in group:
                 found.append((path, 'differs only by case from ' + ', '.join(p for p in group if p != path)))
-    found += layer_violations(root)
     found += agentd_platform_violations(root)
     found += encoding_violations(root)
     attrs = root / '.gitattributes'

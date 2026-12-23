@@ -91,7 +91,7 @@ it('重试发送 does not send a window ✕ took off, nor twice for two clicks',
   render(<Box />);
   type('这是什么');
   await enter();
-  expect(say.mock.calls[0]![0]).toMatchObject({ text: '这是什么', lookWindow: { windowId: 77, pid: 123 } });
+  expect(say.mock.calls[0]![0]).toMatchObject({ text: '这是什么', look_window: { window_id: 77, pid: 123 } });
   const request = bridge.agentd.request.bind(bridge.agentd);
   const probes: Array<() => void> = [];
   vi.spyOn(bridge.agentd, 'request').mockImplementation((...args) => new Promise((resolve) => probes.push(() => resolve(request(...args)))));
@@ -104,7 +104,7 @@ it('重试发送 does not send a window ✕ took off, nor twice for two clicks',
   await click('重试发送');
   for (const answer of probes) await flush(async () => answer());
   expect(say).toHaveBeenCalledTimes(2);
-  expect(say.mock.calls[1]![0]).not.toHaveProperty('lookWindow');
+  expect(say.mock.calls[1]![0]).not.toHaveProperty('look_window');
 });
 
 it('says the model could not be checked, and 重试 checks again', async () => {

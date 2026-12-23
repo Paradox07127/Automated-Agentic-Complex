@@ -2,6 +2,7 @@
 import type { PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 import type { AnnotationStyle, PageAnnotation } from '../../../protocol/ui-bridge/annotations.mts';
 import type { CollaborationState, DesktopActionName, DockReason, PanelSide, UnreadItem } from '../../../protocol/ui-bridge/desktop.mts';
+import type { SayRequestRequest } from './agentd-routes.generated';
 import type { AnchorState, Rect, Unsubscribe } from './protocol';
 
 export type { DockReason, UnreadItem };
@@ -59,9 +60,9 @@ export type DesktopCommand =
   | { kind: 'selection'; source: 'selection' | 'clipboard'; text: string; app: string | null; truncated: boolean }
   /** The selection hot key read nothing; `message` says why. Sent like `selection`. */
   | { kind: 'selectionRefused'; message: string }
-  /** 快速输入 opens with a drop scope of `files` files; what is sent from it carries `scopeId`. Sent like `selection`. */
+  /** 快速输入 opens with a drop scope of `files` files; what is sent from it carries `scope_id`. Sent like `selection`. */
   | { kind: 'scope'; scopeId: string; files: number }
-  /** 快速输入 opens with the window she was dragged onto; what is sent from it carries `lookWindow`. Sent like `selection`. */
+  /** 快速输入 opens with the window she was dragged onto; what is sent from it carries `look_window`. Sent like `selection`. */
   | { kind: 'window'; windowId: number; pid: number; app: string | null; bundleId: string | null; title: string | null }
   /** A short line the bubble shows for a few seconds, such as why a click on her asked nothing. */
   | { kind: 'notice'; text: string }
@@ -128,22 +129,8 @@ export interface DesktopDock {
 /** The entry a `/say` was typed in (agentd character_agent/turn_context.py `SURFACE_NAMES`). */
 export type SaySurface = 'quick_input' | 'bubble_reply' | 'thought_offer';
 
-export interface SayRequest {
-  text: string;
-  attachWindow: boolean;
-  noMemory?: boolean;
-  /** A `POST /agent/scopes` scope the turn may read. */
-  scopeId?: string;
-  surface?: SaySurface;
-  /** The selection typed with; agentd puts it in this turn's context only. */
-  quote?: { text: string; app: string | null };
-  /** The line (bar/line id) or thought (thought id) of hers the text answers. */
-  replyTo?: SayReplyTo;
-  /** agentd `/say` `look_window`. */
-  lookWindow?: { windowId: number; pid: number };
-  /** agentd `/say` `read_url`: the page of 读网页, whose site this turn reads without asking. */
-  readUrl?: string;
-}
+/** agentd's `POST /say`; `attachWindow` has the shell add the window in front as `look_window`. */
+export type SayRequest = SayRequestRequest & { attachWindow?: boolean };
 
 /** agentd `/say` `reply_to`. */
 export interface SayReplyTo {

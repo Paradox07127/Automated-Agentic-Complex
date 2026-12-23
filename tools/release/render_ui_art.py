@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Render app/packaging/ui-art-src/<path>.svg to app/packaging/ui-art/<path>.png at the viewBox size, and make
-brand/AppIcon.icns from brand/AppIcon-1024.png (macOS: Google Chrome, iconutil, Pillow).
+brand/AppIcon.icns and brand/AppIcon.ico from brand/AppIcon-1024.png (macOS: Google Chrome, iconutil, Pillow).
 Usage: python3 -I tools/release/render_ui_art.py"""
 import re, shutil, subprocess, tempfile
 from pathlib import Path
@@ -34,9 +34,16 @@ def icns(png, out, tmp):
     subprocess.run(['iconutil', '-c', 'icns', str(iconset), '-o', str(out)], check=True)
 
 
+def ico(png, out):
+    image = Image.open(png).resize((256, 256), Image.BOX)
+    smaller = [image.resize((size, size), Image.BOX) for size in (64, 48, 32, 24, 16)]
+    image.save(out, sizes=[each.size for each in (image, *smaller)], append_images=smaller)
+
+
 shutil.rmtree(ART, ignore_errors=True)
 with tempfile.TemporaryDirectory() as tmp:
     for svg in sorted(SOURCE.rglob('*.svg')):
         render(svg, ART / svg.relative_to(SOURCE).with_suffix('.png'), Path(tmp))
     icns(ART / 'brand/AppIcon-1024.png', ART / 'brand/AppIcon.icns', Path(tmp))
+ico(ART / 'brand/AppIcon-1024.png', ART / 'brand/AppIcon.ico')
 print(sum(p.is_file() for p in ART.rglob('*')), 'files in', ART)

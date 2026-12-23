@@ -1,6 +1,5 @@
 """Keep imports pointing the allowed way in the Electron shell and in agentd; known exceptions only shrink."""
 import ast
-import json
 import posixpath
 import re
 import subprocess
@@ -9,21 +8,18 @@ from pathlib import Path
 
 SHELL = 'app/electron/src/'
 AGENTD = 'agent/agentd/'
-ALLOW = 'tools/qa/layer_guard_allow.json'
-# An import, export, import() or require() in code_only's text, whose strings are blank between their quotes.
-TS_IMPORT = re.compile(r'''(?:\bfrom|\bimport\s*\(?|\brequire\s*\()\s*(?=['"`])''')
-TS_SPECIAL = re.compile(r'''[/'"`{}]''')
-TS_STRING = re.compile(r'''(['"])((?:\\.|(?!\1)[^\\\n])*)\1?''', re.S)
-TS_TEMPLATE = re.compile(r'\\.|`|\$\{', re.S)
-TS_REGEX = re.compile(r'/(?:[^/\\\[\n]|\\.|\[(?:[^\]\\\n]|\\.)*\])*/?')
-# After these a `/` starts a regular expression, after anything else it divides.
-TS_REGEX_AFTER = set('(,=:[!&|?{};+-*%<>~^') | {''}
-TS_REGEX_WORDS = {'return', 'typeof', 'case', 'do', 'else', 'in', 'of', 'new', 'delete', 'void', 'throw', 'instanceof',
-                  'yield', 'await'}
+TS_IMPORT = re.compile(r'''(?:\bfrom|\bimport\s*\(?|\brequire\s*\()\s*(['"`])([^'"`\n]+)\1''')
+PLATFORM_DIR = SHELL + 'main/platform/'
+PLATFORM_NAME = re.compile(r'''['"`](darwin|win32|linux)['"`]''')
+PLATFORM_READ = re.compile(r'\bprocess\.platform\b')
+PLATFORM_RULE = ('only src/main/platform/ names a platform, and only its index.ts reads process.platform',
+                 'Use a function of src/main/platform/index.ts')
 SHARED = 'src/common is shared by main and preload and imports neither'
 SHELL_RULES = {
     ('common', 'main'): (SHARED, 'Move the shared type into src/common, or move this code into src/main'),
     ('common', 'preload'): (SHARED, 'Move the shared piece into src/common, or move this code into src/preload'),
+    ('common', 'electron'): ('src/common runs without Electron', 'Move this code into src/main or src/preload'),
+    ('common', 'node'): ('src/common runs without Node', 'Move this code into src/main'),
     ('preload', 'main'): ('src/preload runs in the renderer and does not import src/main',
                           'Move the shared piece into src/common and import it from both'),
 }
@@ -34,6 +30,19 @@ INFRA_RULE = ('infra imports no other agentd package, only the standard library 
 CORE_RULE = ('core packages (brain, observation, character, voice, infra) do not import live, sessions, '
              'character_agent or tool_gateway', 'Have the caller pass a callback in, or move the rule into the core package')
 RELATIVE_RULE = 'agentd imports absolutely outside character_agent/harness/'
+# Known exceptions and what each is for; the list only shrinks.
+ALLOWED = {
+    'agent/agentd/brain/product_guide.py -> character_agent': 'its tools ask for approval and check arguments as the others do',
+    'agent/agentd/brain/product_guide.py -> tool_gateway': 'it registers its tools',
+    'agent/agentd/character/guide.py -> tool_gateway': 'it reads windows through computer use',
+    'agent/agentd/character/proactive.py -> sessions': 'own_app_wait says what a session waits for',
+    'agent/agentd/character/repeat_finder.py -> character_agent': 'room is the text limit of a language',
+    'agent/agentd/character/signals.py -> sessions': 'it reads the app, test result and wait of a session event',
+    'agent/agentd/character/thoughts.py -> character_agent': 'room is the text limit of a language',
+    'agent/agentd/character/thoughts.py -> sessions': 'project_root names the project of a folder',
+    'agent/agentd/observation/desktop_presence.py -> character_agent': 'project is the running background task',
+    'agent/agentd/observation/desktop_presence.py -> sessions': 'it shows the state of the coding sessions',
+}
 
 
 def ls_files(root, *paths):
@@ -42,82 +51,23 @@ def ls_files(root, *paths):
     return sorted({p.decode('utf-8', 'surrogateescape') for p in out.split(b'\0') if p})
 
 
-def code_only(text):
-    """(text with comments, regexes and string insides blanked, {offset of an opening quote: the string without a ${…}})."""
-    def blank(s):
-        return re.sub(r'[^\n]', ' ', s)
-    out, strings, holes = [], {}, []
-    pos, braces, last = 0, 0, ''
-
-    def template(at, opening):
-        nonlocal pos
-        for m in TS_TEMPLATE.finditer(text, at):
-            if m[0] == '`':
-                if opening is not None:
-                    strings[opening] = text[at:m.start()]
-                out.append(blank(text[at:m.start()]) + '`')
-                pos = m.end()
-                return
-            if m[0] == '${':
-                holes.append(braces)
-                out.append(blank(text[at:m.start()]) + '${')
-                pos = m.end()
-                return
-        out.append(blank(text[at:]))
-        pos = len(text)
-
-    while m := TS_SPECIAL.search(text, pos):
-        chunk, c, at = text[pos:m.start()], m[0], m.start()
-        out.append(chunk)
-        if chunk.strip():
-            last = chunk.rstrip()
-        if c in '\'"':
-            s = TS_STRING.match(text, at)
-            strings[at] = s[2]
-            out.append(c + blank(s[2]) + s[0][len(s[2]) + 1:])
-            pos, last = s.end(), c
-        elif c == '`':
-            out.append(c)
-            template(at + 1, at)
-            last = c
-        elif c == '}' and holes and holes[-1] == braces:
-            holes.pop()
-            out.append(c)
-            template(at + 1, None)
-            last = '`'
-        elif c in '{}':
-            braces += 1 if c == '{' else -1
-            out.append(c)
-            pos, last = at + 1, c
-        elif text.startswith('//', at) or text.startswith('/*', at):
-            end = text.find('\n', at) if text[at + 1] == '/' else text.find('*/', at + 2) + 2
-            end = len(text) if end < at + 2 else end
-            out.append(blank(text[at:end]))
-            pos = end
-        else:
-            word = re.search(r'[\w$]+$', last)
-            if word[0] in TS_REGEX_WORDS if word else last[-1:] in TS_REGEX_AFTER:
-                r = TS_REGEX.match(text, at)
-                out.append(blank(r[0]))
-                pos, last = r.end(), '/'
-            else:
-                out.append(c)
-                pos, last = at + 1, c
-    out.append(text[pos:])
-    return ''.join(out), strings
-
-
-def shell_imports(root, path):
-    """(line, specifier, importing layer, imported layer or None) for each import in a shell source."""
-    text, strings = code_only((root / path).read_text(encoding='utf-8', errors='replace'))
-    layer = path[len(SHELL):].split('/', 1)[0]
+def shell_violations(root, path):
+    """(violations, imports seen) of one shell source."""
+    text = re.sub(r'^[^\S\n]*//.*$', '', (root / path).read_text(encoding='utf-8', errors='replace'), flags=re.M)
+    layer, imports, found = path[len(SHELL):].split('/', 1)[0], 0, []
+    line = lambda match: text.count('\n', 0, match.start()) + 1  # noqa: E731
     for match in TS_IMPORT.finditer(text):
-        spec = strings.get(match.end())
-        if not spec:
-            continue
+        imports += 1
+        spec = match[2]
         target = posixpath.normpath(posixpath.join(posixpath.dirname(path), spec)) if spec.startswith('.') else ''
-        into = target[len(SHELL):].split('/', 1)[0] if target.startswith(SHELL) else None
-        yield text.count('\n', 0, match.start()) + 1, spec, layer, into
+        into = target[len(SHELL):].split('/', 1)[0] if target.startswith(SHELL) else re.split('[:/]', spec)[0]
+        if (layer, into) in SHELL_RULES:
+            found.append((path, line(match), f'imports {spec}', *SHELL_RULES[layer, into], f'{path} -> {into}'))
+    if not path.startswith(PLATFORM_DIR):
+        found += [(path, line(m), f"names '{m[1]}'", *PLATFORM_RULE, f'{path} -> {m[1]}') for m in PLATFORM_NAME.finditer(text)]
+    if path != PLATFORM_DIR + 'index.ts':
+        found += [(path, line(m), f'reads {m[0]}', *PLATFORM_RULE, f'{path} -> {m[0]}') for m in PLATFORM_READ.finditer(text)]
+    return found, imports
 
 
 def agentd_packages(files):
@@ -135,17 +85,15 @@ def agentd_imports(root, path):
 
 
 def violations(root):
-    """([(path, line, target, rule, fix, allow key)], files scanned, imports seen)."""
+    """([(path, line, what it does, rule, fix, key in ALLOWED)], files scanned, imports seen)."""
     root = Path(root)
     found, files, imports = [], 0, 0
     for path in ls_files(root, SHELL):
         if not path.endswith(('.ts', '.tsx', '.mts', '.js', '.mjs', '.cjs')) or not (root / path).is_file():
             continue
         files += 1
-        for line, spec, layer, into in shell_imports(root, path):
-            imports += 1
-            if (layer, into) in SHELL_RULES:
-                found.append((path, line, spec, *SHELL_RULES[layer, into], f'{path} -> src/{into}'))
+        broken, seen = shell_violations(root, path)
+        found, imports = found + broken, imports + seen
     sources = [p for p in ls_files(root, AGENTD) if p.endswith('.py') and (root / p).is_file()]
     tops = agentd_packages(sources)
     for path in sources:
@@ -158,7 +106,7 @@ def violations(root):
             if level:
                 if not rel.startswith('character_agent/harness/'):
                     module = f"{'.' * level}{target}"
-                    found.append((path, line, module, RELATIVE_RULE,
+                    found.append((path, line, f'imports {module}', RELATIVE_RULE,
                                   f'Write it from the agentd root, as in from {package_path or "<package>"}... import X',
                                   f'{path} -> {module}'))
                 continue
@@ -166,31 +114,25 @@ def violations(root):
             if top not in tops or top == package:
                 continue
             if package == 'infra':
-                found.append((path, line, target, *INFRA_RULE, f'{path} -> {top}'))
+                found.append((path, line, f'imports {target}', *INFRA_RULE, f'{path} -> {top}'))
             elif package in CORE and top in EDGE:
-                found.append((path, line, target, *CORE_RULE, f'{path} -> {top}'))
+                found.append((path, line, f'imports {target}', *CORE_RULE, f'{path} -> {top}'))
     return found, files, imports
-
-
-def load_allow(root):
-    allow = root / ALLOW
-    return json.loads(allow.read_text(encoding='utf-8'))['allow'] if allow.is_file() else []
 
 
 def main(argv):
     root = Path(argv[1]) if len(argv) > 1 else Path(__file__).resolve().parents[2]
     found, files, imports = violations(root)
-    allow = load_allow(root)
-    bad = [v for v in found if v[5] not in allow]
-    for path, line, target, rule, fix, _ in bad:
-        print(f'LAYER {path}:{line} imports {target}: {rule}. {fix}.')
+    bad = [v for v in found if v[5] not in ALLOWED]
+    for path, line, what, rule, fix, _ in bad:
+        print(f'LAYER {path}:{line} {what}: {rule}. {fix}.')
     seen = {v[5] for v in found}
-    stale = [key for key in allow if key not in seen]
+    stale = [key for key in ALLOWED if key not in seen]
     for key in stale:
-        print(f'LAYER {ALLOW} lists "{key}", which the code no longer does: delete that entry.')
+        print(f'LAYER tools/qa/layer_guard.py ALLOWED lists "{key}", which the code no longer does: delete that entry.')
     failed = len(bad) + len(stale)
     print(f'LAYER-GUARD {"FAIL" if failed else "PASS"}: {failed} violations; {files} files, {imports} imports, '
-          f'{len(allow)} allowed exceptions')
+          f'{len(ALLOWED)} allowed exceptions')
     return 1 if failed else 0
 
 

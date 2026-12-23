@@ -310,7 +310,7 @@ class Signals:
 
     def _post(self, category, reason, candidate, moment, **data):
         thought_id = secrets.token_hex(6)
-        if not self.gate.admit(category, 'P2', moment, key=thought_id, commit=False, subject=candidate,
+        if not self.gate.admit(category, 'P2', moment, key=thought_id, subject=candidate,
                                value=VALUES[reason])[0]:
             return False
         self.gate.voiced(thought_id)

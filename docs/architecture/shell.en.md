@@ -25,7 +25,7 @@
 | `src/preload/` | Installs the bridge in the page world; in the main window it also receives preview frames |
 | `test/` | `node --test` unit tests; `e2e-headless.test.ts` runs only with `AAC_ELECTRON_E2E=1` |
 
-`tools/qa/xplat_guard.py` checks two layer rules: `src/common/` imports neither `electron` nor `node:*`, and only `src/main/platform/` reads the current platform.
+`tools/qa/layer_guard.py` checks two layer rules: `src/common/` imports neither `electron` nor `node:*`, and only `src/main/platform/` reads the current platform.
 
 ## Build output
 

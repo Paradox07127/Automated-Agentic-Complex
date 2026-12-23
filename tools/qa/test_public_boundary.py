@@ -83,6 +83,20 @@ class PublicBoundary(unittest.TestCase):
     def test_windows_paths_and_platform_boundaries(self):
         self.assertEqual(xplat_guard.violations(REPO), [])
 
+    def test_markdown_links_name_files(self):
+        def check(*root):
+            return subprocess.run([sys.executable, '-I', str(REPO / 'tools/qa/check_paths.py'), *root], capture_output=True,
+                                  text=True, encoding='utf-8')
+        here = check()
+        self.assertEqual(here.returncode, 0, here.stdout)
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, 'a.md').write_text('[a](app:settings/voice) [b](a.md#top) [c](gone.md#top)\n', encoding='utf-8')
+            subprocess.run(['git', 'init', '-q'], cwd=tmp, check=True)
+            subprocess.run(['git', 'add', 'a.md'], cwd=tmp, check=True)
+            broken = check(tmp)
+        self.assertEqual(broken.returncode, 1)
+        self.assertIn('broken md links: 1\n  a.md: gone.md\n', broken.stdout)
+
     def test_public_files_do_not_reference_private(self):
         hits = []
         for rel in public_files():

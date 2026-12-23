@@ -66,10 +66,10 @@ function withDrop(typed: string, a: ScopeAttachment): string[] {
 /** Attaches a selection as the quote of the typed `r`, or a drop's read scope and any dropped links, text or unreadable file paths. */
 export function dropSay(r: SayRequest, a?: Attachment | null): SayRequest {
   if (a?.kind === 'selection') return { ...r, quote: { text: a.text, app: a.app } };
-  if (a?.kind === 'window') return { ...r, attachWindow: false, lookWindow: { windowId: a.windowId, pid: a.pid } };
+  if (a?.kind === 'window') return { ...r, attachWindow: false, look_window: { window_id: a.windowId, pid: a.pid } };
   if (a?.kind !== 'scope') return r;
   const text = withDrop(r.text, a).slice(0, MAX_SAY).join('');
-  return a.scopeId ? { ...r, text, scopeId: a.scopeId } : { ...r, text };
+  return a.scopeId ? { ...r, text, scope_id: a.scopeId } : { ...r, text };
 }
 
 /** Whether `dropSay` cuts the dropped part of what goes with `typed`. */
@@ -83,10 +83,10 @@ export const REMIND_AT = ['minutes10', 'hour1', 'tomorrow9'] as const;
 export type RemindAt = (typeof REMIND_AT)[number];
 
 /** The `/say` request of `action` on `text` in the display language; 提醒 takes `when`. 解释, 翻译, 改错 and 问 go out with
- *  `noMemory`: a one-off look at the selection stays out of memory. */
+ *  `no_memory`: a one-off look at the selection stays out of memory. */
 export function selectionSay(action: SelectionAction, text: string, when?: RemindAt): SayRequest {
   const t = i18next.t;
-  if (action === 'remember') return { text: t('surfaces:quickInput.say.remember', { text }), attachWindow: false, noMemory: false };
-  if (action === 'remind') return { text: t('surfaces:quickInput.say.remind', { when: t(`surfaces:quickInput.remindSpoken.${when!}`), text }), attachWindow: false, noMemory: false };
-  return { text: action === 'ask' ? text : `${t(`surfaces:quickInput.instruction.${action}`)}\n\n${text}`, attachWindow: false, noMemory: true };
+  if (action === 'remember') return { text: t('surfaces:quickInput.say.remember', { text }) };
+  if (action === 'remind') return { text: t('surfaces:quickInput.say.remind', { when: t(`surfaces:quickInput.remindSpoken.${when!}`), text }) };
+  return { text: action === 'ask' ? text : `${t(`surfaces:quickInput.instruction.${action}`)}\n\n${text}`, no_memory: true };
 }

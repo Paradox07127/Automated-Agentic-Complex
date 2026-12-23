@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseSay, say } from '../src/common/desktop-say.ts';
+import { say } from '../src/common/desktop-say.ts';
 
 test('a send carries one Idempotency-Key; a dropped connection is sent once more with it, two drops are agentd', async () => {
-  const r = parseSay({ text: 'x', attachWindow: false, noMemory: false });
+  const r = { text: 'x' };
   const keys: string[] = [];
   let tries = 0;
   const flaky = async (_m: string, _p: string, _j: unknown, headers: Record<string, string>) => {
@@ -24,11 +24,4 @@ test('a send carries one Idempotency-Key; a dropped connection is sent once more
   assert.deepEqual(await say(r, down, () => {}), { ok: false, reason: 'agentd' });
   assert.equal(keys.length, 2, 'one retry, not more');
   assert.equal(keys[1], keys[0]);
-});
-
-test('a line the user marked 不记住 tells agentd not to store it', async () => {
-  const sent: unknown[] = [];
-  await say(parseSay({ text: 'x', attachWindow: false, noMemory: true }),
-    async (_m, _p, body) => { sent.push(body); return { status: 202, body: '{"line_id":"l1"}' }; }, () => {});
-  assert.deepEqual(sent, [{ text: 'x', source: 'text', no_memory: true }]);
 });

@@ -69,8 +69,7 @@ RUNTIME_IMPORTS = ('ssl, sqlite3, ctypes, httpx, jwt.algorithms, mcp_types, nump
 # The voice text frontend's imports, but g2p_en: its import downloads NLTK data that is not there.
 VOICE_IMPORTS = ('onnxruntime, opencc, fasttext, jieba.posseg, pyopenjtalk, nltk, pypinyin, cn2an, ToJyutping, wordsegment, '
                  'inflect, fast_langdetect, split_lang, requests')
-# The UI art's square icon, from which the macOS release's AppIcon.icns is made too.
-ICON_SOURCE = 'brand/AppIcon-1024.png'
+ICON = 'brand/AppIcon.ico'
 NOTIFICATION_ICON = 'resources/AppIcon.png'
 # Electron's locales\*.pak the package keeps: Chromium falls back to en-US.pak for any other system language.
 LOCALES = ('en-US', 'ja', 'zh-CN', 'zh-TW')
@@ -125,9 +124,8 @@ def stage_renderer(renderer, build):
 
 def brand(executable, ui_art, product_name, app_version, build_version):
     """The exe's version resource, described as DESCRIBED names it, and its icon from the UI art when there is one; what reads back."""
-    icon = Path(ui_art) / ICON_SOURCE if ui_art else None
     name = Path(executable).name
-    return windows_exe.brand(executable, icon_png=icon.read_bytes() if icon else None, product_name=product_name,
+    return windows_exe.brand(executable, icon=Path(ui_art) / ICON if ui_art else None, product_name=product_name,
                              app_version=app_version, build_version=build_version, executable=name,
                              description=f'{product_name} {DESCRIBED[name]}' if name in DESCRIBED else product_name)
 
@@ -248,8 +246,7 @@ def stage(*, python, harness_runtime, web_dist, electron_runtime, electron_dir, 
         host_paths = stage_host(host, electron_runtime, electron_dir, helper, product_name, app_version)
         if ui_art:
             # The shell registers it for a portable copy's notifications (main/platform/windows-notifications.ts).
-            art_icon = windows_exe.icon((Path(ui_art) / ICON_SOURCE).read_bytes())
-            (host / NOTIFICATION_ICON).write_bytes(art_icon[max(art_icon)])
+            (host / NOTIFICATION_ICON).write_bytes(windows_exe.ico_images((Path(ui_art) / ICON).read_bytes())[256])
             host_paths.append(NOTIFICATION_ICON)
         renderer_paths = stage_renderer(component_stage / 'renderer/payload', renderer)
         # What reads the crash dumps of this build's exes; not shipped.
@@ -275,13 +272,7 @@ def stage(*, python, harness_runtime, web_dist, electron_runtime, electron_dir, 
     finally:
         shutil.rmtree(component_stage)
     check_paths(package, MAX_RELATIVE_PATH)
-    # The .ico brand() embeds, for Setup.exe and Update.exe.
-    icon = output / 'AppIcon.ico' if ui_art else None
-    if icon: icon.write_bytes(windows_exe.ico(windows_exe.icon((Path(ui_art) / ICON_SOURCE).read_bytes())))
-    try:
-        releases = vpk_pack(vpk, package, output / 'releases', version, product_name, icon, channel)
-    finally:
-        if icon: icon.unlink()
+    releases = vpk_pack(vpk, package, output / 'releases', version, product_name, Path(ui_art) / ICON if ui_art else None, channel)
     files = [path for path in package.rglob('*') if path.is_file()]
     shipped = resources / 'components/web-ui/payload/ui/art'
     return dict(package=package.name, files=len(files), bytes=sum(path.stat().st_size for path in files), fuses=fuses,
@@ -306,7 +297,7 @@ if __name__ == '__main__':
                       ('output', 'A new directory; Agentic Complex\\ is written in it'),
                       ('profile', "The release config, as release.py's profile")]:
         parser.add_argument('--' + key, type=Path, required=True, help=help)
-    parser.add_argument('--ui-art', type=Path, help='The UI art directory, with ' + ICON_SOURCE)
+    parser.add_argument('--ui-art', type=Path, help='The UI art directory, with ' + ICON)
     parser.add_argument('--game-ui', type=Path, help="The game UI art directory, as release.py's game_ui")
     parser.add_argument('--props', type=Path, help="The card table's props package file, as release.py's props")
     parser.add_argument('--build-version', required=True, help='Dot-separated numbers, greater for each later build: the prerelease of the version vpk packs')

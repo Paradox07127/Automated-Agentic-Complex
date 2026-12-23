@@ -11,7 +11,7 @@ import { DOCK_IDLE, dockOpen, type DockState, dockStep, ENTER_GROW, KEEP_GROW } 
 import { GlobalHotkeys, HOTKEY_IDS } from '../../common/desktop-hotkey.ts';
 import { current } from '../../common/settings.ts';
 import { type Bust, CHEST, type PanelKind } from '../../common/desktop-layout.ts';
-import { parseSay, say } from '../../common/desktop-say.ts';
+import { say } from '../../common/desktop-say.ts';
 import type { LookTarget } from '../../common/screen-context.ts';
 import { parseJson } from '../../common/json.ts';
 import { unreadItem } from '../../common/menus.ts';
@@ -718,14 +718,14 @@ export class DesktopAssembly {
         return null;
       }],
       ['desktop.say', async ([request]) => {
-        const r = parseSay(request);
-        if (!r.attachWindow || r.lookWindow) return say(r, this.o.request, this.o.log, this.o.marks);
+        const { attachWindow, ...line } = asObject(request) ?? {};
+        if (!attachWindow || line.look_window) return say(line, this.o.request, this.o.log, this.o.marks);
         const target = await this.o.lookTarget();
         if ('why' in target) {
           this.o.log(`QUICKINPUT web say attach refused(${target.why})`);
           return { ok: false, reason: 'rejected', detail: i18n.t(`appCommon:look.why.${target.why}`) };
         }
-        return say(r, this.o.request, this.o.log, this.o.marks, target.window);
+        return say({ ...line, look: true, look_window: target.window }, this.o.request, this.o.log, this.o.marks);
       }],
       ['window.openMain', ([route]) => {
         if (typeof route !== 'string') throw new BridgeFailure('invalid_args', 'a route');

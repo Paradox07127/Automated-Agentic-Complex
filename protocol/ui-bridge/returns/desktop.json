@@ -4,9 +4,7 @@
     "surface": "stack",
     "args": [
       {
-        "text": "Hello",
-        "attachWindow": false,
-        "noMemory": true
+        "text": "Hello"
       }
     ],
     "value": {
@@ -18,9 +16,7 @@
     "surface": "stack",
     "args": [
       {
-        "text": "",
-        "attachWindow": false,
-        "noMemory": true
+        "text": ""
       }
     ],
     "value": {
