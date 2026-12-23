@@ -522,7 +522,7 @@ function Stage(p: StageProps) {
         <i />
       </span>
       {on && !p.desk && !p.why && preview.phase !== 'failed' && (
-        <span className={styles.src} data-theme="dark">
+        <span className={styles.src}>
           <Pill tone="neutral">{t('timeline.preview')}</Pill>
         </span>
       )}
