@@ -4,10 +4,12 @@ import secrets
 from brain.language import localized
 from brain import persona
 from brain.persona import BASE_LANGUAGE, cue
+from character.thoughts import THOUGHTS
 from daemon.named_sessions import named_sessions
-from personal.rituals import GREETING, TAP, TAPS, TEMPLATES, pick_line
+from personal.rituals import TAP, TAPS, TEMPLATES, pick_line
 from sessions import day_summary, threads
 from infra.localtime import wall
+from voice.speech import TEXT_LANGUAGES
 
 TAP_REGION_TEXT = {
     "head_top": "the top of your head",
@@ -47,7 +49,7 @@ class RitualsGlueMixin:
 
     def tap(self, count=1, region=None):
         lane = self._line_lane()
-        with self._slot_lock, self._switch_lock:
+        with self._switch_lock:
             if self.switch is not None:
                 return 409, {"error": "switching"}
             if self.spatial.dancing():
@@ -97,26 +99,8 @@ class RitualsGlueMixin:
                 return 409, {"error": "busy", "while": "dancing"}
         return 202, {"line_id": line_id, "kind": kind}
 
-    def greet(self):
-        lane = self._line_lane()
-        with self._slot_lock, self._switch_lock:
-            if self.switch is not None:
-                return 409, {"error": "switching"}
-            scripted = self._scripted_line("greeting_morning")
-            if scripted is None and (self.mouth is None or not lane):
-                return (503, {"error": "no_llm"}) if self.mouth is None else (200, {"line_id": None})
-            if self.spatial.dancing() or self._occupied():
-                return 409, {"error": "busy"}
-            facts, aim = GREETING
-            line_id = secrets.token_hex(6)
-            if self.start_line(line_id, cue("first_meeting", facts.format(user_title=self.user_title()), aim),
-                               reason={"code": "ritual", "kind": "greeting"}, source="ritual",
-                               scripted=scripted) is False:
-                return 409, {"error": "busy", "while": "dancing"}
-        return 202, {"line_id": line_id}
-
     def gift(self, body):
-        with self._slot_lock:
+        with self._switch_lock:
             if self._gift_pending is None:
                 self._gift_pending = {"gift_id": secrets.token_hex(6), "count": 0, "action_ids": []}
             gift = self._gift_pending
@@ -131,22 +115,20 @@ class RitualsGlueMixin:
         if self._gift_pending is None:
             return
         lane = self._line_lane()
-        with self._slot_lock:
-            with self._switch_lock:
-                with self._turn_lock:
-                    if self._gift_pending is None or self.closing or self._occupied():
-                        return
-                    scripted = None
-                    if self.mouth is None or not lane:
-                        scripted = self._scripted_line("gift")
-                        if scripted is None:
-                            self._gift_pending = None
-                            return
-                    gift = self._gift_pending
-                    one, many = localized(GIFT_TEXT, self.word_language())
-                    text = one if gift["count"] == 1 else many.format(count=gift["count"])
-                    if self.start_line(secrets.token_hex(6), text, source="gift", gift=gift, scripted=scripted) is not False:
-                        self._gift_pending = None
+        with self._switch_lock, self._turn_lock:
+            if self._gift_pending is None or self.closing or self._occupied():
+                return
+            scripted = None
+            if self.mouth is None or not lane:
+                scripted = self._scripted_line("gift")
+                if scripted is None:
+                    self._gift_pending = None
+                    return
+            gift = self._gift_pending
+            one, many = localized(GIFT_TEXT, self.word_language())
+            text = one if gift["count"] == 1 else many.format(count=gift["count"])
+            if self.start_line(secrets.token_hex(6), text, source="gift", gift=gift, scripted=scripted) is not False:
+                self._gift_pending = None
 
     def ritual_check(self):
         if self.rituals is None:
@@ -190,18 +172,22 @@ class RitualsGlueMixin:
         return threads.day_arc(self.episodes.between(start, end, character_id=self.character))
 
     def _proactive_publish(self, event, data):
-        if event == "thought" and self.proactive_log is not None:
-            self.proactive_log.shown(data["id"], "thought", data["reason"], data.get("session_id"), data["text"],
-                                     data.get("offer"), data.get("reply"),
-                                     datetime.datetime.fromisoformat(data["at"]).timestamp())
-        item = self.feed.publish(event, data)
         if event != "thought":
-            return item
+            self.feed.redact(lambda item: None if item["data"].get("conversation_id") == THOUGHTS else item)
+            return self.feed.publish(event, data)
+        if self.proactive_log is not None:
+            self.proactive_log.shown(data["id"], "thought", data["reason"], data["session_id"], data["text"],
+                                     data["offer"], data["reply"],
+                                     datetime.datetime.fromisoformat(data["at"]).timestamp())
         with self._announce_lock:
+            utterance = None
             if self.speech is not None and not self._text_only("proactive") and not self.closing \
                     and not self.spatial.dancing() and not self._occupied():
-                self._voice_announcement(item["seq"], data["text"], event)
-        return item
+                utterance = self._voice_announcement(data["id"], data["text"], event)
+            return self.feed.publish("line", {"line_id": data["id"], "text_delta": data["text"], "intents": [], "final": True,
+                                              "speak": utterance is not None, "utterance_id": utterance, "cancelled": False,
+                                              "error": None, "reason": {"code": event}, "lane": "character",
+                                              "conversation_id": THOUGHTS, "offer": data["offer"], "reply": data["reply"]})
 
     def _log_proactive_line(self, line_id, text, reason):
         if self.proactive_log is not None:
@@ -242,13 +228,19 @@ class RitualsGlueMixin:
             return True
 
     def polls_paused(self):
-        self._quiet_due()
         return self.resetting or self.switch is not None
 
-    def _text_only(self, source):
-        self._quiet_due()
+    def _text_only(self, source, language=True):
+        """language False: whatever the language she speaks in."""
         return not self.character_voice_enabled or self.muted or not self.avatar["visible"] and source not in ("text", "voice", "gift") \
-            or source in ("ritual", "tap") and (self.gate.meeting or self.gate.meeting_manual)
+            or source in ("ritual", "tap") and (self.gate.meeting or self.gate.dnd) \
+            or language and self.speech is not None and not self._speaks(TEXT_LANGUAGES.get(self.reply_language_now()))
+
+    def _tell_unspoken(self, source):
+        """Tells the app once a run that she stays silent only because her voice does not speak the language."""
+        if not self._unspoken_told and self._text_only(source) and not self._text_only(source, language=False):
+            self._unspoken_told = True
+            self.feed.publish("voice_unspoken", {})
 
     def busy(self):
         return self._mouth_lock.locked() or self._streaming_lines > 0 or (self.speech is not None and self.speech.busy()) or \

@@ -10,7 +10,7 @@ import type { Toast } from '../../shell/feedback';
 import { navigate, navRoute } from '../../shell/nav';
 import { getPlugins } from '../../shell/plugins';
 import i18next, { pronounOf } from '../../i18n';
-import { firstChoice, firstChoices, genderOf, ImportWindow, inGuide, type Choices, type FileChoice, type Held, type ImportPlan, type Made, MadeWindow, madeText, ReadingWindow, RunningWindow, switchText } from './ImportWindow';
+import { firstChoice, firstChoices, genderOf, ImportWindow, inGuide, type Choices, type FileChoice, type Held, type ImportPlan, type Made, MadeWindow, madeText, type Readable, ReadingWindow, RunningWindow, switchText, withFolder } from './ImportWindow';
 import { importReason, leftOutGroups, type ImportFailure } from './importText';
 import { motionDone, outfitDone } from './labels';
 import { failed as sceneFailed } from './operatorScene';
@@ -192,6 +192,19 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
     );
   };
 
+  const chooseFolder = (c: Readable, outfit: string) => {
+    const n = ++reads.current;
+    const update = (to: (now: Confirm) => Partial<Confirm>) => setPhase((now) => (n === reads.current && now?.at === 'confirm' ? { ...now, reading: false, ...to(now) } : now));
+    update(() => ({ reading: true, failure: null }));
+    getBridge().character.outfitFolder(c.id, outfit).then(
+      (r) => update(({ held, choices }) => (r.ok ? withFolder(held, choices, c.index, outfit) : {})),
+      (e: unknown) => {
+        const { code, detail } = bridgeFailure(e);
+        update(() => ({ failure: failed(code ?? '', detail ?? undefined, 'outfit') }));
+      },
+    );
+  };
+
   /** Switches to her; null when she is the current one or no page is there to switch. */
   const switchTo = (made: Made) => {
     const { current: her, onSwitch: go } = page.current;
@@ -354,6 +367,7 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
         onChoices={(choices) => setPhase({ ...confirm, choices })}
         failure={confirm.failure}
         reading={confirm.reading}
+        onFolder={chooseFolder}
         who={current?.name ?? null}
         rebuild={confirm.rebuild?.name ?? null}
         onMember={(index, member) => pickMember(confirm.held.task, index, member)}

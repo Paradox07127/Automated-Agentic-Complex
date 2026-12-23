@@ -1,14 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { appNow } from '../../bridge/clock';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getBridge, type PickedHandle, type SettingValue } from '../../bridge';
-import { saveRefused } from '../../domain/errorText';
+import { saveRefused, shellReason } from '../../domain/errorText';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { writeSettings } from '../../data/settings';
 import type { Severity } from '../../domain';
 import type { WireRuntimePublic } from '../../domain/wire';
 import type { ConfirmSpec } from '../../shell/feedback';
-import type { WireCapabilities } from '../diag/wire';
+import type { CapabilitiesResponse } from '../../bridge/agentd-routes.generated';
 import i18next from '../../i18n';
 import { failure, saveModels, saveRuntime } from './api';
 import { modelsBody, modelVals, runtimeBody, runtimeVals, targetOf, type Handles, type Target, type Vals } from './fields';
@@ -29,8 +28,6 @@ export interface Sources {
   models?: WireModelSettings | null;
   merge?: (target: Target, reply: unknown) => void;
   reload?: (target: Target) => void;
-  /** When the running agentd started (epoch ms): changes saved before it already apply. */
-  agentdStartedAt?: number | null;
   /** No row shows the saved mark: each change says so with 撤销. */
   everyUndo?: boolean;
 }
@@ -50,16 +47,10 @@ function deleteConfirm(id: string, onConfirm: ConfirmSpec['onConfirm'], count?: 
   };
 }
 
-const VOICE_PLUGIN = 'plugins.voice';
-
 interface Saved { saved: boolean; notApplied: boolean; changed: Vals }
 const NO_VALUES: Vals = {};
 
-/** When each row that restarts the backend was last saved, until a newer agentd runs; 设置 and 功能 read one record. */
-let restartingRows: Readonly<Record<string, number>> = {};
-const NONE: typeof restartingRows = {};
-
-export function useSettingsModel(src: Sources = {}) {
+export function useSettingsModel(src: Sources) {
   const bridge = getBridge();
   const qc = useQueryClient();
   const [vals, setVals] = useState<Vals>(() => ({
@@ -67,7 +58,6 @@ export function useSettingsModel(src: Sources = {}) {
     ...(src.runtime && runtimeVals(src.runtime)),
     ...(src.models && modelVals(src.models)),
   }));
-  const [pending, setPending] = useState(restartingRows);
   const rt = useRuntimeSnapshot();
   const [reloading, setReloading] = useState<Readonly<Record<string, boolean>>>({});
   const [ok, setOk] = useState<string | null>(null);
@@ -81,12 +71,6 @@ export function useSettingsModel(src: Sources = {}) {
   useEffect(() => void (src.native && setVals((v) => ({ ...v, ...src.native?.saved }))), [src.native]);
   useEffect(() => void (src.runtime && setVals((v) => ({ ...v, ...runtimeVals(src.runtime as WireRuntimePublic) }))), [src.runtime]);
   useEffect(() => void (src.models && setVals((v) => ({ ...v, ...modelVals(src.models as WireModelSettings) }))), [src.models]);
-  useEffect(() => {
-    const started = src.agentdStartedAt;
-    if (started == null) return;
-    setPending((p) => (Object.values(p).some((at) => at < started) ? Object.fromEntries(Object.entries(p).filter(([, at]) => at >= started)) : p));
-  }, [src.agentdStartedAt]);
-  useEffect(() => void (restartingRows = pending), [pending]);
 
   const avatar = rt?.processes.avatar.state;
   const drawn = useRef(true);
@@ -95,22 +79,6 @@ export function useSettingsModel(src: Sources = {}) {
     if (avatar === undefined) return;
     setReloading((was) => (avatar === 'running' ? Object.fromEntries(Object.entries(was).filter(([, left]) => !left)) : Object.fromEntries(Object.keys(was).map((id) => [id, true]))));
   }, [avatar]);
-
-  // The compatible API's address last shown and, once it moved while agentd held the key, that agentd start, or 'gone' once a read says the key was dropped.
-  const [llmKey, setLlmKey] = useState<{ endpoint: string; moved: { at: number | null } | 'gone' | null } | null>(null);
-  const llmEndpoint = useCallback((endpoint: string) => {
-    const held = s.current.models?.backends.compatible?.has_key === true;
-    setLlmKey((k) => (k?.endpoint === endpoint ? k : { endpoint, moved: k && held ? { at: s.current.agentdStartedAt ?? null } : null }));
-  }, []);
-  useEffect(() => {
-    const held = src.models?.backends.compatible?.has_key === true;
-    setLlmKey((k) => (k && (k.moved === 'gone' ? held : k.moved && !held) ? { ...k, moved: held ? null : 'gone' } : k));
-  }, [src.models]);
-  // agentd drops the key at its first start after the move, so the key is read again once a newer agentd runs.
-  const llmMoved = llmKey?.moved;
-  useEffect(() => {
-    if (llmMoved && llmMoved !== 'gone' && src.agentdStartedAt !== llmMoved.at) s.current.reload?.('models');
-  }, [llmMoved, src.agentdStartedAt]);
 
   const value = useCallback((id: string): SettingValue | undefined => vals[id], [vals]);
 
@@ -124,15 +92,14 @@ export function useSettingsModel(src: Sources = {}) {
   /** config.json through the shell. `notApplied`: saved, but a live effect did not take, and its warning is on screen. */
   const saveNative = useCallback(
     async (changes: Vals, what: string): Promise<Saved> => {
-          const failed = { saved: false, notApplied: false, changed: NO_VALUES };
+      const failed = { saved: false, notApplied: false, changed: NO_VALUES };
       const before = now.current;
       const rows = s.current.native?.rows ?? {};
-      const restart = Object.keys(changes).filter((id) => rows[id]?.restart === 'backend');
       let res;
       try {
         res = await writeSettings(qc, changes);
-      } catch {
-        setToast({ message: i18next.t('settings:model.notSaved', { what, reason: i18next.t('settings:api.noNative') }), severity: 'danger' });
+      } catch (e) {
+        setToast({ message: i18next.t('settings:model.notSaved', { what, reason: shellReason(e) }), severity: 'danger' });
         return failed;
       }
       if (res.error) {
@@ -143,7 +110,6 @@ export function useSettingsModel(src: Sources = {}) {
       setVals((v) => ({ ...v, ...changes, ...res.values }));
       const redraws = Object.keys(changed).filter((id) => rows[id]?.restart === 'avatar');
       if (redraws.length) setReloading((r) => ({ ...r, ...Object.fromEntries(redraws.map((id) => [id, !drawn.current])) }));
-      if (restart.length) setPending((p) => ({ ...p, ...Object.fromEntries(restart.map((id) => [id, appNow()])) }));
       if (res.notApplied.length) setToast({ message: i18next.t('settings:model.savedNeedsRestart', { list: res.notApplied.map(labelOf).join(i18next.t('settings:listSep')) }), severity: 'warning' });
       return { saved: true, notApplied: res.notApplied.length > 0, changed };
     },
@@ -238,8 +204,8 @@ export function useSettingsModel(src: Sources = {}) {
         return;
       }
       // agentd lists the GPUs at the first such ask, and says so first where her voice would be slow.
-      if (all[VOICE_PLUGIN] === true && at[VOICE_PLUGIN] !== true) {
-        return bridge.agentd.request<WireCapabilities>('GET', '/capabilities?voice_speed=1').then(
+      if (all.mute === false && at.mute === true) {
+        return bridge.agentd.request<CapabilitiesResponse>('GET', '/capabilities?voice_speed=1').then(
           (r) => r.status === 200 && r.body?.voice_slow === true,
           () => false,
         ).then((slow) => {
@@ -270,8 +236,7 @@ export function useSettingsModel(src: Sources = {}) {
 
   return {
     vals,
-    // A restart that failed is under way for nothing.
-    pending: rt?.processes.agentd.state === 'failed' ? NONE : pending,
+    restarting: rt?.restarting ?? [],
     /** Saved rows that restart the renderer, true once she has left `running` since; her next `running` drops those. */
     reloading,
     ok,
@@ -283,8 +248,6 @@ export function useSettingsModel(src: Sources = {}) {
     setHandle,
     save,
     resetTo,
-    llmKeyCleared: llmMoved === 'gone',
-    llmEndpoint,
     setVals,
     ask: setConfirm,
     notify: setToast,

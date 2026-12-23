@@ -25,7 +25,7 @@ Rules for dangerous commands and paths live in [danger.py](../../agent/agentd/se
 | Codex `desktop_act` approval form (app-owned session) | `mcpServer/elicitation/request` in `own.py` | `POLICY.desktop_elicitation` | `native_panel`, `card` | When Companion reports computer use enabled, the form is accepted directly and Companion decides. Otherwise the broker presents a card. | `tool.verdict` |
 | Character `desktop_*` | Native handler in `integration.py` → `tools.desktop.call` | — | `none`, `native_panel` | Companion executor | `desktop.lease_*`. `desktop_act` and `desktop_task` write to the ledger. |
 | Character `schedule_update` (enable, disable, edit, delete or run a schedule now) | `OrchestrationTurn._schedule_update` in `orchestration.py` → `interactions.approve` | —. Every call shows a card. | `card` | Individual approval inbox | Inbox entry |
-| Character `settings_update` (proactive speech and quiet hours, muted line kinds, observation pause, reply language; never credentials, AI Engine, privacy blacklist or folder scopes) | `OrchestrationTurn._settings_update` in `orchestration.py` | —. Applied at once, without a card. | `none` | — | — |
+| Character `settings_update` (proactive speech and quiet hours, muted line kinds, Do Not Disturb, reply language; never credentials, AI Engine, privacy blacklist or folder scopes) | `OrchestrationTurn._settings_update` in `orchestration.py` | —. Applied at once, without a card. | `none` | — | — |
 | App-owned session `desktop_*` (MCP facade) | `tools/computer_use_mcp.py` | Companion decides | `native_panel` | Companion executor | — |
 | Approval for an AI Engine's own tools, including the user's own MCP servers | AI Engine runner permission request → `_harness_permission` in `integration.py` → `interactions.approve` | —. Pi's own tools are in chat only while Tasks & Schedules (`personal_agent`) is on; with approval on, Pi then asks for `bash`, `powershell`, `write`, `edit`, and every `mcp__*` call. codex, claude, and acp ask when their CLI asks. | `exact_call` | Individual approval inbox | Inbox entry |
 | Other built-in character tools | `runtime.py` → `registry.offer(mode, ...)` | Availability determined by mode | `none`, `run_actions`, `scope` | — | — |
@@ -182,15 +182,3 @@ The key combinations `key` refuses are C12 `ops.json`'s `refused_keys`, one list
 `app/electron/src/common/computer-control.ts` and `app/electron/src/main/control/{host,shell}.ts` manage the plug-in switches, refusal rules, snapshots, and interruptions; the macOS executor is in `app/helpers/mac/Sources/HelperCore/{Control,ControlListen}.swift` and the Windows executor in `app/helpers/windows/src/{ops_control,ops_control_ui}.cpp`. Without agentd's `--computer-control-socket` no MCP is injected. Codex gets a per-process `mcp_servers.agentic_complex_desktop`, Claude a temporary 0600 `--mcp-config`. The session's own permission mode is unchanged.
 
 Turning it off: turn the switch off in settings and the executor refuses from the next request on; to stop at once, use 停止 (Stop) in the top bar of the main window. System permissions need not be revoked; to revoke everything, turn off the matching Agentic Complex permissions in System Settings.
-
-### Synthetic window acceptance
-
-`agent/computer-control/ControlFixture.swift` is a standalone AppKit window with only test text, an input field, a button, and a result label; it opens no user files or accounts. First compile it with `swiftc -framework AppKit` into a standalone `.app` (the bundle ID must be `local.agenticcomplex.controlfixture`) and start it, then run:
-
-```sh
-python3 agent/computer-control/acceptance.py \
-  --support-dir /absolute/test/support \
-  --exercise-fixture
-```
-
-Enable Computer Control in settings first. The script returns at once and exits with 2 when refused; it never loops or waits. It writes synthetic text → reads it back in full → refuses an old snapshot → presses the test button with AXPress → verifies the result in a new observation → cancels the task. Without `--exercise-fixture` it runs read-only checks. The script targets only this fixed window and touches no user app.

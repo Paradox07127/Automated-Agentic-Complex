@@ -992,6 +992,7 @@ inline const std::vector<Event>& events() {
         {"input.action", Platforms::both, "input.actions"},
         {"ax.notification", Platforms::both, "ax.watch"},
         {"mic.level", Platforms::both, "mic.start"},
+        {"speech.started", Platforms::both, "mic.start"},
         {"speech.partial", Platforms::both, "mic.start"},
         {"mic.silence", Platforms::both, "mic.start"},
         {"mic.lost", Platforms::both, "mic.start"},

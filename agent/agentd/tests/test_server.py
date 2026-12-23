@@ -152,6 +152,37 @@ class ServerTest(unittest.TestCase):
         stopper.join(5)
         self.assertFalse(stopper.is_alive())
 
+    def test_every_part_stops_once_in_order_though_one_raises_and_a_second_close_waits_for_the_first(self):
+        server, stopped = AgentdServer(("127.0.0.1", 0), HOOK, UI, tick_interval=0.01), []
+
+        def part(name, method, **more):
+            return SimpleNamespace(**{method: lambda *_, **__: stopped.append(name)}, **more)
+
+        def fail(*_):
+            stopped.append("sessions")
+            raise RuntimeError("fixture")
+        thread = lambda name: SimpleNamespace(join=lambda _: stopped.append(name))  # noqa: E731
+        ticker = server._ticker
+        server.live = part("live", "stop", active=lambda: False)
+        server.sessions = SimpleNamespace(close=fail, reap=lambda: None, sessions={})
+        server.character_agent = part("agent", "close", refresh_presentation=lambda: None, observation_briefs=None, jobs=None)
+        server.state = part("state", "flush")
+        server.session_logs = part("log reader", "stop", join=lambda _: stopped.append("log thread"))
+        server.spatial_thread, server.summarizer = thread("spatial"), SimpleNamespace(thread=thread("summaries"))
+        server._ticker = SimpleNamespace(join=lambda s: (ticker.join(s), stopped.append("ticker")))
+        server.attention, server.timeline = part("attention", "close"), part("timeline", "close")
+        server.voice, server.mocap = part("voice", "close"), part("mocap", "close")
+        server.errors, server.models = part("errors", "flush"), SimpleNamespace(auth=part("sign-in", "cancel"))
+        with self.assertLogs("daemon.lifecycle", "ERROR") as logged:
+            began = time.monotonic()
+            server.server_close()  # it never served
+            server.server_close()
+            self.assertLess(time.monotonic() - began, 2)
+        # attention closes after the threads that read it, the timeline after the threads that write it; sign-in can hang
+        self.assertEqual(stopped, ["live", "sessions", "agent", "state", "log reader", "log thread", "spatial", "ticker",
+                                   "attention", "summaries", "timeline", "voice", "mocap", "errors", "sign-in"])
+        self.assertIn("sessions failed", logged.output[0])
+
     def test_shutdown_writes_her_state(self):
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
         self.addCleanup(tmp.cleanup)
@@ -500,7 +531,7 @@ class ScriptedMouth(Mouth):
 class FakeRelay:
     """Records what the server asks: ("speak", turn_id, text) per clause sent to TTS, ("cancel", reason, immediate)."""
     language, epoch = "zh", "1"
-    engine = SimpleNamespace(provider="gsv_remote", wire_provider="remote-ws")  # names the voice; never asked
+    engine = SimpleNamespace(provider="gsv_api", wire_provider="gsv-api")  # names the voice; never asked
 
     def __init__(self):
         self.calls = []
@@ -537,6 +568,9 @@ class FakeRelay:
     def cancel(self, reason="client_cancel", immediate=False):
         self.calls.append(("cancel", reason, immediate))
 
+    def release(self):
+        pass
+
     def utterance(self, utterance_id):
         return ()
 
@@ -564,6 +598,31 @@ class SayTest(FeedServerCase):
         super().setUp()
         self.server.mouth = FakeMouth(["[intent:gr", "eet]你来了", "，管理员。"])
         self.server.speech = FakeRelay()
+
+    def test_a_reply_in_a_language_the_voice_cannot_speak_is_text_only(self):
+        self.server.speech.engine = SimpleNamespace(provider="breeze_cpp", wire_provider="local-breeze")
+        for language, spoken in (("ja", False), ("en", True)):
+            self.server.reply_language_now = lambda: language
+            conn, response = self.open_feed()
+            self.start_line("你好")
+            events = self.lines_until_final(response)
+            conn.close()
+            self.assertEqual({event["speak"] for event in events}, {spoken}, language)
+            self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=support.HANG))
+            self.assertEqual("speak" in [c[0] for c in self.server.speech.calls], spoken, language)
+
+    def test_the_first_line_left_unspoken_for_its_language_is_told_once(self):
+        self.server.speech.engine = SimpleNamespace(provider="breeze_cpp", wire_provider="local-breeze")
+        told = lambda: [e["event"] for e in self.server.feed.since(0)].count("voice_unspoken")  # noqa: E731
+        for language, muted, count in (("ja", True, 0), ("en", False, 0), ("ja", False, 1), ("ja", False, 1)):
+            self.server.reply_language_now = lambda: language
+            self.server.muted = muted
+            conn, response = self.open_feed()
+            self.start_line("你好")
+            self.lines_until_final(response)
+            conn.close()
+            self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=support.HANG))
+            self.assertEqual(told(), count, (language, muted))
 
     def test_stop_and_mute_cancel_speech(self):
         self.server.mouth = FakeMouth(["[intent:explain]一"] + ["二"] * 50, delay=0.05)
@@ -730,14 +789,6 @@ class ReceiptStoreTest(unittest.TestCase):
         self.assertNotIn("银行卡", str(row))
         self.assertEqual(self.keyed(again, {**body, "text": "别的"}, "k-say"), (409, {"error": "idempotency_conflict"}))
 
-    def test_a_no_memory_request_keeps_its_receipt_in_memory_only(self):
-        server = self.start()
-        body = {"text": "这句别记", "source": "text", "no_memory": True}
-        first = self.keyed(server, body, "k-private")
-        self.assertEqual(first[0], 202)
-        self.assertEqual(self.keyed(server, body, "k-private"), first)
-        self.assertEqual(self.rows(), [])
-
 
 class FakeProcess:
     """An own-session backend that only records; its turn ends when the test calls turn_ended."""
@@ -790,7 +841,7 @@ class AnnounceSlotTest(unittest.TestCase):
         self.server.speech.playing = False
         self.server._announce_due()
         self.assertEqual(self.spoken(), [(f"announce-{a['seq']}", "A 门禁失败")])
-        self.assertEqual(self.request("PUT", "/observation/meeting", {"on": True})[0], 200)
+        self.assertEqual(self.request("PUT", "/observation/quiet", {"on": True})[0], 200)
         for _ in range(3):
             self.server._announce_due()
         self.assertEqual(self.spoken(), [(f"announce-{a['seq']}", "A 门禁失败")])
@@ -931,20 +982,24 @@ class SpeechStreamTest(FeedServerCase):
 
     def test_a_voice_rebuilt_for_another_engine_ends_the_speech_stream_on_the_old_relay(self):
         from voice.speech import SpeechRelay
-        self.server.speech = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_a", language="zh")
-        new = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_b", language="zh")
+        self.server.speech = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_a", language="zh",
+                                         engine=unittest.mock.Mock())
+        new = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_b", language="zh",
+                          engine=unittest.mock.Mock())
         self.server.bindings = SimpleNamespace(voice_provider="gsv_cpp", voice=lambda cid: ("voice_b", "zh"))
-        self.server.voice_kind = "gsv_remote"
+        self.server.voice_kind = "gsv_api"
         self.server.voice = SimpleNamespace(close=lambda: None)
         self.server.rebuild_voice = lambda cid: setattr(self.server, "speech", new)
         conn, response = self.open_speech()
         hello = json.loads(response.fp.readline())
+        self.assertEqual(response.fp.readline(), b"\n")  # an idle stream shows at once that it is alive
         self.server._follow_voice()
-        self.assertEqual(response.fp.readline(), b"", "the stream on the replaced relay ends before its heartbeat")
+        self.assertEqual(response.fp.readline(), b"", "the stream on the replaced relay ends before its next heartbeat")
         conn.close()
         conn, response = self.open_speech(f"?after={hello['stream_epoch']}-{hello['latest_seq']}")
         self.assertEqual(json.loads(response.fp.readline())["event"], "stream.hello")
         self.assertEqual(json.loads(response.fp.readline())["event"], "stream.reset")
+        self.assertEqual(response.fp.readline(), b"\n")
         new.lines.publish(None, {"event": "speech.begin", "seq": 0})
         line = json.loads(response.fp.readline())
         conn.close()
@@ -952,9 +1007,9 @@ class SpeechStreamTest(FeedServerCase):
 
 
 # C6 local-only heartbeat fields with values that appear nowhere else, and those values as they would be written out.
-RAW_SENSING = {"input": {"key_idle_s": 7193.5, "pointer_idle_s": 6271.25, "scroll_idle_s": 5839.75,
-                         "click_idle_s": 4651.5, "keys_10s": 3917, "keys_60s": 9137, "clicks_10s": 2843,
-                         "scrolls_30s": 1759, "moves_10s": 8461, "switches_60s": 6529, "near_clicks_10s": 5381},
+RAW_SENSING = {"input": {"key_idle_s": 7193.5, "scroll_idle_s": 5839.75,
+                         "click_idle_s": 4651.5, "keys_10s": 3917, "keys_60s": 9137,
+                         "switches_60s": 6529},
                "mouse": {"app": "Finder", "bundle_id": "x.Finder", "pid": 2, "window_id": 5, "x": 4723, "y": 3187}}
 RAW_SENSING_VALUES = [str(int(v)) for v in RAW_SENSING["input"].values()] + ["4723", "3187"]
 
@@ -972,20 +1027,22 @@ class AttentionServerTest(FeedServerCase):
     def beat(self, ts, app, title, **extra):
         body = {"ts": ts, "front": {"app": app, "bundle_id": f"x.{app}", "pid": 1, "window_id": hash(app) % 1000,
                                     "title": title},
-                "mouse": None, "idle_s": 0.0, "locked": False, "asleep": False, "focus_role": None,
-                "secure_input": False, **extra}
-        return self.request("POST", "/context/attention", body)
+                "mouse": None, "idle_s": 0.0, "locked": False, "asleep": False, "secure_input": False, **extra}
+        status, answer = self.request("POST", "/user/coarse", support.user_beat(body))
+        self.assertEqual(status, 200, answer)
+        return answer["paused"]
 
     def coding_sessions(self):
         """Sessions and typed text shared, the blacklist hiding titles with "bank" and "payroll": vault-ledger (finished)
         hidden by its first prompt, payroll-sync (waiting) by the title it kept, garden-notes (finished) shown."""
-        self.request("PUT", "/observation/paused", {"minutes": 0})
+        self.request("PUT", "/observation/quiet", {"on": False})
         self.server.attention.blacklist.path.write_text(json.dumps({**DEFAULTS, "mode": "deny"}), encoding="utf-8")
         self.server.share_agent_sessions = self.server.share_typed_text = True
         hidden = set()
         self.server.session_logs = SimpleNamespace(
             running=True, title=lambda source, session_id: None, hidden=lambda *key: key in hidden,
-            hide=lambda *key: hidden.add(key), start=lambda titles_allowed: None, stop=hidden.clear)
+            hide=lambda *key: hidden.add(key), start=lambda titles_allowed: None, stop=hidden.clear,
+            join=lambda timeout: None)
         self.server.attention.blacklist.add("title_patterns", "bank")
         asks = {"hook_event_name": "PreToolUse", "tool_name": "AskUserQuestion"}
         for session, cwd, prompt, end in (("A", "/w/vault-ledger", "bank transfer", {"hook_event_name": "Stop"}),
@@ -1001,7 +1058,7 @@ class AttentionServerTest(FeedServerCase):
 
     def test_mouth_context_lists_no_coding_session_while_paused_or_with_unreadable_rules(self):
         unreadable = lambda: self.server.attention.blacklist.path.write_text("{", encoding="utf-8")  # noqa: E731
-        for case, hide in (("paused", lambda: self.request("PUT", "/observation/paused", {"minutes": 5})),
+        for case, hide in (("paused", lambda: self.request("PUT", "/observation/quiet", {"on": True})),
                            ("unreadable blacklist", unreadable)):
             with self.subTest(case):
                 self.coding_sessions()
@@ -1052,7 +1109,7 @@ class AttentionServerTest(FeedServerCase):
         self.server.share_page_text = True
         now = time.time()
         for i in range(30):
-            self.assertEqual(self.beat(now - 29 + i, "Code", "x", **RAW_SENSING), (200, {}))
+            self.assertFalse(self.beat(now - 29 + i, "Code", "x", **RAW_SENSING))
         conn, response = self.open_feed()
         self.start_line("我刚才在干嘛")
         self.lines_until_final(response)
@@ -1098,17 +1155,12 @@ class RawEventsServerTest(ObservedCase):
         return self.server.attention.db.execute(
             "SELECT kind, app, doc, url_host, value, value_len FROM events_raw ORDER BY ts, id").fetchall()
 
-    def test_a_meeting_drops_events_sent_after_it_ends(self):
-        meeting = lambda on: self.request("PUT", "/observation/meeting", {"on": on})  # noqa: E731
-        self.assertEqual(meeting(True), (200, {"meeting": True}))
+    def test_do_not_disturb_drops_events_sent_after_it_ends(self):
+        self.assertEqual(self.request("PUT", "/observation/quiet", {"on": True})[0], 200)
         self.now += 10
         self.assertEqual(self.post(self.event()), (200, {"paused": True}))
-        self.assertEqual(self.request("PUT", "/observation/paused", {"minutes": 1})[0], 200)
-        self.now += 10
-        self.assertEqual(self.request("PUT", "/observation/paused", {"minutes": 0})[0], 200)
-        self.now += 10
-        self.assertEqual(self.post(self.event()), (200, {"paused": True}))  # the pause ended, the meeting did not
-        self.assertEqual(meeting(False), (200, {"meeting": False}))
+        self.now += 20
+        self.assertEqual(self.request("PUT", "/observation/quiet", {"on": False})[0], 200)
         self.now += 1
         self.assertEqual(self.post(self.event(25), self.event(6), self.event()), (200, {"stored": 1, "dropped": 2}))
         self.assertEqual(len(self.rows()), 1)
@@ -1213,15 +1265,17 @@ class ObservationControlTest(ObservedCase):
                                              clock=self.server.clock, vision=SimpleNamespace(describe=lambda png, user: "代码"))
 
     def test_pause_stores_nothing_refuses_looks_and_ends_by_itself(self):
-        self.assertEqual(self.beat(self.now, "Code", "x"), (200, {}))
-        status, body = self.request("PUT", "/observation/paused", {"minutes": 60})
+        self.assertFalse(self.beat(self.now, "Code", "x"))
+        status, body = self.request("PUT", "/observation/quiet", {"on": True, "until": self.now + 3600})
         self.assertEqual(status, 200)
         self.assertEqual(self.request("GET", "/state")[1]["observation"],
-                         {"paused_until": body["paused_until"], "quiet_until": None, "meeting": False, "off": False})
+                         {"quiet": True, "quiet_until": body["quiet_until"], "off": False})
+        self.assertEqual([i["data"]["quiet_until"] for i in self.server.feed.since(0) if i["event"] == "observation_state"],
+                         [body["quiet_until"]])
         stored = len(self.server.attention.events("window"))
         self.now += 1
         page = {"type": "page", "ts": self.now, "url_host": "github.com", "title": "PR", "text": "正文"}
-        self.assertEqual(self.beat(self.now, "Safari", "新闻"), (200, {"paused": True}))
+        self.assertTrue(self.beat(self.now, "Safari", "新闻"))
         self.assertEqual(self.browser(page), (200, {"paused": True}))
         self.assertEqual(self.request("POST", "/context/text", {"window_id": 2, "app": "Code", "text": "x",
                                                                 "source": "ax"}), (200, {"paused": True}))
@@ -1231,20 +1285,26 @@ class ObservationControlTest(ObservedCase):
                          (409, {"error": "paused", "reason": "paused", "status": "unavailable"}))
         self.assertEqual(self.server.capture.observations, {})
         self.now += 3600
-        self.assertEqual(self.beat(self.now, "Safari", "新闻"), (200, {}))
+        self.assertFalse(self.beat(self.now, "Safari", "新闻"))
         self.assertEqual(self.browser({**page, "ts": self.now}), (200, {}))
         self.assertEqual(len(self.server.attention.events("window")), stored + 1)
         self.assertEqual(len(attention_context(self.server.attention)), 1)
         self.assertEqual(self.server.look()[0], 202)
         self.assertEqual(self.request("GET", "/state")[1]["observation"],
-                         {"paused_until": None, "quiet_until": None, "meeting": False, "off": False})
+                         {"quiet": False, "quiet_until": None, "off": False})
 
-    def test_hidden_stores_nothing_and_leaves_the_users_pause_as_it_is(self):
+    def test_a_lock_counts_and_the_window_is_dropped_when_its_host_is_no_host(self):
+        window = {"front": {"app": "Safari", "window_id": 3, "title": "x", "url_host": "https://bank.example/private"}}
+        status, answer = self.request("POST", "/user/coarse", {"ts": self.now, "idle_s": 0, "edge": "lock", "locked": True, "window": window})
+        self.assertEqual((status, answer["presence"]), (200, "locked"))
+        self.assertEqual(self.server.attention.events("window"), [])
+
+    def test_hidden_stores_nothing_and_leaves_do_not_disturb_as_it_is(self):
         shown = lambda visible: self.request("PUT", "/avatar/visibility", {"visible": visible, "reason": "user"})[0]  # noqa: E731
         page = {"type": "page", "ts": self.now, "url_host": "github.com", "title": "PR", "text": "正文"}
-        observation = {"paused_until": None, "quiet_until": None, "meeting": False, "off": False}
+        observation = {"quiet": False, "quiet_until": None, "off": False}
         self.assertEqual(shown(False), 200)
-        self.assertEqual(self.beat(self.now, "Code", "x"), (200, {"paused": True}))
+        self.assertTrue(self.beat(self.now, "Code", "x"))
         self.assertEqual(self.browser(page), (200, {"paused": True}))
         self.assertFalse(self.request("GET", "/context/browser/policy", token=HOOK)[1]["enabled"])
         self.assertEqual(self.request("POST", "/context/text", {"window_id": 2, "app": "Code", "text": "x",
@@ -1253,39 +1313,19 @@ class ObservationControlTest(ObservedCase):
                          (409, {"error": "paused", "reason": "paused", "status": "unavailable"}))
         self.assertEqual((self.server.attention.events("window"), self.server.capture.observations), ([], {}))
         self.assertEqual(self.request("GET", "/state")[1]["observation"], observation)
-        # The user's own pause outlives her showing again, and its end does not resume observation while she is hidden.
-        paused_until = self.request("PUT", "/observation/paused", {"minutes": 60})[1]["paused_until"]
+        # Do not disturb outlives her showing again, and its end does not resume observation while she is hidden.
+        self.assertEqual(self.request("PUT", "/observation/quiet", {"on": True})[0], 200)
         self.assertEqual(shown(True), 200)
-        self.assertEqual(self.request("GET", "/state")[1]["observation"], {**observation, "paused_until": paused_until})
-        self.assertEqual(self.beat(self.now, "Code", "x"), (200, {"paused": True}))
+        self.assertEqual(self.request("GET", "/state")[1]["observation"], {**observation, "quiet": True})
+        self.assertTrue(self.beat(self.now, "Code", "x"))
         self.assertEqual(shown(False), 200)
-        self.assertEqual(self.request("PUT", "/observation/paused", {"minutes": 0})[0], 200)
-        self.assertEqual(self.beat(self.now, "Code", "x"), (200, {"paused": True}))
+        self.assertEqual(self.request("PUT", "/observation/quiet", {"on": False})[0], 200)
+        self.assertTrue(self.beat(self.now, "Code", "x"))
         self.assertEqual(shown(True), 200)
-        self.assertEqual(self.beat(self.now, "Code", "x"), (200, {}))
+        self.assertFalse(self.beat(self.now, "Code", "x"))
         self.assertEqual(len(self.server.attention.events("window")), 1)
         self.assertTrue(self.request("GET", "/context/browser/policy", token=HOOK)[1]["enabled"])
         self.assertEqual(self.request("GET", "/state")[1]["observation"], observation)
-
-    def test_a_pause_outlives_a_restart_until_it_ends(self):
-        db = Path(self.tmp.name) / "agentd.sqlite"
-        self.server.memory = Memory(open_store(db))
-
-        def restarted():
-            server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
-            self.addCleanup(server.server_close)
-            server.clock, server.memory = self.server.clock, Memory(open_store(db))
-            server.load_pause()  # as main() does once the memory is open
-            return server.observation_state()["paused_until"]
-
-        status, body = self.request("PUT", "/observation/paused", {"minutes": 60})
-        self.assertEqual(status, 200)
-        self.assertEqual(restarted(), body["paused_until"])
-        self.now += 3600
-        self.assertIsNone(restarted())
-        self.now -= 3600
-        self.assertEqual(self.request("PUT", "/observation/paused", {"minutes": 0}), (200, {"paused_until": None}))
-        self.assertIsNone(restarted())
 
     def test_blacklist_delete_takes_every_stored_spelling_of_the_host(self):
         file = Path(self.tmp.name) / "blacklist.json"

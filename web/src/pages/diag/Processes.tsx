@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import type { AgentdConnection } from '../../bridge/protocol';
 import type { RuntimeSnapshot } from '../../bridge/runtimeSnapshot';
@@ -8,7 +8,7 @@ import { GameSeg } from '../../ui/game';
 import { ProcRow } from './ProcRow';
 import { lampOf, processesOf, SERVICE_ROWS, type ProcKey } from './status';
 import { serviceSettings, viewLogs, type RowAction } from './useDiagActions';
-import { seedOf, useProcSamples } from './useProcSamples';
+import { useProcSamples } from './useProcSamples';
 import type { ServiceId } from '../../../../protocol/ui-bridge/shell.mts';
 import styles from './Proc.module.css';
 
@@ -19,8 +19,6 @@ export interface ProcessesProps {
   live: boolean;
   /** The page clock when it opened. */
   base: number;
-  /** The `full` demo's process history. */
-  full: boolean;
   /** Uptime per process; only agentd reports its start. */
   uptime: Partial<Record<ProcKey, string>>;
   /** agentd is gone: its row stops. */
@@ -30,11 +28,11 @@ export interface ProcessesProps {
 }
 
 /** The machine's load and each process's curve; it reads the load itself, so a reading redraws nothing else on the page. */
-export function Processes({ runtime, connection, live, base, full, uptime, agentdGone, actions, onRestart }: ProcessesProps) {
+export function Processes({ runtime, connection, live, base, uptime, agentdGone, actions, onRestart }: ProcessesProps) {
   const { t } = useTranslation('diag');
   const [metric, setMetric] = useState<'cpu' | 'mem'>('cpu');
   const load = useLoad(live);
-  const samples = useProcSamples(load, base, useMemo(() => seedOf(full), [full]));
+  const samples = useProcSamples(load, base);
   const rows = runtime && processesOf(runtime, load, connection);
   const now = samples.at(-1)?.at ?? base;
   const mins = Math.max(1, Math.round((now - (samples[0]?.at ?? now)) / 60_000));

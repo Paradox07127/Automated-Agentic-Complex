@@ -104,11 +104,10 @@ def probe():
         if os.environ.get("TEST_CONTEXT"):
             now = time.time()
             for i in range(121):
-                request(server, "POST", "/context/attention", {
-                    "ts": now - 130 + i, "front": {"app": "Editor", "bundle_id": "x.Editor", "pid": 1, "window_id": 7,
-                                                   "title": "notes"},
-                    "mouse": None, "idle_s": 0.0, "locked": False, "asleep": False, "focus_role": None,
-                    "secure_input": False})
+                request(server, "POST", "/user/coarse", {
+                    "ts": now - 130 + i, "idle_s": 0.0, "locked": False, "asleep": False,
+                    "window": {"front": {"app": "Editor", "bundle_id": "x.Editor", "pid": 1, "window_id": 7, "title": "notes"},
+                               "mouse": None, "secure_input": False}})
             # Today starts before the beats even just after midnight.
             with patch("daemon.context.midnight", return_value=now - 3600):
                 snapshot["context"] = server.context("hi")
@@ -118,11 +117,13 @@ def probe():
             from support import add_episode
             observations, consents = agent.observations, ("background_screenshots", "screenshots", "window_text")
             if kept == "store":
-                png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + (16).to_bytes(4, "big") * 2 + b"pixels"
+                png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + (16).to_bytes(4, "big") * 2 + b"kept-frame-pixels"
                 assert observations.ingest_image(7, "request", png, {"app": "Canvas"}, consent="background_screenshots")
                 for consent in consents:
-                    add_episode(server.episodes, time.time() - 60, time.time(), consent, projects=[{"subject": consent}],
+                    add_episode(server.episodes, time.time() - 60, time.time(), consent, f"kept-{consent}-words",
+                                projects=[{"subject": consent}],
                                 requires=[consent])
+                server.proactive_log.shown("kept", "thought", "scene", None, "kept-thought-words", None, None, time.time())
             else:
                 if kept != "read":  # the settings the shell saves meanwhile; the daemon's poll alone applies them
                     Path(sys.argv[sys.argv.index("--privacy-config") + 1]).write_text(kept, encoding="utf-8")
@@ -130,6 +131,10 @@ def probe():
             snapshot["frames"] = len(observations.latest()) if observations is not None else \
                 server.memory.db.execute("SELECT count(*) FROM observation_frames").fetchone()[0]
             snapshot["episodes"] = sorted(e["title"] for e in server.episodes.between(0, time.time()))
+            on_disk = b"".join(Path(f"{paths.agentd_db(state)}{suffix}").read_bytes() for suffix in ("", "-wal"))
+            snapshot["on_disk"] = [on_disk.count(b"kept-frame-pixels"),
+                                   sorted(c for c in consents if f"kept-{c}-words".encode() in on_disk),
+                                   b"kept-thought-words" in on_disk]
         if clear := os.environ.get("TEST_CLEAR"):
             if clear == "store":
                 png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + (16).to_bytes(4, "big") * 2 + b"pixels"
@@ -163,11 +168,10 @@ def probe():
             # The shell's screen intake for each screen plug-in that runs: heartbeats and a window's text.
             before, intake = stored(), []
             if plugins.on("screen_awareness"):
-                intake += [request(server, "POST", "/context/attention", {
-                    "ts": now - 3 + i, "front": {"app": "Editor", "bundle_id": "x.Editor", "pid": 1, "window_id": 7,
-                                                 "title": "notes"},
-                    "mouse": None, "idle_s": 0.0, "locked": False, "asleep": False, "focus_role": None,
-                    "secure_input": False}) for i in range(3)]
+                intake += [request(server, "POST", "/user/coarse", {
+                    "ts": now - 3 + i, "idle_s": 0.0, "locked": False, "asleep": False,
+                    "window": {"front": {"app": "Editor", "bundle_id": "x.Editor", "pid": 1, "window_id": 7, "title": "notes"},
+                               "mouse": None, "secure_input": False}}) for i in range(3)]
             if plugins.on("screen_awareness") or plugins.on("screen_reading"):
                 intake.append(request(server, "POST", "/context/text", {"window_id": 7, "app": "Editor", "bundle_id": "x.Editor",
                                                                        "title": "notes", "text": "tea at nine", "source": "ax"}))
@@ -224,7 +228,7 @@ class PluginStartupTest(unittest.TestCase):
                         self.assertNotEqual(after, before)
                     else:
                         self.assertEqual((state["asked"], after), ([], before))
-                        self.assertEqual(answers, [{"paused": True}] * 4 if on else [])
+                        self.assertEqual([answer["paused"] for answer in answers], [True] * 4 if on else [])
 
     def test_what_screen_awareness_declares_it_sends_goes_with_each_turn_only_while_it_runs(self):
         # The activity category, today's active time and the most used apps, with every sharing switch off.
@@ -267,6 +271,8 @@ class PluginStartupTest(unittest.TestCase):
                 self.assertEqual(run("store", awareness, both)["frames"], 1)
                 state = run(*kept or ["read"], flags, settings)
                 self.assertEqual((state["frames"], state["episodes"]), (frames, episodes))
+                self.assertEqual(state["on_disk"], [frames, episodes, settings == both and not kept],
+                                 "deleted, but left in the file or its -wal")
 
     def test_with_awareness_off_the_deletes_take_what_it_stored(self):
         both = {"share_window_text": True, "share_screenshots": True, "share_background_screenshots": True}

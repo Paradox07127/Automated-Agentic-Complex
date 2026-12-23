@@ -40,10 +40,6 @@
   },
   "process": {
     "service": {
-      "tts": {
-        "name": "Lip Sync Interface",
-        "sub": "Connects to the lip sync interface"
-      },
       "tts_api": {
         "name": "GPT-SoVITS Interface",
         "sub": "Connects to the GPT-SoVITS interface"
@@ -266,7 +262,7 @@
       "speaking": "User speaking",
       "typing": "User typing, important notices only",
       "fullscreen": "Full-screen app in front, important notices only",
-      "quietHours": "In Do Not Disturb hours"
+      "dnd": "Do Not Disturb is on"
     },
     "waitsFor": "Waiting for {{what}}",
     "today": "Proactive Lines Today",

@@ -6,7 +6,7 @@ test('a second import is refused while one runs, and a failed one leaves the bar
   const tracker = new ImportTracker(() => {});
   let ran = false;
   await assert.rejects(tracker.run('motion', 'dance', async (progress) => {
-    await assert.rejects(tracker.run('voice', 'si', async () => { ran = true; }, async () => {}));
+    await assert.rejects(tracker.run('mmd', 'si', async () => { ran = true; }, async () => {}));
     progress({ stage: 'read', fraction: 0.5 });
     assert.deepEqual([tracker.state.kind, tracker.state.stage, tracker.state.fraction], ['motion', 'read', 0.5]);
     throw new Error('bad vmd');

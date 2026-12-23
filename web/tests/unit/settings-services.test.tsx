@@ -17,8 +17,8 @@ import type { ServiceId, ServiceRecord } from '../../../protocol/ui-bridge/shell
 configure({ asyncUtilTimeout: 3000 });
 
 const OFF: ServiceRecord = { mode: 'off', url: '', command: [], cwd: '' };
-const ALL_OFF: Record<ServiceId, ServiceRecord> = { tts: OFF, tts_api: OFF, tts_openai: OFF, tts_breeze: OFF, motion: OFF, mocap: OFF, llm: OFF };
-const NONE: Record<ServiceId, RuntimeService | null> = { tts: null, tts_api: null, tts_openai: null, tts_breeze: null, motion: null, mocap: null, llm: null };
+const ALL_OFF: Record<ServiceId, ServiceRecord> = { tts_api: OFF, tts_openai: OFF, tts_breeze: OFF, motion: OFF, mocap: OFF, llm: OFF };
+const NONE: Record<ServiceId, RuntimeService | null> = { tts_api: null, tts_openai: null, tts_breeze: null, motion: null, mocap: null, llm: null };
 const url = (at: string): ServiceRecord => ({ ...OFF, mode: 'url', url: at });
 const LLM = '自建模型接口（兼容 API）';
 const VOICE = '语音合成';
@@ -67,9 +67,10 @@ describe('what a service record may hold', () => {
   it('refuses an address that would carry a password, run a command for another machine or send text and keys in the clear', async () => {
     const save = vi.spyOn(bridge().services, 'save');
     for (const [id, d] of [
-      ['tts', { url: 'http://me:pw@127.0.0.1:9880' }],
-      ['tts', { url: 'http://127.0.0.1:9880/?key=1' }],
+      ['tts_api', { url: 'http://me:pw@127.0.0.1:9880' }],
+      ['tts_api', { url: 'http://127.0.0.1:9880/?key=1' }],
       ['motion', { mode: 'local', url: 'http://gpu-box:7860', command: 'run' }],
+      ['motion', { mode: 'local', url: 'http://127.0.0.1:7860', command: '"" run' }],
       ['llm', { url: 'http://llm.example:8000/v1' }],
       ['tts_openai', { url: 'http://api.example.com' }],
       ['motion', { url: '' }],
@@ -89,12 +90,12 @@ describe('what a service record may hold', () => {
 
 describe('service cards', () => {
   it("hold a card's token or key while its address is typed and not saved, so a secret is never saved for the address that runs", async () => {
-    voice('gsv_remote');
+    voice('gsv_api');
     const request = vi.spyOn(bridge().agentd, 'request');
-    drawCards({ tts: url('http://127.0.0.1:9880'), motion: url('http://127.0.0.1:7860'), llm: url('http://10.0.0.5:8000/v1') });
+    drawCards({ tts_api: url('http://127.0.0.1:9880'), motion: url('http://127.0.0.1:7860'), llm: url('http://10.0.0.5:8000/v1') });
     await act(async () => {});
     const rows = [
-      [VOICE, '令牌', '令牌', '口型同步接口 地址'],
+      [VOICE, '令牌', '令牌', 'GPT-SoVITS 接口 地址'],
       ['动作生成服务', '令牌', '动作生成服务令牌', '动作生成服务 地址'],
       [LLM, 'API Key', '自建模型接口 API Key', `${LLM} 地址`],
     ] as const;
@@ -198,18 +199,18 @@ describe('service cards', () => {
   });
 
   it('says the token was cleared when the address it was saved for changed', async () => {
-    voice('gsv_remote');
+    voice('gsv_api');
     vi.spyOn(bridge().services, 'save').mockResolvedValue({ ok: true, ttsTokenCleared: true });
-    drawCards({ tts: url('http://127.0.0.1:9880') });
-    type(screen.getByRole('textbox', { name: '口型同步接口 地址' }), 'http://10.0.0.5:9880');
+    drawCards({ tts_api: url('http://127.0.0.1:9880') });
+    type(screen.getByRole('textbox', { name: 'GPT-SoVITS 接口 地址' }), 'http://10.0.0.5:9880');
     await saveIn(VOICE);
-    expect(screen.getByTestId('toast').textContent).toBe('口型同步接口地址已更改，原有令牌已清除，请在「功能 › 语音」中重新保存令牌');
+    expect(screen.getByTestId('toast').textContent).toBe('GPT-SoVITS 接口地址已更改，原有令牌已清除，请在「功能 › 语音」中重新保存令牌');
   });
 
   it('starts and restarts the service its key names', async () => {
-    voice('gsv_remote');
+    voice('gsv_api');
     const { services, app } = bridge();
-    await services.save('tts', { ...OFF, mode: 'local', url: 'http://127.0.0.1:9880', command: ['serve'] });
+    await services.save('tts_api', { ...OFF, mode: 'local', url: 'http://127.0.0.1:9880', command: ['serve'] });
     await services.save('motion', { ...OFF, mode: 'local', url: 'http://127.0.0.1:7860', command: ['run'] });
     const r = await app.runtime();
     const snap: typeof r = { ...r, services: { ...r.services, motion: { mode: 'local', state: { kind: 'stopped' }, pid: null, detail: null, reachable: null } } };
@@ -220,22 +221,22 @@ describe('service cards', () => {
       return <SRowCompactScope><ServiceCards s={useServices()} ids={['tts', 'motion']} /></SRowCompactScope>;
     }
     draw(<Cards />);
-    await click(await screen.findByRole('button', { name: '重启口型同步接口' }));
+    await click(await screen.findByRole('button', { name: '重启GPT-SoVITS 接口' }));
     await click(await screen.findByRole('button', { name: '启动动作生成服务' }));
-    expect(restart.mock.calls).toEqual([['tts']]);
+    expect(restart.mock.calls).toEqual([['tts_api']]);
     expect(start.mock.calls).toEqual([['motion']]);
   });
 
   it('stops a running service, and says so when it did not stop', async () => {
-    voice('gsv_remote');
-    await bridge().services.save('tts', { ...OFF, mode: 'local', url: 'http://127.0.0.1:9880', command: ['serve'] });
+    voice('gsv_api');
+    await bridge().services.save('tts_api', { ...OFF, mode: 'local', url: 'http://127.0.0.1:9880', command: ['serve'] });
     const stop = vi.spyOn(bridge().services, 'stop').mockResolvedValue({ ok: false, error: 'not_supervised' });
     function Cards() {
       return <SRowCompactScope><ServiceCards s={useServices()} ids={['tts']} /></SRowCompactScope>;
     }
     draw(<Cards />);
-    await click(await waitFor(() => screen.getByRole('button', { name: '停止口型同步接口' })));
-    expect(stop).toHaveBeenCalledWith('tts');
-    expect(screen.getByTestId('toast').textContent).toContain('未能停止口型同步接口');
+    await click(await waitFor(() => screen.getByRole('button', { name: '停止GPT-SoVITS 接口' })));
+    expect(stop).toHaveBeenCalledWith('tts_api');
+    expect(screen.getByTestId('toast').textContent).toContain('未能停止GPT-SoVITS 接口');
   });
 });

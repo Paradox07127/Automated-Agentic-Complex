@@ -8,7 +8,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { pluginsBody, STAGED_PLUGIN, USER_PLUGIN } from '../../src/mock/plugins';
 import { FeaturesPage } from '../../src/pages/features/Page';
 import { ToastHost } from '../../src/shell/toast';
-import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
+import { pluginsOn, pluginsReset, pluginsSaved, setPlugins } from './plugins';
 
 async function mount(search = '') {
   await pluginsSaved();
@@ -80,6 +80,18 @@ describe('功能 canvas from GET /plugins', () => {
       expect(await screen.findByRole('complementary', { name: '解释一下' })).toBeTruthy();
       expect(document.querySelectorAll('[data-node^="mine."]')).toHaveLength(1);
       expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('names an AI engine that is off on the form too, and turns it on with the save', async () => {
+      setPlugins({ 'plugins.light_ai': false, 'plugins.harness_bridge': false });
+      await mount();
+      await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '新建插件…' })));
+      const form = await screen.findByRole('dialog', { name: '新建插件' });
+      fireEvent.change(within(form).getByRole('textbox', { name: '名字' }), { target: { value: '解释' } });
+      fireEvent.change(within(form).getByRole('textbox', { name: '问法' }), { target: { value: '解释一下' } });
+      await act(async () => void fireEvent.click(within(form).getByRole('button', { name: /^保存并打开/ })));
+      await screen.findByRole('complementary', { name: '解释' });
+      expect((await window.agenticComplex!.settings.read()).saved['plugins.light_ai']).toBe(true);
     });
 
     it('keeps the form and its words when agentd refuses the save', async () => {

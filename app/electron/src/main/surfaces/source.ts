@@ -48,7 +48,6 @@ class Connection {
   readRequested = true;
   readRevision = 0;
   input: SurfaceInput | null = null;
-  full: { of: SurfaceInput; input: SurfaceInput } | null = null;
   built: { from: unknown[]; scene: WindowScene; key: string } | null = null;
   posed: { from: unknown[]; pose: WindowPose } | null = null;
   inputRevision = 0;
@@ -281,7 +280,7 @@ export class SurfaceSource {
     const now = this.seconds();
     const fresh = c.inputFresh;
     const body = c.body.box;
-    let interval = Infinity;
+    let interval = Infinity, pressed = false;
     if (body) {
       // Geometry notifications need Accessibility: follow a pointer moving near her or a title bar.
       const p = this.ports.cursor();
@@ -290,22 +289,20 @@ export class SurfaceSource {
         if (near) c.geometryUntil = now + 0.16;
       }
       c.pointer = p;
-      if (now < c.geometryUntil || this.pressedWindow(c, body) !== null) interval = TRACKING.trackInterval;
+      pressed = this.pressedWindow(c, body) !== null;
+      if (now < c.geometryUntil || pressed) interval = TRACKING.trackInterval;
       else if (c.playPose.rects.length) interval = Math.min(interval, SCENE.maskedRead);
     }
     if (c.followed) interval = Math.min(interval, SCENE.maskedRead);
-    if (c.tracks.size > 0) interval = c.tracking.interval;
+    if (c.tracks.size > 0) interval = c.tracking.interval(now, pressed);
     if (now >= c.recheckAt) {
       c.recheckAt = Infinity;
       c.recheckDue = c.readRequested = true;
     }
     if (!link.hidden && !this.ports.systemPaused()) this.read(c, now, interval);
     if (c.input !== null) {
-      const snapshot = c.input;
+      const full = c.input;
       c.inputFresh = false;
-      // The avatar's own windows never count.
-      if (c.full?.of !== snapshot) c.full = { of: snapshot, input: { ...snapshot, excludedPids: new Set([...snapshot.excludedPids, c.avatarPid]) } };
-      const full = c.full.input;
       if (fresh) {
         c.coverSurfaces.update(full, body);
         if (c.followed) c.followed.above = aboveRects(full, c.followed.windowId, body);
@@ -394,7 +391,7 @@ export class SurfaceSource {
 
   private front(c: Connection, input: SurfaceInput, body: Box): WindowScene['front'] {
     const pid = input.frontPid;
-    if (pid === null || pid === c.avatarPid || input.excludedPids.has(pid)) return null;
+    if (pid === null || input.excludedPids.has(pid)) return null;
     const id = input.windows.find((w) => w.pid === pid && w.layer === 0)?.id;
     const at = id === undefined ? null : c.coverSurfaces.presence(id);
     if (at?.kind !== 'listed') return null;
@@ -522,9 +519,8 @@ export class SurfaceSource {
     if (this.running && !this.probing && mainHeight !== undefined && near && !this.ports.link.hidden && !c.dragging
       && c.passThrough.needsProbe(g, now)) {
       this.probing = true;
-      const exclude = [...new Set([...(c.input?.excludedPids ?? []), c.avatarPid, ...this.ports.ownPids()])].filter((p) => p > 0);
       const y = this.ports.helperY(g.y, 0, mainHeight);
-      void this.ports.helper.request('ax.hit_chain', { point: { x: g.x, y }, exclude_pids: exclude }).then((r) => {
+      void this.ports.helper.request('ax.hit_chain', { point: { x: g.x, y }, exclude_pids: [...this.excluded(c)] }).then((r) => {
         this.probing = false;
         if (this.conn !== c) return;
         c.passThrough.record(g, firstInteractive(r.ok ? readHitChain(r.result, mainHeight, this.ports.helperY) : []), now,
@@ -550,7 +546,7 @@ export class SurfaceSource {
     c.readAt = now;
     // An in-flight read cannot answer a request that arrived after it was sent.
     const revision = c.readRevision;
-    void this.readInput().then((input) => {
+    void this.readInput(c).then((input) => {
       this.reading = false;
       if (this.conn !== c || !this.running) return;
       if (input === null) {
@@ -565,7 +561,12 @@ export class SurfaceSource {
     });
   }
 
-  private async readInput(): Promise<SurfaceInput | null> {
+  /** The app's processes with the connected renderer's: no window of theirs counts. */
+  private excluded(c: Connection): Set<number> {
+    return new Set([...this.ports.ownPids(), c.avatarPid]);
+  }
+
+  private async readInput(c: Connection): Promise<SurfaceInput | null> {
     const now = this.seconds();
     if (this.screens === null || now - this.screensAt >= TRACKING.snapshotInterval) {
       const r = await this.ports.helper.request('screens.list');
@@ -576,7 +577,7 @@ export class SurfaceSource {
     const screens = this.screens;
     const r = await this.ports.helper.request('windows.list');
     if (!this.answered('windows.list', r)) return null;
-    return { windows: readWindows(r.result), excludedPids: new Set(this.ports.ownPids()), screens: screens.screens,
+    return { windows: readWindows(r.result), excludedPids: this.excluded(c), screens: screens.screens,
       mainHeight: screens.mainHeight, frontPid: this.frontPid, helperY: this.ports.helperY };
   }
 

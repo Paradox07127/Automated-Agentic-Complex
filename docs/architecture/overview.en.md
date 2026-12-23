@@ -12,12 +12,12 @@ See the [product guide](../product.en.md) for features and interaction design.
 |---|---|
 | `app/` | `electron/` is the Electron shell: windows, the tray, child process supervision, the agentd client, the C3 link, and the web bridge; see [shell](shell.en.md). `helpers/mac` is the platform helper `ac-helper`, written in Swift (protocol C12), and `helpers/windows` its Windows counterpart `ac-helper.exe`. In `Resources/`, `agentd_launcher.py` ships with agentd and `parent_watch.py` with host. `packaging/` contains `release.json`. The build entry point is `build_app.sh`. |
 | `web/` | The React and TypeScript UI that runs in the Electron shell's windows, bundled into `web-ui`; see [web UI](web-ui.en.md). |
-| `agent/` | `agentd/` contains the Python character agent, `browser/` the browser extension and native host, and `computer-control/` the computer-use MCP bridge guide and acceptance tooling. See [agentd](agentd.en.md). |
+| `agent/` | `agentd/` contains the Python character agent, and `browser/` the browser extension and native host. See [agentd](agentd.en.md). |
 | Renderer (not in the public repository) | The macOS Metal host `metal-avatar-host` and the Windows Vulkan renderer `efw.exe` ship as private components. The desktop renderer serves live preview to Electron's native addon over a Mach port on macOS and a named pipe on Windows. The renderer interfaces are C1, C2 and C3. |
 | `characters/` | Character package tools: import (`agentic_complex_build/`, entry point `build.py`), native package packing (`packaging/`). External tools generate character packages. See [character tools and motion generation](characters.en.md). |
 | `motion/` | The motion generation service, an HTTP service that generates a motion from a text description. See [Character package tools and motion generation](characters.en.md#motion-generation-service). |
 | `mocap/` | Optional external video motion capture HTTP service (off by default; its code ships in the app, its runtime and models are the downloadable component `service.mocap`). See [Character package tools and motion generation](characters.en.md#video-motion-capture-service-optional-add-on). |
-| `voice/` | TTS service code in `tts-service/`. The service runs on a TTS host. See [Speech synthesis service](voice.en.md) and [Deploying the voice service](../guides/tts-deploy.en.md). |
+| `voice/` | Patches and build scripts of the voice engines that ship with the app (`gsv/`, `breeze/`) and the MLX gsv service (`mlx/`). See [Speech synthesis service](voice.en.md). |
 | `protocol/` | Interfaces between components: the process protocols C1, C2, C3, C6, C8, C9, and C12, the shared file C10, `ui-bridge` (app host ↔ web UI), and the character library format. It contains registries, validators, and test fixtures. |
 | `tools/` | `dev/` provides the Dev Console, `qa/` gates and path checks, `release/` releases, packaging, development deployment, and gate receipts, and `platform/` GPU locking and signing. See [development and releases](../development.en.md) for commands. |
 | `docs/` | Current architecture, development, and design documentation. |
@@ -46,12 +46,13 @@ flowchart LR
   C <-->|C3 host IPC| H[metal-avatar-host]
   C <-->|PreviewTransport frames| P[Character page preview]
   A -->|C1 performance intents| H
-  A <-->|C2 speech stream, 127.0.0.1:9888| T[TTS service]
+  A -->|C2 speech stream| H
+  A <-->|speech requests and audio| T[TTS service]
 ```
 
 - The web UI calls the main process's operations through `window.agenticComplex`, installed by the preload. Web UI requests to agentd use `agentd.request`, gated by `protocol/ui-bridge/routes.json`.
 - The Electron shell starts agentd through `agentd_launcher.py`. The desktop `metal-avatar-host` process also draws the character page preview.
-- TTS, the motion generation service, the mocap service and the OpenAI-compatible model API run outside the app. Each is described by one `services.<id>` in config.json (`tts`, `motion`, `mocap`, `llm`), which the Features and AI Engine groups in Settings edit. A service connects in one of three ways: off, a direct address, or a local command. Under a local command the Electron shell uses `parent_watch.py` to run `command`; the mocap service also has its default, built in (`app`), where agentd runs the installed component `service.mocap`; these processes exit with the app. TTS, motion generation and video motion capture all default to off in a new release install. Fields and validation are in the [shell](shell.en.md#external-services).
+- TTS, the motion generation service, the mocap service and the OpenAI-compatible model API run outside the app. Each is described by one `services.<id>` in config.json (`tts_api`, `tts_openai`, `tts_breeze`, `motion`, `mocap`, `llm`), which the Features and AI Engine groups in Settings edit. A service connects in one of three ways: off, a direct address, or a local command. Under a local command the Electron shell uses `parent_watch.py` to run `command`; the mocap service also has its default, built in (`app`), where agentd runs the installed component `service.mocap`; these processes exit with the app. TTS, motion generation and video motion capture all default to off in a new release install. Fields and validation are in the [shell](shell.en.md#external-services).
 
 The agentd entry point, `agent/agentd/server.py`, leads to three layers. `daemon/` supplies `AgentdServer` and its startup sequence, and `api/` supplies the HTTP `Handler`, which checks tokens and dispatches requests using `route_registry.py`. The domain packages are `sessions/`, `observation/`, `personal/`, `character/`, `voice/`, `models/`, `traces/`, `tool_gateway/`, `brain/`, and `character_agent/`. The `infra/` layer handles SQLite storage, token files, and state paths. See the [agentd code layout](agentd.en.md#code-layout) for details on each package and the files kept at the root.
 

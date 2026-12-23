@@ -1,0 +1,10 @@
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-sp-8);
+  margin-top: var(--ef-sp-6);
+}
+
+.keys:empty {
+  display: none;
+}

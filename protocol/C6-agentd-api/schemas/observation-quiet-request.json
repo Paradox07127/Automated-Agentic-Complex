@@ -1,19 +1,26 @@
 {
   "type": "object",
   "properties": {
+    "on": {
+      "type": "boolean"
+    },
     "until": {
-      "type": [
-        "number",
-        "null"
-      ]
+      "type": "number"
     }
   },
   "required": [
-    "until"
+    "on"
   ],
   "examples": [
     {
-      "until": null
+      "on": true,
+      "until": 1766500000
+    },
+    {
+      "on": true
+    },
+    {
+      "on": false
     }
   ]
 }

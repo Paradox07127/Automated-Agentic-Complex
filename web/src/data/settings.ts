@@ -22,9 +22,9 @@ const savedOf = (s: SettingsSnapshot) => s.saved;
 export const useSavedSettings = () => useQuery({ ...SAVED_QUERY, select: savedOf });
 
 /** The rows and what is saved of them; either read failing fails both. */
-export function useNative(enabled = true) {
-  const rows = useQuery({ ...SCHEMA_QUERY, enabled });
-  const read = useQuery({ ...SAVED_QUERY, enabled });
+export function useNative() {
+  const rows = useQuery(SCHEMA_QUERY);
+  const read = useQuery(SAVED_QUERY);
   const data = useMemo(() => rows.data && read.data && { rows: rows.data, ...read.data }, [rows.data, read.data]);
   const isError = rows.isError || read.isError;
   return {

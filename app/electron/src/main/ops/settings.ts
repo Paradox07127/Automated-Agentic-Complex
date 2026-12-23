@@ -114,7 +114,7 @@ export function settingsOps(ctx: OpsContext): PageOps {
   const setSwitch = (id: string, on: boolean) => {
     let characters: string[];
     try {
-      characters = loadConfig(path, platform).characters.map((c) => c.id);
+      characters = loadConfig(path, platform, ctx.config.paths).characters.map((c) => c.id);
     } catch (e) {
       ctx.log(`${id} save: ${errorText(e)}`);
       return;
@@ -186,13 +186,13 @@ export function settingsOps(ctx: OpsContext): PageOps {
       if (other !== undefined) throw new BridgeFailure('op_not_allowed', `settings.save ${other}`);
       let parsed: Record<string, SettingValue>;
       try {
-        parsed = parseChanges(asked, ctx.log, platform);
+        parsed = parseChanges(asked, platform);
       } catch (e) {
         if (!(e instanceof Rejection)) throw e;
         return refusal('refused', e.message);
       }
       const task = saving.then(() => write(parsed)).then((r) => {
-        if (r.restart === 'backend') ctx.supervisor?.restartSoon();
+        if (r.restart === 'backend') ctx.supervisor?.restartSoon(Object.keys(asked).filter((id) => rowById(id)?.restart === 'backend'));
         return r;
       });
       // The page gets this save's failure from `task`; the next save waits for it but not on it.
@@ -240,14 +240,14 @@ export function settingsOps(ctx: OpsContext): PageOps {
           const result = await reset(), body = asObject(parseJson(result.last));
           if (result.status !== 0 || body === null) {
             const cause = result.stderr.trim().split('\n').at(-1);
-            throw new BridgeFailure(typeof body?.error === 'string' ? body.error : 'failed',
+            throw new BridgeFailure(typeof body?.error === 'string' ? body.error : 'op_failed',
               `agentd --reset-local-data status ${result.status}${cause ? `: ${cause}` : ''}`);
           }
           wipeLocal();
         });
         return null;
       }
-      if (!ctx.agentd) throw new BridgeFailure('failed', 'agentd is unreachable');
+      if (!ctx.agentd) throw new BridgeFailure('offline', 'agentd is unreachable');
       const reply = await ctx.agentd.json('POST', '/reset', { confirm: 'delete all local data' });
       if (reply.status !== 200) {
         const e = agentdError(reply.status, reply.body);

@@ -18,7 +18,7 @@ const MAC_ONLY = ['screenRecording', 'accessibility', 'inputMonitoring', 'automa
 
 /** The bridge the Windows shell of an installed launch hands the main window: its capability bits, platform and `permissions.status` answer. */
 function installWindows() {
-  const fake = createFakeBridge({ surface: 'main', still: true, capabilities: { runInTerminal: false, desktopShortcut: true } });
+  const fake = createFakeBridge({ surface: 'main', still: true, capabilities: { desktopShortcut: true } });
   window.agenticComplex = {
     ...fake,
     platform: 'windows',

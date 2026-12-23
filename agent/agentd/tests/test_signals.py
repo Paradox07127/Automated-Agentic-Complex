@@ -53,13 +53,13 @@ class SignalsTest(unittest.TestCase):
                 self.assertEqual(self.posts, [])
 
     def test_approval_wait_silent_while_quiet_and_posts_after(self):
-        self.gate.meeting_manual = True
+        self.gate.dnd = True
         self.hook('UserPromptSubmit')
         self.hook('PermissionRequest', tool_name='Bash', tool_input={'command': 'swift test'})
         self.now += 95
         self.signals.tick(self.now)
         self.assertEqual(self.posts, [])
-        self.gate.meeting_manual = False
+        self.gate.dnd = False
         self.now += 5
         self.signals.tick(self.now)
         self.assertEqual([post['reason'] for post in self.posts], ['signal.approval_wait'])

@@ -16,8 +16,8 @@ afterEach(() => {
 });
 
 const STATE: DesktopState = {
-  freeRoam: false, quietUntil: null, dock: { open: false, side: 'right', compact: false },
-  characters: [{ id: 'voice_a', name: '示例甲' }], screens: [], hotkeys: {},
+  freeRoam: false, quiet: false, quietUntil: null, dock: { open: false, side: 'right', compact: false },
+  hidden: false, gpuLoad: null, tts: 'ready', character: { id: 'voice_a', name: '示例甲' }, characters: [], hotkeys: {},
   pips: { voice: 'on' },
   plugins: ['light_ai', 'screen_reading'],
 };
@@ -56,14 +56,20 @@ it('附上当前窗口 sends the window with the line, and not once 屏幕识读
   }
 });
 
-it('语音输入 records from one click to the next and puts the words at the cursor; Enter while it records ends it and sends nothing yet', async () => {
+it('语音输入 tells its press and release and puts the words at the cursor; Enter while it records ends it and sends nothing yet', async () => {
   const { say, dictate } = await mount();
   await press('附上当前窗口');
   fireEvent.change(field(), { target: { value: '记一下：。别忘了' } });
   field().setSelectionRange(4, 4);
-  await press('语音输入');
+  let heard = (_: string) => {};
+  dictate.mockImplementation((phase) => (phase === 'down' ? new Promise((resolve) => (heard = resolve)) : Promise.resolve('')));
+  const mic = screen.getByRole('button', { name: '语音输入' });
+  fireEvent.pointerDown(mic, { button: 0, pointerId: 1 });
+  fireEvent.pointerUp(mic, { button: 0, pointerId: 1 });
+  fireEvent.click(mic, { detail: 1 });
   await act(async () => fireEvent.keyDown(field(), { key: 'Enter' }));
-  expect(dictate.mock.calls).toEqual([['start'], ['stop']]);
+  expect(dictate.mock.calls).toEqual([['down'], ['up'], ['end']]);
+  await act(async () => heard('明天下午三点开会'));
   expect(say).not.toHaveBeenCalled();
   expect(screen.getByRole('button', { name: '语音输入' }).getAttribute('aria-pressed')).not.toBe('true');
   await act(async () => fireEvent.keyDown(field(), { key: 'Enter' }));
@@ -72,9 +78,12 @@ it('语音输入 records from one click to the next and puts the words at the cu
 
 it('closing the box while it records ends the recording and keeps the words for the next box', async () => {
   const { dictate } = await mount();
+  let heard = (_: string) => {};
+  dictate.mockImplementation((phase) => (phase === 'down' ? new Promise((resolve) => (heard = resolve)) : Promise.resolve('')));
   fireEvent.change(field(), { target: { value: '写了一半，' } });
   await press('语音输入');
   fireEvent.keyDown(field(), { key: 'Escape' });
-  await vi.waitFor(() => expect(dictate.mock.calls).toEqual([['start'], ['stop']]));
+  await vi.waitFor(() => expect(dictate.mock.calls).toEqual([['down'], ['up'], ['end']]));
+  await act(async () => heard('明天下午三点开会'));
   expect(useSend.getState().draft).toBe('写了一半，明天下午三点开会');
 });

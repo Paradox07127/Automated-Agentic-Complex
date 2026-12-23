@@ -1,3 +1,4 @@
+import { knownFailure } from '../common/agentd.ts';
 import { i18n } from '../common/i18n.ts';
 import type { Config } from '../common/config.ts';
 import type { ToolResult } from './ops/context.ts';
@@ -34,14 +35,19 @@ export async function blockedStartupRole(c: StartupConfig, selected: string, run
   }
 }
 
-export type RoleRecovery = { ok: true } | { ok: false; stage: 'prepare'; reason: string };
+export type RoleRecovery = { ok: true } | { ok: false; stage: 'prepare'; reason: string; detail?: string };
 
 /** Remembers `id` and has `restart` start agentd and the renderer again, which launch as the last character. */
 export async function activateRole(id: string, c: StartupConfig & Pick<Config, 'supportDir'>, run: RunCharacterTool,
   restart: () => void): Promise<RoleRecovery> {
-  if (!await verifyStartupRole(c, id, run)) return { ok: false, stage: 'prepare', reason: 'invalid_package' };
+  try {
+    if (!await verifyStartupRole(c, id, run)) return { ok: false, stage: 'prepare', reason: 'invalid_package' };
+  } catch (error) {
+    const detail = errorText(error), code = detail.split(':')[0]!.trim();
+    return { ok: false, stage: 'prepare', reason: knownFailure(code) ? code : 'internal_error', detail };
+  }
   saveLastCharacter(c.supportDir, id);
-  if (lastCharacter(c.supportDir) !== id) return { ok: false, stage: 'prepare', reason: 'load_failed' };
+  if (lastCharacter(c.supportDir) !== id) return { ok: false, stage: 'prepare', reason: 'role_not_saved' };
   restart();
   return { ok: true };
 }

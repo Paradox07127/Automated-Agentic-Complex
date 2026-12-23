@@ -131,7 +131,6 @@
   right: 8px;
   width: 26px;
   height: 4px;
-  background: repeating-linear-gradient(270deg, var(--rc-tick) 0 1px, transparent 1px 3px, var(--rc-tick) 3px 5px, transparent 5px 6px) right / 24px 100% no-repeat;
 }
 
 :global(html[data-kit]) .plate::before,

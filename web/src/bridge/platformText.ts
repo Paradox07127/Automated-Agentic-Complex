@@ -26,9 +26,9 @@ export function keyText(text: string, platform: ShellPlatform = shellPlatform())
   return platform === 'windows' ? spell(text, PAGE_WORDS) : text;
 }
 
-/** A global hot key's caps: `⌃⌥L` stays on macOS, `Ctrl+Alt+L` on Windows, ⌘ there being the Windows key. */
+/** A global hot key's caps: `⌃⌥L` stays on macOS, `Ctrl+Alt+L` on Windows, ⌘ there being the Windows key; `右⌥` with its word for right. */
 export function hotkeyText(caps: string, platform: ShellPlatform = shellPlatform()): string {
-  return platform === 'windows' ? spell(caps, HOTKEY_WORDS) : caps;
+  return (platform === 'windows' ? spell(caps, HOTKEY_WORDS) : caps).replace('右', i18next.t('appCommon:hotkey.right'));
 }
 
 type WordedKey = ParseKeys<['appCommon', 'onboarding', 'settingsGroups', 'surfaces']>;

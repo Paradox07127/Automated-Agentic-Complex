@@ -187,7 +187,8 @@ class Timeline:
                 return self.db.execute(f"SELECT COUNT(*) FROM timeline WHERE {TYPED}").fetchone()[0]
             self.typed_generation += 1
             self.db.execute("UPDATE timeline SET text = NULL,"
-                            " target = CASE WHEN target IS NULL THEN NULL ELSE json_set(target, '$.value', NULL) END")
+                            " target = CASE WHEN target IS NULL THEN NULL ELSE json_set(target, '$.value', NULL) END"
+                            f" WHERE {TYPED}")
             self._drop_summaries("typed = 1", ())
             self.db.commit()
             self.db.truncate_wal()  # the revoked text must leave the -wal too
@@ -197,7 +198,7 @@ class Timeline:
             self.tree_generation += 1
             self.db.execute("UPDATE timeline SET tree_mode = NULL, tree_text = NULL, target = CASE"
                             " WHEN json_extract(target, '$.role') = 'AXStaticText' THEN json_set(target, '$.title', NULL)"
-                            " ELSE target END")
+                            f" ELSE target END WHERE {SCREEN}")
             self._drop_summaries("screen = 1", ())
             self.db.commit()
             self.db.truncate_wal()

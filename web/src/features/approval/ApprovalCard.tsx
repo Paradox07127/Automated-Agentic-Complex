@@ -163,7 +163,7 @@ export function ApprovalCard({ approval, view, position, sessionReason, onDecide
           <>
             <p className={styles.meta}>
               <span>{t('approval.dispatchTo')}</span>
-              <code>{AGENT_NAME[dispatch.target] ?? dispatch.target}</code>
+              <span className={styles.agent}>{AGENT_NAME[dispatch.target] ?? dispatch.target}</span>
             </p>
             <p className={styles.meta}>
               {t('approval.dir')} <code>{dispatch.cwd}</code>

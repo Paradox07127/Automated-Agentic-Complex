@@ -10,7 +10,6 @@ import { useSettings } from '../ctx';
 import { diagView, unreadText, type Hook } from '../diag';
 import { Btn, StatusTag } from '../../../ui';
 import { SetRow } from '../SetRow';
-import { runInTerminal } from '../terminal';
 import styles from '../groups.module.css';
 
 type Step = AppInfo['hookInstallSteps'][number];
@@ -52,8 +51,8 @@ export function HookRows() {
     };
   }, [bridge]);
   const run = (s: Step) =>
-    void runInTerminal(bridge, s.command).then(
-      (how) => model.notify({ message: how === 'ran' ? t('hooks.ranInTerminal', { step: s.label }) : t('hooks.copied') }),
+    void bridge.open.runInTerminal(s.command).then(
+      () => model.notify({ message: t('hooks.ranInTerminal', { step: s.label }) }),
       // `declined`: the user cancelled the shell's confirm, which needs no word.
       (e: unknown) => bridgeFailure(e).code !== 'declined' && model.notify({ message: t('hooks.cantRun'), severity: 'danger' }),
     );

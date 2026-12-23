@@ -1,5 +1,6 @@
 """An EFMI mod's switches as the endfield-mod-settings/v1 table; value 0 is the defaults."""
 import base64
+from collections import Counter
 import copy
 from dataclasses import dataclass, field
 import itertools
@@ -23,10 +24,6 @@ MAX_RUNS = 15
 MAX_VARIANTS = 64
 MAX_VARIANT_BYTES = 192*2**20
 LABEL_BYTES = 64
-ADULT_PARTS = ('panties', 'pantsu', 'underwear', 'lingerie', 'naked', 'nipple', '内衣', '内裤', '胸罩', '裸')
-# Matched as whole words, so that `bra` is not `library` and `pants` not `participants`.
-ADULT_WORDS = {'bra', 'bras', 'pants', 'nude'}
-WORD = re.compile(r'[A-Z]?[a-z]+|[A-Z]+(?![a-z])')
 # The condition of a segment the defaults do not draw, in place of its blocks' tests, so that it forms groups of its own.
 MARK = 'mod_settings'
 CATEGORY_WORDS = (('accessory', ('耳坠', '耳环', '头箍', '发箍', '角', '尾巴', '挎包', '包', '武器', '眼镜', '项链',
@@ -41,7 +38,8 @@ ICON_SIZE = 64
 ICON_BYTES = 32768
 EQUALS = re.compile(r'\$[\\\w.]+==(-?\d+)')
 REPORTED = ('setting_fixed', 'variant_unplaced', 'segment_unmappable', 'setting_ignored')
-MAX_GRID = 16
+# The combinations of switches that one condition reads which an import evaluates.
+MAX_GRID = 64
 CONSTANT = re.compile(r'[xyzw]\d*')
 
 
@@ -52,7 +50,6 @@ class Setting:
     origin: dict
     # Variable -> value where it differs from the defaults, after that many presses of the key.
     states: list
-    adult: bool = False
     icon: str | None = None
     picture: str | None = None
 
@@ -126,11 +123,6 @@ def setting_id(variable, taken):
     return found
 
 
-def adult(text):
-    low = text.lower()
-    return any(p in low for p in ADULT_PARTS) or any(w.lower() in ADULT_WORDS for w in WORD.findall(text))
-
-
 def presses(scene, section, start):
     kind = (section.get('type') or '').lower()
     lists = {}
@@ -189,7 +181,7 @@ def read(mod):
         name = label(section.comment or '') or label(re.sub(r'^\d+[_\s]*', '', icon or '').replace('_', ' ')) or \
             label(variables[0].lstrip('$').split('\\')[-1]) or sid
         origin = dict(section=section.name, variable=variables[0], **{k: section.get(k) for k in ('key', 'type') if section.get(k)})
-        out.append(Setting(sid, name, origin, states, any(adult(t) for t in (section.name, section.comment or '', icon or '', *variables)), icon))
+        out.append(Setting(sid, name, origin, states, icon))
     # What the keys set themselves is the menu's own state (open, dragged), no option of it.
     governed |= {e.key for s in mod.sections if s.name.lower().startswith('key') for e in s.entries if e.key.startswith('$')}
     options = menu_options(mod)
@@ -201,7 +193,7 @@ def read(mod):
         icon = found.get(variable)
         name = label(re.sub(r'^\d+[_\s]*', '', icon or '').replace('_', ' ')) or label(variable.lstrip('$').split('\\')[-1]) or sid
         states = [{}]+[{variable: float(v)} for v in values if v != default]
-        out.append(Setting(sid, name, dict(section=where, variable=variable), states, any(adult(t) for t in (where, icon or '', variable)), icon,
+        out.append(Setting(sid, name, dict(section=where, variable=variable), states, icon,
                            picture(mod.files[pictures[variable]]) if variable in pictures else None))
     return out
 
@@ -347,18 +339,8 @@ class Switches:
         out = dict(base); out.update(state); out.update({k: v for k, v in after.items() if k not in state and before.get(k) != v})
         return out
 
-    def pin(self, base):
-        """(variables holding each underwear switch at the value that draws the most indices, their ids)."""
-        pinned, ids = dict(base), []
-        for s in self.settings:
-            if not s.adult:continue
-            totals = [sum(seg.count for c in efmi_mod.components(self.mod, self.at(base, state)).values()
-                          for seg in efmi_geometry.kept_segments(self.mod, c)) for state in s.states]
-            pinned.update(self.at(base, s.states[totals.index(max(totals))])); ids.append(s.id)
-        return pinned, ids
-
     def drawing(self, base):
-        return {cid for s in self.settings if not s.adult for state in s.states[1:]
+        return {cid for s in self.settings for state in s.states[1:]
                 for cid, c in efmi_mod.components(self.mod, self.at(base, state)).items() if efmi_geometry.kept_segments(self.mod, c)}
 
     def gui(self):
@@ -382,10 +364,11 @@ class Switches:
                 for v in efmi_mod.VARIABLE.findall(e.value.lower()):out.setdefault(e.key, set()).update({owner[v]} if v in owner else out.get(v, set()))
         return out
 
-    def couples(self, plan):
-        """The sets of switches a computed variable or the tests around a line outside the keys read together, overlapping ones joined."""
+    def couples(self, plan, out=frozenset()):
+        """The sets of switches a computed variable or the tests around a line outside the keys read together, overlapping ones joined,
+        without the switches `out`."""
         gui = self.gui()
-        owner = {k: s.id for s in plan.settings if s.id not in gui for state in s.states for k in state}
+        owner = {k: s.id for s in plan.settings if s.id not in gui and s.id not in out for state in s.states for k in state}
         derived = self.sources(owner)
         found, skip = [], key_lists(self.mod)
         for section in self.mod.sections:
@@ -407,6 +390,16 @@ class Switches:
         order = [s.id for s in plan.settings]
         return [tuple(sorted(g, key=order.index)) for g in out]
 
+    def fit(self, plan, reads):
+        """(couples() of `plan`, none above MAX_GRID combinations, the switches a larger one leaves out). Those are the ones that the
+        fewest indices, drawn under tests of several switches, depend on. `reads`: draw line -> the sets of switches its tests read."""
+        size, weight, out = {s.id: len(s.states) for s in plan.settings}, Counter(), set()
+        for (_, (_, count)), tests in reads.items():
+            for sid in set().union(*(r for r in tests if len(r) > 1)):weight[sid] += count or 0
+        while over := [g for g in self.couples(plan, out) if math.prod(size[i] for i in g) > MAX_GRID]:
+            out.add(min(reversed(over[0]), key=weight.__getitem__))
+        return self.couples(plan, out), out
+
     def ignored(self, plan, named, planned):
         """setting_ignored:<id>:<reason> of each switch the table (ids `named`) leaves out that is no menu's own state."""
         gui, out = self.gui(), []
@@ -422,7 +415,7 @@ class Switches:
     def plan(self, base, default, shown, evaluate):
         """`default`: component id -> Component of the import's evaluation, `shown`: id -> mesh, evaluate(values): the same evaluation."""
         mod = self.mod
-        plan = Plan([s for s in self.settings if not s.adult])
+        plan = Plan(self.settings)
         sections = {cid: c.section for cid, c in default.items()}
         def drawn(components):
             out = {}
@@ -440,9 +433,19 @@ class Switches:
                     if slot not in covered:out.setdefault((cid, slot), set()).add(f)
             return out
         start = drawn(default); files = bound(start)
-        size = {s.id: len(s.states) for s in plan.settings}
         states = {s.id: s.states for s in plan.settings}
-        joint = [g for g in self.couples(plan) if math.prod(size[i] for i in g) <= MAX_GRID]
+        owner = {var: s.id for s in plan.settings for state in s.states for var in state}
+        derived, reads = self.sources(owner), {}
+        for o in mod.overrides:
+            for e in o.lines if o.component in shown else ():
+                if not e.key.startswith('drawindexed'):continue
+                tests = [efmi_mod.VARIABLE.findall(t.lower()) for earlier, test in e.conditions for t in (*earlier, test) if t]
+                reads.setdefault((o.component, efmi_mod.draw_call(e)), []).extend(
+                    set().union(*({owner[v]} if v in owner else derived.get(v, set()) for v in found)) for found in tests)
+        joint, out = self.fit(plan, reads)
+        for (cid, _), tests in reads.items():
+            if any(len(r) > 1 and r & out for r in tests):plan.warn('condition_unsupported:'+sections[cid])
+        size = {s.id: len(s.states) for s in plan.settings}
         group = {i: (i,) for i in size}
         for g in joint:group.update(dict.fromkeys(g, g))
         points = [{s.id: v} for s in plan.settings for v in range(1, size[s.id])]
@@ -488,7 +491,9 @@ class Switches:
                 if f != overrides[section][1]:this.setdefault(section, []).append((sid, v, f))
         groups = list(dict.fromkeys(group.values()))
         for k in sorted(set(start) | set(seen)):
-            hit = {g: d for g in groups if (d := seen.get(k, {}).get(g, set()) | ({(0,)*len(g)} if k in start else set()))
+            # A switch left out of the condition it shares with others counts there as at its default.
+            rests = {i for r in reads.get(k, ()) if len(r) > 1 for i in r & out}
+            hit = {g: d for g in groups if not rests.issuperset(g) and (d := seen.get(k, {}).get(g, set()) | ({(0,)*len(g)} if k in start else set()))
                    and len(d) < math.prod(size[i] for i in g)}
             when, inexact = {}, False
             for g, d in hit.items():
@@ -503,12 +508,11 @@ class Switches:
                 if inexact:plan.warn('condition_unsupported:'+sections[k[0]])
                 if when:plan.controlled[k] = when
             else:plan.extras[k] = (when, found[k])
-        owner = {var: s.id for s in plan.settings for state in s.states for var in state}
         for o in mod.overrides:
             if o.component not in shown:continue
             for e in o.lines:
                 tests = [t for earlier, test in e.conditions for t in (*earlier, test) if t]
-                read = [{owner[x] for x in efmi_mod.VARIABLE.findall(t.lower()) if x in owner} for t in tests]
+                read = [{owner[x] for x in efmi_mod.VARIABLE.findall(t.lower()) if x in owner}-out for t in tests]
                 if not e.key.startswith('drawindexed') or not any(len(r) > 1 and not any(r <= set(g) for g in joint) for r in read):continue
                 # A test of two switches not evaluated together is no condition: the segment stays as the defaults draw it.
                 key = (o.component, efmi_mod.draw_call(e))
@@ -537,7 +541,7 @@ class Switches:
         used = plan.used()
         for sid in used[MAX_SETTINGS:]:plan.drop(sid)
         while len(plan.controlled)+len(plan.extras) > MAX_SEGMENTS:plan.drop(plan.used()[-1])
-        for sid in used:
+        for sid in [s.id for s in plan.settings if s.id in out or s.id in used]:
             if sid not in plan.used():plan.fixed.append(sid); plan.warn('setting_fixed:'+sid)
         split = {}
         for (cid, slot), found in plan.partial.items():

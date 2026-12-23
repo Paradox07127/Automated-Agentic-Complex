@@ -193,7 +193,7 @@ class ProactiveGlanceTest(test_character_agent_integration.IntegrationFixture):
         self.server.capture = build_capture(self.server.feed, attention, self.tmp.name, False, budget_store(self))
         attention.ingest({"ts": time.time(), "front": {"app": "Code", "bundle_id": "com.microsoft.VSCode", "pid": 11,
                                                        "window_id": window_id, "title": "server.py"},
-                          "mouse": None, "idle_s": 0.0, "locked": False, "asleep": False, "focus_role": None,
+                          "mouse": None, "idle_s": 0.0, "locked": False, "asleep": False,
                           "secure_input": False})
 
     def proactive(self):

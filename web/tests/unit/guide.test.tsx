@@ -74,7 +74,7 @@ it('opens no tour until the saved volume is read, so her line plays at it', asyn
   const settings = await bridge.settings.read();
   vi.spyOn(bridge.settings, 'read').mockReturnValue(new Promise((r) => (read = () => r({ ...settings, saved: { ...settings.saved, voice_volume: 0 } }))));
   for (const id of ['home-pages', 'home-tools', 'home-notice']) anchor(id);
-  render(<GuideLayer page="home" still={false} demo={null} />, { wrapper: WithQuery });
+  render(<GuideLayer page="home" still={false} />, { wrapper: WithQuery });
   window.dispatchEvent(new Event(REPLAY_GUIDE));
   await new Promise((r) => setTimeout(r, 100));
   expect(screen.queryByRole('dialog')).toBeNull();

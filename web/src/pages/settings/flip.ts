@@ -7,21 +7,22 @@ import { pluginSaveChanges } from '../../shell/switches';
 import { useSettings, type RuntimeView, type SettingsCtxValue } from './ctx';
 import type { Vals } from './fields';
 import { firstUse } from './firstUse';
+import { nameOf } from './groups/Components';
 import type { SettingsModel } from './model';
 import { labelOf } from './registry';
 import { PLUGINS, type PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 
 /** The plug-ins whose switch was saved and whose backend restart has not come back yet, and which way each went. */
-export const switchingOf = (model: Pick<SettingsModel, 'pending' | 'vals'>): { id: PluginId; on: boolean }[] =>
-  PLUGINS.filter((p) => pluginKey(p.id) in model.pending).map((p) => ({ id: p.id, on: model.vals[pluginKey(p.id)] === true }));
+export const switchingOf = (model: Pick<SettingsModel, 'restarting' | 'vals'>): { id: PluginId; on: boolean }[] =>
+  PLUGINS.filter((p) => model.restarting.includes(pluginKey(p.id))).map((p) => ({ id: p.id, on: model.vals[pluginKey(p.id)] === true }));
 
 /** What the backend restart under way is for: each saved switch, and each other row by its name. */
-export const switchingText = (model: Pick<SettingsModel, 'pending' | 'vals'>) =>
+export const switchingText = (model: Pick<SettingsModel, 'restarting' | 'vals'>) =>
   i18next.t('settings:applyBar.switching', {
-    what: Object.keys(model.pending)
+    what: model.restarting
       .map((id) => {
         const value = model.vals[id];
-        return i18next.t(value === true ? 'settings:applyBar.switchOn' : value === false ? 'settings:applyBar.switchOff' : 'settings:applyBar.switchRow', { name: labelOf(id) });
+        return i18next.t(value === true ? 'settings:applyBar.switchOn' : value === false ? 'settings:applyBar.switchOff' : 'settings:applyBar.switchRow', { name: nameOf(id) ?? labelOf(id) });
       })
       .join(i18next.t('settings:listSep')),
   });

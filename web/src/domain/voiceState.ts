@@ -28,7 +28,7 @@ const stateText = (state: VoiceState): string => i18next.t(TEXT[state]);
 
 type ResultKey = 'connectionLost' | 'timeout' | 'badStream' | 'emptyStream' | 'http401' | 'http503' | 'startFailed'
   | 'secretStoreUnavailable' | 'baseFailed' | 'noVoice' | 'noApiVoice' | 'noOpenaiVoice' | 'noReference'
-  | 'languageUnsupported' | 'pluginOff' | 'syncNoAddress' | 'gsvEngineMissing' | 'breezeEngineMissing' | 'breezeModelAbsent'
+  | 'languageUnsupported' | 'pluginOff' | 'gsvEngineMissing' | 'breezeEngineMissing' | 'breezeModelAbsent'
   | 'gsvNoAddress' | 'openaiNoAddress' | 'breezeNoAddress';
 
 const resultText = (key: ResultKey): string => i18next.t(`domain:voice.result.${key}`);
@@ -62,13 +62,12 @@ const TTS_RESULT: Readonly<Record<string, ResultKey | 'unreachable'>> = { ...RES
 
 /** Why no voice interface is set up (protocol/voice/reasons.json not_configured). */
 const NOT_CONFIGURED = {
-  not_configured: 'syncNoAddress',
   'not_configured:gsv_cpp': 'gsvEngineMissing',
   'not_configured:gsv_api': 'gsvNoAddress',
   'not_configured:openai_speech': 'openaiNoAddress',
   'not_configured:breeze_cpp': 'breezeEngineMissing',
   'not_configured:breeze_api': 'breezeNoAddress',
-} as const satisfies Record<VoiceNotConfiguredCode, ResultKey>;
+} as const satisfies Record<Exclude<VoiceNotConfiguredCode, 'not_configured'>, ResultKey>;
 
 /** Why agentd runs text only though the voice plug-in is on: said as 不支持：<why>. */
 const UNSUPPORTED: Readonly<Record<string, ResultKey>> = { ...NO_VOICE, ...NOT_CONFIGURED };
@@ -108,13 +107,12 @@ export const ttsText = (code: string): string => {
   return prefix ? i18next.t(`diag:cap.reasonPrefix.${prefix}`) : i18next.t('domain:voice.result.other');
 };
 
-type SourceKey = 'gsvBuiltIn' | 'breezeBuiltIn' | 'breeze' | 'breezeService' | 'gsv' | 'openai' | 'sync';
+type SourceKey = 'gsvBuiltIn' | 'breezeBuiltIn' | 'breeze' | 'breezeService' | 'gsv' | 'openai';
 
 const SOURCE: Partial<Record<WireVoice['provider'], SourceKey>> = {
   'local-gsv': 'gsvBuiltIn',
   'gsv-api': 'gsv',
   'openai-speech': 'openai',
-  'remote-ws': 'sync',
   'local-breeze': 'breezeBuiltIn',
   'breeze-api': 'breezeService',
 };
@@ -133,10 +131,9 @@ export const VOICE_PROVIDERS: ReadonlyArray<{ readonly value: string; readonly l
   { value: 'breeze_api', get label() { return sourceText('breezeService'); } },
   { value: 'gsv_api', get label() { return sourceText('gsv'); } },
   { value: 'openai_speech', get label() { return sourceText('openai'); } },
-  { value: 'gsv_remote', get label() { return sourceText('sync'); } },
 ];
 
-export type VoiceInterface = 'breeze' | 'gsv' | 'openai' | 'sync';
+export type VoiceInterface = 'breeze' | 'gsv' | 'openai';
 
 /** The engines the user picks between; Breeze runs built in (breeze_cpp) or on a Breeze 服务 (breeze_api), the GPT-SoVITS one built in
  *  (gsv_cpp) or as a service (gsv_api). */
@@ -144,14 +141,12 @@ export const VOICE_INTERFACES: ReadonlyArray<{ readonly value: VoiceInterface; r
   { value: 'breeze', get label() { return sourceText('breeze'); } },
   { value: 'gsv', get label() { return sourceText('gsv'); } },
   { value: 'openai', get label() { return sourceText('openai'); } },
-  { value: 'sync', get label() { return sourceText('sync'); } },
 ];
 
 export function voiceInterface(provider: unknown): VoiceInterface | null {
   if (provider === 'breeze_cpp' || provider === 'breeze_api') return 'breeze';
   if (provider === 'gsv_cpp' || provider === 'gsv_api') return 'gsv';
   if (provider === 'openai_speech') return 'openai';
-  if (provider === 'gsv_remote') return 'sync';
   return null;
 }
 
@@ -174,8 +169,7 @@ const reasonOf = (state: VoiceState, reason: string | null | undefined) => {
 export function voiceLamp(v: Voice, retryLeft: number | null): [VisualStateKey, string] {
   const r = reasonOf(v.state, v.reason);
   const tone = r ? r.tone : v.state === 'ready' || v.state === 'cold' ? 'ok' : v.state === 'unknown' || v.state === 'probing' ? 'waiting' : 'broken';
-  // A voice off without a reason was never set up: no service address.
-  const why = tone === 'broken' && v.state === 'off' ? voiceUnsupported(v.reason ?? 'not_configured') : null;
+  const why = tone === 'broken' && v.state === 'off' && v.reason ? voiceUnsupported(v.reason) : null;
   if (why) return [tone, i18next.t('domain:voice.unsupported', { why })];
   return [tone, voiceText(v.state === 'unknown' ? 'probing' : v.state, retryLeft, v.reason)];
 }
@@ -224,7 +218,7 @@ const SHORT = {
 export function voiceShort(state: VoiceState, reason?: string | null): string {
   const r = reasonOf(state, reason);
   if (r) return tKey(r.short);
-  if (state === 'off' && reason && UNSUPPORTED[reason] && reason !== 'not_configured') return i18next.t('domain:voice.short.unsupported');
+  if (state === 'off' && reason && UNSUPPORTED[reason]) return i18next.t('domain:voice.short.unsupported');
   return state === 'off' && reason && reason !== 'not_configured' ? i18next.t('domain:voice.short.startFailed') : i18next.t(SHORT[state]);
 }
 

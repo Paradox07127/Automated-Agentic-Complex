@@ -184,7 +184,7 @@
             }
           }
         },
-        "quiet_now": {
+        "dnd": {
           "type": "boolean"
         },
         "meeting": {
@@ -230,7 +230,7 @@
       "required": [
         "enabled",
         "quiet_hours",
-        "quiet_now",
+        "dnd",
         "meeting",
         "focus",
         "typing",
@@ -419,20 +419,14 @@
             "additionalProperties": false
           }
         },
-        "paused_until": {
-          "type": [
-            "string",
-            "null"
-          ]
+        "quiet": {
+          "type": "boolean"
         },
         "quiet_until": {
           "type": [
             "string",
             "null"
           ]
-        },
-        "meeting": {
-          "type": "boolean"
         },
         "off": {
           "type": "boolean"
@@ -445,9 +439,8 @@
         "policy_epoch",
         "pending",
         "recent",
-        "paused_until",
+        "quiet",
         "quiet_until",
-        "meeting",
         "off",
         "updated_at"
       ],
@@ -846,7 +839,6 @@
             },
             "provider": {
               "enum": [
-                "remote-ws",
                 "local-gsv",
                 "local-breeze",
                 "breeze-api",
@@ -928,6 +920,9 @@
               "items": {
                 "type": "string"
               }
+            },
+            "retired": {
+              "type": "boolean"
             }
           },
           "required": [
@@ -965,14 +960,10 @@
           "properties": {
             "speech_readers": {
               "type": "number"
-            },
-            "heartbeat_at": {
-              "type": "null"
             }
           },
           "required": [
-            "speech_readers",
-            "heartbeat_at"
+            "speech_readers"
           ],
           "additionalProperties": false
         },
@@ -1781,7 +1772,7 @@
             780
           ]
         ],
-        "quiet_now": false,
+        "dnd": false,
         "meeting": false,
         "focus": false,
         "typing": false,
@@ -1839,9 +1830,8 @@
             "at": "2026-11-03T04:32:36.386-05:00"
           }
         ],
-        "paused_until": null,
+        "quiet": false,
         "quiet_until": null,
-        "meeting": false,
         "off": false,
         "updated_at": "2026-11-03T04:32:36.399-05:00"
       },
@@ -2005,8 +1995,7 @@
           "last_message_at": "2026-11-03T04:32:36.372-05:00"
         },
         "avatar": {
-          "speech_readers": 0,
-          "heartbeat_at": null
+          "speech_readers": 0
         },
         "updated_at": "2026-11-03T04:32:36.399-05:00"
       },

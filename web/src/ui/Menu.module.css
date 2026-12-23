@@ -64,10 +64,8 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: var(--ef-sp-4) 0;
-  border: 1px solid var(--ef-line);
-  border-radius: 0;
   background: var(--ef-raised);
-  box-shadow: none;
+  box-shadow: var(--ef-shadow-popup);
   animation: menu-in 120ms var(--ef-ease-snap);
 }
 
@@ -94,13 +92,13 @@
   align-items: center;
   gap: var(--ef-sp-12);
   width: 100%;
-  min-height: var(--ef-h-md);
+  min-height: calc(var(--ef-h-md) + var(--ef-sp-2));
   padding: var(--ef-sp-4) var(--ef-sp-12) var(--ef-sp-4) 14px;
   border: 0;
   border-radius: 0;
   background: none;
   color: var(--ef-text-1);
-  font-size: var(--ef-fs-body);
+  font-size: var(--ef-fs-text);
   font-weight: var(--ef-fw-medium);
   text-align: left;
   cursor: pointer;
@@ -281,24 +279,8 @@
   background: var(--ef-line);
 }
 
+/* A group's label on a hatched band. */
 .head {
-  padding: var(--ef-sp-6) var(--ef-sp-12) var(--ef-sp-2);
-  color: var(--ef-text-3);
-  font-size: var(--ef-fs-caption);
-}
-
-/* With the game's sprites, the page list's look: no frame, a shadow straight down, 34 px rows, group labels on a hatched band. */
-:global(html[data-kit]) .menu {
-  border: 0;
-  box-shadow: var(--ef-shadow-popup);
-}
-
-:global(html[data-kit]) .item {
-  min-height: calc(var(--ef-h-md) + var(--ef-sp-2));
-  font-size: var(--ef-fs-text);
-}
-
-:global(html[data-kit]) .head {
   display: flex;
   align-items: center;
   min-height: var(--ef-h-md);
@@ -306,8 +288,9 @@
   padding: 0 var(--ef-sp-12);
   background: var(--ef-hatch), var(--ef-surface-3);
   color: var(--ef-text-2);
+  font-size: var(--ef-fs-caption);
 }
 
-:global(html[data-kit]) .menu > .head:first-child {
+.menu > .head:first-child {
   margin-top: calc(-1 * var(--ef-sp-4));
 }

@@ -1,18 +1,13 @@
-// Chat page demos `full` and `sparse`: turn traces with fields agentd does not send, and the facts those turns used.
-import type { TraceEvent } from '../../bridge/traceEvents';
-import type { WireConversation, WireTraceTurn, WireTurn } from '../../domain/wire';
-import { at, atS, DAY } from './clock';
-import { isoWithOffset } from '../../domain/units';
-import type { ChatDemoSource, DemoFact } from '../../pages/chat/demoTypes';
-import { C1, CHARACTER, F1, F2, F4, F6 } from './ids';
+// The conversations of the chat page's mock.
+import type { WireConversation, WireTurn } from '../../domain/wire';
+import { atS, DAY } from './clock';
+import { CHARACTER, F1, F4 } from './ids';
 import { wireTurn } from './wire/chat';
 import { WIRE_FACTS } from './wire/memory';
 
 export const S1 = 'c5a1e0f9d8c7b6a5f4e3d2c1b0a9f8e7';
 
 const factText = (id: string) => WIRE_FACTS.find((f) => f.fact_id === id)!.text;
-
-const FACT_TEXT: Record<string, string> = { [F1]: factText(F1), [F2]: factText(F2), [F4]: factText(F4), [F6]: factText(F6) };
 
 /** `GET /conversations/{C1}/turns` (oldest first); turn ids match the `/trace/turns` rows, the 14:20 proactive line has none. */
 export const C1_TURNS: WireTurn[] = [
@@ -30,126 +25,6 @@ export const SPARSE_TURNS: WireTurn[] = [
   wireTurn(503, 'turn-s1-3', 'text', 'HostLink 重连超时现在是多少？', '1.5 秒，在 HostLink.swift 第 212 行。', atS(11, 5, 20), atS(11, 5, 23)),
   { ...wireTurn(504, 'turn-s1-4', 'text', '好，先不改。', '嗯，记下了：重连超时先保持 1.5 秒。', atS(11, 6, 2), atS(11, 6, 4)), learned: [{ id: F4, text: factText(F4) }] },
 ];
-
-interface Proto {
-  turn_id: string;
-  start: number;
-  ms: number;
-  ttft?: number;
-  src?: string;
-  obs?: 'image' | 'text';
-  motion?: { name: string; ms: number };
-  judge?: [number, number, number];
-  model?: { name: string; in: number; cache: number; out: number; cost: number };
-  fail?: 'tts';
-  res?: string;
-}
-
-/** [span family, kind at start, kind at end, t0, duration] of a 3.4 s turn, scaled to the turn. */
-const TPL: Array<[string, string, string, number, number]> = [
-  ['input', '', 'input.received', 0, 40],
-  ['ctx', 'context.started', 'context.assembled', 40, 380],
-  ['mem', 'memory.recall_started', 'memory.recalled', 60, 180],
-  ['obs', 'observation.requested', 'observation.settled', 90, 230],
-  ['judge', 'judge.requested', 'judge.decided', 420, 340],
-  ['model', 'model.started', 'model.finished', 760, 1840],
-  ['line', '', 'line.parsed', 1340, 1300],
-  ['tts', 'speech.requested', 'speech.first_audio', 1500, 800],
-  ['play', 'playback.started', 'playback.ended', 2300, 1100],
-  ['motion', 'motion.started', 'motion.ended', 2350, 1000],
-];
-
-function protoEvents(o: Proto): TraceEvent[] {
-  const k = o.ms / 3400;
-  const iso = (t: number) => isoWithOffset(o.start + Math.round(t));
-  const model = o.model ?? { name: 'claude-sonnet-4-5', in: 2900, cache: 2300, out: 180, cost: 0.011 };
-  const out: Array<Pick<TraceEvent, 'kind' | 'status' | 't_wall' | 'duration_ms' | 'attrs'>> = [];
-  let failEnd = Infinity;
-  for (const [fam, startKind, endKind, t0r, dr] of TPL) {
-    if ((fam === 'obs' && !o.obs) || (fam === 'motion' && !o.motion)) continue;
-    const t0 = Math.round(t0r * k);
-    if (t0 >= failEnd) continue;
-    let dur = Math.max(4, Math.round(dr * k));
-    if (fam === 'input') dur = 40;
-    if (fam === 'tts' && o.fail === 'tts') {
-      out.push({ kind: 'speech.requested', status: 'ok', t_wall: iso(t0), attrs: {} });
-      out.push({ kind: 'speech.failed', status: 'failed', t_wall: iso(t0 + dur), attrs: { error: 'remote unreachable' } });
-      failEnd = t0 + dur;
-      continue;
-    }
-    if (fam === 'line' && o.ttft != null) {
-      out.push({ kind: 'model.first_token', status: 'ok', t_wall: iso(o.ttft), attrs: {} });
-      dur = Math.max(4, t0 + dur - o.ttft);
-    }
-    const lineT0 = fam === 'line' && o.ttft != null ? o.ttft : t0;
-    if (startKind) out.push({ kind: startKind, status: 'ok', t_wall: iso(lineT0), attrs: fam === 'motion' && o.motion ? { clip: o.motion.name, duration_ms: o.motion.ms } : fam === 'model' ? { model: model.name, call: 'character_agent', kernel: 'claude' } : fam === 'obs' ? { request_id: `obs-${o.turn_id}`, mode: o.obs } : {} });
-    const end = lineT0 + dur;
-    const attrs: Record<string, unknown> =
-      fam === 'input'
-        ? { source: o.src ?? 'text' }
-        : fam === 'obs'
-          ? { request_id: `obs-${o.turn_id}`, state: 'ready' }
-          : fam === 'judge'
-            ? { backend: 'rules', answers: (['speak', 'wait', 'silent'] as const).map((id, i) => ({ id, value: i === 0, prob: (o.judge ?? [0.82, 0.12, 0.06])[i] })) }
-            : fam === 'model'
-              ? { model: model.name, input_tokens: model.in, output_tokens: model.out, cached_tokens: model.cache, cost_usd: model.cost, stop_reason: 'end_turn' }
-              : fam === 'motion' && o.motion
-                ? { clip: o.motion.name }
-                : {};
-    out.push({ kind: endKind, status: 'ok', t_wall: iso(fam === 'input' ? 40 : end), ...(startKind ? { duration_ms: end - lineT0 } : {}), attrs });
-  }
-  const trace_id = `trace-${o.turn_id}`;
-  return out
-    .sort((a, b) => Date.parse(a.t_wall) - Date.parse(b.t_wall))
-    .map((e, i) => ({
-      v: 1, event_id: `${trace_id}-e${i}`, trace_id, turn_id: o.turn_id, turn_generation: null, span_id: i.toString(16).padStart(16, '0'), parent_span_id: null,
-      causation_id: null, producer: e.kind.startsWith('playback.') ? 'avatar' : 'agentd', producer_epoch: 1, seq: i + 1, t_mono_ms: Date.parse(e.t_wall) - o.start, ...e,
-    }));
-}
-
-const row = (conversation_id: string | null) => (o: Proto): WireTraceTurn => ({
-  trace_id: `trace-${o.turn_id}`,
-  turn_id: o.turn_id,
-  source: o.src ?? 'text',
-  head: null,
-  len: null,
-  producers: ['agentd', 'avatar'],
-  started_at: isoWithOffset(o.start),
-  result: o.res ?? (o.fail ? 'failed' : 'ok'),
-  duration_ms: o.ms,
-  conversation_id,
-} as unknown as WireTraceTurn);
-
-const FULL: Proto[] = [
-  { turn_id: 'tr8', start: at(14, 14, 2), ms: 4800, ttft: 1800, obs: 'image', motion: { name: '思考', ms: 1600 }, judge: [0.91, 0.06, 0.03], model: { name: 'claude-sonnet-4-5', in: 2860, cache: 1920, out: 96, cost: 0.011 } },
-  { turn_id: 'turn-c1-p20', start: at(14, 20, 31), ms: 2900, ttft: 1020, src: 'proactive', obs: 'text', motion: { name: '开口说话', ms: 2000 }, judge: [0.74, 0.2, 0.06], model: { name: 'claude-sonnet-4-5', in: 2410, cache: 2100, out: 64, cost: 0.008 } },
-  { turn_id: 'tr7', start: at(14, 26, 2), ms: 3400, ttft: 1340, obs: 'image', motion: { name: '点头附和', ms: 1200 }, judge: [0.82, 0.12, 0.06], model: { name: 'claude-sonnet-4-5', in: 3120, cache: 2480, out: 220, cost: 0.0126 } },
-  { turn_id: 'tr3', start: at(14, 29, 12), ms: 5200, ttft: 1620, obs: 'image', fail: 'tts', judge: [0.88, 0.09, 0.03], model: { name: 'claude-sonnet-4-5', in: 3380, cache: 2600, out: 184, cost: 0.013 } },
-];
-
-const SPARSE: Proto[] = [
-  { turn_id: 'turn-s1-1', start: at(10, 2, 15), ms: 2600, obs: 'image', motion: { name: '点头附和', ms: 1200 } },
-  { turn_id: 'turn-s1-2', start: at(10, 48, 40), ms: 1900, src: 'proactive', obs: 'text', motion: { name: '伸懒腰', ms: 2400 }, judge: [0.71, 0.22, 0.07] },
-  { turn_id: 'turn-s1-3', start: at(11, 5, 20), ms: 2300, src: 'desktop', obs: 'image', motion: { name: '开口说话', ms: 1500 } },
-  { turn_id: 'turn-s1-4', start: at(11, 6, 2), ms: 1700, motion: { name: '点头附和', ms: 1200 } },
-];
-
-const uses = (ids: string[], mode: 'injected' | 'mentioned' = 'injected') => ids.map((line_id) => ({ line_id, at: atS(14, 0), mode }));
-const facts = (used: Record<string, string[]>): DemoFact[] =>
-  Object.keys(FACT_TEXT).map((id) => ({ fact_id: id, text: FACT_TEXT[id] ?? '', recent_uses: uses(used[id] ?? []) }));
-
-export const CHAT_DEMO: Record<'full' | 'sparse', ChatDemoSource> = {
-  full: {
-    rows: FULL.map(row(C1)),
-    events: Object.fromEntries(FULL.map((o) => [`trace-${o.turn_id}`, protoEvents(o)])),
-    facts: facts({ [F2]: ['tr8', 'tr7', 'tr3'], [F6]: ['tr7'] }),
-  },
-  sparse: {
-    rows: SPARSE.map(row(S1)),
-    events: Object.fromEntries(SPARSE.map((o) => [`trace-${o.turn_id}`, protoEvents(o)])),
-    facts: facts({ [F2]: ['turn-s1-3'] }),
-  },
-};
 
 /** A topic with bold, a list, inline code, a drawn picture and a link. */
 export const MEETUP = 'ca0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d';

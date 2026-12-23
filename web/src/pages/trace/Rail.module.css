@@ -28,8 +28,7 @@
   animation: none;
 }
 
-.srcs > :global([data-stub='Row'][aria-pressed='true'])::after,
-:global(html[data-art]) .srcs > :global([data-stub='Row'][aria-pressed='true'])::after {
+.srcs > :global([data-stub='Row'][aria-pressed='true'])::after {
   width: 150px;
   background: repeating-linear-gradient(115deg, color-mix(in srgb, var(--ef-on-accent) 9%, transparent) 0 3px, transparent 3px 9px);
   opacity: 1;

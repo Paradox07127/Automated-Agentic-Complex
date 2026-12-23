@@ -39,7 +39,6 @@
   },
   "process": {
     "service": {
-      "tts": { "name": "口型同步接口", "sub": "连接口型同步接口" },
       "tts_api": { "name": "GPT-SoVITS 接口", "sub": "连接 GPT-SoVITS 接口" },
       "tts_openai": { "name": "OpenAI 兼容接口", "sub": "连接 OpenAI 兼容接口" },
       "tts_breeze": { "name": "Breeze 服务", "sub": "连接自己部署的 Breeze 服务" },
@@ -241,7 +240,7 @@
       "speaking": "用户正在语音输入",
       "typing": "用户正在输入，仅播报重要提醒",
       "fullscreen": "前台处于全屏状态，仅播报重要提醒",
-      "quietHours": "免打扰时段中"
+      "dnd": "免打扰中"
     },
     "waitsFor": "等待{{what}}",
     "today": "今天主动发言",

@@ -34,13 +34,12 @@ class HandedOff:
         return getattr(self.client, name)
 
 
-def vram_handoff(args, server, generation):
+def vram_handoff(args, generation):
     """For local motion generation beside breeze_cpp with its speech model in graphics memory (Windows); else None."""
     if not (generation and args.motion_url and is_loopback(args.motion_url) and args.motion_ssh_host is None
             and args.voice_provider == "breeze_cpp" and args.breeze_server and MODEL_MEMORY == "win_vram_gib"):
         return None
-    return VramHandoff(lambda: server.voice, lambda: list_devices(args.breeze_server, args.state_dir),
-                       lambda: plugins.on("voice"))
+    return VramHandoff(lambda: list_devices(args.breeze_server, args.state_dir))
 
 
 def start(server, args, motion_settings, mocap_settings):
@@ -49,7 +48,7 @@ def start(server, args, motion_settings, mocap_settings):
     from mocap.service import MocapService
     state_dir = server.state_dir
     generation = plugins.on("motion_generation")
-    server.vram_handoff = vram_handoff(args, server, generation)
+    server.vram_handoff = vram_handoff(args, generation)
     server.motion = Performer(motion_settings, server.registry.publish_event,
                               lambda: server.characters.package(server.character), state_dir / "motion-cache",
                               offer=server.spatial.offer, stage=lambda: server.spatial.motion_stage(), trace=server._trace,
@@ -64,7 +63,10 @@ def start(server, args, motion_settings, mocap_settings):
         server.spatial.director.ambient = Ambient(server.motion, lambda: effective(server)["motion"]["driver"],
                                                   lambda: server.turn_generation,
                                                   lambda: server.user_now.snapshot()["stage"])
-    server.component_store = ComponentStore(args.component_store or paths.local_support_dir(state_dir) / "components")
+    server.component_store = ComponentStore(
+        args.component_store or paths.local_support_dir(state_dir) / "components",
+        on_end=lambda id, changed, running: server.feed.publish("components_changed",
+                                                                {"id": id, "changed": changed, "running": running}))
     server.mocap = MocapService(mocap_settings,
                                 lambda: server.characters.package(server.character), state_dir / "mocap-cache",
                                 state_dir / "motion-cache",

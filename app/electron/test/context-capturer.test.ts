@@ -441,6 +441,69 @@ test('automatic: a scheduled read does not fire and a read in flight is not post
   assert.equal(textPosts(s.posts).length, 0, 'in flight');
 });
 
+test('a picture she is asked for during an automatic read is captured and sent, and two requests at once are both answered; the read\'s text still goes out', async () => {
+  const s = await running({ policy: ALL_ON });
+  let release: (a: FakeAnswer) => void = () => {};
+  s.helper['ax.window_text'] = () => new Promise((resolve) => { release = resolve; });
+  const other = attentionSample({ front: win({ windowId: 77, pid: 800, app: 'Notes', bundleId: 'com.apple.Notes', title: 'Groceries' }) });
+  await s.beat(other);
+  await s.beat(other);
+  assert.equal(s.reads(), 1);
+  void s.request('image', 640, 'look', 'r1');
+  await s.request('image', 77, 'look', 'r2');
+  assert.deepEqual(imagePosts(s.posts).map((b) => [b.request_id, 'jpeg_base64' in b]), [['r1', true], ['r2', true]]);
+  release(axText('automatic'));
+  await settle(30);
+  await s.beat(other);
+  assert.deepEqual(textPosts(s.posts).map((b) => b.text), ['automatic']);
+});
+
+test('requests: one that waited while the settings changed is judged by the new ones, and answered either way', async () => {
+  for (const [allowImages, sent] of [[true, 'jpeg_base64'], [false, 'error']] as const) {
+    const s = await running({ policy: ALL_ON });
+    const shot = s.helper['capture.window'] as FakeAnswer;
+    let release: (a: FakeAnswer) => void = () => {};
+    s.helper['capture.window'] = () => new Promise((resolve) => { release = resolve; });
+    await s.request('image', 640, 'look', 'r1');
+    await s.request('image', 640, 'look', 'r2');
+    s.state.policy = { ...ALL_ON, allowText: false, allowImages };
+    s.c.update(attentionSample());
+    s.helper['capture.window'] = shot;
+    release(shot);
+    await settle(30);
+    assert.deepEqual(imagePosts(s.posts).filter((b) => b.request_id === 'r2').map((b) => sent in b), [true]);
+  }
+});
+
+test('text request: a text read for the background before a pause that is over again is not posted; one the user asked for is', async () => {
+  for (const [reason, pause, sent] of [['judge', false, 1], ['judge', true, 0], ['look', true, 1]] as const) {
+    const s = await running();
+    await s.request('text', 640, reason);
+    if (pause) {
+      s.c.intake(false);
+      s.c.intake(true);
+    }
+    s.c.update(attentionSample());
+    await settle(30);
+    assert.equal(textPosts(s.posts).filter((b) => b.request_id === 'r1').length, sent, `${reason} ${pause}`);
+  }
+});
+
+test('automatic: a text read before a pause that is over again is not posted; the window is read afresh after it', async () => {
+  const s = await running();
+  const other = attentionSample({ front: win({ windowId: 641, title: 'other.txt' }) });
+  await s.beat(other);
+  assert.equal(s.reads(), 1);
+  s.c.intake(false);
+  s.c.intake(true);
+  await s.beat(other);
+  assert.equal(textPosts(s.posts).length, 0);
+  s.notify({ pid: 702, notification: 'value' });
+  await s.advance(5000);
+  await s.beat(other);
+  assert.equal(textPosts(s.posts).length, 1);
+});
+
 test('automatic: a refused watch is asked again every 5 s, not on each beat, and works once Accessibility is granted; a refusal is logged once', async () => {
   const s = setup({ helper: { 'ax.watch': err('permission_denied') } });
   const watches = () => s.requests.filter(([op, p]) => op === 'ax.watch' && p.pid === 702).length;
@@ -466,7 +529,6 @@ test('automatic: nothing without window text consent, locked, or for a blocked f
     [{}, attentionSample({ locked: true })],
     [{}, attentionSample({ secureInput: true })],
     [{}, attentionSample({ frontIncognito: null })],
-    // NO_RULES is deny mode whose file does not say `incognito`.
     [{}, attentionSample({ frontIncognito: true })],
     [{ blacklist: parseBlacklist({ mode: 'deny', bundle_ids: ['com.apple.TextEdit'] }) }, attentionSample()],
   ] as [Parameters<typeof setup>[0], AttentionSample][]) {
@@ -488,7 +550,6 @@ const CHROME_TARGET = { title: 'Docs', window: { window_id: 90, pid: 900, app: '
 const OWN_MAIN = { window_id: 5, pid: 4000, bounds: { x: 0, y: 0, width: 1200, height: 800 }, layer: 0, alpha: 1, title: 'Agentic Complex',
   app_name: 'Agentic Complex', app_id: 'com.example.shell' };
 const OWN_FRONT = ok({ ts: 0, locked: false, secure_input: false, focus_clear: true, front: { pid: 4000, name: 'Agentic Complex', app_id: 'com.example.shell', window: OWN_MAIN } });
-const NO_INCOGNITO = parseBlacklist({ mode: 'deny', incognito: true });
 
 /** Chrome in front with `window` focused, as `attention.sample` gives it. */
 const chromeFocused = (window: Record<string, unknown>) => ok({ ts: 0, locked: false, secure_input: false, focus_clear: true,
@@ -503,7 +564,7 @@ test('with screen awareness off, a Chrome window in front and focused is judged 
     [tab(null), { why: 'browser_unknown' }, 0]] as const) {
     // A picture-in-picture window listed above the focused one does not stand for it.
     for (const windows of [list(CHROME), list(CHROME_PIP, CHROME)]) {
-      const s = setup({ policy: ALL_ON, blacklist: NO_INCOGNITO, helper: { 'attention.sample': chromeFocused(CHROME), 'windows.list': windows, 'browser.front_tab': answer } });
+      const s = setup({ policy: ALL_ON, blacklist: NO_RULES, helper: { 'attention.sample': chromeFocused(CHROME), 'windows.list': windows, 'browser.front_tab': answer } });
       s.state.aware = false;
       s.c.start('manual');
       const where = `${JSON.stringify(answer)} ${JSON.stringify(windows)}`;
@@ -521,7 +582,7 @@ test('with our own window in front, the Chrome window behind it is read while a 
   for (const [answer, why] of [[tab('docs.com'), null], [tab(null, true), 'incognito'], [tab(null), 'browser_unknown'],
     [elsewhere, 'browser_unknown']] as const) {
     for (const aware of [false, true]) {
-      const s = setup({ policy: ALL_ON, blacklist: NO_INCOGNITO, helper: { 'attention.sample': OWN_FRONT, 'windows.list': list(OWN_MAIN, CHROME), 'browser.front_tab': answer } });
+      const s = setup({ policy: ALL_ON, blacklist: NO_RULES, helper: { 'attention.sample': OWN_FRONT, 'windows.list': list(OWN_MAIN, CHROME), 'browser.front_tab': answer } });
       s.state.aware = aware;
       s.c.start('manual');
       const where = `${JSON.stringify(answer)} aware=${aware}`;
@@ -602,9 +663,8 @@ test('look and an image request: a locked or asleep screen reads nothing, a lock
   assert.ok(!imagePosts(s.posts).some((b) => 'jpeg_base64' in b));
 });
 
-test('an incognito window is refused whatever blacklist.json says of incognito: a look and a picture; a normal tab of the same browser is read', async () => {
+test('an incognito window is refused: a look and a picture; a normal tab of the same browser is read', async () => {
   for (const incognito of [true, false]) {
-    // NO_RULES is deny mode whose file does not say `incognito`.
     const look = setup({ policy: ALL_ON, helper: { ...CHROME_FRONT, 'browser.front_tab': tab('docs.com', incognito) } });
     assert.deepEqual(await look.c.lookTarget(), incognito ? { why: 'incognito' } : CHROME_TARGET, `look ${incognito}`);
     const image = await running({ policy: ALL_ON, helper: { ...CHROME_FRONT, 'browser.front_tab': tab('docs.com', incognito) } });

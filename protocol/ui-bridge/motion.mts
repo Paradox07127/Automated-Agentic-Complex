@@ -55,13 +55,13 @@ export interface MmdSyncState {
 export const MMD_SYNC_IDLE: MmdSyncState = { running: false, character: null, total: 0, done: 0, failed: 0, stage: null, fraction: 0 };
 
 /** A tool's stages (`read` … `publish`), then `reload` while the avatar restarts after the tool exited; the conversion of the user's
- *  own model has `textures`, `motions` and `package` after `read`; a voice pack's are `upload` and `install`. */
+ *  own model has `textures`, `motions` and `package` after `read`. */
 export type ImportStage = 'read' | 'sample' | 'retarget' | 'compose' | 'write' | 'validate' | 'publish' | 'textures' | 'motions' | 'package'
-  | 'upload' | 'install' | 'reload';
+  | 'reload';
 
-export type ImportKind = 'motion' | 'mmd' | 'outfit' | 'package' | 'voice';
+export type ImportKind = 'motion' | 'mmd' | 'outfit' | 'package';
 
-/** `character.importState`: the motion, MMD, outfit, package or voice pack import running now; `stage` is null before the
+/** `character.importState`: the motion, MMD, outfit or package import running now; `stage` is null before the
  *  tool's first stage and while idle. */
 export interface ImportState {
   running: boolean;

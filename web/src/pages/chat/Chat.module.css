@@ -36,11 +36,13 @@
 
 /* The light theme's ground is Ground's light frost, laid on the shell's main so it runs on under the top; over the window's glass
    the real frost is behind the page. */
+/* jscpd:ignore-start: a selector on the shell cannot take Ground's class */
 :global(html[data-theme='light']:not([data-window-glass]) main):has(.root) {
   background:
     linear-gradient(180deg, var(--ef-k-b12), transparent 70px),
     radial-gradient(90% 80% at 62% 38%, var(--ef-k-gf-mid), var(--ef-k-gf) 55%, var(--ef-k-gf-edge));
 }
+/* jscpd:ignore-end */
 
 /* On the frost the dialog is a light grey panel under a white rim. */
 :global([data-theme='light']) .thread {
@@ -96,7 +98,7 @@
   border-top-color: var(--ef-k-b12);
 }
 
-/* No conversation at all: one centered empty state over NotSelected's backdrop mask. */
+/* No conversation at all: one centered empty state. */
 .empty {
   position: relative;
   display: flex;
@@ -107,21 +109,5 @@
 
 .tips {
   position: relative;
-}
-
-.emptyMask {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(200deg, var(--ef-g-sns-empty) 25%, transparent 65%);
-  pointer-events: none;
-}
-
-:global(html[data-art]) .emptyMask {
-  background: var(--ef-g-sns-empty);
-  mask: url('/art/pages/chat/sns-empty-mask.png') 0 0 / 100% 100% no-repeat;
-}
-
-:global([data-theme='light']) .emptyMask {
-  display: none;
 }
 

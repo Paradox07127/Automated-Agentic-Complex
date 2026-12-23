@@ -12,7 +12,7 @@ import type { ModelProvider, WireModelSettings } from '../wire';
 
 /** agentd dropped this provider's key with its old address, and none is saved since. */
 export const keyCleared = (models: WireModelSettings | null, provider: ModelProvider) =>
-  models?.key_cleared === true && models.provider === provider && !models.backends[provider]?.has_key;
+  models?.key_cleared?.includes(provider) === true && !models.backends[provider]?.has_key;
 
 export const keyNote = (models: WireModelSettings | null, provider: ModelProvider) =>
   models?.backends[provider]?.user_key ? i18next.t('settingsGroups:apiKey.fromPi') : models?.backends[provider]?.has_key ? i18next.t('settingsGroups:apiKey.stored') : keyCleared(models, provider) ? i18next.t('settings:model.keyCleared') : i18next.t('settingsGroups:apiKey.notSaved');
@@ -33,7 +33,7 @@ export function ApiKeyControl({ provider, label = 'API Key', disabled, pending, 
         const r = await saveModels({ ...slot, ...(address !== undefined && { base_url: address }), ...(key === '' ? { clear_key: true } : key !== null && { api_key: key }) });
         onSaved?.(r);
         reload('models');
-        return r.key_cleared ? { message: t('settings:model.keyCleared'), severity: 'warning' } : undefined;
+        return keyCleared(r, provider) && !keyCleared(models, provider) ? { message: t('settings:model.keyCleared'), severity: 'warning' } : undefined;
       }} />
   );
 }

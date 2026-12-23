@@ -1,4 +1,5 @@
 import { Fragment, useContext, type ReactNode } from 'react';
+import { shellReason } from '../../domain/errorText';
 import { useTranslation } from 'react-i18next';
 import type { SettingValue } from '../../bridge';
 import { getBridge } from '../../bridge';
@@ -10,7 +11,6 @@ import { SettingsCtx } from './ctx';
 import { DEV_ROWS, rowOf, useRowShown } from './registry';
 import { SavedMark } from './SetRow';
 import { SetSection } from './SetSection';
-import { shellFailure } from '../../features/character/labels';
 import { CHAR_SECTIONS, CUSTOM_ROWS, LOOK_SECTIONS, MORE_ROWS, PADS, type Pad, OFF_WHEN, rowDesc, rowTip, SHOWN_WHEN, TOUCH_PAIR, type CharTab } from './sections';
 import { RowControl, valueText } from './controls';
 import rowStyles from './rows.module.css';
@@ -160,7 +160,7 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
   };
 
   const adjustCamera = () =>
-    getBridge().app.action('adjust_camera').catch((e: unknown) => toast(t('scene.failed', { what: t('rows.adjustView'), reason: shellFailure(e) }), { severity: 'danger' }));
+    getBridge().app.action('adjust_camera').catch((e: unknown) => toast(t('scene.failed', { what: t('rows.adjustView'), reason: shellReason(e) }), { severity: 'danger' }));
 
   const section = (key: string, title: string, all: string[], first?: ReactNode) => {
     const ids = all.filter(shown);

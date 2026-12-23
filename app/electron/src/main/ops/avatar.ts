@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { ActionPlayed, ActionRow, Stats } from '../../common/c3.ts';
-import { decodePlaylist, motionID, type Playlist, SPEEDS } from '../../common/character.ts';
+import { decodePlaylist, motionID, SPEEDS } from '../../common/character.ts';
 import { isObject } from '../../common/json.ts';
 import { modValues } from '../../common/looks.ts';
 import { chainArgs, chainFailure, chainRefused, chainRejected, chainReply, playChainArg } from '../../common/motion-chain.ts';
@@ -16,10 +16,9 @@ import {
 import type { OpAnswer } from '../../common/op-types.ts';
 import type { EventSource } from '../../common/page.ts';
 import { PlaylistPlayer } from '../../common/playlist.ts';
-import type { HelperPort } from '../../common/push-to-talk.ts';
 import { configStore } from '../config-store.ts';
 import {
-  ActionFailure, type ActionProgress, type ActionSpeed, type HostLink, LINK_TIMING, type LinkEvent, type TransportOp,
+  ActionFailure, type ActionProgress, type ActionSpeed, type HostLink, type LinkEvent, type TransportOp,
 } from '../renderer/link.ts';
 import { playChain } from '../renderer/play-chain.ts';
 import type { PageOps, OpsContext } from './context.ts';
@@ -30,7 +29,7 @@ import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mt
 /** What the ops need of the host link. */
 export type AvatarHost = Pick<HostLink, 'hello' | 'hidden' | 'currentCharacter' | 'currentAppearance' | 'appearances'
   | 'layers' | 'hiddenLayers' | 'lastStats' | 'lastPipeline' | 'lastPlacement' | 'stopSpeech' | 'actions' | 'playAction' | 'stopAction' | 'playListed'
-  | 'setMotionOverrides' | 'playChain' | 'on' | 'controlAction' | 'actionProgress' | 'livePlays'>;
+  | 'setMotionOverrides' | 'playChain' | 'on' | 'controlAction' | 'actionProgress' | 'livePlays' | 'linked'>;
 
 /** From the hello's build and capabilities and the last `pipeline` and `placement`. */
 function avatarDetails(host: AvatarHost): OpAnswer<'avatar.details'> {
@@ -44,25 +43,9 @@ function avatarDetails(host: AvatarHost): OpAnswer<'avatar.details'> {
     livePose: hello && hello.capabilities.includes('live_pose') };
 }
 
-/** protocol.ts `AvatarStats`; `cpuShare`: the renderer's CPU as a share of one core. */
-const avatarStats = (s: Stats, cpuShare: number): Record<string, unknown> => ({ fps: s.fps, frameMs: s.fps > 0 ? 1000 / s.fps : 0, cpuPercent: cpuShare * 100,
+/** protocol.ts `AvatarStats`. */
+const avatarStats = (s: Stats): Record<string, unknown> => ({ fps: s.fps,
   ...(s.frame_ms_p95 !== null && { frameMsP95: s.frame_ms_p95 }), ...(s.gpu_ms !== null && { gpuMs: s.gpu_ms }), gpuLoad: s.gpu_load });
-
-/** A process's CPU seconds as `ac-helper` last answered them; each read refreshes them behind it. */
-export function processUsageReader(helper: HelperPort): (pid: number) => number | null {
-  const last = new Map<number, number>(), inFlight = new Set<number>();
-  return (pid) => {
-    if (!inFlight.has(pid)) {
-      inFlight.add(pid);
-      void helper.request('process.usage', { pids: [pid] }).then((r) => {
-        const row = r.ok ? r.result.usage.find((u) => u.pid === pid) : undefined;
-        if (row) last.set(pid, row.cpu_time_ns / 1e9);
-        else last.delete(pid);
-      }).finally(() => inFlight.delete(pid));
-    }
-    return last.get(pid) ?? null;
-  };
-}
 
 const TRANSPORT_OPS: readonly unknown[] = ['pause', 'resume', 'seek'];
 
@@ -103,8 +86,7 @@ function playlistOf(ctx: OpsContext): PlaylistHost | null {
   let h = playlistHosts.get(link);
   if (!h) {
     const made: PlaylistHost = h = { character: null, starts: 0, player: new PlaylistPlayer({
-      // decodePlaylist keeps only SPEEDS.
-      send: (id, speed, loop) => (link.currentCharacter === null ? null : link.playListed(link.currentCharacter, id, speed as ActionSpeed, loop)),
+      send: (id, speed, loop) => (link.currentCharacter === null ? null : link.playListed(link.currentCharacter, id, speed, loop)),
       stop: (playId) => link.stopAction(playId),
     }) };
     link.on((e) => {
@@ -147,7 +129,7 @@ export function stopDances(ctx: OpsContext): void {
 }
 
 /** Empty when config.json cannot be read. */
-const savedPlaylist = (ctx: OpsContext): Playlist => decodePlaylist(configStore.read(ctx.config.path)?.motion_playlist);
+const savedPlaylist = (ctx: OpsContext): OpAnswer<'character.getPlaylist'> => decodePlaylist(configStore.read(ctx.config.path)?.motion_playlist);
 
 /** The desktop play panel's rule: move motions and ones lacking assets do not play alone. */
 const playsAlone = (a: ActionRow): boolean => a.missing === null && a.section !== 'move';
@@ -182,15 +164,9 @@ export function avatarOps(ctx: OpsContext): PageOps {
   const fallback = () => ctx.library?.launched || null;
   const statsSource: EventSource = {
     subscribe: (onEvent) => {
-      // One per listener: a reading kept across a gap with no listener would average the whole gap into the next share.
-      let last: { pid: number; seconds: number; at: number } | null = null;
       const tick = () => {
         const stats = ctx.avatar?.lastStats;
-        if (!stats) return;
-        const pid = ctx.supervisor?.avatarPid?.(), seconds = pid === undefined ? null : ctx.cpuSeconds?.(pid) ?? null, before = last;
-        last = pid === undefined || seconds === null ? null : { pid, seconds, at: performance.now() / 1000 };
-        const share = last && before?.pid === last.pid ? Math.max(0, (last.seconds - before.seconds) / (last.at - before.at)) : 0;
-        onEvent({ event: 'stats', id: null, data: JSON.stringify(avatarStats(stats, share)) });
+        if (stats) onEvent({ event: 'stats', id: null, data: JSON.stringify(avatarStats(stats)) });
       };
       tick();
       const timer = setInterval(tick, 1000);
@@ -223,23 +199,6 @@ export function avatarOps(ctx: OpsContext): PageOps {
   const sameCharacter = (expected: string, id: string): string => {
     if (id !== expected) throw new BridgeFailure('character_changed', CHANGED());
     return id;
-  };
-
-  /** Waits while the renderer restarts, at most LINK_TIMING.relink. */
-  const linked = (link: AvatarHost): Promise<void> => {
-    if (link.hello !== null) return Promise.resolve();
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        off();
-        reject(new BridgeFailure('failed', i18n.t('appMain:avatar.linkLost')));
-      }, LINK_TIMING.relink * 1000);
-      const off = link.on((e) => {
-        if (e.kind !== 'hello') return;
-        clearTimeout(timer);
-        off();
-        resolve();
-      });
-    });
   };
 
   /** `motion_tool.py chain` with the proposal in a temporary file. */
@@ -296,10 +255,9 @@ export function avatarOps(ctx: OpsContext): PageOps {
     'avatar.actions': () => bridged(async () => {
       const table = await host().actions(current());
       return table.actions.map((a) => {
-        const defaultEnabled = a.default_enabled ?? true;
-        const row: OpAnswer<'avatar.actions'>[number] = { id: a.id, label: a.name, enabled: table.switches[a.id] ?? defaultEnabled, section: a.section,
-          trigger: a.trigger === '' ? null : a.trigger, durationS: a.duration, isNew: false,
-          missingReason: a.missing, playable: playsAlone(a), defaultEnabled };
+        const row: OpAnswer<'avatar.actions'>[number] = { id: a.id, label: a.name, enabled: table.switches[a.id] ?? a.default_enabled ?? true, section: a.section,
+          trigger: a.trigger === '' ? null : a.trigger, durationS: a.duration,
+          missingReason: a.missing, playable: playsAlone(a) };
         if (a.missing !== null) row.missing = true;
         if (a.required_reason !== null) row.requiredReason = a.required_reason;
         if (a.media !== undefined) row.media = a.media;
@@ -424,7 +382,7 @@ export function avatarOps(ctx: OpsContext): PageOps {
       const { start, speed } = playChainArg(value);
       const link = host();
       const character = sameCharacter(expected, characterOrFail());
-      await linked(link);
+      await link.linked().catch(() => { throw new BridgeFailure('failed', i18n.t('appMain:avatar.linkLost')); });
       if (!listed(link).includes('actions')) throw new BridgeFailure('not_implemented', UNLISTED());
       // Answers once she reports the play started; an `ack` error ends it at once.
       const end = await playChain(link, character, start, speed as ActionSpeed, () => true);

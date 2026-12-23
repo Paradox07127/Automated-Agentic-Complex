@@ -11,7 +11,7 @@ export function ApplyBar({ features = false }: { features?: boolean }) {
   const { model, agentdOff, pageReset: reset, goPage } = useSettings();
   const { t } = useTranslation(['settings', 'common', 'features']);
   const recovering = useBackendRecovering(agentdOff);
-  const switching = Object.keys(model.pending).length > 0 && (!agentdOff || recovering);
+  const switching = model.restarting.length > 0 && (!agentdOff || recovering);
   const status = (
     <span className={styles.status} role="status">
       {switching && (

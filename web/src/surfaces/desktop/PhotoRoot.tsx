@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import type { PhotoOverlayState } from '../../bridge/photo';
@@ -6,9 +6,7 @@ import { revealText } from '../../bridge/platformText';
 import { bridgeFailure } from '../../domain/errorText';
 import { Btn } from '../../ui';
 import panel from './DeskPanel.module.css';
-import { useNote } from './hooks/useNote';
-import { useOwnSize } from './hooks/useOwnSize';
-import { useRegions } from './hooks/useRegions';
+import { useOverlay } from './hooks/useOverlay';
 import { reasonText } from './reason';
 import { placeUnder } from './resizeLayout';
 import styles from './PhotoRoot.module.css';
@@ -23,30 +21,21 @@ type Shot = { busy: true } | { file: string } | { error: string } | null;
  *  screen with the page while it is open; Esc, 关闭 and a press outside the bar close it. */
 export function PhotoRoot() {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
-  const ref = useRef<HTMLDivElement>(null);
-  const bar = useRef<HTMLElement>(null);
-  const [state, setState] = useState<PhotoOverlayState | null>(null);
-  const size = useOwnSize(bar);
-  const [note, setNote] = useNote();
   const [shot, setShot] = useState<Shot>(null);
   const [closeFailed, setCloseFailed] = useState<string | null>(null);
   const photo = getBridge().photo;
+  // Each opening pushes a state and starts without a result.
+  const { ref, box, state, size, note, setNote } = useOverlay<PhotoOverlayState>((cb) =>
+    photo.onState((s) => {
+      cb(s);
+      setNote(null);
+      setCloseFailed(null);
+      setShot(null);
+    }));
   const close = () => {
     setCloseFailed(null);
     void photo.close().catch((e: unknown) => setCloseFailed(t('photo.closeFailed', { reason: reasonText(e) })));
   };
-  // Each opening pushes a state and starts without a result.
-  useEffect(
-    () =>
-      photo.onState((s) => {
-        setState(s);
-        setNote(null);
-        setCloseFailed(null);
-        setShot(null);
-      }),
-    [],
-  );
-  // The shell takes Esc itself once the panel has the keyboard; this covers the page when the key reaches it.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -56,7 +45,6 @@ export function PhotoRoot() {
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   });
-  useRegions(ref);
 
   if (!state) return <div ref={ref} className={panel.cover} />;
   const off = !state.capture;
@@ -88,7 +76,7 @@ export function PhotoRoot() {
   const place = placeUnder(state.anchor, size.w, size.h, { gap: BAR_GAP, edge: 0, flipTop: state.anchor.y - BAR_GAP - size.h });
   return (
     <div ref={ref} className={panel.cover} data-theme="dark">
-      <section ref={bar} className={`${panel.panel} ${styles.bar}`} data-region aria-label={t('photo.title')} style={place}>
+      <section ref={box} className={`${panel.panel} ${styles.bar}`} data-region aria-label={t('photo.title')} style={place}>
         <button type="button" className={panel.shut} aria-label={t('photo.title')} aria-disabled={off || undefined} aria-busy={busy || undefined}
           title={off ? t('shared.noCapture') : undefined} onClick={shoot}>
           <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" focusable="false">

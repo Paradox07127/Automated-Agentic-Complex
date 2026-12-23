@@ -70,7 +70,7 @@ def tool_definitions():
             "doc_id": {"type": "string", "minLength": 1, "maxLength": 128,
                        "description": "Manual document id from app_docs_search; opens the article in the app."},
             "guide_id": {"type": "string", "minLength": 1, "maxLength": 128,
-                         "description": "Deployment/tuning guide id (e.g. tts-deploy, motion-import, browser-extension); opens the guide on the website."},
+                         "description": "Deployment/tuning guide id (e.g. motion-import, browser-extension); opens the guide on the website."},
             "tab": {"type": "string", "enum": list(VALID_CODEX_TABS),
                     "description": "Tab of the announcement window: notice (news), manual, or trouble (recent errors and common problems)."},
             "prompt": {"type": "string", "minLength": 1, "maxLength": 300,
@@ -126,8 +126,8 @@ def tool_definitions():
         tool(
             "app_config_propose",
             "Propose a safe configuration change (only plugins.<id>, voice_provider in "
-            "['breeze_cpp','breeze_api','gsv_cpp','gsv_api','openai_speech','gsv_remote'], proactive_speech (whether you may "
-            "speak on your own at all; reminders still come), quiet_enabled, reply_language, or mute) and ask the user to confirm via an approval card before writing anything. "
+            "['breeze_cpp','breeze_api','gsv_cpp','gsv_api','openai_speech'], proactive_speech (whether you may "
+            "speak on your own at all; reminders still come), quiet_enabled (whether do not disturb turns on by itself in the hours the user set), reply_language, or mute) and ask the user to confirm via an approval card before writing anything. "
             "Never use this for API keys, tokens, passwords or secrets: use app_guide_action(kind='open_page') instead.",
             {
                 "changes": {"type": "object", "minProperties": 1, "maxProperties": 10},
@@ -481,7 +481,7 @@ def apply_config_changes(controller, changes):
     plugin_updates = {key.removeprefix("plugins."): value for key, value in changes.items()
                       if key.startswith("plugins.")}
     if "quiet_enabled" in changes:
-        server.gate.set_quiet(changes["quiet_enabled"], server.gate.quiet_settings[1])
+        server.set_quiet_hours(changes["quiet_enabled"], server.gate.quiet_settings[1])
     if "reply_language" in changes:
         controller.configure({"reply_language": changes["reply_language"]})
     if "mute" in changes:

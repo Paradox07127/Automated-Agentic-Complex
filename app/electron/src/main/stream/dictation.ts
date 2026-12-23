@@ -26,8 +26,7 @@ export class PanelDictation {
     this.publish = publish;
   }
 
-  /** `tap`: the helper ends the take on silence, as 按一下说话 does. */
-  async start(id: string, tap = false) {
+  async start(id: string) {
     this.cancel();
     const lose = (reason: string) => {
       void this.ports.recorder.cancel(sink);
@@ -40,7 +39,7 @@ export class PanelDictation {
       lost: () => lose('noDevice'),
     };
     const t: Take = this.take = { id, phase: 'opening', sink };
-    const why = await this.ports.recorder.start(sink, { locale: this.ports.locale, tap, preview: true });
+    const why = await this.ports.recorder.start(sink, { locale: this.ports.locale, preview: true });
     if (this.take !== t || why === 'cancelled') return;
     if (why !== null) return this.fail(t, REASONS[why]);
     t.phase = 'listening';

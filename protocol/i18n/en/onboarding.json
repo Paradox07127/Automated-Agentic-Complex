@@ -2,7 +2,6 @@
   "listSep": ", ",
   "page": {
     "finished": "First-time setup is complete",
-    "loading": "Loading first-time setup…",
     "region": "First-Time Setup │ {{step}}",
     "steps": "First-time setup steps",
     "skipGuide": "Skip Setup",
@@ -91,6 +90,7 @@
     "hidden": "Hidden"
   },
   "chat": {
+    "localCommand": "A command on this computer starts it now. Saving an address here replaces that command.",
     "modelId": "Model ID",
     "keyTooShort": "API Key is too short and was not saved",
     "keySaved": "API Key saved",
@@ -151,7 +151,6 @@
     "providerInfo": "All Operators share one voice provider, configurable in Features › Voice.",
     "pttKeyWin": "Only this shortcut can use Right Ctrl (or Right Alt) on its own",
     "pttKeyMac": "Only this shortcut can use Right ⌥ on its own",
-    "noHotkeys": "Global shortcuts aren’t supported on this platform",
     "change": "Change",
     "model": "Voice Base Model",
     "baseOffer": "About {{size}} to download (time depends on your connection); speech is then made on this computer, free of charge, and replies are not sent anywhere for it",
@@ -209,9 +208,6 @@
     "goConfigure": "Set Up"
   },
   "op": {
-    "busy": "The last step is still being processed; please try again shortly",
-    "invalid_state": "This step can’t do that; please reopen first-time setup",
-    "offline": "This step didn’t go through: this window can’t reach the app right now. Try again; if it keeps failing, quit and reopen the app.",
     "switchFailed": "Couldn’t switch the Operator: {{reason}}"
   }
 }

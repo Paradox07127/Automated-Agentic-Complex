@@ -10,8 +10,6 @@
   "downloadError": "下载出错",
   "child": {
     "crashLoop_other": "{{window}} 秒内崩溃 {{count}} 次",
-    "contractMismatch": "后台服务与当前应用的版本不一致，请重新安装应用",
-    "missingComponent": "缺少 {{id}} 组件",
     "notFound": "未找到可执行程序：{{path}}",
     "noPermission": "缺少运行权限：{{path}}",
     "cannotRun": "无法启动程序：{{path}}",
@@ -20,16 +18,17 @@
   "config": {
     "service": {
       "notObject": "服务 {{id}} 不是对象",
-      "badUrl": "服务 {{id}} 的地址无效",
-      "needsHttps": "服务 {{id}} 的地址须使用 https://（本机或局域网可使用 http://）",
-      "needsLocal": "服务 {{id}} 须填写带端口号的本机地址",
-      "noCommand": "服务 {{id}} 缺少启动命令"
+      "urlEmpty": "请填写服务地址（必填），例如 http://127.0.0.1:8000",
+      "scheme": "地址须以 http:// 或 https:// 开头",
+      "parts": "地址不得包含用户名、密码、查询参数或片段标识符",
+      "loopback": "本机命令须填写回环地址与端口号",
+      "https": "请改用 https://：不加密的 http:// 只能用于本机或局域网",
+      "command": "请填写启动命令"
     },
     "typeError": "字段 {{path}} 类型错误",
     "notHttp": "字段 {{path}} 不是 http(s) 地址",
     "notHttps": "字段 {{path}} 须为 https 地址或本机 http 地址",
     "voiceProvider": "已保存的「语音接口」不是可选的选项。请在「功能」重新选择「语音接口」",
-    "gsvVariant": "字段 {{path}} 不是 v5turbo 或 v5dev",
     "missingField": "缺少字段 {{key}}",
     "badJson": "JSON 无效",
     "catalogNeedsHost": "找不到角色画面程序，所以无法读取配置、无法显示角色。请重新安装应用后重试",
@@ -46,7 +45,6 @@
   },
   "desktopAction": {
     "quickInputArgs": "quickInput 的参数应是 {scopeId, files}",
-    "talkArg": "talk 的参数应是 start 或 stop",
     "ritual": {
       "working": "{{ta}}正在处理上一轮对话，请稍候",
       "speaking": "{{ta}}正在说话，请稍后再试",
@@ -57,19 +55,18 @@
     "cannotStop": "当前版本角色暂不支持停止动作"
   },
   "hotkey": {
-    "title": "快速输入快捷键注册失败",
+    "right": "右",
+    "title": "快捷键注册失败",
     "voiceTitle": "按住语音输入快捷键注册失败",
-    "invalid": "{{name}} 不是有效的快捷键格式，请前往「设置 › 快捷键」修改",
     "taken": "{{name}} 可能已被其他应用占用，请前往「设置 › 快捷键」更换",
     "pending": "系统组件无响应，未确认「{{keys}}」可用；按住试试，不行请重启应用"
   },
   "diagnostics": {
     "platform": "平台 {{os}}",
     "children": "子进程",
-    "codes": "错误码（error.jsonl：{{fields}}）",
+    "codes": "错误码（{{fields}}）",
     "count": "次数",
     "latest": "最近一次",
-    "errorLines": "错误行数：companion.log {{companion}}，agentd.log {{agentd}}",
     "dumps": "崩溃转储（logs/crashes）"
   },
   "handover": {
@@ -99,12 +96,6 @@
     "reminder": "提醒"
   },
   "onboarding": {
-    "steps": {
-      "operator": "角色",
-      "chat": "对话",
-      "voice": "声音",
-      "finish": "完成"
-    },
     "notSaved": "配置未能保存，请检查配置文件写入权限后重试"
   },
   "pushToTalk": {
@@ -177,10 +168,6 @@
     }
   },
   "cards": {
-    "approvalSource": "角色 │ 请求批准",
-    "operator": "角色",
-    "taskSource": "角色任务 │ {{title}}",
-    "coding": "请人工复核结果。",
     "voice": {
       "listening": "正在录音",
       "sent": "已发送",
@@ -202,6 +189,7 @@
     "base": {
       "ask": "需要下载语音合成模型",
       "askText": "约 {{size}}（来源：{{sources}}），下载完成前{{ta}}将仅以文字回复。",
+      "askTextRetired": "「细腻」档已移除，由这个模型代替：约 {{size}}（来源：{{sources}}），下载完成前{{ta}}将仅以文字回复。",
       "downloading": "正在下载语音合成模型",
       "downloadingText": "下载完成前以文字回复",
       "failed": "语音合成模型下载失败",
@@ -215,19 +203,9 @@
     }
   },
   "stack": {
-    "computerUse": {
-      "observing": "正在查看",
-      "executing": "正在操作",
-      "verifying": "正在检查结果",
-      "paused": "已暂停",
-      "failed": "操作未完成"
-    },
-    "speech": {
-      "http_401": "语音服务令牌无效",
-      "http_503": "语音服务暂不可用",
-      "unreachable": "语音服务连接失败"
-    },
-    "speechFailed": "语音播报失败：{{why}}",
+    "voiceChanged": "口型同步接口已移除，语音已改用应用内置的 Breeze",
+    "voiceUnspoken": "当前语音不会说日语，日语回复只显示文字",
+    "voiceUnspokenText": "想听到声音，可在「设置 › 通用 › {{ta}}回复用的语言」换一种语言，或在「功能 › 语音」换一种语音",
     "lookReceipt": "正在识读：{{title}}",
     "drop": "拖给{{ta}}",
     "dropItems_other": "{{count}} 项",
@@ -241,11 +219,6 @@
     "idCard": "[已遮蔽:身份证]",
     "ssn": "[已遮蔽:社会安全号]",
     "card": "[已遮蔽:银行卡]",
-    "address": "[已遮蔽:地址]",
-    "shellCredential": "[凭据已遮蔽]",
-    "shellValue": "[已遮蔽]",
-    "shellSecret": "[密钥已遮蔽]",
-    "shellEmail": "[邮箱已遮蔽]",
-    "shellPhone": "[电话已遮蔽]"
+    "address": "[已遮蔽:地址]"
   }
 }

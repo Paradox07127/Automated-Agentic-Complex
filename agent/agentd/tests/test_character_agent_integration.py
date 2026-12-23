@@ -1,5 +1,7 @@
 """Product HTTP, role delivery and harness switching, using isolated domain state."""
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import threading
 import time
@@ -12,6 +14,7 @@ from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from character_agent.integration import CharacterAgentController
 from character_agent.services.settings import RuntimeSettings
+from components.index import Index
 from infra import plugins
 from personal.history import PAGE_MAX, History
 from personal.memory import Memory
@@ -123,11 +126,11 @@ class IntegrationTests(IntegrationFixture):
                 stack.refresh()
                 return [c for c in stack.view()['cards'] if c['kind'] == 'question']
             [card] = until(self, cards, timeout=3)
-            self.assertEqual(card['item']['interaction_kind'], 'approval')
-            self.assertEqual((card['item']['title'], json.loads(card['item']['preview_text'])['raw_input']),
+            preview = card['request']['data']['preview']
+            self.assertEqual((preview['title'], preview['raw_input']),
                              ('忘记记忆', {'内容': '报告先给结论'}))
             status, body = self.request('POST', f"/agent/interactions/{card['id']}/answer",
-                                        {'expected_version': card['item']['revision'], 'answers': {'decision': ['allow']}})
+                                        {'expected_version': card['request']['revision'], 'answers': {'decision': ['allow']}})
             self.assertEqual(status, 200, body)
             until(self, lambda: outcome, timeout=3)
         self.assertEqual(outcome.get('outcome'), 'forgotten', outcome)
@@ -141,10 +144,10 @@ class IntegrationTests(IntegrationFixture):
 
     def test_history_clear_takes_what_was_said_out_of_a_memory_extraction_s_detail_and_keeps_the_run(self):
         detail = {'user_input': '', 'request': json.dumps({'evidence': {'turns': ['我住在杭州']}}, ensure_ascii=False),
-                  'request_truncated': False, 'proposals': [], 'context_refs': [], 'output': '{"facts": []}'}
+                  'proposals': [], 'output': '{"facts": []}'}
         with self.server.memory.lock:
             self.server.memory.db.execute("INSERT INTO memory_agent_runs VALUES(?,?,?,?,?,?,'committed',?,?,?,NULL)",
-                ('extract', 'pi', 'native', 'aster', time.time(), time.time(), 'memory_extract-v2', 'sha',
+                ('extract', 'pi', 'native', 'aster', time.time(), time.time(), 'memory_extract', 'sha',
                  json.dumps(detail, ensure_ascii=False)))
             self.server.memory.db.commit()
         self.assertIn('我住在杭州', json.dumps(self.request('GET', '/memory/runs/extract')[1], ensure_ascii=False))
@@ -510,6 +513,19 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(self.sessions[1].calls[0]['history'][0][0]['content'], '第一轮')
         self.assertEqual(len(history_rows(self.server.history)), 2)
 
+    def test_a_chinese_message_after_a_japanese_one_starts_breeze_before_she_answers(self):
+        self.server.speech = test_server.FakeRelay()
+        self.server.speech.engine = SimpleNamespace(provider='breeze_cpp', wire_provider='local-breeze')
+        self.line('ありがとうございます')
+        with patch.object(self.server.voice, 'wake') as wake:
+            answer, woken = self.script, []
+            def script(session, prompt, options):
+                woken.append(wake.call_count)
+                yield from answer(session, prompt, options)
+            self.script = script
+            self.line('今天天气怎么样')
+        self.assertEqual(woken, [1])
+
     def test_a_model_stays_with_the_kernel_it_was_picked_for(self):
         put = lambda body: self.assertEqual(self.request('PUT', '/character/runtime', body)[0], 200)  # noqa: E731
         put({'model': 'pi-picked'})
@@ -675,6 +691,35 @@ class IntegrationTests(IntegrationFixture):
         task = self.busy_foreground()
         put({'model': 'another-model'})
         until(self, lambda: self.state(task['run_id']) == 'cancelled', timeout=HANG)
+
+    def test_a_new_system_proxy_is_used_by_the_next_request_and_the_next_reply_while_a_running_one_goes_on(self):
+        asked = []
+
+        class Proxy(BaseHTTPRequestHandler):
+            def do_GET(self):
+                asked.append(self.path)
+                self.send_error(404)
+
+            def log_message(self, *_):
+                pass
+
+        proxy = ThreadingHTTPServer(('127.0.0.1', 0), Proxy)
+        threading.Thread(target=proxy.serve_forever, daemon=True).start()
+        self.addCleanup(proxy.server_close)
+        self.addCleanup(proxy.shutdown)
+        environ = {k: v for k, v in os.environ.items() if not k.lower().endswith('_proxy')}
+        with patch.dict(os.environ, {**environ, 'http_proxy': 'http://127.0.0.1:9'}, clear=True):
+            index = Index('http://components.test/index.json')
+            task = self.busy_foreground()
+            runtime = self.controller.runtime
+            self.assertEqual(self.request('PUT', '/network/proxies', {'HTTP_PROXY': f'http://127.0.0.1:{proxy.server_port}'})[0], 204)
+            index.refresh()
+            self.assertEqual(asked, ['http://components.test/index.json'])
+            self.assertEqual((self.state(task['run_id']), self.sessions[0].closed), ('running', 0))
+            self.gates['TASK'].set()
+            until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=HANG)
+            self.assertIsNot(self.controller._ensure_runtime(), runtime)
+            self.assertIs(self.controller._ensure_runtime(), self.controller.runtime)
 
     def test_a_key_in_input_steered_into_the_foreground_is_masked(self):
         from character_agent.integration import STEER_NOTE
@@ -1047,9 +1092,12 @@ class JobReportTests(IntegrationFixture):
     def settled(self):
         until(self, lambda: not self.server._live_lines, HANG)
 
-    def handed_off(self):
+    def handed_off(self, meanwhile=lambda: None):
+        told = threading.Event()
+
         def work(session, prompt, options):
             if 'background_assignment' in prompt:
+                told.wait(HANG)
                 yield {'type': 'result', 'success': True, 'final_text': '资料整理好了，写在 notes.md。', 'usage': {}}
             elif '<event kind="job_report">' in prompt:
                 yield from chat(session, prompt, options)
@@ -1059,6 +1107,8 @@ class JobReportTests(IntegrationFixture):
         self.script = work
         conversation = self.server.history.conversations.active
         body, _ = self.line('帮我在后台整理一下资料')
+        meanwhile()
+        told.set()
         [job] = until(self, lambda: [j for j in self.controller.jobs.store.list(private=True)
                                      if j['state'] not in ('queued', 'running')], 3)
         self.assertIn(job['state'], ('succeeded', 'needs_review'))
@@ -1096,6 +1146,14 @@ class JobReportTests(IntegrationFixture):
         with patch.object(self.server, 'claim_line', return_value=True) as claim:
             self.server._schedules_due(None)
         claim.assert_not_called()
+
+    def test_a_job_whose_conversation_was_cleared_meanwhile_starts_no_report(self):
+        self.handed_off(self.server.clear_history)
+        for _ in range(3):
+            self.server._schedules_due(None)
+            self.settled()
+        self.assertEqual([item['data'] for item in self.server.feed.since(0)
+                          if item['event'] == 'line' and item['data']['line_id'].startswith('job-report-')], [])
 
     def test_a_finished_job_is_shown_not_said_with_proactive_speech_off(self):
         published = []

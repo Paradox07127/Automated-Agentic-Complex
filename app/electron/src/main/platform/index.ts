@@ -3,11 +3,12 @@ import { execFile } from 'node:child_process';
 import { chmodSync, readlinkSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir, hostname } from 'node:os';
-import { dirname, join, posix, win32 } from 'node:path';
+import { join, posix, win32 } from 'node:path';
 import type {
   App, BaseWindow, BrowserWindow, BrowserWindowConstructorOptions, NativeImage, Rectangle, SystemPreferences, Tray, WebContents,
 } from 'electron';
 import { appKitY, type HelperY, helperY } from '../../common/attention.ts';
+import { VOICE_INPUT_SINCE } from '../../common/bridge.ts';
 import { IDS } from '../../common/config.ts';
 import type { PanelKind } from '../../common/desktop-layout.ts';
 import { i18n } from '../../common/i18n.ts';
@@ -151,11 +152,6 @@ export function forgetLoginItem(app: Pick<App, 'setAppUserModelId' | 'setLoginIt
   app.setLoginItemSettings({ path: launcher, openAtLogin: false });
 }
 
-/** The packaged app around `resources`: the .app bundle on macOS (`Contents/Resources`), the portable directory on Windows. */
-export function packagedAppDir(resources: string, platform: ShellPlatform = shellPlatform()): string {
-  return platform === 'windows' ? dirname(resources) : dirname(dirname(resources));
-}
-
 /** Where a packaged app (`contents`) keeps its build number and how to read it: CFBundleVersion of `Info.plist` (XML, as
  *  package_app.py writes it) on macOS; on Windows, which has no Info.plist, the host component's `version`. Null without one. */
 export function buildRecord(contents: string, log: (line: string) => void, platform: ShellPlatform = shellPlatform()):
@@ -273,6 +269,11 @@ export function grantPrompts(platform: ShellPlatform = shellPlatform()): boolean
 export function privacyListsTakeDrops(version: string): boolean {
   const [major = 0, minor = 0] = version.split('.').map(Number);
   return major < 27 || (major === 27 && minor < 3);
+}
+
+/** Whether the helper can record and recognize speech here. `version` is `process.getSystemVersion()`. */
+export function takesVoice(version: string, platform: ShellPlatform = shellPlatform()): boolean {
+  return platform !== 'mac' || parseInt(version, 10) >= VOICE_INPUT_SINCE;
 }
 
 /** Terminal runs `command` the user confirmed. */

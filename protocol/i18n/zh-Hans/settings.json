@@ -2,7 +2,7 @@
   "general": {
     "uiLang": {
       "desc": "控制主窗口、桌面气泡与菜单的显示语言",
-      "info": "跟随系统：自动选用系统首选列表中首个受支持的语言，若均不支持则使用 English。当回复语言设为「跟随对话」且尚未启用语音或发起对话时，{{ta}}亦将优先使用此语言。"
+      "info": "跟随系统：自动选用系统首选列表中首个受支持的语言，若均不支持则使用 English。当回复语言设为「跟随对话」且尚未发起对话时，{{ta}}亦将使用此语言。"
     }
   },
   "listSep": "、",
@@ -97,52 +97,6 @@
     }
   },
   "api": {
-    "reason": {
-      "invalid_runtime_settings": "设置参数无效",
-      "provider_not_supported_by_harness": "当前 AI 引擎不支持所选服务提供方",
-      "handle_required": "请点击「选择」重新指定可执行文件",
-      "invalid_base_url": "API 地址须以 https:// 开头（本机地址可使用 http://）",
-      "invalid_output_budget": "最大输出长度须在 128–32768 之间",
-      "invalid_pattern": "窗口标题匹配规则不是有效的正则表达式",
-      "invalid_payload": "请求内容无效",
-      "credentials_rejected": "服务端拒绝当前凭据，请重新登录或更新 API Key",
-      "model_access_denied": "无权访问所选模型",
-      "provider_unreachable": "无法连接模型服务",
-      "provider_request_failed": "模型服务返回了错误。请稍后再试；一直失败时请检查所选模型和 API Key",
-      "sign_in_pending": "已有登录流程进行中",
-      "hook_file_unavailable": "后台服务未找到该工具的配置文件",
-      "hook_settings_unreadable_or_changed": "配置文件正被其他程序占用或修改",
-      "invalid_scope": "所选文件夹不可用",
-      "scope_expired": "该目录授权已过期",
-      "no_attention": "后台观察模块未运行",
-      "acp_install_unsupported": "该智能体无可用安装包",
-      "acp_installer_missing": "本机未安装 npm 或 uv",
-      "runtime_unavailable": "AI 引擎暂不可用",
-      "auth_required": "AI 引擎尚未登录",
-      "models_unavailable": "当前 AI 引擎未提供模型列表",
-      "account_mismatch": "当前登录的账号与所选登录配置不匹配",
-      "auth_unavailable": "暂时无法连接登录服务",
-      "invalid_api_key": "API Key 格式无效或超出长度限制",
-      "invalid_context_window": "上下文长度须在 1,024 至 10,000,000 之间",
-      "invalid_identity": "无法解析登录服务返回的账号信息",
-      "invalid_model": "模型 ID 格式无效或超出长度限制",
-      "invalid_pi_provider": "Pi 目录提供方名称仅支持字母、数字、- 与 _",
-      "invalid_provider": "不支持所选模型服务",
-      "invalid_reasoning": "「思考」仅支持开启或关闭",
-      "invalid_acp_agent": "还没有选 ACP 智能体，或选的智能体已不在列表里；请在「ACP 智能体」里选一个",
-      "invalid_registration": "无法解析登录服务返回的注册信息",
-      "invalid_revocation_endpoint": "登录服务返回的登出地址无效",
-      "invalid_supports_images": "「图像输入」仅支持开启或关闭",
-      "invalid_token_response": "无法解析登录服务返回的凭据",
-      "llm_ensure_failed": "未能启动自建模型接口",
-      "llm_service_off": "尚未填写自建模型接口（兼容 API）的服务地址",
-      "sign_in_denied": "登录请求已被拒绝",
-      "sign_in_expired": "登录超时已失效，请重新发起登录",
-      "unknown_profile": "未找到对应的登录配置",
-      "model_list_unavailable": "当前模型服务未提供可用模型列表，请手动填写模型 ID",
-      "semantic_incomplete": "模型未返回完整响应",
-      "model_error": "模型服务的回复格式不对或中途断了，请换个模型再试"
-    },
     "noNative": "设置服务无响应",
     "offline": "后台服务未运行",
     "refused": "后台服务未接受此项修改",
@@ -212,11 +166,6 @@
     "deletes": "关闭将删除数据",
     "restart": "⟳ 重启后台服务后生效"
   },
-  "helper": {
-    "title": "系统辅助组件",
-    "reason": "尚未检测到所需系统辅助能力，请先检查对应系统权限是否已授予",
-    "action": "查看系统权限"
-  },
   "search": {
     "placeholder": "搜索设置",
     "deletes": "关闭删数据",
@@ -236,7 +185,8 @@
     "unreadTip": "{{label}}：尚未读取后台设置",
     "unread": "未读取",
     "pluginOff": "「{{plugin}}」已关闭，在「{{group}}」开启",
-    "turnOnAbove": "请先在「功能」里开启「{{plugin}}」"
+    "turnOnAbove": "请先在「功能」里开启「{{plugin}}」",
+    "voiceNeedsMacos": "语音输入需要 macOS 26 或更新"
   },
   "overlays": {
     "failed": "未能完成「{{action}}」：{{reason}}。请再试一次；反复出现时复制诊断信息"
@@ -264,7 +214,7 @@
     "confirm": "关闭并删除"
   },
   "voiceSlow": {
-    "title": "仍要开启语音？",
+    "title": "仍要开启角色语音输出？",
     "note": "当前设备未检测到合适的独立显卡，语音合成速度可能较慢，每句话预计需等待 5–6 秒方可开始播放。",
     "confirm": "仍然开启"
   },
@@ -284,21 +234,13 @@
     "defaults": "默认设置"
   },
   "services": {
-    "problem": {
-      "urlEmpty": "请填写服务地址（必填），例如 http://127.0.0.1:8000",
-      "scheme": "地址须以 http:// 或 https:// 开头",
-      "parts": "地址不得包含用户名、密码、查询参数或片段标识符",
-      "loopback": "本机命令须填写回环地址与端口号",
-      "https": "请改用 https://：不加密的 http:// 只能用于本机或局域网",
-      "command": "请填写启动命令"
-    },
     "saveReason": {
       "config_unreadable": "无法读取配置文件",
       "write_failed": "写入配置文件失败",
       "token_not_cleared": "未能清除旧的语音令牌，服务地址未更改",
       "unknown_service": "应用未识别该服务"
     },
-    "tokenCleared": "口型同步接口地址已更改，原有令牌已清除，请在「功能 › 语音」中重新保存令牌",
+    "tokenCleared": "{{name}}地址已更改，原有令牌已清除，请在「功能 › 语音」中重新保存令牌",
     "tokenRemoved": "已移除{{name}}的地址，保存的令牌或 API Key 也已清除",
     "notSaved": "未能保存{{name}}：{{why}}",
     "noReply": "客户端无响应",
@@ -311,7 +253,6 @@
   "kernelActions": {
     "copied": "已复制：{{cmd}}",
     "ran": "已在终端运行：{{cmd}} │ 登录后请点击「重新检测」",
-    "pasteToRun": "已复制「{{cmd}}」 │ 当前环境无法直接拉起终端，请粘贴至终端运行后点击「重新检测」",
     "switchTo": "改用 {{name}}",
     "switched": "已改用 {{name}}",
     "recheckFailed": "重新检测失败：后台服务无响应",
@@ -473,7 +414,6 @@
     "revoke": "撤销授权",
     "revoked": "已撤销授权",
     "revokeFailed": "未能撤销授权",
-    "noPicker": "当前平台不支持原生文件夹选择器",
     "add": "添加文件夹",
     "desc": "添加的文件夹在撤销前一直有效；拖给{{ta}}的文件 24 小时后到期",
     "folder": "目录",
@@ -622,7 +562,7 @@
     },
     "mute": "静音 只显示文字 仅文字 语音 语音播报",
     "voice_volume": "音量 声音大小 响度 大声 小声 语音",
-    "tts": "tts TTS 语音服务 GPT-SoVITS 接口 OpenAI 兼容接口 口型同步接口 应用内置 本机引擎 提供方 令牌 测试 无法连接 重新连接",
+    "tts": "tts TTS 语音服务 GPT-SoVITS 接口 OpenAI 兼容接口 应用内置 本机引擎 提供方 令牌 测试 无法连接 重新连接",
     "uiLang": "界面 语言 显示语言 中文 英文 日文 English 日本語 ui_language",
     "replyLang": "回答 语言 中文 英文 日文 English 日本語 reply_language 内核 识别语言 语音识别 按住语音输入 语音语言",
     "speakWhen": "主动发言 主动提示 仅响应对话 主动程度 均衡 高频 静默",
@@ -693,11 +633,11 @@
     "unpricedOut": "估价 单价 价格 用量 unpriced_usd_per_mtok",
     "workspace": "workspace 工作目录 文件夹 AgenticComplex",
     "exe": "路径",
-    "voiceProvider": "语音服务 TTS GPT-SoVITS 接口 OpenAI 兼容接口 口型同步接口 应用内置 引擎 本机引擎 提供方 运行方式 声音模型 底模",
-    "gsvVariant": "快速 细腻 v5turbo v5dev 应用内置 底模 步数 语音合成",
+    "voiceProvider": "语音服务 TTS GPT-SoVITS 接口 OpenAI 兼容接口 应用内置 引擎 本机引擎 提供方 运行方式 声音模型 底模",
     "voiceModelSource": "下载来源 镜像 hf-mirror Hugging Face Breeze 语音模型 下载",
+    "voiceUnload": "语音模型 自动卸载 释放 内存 显存 常驻 空闲 闲置 Breeze GPT-SoVITS",
     "voiceInlineSounds": "句中声音 笑 叹气 咳嗽 Breeze 语音",
-    "svc_tts": "tts TTS 语音 语音服务 GPT-SoVITS 接口 OpenAI 口型同步接口 地址 本机 命令 高级 日志 令牌 API Key 测试",
+    "svc_tts": "tts TTS 语音 语音服务 GPT-SoVITS 接口 OpenAI 地址 本机 命令 高级 日志 令牌 API Key 测试",
     "svc_motion": "Kimodo 动作 地址 本机 命令 高级 日志",
     "motionBackend": "动作 生成 对话 motion generated",
     "motionAmbient": "动作 空闲 自己 新动作 生成 电源",
@@ -806,58 +746,9 @@
     "about-you": "档案"
   },
   "runtimeError": {
-    "native_login_required": "尚未登录该 AI 引擎",
-    "missing_api_key": "尚未保存该服务的 API Key",
-    "credentials_rejected": "服务端拒绝当前凭据，请重新登录或更新 API Key",
-    "subscription_sharing_usage_limit_exceeded": "订阅共享额度已用尽",
-    "subscription_sharing_usage_unavailable": "订阅共享额度暂不可用",
-    "sign_in_required": "请先登录 ChatGPT",
-    "plan_usage_not_enabled": "ChatGPT 尚未授权订阅用量",
-    "runtime_protocol_unavailable": "AI 引擎通信入口不可用，请前往 设置 › AI 引擎 点击「重新检测」",
-    "codex_model_catalog_unavailable": "无法读取 AI 引擎模型目录，请前往 设置 › AI 引擎 点击「重新检测」",
-    "provider_profile_requires_api_key": "所选模型服务需要配置 API Key",
-    "local_runtime_missing": "未找到本机可执行文件",
-    "bundled_runtime_missing": "应用未内置该 AI 引擎",
     "runtime_missing": "未安装",
     "plugin_off": "需重启后台服务后生效",
     "runtime_discovery_pending": "正在检测本地 AI 引擎…",
-    "character_context_unavailable": "还没有加载角色：请在「角色」页导入角色包；若那里已列出角色，请稍候",
-    "product_login_required": "尚未在应用内登录该 AI 引擎，或登录已过期",
-    "product_login_checking": "正在检查登录状态…",
-    "product_login_not_selected": "当前账号来源未设置为「在应用内登录」",
-    "login_pending": "已有登录流程进行中，请先完成或取消",
-    "login_denied": "登录未完成：已在浏览器取消或未授权",
-    "login_timeout": "登录超时（5 分钟内未在浏览器完成），请重试",
-    "login_rejected": "AI 引擎拒绝发起登录，请更新该工具后重试",
-    "login_failed": "登录进程异常退出，请重试；若仍失败，可在终端登录后改用「复用本机 CLI 登录」",
-    "browser_unavailable": "无法打开系统浏览器，请先设置默认浏览器",
-    "deepseek_desktop_missing": "未检测到 DeepSeek 客户端，请先前往 deepseek.com 下载安装",
-    "logout_failed": "登出超时（30 秒内未完成），请重试",
-    "logout_unsupported": "该 ACP 智能体不支持在应用内登出，请使用其原生方式登出",
-    "unknown_auth_method": "该 ACP 智能体未提供此登录方式，请点击「重新检测」后重试",
-    "local_node_missing": "未找到本机 Node 可执行文件",
-    "pi_provider_model_required": "Pi 需要同时指定服务提供方与模型",
-    "pi_connection_missing": "Pi 缺少可用连接：请填写服务提供方，或在 设置 › AI 引擎 中配置 ChatGPT 订阅或 API Key",
-    "pi_models_unreadable": "无法读取 Pi 的 models.json，请检查文件格式",
-    "acp_agent_missing": "未选择 ACP 智能体，或所选智能体已失效",
-    "acp_auth_required": "该 ACP 智能体尚未登录",
-    "missing_anthropic_api_key": "尚未保存 Anthropic API Key",
-    "missing_provider_api_key": "尚未保存该服务的 API Key",
-    "unsupported_anthropic_endpoint": "API 凭据仅支持 Anthropic 官方地址",
-    "secret_store_unavailable": "系统凭据存储无法访问",
-    "credential_permissions": "无法读取本地凭据文件",
-    "runtime_settings_unreadable": "无法读取 AI 引擎配置文件",
-    "model_no_tools": "这个模型不能用工具：{{ta}}只能聊天，去 AI 引擎换一个模型",
-    "local_no_auth_requires_compatible": "「本地无需密钥」仅支持兼容 API",
-    "unauthenticated_provider_requires_loopback": "无密钥连接仅支持本地回环地址",
-    "native_login_requires_native_provider": "兼容 API 不支持复用本机 CLI 登录",
-    "select_model": "尚未选择模型",
-    "credentials_missing": "该连接尚未配置 API Key",
-    "pi_model_unavailable": "Pi 未找到所选模型",
-    "pi_runtime_unavailable": "Pi 启动失败，请重新检测",
-    "sdk_startup_timeout": "AI 引擎启动超时，请重新检测",
-    "pi_runner_error": "Pi 运行异常，请重新检测",
-    "pi_node_version_mismatch": "Node 版本过低，Pi 需要 22.19 或更高版本",
     "unknown": "AI 引擎暂不可用，原因未知。请点「重新检测」；仍不行请在「设置 › 关于」复制诊断信息"
   },
   "runtimeFix": {
@@ -971,7 +862,7 @@
     "webSearchKey": "所选搜索服务的 API 密钥；填好后按回车或点别处即保存",
     "voiceMode": "选择该语音合成服务的运行方式",
     "lookScale": "调节桌面角色在屏幕上的显示大小",
-    "quietRange": "该时段内{{ta}}不会主动发起交互"
+    "quietRange": "这段时间自动免打扰"
   },
   "feature": {
     "liveKey": "需要密钥",
@@ -1110,7 +1001,7 @@
       "screen_awareness": {
         "tabs": "「回顾」「项目」页签",
         "key": "「回顾」键",
-        "ring": "「免打扰 › 暂停观察」（暂停 1 小时）",
+        "ring": "「免打扰」（期间不看屏幕）",
         "brief": "「时间」页签与排除名单"
       },
       "screen_reading": {
@@ -1179,11 +1070,6 @@
     "stops": "关闭后，{{names}}也将同步停用。",
     "turnOn": "开启",
     "turnOff": "关闭",
-    "observePause": "暂停观察 1 小时",
-    "observeResume": "继续观察（暂停到 {{time}}）",
-    "observePauseFailed": "没有暂停观察：{{reason}}。请稍后再试",
-    "observeResumeFailed": "没有继续观察：{{reason}}。请稍后再试",
-    "observeHeld": "观察仍暂停到 {{time}}：免打扰开着。要现在就观察，右键点她，选「结束免打扰」",
     "cliPath": "命令行程序路径",
     "turnOnWith": "连同{{names}}一起开启",
     "pickKernel": "前往 AI 引擎选择",

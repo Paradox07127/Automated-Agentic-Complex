@@ -93,8 +93,7 @@ class WindowTest(HistoryServerCase):
                 ("tap", cue("tap", "They touched you.", "React."), ("tap", "嗯？")),
                 ("tap", cue("tap", "They touched you.", "React.", region="hair"), None),
                 ("ritual", cue("morning", "First touch today.", "Greet them."), None),
-                ("ritual", cue("birthday", "It is their birthday.", "Wish them well."), None),
-                ("ritual", cue("first_meeting", "They just set you up.", "Say hello."), None)):
+                ("ritual", cue("birthday", "It is their birthday.", "Wish them well."), None)):
             self.assertIsNot(self.server.start_line(uuid.uuid4().hex, text, source=source, scripted=scripted), False)
             self.assertTrue(wait_for(lambda: not self.server._live_lines))
         self.assertEqual({r["state"] for r in self.rows()}, {"completed"})
@@ -180,7 +179,7 @@ class UnfinishedTurnTest(HistoryServerCase):
         old, thread = self.server, self.thread
 
         def drop():
-            old.history, old.closing = None, True  # the old line writes nothing more, as in a killed process
+            old.history = None  # the old line writes nothing more, as in a killed process
             release.set()
             wait_for(lambda: not old._live_lines)
             old.shutdown()
@@ -198,10 +197,10 @@ class UnfinishedTurnTest(HistoryServerCase):
         return [(t["turn_id"], t["user_text"], t["reply"], t["raw_reply"], t["state"])
                 for t in self.server.history.page()[0]]
 
-    def hold_reply(self, text, **body):
-        """A /say whose reply stops after its first chunk, which ends a clause; its line_id."""
+    def hold_reply(self, text, **options):
+        """A turn whose reply stops after its first chunk, which ends a clause; its line_id."""
         self.fake.chunks, self.fake.hold = self.LONG, threading.Event()
-        status, said = self.request("POST", "/say", {"text": text, **body})
+        status, said = self.server.say(text, **options)
         self.assertEqual(status, 202)
         self.assertTrue(wait_for(lambda: any(e["event"] == "line" and e["data"].get("text_delta")
                                              and e["data"].get("line_id") == said["line_id"]
@@ -297,8 +296,8 @@ class UnfinishedTurnTest(HistoryServerCase):
         self.assertEqual(self.turns(), [(line_id, "", "", None, "cancelled")])
         self.assertEqual(self.store().execute("SELECT COUNT(*) FROM history_fts").fetchone()[0], 0)
 
-    def test_a_turn_said_not_to_be_remembered_stores_no_row_mid_reply_or_after(self):
-        self.hold_reply("这句别记", no_memory=True)
+    def test_a_turn_not_to_be_remembered_stores_no_row_mid_reply_or_after(self):
+        self.hold_reply("这句别记", remember=False)
         self.assertEqual(self.rows(), [])
         self.finish_reply()
         self.assertEqual(self.rows(), [])

@@ -55,11 +55,11 @@ class VoiceSettingsTest(unittest.TestCase):
             self.server = AgentdServer(("127.0.0.1", 0), **TOKENS)
         self.addCleanup(self.server.server_close)
         self.server.speech = SpeechRelay("http://127.0.0.1/tts", epoch=1, character="voice_a", language="zh",
-                                         token="old-token")
-        self.server.voice_kind = "gsv_remote"
+                                         token="old-token", engine=unittest.mock.Mock())
+        self.server.voice_kind = "gsv_api"
         self.server.tts_credentials = {service: TtsCredential(Path(self.enterContext(tempfile.TemporaryDirectory()))
                                                               / f"{service}-token", MemorySecrets())
-                                       for service in ("tts", "tts_api", "tts_openai", "tts_breeze")}
+                                       for service in ("tts_api", "tts_openai", "tts_breeze")}
 
     def request(self, path, body, token="ui-token"):
         payload = json.dumps(body).encode()
@@ -77,32 +77,31 @@ class VoiceSettingsTest(unittest.TestCase):
         relay = self.server.speech
         with tempfile.TemporaryDirectory() as tmp:
             make_private_dir(tmp)  # as agentd makes its state directory
-            credential = self.server.tts_credentials["tts"] = TtsCredential(Path(tmp) / "tts-token", MemorySecrets())
+            credential = self.server.tts_credentials["tts_api"] = TtsCredential(Path(tmp) / "tts-token", MemorySecrets())
             credential.put("old-token")
-            self.assertEqual(self.request("/voice/token", {"token": "new-token"}),
+            self.assertEqual(self.request("/voice/token", {"token": "new-token", "service": "tts_api"}),
                              (200, {"ok": True}))
             self.assertEqual(credential.get(), "new-token")
             assert_private(self, credential.ref)
             self.assertEqual(relay.token, "new-token")
-            self.assertEqual(self.request("/voice/token", {"token": ""}), (200, {"ok": True}))
+            self.assertEqual(self.request("/voice/token", {"token": "", "service": "tts_api"}), (200, {"ok": True}))
             self.assertEqual((credential.get(), credential.saved(), credential.secrets._values, relay.token), (None, False, {}, None))
 
     def test_each_interface_keeps_its_own_token_and_the_running_one_takes_its_own(self):
         relay, credentials = self.server.speech, self.server.tts_credentials
-        self.assertEqual(self.request("/voice/token", {"token": "api-token", "service": "tts_api"}), (200, {"ok": True}))
         self.assertEqual(self.request("/voice/token", {"token": "openai-token", "service": "tts_openai"}),
                          (200, {"ok": True}))
         self.assertEqual(self.request("/voice/token", {"token": "breeze-token", "service": "tts_breeze"}),
                          (200, {"ok": True}))
-        self.assertEqual([credentials[s].get() for s in ("tts", "tts_api", "tts_openai", "tts_breeze")],
-                         [None, "api-token", "openai-token", "breeze-token"])
-        self.assertEqual(relay.token, "old-token", "the running relay speaks to the lip-sync service")
+        self.assertEqual([credentials[s].get() for s in ("tts_api", "tts_openai", "tts_breeze")],
+                         [None, "openai-token", "breeze-token"])
+        self.assertEqual(relay.token, "old-token", "the running relay speaks to the GPT-SoVITS service")
         self.server.voice_kind = "openai_speech"
         self.assertEqual(self.request("/voice/token", {"token": "next-openai", "service": "tts_openai"}),
                          (200, {"ok": True}))
         self.assertEqual((credentials["tts_openai"].get(), relay.token), ("next-openai", "next-openai"))
-        self.assertEqual(self.request("/voice/token", {"token": "lip-sync"}), (200, {"ok": True}))
-        self.assertEqual((credentials["tts"].get(), relay.token), ("lip-sync", "next-openai"))
+        self.assertEqual(self.request("/voice/token", {"token": "api-token", "service": "tts_api"}), (200, {"ok": True}))
+        self.assertEqual((credentials["tts_api"].get(), relay.token), ("api-token", "next-openai"))
         self.server.voice_kind = "breeze_api"
         self.assertEqual(self.request("/voice/token", {"token": "next-breeze", "service": "tts_breeze"}),
                          (200, {"ok": True}))
@@ -119,9 +118,8 @@ class VoiceStartupTest(unittest.TestCase):
         self.process = subprocess.Popen(
             [sys.executable, "-I", "-c", MAIN, "--port", "0", "--state-dir", str(self.state),
              *saved_config(home, proactive_speech=False, mute=True), "--plugin-off", "screen_awareness",
-             "--ledger-root", str(home / "no-ledger"), "--tts-url", "http://127.0.0.1:9"],
-            env={**os.environ, "HOME": str(home), "TEST_AGENTD": str(AGENTD),
-                 "AAC_TTS_TOKEN_FILE": str(home / "no-tts.token")},
+             "--ledger-root", str(home / "no-ledger"), "--tts_api-url", "http://127.0.0.1:9", "--voice-provider", "gsv_api"],
+            env={**os.environ, "HOME": str(home), "TEST_AGENTD": str(AGENTD)},
             # Windows agentd stops at its stdin's EOF: the shell gives it a pipe it closes to stop it.
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.addCleanup(self.stop)

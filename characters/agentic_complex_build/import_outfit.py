@@ -397,7 +397,7 @@ def learn_textures(mod, source, read_blob, targets, slots, hashes):
     return blobs, unchanged, known, claimed
 
 
-def match_textures(mod, source, read_blob, drawn, hidden, by_component, hints, components=None, groups=None, programs=None):
+def match_textures(mod, source, read_blob, drawn, hidden, by_component, hints, filled, components=None, groups=None, programs=None):
     """(rows, place -> {(material, resource name): TextureBlob}, warnings) for every texture file the mod binds."""
     targets, slots, hashes, warnings = texture_targets(mod, drawn, hidden, by_component, components, groups)
     unsupported = {f: targets.pop(f) for f in sorted(targets) if (efmi_mod.dds_header(mod.files[f]) or (None,))[0] is None}
@@ -527,17 +527,19 @@ def match_textures(mod, source, read_blob, drawn, hidden, by_component, hints, c
         if filename in guessed:warnings.append(f'texture_guessed:{filename}->{chosen[0]}')
         tag = re.search(r'bc7-srgb|bc7-linear|bc5-linear', Path(filename).name, re.IGNORECASE)
         if tag and FORMAT_TAGS[tag.group(0).lower()] != blob.rd_format_name:warnings.append('format_tag:'+filename)
-    fill_mips({(f, n): held for f, (n, held) in short.items() if n > 1}, blobs.get, warnings)
+    fill_mips({(f, n): held for f, (n, held) in short.items() if n > 1}, blobs.get, warnings, filled)
     return rows, assigned, warnings
 
 
-def fill_mips(short, blob_of, warnings):
-    """`short`: (file, levels) -> the (dict, key) pairs that hold its one-level texture."""
+def fill_mips(short, blob_of, warnings, filled):
+    """`short`: (file, levels) -> the (dict, key) pairs that hold its one-level texture; `filled`: (file, levels) -> its texture
+    with all its levels, once made."""
     warnings += ['needs_mips:'+f for f in dict.fromkeys(f for f, _ in short) if blob_of(f).rd_format_name not in texture_mips.CODECS]
-    jobs = [k for k in short if blob_of(k[0]).rd_format_name in texture_mips.CODECS]
+    jobs = [k for k in short if k not in filled and blob_of(k[0]).rd_format_name in texture_mips.CODECS]
     # A texture smaller than its slot's template has fewer levels than the template's chain, down to 1x1.
-    for k, blob in zip(jobs, texture_mips.fill_all([(blob_of(f), min(n, max(blob_of(f).width, blob_of(f).height).bit_length())) for f, n in jobs])):
-        for held, key in short[k]:held[key] = blob
+    filled.update(zip(jobs, texture_mips.fill_all([(blob_of(f), min(n, max(blob_of(f).width, blob_of(f).height).bit_length())) for f, n in jobs])))
+    for k in short:
+        for held, key in short[k] if k in filled else ():held[key] = filled[k]
 
 
 def has_geometry(mod, component):
@@ -707,8 +709,7 @@ def eff_plan(mod, parts):
     for variable in [*(v for v in keys if v in named), *(v for v in named if v not in keys)]:
         default, found = mod.defaults.get(variable, 0.0), keys.get(variable, [])
         states = list(dict.fromkeys([default, *(v for s in found for v in s.values)] if found else [default, 0.0, 1.0]))[:mod_settings.MAX_VALUES]
-        # As in mod_settings, a switch named like underwear is no setting: its parts draw as at its default.
-        if len(states) < 2 or any(mod_settings.adult(t) for t in (found[0].label if found else '', variable)):continue
+        if len(states) < 2:continue
         sid = mod_settings.setting_id(variable, taken); taken.add(sid)
         name = mod_settings.label(found[0].label if found else '') or mod_settings.label(variable.lstrip('$')) or sid
         origin = dict(section=found[0].section, variable=variable, **({'type': found[0].type} if found[0].type else {})) if found else dict(variable=variable)
@@ -836,7 +837,7 @@ def compose_eff(mod, copy, name):
         warnings += [w for w in result.warnings if w not in warnings]
     if not results and not hidden:raise ValueError('unsupported_mod:nothing_to_import')
     for linear, pending in short.items():
-        fill_mips(pending, {t.dds.relative_to(mod.root).as_posix(): blobs[t.dds, linear] for t in mod.textures.values() if (t.dds, linear) in blobs}.get, warnings)
+        fill_mips(pending, {t.dds.relative_to(mod.root).as_posix(): blobs[t.dds, linear] for t in mod.textures.values() if (t.dds, linear) in blobs}.get, warnings, {})
     warnings = [w for w in warnings if not (w.startswith('texture_unbound:') and w[16:] in placed)]
     appearance = new_appearance(pack, name or mod.id or mod.root.name, 'eff', mod.id, mod.root.name)
     clones = [outfit_compose.clone_mesh(source, copy.graph, palette, pack, copy.put, read_blob, mesh, [results[mesh]], appearance['id'])
@@ -888,19 +889,17 @@ def import_outfit(package, mod_dir, name=None, progress=None):
     source, graph, pack, palette = copy.source, copy.graph, copy.pack, copy.palette
     read_blob, rig_ids, put = copy.read_blob, copy.rig_ids, copy.put
     switches = mod_settings.Switches(mod)
-    # An underwear switch is held where it draws most, for the defaults and every switch's values alike.
-    lod0, pinned = switches.pin(LOD0)
-    values = efmi_mod.with_values(mod.defaults, lod0)
+    values = efmi_mod.with_values(mod.defaults, LOD0)
     tables = copy.root, pack
     hints = config_table(HINTS_FILE, *tables)['characters'].get(package.id, {})
-    base, programs = efmi_mod.components(mod, lod0), config_table(PASS_FILE, *tables).get('programs', {})
-    switched = switches.drawing(lod0)
-    components = evaluate(mod, source, match_components(mod, source, palette, read_blob, values, base, switched)[3], hints, base, lod0,
+    base, programs = efmi_mod.components(mod, LOD0), config_table(PASS_FILE, *tables).get('programs', {})
+    switched = switches.drawing(LOD0)
+    components = evaluate(mod, source, match_components(mod, source, palette, read_blob, values, base, switched)[3], hints, base, LOD0,
                           programs)
     rows, drawn, hidden, by_component = match_components(mod, source, palette, read_blob, values, components, switched)
     bones = bone_sources(components, by_component, config_table(LOD1_FILE, *tables)['characters'].get(package.id, {}))
     shown = {r['component']: r['mesh'] for r in rows if (r['action'] == 'kept' or r.get('reason') == 'switch_only') and r.get('component') is not None}
-    plan = switches.plan(lod0, components, shown, lambda v: evaluate(mod, source, by_component, hints, efmi_mod.components(mod, v), v, programs))
+    plan = switches.plan(LOD0, components, shown, lambda v: evaluate(mod, source, by_component, hints, efmi_mod.components(mod, v), v, programs))
     planned = set(plan.used())
     for cid in {c for c, _ in plan.split}:
         components[cid] = dataclasses.replace(components[cid], segments=[dataclasses.replace(s, split=plan.split.get((cid, (s.first, s.count)), ()))
@@ -916,8 +915,6 @@ def import_outfit(package, mod_dir, name=None, progress=None):
             row['action'] = 'kept'; hidden.discard(row['mesh'])
     results = geometries(mod, rows, components, source, palette, read_blob, rig_ids, bones)
     geometry_warnings = [r.warnings for r in results.values() if r is not None]
-    plan.fixed[:0] = pinned
-    for sid in pinned:plan.warn('setting_fixed:'+sid)
     own = {c: len(r.replacement.groups) for c, r in results.items() if r is not None}
     drawn_with = dict(components)
     for cid, extra in sorted(added.items()):
@@ -941,7 +938,8 @@ def import_outfit(package, mod_dir, name=None, progress=None):
         results[cid] = union
         moved_layouts[cid] = [g for p in parts for g in mod_settings.groups(mod, p, {}, plan.warn)]
     geometric = {c: r for c, r in results.items() if r is not None}
-    texture_rows, assigned, warnings = match_textures(mod, source, read_blob, drawn, hidden, by_component, hints,
+    filled = {}
+    texture_rows, assigned, warnings = match_textures(mod, source, read_blob, drawn, hidden, by_component, hints, filled,
                                                       components, {c: r.group_textures[:own[c]] for c, r in geometric.items()}, programs)
     warnings = mod.warnings+warnings
     cloned = {p[0] for p in assigned} | {r.replacement.mesh for r in geometric.values()}
@@ -998,11 +996,11 @@ def import_outfit(package, mod_dir, name=None, progress=None):
             except ValueError:blob = None
             if blob is not None and fmt == blob.rd_format_name:out[resource] = blob; files[resource] = filename
             else:plan.warn('variant_unplaced:'+filename)
-        levels, short, filled = material_textures(source, mesh), {}, []
+        levels, short, unfilled = material_textures(source, mesh), {}, []
         for resource, blob in out.items():
             if len(blob.mips) == 1 and (n := levels[resource]['mip_count']) > 1:short.setdefault((files[resource], n), []).append((out, resource))
-        fill_mips(short, texture, filled)
-        for w in filled:plan.warn(w)
+        fill_mips(short, texture, unfilled, filled)
+        for w in unfilled:plan.warn(w)
         return out
     wanted = [(sid, value, shown[cid], default_file, filename, None) for (cid, _), (default_file, changes) in plan.slots.items()
               for sid, value, filename in changes]

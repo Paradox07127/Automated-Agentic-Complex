@@ -6,6 +6,7 @@ import { Backoff, type Health, parseHealth } from '../../common/agentd.ts';
 import { type AgentdApi, decodeRuntime, feedStreamEdge, type SSEEvent, SSEParser } from '../../common/c6.ts';
 import { parseJson } from '../../common/json.ts';
 import { sleep } from '../../common/sleep.ts';
+import { LineReader } from '../line-reader.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 /** One `GET /health` probe: 1 s without a byte or 2 s in all is unreachable. */
@@ -44,24 +45,11 @@ export class NotSentError extends Error {}
 /** agentd took the connection but sent no byte for the idle timeout: it runs, its answer is late. */
 export class TimedOutError extends Error {}
 
-/** `body`'s lines without their `\n` or `\r\n`, the last one also when it ends without. */
-async function* linesOf(body: IncomingMessage): AsyncGenerator<string> {
-  let pending: Buffer[] = [];
-  const line = () => {
-    const text = Buffer.concat(pending).toString('utf8');
-    pending = [];
-    return text.endsWith('\r') ? text.slice(0, -1) : text;
-  };
-  for await (const chunk of body as AsyncIterable<Buffer>) {
-    let start = 0;
-    for (let i = chunk.indexOf(0x0a); i >= 0; i = chunk.indexOf(0x0a, start)) {
-      pending.push(chunk.subarray(start, i));
-      start = i + 1;
-      yield line();
-    }
-    if (start < chunk.length) pending.push(chunk.subarray(start));
-  }
-  if (pending.length > 0) yield line();
+/** Gives `onLine` each line of `body` without its `\n` or `\r\n`, the last one also when it ends without; a throw of `onLine` ends `body`. */
+async function readLines(body: IncomingMessage, onLine: (line: string) => void): Promise<void> {
+  const reader = new LineReader(Infinity, (text) => onLine(text.endsWith('\r') ? text.slice(0, -1) : text));
+  for await (const chunk of body as AsyncIterable<Buffer>) reader.push(chunk);
+  reader.end();
 }
 
 /** With `onLine`, a 200 reply's body goes to `onLine` line by line as it comes and is not returned; a throw of `onLine` ends
@@ -73,7 +61,7 @@ function send(url: URL, method: string, headers: Record<string, string>, idleTim
     const read = async (res: IncomingMessage): Promise<Reply> => {
       const status = res.statusCode!;
       if (onLine === undefined || status !== 200) return { status, body: await buffer(res) };
-      for await (const line of linesOf(res)) onLine(line);
+      await readLines(res, onLine);
       return { status, body: Buffer.alloc(0) };
     };
     const req = httpRequest(url, { method, headers, timeout: idleTimeout * 1000 }, (res) => void read(res).then(resolve, reject));
@@ -180,14 +168,11 @@ export class AgentdClient implements AgentdApi {
           return;
         }
         onOpen();
-        void (async () => {
-          const parser = new SSEParser();
-          for await (const line of linesOf(res)) {
-            const event = parser.feed(line);
-            if (signal.aborted) return;
-            if (event) onEvent(event);
-          }
-        })().then(resolve, reject);
+        const parser = new SSEParser();
+        readLines(res, (line) => {
+          const event = parser.feed(line);
+          if (event && !signal.aborted) onEvent(event);
+        }).then(resolve, reject);
       });
       req.on('timeout', () => req.destroy(new Error(`agentd GET ${url.pathname}: no byte for ${this.idleTimeout} s`)));
       req.on('error', reject);

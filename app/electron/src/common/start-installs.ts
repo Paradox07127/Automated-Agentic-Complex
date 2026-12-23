@@ -1,7 +1,9 @@
 // The one owner of component downloads: what a choice that is on needs, begun at the app's start without asking, and what a page asked
-// for, with the settings that wait for it. An ask is kept on disk until its install ended, so the next start goes on with it.
+// for, with the settings that wait for it; and agentd started again with every component installed or removed. An ask is kept on disk
+// until its install ended, so the next start goes on with it.
 import type { AgentdApi } from './c6.ts';
 import type { SettingValue } from './settings.ts';
+import { isObject, parseJson } from './json.ts';
 import { CARD_TABLE, MOCAP_SERVICE, offerOf, RUNNING, type StartInstalls, VOICE_ENGINE, type WireComponentJob, type WireComponents } from '../../../../protocol/ui-bridge/components.mts';
 
 const POLL_MS = 1000;
@@ -17,6 +19,8 @@ export interface Installs {
   cancel(id: string): Promise<boolean>;
   /** False when the store has none. */
   remove(id: string): Promise<boolean>;
+  /** agentd's `components_changed`. */
+  ended(data: string): void;
   /** The window that showed the failures is gone. */
   told(): void;
 }
@@ -24,19 +28,23 @@ export interface Installs {
 export function startInstalls(o: {
   agentd: Pick<AgentdApi, 'json'>;
   /** The components agentd launches with; null outside a packaged app. */
-  used(): readonly { id: string; version: string }[] | null;
+  used(): readonly { id: string }[] | null;
   /** config.json's values by key. */
   saved(): Record<string, SettingValue>;
   save(values: Record<string, SettingValue>): void;
   wishes: { read(): InstallWishes; write(wishes: InstallWishes): void };
   wait(ms: number): Promise<void>;
   changed(installs: StartInstalls): void;
-  /** Starts agentd again with what was installed. */
-  restart(): void;
+  /** `what`: the components and the saved rows it is for. */
+  restart(what: string[]): void;
   log(line: string): void;
 }): Installs {
   const wishes = o.wishes.read();
-  let needed: string[] = [], under: StartInstalls = {}, live = () => false, restartDue = false;
+  let needed: string[] = [], under: StartInstalls = {}, live = () => false;
+  /** Installed, shown until agentd runs with it. */
+  let placed: StartInstalls = {};
+  /** Installed or removed since agentd started. */
+  const due = new Set<string>();
   /** Not begun again in this launch: why, null once canceled, removed or told. */
   const ended = new Map<string, StartInstalls[string] | null>();
   /** Installs this agentd took. */
@@ -44,7 +52,7 @@ export function startInstalls(o: {
   let turn: object | null = null;
 
   const wanted = () => [...new Set([...needed.filter((id) => !ended.has(id)), ...Object.keys(wishes)])];
-  const tell = () => o.changed({ ...Object.fromEntries([...ended].filter((e): e is [string, StartInstalls[string]] => e[1] !== null)), ...under });
+  const tell = () => o.changed({ ...Object.fromEntries([...ended].filter((e): e is [string, StartInstalls[string]] => e[1] !== null)), ...under, ...placed });
   const drop = (id: string) => {
     if (!(id in wishes)) return;
     delete wishes[id];
@@ -59,25 +67,27 @@ export function startInstalls(o: {
     const { status, body } = await o.agentd.json(method, path, json);
     return { status, body: body as unknown as WireComponents };
   };
-  const unused = (id: string, version?: string) => id !== MOCAP_SERVICE && o.used()?.some((c) => c.id === id && c.version === version) === false;
+  const place = (id: string, version: string) => { placed[id] = { id, version, op: 'install', state: 'installing', fraction: null, reason: null }; };
 
-  /** Saves what waited for `done` and restarts agentd, once for all of them. */
-  const finish = (done: Map<string, WireComponentJob>) => {
-    const values: Record<string, SettingValue> = Object.assign({}, ...[...done.keys()].map((id) => wishes[id]));
-    const restart = restartDue || Object.keys(values).length > 0 || [...done].some(([id, job]) => unused(id, job.version));
+  /** Saves what waited for `ids` and restarts agentd, once for all of them. */
+  const finish = (ids: string[]) => {
+    const asked = ids.filter((id) => id in wishes);
+    const values: Record<string, SettingValue> = Object.assign({}, ...asked.map((id) => wishes[id]));
+    let ready = ids;
     try {
       if (Object.keys(values).length > 0) o.save(values);
+      asked.forEach(drop);
     } catch (e) {
       o.log(`components installed, their settings not saved: ${String(e)}`);
-      for (const [id, job] of done) end(id, { ...job, state: 'failed', reason: 'error:save' });
-      under = {};
-      return tell();
+      for (const id of asked) {
+        end(id, { id, version: '', op: 'install', state: 'failed', fraction: null, reason: 'error:save' });
+        delete placed[id];
+        delete under[id];
+      }
+      ready = ids.filter((id) => !asked.includes(id));
     }
-    for (const id of done.keys()) drop(id);
-    if (!restart) under = {};
     tell();
-    restartDue = false;
-    if (restart) o.restart();
+    if (ready.length > 0) o.restart([...ready, ...(ready === ids ? Object.keys(values) : [])]);
   };
 
   const follow = async (alive: () => boolean) => {
@@ -91,22 +101,28 @@ export function startInstalls(o: {
       }
       if (!alive() || turn !== mine) return;
       if (body) {
-        const now: StartInstalls = {}, done = new Map<string, WireComponentJob>(), seen = wanted();
+        const now: StartInstalls = {}, stored: string[] = [], seen = wanted();
         for (const id of seen) {
           const job = body.jobs.find((j) => j.id === id), offer = offerOf(body, id);
           const at: WireComponentJob = { id, version: offer?.version ?? '', op: 'install', state: 'downloading', fraction: null, reason: null };
           if (begun.has(id)) {
             if (!job || job.state === 'failed') end(id, job ?? null);
-            else if (job.state === 'done') done.set(id, job);
-            else now[id] = job;
+            else if (job.state !== 'done') now[id] = job;
+            else if (id === MOCAP_SERVICE) drop(id);
+            else place(id, job.version);
             continue;
           }
-          const stored = body.store.installed.find((c) => c.id === id && !c.broken);
+          const copy = body.store.installed.find((c) => c.id === id && !c.broken);
           if (job && RUNNING.has(job.state)) {
             begun.add(id);
             now[id] = job;
-          } else if (stored && (!offer || offer.version === stored.version)) done.set(id, { ...at, version: stored.version, state: 'done' });
-          else if (!offer) end(id, body.index);
+          } else if (copy && (!offer || offer.version === copy.version)) {
+            if (id === MOCAP_SERVICE) drop(id);
+            else {
+              place(id, copy.version);
+              stored.push(id);
+            }
+          } else if (!offer) end(id, body.index);
           else {
             const taken = await ask('POST', '/components/install', { id, version: offer.version }).catch(() => null);
             if (!alive() || turn !== mine) return;
@@ -120,11 +136,11 @@ export function startInstalls(o: {
             now[id] = (taken?.status === 202 && taken.body.jobs.find((j) => j.id === id)) || at;
           }
         }
-        under = { ...now, ...Object.fromEntries([...done].map(([id, job]) => [id, { ...job, state: 'installing' as const, fraction: null }])) };
-        // A restart ends every download, so it waits for the last one.
+        under = now;
         if (Object.keys(now).length === 0 && wanted().every((id) => seen.includes(id))) {
           turn = null;
-          return finish(done);
+          // Installed before this agentd started, which tells of no end.
+          return stored.length > 0 ? finish(stored) : tell();
         }
         tell();
       }
@@ -137,6 +153,8 @@ export function startInstalls(o: {
       live = alive;
       begun.clear();
       under = {};
+      placed = {};
+      due.clear();
       const used = o.used(), saved = o.saved();
       for (const { id } of used ?? []) ended.delete(id);
       needed = used === null ? [] : [...(saved['plugins.voice'] === true && saved.voice_provider === 'gsv_cpp' ? [VOICE_ENGINE] : []),
@@ -164,15 +182,26 @@ export function startInstalls(o: {
       return true;
     },
     async remove(id) {
-      const used = o.used()?.find((c) => c.id === id);
-      const { status } = await ask('POST', '/components/remove', { id });
-      if (status !== 200) return false;
+      // Before agentd tells of the end: nothing is saved for it.
       end(id, null);
-      if (used && id !== MOCAP_SERVICE) {
-        if (turn === null) o.restart();
-        else restartDue = true;
+      return (await ask('POST', '/components/remove', { id })).status === 200;
+    },
+    ended(data) {
+      const e = parseJson(data);
+      if (!isObject(e)) return;
+      // The mocap service is started when used.
+      if (e.changed === true && e.id !== MOCAP_SERVICE) {
+        const id = String(e.id);
+        due.add(id);
+        const at = under[id];
+        if (at && 'version' in at) place(id, at.version);
+        delete under[id];
       }
-      return true;
+      // A restart ends every download, so it waits for the last.
+      if (due.size === 0 || e.running === true) return;
+      const ids = [...due];
+      due.clear();
+      finish(ids);
     },
     told() {
       for (const id of ended.keys()) ended.set(id, null);

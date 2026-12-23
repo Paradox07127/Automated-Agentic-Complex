@@ -5,7 +5,7 @@ import { fxCalm } from '../../ui/fx/motion';
 import { CloseAct } from './bubble/Acts';
 import foot from './bubble/TimerLine.module.css';
 import panel from './DeskPanel.module.css';
-import { useBrief } from './hooks/useBrief';
+import { useBrief } from '../../ui/useBrief';
 import { useOwnSize } from './hooks/useOwnSize';
 import { useRegions } from './hooks/useRegions';
 import { placeUnder } from './resizeLayout';

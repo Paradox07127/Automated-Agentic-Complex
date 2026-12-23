@@ -8,9 +8,7 @@
   },
   "agentd": {
     "unreachable": "バックグラウンドサービスに接続できません",
-    "noResponse": "バックグラウンドサービスが応答しません",
-    "kernelNotReady": "AIエンジンの準備ができていません",
-    "restartFailed": "バックグラウンドサービスの再起動に失敗しました：{{reason}}"
+    "kernelNotReady": "AIエンジンの準備ができていません"
   },
   "bubble": {
     "kind": {
@@ -19,6 +17,7 @@
       "brief": "お知らせ"
     },
     "failed": "{{title}}：{{reason}}",
+    "speechFailed": "音声を読み上げられませんでした：{{why}}",
     "justNow": "たった今",
     "adjustLimit": "上限を調整",
     "snooze15": "15分後に再通知",
@@ -65,7 +64,6 @@
     "label": "承認待ち：{{title}}",
     "more_other": "ほか {{count}} 件",
     "fold": "折りたたむ",
-    "runIn": "{{who}} が「{{where}}」で実行しようとしています",
     "secondsLeft": "{{s}} 秒"
   },
   "chip": {
@@ -86,10 +84,6 @@
     "load": "GPUの負荷が高い",
     "quiet": "サイレント中",
     "quietTip": "クリックでサイレントを終了",
-    "meeting": "会議中",
-    "meetingTip": "クリックで会議中サイレントを終了",
-    "observePaused": "観察を一時停止中",
-    "observePausedTip": "クリックでデスクトップ観察を再開",
     "muted": "ミュート中",
     "mutedTip": "ミュート中：クリックで「機能」を開き「オペレーターの音声出力」をONにします",
     "loadBackground": "ほかのアプリがGPUを多く使っていて、動きがカクつくことがあります",
@@ -171,9 +165,7 @@
     "actionFailed": "調整に失敗しました：{{reason}}"
   },
   "valueBox": {
-    "notNumber": "{{label}}は変更されていません：数字ではありません。{{min}}～{{max}} の数字を入力してください",
-    "atMax": "{{label}}の上限は {{value}}{{unit}} のため、上限に設定しました",
-    "atMin": "{{label}}の下限は {{value}}{{unit}} のため、下限に設定しました"
+    "notNumber": "{{label}}は変更されていません：数字ではありません。{{min}}～{{max}} の数字を入力してください"
   },
   "console": {
     "label": "Agentic Complex メニュー",
@@ -200,8 +192,7 @@
     "quit": "終了",
     "keys": "よく使う項目",
     "waiting": {
-      "reviews": "レビュー待ち",
-      "total_other": "未対応 {{count}} 件"
+      "reviews": "レビュー待ち"
     },
     "process": {
       "running": "稼働",
@@ -228,15 +219,13 @@
     "resizeDesc": "ドラッグまたは数値入力でサイズと地面の高さを調整",
     "quietEnd": "サイレント終了",
     "quietEndDesc": "自発的な交流を再開",
-    "observeResumeDesc": "デスクトップ観察を再開",
     "quiet": "サイレント",
     "halfHour": "30分",
     "hour": "1時間",
     "morning": "明朝7時まで",
     "custom": "時間を指定",
-    "meeting": "会議中",
-    "meetingDesc": "手動で終了するまで",
-    "pauseObserve": "観察を停止",
+    "untilEnded": "自分で終了するまで",
+    "untilEndedDesc": "終了するまで続きます",
     "until": "{{time}} に解除",
     "customTitle": "サイレントの時間",
     "customBox": "サイレントの時間（分）",
@@ -263,11 +252,8 @@
     "giftDesc": "オペレーターのプレゼント受取モーションを再生",
     "receipt": {
       "quietOn": "サイレントON │ {{time}} に解除",
-      "meetingOn": "サイレントON │ 会議中、手動で終了するまで",
-      "observePaused": "観察を停止しました │ {{time}} に再開",
+      "quietOnUntilEnded": "サイレントON │ 終了するまで",
       "quietEnd": "サイレントを終了しました",
-      "quietEndUnconfirmed": "サイレントを終了できませんでした │ 再試行してください",
-      "observeResumed": "観察を再開しました",
       "roamOff": "自由行動をOFFにしました",
       "roamOn": "自由行動をONにしました",
       "fullBody": "全身に切り替えました",
@@ -295,15 +281,13 @@
     "collaborate": "協力",
     "stopShare": "協力を終了",
     "shareHint": "設定範囲で開始 │ 別途従量課金",
-    "sharePaused": "サイレント、会議中、または一時停止を解除してください",
+    "sharePaused": "先にサイレントを終了してください",
     "shareHidden": "先にデスクトップのオペレーターを表示してください",
     "actionsUnread": "オペレーターのモーション一覧を読み込めなかったため、今はプレゼントできません。ホイールを閉じて開き直すと再読み込みします"
   },
   "comm": {
     "lost": "バックグラウンドサービスとの接続が途切れたため、この返答は途中までしか表示されていない可能性があります。メインウィンドウの「会話」で全文を確認するか、もう一度送信してください",
-    "failed": "返答中に原因不明のエラーが発生し、最後まで出力できませんでした。もう一度送信してください。繰り返す場合は「診断」で診断情報をコピーしてください",
-    "noReply": "バックグラウンドサービスからこのターンの返答がありませんでした。もう一度送信してください。繰り返す場合は Agentic Complex を終了して開き直してください",
-    "stalled": "この返答は続きが長い間届かなかったため、途中までしか表示されていない可能性があります。メインウィンドウの「会話」で全文を確認するか、もう一度送信してください"
+    "failed": "返答中に原因不明のエラーが発生し、最後まで出力できませんでした。もう一度送信してください。繰り返す場合は「診断」で診断情報をコピーしてください"
   },
   "presence": {
     "state": {
@@ -311,10 +295,26 @@
       "compacting": "コンテキスト整理中",
       "subagent": "サブタスクを依頼中",
       "background": "バックグラウンドで実行中",
-      "stale": "応答待ち",
       "unknown": "状態不明"
     },
-    "backgroundTask": "バックグラウンドタスク"
+    "backgroundTask": "バックグラウンドタスク",
+    "approval": "操作の承認が必要です",
+    "tool": {
+      "command": "コマンド実行中",
+      "read": "ファイルを読んでいる",
+      "write": "ファイルを編集中",
+      "search": "調べ物中"
+    },
+    "activity": {
+      "wait": "返事待ち",
+      "sleep": "休憩中",
+      "read": "読書中",
+      "sit": "そばに座っている",
+      "observe": "周りを見ている",
+      "walk": "散歩中",
+      "climb": "ウィンドウの縁に座っている",
+      "lean": "ウィンドウにもたれている"
+    }
   },
   "quickInput": {
     "source": {
@@ -360,6 +360,7 @@
     },
     "noModel": "「設定 › AIエンジン」でログインするか、モデルの API Keyを入力してください",
     "notSentKept": "まだ送信していません。入力内容は残してあります",
+    "sendsWhenBack": "復旧したら自動で送信します",
     "noModelTitle": "使用できるモデルが未設定",
     "runtimeUnreadTitle": "モデルの状態を確認できませんでした",
     "runtimeUnread": "原因：{{reason}}。送信はできます。「再試行」でもう一度確認できます",
@@ -374,8 +375,6 @@
     "attachWindow": "現在のウィンドウを添付",
     "end": "終了",
     "voiceFailed": "音声入力に失敗しました：{{reason}}",
-    "restarting": "バックグラウンドサービスを再起動しています…",
-    "restartNoAnswer": "再起動から 30 秒たっても接続できません（原因不明）",
     "sendMessage": "メッセージを送信",
     "say": {
       "remember": "これを覚えておいて：{{text}}",
@@ -397,7 +396,6 @@
         "cancel": "ダウンロードの取り消しに失敗：{{reason}}"
       },
       "importFolder": "フォルダからインポート",
-      "label": "ボイス：{{title}}",
       "openedPerms": "メインウィンドウで開きました：設定 › プライバシーとデータ › システム権限",
       "goPerms": "システム権限へ",
       "openedVoice": "メインウィンドウで開きました：機能 › ボイス",

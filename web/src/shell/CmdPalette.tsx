@@ -3,8 +3,7 @@ import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-quer
 import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopState } from '../bridge';
 import { openHelp } from '../features/help';
-import { post, postJob, put, seg, setQuiet, stopWork } from '../bridge/agentd';
-import type { ObservationPausedResponse } from '../bridge/agentd-routes.generated';
+import { post, postJob, seg, setQuiet, stopWork } from '../bridge/agentd';
 import { appNow } from '../bridge/clock';
 import { keyText } from '../bridge/platformText';
 import { useDeskConversations } from '../data/conversations';
@@ -13,7 +12,7 @@ import { refreshRuntime, useRuntimePublic } from '../data/runtime';
 import { TASKS_KEY, tasksPage } from '../data/tasksBase';
 import { gameClips } from '../design/gameClips.generated';
 import i18next from '../i18n';
-import { ellipsize, fromRuntimePublic, paused, type Task } from '../domain';
+import { ellipsize, fromRuntimePublic, type Task } from '../domain';
 import { SAVED_QUERY, useSavedSettings } from '../data/settings';
 import { useHotkeyLabels } from './hotkeys';
 import { canContinue, notStopped, StopConfirm } from '../features/task';
@@ -23,7 +22,6 @@ import { FeatureIcon, FootBar, isKitGlyph, KitGlyph, PalRow } from '../ui/game';
 import { paletteItems, type PaletteItem, type PaletteRun, type PluginFlipRequest } from './CmdPalette.data';
 import { PLUGIN_TABLE_KEY, pluginActions, readPluginTable } from './pluginTable';
 import { look, lookTarget, openQuickInput, stopSpeech } from './desktopOps';
-import { endQuiet, quietHeld } from '../surfaces/desktop/cmd/actions';
 import { runtimeProblem } from '../pages/settings/runtimeProblem';
 import { openTaskChat } from './chatInput';
 import { useDevMode } from './devMode';
@@ -35,11 +33,10 @@ import { toast } from './toast';
 import type { PageRoute } from './types';
 import styles from './CmdPalette.module.css';
 
-/** Ends all her wheel's 结束免打扰 does. The wheel resumes 观察 through the shell, which takes that from the desktop panels only. */
-async function quietEnd(name: string, observing: boolean) {
+async function quietEnd(name: string) {
   try {
-    const ended = await endQuiet(observing ? async () => (await put<ObservationPausedResponse>('/observation/paused', paused(0))).paused_until === null : null);
-    toast(i18next.t(ended ? 'surfaces:ring.receipt.quietEnd' : 'surfaces:ring.receipt.quietEndUnconfirmed'));
+    await setQuiet(null);
+    toast(i18next.t('surfaces:ring.receipt.quietEnd'));
   } catch (e) {
     toast(i18next.t('surfaces:ring.receipt.failed', { name, reason: errText(e) }), { severity: 'danger' });
   }
@@ -156,8 +153,7 @@ export function CmdPalette({ routes, onClose, onFlip }: { routes: PageRoute[]; o
   const qc = useQueryClient();
   const [desk, setDesk] = useState<DesktopState | null>(null);
   useEffect(() => getBridge().desktop.onState(setDesk), []);
-  const { quiet: silent, meeting, paused: observing } = quietHeld(desk, Date.now());
-  const quietOn = silent || meeting || observing;
+  const quietOn = desk?.quiet === true;
   const table = useQuery({ queryKey: PLUGIN_TABLE_KEY, queryFn: readPluginTable, staleTime: 10_000 });
   const manual = useQuery({ queryKey: ['manual'], queryFn: () => import('../features/codex/data'), staleTime: Number.POSITIVE_INFINITY }).data;
   const searching = query.trim() !== '';
@@ -188,7 +184,7 @@ export function CmdPalette({ routes, onClose, onFlip }: { routes: PageRoute[]; o
     if (r.kind === 'nav') navigate(r.target);
     else if (r.kind === 'desktop') void (r.op === 'look' ? look() : r.op === 'stopSpeech' ? stopSpeech() : openQuickInput());
     else if (r.kind === 'quiet') void quiet();
-    else if (r.kind === 'quietEnd') void quietEnd(item.label, plugins.screen_awareness);
+    else if (r.kind === 'quietEnd') void quietEnd(item.label);
     else if (r.kind === 'plugin') onFlip(r);
     else if (r.kind === 'assign') openTaskChat();
     else if (r.kind === 'ask') void ask(r.text);

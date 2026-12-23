@@ -42,17 +42,13 @@
   word-break: normal;
 }
 
-.rows dt::after {
+:global(html[data-kit]) .rows dt::after {
   content: '';
   position: absolute;
   bottom: -3px;
   left: 0;
   width: 26px;
   height: 3px;
-  background: repeating-linear-gradient(90deg, var(--ef-k-w22) 0 2px, transparent 2px 4px);
-}
-
-:global(html[data-kit]) .rows dt::after {
   background: var(--ef-k-w22);
   mask: url('/game-ui/kit/deco_num03.png') left / 24px 4px no-repeat;
 }

@@ -39,10 +39,6 @@
   },
   "process": {
     "service": {
-      "tts": {
-        "name": "リップシンクインターフェース",
-        "sub": "リップシンクインターフェースに接続"
-      },
       "tts_api": {
         "name": "GPT-SoVITS インターフェース",
         "sub": "GPT-SoVITS インターフェースに接続"
@@ -262,7 +258,7 @@
       "speaking": "ユーザーが音声入力中",
       "typing": "ユーザーが入力中、重要なお知らせのみ",
       "fullscreen": "前面が全画面、重要なお知らせのみ",
-      "quietHours": "サイレント時間帯中"
+      "dnd": "サイレント中"
     },
     "waitsFor": "{{what}}待ち",
     "today": "今日の自発的な発言",

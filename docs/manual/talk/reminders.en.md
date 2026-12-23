@@ -40,7 +40,7 @@ To put off a reminder that is due, click “Snooze 15 Min” in the bubble, or s
 | At that moment | How she reminds you |
 | --- | --- |
 | Normally | The reminder appears in a bubble with a sound; with voice on, she also says it |
-| DND is on | Bubble only |
+| DND is on, also during Do Not Disturb hours | Bubble only |
 | She is hidden, or an app is full screen | A system notification; [Use System Notifications](app:settings/general/sysnotify) must be on |
 | The screen is locked | She does not say it. The sound follows your “Notifications” settings. The bubble and “Messages” in the Mailbox show it as usual, and you see it after you unlock |
 | She is dancing | She reminds you when the dance ends |

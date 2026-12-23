@@ -8,7 +8,7 @@ import type { Load } from '../../features/usage/load';
 import { labelTable } from '../../features/labelTable';
 import i18next from '../../i18n';
 import type { NavTarget } from '../../shell/nav';
-import type { WireCapabilities } from './wire';
+import type { CapabilitiesResponse } from '../../bridge/agentd-routes.generated';
 import type { ServiceId } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** The processes with a row: a service only under `local`, `voice` (gsv_server) and `voiceText` (its text sidecar)
@@ -16,7 +16,7 @@ import type { ServiceId } from '../../../../protocol/ui-bridge/shell.mts';
 export type ProcKey = Exclude<UsagePartId, 'shell'>;
 
 /** The services' rows, in order; each has a name and what the shell's process is for. */
-export const SERVICE_ROWS: readonly ServiceId[] = ['tts', 'tts_api', 'tts_openai', 'tts_breeze', 'motion', 'mocap', 'llm'];
+export const SERVICE_ROWS: readonly ServiceId[] = ['tts_api', 'tts_openai', 'tts_breeze', 'motion', 'mocap', 'llm'];
 
 /** agentd's local voice engine's rows: id and program. */
 const VOICE_ROWS: readonly ['voice' | 'voiceText', string][] = [
@@ -117,7 +117,6 @@ const SERVICE_LIMIT = { cpu: [20, 50], mem: [64, 128] } as { cpu: [number, numbe
 export const LIMITS: Readonly<Record<ProcKey, typeof SERVICE_LIMIT>> = {
   agentd: { cpu: [50, 100], mem: [600, 1024] },
   avatar: { cpu: [120, 250], mem: [1536, 3072] },
-  tts: SERVICE_LIMIT,
   tts_api: SERVICE_LIMIT,
   tts_openai: SERVICE_LIMIT,
   tts_breeze: SERVICE_LIMIT,
@@ -178,7 +177,7 @@ const REASON_FIX: Readonly<Record<string, NavTarget>> = {
 };
 
 /** Degraded or unavailable /capabilities items; sharing the user turned off and a muted voice are not problems. */
-export function issuesOf(caps: WireCapabilities | null): DiagIssue[] {
+export function issuesOf(caps: CapabilitiesResponse | null): DiagIssue[] {
   if (!caps) return [];
   const rank = (k: string) => (CAP_ORDER.includes(k) ? CAP_ORDER.indexOf(k) : CAP_ORDER.length);
   return Object.entries(caps.items)

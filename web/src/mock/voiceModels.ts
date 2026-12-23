@@ -30,7 +30,7 @@ const idOf = (body: unknown): string => String((body as { id?: unknown } | null)
 
 const BASE_BYTES = 2_636_117_526;
 const BASE_READY: WireVoiceBaseModel = {
-  state: 'ready', fraction: 1, bytes_done: BASE_BYTES, bytes_total: BASE_BYTES, reason: null, version: 'gsv-v5-9bee803', variant: 'v5turbo', in_use: false, old: [],
+  state: 'ready', fraction: 1, bytes_done: BASE_BYTES, bytes_total: BASE_BYTES, reason: null, version: 'gsv-v5-9bee803', in_use: false, old: [],
 };
 
 let base = BASE_READY;

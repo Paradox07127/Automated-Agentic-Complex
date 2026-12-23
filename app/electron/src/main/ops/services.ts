@@ -16,34 +16,17 @@ import { SERVICE_IDS, type ServiceId, type ServiceRecord } from '../../../../../
 
 const origin = (url: string) => URL.parse(url)?.origin ?? url;
 
-const isVoice = (id: ServiceId): id is Extract<ServiceId, `tts${string}`> => id.startsWith('tts');
+const isVoice = (id: ServiceId): id is Extract<ServiceId, `tts_${string}`> => id.startsWith('tts_');
 
 export function servicesOps(ctx: OpsContext): PageOps {
   const path = ctx.config.path, guide = ctx.surface === 'onboarding';
   /** config.json's `services` record of `id`; one over public http is kept for the user to change. */
-  const stored = (raw: Record<string, unknown>, id: ServiceId, warnings?: string[]): ServiceRecord => {
+  const stored = (raw: Record<string, unknown>, id: ServiceId): ServiceRecord => {
     const all = asObject(raw.services) ?? {};
-    return Object.hasOwn(all, id) ? storedServiceRecord(id, all[id], warnings) : SERVICE_DEFAULTS[id];
+    return Object.hasOwn(all, id) ? storedServiceRecord(id, all[id]) : SERVICE_DEFAULTS[id];
   };
-  /** The field by which `r` runs something here, which the guide neither saves nor replaces. */
+  /** The field by which `r` runs something here, which the guide does not save. */
   const guideRuns = (r: ServiceRecord) => !GUIDE_SERVICE_MODES.has(r.mode) ? 'mode' : r.command.length > 0 ? 'command' : r.cwd !== '' ? 'cwd' : undefined;
-  /** Throws when the saved model service record is not the guide's to replace, or cannot be read whole. */
-  const guideMayReplace = () => {
-    let raw: Record<string, unknown>;
-    try {
-      raw = configStore.readStrict(path);
-    } catch {
-      return; // save answers config_unreadable
-    }
-    const warnings: string[] = [];
-    let kept: string | undefined;
-    try {
-      kept = guideRuns(stored(raw, GUIDE_SERVICE, warnings)) ?? (warnings.length > 0 ? 'unread' : undefined);
-    } catch {
-      kept = 'unread';
-    }
-    if (kept !== undefined) throw new BridgeFailure('op_not_allowed', `services.save ${GUIDE_SERVICE} kept ${kept}`);
-  };
   const run = (act: 'start' | 'stop' | 'restart'): NonNullable<PageOps['services.start']> => ([id]) => {
     if (!isServiceId(id)) return { ok: false, error: 'unknown_service' };
     return ctx.services ? ctx.services[act](id) : { ok: false, error: 'not_supervised' };
@@ -127,8 +110,6 @@ export function servicesOps(ctx: OpsContext): PageOps {
       }
       const runs = guide ? guideRuns(record) : undefined;
       if (runs !== undefined) throw new BridgeFailure('op_not_allowed', `services.save ${id}.${runs}`);
-      // Saved whole: an absent field is written at its default.
-      if (guide) guideMayReplace();
       return save(id, record);
     },
     'services.start': run('start'), 'services.stop': run('stop'), 'services.restart': run('restart'),

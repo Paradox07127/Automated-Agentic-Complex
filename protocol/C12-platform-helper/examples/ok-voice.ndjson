@@ -1,5 +1,5 @@
 {"v":1,"id":1,"op":"hello","params":{"protocol":1,"client":"electron","client_version":"0.1.0"}}
-{"v":1,"id":1,"ok":true,"result":{"protocol":1,"platform":"macos","pid":4242,"ops":["hello","cancel","shutdown","screens.list","windows.list","windows.at_point","workspace.watch","attention.sample","presence.watch","browser.front_tab","input.modifiers","input.watch","ax.focused","ax.dialog_buttons","ax.overlays","ax.hit_chain","ax.window_text","ax.selected_text","ax.video_rect","ax.watch","capture.window","ocr.recognize","mic.devices","audio.outputs","mic.start","mic.stop","speech.model","speech.fetch","ptt.register","ptt.unregister","control.observe","control.act","control.listen","control.respond","permissions.status","permissions.request","clipboard.read","apps.running","apps.activate","process.usage"],"events":["workspace.changed","presence.edge","input.activity","ax.notification","mic.level","speech.partial","ptt.down","ptt.up","control.request","ptt.typed","speech.download","mic.silence"]}}
+{"v":1,"id":1,"ok":true,"result":{"protocol":1,"platform":"macos","pid":4242,"ops":["hello","cancel","shutdown","screens.list","windows.list","windows.at_point","workspace.watch","attention.sample","presence.watch","browser.front_tab","input.modifiers","input.watch","ax.focused","ax.dialog_buttons","ax.overlays","ax.hit_chain","ax.window_text","ax.selected_text","ax.video_rect","ax.watch","capture.window","ocr.recognize","mic.devices","audio.outputs","mic.start","mic.stop","speech.model","speech.fetch","ptt.register","ptt.unregister","control.observe","control.act","control.listen","control.respond","permissions.status","permissions.request","clipboard.read","apps.running","apps.activate","process.usage"],"events":["workspace.changed","presence.edge","input.activity","ax.notification","mic.level","speech.started","speech.partial","ptt.down","ptt.up","control.request","ptt.typed","speech.download","mic.silence"]}}
 {"v":1,"id":3,"op":"ptt.register","params":{"combo":"control+option+space"}}
 {"v":1,"id":3,"ok":false,"error":{"code":"hotkey_taken","message":"another app holds control+option+space","retryable":false}}
 {"v":1,"id":4,"op":"ptt.register","params":{"combo":"right_option"}}
@@ -16,7 +16,7 @@
 {"v":1,"event":"ptt.down","seq":4,"data":{}}
 {"v":1,"id":8,"op":"speech.model","params":{"locale":"zh-CN"}}
 {"v":1,"id":8,"ok":true,"result":{"state":"ready","bytes":null,"source":"apple"}}
-{"v":1,"id":9,"op":"mic.start","params":{"session":"v-1","locale":"zh-CN","level_events":true}}
+{"v":1,"id":9,"op":"mic.start","params":{"session":"v-1","locale":"zh-CN","live_preview":true,"level_events":true}}
 {"v":1,"id":9,"ok":true,"result":{"session":"v-1","locale":"zh-CN","device":"BuiltInMicrophoneDevice"}}
 {"v":1,"event":"mic.level","seq":5,"data":{"session":"v-1","rms":0.12}}
 {"v":1,"event":"speech.partial","seq":6,"data":{"session":"v-1","text":"帮我看"}}
@@ -46,7 +46,7 @@
 {"v":1,"id":17,"ok":true,"result":{"unregistered":true}}
 {"v":1,"id":18,"op":"mic.start","params":{"session":"t-1","locale":"zh-CN","level_events":true,"end_silence_ms":800,"no_speech_ms":8000}}
 {"v":1,"id":18,"ok":true,"result":{"session":"t-1","locale":"zh-CN","device":"BuiltInMicrophoneDevice"}}
-{"v":1,"event":"speech.partial","seq":15,"data":{"session":"t-1","text":"明天几点"}}
+{"v":1,"event":"speech.started","seq":15,"data":{"session":"t-1","began_at":1797325200.25}}
 {"v":1,"event":"mic.silence","seq":16,"data":{"session":"t-1","heard":true}}
 {"v":1,"id":19,"op":"mic.stop","params":{"session":"t-1"}}
 {"v":1,"id":19,"ok":true,"result":{"session":"t-1","text":"明天几点开会"}}

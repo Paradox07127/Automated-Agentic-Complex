@@ -141,9 +141,9 @@ class TaskServerTest(unittest.TestCase):
                 data = report()
                 self.assertEqual((data["sessions"], "external-waiting" in data["waiting"]), (2 if share else 0, share))
 
-        self.server.set_paused_until(self.server.clock() + 120)
+        self.server.set_quiet_until(self.server.clock() + 120)
         self.assertEqual(report()["sessions"], 0)
-        self.server.set_paused_until(None)
+        self.server.set_quiet_until(None)
         with unittest.mock.patch.dict("infra.plugins.resolved", coding_sessions=False):
             self.assertEqual(report()["sessions"], 0)
 

@@ -20,15 +20,29 @@ def schema(properties=None, required=()):
     return {"type": "object", "properties": properties or {}, "required": list(required), "additionalProperties": False}
 
 
-def negotiated_version(params):
+def _negotiated_version(params):
     # Not at module level: mcp_types imports pydantic, which slows agentd's start.
     from mcp_types.version import HANDSHAKE_PROTOCOL_VERSIONS, LATEST_HANDSHAKE_VERSION
     requested = params.get("protocolVersion")
     return requested if requested in HANDSHAKE_PROTOCOL_VERSIONS else LATEST_HANDSHAKE_VERSION
 
 
-def serve_stdio(source, output, handle, max_request):
+def serve_stdio(source, output, name, tools, call, max_request, on_initialize=lambda params: None):
+    """call(name, arguments) of tools/call returns the result or a Later, and answers an unknown tool itself."""
     lock = threading.Lock()
+
+    def handle(method, params):
+        if method == "initialize":
+            on_initialize(params)
+            return {"protocolVersion": _negotiated_version(params), "capabilities": {"tools": {}},
+                    "serverInfo": {"name": name, "version": "1"}}
+        if method == "ping":
+            return {}
+        if method == "tools/list":
+            return {"tools": tools}
+        if method == "tools/call":
+            return call(params.get("name"), params.get("arguments", {}))
+        raise RpcError(-32601, "Method not found")
 
     def write(request_id, error, result):
         response = {"jsonrpc": "2.0", "id": request_id, **({"error": error} if error else {"result": result})}
@@ -36,10 +50,10 @@ def serve_stdio(source, output, handle, max_request):
             output.write(json.dumps(response, ensure_ascii=False) + "\n")
             output.flush()
 
-    def answer(request_id, method, call):
+    def answer(request_id, method, run):
         error, result = None, None
         try:
-            result = call()
+            result = run()
         except RpcError as exc:
             error = {"code": exc.code, "message": exc.message}
         except Exception:

@@ -95,7 +95,7 @@ it('comes back to the model with the reason when its conversion fails, so it can
 
 it('changes only the model whose file is picked, whatever else was set meanwhile, and stays usable when the source changed', async () => {
   const members = { ...MODEL, members: ['box.vrm', 'light.vrm', 'dark.vrm'] };
-  const newer: PackageCandidate = { index: 1, source: '/x', file: 'x', id: 'cedar', name: '较新', incomingVersion: '2', installedVersion: '1', relation: 'newer', installedImports: { outfits: 0, motions: 0 }, chainsLost: false, ownModel: false };
+  const newer: PackageCandidate = { index: 1, source: '/x', file: 'x', id: 'cedar', name: '较新', incomingVersion: '2', installedVersion: '1', relation: 'newer', installedImports: { outfits: 0, motions: 0 }, outfitsLeft: [], ownModel: false };
   let read: (r: unknown) => void = () => {};
   await open(held({ model: members }), () => new Promise((r) => (read = r)), [newer]);
   const pick = async (name: string) => {
@@ -133,7 +133,7 @@ it('says in words what of a motion it left out or filled in', async () => {
   const action = { id: 'vrma_wave', title: '挥手', durationS: 2, hasBgm: false, format: 'vrma', warnings: ['expressions_not_applied', 'toe_synthesized', 'ignored_file: readme.txt'] };
   const { toast } = await open(held({ kind: 'motion', file: 'wave.vrma', model: null }), () => ({ ok: true, action }));
   await press(key('导入'));
-  await waitFor(() => expect(toast).toHaveBeenCalledWith('已导入「挥手」（VRMA）。动作中的表情未应用；动作文件缺少部分骨骼，已按相邻骨骼推算；有 1 个文件没有用上：「readme.txt」'));
+  await waitFor(() => expect(toast).toHaveBeenCalledWith('已导入「挥手」（VRMA）。部分表情与角色的脸不对应，未应用；动作文件缺少部分骨骼，已按相邻骨骼推算；有 1 个文件没有用上：「readme.txt」'));
   action.warnings = [];
   expect(motionDone(action)).toBe('已导入「挥手」（VRMA）');
 });

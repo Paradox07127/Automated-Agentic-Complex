@@ -14,19 +14,19 @@
   animation: cc-in 250ms cubic-bezier(0.333, 0, 0, 1) both;
 }
 
-/* The command as typed: monospace on a faint shade with a dark rule down its left edge, four lines at most. */
+/* The command as typed: monospace on a faint shade with a dark rule down its left edge. A longer one scrolls, and the half line at
+   the edge shows that it goes on. */
 .cmd {
-  display: -webkit-box;
+  display: block;
+  max-height: calc(6.75em + var(--ef-sp-6));
   margin: var(--ef-sp-8) 0 var(--ef-sp-6);
   padding: var(--ef-sp-6) var(--ef-sp-10);
-  overflow: hidden;
+  overflow: hidden auto;
   background: var(--ef-step-bg);
   box-shadow: inset 2px 0 0 var(--ef-k-pp-text);
   font: var(--ef-fw-regular) var(--ef-fs-12h) / 1.5 var(--ef-font-mono);
   word-break: break-all;
   quotes: none;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
 }
 
 /* The danger rule the command hit. */

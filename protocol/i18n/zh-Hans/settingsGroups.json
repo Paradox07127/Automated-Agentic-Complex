@@ -14,7 +14,7 @@
     "waiting": "已连接，需要时才会查看画面。请在浮窗中提问。",
     "capture": "无法获取屏幕画面，可能是共享的窗口已关闭或最小化，或显卡出错。请重新开始协作；macOS 上还请检查屏幕录制权限。",
     "off": "请先开启实时桌面协作并应用设置。",
-    "paused": "请先显示角色并恢复屏幕观察。",
+    "paused": "请先显示角色并结束免打扰。",
     "ended": "会话已结束。需要时可重新开始。",
     "key": "请检查协作专用的 OpenAI API Key。",
     "needKey": "请先在这里保存协作专用的 OpenAI API Key。",
@@ -42,7 +42,6 @@
     "pendingSave": "请先保存上方更改",
     "pendingTest": "请先保存上方更改后再测试",
     "agentdOff": "后台服务未运行",
-    "noFilePicker": "当前平台不支持原生文件选择器",
     "choose": "选择",
     "recheck": "重新检测",
     "goConfigure": "前往配置",
@@ -175,7 +174,6 @@
       "notConfirmed": "尚未确认",
       "usedFor": "用于 {{features}}",
       "request": "请求授权",
-      "noJump": "当前平台不支持直接跳转，请手动打开系统隐私与安全设置",
       "openSettings": "打开系统设置"
     }
   },
@@ -430,8 +428,9 @@
     "language": "语言",
     "replyLang": {
       "desc": "控制{{ta}}回复、语音输出与语音识别所用的语言",
-      "info": "跟随对话：{{ta}}启用语音输出时按当前声线语言回复、播报与识别；未启用语音时按最近一条消息的语言，尚无对话时使用界面语言。按 AI 引擎设置：回复语言由 AI 引擎自身配置决定，语音识别使用界面语言。",
-      "subtitle": "跟随对话：开着语音时{{ta}}用声线的语言回复，否则使用与您一致的语言"
+      "info": "跟随对话：按您最近一条消息的语言回复与播报，“ok”或一条命令这类零散英文不算；连续两条打字消息都用同一种语言后，语音识别才改用它。尚无对话时使用界面语言。Breeze 会说中文和英文，不会日语，日语回复只显示文字。按 AI 引擎设置：回复语言由 AI 引擎自身配置决定，语音识别使用界面语言。",
+      "subtitle": "跟随对话：{{ta}}使用与您最近一条消息一致的语言",
+      "textOnly": "Breeze 不会说日语，日语回复只显示文字"
     },
     "desktop": "桌面显示",
     "switchTitleDesc": "换角色后，在桌面上播一小段带角色名字的进场动画。",
@@ -461,7 +460,6 @@
     "installed": "已安装",
     "notInstalled": "未安装",
     "ranInTerminal": "已在终端运行：{{step}}",
-    "copied": "已复制命令，请粘贴至终端运行",
     "cantRun": "当前环境无法直接打开终端或写入剪贴板",
     "uninstallTitle": "卸载 Claude Code 审批接入？",
     "uninstallNote": "只移除 Agentic Complex 的审批接入；会话记录保留。",
@@ -509,7 +507,6 @@
     "capBad": "未保存：上限要大于 0。请填一个大于 0 的数，或清空表示不设上限",
     "exe": {
       "descAuto": "留空时由后台服务自动检测",
-      "descNoPicker": "当前平台不支持原生文件选择器，请在配置文件中手动填写",
       "auto": "自动检测",
       "noFile": "未选择文件，可执行文件路径保持不变"
     }
@@ -681,16 +678,13 @@
     "noKey": "未检测到有效按键，「{{label}}」保持不变",
     "cantRecord": "无法录制「{{label}}」快捷键，请重试",
     "noInputMonitoring": "右⌥ 未生效：系统没有允许本应用使用「输入监控」。点此前往授权，或改用组合键",
-    "findSettings": "搜索设置",
     "backHome": "返回主页",
     "globalSection": "全局快捷键",
     "globalInfo": "在任意应用中均可全局触发，无需切回主窗口。轮盘、菜单及悬浮提示中的快捷键均与此处保持一致。",
-    "noHotkeys": "当前平台不支持全局快捷键，仅在主窗口内有效",
     "clashWindows": "和系统「切换输入法」冲突",
     "clashMac": "和 macOS「切换输入法」冲突",
     "useFix": "改用 {{combo}}",
     "recording": "正在录制快捷键",
-    "noHotkeysShort": "当前平台不支持全局快捷键",
     "readOnly": "设置当前不可写",
     "change": "更改",
     "mainSection": "主窗口内",
@@ -815,7 +809,6 @@
     "mocapOff": "视频动捕未开启",
     "mocapSaveFirst": "测试只用已保存的令牌，请先保存输入的令牌再测试",
     "llmKeyLabel": "自建模型接口 API Key",
-    "llmKeyCleared": "地址已更改，原有 API Key 已清除，不会发往新地址；请重新填写并保存",
     "llmNeedPi": "需将 AI 引擎设为 Pi 且模型提供方选择「兼容 API」后方可测试",
     "llmNotUsed": "Pi 当前未使用该接口"
   },
@@ -833,10 +826,6 @@
     },
     "advanced": "高级",
     "builtin": "应用内置",
-    "variant": {
-      "v5turbo": "快速 turbo",
-      "v5dev": "细腻 dev"
-    },
     "state": {
       "stopped": "未启动",
       "starting": "启动中",
@@ -848,8 +837,7 @@
     "interface": {
       "breeze": "支持带情绪表现的中文与英文语音；可用应用内置引擎（首次使用需下载模型），也可连接自己部署的 Breeze 服务",
       "gsv": "兼容原版 GPT-SoVITS 的语音合成接口（/tts），同时适用于 gsv.cpp、MLX 及各加速版本",
-      "openai": "在线语音服务或自建服务：地址填服务商的网址，不带路径，例如 https://api.example.com；她要说的话会发给这家服务商，按它的价目收费",
-      "sync": "本应用专用语音服务，支持同步输出口型时间戳，需配备 NVIDIA 显卡"
+      "openai": "在线语音服务或自建服务：地址填服务商的网址，不带路径，例如 https://api.example.com；她要说的话会发给这家服务商，按它的价目收费"
     },
     "openaiVoice": {
       "title": "音色",
@@ -887,10 +875,6 @@
     "runMode": "运行方式",
     "runModeOf": "{{name}} 运行方式",
     "engineInfo": "首次使用时将先征得确认，再下载约 2.6 GB 的底模文件。",
-    "gsvVariant": {
-      "desc": "快速模式起声延迟更低；细腻模式每句计算更充分，出声略慢",
-      "info": "首次启用细腻模式前将征得确认，并额外下载约 0.8 GB 底模文件。若显卡性能较弱，细腻模式可能出现合成延迟或语音断续。修改后须重启后台服务生效。"
-    },
     "download": "下载",
     "baseProgress": "底模下载进度",
     "baseMissing_other": "所选文件夹缺少 {{count}} 个必需底模文件",
@@ -967,6 +951,8 @@
     "sourceInfo": "自动：优先尝试 Hugging Face，若 5 秒内无响应则自动切换至镜像站。两处来源文件一致，下载后均会进行完整性校验。",
     "licence": "Breeze 的模型权重按 BreezeBlue 的非商用许可发布，只能用于非商业用途。",
     "licenceLink": "查看许可",
+    "unloadDesc": "她要说话时才载入模型，不说话满这段时间就释放内存和显存",
+    "unloadInfo": "释放后的第一句话会慢一两秒。「不释放」指载入后一直留着，直到退出应用。改了立即生效。",
     "soundsDesc": "允许{{ta}}在语音中自然穿插笑声、叹气等语气音",
     "soundsInfo": "仅在使用 Breeze 语音模型时生效，适用于中英文回复（暂不支持日语），且不会在文字对话中显示对应标记。",
     "actFailed": "{{what}}失败：{{error}}"
@@ -1006,7 +992,7 @@
   },
   "quiet": {
     "saveFailed": "未能保存免打扰时段：{{error}}",
-    "desc": "在以下时段内不主动发起交互",
+    "desc": "到时自动开启免打扰：不主动说话、不看屏幕，提醒只出卡片",
     "add": "添加时段",
     "range": "时段 {{n}}",
     "rangeStart": "时段 {{n}} 开始",

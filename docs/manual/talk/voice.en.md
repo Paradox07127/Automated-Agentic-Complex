@@ -24,7 +24,7 @@ The two do not depend on each other. You can use just one.
 | Talk to her | **macOS 26 or later** | A working microphone |
 | Permissions | Microphone; with the default talk key, also “Input Monitoring” | Allow desktop apps to use the microphone in the system settings |
 
-- The “Voice” switch is in [Features › Voice](app:features/plugins.voice). It is on by default. On a computer with neither Apple silicon nor a separate NVIDIA graphics card, speech is very slow, so the app turns Voice off by itself the first time it starts. You can turn it back on.
+- The “Voice” switch is in [Features › Voice](app:features/plugins.voice). It is on by default. On a computer with neither Apple silicon nor a separate NVIDIA graphics card, her speech is very slow: the first time it starts, the app turns [Operator Voice Output](app:features/mute) off, so she only shows text, and you can still hold to talk. To hear her, turn it on; the app first tells you that this computer will be slow.
 - She must be able to reply to you before she has anything to say. If you have not connected a model yet, see [AI Chat](ai-chat.md) first.
 
 ## Hear her talk
@@ -48,22 +48,25 @@ The first time, you need to set a few things up. After that you do not:
 2. Press {key:hk_ptt} once. On a Mac, the system asks whether to allow the microphone. Choose Allow. **Nothing is recorded this time.** Windows does not ask with a pop-up: if the microphone is already allowed, this press goes straight to the download prompt in step 3. If it says “No Microphone Access”, go to Windows “Settings › Privacy & security › Microphone” and turn on the three switches “Microphone access”, “Let apps access your microphone” and “Let desktop apps access your microphone”.
 3. When the app asks you to download the speech recognition model, click Download.
 
-After that, there are five ways to talk. The first three send what you said straight to her. The last two write it into the input box at the cursor and keep the text, quote and attachments already there; edit it if you like, then press Return to send it all together:
+After that, you can talk with the keyboard or with a button on the screen:
 
 | Way | How |
 | --- | --- |
 | Hold to talk | Hold {key:hk_ptt}, speak once “Recording” appears, and let go to send |
 | Tap to talk | First set a shortcut in [Tap to Talk](app:features/hk_talk). Press once to start; when you stop talking for a moment it sends by itself. Press again to send right away, or press Esc to cancel |
-| With the mouse | Hold the pointer over her for 0.3 seconds, then press and hold the “Hold to talk” button that appears. A quick click instead starts on the first click and sends on the next |
-| On the Chat page | Press and hold the microphone next to the input box, speak, and let go to write it into the box |
-| In [Quick Input](../her/quick-input.md) | Click the microphone to start, and click it again to write it into the box |
+| A button on the screen | Hold it while you speak and let go to finish. Or click it once: it listens, and finishes when you stop talking for a moment. Click again to finish right away, or press Esc to cancel. One recording lasts up to 2 minutes; what was heard by then is used |
 
-If you start talking while she is speaking, she stops to listen. A hold shorter than 0.3 seconds does not count.
+There are four such buttons. They all work the same way; only where your words go differs:
+
+- “Hold to talk”, which appears when you keep the pointer over her for 0.3 seconds: straight to her.
+- The microphone on the Chat page, in [Quick Input](../her/quick-input.md) and in the [collaboration bar](../sense/screen-live.md): into that input box, and nothing is sent until you press Return. The first two write at the cursor and keep the text, quote and attachments already there.
+
+If you hold while she is speaking, she goes quiet; once you speak, she drops that answer and listens. If you say nothing, or only used the key for another shortcut, she says the cut sentence again and goes on. A short press alone (under 0.3 seconds) is not speech: it only stops her. While the microphone cannot be used, holding does not interrupt her.
 
 Speech recognition understands Chinese, English and Japanese. On a Mac it listens for one language at a time: the language she replies in, or the Display Language if that is not decided yet. To speak another language, switch to it in [Reply Language](reply-language.md) first. The first switch downloads the recognition model for that language. On Windows you can mix all three.
 
 > [!NOTE]
-> When [Read My Screen](../sense/screen-reading.md) is on, the first three ways also send her the content of your front window at that moment, so you can simply ask “What does this button do?”.
+> When [Read My Screen](../sense/screen-reading.md) is on, the two shortcuts and the “Hold to talk” button also send her the content of your front window at that moment, so you can simply ask “What does this button do?”.
 
 ## Which voice to use
 
@@ -74,7 +77,6 @@ Choose in [Features › Voice › Voice interface](app:features/voiceProvider). 
 | **Breeze** (default) | Most people | Chinese, English |
 | **GPT-SoVITS API** | Hearing Japanese, or a voice you trained yourself | Chinese, Japanese |
 | **OpenAI-Compatible API** | Using an online voice service, or one you already have | Depends on the service |
-| **Lip Sync Interface** | Hosting your own service for the most accurate lip sync | Depends on the voice style |
 
 The first two can use “Built In”, with nothing to host yourself. When you change the interface, the background service restarts by itself after about a second, and the new interface is ready.
 
@@ -92,8 +94,6 @@ Every line she says is sent to that provider, and you pay by its price list.
 
 To hear Japanese, choose the GPT-SoVITS API with “Built In”. The voice engine (a few dozen MB) does not come with the app: the first time, you are asked to download it, and the switch happens by itself once it is installed. Then download the base model of about 2.6 GB. The Operator pack must include reference audio in that language. Without it, it says “This Operator has no reference audio yet”. Reference audio you upload yourself is used only by Breeze.
 
-With its “Built In” mode there is one more row, “Synthesis Mode”. “Fast turbo” (default) starts speaking sooner. “Detailed dev” works out each line in more detail but is slower, and the first time it downloads about 0.8 GB more.
-
 ## Common settings
 
 | Setting | What it does | Default |
@@ -103,15 +103,16 @@ With its “Built In” mode there is one more row, “Synthesis Mode”. “Fas
 | [Sound Output](app:features/soundOutput) | Where her voice, footsteps and dance music play; when it is not connected, the system default is used until it is back | System default |
 | [Microphone](app:features/micDevice) | Which microphone to use; when it is not connected, the system default is used | System default |
 | [Sounds in Speech](app:features/voiceInlineSounds) | Breeze adds laughs and sighs to what she says | On |
+| [Free the Voice Model When Idle](app:features/voiceUnload) | How long without speech until the memory of the voice model is freed; you can also keep it loaded | After 5 minutes |
 | [Emotion Strength, Loudness Adjustment](app:character/voice) | In “Voice Style”, set for each Operator | 1.5, 0 |
 
 When you change the main “Voice” switch or the interface, the background service restarts by itself. Wait a few seconds. Other changes take effect at once.
 
 ## Things to know
 
-- **Which language she speaks**: when Reply Language is “Follow the Chat”, she answers in the language of her current voice style, whatever language you type in. To fix one language, see [Reply Language](reply-language.md).
+- **Which language she speaks**: when Reply Language is “Follow the Chat”, she answers and speaks in the language you use. To fix one language, see [Reply Language](reply-language.md).
 - **After you hide her**: when you ask her something, she still speaks. What she says on her own, and reminders, appear only as text.
-- **No load while she is quiet**: after 2 minutes without speaking (10 for GPT-SoVITS), the voice engine quits and gives the memory back. The next line is a little slower.
+- **No load while she is quiet**: the voice model loads when she is about to speak, and after 5 minutes without speech its memory is given back. The first line after that is a second or two slower. Change the time in [Free the Voice Model When Idle](app:features/voiceUnload).
 - **If speech cannot be made, there is only text**: she does not switch to the system’s own reading voice.
 - The Breeze model is for non-commercial use only.
 
@@ -157,7 +158,6 @@ Most people do not need this section: the built-in Breeze and GPT-SoVITS need no
 | Breeze | `breeze-server` from [Breeze-TTS-2.cpp](https://github.com/HoppouAI/Breeze-TTS-2.cpp) | `http://127.0.0.1:8090` | No |
 | GPT-SoVITS API | `api_v2.py` from [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) | `http://127.0.0.1:9880` | No |
 | OpenAI-Compatible API | For example [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI) | `http://127.0.0.1:8880` | Optional |
-| Lip Sync Interface | The service that comes with this project, see [Deploy a Voice Service](../../guides/tts-deploy.md) | `http://127.0.0.1:9888` | Required |
 
 > [!WARNING]
 > The Breeze and GPT-SoVITS services have no token: anyone who can connect can use them. Let them listen only on `127.0.0.1`. When they run on another computer, use the `ssh` forward below. Do not open the port directly.
@@ -218,7 +218,6 @@ Fill it in under “Voice Style” on [Operator › Voice](app:character/voice);
 | Breeze | Nothing. It uses the Operator’s own reference audio |
 | GPT-SoVITS API | GPT weights, SoVITS weights, a reference audio and exactly what it says. Write paths as they are **on the computer the service runs on** |
 | OpenAI-Compatible API | Model and voice, for example `kokoro` and `af_heart` for Kokoro, or `tts-1` and `alloy` for OpenAI |
-| Lip Sync Interface | Import an `.endfield-voice` voice style pack |
 
 When it is filled in, click a line in the “Audio Log” (or type a line and click “Preview”). When you hear her, you are done.
 

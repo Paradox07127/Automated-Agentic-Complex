@@ -130,7 +130,7 @@
   visibility: hidden;
 }
 
-:global(html[data-kit]) .icon > [data-stub='KitGlyph'] {
+.icon > [data-stub='KitGlyph'] {
   min-width: 34px;
   min-height: 34px;
 }

@@ -11,8 +11,6 @@
   "child": {
     "crashLoop_one": "Crashed {{count}} time in {{window}} s",
     "crashLoop_other": "Crashed {{count}} times in {{window}} s",
-    "contractMismatch": "The background service doesn’t match this version of the app. Reinstall the app",
-    "missingComponent": "Missing the {{id}} component",
     "notFound": "Program not found: {{path}}",
     "noPermission": "No permission to run {{path}}",
     "cannotRun": "Can’t run {{path}}",
@@ -21,16 +19,17 @@
   "config": {
     "service": {
       "notObject": "Service {{id}} is not an object",
-      "badUrl": "Service {{id}} has an invalid address",
-      "needsHttps": "Service {{id}} needs an https:// address (http works on this computer or the local network)",
-      "needsLocal": "Service {{id}} needs an address on this computer, with a port",
-      "noCommand": "Service {{id}} has no command"
+      "urlEmpty": "Enter the service address (required), such as http://127.0.0.1:8000",
+      "scheme": "The URL must start with http:// or https://",
+      "parts": "The URL can’t contain a user name, password, query or fragment",
+      "loopback": "A local command needs a loopback address with a port",
+      "https": "Use https:// here: plain http:// only works on this computer or the local network",
+      "command": "Enter the start command"
     },
     "typeError": "Field {{path}} has the wrong type",
     "notHttp": "Field {{path}} is not an http(s) address",
     "notHttps": "Field {{path}} is not an https address or an http address on this computer",
     "voiceProvider": "The saved Voice interface isn’t one of the available options. Choose the Voice interface again in Features",
-    "gsvVariant": "Field {{path}} is not v5turbo or v5dev",
     "missingField": "Missing field {{key}}",
     "badJson": "Invalid JSON",
     "catalogNeedsHost": "The Operator view program can’t be found, so the settings couldn’t be loaded and no Operator can be shown. Reinstall the app, then try again",
@@ -47,7 +46,6 @@
   },
   "desktopAction": {
     "quickInputArgs": "quickInput takes {scopeId, files}",
-    "talkArg": "talk takes start or stop",
     "ritual": {
       "working": "The Operator is still working on the last message; please wait",
       "speaking": "The Operator is speaking; try again later",
@@ -58,19 +56,18 @@
     "cannotStop": "This Operator version can’t stop motions yet"
   },
   "hotkey": {
-    "title": "Quick Input Shortcut Not Registered",
+    "right": "Right ",
+    "title": "Shortcut Not Registered",
     "voiceTitle": "Hold to Talk Shortcut Not Registered",
-    "invalid": "{{name}} isn’t a valid shortcut; change it in Settings › Shortcuts",
     "taken": "{{name}} may be in use by another app; pick another in Settings › Shortcuts",
     "pending": "No system reply, {{keys}} unconfirmed. Hold it to test; else restart app"
   },
   "diagnostics": {
     "platform": "Platform {{os}}",
     "children": "Child processes",
-    "codes": "Error codes (error.jsonl: {{fields}})",
+    "codes": "Error codes ({{fields}})",
     "count": "count",
     "latest": "latest",
-    "errorLines": "Error lines: companion.log {{companion}}, agentd.log {{agentd}}",
     "dumps": "Crash dumps (logs/crashes)"
   },
   "handover": {
@@ -100,12 +97,6 @@
     "reminder": "Reminder"
   },
   "onboarding": {
-    "steps": {
-      "operator": "Operator",
-      "chat": "Chat",
-      "voice": "Voice",
-      "finish": "Finish"
-    },
     "notSaved": "Could not save settings. Check write permissions for the config file and try again."
   },
   "pushToTalk": {
@@ -178,10 +169,6 @@
     }
   },
   "cards": {
-    "approvalSource": "Operator │ Approval Request",
-    "operator": "Operator",
-    "taskSource": "Operator Task │ {{title}}",
-    "coding": "Review the result yourself.",
     "voice": {
       "listening": "Recording",
       "sent": "Sent",
@@ -203,6 +190,7 @@
     "base": {
       "ask": "Download Voice Synthesis Model",
       "askText": "About {{size}}, from {{sources}}. Until then the Operator replies in text only.",
+      "askTextRetired": "The “Detailed” tier was removed, and this model replaces it: about {{size}}, from {{sources}}. Until then the Operator replies in text only.",
       "downloading": "Downloading Voice Synthesis Model",
       "downloadingText": "Replies in text until the download finishes",
       "failed": "Voice Synthesis Model Download Failed",
@@ -217,19 +205,9 @@
     }
   },
   "stack": {
-    "computerUse": {
-      "observing": "Viewing",
-      "executing": "Operating",
-      "verifying": "Checking Result",
-      "paused": "Paused",
-      "failed": "Action Not Completed"
-    },
-    "speech": {
-      "http_401": "Invalid voice service token",
-      "http_503": "Voice service unavailable for now",
-      "unreachable": "Couldn’t connect to the voice service"
-    },
-    "speechFailed": "Could not speak this reply: {{why}}",
+    "voiceChanged": "The Lip Sync Interface was removed; the voice now uses the built-in Breeze",
+    "voiceUnspoken": "This voice cannot speak Japanese, so Japanese replies are text only",
+    "voiceUnspokenText": "To hear a voice, pick another language in Settings › General › Reply Language, or another voice in Features › Voice",
     "lookReceipt": "Reading: {{title}}",
     "drop": "Handed to Operator",
     "dropItems_one": "{{count}} item",
@@ -244,11 +222,6 @@
     "idCard": "[hidden: ID number]",
     "ssn": "[hidden: SSN]",
     "card": "[hidden: card number]",
-    "address": "[hidden: address]",
-    "shellCredential": "[hidden: credential]",
-    "shellValue": "[hidden]",
-    "shellSecret": "[hidden: key]",
-    "shellEmail": "[hidden: email]",
-    "shellPhone": "[hidden: phone]"
+    "address": "[hidden: address]"
   }
 }

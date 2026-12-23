@@ -1,12 +1,11 @@
 """The desktop stack's cards (daemon.stack_view, api.stack): no approval or reminder is lost, and nothing cleared stays in
-the stack, its history or the feed."""
-import datetime
+the stack or the feed."""
 import io
 import json
 from pathlib import Path
-import sqlite3
 import sys
 import threading
+import time
 import types
 import unittest
 from unittest.mock import patch
@@ -20,7 +19,7 @@ from character.gate import Gate  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.inbox import Inbox  # noqa: E402
 from daemon.stack_view import StackView, Unavailable  # noqa: E402
-from infra.schema import problems  # noqa: E402
+from infra.schema import load, problems  # noqa: E402
 import support  # noqa: E402
 
 SCHEMAS = Path(__file__).resolve().parents[3] / "protocol" / "C6-agentd-api" / "schemas"
@@ -31,7 +30,7 @@ def approval(ident="a1", generation=1, seconds_left=40.0, **extra):
     return {"request_id": ident, "generation": generation, "source": "claude", "display_session": "fix-login",
             "session_id": "s1", "tool_name": "Bash", "tool_summary": "npm test", "kind": "tool", "status": "pending",
             "summary_truncated": False, "dangerous": False, "options": ["allow", "deny"], "session_scope": None,
-            "window_s": 55.0, "seconds_left": seconds_left, "dispatch": None, **extra}
+            "window_s": 55.0, "seconds_left": seconds_left, "created_at": 985.0, "dispatch": None, **extra}
 
 
 def announce(seq, **extra):
@@ -39,10 +38,21 @@ def announce(seq, **extra):
             "state": "progress", **extra}
 
 
-def produced(ident="delivery-1", revision=1):
-    return {"canonical_task_id": "job:j1", "title": "周报", "state": "running",
-            "delivery": {"delivery_id": ident, "revision": revision, "generation": 1, "state": "produced",
-                         "produced_at": 990.0, "summary": "写好了"}}
+def produced(ident="delivery-1", title="周报", run_id="run-1", at=990.0):
+    return {"canonical_task_id": "job:j1", "title": title, "state": "running",
+            "delivery": {"delivery_id": ident, "revision": 1, "generation": 1, "state": "produced", "run_id": run_id,
+                         "produced_at": at, "summary": "写好了"}}
+
+
+def asked(ident, kind="approval", run_id="run-1", text="忘记记忆"):
+    return {"request_id": ident * 32, "run_id": run_id, "kind": kind, "state": "pending", "revision": 1, "created_at": 990.0,
+            "expires_at": 0, "data": {"questions": [{"id": "decision", "question": "是否允许？", "options": []}],
+                                      "preview": {"source": "agentd", "title": text, "kind": "other", "raw_input": {}}}}
+
+
+def reminder(**extra):
+    return {"id": "c1", "revision": 2, "text": "交周报", "due_at": 990.0, "state": "triggered", "handled_at": None, "seen_at": None,
+            "repeat": None, **extra}
 
 
 class Sources:
@@ -64,197 +74,144 @@ class Sources:
 class StackViewTest(unittest.TestCase):
     def setUp(self):
         self.now = 1000.0
-        self.events = []
+        self.feed = Feed()
         self.inbox = Inbox(lambda event, data: None)
         self.sources = Sources()
         self.settings = {"modes": dict(MODES), "system": False, "hidden": False}
-        self.view = StackView(lambda event, data: self.events.append((event, data)), self.sources, lambda: self.settings,
+        self.view = StackView(self.feed, self.sources, lambda: self.settings,
                               self.inbox, clock=lambda: self.now)
 
     def cards(self):
         return {c["id"]: c for c in self.view.view()["cards"]}
 
-    def test_a_card_is_silent_in_the_fixed_quiet_hours_and_sounds_again_after_them(self):
-        now = datetime.datetime.now()
-        minute = now.hour * 60 + now.minute
+    def shown(self):
+        """What the view and a replay of the feed still say."""
+        return json.dumps([self.view.view(), self.feed.since(0)], ensure_ascii=False)
+
+    def follow(self):
+        stopped = threading.Event()
+        thread = threading.Thread(target=self.view.follow, args=(stopped,), daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, support.HANG)
+        self.addCleanup(self.feed.publish, "wake", {})  # follow() sees stopped only once its wait on the feed ends
+        self.addCleanup(stopped.set)
+
+    def test_a_card_is_silent_under_do_not_disturb_and_sounds_again_after_it(self):
         gate = Gate()
-        server = types.SimpleNamespace(gate=gate, privacy_config=None, quiet_until=None, avatar={"visible": True})
-        view = StackView(lambda *_: None, self.sources, lambda: notify(server), self.inbox, clock=lambda: self.now)
+        server = types.SimpleNamespace(gate=gate, privacy_config=None, avatar={"visible": True})
+        view = StackView(Feed(), self.sources, lambda: notify(server), self.inbox, clock=lambda: self.now)
         self.sources.rows["approvals"] = [approval()]
         saved = {**dict.fromkeys(NOTIFY_KEYS.values(), "sound"), "system_notifications": True}
         with patch("api.stack.saved_settings", return_value=saved):
-            for quiet, mode in ((((minute - 60) % 1440, (minute + 60) % 1440), "card"),
-                                (((minute + 120) % 1440, (minute + 180) % 1440), "sound")):
-                gate.set_quiet(True, [list(quiet)])
+            for gate.dnd, mode in ((True, "card"), (False, "sound")):
                 view.refresh()
                 self.assertEqual([c["presentation"]["mode"] for c in view.view()["cards"]], [mode])
                 self.assertEqual(notify(server), {"modes": dict.fromkeys(NOTIFY_KEYS, mode), "system": True, "hidden": False})
 
-    def test_an_approval_past_its_deadline_reads_expired_and_a_failed_read_keeps_the_cards(self):
-        self.sources.rows["approvals"] = [approval(seconds_left=2.0)]
+    def test_a_card_leaves_at_its_end_and_one_without_an_end_wakes_nothing(self):
+        class CountedFeed(Feed):
+            waits = 0
+
+            def wait(self, seq, timeout):
+                self.waits += 1
+                super().wait(seq, timeout)
+        self.feed = CountedFeed()
+        self.view = StackView(self.feed, self.sources, lambda: self.settings, self.inbox)
+        self.sources.rows["approvals"] = [approval()]
+        with patch("daemon.stack_view.BRIEF_LIFE", 1.5):
+            self.follow()
+            self.feed.publish("announce", announce(1))
+            support.until(self, lambda: "announce-1" in self.cards())
+            ends = time.time() + 1.5
+        support.until(self, lambda: "announce-1" not in self.cards())
+        self.assertLess(time.time() - ends, 0.2)
+        time.sleep(0.1)
+        waits = self.feed.waits
+        time.sleep(1.2)
+        self.assertEqual((list(self.cards()), self.feed.waits), (["a1"], waits), "an approval alone waits for an event or the 30 s read")
+
+    def test_an_approval_stays_through_a_failed_read_and_goes_once_it_is_no_longer_listed(self):
+        self.sources.rows["approvals"] = [approval()]
         self.view.refresh()
         self.sources.rows["approvals"] = Unavailable("down")
         self.view.refresh()
-        self.assertNotIn("outcome", self.cards()["a1"])
+        self.assertEqual((list(self.cards()), self.view.view()["pending_count"]), (["a1"], 1))
         self.sources.rows["approvals"] = []
-        self.now = 1003.0
         self.view.refresh()
-        self.assertEqual(self.cards()["a1"]["outcome"], {"kind": "expired", "at": 1003_000})
+        self.assertEqual((self.cards(), self.view.view()["pending_count"]), ({}, 0))
 
-    def test_a_finished_result_shows_once_and_not_again_after_a_restart(self):
-        self.sources.rows["tasks"] = [produced()]
+    def test_what_waits_without_a_card_is_counted(self):
+        self.sources.rows["questions"] = [asked("a", kind="question"), asked("b")]
+        self.sources.rows["coding"] = [{"task_id": "t1", "state": "needs_review", "target": "codex"},
+                                       {"task_id": "t2", "state": "running", "target": "codex"}]
+        self.sources.rows["tasks"] = [{**produced(), "state": "succeeded"}]
         self.view.refresh()
-        self.assertEqual(list(self.cards()), ["d-delivery-1"])
-        self.now += 31
-        self.view.refresh()
-        self.assertEqual((self.cards(), self.view.view()["history"][0]["card"]["id"]), ({}, "d-delivery-1"))
-        restarted = StackView(lambda *_: None, self.sources, lambda: self.settings, self.inbox, clock=lambda: self.now)
-        restarted.refresh()
-        self.assertEqual(restarted.view()["cards"], [])
+        self.assertEqual((list(self.cards()), self.view.view()["pending_count"]), (["b" * 32, "r-delivery-1"], 4))
 
-    def test_a_revoked_delivery_leaves_the_stack_its_history_and_the_feed_with_nothing_of_its_payload(self):
-        feed, stopped = Feed(), threading.Event()
+    def test_a_revoked_delivery_leaves_the_stack_its_notification_and_the_feed(self):
         self.settings["system"] = True
-        view = StackView(feed.publish, self.sources, lambda: self.settings, Inbox(feed.publish), clock=lambda: self.now)
-        rows = self.sources.rows["tasks"] = [produced("on-stack"), produced("in-history"), produced("in-note")]
-        view.refresh()
-        view.collapse("d-in-history")
-        view.presented("d-in-note", True)
-        self.assertEqual(([c["id"] for c in view.view()["cards"]], [h["card"]["id"] for h in view.view()["history"]],
-                          view.view()["notes"]), (["d-on-stack"], ["d-in-history"], ["d-in-note"]))
-        thread = threading.Thread(target=view.follow, args=(feed, stopped), daemon=True)
-        thread.start()
-        self.addCleanup(thread.join, support.HANG)
-        self.addCleanup(feed.publish, "wake", {})  # follow() sees stopped only once its wait on the feed ends
-        self.addCleanup(stopped.set)
+        rows = self.sources.rows["tasks"] = [produced("on-stack"), produced("in-note")]
+        self.view.refresh()
+        self.view.presented("d-in-note", True)
+        self.assertEqual((list(self.cards()), self.view.view()["notes"]), (["d-on-stack"], ["d-in-note"]))
+        self.follow()
         for row in rows:  # as DeliveryService.revoke leaves the row and tells the feed
             row.update(title="", redacted=True)
-            row["delivery"] = {**row["delivery"], "summary": "", "redacted": True, "revision": 2}
-            feed.publish("delivery", {k: row["delivery"][k] for k in ("delivery_id", "revision", "state", "redacted")})
-        support.until(self, lambda: not view.view()["cards"])
-        support.until(self, lambda: "写好了" not in json.dumps([view.view(), feed.since(0)], ensure_ascii=False),
-                      message="the revoked summary is still in the view or the feed")
-        self.assertEqual((view.view()["history"], view.view()["notes"]), ([], []))
-        self.assertEqual([i["data"]["cards"] for i in feed.since(0) if i["event"] == "stack"][-1], [])
+            row["delivery"] = {**row["delivery"], "redacted": True, "revision": 2}
+            self.feed.publish("delivery", {k: row["delivery"][k] for k in ("delivery_id", "revision", "state", "redacted")})
+        support.until(self, lambda: "周报" not in self.shown(), message="the revoked title is still in the view or the feed")
+        self.assertEqual((self.cards(), self.view.view()["notes"]), ({}, []))
 
-    def test_a_question_no_longer_listed_takes_its_preview_off_its_card_and_every_stack_event_the_feed_replays(self):
-        feed = Feed()
-        view = StackView(feed.publish, self.sources, lambda: self.settings, Inbox(feed.publish), clock=lambda: self.now)
+    def test_an_answered_approval_leaves_nothing_of_what_it_asked_in_the_feed(self):
+        self.sources.rows["questions"] = [asked("a", text="我住在杭州"), asked("b", text="另一条预览")]
+        self.view.refresh()
+        self.assertIn("我住在杭州", self.shown())
+        del self.sources.rows["questions"][0]  # answered: the fact it names is deleted
+        self.view.refresh()
+        self.assertEqual(("我住在杭州" in self.shown(), "另一条预览" in self.shown()), (False, True))
 
-        def question(ident, preview, expires_at=0):
-            return {"request_id": ident * 32, "kind": "approval", "state": "pending", "revision": 1, "created_at": 990.0,
-                    "expires_at": expires_at, "data": {"questions": [{"id": "decision", "question": "忘记记忆",
-                                                                    "options": [{"label": "允许"}, {"label": "拒绝"}]}],
-                                                       "preview_text": preview}}
-        listed = [question("a", "我住在杭州"), question("b", "我养了猫", expires_at=1005.0), question("c", "另一条预览")]
-        self.sources.rows["questions"] = listed
-        view.refresh(feed)
-        self.assertIn("我住在杭州", json.dumps(feed.since(0), ensure_ascii=False))
-        self.sources.rows["questions"] = listed[1:]  # answered: the fact it names is deleted
-        view.refresh(feed)
-        self.now = 1006.0  # the second one lapses
-        view.sweep(feed)
-        shown = json.dumps([view.view(), feed.since(0)], ensure_ascii=False)
-        self.assertEqual(("我住在杭州" in shown, "我养了猫" in shown), (False, False))
-        self.assertEqual(view.view()["cards"][-1]["item"]["preview_text"], "另一条预览")
-        self.assertEqual([c["item"].get("preview_text") for c in feed.since(0)[-1]["data"]["cards"]],
-                         [None, None, "另一条预览"])
-        self.now = 1020.0
-        view.sweep(feed)
-        history = json.dumps(view.view()["history"], ensure_ascii=False)
-        self.assertEqual(("忘记记忆" in history, "我住在杭州" in history), (True, False))
-
-    def test_a_cleared_runs_delivery_sent_to_a_system_notification_is_withdrawn_and_anothers_stays(self):
-        feed = Feed()
+    def test_forgetting_runs_takes_their_cards_and_notifications_off_the_stack_and_the_replay_and_leaves_the_others(self):
         self.settings["system"] = True
-        view = StackView(feed.publish, self.sources, lambda: self.settings, Inbox(feed.publish), clock=lambda: self.now)
-        rows = self.sources.rows["tasks"] = [produced("cleared"), produced("kept")]
-        rows[0]["delivery"]["run_id"], rows[1]["delivery"]["run_id"] = "run-a", "run-b"
-        rows[1]["delivery"]["summary"] = "另一份"
-        view.refresh(feed)
-        self.assertTrue(view.presented("d-cleared", True) and view.presented("d-kept", True))
-        self.assertEqual((view.view()["cards"], view.view()["notes"]), ([], ["d-cleared", "d-kept"]))
-        view.forget_runs({"run-a"}, feed)
-        self.assertEqual(view.view()["notes"], ["d-kept"])  # the shell withdraws a notification once it leaves notes
-        replay = json.dumps(feed.since(0), ensure_ascii=False)
-        self.assertEqual(("写好了" in replay, "另一份" in replay), (False, True))
-
-    def test_forgetting_runs_takes_their_cards_off_the_stack_and_the_replay_and_leaves_the_others(self):
-        feed = Feed()
-        view = StackView(feed.publish, self.sources, lambda: self.settings, Inbox(feed.publish), clock=lambda: self.now)
-        tasks = self.sources.rows["tasks"]
-
-        def delivered(ident, run, summary="写好了", collapse=True):
-            row = produced(ident)
-            row["delivery"].update(run_id=run, summary=summary)
-            tasks.append(row)
-            view.refresh(feed)
-            if collapse:
-                view.collapse(f"d-{ident}")
-
-        def asked(ident, run, text):
-            return {"request_id": ident * 32, "run_id": run, "kind": "question", "state": "pending", "revision": 1,
-                    "created_at": 990.0, "expires_at": 0,
-                    "data": {"questions": [{"id": "q", "question": text, "options": [{"label": "好"}]}]}}
-        delivered("old", "run-a", "被清的交付")
-        for n in range(21):  # pushes it out of the history the stack keeps; only the replay still holds it
-            delivered(f"other{n}", f"run-{n}")
-        delivered("hist", "run-a", "被清的历史")
-        delivered("live", "run-a", "被清的当前", collapse=False)
-        delivered("kept", "run-b", "留下的交付", collapse=False)
-        self.sources.rows["questions"] = [asked("a", "run-a", "被清的问题"), asked("b", "run-b", "留下的问题")]
-        self.sources.rows["commitments"] = [{"id": "c1", "revision": 2, "text": "交周报", "due_at": 990.0,
-                                             "state": "triggered", "handled_at": None, "repeat": None}]
-        view.announce(feed.publish("announce", {"level": "P2", "kind": "session_done", "headline": "公告", "speak": False,
-                                                "state": "progress"})["data"])
-        view.refresh(feed)
-        self.assertTrue(all(text in json.dumps(feed.since(0), ensure_ascii=False) for text in ("被清的交付", "被清的问题")))
-
-        view.forget_runs({"run-a"}, feed)
-        after = feed.since(0)
-        shown = json.dumps([view.view(), after], ensure_ascii=False)
-        self.assertEqual([text for text in ("被清的交付", "被清的历史", "被清的当前", "被清的问题") if text in shown], [])
-        latest = {c["id"] for c in after[-1]["data"]["cards"]}
-        self.assertTrue({"d-kept", "b" * 32, "rem-c1"} <= latest and any(x.startswith("announce-") for x in latest))
-        self.assertTrue(all(text in json.dumps(after, ensure_ascii=False) for text in ("留下的交付", "留下的问题", "公告")))
+        self.sources.rows["tasks"] = [produced("noted", "被清的通知", "run-a"), produced("live", "被清的交付", "run-a"),
+                                      produced("noted-b", "留下的通知", "run-b"), produced("live-b", "留下的交付", "run-b")]
+        self.sources.rows["questions"] = [asked("a", run_id="run-a", text="被清的批准"), asked("b", run_id="run-b", text="留下的批准")]
+        self.sources.rows["commitments"] = [reminder()]
+        self.view.refresh()
+        self.assertTrue(self.view.presented("d-noted", True) and self.view.presented("d-noted-b", True))
+        self.view.forget_runs({"run-a"})
+        self.assertEqual(list(self.cards()), ["b" * 32, "d-live-b", "rem-c1"])
+        self.assertEqual(self.view.view()["notes"], ["d-noted-b"])  # the shell withdraws a notification once it leaves notes
+        self.assertNotIn("被清的", self.shown())
 
     def test_a_finished_task_follows_the_done_row_and_a_failed_one_the_error_row_and_an_old_one_stays_quiet(self):
-        old, done, failed = produced("delivery-0"), produced(), produced("delivery-2")
+        self.settings["system"] = True
+        old, done, failed = produced("0", at=900.0), produced("1"), produced("2")
         old["state"], done["state"], failed["state"] = "succeeded", "succeeded", "failed"
-        self.sources.rows["tasks"] = [old]
+        self.sources.rows["tasks"] = [old, done, failed, {**produced("3", at=900.0), "state": "failed"}]
         self.view.refresh()
-        self.sources.rows["tasks"] += [done, failed]
-        for modes, shown in (({"done": "sound", "error": "silent"}, ("card", "sound", "card")),
-                             ({"done": "silent", "error": "sound"}, ("card", "card", "sound"))):
+        for modes, shown in (({"done": "sound", "error": "silent"}, {"r-0": "card", "r-1": "sound", "d-2": "silent"}),
+                             ({"done": "silent", "error": "sound"}, {"r-0": "card", "r-1": "card", "d-2": "sound"})):
             self.settings["modes"].update(modes)
-            self.view.refresh()
-            cards = self.cards()
-            self.assertEqual(tuple(cards[c]["presentation"]["mode"] for c in ("r-delivery-0", "r-delivery-1", "d-delivery-2")), shown)
-
-    def test_a_desktop_approval_card_says_when_its_content_preview_was_cut(self):
-        self.sources.rows["approvals"] = [
-            approval("cut", content_preview="+" * 10, content_preview_truncated=True, content_preview_length=5000),
-            approval("whole", content_preview="+a", content_preview_truncated=False, content_preview_length=2)]
+            self.assertEqual({k: c["presentation"]["mode"] for k, c in self.cards().items()}, shown)
+        self.assertEqual({k: c["presentation"].get("note") for k, c in self.cards().items()}, {"r-0": None, "r-1": None, "d-2": {
+            "kind": "error", "text": "周报", "session_id": None, "trace_id": None, "commitment_id": None, "task_id": "job:j1"}})
+        self.assertTrue(self.view.presented("d-2", True))
         self.view.refresh()
-        cut, whole = self.cards()["cut"]["item"], self.cards()["whole"]["item"]
-        self.assertEqual((cut["content_preview"], cut["content_truncated"], cut["content_len"]), ("+" * 10, True, 5000))
-        self.assertEqual((whole["content_preview"], "content_truncated" in whole, "content_len" in whole), ("+a", False, False))
+        self.assertNotIn("d-2", self.cards())
+        self.assertEqual(self.sources.rows["tasks"][2]["delivery"]["state"], "produced")
 
-    def test_a_due_reminder_placed_while_its_store_cannot_be_read_still_shows_and_the_follow_goes_on(self):
-        feed, stopped = Feed(), threading.Event()
-        view = StackView(feed.publish, self.sources, lambda: self.settings, Inbox(feed.publish), clock=lambda: self.now)
-        self.sources.rows["commitments"] = sqlite3.OperationalError("database is locked")
-        thread = threading.Thread(target=view.follow, args=(feed, stopped), daemon=True)
-        thread.start()
-        self.addCleanup(thread.join, support.HANG)
-        self.addCleanup(stopped.set)
-        with self.assertLogs("daemon.stack_view", "WARNING") as logged:
-            feed.publish("announce", announce(5, kind="reminder_due", origin="c1", commitment_revisions={"c1": 2}))
-            support.until(self, lambda: "announce-5" in {c["id"] for c in view.view()["cards"]})
-        self.assertTrue(any("announcement 5" in line for line in logged.output), logged.output)
-        self.assertFalse({c["id"]: c for c in view.view()["cards"]}["announce-5"]["repeats"])
-        feed.publish("announce", announce(6))
-        support.until(self, lambda: "announce-6" in {c["id"] for c in view.view()["cards"]})
+    def test_a_reminder_seen_on_its_card_stays_until_the_user_settles_it(self):
+        self.sources.rows["commitments"] = [reminder()]
+        self.view.refresh()
+        self.sources.rows["commitments"] = [reminder(state="fulfilled", revision=3, seen_at=1000.0)]
+        self.view.refresh()
+        self.assertEqual(self.cards()["rem-c1"]["commitment_revisions"], {"c1": 2})
+        self.sources.rows["commitments"] = [reminder(state="fulfilled", revision=3, seen_at=1000.0, handled_at=1001.0)]
+        self.view.refresh()
+        self.assertEqual(self.cards(), {})
+        self.sources.rows["commitments"] = [reminder(state="fulfilled", revision=3, seen_at=1000.0)]
+        self.view.refresh()  # as after a restart: no second alert
+        self.assertEqual(self.cards(), {})
 
     def test_a_finished_session_takes_its_progress_off_the_tray_and_the_desk_and_nothing_from_before_a_reset_comes_back(self):
         def shown():
@@ -296,7 +253,7 @@ class RoutesTest(unittest.TestCase):
         reply = json.loads(response)
         self.assertEqual(int(headers.split()[1]), status, reply)
         if schema is not None:
-            self.assertEqual(list(problems(json.loads((SCHEMAS / schema).read_text(encoding="utf-8")), reply)), [])
+            self.assertEqual(list(problems(load(SCHEMAS / schema), reply)), [])
         return reply
 
     def test_the_stack_from_the_broker_and_the_feed_fits_its_schema_and_folds_by_id(self):

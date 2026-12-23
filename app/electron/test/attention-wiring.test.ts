@@ -35,11 +35,12 @@ test('redact_sensitive and the blacklist file are read as saved at each beat', a
   const sampler = shellAttention({ helper, workspace: new WorkspaceWatch(helper),
       axWatch: new AxWatchMux(helper), media: () => true, helperY: appKitY, blacklist: new BlacklistFile(join(dir, 'blacklist.json')), settings: () => saved, plan: () => AWARE,
     agentd: { json: async (_method, path, json) => {
-      if (path === '/context/attention') posts.push(json as Record<string, unknown>);
+      const window = path === '/user/coarse' && (json as Record<string, unknown>).window;
+      if (window) posts.push(window as Record<string, unknown>);
       return { status: 200, body: path === '/user/coarse' ? ANSWER : {} };
     } },
-    ownPids: () => [], userSpeaking: () => null, log: () => {}, onSystemPaused: () => {}, onSample: () => {},
-    nearClicks: () => null, ownCaptureRecent: () => false });
+    ownPids: () => [], userSpeaking: () => null, log: () => {}, onSystemPaused: () => {}, onSample: () => {}, onIntake: () => {},
+    ownCaptureRecent: () => false });
   const title = () => (posts.at(-1)!.front as Record<string, unknown>).title;
   mock.timers.enable({ apis: ['setInterval', 'Date'], now: Date.now() });
   const beat = async () => {

@@ -37,6 +37,7 @@ async function mount(search = '') {
   const router = createRouter({ routeTree: createRootRoute({ component: () => <MmdPage shell={SHELL} /> }), history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
   render(
     <QueryClientProvider client={createQueryClient()}>
+      <div data-preview-layer="" />
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );

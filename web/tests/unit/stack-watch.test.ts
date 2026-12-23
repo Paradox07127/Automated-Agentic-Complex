@@ -2,6 +2,7 @@ import { cleanup } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { AgentdResponse, StackPayload } from '../../src/bridge/protocol';
 import { collapseCard, watchStack } from '../../src/bridge/stackWatch';
+import { WIRE_APPROVALS } from '../../src/mock/fixtures/wire/work';
 import { desktopHarness } from './desktopHarness';
 
 afterEach(() => {
@@ -10,7 +11,7 @@ afterEach(() => {
   delete window.agenticComplex;
 });
 
-const view = (...ids: string[]) => ({ cards: ids.map((id) => ({ id, kind: 'approval', at: 1, item: { id } })), history: [], pending_count: 1, notes: [], now: 9 });
+const view = (...ids: string[]) => ({ cards: ids.map((id) => ({ id, kind: 'approval', at: 1, fetched_at: 1, approval: { ...WIRE_APPROVALS[0], request_id: id } })), pending_count: 1, notes: [], now: 9 });
 const VOICE = { id: 'voice-hint', kind: 'notice', variant: 'voice', at: 6, title: '麦克风被拒', phase: 'mic_denied' } as const;
 
 it('a stack read answered after a newer stack event brings no settled approval back', async () => {
@@ -34,7 +35,7 @@ it('shows no approval of an agentd the shell has lost', async () => {
   await h.push.cards(VOICE);
   await h.push.event('stack', view('a1'));
   expect(shown.map((c) => c.id)).toEqual(['a1', 'voice-hint']);
-  cards.mock.calls[0]![0]({ now: 0, cards: [VOICE], history: [], offline: true });
+  cards.mock.calls[0]![0]({ now: 0, cards: [VOICE], offline: true });
   expect(shown.map((c) => c.id)).toEqual(['voice-hint']);
   stop();
 });

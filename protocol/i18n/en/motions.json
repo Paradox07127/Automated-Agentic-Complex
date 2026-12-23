@@ -1,6 +1,5 @@
 {
   "shared": {
-    "rendererNoResponse": "The Operator did not respond. Make sure the Operator is running on the desktop, then try again",
     "processNotRunning": "The Operator isn’t running on the desktop; start the Operator first",
     "switching": "Switching Operator",
     "unmeasured": "N/A",

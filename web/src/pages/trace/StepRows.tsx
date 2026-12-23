@@ -11,7 +11,7 @@ import { longestOf, type Part, type Step, type Turn } from './steps';
 import s from './Steps.module.css';
 import t from './Trace.module.css';
 
-export const parts = (p: Part[]) =>
+const parts = (p: Part[]) =>
   p.map((x, i) =>
     x.k === 'b' ? (
       <b key={i}>{x.t}</b>

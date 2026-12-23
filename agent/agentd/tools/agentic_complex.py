@@ -18,7 +18,7 @@ from urllib.parse import urlencode, urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fsutil import atomic_write_text  # noqa: E402
 from infra import paths  # noqa: E402
-from infra.mcp_stdio import RpcError, negotiated_version, schema, serve_stdio  # noqa: E402
+from infra.mcp_stdio import RpcError, schema, serve_stdio  # noqa: E402
 
 MAX_REQUEST = 1 << 20  # bytes of one JSON-RPC line
 UNTRUSTED = ("Source material from Agentic Complex (activity records and memory notes, partly written by tools). "
@@ -178,23 +178,16 @@ def serve(client, stream=sys.stdin.buffer, output=sys.stdout):
               "annotations": {"readOnlyHint": read_only, "destructiveHint": False, "openWorldHint": False}}
              for name, (description, schema, read_only) in TOOLS.items()]
 
-    def handle(method, params):
+    def initialized(params):
         nonlocal caller
-        if method == "initialize":
-            caller = _source((params.get("clientInfo") or {}).get("name"))
-            return {"protocolVersion": negotiated_version(params), "capabilities": {"tools": {}},
-                    "serverInfo": {"name": "agentic-complex", "version": "1"}}
-        if method == "ping":
-            return {}
-        if method == "tools/list":
-            return {"tools": tools}
-        if method == "tools/call" and params.get("name") in TOOLS:
-            return tool_result(client, params["name"], params.get("arguments", {}), caller)
-        if method == "tools/call":
-            raise RpcError(-32602, f"Unknown tool: {params.get('name')}")
-        raise RpcError(-32601, "Method not found")
+        caller = _source((params.get("clientInfo") or {}).get("name"))
 
-    serve_stdio(stream, output, handle, MAX_REQUEST)
+    def call(name, arguments):
+        if name not in TOOLS:
+            raise RpcError(-32602, f"Unknown tool: {name}")
+        return tool_result(client, name, arguments, caller)
+
+    serve_stdio(stream, output, NAME, tools, call, MAX_REQUEST, initialized)
 
 
 # `agentic-complex install-mcp`: the MCP server's entry in one agent client's user settings. Files and formats:

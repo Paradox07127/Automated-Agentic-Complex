@@ -50,7 +50,7 @@ function srcQuery(v: string | null): string | null {
 }
 
 export function MemoryPage() {
-  const { demo, still } = useDemo();
+  const { still } = useDemo();
   const params = usePageParams();
   const qc = useQueryClient();
   const now = appNow();
@@ -157,8 +157,7 @@ export function MemoryPage() {
       .finally(() => dropRecordReads(qc));
   };
 
-  // `?demo=disconnected`: agentd is gone while the page keeps the facts it read.
-  const offline = demo === 'disconnected' || (mem.error instanceof AgentdCallError && mem.error.code === 'offline');
+  const offline = mem.error instanceof AgentdCallError && mem.error.code === 'offline';
   const memError = mem.isError && !mem.data && !offline ? errorText(mem.error) : null;
   const asks = facts?.filter(isCandidate).length ?? 0;
   const lastRun = runs.pending ? undefined : runs.lastAt;

@@ -1,4 +1,4 @@
-import { useBrief } from './useBrief';
+import { useBrief } from '../../../ui/useBrief';
 
 const OK_MS = 2500;
 

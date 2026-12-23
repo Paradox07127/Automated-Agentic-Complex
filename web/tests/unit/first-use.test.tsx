@@ -217,7 +217,7 @@ describe('和角色打牌', () => {
   });
 });
 
-it('shows the shell\'s own downloads in their details with 取消, tells how each ended, and restarts nothing itself', async () => {
+it('shows the shell\'s own downloads in their details with 取消, tells how each ended', async () => {
   stubMatchMedia();
   const root = createRootRoute({ component: Layout });
   const router = createRouter({

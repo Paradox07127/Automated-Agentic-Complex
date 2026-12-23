@@ -1,4 +1,4 @@
-"""C2 lines for engines that give raw audio instead of speaking C2 themselves.
+"""The C2 lines of a clause from the raw audio an engine gives.
 
 The clause's one segment and complete follow the last chunk, as speech_samples is known only then; renderers place audio
 by start_sample alone, so playback need not wait for the segment."""
@@ -6,7 +6,7 @@ from array import array
 import base64
 from math import ceil, gcd
 
-from voice.providers.base import AudioChunk, C2Line
+from voice.providers.base import AudioChunk
 
 C2_SCHEMAS = ("endfield-speech-timeline-v1", "endfield-speech-timeline-v2")  # of a whole line, of a clause
 SAMPLE_RATE = 48000  # C2 clock
@@ -19,13 +19,10 @@ BETA = 8.6  # Kaiser window shape: about 90 dB of stopband
 
 
 def c2_items(stream, request, engine):
-    """The stream's C2 lines: a C2Line's as it is, the rest written by a C2Writer for the engine."""
+    """The stream's C2 lines."""
     writer = C2Writer(request, engine)
     for item in stream:
-        if isinstance(item, C2Line):
-            yield item.line
-        else:
-            yield from writer.feed(item)
+        yield from writer.feed(item)
     yield from writer.finish()
 
 
@@ -80,9 +77,9 @@ class C2Writer:
         lines = [] if self.rate == SAMPLE_RATE else self._audio(True)
         total = self.written
         speech = total if self.speech_end is None else self.speech_end
-        lines.append(self._line("segment", segment_index=0, norm_text=self.request.text, phones=[], start_sample=0,
+        lines.append(self._line("segment", segment_index=0, norm_text=self.request.text, start_sample=0,
                                 speech_samples=speech, tail_silence_samples=total - speech))
-        lines.append(self._line("complete", total_samples=total, segments=1, cues_complete=True))
+        lines.append(self._line("complete", total_samples=total, segments=1))
         return lines
 
     def _line(self, event, **fields):

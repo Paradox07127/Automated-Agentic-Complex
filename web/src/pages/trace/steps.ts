@@ -9,11 +9,11 @@ import { SRC_WORD, type TextEvent } from './data';
 import { isOne } from '../../features/observe/data';
 import { finiteNumber, nonEmptyString } from '../../../../protocol/ui-bridge/values.mts';
 
-export type StepSt = 'ok' | 'fail' | 'cut' | 'wait' | 'skip' | 'run';
+type StepSt = 'ok' | 'fail' | 'cut' | 'wait' | 'skip' | 'run';
 export type StepIcon = 'in' | 'ctx' | 'judge' | 'kernel' | 'tool' | 'shield' | 'say' | 'voice' | 'motion';
 /** A run of text: `d` dim, `m` code face, `b` bold. */
 export type Part = { t: string; k?: 'd' | 'm' | 'b' };
-export interface Raw {
+interface Raw {
   label: string;
   lines: string[];
   open?: boolean;

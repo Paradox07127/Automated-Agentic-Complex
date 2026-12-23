@@ -103,6 +103,15 @@ class ModSettingsTests(unittest.TestCase):
         self.assertEqual({k: e[0] for k, e in plan.extras.items()}, {(0, (0, 15)): {'outfit': [2]}})
         self.assertEqual((plan.used(), plan.warnings), (['outfit'], []))
 
+    def test_a_switch_of_any_name_is_a_setting_with_all_its_values_and_the_mods_default(self):
+        ini = ('[Constants]\nglobal persist $pants = 1\n\n[KeyPants]\nkey = p\ntype = cycle\n$pants = 0,1,2\n'+COMPONENT+
+               '\n[CommandList_Draw0]\ndrawindexed = 3, 0, 0\nif $pants == 1\n    drawindexed = 3, 3, 0\nendif\nif $pants == 2\n    drawindexed = 3, 6, 0\nendif\n')
+        plan = self.plan(self.mod(ini))
+        self.assertEqual([(s.id, s.states) for s in plan.settings], [('pants', [{}, {'$pants': 2.0}, {'$pants': 0.0}])])
+        self.assertEqual(plan.controlled, {(0, (3, 3)): {'pants': [0]}})
+        self.assertEqual({k: e[0] for k, e in plan.extras.items()}, {(0, (6, 3)): {'pants': [1]}})
+        self.assertEqual((plan.used(), plan.fixed, plan.warnings), (['pants'], [], []))
+
     def test_a_variable_computed_from_two_switches_draws_under_both_of_their_values(self):
         ini = ('[Constants]\nglobal persist $a = 0\nglobal persist $b = 0\nglobal $both = 0\nglobal $differ = 0\n'+key('A', '$a')+key('B', '$b')+
                '\n[Present]\nrun = CommandListDerive\n\n[CommandListDerive]\n$both = ($a == 1 && $b == 1)\n$differ = ($a != $b)\n'+COMPONENT+
@@ -112,6 +121,30 @@ class ModSettingsTests(unittest.TestCase):
         self.assertEqual(plan.used(), ['a', 'b'])
         # Drawn where exactly one of them is on: no condition of each switch's values apart.
         self.assertEqual(plan.warnings, ['condition_unsupported:TextureOverride_Component0'])
+
+    def dressed(self, outfits, *others, more=''):
+        """The Plan of a mod whose $outfit draws ten indices per value, and each (name, count) of `others` one line more of `count` with it."""
+        ini, draws = '[Constants]\nglobal persist $outfit = 0\n', ''
+        ini += '\n[KeyOutfit]\nkey = o\ntype = cycle\n$outfit = '+','.join(map(str, range(outfits)))+'\n'
+        for v in range(outfits):draws += f'if $outfit == {v}\n    drawindexed = 10, {10*v}, 0\nendif\n'
+        for n, (name, count) in enumerate(others):
+            ini = ini.replace('[Constants]\n', f'[Constants]\nglobal persist ${name} = 0\n')+f'\n[Key{name}]\nkey = {n}\ntype = cycle\n${name} = 0,1\n'
+            draws += f'if $outfit < {outfits-1} && ${name} == 1\n    drawindexed = {count}, {1000*(n+1)}, 0\nendif\n'
+        return self.plan(self.mod(ini+COMPONENT+'\n[CommandList_Draw0]\n'+draws+more))
+
+    def test_many_outfits_with_one_part_more_keep_both_switches(self):
+        plan = self.dressed(9, ('pants', 3))
+        self.assertEqual((sorted(plan.used()), plan.fixed, plan.warnings), (['outfit', 'pants'], [], []))
+        self.assertEqual(plan.extras[0, (1000, 3)][0], {'outfit': list(range(8)), 'pants': [1]})
+
+    def test_too_many_switches_in_one_condition_leave_out_the_one_that_draws_least_and_it_still_switches_its_own_part(self):
+        for own in ('', 'if $ring == 1\n    drawindexed = 6, 9000, 0\nendif\n'):
+            with self.subTest(own_part=bool(own)):
+                plan = self.dressed(16, ('ring', 3), ('coat', 90), ('belt', 30), more=own)
+                self.assertEqual((plan.used(), plan.fixed), (['outfit']+['ring']*bool(own)+['coat', 'belt'], [] if own else ['ring']))
+                self.assertEqual(plan.extras[0, (2000, 90)][0], {'outfit': list(range(15)), 'coat': [1]})
+                self.assertNotIn((0, (1000, 3)), plan.extras)
+                self.assertEqual(plan.extras.get((0, (9000, 6)), [None])[0], {'ring': [1]} if own else None)
 
 
 if __name__ == '__main__':

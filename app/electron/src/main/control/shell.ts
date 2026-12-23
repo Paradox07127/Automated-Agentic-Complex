@@ -22,7 +22,7 @@ export interface ShellControlOptions {
   ownPids(): readonly number[];
   panelFocused: ControlPorts['panelFocused'];
   log(line: string): void;
-  /** Each published state, for the stack card and `desktop.onState`. */
+  /** Each published state, for `desktop.onState`. */
   onState: ControlPorts['onState'];
 }
 

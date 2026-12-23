@@ -57,8 +57,8 @@ class CommitmentServerTest(unittest.TestCase):
 
     def test_a_due_reminder_is_said_past_the_usual_give_way_conditions_and_fulfilled(self):
         gate = self.server.gate
-        gate.meeting_manual = gate.focus = True
-        gate.user = lambda: user(typing=True, fullscreen=True)
+        gate.focus = True
+        gate.user = lambda: user("meeting", typing=True, fullscreen=True)
         item = self.server.commitments.add("喝水", self.now + 600)
         self.server._commitments_due()
         self.assertEqual(self.feed("announce"), [])
@@ -71,11 +71,10 @@ class CommitmentServerTest(unittest.TestCase):
         self.assertEqual((done["id"], done["state"]), (item["id"], "fulfilled"))
         self.assertEqual(self.changes(), [{"action": "fulfilled", "commitment": done}])
 
-    def test_a_reminder_is_said_in_the_language_of_her_voice_unless_the_user_picked_one(self):
+    def test_a_reminder_is_said_in_the_language_the_user_writes_in_unless_the_user_picked_one(self):
         agent = self.server.character_agent
-        self.server.ui_language = agent.reply_language.pinned = "en"
-        agent.reply_language.voice = lambda: "zh"
-        for setting, said in (("auto", ("日程提醒：tea", "zh")), ("en", ("Reminder: tea", "en"))):
+        agent.reply_language.pinned = "en"
+        for setting, said in (("auto", ("Reminder: tea", "en")), ("zh-Hans", ("日程提醒：tea", "zh"))):
             with self.subTest(setting=setting):
                 agent.settings.snapshot = lambda setting=setting: {"reply_language": setting}
                 with mock.patch.object(self.server.speech, "add_clause", wraps=self.server.speech.add_clause) as clause:
@@ -164,7 +163,7 @@ class CommitmentServerTest(unittest.TestCase):
 
     def test_quiet_mode_delivers_due_reminder_as_silent_card(self):
         item = self.server.commitments.add("喝水", self.now + 600)
-        self.assertEqual(self.request("PUT", "/observation/quiet", {"until": self.now + 1800})[0], 200)
+        self.assertEqual(self.request("PUT", "/observation/quiet", {"on": True, "until": self.now + 1800})[0], 200)
         self.now += 600
         self.server._commitments_due()
         self.server._commitments_due()
@@ -175,7 +174,7 @@ class CommitmentServerTest(unittest.TestCase):
         [done] = self.server.commitments.list()
         self.assertEqual((done["state"], done["delivered_line"]), ("fulfilled", "silent_card"))
         self.assertEqual(self.changes(), [{"action": "fulfilled", "commitment": done}])
-        self.assertEqual(self.request("PUT", "/observation/quiet", {"until": None}), (200, {"quiet_until": None}))
+        self.assertEqual(self.request("PUT", "/observation/quiet", {"on": False}), (200, {"quiet": False, "quiet_until": None}))
         self.server._commitments_due()
         self.assertEqual(len(self.feed("announce")), 1)
 

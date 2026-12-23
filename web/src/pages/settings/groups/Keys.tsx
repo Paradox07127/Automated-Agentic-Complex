@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { KEYED_PAGES, PAGES, WINDOW_KEYS } from '../../../../../protocol/ui-bridge/pages.mts';
 import i18next from '../../../i18n';
 import { getBridge, type BridgeError, type HotkeyCheck } from '../../../bridge';
 import { hotkeyInvalidText, hotkeyText, inputSwitchClashText, keyText, pttDescText, shellPlatform } from '../../../bridge/platformText';
+import { pageTitle } from '../../../shell/nav';
 import { pluginKey } from '../../../shell/plugins';
 import { useSettings } from '../ctx';
 import { Btn, Fold, Kbd, useCompact } from '../../../ui';
@@ -29,36 +31,17 @@ const HOTKEYS: Array<{ id: string; desc: () => string }> = [
 const INPUT_SWITCH = '⌃Space';
 const INPUT_SWITCH_FIX = '⌃⌥Space';
 
-/**
- * Main-window page keys in sidebar order, the same as each page's route.ts hotkey and the native menu (a test keeps them equal).
- * Not read from shell/registry: that module imports this page, so the import would be circular.
- */
-export const PAGE_KEYS = [
-  ['home', 'home', '⌘0'],
-  ['overview', 'dailyReport', '⌘1'],
-  ['chat', 'chat', '⌘2'],
-  ['memory', 'memory', '⌘3'],
-  ['character', 'operator', '⌘4'],
-  ['tasks', 'tasks', '⌘5'],
-  ['features', 'features', '⌘6'],
-  ['settings', 'settings', '⌘,'],
-] as const;
-
 /** The main window's fixed keys by row id; the guide's and the manual's `{key:…}` read them from here. */
 export const FIXED_KEYS: Readonly<Record<string, string>> = {
-  ...Object.fromEntries(PAGE_KEYS.map(([id, , key]) => [`hk_page_${id}`, key])),
-  hk_cmdk: '⌘K',
-  hk_new: '⌘N',
-  hk_find: '⌘F',
+  ...Object.fromEntries(KEYED_PAGES.map((id) => [`hk_page_${id}`, PAGES[id].hotkey])),
+  ...Object.fromEntries(Object.entries(WINDOW_KEYS).map(([id, { key }]) => [id, key])),
   hk_esc: 'Esc',
 };
 
 function mainKeys(): Array<[id: string, title: string, key: string]> {
   return [
-    ...PAGE_KEYS.map(([id, name]): [string, string, string] => [`hk_page_${id}`, i18next.t(`common:nav.${name}`), FIXED_KEYS[`hk_page_${id}`]!]),
-    ['hk_cmdk', labelOf('hk_cmdk'), FIXED_KEYS.hk_cmdk!],
-    ['hk_new', i18next.t('common:actions.assignTask'), FIXED_KEYS.hk_new!],
-    ['hk_find', i18next.t('settingsGroups:keys.findSettings'), FIXED_KEYS.hk_find!],
+    ...KEYED_PAGES.map((id): [string, string, string] => [`hk_page_${id}`, pageTitle(id), PAGES[id].hotkey]),
+    ...Object.entries(WINDOW_KEYS).map(([id, { key, label }]): [string, string, string] => [id, i18next.t(label), key]),
     ['hk_esc', i18next.t('settingsGroups:keys.backHome'), FIXED_KEYS.hk_esc!],
   ];
 }
@@ -66,7 +49,7 @@ function mainKeys(): Array<[id: string, title: string, key: string]> {
 /** A combo as key caps: each modifier its own cap, the key after them one cap; Windows text splits on +. */
 export function capsOf(text: string): string[] {
   if (text.includes('+')) return text.split('+').map((k) => k.trim()).filter(Boolean);
-  const m = /^([⌃⌥⇧⌘]*)(.*)$/u.exec(text.replace(/\s+/g, ''));
+  const m = /^([⌃⌥⇧⌘]*)(.*)$/u.exec(text);
   return [...Array.from(m?.[1] ?? ''), ...(m?.[2] ? [m[2]] : [])];
 }
 
@@ -90,9 +73,6 @@ export function useHotkeyRecorder() {
     }
   };
   const use = async (id: string, label: string, combo: string) => {
-    // A global key would take the combo from the main window too; the shell checks only the global keys.
-    const page = mainKeys().find(([, , key]) => keyText(key) === hotkeyText(combo));
-    if (page) return model.notify({ message: t('keys.taken', { combo: hotkeyText(combo), other: page[1], label }), severity: 'warning' });
     const r = await check(id, combo);
     if (!r) return;
     if (!r.ok) return model.notify({ message: t('keys.taken', { combo: hotkeyText(combo), other: r.conflictWith, label }), severity: 'warning' });
@@ -117,9 +97,8 @@ export type HotkeyRecorder = ReturnType<typeof useHotkeyRecorder>;
 
 export function HotkeyRow({ id, rec }: { id: string; rec: HotkeyRecorder }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
-  const { model, ro, caps, native, goRow } = useSettings();
+  const { model, ro, native, goRow } = useSettings();
   const { recording, use, record } = rec;
-  const noHotkeys = !caps.hotkeys;
   const h = HOTKEYS.find((k) => k.id === id)!;
   const label = labelOf(h.id);
   const desc = h.desc();
@@ -152,8 +131,8 @@ export function HotkeyRow({ id, rec }: { id: string; rec: HotkeyRecorder }) {
           <Btn
             size={key}
             loading={recording === h.id}
-            disabled={ro || noHotkeys || (recording !== null && recording !== h.id)}
-            disabledReason={recording ? t('keys.recording') : noHotkeys ? t('keys.noHotkeysShort') : t('keys.readOnly')}
+            disabled={ro || (recording !== null && recording !== h.id)}
+            disabledReason={recording ? t('keys.recording') : t('keys.readOnly')}
             onClick={() => void record(h.id, label)}
           >
             {t('keys.change')}
@@ -171,7 +150,7 @@ export function HotkeyRow({ id, rec }: { id: string; rec: HotkeyRecorder }) {
 
 export function KeysGroup() {
   const { t } = useTranslation(['settingsGroups', 'common']);
-  const { caps, native, goRow, hl } = useSettings();
+  const { native, goRow, hl } = useSettings();
   const shown = useRowShown();
   const rec = useHotkeyRecorder();
   // A plug-in's key the shell refused for want of Input Monitoring, said on its jump as HotkeyRow says it.
@@ -180,7 +159,6 @@ export function KeysGroup() {
   return (
     <>
       <SetSection title={t('keys.globalSection')} info={t('keys.globalInfo')}>
-        {!caps.hotkeys && <p className={styles.note}>{t('keys.noHotkeys')}</p>}
         {HOTKEYS.map((h, i) => {
           const owner = cardOf(h.id);
           if (!owner) return <HotkeyRow key={h.id} id={h.id} rec={rec} />;

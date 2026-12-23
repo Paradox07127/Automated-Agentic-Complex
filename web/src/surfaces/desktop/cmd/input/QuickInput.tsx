@@ -3,9 +3,10 @@ import { useTranslation } from 'react-i18next';
 import { getBridge, type SayReplyTo, type SayRequest, type SayResult, type SaySurface } from '../../../../bridge';
 import { get, post, seg } from '../../../../bridge/agentd';
 import type { WireRuntimePublic } from '../../../../domain';
+import { useAgentdConnection, useBackendRecovering, useRuntimeSnapshot } from '../../../../data/runtimeSnapshot';
 import { bridgeFailure, codeText } from '../../../../domain/errorText';
 import { lookTarget } from '../../../../shell/desktopOps';
-import { append, typeInto } from '../../../../shell/dictation';
+import { append, typeInto, useDictation } from '../../../../shell/dictation';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
 import { pluginActions, usePluginTableRead, type PluginAction } from '../../../../shell/pluginTable';
 import { usePlugins } from '../../../../shell/plugins';
@@ -14,14 +15,10 @@ import { FeatureIcon, PalList, PalRow } from '../../../../ui/game';
 import type { SentLine } from '../../bubble/useQuickInput';
 import { usePresence } from '../../hooks/usePresence';
 import { reasonOrOff, reasonText } from '../../reason';
-import { readPresence } from '../../tags/presence';
 import { Attached } from './Attached';
-import { QuickInputBox, sayText, type SayFailure } from './QuickInputBox';
+import { QuickInputBox, sayText } from './QuickInputBox';
 import { dropSay, type Attachment } from './selection';
 import { close, edit, endRound, forgetRequest, send, useSend } from './sendStore';
-
-/** How long after a restart agentd may stay unreachable before the restart counts as failed. */
-const RESTART_WAIT_MS = 30_000;
 
 /** Why no model can answer (`GET /character/runtime`'s chat route, the one `/say` uses, not ready), or why that could not be
  *  read (`unread`), read at open and on recheck; null while one can or nothing was read. */
@@ -93,7 +90,7 @@ export interface QuickInputProps {
 /** 快速输入 through `desktop.say`: a sent line goes to `onSent`; a failed one stays with its reason and a fix. Without
  *  agentd or a model it opens as 未接入, before anything is sent. */
 export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attachment, surface, replyTo, onDrop, onClose, onEnd, onSent }: QuickInputProps) {
-  const { t } = useTranslation(['surfaces', 'common', 'plugins', 'userPlugins', 'appCommon', 'chat']);
+  const { t } = useTranslation(['surfaces', 'common', 'plugins', 'userPlugins', 'appCommon', 'chat', 'features']);
   const bridge = getBridge();
   const { draft, sending, failure } = useSend();
   /** Still at its prefill: the kept text and its reason wait for the next plain box. */
@@ -107,20 +104,11 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
   const [attach, setAttach] = useState(false);
   // A window toggled on before 屏幕识读 was turned off goes out no more.
   const attachOn = look && attach;
-  /** A restart failed. */
-  const [trouble, setTrouble] = useState<SayFailure | null>(null);
-  const error = trouble ?? (pristine ? null : (failure?.res ?? null));
+  const error = pristine ? null : (failure?.res ?? null);
   const clearError = () => {
-    setTrouble(null);
     if (!pristine) useSend.setState({ failure: null });
   };
-  /** 重启后台服务: asked, or done and waiting for agentd to answer. */
-  const [restarting, setRestarting] = useState<'asked' | 'waiting' | null>(null);
-  /** Until the words are in the box. */
-  const [talking, setTalking] = useState(false);
-  const talkingRef = useRef(false);
-  talkingRef.current = talking;
-  const offline = readPresence(usePresence()).offline;
+  const offline = usePresence()?.offline === true;
   // 「/」: the actions of the user's plug-ins that are on (shell/pluginTable.ts, the list ⌘K shows too).
   const slash = text.startsWith('/');
   const { table, failed: tableFailed, retry: rereadTable } = usePluginTableRead(slash);
@@ -145,7 +133,6 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
 
   const typed = (text: string) => {
     setText(text);
-    setTrouble(null);
     setMissing(null);
     setFolded(false);
     setPick(0);
@@ -153,36 +140,27 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
 
   const noMic = useNoMicrophone();
   const field = useRef<HTMLTextAreaElement>(null);
-  const stopTalk = () => void (talkingRef.current && bridge.desktop.dictate('stop'));
-  // Closed while it records: the words join the kept text.
-  useEffect(() => stopTalk, []);
-  const talk = async () => {
-    if (talking) return stopTalk();
-    if (sending) return;
+  // Closed while it records, the box is gone: the words join the kept text.
+  const mic = useDictation((said) => {
+    if (field.current) typeInto(field.current, said);
+    else edit(append(useSend.getState().draft, said));
+  }, (e) => {
+    const { code, detail } = bridgeFailure(e);
+    setMissing(noMic ? t('chat:actions.voiceNoMic') : t('quickInput.voiceFailed', { reason: code === 'declined' && detail ? detail : reasonText(e) }));
+  });
+  useEffect(() => {
+    if (mic.state !== 'held') return;
     clearError();
     setMissing(null);
-    if (noMic) return setMissing(t('chat:actions.voiceNoMic'));
-    setTalking(true);
-    try {
-      const said = await bridge.desktop.dictate('start');
-      if (field.current) typeInto(field.current, said);
-      else edit(append(useSend.getState().draft, said));
-    } catch (e) {
-      const { code, detail } = bridgeFailure(e);
-      setMissing(t('quickInput.voiceFailed', { reason: code === 'declined' && detail ? detail : reasonText(e) }));
-    } finally {
-      setTalking(false);
-    }
-  };
+  }, [mic.state]);
 
   useEffect(() => forgetRequest, [attachment, attach, look]);
 
   /** Sends the box by `go`; it stays with its reason when that fails. `said`: the line for the log. */
   const deliver = async (said: string, go: () => Promise<SayResult>, request?: SayRequest) => {
     if (useSend.getState().sending) return;
-    if (talking) return stopTalk();
+    if (mic.live.current) return mic.end();
     if (pristine) setText(text);
-    setTrouble(null);
     const since = Date.now();
     const out = await send(go, request);
     if (!out) return;
@@ -262,58 +240,28 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
     },
   };
 
-  /** agentd was seen offline since 重启后台服务 was asked. */
-  const sawDown = useRef(false);
-  const restartBackend = () => {
-    if (restarting) return;
-    sawDown.current = false;
-    setRestarting('asked');
-    void bridge.supervisor.restart('agentd').then(
-      () => setRestarting('waiting'),
-      (e: unknown) => {
-        setRestarting(null);
-        setTrouble({ ok: false, reason: 'agentd', detail: t('agentd.restartFailed', { reason: reasonText(e) }) });
-      },
-    );
-  };
-  // Restarted: done once agentd was seen offline and answers again; the presence from before the restart proves nothing.
-  useEffect(() => {
-    if (restarting == null) return;
-    if (offline) sawDown.current = true;
-    else if (restarting === 'waiting' && sawDown.current) {
-      setRestarting(null);
-      clearError();
-    }
-  }, [restarting, offline]);
-  // Not back by RESTART_WAIT_MS, or a restart too quick for native to see it offline: one read of agentd decides.
-  useEffect(() => {
-    if (restarting !== 'waiting') return;
-    let live = true;
-    const timer = setTimeout(() => {
-      void get('/character/runtime').then(
-        () => {
-          if (!live) return;
-          setRestarting(null);
-          clearError();
-        },
-        () => {
-          if (!live) return;
-          setRestarting(null);
-          setTrouble({ ok: false, reason: 'agentd', detail: t('agentd.restartFailed', { reason: t('quickInput.restartNoAnswer') }) });
-        },
-      );
-    }, RESTART_WAIT_MS);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [restarting, t]);
   const settings = (target: NavTarget) => {
     bridge.window.openMain(navRoute(target));
     onClose();
   };
-  const unlinked = offline
-    ? { state: 'unlinked' as const, title: t('agentd.noResponse'), reason: restarting ? t('quickInput.restarting') : t('quickInput.notSentKept'), action:{ label: t('common:actions.restartBackgroundService'), onClick: restartBackend } }
+  // The window in front when 附上当前窗口 goes out is the one read: such a line waits for ⏎.
+  const waiting = error?.reason === 'agentd' && failure?.request && !failure.request.attachWindow ? failure.request : null;
+  const linked = useAgentdConnection() === 'connected';
+  const wasLinked = useRef(linked);
+  useEffect(() => {
+    if (linked && !wasLinked.current && error?.reason === 'agentd') {
+      if (waiting) say(waiting);
+      else clearError();
+    }
+    wasLinked.current = linked;
+  }, [linked]);
+  const down = offline || error?.reason === 'agentd';
+  const recovering = useBackendRecovering(down);
+  const why = codeText(useRuntimeSnapshot()?.processes.agentd.code);
+  const unlinked = down
+    ? recovering
+      ? { state: 'unlinked' as const, title: t('common:status.backendRecovering'), reason: waiting ? t('quickInput.sendsWhenBack') : t('quickInput.notSentKept') }
+      : { state: 'unlinked' as const, title: t('common:status.backendDown'), reason: why ?? t('quickInput.notSentKept'), action: { label: t('features:fix.actions.open_diag'), onClick: () => settings({ page: 'diag', item: 'agentd' }) } }
     : noModel != null
       ? noModel.unread
         ? { state: 'unlinked' as const, title: t('quickInput.runtimeUnreadTitle'), reason: noModel.reason, action: { label: t('common:actions.retry'), onClick: () => void recheckRuntime() } }
@@ -338,7 +286,7 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
       menu={menu || unread || undefined}
       notice={missing}
       prefix={prefill}
-      voice={voice ? { live: talking, onToggle: () => void talk() } : undefined}
+      voice={voice ? { state: mic.state, keys: mic.keys } : undefined}
       attachment={attachment && <Attached attachment={attachment} typed={text} sending={sending != null} onDrop={onDrop} onSend={say} />}
       blank={blank}
       attach={attachOn}
@@ -353,8 +301,6 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
         endRound();
         onEnd();
       })}
-      restarting={restarting != null}
-      onRestartBackend={restartBackend}
       onRecheck={() => {
         // As ⏎ would: a box left with nothing to say sends nothing.
         const said = sayText(text, prefill, blank);

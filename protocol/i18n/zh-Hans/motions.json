@@ -1,6 +1,5 @@
 {
   "shared": {
-    "rendererNoResponse": "角色没有回应，请确认角色在桌面上运行后重试",
     "processNotRunning": "角色未在桌面上运行，请先启动角色",
     "switching": "角色切换中",
     "unmeasured": "未测",

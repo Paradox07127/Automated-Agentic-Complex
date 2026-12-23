@@ -68,50 +68,6 @@ export function decodeLine(line: string): C3Message | null {
   return isObject(value) && value.v === 1 && typeof value.type === 'string' ? value as C3Message : null;
 }
 
-export class LineTooLong extends Error {
-  constructor() {
-    super(`行超过 ${MAX_LINE} 字节`);
-  }
-}
-
-/** Splits a byte stream into lines without their `\n`; a line over MAX_LINE throws LineTooLong (the reader then closes). */
-export class LineFramer {
-  private pending: Uint8Array[] = [];
-  private pendingBytes = 0;
-  private readonly decoder = new TextDecoder();
-
-  append(chunk: Uint8Array): string[] {
-    const lines: string[] = [];
-    let start = 0;
-    for (let nl = chunk.indexOf(0x0a); nl !== -1; nl = chunk.indexOf(0x0a, start)) {
-      if (this.pendingBytes + nl - start + 1 > MAX_LINE) throw new LineTooLong();
-      this.pending.push(chunk.subarray(start, nl));
-      lines.push(this.take());
-      start = nl + 1;
-    }
-    const rest = chunk.subarray(start);
-    // The pending part plus its eventual `\n` would already exceed the limit.
-    if (this.pendingBytes + rest.length >= MAX_LINE) throw new LineTooLong();
-    if (rest.length > 0) {
-      this.pending.push(rest.slice());
-      this.pendingBytes += rest.length;
-    }
-    return lines;
-  }
-
-  private take(): string {
-    const whole = new Uint8Array(this.pending.reduce((n, p) => n + p.length, 0));
-    let at = 0;
-    for (const p of this.pending) {
-      whole.set(p, at);
-      at += p.length;
-    }
-    this.pending = [];
-    this.pendingBytes = 0;
-    return this.decoder.decode(whole);
-  }
-}
-
 export function companionHello(pid: number, build: CompanionBuild, surfaces: boolean, traceEpoch?: number): C2a['hello'] {
   return { v: 1, type: 'hello', role: 'companion', pid, protocol: PROTOCOL,
     capabilities: [...COMPANION_CAPABILITIES, ...(surfaces ? SURFACE_CAPABILITIES : [])], build, trace_epoch: traceEpoch };
@@ -134,17 +90,17 @@ export function touchSettings(saved: Record<string, unknown>, platform: ShellPla
   return { regions: bool('touch_regions'), pat: bool('head_pat'), pinch: bool('cheek_pinch'), greet: bool('greet_on_resume') };
 }
 
-/** Heartbeat watchdog thresholds in seconds; for `startupGrace` after the renderer process started, firstHeartbeat and receiving
- *  are `startupScale` times as long. */
-export const WATCHDOG = { firstHeartbeat: 10, receiving: 8.0, clickThrough: 10, stale: 0.3, renderStall: 4, startupGrace: 60, startupScale: 3 } as const;
+/** Heartbeat watchdog thresholds in seconds; `silence`, before the first heartbeat too, is `startupScale` times as long for
+ *  `startupGrace` after the renderer process started. */
+export const WATCHDOG = { silence: 10, stale: 0.3, renderStall: 4, startupGrace: 60, startupScale: 3 } as const;
 
-type WatchdogVerdict = { kill: 'first_heartbeat_timeout' | 'heartbeat_timeout' | 'render_stall' } | { log: 'stale' | 'resumed' } | null;
+type WatchdogVerdict = { kill: 'first_heartbeat_timeout' | 'heartbeat_timeout' | 'render_stall' } | { log: 'stale' } | null;
 
 /** Heartbeat watchdog for one connection. Use seconds from a single clock. */
 export class Watchdog {
   private helloAt: number;
   private readonly startedAt: number | null;
-  private last: { at: number; clickThrough: boolean } | null = null;
+  private last: number | null = null;
   private stale = false;
   private frames = 0;
   private active = false;
@@ -157,36 +113,31 @@ export class Watchdog {
     this.progressAt = helloAt;
   }
 
-  /** Returns 'resumed' when it ends a stale gap that was logged. */
-  heartbeat(h: Heartbeat, now: number): WatchdogVerdict {
-    this.last = { at: now, clickThrough: h.click_through };
+  heartbeat(h: Heartbeat, now: number): void {
+    this.last = now;
+    this.stale = false;
     if (h.frames !== undefined && h.render !== undefined) {
       const frames = h.frames, active = h.render === 'active';
       if (frames > this.frames || (active && !this.active)) this.progressAt = now;
       this.frames = Math.max(this.frames, frames);
       this.active = active;
     }
-    if (!this.stale) return null;
-    this.stale = false;
-    return { log: 'resumed' };
   }
 
   /** Reset heartbeat and render-progress clocks after system sleep so wake latency is not treated as a hang. */
   reset(now: number): void {
     this.helloAt = now;
-    if (this.last !== null) this.last = { ...this.last, at: now };
+    if (this.last !== null) this.last = now;
     this.progressAt = now;
     this.stale = false;
   }
 
-  /** `receiving`: the window takes the mouse (the last heartbeat's click_through false and not hidden), or a drag runs. */
-  check(now: number, hidden: boolean): WatchdogVerdict {
+  check(now: number): WatchdogVerdict {
     // A login launch shares a cold machine with everything else starting: a slow start is not a hang.
-    const grace = this.startedAt !== null && now - this.startedAt < WATCHDOG.startupGrace ? WATCHDOG.startupScale : 1;
-    if (this.last === null) return now - this.helloAt > WATCHDOG.firstHeartbeat * grace ? { kill: 'first_heartbeat_timeout' } : null;
-    const silent = now - this.last.at;
-    const receiving = !this.last.clickThrough && !hidden;
-    if (silent > (receiving ? WATCHDOG.receiving * grace : WATCHDOG.clickThrough)) return { kill: 'heartbeat_timeout' };
+    const limit = WATCHDOG.silence * (this.startedAt !== null && now - this.startedAt < WATCHDOG.startupGrace ? WATCHDOG.startupScale : 1);
+    if (this.last === null) return now - this.helloAt > limit ? { kill: 'first_heartbeat_timeout' } : null;
+    const silent = now - this.last;
+    if (silent > limit) return { kill: 'heartbeat_timeout' };
     if (silent > WATCHDOG.stale) {
       if (this.stale) return null;
       this.stale = true;

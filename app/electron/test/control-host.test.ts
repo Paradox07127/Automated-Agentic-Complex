@@ -662,6 +662,16 @@ test('two windows with the same app and title: she acts in one only on a read na
   } finally { h.cleanup(); }
 });
 
+test('a window of the app whose title cannot be read does not make her ask which one, nor marks the named one as a double', async () => {
+  const { h, all } = await sameWindows(), chat = { session_id: 'character:c1' };
+  (all.windows[1] as { title: string | null }).title = null;
+  try {
+    const listed = (await h.ask('desktop_status', { target: { pid: 1 } }, chat)).result?.windows as Record<string, unknown>[];
+    assert.deepEqual(listed.map((w) => [w.window_id, w.same_title]), [[11, undefined]]);
+    assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe({ pid: 1 }, chat), ...PRESS }, chat)).result);
+  } finally { h.cleanup(); }
+});
+
 /** Windows 11 and 22 of the app com.example.Form, each in its own process (pid 1, 2), with the same title; the helper
  *  gives titles only when asked for them. `names`: the apps' shown names by pid. */
 async function sameWindows(o: Parameters<typeof setup>[0] = {}, names: Record<number, string> = {}) {

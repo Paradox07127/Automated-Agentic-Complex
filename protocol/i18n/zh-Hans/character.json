@@ -290,7 +290,7 @@
   },
   "importPane": {
     "busy": "上一项更改尚未完成",
-    "running": "导入中…",
+    "running": "导入\u200b中…",
     "start": "导入动作…",
     "hint": "选择动作文件，可选配一首背景音乐",
     "drop": "也可直接将动作文件拖放到桌面角色上",
@@ -317,8 +317,8 @@
     "nothing": "没有要导入的角色包",
     "install_other": "导入 {{count}} 个",
     "list": "角色包",
+    "left": "「{{name}}」搬不到新版本，需要原来的模组文件夹",
     "own": "会换掉你自己的模型，留着用来重做的原文件也会删除",
-    "chainsLost": "动作编排里重建过的改动会丢失",
     "noteJoin": "；",
     "repair": "修复已安装角色包",
     "replace": "覆盖已安装版本",
@@ -330,7 +330,7 @@
       "text": "成功 {{installed}}、跳过 {{skipped}}、失败 {{failed}}{{pending}}{{details}}{{lost}}",
       "pending": "、同步待确认 {{count}}",
       "detail": "；{{name}}：{{reason}}",
-      "lost": "；「{{name}}」未能迁移至新版本",
+      "lost": "；「{{name}}」未能迁移至新版本，已为你保留",
       "chains_other": "；有 {{count}} 条动作编排的修改没能带到新版本，可在「角色 › 动作编排」里重新调整"
     },
     "canceled": "已取消导入"
@@ -373,8 +373,6 @@
       "defaulted": "当前角色包未包含该配置值，已按默认值渲染",
       "unsupported": "当前角色模型不支持该开关"
     },
-    "refused": "角色不接受这项设置（这套外观可能不支持这个组合）",
-    "notSupported": "当前版本暂不支持此功能",
     "group": {
       "clothing": "衣服",
       "accessory": "道具",
@@ -466,7 +464,7 @@
     "layers": "服装分层",
     "allShown": "已全部显示",
     "showAll": "全部显示",
-    "importMod": "导入外观模组",
+    "importMod": "导入\u200b外观\u200b模组",
     "removeTitle": "删除「{{name}}」",
     "removeNote": "将永久删除此外观及其模组设置，并将角色包恢复至导入前状态；完成后角色将重新加载",
     "wardrobe": "{{ta}}的衣柜",
@@ -475,7 +473,10 @@
     "actions": "外观操作",
     "wardrobeCount_other": "{{count}} 套",
     "importKey": "导入外观模组…",
-    "importedOn": "{{date}} 导入"
+    "importedOn": "{{date}} 导入",
+    "needsFolder": "需要原来的模组文件夹",
+    "notThisVersion": "当前版本用不了这套外观，换到能用的版本会自动恢复",
+    "chooseFolder": "选择文件夹…"
   },
   "name": {
     "version": "版本",
@@ -531,10 +532,6 @@
       "chain": "动作编排",
       "library": "动作库",
       "switches": "开关"
-    },
-    "noAvatar": {
-      "dev": "当前运行环境未接入角色画面，动作、编排与导入功能暂不可用",
-      "user": "当前运行环境未接入角色画面，动作与导入功能暂不可用"
     },
     "readFailed": "读取动作失败：{{error}}",
     "switches": "动作开关",
@@ -659,24 +656,8 @@
       "base_not_ready": "语音底模未就绪，请在「功能 › 语音」中下载或导入",
       "other": "原因未知。请到「功能 › 语音」点「测试」检查语音服务，仍不行请在「设置 › 关于」复制诊断信息"
     },
-    "pack": {
-      "failure": {
-        "invalid_pack": "声线包无效，请换一个声线包或重新导出后再导入",
-        "base_mismatch": "口型同步服务缺少此声线所需的基础模型，请换一个声线包，或在该服务上补齐这个基础模型",
-        "voice_id_mismatch": "声线包与上传目标不符，请使用为这个声线导出的声线包",
-        "disk_full": "口型同步服务所在磁盘空间不足，请清理该磁盘后重试",
-        "offline": "后台服务未运行，请稍后重试；仍不行请重启应用",
-        "internal_error": "后台服务回复异常，请重试；反复出现时在「诊断」复制诊断信息"
-      },
-      "failed": "导入声线包失败：{{reason}}",
-      "done": "已导入声线包 {{version}}",
-      "import": "导入声线包",
-      "notTaken": "当前语音服务无需导入声线包",
-      "title": "声线包"
-    },
     "readFailed": "读取声线失败：{{error}}",
     "settingsFailed": "读取设置失败：{{error}}",
-    "notOnService": "口型同步服务中未找到此声线",
     "previewFailed": "试听失败：{{reason}}",
     "previewBroke": "这次试听没有完成：语音引擎中断了，它会自动重启，请再试听一次",
     "refFailed": "播放参考音频失败：{{error}}",
@@ -711,9 +692,6 @@
     "openaiVoice": "音色",
     "openaiModelPlaceholder": "服务的模型名，例如 tts-1、gpt-4o-mini-tts",
     "openaiVoicePlaceholder": "服务支持的音色名，例如 alloy、nova",
-    "profile": "档位",
-    "defaultProfile": "默认",
-    "postprocess": "尾音处理",
     "allDefault": "当前均为默认值",
     "synthesis": "语音合成",
     "toSetup": "前往配置",
@@ -721,8 +699,7 @@
     "notes": "声线说明",
     "advancedDefault": "全部使用服务默认",
     "advancedSummary": "随机性、候选数、采样步数、引导强度 · {{state}}",
-    "switchOn": "开",
-    "switchOff": "关",
+    "defaultProfile": "默认",
     "advancedSet_other": "已自定义 {{count}} 项",
     "sec": {
       "sound": "声音",
@@ -731,15 +708,12 @@
     "desc": {
       "interface": "语音服务请在「功能 › 语音」中切换；此处仅调整当前角色的声线配置。",
       "model": "角色包自带的声音模型。",
-      "pack": "口型同步服务使用的声线；导入新声线包后将自动切换。",
       "reference": "语音合成时模仿的音色样本；点击播放按钮可试听原声。",
       "referenceText": "请一字不差地填写参考音频中的台词，用于对齐发音。",
       "referenceLang": "选择参考音频对应的语种。",
       "weights": "语音服务器上的模型文件路径，两项均需填写。",
       "openaiModel": "语音服务上的模型名称。",
-      "openaiVoice": "选择语音服务提供的朗读音色。",
-      "profile": "快速模式响应更快；细腻模式更贴近{{ta}}原声，但等待开口时间稍长。",
-      "postprocess": "自动修剪句尾多余的气声与拖音，使收尾更干脆。"
+      "openaiVoice": "选择语音服务提供的朗读音色。"
     },
     "paramDesc": {
       "temperature": "控制语气的自然波动程度：调高更富变化，但可能出现跑调或不稳定；调低更平稳一致。",
@@ -849,12 +823,6 @@
     "seed": "随机种子",
     "seedDesc": "固定数值可让相同台词每次生成一致的朗读效果，设为随机则每次不同",
     "seedRandom": "每句随机",
-    "instructions": "情绪指令",
-    "instructionLang": {
-      "zh": "中文",
-      "en": "英文"
-    },
-    "noInstruction": "无额外指令",
     "toServices": "功能 › 语音",
     "emotion": {
       "happy": "开心",
@@ -973,7 +941,7 @@
       "in_between": "形态键的中间帧：没有带进来，表情变化途中的样子可能和原模型不同",
       "texture_layer": "叠了多层的贴图：只用了第一层"
     },
-    "lost": "「{{name}}」没能带过来",
+    "lost": "「{{name}}」没能带过来，已为你保留",
     "chains_other": "有 {{count}} 条动作编排的修改没能带过来，可在「角色 › 动作编排」里重新调整"
   }
 }

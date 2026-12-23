@@ -85,7 +85,7 @@ export async function sendLive(thread: HTMLElement, text: string, line: string) 
 }
 
 /** Sends are taken as `line-1` / `run-1`, `line-2` / `run-2`, … */
-export function takesLines(): MockRoute {
+export function takesLines(side = false): MockRoute {
   let n = 0;
-  return { method: 'POST', path: '/conversations/:id/messages', handler: () => (++n, { status: 202, body: { line_id: `line-${n}`, generation: 1, run_id: `run-${n}` } }) };
+  return { method: 'POST', path: '/conversations/:id/messages', handler: () => (++n, { status: 202, body: { line_id: `line-${n}`, generation: 1, run_id: `run-${n}`, side } }) };
 }

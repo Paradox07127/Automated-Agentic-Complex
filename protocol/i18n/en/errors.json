@@ -251,6 +251,10 @@
     "reason": "The Operator didn’t switch",
     "next": "Switch back to the previous Operator, or re-import this Operator pack and switch again"
   },
+  "role_not_saved": {
+    "reason": "The chosen Operator couldn’t be saved, so nothing was switched",
+    "next": "Check the free disk space, then try again"
+  },
   "import_failed": {
     "reason": "The Operator pack wasn’t imported",
     "next": "Check that the file is complete and import it again; if it still fails, open the details and copy the diagnostics"
@@ -322,10 +326,6 @@
   "speech_failed": {
     "reason": "This reply couldn’t be turned into speech",
     "next": "Test the voice service again; if it still fails, check Voice Synthesis in Features"
-  },
-  "tts_token_missing": {
-    "reason": "The voice service has an address but no token yet",
-    "next": "Enter the voice service token in Features"
   },
   "blacklist_pattern_invalid": {
     "reason": "A window-title rule in the exclude list is invalid or written in a form the app can’t read; until it is fixed, the Operator cannot see any titled window",
@@ -407,6 +407,10 @@
     "reason": "The model service on this computer isn’t running",
     "next": "Start it (for example Ollama or LM Studio), then test the connection again in Settings › AI Engine"
   },
+  "llm_ensure_failed": {
+    "reason": "The Self-Hosted Model API didn’t start",
+    "next": "Check the self-hosted service in Settings › AI Engine, then try again"
+  },
   "context_window_too_small": {
     "reason": "This model can read only a little at once, so her character notes and tool descriptions were cut off",
     "next": "In Ollama’s settings, raise Context length to 16384 or more, then test the connection again in Settings › AI Engine"
@@ -450,10 +454,6 @@
   "pi_runtime_unavailable": {
     "reason": "The built-in chat program couldn’t start",
     "next": "Check again in Settings › AI Engine, then try again"
-  },
-  "tool_unavailable": {
-    "reason": "A tool the Operator wants to use isn’t available right now",
-    "next": "Send again; if it keeps happening, copy the diagnostics"
   },
   "unknown_tool": {
     "reason": "The Operator tried to use a tool that doesn’t exist",

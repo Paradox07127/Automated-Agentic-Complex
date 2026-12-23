@@ -13,12 +13,11 @@ COMPANION_SUPPORT_DIR = Path.home() / "Library/Application Support" / COMPANION_
 
 # Files earlier versions wrote window titles into; nothing reads them.
 OLD_LOGS = ("capture.jsonl", "capture-judge.jsonl", "proactive-judge.jsonl")
-TTS_TOKEN = "tts-token"
 CHARACTER_AGENT = "character-agent"
 RUNNER = "runner"
 WORKSPACE_DB = "character-workspace.sqlite"
 
-TTS_TOKEN_FILE = user_app_dir(COMPANION_SUPPORT_DIR, COMPANION_BUNDLE) / TTS_TOKEN
+TOKEN_DIR = user_app_dir(COMPANION_SUPPORT_DIR, COMPANION_BUNDLE)
 
 LEDGER_ROOT = os.path.expanduser("~/.claude/harness/events")
 CLAUDE_SETTINGS = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude", "settings.json")

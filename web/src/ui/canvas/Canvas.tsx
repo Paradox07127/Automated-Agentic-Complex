@@ -7,6 +7,7 @@ import { CanvasNode, type CanvasNodeProps } from './CanvasNode';
 import { CanvasWireHits, CanvasWires, slotAt } from './CanvasWires';
 import { CanvasZoomBar } from './CanvasZoomBar';
 import {
+  boundsOf,
   FRAME_PAD,
   fitView,
   groupFrame,
@@ -62,10 +63,10 @@ export interface CanvasProps {
   wires?: CanvasWire[];
   joins?: CanvasJoinSpec[];
   groups?: CanvasGroupProps[];
-  /** Pan and zoom; when not given the canvas fits every node once it knows its size, and reports that view. */
+  /** Pan and zoom; when not given the canvas fits every node at each size until the user moves the view. */
   view?: CanvasView;
   /** The view at the end of a pan, a wheel or pinch burst, a zoom step or 看全部. */
-  onView: (view: CanvasView) => void;
+  onView?: (view: CanvasView) => void;
   selected: string | null;
   onSelect: (id: string | null) => void;
   selectedWire?: string | null;
@@ -102,8 +103,11 @@ const WHEEL_IDLE = 200;
 type Drag =
   | { kind: 'node'; pointer: number; id: string; sx: number; sy: number; from: CanvasPoint; last: CanvasPoint; moved: boolean; paint?: (p: CanvasPoint | null) => void }
   | { kind: 'pan'; pointer: number; sx: number; sy: number; from: CanvasView; moved: boolean; wire: string | null };
-/** Room kept between 看全部's fit and the legend along the bottom: the legend's own inset. */
+/** Room kept between the editor's fit and the legend along the bottom: the legend's own inset. */
 const LEGEND_GAP = 16;
+/** The tree's fit: the margin round the frames, and the height kept clear for the legend. */
+const FIT_PAD = 16;
+const LEGEND_ROW = 24;
 
 function Legend({ items, box }: { items: CanvasLegendItem[]; box: Ref<HTMLDivElement> }) {
   return (
@@ -205,25 +209,38 @@ export function Canvas({
   const shown = live ?? HOME;
   const liveRef = useRef(shown);
   const report = useRef(onView);
+  // The user moved the view since the last fit.
+  const moved = useRef(false);
   useLayoutEffect(() => {
     liveRef.current = shown;
     report.current = onView;
   });
   const setView = (v: CanvasView) => {
+    moved.current = true;
     liveRef.current = v;
     setLive(v);
   };
   const commitView = (v: CanvasView) => {
     setView(v);
-    report.current(v);
+    report.current?.(v);
   };
 
   const pad = FRAME_PAD[look];
   const geo = useMemo(() => layout(nodes, joins, wires, groups, pad), [nodes, joins, wires, groups, pad]);
   const hot = useMemo(() => hotWires(geo.wires, joins, sel), [geo, joins, sel]);
   const slots = useMemo(() => new Map(wires.flatMap((w) => (w.slot == null ? [] : [[`${w.from}>${w.to}`, w.slot] as const]))), [wires]);
-  const everything = () => [...nodes, ...geo.frames.values()];
-  const fitAll = () => fitView(everything(), { w: size.w, h: size.h - legendH - LEGEND_GAP });
+  const fitAll = () => {
+    const all = [...nodes, ...geo.frames.values()];
+    if (look === 'editor') return fitView(all, { w: size.w, h: size.h - legendH - LEGEND_GAP });
+    const whole = fitView(all, { w: size.w, h: size.h - LEGEND_ROW }, FIT_PAD);
+    // Room to spare: at 100 %, from the top left, as the game's tech tree opens.
+    const b = boundsOf(all);
+    return whole.zoom < 1 ? whole : { x: FIT_PAD + 4 - b.x, y: FIT_PAD - b.y, zoom: 1 };
+  };
+  const fit = () => {
+    commitView(fitAll());
+    moved.current = false;
+  };
 
   useLayoutEffect(() => {
     const el = root.current;
@@ -239,10 +256,9 @@ export function Canvas({
     return () => ro.disconnect();
   }, []);
 
-  // No view from the caller: show everything once the size is known.
-  useEffect(() => {
-    if (live == null && size.w > 0 && size.h > 0) commitView(fitAll());
-  });
+  useLayoutEffect(() => {
+    if (view === undefined && (live == null || !moved.current) && size.w > 0 && size.h > 0) fit();
+  }, [view, size]);
 
   useEffect(() => {
     const el = root.current;
@@ -263,7 +279,7 @@ export function Canvas({
         setView({ ...v, x: v.x - e.deltaX * unit, y: v.y - e.deltaY * unit });
       }
       clearTimeout(idle);
-      idle = setTimeout(() => report.current(liveRef.current), WHEEL_IDLE);
+      idle = setTimeout(() => report.current?.(liveRef.current), WHEEL_IDLE);
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => {
@@ -331,7 +347,7 @@ export function Canvas({
       onMove({ [d.id]: d.last });
     } else if (d.kind === 'pan') {
       setPanning(false);
-      if (d.moved) report.current(liveRef.current);
+      if (d.moved) report.current?.(liveRef.current);
       else if (d.wire) onSelectWire?.(d.wire);
       else {
         onSelect(null);
@@ -411,7 +427,7 @@ export function Canvas({
     commitView(zoomAt(v, Math.round(v.zoom * 10 + s) / 10, { x: size.w / 2, y: size.h / 2 }));
   };
 
-  const zoomBar = <CanvasZoomBar look={look} zoom={shown.zoom} onZoom={zoomStep} onArrange={onArrange} onFit={() => commitView(fitAll())} />;
+  const zoomBar = <CanvasZoomBar look={look} zoom={shown.zoom} onZoom={zoomStep} onArrange={onArrange} onFit={fit} />;
 
   const world = useMemo(
     () => (

@@ -211,7 +211,6 @@
     "quoteJoin": "」「",
     "notSupported": "このバージョンではまだ対応していません",
     "rendererNoResponse": "オペレーターが応答しません。デスクトップで動作していることを確認してから、もう一度お試しください",
-    "notOnDesktop": "オペレーターはまだデスクトップで動作していません。起動してからもう一度お試しください",
     "doing": {
       "sit": "座って待機",
       "observe": "画面を観察",
@@ -285,7 +284,7 @@
     "motionWarning": {
       "bones_filled": "モーションファイルに一部のボーンがないため、隣のボーンから補いました",
       "unmapped_bones": "オペレーターの骨格に対応しない一部のボーンは適用していません",
-      "expressions_not_applied": "モーション内の表情は適用していません",
+      "expressions_not_applied": "オペレーターの顔に対応しない一部の表情は適用していません",
       "bone_moves_ignored": "モーション内のボーンの拡大縮小や移動は適用していません",
       "look_at_ignored": "モーション内の視線は適用していません",
       "fingers_rest": "モーションに指の動きがないため、指は自然な形のままです",
@@ -504,7 +503,6 @@
     "transport": {
       "label": "プレーヤー",
       "progress": "再生位置",
-      "dragging": "オペレーターがドラッグされています",
       "failed": {
         "pause": "一時停止できません：{{reason}}",
         "resume": "再開できません：{{reason}}",
@@ -554,10 +552,6 @@
     "localModels": {
       "title": "ローカルモデルと外部AIエンジンの接続",
       "subtitle": "Ollama / LM Studio のワンクリックプリセット、または Claude Code / Codex をそのまま利用"
-    },
-    "ttsDeploy": {
-      "title": "音声サービスのデプロイとボイスパック",
-      "subtitle": "セルフホストの GPT-SoVITS リップシンクサービス、ボイスパックのアップロード、接続方法"
     },
     "motionImport": {
       "title": "外部モーション・ダンスプロジェクトと MMD の取り込み",

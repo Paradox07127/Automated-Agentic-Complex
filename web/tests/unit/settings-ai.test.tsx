@@ -113,7 +113,7 @@ describe('another engine', () => {
     plugIn(true);
     draw(<KernelGroup />, { ...PI, ...OWN } as WireRuntimePublic);
     await pick('Codex');
-    expect(writes).toEqual([['PUT', '/character/runtime', { backend: 'codex', provider: '', effort: null, runtime_source: 'local' }]]);
+    expect(writes).toEqual([['PUT', '/character/runtime', { backend: 'codex' }]]);
     await click(screen.getByTestId('toast-action'));
     expect(writes).toHaveLength(2);
     expect(writes[1]![2]).toMatchObject({ backend: 'pi', ...OWN });

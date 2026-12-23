@@ -16,7 +16,7 @@ const granted = (s: WireScope) => [...s.roots.map((r) => r.path), ...(s.files ??
 /** 她能读的文件夹: agentd scopes (folders the role may read, where it writes), the default one, revoke. Folders come as picked handles. */
 export function ScopeList() {
   const { t } = useTranslation('settings');
-  const { model, ro: groupRo, agentdOff, caps, scopes, reload } = useSettings();
+  const { model, ro: groupRo, agentdOff, scopes, reload } = useSettings();
   const ro = groupRo || agentdOff;
   const [adding, setAdding] = useState(false);
   const now = appNow();
@@ -54,7 +54,7 @@ export function ScopeList() {
       indent
       title={labelOf('scope')}
       right={
-        <Btn loading={adding} disabled={ro || !caps.nativeFilePicker} disabledReason={!caps.nativeFilePicker ? t('scope.noPicker') : agentdOff ? t('api.offline') : t('page.nativeRo')} onClick={() => void add()}>
+        <Btn loading={adding} disabled={ro} disabledReason={agentdOff ? t('api.offline') : t('page.nativeRo')} onClick={() => void add()}>
           {t('scope.add')}
         </Btn>
       }

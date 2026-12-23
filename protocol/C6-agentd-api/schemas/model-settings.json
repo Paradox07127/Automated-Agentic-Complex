@@ -282,7 +282,10 @@
     },
     "error": {},
     "key_cleared": {
-      "type": "boolean"
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
     }
   },
   "required": [

@@ -211,7 +211,6 @@
     "quoteJoin": "」「",
     "notSupported": "当前版本暂不支持",
     "rendererNoResponse": "角色没有回应，请确认角色在桌面上运行后重试",
-    "notOnDesktop": "角色还没在桌面上运行，请先启动角色再试",
     "doing": {
       "sit": "坐着待机",
       "observe": "观察屏幕",
@@ -285,7 +284,7 @@
     "motionWarning": {
       "bones_filled": "动作文件缺少部分骨骼，已按相邻骨骼推算",
       "unmapped_bones": "部分骨骼与角色骨架不对应，未应用",
-      "expressions_not_applied": "动作中的表情未应用",
+      "expressions_not_applied": "部分表情与角色的脸不对应，未应用",
       "bone_moves_ignored": "动作中骨骼的缩放或位移未应用",
       "look_at_ignored": "动作中的视线未应用",
       "fingers_rest": "动作不含手指动作，手指保持自然姿势",
@@ -504,7 +503,6 @@
     "transport": {
       "label": "播放器",
       "progress": "播放进度",
-      "dragging": "{{ta}}正在被拖动",
       "failed": {
         "pause": "无法暂停：{{reason}}",
         "resume": "无法继续：{{reason}}",
@@ -554,10 +552,6 @@
     "localModels": {
       "title": "本地模型与外部 AI 引擎快速接入",
       "subtitle": "Ollama / LM Studio 一键预设，或直接复用 Claude Code / Codex"
-    },
-    "ttsDeploy": {
-      "title": "语音服务部署与声线微调指南",
-      "subtitle": "自建 GPT-SoVITS 口型同步服务、声线包上传与接入"
     },
     "motionImport": {
       "title": "外部动作、舞蹈工程与 MMD 导入",

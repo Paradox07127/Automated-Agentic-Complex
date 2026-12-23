@@ -107,7 +107,7 @@ describe('states and navigation', () => {
   it('closes a confirm whose action failed, says why, and leaves the page usable', async () => {
     const spec: ConfirmSpec = { title: '移除？', confirmLabel: '移除', onConfirm: () => Promise.reject({ code: 'failed' }) };
     function Host() {
-      const model = useSettingsModel();
+      const model = useSettingsModel({});
       return (
         <>
           <button type="button" onClick={() => model.ask(spec)}>打开</button>

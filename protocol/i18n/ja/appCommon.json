@@ -10,8 +10,6 @@
   "downloadError": "ダウンロードエラー",
   "child": {
     "crashLoop_other": "{{window}} 秒以内に {{count}} 回クラッシュしました",
-    "contractMismatch": "バックグラウンドサービスとアプリのバージョンが合っていません。アプリを再インストールしてください",
-    "missingComponent": "{{id}} コンポーネントがありません",
     "notFound": "プログラムが見つかりません：{{path}}",
     "noPermission": "{{path}} を実行する権限がありません",
     "cannotRun": "{{path}} を実行できません",
@@ -20,16 +18,17 @@
   "config": {
     "service": {
       "notObject": "サービス {{id}} がオブジェクトではありません",
-      "badUrl": "サービス {{id}} のアドレスが無効です",
-      "needsHttps": "サービス {{id}} のアドレスには https:// が必要です（このPCやローカルネットワークでは http も可）",
-      "needsLocal": "サービス {{id}} のアドレスは、ポート付きのこのPCのアドレスにしてください",
-      "noCommand": "サービス {{id}} にコマンドがありません"
+      "urlEmpty": "サービスのアドレスを入力してください（必須）。例：http://127.0.0.1:8000",
+      "scheme": "URL は http:// または https:// で始めてください",
+      "parts": "URL にユーザー名、パスワード、クエリ、フラグメントは含められません",
+      "loopback": "ローカルコマンドには、ループバックアドレスとポート番号を入力してください",
+      "https": "https:// を使ってください。暗号化されない http:// はこのPCかLAN内でのみ使えます",
+      "command": "起動コマンドを入力してください"
     },
     "typeError": "フィールド {{path}} の型が正しくありません",
     "notHttp": "フィールド {{path}} が http(s) アドレスではありません",
     "notHttps": "フィールド {{path}} が https アドレスでも、このPCの http アドレスでもありません",
     "voiceProvider": "保存された「音声インターフェース」が選択肢にありません。「機能」で「音声インターフェース」を選び直してください",
-    "gsvVariant": "フィールド {{path}} が v5turbo、v5dev のいずれでもありません",
     "missingField": "フィールド {{key}} がありません",
     "badJson": "JSON が無効です",
     "catalogNeedsHost": "オペレーター表示のプログラムが見つからないため、設定を読み込めず、オペレーターを表示できません。アプリを再インストールしてから、もう一度お試しください",
@@ -46,7 +45,6 @@
   },
   "desktopAction": {
     "quickInputArgs": "quickInput の引数は {scopeId, files} です",
-    "talkArg": "talk の引数は start または stop です",
     "ritual": {
       "working": "オペレーターは前の会話を処理中です。しばらくお待ちください",
       "speaking": "オペレーターが話しています。しばらくしてからもう一度お試しください",
@@ -57,19 +55,18 @@
     "cannotStop": "このバージョンのオペレーターはモーションの停止に対応していません"
   },
   "hotkey": {
-    "title": "クイック入力のショートカットを登録できませんでした",
+    "right": "右",
+    "title": "ショートカットを登録できませんでした",
     "voiceTitle": "長押し音声入力のショートカットを登録できませんでした",
-    "invalid": "{{name}} は有効なショートカットの形式ではありません。「設定 › ショートカット」で変更してください",
     "taken": "{{name}} は別のアプリが使用している可能性があります。「設定 › ショートカット」で変更してください",
     "pending": "システム無応答で「{{keys}}」未確認。長押しで試し、だめならアプリ再起動"
   },
   "diagnostics": {
     "platform": "プラットフォーム {{os}}",
     "children": "子プロセス",
-    "codes": "エラーコード（error.jsonl：{{fields}}）",
+    "codes": "エラーコード（{{fields}}）",
     "count": "回数",
     "latest": "最終発生",
-    "errorLines": "エラー行数：companion.log {{companion}}、agentd.log {{agentd}}",
     "dumps": "クラッシュダンプ（logs/crashes）"
   },
   "handover": {
@@ -99,12 +96,6 @@
     "reminder": "リマインダー"
   },
   "onboarding": {
-    "steps": {
-      "operator": "オペレーター",
-      "chat": "会話",
-      "voice": "ボイス",
-      "finish": "完了"
-    },
     "notSaved": "設定を保存できませんでした。設定ファイルへの書き込み権限を確認して、もう一度お試しください"
   },
   "pushToTalk": {
@@ -177,10 +168,6 @@
     }
   },
   "cards": {
-    "approvalSource": "オペレーター │ 承認リクエスト",
-    "operator": "オペレーター",
-    "taskSource": "オペレータータスク │ {{title}}",
-    "coding": "結果を手動で確認してください。",
     "voice": {
       "listening": "録音中",
       "sent": "送信済み",
@@ -202,6 +189,7 @@
     "base": {
       "ask": "音声合成モデルのダウンロードが必要です",
       "askText": "約 {{size}}、{{sources}} から取得します。ダウンロードまでオペレーターはテキストのみで返答します。",
+      "askTextRetired": "「精細」は削除され、このモデルに置き換わります：約 {{size}}、{{sources}} から取得します。ダウンロードまでオペレーターはテキストのみで返答します。",
       "downloading": "音声合成モデルをダウンロード中",
       "downloadingText": "ダウンロード完了まではテキストで返答します",
       "failed": "音声合成モデルのダウンロードに失敗しました",
@@ -215,19 +203,9 @@
     }
   },
   "stack": {
-    "computerUse": {
-      "observing": "確認中",
-      "executing": "操作中",
-      "verifying": "結果を確認中",
-      "paused": "一時停止中",
-      "failed": "操作が完了しませんでした"
-    },
-    "speech": {
-      "http_401": "ボイスサービスのトークンが無効です",
-      "http_503": "ボイスサービスは一時的に利用できません",
-      "unreachable": "ボイスサービスに接続できませんでした"
-    },
-    "speechFailed": "音声を読み上げられませんでした：{{why}}",
+    "voiceChanged": "リップシンクインターフェースは削除されました。ボイスはアプリ内蔵の Breeze に切り替わりました",
+    "voiceUnspoken": "いまのボイスは日本語を話せないため、日本語の返答は文字だけになります",
+    "voiceUnspokenText": "声で聞くには「設定 › 一般 › 返答言語」で別の言語を選ぶか、「機能 › ボイス」で別のボイスを選んでください",
     "lookReceipt": "読み取り中：{{title}}",
     "drop": "オペレーターへ渡す",
     "dropItems_other": "{{count}} 件",
@@ -241,11 +219,6 @@
     "idCard": "[非表示:身分証番号]",
     "ssn": "[非表示:社会保障番号]",
     "card": "[非表示:カード番号]",
-    "address": "[非表示:アドレス]",
-    "shellCredential": "[非表示:認証情報]",
-    "shellValue": "[非表示]",
-    "shellSecret": "[非表示:キー]",
-    "shellEmail": "[非表示:メール]",
-    "shellPhone": "[非表示:電話番号]"
+    "address": "[非表示:アドレス]"
   }
 }

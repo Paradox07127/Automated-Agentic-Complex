@@ -55,7 +55,6 @@ def check_downloads(test, output, resources):
     component_index.index(sorted((output / 'components').glob('*.json')), 'https://example.invalid/', index)
     entries = {entry['id']: entry for entry in parse((index / component_index.INDEX).read_bytes())}
     test.assertEqual(entries.keys(), downloads)
-    test.assertEqual(entries['voice.gsv']['requires'], {'runtime.python': lock['runtime.python']})
     store = Store(output / 'store', opener=Archives(output / 'components'))
     for entry in entries.values(): store.install(entry)
     while not all(job['state'] in ('done', 'failed') for job in store.jobs()): time.sleep(0.05)
@@ -99,7 +98,7 @@ class PackageWindowsTests(unittest.TestCase):
         for name in ('main.mjs', 'main.mjs.map', 'preload.cjs', 'native/preview.node'):
             (self.electron_dir / 'dist' / name).parent.mkdir(exist_ok=True); (self.electron_dir / 'dist' / name).write_text('shell ' + name, encoding='utf-8')
         # npm ci's velopack, with the native modules of every platform, and its loader.
-        for relative in (*package_windows.VELOPACK_SDK_FILES, 'node_modules/velopack/lib/index.d.ts',
+        for relative in (*package_windows.VELOPACK_SDK_FILES, 'tray/square-normal.png', 'node_modules/velopack/lib/index.d.ts',
                          'node_modules/velopack/lib/native/velopack_nodeffi_osx.node', 'node_modules/esbuild/package.json'):
             (self.electron_dir / relative).parent.mkdir(parents=True, exist_ok=True); (self.electron_dir / relative).write_text('npm ' + relative, encoding='utf-8')
         self.helper = self.root / 'ac-helper.exe'; self.helper.write_text('helper', encoding='utf-8')

@@ -18,8 +18,8 @@ test('DesktopPlay: a play from its `started` until a final receipt of it or the 
   assert.equal(p.id, 'mmd_jile');
   p.stop((m) => sent.push(m) > 0, ['actions']);
   assert.deepEqual(sent, [{ v: 1, type: 'stop_action', play_id: 'b' }]);
-  assert.throws(() => p.stop(() => true, []), { message: '当前版本角色暂不支持停止动作' });
-  assert.throws(() => p.stop(() => false, ['actions']), { message: '当前版本角色暂不支持停止动作' });
+  assert.throws(() => p.stop(() => true, []), { code: 'failed', detail: '当前版本角色暂不支持停止动作' });
+  assert.throws(() => p.stop(() => false, ['actions']), { code: 'failed', detail: '当前版本角色暂不支持停止动作' });
   assert.equal(p.lost(), true);
   assert.equal(p.lost(), false);
   assert.equal(p.id, null);
@@ -29,11 +29,8 @@ test('DesktopPlay: a play from its `started` until a final receipt of it or the 
 
 test('the words of a dictation reach its box, and a take without words says why', async () => {
   let heard: Heard = { text: '明天开会' };
-  let ended = 0;
-  const run = dictation({ dictate: async () => heard, endDictation: () => { ended += 1; } });
-  assert.equal(await run(['start'], null), '明天开会');
-  await run(['stop'], null);
-  assert.equal(ended, 1);
+  const run = dictation(async () => heard);
+  assert.equal(await run(['down'], null), '明天开会');
   heard = { why: '没听清' };
-  await assert.rejects(async () => run(['start'], null), { code: 'declined', detail: '没听清' });
+  await assert.rejects(async () => run(['down'], null), { code: 'declined', detail: '没听清' });
 });

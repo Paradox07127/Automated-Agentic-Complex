@@ -60,7 +60,7 @@ A confirmation covers only that one step. You can edit the text on the card. Aft
 | --- | --- |
 | Dot | Yellow means a collaboration is running. Hold the pointer over it to see the scope or “Standing by” |
 | Input box | Return sends. Shift+Return starts a new line |
-| Microphone | Hold to talk and release to finish, or click once to start and once more to finish, up to 60 seconds. The recognized text goes into the input box first and is sent only when you press Return |
+| Microphone | Hold to talk and release to finish, or click once and it finishes when you stop talking for a moment. Click again to finish right away, or press Esc to cancel. Up to 2 minutes. The recognized text goes into the input box first and is sent only when you press Return |
 | “Cancel”, “Undo” | Drop this recording, or clear the text just recognized |
 | Keyboard icon | When pressed, what you say with {key:hk_ptt} also goes to the collaboration bar. Click again to switch back to chat. It switches back by itself when the collaboration ends |
 | “Stop” | Stops what she is doing. The collaboration goes on |
@@ -77,7 +77,7 @@ You can drag the collaboration bar away. It never appears in the picture she see
 > [!NOTE]
 > While the cursor is in the collaboration bar, Esc first cancels the card or recording in front of you. With nothing to cancel, it takes two presses within 2 seconds. While she is acting, the first shows “Esc again to stop” and the second stops just this step. When she is not, the first shows “Esc again to end” and the second ends the collaboration.
 
-Hiding her, pausing observing, DND, a meeting, switching characters, and connecting or unplugging a display also end the collaboration.
+Hiding her, DND, switching characters, and connecting or unplugging a display also end the collaboration.
 
 ## Standby and reconnecting
 
@@ -105,7 +105,7 @@ If the network drops, she reconnects once by herself and goes on with unfinished
 
 ## Common questions
 
-**I clicked start and nothing happened**: read the message. If a permission is missing, grant it in [System Permissions](app:settings/privacy/perms). If she is hidden, or in DND, a meeting or paused observing, bring her back first.
+**I clicked start and nothing happened**: read the message. If a permission is missing, grant it in [System Permissions](app:settings/privacy/perms). If she is hidden, or in DND, bring her back first.
 
 **She will not click buttons on a web page**: in a browser window she can only point things out to you. She cannot click or fill in for you.
 

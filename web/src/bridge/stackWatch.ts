@@ -1,12 +1,12 @@
-// The stack a desktop page shows: agentd's cards (`GET /stack`, feed `stack`) worded for the page, then the shell's own (`stack.onCards`).
-import i18next from '../i18n';
+// The stack a desktop page shows: agentd's cards (`GET /stack`, feed `stack`), then the shell's own (`stack.onCards`).
+import { fromApproval, fromInteraction, type WireApproval, type WireInteraction } from '../domain';
 import { AgentdCallError, get, post, seg } from './agentd';
 import type { StackResponse } from './agentd-routes.generated';
+import { appNow } from './clock';
 import { getBridge } from './index';
 import type { StackPayload, Unsubscribe } from './protocol';
 
 type Card = StackPayload['cards'][number];
-type Json = Record<string, unknown>;
 
 /** What this page knows of agentd's cards beyond agentd's view: the ones it decided, which it no longer shows, and the ids
  *  agentd listed last (their steps go to agentd, any other card's to the shell). */
@@ -15,20 +15,12 @@ let agentdIds = new Set<string>();
 const watchers = new Set<() => void>();
 const changed = () => { for (const w of watchers) w(); };
 
-/** One of agentd's cards in the page's words: a question's and a review's origin line and what a coding result asks for. */
-function worded(card: Json): Json {
-  const item = card.item as Json | undefined;
-  if (card.kind === 'question' && item) {
-    return { ...card, item: { ...item, source: i18next.t(item.interaction_kind === 'approval' ? 'appCommon:cards.approvalSource' : 'appCommon:cards.operator') } };
-  }
-  if (card.kind === 'review' && card.source === 'delivery' && item) {
-    return { ...card, item: { ...item, source: i18next.t('appCommon:cards.taskSource', { title: (card.delivery as Json).title as string }) } };
-  }
-  if (card.kind === 'review' && card.source === 'coding') {
-    const summary = i18next.t('appCommon:cards.coding');
-    return { ...card, summary, delivery: { ...(card.delivery as Json), summary } };
-  }
-  return card;
+/** The bubble's card for one of agentd's; none for a result that waits on the task page, which agentd lists for the shell. */
+function shownCards(c: StackResponse['cards'][number], now: number): Card[] {
+  const { id, at, collapsed } = c;
+  if (c.kind === 'approval') return [{ id, at, ...(collapsed && { collapsed }), kind: 'approval', item: fromApproval(c.approval as WireApproval, c.fetched_at!) }];
+  if (c.kind === 'question') return [{ id, at, ...(collapsed && { collapsed }), kind: 'question', item: fromInteraction(c.request as WireInteraction, now) }];
+  return c.kind === 'review' || c.kind === 'delivery' ? [] : [c as unknown as Card];
 }
 
 /** This page decided agentd's card `id`: it goes at once, before agentd drops it. */
@@ -44,7 +36,7 @@ export function collapseCard(id: string): Promise<void> {
 }
 
 /**
- * The desktop stack: agentd's cards first, worded and without those this page decided, then the shell's own. While the shell has lost agentd (`offline`, or its `offline` error) only the shell's own cards show.
+ * The desktop stack: agentd's cards first, without those this page decided, then the shell's own. While the shell has lost agentd (`offline`, or its `offline` error) only the shell's own cards show.
  */
 export function watchStack(cb: (p: StackPayload) => void): Unsubscribe {
   let native: StackPayload | null = null;
@@ -57,7 +49,7 @@ export function watchStack(cb: (p: StackPayload) => void): Unsubscribe {
     const shown = native.offline ? null : view;
     agentdIds = new Set(shown?.cards.map((c) => c.id) ?? []);
     for (const id of settled) if (!agentdIds.has(id)) settled.delete(id);
-    const theirs = (shown?.cards ?? []).filter((c) => !settled.has(c.id)).map((c) => worded(c) as unknown as Card);
+    const theirs = (shown?.cards ?? []).filter((c) => !settled.has(c.id)).flatMap((c) => shownCards(c, appNow()));
     cb({ ...native, cards: [...theirs, ...native.cards] });
   };
   const take = (body: unknown) => {
@@ -83,7 +75,7 @@ export function watchStack(cb: (p: StackPayload) => void): Unsubscribe {
     native = p;
     emit();
   }, () => {
-    native = { now: Date.now(), cards: [], history: [], offline: true };
+    native = { now: Date.now(), cards: [], offline: true };
     emit();
   });
   watchers.add(emit);

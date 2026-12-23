@@ -8,8 +8,8 @@ export interface CharacterArtProps {
   kind: 'head' | 'portrait';
   w: number;
   h: number;
-  /** Without it, the cut corners with the hatch behind. */
-  shape?: 'round' | 'square';
+  /** Without it, the cut corners with the hatch behind; bare: no frame, right-angled corners. */
+  shape?: 'round' | 'square' | 'bare';
 }
 
 /** The first letter or digit of a name, past its opening quotes and marks. */

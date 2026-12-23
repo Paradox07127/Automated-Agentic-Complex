@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { handle, type Handler, type Surface } from '../src/common/bridge.ts';
+import { BridgeFailure, handle, type Handler, type Surface } from '../src/common/bridge.ts';
 import { ORIGIN } from '../src/common/ui.ts';
+import { opFailureRecord } from '../src/main/preview/controller.ts';
 
 const page = { mainFrame: true, origin: ORIGIN };
 
@@ -21,9 +22,13 @@ test('only the main frame of our own pages reaches an op, and only an op of its 
   assert.deepEqual(ran, []);
 });
 
-test('a failed op is recorded without its arguments or the detail, which may hold private text', async () => {
+test('a failed op leaves one record, without its arguments or the detail, which may hold private text; a failed preview one with it', async () => {
   const recorded: unknown[] = [];
-  const handlers = new Map<string, Handler>([['app.info', () => { throw new Error('boom /Users/someone/secret'); }]]);
-  await handle('main', page, { op: 'app.info', args: ['private'] }, handlers, undefined, (...args) => recorded.push(args));
-  assert.deepEqual(recorded, [['app.info', 'failed']]);
+  const handlers = new Map<string, Handler>([['app.info', () => { throw new Error('boom /Users/someone/secret'); }],
+    ['avatar.preview.facial', () => { throw new BridgeFailure('preview_render_failed', 'no view'); }]]);
+  for (const op of handlers.keys()) {
+    await handle('main', page, { op, args: ['private'] }, handlers, undefined, (name, error) => recorded.push(opFailureRecord(name, error, 'birch')));
+  }
+  assert.deepEqual(recorded, [{ component: 'bridge', code: 'op_failed', message: 'app.info op_failed', req: 'app.info' },
+    { component: 'host', code: 'preview_failed', message: 'birch preview_render_failed', detail: 'no view', req: 'avatar.preview.facial' }]);
 });

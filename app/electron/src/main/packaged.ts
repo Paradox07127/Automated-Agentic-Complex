@@ -1,4 +1,4 @@
-// A launch from the app bundle: the app's `Resources/distribution.json`, its components (components.ts `prepareComponents`), config.json in the support dir and
+// A launch from the app bundle: the app's `Resources/distribution.json`, its parts (components.ts `compose`), config.json in the support dir and
 // the empty character library a first launch gets. An app without distribution.json (Electron from the repo) prepares nothing.
 import { spawn } from 'node:child_process';
 import {
@@ -7,12 +7,12 @@ import {
 import { basename, dirname, join } from 'node:path';
 import { i18n } from '../common/i18n.ts';
 import { componentStoreDir, ConfigError, IDS, parseConfig } from '../common/config.ts';
-import { type Composition, prepareComponents, setComposition } from './components.ts';
+import { compose, type Composition } from './components.ts';
 import { readCatalog } from './config.ts';
 import { writeAtomic } from './files.ts';
 import { appendLog } from './log.ts';
 import { configStore, configText } from './config-store.ts';
-import { packagedAppDir, pythonFlags } from './platform/index.ts';
+import { pythonFlags } from './platform/index.ts';
 import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
@@ -83,9 +83,8 @@ const PRUNE_LIMIT_MS = 30_000;
 const PREPARING_DELAY_MS = 400;
 
 export interface PackagedLaunch {
-  /** `<supportBase>/<id>/config.json`, written with the composition's paths. */
+  /** `<supportBase>/<id>/config.json`. */
   configPath: string;
-  /** Launcher (`launcher`), renderer executable (`renderer`) and the missing components (`missing`) among the rest. */
   composition: Composition;
   /** The web-ui payload's `ui/` (its `art/` inside). */
   webRoot: string;
@@ -96,6 +95,10 @@ export interface PackagedLaunch {
 /** config.json's mark after a launch replaced a missing or unreadable file: its switches are defaults, none the user's, until
  *  her first save of a sharing switch drops it. */
 export const DEFAULTS_MARK = 'settings_defaulted';
+
+/** What earlier versions wrote of the app's own parts. */
+const EARLIER_PATHS = ['avatar_app', 'avatar_executable', 'agentd_dir', 'python', 'agentd_launcher', 'harness_sites', 'gsv_server', 'gsv_sidecar_script',
+  'breeze_server', 'missing_components'];
 
 /** Whether config.json at `path` carries DEFAULTS_MARK; false when it does not read. */
 export function settingsDefaulted(path: string): boolean {
@@ -118,9 +121,9 @@ const importStopped = (user: string): boolean => existsSync(user) && readdirSync
 type PackagedOptions = { resources: string; supportBase: string; agentdStateDir: string; platform: ShellPlatform };
 
 /**
- * After the instance lock: resolves the components, writes an empty character library on the first launch,
- * and writes config.json: managed paths recomputed on every launch, user settings and a user's catalog kept, an unreadable
- * file copied aside first. Throws ConfigError when the components or the prospective config are unusable; config.json is
+ * After the instance lock: finds the app's parts, writes an empty character library on the first launch,
+ * and writes config.json: user settings and a user's catalog kept, an unreadable
+ * file copied aside first. Throws ConfigError when the pages or the prospective config are unusable; config.json is
  * unchanged then. Null without distribution.json. `agentdStateDir` is the app's own id's; another id's is `agentd-<id>` beside it.
  * `view` opens once PREPARING_DELAY_MS has passed, and is closed before this settles.
  */
@@ -143,7 +146,6 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
   const agentdStateDir = manifest.id === IDS.appId ? options.agentdStateDir : join(dirname(options.agentdStateDir), `agentd-${manifest.id}`);
   mkdirSync(support, { recursive: true, mode: 0o700 });
   chmodSync(support, 0o700);
-  const avatar = packagedAppDir(resources, platform);
   const configPath = join(support, 'config.json');
   const original = existsSync(configPath) ? readFileSync(configPath, 'utf8') : null;
   let existing: Record<string, unknown> | null = null;
@@ -170,11 +172,9 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
   const logDir = () => (typeof config.support_dir === 'string' ? config.support_dir : support);
   // The store agentd installs into for the state dir it runs with.
   const store = componentStoreDir(typeof config.agentd_state_dir === 'string' ? config.agentd_state_dir : agentdStateDir, platform);
-  const resolved = prepareComponents({ resources, platform, store, log: (line) => appendLog(logDir(), 'companion', line) });
-  const webUI = resolved.webUI;
-  if (webUI === null) {
-    throw new ConfigError(i18n.t('appMain:packaged.webUiUnusable', { reason: resolved.missing['web-ui'] }));
-  }
+  const composition = compose({ resources, platform, store, log: (line) => appendLog(logDir(), 'companion', line) });
+  const webRoot = join(resources, 'components/web-ui/payload/ui');
+  if (!existsSync(join(webRoot, 'main.html'))) throw new ConfigError(i18n.t('appMain:packaged.webUiUnusable'));
   if (typeof config.character_catalog === 'string' && !existsSync(config.character_catalog)) {
     appendLog(logDir(), 'companion', `ERROR config character_catalog missing: ${config.character_catalog}`);
     delete config.character_catalog;
@@ -188,14 +188,12 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
     }
     config.character_catalog = library;
   }
-  // Recompute managed paths on every launch so moving the app is safe.
-  config.avatar_app = avatar;
-  setComposition(config, resolved);
+  for (const key of EARLIER_PATHS) delete config[key];
   if (!Object.hasOwn(config, 'support_dir')) config.support_dir = support;
   if (!Object.hasOwn(config, 'agentd_state_dir')) config.agentd_state_dir = agentdStateDir;
   const text = configText(config);
   // Validate the complete prospective config before changing the old one.
-  parseConfig(text, { supportDir: support, agentdStateDir, catalog: (path) => readCatalog(path, platform), platform });
+  parseConfig(text, { supportDir: support, agentdStateDir, catalog: (path) => readCatalog(path, platform), platform, paths: composition.paths });
   if (original !== text) {
     if (configSetAside !== null) {
       try {
@@ -210,10 +208,10 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
   const catalog = config.character_catalog;
   // agentd prunes the library once it runs; only a stopped import's overlay has to be back in place before anything reads it.
   if (typeof catalog === 'string' && catalog === join(support, 'character-libraries', basename(dirname(catalog)), 'current.json')
-    && resolved.python !== null && resolved.agentd !== null && importStopped(join(dirname(catalog), 'user'))) {
+    && importStopped(join(dirname(catalog), 'user'))) {
     try {
-      const result = await ports.run(resolved.python,
-        [...pythonFlags(true, platform), join(resolved.agentd, 'character_tool.py'), 'prune', '--catalog', catalog], PRUNE_LIMIT_MS);
+      const result = await ports.run(composition.paths.python,
+        [...pythonFlags(true, platform), join(composition.paths.agentdDir, 'character_tool.py'), 'prune', '--catalog', catalog], PRUNE_LIMIT_MS);
       const notice = result.stderr.trim();
       if (notice !== '' || result.status !== 0) {
         appendLog(logDir(), 'companion', notice || `library prune deferred: character tool exit ${result.status}`);
@@ -222,5 +220,5 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
       appendLog(logDir(), 'companion', `library prune deferred: ${errorText(error)}`);
     }
   }
-  return { configPath, composition: resolved, webRoot: join(webUI, 'ui'), configSetAside };
+  return { configPath, composition, webRoot, configSetAside };
 }

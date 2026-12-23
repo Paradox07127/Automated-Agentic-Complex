@@ -15,7 +15,7 @@ First tell which case it is, then read on:
 
 ## Text, but no sound
 
-1. Open [Features › Voice](app:features/plugins.voice). Check that “Voice” and [Operator Voice Output](app:features/mute) are both on, and that [Voice Volume](app:features/voice_volume) is not 0. On a slower computer, the app turns Voice off by itself the first time it starts.
+1. Open [Features › Voice](app:features/plugins.voice). Check that “Voice” and [Operator Voice Output](app:features/mute) are both on, and that [Voice Volume](app:features/voice_volume) is not 0. On a slower computer, the app turns Operator Voice Output off by itself the first time it starts.
 2. See what [Voice status](app:features/tts) says, and follow the table below.
 3. Go to [Operator › Voice](app:character/voice) and click “Preview” in the “Audio Log”. If you hear it, voice works.
 4. If you hear the preview but not her on the desktop, check that [Sound Output](app:features/soundOutput) is the right device.
@@ -34,7 +34,7 @@ First tell which case it is, then read on:
 In these cases there is only text, and that is normal:
 
 - When she is hidden, what she says on her own, and reminders, make no sound. When you ask her something, she still speaks.
-- When “In a Meeting” is on, greetings and her reactions when you click her make no sound.
+- When DND is on, or you are in a meeting, greetings and her reactions when you click her make no sound.
 - The first line after a long silence must load the model first, so it is a little slower.
 
 When only one Operator is too quiet, adjust “Loudness Adjustment” under “Voice Style” on [Operator › Voice](app:character/voice).

@@ -29,9 +29,9 @@ class MemoryCardLanguageTests(integration.IntegrationFixture):
                 stack.refresh()
                 return [c for c in stack.view()['cards'] if c['kind'] == 'question']
             until(self, cards, timeout=3)
-            item = cards()[0]['item']
-        self.assertEqual((item['title'], json.loads(item['preview_text'])['raw_input']), ('記憶を忘れる', {'内容': '报告先给结论'}))
-        self.assertEqual(item['questions'][0]['question'], '今回のこの操作を許可しますか？')
+            data = cards()[0]['request']['data']
+        self.assertEqual((data['preview']['title'], data['preview']['raw_input']), ('記憶を忘れる', {'内容': '报告先给结论'}))
+        self.assertEqual(data['questions'][0]['question'], '今回のこの操作を許可しますか？')
 
 
 if __name__ == '__main__':

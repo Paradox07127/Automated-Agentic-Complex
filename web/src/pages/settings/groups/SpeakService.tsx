@@ -124,7 +124,7 @@ function VoiceTestRow({ token, pending, waiting, apiKey, saves }: { token: strin
 }
 
 /** A voice interface's token and test: the token is never read back; both act on the running address, so they wait while the card has a draft. */
-export function TtsSecretRows({ pending, waiting, service }: { pending: boolean; waiting: boolean; service: 'tts' | 'tts_api' | 'tts_openai' | 'tts_breeze' }) {
+export function TtsSecretRows({ pending, waiting, service }: { pending: boolean; waiting: boolean; service: 'tts_api' | 'tts_openai' | 'tts_breeze' }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { agentdOff, diag, reload } = useSettings();
   const [token, setToken] = useState('');
@@ -152,7 +152,7 @@ export function TtsSecretRows({ pending, waiting, service }: { pending: boolean;
             removeNote={t('token.removeNote')}
             onType={setToken}
             update={async (typed) => {
-              await post<OkResponse>('/voice/token', { token: typed ?? '', ...(service !== 'tts' && { service }) });
+              await post<OkResponse>('/voice/token', { token: typed ?? '', service });
               setSaves((n) => n + 1);
               reload('diag');
             }}

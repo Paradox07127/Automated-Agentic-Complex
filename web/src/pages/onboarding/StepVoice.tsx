@@ -159,7 +159,7 @@ function HerVoice({ v, her }: { v: GuideVoice; her: CharacterEntry | null }) {
 /** 你的声音: 按住说话's key and the permissions it needs, asked here only. */
 function YourVoice() {
   const { t } = useTranslation(['onboarding', 'common', 'settingsGroups']);
-  const { model, caps, perms, ro } = useSettings();
+  const { model, perms, ro } = useSettings();
   const rec = useHotkeyRecorder();
   const recording = rec.recording === 'hk_ptt';
   const label = labelOf('hk_ptt');
@@ -175,7 +175,7 @@ function YourVoice() {
         control={
           <>
             <KeyCell keys={combo ? capsOf(hotkeyText(combo)) : undefined} recording={recording} />
-            <Btn size="sm" loading={recording} disabled={ro || !caps.hotkeys} disabledReason={t('voice.noHotkeys')} onClick={() => void rec.record('hk_ptt', label)}>
+            <Btn size="sm" loading={recording} disabled={ro} onClick={() => void rec.record('hk_ptt', label)}>
               {t('voice.change')}
             </Btn>
           </>

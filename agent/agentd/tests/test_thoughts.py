@@ -96,16 +96,21 @@ class ThoughtsTest(unittest.TestCase):
         self.t.notice(reason, {"session_id": "claude:A", "state": self.rows[0]["state"]})
         return len(self.thoughts()) > before
 
-    def test_gate_quiet_hours_focus_and_mute_hold_thoughts(self):
+    def test_do_not_disturb_focus_and_mute_hold_thoughts(self):
         def held(setup):
             self.setUp()
             setup()
             self.assertFalse(self.notice(0))
             self.assertEqual(self.client.calls, [])
 
-        held(lambda: self.gate.set_quiet(True, [[11 * 60, 13 * 60]]))
+        held(lambda: setattr(self.gate, "dnd", True))
         held(lambda: setattr(self.gate, "focus", True))
         held(lambda: self.gate.set_muted({"thought"}))
+
+    def test_a_thought_shows_while_the_user_types(self):
+        self.gate.user = lambda: {**user(), "typing": True}
+        self.assertTrue(self.notice(0))
+        self.assertEqual(self.gate.check("comment", level="P2"), "typing")
 
     def test_a_trigger_held_by_the_gate_is_dropped_by_a_forget_before_its_event(self):
         self.gate.user = lambda: user('meeting')

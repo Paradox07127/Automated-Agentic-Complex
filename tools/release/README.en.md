@@ -20,7 +20,7 @@ codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Com
 ## Release profile
 
 - `python3 -I tools/release/release.py --print-profile` prints the path of the profile in use.
-- The public profile ships no character library. Its `ui_art` is the self-drawn UI art in the repository, `app/packaging/ui-art`: the sources are the SVGs in `app/packaging/ui-art-src/`; after an edit, run `python3 -I tools/release/render_ui_art.py` to remake the PNGs, `AppIcon.icns` and `AppIcon.ico`.
+- The public profile ships no character library. Its `ui_art` is the app icon and emblem in the repository, `app/packaging/ui-art`: the sources are the SVGs in `app/packaging/ui-art-src/`; after an edit, run `python3 -I tools/release/render_ui_art.py` to remake the PNGs, `AppIcon.icns` and `AppIcon.ico`.
 - A profile's `game_ui` names the game's UI art directory, which the app ships as its pages' `game-ui/`; it is never in the repository, and the public profile has none. A profile that names a missing directory builds an app without that art.
 - A profile's `props` names the card table's props package file `cardtable.acchar`, which packaging writes as the downloadable component `props.cardtable` (entrypoint `package`, `cardtable.acchar` in its payload), on Windows too. Raise `PROPS_VERSION` in `build_components.py` whenever the file changes, or no installed copy updates. It is never in the repository, and the public profile has none. A profile that names a missing file makes a release without that component.
 
@@ -164,7 +164,7 @@ The upgrade steps are in [development and releases · upgrading Electron](#upgra
 
 - It renames `MacOS/Electron` to `MacOS/AgenticComplex` and removes `Resources/default_app.asar` and `Resources/electron.icns`.
 - The bundle ids of Electron's helper apps start with the distribution id instead.
-- It adds `Resources/app/` (`package.json`, `dist/main.mjs`, `dist/preload.cjs`, `dist/native/preview.node`) and `MacOS/ac-helper`.
+- It adds `Resources/app/` (`package.json`, `dist/main.mjs`, `dist/preload.cjs`, `dist/native/preview.node`, `tray/`) and `MacOS/ac-helper`.
 - `Info.plist` keeps Electron's keys except `ElectronAsarIntegrity`, the icon and every `*UsageDescription`, then takes the distribution identity, the app's own usage strings and the build keys.
 
 ### Fuses

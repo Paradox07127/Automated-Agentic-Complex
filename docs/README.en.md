@@ -11,7 +11,6 @@ This directory holds public, current-state documentation organized into end-user
 - [Product guide](product.en.md): control panel pages, all 15 modular plug-ins, desktop interaction, AI Engines, memory, voice, privacy, and troubleshooting.
 - [Components and installation](components.en.md): bundle components, installation and upgrades, missing-component behavior, and downloadable components.
 - [Importing external motion](guides/motion-import.en.md): VMD, BVH, glTF, GLB, VRMA, and FBX import and retargeting limits, MMD project import, and desktop window-edge interactions.
-- [Deploying the voice service](guides/tts-deploy.en.md): self-hosting the GPT-SoVITS lip-sync voice service, uploading voice packs, and URL/local connections.
 - [Browser extension](guides/browser-extension.en.md): Chrome MV3 tab status, opt-in page text, privacy boundaries, and setup steps.
 - [Troubleshooting](troubleshooting.en.md): where the logs and error records are and their format, reading a turn's trace, copying diagnostics, steps by component, and every error code.
 
@@ -24,7 +23,7 @@ This directory holds public, current-state documentation organized into end-user
 - [Tool gateway and authorization](architecture/tool-gateway.en.md): approval policies, computer-use execution rules, leases, and revocation.
 - [Character packages, motion generation & mocap](architecture/characters.en.md): character package tooling, native bundle format, text-to-motion generation service, and video motion capture service.
 - [External motion generation service](architecture/motion-provider.en.md): the SOMA-30 HTTP motion generation service contract, the constraint format, and character motion calibration.
-- [Speech synthesis service](architecture/voice.en.md): external GPT-SoVITS service endpoints, voice-pack format, lip-sync cues, and cancellation, plus the default local Breeze engine.
+- [Speech synthesis service](architecture/voice.en.md): agentd's voice engines: the default local Breeze engine, the shared base model, reference clips, and the MLX gsv service.
 
 ## Development
 

@@ -191,9 +191,13 @@ class JobRunner:
             system += '\n' + turn_context.SYSTEM_RULE
         context = {'local_time': local_time(datetime.now().astimezone()), 'background_assignment': s.egress.user_text(p['instruction'])}
         conversations = s.history.conversations if s.history else None
-        if conversations and conversations.get(job['conversation_id']):
+        try:
+            turns = conversations.turns(job['conversation_id'], limit=6, model=True)['turns'] if conversations else None
+        except ValueError:  # deleted, or a job of no conversation
+            turns = None
+        if turns is not None:
             context['recent_conversation'] = [{'user': s.egress.user_text(turn['user_text']), 'reply': s.egress.observed(turn['reply'])}
-                                              for turn in conversations.turns(job['conversation_id'], limit=6, model=True)['turns']]
+                                              for turn in turns]
         knowledge = self.controller.knowledge(character_id=cid)
         runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir),
             lambda definitions, own_tools: self.engine._session_factory(definitions, config, job['run_id'],

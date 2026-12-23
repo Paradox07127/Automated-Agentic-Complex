@@ -85,7 +85,7 @@ html:lang(ja) {
   --ef-font-sans: "EF Japanese","HarmonyOS Sans SC","PingFang SC",system-ui,-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;
   --ef-font-ui: var(--ef-font-sans);
   --ef-font-num: var(--ef-font-sans);
-  --ef-font-mono: var(--ef-font-sans);
+  --ef-font-mono: ui-monospace,Menlo,Consolas,var(--ef-font-sans);
 }
 
 body {
@@ -188,6 +188,11 @@ html[data-window-glass] body::after {
  * `@container page (max-width: 1000px) { … }` instead of viewport media queries.
  * Section spacing between open sections uses --ef-sec-gap (18 px under 700 px high).
  */
+
+/* The browser gives these its own monospace face. */
+:where(code, pre) {
+  font-family: var(--ef-font-mono);
+}
 
 button,
 input,

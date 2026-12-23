@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -39,9 +39,9 @@ function fakeWindow(route: string, id: number, shown: (route: string) => void, m
 
 /** An assembly on fake windows, with no hot keys, until `done`, with config.json in a temporary support dir. */
 function setup(o: { request?: AgentdApi['text']; feed?: EventSource; makeWindow?: (kind: string) => void;
-  unread?: DesktopOptions['unread']; state?: () => Record<string, unknown>; hidden?: () => boolean; lookTarget?: DesktopOptions['lookTarget']; systemPaused?: () => boolean; idleSeconds?: () => number; hover?: DesktopOptions['hover'] } = {}) {
+  unread?: DesktopOptions['unread']; state?: () => Record<string, unknown>; hidden?: () => boolean; lookTarget?: DesktopOptions['lookTarget']; systemPaused?: () => boolean; idleSeconds?: () => number; hover?: DesktopOptions['hover']; config?: object } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'desktop-assembly-'));
-  writeFileSync(join(dir, 'config.json'), '{}');
+  writeFileSync(join(dir, 'config.json'), JSON.stringify(o.config ?? {}));
   const calls: string[] = [];
   /** Each panel's last bounds, in the fake DIP space. */
   const bounds = new Map<string, Rectangle>();
@@ -90,7 +90,7 @@ function setup(o: { request?: AgentdApi['text']; feed?: EventSource; makeWindow?
     avatarHidden: o.hidden ?? (() => false), frontFullscreen: () => false, remindersRoute: () => '/home', figure: () => 'si/default',
     hover: o.hover ?? (() => ({ present: false, within: () => false })),
     state: o.state ?? (() => ({})),
-    actions: { look() {}, collaborate: async () => { calls.push('collaborate'); }, setHidden() {}, pauseObservation: async () => {}, resumeObservation: async () => {}, resetPosition() {}, resize() {}, photo() {},
+    actions: { look() {}, collaborate: async () => { calls.push('collaborate'); }, setHidden() {}, resetPosition() {}, resize() {}, photo() {},
       quit() {} },
     present: (_token, side, phase) => {
       calls.push(`present ${side} ${phase}`);
@@ -118,7 +118,7 @@ function setup(o: { request?: AgentdApi['text']; feed?: EventSource; makeWindow?
     rmSync(dir, { recursive: true, force: true });
   };
   open.add(done);
-  return { desktop, calls, bounds, page, watch, call, done, contents, own: (route: string) => pages.get(route)!.page };
+  return { desktop, configPath: join(dir, 'config.json'), calls, bounds, page, watch, call, done, contents, own: (route: string) => pages.get(route)!.page };
 }
 
 /** The assemblies a failed test left running: their timers would keep the test process alive. */
@@ -129,8 +129,7 @@ afterEach(() => {
 
 /** A pending approval's card as agentd's `GET /stack` lists it. */
 function pendingApproval(id: string): Record<string, unknown> {
-  return { id, kind: 'approval', at: Date.now(), item: { id, kind: 'approval', title: 'Bash: rm -rf build', generation: 1 }, session: 'task',
-    task_id: null, presentation: { mode: 'card', system_note: false } };
+  return { id, kind: 'approval', at: Date.now(), presentation: { mode: 'card', system_note: false } };
 }
 
 /** agentd answering `GET /stack` with `pending` as it is at each read, and every other request as the default 503; its feed's
@@ -139,7 +138,7 @@ function approvalsAgentd(pending: Record<string, unknown>[]): { request: AgentdA
   const reloads = new Set<() => void>();
   return {
     request: async (method, path) => (method === 'GET' && path === '/stack'
-      ? { status: 200, body: JSON.stringify({ cards: pending, history: [], pending_count: pending.length, notes: [], now: 0 }) } : { status: 503, body: '{}' }),
+      ? { status: 200, body: JSON.stringify({ cards: pending, pending_count: pending.length, notes: [], now: 0 }) } : { status: 503, body: '{}' }),
     feed: { subscribe: (_onEvent, onReload) => {
       if (onReload) reloads.add(onReload);
       return () => { if (onReload) reloads.delete(onReload); };
@@ -277,6 +276,42 @@ test('the page of a showing bubble hears when the user goes away and comes back'
   h.done();
 });
 
+test('that her voice does not speak the reply language is told on a card until the user had it before them', () => {
+  let push = (_event: string) => {};
+  const h = setup({ config: { name: 'x' }, feed: { subscribe: (listener) => {
+    push = (event) => listener({ event, id: null, data: '{}' });
+    return () => {};
+  } } });
+  h.desktop.start();
+  push('voice_unspoken');
+  const pushes = h.watch('/bubble', 'stack.onCards') as { cards: { id: string }[] }[];
+  const shown = () => pushes.at(-1)!.cards.map((c) => c.id);
+  assert.deepEqual(shown(), ['voice-unspoken']);
+  assert.deepEqual(JSON.parse(readFileSync(h.configPath, 'utf8')), { name: 'x' });
+  h.call('/bubble', 'stack.collapse', ['voice-unspoken']);
+  assert.deepEqual(JSON.parse(readFileSync(h.configPath, 'utf8')), { name: 'x', voice_unspoken_told: true });
+  const before = pushes.length;
+  push('voice_unspoken');
+  assert.equal(pushes.length, before);
+});
+
+test('a saved voice interface that is gone is told on a card and becomes the built-in Breeze once the user had it before them', () => {
+  let away = false;
+  const h = setup({ config: { voice_provider: 'gsv_remote', services: { tts: { url: 'http://gpu-box:9888' } } }, systemPaused: () => away });
+  const saved = () => JSON.parse(readFileSync(h.configPath, 'utf8')) as Record<string, unknown>;
+  h.desktop.start();
+  const pushes = h.watch('/bubble', 'stack.onCards') as { cards: { title: string }[] }[];  // her bubble opened for it
+  assert.deepEqual(pushes.at(-1)!.cards.map((c) => c.title), ['口型同步接口已移除，语音已改用应用内置的 Breeze']);
+  assert.equal(saved().voice_provider, 'gsv_remote', 'a quit now shows the card again');
+  away = true;
+  h.call('/bubble', 'stack.collapse', ['voice-changed']);
+  assert.equal(saved().voice_provider, 'gsv_remote', 'its time ran out on a locked screen');
+  h.desktop.start();
+  away = false;
+  h.call('/bubble', 'stack.collapse', ['voice-changed']);
+  assert.deepEqual(saved(), { voice_provider: 'breeze_cpp', services: { tts: { url: 'http://gpu-box:9888' } } }, 'nothing else she saved is touched');
+});
+
 test('a cold bubble page that subscribes late still hears the command that woke it, and a later page does not', (t) => {
   t.mock.timers.enable({ apis: ['Date'] });
   const h = setup();
@@ -404,6 +439,21 @@ test('a push of cards the bubble already had does not load a reaped bubble again
   } finally {
     h.done();
   }
+});
+
+test('a question that waits without a card wakes no bubble by itself, and a press on the waiting mark brings it up', async () => {
+  const kinds: string[] = [];
+  const h = setup({ makeWindow: (kind) => kinds.push(kind),
+    request: async (method, path) => (`${method} ${path}` === 'GET /stack' ? { status: 200, body: JSON.stringify({ cards: [], notes: [], pending_count: 1 }) }
+      : { status: 503, body: '' }) });
+  h.desktop.start();
+  h.desktop.agentd(true);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(kinds.includes('bubble'), false);
+  h.desktop.open();
+  h.call('/cmd', 'desktop.action', ['openStack']);
+  assert.deepEqual(h.watch('/bubble', 'desktop.onCommand'), [{ kind: 'expandStack' }]);
+  h.done();
 });
 
 test('what the talk key has to say opens a bubble not loaded yet, unless she is hidden', () => {

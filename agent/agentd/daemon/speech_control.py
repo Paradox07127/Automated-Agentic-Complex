@@ -31,6 +31,7 @@ CUTS = {"barge_in": {**_ENDS_TURN, "by": "ptt", "slots": True, "warm": True},
         "stop_keep": {**_ENDS_TURN, "by": "stop_command", "line": False, "new_turn": False, "slots": True}}
 KEEPS = {"barge_in": "barge_in_keep", "client_cancel": "stop_keep", "stop": "stop_keep"}
 STOP_WAIT, STOP_POLL = 5.0, 0.02
+HOLD_S = 10.0  # seconds a hold lasts after the shell last asked for it
 
 
 class SpeechControlMixin:
@@ -42,8 +43,9 @@ class SpeechControlMixin:
                 self.spatial.motion_clause_end((clause["utterance_id"], clause["clause_id"]))
             self.spatial.motion({"kind": "voice", "on": self.speech.busy()})
             if state in ("started", "failed"):
-                self.live.reached(speech_id, started=state == "started")
-                self.guide.reached(speech_id)
+                asked = self.speech.added_as(speech_id)
+                self.live.reached(asked, started=state == "started")
+                self.guide.reached(asked)
             if state == "started":
                 self._played_turn = self.speech.turn_of(speech_id)
                 self.spatial.wake()
@@ -147,10 +149,25 @@ class SpeechControlMixin:
         clause = clause or dict.fromkeys(("utterance_id", "clause_id", "spoken_text_revision"))
         if self.spatial.dancing():
             intent, emotion = "none", None
-        self.registry.publish_event("clause_intent", {"line_id": line_id, **clause, "intent": intent,
-                                                      "emotion": emotion, "turn_generation": generation,
-                                                      "trace_id": trace_id})
+        event = {"line_id": line_id, **clause, "intent": intent, "emotion": emotion, "turn_generation": generation,
+                 "trace_id": trace_id}
+        self.registry.publish_event("clause_intent", event)
+        remember(self._clause_intents, clause["clause_id"], event, SPEECH_TRACES)
         self.spatial.motion_clause((clause["utterance_id"], clause["clause_id"]), intent)
+
+    def hold_speech(self, on):
+        """on: the user may be about to speak, so she stays silent for HOLD_S while her turn goes on. Without on, or once
+        that time is over, she says the clause it cut again and goes on."""
+        if self.speech is None:
+            return
+        if not on:
+            return self.speech.release()
+        again = self.speech.hold(HOLD_S)
+        for ref in again:
+            if ref["clause_id"] in self._clause_intents:
+                self.registry.publish_event("clause_intent", {**self._clause_intents[ref["clause_id"]], **ref})
+        if again:
+            self.spatial.motion({"kind": "voice", "on": False})
 
     def _text_line(self, line_id, generation, trace_id, hold_ms=None):
         ended = {} if hold_ms is None else {"hold_ms": hold_ms}
@@ -255,6 +272,8 @@ class SpeechControlMixin:
             speech = self._cancel_speech(reason, immediate=row["speech"] == "immediate")
             if row["line"] or speech:
                 self._dropped(voiced)
+            if row["by"] == "ptt" and self.speech is not None:
+                self.speech.release()
             if row["new_turn"]:
                 self._new_turn()
             if {"always": True, "cut": bool(speech),
@@ -310,11 +329,12 @@ class SpeechControlMixin:
 
     def on_speech_event(self, kind, speech_id, attrs):
         at, now = time.monotonic(), wall(time.time())
+        asked = speech_id if self.speech is None else self.speech.added_as(speech_id)
         self.voice.on_speech(kind, attrs)
         if kind == "speech.first_audio":
-            self._audible.append(speech_id)
+            self._audible.append(asked)
         if kind == "speech.failed":
-            self.live.reached(speech_id, started=False)
+            self.live.reached(asked, started=False)
             self.feed.publish("speech_failed", {"speech_id": speech_id, **attrs})
             kind, attrs = "speech.finished", {"total_samples": 0, "failed": True, **attrs}
         if kind == "speech.finished" and attrs.get("failed"):
@@ -328,14 +348,14 @@ class SpeechControlMixin:
         elif kind == "speech.finished":
             self._tts_last = {"result": "cancelled" if attrs.get("cancelled") else "complete", "at": now}
         with self._speech_trace_lock:
-            speech = self._speech_traces.get(speech_id)
+            speech = self._speech_traces.get(asked)
             if speech is None:
                 remember(self._early_speech, speech_id,
                          [*self._early_speech.get(speech_id, ()), (kind, attrs, at)], SPEECH_TRACES)
             else:
                 self._tts_event(speech, kind, speech_id, attrs, at)
         if attrs.get("failed"):
-            self.guide.reached(speech_id)
+            self.guide.reached(asked)
 
     def _tts_event(self, speech, kind, speech_id, attrs, at):
         trace = speech["trace"]

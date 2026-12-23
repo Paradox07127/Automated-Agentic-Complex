@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { CHAIN_SCHEMA } from '../../../../../protocol/ui-bridge/motion.mts';
 import { getBridge, type ChainEdit, type ChainProblem, type ChainProposal, type MotionOverrideAdjusted, type MotionOverrides } from '../../../bridge';
-import { bridgeFailure } from '../../../domain/errorText';
+import { bridgeFailure, shellReason } from '../../../domain/errorText';
 import i18next from '../../../i18n';
 import type { ConfirmSpec, Toast } from '../../../shell/feedback';
 import { labelTable } from '../../../features/labelTable';
-import { shellFailure } from '../../../features/character/labels';
 import { chainFailure } from './chainReasons';
 import { EMPTY_DRAFT, nextOverrides, unsaved, type GraphDraft } from './draft';
 
@@ -176,7 +175,7 @@ export function useGraphEdit(d: GraphEditDeps) {
       return true;
     } catch (e) {
       if (bridgeFailure(e).code !== 'stored_not_applied') {
-        d.toast(i18next.t('motions:settings.saveFailedToast', { reason: SAVE_FAILED[bridgeFailure(e).code ?? ''] ?? shellFailure(e) }), { severity: 'danger' });
+        d.toast(i18next.t('motions:settings.saveFailedToast', { reason: SAVE_FAILED[bridgeFailure(e).code ?? ''] ?? shellReason(e) }), { severity: 'danger' });
         return false;
       }
       landed([]);

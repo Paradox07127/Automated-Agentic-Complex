@@ -1,32 +1,28 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
-import { getBridge } from '../../bridge';
-import { previewVoice, put, readBreezeReferences, readBreezeVoice, readCharacterVoice, readVoiceBinding, readVoiceModels, readVoiceReference, seg } from '../../bridge/agentd';
+import { previewVoice, put, readBreezeReferences, readBreezeVoice, readCharacterVoice, readVoiceModels, readVoiceReference, seg } from '../../bridge/agentd';
 import { useNative } from '../../data/settings';
 import { bridgeFailure, settingsReadFail } from '../../domain/errorText';
 import { speechGain } from '../../domain/pcm';
 import { ttsText, voiceInterface, voiceUnsupported, VOICE_PROVIDERS } from '../../domain/voiceState';
-import type { WireCharacterVoice, WireCharacterVoiceSave, WireGsvApiVoice, WireOpenaiVoice, WireVoiceProfile, WireVoiceTuning } from '../../domain/wire';
+import type { WireCharacterVoice, WireCharacterVoiceSave, WireGsvApiVoice, WireOpenaiVoice, WireVoiceTuning } from '../../domain/wire';
 import type { Toast } from '../../shell/feedback';
-import i18next, { tKey } from '../../i18n';
-import { useImportState } from '../../features/character/useImportState';
+import i18next from '../../i18n';
 import { FixActions } from '../../features/fix';
 import { TroubleLink } from '../../features/help';
 import { useDevMode } from '../../shell/devMode';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { Btn, Empty, ErrBar, Field, Fold, IconBtn, PresetField, SecHead, Select, Skel, Slider, SRow, SRowFoot, SRowFootScope } from '../../ui';
-import { DarkRow, FootBar, GameSeg, LoadBar, PowerState, StatusLamp } from '../../ui/game';
+import { DarkRow, FootBar, GameSeg, PowerState, StatusLamp } from '../../ui/game';
 import { MODELS_KEY } from '../settings/groups/BreezeModels';
-import { BreezeVoice, EMOTIONS, failText, refsKey, voiceKey } from './BreezeVoice';
-import { useAppTheme } from './useAppTheme';
+import { BreezeVoice, failText, refsKey, voiceKey } from './BreezeVoice';
 import { SETTLE_MS, useAutosave } from './useAutosave';
 import { Panel } from './Panel';
 import { usePcmPlayer } from './usePcmPlayer';
 import { voiceLanguage } from '../../domain/pcm';
 import { voiceLines } from './voiceLines';
-import type { ImportState } from '../../../../protocol/ui-bridge/motion.mts';
 import rowStyles from '../../ui/PaneRow.module.css';
 import styles from './VoicePane.module.css';
 
@@ -38,8 +34,6 @@ interface VoicePaneProps {
   tab?: VoiceTab | undefined;
 }
 
-const variant = (v: WireVoiceProfile['variant']) => tKey(`settingsGroups:services.variant.${v}`);
-
 type Param = 'temperature' | 'top_k' | 'sample_steps' | 'cfg_rate';
 const PARAMS: Array<{ key: Param; min: number; max: number; step: number }> = [
   { key: 'temperature', min: 0.1, max: 1.5, step: 0.05 },
@@ -47,6 +41,9 @@ const PARAMS: Array<{ key: Param; min: number; max: number; step: number }> = [
   { key: 'sample_steps', min: 1, max: 64, step: 1 },
   { key: 'cfg_rate', min: 0, max: 3, step: 0.05 },
 ];
+const EMOTIONS = ['happy', 'sad', 'angry', 'surprised', 'afraid', 'shy', 'worried', 'puzzled', 'serious', 'confident', 'sulky', 'disdain', 'hurt', 'sleepy'] as const;
+/** Steps and guidance of the built-in engine stay its model's own. */
+const paramsOf = (provider: string | undefined) => (provider === 'gsv_cpp' ? PARAMS.slice(0, 2) : PARAMS);
 /** What a GPT-SoVITS /tts server uses when the request leaves a parameter out; steps and guidance differ by service, so they read 服务默认. */
 const API_DEFAULTS: Partial<Record<Param, number>> = { temperature: 1, top_k: 15 };
 const serviceDefault = () => [{ value: 'service', label: i18next.t('character:voice.serviceDefault') }];
@@ -71,47 +68,6 @@ function voiceFailure(reason: string | null, apiKey = false): string {
 /** A built-in engine's reasons when its process stops mid-synthesis; agentd starts it again by itself. */
 const ENGINE_BROKE = ['unreachable', 'bad_stream', 'empty_stream'];
 const BUILT_IN = ['gsv_cpp', 'breeze_cpp'];
-
-const PACK_FAILURES = ['invalid_pack', 'base_mismatch', 'voice_id_mismatch', 'disk_full', 'offline', 'internal_error'] as const;
-const packFailure = (reason: string) => {
-  const code = PACK_FAILURES.find((k) => k === reason);
-  return code ? i18next.t(`character:voice.pack.failure.${code}`) : voiceFailure(reason);
-};
-
-function usePackImport(character: string, toast: Toast) {
-  const qc = useQueryClient();
-  const state = useImportState();
-  const [asking, setAsking] = useState(false);
-  // A pack can bind another voice under the same version, so each import counts.
-  const [imported, setImported] = useState(0);
-  const fail = (reason: string) => toast(i18next.t('character:voice.pack.failed', { reason: packFailure(reason) }), { severity: 'danger' });
-  const run = () => {
-    setAsking(true);
-    getBridge()
-      .voice.importPack({ character })
-      .then(
-        (r) => {
-          setAsking(false);
-          if (r.ok) {
-            setImported((n) => n + 1);
-            void qc.invalidateQueries({ queryKey: ['character', 'voice', character] });
-            toast(i18next.t('character:voice.pack.done', { version: r.version }));
-          } else if (r.reason !== 'cancelled') fail(r.reason);
-        },
-        (e: unknown) => {
-          setAsking(false);
-          fail(bridgeFailure(e).code ?? String(e));
-        },
-      );
-  };
-  const progress: ImportState | null = state.running && state.kind === 'voice' ? state : null;
-  return { run, busy: asking || progress !== null, progress, imported };
-}
-
-type PackImport = ReturnType<typeof usePackImport>;
-
-const packBar = (pack: PackImport, tone?: 'light' | 'dark') =>
-  pack.progress && <LoadBar fraction={pack.progress.fraction} name={pack.progress.title ?? undefined} tone={tone} />;
 
 function IdleLines() {
   const { t } = useTranslation(['character', 'common']);
@@ -139,37 +95,14 @@ export function VoicePane({ character, toast, tab: opensOn }: VoicePaneProps) {
   const settings = useNative();
   const provider = settings.data?.saved.voiceProvider;
   const volume = settings.data?.saved.voice_volume;
-  const pack = usePackImport(character, toast);
-  // Only the 口型同步接口 takes a voice pack.
-  const empty = (title: string) => (
-    <>
-      <Empty
-        size="compact"
-        title={title}
-        desc={provider !== 'gsv_remote' ? t('voice.pack.notTaken') : undefined}
-        action={
-          provider === 'gsv_remote' && (
-            <Btn variant="primary" loading={pack.busy} onClick={pack.run}>
-              {t('voice.pack.import')}
-            </Btn>
-          )
-        }
-      />
-      {packBar(pack)}
-    </>
-  );
-  // The GPT-SoVITS 接口 and the OpenAI 兼容接口 speak with the voice named here, not one from her package or a pack.
-  const packed = provider === 'gsv_cpp' || provider === 'gsv_remote';
   const body = q.isError ? (
     <ErrBar message={t('voice.readFailed', { error: failText(q.error) })} onRetry={() => void q.refetch()} />
   ) : settings.isError ? (
     <ErrBar message={t('voice.settingsFailed', { error: settingsReadFail(settings.error) })} onRetry={() => void settings.refetch()} />
   ) : !q.data || !settings.data ? (
     <Skel rows={8} />
-  ) : packed && q.data.service.reason === 'no_voice' ? (
-    empty(t('voice.failure.no_voice'))
-  ) : provider === 'gsv_remote' && q.data.service.reason == null && q.data.service.profiles.length === 0 ? (
-    empty(t('voice.notOnService'))
+  ) : provider === 'gsv_cpp' && q.data.service.reason === 'no_voice' ? (
+    <Empty size="compact" title={t('voice.failure.no_voice')} />
   ) : (
     <VoiceBody
       key={character}
@@ -179,7 +112,6 @@ export function VoicePane({ character, toast, tab: opensOn }: VoicePaneProps) {
       volume={typeof volume === 'number' ? volume : 1}
       tab={tab}
       toast={toast}
-      pack={pack}
     />
   );
   return (
@@ -206,7 +138,6 @@ interface VoiceBodyProps {
   volume: number;
   tab: VoiceTab;
   toast: Toast;
-  pack: PackImport;
 }
 
 type Saved = Pick<WireCharacterVoice, 'tuning' | 'gsv_api' | 'openai_speech'>;
@@ -217,13 +148,10 @@ type Clip = { pcm: string; rate: number };
 /** The newest clips the pane keeps: every fixed line under two tunings, and a few typed ones. */
 const CLIPS_KEPT = 16;
 
-function VoiceBody({ character, voice, provider, volume, tab, toast, pack }: VoiceBodyProps) {
+function VoiceBody({ character, voice, provider, volume, tab, toast }: VoiceBodyProps) {
   const { t } = useTranslation(['character', 'common']);
-  const theme = useAppTheme();
   const dev = useDevMode();
   const qc = useQueryClient();
-  // Under the voice key, so an import's refresh reads it again.
-  const binding = useQuery({ queryKey: ['character', 'voice', character, 'binding'], queryFn: () => readVoiceBinding(character), enabled: provider === 'gsv_remote' });
   const breezeLang = voice.language === 'zh' || voice.language === 'en' ? voice.language : null;
   const breeze = voiceInterface(provider) === 'breeze';
   const breezeVoice = useQuery({ queryKey: voiceKey(character), queryFn: () => readBreezeVoice(character), enabled: breeze });
@@ -300,14 +228,14 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack }: Voi
     const next = { ...openai, ...patch };
     setVoice({ openai_speech: diffs(next, OPENAI_EMPTY) ? next : null }, wait);
   };
-  // 响度补偿 is applied on playback, so a clip synthesized under another one is the same clip; another voice or pack is not.
+  // 响度补偿 is applied on playback, so a clip synthesized under another one is the same clip; another voice is not.
   // The Breeze reads that name a clip; undefined while one has not arrived yet.
   const reads = [
     breezeVoice.data && (breezeVoice.data.tuning ?? null),
     !breeze ? null : breezeRefs.data && (breezeRefs.data.find((r) => r.current)?.id ?? null),
     provider !== 'breeze_cpp' ? null : breezeModels.data && (breezeModels.data.current ?? null),
   ];
-  const sourceOf = (r: typeof reads) => JSON.stringify([provider, curApi, noModel ? voice.openai_speech : curOpenai, voice.service.profiles.map((x) => x.version), pack.imported, ...r.map((x) => x ?? null)]);
+  const sourceOf = (r: typeof reads) => JSON.stringify([provider, curApi, noModel ? voice.openai_speech : curOpenai, voice.service.profiles.map((x) => x.version), ...r.map((x) => x ?? null)]);
   const source = sourceOf(reads);
   const clipKey = (t: string, src = source) => `${t}\n${src}\n${JSON.stringify({ ...cur, loudness_db: null, felt })}`;
   // A line pressed before a Breeze read arrives is filed under what that read says when its clip comes back.
@@ -315,13 +243,12 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack }: Voi
   useLayoutEffect(() => {
     readsNow.current = reads;
   });
-  // Synthesized clips by text and tuning, in the query cache so the pane opened again within a few minutes still has them; an
-  // import or a package change invalidates the voice key and so drops them.
+  // Synthesized clips by text and tuning, in the query cache so the pane opened again within a few minutes still has them; a
+  // package change invalidates the voice key and so drops them.
   const clipsKey = ['character', 'voice', character, 'clips'];
   const clips = useQuery({ queryKey: clipsKey, queryFn: (): Record<string, Clip> => ({}), staleTime: Infinity }).data ?? {};
   const gain = speechGain(volume, cur.loudness_db);
-  const profiles = voice.service.profiles;
-  const prof = profiles.find((x) => x.id === (cur.profile ?? '')) ?? profiles[0];
+  const prof = voice.service.profiles[0];
 
   const say = (id: string, line: string) => {
     const playing = player.at === id;
@@ -369,7 +296,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack }: Voi
     setBusy(null);
     setLoadingRef(true);
     // A line asked for or a change made after it drops the clip, but its key waits only for this answer.
-    void readVoiceReference(character, prof?.id ?? '', ref).then(
+    void readVoiceReference(character, ref).then(
       (r) => {
         if (!live.current) return;
         setLoadingRef(false);
@@ -462,12 +389,8 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack }: Voi
   const refs = prof?.references ?? [];
   // The tuning is per character, so a reference saved under another voice is not one of these, and speech does not use it.
   const ref = refs.find((r) => r.id === cur.reference_id)?.id ?? prof?.default_reference_id ?? refs[0]?.id ?? '';
-  const voiceId = binding.data?.voiceId;
-  const version = (profiles.find((x) => x.id === '') ?? profiles[0])?.version;
-  const row = (id: string, title: string, desc: string, control: ReactNode, children?: ReactNode) => (
-    <SRow id={id} title={title} desc={desc} className={rowStyles.row} control={control} data-nav-target={`set-${id}`}>
-      {children}
-    </SRow>
+  const row = (id: string, title: string, desc: string, control: ReactNode) => (
+    <SRow id={id} title={title} desc={desc} className={rowStyles.row} control={control} data-nav-target={`set-${id}`} />
   );
   const textRow = (id: string, title: string, desc: string, value: string, onChange: (v: string) => void, placeholder?: string) =>
     row(
@@ -499,7 +422,8 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack }: Voi
       }}
     />,
   );
-  const setParams = PARAMS.filter((x) => cur[x.key] != null).length;
+  const params = paramsOf(provider);
+  const setParams = params.filter((x) => cur[x.key] != null).length;
   const resetBtn = (atDefault: boolean, onClick: () => void) => (
     <Btn size="sm" disabled={atDefault} disabledReason={t('voice.allDefault')} onClick={onClick}>
       {t('common:actions.resetToDefault')}
@@ -511,13 +435,10 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack }: Voi
     : provider === 'openai_speech' ? resetBtn(curOpenai === null, () => setVoice({ openai_speech: null }))
     : breeze ? undefined
     : resetBtn(cur.reference_id === null, () => set({ reference_id: null }));
-  // Steps and guidance belong to the profile they were set for.
-  const styleKeys: Array<keyof WireVoiceTuning> =
-    provider !== 'gsv_remote' ? ['loudness_db'] : ['loudness_db', 'postprocess', 'profile', ...(cur.profile === null ? [] : (['sample_steps', 'cfg_rate'] as const))];
   const advanced = (defaults: Partial<Record<Param, number | null>>) => (
     <Fold label={t('voice.advanced')} summary={t('voice.advancedSummary', { state: setParams > 0 ? t('voice.advancedSet', { count: setParams }) : t('voice.advancedDefault') })}>
       <div className={rowStyles.plate} data-theme="dark">
-        {PARAMS.map((x) => {
+        {params.map((x) => {
           const fallback = defaults[x.key];
           const value = cur[x.key];
           const label = t(`voice.param.${x.key}`);
@@ -551,7 +472,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack }: Voi
           );
         })}
       </div>
-      <span className={styles.reset}>{resetBtn(setParams === 0, () => set({ temperature: null, top_k: null, sample_steps: null, cfg_rate: null }))}</span>
+      <span className={styles.reset}>{resetBtn(setParams === 0, () => set(Object.fromEntries(params.map((x) => [x.key, null]))))}</span>
     </Fold>
   );
 
@@ -560,8 +481,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack }: Voi
     provider === 'gsv_api' ? (voice.gsv_api?.gpt_weights && voice.gsv_api.sovits_weights && voice.gsv_api.ref_audio_path ? null : 'unsupported:no_api_voice')
     : provider === 'openai_speech' ? (voice.openai_speech?.voice ? null : 'unsupported:no_openai_voice')
     : breeze ? (voice.language == null ? 'unsupported:no_voice' : !breezeLang ? 'unsupported:language_unsupported' : breezeRefs.data?.length === 0 ? 'unsupported:no_reference' : null)
-    : profiles.length === 0 ? (provider === 'gsv_cpp' ? 'unsupported:no_reference' : 'unsupported:no_voice')
-    : null;
+    : prof ? null : 'unsupported:no_reference';
   const name = VOICE_PROVIDERS.find((p) => p.value === provider)?.label ?? '—';
   const referenceRow = row(
     'voice_reference',
@@ -620,7 +540,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack }: Voi
             )}
             {provider === 'gsv_cpp' && (
               <>
-                {row('voice_model', t('voice.model'), t('voice.desc.model'), <span className={styles.pack}>{prof ? [t('voice.fromPack'), variant(prof.variant), langName(voice.language ?? '')].filter(Boolean).join(' │ ') : '—'}</span>)}
+                {row('voice_model', t('voice.model'), t('voice.desc.model'), <span className={styles.pack}>{prof ? [t('voice.fromPack'), langName(voice.language ?? '')].filter(Boolean).join(' │ ') : '—'}</span>)}
                 {referenceRow}
               </>
             )}
@@ -667,67 +587,15 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack }: Voi
                 )}
               </>
             )}
-            {provider === 'gsv_remote' && (
-              <>
-                {row(
-                  'voice_pack',
-                  t('voice.pack.title'),
-                  t('voice.desc.pack'),
-                  <span className={styles.ref}>
-                    <span className={styles.pack}>{voiceId ? (version ? `${voiceId} │ ${version}` : voiceId) : '—'}</span>
-                    <Btn loading={pack.busy} onClick={pack.run}>
-                      {t('common:actions.import')}
-                    </Btn>
-                  </span>,
-                  packBar(pack, theme === 'light' ? 'light' : 'dark'),
-                )}
-                {referenceRow}
-              </>
-            )}
           </>,
           soundReset,
         )}
         {section(
           t('voice.sec.style'),
-          <>
-            {provider === 'gsv_remote' && (
-              <>
-                {row(
-                  'voice_profile',
-                  t('voice.profile'),
-                  t('voice.desc.profile'),
-                  <GameSeg
-                    label={t('voice.profile')}
-                    value={prof?.id ?? ''}
-                    // The default profile's id is '', which agentd refuses: it is saved as no profile.
-                    onChange={(v) => set({ profile: v === '' ? null : v, sample_steps: null, cfg_rate: null })}
-                    options={profiles.map((x) => ({
-                      value: x.id,
-                      label: profiles.filter((y) => y.variant === x.variant).length > 1 ? `${variant(x.variant)} ${x.id || t('voice.defaultProfile')}` : variant(x.variant),
-                    }))}
-                  />,
-                )}
-                {row(
-                  'voice_postprocess',
-                  t('voice.postprocess'),
-                  t('voice.desc.postprocess'),
-                  <GameSeg
-                    label={t('voice.postprocess')}
-                    value={cur.postprocess ?? prof?.postprocess ?? 'none'}
-                    onChange={(v) => set({ postprocess: v as 'fix' | 'none' })}
-                    options={[
-                      { value: 'fix', label: t('voice.switchOn') },
-                      { value: 'none', label: t('voice.switchOff') },
-                    ]}
-                  />,
-                )}
-              </>
-            )}
-            {loudness}
-          </>,
-          resetBtn(styleKeys.every((k) => cur[k] === null), () => set(Object.fromEntries(styleKeys.map((k) => [k, null])))),
+          loudness,
+          resetBtn(cur.loudness_db === null, () => set({ loudness_db: null })),
         )}
-        {(provider === 'gsv_cpp' || provider === 'gsv_remote') && advanced(prof?.defaults ?? {})}
+        {provider === 'gsv_cpp' && advanced(prof?.defaults ?? {})}
         {provider === 'gsv_api' && advanced(API_DEFAULTS)}
       </div>
     </div>

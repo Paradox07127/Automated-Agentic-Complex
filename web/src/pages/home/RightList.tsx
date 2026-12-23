@@ -1,4 +1,4 @@
-import { memo, useId, useRef, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react';
+import { memo, useRef, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { IconName } from '../../ui';
 import { WatchDeco, WatchKey } from '../../ui/game';
@@ -42,26 +42,10 @@ function hitStyle(w: number): CSSProperties {
 }
 const HIT_STYLE = { [KEY.w]: hitStyle(KEY.w), [KEY.wide]: hitStyle(KEY.wide) };
 
-/** A deco line fixed over or under the list (the bottom one turned over): a line fading out at
- *  both ends, a chevron over a small mound pointing out of the list, and the red dot of the keys out of view that way. */
+/** A deco line fixed over or under the list (the bottom one turned over), with the red dot of the keys out of view that way. */
 const Line = memo(function Line({ box, dot, which }: { box: Box; dot: boolean; which: 'up' | 'down' }) {
-  const id = useId();
   return (
     <WatchDeco part={which === 'up' ? 'arrowLineUp' : 'arrowLineDown'} className={styles.line} style={at(box)} data-line={which} aria-hidden="true">
-      <svg viewBox="0 0 392 32" width={box.width} height={box.height} preserveAspectRatio="none">
-        <defs>
-          <linearGradient id={id}>
-            <stop offset="0" className={styles.fadeEnd} />
-            <stop offset="0.33" className={styles.fadeMid} />
-            <stop offset="0.67" className={styles.fadeMid} />
-            <stop offset="1" className={styles.fadeEnd} />
-          </linearGradient>
-        </defs>
-        <rect className={styles.band} x={40} y={22} width={312} height={5} />
-        <rect x={0} y={27} width={392} height={2.5} fill={`url(#${id})`} />
-        <path className={styles.mound} d="M181 29 196 20 211 29Z" />
-        <path className={styles.chevron} d="M180 19.5 196 6 212 19.5" />
-      </svg>
       {dot && <i className={styles.dot} />}
     </WatchDeco>
   );
@@ -73,7 +57,6 @@ const RightKey = memo(function RightKey({ item, left, top, width, clipTop, out }
     <WatchKey
       box={{ left, top, width, height: KEY.h }}
       shift={LIST_SHIFT}
-      contour
       icon={item.icon}
       title={item.title}
       hotkey={item.hotkey}

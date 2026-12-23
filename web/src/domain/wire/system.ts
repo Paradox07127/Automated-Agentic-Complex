@@ -57,7 +57,7 @@ export type WireVoiceModels = VoiceModelsResponse;
 
 export type WireBreezeReference = VoiceReferencesResponse['references'][number];
 
-/** null takes the engine's default, a null seed is random per line; instructions holds only the ones the user changed. */
+/** null takes the engine's default, a null seed is random per line. */
 export type WireBreezeTuning = CharacterVoiceBreezeResponse['tuning'];
 
 export type WireBreezeVoice = CharacterVoiceBreezeResponse;

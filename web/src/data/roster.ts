@@ -7,6 +7,6 @@ export const ROSTER_KEY = ['character', 'list'] as const;
 export const readRoster = () => getBridge().character.list();
 
 /** Each reader says when the roster may be read. */
-export function useRoster(enabled: boolean) {
+export function useRoster(enabled = true) {
   return useQuery({ queryKey: ROSTER_KEY, queryFn: readRoster, enabled });
 }

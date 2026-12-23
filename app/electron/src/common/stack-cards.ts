@@ -25,7 +25,7 @@ export const VOICE_HINT_ID = 'voice-hint';
 
 export function voiceCard(hint: VoiceHint): Json {
   const card: Json = { id: VOICE_HINT_ID, kind: 'notice', variant: 'voice' };
-  if (hint.kind === 'listening') Object.assign(card, { phase: 'listening', title: i18n.t('appCommon:cards.voice.listening'), text: hint.text });
+  if (hint.kind === 'listening') Object.assign(card, { phase: 'listening', title: i18n.t('appCommon:cards.voice.listening') });
   else if (hint.kind === 'sent') Object.assign(card, { phase: 'sent', title: i18n.t('appCommon:cards.voice.sent'), text: hint.text });
   else if (hint.kind === 'discarded') Object.assign(card, { phase: 'discarded', title: i18n.t('appCommon:cards.voice.discarded'), text: hint.reason });
   else if (hint.kind === 'downloadAsk') Object.assign(card, { phase: 'download_ask', title: i18n.t('appCommon:cards.voice.downloadAsk'),
@@ -50,7 +50,7 @@ const baseSize = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)}
 
 export function voiceBaseCard(wire: unknown): Json | null {
   const v = typeof wire === 'object' && wire !== null
-    ? wire as { reason?: unknown; fraction?: unknown; bytes_total?: unknown; sources?: unknown } : {};
+    ? wire as { reason?: unknown; fraction?: unknown; bytes_total?: unknown; sources?: unknown; retired?: unknown } : {};
   if (v.reason === 'breeze_model_absent') {
     return { id: VOICE_BASE_ID, kind: 'notice', variant: 'voice', phase: 'download_ask', engine: 'breeze',
       title: i18n.t('appCommon:cards.breeze.ask'), text: i18n.t('appCommon:cards.breeze.askText') };
@@ -59,7 +59,7 @@ export function voiceBaseCard(wire: unknown): Json | null {
     const bytes = typeof v.bytes_total === 'number' ? v.bytes_total : 0;
     const sources = Array.isArray(v.sources) ? v.sources.map((s) => BASE_SOURCES[String(s)] ?? String(s)) : [];
     return { id: VOICE_BASE_ID, kind: 'notice', variant: 'voice', phase: 'download_ask', title: i18n.t('appCommon:cards.base.ask'),
-      text: i18n.t('appCommon:cards.base.askText', { size: baseSize(bytes), sources: sources.join(i18n.t('appCommon:listSeparator')) }) };
+      text: i18n.t(v.retired === true ? 'appCommon:cards.base.askTextRetired' : 'appCommon:cards.base.askText', { size: baseSize(bytes), sources: sources.join(i18n.t('appCommon:listSeparator')) }) };
   }
   if (v.reason === 'base_downloading') {
     return { id: VOICE_BASE_ID, kind: 'notice', variant: 'voice', phase: 'downloading', title: i18n.t('appCommon:cards.base.downloading'),

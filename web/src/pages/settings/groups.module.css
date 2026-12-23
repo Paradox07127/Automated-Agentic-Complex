@@ -130,19 +130,6 @@
   gap: 6px 22px;
 }
 
-/* A kernel's not-ready reason is a sentence: its tag wraps to the room it has instead of running under the next column. */
-.wrapTag {
-  min-width: 0;
-}
-
-.wrapTag > [data-stub='StatusTag'] {
-  flex: initial;
-  height: auto;
-  padding-bottom: var(--ef-sp-2);
-  line-height: 1.25;
-  white-space: normal;
-}
-
 .big {
   font: 600 34px/38px var(--ef-font-num);
   letter-spacing: 0.01em;

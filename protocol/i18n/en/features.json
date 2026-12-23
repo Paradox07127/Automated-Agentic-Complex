@@ -213,7 +213,6 @@
     "quoteJoin": "”, “",
     "notSupported": "Not supported in this version yet",
     "rendererNoResponse": "The Operator did not respond. Make sure the Operator is running on the desktop, then try again",
-    "notOnDesktop": "The Operator is not running on the desktop yet; start the Operator, then try again",
     "doing": {
       "sit": "Sitting idle",
       "observe": "Watching the screen",
@@ -287,7 +286,7 @@
     "motionWarning": {
       "bones_filled": "The motion file lacks some bones; they follow the bones next to them",
       "unmapped_bones": "Some bones do not match the Operator’s skeleton and were left out",
-      "expressions_not_applied": "The expressions in the motion were not applied",
+      "expressions_not_applied": "Some expressions in the motion do not match the Operator’s face and were left out",
       "bone_moves_ignored": "Bone scaling or shifts in the motion were not applied",
       "look_at_ignored": "The gaze in the motion was not applied",
       "fingers_rest": "The motion has no finger movement; the fingers keep a natural pose",
@@ -506,7 +505,6 @@
     "transport": {
       "label": "Player",
       "progress": "Playback position",
-      "dragging": "the Operator is being dragged",
       "failed": {
         "pause": "Can’t pause: {{reason}}",
         "resume": "Can’t resume: {{reason}}",
@@ -556,10 +554,6 @@
     "localModels": {
       "title": "Local Models & External AI Engines",
       "subtitle": "Ollama / LM Studio one-click presets, or reuse Claude Code / Codex"
-    },
-    "ttsDeploy": {
-      "title": "Voice Service Deployment & Voicepacks",
-      "subtitle": "Self-hosted GPT-SoVITS lip-sync service, voicepacks, and connection"
     },
     "motionImport": {
       "title": "External Motions & MMD Dance Import",

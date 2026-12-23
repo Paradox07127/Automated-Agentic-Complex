@@ -104,7 +104,7 @@ A message can be at most 8000 characters.
 - “＋” adds files and images. Turn on [Features › Tasks & Schedules](app:features) first; it is off by default. Each image can be at most 5 MiB.
 - “Include Read My Screen” under “＋” also sends her the window behind the main window. [Read My Screen](app:features/plugins.screen_reading) must be on. When the window has no text to read, [Attach Screenshots](app:features/shot) must be on as well. When the window cannot be read, the message is not sent, and the reason appears next to the input box.
 
-**When you do not know how to do something, just ask her**, for example “Turn on Read My Screen for me” or “Why was there no sound just now?”. She checks the manual and the current state, then gives you buttons you can click. Before she changes a setting, she usually shows a confirmation card first. With [Tasks & Schedules](app:features/plugins.personal_agent) on, when you ask her directly to change whether she speaks up on her own, the Do Not Disturb hours, the reply language, or to pause looking at your screen, she changes it at once and tells you.
+**When you do not know how to do something, just ask her**, for example “Turn on Read My Screen for me” or “Why was there no sound just now?”. She checks the manual and the current state, then gives you buttons you can click. Before she changes a setting, she usually shows a confirmation card first. With [Tasks & Schedules](app:features/plugins.personal_agent) on, when you ask her directly to change whether she speaks up on her own, Do Not Disturb, its hours, or the reply language, she changes it at once and tells you.
 
 ## Let her speak up, or keep her quiet
 
@@ -126,7 +126,7 @@ To notice these moments, she needs [Screen Awareness](app:features/plugins.scree
 | [Allow the Operator Online](app:settings/kernel/webAccess) | Whether she can search the web and read pages | Search Only |
 | [Allow the Operator to Ask You via Question Cards](app:settings/kernel/k_ask) | When key information is missing, she first asks you with a card. When you turn it off, background tasks waiting for your answer are canceled | On |
 | [Reply Language](app:settings/general/replyLang) | See [Reply Language](reply-language.md) | Follow the Chat |
-| [Do Not Disturb Hours](app:features/quiet_hours) | She does not speak up during these hours | Off |
+| [Do Not Disturb Hours](app:features/quiet_hours) | Do Not Disturb turns on by itself during these hours | Off |
 
 With the app’s built-in Pi engine, web search also needs a search service (Brave, Tavily, Exa or SearXNG) set up under “Allow the Operator Online”. Claude Code and Codex have their own search.
 
@@ -145,7 +145,7 @@ With the app’s built-in Pi engine, web search also needs a search service (Bra
 
 **“Local, No Key Needed” works only with Compatible API**: this happens when the sign-in method is still “Local, No Key Needed” but the provider is not “Compatible API”. Choose “Compatible API” again first, then choose the provider you want. When you change the provider, the method switches back to “API Key” by itself.
 
-**Unable to connect to the required network service**: check your network. With a local model, check that Ollama or LM Studio is running. After you change the system proxy, restart the background service.
+**Unable to connect to the required network service**: check your network. With a local model, check that Ollama or LM Studio is running. Right after you change the system proxy, wait half a minute and send again.
 
 **This request is too long for the model to read**: start a new topic, or raise the model’s context length.
 

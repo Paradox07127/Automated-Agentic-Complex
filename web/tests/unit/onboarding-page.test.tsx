@@ -8,6 +8,7 @@ import type { AgenticComplexBridge, HttpMethod } from '../../src/bridge/protocol
 import { CHATGPT, MODELS } from '../../src/mock/fixtures/modelSettings';
 import { runtime } from '../../src/mock/runtime';
 import { OnboardingPage } from '../../src/pages/onboarding/Page';
+import { ToastHost } from '../../src/shell/toast';
 import { isDisabled } from './dom';
 import { pluginsReset } from './plugins';
 
@@ -31,7 +32,7 @@ function open(over: Record<string, Answer> = {}, patch: (fake: Fake) => Partial<
   }) as Fake['agentd']['request'];
   shell = window.agenticComplex = { ...fake, agentd: { ...fake.agentd, request }, ...patch(fake) };
   const router = createRouter({ routeTree: createRootRoute({ component: OnboardingPage }), history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
-  render(<QueryClientProvider client={createQueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
+  render(<QueryClientProvider client={createQueryClient()}><RouterProvider router={router} /><ToastHost /></QueryClientProvider>);
 }
 
 const guide = () => document.querySelector('[data-page="onboarding"]') as HTMLElement;
@@ -60,7 +61,7 @@ const KERNELS = [
   { backend: 'acp', acp_agent: 'deepseek-harness', name: 'DeepSeek Harness', version: null, state: 'ready' },
 ];
 const localKernels = { 'GET /character/local-kernels': () => ({ status: 200, body: { kernels: KERNELS } }) };
-const PI = { provider: '', model: '', effort: null, backend: 'pi', runtime_source: 'bundled', auth_source: 'existing_login' };
+const PI = { backend: 'pi', auth_source: 'existing_login' };
 
 async function pick(select: string, option: string) {
   fireEvent.click(await screen.findByRole('button', { name: select }));
@@ -72,17 +73,18 @@ afterEach(() => {
   vi.useRealTimers();
   delete window.agenticComplex;
   window.location.hash = '';
+  sessionStorage.clear();
   pluginsReset();
 });
 
 describe('首次设置', () => {
-  it('walks to 完成 without testing a model nobody changed, and completes to home', async () => {
-    const complete = vi.fn();
-    open({}, (fake) => ({ onboarding: { ...fake.onboarding, complete: (o) => (complete(o), fake.onboarding.complete(o)) } }));
+  it('walks to 完成 without testing a model nobody changed, and completes', async () => {
+    const finish = vi.fn(async () => null);
+    open({}, () => ({ onboarding: { finish } }));
     await screen.findByRole('radiogroup', { name: '角色名册' });
     await toStep(4);
     press('完成');
-    await waitFor(() => expect(complete).toHaveBeenCalledWith({ destination: 'home' }));
+    await waitFor(() => expect(finish).toHaveBeenCalledWith(true));
     expect(bodies('POST /model/test')).toEqual([]);
   });
 
@@ -92,13 +94,33 @@ describe('首次设置', () => {
     await toStep(2);
   });
 
-  it('retries a guide that could not be read', async () => {
-    let fail = true;
-    open({}, (fake) => ({ onboarding: { ...fake.onboarding, state: () => (fail ? Promise.reject({ code: 'offline', detail: '' }) : fake.onboarding.state()) } }));
-    const alert = await screen.findByRole('alert');
-    fail = false;
-    fireEvent.click(within(alert).getByRole('button', { name: '重试' }));
-    await waitFor(() => expect(step()).toBe('1'));
+  it('stays on its step over a reload of the window', async () => {
+    open();
+    await toStep(3);
+    cleanup();
+    open();
+    await screen.findByRole('tab', { name: '03 声音' });
+    expect(step()).toBe('3');
+  });
+
+  it('stays open and says why when its end cannot be saved', async () => {
+    open({}, () => ({ onboarding: { finish: async () => Promise.reject({ code: 'failed', detail: '配置未能保存' }) } }));
+    await toStep(4);
+    press('完成');
+    expect((await screen.findByRole('alert')).textContent).toContain('配置未能保存');
+    expect(step()).toBe('4');
+  });
+
+  it('says that a command of this computer runs the model service, and why its new address was refused', async () => {
+    open({ 'GET /model/settings': () => ({ status: 200, body: { ...MODELS, provider: 'compatible' } }) }, (fake) => ({
+      services: { ...fake.services, read: async () => ({ ...(await fake.services.read()), llm: { mode: 'local', url: 'http://127.0.0.1:11434/v1', command: ['ollama'], cwd: '' } }),
+        save: async () => Promise.reject({ code: 'failed', detail: '磁盘只读' }) },
+    }));
+    await toStep(2);
+    await screen.findByText(/^现在由本机命令启动/);
+    fireEvent.change(row('svc_llm').getByRole('textbox'), { target: { value: 'http://192.168.1.20:11434/v1' } });
+    fireEvent.click(row('svc_llm').getByRole('button', { name: '保存' }));
+    await screen.findByText(/磁盘只读/);
   });
 
   it('reads the account by itself once the background service is up', async () => {
@@ -187,7 +209,7 @@ describe('首次设置', () => {
     await choose(/^Pi/);
     await waitFor(async () => expect(await harnessBridge()).toBe(false));
     expect(bodies('PUT /character/runtime')).toEqual([
-      { ...PI, backend: 'acp', runtime_source: 'local', acp_agent: 'deepseek-harness', acp_launcher: 'local' },
+      { ...PI, backend: 'acp', acp_agent: 'deepseek-harness' },
       PI,
     ]);
   });

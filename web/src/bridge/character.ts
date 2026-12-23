@@ -38,6 +38,8 @@ export interface CharacterEntry {
   head?: string;
   /** `agentic-complex-ui://app/characters/<id>/portrait.png` (the package's own file); absent when the package has no portrait. */
   portrait?: string;
+  /** The current character only: the user's outfits her package lacks; `folder`: their mod folder is kept, and this version cannot take it. */
+  missingOutfits?: { id: string; name: string; folder: boolean }[];
   /** The current character only, and only when her appearance has outfit layers. */
   layers?: CharacterLayer[];
   /** Bytes of every file in her package: what uninstalling her frees. */
@@ -84,12 +86,12 @@ export interface PackageAbout {
 }
 
 /** One package a check found; `error` (character_tool's reason) when it could not be read. `file` is the picked path's name.
- *  `installedImports` counts the user's live outfit and motion imports in the installed package of its id; `chainsLost`: the
- *  user changed that package's motion chains, and this version starts from its own; `ownModel`: it is a model of the user's own,
- *  whose kept source goes with it. */
+ *  `installedImports` counts the user's live outfit and motion imports in the installed package of its id; `ownModel`: it is
+ *  a model of the user's own, whose kept source goes with it;
+ *  `outfitsLeft`: her outfits this version can take only from their mod folder, which is not kept. */
 export type PackageCandidate = { index: number; source: string; file: string } & (
   | { id: string; name: string; incomingVersion: string; installedVersion: string | null; relation: PackageRelation;
-    installedImports: { outfits: number; motions: number }; chainsLost: boolean; ownModel: boolean;
+    installedImports: { outfits: number; motions: number }; outfitsLeft: { id: string; name: string }[]; ownModel: boolean;
     /** `character.import` only. */
     about?: PackageAbout }
   | { error: string }
@@ -97,7 +99,7 @@ export type PackageCandidate = { index: number; source: string; file: string } &
 
 /** Each candidate of the check, in its order: a skipped one's `reason` is `not_selected`, `same` or `not_replaced`, a failed
  *  one's the tool's failure. */
-export interface PackageOutcome {
+interface PackageOutcome {
   index: number;
   source: string;
   /** The display name; the file name of one the check could not read. */
@@ -177,7 +179,7 @@ export interface PackageCleanup {
   detail?: string;
 }
 
-type PackageRemoval = { ok: boolean; reason?: string; forgetFailed?: string; cleanup?: PackageCleanup; cleanups?: PackageCleanup[] };
+type PackageRemoval = { ok: boolean; reason?: string; detail?: string; forgetFailed?: string; cleanup?: PackageCleanup; cleanups?: PackageCleanup[] };
 
 export type CharacterOps = ImportStateOps & {
   list(): Promise<CharacterEntry[]>;
@@ -207,6 +209,8 @@ export type CharacterOps = ImportStateOps & {
   /** Her library motion `id` (agentd's `/motions/library`) joins `character`'s motion table; `title` names it while it runs. Resolves once the avatar is back with it; `already_imported` when it is there. */
   addHerMotion(character: string, id: string, title: string): Promise<MotionImportResult>;
   importOutfit(): Promise<OutfitImportResult>;
+  /** The user picks the mod folder `appearanceId` was imported from: kept for her next versions, and she gets the outfit if her package lacks it. */
+  outfitFolder(character: string, appearanceId: string): Promise<OutfitImportResult>;
   removeOutfit(character: string, appearanceId: string): Promise<OutfitRemoveResult>;
   /** `character` is the one the page shows; another current character answers `{ok: false, reason: 'character_changed'}`, as renameMotion and removeMotion do. */
   listImportedMotions(character: string): Promise<ImportedMotionsResult>;
@@ -228,26 +232,12 @@ export interface CharacterExpression {
 
 /** `seconds`: the clip's length. `no_service`: no motion model is connected; `invalid`: agentd refused the prompt; `offline`: agentd
  *  did not answer; else agentd's reason (`generate_failed`, `retarget_failed`, …). */
-export type MotionTryResult = { ok: true; id: string; seconds: number } | { ok: false; reason: string };
+type MotionTryResult = { ok: true; id: string; seconds: number } | { ok: false; reason: string };
 
 /** Main surface only. */
 export interface MotionOps {
   /** Generates a clip of the current character from `prompt` (at most MOTION_PROMPT_MAX characters) with the motion model. */
   tryGenerate(prompt: string): Promise<MotionTryResult>;
-}
-
-/** The installed pack and the voice she now speaks with. `reason`: `cancelled`, `offline` (agentd did not answer), the result's
- *  error (`invalid_pack`, `base_mismatch`, `voice_id_mismatch`, `disk_full`, `unreachable`, `timeout`, `http_<n>` …) or
- *  agentd's error code (`no_tts`, `invalid_payload`, `unknown_character` …). */
-export type VoicePackImportResult =
-  | { ok: true; voiceId: string; version: string; languages: string[]; bound: { voiceId: string; language: string } }
-  | { ok: false; reason: string; detail?: string };
-
-/** Main surface only. */
-export interface VoiceOps {
-  /** Opens the file panel for one `.endfield-voice` pack, uploads it to the voice service and binds it to `character`; the
-   *  upload and install show on `character.onImport` as kind `voice`. */
-  importPack(o: { character: string }): Promise<VoicePackImportResult>;
 }
 
 export type MocapEngine = 'auto' | 'instant' | 'gemx_fah';
@@ -261,15 +251,12 @@ export interface MocapCaptureOptions {
   maxSeconds?: number;
 }
 
-export interface MocapQuality {
+interface MocapQuality {
   frames?: number;
   fps?: number;
   finger_lateral_max_deg?: number;
   self_collision_frames?: number;
-  stance_hover_mm?: number | null;
   foot_slide_mm_per_step?: number | null;
-  contact_transitions?: number;
-  leg_max_step_deg?: number;
   finite?: boolean;
 }
 
@@ -295,18 +282,19 @@ export interface MocapScreenSource {
   thumbnailDataUrl: string;
 }
 
-export interface MocapLiveFrameOptions {
+interface MocapLiveFrameOptions {
   streamId: string;
   includeHands?: boolean;
   includeFace?: boolean;
   animeStyle?: boolean;
 }
 
-export type MocapLiveFrameResult =
+type MocapLiveFrameResult =
   | {
       ok: true;
       streamId: string;
-      preview: string;
+      /** A picture of the followed window; absent between two of them. */
+      preview?: string;
       dt: number;
       /** From taking the picture until its pose went to the desktop host. */
       latencyMs: number;
@@ -320,7 +308,7 @@ export type MocapLiveFrameResult =
     }
   | { ok: false; streamId: string; reason: string };
 
-export interface MocapLiveStopResult {
+interface MocapLiveStopResult {
   ok: boolean;
   streamId: string;
 }

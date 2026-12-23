@@ -5,12 +5,11 @@ import { basename, dirname, join } from 'node:path';
 import { SERVICE_IDS, type ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
-import { diagnosticsText, errorCodeCounts, errorLineCounts, stateCode } from '../../common/diagnostics.ts';
+import { diagnosticsText, errorCodeCounts, stateCode } from '../../common/diagnostics.ts';
 import { ERROR_FILES } from '../../common/log-line.ts';
 import { configStore } from '../config-store.ts';
 import { supportDirOf } from '../config.ts';
 import { crashDumps } from '../crash.ts';
-import { logPath } from '../log.ts';
 import { saveDevMode } from '../placement/store.ts';
 import { buildRecord } from '../platform/index.ts';
 import { parseChanges, Rejection, type SettingValue } from '../../common/settings.ts';
@@ -48,7 +47,7 @@ export function appOps(ctx: OpsContext): PageOps {
   };
   const opened = async (path: string) => {
     const error = await ctx.shell.openPath(path);
-    if (error !== '') throw new BridgeFailure('failed', error);
+    if (error !== '') throw new BridgeFailure('op_failed', error);
   };
   const runtime = ctx.runtime;
   const installs = () => {
@@ -68,7 +67,7 @@ export function appOps(ctx: OpsContext): PageOps {
       switch (r.kind) {
         case 'asked': return { line_id: r.lineId, title: r.title };
         case 'refused': throw new BridgeFailure('blocked', r.why);
-        case 'rejected': throw new BridgeFailure('failed', `POST /say status ${r.status} ${r.error}`);
+        case 'rejected': throw new BridgeFailure('op_failed', `POST /say status ${r.status} ${r.error}`);
         default: throw new BridgeFailure('offline', '');
       }
     },
@@ -109,8 +108,7 @@ export function appOps(ctx: OpsContext): PageOps {
             return state === null ? [] : [[id, stateCode(state)]];
           });
           ctx.clipboard.writeText(diagnosticsText(ctx.app.version, ctx.app.build || '?', ctx.app.os, [['agentd', agentd], ['avatar', avatar], ...services],
-            errorCodeCounts(readTail(join(support, 'logs', ERROR_FILES.shell), 256 * 1024)),
-            errorLineCounts(readTail(logPath(support, 'companion'), 256 * 1024), readTail(logPath(support, 'agentd'), 256 * 1024)),
+            errorCodeCounts(Object.values(ERROR_FILES).map((file) => readTail(join(support, 'logs', file), 256 * 1024)).join('\n')),
             crashDumps(support).map((dump) => basename(dump))));
           return null;
         }
@@ -147,7 +145,7 @@ export function appOps(ctx: OpsContext): PageOps {
       if (asked === null) throw new BridgeFailure('invalid_args', 'changes must be an object');
       let values: Record<string, SettingValue>;
       try {
-        values = parseChanges(asked, ctx.log, ctx.platform);
+        values = parseChanges(asked, ctx.platform);
       } catch (e) {
         if (!(e instanceof Rejection)) throw e;
         throw new BridgeFailure('failed', e.message);

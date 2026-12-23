@@ -20,7 +20,7 @@ codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Com
 ## 发行配置
 
 - `python3 -I tools/release/release.py --print-profile` 打印实际用的发行配置路径。
-- 公开 profile 不带角色库。`ui_art` 指仓库里的自绘 UI 美术 `app/packaging/ui-art`：源是 `app/packaging/ui-art-src/` 的 SVG，改完跑 `python3 -I tools/release/render_ui_art.py` 重出 PNG、`AppIcon.icns` 和 `AppIcon.ico`。
+- 公开 profile 不带角色库。`ui_art` 是仓库里的 app 图标和标志 `app/packaging/ui-art`：源是 `app/packaging/ui-art-src/` 的 SVG，改完跑 `python3 -I tools/release/render_ui_art.py` 重出 PNG、`AppIcon.icns` 和 `AppIcon.ico`。
 - profile 的 `game_ui` 指游戏界面贴图目录，app 把它作为页面的 `game-ui/` 带上；它不进仓库，公开 profile 没有。profile 指的目录不存在时，出的 app 不带这部分贴图。
 - profile 的 `props` 指牌桌道具包文件 `cardtable.acchar`，打包时写成可下载组件 `props.cardtable`（入口 `package`，载荷里的 `cardtable.acchar`），Windows 同样。这个文件变了就把 `build_components.py` 的 `PROPS_VERSION` 加一，否则装过的人收不到。它不进仓库，公开 profile 没有。profile 指的文件不存在时，这次发行没有这个组件。
 
@@ -166,7 +166,7 @@ python3 -I tools/release/electron_runtime.py
 
 - 把 `MacOS/Electron` 改名为 `MacOS/AgenticComplex`，删掉 `Resources/default_app.asar` 和 `Resources/electron.icns`。
 - Electron 各 helper app 的 bundle id 换成发行 id 开头。
-- 加上 `Resources/app/`（`package.json`、`dist/main.mjs`、`dist/preload.cjs`、`dist/native/preview.node`）和 `MacOS/ac-helper`。
+- 加上 `Resources/app/`（`package.json`、`dist/main.mjs`、`dist/preload.cjs`、`dist/native/preview.node`、`tray/`）和 `MacOS/ac-helper`。
 - `Info.plist` 保留 Electron 的键，去掉 `ElectronAsarIntegrity`、图标和所有 `*UsageDescription`，再写入发行身份、app 自己的权限用途说明和构建键。
 
 ### 熔丝

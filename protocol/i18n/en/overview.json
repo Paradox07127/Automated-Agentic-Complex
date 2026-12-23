@@ -193,13 +193,9 @@
       "lane": "The day's events marked under the hour bars"
     },
     "quiet": {
-      "band": "Observation: paused and meeting do-not-disturb times",
-      "sum": {
-        "pause_one": "Observing paused {{count}} time · {{time}}",
-        "pause_other": "Observing paused {{count}} times · {{time}}",
-        "meeting_one": "Meeting quiet {{count}} time · {{time}}",
-        "meeting_other": "Meeting quiet {{count}} times · {{time}}"
-      }
+      "band": "Do Not Disturb times",
+      "sum_one": "Do Not Disturb {{count}} time · {{time}}",
+      "sum_other": "Do Not Disturb {{count}} times · {{time}}"
     },
     "masked": {
       "total_one": "Masked {{count}} time",
@@ -220,8 +216,7 @@
       "open": "{{who}}: {{title}}, {{note}}",
       "emptyToday": "Nothing recorded yet today.",
       "emptyDay": "Nothing recorded this day.",
-      "unavailable": "Could not read tasks and requests; some may be missing here.",
-      "talkUnavailable": "Could not read conversations; this day’s conversations may be missing here."
+      "unavailable": "Could not read the open requests; some may be missing here."
     },
     "weekday": {
       "0": "Sun",
@@ -325,9 +320,7 @@
       },
       "confirm": "Waiting for you to confirm"
     },
-    "quiet": {
-      "pause": "Paused observation {{time}}"
-    },
+    "quiet": "Do Not Disturb {{time}}",
     "seat": "Sat on top of a window",
     "away": "Away from the computer {{time}}"
   }

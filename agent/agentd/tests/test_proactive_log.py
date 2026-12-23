@@ -59,6 +59,7 @@ class ProactiveLoggingTest(unittest.TestCase):
         self.server.server_port = 0
         before = self.server.diag_state()["gate"]["today"]
         self.server._proactive_publish("thought", {"id": "t1", "reason": "signal.turn_done", "text": "SUMMARY",
+                                                   "session_id": None, "offer": None, "reply": None,
                                                    "at": datetime.datetime.fromtimestamp(self.server.clock()).isoformat()})
         self.assertEqual(self.server.diag_state()["gate"]["today"], before + 1)
 
@@ -74,10 +75,20 @@ class ThoughtVoiceTest(unittest.TestCase):
 
     def think(self):
         self.thoughts.notice("error")
-        thought = self.thoughts.latest()
-        shown = [item["data"] for item in self.server.feed.since(0) if item["event"] == "thought"]
-        self.assertEqual([t["id"] for t in shown], [thought["id"]])
-        return thought
+        [line] = self.lines()
+        self.assertEqual((line["final"], line["reason"]), (True, {"code": "thought"}))
+        return line
+
+    def lines(self):
+        return [item["data"] for item in self.server.feed.since(0) if item["event"] == "line"]
+
+    def test_a_forget_takes_the_thought_back_and_out_of_the_replay(self):
+        line = self.think()
+        self.assertTrue(line["speak"] and line["utterance_id"], line)
+        self.thoughts.forget()
+        self.assertEqual(self.lines(), [])
+        [gone] = [item["data"] for item in self.server.feed.since(0) if item["event"] == "conversation"]
+        self.assertEqual((gone["action"], gone["conversation_id"]), ("deleted", line["conversation_id"]))
 
     def test_a_thought_stays_text_while_she_cannot_speak(self):
         def muted():

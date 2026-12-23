@@ -322,14 +322,12 @@ export function LlmSecretRows({ pending, record }: { pending: boolean; record: S
   const saved = models?.backends.compatible;
   const [keySaves, setKeySaves] = useState(0);
   const { test, testing, runTest } = useModelTest([models?.provider, saved?.has_key, saved?.model, saved?.base_url, endpoint, keySaves].join('\n'));
-  const { llmEndpoint } = model;
-  useEffect(() => llmEndpoint(endpoint), [llmEndpoint, endpoint]);
   return (
     <>
       <SetRow
         id="svc_llm_key"
         title="API Key"
-        desc={model.llmKeyCleared ? t('secrets.llmKeyCleared') : keyNote(models, 'compatible')}
+        desc={keyNote(models, 'compatible')}
         control={<ApiKeyControl provider="compatible" label={t('secrets.llmKeyLabel')} pending={pending} onSaved={() => setKeySaves((n) => n + 1)} />}
       />
       <TestRow id="svc_llm_test" desc={inUse ? (pending ? t('shared.pendingTest') : undefined) : t('secrets.llmNeedPi')} testing={testing} test={test}>

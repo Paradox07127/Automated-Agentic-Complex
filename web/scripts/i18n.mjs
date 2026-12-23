@@ -1,6 +1,6 @@
 // protocol/i18n: `--write` writes resources.d.ts from the zh-Hans tables; without it, checks that every language has the
-// same namespaces, keys (plural suffixes aside) and {{placeholders}}, no value is empty, zh-Hans errors.json holds the failure
-// table's words, resources.d.ts is current, and no module under src writes Chinese or Japanese text of its own.
+// same namespaces, keys (plural suffixes aside) and {{placeholders}}, no value is empty, zh-Hans errors.json holds the codes of the
+// failure table, resources.d.ts is current, and no module under src writes Chinese or Japanese text of its own.
 import { readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -34,7 +34,7 @@ const placeholders = (s, lng) => [...new Set([...s.matchAll(/\{\{\s*([\w.]+)/g)]
 
 /** Faults of `file`'s parsed tables by language (`tables[SOURCE]` and the others that have the file): empty values, plural forms
  *  that differ in placeholders, keys or placeholders another language does not share with SOURCE. */
-export function tableFaults(file, tables) {
+function tableFaults(file, tables) {
   const faults = [];
   /** base key → placeholders, from each language's plural forms merged. */
   const shape = (lng) => {
@@ -64,7 +64,7 @@ const CJK = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/;
 
 /** `[line, text]` of each string, template piece and JSX text with Chinese or Japanese in a ts/tsx module; comments and regex
  *  literals are not read. */
-export function cjkLiterals(file, code) {
+function cjkLiterals(file, code) {
   // A literal may spell its Chinese or Japanese as \u escapes only; the parsed value has the characters.
   if (!CJK.test(code) && !/\\u\{?[0-9a-fA-F]/.test(code)) return [];
   const starts = [0, ...[...code.matchAll(/\n/g)].map((m) => m.index + 1)];
@@ -92,7 +92,7 @@ const LITERAL_EXCEPTIONS = [
   ['src/domain/markers.ts', ['[笑]', '[叹气]', '[咳嗽]', '[清嗓子]'], 'the inline sounds a voice reads in her reply'],
   ['src/pages/overview/DayTimeline.tsx', ['其他'], 'agentd\'s rest bucket in /attention/summary'],
   ['src/domain/adapt/context.ts', ['新对话'], 'the title agentd stores for a topic nobody named'],
-  ['src/pages/settings/groups/Keys.tsx', ['右⌥'], 'the push-to-talk key as the shell saves and reports it'],
+  ['src/bridge/platformText.ts', ['右'], 'the push-to-talk key as the shell saves and reports it'],
   ['src/design/gen-tokens.ts', ['/* 生成文件，勿手改。来源 src/design/tokens.json，运行 npm run gen:tokens 重新生成。 */'], 'the generated stylesheet\'s header'],
 ];
 
@@ -130,20 +130,10 @@ function main() {
   for (const file of files) {
     faults.push(...tableFaults(file, Object.fromEntries(LANGUAGES.filter((l) => namespaces(l).includes(file)).map((l) => [l, read(l, file)]))));
   }
-  // protocol/errors/errors.json stays the source of the failure words agentd and the C3 validator read; the errors namespace's
-  // zh-Hans table must hold exactly its codes with the same text.
-  const table = JSON.parse(readFileSync(new URL('../../protocol/errors/errors.json', import.meta.url), 'utf8'));
-  const zhErrors = files.includes('errors.json') ? read(SOURCE, 'errors.json') : {};
-  const tableCodes = new Set(table.errors.map((e) => e.code));
-  for (const e of table.errors) {
-    const row = zhErrors[e.code];
-    if (!row) faults.push(`I18N FAIL errors ${e.code}: missing from ${SOURCE}/errors.json`);
-    else {
-      if (row.reason !== e.user_reason) faults.push(`I18N FAIL errors ${e.code}: reason differs from protocol/errors/errors.json user_reason`);
-      if (row.next !== e.user_next) faults.push(`I18N FAIL errors ${e.code}: next differs from protocol/errors/errors.json user_next`);
-    }
-  }
-  for (const code of Object.keys(zhErrors).filter((c) => !tableCodes.has(c))) faults.push(`I18N FAIL errors ${code}: not in protocol/errors/errors.json`);
+  const codes = JSON.parse(readFileSync(new URL('../../protocol/errors/errors.json', import.meta.url), 'utf8')).errors.map((e) => e.code);
+  const worded = files.includes('errors.json') ? Object.keys(read(SOURCE, 'errors.json')) : [];
+  for (const code of codes.filter((c) => !worded.includes(c))) faults.push(`I18N FAIL errors ${code}: missing from ${SOURCE}/errors.json`);
+  for (const code of worded.filter((c) => !codes.includes(c))) faults.push(`I18N FAIL errors ${code}: not in protocol/errors/errors.json`);
 
   let current = '';
   try {

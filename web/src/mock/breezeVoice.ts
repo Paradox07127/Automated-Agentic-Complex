@@ -2,7 +2,7 @@
 import type { WireBreezeReference, WireBreezeTuning } from '../domain/wire';
 import type { MockRoute } from './types';
 
-const EMPTY: WireBreezeTuning = { reference_id: null, emotion_strength: null, temperature: null, top_k: null, seed: null, instructions: null };
+const EMPTY: WireBreezeTuning = { reference_id: null, emotion_strength: null, temperature: null, top_k: null, seed: null };
 
 type Clip = Omit<WireBreezeReference, 'default' | 'current'> & { language: string };
 
@@ -12,24 +12,8 @@ const PACKAGE: Clip[] = [
   { id: 'reference-en', name: 'reference-en', text: 'Ten years have passed while you slept, and everything outside has changed.', source: 'package', language: 'en', duration_s: 5.4 },
 ];
 
-const RAW = {
-  zh: {
-    happy: '用开心、轻快的语气说', sad: '用难过、低落的语气说，语速稍慢', angry: '用生气、不耐烦的语气说', surprised: '用惊讶、意外的语气说',
-    afraid: '用害怕、紧张的语气说', shy: '用害羞、不好意思的语气说', worried: '用担心、不安的语气说', puzzled: '用疑惑、不解的语气说',
-    serious: '用严肃、认真的语气说', confident: '用自信、笃定的语气说', sulky: '用赌气、不高兴的语气说', disdain: '用不屑、轻蔑的语气说',
-    hurt: '用委屈、受伤的语气说', sleepy: '用困倦、迷糊的语气说，语速稍慢',
-  },
-  en: {
-    happy: 'Speak in a happy, cheerful tone.', sad: 'Speak in a sad, downcast tone, a little slower.', angry: 'Speak in an angry, impatient tone.',
-    surprised: 'Speak in a surprised, astonished tone.', afraid: 'Speak in a frightened, nervous tone.', shy: 'Speak in a shy, bashful tone.',
-    worried: 'Speak in a worried, uneasy tone.', puzzled: 'Speak in a puzzled, confused tone.', serious: 'Speak in a serious, earnest tone.',
-    confident: 'Speak in a confident, assured tone.', sulky: 'Speak in a sulky, displeased tone.', disdain: 'Speak in a disdainful, scornful tone.',
-    hurt: 'Speak in a hurt, aggrieved tone.', sleepy: 'Speak in a sleepy, drowsy tone, a little slower.',
-  },
-};
-
-/** The defaults GET /characters/:id/voice/breeze answers with (voice/breeze_instructions.json). */
-export const BREEZE_DEFAULTS = { emotion_strength: 1.5, instructions: RAW };
+/** The defaults GET /characters/:id/voice/breeze answers with. */
+export const BREEZE_DEFAULTS = { emotion_strength: 1.5 };
 
 const uploads = new Map<string, Clip[]>();
 const tunings = new Map<string, WireBreezeTuning>();

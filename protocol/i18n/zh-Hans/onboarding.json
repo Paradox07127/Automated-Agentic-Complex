@@ -2,7 +2,6 @@
   "listSep": "、",
   "page": {
     "finished": "首次设置已完成",
-    "loading": "正在加载首次设置…",
     "region": "首次设置 │ {{step}}",
     "steps": "首次设置的步骤",
     "skipGuide": "跳过引导",
@@ -91,6 +90,7 @@
     "hidden": "已隐藏"
   },
   "chat": {
+    "localCommand": "现在由本机命令启动。填写地址并保存后改用该地址，不再启动它。",
     "modelId": "模型 ID",
     "keyTooShort": "API Key 长度过短，未保存",
     "keySaved": "API Key 已保存",
@@ -151,7 +151,6 @@
     "providerInfo": "所有角色共用同一个语音提供方，可在「功能 › 语音」中切换。",
     "pttKeyWin": "仅此项支持单独使用右 Ctrl（或右 Alt）",
     "pttKeyMac": "仅此项支持单独使用右 ⌥",
-    "noHotkeys": "当前平台不支持全局快捷键",
     "change": "更改",
     "model": "语音底模",
     "baseOffer": "下载约 {{size}}，用时取决于网速；之后在本机合成语音，不收费，回复不会为此发往外部",
@@ -209,9 +208,6 @@
     "goConfigure": "前往配置"
   },
   "op": {
-    "busy": "上一步操作仍在处理，请稍候重试",
-    "invalid_state": "当前步骤无法执行该操作，请重新打开首次设置",
-    "offline": "这一步未能完成：本窗口暂时连不上应用。请重试；仍失败时请退出并重新打开应用。",
     "switchFailed": "切换角色失败：{{reason}}"
   }
 }

@@ -1,9 +1,9 @@
 // Window and focus events refresh the desktop snapshot. A separate presence beat carries counters and media signals.
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 import {
-  attentionPayload, type AttentionSample, AttentionSleepState, type BlacklistRules, browserAsks, browserState, CallMic, CaptureTracker,
+  type AttentionSample, AttentionSleepState, type BlacklistRules, browserAsks, browserState, CallMic, CaptureTracker,
   coarseBeat, composeSample, InputActivity, type HelperY, type PresenceEdge, PresenceEdges, type RawAttention, type Rect,
-  Reflex, type ReflexState, sampleKnown,
+  Reflex, type ReflexState, sampleKnown, windowPart,
 } from '../../common/attention.ts';
 import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 import { helperFindsVideo, screenModeDecidesFullscreen } from '../platform/index.ts';
@@ -34,7 +34,7 @@ export interface UserAnswer {
   absence: { id: string; since: number } | null;
   revision: number;
   typing: boolean;
-  /** agentd's screen intake is off: the user paused observation, or she is hidden. */
+  /** agentd's screen intake is off: 免打扰 is on, or she is hidden. */
   paused: boolean;
 }
 
@@ -54,23 +54,20 @@ function decodeAnswer(v: unknown): UserAnswer | null {
 
 export interface AttentionPorts {
   helper: HelperPort;
-  /** `POST /context/attention`; the HTTP status, 0 when agentd could not be reached. */
-  post(body: Record<string, unknown>): Promise<number>;
   workspace: WorkspaceWatch;
   axWatch: AxWatchMux;
   /** Read at each beat: whether the media probes (`include_media`, `include_audio`) run. */
   media(): boolean;
   /** `POST /user/coarse`; the HTTP status (0 when agentd could not be reached) and the JSON body. */
-  postCoarse(body: Record<string, unknown>): Promise<{ status: number; body: unknown }>;
-  /** Read at each beat: screen awareness is on, so the sample reads titles, the browser tab and the audio apps, and goes to `post`. */
+  post(body: Record<string, unknown>): Promise<{ status: number; body: unknown }>;
+  /** Read at each beat: screen awareness is on, so the sample reads titles, the browser tab and the audio apps, and the beat carries its
+   *  `window` part. */
   aware(): boolean;
   blacklist(): BlacklistRules;
   sensing(): { input: boolean; redact: boolean };
   ownPids(): readonly number[];
   /** Whether the push-to-talk key is held; null without push-to-talk. */
   userSpeaking(): boolean | null;
-  /** Clicks near her in the last 10 s; null leaves `near_clicks_10s` out. */
-  nearClicks(): number | null;
   /** Our own screen capture lights the capture indicator. */
   ownCaptureRecent(): boolean;
   /** Unix milliseconds. */
@@ -79,6 +76,8 @@ export interface AttentionPorts {
   after(ms: number, fn: () => void): () => void;
   log(line: string): void;
   onSample(sample: AttentionSample, freshWorkspace: boolean): void;
+  /** At once each time `reading` changes; it starts false. */
+  onIntake(on: boolean): void;
   /** True when the screen locks or the display or system sleeps, false once unlocked and awake. */
   onSystemPaused(paused: boolean): void;
   /** The reflex rect's C3 y (`helperYFor`). */
@@ -90,16 +89,13 @@ export class AttentionSampler {
   private readonly edges = new PresenceEdges();
   private readonly sleepState = new AttentionSleepState();
   private inputActivity = new InputActivity();
-  /** `now()` of the first beat with `sense_input_counts` on since a beat saw it off; null while off. */
-  private inputOnAt: number | null = -Infinity;
   private readonly capture = new CaptureTracker();
   private readonly callMic = new CallMic();
   /** Browsers whose Automation grant this run asked for. */
   private readonly askedAutomation = new Set<string>();
   private readonly reflexes: Reflex;
+  /** Kept until a POST that carried the first one succeeded. */
   private pendingEdges: PresenceEdge[] = [];
-  /** Kept until a coarse POST that carried the first one succeeded. */
-  private coarseEdges: PresenceEdge[] = [];
   /** agentd runs: the beats go out unless paused. */
   private running = false;
   /** The beats' timer, or while paused the lock poll's. */
@@ -163,15 +159,23 @@ export class AttentionSampler {
     return this.answer !== null && !this.answer.paused;
   }
 
-  /** The shell saw agentd's screen intake pause (she is hidden, or observation is paused): reading stops now, not at the
+  /** The shell saw agentd's screen intake pause (she is hidden, or 免打扰 is on): reading stops now, not at the
    *  next answer. */
   pauseIntake(): void {
     // Bumped before any answer too: the first answer may come to a beat sent before the pause.
     this.pauseMark += 1;
     if (!this.reading) return;
-    this.answer = { ...this.answer!, paused: true };
-    this.ports.axWatch.pause(true);
-    void this.ports.axWatch.set('attention', null);
+    this.setAnswer({ ...this.answer!, paused: true });
+  }
+
+  private setAnswer(answer: UserAnswer | null): void {
+    const was = this.reading;
+    this.answer = answer;
+    if (this.reading === was) return;
+    this.ports.axWatch.pause(was);
+    if (was) void this.ports.axWatch.set('attention', null);
+    else this.workspaceDirty = true;
+    this.ports.onIntake(!was);
   }
 
   /** The front window's pid and id read once now, without titles, for an ask of the user's own while not `reading`; the
@@ -236,11 +240,8 @@ export class AttentionSampler {
     this.workspaceSample = null;
     this.mediaSample = null;
     this.mediaDue = false;
-    this.ports.axWatch.pause(true);
-    void this.ports.axWatch.set('attention', null);
     this.pendingEdges = [];
-    this.coarseEdges = [];
-    this.answer = null;
+    this.setAnswer(null);
   }
 
   private schedule(): void {
@@ -254,9 +255,9 @@ export class AttentionSampler {
     this.presence(locked ? 'lock' : 'unlock', locked ? 'lock' : 'unlock', 'power');
   }
 
-  /** Host `powerMonitor` suspend/resume signal alongside helper `presence.watch`. */
+  /** Host `powerMonitor` suspend/resume signal alongside helper `presence.watch`; it says nothing of the display. */
   setSystemSleep(asleep: boolean): void {
-    const edge = this.sleepState.update({ system: asleep, display: asleep });
+    const edge = this.sleepState.update({ system: asleep });
     if (edge !== null) this.presence(edge, asleep ? 'sleep' : 'wake', 'power');
   }
 
@@ -315,7 +316,6 @@ export class AttentionSampler {
   private queueEdge(edge: PresenceEdge, ts: number): boolean {
     if (!this.edges.observe(edge, ts)) return false;
     this.pendingEdges.push(edge);
-    this.coarseEdges.push(edge);
     return true;
   }
 
@@ -364,11 +364,10 @@ export class AttentionSampler {
     }
   }
 
-  /** blacklist.json's rules for `s`'s payload: a packaged front app whose program file is not known is hidden too, since an
+  /** blacklist.json's rules for `s`'s window part: a packaged front app whose program file is not known is hidden too, since an
    *  exclusion may name that file. */
   private rulesFor(s: AttentionSample): BlacklistRules {
-    // An incognito window is hidden whatever blacklist.json says, as capturer.ts refuses it.
-    const rules = { ...this.ports.blacklist(), incognito: true }, front = s.front;
+    const rules = this.ports.blacklist(), front = s.front;
     if (!front?.bundleId?.includes('!') || front.exe != null) return rules;
     return { ...rules, bundles: new Set([...rules.bundles, front.bundleId]) };
   }
@@ -386,7 +385,7 @@ export class AttentionSampler {
   private async beat(mediaDue: boolean): Promise<void> {
     const generation = this.beatGeneration, revision = this.workspaceRevision, pauseMark = this.pauseMark, sentAt = this.ports.now();
     let posted = false;
-    let coarseSent = false;
+    let edgesLeft = 0;
     let opened = false;
     try {
       const aware = this.ports.aware() && this.reading;
@@ -399,29 +398,25 @@ export class AttentionSampler {
         this.pauseRendering(edge, edge, 'beat');
         this.queueEdge(edge, current.ts);
       }
-      current.edge = this.pendingEdges.shift() ?? null;
-      const coarseEdge = this.coarseEdges[0] ?? null;
       this.last = current;
       this.reflexValue = this.reflexes.update(current, mainHeight, videoRect);
       this.ports.onSample(current, full);
-      const coarseBody = coarseBeat(current, callMic, coarseEdge);
-      const body = aware ? attentionPayload(current, this.rulesFor(current), this.ports.ownPids(), sampled.redact) : null;
+      const window = aware ? windowPart(current, this.rulesFor(current), this.ports.ownPids(), sampled.redact) : null;
+      const body = coarseBeat(current, callMic, this.pendingEdges[0] ?? null, window);
       posted = true;
-      const [{ status, body: answer }] = await Promise.all([this.ports.postCoarse(coarseBody), body && this.ports.post(body)]);
+      edgesLeft = this.pendingEdges.length;
+      const { status, body: answer } = await this.ports.post(body);
       if (generation !== this.beatGeneration) return;
-      const ok = status >= 200 && status < 300, wasReading = this.reading, known = this.answer !== null;
+      const ok = status >= 200 && status < 300, known = this.answer !== null;
       const decoded = ok ? decodeAnswer(answer) : null;
       this.coarseFails = decoded ? 0 : this.coarseFails + 1;
       // agentd may still be paused: reading resumes only once it says it is not, to a beat sent after the shell saw a pause.
-      this.answer = decoded ?? (this.answer && { ...NO_ANSWER, paused: this.answer.paused });
-      if (this.answer && (pauseMark !== this.pauseMark || this.coarseFails >= COARSE_FAILS_PAUSE)) this.answer = { ...this.answer, paused: true };
+      const next = decoded ?? (this.answer && { ...NO_ANSWER, paused: this.answer.paused });
+      this.setAnswer(next && { ...next, paused: next.paused || pauseMark !== this.pauseMark || this.coarseFails >= COARSE_FAILS_PAUSE });
       opened = !known && this.reading && this.ports.aware();
-      if (this.reading !== wasReading) this.ports.axWatch.pause(!this.reading);
-      if (!this.reading && wasReading) void this.ports.axWatch.set('attention', null);
-      else if (this.reading && !wasReading) this.workspaceDirty = true;
       if (ok) {
-        if (coarseEdge !== null) this.coarseEdges.shift();
-        coarseSent = true;
+        if (edgesLeft > 0) this.pendingEdges.shift();
+        edgesLeft = 0;
         this.loggedCoarse = null;
       } else {
         if (status !== this.loggedCoarse) this.ports.log(`ATTENTION coarse failed code=${status}${status === 0 ? ' (agentd unreachable)' : ''}`);
@@ -429,10 +424,10 @@ export class AttentionSampler {
       }
     } finally {
       this.sending = false;
-      // A failed coarse POST keeps its edge for the next beat rather than retrying at once.
+      // A failed POST keeps its edges for the next beat rather than retrying at once; only an edge that came meanwhile goes now.
       // agentd's first answer that allows reading has the window read at once.
       if (this.workspaceDirty && !opened && (posted || revision !== this.workspaceRevision)) this.queueRefresh();
-      if (posted && (opened || this.pendingEdges.length > 0 || (coarseSent && this.coarseEdges.length > 0))) this.tick();
+      if (posted && (opened || this.pendingEdges.length > edgesLeft)) this.tick();
       else if (this.mediaDue && this.running && !this.paused) this.tick();
     }
   }
@@ -516,11 +511,8 @@ export class AttentionSampler {
     // The Settings switch `sense_input_counts`: off leaves `input` out and does not record it;
     // the helper's counters keep counting, so turning it back on starts from a fresh baseline.
     if (!sensing.input) this.inputActivity = new InputActivity();
-    this.inputOnAt = !sensing.input ? null : this.inputOnAt ?? nowMs;
     const input = sensing.input && raw.input_counters !== null && raw.input_idles !== null
       ? this.inputActivity.record(raw.ts, raw.input_counters, bundleId, raw.input_idles) : null;
-    // The watcher's near clicks keep counting while the switch is off: left out until its 10 s window holds none of those.
-    if (input !== null) input.nearClicks10s = nowMs - this.inputOnAt! >= 10_000 ? this.ports.nearClicks() : null;
     const sample = composeSample(raw, {
       browser: browserState(bundleId, tab, windowId), displays: frames.map((s) => s.frame), asleep: this.sleepState.asleep,
       userSpeaking: this.ports.userSpeaking(), input,

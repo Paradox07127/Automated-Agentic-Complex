@@ -5,7 +5,7 @@ import { getBridge, type CharacterEntry, type MmdEntry, type PreviewControl, typ
 import { useRoster } from '../../data/roster';
 import { useNative } from '../../data/settings';
 import type { CharacterProfile } from '../../domain';
-import { bridgeFailure } from '../../domain/errorText';
+import { bridgeFailure, shellReason } from '../../domain/errorText';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
@@ -34,7 +34,6 @@ import { useMotionLibrary } from '../../features/character/useMotionLibrary';
 import { PREVIEW_LAYER, useLivePreview } from '../../features/character/usePreview';
 import { ImportDialog } from './ImportDialog';
 import { Inspector } from './Inspector';
-import { refusal } from './labels';
 import { filtered, Library, notBaked, stateOf, type MmdFilter } from './Library';
 import { MediaDialog } from './MediaDialog';
 import { MocapTry } from './MocapTry';
@@ -69,24 +68,23 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const { t } = useTranslation(['mmd', 'common', 'features', 'plugins']);
   const qc = useQueryClient();
   const bridge = getBridge();
-  const canAvatar = bridge.capabilities.avatar;
   const params = usePageParams();
-  const host = useHostCharacter(canAvatar);
+  const host = useHostCharacter();
   // Off, the page reads nothing of dances: no library, sync, list of hers or scan of a drop.
   const dance = usePlugins().dance;
-  const sync = useMmdSync(canAvatar && dance);
-  const rosterQ = useRoster(canAvatar);
-  const noCatalog = !canAvatar || bridgeFailure(rosterQ.error).code === 'not_implemented';
+  const sync = useMmdSync(dance);
+  const rosterQ = useRoster();
+  const noCatalog = bridgeFailure(rosterQ.error).code === 'not_implemented';
   const roster = noCatalog ? NO_ROSTER : rosterQ.data;
   const rosterError = !noCatalog && rosterQ.isError;
   const roles = roster?.filter((c) => !c.damaged);
   const inactive = host.known && host.current === null && host.avatar?.state === 'stopped' && !roles?.some((c) => c.active);
   const ch = inactive ? undefined : currentOf(roles, host.current);
   const current = ch?.id ?? '';
-  const motions = useQuery({ queryKey: ['character', 'motions', current], queryFn: () => getBridge().avatar.actions(), enabled: canAvatar && dance && roster != null && host.shown != null });
+  const motions = useQuery({ queryKey: ['character', 'motions', current], queryFn: () => getBridge().avatar.actions(), enabled: dance && roster != null && host.shown != null });
   const offline = host.avatar?.state != null && RUNTIME_DOWN.has(host.avatar.state);
   const switching = host.switching || shell.sw.phase === 'running';
-  const list = useQuery({ queryKey: ['mmd', 'list'], queryFn: () => getBridge().mmd.list(), enabled: canAvatar && dance });
+  const list = useQuery({ queryKey: ['mmd', 'list'], queryFn: () => getBridge().mmd.list(), enabled: dance });
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['mmd', 'list'] });
     // 换音源 keeps the id, so the inspector's music and loudness lane come only from a new read.
@@ -165,7 +163,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const [seen, setSeen] = useState<typeof mmdImport.note>(null);
   const [request, setRequest] = useState(0);
 
-  const noCharacter = !canAvatar ? t('page.noRenderer') : roster?.length === 0 ? t('page.noOperators') : null;
+  const noCharacter = roster?.length === 0 ? t('page.noOperators') : null;
   const blocked = noCharacter ?? (!ch ? t('page.loadingOperator') : offline ? t('page.processDown') : switching ? t('page.switching') : null);
   const editOff = blocked ?? (library.busy ? t('page.editBusy') : null);
   const playOff = blocked ?? (mmdImport.running || importing.running ? t('page.importing') : null);
@@ -182,7 +180,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   // Only the dance the desktop plays: her reports, 4 a second, draw the timeline alone.
   const [deskId, setDeskId] = useState<string | null>(null);
   useEffect(() => getBridge().avatar.onActionProgress((p) => setDeskId(p?.id ?? null)), []);
-  const native = useNative(canAvatar).data;
+  const native = useNative().data;
   const settings = useSettingsModel({ native, everyUndo: true });
   const trackRow = native?.rows['rnd.track'];
   const track =
@@ -196,7 +194,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const desk = picked != null && deskId === picked.id;
   const controlStage = (c: PreviewControl) =>
     void getBridge().avatar.preview.control(c).catch((e: unknown) => {
-      toast(t('page.previewControlFailed', { reason: refusal(e) }), { severity: 'danger' });
+      toast(t('page.previewControlFailed', { reason: shellReason(e) }), { severity: 'danger' });
     });
   const onDesk = desk || (looping?.character === current && looping.id === picked?.id);
   // Read again once some character has it baked: before that it is `not_baked`. The face mapping is the current character's, read
@@ -205,7 +203,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const detailQ = useQuery({
     queryKey: ['mmd', 'detail', picked?.id ?? '', current, anyBaked, baked],
     queryFn: () => getBridge().mmd.detail(picked!.id),
-    enabled: canAvatar && dance && picked != null,
+    enabled: dance && picked != null,
     // Each read runs motion_tool over the whole music file; refresh() reads it again after a change.
     staleTime: Infinity,
   });
@@ -213,7 +211,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   // `not_baked` is the dance not synced yet, not a failed read.
   const detailMiss = detailQ.data?.ok === false && detailQ.data.reason !== 'not_baked' ? detailQ.data : null;
   const detailError = detailQ.isError
-    ? t('inspector.readFailed', { reason: refusal(detailQ.error) })
+    ? t('inspector.readFailed', { reason: shellReason(detailQ.error) })
     : detailMiss
       ? t('inspector.readFailed', { reason: motionImportReason(detailMiss.reason, detailMiss.detail) })
       : null;
@@ -236,7 +234,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const stop = () =>
     void getBridge().avatar.stopAction().then(
       () => setLooping(null),
-      (e: unknown) => toast(t('page.stopFailed', { reason: refusal(e) }), { severity: 'danger' }),
+      (e: unknown) => toast(t('page.stopFailed', { reason: shellReason(e) }), { severity: 'danger' }),
     );
   const add = (id: string) => setlist.put([...setlist.items, id]);
   const addable = (id: string) => ids.includes(id) && !setlist.items.includes(id);
@@ -324,7 +322,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                 <DeskTimeline
                   entry={picked}
                   detail={detail}
-                  previewing={canAvatar && baked && !desk}
+                  previewing={baked && !desk}
                   onPreview={controlStage}
                 />
               </div>
@@ -377,7 +375,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                       action={importKey(false)}
                       empty={importKey(true)}
                       data={ch ? list.data : undefined}
-                      error={list.isError && bridgeFailure(list.error).code}
+                      error={list.error}
                       onRetry={() => void list.refetch()}
                       current={current}
                       sel={picked?.id}

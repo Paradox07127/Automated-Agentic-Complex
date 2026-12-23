@@ -8,29 +8,16 @@ from character.binding import INTERFACE_FIELDS, interface_voice
 from daemon.constants import MAX_MESSAGE, say_text
 from infra.secrets import ModelError
 from voice.providers.gsv_cpp import package_profile, voice_clip
-from voice.providers.gsv_remote import GsvRemoteEngine
 from voice.providers.openai_speech import OpenAiSpeechEngine, voices
-from voice.reasons_generated import UNREACHABLE, UNSUPPORTED_NO_OPENAI_VOICE
+from voice.reasons_generated import UNSUPPORTED_NO_OPENAI_VOICE
 from voice.references import USER_ID, References
-from voice.speech import SpeechRelay, endpoint
+from voice.speech import endpoint
 from api.views import _incomplete
-from voice import packs
-from voice.tuning import (BREEZE_INSTRUCTIONS, EMOTION_STRENGTH, PROFILE, profiles, reference_audio, request_fields,
-                          valid, valid_breeze, wav_reply)
+from voice.tuning import EMOTION_STRENGTH, request_fields, valid, valid_breeze, wav_reply
 from voice.voice_provider import ENGINE_INFO, SERVICES, EngineVoice, NoVoice, base_wire, unsupported
-from voice.voice_test import engine_preview, failed, header_token, hello, preview, synthesized
+from voice.voice_test import engine_preview, failed, header_token, hello, synthesized
 
-ENSURE_S = 60.0  # seconds a voice tab read waits for an on-demand TTS start, as SpeechRelay._run does
 PREVIEW = ("ok", "reason", "first_audio_ms", "total_ms", "audio_ms", "rtf", "sample_rate", "pcm_base64")
-
-
-def started(relay, call, down):
-    result = call()
-    if down(result) and relay.ensurer is not None:
-        relay.ensurer.request()
-        if relay.ensurer.wait_ready(ENSURE_S):
-            result = call()
-    return result
 
 
 def clause(relay, *said, emotion=None):
@@ -95,7 +82,7 @@ class SpeechMixin:
             return 400, {"error": str(error)}
         if reply_to is not None:
             self.server.inbox.drop_unread(reply_to["id"])
-        return self.server.say(text, source, not body.get("no_memory", False), body.get("look", False),
+        return self.server.say(text, source, look=body.get("look", False),
                                voice_timing=voice_timing, surface=body.get("surface"), quote=quote, reply_to=reply_to,
                                look_window=look_window, read_url=read_url, **options)
 
@@ -126,6 +113,10 @@ class SpeechMixin:
         self.server._speech_cancelled(speech_id, reason)
         self.server._dropped(voiced)
         self.json(202, {"ok": True})
+
+    def _speech_hold(self, body):
+        self.server.hold_speech(body["on"])
+        self.json(200, {"ok": True})
 
     def _speech_playback(self, body):
         if self.server.speech is None:
@@ -167,32 +158,21 @@ class SpeechMixin:
         except ValueError:
             return self.json(400, {"error": "invalid_cursor"})
         self._stream_head("application/x-ndjson")
-        with self.server._diag_lock:
-            self.server.speech_readers += 1
-        try:
+
+        def wait(seq, timeout):
+            with lines.cv:  # held across the check, so a relay's wake_readers cannot slip in before the wait
+                if self.server.speech is relay:
+                    lines.wait(seq, timeout)
+
+        with self._counted("speech_readers"):
             controls = [{"event": "stream.hello", **state}]
             if problem:
                 controls.append({"event": f"stream.{problem[0]}", **problem[1]})
             for line in controls:
                 self.wfile.write((json.dumps(line) + "\n").encode())
-            while True:
-                for item in lines.since(seq):
-                    self.wfile.write((json.dumps({**item["data"], "stream_seq": item["seq"]}, ensure_ascii=False)
-                                      + "\n").encode())
-                    seq = item["seq"]
-                self.wfile.flush()
-                with lines.cv:  # held across the check, so a relay's wake_readers cannot slip in before the wait
-                    if self.server.speech is relay:
-                        lines.wait(seq, 10)
-                if self.server.speech is not relay:
-                    break
-                if not lines.since(seq):
-                    self.wfile.write(b"\n")
-        except OSError:
-            pass
-        finally:
-            with self.server._diag_lock:
-                self.server.speech_readers -= 1
+            self._pump(lines.since, wait, seq, lambda item: (json.dumps(
+                {**item["data"], "stream_seq": item["seq"]}, ensure_ascii=False) + "\n").encode(), b"\n",
+                lambda: self.server.speech is not relay)
 
     def _voice_reset(self, body):
         voice = self.server.voice
@@ -282,7 +262,7 @@ class SpeechMixin:
             relay.package)))
 
     def _voice_token(self, body):
-        token, service = body["token"].strip() or None, body.get("service", "tts")
+        token, service = body["token"].strip() or None, body["service"]
         credential = self.server.tts_credentials[service]
         if token is None:
             credential.remove()
@@ -291,17 +271,6 @@ class SpeechMixin:
         if self.server.speech is not None and SERVICES.get(self.server.voice_kind) == service:
             self.server.speech.token = token
         self.json(200, {"ok": True})
-
-    def _lip_sync_relay(self, bindings):
-        """The running relay, else under gsv_remote one that speaks for no one, so cid's voice can be read; or None."""
-        relay, url = self.server.speech, self.server.tts_urls.get("tts")
-        if relay is not None or url is None or bindings.voice_provider != "gsv_remote":
-            return relay
-        try:
-            token = self.server.tts_credentials["tts"].get()
-        except ModelError:
-            return None
-        return SpeechRelay(url, self.server.registry.epoch, None, None, token=token)
 
     def _character_voice_get(self, cid):
         bindings = self.server.bindings
@@ -313,14 +282,10 @@ class SpeechMixin:
         if voice is None:
             found, reason = [], "no_voice"
         elif provider == "gsv_cpp":
-            profile = package_profile(bindings.repository, bindings.package(cid), voice[1], self.server.gsv_variant)
+            profile = package_profile(bindings.repository, bindings.package(cid), voice[1])
             found, reason = [] if profile is None else [profile], None
-        elif provider != "gsv_remote":
-            found, reason = [], None
-        elif (relay := self._lip_sync_relay(bindings)) is None:
-            found, reason = [], "no_tts"
         else:
-            found, reason = started(relay, lambda: profiles(relay, *voice), lambda r: r[1] in ("unreachable", "timeout"))
+            found, reason = [], None
         self.json(200, {"tuning": self.server.voice_tuning.get(cid), "language": None if voice is None else voice[1],
                          "service": {"profiles": found, "reason": reason},
                          "gsv_api": bindings.interface(cid, "gsv_api"),
@@ -331,7 +296,7 @@ class SpeechMixin:
         if not self.server.bindings.repository.available(cid):
             return self.json(404, {"error": "unknown_character"})
         self.json(200, {"tuning": self.server.voice_tuning.breeze(cid),
-                         "defaults": {"emotion_strength": EMOTION_STRENGTH, "instructions": BREEZE_INSTRUCTIONS}})
+                         "defaults": {"emotion_strength": EMOTION_STRENGTH}})
 
     def _character_voice_breeze_put(self, cid):
         body = self.body()
@@ -362,8 +327,7 @@ class SpeechMixin:
                                             for key in INTERFACE_FIELDS if key in body):
             return self.json(400, {"error": "invalid_payload"})
         if body.get("openai_speech") is not None and not body["openai_speech"]["model"].strip():
-            return self.json(400, {"error": "invalid_payload", "field": "openai_speech",
-                                    "detail": "请填写模型名称：语音服务需要它才能发声"})
+            return self.json(400, {"error": "voice_model_missing", "field": "openai_speech"})
         if not bindings.repository.available(cid):
             return self.json(404, {"error": "unknown_character"})
         self.server.voice_tuning.put(cid, body["tuning"])
@@ -379,8 +343,7 @@ class SpeechMixin:
     def _voice_preview(self, body):
         if not valid(body["tuning"]):
             return self.json(400, {"error": "invalid_payload"})
-        text, bindings, cid = body["text"], self.server.bindings, body["character"]
-        relay = self._lip_sync_relay(bindings)
+        text, bindings, cid, relay = body["text"], self.server.bindings, body["character"], self.server.speech
         if relay is None:
             return self.json(503, {"error": "no_tts"})
         try:
@@ -389,65 +352,19 @@ class SpeechMixin:
             return self.json(404, {"error": "unknown_character"})
         if voice is None:
             return self.json(200, {**dict.fromkeys(PREVIEW), "ok": False, "reason": "no_voice"})
-        fields = request_fields(body["tuning"])
-        request = clause(relay, text, *voice, fields, cid, bindings.package(cid), emotion=body.get("emotion"))
-        if provider == "gsv_remote":
-            return self.json(200, started(relay, lambda: preview(relay, *voice, request.text, fields),
-                                           lambda r: r["reason"] in ("unreachable", "timeout")))
         reason = unsupported(bindings, cid)
         if reason is None and ENGINE_INFO[provider].model == "gsv_base" \
                 and relay.engine.health()[1] == "base_not_ready":
             reason = "base_not_ready"
         if reason is not None:
             return self.json(200, {**dict.fromkeys(PREVIEW), "ok": False, "reason": reason})
+        request = clause(relay, text, *voice, request_fields(body["tuning"]), cid, bindings.package(cid),
+                         emotion=body.get("emotion"))
         self.json(200, engine_preview(relay.engine, request))
-
-    def _voice_packs(self, body):
-        path = body["path"]
-        if not os.path.isabs(path) or not path.endswith(packs.SUFFIX) or not os.path.isfile(path):
-            return self.json(400, {"error": "invalid_payload"})
-        bindings, cid = self.server.bindings, body["character"]
-        relay = self._lip_sync_relay(bindings)
-        if relay is None:
-            return self.json(503, {"error": "no_tts"})
-        if not isinstance(relay.engine, GsvRemoteEngine):
-            return self.json(409, {"error": "local_engine"})
-        try:
-            current = bindings.voice(cid)
-        except ValueError:
-            return self.json(404, {"error": "unknown_character"})
-        try:
-            voice_id, version, languages = packs.manifest(path)
-        except ValueError as error:
-            return self.json(400, {"error": "invalid_pack", "detail": str(error)})
-        self._stream_head("application/x-ndjson")
-
-        def emit(line):
-            try:
-                self.wfile.write((json.dumps(line, ensure_ascii=False) + "\n").encode())
-                self.wfile.flush()
-            except OSError:
-                pass  # the app went away: the install and the binding still go on
-
-        _, down = started(relay, relay.engine.health, lambda health: health[1] == UNREACHABLE)
-        result = packs.failure(down) if down == UNREACHABLE else packs.upload(relay, path, voice_id, emit)
-        if result is None:
-            bound = {"voice_id": voice_id, "language": packs.language(languages, current and current[1])}
-            with self.server._switch_lock:  # a switch reads the binding, then sets the relay's voice, under it
-                bindings.set(cid, voice=bound)
-                if cid == self.server.character:
-                    relay.character, relay.language, relay.package = bound["voice_id"], bound["language"], None
-                    self.server.character_voice_enabled = True
-            if cid == self.server.character and relay is not self.server.speech:
-                self.server._follow_voice()
-            result = {"event": "result", "ok": True, "voice_id": voice_id, "version": version, "languages": languages,
-                      "bound": bound}
-        emit(result)
 
     def _voice_reference(self):
         query = {name: values[0] for name, values in parse_qs(urlparse(self.path).query).items()}
-        profile = query.get("profile", "")
-        if not query.get("character") or not query.get("id") or profile and not PROFILE.fullmatch(profile):
+        if not query.get("character") or not query.get("id"):
             return self.json(400, {"error": "invalid_payload"})
         bindings = self.server.bindings
         try:
@@ -467,13 +384,8 @@ class SpeechMixin:
             if found is None or found[0].stem != query["id"]:
                 return self.json(404, {"error": "no_reference"})
             error, reply = wav_reply(found[0].read_bytes())
-        elif provider != "gsv_remote":
-            return self.json(409, {"error": "local_engine"})
-        elif (relay := self._lip_sync_relay(bindings)) is None:
-            return self.json(503, {"error": "no_tts"})
         else:
-            error, reply = started(relay, lambda: reference_audio(relay, *voice, profile, query["id"]),
-                                   lambda r: r[0] == "unreachable")
+            return self.json(409, {"error": "local_engine"})
         if error is not None:
             return self.json(502, {"error": error})
         self.json(200, reply)

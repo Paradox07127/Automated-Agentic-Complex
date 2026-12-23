@@ -84,6 +84,7 @@
   transform: translateY(-50%);
 }
 
+/* jscpd:ignore-start: the same slab under another layout */
 .node {
   position: relative;
   display: flex;
@@ -101,6 +102,7 @@
   text-align: left;
   cursor: pointer;
 }
+/* jscpd:ignore-end */
 
 .node:hover {
   background: var(--ef-slab-hover);

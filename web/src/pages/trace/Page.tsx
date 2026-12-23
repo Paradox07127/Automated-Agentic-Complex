@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { shellReason } from '../../domain/errorText';
 import { useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
@@ -16,7 +17,6 @@ import { usePlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
 import { Btn, isTyping, Kbd, type KbdItem, overlayOpen, pageKeysOff, Sheet } from '../../ui';
 import { StatusLamp } from '../../ui/game';
-import { shellFailure } from '../../features/character/labels';
 import { useTurnDemo, useTraceRows, useTurnFacts } from '../chat/useTurnData';
 import { useDiagStream } from '../diag/useDiag';
 import type { WireDiagItem } from '../diag/wire';
@@ -44,11 +44,11 @@ export interface TraceViewProps {
 
 export function TraceView({ tab, tabs }: TraceViewProps) {
   const { t: tr } = useTranslation(['trace', 'common']);
-  const { state, still, live, src } = useTurnDemo();
+  const { state, still, live } = useTurnDemo();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const plugins = usePlugins();
-  const rows = useTraceRows(live, src);
+  const rows = useTraceRows(live);
   const all = useMemo(() => (state === 'empty' ? [] : [...(rows.data?.values() ?? [])].sort(newestFirst)), [rows.data, state]);
   const noOf = useMemo(() => new Map(all.map((r, i) => [r.turn_id, all.length - i])), [all]);
   const turnParam = useParam('turn');
@@ -58,8 +58,8 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const narrow = useMaxWidth(1199);
   const [drawer, setDrawer] = useState(() => turnParam != null);
   const showsTurnDetail = tab === 'turns' && (!narrow || drawer);
-  const facts = useTurnFacts(live && showsTurnDetail, src);
-  const convs = useConvTitles(live && showsTurnDetail && src == null);
+  const facts = useTurnFacts(live && showsTurnDetail);
+  const convs = useConvTitles(live && showsTurnDetail);
   const [q, setQ] = useState('');
   const [group, setGroup] = useState<SrcGroup>('all');
   const [res, setRes] = useState<ResFilter>('all');
@@ -71,18 +71,18 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const listed = turnParam ? all.find((r) => r.turn_id === turnParam || r.trace_id === turnParam) : undefined;
   const selId = listed?.turn_id ?? turnParam ?? (all.find((r) => shapeOf(r) !== 'run') ?? all[0])?.turn_id ?? null;
   const recent = selId ? (rows.data?.get(selId) ?? null) : null;
-  const ask = showsTurnDetail && live && src == null && rows.isSuccess && !recent;
+  const ask = showsTurnDetail && live && rows.isSuccess && !recent;
   const byTurn = useTraceRow(selId, 'turn_id', ask);
   const byTrace = useTraceRow(selId, 'trace_id', ask && byTurn.isSuccess && byTurn.data == null);
   const exact = byTurn.isSuccess && byTurn.data == null ? byTrace : byTurn;
   const selRow = recent ?? exact.data ?? null;
   const selTurn = selRow?.turn_id ?? selId;
   const no = selTurn ? (noOf.get(selTurn) ?? null) : null;
-  const ev = useTurnEvents(showsTurnDetail ? selRow : null, src);
-  const items = useTurnItems(selRow, live && showsTurnDetail && src == null && plugins.personal_agent);
+  const ev = useTurnEvents(showsTurnDetail ? selRow : null);
+  const items = useTurnItems(selRow, live && showsTurnDetail && plugins.personal_agent);
   const turn = useMemo(
     () => (selRow && ev.data ? buildTurn({ row: selRow, events: ev.data.events, skew: ev.data.skew_ms ?? {}, items: items.data ?? [], mems: facts.data?.get(selRow.turn_id) ?? [] }) : null),
-    [selRow, ev.data, items.data, facts.data, src],
+    [selRow, ev.data, items.data, facts.data],
   );
 
   const onItem = useCallback((kind: 'trace' | 'decision', it: WireDiagItem) => {
@@ -93,7 +93,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
       if (it.kind === 'turn.settled') void qc.invalidateQueries({ queryKey: ['chat-run-items', selTurn] });
     }
   }, [qc, selTurn]);
-  useDiagStream(live && src == null, onItem, () => {
+  useDiagStream(live, onItem, () => {
     void qc.invalidateQueries({ queryKey: ['chat-trace-rows'] });
     void qc.invalidateQueries({ queryKey: ['trace-turn-text'] });
   });
@@ -111,10 +111,10 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const now = appNow();
 
   const copy = useCallback((text: string, done: string) => {
-    getBridge().clipboard.writeText(text).then(() => toast(done)).catch((e: unknown) => toast(tr('page.copyFailed', { reason: shellFailure(e) }), { severity: 'danger' }));
+    getBridge().clipboard.writeText(text).then(() => toast(done)).catch((e: unknown) => toast(tr('page.copyFailed', { reason: shellReason(e) }), { severity: 'danger' }));
   }, [tr]);
   const reveal = () => {
-    getBridge().app.action('reveal_logs').then(() => toast(revealText(tr('page.revealed')))).catch((e: unknown) => toast(revealText(tr('page.revealFailed', { reason: shellFailure(e) })), { severity: 'danger' }));
+    getBridge().app.action('reveal_logs').then(() => toast(revealText(tr('page.revealed')))).catch((e: unknown) => toast(revealText(tr('page.revealFailed', { reason: shellReason(e) })), { severity: 'danger' }));
   };
   const copySel = () => sel.size > 0 && copy(logReport(logs.lines.filter((l) => sel.has(l.key)), app.data ?? null), tr('page.copiedLines', { count: sel.size }));
 

@@ -1,10 +1,10 @@
-// Diag page endpoints in agentd's shapes. `state=error` / `state=empty` / `demo=sparse` in the page URL pick the failure, empty and sparse demos.
-import type { TurnResult, WireTraceTurn } from '../domain';
+// Diag page endpoints in agentd's shapes. `state=error` / `state=empty` in the page URL pick the failure and empty demos.
+import type { TurnResult, WireTraceTurn, WireUsage } from '../domain';
 import { isoToMs, isoWithOffset } from '../domain/units';
 import type { WireDiagState } from '../domain/wire';
 import { C1, C2, C3, CHARACTER, S_5E10, S_9A41, S_D0C2 } from './fixtures/ids';
 import { C1_TURNS } from './fixtures/chatDemo';
-import type { WireCapabilities, WireTraceEvent, WireTurnEvents } from '../pages/diag/wire';
+import type { CapabilitiesResponse, TraceTurnResponse } from '../bridge/agentd-routes.generated';
 import { DEFAULT_PLUGINS } from '../shell/plugins';
 import {
   at,
@@ -22,12 +22,34 @@ import {
   WIRE_DIAG_TURN,
   WIRE_OBSERVATION,
 } from './fixtures';
-import { BY_CHANNEL, SPARSE_BY_CALL, SPARSE_BY_CHANNEL, SPARSE_TURNS, use } from './diagDemo';
 import type { MockRoute } from './types';
 import { ok } from './respond';
 import { hashQuery } from '../ui/pageQuery';
 
 const stamp = <T extends object>(block: T, at: string) => ({ ...block, updated_at: at });
+
+const use = (calls: number, input: number, cache: number, out: number, cost = 0, unpriced = 0): WireUsage => ({
+  calls,
+  input_tokens: input,
+  cache_creation_input_tokens: 0,
+  cache_read_input_tokens: cache,
+  output_tokens: out,
+  cost_usd: cost,
+  unpriced,
+  incomplete: 0,
+  failed: 0,
+  cancelled: 0,
+  local: 0,
+  usage_missing: 0,
+  pricing_unverified: 0,
+  estimated_usd: 0,
+});
+
+const BY_CHANNEL: Record<string, WireUsage> = {
+  anthropic_api: use(160, 92_000, 400_000, 48_000, 0.4),
+  chatgpt_subscription: use(12, 60_000, 90_000, 10_000, 0, 12),
+  deepseek_api: use(42, 30_000, 8000, 4000, 0.02),
+};
 
 /** `GET /diag/state`: the 16 blocks of server.py `diag_state`. */
 export const DIAG_STATE: WireDiagState = {
@@ -99,7 +121,7 @@ export const DIAG_STATE: WireDiagState = {
 };
 
 /** `GET /capabilities`: the voice is degraded (TTS unreachable); screenshots sharing is off, which is not a problem. */
-export const CAPABILITIES: WireCapabilities = {
+export const CAPABILITIES: CapabilitiesResponse = {
   plugins: DEFAULT_PLUGINS,
   items: {
     generation: { state: 'ready', reason: null },
@@ -175,59 +197,37 @@ export const TRACE_TURNS: WireTraceTurn[] = [
   ...WEEK.filter((w) => isoToMs(w.started_at) < NOW - DAY),
 ].sort((a, b) => isoToMs(b.started_at) - isoToMs(a.started_at));
 
-const SPARSE_TRACE: WireTraceTurn[] = SPARSE_TURNS.map(([h, m, source, result, duration_ms], i) => ({
-  trace_id: `sp${i}`,
-  turn_id: `sp${i}`,
-  source,
-  head: null,
-  len: null,
-  producers: ['agentd'],
-  provider: 'openai', account_label: 'codex_login', model: 'gpt-5.5', error_code: null,
-  started_at: isoAt(h, m),
-  result,
-  turn_state: result === 'completed' || result === 'failed' ? result : null,
-  turn_outcome: null,
-  duration_ms,
-  conversation_id: null,
-})).reverse();
+type TraceEvent = TraceTurnResponse['events'][number];
 
-/** `demo=sparse`: the diag state with a light day's usage. */
-const SPARSE_STATE = (): WireDiagState => {
-  const m = WIRE_DIAG_BUDGET.model!;
-  const calls = Object.values(SPARSE_BY_CALL);
-  const sum = (k: 'calls' | 'input_tokens' | 'cache_read_input_tokens' | 'output_tokens') => calls.reduce((a, u) => a + u[k], 0);
-  const model = { ...m, ...use(sum('calls'), sum('input_tokens'), sum('cache_read_input_tokens'), sum('output_tokens'), 0.06), by_call: SPARSE_BY_CALL, by_channel: SPARSE_BY_CHANNEL };
-  return { ...DIAG_STATE, budget: { ...DIAG_STATE.budget, model } };
-};
-
-/** `demo=hooks-off`: no approval hook installed. `demo=usage`: 82% of the $5 cap spent, 35% of the 2M tokens. */
-const demoState = (demo: string | null): WireDiagState => {
-  if (demo === 'sparse') return SPARSE_STATE();
-  if (demo === 'hooks-off') return { ...DIAG_STATE, hooks: { ...DIAG_STATE.hooks, claude: { installed: false, last_at: null } } };
-  if (demo === 'usage') return { ...DIAG_STATE, budget: { ...DIAG_STATE.budget, model: { ...WIRE_DIAG_BUDGET.model!, cost_usd: 4.12, estimated_usd: 0, input_tokens: 610_000, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 90_000 } } };
-  return DIAG_STATE;
-};
-
-const event = (event_id: string, trace_id: string, turn_id: string | null, kind: string, at: number, attrs: Record<string, unknown>, status = 'ok'): WireTraceEvent => ({
+const event = (event_id: string, trace_id: string, turn_id: string | null, kind: string, at: number, attrs: Record<string, unknown>, status = 'ok'): TraceEvent => ({
+  v: 1,
   event_id,
   trace_id,
   turn_id,
+  turn_generation: null,
+  span_id: event_id.padEnd(16, '0').slice(0, 16),
+  parent_span_id: null,
+  causation_id: null,
+  producer: 'agentd',
+  producer_epoch: 1,
+  seq: 1,
   kind,
   status,
   t_wall: isoWithOffset(at),
+  t_mono_ms: at,
   attrs,
 });
 
-const ev = (r: WireTraceTurn, i: number, kind: string, at: number, attrs: Record<string, unknown> = {}, status = 'ok', duration_ms?: number): WireTraceEvent => ({
+const ev = (r: WireTraceTurn, i: number, kind: string, at: number, attrs: Record<string, unknown> = {}, status = 'ok', duration_ms?: number): TraceEvent => ({
   ...event(`${r.trace_id}-e${i}`, r.trace_id, r.turn_id, kind, at, attrs, status),
   producer: kind.startsWith('playback.') ? 'avatar' : 'agentd',
   span_id: `${r.trace_id}-s${i}`.padEnd(16, '0').slice(0, 16),
-  parent_span_id: null,
+  seq: i + 1,
   ...(duration_ms != null ? { duration_ms } : {}),
 });
 
 /** One turn's events as trace_store.py records them, shaped by its result. */
-function eventsOf(r: WireTraceTurn, withText: boolean): WireTraceEvent[] {
+function eventsOf(r: WireTraceTurn, withText: boolean): TraceEvent[] {
   const t0 = isoToMs(r.started_at);
   const d = r.duration_ms;
   const at = (f: number) => t0 + Math.round(d * f);
@@ -241,7 +241,7 @@ function eventsOf(r: WireTraceTurn, withText: boolean): WireTraceEvent[] {
       out.push(
         ['model.first_token', at(0.4)],
         ['model.finished', at(0.6), { model: 'claude-sonnet-4-5', input_tokens: 4200, output_tokens: 180, stop_reason: 'end_turn' }, 'ok', at(0.6) - at(0.12)],
-        ['line.parsed', at(0.62), { line_id: r.turn_id, intents: [], target: null, first_sentence_only: false }],
+        ['line.parsed', at(0.62), { line_id: r.turn_id, intents: [] }],
         ['speech.requested', at(0.65), { speech_id: `sp-${r.trace_id}`, line_id: r.turn_id }],
         ['speech.first_audio', at(0.72), { speech_id: `sp-${r.trace_id}` }],
         ['playback.started', at(0.75), { speech_id: `sp-${r.trace_id}` }],
@@ -261,7 +261,7 @@ function eventsOf(r: WireTraceTurn, withText: boolean): WireTraceEvent[] {
 }
 
 /** Decision events of the turns, newest first. */
-export const DECISIONS: WireTraceEvent[] = [
+export const DECISIONS: TraceEvent[] = [
   event('d1', 'tr2', 'tr2', 'gate.decided', NOW - 68_000, { kind: 'proactive', level: 'low', speak: false, reason: 'said' }, 'blocked'),
   event('d2', 'tr2', 'tr2', 'judge.decided', NOW - 69_000, { backend: 'haiku', answers: { speak: 'yes' } }),
   event('d3', 'tr4', 'tr4', 'dispatch.decided', NOW - 359_000, { request_id: 'rq-4', decision: 'allow' }),
@@ -273,8 +273,8 @@ export const DECISIONS: WireTraceEvent[] = [
 ];
 
 /** `GET /trace/turns/{id}`: the turn's events plus the decisions on its trace, in time order; null for an unknown trace. */
-function turnEvents(id: string, withText = false): WireTurnEvents | null {
-  const r = TRACE_TURNS.find((x) => x.trace_id === id) ?? SPARSE_TRACE.find((x) => x.trace_id === id);
+function turnEvents(id: string, withText = false): TraceTurnResponse | null {
+  const r = TRACE_TURNS.find((x) => x.trace_id === id);
   const events = [...(r ? eventsOf(r, withText) : []), ...DECISIONS.filter((e) => e.trace_id === id)].sort((a, b) => isoToMs(a.t_wall) - isoToMs(b.t_wall));
   if (events.length === 0) return null;
   return { trace_id: id, events, skew_ms: r?.producers.includes('avatar') ? { 'agentd/1': 0, 'avatar/1': 12 } : { 'agentd/1': 0 } };
@@ -284,7 +284,7 @@ export const routes: MockRoute[] = [
   {
     method: 'GET',
     path: '/diag/state',
-    handler: () => (hashQuery().get('state') === 'error' ? { status: 0, body: null, error: { code: 'offline' } } : ok(demoState(hashQuery().get('demo')))),
+    handler: () => (hashQuery().get('state') === 'error' ? { status: 0, body: null, error: { code: 'offline' } } : ok(DIAG_STATE)),
   },
   {
     method: 'GET',
@@ -296,8 +296,7 @@ export const routes: MockRoute[] = [
       const traceId = query.get('trace_id');
       if (hashQuery().get('state') === 'empty') return ok({ turns: [] });
       const from = since != null ? isoToMs(since) : -Infinity;
-      const rows = hashQuery().get('demo') === 'sparse' ? SPARSE_TRACE : TRACE_TURNS;
-      return ok({ turns: rows.filter((r) => isoToMs(r.started_at) >= from && (turnId == null || r.turn_id === turnId) && (traceId == null || r.trace_id === traceId)).slice(0, limit) });
+      return ok({ turns: TRACE_TURNS.filter((r) => isoToMs(r.started_at) >= from && (turnId == null || r.turn_id === turnId) && (traceId == null || r.trace_id === traceId)).slice(0, limit) });
     },
   },
   {

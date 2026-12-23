@@ -52,7 +52,7 @@ export function filesOps(ctx: OpsContext): PageOps {
       }
       if (reply.status < 200 || reply.status >= 300) {
         const e = agentdError(reply.status, parseJson(reply.body.toString('utf8')));
-        throw new BridgeFailure('failed', e.detail ?? e.code);
+        throw new BridgeFailure(e.code, e.detail ?? '');
       }
       if (generation !== page.generation) return false;
       return ctx.dialog.saveFile(reply.body, name);

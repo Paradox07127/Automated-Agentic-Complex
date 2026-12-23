@@ -5,6 +5,7 @@ import { DOUBLE_CLICK_MS } from '../../src/features/approval/ApprovalCard';
 import i18n from '../../src/i18n';
 import { DEFAULT_PLUGINS, setRunningPlugins } from '../../src/shell/plugins';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
+import { WIRE_APPROVALS } from '../../src/mock/fixtures/wire/work';
 import { desktopHarness, state } from './desktopHarness';
 import { stubMatchMedia } from './mediaStub';
 // Loaded here, not inside a test: a cold load on a busy machine outlasts the wait of the first test that needs it.
@@ -46,12 +47,14 @@ const send = (text: string) => act(async () => {
 const CANCEL = 'POST /turn/cancel';
 const cancelled = (line: boolean) => ({ status: 202, body: { generation: 2, cancelled: { line, speech: false, observation: false } } });
 const OWN = { code: 'long_dwell', kind: 'comment', text: '你在这个窗口停了 12 分钟' };
-const THOUGHT = { id: 't1', text: '测试又红了，像是同一个超时。', offer: null, reply: null };
+const THOUGHT = { id: 't1', text: '测试又红了，像是同一个超时。' };
+/** What agentd adds to a thought's line. */
+const THINKS = { final: true, reason: { code: 'thought' }, conversation_id: 'thoughts', offer: null, reply: null };
 
 function approval(dangerous = false): Card {
   const now = Date.now();
   return {
-    id: 'a1', kind: 'approval', at: now, session: 'terminal', task_id: null,
+    id: 'a1', kind: 'approval', at: now,
     item: {
       id: 'a1', kind: 'approval', task_id: null, title: '运行命令', source: 'Codex', since: now, generation: 1, approval_kind: 'tool', agent: 'codex',
       display_session: 's1', session_id: 's1', tool: 'Bash', cmd: 'rm -rf build', cwd: '~/x', dangerous, ...(dangerous && { danger_rule: 'rm_recursive' }),
@@ -77,7 +80,8 @@ describe('an approval', () => {
   it('goes once agentd took the decision, so it cannot be decided twice', async () => {
     const h = mount();
     await h.push.cards();
-    await h.push.event('stack', { cards: [approval()], history: [], pending_count: 1, notes: [], now: 0 });
+    await h.push.event('stack', { cards: [{ id: 'a1', kind: 'approval', at: 1, fetched_at: Date.now(), approval: { ...WIRE_APPROVALS[0], request_id: 'a1', source: 'codex', cwd: '~/work/app' } }] });
+    expect(asking()!.textContent).toContain('Codex │ app');
     await click('批准', asking()!);
     expect(h.posted(DECISION)).toHaveLength(1);
     expect(asking()).toBeNull();
@@ -141,17 +145,25 @@ describe('a decision the shell did not send', () => {
 describe('a due reminder', () => {
   const reminder: Card = { id: 'rem-1', kind: 'notice', variant: 'reminder', at: 1, title: '关台灯', commitment_revisions: { a: 2, b: 4 } };
 
-  it('stays until 关闭, which settles every commitment on it', async () => {
+  it('is seen once it shows, and stays until 关闭, which settles every commitment on it', async () => {
     vi.useFakeTimers();
     const h = mount();
+    await h.push.cards(approval());
+    await h.push.event('stack', { cards: [reminder] });
+    expect(h.posted('/commitments/a/seen')).toEqual([]);
+    await h.push.state(state({ away: true }));
     await h.push.cards();
-    await h.push.event('stack', { cards: [reminder], history: [] });
     await run(600_000);
     expect(said('关台灯')).not.toBeNull();
     expect(h.posted('/commitments/a/seen')).toEqual([]);
-    await click('关闭');
+    await h.push.state(state({}));
     for (const [id, revision] of [['a', 2], ['b', 4]]) {
       expect(h.posted(`/commitments/${id}/seen`)).toEqual([{ revision }]);
+      expect(h.posted(`/commitments/${id}/complete`)).toHaveLength(0);
+    }
+    await click('关闭');
+    for (const id of ['a', 'b']) {
+      expect(h.posted(`/commitments/${id}/seen`)).toHaveLength(1);
       expect(h.posted(`/commitments/${id}/complete`)).toHaveLength(1);
     }
     expect(said('关台灯')).toBeNull();
@@ -408,6 +420,17 @@ describe('what she says', () => {
     screen.getByText(/^与后台服务的连接中断过/);
   });
 
+  it('waits for her however long she works without a word, and shows all of it', async () => {
+    vi.useFakeTimers();
+    const h = mount();
+    await h.push.accepted('l1');
+    await run(300_000);
+    await h.push.line('l1', '查到第一处，');
+    await run(300_000);
+    await h.push.line('l1', '第二处也找到了。', { final: true });
+    said('查到第一处，第二处也找到了。')!.getBoundingClientRect();
+  });
+
   it('keeps every line of a batch', async () => {
     const h = mount();
     await h.push.lines(['p1', '全绿了。'], ['p2', '又超时了。'], ['p3', '要看吗？']);
@@ -516,7 +539,7 @@ describe('what she says', () => {
     const answers: AgentdResponse<unknown>[] = [{ status: 0, body: null, error: { code: 'offline' } }];
     const h = mount({ [`POST ${UNREAD}`]: async () => answers.shift() ?? { status: 200, body: {} } });
     await h.push.state(state({ away: true }));
-    await h.push.presence({ thought: THOUGHT });
+    await h.push.line('t1', THOUGHT.text, THINKS);
     await run(8000);
     expect(said(THOUGHT.text)).not.toBeNull();
     await run(8000);
@@ -528,7 +551,7 @@ describe('what she says', () => {
     vi.useFakeTimers();
     const h = mount();
     await h.push.state(state());
-    await h.push.presence({ thought: THOUGHT });
+    await h.push.line('t1', THOUGHT.text, THINKS);
     await run(8000);
     expect(said(THOUGHT.text)).toBeNull();
     await h.push.state(state({ away: true, playback: { v1: 'playing' } }));
@@ -537,12 +560,40 @@ describe('what she says', () => {
     await run(1000);
     await run(8000);
     expect(said('要不要我整理一下？')).toBeNull();
-    await h.push.presence({ thought: { ...THOUGHT, id: 't2', text: '想到一件事。' } });
+    await h.push.line('t2', '想到一件事。', { ...THINKS, speak: true, utterance_id: 'v2' });
     await h.push.state(state({ away: true, playback: { v1: 'ended', v2: 'playing' } }));
     await h.push.state(state({ away: true, playback: { v1: 'ended', v2: 'ended' } }));
     await run(8000);
     expect(said('想到一件事。')).toBeNull();
     expect(h.posted(UNREAD)).toEqual([]);
+  });
+
+  it('that came as a thought during another line shows after it, only its own voice holds it, and a revoked permission takes it away', async () => {
+    vi.useFakeTimers();
+    const h = mount();
+    await h.push.state(state({ playback: { v9: 'playing' } }));
+    await h.push.line('l1', '我先去看看日志。');
+    await h.push.line('t1', THOUGHT.text, { ...THINKS, offer: '帮我看看', reply: '好，帮我看看报错' });
+    expect(said(THOUGHT.text)).toBeNull();
+    await h.push.line('l1', '', { final: true });
+    await run(6000);
+    expect(said(THOUGHT.text)).not.toBeNull();
+    screen.getByRole('button', { name: '帮我看看' });
+    await run(8000);
+    expect(said(THOUGHT.text)).toBeNull();
+    await h.push.line('t2', '想到一件事。', THINKS);
+    await h.push.line('l2', '我来了。');
+    await h.push.line('t3', '还有一件事。', THINKS);
+    await h.push.event('conversation', { action: 'deleted', conversation_id: 'thoughts' });
+    await h.push.line('l2', '', { final: true });
+    expect(screen.queryByText('想到一件事。')).toBeNull();
+    await run(8000);
+    expect(said('还有一件事。')).toBeNull();
+    await h.push.line('t4', '最后一件。', THINKS);
+    expect(said('最后一件。')).not.toBeNull();
+    await h.push.event('conversation', { action: 'deleted', conversation_id: 'thoughts' });
+    await run(600);
+    expect(said('最后一件。')).toBeNull();
   });
 
   it('on her own goes unread when something else showed in its place', async () => {
@@ -558,7 +609,7 @@ describe('what she says', () => {
   it('is not shown with 对话气泡 off: her own goes unread, an approval and a reminder still show', async () => {
     const h = mount();
     await h.push.state(state({ showBubble: false }));
-    await h.push.presence({ thought: THOUGHT });
+    await h.push.line('t1', THOUGHT.text, THINKS);
     await h.push.line('d1', '要不要我整理一下？', { final: true, reason: OWN });
     await h.push.line('c1', '我先去看看日志。', { final: true });
     expect(talk('bubble', 'window')).toBeNull();
@@ -571,6 +622,14 @@ describe('what she says', () => {
 });
 
 describe('the shell\'s own notices', () => {
+  it('speech that failed is an error and says why', async () => {
+    const h = mount();
+    await h.push.cards({ id: 'speech-failed', kind: 'notice', variant: 'failed', at: 1, title: '', code: 'unsupported:no_reference' });
+    const strip = document.querySelector('[data-strip]')!;
+    expect([strip.getAttribute('data-tone'), strip.getAttribute('role')]).toEqual(['error', 'alert']);
+    expect(strip.textContent).toContain('参考音频');
+  });
+
   it.each([['voice-base', 1, 0], ['voice-hint', 0, 1]])('%s is downloaded only once the user says so', async (id, agentd, shell) => {
     const h = mount();
     const decide = vi.spyOn(h.bridge.stack, 'decide').mockResolvedValue();
@@ -579,5 +638,15 @@ describe('the shell\'s own notices', () => {
     expect([h.posted('/voice/base/retry').length, decide.mock.calls.length]).toEqual([0, 0]);
     await click('下载');
     expect([h.posted('/voice/base/retry').length, decide.mock.calls.length]).toEqual([agentd, shell]);
+  });
+
+  it.each([
+    ['downloading', ['取消']],
+    ['download_failed', ['关闭', '重试', '从文件夹导入']],
+    ['mic_denied', ['关闭', '前往系统权限']],
+  ] as const)('%s offers its way on', async (phase, keys) => {
+    const h = mount();
+    await h.push.cards({ id: 'voice-base', kind: 'notice', variant: 'voice', at: 1, phase, title: '语音模型' });
+    for (const name of keys) screen.getByRole('button', { name });
   });
 });

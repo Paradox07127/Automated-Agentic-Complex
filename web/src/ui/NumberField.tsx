@@ -2,7 +2,7 @@ import { useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Btn } from './Btn';
 import { Field, type FieldProps } from './Field';
-import { tidy } from './fieldParts';
+import { parseNumber, tidy, useValueNote } from './fieldParts';
 import styles from './NumberField.module.css';
 
 export interface NumberFieldProps {
@@ -28,19 +28,12 @@ export interface NumberFieldProps {
   onChange?: (value: number | null) => void;
 }
 
-/** Typed text as a number; a comma counts only as a thousands separator ("1,000"), anything else is NaN. */
-function parse(text: string): number {
-  const t = text.trim();
-  if (t === '') return NaN;
-  if (t.includes(',') && !/^[-+]?\d{1,3}(,\d{3})+(\.\d*)?$/.test(t)) return NaN;
-  return Number(t.replace(/,/g, ''));
-}
-
 export function NumberField({ label, value, min = -Infinity, max = Infinity, step = 1, int, nullable, prefix, unit, format, snap, freeInput, unread, autoFocus, size, disabled, disabledReason, onChange }: NumberFieldProps) {
   const { t } = useTranslation('ui');
   const shown = value == null && unread ? min : value;
   const [draft, setDraft] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
+  const [note, tell] = useValueNote({ label, min, max, unit });
   const text = draft ?? (shown == null ? '' : format && !focused ? format(shown) : String(shown));
 
   const put = (v: number | null) => {
@@ -51,12 +44,13 @@ export function NumberField({ label, value, min = -Infinity, max = Infinity, ste
   const commit = () => {
     if (draft === null || disabled) return setDraft(null);
     if (draft.trim() === '') return nullable ? put(null) : setDraft(null);
-    const n = parse(draft);
-    if (!Number.isFinite(n)) return setDraft(null);
+    const n = parseNumber(draft);
+    tell(n);
+    if (Number.isNaN(n)) return setDraft(null);
     put(clamp(snap && !freeInput ? Math.round(n / step) * step : n));
   };
-  const typed = draft === null ? NaN : parse(draft);
-  const cur = Number.isFinite(typed) ? typed : shown;
+  const typed = draft === null ? NaN : parseNumber(draft);
+  const cur = Number.isNaN(typed) ? shown : typed;
   const by = (steps: number) => {
     if (disabled) return;
     const from = cur ?? (Number.isFinite(min) ? min : 0);
@@ -121,6 +115,7 @@ export function NumberField({ label, value, min = -Infinity, max = Infinity, ste
         }}
         onKeyDown={onKeyDown}
       />
+      {note}
     </span>
   );
 }

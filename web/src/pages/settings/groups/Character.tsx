@@ -61,8 +61,7 @@ export function CharGroup({ tab }: { tab: CharTab }) {
   const { t } = useTranslation(['settingsGroups', 'common', 'settings']);
   const q = useNative();
   const { item, setPageReset, model } = useSettings();
-  const avatar = getBridge().capabilities.avatar;
-  const host = useHostCharacter(avatar);
+  const host = useHostCharacter();
   const offline = host.avatar != null && RUNTIME_DOWN.has(host.avatar.state);
   const n = q.data;
 
@@ -73,10 +72,9 @@ export function CharGroup({ tab }: { tab: CharTab }) {
 
   // While these rows are open she walks clear of the main window, so a change shows on her.
   useEffect(() => {
-    if (!avatar) return;
     getBridge().avatar.keepClearOfMain(true).catch((e) => console.error('keepClearOfMain(true) failed', e));
     return () => void getBridge().avatar.keepClearOfMain(false).catch((e) => console.error('keepClearOfMain(false) failed', e));
-  }, [avatar]);
+  }, []);
 
   const reset = useRef(() => {});
   const changed = n ? tabRows(n, tab).filter((id) => isChanged(n, id)) : [];
@@ -121,8 +119,8 @@ export function CharGroup({ tab }: { tab: CharTab }) {
         </PowerState>
       )}
       <SettingRows
-        lead={tab === 'render' && avatar ? <SizeRow offline={offline} /> : undefined}
-        load={tab === 'render' && avatar ? <RenderLoad cap={Number(n.saved['rnd.fps'])} reloading={pending.size > 0} /> : undefined}
+        lead={tab === 'render' ? <SizeRow offline={offline} /> : undefined}
+        load={tab === 'render' ? <RenderLoad cap={Number(n.saved['rnd.fps'])} reloading={pending.size > 0} /> : undefined}
         n={n}
         tab={tab}
         set={model.set}

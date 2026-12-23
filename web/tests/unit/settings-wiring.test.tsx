@@ -242,13 +242,13 @@ it('asks before another service drops the saved key, and keeps the service when 
 });
 
 it('stores a voice token once, tests without sending it again, and removes it only after a confirm', async () => {
-  render(<Harness d={d}><TtsSecretRows pending={false} waiting={false} service="tts" /></Harness>);
+  render(<Harness d={d}><TtsSecretRows pending={false} waiting={false} service="tts_api" /></Harness>);
   const field = () => screen.queryByLabelText('令牌', { selector: 'input' }) as HTMLInputElement | null;
   await click(screen.getByRole('button', { name: '替换' }));
   expect([field()!.type, field()!.value]).toEqual(['password', '']);
   fireEvent.change(field()!, { target: { value: 'secret' } });
   await click(screen.getByRole('button', { name: '保存' }));
-  expect(sent('POST', '/voice/token')).toEqual({ token: 'secret' });
+  expect(sent('POST', '/voice/token')).toEqual({ token: 'secret', service: 'tts_api' });
   expect(field()).toBeNull();
   expect(screen.getByTestId('toast').textContent).not.toContain('secret');
   await click(screen.getByRole('button', { name: '测试' }));
@@ -258,7 +258,7 @@ it('stores a voice token once, tests without sending it again, and removes it on
   expect(sent('POST', '/voice/token')).toBeUndefined();
   request.mockResolvedValueOnce({ status: 503, body: { error: 'secret_store_unavailable' }, error: { code: 'secret_store_unavailable' } } as never);
   await click(within(screen.getByRole('dialog')).getByRole('button', { name: '移除' }));
-  expect(sent('POST', '/voice/token')).toEqual({ token: '' });
+  expect(sent('POST', '/voice/token')).toEqual({ token: '', service: 'tts_api' });
   expect(screen.getByTestId('toast').textContent).toContain('未能移除令牌');
 });
 
@@ -294,6 +294,16 @@ it('uninstalls the approval hook only after a confirm', async () => {
   expect(sent('POST', '/integrations/hooks/disconnect')).toEqual({ target: 'claude' });
 });
 
+it('says in the interface language why the approval hook stayed', async () => {
+  const answer = request.getMockImplementation()!;
+  request.mockImplementation(((method, p, body) =>
+    method === 'POST' ? Promise.resolve({ status: 500, body: null, error: { code: 'hook_settings_write_failed' } } as never) : answer(method, p, body)) as typeof answer);
+  render(<Harness d={d}><FeatureRows /></Harness>);
+  await click(within(document.querySelector<HTMLElement>('[data-row="hooks"]')!).getByRole('button', { name: '卸载' }));
+  await click(within(screen.getByRole('dialog')).getByRole('button', { name: '卸载' }));
+  expect(screen.getByTestId('toast').textContent).toContain('无法读取或写入配置文件');
+});
+
 describe('hot keys', () => {
   const record = async (combo: string) => {
     const { settings } = window.agenticComplex!;
@@ -311,16 +321,9 @@ describe('hot keys', () => {
     expect(save).toHaveBeenCalledWith({ hk_hide: '⌃⌥J' });
   });
 
-  it('saves nothing when the shell says the combo is taken', async () => {
-    vi.spyOn(window.agenticComplex!.settings, 'validateHotkey').mockResolvedValue({ ok: false, conflictWith: '切换全局鼠标穿透' });
-    const { save } = await record('⌃⌥P');
-    expect(screen.getByTestId('toast').textContent).toContain('⌃⌥P 已被「切换全局鼠标穿透」占用');
-    expect(save).not.toHaveBeenCalled();
-  });
-
-  // On Windows the main window's ⌘2 is Ctrl+2, which a recording returns as ⌃2.
-  it.each([['mac', '⌘F', '⌘F 已被「搜索设置」占用'], ['windows', '⌃2', 'Ctrl+2 已被「']] as const)("refuses a combo the main window's own keys use on %s", async (platform, combo, said) => {
+  it.each([['mac', '⌘F', '⌘F 已被「搜索设置」占用'], ['windows', '⌃2', 'Ctrl+2 已被「搜索设置」占用']] as const)('saves nothing when the shell says the combo is taken on %s', async (platform, combo, said) => {
     window.agenticComplex = { ...window.agenticComplex!, platform };
+    vi.spyOn(window.agenticComplex.settings, 'validateHotkey').mockResolvedValue({ ok: false, conflictWith: '搜索设置' });
     const { save } = await record(combo);
     expect(screen.getByTestId('toast').textContent).toContain(said);
     expect(save).not.toHaveBeenCalled();
@@ -357,33 +360,18 @@ it.each([
   let model!: ReturnType<typeof useSettings>['model'];
   const Model = () => ((model = useSettings().model), null);
   const bar = (over: Partial<SettingsHostProps>) => <Harness d={d} {...over}><Model /><ApplyBar /></Harness>;
-  const { rerender } = render(bar({ agentdStartedAt: 1 }));
+  const { rerender } = render(bar({}));
   for (const v of picks) await act(async () => void (await model.save({ [id]: v }, id)));
+  act(() => push({ ...snap, restarting: [id] }));
   expect(screen.getByRole('status').textContent).toContain(line);
-  rerender(bar({ agentdStartedAt: 1, agentdOff: true }));
+  rerender(bar({ agentdOff: true }));
   expect(screen.getByRole('status').textContent).toContain(line);
   act(() => push({ ...snap, processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'failed' } } }));
   expect(screen.getByRole('status').textContent).toContain('后台服务没有恢复');
   expect(screen.getByRole('button', { name: '打开诊断' })).toBeTruthy();
-  rerender(bar({ agentdStartedAt: Date.now() + 86_400_000 }));
+  rerender(bar({}));
+  act(() => push(snap));
   expect(screen.getByRole('status').textContent).toBe('');
-});
-
-it('no longer names a saved switch as under way once the restart for it failed', async () => {
-  const app = window.agenticComplex!.app;
-  const snap = await app.runtime();
-  let push: (s: typeof snap) => void = () => {};
-  vi.spyOn(app, 'onRuntime').mockImplementation((cb) => {
-    push = cb;
-    return () => {};
-  });
-  let model!: ReturnType<typeof useSettings>['model'];
-  const Model = () => ((model = useSettings().model), null);
-  render(<Harness d={d} agentdStartedAt={1}><Model /></Harness>);
-  for (const v of [true, false]) await act(async () => void (await model.save({ 'plugins.card_game': v }, 'plugins.card_game')));
-  expect(Object.keys(model.pending)).toEqual(['plugins.card_game']);
-  act(() => push({ ...snap, processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'failed' } } }));
-  expect(model.pending).toEqual({});
 });
 
 it('says it did not come back, and leads to 诊断, when the shell could not read its config and never starts it', async () => {

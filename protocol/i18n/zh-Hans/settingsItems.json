@@ -74,8 +74,8 @@
     "sound_output_device": "声音输出设备",
     "proactive_speech": "主动交互",
     "voice_provider": "语音合成",
-    "gsv_variant": "合成档位",
     "voice_model_source": "模型下载来源",
+    "voice_unload_after": "空闲后释放语音模型",
     "voice_inline_sounds": "句中声音",
     "screen_context_level": "屏幕读取粒度",
     "share_page_text": "允许读取网页正文",
@@ -213,12 +213,14 @@
       "breeze_cpp": "Breeze │ 应用内置",
       "breeze_api": "Breeze 服务",
       "gsv_api": "GPT-SoVITS 接口",
-      "openai_speech": "OpenAI 兼容接口",
-      "gsv_remote": "口型同步接口"
+      "openai_speech": "OpenAI 兼容接口"
     },
-    "gsv_variant": {
-      "v5turbo": "快速 turbo",
-      "v5dev": "细腻 dev"
+    "voice_unload_after": {
+      "1": "1 分钟后",
+      "5": "5 分钟后",
+      "15": "15 分钟后",
+      "60": "1 小时后",
+      "never": "不释放（常驻）"
     },
     "voice_model_source": {
       "auto": "自动",
@@ -281,7 +283,6 @@
     "hotkeyNeedsPermission": "快捷键「{{keys}}」需要在系统设置里打开「输入监控」权限才能用",
     "loginDev": "Windows 免安装版和开发版不能设置开机启动；要使用，请打开用安装包安装的应用",
     "noBust": "当前版本角色暂不支持半身固定模式",
-    "launchKey": "「{{key}}」属于启动参数，须在配置文件中修改",
     "notHere": "「{{id}}」不支持在此处修改",
     "choices": "可选值：{{list}}",
     "choice": "{{value}}（{{label}}）",
@@ -292,7 +293,6 @@
     "proxyRule": "须以 http://、https://、socks5:// 或 socks5h:// 开头，仅包含主机与端口，不含凭据，或留空",
     "boolRule": "可选值：true / false",
     "cannotSet": "「{{label}}」不可设为 {{value}}：{{allowed}}",
-    "palette": "搜索",
     "hotkeyTaken": "{{keys}} 已被「{{other}}」占用"
   }
 }

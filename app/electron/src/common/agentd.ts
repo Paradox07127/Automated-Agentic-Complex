@@ -4,7 +4,7 @@ import errors from '../../../../protocol/errors/errors.json' with { type: 'json'
 import type { FailureTable } from '../../../../protocol/errors/errors.generated.ts';
 import type { Failure } from './c3.ts';
 import type { AgentdApi } from './c6.ts';
-import { componentStoreDir, type Config, firstMissingFrom, launchAgentdDir, serviceInUse } from './config.ts';
+import { componentStoreDir, type Config, launchAgentdDir, serviceInUse } from './config.ts';
 import { i18n } from './i18n.ts';
 import { utf8Bytes } from './json.ts';
 import { PLUGIN_IDS } from './plugins.ts';
@@ -60,6 +60,8 @@ export const TIMING = {
   portRecheck: 30,
   /** Between /health probes while agentd starts: `running` follows ready by half of it on average. */
   probeInterval: 0.05,
+  /** Between looks at the system's proxy while agentd runs; no event tells of a change. */
+  proxyCheck: 30,
   /** agentd's SIGTERM cleanup stops its session process groups in up to 5 s; SIGKILL before that orphans them. */
   agentdStop: 6,
 } as const;
@@ -119,6 +121,15 @@ export function crashState(decision: BackoffDecision, cause?: Failure): ChildSta
     : { kind: 'backoff', seconds: decision.retry, ...cause };
 }
 
+/** The renderer's state after it exits: 78 (the package does not load), 69 (no usable Metal device) and 71 (Vulkan cannot run)
+ * fail without a restart. `cause` is the failure it gave; without its code the exit status's generic one stands. */
+export function rendererExit(status: number | null, signal: string | null, backoff: Backoff, cause: Partial<Failure> = {}): ChildState {
+  const as = (generic: string): Failure => ({ code: cause.code ?? generic, ...(cause.detail !== undefined && { detail: cause.detail }) });
+  if (signal === null && status === 78) return failedState(as('load_failed'), 'load_failed');
+  if (signal === null && (status === 69 || status === 71)) return failedState(as('gpu_unavailable'), 'gpu_unavailable');
+  return crashState(backoff.recordCrash(), as('host_exit'));
+}
+
 /** Seconds until the start that follows `state` from crashState; null for any other state. */
 export function restartDelay(state: ChildState): number | null {
   if (state.kind === 'backoff') return state.seconds;
@@ -126,7 +137,7 @@ export function restartDelay(state: ChildState): number | null {
 }
 
 export type Health =
-  | { kind: 'ready'; c6Contract?: string }
+  | { kind: 'ready' }
   | { kind: 'starting'; stage: string }
   | { kind: 'unreachable' };
 
@@ -134,16 +145,9 @@ export type Health =
 export function parseHealth(body: unknown): Health {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return { kind: 'unreachable' };
   const b = body as Record<string, unknown>;
-  if (b.status === 'ok') return typeof b.c6_contract === 'string' ? { kind: 'ready', c6Contract: b.c6_contract } : { kind: 'ready' };
+  if (b.status === 'ok') return { kind: 'ready' };
   if (b.status === 'starting') return { kind: 'starting', stage: typeof b.stage === 'string' ? b.stage : '' };
   return { kind: 'unreachable' };
-}
-
-/** A ready agentd's `c6_contract` against the host manifest's `requires.C6` (`1` there is `v1` in /health); null when they agree. */
-export function contractFailure(got: string | undefined, required: string): ChildState | null {
-  const want = `v${required}`;
-  return got === want ? null
-    : { kind: 'failed', reason: i18n.t('appCommon:child.contractMismatch'), detail: `c6_contract ${got ?? 'none'}, host requires ${want}` };
 }
 
 type HealthStep =
@@ -170,13 +174,6 @@ export class HealthWatch {
   }
 }
 
-/** Why agentd, or with `ids` the renderer, does not start at all with this config; null when it may. */
-export function preflightFailure(config: Config, ids?: string[]): ChildState | null {
-  const id = firstMissingFrom(config.missingComponents, ids);
-  if (id !== undefined) return { kind: 'failed', reason: i18n.t('appCommon:child.missingComponent', { id }) };
-  return null;
-}
-
 export interface LaunchContext {
   /** Before the launcher: platform/index.ts `pythonFlags`. */
   pythonFlags?: string[];
@@ -198,7 +195,7 @@ export interface LaunchContext {
 }
 
 /** The credential reference path of voice service `id`, shared with agentd (C10). */
-export const serviceTokenFile = (supportDir: string, id: 'tts' | 'tts_api' | 'tts_openai' | 'tts_breeze') => `${supportDir}/${id}-token`;
+export const serviceTokenFile = (supportDir: string, id: 'tts_api' | 'tts_openai' | 'tts_breeze') => `${supportDir}/${id}-token`;
 
 /** sockaddr_un's 104 bytes less the NUL. */
 export const MAX_SOCKET_PATH = 103;
@@ -241,7 +238,7 @@ export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
     args.push('--gsv-server', config.gsvServer, '--gsv-sidecar-python', config.python, '--gsv-sidecar-script', config.gsvSidecarScript);
   }
   if (config.breezeServer !== '') args.push('--breeze-server', config.breezeServer);
-  args.push('--voice-provider', config.voiceProvider, '--gsv-variant', config.gsvVariant);
+  args.push('--voice-provider', config.voiceProvider);
   args.push('--component-store', componentStoreDir(config.agentdStateDir, ctx.platform));
   const index = config.componentsIndex ?? ctx.componentIndex;
   if (index !== undefined) args.push('--component-index', index);
@@ -262,7 +259,7 @@ export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
     args.push(`--${id}-url`, s.url);
   }
   // Pass the reference path even before a credential is configured (C10).
-  for (const id of ['tts', 'tts_api', 'tts_openai', 'tts_breeze'] as const) args.push(`--${id}-token-file`, serviceTokenFile(config.supportDir, id));
+  for (const id of ['tts_api', 'tts_openai', 'tts_breeze'] as const) args.push(`--${id}-token-file`, serviceTokenFile(config.supportDir, id));
   return args;
 }
 
@@ -294,18 +291,24 @@ export function agentdEnv(config: Config, base: Record<string, string | undefine
   return { ...env, ...caps, HTTP_PROXY: proxy, HTTPS_PROXY: proxy, NO_PROXY: [...new Set(direct)].join(',') };
 }
 
+/** The proxy variables of `env`, as `PUT /network/proxies` takes them. */
+export const proxyVariables = (env: Record<string, string | undefined>): Record<string, string> =>
+  Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => e[1] !== undefined && PROXY_VARS.includes(e[0].toUpperCase())));
+
 /** A first launch's 语音 by the machine: while config.json never held it, asks agentd whether her voice would be slow here
- *  (`GET /capabilities?voice_speed=1`, which lists the GPUs once) and saves `firstVoice`'s value, read against config.json
- *  as it is after the answer. What it saved, or null: nothing to ask, no answer or still unknown. */
+ *  (`GET /capabilities?voice_speed=1`, which lists the GPUs once), saves `firstVoice`'s values, read against config.json as it
+ *  is after the answer, and has agentd mute her. Whether her voice stays on, or null: nothing to ask, no answer or still
+ *  unknown. */
 export async function firstVoiceLaunch(o: { agentd: AgentdApi; read: () => Record<string, unknown>;
   save: (values: Record<string, SettingValue>) => void }): Promise<boolean | null> {
   if (!voiceUnset(o.read())) return null;
   const reply = await o.agentd.json('GET', '/capabilities?voice_speed=1');
   const values = reply.status === 200 ? firstVoice(o.read(), reply.body?.voice_slow) : {};
-  const on = values['plugins.voice'];
-  if (typeof on !== 'boolean') return null;
+  if (Object.keys(values).length === 0) return null;
   o.save(values);
-  return on;
+  if (values.mute !== true) return true;
+  await o.agentd.json('POST', '/settings/changed', { ui_language: i18n.language });
+  return false;
 }
 
 /** The failure text the menu shows when the executable cannot be spawned; `code` is the errno name. */

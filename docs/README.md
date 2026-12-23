@@ -11,7 +11,6 @@
 - [产品指南](product.md)：控制面板页面、15 项模块化插件、桌面互动、对话与 AI 引擎、记忆、语音、感知隐私与排障。
 - [组件与安装](components.md)：组件构成、安装与升级、缺失组件降级行为和可下载组件。
 - [导入外部动作](guides/motion-import.md)：VMD、BVH、glTF、GLB、VRMA、FBX 导入与重定向限制、MMD 整包工程导入与桌面窗沿互动。
-- [部署语音服务](guides/tts-deploy.md)：自部署 GPT-SoVITS 口型同步语音服务、声线包上传以及直连/本机连接方式。
 - [浏览器扩展](guides/browser-extension.md)：Chrome MV3 扩展的标签页状态、可选网页正文、隐私规则与安装步骤。
 - [排障](troubleshooting.md)：日志与错误记录的位置和格式、查一轮对话的追踪、复制诊断信息、按组件的排障步骤与全部错误码。
 
@@ -24,7 +23,7 @@
 - [工具网关与授权路径](architecture/tool-gateway.md)：工具授权方法、电脑操作的执行规则、租约时长与撤销机制。
 - [角色包、动作生成与视频动捕](architecture/characters.md)：角色包构建工具、原生包格式、文本动作生成服务与视频动捕服务说明。
 - [外接动作生成接口](architecture/motion-provider.md)：SOMA-30 HTTP 动作生成服务契约、约束格式与角色动作校准。
-- [语音合成服务](architecture/voice.md)：GPT-SoVITS 外部语音服务的接口、声线包结构、口型对齐与取消机制，以及本机默认的 Breeze 引擎。
+- [语音合成服务](architecture/voice.md)：agentd 的语音引擎：本机默认的 Breeze 引擎、共用底模、参考音和 MLX 版 gsv 服务。
 
 ## 源码开发
 

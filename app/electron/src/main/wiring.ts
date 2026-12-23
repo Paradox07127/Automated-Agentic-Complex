@@ -1,7 +1,7 @@
 // The pieces index.ts wires between the renderer link, agentd and the system.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { type Annotation, parseAnnotations } from '../common/annotations.ts';
+import { type Annotation, type FeedAnnotations, readAnnotations } from '../common/annotations.ts';
 import type { HelperY } from '../common/attention.ts';
 import type { Box } from '../common/c3.ts';
 import { parseJson } from '../common/json.ts';
@@ -14,8 +14,8 @@ import type { AnnotationStyle } from '../../../../protocol/ui-bridge/annotations
 /** For a `/feed` event: an `alert` has her point at its `target` window's bounds from
  *  `windows.list`, at null without the helper, that window or her frame; every nudge is logged. */
 export async function handleNudge(e: StreamEvent,
-  link: { readonly avatarFrame: Box | null; sendPointAt(nudgeId: string, rect: Box | null): boolean } | null,
-  helper: HelperPort | null, place: { helperY: HelperY; mainHeight(): number },
+  link: { readonly avatarFrame: Box | null; sendPointAt(nudgeId: string, rect: Box | null): boolean },
+  helper: HelperPort, place: { helperY: HelperY; mainHeight(): number },
   log: (line: string) => void): Promise<void> {
   const n = e.event === 'nudge' ? asObject(parseJson(e.data)) : null;
   const opt = (v: unknown, type: string) => v === undefined || v === null || typeof v === type;
@@ -26,34 +26,27 @@ export async function handleNudge(e: StreamEvent,
   let result = 'none';
   if (n.kind === 'alert') {
     let rect: Box | null = null;
-    const frame = link?.avatarFrame ?? null;
-    if (n.target != null && helper && frame) {
+    const frame = link.avatarFrame;
+    if (n.target != null && frame) {
       const r = await helper.request('windows.list');
       const w = r.ok ? readWindows(r.result).find((x) => x.id === n.target) : undefined;
       // In her window's points.
       if (w) rect = { ...w.bounds, x: w.bounds.x - frame.x, y: place.helperY(w.bounds.y, w.bounds.h, place.mainHeight()) - frame.y };
     }
     const shown = rect ? [rect.x, rect.y, rect.w, rect.h].map(Math.round).join(',') : 'null';
-    result = link?.sendPointAt(n.nudge_id, rect) ? `point_at rect=${shown}` : 'point_at no_avatar';
+    result = link.sendPointAt(n.nudge_id, rect) ? `point_at rect=${shown}` : 'point_at no_avatar';
   }
   log(`NUDGE kind=${n.kind} target=${n.target ?? 'null'} speak=${n.speak} gate=${n.gate ?? 'null'} result=${result}`);
 }
 
 /** For a `/feed` event: `annotations` replaces the list her annotation overlay shows, and `point` hears the windows of
- *  that list, newest annotation first; what it drops is logged. */
+ *  that list, newest annotation first; a list cut short is logged. */
 export function handleAnnotations(e: StreamEvent, overlay: { set(list: Annotation[], style?: AnnotationStyle): void } | null,
   point: (windowIds: number[]) => void, log: (line: string) => void): void {
   if (e.event !== 'annotations') return;
-  let body: unknown;
-  try {
-    body = JSON.parse(e.data);
-  } catch {
-    log('ANNOTATIONS unreadable body');
-    return;
-  }
-  const { annotations, style, invalid, extra } = parseAnnotations(body);
-  if (invalid > 0 || extra > 0) log(`ANNOTATIONS shown=${annotations.length} invalid=${invalid} extra=${extra}`);
-  overlay?.set(annotations, style);
+  const body = JSON.parse(e.data) as FeedAnnotations, { annotations, extra } = readAnnotations(body);
+  if (extra > 0) log(`ANNOTATIONS shown=${annotations.length} extra=${extra}`);
+  overlay?.set(annotations, body.style);
   point([...new Set(annotations.flatMap((a) => (a.window_id === undefined ? [] : [a.window_id])).reverse())]);
 }
 
@@ -65,9 +58,9 @@ export function handleSettingsChanged(e: StreamEvent, changed: (keys: string[]) 
 }
 
 /** CharacterView.current, which `desktop.onState` and the preview show; null for none. */
-export function currentCharacterOf(switcher: { readonly current: string | null } | null,
-  link: { readonly currentCharacter: string | null } | null, launched: string): string | null {
-  return switcher?.current ?? link?.currentCharacter ?? (launched === '' ? null : launched);
+export function currentCharacterOf(switcher: { readonly current: string | null },
+  link: { readonly currentCharacter: string | null }, launched: string): string | null {
+  return switcher.current ?? link.currentCharacter ?? (launched === '' ? null : launched);
 }
 
 /** The directory agentic-complex-ui://app/ serves and the UI art beside it (null: inside it): the vite dev server's

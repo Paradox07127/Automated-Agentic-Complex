@@ -44,9 +44,9 @@ class GateTest(unittest.TestCase):
         self.assertEqual(g.check("comment", NOON, level="P1"), None)
         self.assertEqual(g.admit("gate_fail", "P1", NOON), (True, None))
         self.assertEqual(g.admit("gate_fail", "P0", NOON), (True, None))
-        g.meeting_manual = True
-        self.assertEqual(g.admit("gate_fail", "P1", NOON), (False, "meeting"))
-        g.focus = g.meeting_manual = False
+        g.dnd = True
+        self.assertEqual(g.admit("gate_fail", "P1", NOON), (False, "dnd"))
+        g.focus = g.dnd = False
         g.user = lambda: {**UNSEEN, "stage": "quiet"}
         self.assertEqual(g.admit("gate_fail", "P1", NOON), (True, None))
         self.assertEqual(g.admit("comment", "P2", NOON), (False, "quiet"))
@@ -82,23 +82,6 @@ class GateStoreTest(unittest.TestCase):
             db.execute("INSERT INTO gate_mute (kind) VALUES ('water')")
         self.assertEqual(self.restarted().muted, {"break"})
 
-    def test_quiet_hours_hold_lines_in_each_range_also_after_a_restart(self):
-        g = self.restarted()
-        self.assertIsNone(g.check("comment", NOON.replace(hour=23)))  # off at first
-        ranges = [[22 * 60, 8 * 60], [12 * 60, 13 * 60]]
-        g.set_quiet(True, ranges)
-        g = self.restarted()
-        self.assertEqual(g.quiet_settings, (True, ranges))
-        for hour, minute, reason in ((23, 0, "quiet_hours"), (7, 59, "quiet_hours"), (8, 0, None),
-                                     (12, 30, "quiet_hours"), (13, 0, None)):
-            with self.subTest(hour=hour, minute=minute):
-                self.assertEqual(g.check("comment", NOON.replace(hour=hour, minute=minute)), reason)
-        self.assertEqual(g.admit("approval", "P0", NOON.replace(hour=23)), (True, None))
-        g.set_quiet(False, ranges)
-        g = self.restarted()
-        self.assertEqual(g.quiet_settings, (False, ranges))
-        self.assertIsNone(g.check("comment", NOON.replace(hour=23)))
-
     def test_a_reset_clears_what_the_user_set_and_taught_also_after_a_restart(self):
         g = self.restarted()
         g.set_quiet(True, [[0, 60]])
@@ -110,7 +93,7 @@ class GateStoreTest(unittest.TestCase):
         g.reset_settings()
         for gate in (g, self.restarted()):
             self.assertEqual(gate.changed_settings(), [])
-            self.assertEqual((gate.quiet, gate.muted, gate.bar("comment")), ([], frozenset(), .5))
+            self.assertEqual((gate.quiet_settings[0], gate.muted, gate.bar("comment")), (False, frozenset(), .5))
 
 
 if __name__ == "__main__":

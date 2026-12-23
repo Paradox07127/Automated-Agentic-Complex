@@ -5,9 +5,7 @@ import type { ResizeAction, ResizeOverlayState } from '../../bridge/resize';
 import { Btn, Slider } from '../../ui';
 import { DeskRow, NoteLine, ValueBox } from './DeskPanel';
 import panel from './DeskPanel.module.css';
-import { useNote } from './hooks/useNote';
-import { useOwnSize } from './hooks/useOwnSize';
-import { useRegions } from './hooks/useRegions';
+import { useOverlay } from './hooks/useOverlay';
 import { reasonText } from './reason';
 import { BRACKET_OUTSET, panelBeside } from './resizeLayout';
 import styles from './ResizeRoot.module.css';
@@ -23,25 +21,19 @@ const SIZE_STOPS = [75, 100, 125, 150], SNAP_WITHIN = 3;
  *  Enter is 完成. */
 export function ResizeRoot() {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
-  const ref = useRef<HTMLDivElement>(null);
-  const box = useRef<HTMLElement>(null);
-  const [state, setState] = useState<ResizeOverlayState | null>(null);
-  const own = useOwnSize(box);
+  const resize = getBridge().resize;
+  const { ref, box, state, size: own, note, setNote } = useOverlay<ResizeOverlayState>(resize.onState);
   const [guide, setGuide] = useState({ hover: false, focus: false });
-  const [note, setNote] = useNote();
   // The last input on the 大小 slider was a key or the wheel: they step by 1 % and do not snap.
   const keyed = useRef(false);
   // Where the panel went once it had its size: her frame changes under a drag of 大小, and a panel that followed it would move
   // the slider away from the pointer.
   const placed = useRef<ReturnType<typeof panelBeside> | null>(null);
-  const resize = getBridge().resize;
-  useEffect(() => resize.onState(setState), []);
   const fail = (e: unknown) => setNote({ kind: 'err', text: t('resize.actionFailed', { reason: reasonText(e) }) });
   const act = (a: ResizeAction) => {
     setNote(null);
     void resize.act(a).then(() => a === 'restoreDefault' && setNote({ kind: 'ok', text: t('resize.restored') }), fail);
   };
-  // The shell takes Esc itself once the panel has the keyboard and leaves Enter to the page, where a box keeps its own.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') act('cancel');
@@ -52,7 +44,6 @@ export function ResizeRoot() {
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, []);
-  useRegions(ref);
 
   if (!state) return <div ref={ref} className={styles.root} />;
   const { frame, ground, minGround, maxPercent } = state;

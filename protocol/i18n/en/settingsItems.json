@@ -74,8 +74,8 @@
     "sound_output_device": "Sound Output",
     "proactive_speech": "Proactive Interaction",
     "voice_provider": "Voice Synthesis",
-    "gsv_variant": "Synthesis Mode",
     "voice_model_source": "Model Download Source",
+    "voice_unload_after": "Free the Voice Model When Idle",
     "voice_inline_sounds": "Sounds in Speech",
     "screen_context_level": "Screen Reading Detail",
     "share_page_text": "Allow Reading Web Page Text",
@@ -213,12 +213,14 @@
       "breeze_cpp": "Breeze │ Built-in",
       "breeze_api": "Breeze server",
       "gsv_api": "GPT-SoVITS API",
-      "openai_speech": "OpenAI-Compatible API",
-      "gsv_remote": "Lip Sync Interface"
+      "openai_speech": "OpenAI-Compatible API"
     },
-    "gsv_variant": {
-      "v5turbo": "Fast turbo",
-      "v5dev": "Detailed dev"
+    "voice_unload_after": {
+      "1": "After 1 minute",
+      "5": "After 5 minutes",
+      "15": "After 15 minutes",
+      "60": "After 1 hour",
+      "never": "Never (keep loaded)"
     },
     "voice_model_source": {
       "auto": "Automatic",
@@ -281,7 +283,6 @@
     "hotkeyNeedsPermission": "Shortcut {{keys}} needs the Input Monitoring permission turned on in System Settings before it can work",
     "loginDev": "The Windows portable version and development builds can’t open at login. To use this, open the app installed with the installer",
     "noBust": "This Operator’s version does not support Upper Body framing yet",
-    "launchKey": "“{{key}}” is a launch setting; change it in the config file",
     "notHere": "“{{id}}” cannot be changed here",
     "choices": "Allowed values: {{list}}",
     "choice": "{{value}} ({{label}})",
@@ -292,7 +293,6 @@
     "proxyRule": "Must start with http://, https://, socks5:// or socks5h:// and hold only a host and port, without credentials; or leave it empty",
     "boolRule": "Allowed values: true / false",
     "cannotSet": "“{{label}}” cannot be set to {{value}}: {{allowed}}",
-    "palette": "Search",
     "hotkeyTaken": "{{keys}} is already used by “{{other}}”"
   }
 }

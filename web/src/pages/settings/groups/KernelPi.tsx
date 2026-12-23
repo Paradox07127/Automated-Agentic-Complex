@@ -26,7 +26,7 @@ const toolMissing = (why: string): why is (typeof PI_TOOL_MISSING)[number] => (P
 /** A path picked with the system's picker, saved at once; `none`: what is said when nothing was picked. */
 export function PathRow({ id, desc, off, value, pick, none }: { id: 'workspace' | 'exe'; desc: string; off?: string; value: string; pick: (files: AgenticComplexBridge['files']) => Promise<PickedHandle | null>; none: string }) {
   const { t } = useTranslation('settingsGroups');
-  const { model, ro, caps } = useSettings();
+  const { model, ro } = useSettings();
   const choose = () =>
     pick(getBridge().files).then(
       (h) => (h ? void model.setHandle(id, h) : model.notify({ message: none })),
@@ -42,7 +42,7 @@ export function PathRow({ id, desc, off, value, pick, none }: { id: 'workspace' 
       control={
         <>
           <code className={styles.path}>{value}</code>
-          <Btn size="sm" disabled={ro || !caps.nativeFilePicker} disabledReason={!caps.nativeFilePicker ? t('shared.noFilePicker') : t('shared.cantOperate')} onClick={() => void choose()}>
+          <Btn size="sm" disabled={ro} disabledReason={t('shared.cantOperate')} onClick={() => void choose()}>
             {t('shared.choose')}
           </Btn>
         </>

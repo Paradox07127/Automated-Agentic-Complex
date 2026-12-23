@@ -2,7 +2,7 @@
   "general": {
     "uiLang": {
       "desc": "The language of the main window, desktop bubbles and menus",
-      "info": "System uses the first of your system’s preferred languages that the app supports, or English when it supports none. While Reply Language is Follow the Chat and the Operator is not speaking with a voice, replies also start in this language."
+      "info": "System uses the first of your system’s preferred languages that the app supports, or English when it supports none. While Reply Language is Follow the Chat, replies also start in this language."
     }
   },
   "listSep": ", ",
@@ -97,52 +97,6 @@
     }
   },
   "api": {
-    "reason": {
-      "invalid_runtime_settings": "The settings are not valid",
-      "provider_not_supported_by_harness": "This AI engine doesn’t support that provider",
-      "handle_required": "Pick the executable again with “Choose”",
-      "invalid_base_url": "The API URL must start with https:// (http works on this computer)",
-      "invalid_output_budget": "Reply length must be between 128 and 32768",
-      "invalid_pattern": "The title rule isn’t a valid regular expression",
-      "invalid_payload": "The content is not valid",
-      "credentials_rejected": "The service rejected the current credentials; sign in again or update the API Key",
-      "model_access_denied": "No access to this model",
-      "provider_unreachable": "Can’t reach the model service",
-      "provider_request_failed": "The model service returned an error. Try again later; if it keeps failing, check the chosen model and API Key",
-      "sign_in_pending": "A sign-in is already in progress",
-      "hook_file_unavailable": "The background service hasn’t found this tool’s config file yet",
-      "hook_settings_unreadable_or_changed": "Another program is changing the config",
-      "invalid_scope": "The folder isn’t available",
-      "scope_expired": "This access has expired",
-      "no_attention": "The background observation module isn’t running",
-      "acp_install_unsupported": "This agent has no package to install",
-      "acp_installer_missing": "npm or uv isn’t installed on this computer",
-      "runtime_unavailable": "The AI engine is unavailable",
-      "auth_required": "The AI engine isn’t signed in",
-      "models_unavailable": "The AI engine didn’t provide a model list",
-      "account_mismatch": "The signed-in account is not the one this sign-in profile belongs to",
-      "auth_unavailable": "The sign-in service can’t be reached right now",
-      "invalid_api_key": "The API Key is malformed or too long",
-      "invalid_context_window": "Context Length must be between 1,024 and 10,000,000",
-      "invalid_identity": "The account details from the sign-in service can’t be read",
-      "invalid_model": "The model ID is malformed or too long",
-      "invalid_pi_provider": "A Pi Catalog Provider name may use only letters, digits, - and _",
-      "invalid_provider": "This model service isn’t one the app knows",
-      "invalid_reasoning": "Thinking must be on or off",
-      "invalid_acp_agent": "No ACP agent is picked, or the picked one is no longer listed; pick one under “ACP Agent”",
-      "invalid_registration": "The registration details from the sign-in service can’t be read",
-      "invalid_revocation_endpoint": "The sign-out address from the sign-in service can’t be used",
-      "invalid_supports_images": "Image Input must be on or off",
-      "invalid_token_response": "The credentials from the sign-in service can’t be read",
-      "llm_ensure_failed": "The Self-Hosted Model API didn’t start",
-      "llm_service_off": "No address is set for the Self-Hosted Model API (Compatible API)",
-      "sign_in_denied": "The sign-in was declined",
-      "sign_in_expired": "The sign-in waited too long and expired; sign in again",
-      "unknown_profile": "This sign-in profile can’t be found",
-      "model_list_unavailable": "This model service gave no usable model list; enter the model ID yourself",
-      "semantic_incomplete": "The model didn’t return a complete answer",
-      "model_error": "The reply was malformed or cut off; try another model"
-    },
     "noNative": "The settings service isn’t responding",
     "offline": "Background service not running",
     "refused": "The background service didn’t accept this change",
@@ -212,11 +166,6 @@
     "deletes": "Turning Off Deletes Data",
     "restart": "⟳ Applies After Restart"
   },
-  "helper": {
-    "title": "System Helper",
-    "reason": "The system helper features this needs weren’t found. Check that the matching system permissions are granted.",
-    "action": "View System Permissions"
-  },
   "search": {
     "placeholder": "Search settings",
     "deletes": "Deletes Data",
@@ -238,7 +187,8 @@
     "unreadTip": "{{label}}: not read from the background service yet",
     "unread": "Not Read",
     "pluginOff": "{{plugin}} is off. Turn it on in {{group}}",
-    "turnOnAbove": "Turn on {{plugin}} in Features"
+    "turnOnAbove": "Turn on {{plugin}} in Features",
+    "voiceNeedsMacos": "Voice input needs macOS 26 or later"
   },
   "overlays": {
     "failed": "Couldn’t finish “{{action}}”: {{reason}}. Try again; if it keeps happening, copy the diagnostics"
@@ -267,7 +217,7 @@
     "confirm": "Turn Off and Delete"
   },
   "voiceSlow": {
-    "title": "Turn on Voice anyway?",
+    "title": "Turn on Operator Voice Output anyway?",
     "note": "This computer has no suitable dedicated graphics card, so Voice will be slow: each line may take five or six seconds to start.",
     "confirm": "Turn On Anyway"
   },
@@ -287,21 +237,13 @@
     "defaults": "Default settings"
   },
   "services": {
-    "problem": {
-      "urlEmpty": "Enter the service address (required), such as http://127.0.0.1:8000",
-      "scheme": "The URL must start with http:// or https://",
-      "parts": "The URL can’t contain a user name, password, query or fragment",
-      "loopback": "A local command needs a loopback address with a port",
-      "https": "Use https:// here: plain http:// only works on this computer or the local network",
-      "command": "Enter the start command"
-    },
     "saveReason": {
       "config_unreadable": "Can’t read the config file",
       "write_failed": "Couldn’t write the config file",
       "token_not_cleared": "Couldn’t clear the old voice token, so the service URL wasn’t changed",
       "unknown_service": "The app doesn’t recognize this service"
     },
-    "tokenCleared": "The Lip Sync Interface URL changed and its old token was cleared. Save the token again in Features › Voice.",
+    "tokenCleared": "The {{name}} URL changed and its old token was cleared. Save the token again in Features › Voice.",
     "tokenRemoved": "Removed the {{name}} address; its saved token or API Key was cleared too.",
     "notSaved": "Couldn’t save {{name}}: {{why}}",
     "noReply": "The app isn’t responding",
@@ -314,7 +256,6 @@
   "kernelActions": {
     "copied": "Copied: {{cmd}}",
     "ran": "Running in Terminal: {{cmd}} │ After signing in, click “Check Again”",
-    "pasteToRun": "Copied “{{cmd}}” │ A terminal can’t be opened here; paste it into a terminal, run it, then click “Check Again”",
     "switchTo": "Use {{name}}",
     "switched": "Now using {{name}}",
     "recheckFailed": "Check failed: the background service isn’t responding",
@@ -480,7 +421,6 @@
     "revoke": "Revoke",
     "revoked": "Access revoked",
     "revokeFailed": "Couldn’t revoke access",
-    "noPicker": "This platform has no native folder picker",
     "add": "Add Folder",
     "desc": "A folder you add stays allowed until you revoke it; files you drop on the Operator expire after 24 hours",
     "folder": "Folder",
@@ -629,7 +569,7 @@
     },
     "mute": "mute text only voice speech",
     "voice_volume": "volume loudness loud quiet voice",
-    "tts": "tts TTS voice service GPT-SoVITS API OpenAI compatible lip sync built-in local engine provider token test can't connect reconnect",
+    "tts": "tts TTS voice service GPT-SoVITS API OpenAI compatible built-in local engine provider token test can't connect reconnect",
     "uiLang": "interface language display language Chinese English Japanese 中文 日本語 ui_language",
     "replyLang": "reply answer language Chinese English Japanese 中文 日本語 reply_language engine speech recognition hold to talk voice language",
     "speakWhen": "speak up proactive hints only reply in chat proactive level balanced frequent quiet",
@@ -700,11 +640,11 @@
     "unpricedOut": "estimate unit price price usage unpriced_usd_per_mtok",
     "workspace": "workspace working folder folder AgenticComplex",
     "exe": "path",
-    "voiceProvider": "voice service TTS GPT-SoVITS API OpenAI compatible lip sync built-in engine local engine provider run mode voice model base model",
-    "gsvVariant": "fast detailed v5turbo v5dev built-in base model steps voice synthesis",
+    "voiceProvider": "voice service TTS GPT-SoVITS API OpenAI compatible built-in engine local engine provider run mode voice model base model",
     "voiceModelSource": "download source mirror hf-mirror Hugging Face Breeze voice model download",
+    "voiceUnload": "voice model unload free memory graphics memory keep loaded idle Breeze GPT-SoVITS",
     "voiceInlineSounds": "sounds in speech laugh sigh cough Breeze voice",
-    "svc_tts": "tts TTS voice voice service GPT-SoVITS API OpenAI lip sync URL local command advanced log token API Key test",
+    "svc_tts": "tts TTS voice voice service GPT-SoVITS API OpenAI URL local command advanced log token API Key test",
     "svc_motion": "Kimodo motion URL local command advanced log",
     "motionBackend": "motion generate chat motion generated",
     "motionAmbient": "motion idle new motion generate power plugged",
@@ -813,58 +753,9 @@
     "about-you": "profile"
   },
   "runtimeError": {
-    "native_login_required": "This AI engine isn’t signed in",
-    "missing_api_key": "No API Key saved for this service",
-    "credentials_rejected": "The service rejected the current credentials; sign in again or update the API Key",
-    "subscription_sharing_usage_limit_exceeded": "The shared subscription quota is used up",
-    "subscription_sharing_usage_unavailable": "The shared subscription quota is unavailable for now",
-    "sign_in_required": "Sign in to ChatGPT first",
-    "plan_usage_not_enabled": "ChatGPT hasn’t allowed subscription usage yet",
-    "runtime_protocol_unavailable": "The AI engine’s entry is unavailable; go to Settings › AI Engine and click “Check Again”",
-    "codex_model_catalog_unavailable": "Can’t read the AI engine’s model list; go to Settings › AI Engine and click “Check Again”",
-    "provider_profile_requires_api_key": "The selected model service needs an API Key",
-    "local_runtime_missing": "No executable found on this computer",
-    "bundled_runtime_missing": "This AI engine isn’t bundled with the app",
     "runtime_missing": "Not installed",
     "plugin_off": "Takes effect after the background service restarts",
     "runtime_discovery_pending": "Looking for local AI engines…",
-    "character_context_unavailable": "No Operator is loaded yet: import an Operator Pack on the Operator page; if one is already listed there, wait a moment",
-    "product_login_required": "This AI engine isn’t signed in within the app, or the sign-in has expired",
-    "product_login_checking": "Checking sign-in status…",
-    "product_login_not_selected": "The account source isn’t set to “Sign In Within the App”",
-    "login_pending": "A sign-in is already in progress; finish or cancel it first",
-    "login_denied": "Sign-in not completed: canceled or not authorized in the browser",
-    "login_timeout": "Sign-in timed out (not completed in the browser within 5 minutes); try again",
-    "login_rejected": "The AI engine refused to start sign-in; update the tool and try again",
-    "login_failed": "The sign-in process quit unexpectedly; try again. If it still fails, sign in from a terminal and switch to “Reuse Local CLI Sign-In”",
-    "browser_unavailable": "Can’t open the system browser; set a default browser first",
-    "deepseek_desktop_missing": "DeepSeek app not found; download and install it from deepseek.com first",
-    "logout_failed": "Sign-out timed out (not completed within 30 seconds); try again",
-    "logout_unsupported": "This ACP agent can’t sign out within the app; sign out its own way",
-    "unknown_auth_method": "This ACP agent doesn’t offer this sign-in method; click “Check Again” and try again",
-    "local_node_missing": "No Node executable found on this computer",
-    "pi_provider_model_required": "Pi needs both a service provider and a model",
-    "pi_connection_missing": "Pi has no usable connection: set a service provider, or set up a ChatGPT subscription or API Key in Settings › AI Engine",
-    "pi_models_unreadable": "Pi’s models.json cannot be read; check the file’s format",
-    "acp_agent_missing": "No ACP agent selected, or the selected agent no longer works",
-    "acp_auth_required": "This ACP agent isn’t signed in",
-    "missing_anthropic_api_key": "No Anthropic API Key saved",
-    "missing_provider_api_key": "No API Key saved for this service",
-    "unsupported_anthropic_endpoint": "API credentials only work with Anthropic’s official URL",
-    "secret_store_unavailable": "Can’t access the system credential store",
-    "credential_permissions": "Can’t read the local credentials file",
-    "runtime_settings_unreadable": "Can’t read the AI engine settings file",
-    "model_no_tools": "This model can’t use tools: the Operator can only chat. Choose another model in AI Engine",
-    "local_no_auth_requires_compatible": "“Local, No Key Needed” only works with a compatible API",
-    "unauthenticated_provider_requires_loopback": "A connection without a key only works with a local loopback address",
-    "native_login_requires_native_provider": "A compatible API can’t reuse the local CLI sign-in",
-    "select_model": "No model selected",
-    "credentials_missing": "No API Key set up for this connection",
-    "pi_model_unavailable": "Pi can’t find the selected model",
-    "pi_runtime_unavailable": "Pi failed to start; check again",
-    "sdk_startup_timeout": "The AI engine took too long to start; check again",
-    "pi_runner_error": "Pi ran into an error; check again",
-    "pi_node_version_mismatch": "Node is too old; Pi needs 22.19 or later",
     "unknown": "The AI engine is unavailable for an unknown reason. Click Check Again; if it persists, copy diagnostic info in Settings › About"
   },
   "runtimeFix": {
@@ -978,7 +869,7 @@
     "webSearchKey": "The key for the search service you picked; saved when you press Enter or click elsewhere",
     "voiceMode": "Where this voice service runs",
     "lookScale": "How large the Operator appears on your desktop",
-    "quietRange": "The Operator won’t start a conversation during this time"
+    "quietRange": "Do Not Disturb turns on by itself during this time"
   },
   "feature": {
     "liveKey": "Key needed",
@@ -1117,7 +1008,7 @@
       "screen_awareness": {
         "tabs": "The Recap and Projects tabs",
         "key": "The Recap key",
-        "ring": "Do Not Disturb › Pause Observing (1 hour)",
+        "ring": "Do Not Disturb (no screen watching while it is on)",
         "brief": "The Time tab and the exclusion list"
       },
       "screen_reading": {
@@ -1186,11 +1077,6 @@
     "stops": "Turning it off stops {{names}} too.",
     "turnOn": "Turn On",
     "turnOff": "Turn Off",
-    "observePause": "Pause Observing for 1 Hour",
-    "observeResume": "Resume Observing (Paused Until {{time}})",
-    "observePauseFailed": "Observing wasn't paused: {{reason}}. Please try again in a moment",
-    "observeResumeFailed": "Observing didn't resume: {{reason}}. Please try again in a moment",
-    "observeHeld": "Observing stays paused until {{time}}: Do Not Disturb is on. To observe now, right-click her and pick End DND",
     "cliPath": "Command-Line Program Path",
     "turnOnWith": "Turn on with {{names}}",
     "pickKernel": "Pick an engine on AI Engine",

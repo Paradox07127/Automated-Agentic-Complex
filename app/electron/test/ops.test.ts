@@ -2,7 +2,7 @@
 // a wipe or a failed request leaves behind.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir, userInfo } from 'node:os';
@@ -16,7 +16,6 @@ import { checkRequest, isExportPath, RouteTable, swapHandles } from '../src/comm
 import { current, ROWS, settingValues } from '../src/common/settings.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
-import { adoptPasted, dropOldPasted, PASTED_KEEP_MS } from '../src/main/ops/adopt.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { localPath, shellPlatform } from '../src/main/platform/index.ts';
 import { opsContext } from './ops-context.ts';
@@ -62,7 +61,7 @@ test('a page reaches only its own routes, and names a file only by the handle th
   assert.equal(code('GET', '/trace/turns?since=2026-11-20T10%3A00%3A00%2B08%3A00'), 'ok');
   // `new URL` reads `%2e%2e` as `..` and `\` as `/`.
   for (const path of ['/schedules/%2e%2e\\character\\runtime', '/a/../health', '//health', '/schedules/.']) assert.equal(code('PUT', path), 'invalid_path', path);
-  assert.equal(code('PUT', '/observation/paused', 'stack'), 'surface_not_allowed');
+  assert.equal(code('PUT', '/motion/settings', 'stack'), 'surface_not_allowed');
   assert.ok(isExportPath('/trace/turns/t-1?with_text=1') && isExportPath('/memory/export?owner=own%3Aa%2Fb'));
   for (const path of ['/trace/turns/%2e%2e\\%2e%2e\\memory', '/memory', '/memory/export?owner=a&scope=all']) assert.ok(!isExportPath(path), path);
 
@@ -139,20 +138,7 @@ test('a pasted file stays with the page while agentd did not take it, and on dis
   assert.equal(keys.length, count);
 });
 
-test('a pasted image sent long after its paste stays as long after its sending as agentd may read it, then goes', async (t) => {
-  const dir = scratch(t), page = new PageSession(() => {});
-  const [pasted] = await adoptPasted([{ type: 'image/png', data: new Uint8Array([0x89, 0x50, 0x4e, 0x47]).buffer }], page, join(dir, 'pasted'));
-  const entry = page.picked.get(pasted!.handle)!, pastedAt = (Date.now() - PASTED_KEEP_MS + 3600_000) / 1000;
-  utimesSync(entry.path, pastedAt, pastedAt);
-  entry.purpose = 'session_cwd';
-  await caller(opsContext(dir, { agentd: fakeAgentd(() => ({ status: 201 })) }), page)('agentd.request', 'POST', '/sessions', { cwd: { handle: pasted!.handle } });
-  dropOldPasted(dir, Date.now() + 2 * 3600_000);
-  assert.ok(existsSync(entry.path));
-  dropOldPasted(dir, Date.now() + PASTED_KEEP_MS + 60_000);
-  assert.ok(!existsSync(entry.path));
-});
-
-test('a page cannot delete all data and an export with the text asks first; an export serves memory and turns only', async (t) => {
+test('a page\'s delete of all data and an export with the text ask first; an export serves memory and turns only', async (t) => {
   const sent: string[] = [], call = caller(opsContext(scratch(t), { confirm: async () => false, agentd: fakeAgentd((_m, path) => { sent.push(path); return { status: 200 }; }),
     dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => true } }));
   assert.equal(codeOf(await call('agentd.request', 'POST', '/reset', { confirm: 'delete all local data' })), 'surface_not_allowed');
@@ -168,11 +154,12 @@ test('复制诊断信息 holds states and error codes, no title, path or message
   writeFileSync(join(dir, 'logs', 'crashes', 'new', '7f3a.dmp'), '秘密');
   writeFileSync(join(dir, 'logs', 'error.jsonl'), `${JSON.stringify({ t: '2026-12-03T10:00:00.000+08:00', component: 'host', code: 'host_exit',
     message: 'Uncaught 秘密', detail: '/Users/u/秘密.txt', count: 2 })}\nnot json 秘密\n`);
-  writeFileSync(join(dir, 'logs', 'companion.log'), 'open /Users/u/秘密.txt failed\n');
+  writeFileSync(join(dir, 'logs', 'agentd-error.jsonl'), `${JSON.stringify({ t: '2026-12-03T09:00:00.000+08:00', component: 'memory', code: 'store_failed',
+    message: '秘密', detail: '/Users/u/秘密.txt' })}\n`);
   let copied = '';
   await caller(opsContext(dir, { clipboard: { writeText: (text) => { copied = text; } }, supervisor: { state: () => ({ kind: 'running' }), pid: () => 1,
     restartSoon: () => {}, restart: () => {}, avatar: () => ({ kind: 'failed', reason: '打开 秘密.txt 失败', code: 'host_exit', detail: '秘密' }) } }))('app.action', 'copy_diagnostics');
-  assert.match(copied, /failed\(host_exit\)[^]*host host_exit ×2[^]*\n7f3a\.dmp$/);
+  assert.match(copied, /failed\(host_exit\)[^]*host host_exit ×2[^]*memory store_failed ×1[^]*\n7f3a\.dmp$/);
   assert.doesNotMatch(copied, /秘密|Uncaught|\/Users/);
 });
 
@@ -183,7 +170,7 @@ test('settings.save writes only what changed, says what was not applied, and a f
   const save = ((call) => (changes: unknown) => call('settings.save', changes))(caller(opsContext(dir, {
     saved: { fps: () => {}, hotkey: (...a) => { hotkeys.push(a); }, touch: () => { throw new Error('touch port broke'); } },
     loginItem: { enabled: () => login, set: (on) => { if (on) login = on; } } })));
-  assert.equal(await save({ 'beh.pat': false }), 'failed');
+  assert.equal(await save({ 'beh.pat': false }), 'op_failed');
   assert.deepEqual(await save({ mute: true, login: true, 'plugins.daily_brief': true, hk_quick: '⌃⌥K' }),
     { restart: 'backend', values: { login: true, mute: true, 'plugins.daily_brief': true, hk_quick: '⌃⌥K' }, notApplied: [] });
   assert.deepEqual([login, hotkeys], [true, [['hotkey_quick_input', 'control+option+k']]]);
@@ -262,7 +249,7 @@ test('services.save asks before a new command or folder runs; a no or an unreada
   const done = async () => ({ ok: true as const, line: null });
   const call = caller(opsContext(dir, { confirm: async (text) => { asked.push(text); if (answer) writeFileSync(path, meanwhile); return answer; },
     services: { view: () => ({ mode: 'off', state: null, pid: null, detail: null, reachable: null }), start: done, stop: done, restart: done, saved: (id) => { started.push(id); } } }));
-  const save = async (record: object) => errorOf(await call('services.save', 'tts', record));
+  const save = async (record: object) => errorOf(await call('services.save', 'tts_api', record));
   assert.equal(await save(LOCAL), 'declined');
   assert.ok(asked[0]!.includes('/bin/sh -c x') && asked[0]!.includes('/srv'));
   assert.deepEqual([configOf(dir), started], [{}, []]);
@@ -270,7 +257,7 @@ test('services.save asks before a new command or folder runs; a no or an unreada
   answer = true;
   assert.equal(await save(LOCAL), undefined);
   const { mute, services } = configOf(dir) as { mute: boolean; services: Record<string, { command?: string[] }> };
-  assert.deepEqual([mute, services.tts!.command, Object.keys(services).sort(), started], [true, LOCAL.command, ['motion', 'tts'], ['tts']], 'config.json as it is once she said yes');
+  assert.deepEqual([mute, services.tts_api!.command, Object.keys(services).sort(), started], [true, LOCAL.command, ['motion', 'tts_api'], ['tts_api']], 'config.json as it is once she said yes');
   answer = false;
   assert.equal(await save(LOCAL), undefined, 'unchanged');
   for (const changed of [{ ...LOCAL, command: ['/bin/sh', '-c', 'y'] }, { ...LOCAL, cwd: '/tmp' }]) assert.equal(await save(changed), 'declined');
@@ -281,7 +268,7 @@ test('services.save asks before a new command or folder runs; a no or an unreada
 });
 
 test('a voice service at another address loses the token installed for the old one, its own only; when either file cannot change, neither does', async (t) => {
-  const url = 'http://127.0.0.1:19888', other = 'https://gpu-box:19888', ids = ['tts', 'tts_api', 'tts_openai', 'tts_breeze'];
+  const url = 'http://127.0.0.1:19888', other = 'https://gpu-box:19888', ids = ['tts_api', 'tts_openai', 'tts_breeze'];
   for (const id of ids) {
     const dir = scratch(t, { services: { [id]: { mode: 'url', url } } }), path = join(dir, 'config.json');
     const token = (of: string) => join(dir, `${of}-token.ref`);

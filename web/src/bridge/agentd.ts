@@ -1,10 +1,9 @@
 // Shared agentd request helper: body defaults and the thrown error shape every page uses.
-import type { AgentJobRequestRequest, AgentJobResponse, CharacterBindingResponse, ObservationMeetingStateResponse, ObservationQuietResponse } from './agentd-routes.generated';
+import type { AgentJobRequestRequest, AgentJobResponse, CharacterBindingResponse, ObservationQuietResponse } from './agentd-routes.generated';
 import { getBridge } from './index';
 import type { AgentdHeaders, AgentdResponse, HttpMethod, PickedHandle } from './protocol';
 import type { ActiveRun, Task } from '../domain';
-import { meeting, quiet, runCancel } from '../domain/bodies';
-import { isoToMsOrNull } from '../domain/units';
+import { quiet, runCancel } from '../domain/bodies';
 import type {
   WireBreezeReference, WireBreezeVoice, WireCharacterVoice, WireVoice, WireVoiceBaseModel, WireVoiceModels, WireVoicePreview,
   WireVoiceReference, WireVoiceTest, WireVoiceTuning,
@@ -108,12 +107,8 @@ export const put = <T>(path: string, body?: unknown) => call<T>('PUT', path, bod
 export const patch = <T>(path: string, body?: unknown) => call<T>('PATCH', path, body);
 export const del = <T>(path: string, body?: unknown) => call<T>('DELETE', path, body);
 
-/** 免打扰 until `untilMs`, null ends it; resolves with the end agentd keeps (main and stack). */
-export const setQuiet = (untilMs: number | null) =>
-  put<ObservationQuietResponse>('/observation/quiet', quiet(untilMs)).then((r) => isoToMsOrNull(r.quiet_until));
-
-/** 开会 on or off; resolves with the switch as agentd keeps it (main and stack). */
-export const setMeeting = (on: boolean) => put<ObservationMeetingStateResponse>('/observation/meeting', meeting(on)).then((r) => r.meeting);
+/** 免打扰 until `untilMs`, Infinity for until it is ended; null ends it (main and stack). */
+export const setQuiet = (untilMs: number | null) => put<ObservationQuietResponse>('/observation/quiet', quiet(untilMs));
 
 /** Clears the TTS negative cache and probes the voice again (main surface only). */
 export const resetVoice = () => post<{ tts: WireVoice }>('/voice/reset');
@@ -149,7 +144,7 @@ export const readBreezeReferences = (character: string, language: string) =>
 /** Her Breeze parameters and the defaults the unset ones take (main surface only). */
 export const readBreezeVoice = (character: string) => get<WireBreezeVoice>(`/characters/${seg(character)}/voice/breeze`);
 
-/** Synthesizes a short line on `url` (or the running address) without playing it (main surface only). */
+/** Synthesizes a short line on the running voice without playing it (main surface only). */
 export const testVoice = (body: { token?: string }) => post<WireVoiceTest>('/voice/test', body);
 
 /** The voice a character speaks with, from her effective binding; null when neither her package nor the user names one (main surface only). */
@@ -163,8 +158,8 @@ export const readCharacterVoice = (character: string) => get<WireCharacterVoice>
 export const previewVoice = (body: { character: string; text: string; tuning: WireVoiceTuning; emotion?: string }) => post<WireVoicePreview>('/voice/preview', body);
 
 /** A reference clip of one of her profiles (main surface only). */
-export const readVoiceReference = (character: string, profile: string, id: string) =>
-  get<WireVoiceReference>(`/voice/reference?${new URLSearchParams({ character, profile, id }).toString()}`);
+export const readVoiceReference = (character: string, id: string) =>
+  get<WireVoiceReference>(`/voice/reference?${new URLSearchParams({ character, id }).toString()}`);
 
 /** Idempotency-Keys of the jobs agentd may have taken without the page hearing back, by sent body; `at` ms of the first send. */
 const unanswered = new Map<string, { key: string; at: number }>();

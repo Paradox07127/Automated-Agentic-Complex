@@ -186,8 +186,9 @@ export class DesktopSurfaces {
   }
 }
 
-/** Seconds; `aboveMargin` in points. `seatInterval`: each 60 Hz tick, less the timer's whole-millisecond rounding. */
-export const TRACKING = { snapshotInterval: 0.5, trackInterval: 1 / 30, seatInterval: 0.015, keepalive: 0.1, maxTracks: 4,
+/** Seconds; `aboveMargin` in points. `seatInterval`: each 60 Hz tick, less the timer's whole-millisecond rounding,
+ *  until the window she sits on has kept still for `still`. */
+export const TRACKING = { snapshotInterval: 0.5, trackInterval: 1 / 30, seatInterval: 0.015, still: 0.5, keepalive: 0.1, maxTracks: 4,
   requestsPerSecond: 10, aboveMargin: 40, maxAbove: 8 } as const;
 
 export type SurfaceMessage = { kind: 'surfaces'; seq: number; windows: SurfaceWindow[] } | { kind: 'surface'; update: SurfaceUpdate };
@@ -195,7 +196,7 @@ export type SurfaceMessage = { kind: 'surfaces'; seq: number; windows: SurfaceWi
 const gone = (trackId: string, reason: NonNullable<C2a['surface']['reason']>): SurfaceMessage => ({ kind: 'surface', update: { track_id: trackId, state: 'gone', reason } });
 const sameWindow = (a: SurfaceWindow, b: SurfaceWindow) => JSON.stringify(a) === JSON.stringify(b);
 
-interface Track { id: string; windowId: number; generation: number; last: SurfaceWindow; sentAt: number; above: Box[] | null }
+interface Track { id: string; windowId: number; generation: number; last: SurfaceWindow; movedAt: number; sentAt: number; above: Box[] | null }
 
 export class SurfaceTracking {
   private readonly surfaces: DesktopSurfaces;
@@ -219,12 +220,18 @@ export class SurfaceTracking {
     return this.attachedId;
   }
 
-  get interval(): number {
-    return this.attachedId === null ? TRACKING.trackInterval : TRACKING.seatInterval;
+  private get seat(): Track | undefined {
+    return this.tracks.find((t) => t.id === this.attachedId);
+  }
+
+  /** `pressed`: the mouse holds a window by its frame, which may move at the next tick. */
+  interval(now: number, pressed: boolean): number {
+    const seat = this.seat;
+    return seat && (pressed || now - seat.movedAt < TRACKING.still) ? TRACKING.seatInterval : TRACKING.trackInterval;
   }
 
   get attachedAbove(): Box[] | null {
-    return this.attachedId === null ? null : this.tracks.find((t) => t.id === this.attachedId)?.above ?? null;
+    return this.seat?.above ?? null;
   }
 
   attach(id: string | null): void {
@@ -283,7 +290,7 @@ export class SurfaceTracking {
       for (const p of this.pending) {
         const at = this.surfaces.presence(p.windowId);
         if (at.kind === 'listed' && (p.generation === null || p.generation === at.window.generation)) {
-          this.tracks.push({ id: p.id, windowId: p.windowId, generation: at.window.generation, last: at.window, sentAt: -Infinity, above: null });
+          this.tracks.push({ id: p.id, windowId: p.windowId, generation: at.window.generation, last: at.window, movedAt: -Infinity, sentAt: -Infinity, above: null });
         } else {
           out.push(gone(p.id, at.kind === 'listed' ? 'generation' : at.kind === 'notListed' ? 'not_listed' : 'closed'));
         }
@@ -304,6 +311,7 @@ export class SurfaceTracking {
         }
         if (at.window !== t.last && !sameWindow(at.window, t.last)) {
           t.last = at.window;
+          t.movedAt = now;
           t.sentAt = -Infinity;
         }
         if (t.id === this.attachedId) {

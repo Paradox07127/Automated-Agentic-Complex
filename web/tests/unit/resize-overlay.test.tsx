@@ -33,6 +33,18 @@ it('a typed size is kept in 50–200, says when it took the limit, and does not 
   expect(calls.act).not.toHaveBeenCalled();
 });
 
+it('Esc in a box with a typed size puts the size back; the next one leaves', () => {
+  const calls = mount();
+  const box = screen.getByRole<HTMLInputElement>('spinbutton', { name: '大小' });
+  fireEvent.change(box, { target: { value: '137' } });
+  fireEvent.keyDown(box, { key: 'Escape' });
+  expect(box.value).toBe('100');
+  expect(calls.act).not.toHaveBeenCalled();
+  fireEvent.keyDown(box, { key: 'Escape' });
+  expect(calls.act.mock.calls).toEqual([['cancel']]);
+  expect(calls.set).not.toHaveBeenCalled();
+});
+
 it('Esc and 取消 leave without saving, back to the size before this session', () => {
   const calls = mount();
   fireEvent.keyDown(window, { key: 'Escape' });

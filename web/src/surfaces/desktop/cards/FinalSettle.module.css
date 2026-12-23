@@ -205,7 +205,7 @@
   transition: background var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
 }
 
-.keys button:disabled {
+.keys button[aria-disabled='true'] {
   cursor: default;
   opacity: 0.6;
 }
@@ -214,6 +214,7 @@
   height: calc(var(--u) * 34);
 }
 
+/* jscpd:ignore-start: the dark key of another card */
 .lobby button {
   width: calc(var(--u) * 138);
   flex-direction: column;
@@ -223,12 +224,13 @@
   background: color-mix(in srgb, var(--ef-hud-solid) 92%, transparent);
   color: var(--ef-hud-ink);
 }
+/* jscpd:ignore-end */
 
 .lobby img {
   height: calc(var(--u) * 26);
 }
 
-.lobby button:hover:not(:disabled) {
+.lobby button:hover:not([aria-disabled='true']) {
   background: var(--ef-g-btn-dark-hover);
 }
 
@@ -242,7 +244,7 @@
   filter: brightness(0);
 }
 
-.again button:hover:not(:disabled) {
+.again button:hover:not([aria-disabled='true']) {
   background: var(--ef-g-btn-accent-hover);
 }
 

@@ -27,6 +27,7 @@ import { applyService } from '../settings/servicesDraft';
 import { SetRow } from '../settings/SetRow';
 import { Slab } from '../settings/Slab';
 import type { WireCatalog } from '../settings/wire';
+import type { ServiceMode } from '../../../../protocol/ui-bridge/shell.mts';
 import { backendIndicator, doneCopy } from './copy';
 import { GuideCard } from './GuideCard';
 import { KernelRow } from './KernelRow';
@@ -78,13 +79,13 @@ export function StepChar({ o }: { o: Onboarding }) {
     <div ref={roll} className={styles.roll}>
       {o.rosterError && <ErrBar message={o.rosterError} onRetry={o.readCharacters} />}
       {list.length === 0 ? (
-        !o.rosterError && <Empty size="compact" title={t('char.none')} action={<Btn disabled={importing.running} loading={o.packagePicking} onClick={o.importPackage}>{t('char.importPack')}</Btn>} />
+        o.characters && !o.rosterError && <Empty size="compact" title={t('char.none')} action={<Btn disabled={importing.running} loading={o.packagePicking} onClick={o.importPackage}>{t('char.importPack')}</Btn>} />
       ) : (
         <div className={styles.roster} role="radiogroup" aria-label={t('char.rosterLabel')} data-g="root">
           {list.map((r) => (
             <button key={r.id} type="button" role="radio" aria-checked={r.active} className={styles.rc} data-g="row" title={r.name} onClick={() => !r.active && o.pick(r.id)}>
               <span className={styles.art}>
-                <CharacterArt src={r.head ?? r.portrait} name={r.name} kind={r.head ? 'head' : 'portrait'} w={210} h={480} />
+                <CharacterArt src={r.head ?? r.portrait} name={r.name} kind={r.head ? 'head' : 'portrait'} shape="bare" w={210} h={480} />
               </span>
               {r.active && (
                 <span className={styles.chk} aria-hidden="true">
@@ -191,8 +192,8 @@ function LocalRows({ g }: { g: GuideSettings }) {
 }
 
 /** 兼容 API's address: config.json's model service, which the shell saves by its address alone and restarts the backend with. */
-function LlmUrlRow({ url, hasKey, onUrl, onSaved }: { url: string | null; hasKey: boolean; onUrl: (url: string) => void; onSaved: () => void }) {
-  const { t } = useTranslation(['settings', 'common']);
+function LlmUrlRow({ url, local, hasKey, onUrl, onSaved }: { url: string | null; local: boolean; hasKey: boolean; onUrl: (url: string) => void; onSaved: () => void }) {
+  const { t } = useTranslation(['settings', 'common', 'onboarding']);
   const { model, ro } = useSettings();
   const [typed, setTyped] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -222,6 +223,7 @@ function LlmUrlRow({ url, hasKey, onUrl, onSaved }: { url: string | null; hasKey
     <SetRow
       id="svc_llm"
       title={labelOf('apiBase')}
+      desc={local ? t('onboarding:chat.localCommand') : undefined}
       control={
         <>
           <span className={styles.url}>
@@ -256,10 +258,12 @@ function AccountRows({ g, onKey, onService }: { g: GuideSettings; onKey: () => v
   const picked = svc === 'pi_catalog' ? PI + catalogId : svc;
   if (!services.some((o) => o.value === picked)) services.push({ value: picked, label: catalogId });
   // null until the shell answers.
-  const [url, setUrl] = useState<string | null>(null);
+  const [llm, setLlm] = useState<{ mode: ServiceMode; url: string } | null>(null);
+  const url = llm && (llm.mode === 'url' ? llm.url : '');
   useEffect(() => {
     let live = true;
-    getBridge().services.read().then((r) => live && setUrl(r.llm?.mode === 'url' ? r.llm.url : ''), () => live && setUrl(''));
+    const none = { mode: 'off', url: '' } as const;
+    getBridge().services.read().then((r) => live && setLlm(r.llm ?? none), () => live && setLlm(none));
     return () => {
       live = false;
     };
@@ -296,7 +300,7 @@ function AccountRows({ g, onKey, onService }: { g: GuideSettings; onKey: () => v
         control={<Select label={labelOf('svc')} value={picked} options={services} disabled={ro} onChange={pickService} />}
       />
       {(svc === 'anthropic' || svc === 'openai') && <SetRow id="apiBase" title={labelOf('apiBase')} control={c.text('apiBase', labelOf('apiBase'), 'https://…', ro)} />}
-      {svc === 'compatible' && <LlmUrlRow url={url} hasKey={cfg?.has_key === true} onUrl={setUrl} onSaved={onService} />}
+      {svc === 'compatible' && <LlmUrlRow url={url} local={llm?.mode === 'local'} hasKey={cfg?.has_key === true} onUrl={(to) => setLlm({ mode: 'url', url: to })} onSaved={onService} />}
       {svc === 'chatgpt' ? (
         <ChatgptRow list={false} />
       ) : (

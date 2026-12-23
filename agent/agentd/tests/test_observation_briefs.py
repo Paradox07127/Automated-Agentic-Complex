@@ -82,6 +82,20 @@ class BriefTests(unittest.TestCase):
         self.assertTrue(self.service.worker_lock.acquire(timeout=10)); self.service.worker_lock.release()
         self.assertEqual([(a['period'],a['date'],a['state']) for a in self.service.attempts()],[('daily','2026-10-30','completed')])
 
+    def test_a_brief_due_under_do_not_disturb_is_written_once_that_ends_the_next_morning(self):
+        self.ready(); self.segment(); self.reply = self.findings()
+        self.service.configure({'minute': 23*60, 'weekly': False})
+        at = lambda day, hour: dt.datetime(2026,*day,hour,tzinfo=ZoneInfo('America/New_York')).timestamp()  # noqa: E731
+        self.server.clock = lambda: self.now
+        self.server.quiet_until = at((11,1),8)
+        for self.now in (at((10,31),23), at((11,1),3)):
+            self.service.tick()
+            self.assertFalse(self.service.worker_lock.locked() or self.sessions)
+        self.now = at((11,1),8)
+        self.service.tick()
+        self.assertTrue(self.service.worker_lock.acquire(timeout=10)); self.service.worker_lock.release()
+        self.assertEqual([(a['date'],a['state']) for a in self.service.attempts()],[('2026-10-30','completed')])
+
     def test_a_brief_whose_source_the_lists_hide_goes_out_nowhere_and_comes_back_as_it_was(self):
         lists = Blacklist(deny_blacklist(self.root / 'blacklist.json'))
         self.ready(); self.server.episodes.blacklist = lists

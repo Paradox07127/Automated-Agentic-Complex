@@ -8,7 +8,7 @@ import { toast } from '../../shell/toast';
 import { Btn, Field, TextArea } from '../../ui';
 import { GameSeg, Pop } from '../../ui/game';
 import { usePluginFlip } from '../settings/flip';
-import { nameOf } from './entries';
+import { nameOf, unmetOf } from './entries';
 import styles from './board.module.css';
 
 /** 新建, or 编辑 of one made here (`plugin`): a question and what is sent with it, saved as a plug-in of one action. */
@@ -20,12 +20,12 @@ export function PluginForm({ plugin, on, onSaved, onClose }: { plugin?: UserPlug
   const [prompt, setPrompt] = useState(plugin?.prompt ?? '');
   const [reads, setReads] = useState<string>(plugin?.actions[0]?.inputs[0] ?? 'none');
   const [busy, setBusy] = useState(false);
-  const readingOff = reads !== 'none' && !on('screen_reading');
+  const off = unmetOf(['light_ai|harness_bridge', ...(reads === 'none' ? [] : ['screen_reading'])], on);
   const save = async () => {
     setBusy(true);
     try {
       const { id } = await post<UserPlugin>('/plugins', { ...(plugin && { plugin_id: plugin.id }), name: name.trim(), prompt: prompt.trim(), reads });
-      if (readingOff) await flip('screen_reading', true);
+      if (off.length) await flip(off[0]!, true, off.slice(1));
       await qc.invalidateQueries({ queryKey: PLUGIN_TABLE_KEY });
       onSaved(id);
     } catch (e) {
@@ -46,7 +46,7 @@ export function PluginForm({ plugin, on, onSaved, onClose }: { plugin?: UserPlug
             {t('common:actions.cancel')}
           </Btn>
           <Btn variant="primary" minWidth={132} loading={busy} disabled={!name.trim() || !prompt.trim()} disabledReason={t('form.empty')} onClick={() => void save()}>
-            {readingOff ? t('form.saveWith', { names: nameOf('screen_reading') }) : t('common:actions.save')}
+            {off.length ? t('form.saveWith', { names: off.map((id) => nameOf(id)).join(t('listSep')) }) : t('common:actions.save')}
           </Btn>
         </>
       }

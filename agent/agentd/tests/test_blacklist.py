@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from daemon.error_record import ErrorLog  # noqa: E402
 from infra.platform import make_private_dir  # noqa: E402
-from observation.blacklist import DEFAULTS, HIDDEN, Blacklist  # noqa: E402
+from observation.blacklist import DEFAULTS, HIDDEN, Blacklist, entry_hides  # noqa: E402
 from support import assert_private  # noqa: E402
 
 
@@ -50,7 +50,7 @@ class BlacklistTest(unittest.TestCase):
     def test_control_panel_is_always_excluded_even_when_the_file_lists_nothing(self):
         # Every default was offered and the user removed them all.
         offered = {field: DEFAULTS[field] for field in ("bundle_ids", "app_names", "domains")}
-        self.path.write_text(json.dumps({"schema": 1, "bundle_ids": [], "app_names": [], "domains": [], "incognito": False,
+        self.path.write_text(json.dumps({"schema": 1, "bundle_ids": [], "app_names": [], "domains": [],
                                          "mode": "deny", "defaults_offered": offered}), encoding="utf-8")
         before = self.path.read_bytes()
         blacklist = Blacklist(self.path)
@@ -147,6 +147,18 @@ class BlacklistTest(unittest.TestCase):
                 bl.remove("bundle_ids", "lastpass.exe")
                 Blacklist(self.path)
                 self.assertNotIn("lastpass.exe", json.loads(self.path.read_text(encoding="utf-8"))["bundle_ids"])
+
+    def test_a_rule_that_names_a_folder_hides_a_windows_path_however_its_slashes_are_written(self):
+        bl = Blacklist(self.path)
+        for rule in ("work/secret-garden", "work\\secret-garden", "work\\\\secret-garden"):
+            with self.subTest(rule):
+                bl.add("title_patterns", rule)
+                self.assertTrue(bl.hides_text("C:\\work\\secret-garden"))
+                self.assertFalse(bl.hides_text("C:\\work\\orchard"))
+                for folder, hidden in (("secret-garden", True), ("orchard", False)):
+                    window = {"app": "Editor", "bundle_id": "editor.exe", "url_host": None, "title": f"plan.txt - C:\\work\\{folder}"}
+                    self.assertEqual((bl.hides(window), entry_hides("title_patterns", rule, window)), (hidden, hidden))
+                bl.remove("title_patterns", rule)
 
 
 if __name__ == "__main__":

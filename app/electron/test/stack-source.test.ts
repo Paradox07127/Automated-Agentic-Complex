@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { SystemNote } from '../src/common/notify.ts';
+import { i18n } from '../src/common/i18n.ts';
 import type { Cancel, EventSource, StreamEvent } from '../src/common/page.ts';
 import { remindersRoute } from '../src/common/stack-cards.ts';
 import { StackSource } from '../src/common/stack-source.ts';
@@ -59,7 +60,7 @@ class Harness {
 }
 
 const flush = () => new Promise((r) => setImmediate(r));
-const view = (cards: Json[], o: { notes?: string[]; pending?: number } = {}) => ({ cards, history: [], pending_count: o.pending ?? 0,
+const view = (cards: Json[], o: { notes?: string[]; pending?: number } = {}) => ({ cards, pending_count: o.pending ?? 0,
   notes: o.notes ?? [], now: 0 });
 const approval = (id: string, mode = 'sound') => ({ id, kind: 'approval', at: 1, item: {}, presentation: { mode, system_note: false } });
 const reminder = (id: string) => ({ id, kind: 'notice', variant: 'reminder', title: '交周报', at: 1, presentation: { mode: 'card', system_note: true,
@@ -76,9 +77,34 @@ test('agentd\'s stack: read at start, then each feed push; a new sounding card s
   assert.equal(h.source.presents('a1'), true);
   h.feed.push(view([approval('a1'), approval('a2', 'card')], { pending: 2 }));
   assert.equal(h.sounds, 1, 'a1 was seen, a2 does not sound');
-  h.feed.push(view([{ ...approval('a1'), outcome: { kind: 'elsewhere', at: 2 } }], { pending: 0 }));
+  h.feed.push(view([], { pending: 0 }));
   assert.equal(h.source.presents('a1'), false);
   assert.deepEqual(h.counts, [1, 2, 0]);
+});
+
+test('a finished task sounds once and she hands nothing over for it: the bubble draws no card of it', () => {
+  const h = new Harness();
+  h.source.start(h.feed);
+  h.feed.push(view([{ id: 'r-1', kind: 'review', title: '周报', task_id: 'job:j1', at: 1, presentation: { mode: 'sound', system_note: false } }], { pending: 1 }));
+  assert.deepEqual([h.sounds, h.counts, h.ids.at(-1), h.source.presents('r-1')], [1, [1], [], false]);
+});
+
+test('speech that failed keeps its reason, and each reason is told once in ten minutes', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const h = new Harness();
+  h.listen();
+  const fail = (reason: string) => h.source.speechFailed(JSON.stringify({ reason }));
+  const codes = () => (h.pushes.flatMap((p) => p.cards ?? []) as Json[]).map((c) => c.code);
+  fail('unsupported:no_reference');
+  const shown = h.cards.at(-1)!;
+  assert.equal(shown.variant, 'failed');
+  fail('unsupported:no_reference');
+  fail('timeout');
+  assert.deepEqual(codes(), ['unsupported:no_reference', 'timeout']);
+  t.mock.timers.tick(10 * 60_000);
+  fail('timeout');
+  assert.deepEqual(h.cards.map((c) => c.code), ['timeout']);
+  assert.notEqual(h.cards[0]!.id, shown.id, 'the page shows a card it put away no more');
 });
 
 test('a stack read answered after a newer stack event or a newer read is dropped', async () => {
@@ -157,7 +183,7 @@ test('agentd gone: its cards leave and its notifications are taken back; the she
   h.source.addFailure('speech-failed', '语音播报失败');
   h.source.stop();
   assert.deepEqual(h.withdrawn.at(-1), ['rem-c1']);
-  assert.deepEqual(h.cards.map((c) => c.id), ['speech-failed']);
+  assert.deepEqual(h.cards.map((c) => c.title), ['语音播报失败']);
   assert.equal(h.pushes.at(-1)!.offline, true);
   h.feed.push(view([approval('a9')]));
   assert.equal(h.card('a9'), undefined, 'a stopped source takes no stack');
@@ -186,4 +212,13 @@ test('the recognition model ask stays until 下载 or 以后再说; its result l
   h.source.setVoiceHint({ kind: 'downloadAsk', bytes: null, source: 'apple' });
   h.source.collapse('voice-hint');
   assert.equal(phase(), undefined);
+});
+
+test('the ask for the voice model says once that it replaces the tier no longer offered', () => {
+  const h = new Harness(), ask = { reason: 'base_absent', bytes_total: 790_000_000, sources: ['huggingface.co'] };
+  const words = { size: '790 MB', sources: 'Hugging Face' };
+  h.source.setVoiceBase({ ...ask, retired: true });
+  assert.equal(h.card('voice-base')?.text, i18n.t('appCommon:cards.base.askTextRetired', words));
+  h.source.setVoiceBase({ ...ask, retired: false });
+  assert.equal(h.card('voice-base')?.text, i18n.t('appCommon:cards.base.askText', words));
 });

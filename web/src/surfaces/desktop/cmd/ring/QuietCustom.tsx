@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Btn } from '../../../../ui';
+import { parseNumber } from '../../../../ui/fieldParts';
 import { DeskRow } from '../../DeskPanel';
 import panel from '../../DeskPanel.module.css';
 import styles from './RingSlot.module.css';
@@ -8,19 +9,13 @@ import styles from './RingSlot.module.css';
 const MIN = 1;
 const MAX = 1440;
 
-/** The typed minutes when they are whole minutes agentd takes, in plain or full-width digits, bare or grouped in thousands
- *  by commas; else null. */
-function customMinutes(text: string): number | null {
-  const typed = text.normalize('NFKC').trim();
-  const n = /^(\d+|\d{1,3}(,\d{3})+)$/.test(typed) ? Number(typed.replace(/,/g, '')) : NaN;
-  return n >= MIN && n <= MAX ? n : null;
-}
-
 /** 免打扰's 自定义时长 in the wheel's place. `busy`: a pick is out, so none is taken. */
 export function QuietCustom({ busy, onStart, onBack }: { busy: boolean; onStart: (minutes: number) => void; onBack: () => void }) {
   const { t } = useTranslation(['surfaces', 'common']);
   const [text, setText] = useState('90');
-  const minutes = customMinutes(text);
+  const typed = parseNumber(text);
+  // agentd takes whole minutes.
+  const minutes = Number.isInteger(typed) && typed >= MIN && typed <= MAX ? typed : null;
   const box = useRef<HTMLInputElement>(null);
   // The wheel it replaced had the keys.
   useLayoutEffect(() => {

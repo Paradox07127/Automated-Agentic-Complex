@@ -13,26 +13,6 @@ import { DELETE_WHAT, labelOf } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 
-/** What 删除所有本地数据 removes and keeps (main/ops/settings.ts wipeLocalData). */
-const WIPE: Omit<ConfirmSpec, 'onConfirm'> = {
-  get title() {
-    return i18next.t('settingsGroups:data.wipe.title');
-  },
-  danger: true,
-  get alarm() {
-    return i18next.t('settingsGroups:data.noUndo');
-  },
-  get list() {
-    return [i18next.t('settingsGroups:data.wipe.memory'), i18next.t('settingsGroups:data.wipe.tasks'), i18next.t('settingsGroups:data.wipe.logs')];
-  },
-  get note() {
-    return i18next.t('settingsGroups:data.wipe.note');
-  },
-  get confirmLabel() {
-    return i18next.t('settingsGroups:data.wipe.confirm');
-  },
-};
-
 const RANGES: Range[] = ['15m', '1h', 'today'];
 
 /** 屏幕感知's records: forget the last span of observations, or clear the whole activity record (each confirmed on the white card; through agentd). */
@@ -101,7 +81,12 @@ export function DataSections() {
   const bridge = getBridge();
   const wipe = () =>
     model.ask({
-      ...WIPE,
+      title: t('data.wipe.title'),
+      danger: true,
+      alarm: t('data.noUndo'),
+      list: [t('data.wipe.memory'), t('data.wipe.tasks'), t('data.wipe.logs')],
+      note: t('data.wipe.note'),
+      confirmLabel: t('data.wipe.confirm'),
       onConfirm: () =>
         bridge.settings.wipeLocalData().then(
           () => model.notify({ message: t('data.wipe.done'), severity: 'success' }),

@@ -7,8 +7,6 @@ export interface AvatarStats {
   /** When the host measured it (epoch ms); absent means now. */
   at?: number;
   fps: number;
-  frameMs: number;
-  cpuPercent: number;
   frameMsP95?: number;
   gpuMs?: number;
   /** High GPU load: `background` from other programs, `settings` from her own picture settings. */
@@ -34,7 +32,7 @@ export type PreviewPlacement = {
 };
 
 /** The character page's live preview, drawn by the shell over the page; main surface only. */
-export interface PreviewOps {
+interface PreviewOps {
   /** Places or moves it and plays `action`; true once the character is drawn there, false where the shell has no live preview. */
   show(at: PreviewPlacement): Promise<boolean>;
   hide(): Promise<void>;

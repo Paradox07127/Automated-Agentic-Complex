@@ -1,4 +1,4 @@
-import { bridgeFailure, failureEntry, failureLine, failureWords, parseFailure } from '../../domain/errorText';
+import { failureLine, parseFailure, shellReason } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { labelTable } from '../labelTable';
 
@@ -29,19 +29,7 @@ const BEHAVIOR: Record<string, string> = labelTable(
 
 export const hostReason = (reason: string | undefined): string => failureLine(parseFailure(reason), 'renderer');
 
-export const hostText = (e: unknown): string =>
-  i18next.t(bridgeFailure(e).code === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse');
-
-/** A rejected shell op in words: 当前版本暂不支持 for `not_implemented`, the shared table's reason for a code it has, the shell's own
- *  sentence (written in the UI's language) for `failed`; anything else reads as not finished and goes to the console as it came. */
-export function shellFailure(e: unknown): string {
-  const { code, detail } = bridgeFailure(e);
-  if (code === 'not_implemented') return i18next.t('features:character.notSupported');
-  if (code && failureEntry(code)) return failureWords({ code }).reason;
-  if (code === 'failed' && detail) return detail;
-  console.warn('shell op failed', e);
-  return i18next.t('domain:errorText.unfinished.any');
-}
+export const hostText = shellReason;
 
 /** motion_tool's reason codes for a VMD it did not import. */
 const MOTION_IMPORT_REASON: Record<string, string> = labelTable(
@@ -53,9 +41,9 @@ const MOTION_IMPORT_REASON: Record<string, string> = labelTable(
   (id) => i18next.t(`features:character.motionImport.${id}`),
 );
 
-/** A motion import failure in words; `internal` shows motion_tool's detail, the only place it says the cause. */
+/** A motion import failure in words; `internal` shows motion_tool's detail, the only place it says the cause, `failed` the shell's sentence. */
 export const motionImportReason = (reason: string, detail: string | undefined): string =>
-  MOTION_IMPORT_REASON[reason] ?? (reason === 'internal' && detail ? detail : hostReason(reason));
+  MOTION_IMPORT_REASON[reason] ?? ((reason === 'internal' || reason === 'failed') && detail ? detail : hostReason(reason));
 
 const MOTION_WARNING: Record<string, string> = labelTable(
   ['bones_filled', 'unmapped_bones', 'expressions_not_applied', 'bone_moves_ignored', 'look_at_ignored', 'fingers_rest', 'other'] as const,

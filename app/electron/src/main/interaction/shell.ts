@@ -66,7 +66,7 @@ export function interactionShell(o: InteractionOptions): Interaction {
     }, RUN_END_MS);
   };
 
-  const changed = () => new Error(i18n.t('appMain:interaction.changed'));
+  const changed = () => new BridgeFailure('failed', i18n.t('appMain:interaction.changed'));
 
   const toggle = async (key: string, row: string, on: string, off: string) => {
     const r = await o.saveSettings({ [row]: o.settings()[key] !== on ? on : off });
@@ -94,14 +94,14 @@ export function interactionShell(o: InteractionOptions): Interaction {
       claimRitual: () => claimRitual(null, null),
       gift: async () => {
         const link = o.link;
-        if (!link) throw new Error(i18n.t('appMain:shared.noLink'));
+        if (!link) throw new BridgeFailure('failed', i18n.t('appMain:shared.noLink'));
         const character = link.currentCharacter;
         if (character === null) throw changed();
         const list = await link.actions(character);
         if (link.currentCharacter !== character || list.character !== character) throw changed();
         const gift = giftAction(list.actions);
-        if (!gift || gift.missing !== null) throw new Error(gift?.missing ?? i18n.t('appMain:interaction.noGift'));
-        if (gift.section === 'move') throw new Error(i18n.t('appMain:shared.notPlayable'));
+        if (!gift || gift.missing !== null) throw new BridgeFailure('failed', gift?.missing ?? i18n.t('appMain:interaction.noGift'));
+        if (gift.section === 'move') throw new BridgeFailure('failed', i18n.t('appMain:shared.notPlayable'));
         await link.playAction(character, gift.id, 1, false);
         void o.request('POST', '/interaction/gift', { action_id: gift.id }).then((r) => r.status, () => 0).then((status) => {
           if (status !== 202) o.log(`GIFT action_id=${gift.id} status=${status}`);

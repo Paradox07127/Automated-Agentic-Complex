@@ -2,18 +2,14 @@
 // pick, agentd's `/say` limit, and the chip's, console's and wheel's page geometry in CSS px.
 
 export const DESKTOP_ACTIONS = [
-  'look', 'hide', 'show', 'clickThroughAll',
-  /** Her wheel's 暂停观察 1 小时: agentd keeps the pause from the desktop panels. */
-  'pauseObservation',
-  /** Her wheel's 结束免打扰: the pause ends now. */
-  'resumeObservation',
+  'look', 'hide', 'show',
   'gift', 'freeRoam', 'resetPosition',
   /** Her wheel's 调整大小: the resize frame on her. */
   'resize',
   /** Her wheel's 拍照: the photo bar under her. */
   'photo',
   'quit', 'resetBoxes', 'openStack', 'claimRitual', 'quickInput',
-  /** 说话 on her hover buttons: `start` as a press of the push-to-talk key, `stop` as its release. */
+  /** 说话 on her hover buttons, `arg` a PressPhase. */
   'talk',
   /** 停止 on her wheel: ends the user's play on her, whichever page or panel started it. */
   'stopPlay',
@@ -30,6 +26,11 @@ export const DESKTOP_ACTIONS = [
   'collaborate',
 ] as const;
 export type DesktopActionName = typeof DESKTOP_ACTIONS[number];
+
+/** What a microphone button tells the shell, which decides when the take ends: `down` its press, `up` its release, `end` a
+ *  press cut off, or its page going on without it. */
+export const PRESS_PHASES = ['down', 'up', 'end'] as const;
+export type PressPhase = typeof PRESS_PHASES[number];
 
 /** Her gift actions in order of preference. */
 export const GIFT_IDS = ['receive_gift', 'library_interact_receive_gift', 'interact_receive_gift'];

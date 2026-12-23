@@ -1,5 +1,6 @@
 /* The native range sits on top, transparent, its thumb as wide as the handle so a click maps to the handle's place. */
 .slider {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: var(--ef-sp-12);

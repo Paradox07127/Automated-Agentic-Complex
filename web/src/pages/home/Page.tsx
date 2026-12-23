@@ -146,7 +146,7 @@ export function HomePage() {
     [snap, now, act.decided],
   );
   const shell = useRuntimeSnapshot();
-  const conn = connOf(shell?.agentd_connection ?? null, snapshotOn ? q : nowQ);
+  const conn = connOf(shell?.agentd_connection ?? null, snapshotOn ? q : { data: shell ?? undefined, isError: false });
 
   useEffect(() => {
     let alive = true;
@@ -225,7 +225,7 @@ export function HomePage() {
   };
   const character = routeOf('character');
   const worn = useLook().id;
-  const roster = useRoster(getBridge().capabilities.avatar);
+  const roster = useRoster();
   const who = roster.data?.find((c) => c.active);
   const outfit = who?.appearances.find((a) => a.id === worn)?.name ?? null;
   const settings = routeOf('settings');

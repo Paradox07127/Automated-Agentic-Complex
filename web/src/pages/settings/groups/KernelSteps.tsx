@@ -15,7 +15,7 @@ import { SetSection } from '../SetSection';
 import { breakLabel } from './KernelCard';
 import styles from './KernelSteps.module.css';
 
-export const LIGHT = 'plugins.light_ai';
+const LIGHT = 'plugins.light_ai';
 export const OTHERS = 'plugins.harness_bridge';
 
 export type StepId = 'who' | 'account' | 'model';

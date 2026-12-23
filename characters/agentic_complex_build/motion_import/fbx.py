@@ -54,10 +54,10 @@ def _sample(path, take):
     return header['takes'], [node['name'] for node in header['nodes']], [node['parent'] for node in header['nodes']], G
 
 
-def load(path, take=0, options=None):
+def load(path, take=0):
     """The take on the canonical joints, its nodes mapped by name."""
     takes, names, parents, G = _sample(path, take)
-    mapping, chain, unmapped = map_skeleton(names, parents, (options or {}).get('bone_map'))
+    mapping, chain, unmapped = map_skeleton(names, parents)
     used = sorted(set(mapping.values()) | set(chain)); column = {k: c for c, k in enumerate(used)}
     G = G[:, used]; xyz = G[..., :3, 3]; R = rotations(G) @ np.swapaxes(rotations(G[:1]), -1, -2)
     columns = {name: column[k] for name, k in mapping.items()}; fingers = finger_arrays(columns, xyz, R)

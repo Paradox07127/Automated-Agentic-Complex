@@ -2,7 +2,7 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import { QueryClientContext } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
 import { pad2 } from '../../../../protocol/ui-bridge/time.mts';
-import { getBridge, type CharacterAppearance, type CharacterLayer } from '../../bridge';
+import { getBridge, type CharacterAppearance, type CharacterEntry, type CharacterLayer } from '../../bridge';
 import { AgentdCallError } from '../../bridge/agentd';
 import { ROSTER_KEY } from '../../data/roster';
 import { Btn, ErrBar, Fold, Pill, SecHead, SRow, Switch } from '../../ui';
@@ -27,6 +27,8 @@ interface LookPaneProps {
   tab: LookTab;
   character: string;
   appearances: CharacterAppearance[];
+  /** Her outfits the package lacks. */
+  missing: NonNullable<CharacterEntry['missingOutfits']>;
   lookId: string;
   onWear: (l: CharacterAppearance) => void;
   layers: CharacterLayer[];
@@ -136,7 +138,7 @@ export function LookPane(p: LookPaneProps) {
   const { t } = useTranslation(['character', 'common']);
   const { outfit, importing } = p;
   const theme = useAppTheme();
-  const [removeLook, setRemoveLook] = useState<CharacterAppearance | null>(null);
+  const [removeLook, setRemoveLook] = useState<Pick<CharacterAppearance, 'id' | 'name'> | null>(null);
   const [picked, setPicked] = useState<{ id: string; over: string } | null>(null);
   const [removeOf, setRemoveOf] = useState(p.character);
   if (removeOf !== p.character) {
@@ -152,7 +154,8 @@ export function LookPane(p: LookPaneProps) {
   const running = importing.running && importing.kind === 'outfit';
   const worn = p.appearances.find((l) => l.id === p.lookId);
   if (picked && picked.over !== p.lookId) setPicked(null);
-  const shown = p.appearances.find((l) => l.id === picked?.id) ?? worn;
+  const waiting = p.missing.find((l) => l.id === picked?.id);
+  const shown = waiting ? undefined : (p.appearances.find((l) => l.id === picked?.id) ?? worn);
   const shownImported = shown?.kind === 'imported';
   const picker = getBridge().capabilities.nativeFilePicker;
   // The thumbnails are taken after an import or on first open: the roster is read again on entering and when the shell says hers changed.
@@ -168,6 +171,11 @@ export function LookPane(p: LookPaneProps) {
       : [l.desc, l === worn && p.mods ? t('look.switchCount', { count: p.mods.length }) : '', l.importedAt != null ? t('look.importedOn', { date: monthDay(l.importedAt) }) : '']
           .filter(Boolean)
           .join(' · ');
+  const deleteKey = (l: Pick<CharacterAppearance, 'id' | 'name'>) => (
+    <Btn size="sm" loading={outfit.removing && removingId === l.id} disabled={outfitBusy || importing.running} disabledReason={outfit.removing ? t('look.removing') : t('heads.importing')} onClick={() => setRemoveLook(l)}>
+      {outfit.removing && removingId === l.id ? t('look.deleting') : t('look.delete')}
+    </Btn>
+  );
 
   return (
     <section className={styles.look} aria-label={t('look.label')} data-g="bottomMenu" inert={p.ro != null || undefined} data-ro={p.ro != null || undefined}>
@@ -179,10 +187,10 @@ export function LookPane(p: LookPaneProps) {
               variant="panel"
               hue="ink"
               title={t('look.wardrobe')}
-              count={t('look.wardrobeCount', { count: p.appearances.length })}
+              count={t('look.wardrobeCount', { count: p.appearances.length + p.missing.length })}
               right={
                 picker && (
-                  <Btn size="sm" icon="plus" disabled={keyOff != null} disabledReason={keyOff ?? undefined} onClick={outfit.run}>
+                  <Btn size="sm" icon="plus" disabled={keyOff != null} disabledReason={keyOff ?? undefined} onClick={() => outfit.run()}>
                     {t('look.importKey')}
                   </Btn>
                 )
@@ -209,12 +217,36 @@ export function LookPane(p: LookPaneProps) {
                   </div>
                 );
               })}
+              {p.missing.map((l, i) => (
+                <div key={l.id} data-look={l.id} data-imported>
+                  <FitCell label={l.name} source="imported" mark="MOD" pending pressed={false} i={p.appearances.length + i} onClick={() => setPicked({ id: l.id, over: p.lookId })} />
+                </div>
+              ))}
               {picker && (
-                <FitAdd label={running || outfit.state === 'busy' ? t('importPane.running') : t('look.importMod')} progress={running ? importing.fraction : undefined} disabledReason={keyOff ?? undefined} onClick={outfit.run}>
+                <FitAdd label={running || outfit.state === 'busy' ? t('importPane.running') : t('look.importMod')} progress={running ? importing.fraction : undefined} disabledReason={keyOff ?? undefined} onClick={() => outfit.run()}>
                   {running && <MicroLabel>{importStageLabel(importing.stage)}</MicroLabel>}
                 </FitAdd>
               )}
             </div>
+            {waiting && (
+              <div className={styles.detail} role="region" aria-label={waiting.name} data-look-detail={waiting.id}>
+                <SelPlate
+                  source="imported"
+                  title={waiting.name}
+                  sub={t(waiting.folder ? 'look.notThisVersion' : 'look.needsFolder')}
+                  actions={
+                    <>
+                      {picker && (
+                        <Btn size="sm" disabled={keyOff != null} disabledReason={keyOff ?? undefined} onClick={() => outfit.run(waiting.id)}>
+                          {t('look.chooseFolder')}
+                        </Btn>
+                      )}
+                      {deleteKey(waiting)}
+                    </>
+                  }
+                />
+              </div>
+            )}
             {shown && (
               <div className={styles.detail} role="region" aria-label={shown === worn ? t('look.worn', { name: shown.name }) : shown.name} data-look-detail={shown.id}>
                 <SelPlate
@@ -229,9 +261,7 @@ export function LookPane(p: LookPaneProps) {
                             {t('operator.tab.mods')}
                           </Btn>
                         )}
-                        <Btn size="sm" loading={outfit.removing && removingId === shown.id} disabled={outfitBusy || importing.running} disabledReason={outfit.removing ? t('look.removing') : t('heads.importing')} onClick={() => setRemoveLook(shown)}>
-                          {outfit.removing && removingId === shown.id ? t('look.deleting') : t('look.delete')}
-                        </Btn>
+                        {deleteKey(shown)}
                       </>
                     )
                   }

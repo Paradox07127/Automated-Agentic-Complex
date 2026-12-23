@@ -1,5 +1,6 @@
 // What each readiness code `/character/runtime` reports means, and the settings row that fixes it.
 import i18next, { tKey } from '../i18n';
+import { codeText } from './errorText';
 import type { Resources } from '../../../protocol/i18n/resources';
 
 export interface RuntimeError {
@@ -37,12 +38,13 @@ const FIX: Partial<Record<string, readonly [row: string, action: keyof Resources
   pi_node_version_mismatch: ['runsrc', 'runsrc'],
 };
 
-/** The words of `settings:runtimeError`; undefined for a code it does not name. */
+/** What `settings:runtimeError` or codeText says of `code`; undefined for a code neither names. */
 export function runtimeError(code: string): RuntimeError | undefined {
   const key = `settings:runtimeError.${code}`;
-  if (!i18next.exists(key)) return undefined;
+  const label = i18next.exists(key) ? tKey(key) : codeText(code);
+  if (label === null) return undefined;
   const fix = FIX[code];
-  return { label: tKey(key), ...(fix && { fix: { row: fix[0], action: i18next.t(`settings:runtimeFix.${fix[1]}`) } }) };
+  return { label, ...(fix && { fix: { row: fix[0], action: i18next.t(`settings:runtimeFix.${fix[1]}`) } }) };
 }
 
 /** An unknown code still reads as a sentence; the code itself goes into the tooltip. */

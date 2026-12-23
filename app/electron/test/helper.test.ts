@@ -6,14 +6,15 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { type ChildState, stateText } from '../src/common/agentd.ts';
+import { opsOf } from '../src/main/helper/client.ts';
 import { HelperSupervisor } from '../src/main/helper/supervisor.ts';
 import { flushLogs } from '../src/main/log.ts';
-import { helperExecutable } from '../src/main/platform/index.ts';
+import { helperExecutable, takesVoice } from '../src/main/platform/index.ts';
 import { sleep, until } from './wait.ts';
 
 /**
  * A helper that speaks C12 enough for the supervisor: screens.list answers, windows.list never does, apps.running
- * exits 1, handles cancellation and shutdown. FAKE_MODE: mismatch (exit 3 on hello), stubborn (ignores shutdown and SIGTERM).
+ * exits 1, handles cancellation and shutdown. FAKE_MODE: mismatch (exit 3 on hello), short (lists two ops), stubborn (ignores shutdown and SIGTERM).
  */
 const FAKE = String.raw`
 const fs = require('node:fs');
@@ -33,8 +34,7 @@ process.stdin.on('data', (chunk) => {
     if (op === 'hello') {
       if (mode === 'mismatch') { send({ id, ok: false, error: { code: 'protocol_mismatch', message: 'no' } }); process.exit(3); }
       send({ id, ok: true, result: { protocol: 1, platform: 'macos', os_version: 'x', arch: 'arm64',
-        pid: process.pid, ops: ['hello', 'cancel', 'shutdown', 'screens.list', 'windows.list', 'workspace.watch', 'presence.watch', 'ax.watch',
-        'ptt.register'], events: [] } });
+        pid: process.pid, ops: mode === 'short' ? ['hello', 'shutdown'] : ${JSON.stringify(opsOf('macos'))}, events: [] } });
     } else if (op === 'screens.list') send({ id, ok: true, result: { screens: [] } });
     else if (op === 'windows.list') running.add(id);
     else if (op === 'apps.running') process.exit(1);
@@ -56,14 +56,14 @@ process.stdin.on('data', (chunk) => {
 process.stdin.on('end', () => { if (mode !== 'stubborn') process.exit(0); });
 `;
 
-function setup(mode = '', timeScale = 0.1, requestTimeScale = 1) {
+function setup(mode = '', timeScale = 0.1, requestTimeScale = 1, ownPids?: () => number[]) {
   const dir = mkdtempSync(join(tmpdir(), 'h-')), support = join(dir, 's');
   const script = join(dir, 'fake.cjs'), launches = join(dir, 'launches'), received = join(dir, 'received');
   writeFileSync(script, FAKE);
   const states: string[] = [];
   // The helper is this Node running the script, on every platform.
   const helper = new HelperSupervisor({ executable: process.execPath, prefix: [script, launches, received, mode], supportDir: support,
-    clientVersion: 'test', timeScale, requestTimeScale, onStatus: (s: ChildState) => states.push(stateText(s)) });
+    clientVersion: 'test', timeScale, requestTimeScale, ownPids, onStatus: (s: ChildState) => states.push(stateText(s)) });
   const lines = (path: string) => (existsSync(path) ? readFileSync(path, 'utf8').split('\n').filter(Boolean) : []);
   return {
     helper, states, launches: () => lines(launches).length,
@@ -158,6 +158,25 @@ test('after a restart the watches in effect are asked for again before the helpe
   }
 });
 
+test('a new renderer process joins the input watch in effect once: a click on her is not one on another app', async () => {
+  let own = [11];
+  const s = setup('', 1, 1, () => own);
+  const watched = () => s.received().filter((r) => r.op === 'input.watch').map((r) => r.params.own_pids as number[]);
+  try {
+    s.helper.start();
+    assert.ok(await until(10, () => s.helper.state.kind === 'running'));
+    await s.helper.request('input.watch', { enabled: true });
+    s.helper.ownPidsChanged();
+    own = [11, 12];
+    s.helper.ownPidsChanged();
+    s.helper.ownPidsChanged();
+    await s.helper.request('screens.list');
+    assert.deepEqual(watched().map((pids) => pids.filter((pid) => pid !== s.helper.pid)), [[11], [11, 12]]);
+  } finally {
+    await s.done();
+  }
+});
+
 test('input.watch is on while any watcher wants it, also after a restart, and asks for presses alone while the mouse watcher is the only one', async () => {
   const s = setup();
   const watches = () => s.received().filter((r) => r.op === 'input.watch').map((r) => (r.params.presses_only ? 'presses' : r.params.enabled));
@@ -182,8 +201,14 @@ test('input.watch is on while any watcher wants it, also after a restart, and as
   }
 });
 
-test('a protocol mismatch (exit 3) is a failure without a restart', async () => {
-  const s = setup('mismatch');
+test('a Mac before macOS 26 starts its helper without the voice ops, and takes no voice input', () => {
+  assert.deepEqual(['speech.model', 'speech.fetch', 'mic.start', 'mic.stop'].filter((op) => opsOf('macos').includes(op)), []);
+  assert.ok(opsOf('windows').includes('mic.start'));
+  assert.deepEqual([takesVoice('15.7.2', 'mac'), takesVoice('26.0', 'mac'), takesVoice('10.0.19045', 'windows')], [false, true, true]);
+});
+
+for (const mode of ['mismatch', 'short']) test(`a helper of another version (${mode}) is a failure without a restart`, async () => {
+  const s = setup(mode);
   try {
     s.helper.start();
     assert.ok(await until(10, () => s.helper.state.kind === 'failed'), s.states.join(' '));

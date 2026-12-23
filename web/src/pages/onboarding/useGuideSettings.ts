@@ -5,6 +5,7 @@ import { get } from '../../bridge/agentd';
 import { writeSettings } from '../../data/settings';
 import { saveRefused } from '../../domain/errorText';
 import type { WireRuntimePublic, WireRuntimeSettings } from '../../domain';
+import { codeText } from '../../domain/errorText';
 import { runtimeErrorOr } from '../../domain/runtimeError';
 import { pluginKey } from '../../shell/plugins';
 import i18next from '../../i18n';
@@ -50,7 +51,7 @@ export type GuideSettings = ReturnType<typeof useGuideSettings>;
 const signInEnded = (error: string | null) =>
   error === null || error === 'sign_in_expired' || error === 'sign_in_denied'
     ? i18next.t(`onboarding:signIn.${error ?? 'canceled'}`)
-    : i18next.t('onboarding:signIn.failed', { reason: i18next.t(`settings:api.reason.${error}`, { defaultValue: i18next.t('settings:api.refused') }) });
+    : i18next.t('onboarding:signIn.failed', { reason: codeText(error) ?? i18next.t('settings:api.refused') });
 
 /** The kinds the guide asks for (按住说话), and what a grant unlocks. */
 export const GUIDE_PERMS: readonly PermissionKind[] = ['microphone', 'inputMonitoring'];
@@ -129,7 +130,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
     if (target === 'models') loadModels();
   }, [loadModels]);
   const view = useMemo(() => diagView(diag), [diag]);
-  const model = useSettingsModel({ native, models, runtime, merge, reload: reloadTarget, agentdStartedAt: view.agentdStartedAt });
+  const model = useSettingsModel({ native, models, runtime, merge, reload: reloadTarget });
 
   const { setVals, notify, save } = model;
 
@@ -267,16 +268,12 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
     (id: string) => {
       const was = kernel;
       const k = kernels?.find((x) => kernelId(x) === id);
-      // A model and an effort belong to the kernel they were picked on.
-      const own = { provider: '', model: '', effort: null };
-      const pi: Partial<WireRuntimeSettings> = { ...own, backend: 'pi', runtime_source: 'bundled', auth_source: piAuth.current };
+      const pi: Partial<WireRuntimeSettings> = { backend: 'pi', auth_source: piAuth.current };
       const body: Partial<WireRuntimeSettings> = k
         ? {
-            ...own,
             backend: k.backend,
-            runtime_source: 'local',
             auth_source: k.state === 'signed_out' && k.backend !== 'acp' ? 'product_login' : 'existing_login',
-            ...(k.acp_agent ? { acp_agent: k.acp_agent, acp_launcher: 'local' as const } : {}),
+            ...(k.acp_agent && { acp_agent: k.acp_agent }),
           }
         : pi;
       const failed = (e: unknown) => notify({ message: i18next.t('onboarding:save.kernelFailed', { reason: failure(e).text }), severity: 'danger' });

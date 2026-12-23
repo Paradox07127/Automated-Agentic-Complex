@@ -1,4 +1,4 @@
-"""The TTS service's `fix` for the local gsv.cpp engine's PCM: a copy of voice/tts-service/postprocess.py (numpy only)."""
+"""The `fix` for the PCM of the local GPT-SoVITS engines (numpy only)."""
 import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view as windows
 
@@ -33,7 +33,7 @@ def trim_tail(y, sr):
     db -= np.percentile(db, 95)
     end = min(len(y), (int(np.flatnonzero(db > -35)[-1]) + 15) * hop)
     y = y[:end].copy()
-    fo = min(int(sr * .04), len(y))  # the service's copy fails on a segment shorter than the fade
+    fo = min(int(sr * .04), len(y))
     y[-fo:] *= np.linspace(1, 0, fo)
     return y
 
@@ -42,7 +42,7 @@ def suppress_lines(y, sr):
     """A 5-12 kHz bin more than 3 dB above the median over +-300 Hz for >= 6 consecutive frames is lowered to that
     median + 3 dB."""
     Z = stft(y)
-    if Z.shape[1] < 6:  # too short for a line; the service's copy fails here
+    if Z.shape[1] < 6:  # too short for a line
         return y
     f = np.fft.rfftfreq(N_FFT, 1 / sr)
     band = (f >= 5000) & (f < 12000)

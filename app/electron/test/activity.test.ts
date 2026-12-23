@@ -30,7 +30,7 @@ test('captureWindow trusts the front sample only for the same pid and title; ano
 test('filter: a private window keeps only its app; secure input, a password field and each switch that is off drop the text or the counts', () => {
   const only = { ...event(), window: null, doc: null, role: null, label: null, value: null, value_len: null, shrink: null, edits: null };
   const filter = (over: Partial<ActivityEvent>, policy: Partial<ActivityPolicy> = {}, incognito: boolean | null = false, secureInput = false) =>
-    filterEvent(event(over), { window: front(), incognito, secureInput }, parseBlacklist({ mode: 'deny', incognito: true }), [], { ...ALL, ...policy })!;
+    filterEvent(event(over), { window: front(), incognito, secureInput }, parseBlacklist({ mode: 'deny' }), [], { ...ALL, ...policy })!;
   assert.deepEqual(filter({}, {}, true), only);
   assert.deepEqual(filter({}, {}, null), only);
   const read = (e: ActivityEvent) => [e.value, e.value_len, e.shrink, e.edits];

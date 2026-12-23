@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { getBridge } from '../../bridge';
-import { bridgeFailure } from '../../domain/errorText';
+import { shellReason } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { motionImportReason } from '../../features/character/labels';
 import { motionDone } from './labels';
@@ -34,7 +34,7 @@ export function useMotionImport(onImported: () => void): MotionImport {
         },
         (e: unknown) => {
           setRunning(false);
-          const reason = i18next.t(bridgeFailure(e).code === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse');
+          const reason = shellReason(e);
           setNote({ ok: false, text: i18next.t('character:shared.importFailed', { reason }), reason });
         },
       );

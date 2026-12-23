@@ -231,24 +231,24 @@ describe('home status row', () => {
     expect(text()).not.toContain(i18n.t('home:status.conn.lost'));
   });
 
-  it('says whether she watches the screen, until when a pause holds, and that 屏幕感知 is off; its tab opens that switch', async () => {
+  it('says whether she watches the screen, until when 免打扰 pauses it, and that 屏幕感知 is off; its tab opens that switch', async () => {
     const desktop = getBridge().desktop;
     const real = desktop.onState.bind(desktop);
     const onState = vi.spyOn(desktop, 'onState');
     const as = (patch: Partial<DesktopState>) => onState.mockImplementation((cb) => real((s) => cb({ ...s, ...patch })));
     const cell = () => within(screen.getByRole('group', { name: '组件状态' })).getByRole('button', { name: /^屏幕感知/ });
     const until = Date.now() + 30 * 60_000;
-    as({ pausedUntil: until, meeting: false });
+    as({ quiet: true, quietUntil: until });
     await mountRead();
     expect(cell().textContent).toBe(`屏幕感知暂停到 ${formatClock(until)}`);
     fireEvent.click(cell());
     expect(window.location.hash).toBe('#/features?item=plugins.screen_awareness&focus=set-plugins.screen_awareness');
     cleanup();
-    as({ pausedUntil: null, meeting: true });
+    as({ quiet: true, quietUntil: null });
     await mountRead();
     expect(cell().textContent).toBe('屏幕感知已暂停');
     cleanup();
-    as({ pausedUntil: null, meeting: false });
+    as({ quiet: false, quietUntil: null });
     await mountRead();
     expect(cell().title).toBe('在看');
     cleanup();

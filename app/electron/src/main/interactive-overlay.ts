@@ -66,12 +66,6 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
   protected get dragging(): boolean { return false; }
   /** The page's own ops, beside `window.setInteractiveRegions`. */
   protected abstract ops(): PageOps;
-  /** A key down while open; false leaves it to the page. */
-  protected key(name: string): boolean {
-    if (name !== 'Escape') return false;
-    this.cancel();
-    return true;
-  }
   /** A press outside the regions, or a page that is gone or hung. */
   protected abstract cancel(): void;
   protected abstract end(): void;
@@ -133,10 +127,6 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
       if (mouse.type !== 'mouseDown' || !this.regions.some((r) => within(r, mouse.x, mouse.y))) return;
       win.setFocusable(true);
       win.focus();
-    });
-    contents.on('before-input-event', (e, input) => {
-      if (input.type !== 'keyDown' || !this.open || !this.key(input.key)) return;
-      e.preventDefault();
     });
     win.on('closed', () => {
       this.o.unregister(id);

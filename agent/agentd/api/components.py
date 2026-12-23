@@ -30,6 +30,8 @@ def route(h, method, path):
         component, release = h.body()["id"], None
         if component == COMPONENT and server.mocap is not None and server.mocap.installed is not None:
             release = server.mocap.installed.stop  # it holds the files open; once removed, nothing starts it again
+        elif component == "voice.gsv" and server.voice_kind == "gsv_cpp":
+            release = server.voice.close
         if not store.remove(component, release):
             return h.json(404, {"error": "not_installed"})
     h.json(200, body(server))

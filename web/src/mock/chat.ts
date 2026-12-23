@@ -1,6 +1,6 @@
 import { replyText } from '../bridge/fake/feed';
 import type { WireConversation, WireTurn } from '../domain/wire';
-import { atS, CHARACTERS, DAY, NOW, WIRE_CONVERSATIONS, WIRE_CONVERSATIONS_BUSY, wireTurn } from './fixtures';
+import { atS, CHARACTERS, DAY, NOW, WIRE_CONVERSATIONS, WIRE_CONVERSATIONS_BUSY, WIRE_RUNS, wireTurn } from './fixtures';
 import { C1_TURNS, MEETUP, MEETUP_CONV, MEETUP_TURNS, OTHER_CONVS, OTHER_TURNS, S1, SPARSE_CONV, SPARSE_TURNS } from './fixtures/chatDemo';
 import { bad, never, obj, ok } from './respond';
 import type { MockRoute } from './types';
@@ -106,8 +106,7 @@ export function chatRoutes({ present, said }: ChatMockHooks): MockRoute[] {
     }
     return null;
   };
-  // 主页's `demo=palette`: C1 as long as the mockup's ⌘K says.
-  const shown = (p: Pool, c: WireConversation): WireConversation => ({ ...c, active: p.actives[c.character_id] === c.id, ...(c.id === C1 && hashQuery().get('demo') === 'palette' ? { turn_count: 33 } : {}) });
+  const shown = (p: Pool, c: WireConversation): WireConversation => ({ ...c, active: p.actives[c.character_id] === c.id });
   const busyFor = (p: Pool, character: string) => p === full && WIRE_CONVERSATIONS_BUSY && character === present();
   let created = 0;
   let lines = 0;
@@ -130,7 +129,7 @@ export function chatRoutes({ present, said }: ChatMockHooks): MockRoute[] {
     own.push(turn);
     Object.assign(row, { turn_count: row.turn_count + 1, updated_at: started + 4, preview: previewOf(own, row.preview) });
     runs[row.id] = { run_id: line_id, generation: 43, turn, stop: said?.({ line_id, conversation_id: row.id, character_id: row.character_id }) };
-    return { line_id, generation: 43, run_id: line_id, runtime: 'codex' };
+    return { line_id, generation: 43, run_id: line_id, runtime: 'codex', side: WIRE_RUNS.some((r) => r.state === 'running' && !/^(bg|semantic)-/.test(r.run_id)) };
   };
   return [
     {

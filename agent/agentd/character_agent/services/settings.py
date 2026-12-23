@@ -7,6 +7,7 @@ from fsutil import atomic_write_json
 from infra.secrets import ModelError
 from models.model_auth import read_json
 from models.usage import NO_LIMITS
+from infra import proxies
 from infra.paths import character_runtime
 from infra.set_aside import set_aside
 from infra.tokens import ensure_state_dir
@@ -24,6 +25,12 @@ DEFAULTS = {"backend": "pi", "runtime_source": "bundled", "executable": None,
 BACKENDS = ("codex", "pi", "acp", "claude")
 ROUTES = ("chat", "background", "judge", "understand", "memory", "computer")
 EFFORTS = (None, "low", "medium", "high", "xhigh", "max")
+
+
+def engine_defaults(backend):
+    """What a switch to an engine, or to another ACP agent, starts from. How an ACP agent is launched goes with the agent, not here."""
+    return {"runtime_source": "bundled" if backend == "pi" else "local", "executable": None, "auth_source": "existing_login",
+            "provider": "", "model": "", "effort": None}
 
 
 def _agent_problem(config):
@@ -46,6 +53,11 @@ def session_part(route):
     """What a session of `route` (RuntimeSettings.route) is built from."""
     skipped = OUTSIDE_SESSION if route["backend"] == "pi" else OUTSIDE_SESSION | COST
     return {key: value for key, value in route.items() if key not in skipped}
+
+
+def kernel_part(route):
+    """What a kernel process of `route` starts with; another one makes the next turn start a new kernel."""
+    return session_part(route), proxies.current()
 
 
 # history_retention -> seconds that trace events, run items and the character state log are kept; None: for good
@@ -200,13 +212,13 @@ class RuntimeSettings:
         value, effort = dict(config), config["effort"]
         if entry is not None:
             effort = entry["effort"]
-            if entry["backend"] != config["backend"]:
-                value.update(backend=entry["backend"], runtime_source="bundled" if entry["backend"] == "pi" else "local",
-                             executable=None, auth_source="existing_login", provider="", model="")
+            engine = {"backend": entry["backend"]}
             if entry["backend"] == "acp":
-                if (config["backend"], config["acp_agent"]) != ("acp", entry["acp_agent"]):
-                    value["acp_launcher"] = "local"
-                value["acp_agent"] = entry["acp_agent"]
+                engine["acp_agent"] = entry["acp_agent"]
+            if any(config[key] != picked for key, picked in engine.items()):
+                value.update(engine_defaults(entry["backend"]), **engine)
+            if value["acp_agent"] != config["acp_agent"]:
+                value["acp_launcher"] = "local"
             if entry["model"] is not None:
                 value["model"] = entry["model"]
         value["_turn_effort"] = effort

@@ -98,7 +98,7 @@ function indexText(body: WireComponents | null): string {
   return i18next.t('settingsGroups:shared.unread');
 }
 
-/** `used`: what the shell launches with, undefined until read, null outside a packaged app; `body`: agentd's last answer. */
+/** `used`: what the shell launches with, undefined until read, null outside a packaged app; `body`: agentd's last answer. One for the window. */
 const useInUse = create<{ used: ComponentInUse[] | null | undefined; body: WireComponents | null }>(() => ({ used: undefined, body: null }));
 export async function readInUse(): Promise<ComponentInUse[] | null> {
   const used = await getBridge().components.list();

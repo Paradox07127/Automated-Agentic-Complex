@@ -17,6 +17,9 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from voice import speech as speech_module  # noqa: E402
+from voice.providers.base import AudioChunk, EngineError  # noqa: E402
+from voice.providers.gsv_api import HttpStream  # noqa: E402
+from voice.reasons_generated import BAD_STREAM  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from infra.service_ensure import ServiceEnsurer  # noqa: E402
 from support import serve_in_thread  # noqa: E402
@@ -27,41 +30,47 @@ c2 = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(c2)
 
 
-def upstream_lines(body, segments=2, end="complete"):
-    """A C2 stream as the ws service would send it, echoing the request ids."""
-    ids = {k: body[k] for k in ("session_epoch", "turn_id", "speech_id")}
-    lines = [{"event": "speech.begin", **ids, "schema": "endfield-speech-timeline-v1",
-              "clock": {"unit": "sample", "sample_rate": 48000, "origin": "first_pcm_sample"},
-              "format": "pcm_s16le", "channels": 1, "lang": "zh",
-              "engine": {"kind": "gsv", "gpt_sovits_commit": "1b47ca07", "variant": "v5dev"},
-              "expires_at_ms": body["expires_at_ms"]}]
-    if "utterance_id" in body:  # a clause request: its clause fields come back in the begin
-        lines[0].update({k: body[k] for k in (
-            "utterance_id", "clause_id", "clause_index", "spoken_text_revision", "voice_profile_id", "interrupt_policy",
-            "turn_generation", "trace_id")}, schema="endfield-speech-timeline-v2")
-    start = 0
-    for index in range(segments):
-        lines.append({"event": "segment", **ids, "segment_index": index, "norm_text": "你好",
-                      "phones": ["n", "i3", "h", "ao3"], "word2ph": [2, 2], "start_sample": start,
-                      "semantic_tokens": 20, "token_hop_samples": 1920, "speech_samples": 38400,
-                      "tail_silence_samples": 6400})
-        lines.append({"event": "audio", **ids, "segment_index": index, "start_sample": start,
-                      "samples": 44800, "pcm_base64": "AAAA"})
-        start += 44800
-    if end == "complete":
-        lines.append({"event": "complete", **ids, "total_samples": start, "segments": segments,
-                      "cues_complete": False})
-    for seq, line in enumerate(lines):
-        line["seq"] = seq
-    return lines
+class ServiceEngine:
+    """A remote engine on FakeTTS: POST <base>/speech_stream, answered with one JSON count of silent 48 kHz samples per
+    chunk and then null."""
+    kind, provider, wire_provider = "remote", "gsv_api", "gsv-api"
+
+    def __init__(self, endpoint):
+        self.endpoint = endpoint
+
+    def synthesize_clause(self, request):
+        return _ServiceStream(self.endpoint, request)
+
+    def health(self):
+        return True, None
+
+
+class _ServiceStream(HttpStream):
+    def __init__(self, endpoint, request):
+        super().__init__(endpoint, request.expires_at_ms)
+        self.request = request
+
+    def _exchange(self):
+        request = self.request
+        response = self._send("POST", "/speech_stream", json.dumps({"text": request.text, **request.tuning,
+                                                                     **request.ids}).encode())
+        return response and self._read(response)
+
+    def _read(self, response):
+        for line in response:
+            count = json.loads(line)
+            if count is None:
+                return
+            yield AudioChunk(bytes(2 * count), 48000)
+        raise EngineError(BAD_STREAM)
 
 
 class FakeTTS(ThreadingHTTPServer):
     def __init__(self, segments=2, end="complete", delay=0.0, fail=None, hold=None):
-        """fail: request number (from 0) -> 500 (refused), "drop" (the stream stops without an end), or a callable
-        that rewrites the lines sent. hold: request number -> an Event that stream waits for after its first line."""
+        """segments: the chunks of 44800 samples in a stream. fail: request number (from 0) -> 500 (refused), "drop"
+        (the stream stops without an end) or "bad" (it sends a count below 0). hold: request number -> an Event
+        that stream waits for after its first line."""
         self.segments, self.end, self.delay, self.bodies, self.auth = segments, end, delay, [], []
-        self.registry = {}  # /health's installed voices, "<voice>:<language>[@<profile>]" -> entry
         self.fail, self.hold = fail or {}, hold or {}
         self.lock = threading.Lock()
         self.active = self.max_active = 0  # requests synthesizing at once
@@ -71,13 +80,6 @@ class FakeTTS(ThreadingHTTPServer):
 class _TTSHandler(BaseHTTPRequestHandler):
     def log_message(self, *_args):
         pass
-
-    def do_GET(self):
-        raw = json.dumps({"status": "running", "registry": self.server.registry}).encode()
-        self.send_response(200 if self.path.endswith("/health") else 404)
-        self.send_header("Content-Length", str(len(raw)))
-        self.end_headers()
-        self.wfile.write(raw)
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -101,16 +103,12 @@ class _TTSHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
-        # The service echoes whatever ids it is given; use foreign ones to prove the rewrite.
-        echoed = {**body, "session_epoch": "upstream", "turn_id": "upstream"}
-        if "utterance_id" in body:
-            echoed.update(turn_generation=99, trace_id="upstream")
         self.send_response(200)
         self.send_header("Content-Type", "application/x-ndjson")
         self.end_headers()
-        lines = upstream_lines(echoed, self.server.segments, None if fail == "drop" else self.server.end)
-        if callable(fail):
-            lines = fail(lines)
+        lines = [0, *([44800] * self.server.segments)] if fail != "bad" else [0, -1]
+        if self.server.end and fail != "drop":
+            lines.append(None)
         try:
             for n, line in enumerate(lines):
                 if n == len(lines) - 1:
@@ -154,7 +152,7 @@ class SpeechRelayTest(unittest.TestCase):
         self.assertEqual(audio[0]["utterance_id"], utterance)
         self.assertEqual({l["speech_id"] for l in audio}, {sid})
         self.assertEqual(sum(l.get("samples", 0) for l in audio if l["event"] == "audio"), 4800)
-        engine.provider = "gsv_remote"
+        engine.provider = "gsv_api"
         self.assertIsNone(relay.prepare_local(text, lambda: True))
         self.assertEqual(len(requests), 1)
 
@@ -164,7 +162,7 @@ class SpeechRelayTest(unittest.TestCase):
         self.addCleanup(tts.server_close)
         self.addCleanup(tts.shutdown)
         return tts, SpeechRelay(f"http://127.0.0.1:{tts.server_port}", epoch=1792300000, character="voice_a",
-                                language="zh")
+                                language="zh", engine=ServiceEngine)
 
     def held(self, *requests, **fake):
         """relay() whose streams for `requests` stop after their first line until the event returned is set."""
@@ -289,6 +287,47 @@ class UtteranceTest(unittest.TestCase):
         self.assertEqual(self.states(relay, utterance_id, 3), ["ready"] * 3)
         self.assertEqual([c["text"] for c in relay.utterance(utterance_id)], texts)
 
+    def test_a_hold_nobody_ends_is_over_by_itself_and_a_line_still_written_goes_on_in_its_new_revision(self):
+        tts, relay, release = self.held(1)
+        utterance_id = relay.begin_utterance("line-1", generation=7, trace_id=TRACE)
+        ids = [relay.add_clause(utterance_id, text) for text in ("第一句。", "第二句。")]
+        self.assertTrue(wait_for(lambda: len(tts.bodies) == 2))
+        relay.receipt(ids[0], "started", 0, 48000)
+        relay.receipt(ids[0], "ended", 89600, 48000)
+        now = [relay.clock()]
+        relay.clock = lambda: now[0]
+        refs = relay.hold(60)
+        self.assertEqual([(r["clause_id"], r["spoken_text_revision"]) for r in refs], [(f"{utterance_id}.c1", 2)])
+        self.assertEqual(relay.hold(60), [])  # asked again: only longer
+        relay.add_clause(utterance_id, "第三句。")
+        relay.end_utterance(utterance_id)
+        release.set()
+        self.assertFalse(wait_for(lambda: len(tts.bodies) > 2, 0.2))
+        now[0] += 61
+        with relay._wake:  # the worker reads the clock again
+            relay._wake.notify_all()
+        self.assertEqual(self.states(relay, utterance_id, 3), ["ready"] * 3)
+        self.assertEqual([(v["clause_id"], v["clause_index"], v["spoken_text_revision"]) for _, b in tts.bodies[2:] for v in [relay._v2(b["speech_id"])]],
+                         [(f"{utterance_id}.c1", 0, 2), (f"{utterance_id}.c2", 1, 2)])
+        for stream in self.streams(self.collect(relay, 4)).values():
+            self.assertIsNone(c2.check([json.dumps(line) for line in stream]))
+
+    def test_a_clause_heard_whole_whose_end_is_told_after_the_hold_is_not_said_again(self):
+        for texts in (["只有一句。"], ["第一句。", "第二句。"]):
+            with self.subTest(clauses=len(texts)):
+                tts, relay = self.relay()
+                utterance_id, ids = self.spoken(relay, texts)
+                self.states(relay, utterance_id, len(texts))
+                relay.receipt(ids[0], "started", 0, 48000)
+                relay.hold(60)
+                self.assertEqual(relay.receipt(ids[0], "ended", 89600, 48000), (True, None))
+                relay.release()
+                self.assertEqual(self.states(relay, utterance_id, len(texts)), ["ready"] * len(texts))
+                self.assertTrue(relay._utterances[utterance_id].finished.wait(2))
+                self.assertEqual([(b["text"], v["clause_index"], v["spoken_text_revision"]) for _, b in tts.bodies[len(texts):] for v in [relay._v2(b["speech_id"])]],
+                                 [(text, n, 2) for n, text in enumerate(texts[1:])])
+                self.assertEqual((relay.heard_utterance(utterance_id), relay.interrupted()), (texts[0], None))
+
     def test_a_chinese_voice_is_sent_the_spoken_text_and_keeps_the_written_one(self):
         tts, relay = self.relay()
         utterance_id, _ = self.spoken(relay, ["打开了Chrome，", "有3个新的PR。"])
@@ -296,17 +335,8 @@ class UtteranceTest(unittest.TestCase):
         self.assertEqual([b["text"] for _, b in tts.bodies], ["打开了谷歌浏览器，", "有3个新的合并请求。"])
         self.assertEqual([c["text"] for c in relay.utterance(utterance_id)], ["打开了Chrome，", "有3个新的PR。"])
 
-    def test_a_japanese_reply_asks_the_service_for_the_voice_in_japanese(self):
-        tts, relay = self.relay()
-        tts.registry = {"voice_a:zh": {}, "voice_a:ja": {}}
-        relay.text_language = lambda: "ja"
-        utterance_id, _ = self.spoken(relay, ["こんにちは。"])
-        self.states(relay, utterance_id, 1)
-        self.assertEqual([(b["character"], b["language"], b["text"]) for _, b in tts.bodies],
-                         [("voice_a", "ja", "こんにちは。")])
-
     def test_a_bad_stream_line_ends_the_utterance_and_the_next_one_still_synthesizes(self):
-        tts, relay = self.relay(fail={0: lambda lines: [lines[0], []]})
+        tts, relay = self.relay(fail={0: "bad"})
         first, _ = self.spoken(relay, ["甲乙丙丁，"])
         self.assertIn(self.states(relay, first, 1)[0], ("failed", "cancelled"))
         second, _ = self.spoken(relay, ["一二三四五六"])
@@ -389,7 +419,7 @@ class EnsureTest(unittest.TestCase):
             self.start_tts()
             return SimpleNamespace(returncode=0, stdout="ready 3\n", stderr="")
         relay = SpeechRelay(f"http://127.0.0.1:{self.port}", epoch=1, character="voice_a", language="zh",
-                            ensurer=ServiceEnsurer("tts", "ws", "ensure.sh", run=run))
+                            ensurer=ServiceEnsurer("tts_api", "ws", "ensure.sh", run=run), engine=ServiceEngine)
         relay.speak("line-1", "你好")
         lines = self.collect(relay, 1)
         self.assertEqual(lines[-1]["event"], "complete")
@@ -452,7 +482,7 @@ class SpokenTextTest(unittest.TestCase):
         written = "OK，bug 修好了，去看 GitHub 的 PR"
         chinese = "好的，问题 修好了，去看 代码仓库 的 合并请求"
         for provider, said in (("breeze_cpp", written), ("breeze_api", written), ("openai_speech", written),
-                               ("gsv_cpp", chinese), ("gsv_api", chinese), ("gsv_remote", chinese)):
+                               ("gsv_cpp", chinese), ("gsv_api", chinese)):
             with self.subTest(provider=provider):
                 relay = SpeechRelay(None, 1, "voice", "zh", engine=lambda _: SimpleNamespace(provider=provider))
                 self.assertEqual(relay._request(written).text, said)

@@ -25,7 +25,7 @@ from character_agent.engine import DEFAULT_MODEL, Engine, KernelNotReady, accoun
 from character_agent.job_runner import JobRunner
 from character_agent.presentation import PreparedReply
 from character_agent.runtime import PersonalAgentRuntime
-from character_agent.services.settings import COST, RETENTION, RuntimeSettings, session_part
+from character_agent.services.settings import COST, RETENTION, RuntimeSettings, engine_defaults, kernel_part, session_part
 from character_agent.services.store import RunStore
 from personal.history import is_conversation_id
 from character_agent import turn_context
@@ -96,11 +96,13 @@ class HeardTurns:
 
 
 class CharacterAgentController:
-    def __init__(self, server, state_dir, *, session_factory=None, harness_sites=None, secrets=None):
-        """secrets None keeps the web search key in memory."""
+    def __init__(self, server, state_dir, *, session_factory=None, harness_sites=None, secrets=None,
+                 enter=lambda stage: None):
+        """secrets None keeps the web search key in memory. enter(stage) is called as each start-up stage begins."""
         self.server, self.state_dir = server, Path(state_dir)
         from character_agent.harness.profile_cleanup import purge_runner_indexes, purge_idle_runner_actors
         runner_root = paths.runner(self.state_dir)
+        enter("character_agent.runner_files")
         if plugins.on("harness_bridge"):
             # Before any runtime can use them.
             purge_runner_indexes(runner_root)
@@ -113,6 +115,7 @@ class CharacterAgentController:
         self.runtime = None
         self._closing = False
         history, memory = server.history, server.memory
+        enter("character_agent.run_store")
         self.store = RunStore(paths.runs_db(self.state_dir), retention=self.retention,
                               accepts_run=history.conversations.accepts_run if history else lambda _: True)
         self.tools = ToolGateway(self.store, computer_control=lambda: server.computer_control,
@@ -125,18 +128,18 @@ class CharacterAgentController:
         self.interactions = InteractionService(self.store, self._interaction_event,
             resume=self.continue_interaction, waiting=self._waiting_interaction)
         self._lock = threading.RLock()
+        enter("character_agent.engine")
         self.engine = Engine(server, self.state_dir, self.settings, self.web_search, self._lock,
                              harness_sites=harness_sites, session_factory=session_factory,
                              permission=self._harness_permission, busy=self.busy)
         self._runtime_config = None
         self._configure_lock = threading.Lock()
+        enter("character_agent.services")
         self.memory_journal = MemoryJournal(memory, interactions=self.interactions, language=lambda: server.ui_language)
         from character_agent.services.semantic import SemanticService
         from character_agent.services.memory_pipeline import MemoryPipeline
         from brain.language import ReplyLanguage
-        self.reply_language = ReplyLanguage(server.ui_language, voice=lambda: (
-            server.speech.language if server.speech is not None and server.character_voice_enabled and not server.muted
-            else None))
+        self.reply_language = ReplyLanguage(server.ui_language)
         self.semantic = SemanticService(self)
         self.memory_pipeline = MemoryPipeline(self) if plugins.on("light_ai") else None
         from character_agent.services.observation_briefs import ObservationBriefs
@@ -160,6 +163,7 @@ class CharacterAgentController:
             self.deliveries = DeliveryService(memory, self.store, server.tasks, self.jobs.store,
                 emit=lambda event: server.feed.publish("delivery", event), validate_scope=self.workspace.validate_scope,
                 scope_lock=self.workspace.lock)
+        enter("character_agent.job_recover")
         self.job_runner.recover()
         self._runner_cleanup_stop = threading.Event()
         self._runner_cleanup = threading.Thread(target=purge_idle_runner_actors, args=(runner_root,),
@@ -370,10 +374,12 @@ class CharacterAgentController:
 
     def _configure(self, data):
         def merged(base):
-            backend = data.get("backend", base["backend"])
-            carried = {"executable": None, "model": base["models_by_backend"].get(backend, ""),
-                       "models_by_backend": {**base["models_by_backend"], base["backend"]: base["model"]}} \
-                if backend != base["backend"] else {}
+            backend, carried = data.get("backend", base["backend"]), {}
+            if backend != base["backend"]:
+                carried = {**engine_defaults(backend), "model": base["models_by_backend"].get(backend, ""),
+                           "models_by_backend": {**base["models_by_backend"], base["backend"]: base["model"]}}
+            if data.get("acp_agent", base["acp_agent"]) != base["acp_agent"]:
+                carried = {**(engine_defaults(backend) if backend == "acp" else {}), **carried, "acp_launcher": "local"}
             return RuntimeSettings.validate({**base, **carried, **data})
         with self._lock:
             old = self.settings.snapshot()
@@ -668,7 +674,7 @@ class CharacterAgentController:
 
     def _fill_side_spare(self):
         config = RuntimeSettings.route(self.settings.snapshot(), 'chat')
-        built = session_part(config)
+        built = kernel_part(config)
         with self._lock:
             if self._closing or self._side_spare is not None:
                 return
@@ -681,7 +687,7 @@ class CharacterAgentController:
             return
         with self._lock:
             keep = not self._closing and self._side_spare is None \
-                and session_part(RuntimeSettings.route(self.settings.snapshot(), 'chat')) == built
+                and kernel_part(RuntimeSettings.route(self.settings.snapshot(), 'chat')) == built
             if keep:
                 self._side_spare = (built, runtime)
         if not keep:
@@ -711,7 +717,7 @@ class CharacterAgentController:
             snapshot = self.settings.snapshot()
             config = RuntimeSettings.route(snapshot, "chat")
             runtime, native = self.runtime, self._native_tools(snapshot)
-            built = session_part(config)
+            built = kernel_part(config)
             if runtime is None or built != self._runtime_config or native['native_tools'] != runtime.native_tools:
                 if runtime:
                     runtime.close()
@@ -1255,7 +1261,7 @@ class CharacterAgentController:
             if side and self._side_spare is not None:
                 spared, spare = self._side_spare
                 self._side_spare = None
-                if spared != session_part(config):
+                if spared != kernel_part(config):
                     spare.close()
                     spare = None
             if runtime is None:
@@ -1298,7 +1304,7 @@ class CharacterAgentController:
         runtime = self._embodied
         if self._closing or runtime is not None and any(held is runtime for _, held in self._side_runtimes.values()):
             return None
-        built = session_part(config)
+        built = kernel_part(config)
         if runtime is None or built != self._embodied_config or native['native_tools'] != runtime.native_tools \
                 or conversation != self._embodied_conversation:
             if runtime:
@@ -1338,8 +1344,9 @@ class CharacterAgentController:
             mouth = server.mouth
             if not current():
                 return PreparedReply("", runtime.model, error="cancelled")
+            before = self.reply_language.current(setting)
             if source in ("text", "voice"):
-                self.reply_language.observe(setting, text)
+                self.reply_language.observe(setting, text, typed=source == "text")
             turn_ids, history = [], []
             for turn_id, turn in server.window():
                 turn_ids.append(turn_id)
@@ -1351,6 +1358,8 @@ class CharacterAgentController:
                                  service_available=motion_service_available(server))
             package = server.characters.package(server.character)
             lore = mouth.pick_lore(text)
+        if self.reply_language.current(setting) != before:
+            server.wake_voice(source)  # the turn began in a language her voice may not speak
         building = time.monotonic()
         if not current():
             return PreparedReply("", runtime.model, error="cancelled")

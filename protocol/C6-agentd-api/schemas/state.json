@@ -34,14 +34,17 @@
         "null"
       ]
     },
+    "listen_language": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "observation": {
       "type": "object",
       "properties": {
-        "paused_until": {
-          "type": [
-            "string",
-            "null"
-          ]
+        "quiet": {
+          "type": "boolean"
         },
         "quiet_until": {
           "type": [
@@ -49,17 +52,13 @@
             "null"
           ]
         },
-        "meeting": {
-          "type": "boolean"
-        },
         "off": {
           "type": "boolean"
         }
       },
       "required": [
-        "paused_until",
+        "quiet",
         "quiet_until",
-        "meeting",
         "off"
       ],
       "additionalProperties": false
@@ -94,6 +93,7 @@
     "switching",
     "turn_generation",
     "reply_language",
+    "listen_language",
     "observation",
     "avatar"
   ],
@@ -107,10 +107,10 @@
       },
       "turn_generation": 0,
       "reply_language": "zh-Hans",
+      "listen_language": "zh-Hans",
       "observation": {
-        "paused_until": "2026-10-23T15:40:01.123+08:00",
-        "quiet_until": null,
-        "meeting": false,
+        "quiet": true,
+        "quiet_until": "2026-10-23T15:40:01.123+08:00",
         "off": false
       },
       "avatar": {

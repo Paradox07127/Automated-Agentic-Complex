@@ -3,7 +3,7 @@ import { getBridge, type ImportedMotion } from '../../bridge';
 import { motionImportReason } from '../../features/character/labels';
 import type { MmdImportPlan, MmdScan } from '../../../../protocol/ui-bridge/motion.mts';
 import i18next from '../../i18n';
-import { refusal } from './labels';
+import { shellReason } from '../../domain/errorText';
 
 interface MmdImport {
   running: boolean;
@@ -71,7 +71,7 @@ export function useMmdImport(onImported: (added: ImportedMotion[]) => void): Mmd
           if (n !== scans.current) return;
           scanning.current = false;
           setRunning(false);
-          failed(refusal(e), 'parseFailed');
+          failed(shellReason(e), 'parseFailed');
         },
       );
   };
@@ -95,7 +95,7 @@ export function useMmdImport(onImported: (added: ImportedMotion[]) => void): Mmd
         },
         (e: unknown) => {
           setRunning(false);
-          failed(refusal(e), 'importFailed');
+          failed(shellReason(e), 'importFailed');
         },
       );
   };
@@ -121,7 +121,7 @@ export function useMmdImport(onImported: (added: ImportedMotion[]) => void): Mmd
       }
       if (r.reason !== 'cancelled') failed(motionImportReason(r.reason, r.detail), 'audioFailed');
     } catch (e) {
-      failed(refusal(e), 'audioFailed');
+      failed(shellReason(e), 'audioFailed');
     }
     return null;
   };
@@ -141,7 +141,7 @@ export function useMmdImport(onImported: (added: ImportedMotion[]) => void): Mmd
         },
         (e: unknown) => {
           setRunning(false);
-          failed(refusal(e), 'audioFailed');
+          failed(shellReason(e), 'audioFailed');
         },
       );
   };

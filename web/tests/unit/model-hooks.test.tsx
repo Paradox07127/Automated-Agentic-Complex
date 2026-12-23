@@ -11,7 +11,7 @@ const DIAG = diagView({ ...DIAG_STATE, hooks: { claude: { installed: false, last
 
 let bridge: AgenticComplexBridge;
 beforeEach(() => {
-  bridge = window.agenticComplex = createFakeBridge({ surface: 'main', still: true, capabilities: { runInTerminal: true } });
+  bridge = window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
 });
 afterEach(() => {
   cleanup();

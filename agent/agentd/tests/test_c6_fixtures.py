@@ -8,6 +8,7 @@ from pathlib import Path
 import random
 import re
 import socket
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -101,7 +102,7 @@ BAD_BODIES = {
     "session-start-request.json": ({"target": "gemini", "cwd": "/tmp", "prompt": "p"}, "target"),
     "reset-request.json": ({"confirm": "yes"}, "confirm"),
     "commitment-snooze-request.json": ({"minutes": 1441}, "minutes"),
-    "observation-quiet-request.json": ({"until": float("inf")}, "until"),
+    "observation-quiet-request.json": ({"on": True, "until": float("inf")}, "until"),
 }
 # GET routes whose bodies need rows or files seed_reads does not make; no body of theirs is checked here.
 NOT_SEEDED = {"/components", "/live/key", "/motion/settings", "/motions/library", "/mocap/settings", "/mocap/health",
@@ -512,14 +513,14 @@ class C6SchemaTest(unittest.TestCase):
         server.voice_tuning = VoiceTuning(state)
         server.breeze_models = BreezeModels(state / "support", lambda: None)
         server.recognizer_model = recognizer_model(None, state / "recognizer")
-        server.gsv_base = gsv_base(SimpleNamespace(state_dir=state, gsv_variant="v5turbo", privacy_config=None))
+        server.gsv_base = gsv_base(SimpleNamespace(state_dir=state, privacy_config=None))
         self.errors = []
         catch = patch.object(server, "handle_error", lambda *_: self.errors.append(
             " / ".join(traceback.format_exc().strip().splitlines()[-2:])))
         catch.start()
         self.addCleanup(catch.stop)
 
-    def test_presence_idle_and_running_matches_schemas(self):
+    def test_presence_of_a_running_tool_matches_its_schema_and_goes_idle_after_it(self):
         controller = self.server.character_agent
         # Retire the seeded question before testing an active tool run and then idle.
         controller.interactions.invalidate(run_ids=["run-1"])
@@ -535,9 +536,7 @@ class C6SchemaTest(unittest.TestCase):
                 status, real = self.get("/desktop/presence", UI)
                 self.assertEqual(status, 200)
                 self.assertEqual(real["role"]["state"], "idle" if idle else "running_tool")
-                if idle:
-                    self.assert_schema("desktop-presence-idle.json", {"role": real["role"]})
-                else:
+                if not idle:
                     self.assert_schema("desktop-presence.json", real)
 
     def get(self, path, token):
@@ -576,7 +575,7 @@ class C6SchemaTest(unittest.TestCase):
         front = {"window_id": 101, "app": "Code", "bundle_id": "com.microsoft.VSCode", "title": "diagnostics.ts"}
         for offset in range(-240, 1, 5):
             attention.ingest({"ts": now + offset, "front": front, "mouse": None, "idle_s": 0.0, "locked": False,
-                              "asleep": False, "focus_role": None, "secure_input": False})
+                              "asleep": False, "secure_input": False})
         attention.ingest_browser({"type": "heartbeat", "ts": now, "url_host": "github.com", "title": "CI results"})
         # Without window text: sharing it would start a new consent epoch, which retires the seeded observation tasks.
         server.capture = CaptureManager(server.feed, blacklist, lambda: front, self.db, share_text=False)
@@ -614,6 +613,13 @@ class C6SchemaTest(unittest.TestCase):
                 self.assertEqual(request(self.server, "POST", "/user/coarse", beat), expected)
         unread = {**json.loads((FIXTURES / "user-coarse-minimal.json").read_text(encoding="utf-8")), "idle_s": None}
         self.assertEqual(request(self.server, "POST", "/user/coarse", unread)[0], 200)  # the helper read no input time
+        beat = {"ts": beat["ts"], "idle_s": 0, "window": {"front": {"app": "Code", "bundle_id": "com.microsoft.VSCode",
+                                                                    "window_id": 2, "title": "server.py", "url_host": None}}}
+        self.server.attention = AttentionStore(Path(self.tmp.name) / "attention.sqlite", Blacklist(Path(self.tmp.name) / "blacklist.json"))
+        self.addCleanup(self.server.attention.close)
+        with patch.object(self.server.attention, "ingest", side_effect=sqlite3.OperationalError("disk is full")) as ingest:
+            self.assertEqual(request(self.server, "POST", "/user/coarse", beat)[0], 200)
+        ingest.assert_called_once()
 
     def test_get_bodies_match_schemas(self):
         backed = [r for r in REGISTRY if r.method == "GET" and r.response is not None and r.path not in NOT_SEEDED]

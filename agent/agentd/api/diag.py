@@ -73,21 +73,14 @@ class DiagMixin:
         except ValueError:
             seq, reset = diag.seq, "other_process"
         self._stream_head("text/event-stream; charset=utf-8")
-        with server._diag_lock:
-            server._diag_clients += 1
-        try:
+        with self._counted("_diag_clients"):
             if reset:
                 self.wfile.write(f"event: reset\ndata: {json.dumps({'reason': reset})}\n\n".encode())
             if raw is None or reset:
                 seq = diag.seq
                 self.wfile.write((f"id: {diag.stream_epoch}-{seq}\nevent: state\ndata: "
                                   + json.dumps(server.diag_state(), ensure_ascii=False) + "\n\n").encode())
-            self._pump(diag.since, diag.wait, seq, diag)
-        except OSError:
-            pass
-        finally:
-            with server._diag_lock:
-                server._diag_clients -= 1
+            self._pump_events(diag.since, diag.wait, seq, diag)
 
     def _stream_cursor(self, buffer, raw):
         """(seq to resume after, stream_state(), None or ("reset" | "gap", data)); ValueError when malformed."""

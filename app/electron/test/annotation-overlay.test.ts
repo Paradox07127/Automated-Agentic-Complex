@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { appKitY } from '../src/common/attention.ts';
-import { type Annotation, parseAnnotations } from '../src/common/annotations.ts';
+import { type Annotation, type FeedAnnotations, readAnnotations } from '../src/common/annotations.ts';
 import { PageSession } from '../src/common/page.ts';
 import type { ScreenInfo } from '../src/common/placement.ts';
 import { AnnotationOverlayWindow, type GoneReason } from '../src/main/annotation-overlay.ts';
@@ -15,7 +15,7 @@ const MAIN: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibl
 /** A display right of the main one, its top 180 points above the main display's. */
 const RIGHT: ScreenInfo = { id: 2, frame: { x: 1440, y: 0, w: 1920, h: 1080 }, visibleFrame: { x: 1440, y: 0, w: 1920, h: 1080 } };
 
-const read = (annotations: unknown[]): Annotation[] => parseAnnotations({ annotations }).annotations;
+const read = (annotations: FeedAnnotations['annotations']): Annotation[] => readAnnotations({ annotations }).annotations;
 const BOX = read([{ id: 'a1', kind: 'box', rect: { x: 100, y: 125, width: 200, height: 50 } }]);
 const ON_WINDOW = read([{ id: 'w1', kind: 'ring', rect: { x: 10, y: 20, width: 100, height: 40 }, window_id: 7 }]);
 

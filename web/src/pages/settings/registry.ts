@@ -148,7 +148,7 @@ const RAW: (string | Raw)[] = [
   ['unpricedOut', 'kernel', 'usageLimit'],
   ['workspace', 'kernel', 'run'],
   ['exe', 'kernel', 'run'],
-  'voiceProvider', 'gsvVariant', 'voiceModelSource', 'voiceInlineSounds',
+  'voiceProvider', 'voiceModelSource', 'voiceUnload', 'voiceInlineSounds',
   ['svc_tts', 'features', 'chat', 'settingsItems:items.voice_provider'],
   ['svc_motion', 'features', 'create'],
   ['motionBackend', 'features', 'create'],
@@ -272,7 +272,7 @@ const OTHER_LABEL: Readonly<Record<string, string>> = {
   get agent_sessions() {
     return i18next.t('plugins:coding_sessions');
   },
-  // The voice card's services other than svc_tts, as servicesDraft's serviceName names them.
+  // The voice card's services, as servicesDraft's serviceName names them.
   get svc_tts_api() {
     return i18next.t('settingsItems:options.voice_provider.gsv_api');
   },
@@ -306,7 +306,7 @@ export const rowOf = (id: string): string => WRITTEN_BY[id] ?? id;
 /** The rows each plug-in's card on 功能 holds under 细项 (its switch is the card itself). */
 const CARD_ROWS: Readonly<Partial<Record<PluginId, readonly string[]>>> = {
   light_ai: ['speakWhen', 'quiet_hours'],
-  voice: ['mute', 'voice_volume', 'soundOutput', 'micDevice', 'tts', 'svc_tts', 'voiceProvider', 'gsvVariant', 'voiceModelSource', 'voiceInlineSounds', 'svc_tts_api', 'svc_tts_openai', 'svc_tts_breeze'],
+  voice: ['mute', 'voice_volume', 'soundOutput', 'micDevice', 'tts', 'svc_tts', 'voiceProvider', 'voiceModelSource', 'voiceUnload', 'voiceInlineSounds', 'svc_tts_api', 'svc_tts_openai', 'svc_tts_breeze'],
   screen_awareness: ['wintext', 'web', 'typing', 'actions', 'bgshot'],
   screen_reading: ['shot'],
   computer_use: ['shot'],
@@ -347,8 +347,6 @@ const CARD_OWNER: ReadonlyMap<string, PluginId> = (() => {
 /** Rows their group draws only under a condition the other gates do not cover; search lists them only while it holds. */
 const DRAWN_WHEN: Readonly<Record<string, (value: (id: string) => unknown) => boolean>> = {
   desktopShortcut: () => getBridge().capabilities.desktopShortcut,
-  'look-scale': () => getBridge().capabilities.avatar,
-  'render-load': () => getBridge().capabilities.avatar,
   acpAgent: (value) => value('kernel') === 'acp',
   apiBase: (value) => !['chatgpt', 'deepseek', 'xai', 'pi_catalog', 'compatible'].includes(String(value('svc') ?? 'chatgpt')),
 };
@@ -368,14 +366,6 @@ export const entryTarget = ({ id, group }: RegEntry): NavTarget =>
   group === '@memory' ? { page: 'memory', view: 'about' }
     : group === '@mmd' ? { page: 'character', pane: 'mmd' }
       : group === 'features' ? { page: 'features', item: id } : { page: 'settings', group, item: id };
-
-type HelperBit = 'helperPushToTalk' | 'helperSoundOutputs' | 'helperWindowText' | 'helperTypedText' | 'helperActionTimeline' | 'helperSelectedText';
-
-/** Rows whose feature needs platform helper ops: the capability bit that says the running helper has them. */
-const ROW_HELPER: Readonly<Record<string, HelperBit>> = {
-  hk_ptt: 'helperPushToTalk', hk_talk: 'helperPushToTalk', micDevice: 'helperPushToTalk', soundOutput: 'helperSoundOutputs', wintext: 'helperWindowText',
-  typing: 'helperTypedText', actions: 'helperActionTimeline', hk_sel: 'helperSelectedText',
-};
 
 /** Rows Pi has too: under Pi, which runs on light_ai alone, light_ai owns them in place of harness_bridge. */
 const KERNEL_ROWS: ReadonlySet<string> = new Set(['provider', 'mainModel', 'routes', ...ROUTES.flatMap((p) => Object.values(routeIds(p)))]);
@@ -437,10 +427,4 @@ export function pluginOffText(p: PluginId): string {
   if (p === 'harness_bridge') return i18next.t('settings:controls.turnOnAbove', { plugin: labelOf(pluginKey('light_ai')) });
   const sw = pluginKey(p);
   return i18next.t('settings:controls.pluginOff', { plugin: labelOf(sw), group: i18next.t('common:nav.features') });
-}
-
-/** Whether the row's feature needs helper ops the running helper has not got. */
-export function helperLacks(id: string): boolean {
-  const bit = ROW_HELPER[id];
-  return bit != null && !getBridge().capabilities[bit];
 }

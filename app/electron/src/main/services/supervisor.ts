@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs';
 import { connect } from 'node:net';
 import { i18n } from '../../common/i18n.ts';
 import { type ChildState, crashState, launchFailure } from '../../common/agentd.ts';
-import { type Config, firstMissingFrom, serviceInUse, servicePort } from '../../common/config.ts';
+import { type Config, serviceInUse, servicePort } from '../../common/config.ts';
 import { PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
 import type { OpAnswer } from '../../common/op-types.ts';
 import type { ServiceView } from '../../common/runtime.ts';
@@ -187,8 +187,6 @@ export class ServiceSupervisor extends ChildSupervisor<ServiceOptions> {
       return;
     }
     const r = this.record, port = servicePort(r.url)!;
-    const python = firstMissingFrom(this.config.missingComponents, ['runtime.python']);
-    if (python !== undefined) return this.setState({ kind: 'failed', reason: i18n.t('appMain:shared.missingComponent', { id: python }) });
     if (this.child !== null) return;
     // A later start abandons this one's checks and rechecks.
     this.generation += 1;

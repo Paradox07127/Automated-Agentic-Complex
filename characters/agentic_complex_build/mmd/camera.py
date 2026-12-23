@@ -9,14 +9,13 @@ SCHEMA = 'endfield-motion-camera/v1'
 CHANNELS = dict(center=(0, 1, 2), euler=(3, 3, 3), distance=(4,), fov_deg=(5,))
 
 
-def sample(keys, first, count, frame_times=None):
-    """Frames first..first+count-1 (or continuous frame_times) of Vmd.cameras keys."""
+def sample(keys, f):
+    """Vmd.cameras keys at the frames f, 0, 1, 2 ... as floats."""
     byframe = {k[0]: k for k in keys}
     ks = [byframe[f] for f in sorted(byframe)]
     kf = np.array([k[0] for k in ks], float)
     values = dict(center=np.array([k[2] for k in ks], float), euler=np.array([k[3] for k in ks], float),
                   distance=np.array([[k[1]] for k in ks], float), fov_deg=np.array([[k[5]] for k in ks], float))
-    f = np.arange(first, first + count, dtype=float) if frame_times is None else np.asarray(frame_times, float)
     out = {}
     if len(ks) == 1:
         for name, v in values.items():
@@ -39,9 +38,7 @@ def sample(keys, first, count, frame_times=None):
     # perspective on and 1 for orthographic.
     start = np.clip(np.searchsorted(kf, f, side='right') - 1, 0, None)
     out['perspective'] = [ks[i][6] == 0 for i in start]
-    # A cut is at the output frame nearest its key frame.
-    step = f[1] - f[0] if len(f) > 1 else 1.0
-    out['cuts'] = [int(round((b - f[0]) / step)) for a, b in zip(kf, kf[1:]) if b - a == 1 and f[0] <= b <= f[-1]]
+    out['cuts'] = [int(b) for a, b in zip(kf, kf[1:]) if b - a == 1 and b <= f[-1]]
     return out
 
 

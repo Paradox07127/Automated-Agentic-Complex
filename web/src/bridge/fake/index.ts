@@ -35,36 +35,29 @@ import { pluginsBody, USER_PLUGIN, userPluginStore } from '../../mock/plugins';
 import { pluginState } from '../../shell/plugins';
 import { pinClock } from '../clock';
 import { hashQuery, pageAsks } from '../../ui/pageQuery';
-import ops from '../../../../protocol/ui-bridge/ops.json' with { type: 'json' };
-import onboardingOps from '../../../../protocol/ui-bridge/onboarding-ops.json' with { type: 'json' };
+import { BRIDGE_OPS, opsOfKind, opsOn, SURFACE_CAPABILITIES } from '../../../../protocol/ui-bridge/ops.mts';
 import { createDispatcher } from './agentd';
 import { fakeCharacterImport } from './characterImport';
-import { createFakeDesktop, inboxRoutes } from './desktop';
+import { createFakeDesktop, demoThought, inboxRoutes } from './desktop';
 import { playOnce, replyScript } from './feed';
 import { createFakeGuide } from './guide';
-import { busyFailure, busyReply, fakeImports } from './imports';
+import { busyFailure, fakeImports } from './imports';
 import { fakeLogs } from './logs';
 import { fakeHistory, fakeUsage } from './processHistory';
 import { fakeMotion, guardCharacter } from './motion';
 import { motionGroupRoutes } from './motionGroups';
-import { createFakeOnboarding } from './onboarding';
 import { fakeOutfit } from './outfit';
 import { FAKE_RUNNING, releaseMailRoutes } from './releaseMail';
 import { fakeServices } from './services';
 import { voiceRoutes } from './voice';
 import type { PermissionKind } from '../../../../protocol/ui-bridge/shell.mts';
 import { MOTION_PROMPT_MAX } from '../../../../protocol/ui-bridge/motion.mts';
-import { HTML_LANG, isUiLanguage, systemLanguage } from '../../../../protocol/i18n/language.mts';
+import i18next from 'i18next';
+import { isUiLanguage, systemLanguage } from '../../../../protocol/i18n/language.mts';
 
 pinClock(NOW);
-// Page demo fillers: each file in ./demos sets up its page's demo data when the fake bridge loads.
-import.meta.glob('./demos/*.ts', { eager: true });
 
-const BRIDGE_OPS: readonly string[] = [...ops.ops, ...onboardingOps.ops];
-const SURFACE_OPS: Readonly<Record<Surface, readonly string[]>> = ops.surfaces;
-const SYNC_OPS: readonly string[] = ops.kinds.sync;
-/** A `'host:…'` bit is on only when the native host has what it names. */
-const SURFACE_CAPABILITIES: Readonly<Record<Surface, Readonly<Record<string, boolean | string>>>> = ops.capabilities;
+const SYNC_OPS = opsOfKind('sync');
 
 export interface FakeBridgeOptions {
   surface: Surface;
@@ -94,9 +87,9 @@ function refused(op: string): (...args: unknown[]) => unknown {
   return () => Promise.reject(Object.assign(new Error(`op_not_allowed: ${op}`), { code: 'op_not_allowed', detail: op }));
 }
 
-/** Replaces every op outside `SURFACE_OPS[surface]` with its `refused` stub. */
+/** Replaces every op `surface` may not call with its `refused` stub. */
 function gate(bridge: AgenticComplexBridge, surface: Surface): AgenticComplexBridge {
-  const allowed = new Set(SURFACE_OPS[surface]);
+  const allowed = opsOn(surface);
   const gated: Record<string, unknown> = { ...bridge };
   for (const op of BRIDGE_OPS) {
     if (allowed.has(op)) continue;
@@ -129,7 +122,7 @@ const none: Unsubscribe = () => {};
 /** The host's render stats over the fixture minute; it sends none for the suspended seconds. */
 const FAKE_STATS: AvatarStats[] = RENDER_STATS.flatMap((s) => {
   if (s.fps == null) return [];
-  const stats: AvatarStats = { at: s.at, fps: s.fps, frameMs: Math.round((1000 / s.fps) * 10) / 10, cpuPercent: 18, gpuLoad: null };
+  const stats: AvatarStats = { at: s.at, fps: s.fps, gpuLoad: null };
   if (s.p95_ms != null) stats.frameMsP95 = s.p95_ms;
   if (s.gpu_ms != null) stats.gpuMs = s.gpu_ms;
   return [stats];
@@ -176,8 +169,8 @@ function runtimeSnapshot(
 ): RuntimeSnapshot {
   return {
     config_error: null,
-    // `demo=disconnected` or `agentdoff`: agentd is gone while the bridge still serves the last data it read.
-    agentd_connection: ['disconnected', 'agentdoff'].includes(hashQuery().get('demo') ?? '') ? 'offline' : 'connected',
+    // `demo=disconnected`: agentd is gone while the bridge still serves the last data it read.
+    agentd_connection: hashQuery().get('demo') === 'disconnected' ? 'offline' : 'connected',
     processes: { ...processes, helper: null },
     character: { current: character, shown: character, switching: false, gender: GENDERS[character] ?? null },
     visibility: { hidden },
@@ -185,6 +178,7 @@ function runtimeSnapshot(
     tts: { state: 'off', reason: 'not_configured', retry_after_s: null },
     services,
     installs,
+    restarting: [],
     update: fakeUpdate(),
   };
 }
@@ -256,21 +250,22 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       (users.remove(params.id ?? '') ? { status: 200, body: { removed: params.id } } : { status: 404, body: { error: 'unknown_plugin' } }) },
     { method: 'POST', path: '/plugins/:id/actions/:action', handler: ({ params }) => ({ status: 202, body: { line_id: `plugin-${params.action}`, generation: 1, trace_id: 'demo-plugin' } }) },
   ];
-  let hidden = hashQuery().get('demo') === 'hidden';
+  let hidden = false;
   const avatar: RuntimeSnapshot['avatar'] = { character: 'voice_a', appearance: 'default', scale: 1, speaking: false, gpu_load: null };
   const gpu = hashQuery().get('gpu');
   if (gpu === 'background' || gpu === 'settings') avatar.gpu_load = gpu;
-  const computerUse: ComputerUseState = { granted: ['observation'], active: false };
+  // `demo=computer-use`: a session acting with two scopes.
+  const computerUse: ComputerUseState = hashQuery().get('demo') === 'computer-use' ? { granted: ['observation', 'control'], active: true } : { granted: ['observation'], active: false };
   const running = { state: 'running' as const, backoff: null, reason: null, code: null, detail: null };
   // `agentd=failed`: the shell could not bring agentd back.
   const agentd = hashQuery().get('agentd') === 'failed' ? { ...running, state: 'failed' as const, pid: null, code: 'crash_loop' } : { ...running, pid: 4242 };
   const processes = { agentd, avatar: { ...running, pid: 4343 } };
-  const desktop = createFakeDesktop(hashQuery);
+  const desktop = createFakeDesktop(hashQuery, () => runtimeNow());
   let character = CHARACTERS.find((c) => c.active)!.id;
   const removed = new Set<string>();
   const mine = guardCharacter(() => character);
   const imports = fakeImports(() => character);
-  const outfit = fakeOutfit(() => character, avatar);
+  const outfit = fakeOutfit(() => character, avatar, hashQuery().get('outfit') === 'waiting');
   const importing = fakeCharacterImport(imports.progressed, still, hashQuery);
   const request = createDispatcher([...mockRoutes, ...chat, ...motionGroupRoutes, ...releaseMailRoutes(), ...voiceRoutes(), capabilities, ...pluginRoutes, ...liveRoutes, ...inboxRoutes((inbox) => listeners.forEach((l) => l({ event: 'inbox', id: null, data: JSON.stringify(inbox) }))), ...importing.routes, ...(opts.routes ?? [])], () => character);
   // One list for every character, as native's `motion_playlist`.
@@ -298,7 +293,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     surface: opts.surface,
     platform: 'mac',
     capabilities: { ...nativeCapabilities(opts.surface), ...opts.capabilities },
-    language: 'zh-Hans',
+    onLanguage: (cb) => cb('zh-Hans'),
     app: {
       // `source=dev`: the app runs a dirty dev deployment.
       info: async () => ({
@@ -324,6 +319,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     feed: {
       subscribe: (onEvent) => {
         listeners.add(onEvent);
+        const thought = demoThought(hashQuery().get('demo'));
+        if (thought) queueMicrotask(() => listeners.has(onEvent) && onEvent(thought));
         const offTable = onTableChange((game) => onEvent({ event: TABLE_EVENT, id: null, data: JSON.stringify({ cause: 'timeout', game }) }));
         return () => {
           listeners.delete(onEvent);
@@ -356,9 +353,9 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         const next = withQuality(old, byKey(changes));
         const values = Object.fromEntries(SETTINGS.filter((s) => s.id in changes || next[s.key] !== old[s.key]).map((s) => [s.id, next[s.key]!]));
         Object.assign(saved, changes, values);
-        // As the shell's preload does for 界面语言; 跟随系统 reads the browser's languages.
+        // 跟随系统 reads the browser's languages.
         const lng = changes.uiLang === 'system' ? systemLanguage(navigator.languages) : changes.uiLang;
-        if (isUiLanguage(lng)) document.documentElement.lang = HTML_LANG[lng];
+        if (isUiLanguage(lng)) void i18next.changeLanguage(lng);
         return { restart: 'none', values, notApplied: [] };
       },
       previewDestructive: async () => ({
@@ -410,7 +407,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         return (permissions[kind] = 'granted');
       },
     },
-    onboarding: createFakeOnboarding(),
+    onboarding: { finish: async () => null },
     guide: createFakeGuide(hashQuery),
     avatar: {
       details: async () => fakeDetails(),
@@ -461,6 +458,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         ...c, version: FAKE_VERSIONS[c.id], bytes: FAKE_BYTES[c.id], ...PACKAGE_FACTS[c.id], gender: GENDERS[c.id], active: c.id === character, voice: !NO_VOICE.has(c.id), stage: c.id === 'si',
         ...art(c.id, 'head'), ...art(c.id, 'portrait'),
         appearances: [...(CHARACTER_LOOKS[c.id] ?? []).map((l) => ({ ...l, ...(l.kind === 'imported' ? { warnings: [] } : {}), ...thumb(c.id, l.id) })), ...outfit.looks(c.id)],
+        ...(c.id === character && outfit.missing.size > 0 ? { missingOutfits: [...outfit.missing.values()] } : {}),
         ...(c.id === character ? { layers: CHARACTER_LAYERS.map((l) => ({ ...l, visible: !(hiddenLayers[c.id] ?? []).includes(l.id) })) } : {}),
         ...(hashQuery().get('pkg') === 'unloadable' ? UNLOADABLE[c.id as keyof typeof UNLOADABLE] : {}),
       })), ...(hashQuery().get('pkg') === 'damaged' ? [{ ...DAMAGED }] : []), ...importing.roster(character).filter((c) => !removed.has(c.id))],
@@ -499,11 +497,6 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         return { ok: true, id: `gm-${tries.toString(16).padStart(16, '0')}`, seconds: 4 };
       },
     },
-    voice: {
-      importPack: () => imports.progressed('voice', 'si-20261130.1', still ? 0 : 4000, () => ({
-        ok: true as const, voiceId: 'si', version: '20261130.1', languages: ['ja', 'zh'], bound: { voiceId: 'si', language: 'zh' },
-      })).catch(busyReply),
-    },
     mocap: {
       captureVideo: async (options) => {
         if (!options.handle) return { ok: false, reason: 'invalid_handle' };
@@ -523,7 +516,6 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
             fps: 30,
             finger_lateral_max_deg: 0.0,
             self_collision_frames: 0,
-            stance_hover_mm: 4.5,
             foot_slide_mm_per_step: 2.1,
             finite: true,
           },
@@ -588,7 +580,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     stack: {
       onCards: (cb) => {
         let live = true;
-        queueMicrotask(() => live && cb({ now: NOW, cards: [], history: [] }));
+        queueMicrotask(() => live && cb({ now: NOW, cards: [] }));
         return () => void (live = false);
       },
       decide: done,

@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { MockResponse, MockRoute } from '../../src/mock';
-import { WIRE_CONVERSATIONS } from '../../src/mock/fixtures';
+import { WIRE_CONVERSATIONS, WIRE_RUNS } from '../../src/mock/fixtures';
 import { C1_TURNS, HANDOVER } from '../../src/mock/fixtures/chatDemo';
 import { C1, C2, C6 } from '../../src/mock/fixtures/ids';
 import { openTaskChat } from '../../src/shell/chatInput';
@@ -155,6 +155,18 @@ it('a quoted reply goes out with its turn', async () => {
 });
 
 describe('a live reply', () => {
+  it('is drawn as an aside when agentd answers it beside a running reply, whatever the list of runs says', async () => {
+    let side = true, n = 0;
+    chatBridge([
+      { method: 'GET', path: '/agent/runs', handler: () => ({ status: 200, body: { runs: side ? [] : WIRE_RUNS } }) },
+      { method: 'POST', path: MESSAGES, handler: () => (++n, { status: 202, body: { line_id: `line-${n}`, generation: 1, run_id: `run-${n}`, side } }) },
+    ]);
+    const thread = await mountChat();
+    expect((await sendLive(thread, '进度如何？', 'line-1')).querySelector('[data-kind="side"]')).not.toBeNull();
+    side = false;
+    expect((await sendLive(thread, '再说一次', 'line-2')).querySelector('[data-kind="side"]')).toBeNull();
+  });
+
   it('keeps the words that came before the send was answered', async () => {
     let take = (_: MockResponse) => {};
     const b = chatBridge([{ method: 'POST', path: MESSAGES, handler: () => new Promise<MockResponse>((r) => (take = r)) }]);

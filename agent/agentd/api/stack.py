@@ -1,4 +1,4 @@
-from urllib.parse import unquote, urlparse
+from urllib.parse import unquote
 
 from api.sessions import commitment_seen
 from character_agent.routes.http import _deliveries, snapshot_part
@@ -30,8 +30,7 @@ def notify(server):
         saved = saved_settings(server.privacy_config, keys)
     except (OSError, ValueError, TypeError):
         saved = {key: setting({}, key) for key in keys}
-    quiet = server.quiet_until is not None or server.gate.in_quiet_hours()
-    modes = {kind: "card" if quiet and saved[key] == "sound" else saved[key] for kind, key in NOTIFY_KEYS.items()}
+    modes = {kind: "card" if server.gate.dnd and saved[key] == "sound" else saved[key] for kind, key in NOTIFY_KEYS.items()}
     return {"modes": modes, "system": saved["system_notifications"], "hidden": not server.avatar["visible"]}
 
 

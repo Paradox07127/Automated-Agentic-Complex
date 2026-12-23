@@ -43,7 +43,7 @@ const found = (mime: string, cache: string, size: number, body: BodyInit) =>
 
 export interface UiServe {
   (url: string): Promise<Response>;
-  /** A page's HTML with the attributes its CSS draws the game's art under: `data-kit` with `game-ui/`, `data-art` with `art/`. */
+  /** A page's HTML with the attribute its CSS draws the game's art under: `data-kit` with `game-ui/`. */
   mark(html: string): string;
 }
 
@@ -53,8 +53,7 @@ export interface UiServe {
 export function uiServer(root: string, art: string | null = null, characters: ((id: string, kind: ArtKind) => Buffer | null) | null = null,
   gameUi: string | null = null, looks: ((id: string, look: string) => Buffer | null) | null = null): UiServe {
   const realRoot = realpathSync(root), bases: Record<string, string | null> = { art: realDir(art), 'game-ui': realDir(gameUi) };
-  const has = (dir: string) => bases[dir] !== null || existsSync(join(realRoot, dir));
-  const marks = `<html${has('game-ui') ? ' data-kit=""' : ''}${has('art') ? ' data-art=""' : ''}`;
+  const marks = bases['game-ui'] !== null || existsSync(join(realRoot, 'game-ui')) ? '<html data-kit=""' : '<html';
   const mark = (html: string) => html.replace('<html', marks);
 
   const characterPng = (parts: string[]): Buffer | null => {

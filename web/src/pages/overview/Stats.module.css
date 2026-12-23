@@ -277,14 +277,9 @@
   bottom: 0;
 }
 
-.quiet[data-kind='pause'],
-.chip[data-kind='pause'] {
+.quiet,
+.chip {
   background: repeating-linear-gradient(135deg, var(--ef-g-reddot) 0 3px, transparent 3px 6px);
-}
-
-.quiet[data-kind='meeting'],
-.chip[data-kind='meeting'] {
-  background: repeating-linear-gradient(135deg, var(--ef-mission-accent) 0 3px, transparent 3px 6px);
 }
 
 .axis {
