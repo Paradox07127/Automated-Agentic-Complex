@@ -384,6 +384,13 @@ class LiveSessionTest(unittest.TestCase):
         self.session = self.opened[-1]
         return router
 
+    def test_a_refusal_the_router_reads_as_a_stop_ends_her_work(self):
+        router = self.routed({"route": "stop"})
+        self.frame(1)
+        self.live._live.turn = acting("tidy the folder")
+        self.assertEqual(self.ask("leave the rest as it is", "auto")[0], 200)
+        self.assertTrue(support.wait_for(lambda: self.live._live.turn is None and router.calls))
+
     def test_the_router_never_sees_a_quoted_value_of_the_request_it_cut(self):
         router = self.routed({"route": "ask", "view": True})
         self.frame(1)

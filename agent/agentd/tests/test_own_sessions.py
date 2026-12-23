@@ -73,9 +73,10 @@ class PermissionSettingsTest(OwnSessionTestCase):
 class ReaderTest(OwnSessionTestCase):
     def ends_in_error(self, script):
         manager = self.manager(script_argv(script))
+        said = len(self.announced)
         session = manager.create("claude", self.folder, "x")
-        self.wait(lambda: not session.busy)
-        self.assertEqual(session.state, "error")
+        self.wait(lambda: len(self.announced) > said)
+        self.assertEqual((session.busy, session.state), (False, "error"))
 
     def test_stderr_tail_is_masked_and_keeps_the_end_of_a_long_line(self):
         script = ("import sys; sys.stderr.write('key sk-ant-abc123secret refused\\n' + 'x' * 100000 + ' final reason');"
