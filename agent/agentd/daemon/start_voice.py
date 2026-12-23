@@ -31,6 +31,9 @@ def use_voice(server, args, cid):
                                      models=server.breeze_models, tuning=server.voice_tuning,
                                      handoff=server.vram_handoff)
         server.voice_kind = kind
+        if isinstance(server.voice, EngineVoice) and server.voice.processes is not None:
+            server.voice.processes.awaited = lambda: bool(server._live_lines) and server.character_voice_enabled \
+                and not server.muted
         relay = server.voice.relay()
         if relay is not None:
             relay.on_event = server.on_speech_event

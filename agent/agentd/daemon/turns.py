@@ -181,10 +181,7 @@ class TurnsMixin:
                     accepted["plugin"] = plugin
                 self.feed.publish("turn_accepted", accepted)
                 self.spatial.wake()
-                if not self._text_only(source):
-                    self.voice.wake()
-                    if self.tts_ensurer is not None and self.voice.voiced():
-                        self.tts_ensurer.request()
+                self.wake_voice(source)
                 threading.Thread(target=self._run_character_line,
                                  args=(line_id, text, cancel, generation, wait, refused, source, trace),
                                  kwargs=options, daemon=True).start()
@@ -197,6 +194,12 @@ class TurnsMixin:
             if conversation_id and conversation_id != self.history.conversations.active:
                 return 409, {"error": "conversation_not_active"}
             return self._run_command(command)
+
+    def wake_voice(self, source):
+        if not self._text_only(source):
+            self.voice.wake()
+            if self.tts_ensurer is not None and self.voice.voiced():
+                self.tts_ensurer.request()
 
     def set_mute(self, on):
         self.muted = on

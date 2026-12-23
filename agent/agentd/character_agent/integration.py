@@ -1338,6 +1338,7 @@ class CharacterAgentController:
             mouth = server.mouth
             if not current():
                 return PreparedReply("", runtime.model, error="cancelled")
+            before = self.reply_language.current(setting)
             if source in ("text", "voice"):
                 self.reply_language.observe(setting, text, typed=source == "text")
             turn_ids, history = [], []
@@ -1351,6 +1352,8 @@ class CharacterAgentController:
                                  service_available=motion_service_available(server))
             package = server.characters.package(server.character)
             lore = mouth.pick_lore(text)
+        if self.reply_language.current(setting) != before:
+            server.wake_voice(source)  # the turn began in a language her voice may not speak
         building = time.monotonic()
         if not current():
             return PreparedReply("", runtime.model, error="cancelled")

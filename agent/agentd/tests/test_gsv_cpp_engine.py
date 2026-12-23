@@ -261,6 +261,17 @@ class EngineTest(Case):
             support.until(self, lambda: procs.status().state == STOPPED and procs.status().server_pid is None, 10)
         self.assertEqual(voice.state().state, "cold")
 
+    def test_the_engine_outlasts_its_idle_time_while_she_thinks_about_a_turn(self):
+        procs, relay, voice = self.make()
+        procs.idle_s, thinking = lambda: 0.2, threading.Event()
+        thinking.set()
+        procs.awaited = thinking.is_set
+        voice.wake()
+        self.assertIsNotNone(procs.wait_for(lambda s: s.state == READY, 60))
+        self.assertIsNone(procs.wait_for(lambda s: s.state != READY, 1.5))
+        thinking.clear()
+        support.until(self, lambda: procs.status().state == STOPPED, 10)
+
     def test_a_cut_mid_stream_disconnects(self):
         procs, relay, voice = self.make(FAKE_GSV_TTS_HOLD="1")
         relay.speak("line-1", "你好")
@@ -400,6 +411,12 @@ class SwitchTest(Case):
                          gsv_sidecar_script="/opt/text_sidecar.py", state_dir=str(self.state_dir))
         server.rebuild_voice = lambda cid: start_voice.use_voice(server, args, cid)
         server.rebuild_voice("pelica")
+        awaited, waits = server.voice.processes.awaited, []
+        for lines, server.muted in ((set(), False), ({"turn"}, True), ({"turn"}, False)):
+            server._live_lines = lines
+            waits.append(awaited())
+        self.assertEqual(waits, [False, False, True])
+        server._live_lines = set()
         self.assertEqual(self.spoken(), [self.clip("pelica")])
         self.assertTrue(server.set_character("pelica_b"))
         self.assertEqual(self.spoken(), [self.clip("pelica_b")])

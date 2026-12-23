@@ -72,7 +72,7 @@ def listing(argv, root, env):
 
 class Supervisor:
     """One thread that runs a local engine's processes under root and restarts them when one exits, until stop() or until
-    idle_s() seconds pass without a stream or a start(); idle_s() is None while they stay. A subclass names them in logs
+    idle_s() seconds pass without a stream, a start() or awaited(); idle_s() is None while they stay. A subclass names them in logs
     (NAME) and runs them once in _run; its status is a namedtuple with state, reason, url, token, server_pid and
     sidecar_pid."""
     NAME = ""
@@ -86,6 +86,7 @@ class Supervisor:
     TERM_S = 2.0  # seconds a stopped process gets before it is killed
 
     on_idle = staticmethod(lambda: None)  # called once the idle time stopped the processes
+    awaited = staticmethod(lambda: False)  # whether a line is on its way, however long it takes: no idle time then
 
     def __init__(self, root, status, idle_s):
         self.root = root
@@ -235,8 +236,10 @@ class Supervisor:
 
     def _idle(self):
         """Whether the idle time is over; a clause from then on finds the processes stopped and starts them again."""
-        idle_s = self.idle_s()
+        idle_s, awaited = self.idle_s(), self.awaited()
         with self._cond:
+            if awaited:
+                self._used = time.monotonic()
             over = idle_s is not None and not self._streams and time.monotonic() - self._used >= idle_s
             if over:
                 self._set(state=STOPPED, url=None, token=None)
