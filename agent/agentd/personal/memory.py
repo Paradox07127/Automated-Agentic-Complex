@@ -374,15 +374,19 @@ class Memory:
 
     def _retire_all(self, fact_ids):
         """Under lock: deletes fact_ids and what retiring them retires (_tombstone), and commits; returns fact_ids,
-        then the others sorted."""
+        then the others sorted. A statement that fails takes back the ones before it."""
         if fact_ids:
-            affected = set(fact_ids)
-            affected.update(self._tombstone(fact_ids))
-            fact_ids += sorted(affected - set(fact_ids))
-            self._redact_agent_journal()
-            self.db.executemany("UPDATE facts SET state = 'deleted', text = NULL WHERE fact_id = ?",
-                                [(fact_id,) for fact_id in fact_ids])
-            self.db.commit()
+            try:
+                affected = set(fact_ids)
+                affected.update(self._tombstone(fact_ids))
+                fact_ids += sorted(affected - set(fact_ids))
+                self._redact_agent_journal()
+                self.db.executemany("UPDATE facts SET state = 'deleted', text = NULL WHERE fact_id = ?",
+                                    [(fact_id,) for fact_id in fact_ids])
+                self.db.commit()
+            except BaseException:
+                self.db.rollback()
+                raise
             self.revision += 1
         return fact_ids
 

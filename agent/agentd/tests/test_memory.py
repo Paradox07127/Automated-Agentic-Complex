@@ -1,10 +1,12 @@
 import datetime
 import json
 from pathlib import Path
+import sqlite3
 import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -208,6 +210,23 @@ class MemoryTest(unittest.TestCase):
                      lambda: self.memory.delete("missing"), lambda: self.memory.correct("missing", "x")):
             with self.assertRaises(KeyError):
                 edit()
+
+    def test_a_delete_that_fails_part_way_changes_nothing_and_can_run_again(self):
+        facts = [self.memory.add(text, "observed_context") for text in ("周末在写小说", "常去图书馆")]
+        tables = ("memory_tombstones", "facts_fts", "fact_sightings")
+        before = [self.db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in tables]
+        executemany = self.db.executemany
+        def full_disk(sql, rows):
+            if sql.startswith("UPDATE facts SET state = 'deleted'"):
+                raise sqlite3.OperationalError("database or disk is full")
+            return executemany(sql, rows)
+        with patch.object(self.db, "executemany", full_disk), self.assertRaises(sqlite3.OperationalError):
+            self.memory.delete_since(0, ["observed_context"])
+        self.db.commit()  # the next write on the shared connection commits nothing of the failed delete
+        self.assertEqual([self.db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in tables], before)
+        self.assertEqual({f["fact_id"] for f in self.memory.active()}, set(facts))
+        self.assertEqual(sorted(self.memory.delete_since(0, ["observed_context"])), sorted(facts))
+        self.assertEqual(self.memory.active(), [])
 
     def test_a_deleted_fact_stays_suppressed_in_another_case_and_spacing(self):
         self.memory.delete(self.memory.add("I like Tea", "asserted_by_user"))

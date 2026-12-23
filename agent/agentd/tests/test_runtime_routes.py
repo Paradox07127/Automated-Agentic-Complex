@@ -154,6 +154,24 @@ class RuntimeRouteTests(unittest.TestCase):
                 self.assertEqual(RuntimeSettings(self.root).snapshot(), {**expected, 'routes': {}})
 
 
+    def test_revoking_a_folder_takes_back_its_runs_and_deliveries_even_when_its_default_cannot_be_cleared(self):
+        inputs = self.root / 'inputs'; inputs.mkdir()
+        for fails in (None, 'save', 'cancel'):
+            with self.subTest(fails=fails):
+                scope = self.controller.workspace.create_scope([str(inputs)], str(self.root / 'outputs'))['scope_id']
+                self.controller.settings.save({**self.controller.settings.snapshot(), 'scope_id': scope})
+                deliveries = SimpleNamespace(revoke=unittest.mock.Mock())
+                with patch.object(self.controller, 'deliveries', deliveries), \
+                        patch.object(self.controller, 'cancel', side_effect=OSError('busy') if fails == 'cancel' else None) as cancel, \
+                        patch.object(self.controller.settings, 'save', side_effect=OSError('disk full') if fails == 'save' else None):
+                    status, _ = test_route_registry.ProactiveRoutesTest.request(
+                        self, 'POST', '/agent/scopes/' + scope + '/revoke', {})
+                self.assertEqual(status == 200, not fails)
+                self.assertTrue(self.controller.workspace.get_scope(scope)['revoked'])
+                cancel.assert_called_once_with('scope_revoked', scope_id=scope)
+                deliveries.revoke.assert_called_once_with(scope_id=scope)
+
+
 class SemanticRouteTests(unittest.TestCase):
     setUp = semantic_fixture.SemanticTests.setUp
     tearDown = semantic_fixture.SemanticTests.tearDown

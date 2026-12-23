@@ -1,6 +1,7 @@
 """Work-memory store: session summaries, task cards, day summaries and the chat injection text."""
 import datetime
 from pathlib import Path
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -70,6 +71,22 @@ class WorkLogStoreTest(unittest.TestCase):
         self.assertEqual((stored["goal"], stored["goal_authority"], stored["edited"], stored["revision"]),
                          ("目标", "inferred", False, 2))
 
+    def test_an_edited_card_comes_back_only_as_the_lists_show_it(self):
+        path = deny_blacklist(Path(self.tmp.name) / "blacklist.json")
+        lists = Blacklist(path)
+        log = self.log = WorkLog(self.db, lambda: "aster", clock=lambda: T0 + 60, blacklist=lists)
+        secret, other = log.upsert_task(card("秘密任务")), log.upsert_task(card("别的任务"))
+        lists.add("title_patterns", "秘密")
+        # The summarizer rewrote the card between the user's read and edit: ("conflict", card) and ("ok", card).
+        self.assertEqual(log.edit_task(secret, 0, goal="用户的目标"), ("conflict", None))
+        self.assertEqual(log.edit_task(secret, 1, goal="用户的目标"), ("ok", None))
+        status, shown = log.edit_task(other, 0, goal="用户的目标")
+        self.assertEqual((status, shown["title"]), ("conflict", "别的任务"))
+        status, shown = log.edit_task(other, 1, goal="用户的目标")
+        self.assertEqual((status, shown["title"], shown["goal"]), ("ok", "别的任务", "用户的目标"))
+        path.write_text("{", encoding="utf-8")  # lists that cannot be read hide every card
+        self.assertEqual(log.edit_task(other, 0, goal="用户的目标"), ("conflict", None))
+
     def test_delete_permissions_removes_rows_that_required_the_revoked_consent(self):
         typed = self.segment("typed", requires=["typed_text", "page_text"])
         kept = self.segment("page", start=T0 + 700)
@@ -88,6 +105,31 @@ class WorkLogStoreTest(unittest.TestCase):
         self.assertIsNone(self.log.day("2026-11-03"))
         self.assertIsNotNone(self.log.day(TODAY))
         self.assertEqual([s["id"] for s in self.log.pending_sessions()], [kept])
+
+    def test_a_delete_that_fails_part_way_leaves_every_row_for_the_next_one(self):
+        session = self.segment()
+        self.log.complete_segment(session, L1)
+        task = self.log.upsert_task(card("页面任务", requires=["page_text"]))
+        self.log.assign(session, task)
+        self.log.put_day("day", TODAY, {"timezone": "Asia/Shanghai", "headline": "h", "body": {}, "inject": "i",
+                                        "partial": False, "sources": [session], "requires": ["page_text"]})
+        before, generation = [self.count(t) for t in TABLES], self.log.generation
+        def full_disk(run):
+            def statement(sql, *args):
+                if sql.startswith("DELETE FROM task_cards"):
+                    raise sqlite3.OperationalError("database or disk is full")
+                return run(sql, *args)
+            return statement
+        for delete in (lambda: self.log.delete_permissions({"page_text"}), self.log.clear):
+            with patch.object(self.db, "executemany", full_disk(self.db.executemany)), \
+                    patch.object(self.db, "execute", full_disk(self.db.execute)), \
+                    self.assertRaises(sqlite3.OperationalError):
+                delete()
+            self.db.commit()  # the next write on the shared connection commits nothing of the failed delete
+            self.assertEqual(([self.count(t) for t in TABLES], self.log.generation), (before, generation))
+            self.assertEqual(self.db.execute("SELECT task_id FROM session_summaries").fetchone(), (task,))
+        self.assertEqual(set(self.log.delete_permissions({"page_text"})), {session, task, f"aster-day-{TODAY}"})
+        self.assertEqual([self.count(t) for t in TABLES], [0, 0, 0])
 
     def test_delete_matching_removes_rows_a_hidden_title_appears_in(self):
         hidden = self.log.add_segment("foreground", "Secret|plan.doc", T0, T0 + 600, input_sha256="h",

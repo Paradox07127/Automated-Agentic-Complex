@@ -131,35 +131,45 @@ class _Directives:
 
     def feed(self, text, end=False):
         out, text, self.held = [], self.held + text, ""
-        for line in text.splitlines(keepends=True):
-            whole = line.endswith("\n")
-            if self.start and not self.fenced and (whole or end) and DIRECTIVE.fullmatch(line.rstrip("\n")):
+        tail = "\r" if not end and text.endswith("\r") else ""  # it may be the first half of a \r\n
+        # A lone \r ends a directive line, but what follows it does not start a line.
+        for line in re.findall(r"[^\r\n]*(?:\r\n?|\n)|[^\r\n]+", text[:len(text) - len(tail)]):
+            whole, ended = line.endswith("\n"), line.endswith(("\n", "\r"))
+            if self.start and not self.fenced and (ended or end) and DIRECTIVE.fullmatch(line.rstrip("\r\n")):
                 continue
-            if self.start and not self.fenced and not whole and not end and DIRECTIVE_START.fullmatch(line):
+            # A cut line that may still become a directive or a fence waits for the rest of its line.
+            if self.start and not ended and not end and (
+                    not self.fenced and DIRECTIVE_START.fullmatch(line) or "```".startswith(line.lstrip(" "))):
                 self.held = line
                 break
             if self.start and line.lstrip(" ").startswith("```"):
                 self.fenced = not self.fenced
             out.append(line)
             self.start = whole
+        self.held += tail
         return "".join(out)
 
 
 def _without_directives(events):
     """The kernel's events with directive lines out of each item's text deltas and the final text."""
-    open_items = {}
+    open_items, sent, shown = {}, {}, {}  # each item's text as the kernel sent it and as it streamed out
     for event in events:
         key = event.get("item_id")
         if event.get("type") == "text_delta":
+            sent[key] = sent.get(key, "") + (event.get("text") or "")
             event = {**event, "text": open_items.setdefault(key, _Directives()).feed(event.get("text") or "")}
+            shown[key] = shown.get(key, "") + event["text"]
         elif key in open_items and event.get("status") == "completed" or event.get("type") == "result":
             for item in [key] if event.get("type") != "result" else list(open_items):
                 rest = open_items.pop(item).feed("", end=True)
                 if rest:
+                    shown[item] += rest
                     yield {"type": "text_delta", "item_id": item, "status": "delta", "text": rest}
             if event.get("type") == "result":
-                event = {**event, **{k: _Directives().feed(event[k], end=True) for k in ("text", "final_text")
-                                     if isinstance(event.get(k), str)}}
+                # A final text made of the items' texts back to back is what streamed: each item began its own line.
+                event = {**event, **{k: _Directives().feed("".join(shown.values()), end=True) if event[k] == "".join(sent.values())
+                                     else _Directives().feed(event[k], end=True)
+                                     for k in ("text", "final_text") if isinstance(event.get(k), str)}}
         yield event
 
 
@@ -378,6 +388,7 @@ class PersonalAgentRuntime:
         begun = False
         native_verified = native_acted = False
         last_act = None  # effect id of the latest receipt action; a check counts only if none began while it ran
+        running_acts = set()  # receipt actions not yet returned: a check begun while one runs checks nothing
         previous = None
         planned_outputs = None
         write_attempted = False  # a refused artifact_write leaves no artifact, yet the run did try to deliver a file
@@ -671,28 +682,33 @@ class PersonalAgentRuntime:
                                                 effect_id=(run_id + ":" + tool_call_id) if tool_call_id else None,
                                                 previous_run_id=resume_run_id)
                 elif family in ("desktop", "embodied"):
-                    checked_act = last_act
+                    checked_act = last_act if not running_acts else object()
                     if BUILTIN[name].receipt:
                         begin_task()
-                        native_verified = False
-                        effect_id = last_act = run_id + ":" + (tool_call_id or str(uuid.uuid4()))
-                        with self._lock:
-                            if not current():
-                                raise ValueError("cancelled")
-                            effect = self.tools.ledger.effect(effect_id, run_id, name, digest(args))
-                        if effect.replay is not None:
-                            return effect.replay
-                        with effect:
-                            value = self.native_handler(name, args, run_id=run_id, is_current=current)
-                        receipt = {"effect": value.get("effect", "unknown"), "tool": name}
-                        settled = receipt["effect"] == "confirmed"
-                        if name == "desktop_task":
-                            # A refused task sent nothing; a completed one acted and waits for the user's review.
-                            receipt.update(code=value.get("code"), effect="not_executed" if value.get("error") else receipt["effect"])
-                            settled = receipt["effect"] == "not_executed" or receipt["code"] == "completed"
-                        effect.settle("committed" if settled else "unknown", receipt)
-                        # A screen check confirms only an action that ran; after a refused one it checks nothing.
-                        native_acted = receipt["effect"] != "not_executed"
+                        native_verified = native_acted = False  # a check that ends before this act does checks nothing
+                        token = object()
+                        running_acts.add(token)
+                        try:
+                            effect_id = last_act = run_id + ":" + (tool_call_id or str(uuid.uuid4()))
+                            with self._lock:
+                                if not current():
+                                    raise ValueError("cancelled")
+                                effect = self.tools.ledger.effect(effect_id, run_id, name, digest(args))
+                            if effect.replay is not None:
+                                return effect.replay
+                            with effect:
+                                value = self.native_handler(name, args, run_id=run_id, is_current=current)
+                            receipt = {"effect": value.get("effect", "unknown"), "tool": name}
+                            settled = receipt["effect"] == "confirmed"
+                            if name == "desktop_task":
+                                # A refused task sent nothing; a completed one acted and waits for the user's review.
+                                receipt.update(code=value.get("code"), effect="not_executed" if value.get("error") else receipt["effect"])
+                                settled = receipt["effect"] == "not_executed" or receipt["code"] == "completed"
+                            effect.settle("committed" if settled else "unknown", receipt)
+                            # A screen check confirms only an action that ran; after a refused one it checks nothing.
+                            native_acted = receipt["effect"] != "not_executed"
+                        finally:
+                            running_acts.discard(token)
                     else:
                         value = self.native_handler(name, args, run_id=run_id, is_current=current)
                     if name == "desktop_verify" and ("expected_value" in args or "expected_title" in args) and last_act == checked_act:

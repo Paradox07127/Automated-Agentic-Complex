@@ -346,7 +346,8 @@ class WorkLog:
 
     def edit_task(self, task_id, expected_revision, title=None, goal=None, status=None):
         """The user's title, goal or status for a card. ("ok", card), ("conflict", card) unchanged when its
-        revision is not expected_revision, or ("missing", None)."""
+        revision is not expected_revision, or ("missing", None); card is None when the lists hide it or cannot judge
+        it."""
         changes = {"title": title} if title is not None else {}
         if goal is not None:
             changes.update(goal=goal, goal_authority="user_corrected")
@@ -357,12 +358,14 @@ class WorkLog:
             if task is None:
                 return "missing", None
             if task["revision"] != expected_revision:
-                return "conflict", task
-            self.db.execute(f"UPDATE task_cards SET {''.join(f'{c} = ?, ' for c in changes)}edited = 1,"
-                            " revision = revision + 1, updated_at = ? WHERE id = ?",
-                            (*changes.values(), self.clock(), task_id))
-            self.db.commit()
-            return "ok", self._task(task_id)
+                result = "conflict"
+            else:
+                self.db.execute(f"UPDATE task_cards SET {''.join(f'{c} = ?, ' for c in changes)}edited = 1,"
+                                " revision = revision + 1, updated_at = ? WHERE id = ?",
+                                (*changes.values(), self.clock(), task_id))
+                self.db.commit()
+                result, task = "ok", self._task(task_id)
+            return result, task if self._shown("task_cards", [(task_id,)]) else None
 
     def tasks(self, statuses=None):
         """The character's cards, latest last_at first; statuses: only cards with one of them."""
@@ -480,9 +483,13 @@ class WorkLog:
     def clear(self):
         """Every row goes; the rows each table had."""
         with self.lock:
-            deleted = {table: self.db.execute(f"DELETE FROM {table}").rowcount
-                       for table in ("session_summaries", "task_cards", "day_summaries")}
-            self.db.commit()
+            try:
+                deleted = {table: self.db.execute(f"DELETE FROM {table}").rowcount
+                           for table in ("session_summaries", "task_cards", "day_summaries")}
+                self.db.commit()
+            except BaseException:
+                self.db.rollback()
+                raise
             self.generation += 1
         return deleted
 
@@ -494,11 +501,15 @@ class WorkLog:
 
     def _delete(self, sessions, tasks, days):
         """Under the lock: the rows of the ids go, the sessions of a deleted card wait for a card again; returns
-        the ids."""
-        self.db.executemany("DELETE FROM session_summaries WHERE id = ?", [(i,) for i in sessions])
-        self.db.executemany("UPDATE session_summaries SET task_id = NULL WHERE task_id = ?", [(i,) for i in tasks])
-        self.db.executemany("DELETE FROM task_cards WHERE id = ?", [(i,) for i in tasks])
-        self.db.executemany("DELETE FROM day_summaries WHERE id = ?", [(i,) for i in days])
-        self.db.commit()
+        the ids. A statement that fails takes back the ones before it, so no card is left without its sessions."""
+        try:
+            self.db.executemany("DELETE FROM session_summaries WHERE id = ?", [(i,) for i in sessions])
+            self.db.executemany("UPDATE session_summaries SET task_id = NULL WHERE task_id = ?", [(i,) for i in tasks])
+            self.db.executemany("DELETE FROM task_cards WHERE id = ?", [(i,) for i in tasks])
+            self.db.executemany("DELETE FROM day_summaries WHERE id = ?", [(i,) for i in days])
+            self.db.commit()
+        except BaseException:
+            self.db.rollback()
+            raise
         self.generation += 1
         return sessions + tasks + days

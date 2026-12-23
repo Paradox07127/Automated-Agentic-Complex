@@ -44,12 +44,15 @@ class PreparedReply:
                     del self.history[:-self.max_turns]
 
 
-def _rest(said, final):
-    """What final adds to the text already said: its tail, or a prefix put after it; all of final when it has neither."""
+def _rest(said, final, leads=()):
+    """What final adds to the text already said: its tail, or a prefix put after it; else what follows the longest of
+    leads (the whole items said before the last one) final starts with, or all of final."""
     if final.startswith(said):
         return final[len(said):]
     if said and final.endswith(said):
         return "\n\n" + final[:-len(said)].strip()
+    lead = max((lead for lead in leads if lead and final.startswith(lead)), key=len, default="")
+    final = final[len(lead):].lstrip("\n") if lead else final
     return "\n\n" + final if final.strip() else ""
 
 
@@ -110,7 +113,7 @@ class StreamedReply(PreparedReply):
         self.guide_actions = list(guide_actions or ())
 
     def stream(self, text, _context):
-        said, final_said, final_parts, taken, item = [], [], [], 0, None
+        said, final_said, final_parts, leads, taken, item = [], [], [], [], 0, None
         while True:
             with self._cv:
                 ready = lambda: len(self._parts) > taken or self._done
@@ -124,6 +127,8 @@ class StreamedReply(PreparedReply):
             for part, part_item, final in parts:
                 if not part:
                     continue
+                if final and final_said and part_item != item:
+                    leads += ["".join(final_said), "".join(final_parts)]  # the final items so far, with and without gaps
                 if said and part_item != item:
                     # one blank line between items, counting the newlines either side already has
                     told = "".join(said)
@@ -150,7 +155,7 @@ class StreamedReply(PreparedReply):
         if not (self.text.startswith(told) or self.text.endswith(told)) and (
                 self.text.startswith(gapless) or self.text.endswith(gapless)):
             told = gapless  # the Claude and ACP runners and pi join the final items without the gap; a notice may lead
-        rest = _rest(told, self.text)
+        rest = _rest(told, self.text, leads)
         if rest and said and not final_said and not rest.startswith("\n\n"):
             rest = "\n\n" + rest  # the final answer is a new paragraph after the commentary
         if rest:

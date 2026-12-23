@@ -165,6 +165,22 @@ class AgentItemStreamTests(unittest.TestCase):
         self.assertEqual([turn[1]['content'] for turn in self.server.mouth.history], ['我先说第一句。然后再说第二句。'])
         self.assertEqual(history_rows(self.server.history)[0]['reply'], '我先说第一句。然后再说第二句。')
 
+    def two_messages(self, final_text):
+        """What the line and the mouth's history got of a run of two messages whose final text is final_text; the
+        runner joins its messages without a gap and does not stream a retried message that says something else."""
+        self.frames = iter([*text_item('m1', ['Checking the file.']), *text_item('m2', ['It is safe']),
+                            {'type': 'result', 'success': True, 'final_text': final_text}])
+        self.deliver()
+        return ''.join(e['text_delta'] for e in self.events('line')), self.server.mouth.history[-1][1]['content']
+
+    def test_a_retry_that_says_something_else_does_not_show_the_earlier_message_again(self):
+        said = 'Checking the file.\n\nIt is safe\n\nNo.'
+        self.assertEqual(self.two_messages('Checking the file.No.'), (said, said))
+
+    def test_two_messages_with_no_retry_are_each_shown_once(self):
+        said = 'Checking the file.\n\nIt is safe'
+        self.assertEqual(self.two_messages('Checking the file.It is safe'), (said, said))
+
     def test_each_streamed_delta_has_its_markers_taken_out_before_it_is_shown(self):
         release, worker = self.held_answer('[intent:greet]你好。', ['[intent:explain]我看看。'],
                                            '[intent:greet]你好。[intent:explain]我看看。')

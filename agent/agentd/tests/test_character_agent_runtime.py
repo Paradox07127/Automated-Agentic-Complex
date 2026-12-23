@@ -727,6 +727,62 @@ class RuntimeTests(unittest.TestCase):
                 self.assertEqual(len(self.runtime.tools.ledger.effects(run)), 2)
                 self.assertEqual(self.tasks.get(reply.task_id)['state'], state)
 
+    def test_a_screen_check_that_ends_while_a_parallel_act_still_runs_does_not_confirm_it(self):
+        for run, early, state in (('early', True, 'failed'), ('after', False, 'succeeded')):
+            with self.subTest(run=run):
+                self.runtime.invalidate('test_case')
+                receipts = {'desktop_act': [{'effect': 'confirmed'}, {'effect': 'unverifiable'}],
+                            'desktop_verify': [{'effect': 'confirmed'}]}
+                handler = []
+                def native(name, args, **kw):
+                    if name == 'desktop_act' and early and len(receipts['desktop_act']) == 1:
+                        # This check starts after the second act began and answers before that act does.
+                        handler[0]('desktop_verify', {'snapshot_id': 's2', 'element_id': 'e2', 'expected_value': 'b'})
+                    return receipts[name].pop(0)
+                self.desktop(receipts)
+                self.runtime.native_handler = native
+                def script(session, prompt, options):
+                    handler.append(options['tool_handler'])
+                    yield from session.use(options, 'desktop_act', {'snapshot_id': 's', 'action': 'press', 'element_id': 'e'})
+                    yield from session.use(options, 'desktop_act', {'snapshot_id': 's', 'action': 'type', 'element_id': 'e2', 'text': 'b'})
+                    if not early:
+                        yield from session.use(options, 'desktop_verify', {'snapshot_id': 's2', 'element_id': 'e2', 'expected_value': 'b'})
+                    yield {'type': 'result', 'success': True, 'final_text': 'Done.'}
+                self.script = script
+                reply = self.run_agent(run, scope_id=None)
+                self.assertIsNone(reply.error)
+                self.assertEqual(len(self.runtime.tools.ledger.effects(run)), 2)
+                self.assertEqual(self.tasks.get(reply.task_id)['state'], state)
+
+    def test_a_screen_check_begun_while_an_act_still_runs_does_not_confirm_it(self):
+        self.runtime.invalidate('test_case')
+        receipts = {'desktop_act': [{'effect': 'confirmed'}], 'desktop_verify': [{'effect': 'confirmed'}]}
+        handler, acting, checking, acted = [], threading.Event(), threading.Event(), threading.Event()
+        def native(name, args, **kw):
+            if name == 'desktop_act':
+                acting.set()
+                checking.wait(5)  # the check has begun before the act returns
+            else:
+                checking.set()
+                acted.wait(5)  # and answers after the act returned
+            return receipts[name].pop(0)
+        self.desktop(receipts)
+        self.runtime.native_handler = native
+        def check():
+            acting.wait(5)
+            handler[0]('desktop_verify', {'snapshot_id': 's2', 'element_id': 'e', 'expected_value': 'b'})
+        def script(session, prompt, options):
+            handler.append(options['tool_handler'])
+            checker = threading.Thread(target=check)
+            checker.start()
+            yield from session.use(options, 'desktop_act', {'snapshot_id': 's', 'action': 'type', 'element_id': 'e', 'text': 'b'})
+            acted.set()
+            checker.join(10)
+            yield {'type': 'result', 'success': True, 'final_text': 'Done.'}
+        self.script = script
+        reply = self.run_agent('order', scope_id=None)
+        self.assertEqual(self.tasks.get(reply.task_id)['state'], 'failed')
+
     def test_a_steer_is_refused_while_her_final_answer_streams(self):
         told = []
         final = {'type': 'text_delta', 'item_id': 'i1', 'kind': 'assistant_text', 'phase': 'final', 'status': 'delta', 'text': 'Here '}
@@ -812,6 +868,65 @@ class RuntimeTests(unittest.TestCase):
     def test_an_unread_window_restarts_the_session_at_the_setting_s_as_before(self):
         self.served(None, 6200, 10)
         self.assertEqual(len(self.sessions), 1)
+
+
+class DirectiveFilterTests(unittest.TestCase):
+    SAMPLES = (
+        'Here:\n```sh\n::git-commit{cwd="/x"}\n```\nDone.\n::browser-complete{title="Q3"}\n',
+        '好的。\n::git-commit{cwd="仓库"}\nコードは:\n  ```\n::a{b=1}\n  ```\n終わり',
+        'Use `std::vector`.\n::before{content:""}\n::x{}\n::y{}',
+        '````\n::x{}\n````\n::y{a=1}\n``not a fence\n::z{}\n',
+        'a\r\n::x{a=1}\r\nb\r\n',
+        'a\n::x{\rhello\n::y{}\n',
+        '::x{}\r::a{b=1}\nUse it.\r',
+    )
+
+    @staticmethod
+    def chunked(text, cuts):
+        from character_agent.runtime import _Directives
+        directives, bounds = _Directives(), [0, *cuts, len(text)]
+        return ''.join(directives.feed(text[a:b]) for a, b in zip(bounds, bounds[1:])) + directives.feed('', end=True)
+
+    def test_a_text_filters_the_same_however_it_is_cut(self):
+        import random
+        from character_agent.runtime import _Directives
+        rng = random.Random(7)
+        for text in self.SAMPLES:
+            whole = _Directives().feed(text, end=True)
+            cuts = [[n] for n in range(1, len(text))]
+            cuts += [sorted(rng.sample(range(1, len(text)), rng.randint(2, min(12, len(text) - 1)))) for _ in range(200)]
+            for cut in cuts:
+                self.assertEqual(self.chunked(text, cut), whole, (text, cut))
+        # A fenced example stays for her to read; a real directive line never shows.
+        self.assertEqual(_Directives().feed(self.SAMPLES[0], end=True), 'Here:\n```sh\n::git-commit{cwd="/x"}\n```\nDone.\n')
+        self.assertEqual(_Directives().feed(self.SAMPLES[1], end=True),
+                         '好的。\nコードは:\n  ```\n::a{b=1}\n  ```\n終わり')
+        self.assertEqual(_Directives().feed(self.SAMPLES[5], end=True), 'a\n::x{\rhello\n')
+        self.assertEqual(_Directives().feed(self.SAMPLES[6], end=True), 'Use it.\r')
+
+    def test_a_directive_item_joined_without_a_line_break_stays_out_of_the_final_text(self):
+        from character_agent.runtime import _without_directives
+        def delta(item, text):
+            return {'type': 'text_delta', 'item_id': item, 'kind': 'assistant_text', 'status': 'delta', 'text': text}
+        for parts, final in ((('done.', '::foo{bar=x}'), 'done.'), (('done.\n::foo{bar=x}',), 'done.\n'),
+                             (('a', 'b'), 'ab')):
+            with self.subTest(parts=parts):
+                events = [e for n, part in enumerate(parts) for e in (
+                    delta(f'i{n}', part), {'type': 'item', 'item_id': f'i{n}', 'status': 'completed'})]
+                out = list(_without_directives([*events, {'type': 'result', 'success': True, 'text': ''.join(parts),
+                                                           'final_text': ''.join(parts)}]))
+                shown = ''.join(e['text'] for e in out if e['type'] == 'text_delta')
+                self.assertEqual((out[-1]['final_text'], out[-1]['text'], shown), (final, final, final))
+
+    def test_a_directive_after_a_fence_one_item_opens_and_the_next_closes_stays_out_of_the_final_text(self):
+        from character_agent.runtime import _without_directives
+        parts = ('Example:\n```\n', '```\n::git-commit{cwd="/x"}\nDone.\n')
+        events = [e for n, part in enumerate(parts) for e in (
+            {'type': 'text_delta', 'item_id': f'i{n}', 'kind': 'assistant_text', 'status': 'delta', 'text': part},
+            {'type': 'item', 'item_id': f'i{n}', 'status': 'completed'})]
+        out = list(_without_directives([*events, {'type': 'result', 'success': True, 'text': ''.join(parts),
+                                                   'final_text': ''.join(parts)}]))
+        self.assertEqual((out[-1]['final_text'], out[-1]['text']), ('Example:\n```\n```\nDone.\n',) * 2)
 
 
 class PreparedReplyTests(unittest.TestCase):

@@ -262,10 +262,15 @@ def route(handler, method, path):
             return reply(200, value)
         if scope and method == "POST":
             controller.workspace.revoke_scope(scope[1])
-            controller.drop_default_scope(scope[1])
-            controller.cancel("scope_revoked", scope_id=scope[1])
-            if controller.deliveries is not None:
-                controller.deliveries.revoke(scope_id=scope[1])
+            # A step that fails still lets the later ones take the folder's runs and deliveries back.
+            try:
+                controller.drop_default_scope(scope[1])
+            finally:
+                try:
+                    controller.cancel("scope_revoked", scope_id=scope[1])
+                finally:
+                    if controller.deliveries is not None:
+                        controller.deliveries.revoke(scope_id=scope[1])
             return reply(200, {"revoked": True})
         if task and method == "POST":
             item = server.tasks.get(task[1]) if server.tasks else None
