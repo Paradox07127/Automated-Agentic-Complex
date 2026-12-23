@@ -666,13 +666,17 @@ export class PushToTalk {
     return answer;
   }
 
-  /** Silences her while her turn goes on. agentd holds first: what the avatar then drops is spoken again. */
+  /** Silences her while her turn goes on. agentd holds first: what the avatar then drops is spoken again. Without its hold
+   *  that would be lost, so the press then ends her turn, as a short one does. */
   private hold(): void {
     const renew = () => {
       this.endRenewal = this.ports.after(HOLD_RENEW_MS, renew);
       return this.ask('/speech/hold', { on: true });
     };
-    void renew().then(() => this.ports.stopSpeech());
+    void renew().then(({ status }) => {
+      if (status === 200) this.ports.stopSpeech();
+      else if (this.endRenewal !== null) this.bargeIn();
+    });
   }
 
   /** She says the cut clause again and goes on. Nothing once she was stopped. */

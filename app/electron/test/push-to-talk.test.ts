@@ -466,6 +466,7 @@ test('a press silences her once the microphone can open, and only speech or a sh
     ['no input', { helper: { 'mic.devices': ok({ devices: [] }) } }, (s) => s.hold(900), ''],
     ['the microphone fails', { helper: { 'mic.start': err('mic_busy') } }, (s) => s.hold(900), held],
     ['nothing said', { helper: unheard }, (s) => s.hold(900), held],
+    ['agentd refuses the hold', { helper: unheard, agentd: { 'POST /speech/hold': { status: 500, body: {} } } }, (s) => s.hold(900), `hold ${cancelled}`],
     ['a shortcut', { name: 'right_option' }, async (s) => {
       await s.event('ptt.down');
       await s.advance(150);

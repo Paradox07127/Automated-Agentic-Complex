@@ -68,7 +68,7 @@ test('ptt.down → hold, mic.start, speech.started → barge-in, ptt.up → mic.
       assert.equal(req.headers.authorization, 'Bearer token');
       if (req.url === '/speech/hold' || req.url === '/turn/cancel') stopped.push([req.url, JSON.parse(body)]);
       if (req.url === '/say') said.push(JSON.parse(body));
-      res.writeHead(202, { 'Content-Type': 'application/json' }).end(JSON.stringify({ line_id: 'l1', generation: 3 }));
+      res.writeHead(req.url === '/speech/hold' ? 200 : 202, { 'Content-Type': 'application/json' }).end(JSON.stringify({ line_id: 'l1', generation: 3 }));
     });
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
