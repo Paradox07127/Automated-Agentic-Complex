@@ -1,6 +1,7 @@
 import ipaddress
 import socket
 import urllib.parse
+import urllib.request
 from collections import namedtuple
 
 import httpcore
@@ -11,6 +12,7 @@ MAX_REDIRECTS = 5
 ALLOWED_SCHEMES = {"http", "https"}
 ALLOWED_PORTS = {80, 443}
 REDIRECT_CODES = {301, 302, 303, 307, 308}
+FAKE_IPS = ipaddress.ip_network("198.18.0.0/15")  # a TUN proxy's DNS answers these for names it will reach
 
 FetchResult = namedtuple("FetchResult", "url status content_type body")
 
@@ -25,6 +27,10 @@ def blocked_ip(ip_obj):
     # not is_global misses multicast and IPv6's reserved ranges.
     return (getattr(ip_obj, "ipv4_mapped", None) is not None or ip_obj.is_multicast or ip_obj.is_reserved
             or not ip_obj.is_global)
+
+
+def _refused_answer(addr):
+    return addr is None or addr not in FAKE_IPS and blocked_ip(addr)
 
 
 def _ip(value):
@@ -53,6 +59,22 @@ def host(url):
     return name
 
 
+def local_name(name):
+    """Whether name is a blocked address or a name only this computer or its network knows."""
+    literal = _ip(name)
+    return blocked_ip(literal) if literal is not None else name.endswith(".localhost") or "." not in name
+
+
+def proxy_for(url):
+    """The proxy the environment names for url; None for none, and for SOCKS, which httpx has no support for here."""
+    parts = urllib.parse.urlsplit(url)
+    proxies = urllib.request.getproxies()
+    proxy = proxies.get(parts.scheme.lower()) or proxies.get("all")
+    if not proxy or proxy.lower().startswith("socks") or urllib.request.proxy_bypass(parts.hostname):
+        return None
+    return proxy if "://" in proxy else "http://" + proxy
+
+
 def check_url(raw_url):
     url = raw_url.strip()
     if not url or len(url) > MAX_URL_LEN:
@@ -65,24 +87,23 @@ def check_url(raw_url):
         raise NetGuardError("invalid_url") from exc
     if port not in ALLOWED_PORTS:
         raise NetGuardError("url_blocked")
-    literal = _ip(name)
-    if literal is not None:
-        addrs = [literal]
-    elif name == "localhost" or name.endswith(".localhost") or "." not in name:
+    if local_name(name):
         raise NetGuardError("url_blocked")
-    else:
-        addrs = _resolve(name, port)
-    if not addrs:
-        raise NetGuardError("resolve_failed")
-    if any(addr is None or blocked_ip(addr) for addr in addrs):
-        raise NetGuardError("url_blocked")
+    if _ip(name) is None:
+        try:
+            addrs = _resolve(name, port)
+        except NetGuardError:
+            if proxy_for(url) is None:
+                raise
+            addrs = []  # the proxy resolves it
+        if any(map(_refused_answer, addrs)):
+            raise NetGuardError("url_blocked")
     return url
 
 
 def _check_peer(stream):
-    peer = stream.get_extra_info("server_addr") if stream is not None else None
-    addr = _ip(peer[0]) if peer else None
-    if addr is None or blocked_ip(addr):
+    peer = stream.get_extra_info("server_addr")
+    if _refused_answer(_ip(peer[0]) if peer else None):
         raise NetGuardError("url_blocked")
 
 
@@ -121,23 +142,23 @@ def read_body(response, max_bytes):
 def fetch(url, *, max_bytes, timeout=15.0):
     current = check_url(url)
     try:
-        # identity: read_body's cap counts bytes as they arrive, which a compressed body would multiply.
-        with httpx.Client(transport=_GuardedTransport(), trust_env=False, follow_redirects=False, timeout=timeout,
-                          headers={"Accept-Encoding": "identity"}) as client:
-            for hop in range(MAX_REDIRECTS + 1):
-                with client.stream("GET", current) as response:
-                    _check_peer(response.extensions.get("network_stream"))
-                    location = response.headers.get("location")
-                    if response.status_code in REDIRECT_CODES and location:
-                        if hop == MAX_REDIRECTS:
-                            raise NetGuardError("too_many_redirects")
-                        target = urllib.parse.urljoin(str(response.url), location)
-                        if host(target) != host(current):
-                            raise NetGuardError("redirected", location=target)
-                        current = check_url(target)
-                        continue
-                    ctype = (response.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
-                    return FetchResult(str(response.url), response.status_code, ctype, read_body(response, max_bytes))
+        for hop in range(MAX_REDIRECTS + 1):
+            proxy = proxy_for(current)
+            route = {"transport": _GuardedTransport()} if proxy is None else {"proxy": proxy}
+            # identity: read_body's cap counts bytes as they arrive, which a compressed body would multiply.
+            with httpx.Client(**route, trust_env=False, follow_redirects=False, timeout=timeout,
+                              headers={"Accept-Encoding": "identity"}) as client, client.stream("GET", current) as response:
+                location = response.headers.get("location")
+                if response.status_code in REDIRECT_CODES and location:
+                    if hop == MAX_REDIRECTS:
+                        raise NetGuardError("too_many_redirects")
+                    target = urllib.parse.urljoin(str(response.url), location)
+                    if host(target) != host(current):
+                        raise NetGuardError("redirected", location=target)
+                    current = check_url(target)
+                    continue
+                ctype = (response.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
+                return FetchResult(str(response.url), response.status_code, ctype, read_body(response, max_bytes))
     except httpx.TimeoutException as exc:
         raise NetGuardError("timeout") from exc
     except httpx.InvalidURL as exc:

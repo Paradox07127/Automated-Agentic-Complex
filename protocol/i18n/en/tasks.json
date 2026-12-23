@@ -303,8 +303,7 @@
     },
     "code": {
       "title": "Review Agent Result",
-      "pendingReview": "{{check}}; the result needs your review",
-      "noCheck": "No check results",
+      "pendingReview": "The result needs your review",
       "accept": "Accept"
     },
     "numerals": "0123456789",

@@ -71,6 +71,12 @@ class ReaderTest(OwnSessionTestCase):
         self.assertTrue(self.announced[-1]["detail"].endswith("final reason"))
 
 
+    def test_a_cli_that_exits_without_a_word_is_told_with_its_code(self):
+        self.manager(script_argv("import sys; sys.stdin.readline(); sys.exit(3)")).create("claude", self.folder, "x")
+        self.wait(lambda: self.announced)
+        self.assertIn("3", self.announced[-1]["detail"])
+
+
 # The CLI stand-in starts a child that outlives it, writes its pid to argv[1], and exits.
 LEAVES_A_CHILD = r'''
 import os, subprocess, sys
@@ -152,7 +158,7 @@ class AdmissionTest(OwnSessionTestCase):
         manager.close(0)
         with self.assertRaises(RuntimeError):
             manager.create("claude", self.folder, "late", origin="t1")
-        self.assertEqual(tasks.get("t1")["state"], "cancelled")
+        self.assertEqual(tasks.get("t1")["state"], "failed")
 
 
 class CodexApprovalTest(OwnSessionTestCase):

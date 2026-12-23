@@ -90,6 +90,15 @@ class BriefDayTest(unittest.TestCase):
         self.attention.blacklist.add('title_patterns', 'Bank')
         self.assertEqual(self.brief()['focus']['apps'], [{'name': 'Notes', 'minutes': 1}])
 
+    def test_an_error_of_a_coding_session_names_no_reason_it_does_not_know(self):
+        plugins.resolved.update(coding_sessions=True)
+        self.permissions['agent_sessions'] = True
+        self.db.execute("INSERT INTO own_sessions (session_id, target, cwd, title, state, started_at, updated_at)"
+                        " VALUES ('own:1', 'codex', '/w', '修测试', 'error', ?, ?)", (self.clock(8), self.clock(9)))
+        self.server.registry.outcomes.append({'ts': self.clock(10), 'source': 'claude', 'session_id': 'A', 'kind': 'error'})
+        self.assertEqual({(e['kind'], e['title'], e['reason']) for e in self.brief()['errors']},
+                         {('session', '修测试', None), ('session', None, None)})
+
     def test_masks_are_recorded_by_kind_and_count_only(self):
         from brain.egress import EgressPolicy
         from daemon.switches import SwitchesMixin

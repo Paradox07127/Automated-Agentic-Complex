@@ -150,8 +150,10 @@ def search(backend, query, count=5, *, transport=None):
     else:
         request = ("GET", backend.url.rstrip("/") + "/search", {"params": {"q": query, "format": "json"}})
     method, url, options = request
+    direct = transport is not None or net_guard.local_name(urllib.parse.urlsplit(url).hostname)
     try:
-        with httpx.Client(trust_env=False, follow_redirects=False, timeout=TIMEOUT, transport=transport) as client:
+        with httpx.Client(proxy=None if direct else net_guard.proxy_for(url), trust_env=False, follow_redirects=False,
+                          timeout=TIMEOUT, transport=transport) as client:
             with client.stream(method, url, **options) as response:
                 if response.status_code in (401, 403):
                     raise WebError("search_auth_failed")

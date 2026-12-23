@@ -35,7 +35,7 @@ import { RosterEnd } from './RosterEnd';
 import { chatStream, runEndLabel } from './stream';
 import { demoQuery, kernelState, useCharacters, useChatTasks, useConversations, useConvOwner, usePiKeyMissing, usePresent, useRuntime, useTurns, type ChatCharacter, type ChatTasks } from './useChatData';
 import { useChatFeed } from './useChatFeed';
-import { useTurnDemo, learnedOf, useTraceRows, useTurnFacts } from './useTurnData';
+import { useTurnDemo, useTraceRows, useTurnFacts } from './useTurnData';
 import styles from './Chat.module.css';
 import { newTopic, useSendState } from './useSendState';
 import { useStreamScroll } from './useStreamScroll';
@@ -123,7 +123,7 @@ export function ChatPage() {
   const textOnly = plugins.voice && shell?.tts.state === 'off' && shell.tts.reason === 'breeze_model_absent';
   // Backoff and failed last until agentd starts again; a quick restart's lines end with the feed's reset.
   const agentdDown = agentd?.state === 'backoff' || agentd?.state === 'failed' ? agentd : null;
-  const feed = useChatFeed(conv, { turns: () => reloadTurns(true), tasks: () => refetchTasks(), reload: reloadAll }, agentdDown != null);
+  const feed = useChatFeed(conv, { turns: () => reloadTurns(true), tasks: () => refetchTasks(), memory: turns.refetch, reload: reloadAll }, agentdDown != null);
 
   useEffect(() => {
     setPicked(q.get('conv'));
@@ -193,7 +193,7 @@ export function ChatPage() {
     const retry = said && !answered ? { retry: () => void resend.current(said) } : {};
     return f ? { reason: f.reason, detail: dev ? f.detail : null, next: nextOf(f.code, dev) ?? null, trouble: modelTrouble(f.code), ...retry } : { reason: t('turn.failedUnknown'), detail: null, next: null, ...retry };
   };
-  const memsOf = (turnId: string | undefined) => ({ mems: facts.data?.get(turnId ?? ''), learned: src && turnId ? learnedOf(src, turnId) : undefined });
+  const memsOf = (turnId: string | undefined) => ({ mems: facts.data?.get(turnId ?? '') });
 
   const { failed, setFailed, dropFailed, notice, setNotice, sending, setSending, draft, setDraft, quote, setQuote, dropped, setDropped, quoteLine, quoteLive } = useSendState(q, demo, conv, character, wire);
   // The refused send the user's last 重新检测 was made for.

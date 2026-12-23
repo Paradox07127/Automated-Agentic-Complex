@@ -22,12 +22,6 @@
         "null"
       ]
     },
-    "verify_cmd": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
     "voice_timing": {
       "anyOf": [
         {

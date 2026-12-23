@@ -56,6 +56,10 @@ def route(h, method, path):
                     raise ValueError('invalid_cursor') from None
                 page = store.turns(conversation[1], before, limit)
                 _add_guide_actions(server, page['turns'])
+                if server.memory is not None:
+                    sources = {'history:' + str(turn['turn_id'] or turn['id']): turn for turn in page['turns']}
+                    for source, facts in server.memory.learned(sources, store.get(conversation[1])['character_id']).items():
+                        sources[source]['learned'] = facts
                 return reply(200, page)
         body = h.body()
         if not isinstance(body, dict): raise ValueError('invalid_payload')

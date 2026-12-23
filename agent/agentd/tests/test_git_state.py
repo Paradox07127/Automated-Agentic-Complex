@@ -5,9 +5,7 @@ import sys
 import tempfile
 import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from infra.store import open_store
 from sessions.git_state import Landed, snapshot
-from sessions.tasks import TaskLedger
 
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
 
@@ -75,17 +73,6 @@ class HardenedGitTest(unittest.TestCase):
         self.assertTrue(marker.exists())  # control: a plain git status runs it
         marker.unlink()
         self.assertEqual(snapshot(str(repo.root))["dirty"], 1)
-        db = open_store(repo.base / "agentd.sqlite")
-        self.addCleanup(db.close)
-        ledger = TaskLedger(db)
-        for task_id, cmd in (("d-1", "git status --short"), ("d-2", "git diff --stat"), ("d-3", "git log -1 --stat")):
-            with self.subTest(cmd):
-                ledger.create(task_id, "claude", str(repo.root), "t", "read_only", cmd)
-                for state in ("approved", "running", "returned"):
-                    ledger.transition(task_id, state)
-                row = ledger.verify(task_id)
-                self.assertEqual(row["state"], "succeeded")
-        self.assertIn("a.txt", ledger.get("d-1")["result"]["output_tail"])
         self.assertFalse(marker.exists())
 
 

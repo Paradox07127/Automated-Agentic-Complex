@@ -218,12 +218,12 @@ def _coding_sessions(server, rows, since, stop, add, errors):
                     terminals.add((source, ident, at))
     failed = {(source, ident, date.fromtimestamp(at)) for source, ident, at in terminals}
     for source, ident, at in terminals:
-        errors.append(_error('session', f'{source}:{ident}', at, reason='error', session_id=f'{source}:{ident}'))
+        errors.append(_error('session', f'{source}:{ident}', at, session_id=f'{source}:{ident}'))
     for source, ident, at, kind, title in own_ends:
         if kind != 'error':
             add('done', at)
         elif (source, ident, date.fromtimestamp(at)) not in failed:
-            errors.append(_error('session', f'{source}:{ident}', at, title, 'error', session_id=f'{source}:{ident}'))
+            errors.append(_error('session', f'{source}:{ident}', at, title, session_id=f'{source}:{ident}'))
     for at in first.values():
         add('code', at)
 

@@ -87,12 +87,6 @@
                   "mode": {
                     "type": "string"
                   },
-                  "verify_cmd": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  },
                   "cwd_from": {
                     "anyOf": [
                       {
@@ -191,7 +185,6 @@
                   "utterance",
                   "modes",
                   "mode",
-                  "verify_cmd",
                   "cwd_from"
                 ],
                 "additionalProperties": false

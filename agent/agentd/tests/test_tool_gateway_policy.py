@@ -5,7 +5,6 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sessions.approvals import ApprovalBroker  # noqa: E402
-from tool_gateway.policy import POLICY  # noqa: E402
 
 
 class PolicyTest(unittest.TestCase):
@@ -21,12 +20,3 @@ class PolicyTest(unittest.TestCase):
                          (False, "scope_unavailable"))
         plain = broker.open("claude", "A", "Bash", tool_summary="echo hi", session_scope=scope)
         self.assertEqual(plain.to_dict(broker.clock())["options"], ["allow", "allow_session", "deny"])
-
-    def test_verify_command(self):
-        for mode, command, allowed in (
-                ("read_only", "git status --short", True), ("read_only", "make test", False),
-                ("workspace_write", "make test", True), ("workspace_write", 'pytest -k "a | b"', True),
-                ("workspace_write", "pytest && ruff check", False), ("workspace_write", "pytest > out.txt", False),
-                ("workspace_write", "FOO=1 pytest", False), ("workspace_write", "rm -rf build", False)):
-            with self.subTest(command, mode=mode):
-                self.assertEqual(POLICY.verify_command(mode, command), allowed)

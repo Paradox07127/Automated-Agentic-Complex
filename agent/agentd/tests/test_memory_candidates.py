@@ -122,6 +122,19 @@ class DailyPassTests(unittest.TestCase):
         self.assertEqual([f['text'] for f in self.memory.active()], ['喜欢深色主题'])
         self.assertEqual([r['reason'] for r in result['rejected']], ['stale_supersede'])
 
+    def test_a_kept_fact_is_named_by_the_turn_that_first_said_it(self):
+        for turn_id, at in (('first', self.day), ('again', self.day + 86400)):
+            self.turn(turn_id, '我平时用 Blender', at)
+            self.caught_up()
+            self.reply = {'no_new_knowledge': False, 'memories': [
+                {'scope': 'shared', 'kind': 'fact', 'text': '平时用 Blender',
+                 'evidence': [{'source_id': f'history:{turn_id}', 'quote': '平时用 Blender'}]}]}
+            self.now = at + 19 * 3600
+            self.pipeline.run_day()
+        [fact] = self.memory.active()
+        self.assertEqual(self.memory.learned(['history:first', 'history:again'], 'c1'),
+                         {'history:first': [{'id': fact['fact_id'], 'text': '平时用 Blender'}]})
+
     def test_a_rejected_candidate_is_not_kept_in_another_spelling_and_a_confirmed_fact_outlives_the_episode_that_repeated_it(self):
         candidate = self.memory.add('喜欢 Markdown 简洁报告', 'inferred_hypothesis', kind='preference', state='candidate')
         self.memory.reject(candidate, expected_version=1)

@@ -68,7 +68,7 @@ const CODE_LEDGER: WireLedgerTask[] = [
     state: 'needs_review',
     created_at: atS(13, 40),
     updated_at: atS(13, 58),
-    result: { exit_code: null, output_tail: null, reason: 'no_verify_cmd', delivery_id: 'delivery-d439477959f613d1dcc65d3caa7701ac' },
+    result: { exit_code: null, output_tail: null, reason: null, delivery_id: 'delivery-d439477959f613d1dcc65d3caa7701ac' },
   }),
   ledgerRow({
     task_id: CODE_FAILED.slice('task:'.length),
@@ -77,7 +77,6 @@ const CODE_LEDGER: WireLedgerTask[] = [
     title: '修 Supervisor 端口冲突重试',
     mode: 'workspace_write',
     state: 'failed',
-    verify_cmd: 'swift test --filter SupervisorTests',
     created_at: atS(11, 20),
     updated_at: atS(11, 41),
     result: {

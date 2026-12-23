@@ -183,11 +183,7 @@
     "approvalSource": "Operator │ Approval Request",
     "operator": "Operator",
     "taskSource": "Operator Task │ {{title}}",
-    "coding": {
-      "no_verify_cmd": "No check command is set; review the result yourself.",
-      "verify_rejected": "The run mode you chose doesn’t allow the check command, so no check ran; review the result yourself.",
-      "unknown": "Something went wrong; see the details"
-    },
+    "coding": "Review the result yourself.",
     "voice": {
       "listening": "Recording",
       "sent": "Sent",

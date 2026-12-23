@@ -63,7 +63,3 @@ export function useTurnFacts(enabled: boolean, src: ChatDemoSource | null): { da
   );
   return { data: src ? (enabled ? demo : undefined) : live.data };
 }
-
-/** Facts a turn added: only the demo source knows them (`/memory/runs` does not name the turn). */
-export const learnedOf = (src: ChatDemoSource | null, turnId: string): TiMem[] =>
-  (src?.learned[turnId] ?? []).flatMap((id) => src!.facts.filter((f) => f.fact_id === id).map((f) => ({ id, text: f.text })));

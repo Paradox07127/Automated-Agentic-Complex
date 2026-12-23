@@ -130,7 +130,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
           : t('detail.notStarted');
   const v = task.verify;
   const ran = v ? (v.exit_code != null ? t('detail.exitCode', { check: verifyText(v), code: v.exit_code }) : verifyText(v)) : '';
-  const checkText = codeReview ? (v ? (v.reason === 'no_verify_cmd' ? t('papers.code.pendingReview', { check: verifyText(v) }) : ran) : t('papers.code.noCheck')) : ran;
+  const checkText = codeReview ? t('papers.code.pendingReview') : ran;
   const checkTitle = codeReview ? t('papers.code.title') : t('detail.check');
   const summary = task.summary ? unmarked(task.summary, true).trim() : undefined;
 
@@ -221,7 +221,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
           </>
         )}
         <Steps steps={steps} decision={decision} folded={ended && eff !== 'failed'} />
-        {/* A coding task's result with only a reason is a check that did not run; another task's reason says why it ended. */}
+        {/* A task that is not coding work says why it ended elsewhere. */}
         {(codeReview || (v && (code || v.output_tail || v.exit_code != null))) && (
           v?.output_tail ? (
             <Fold variant="head" id="check" label={checkTitle} right={checkText}>

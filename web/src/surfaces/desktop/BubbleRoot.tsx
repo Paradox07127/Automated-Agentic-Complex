@@ -429,7 +429,7 @@ export function BubbleRoot() {
     }
     const { failed, done, usage, brief } = cards;
     if (failed && pick === `card:${failed.id}`)
-      return event(failed.id, t('bubble.failed', { title: failed.title, reason: failed.reason }), ERROR_MS, { tone: 'error', icon: 'warn', word: t('common:status.error') },
+      return event(failed.id, failed.reason ? t('bubble.failed', { title: failed.title, reason: failed.reason }) : failed.title, ERROR_MS, { tone: 'error', icon: 'warn', word: t('common:status.error') },
         link(t('common:actions.viewDetails'), () => go({ page: 'tasks', sel: failed.task_id })));
     if (broken && pick === `card:${broken.id}`)
       return { main: <AvatarLoadingStackCard card={broken} act={act} />, text: broken.title, strip: { tone: 'error', icon: 'warn', word: t('common:status.error') } };

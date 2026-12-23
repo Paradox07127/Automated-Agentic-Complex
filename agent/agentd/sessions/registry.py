@@ -30,7 +30,6 @@ BUBBLE_KINDS = {"permission_request", "awaiting_input", "stop_failure"}
 TURN_END_KINDS = {"stop", "stop_failure", "interrupt"}
 HISTORY = 1024
 COALESCE = 0.3  # seconds a session's tool events are merged into one
-FAILURE_LIMIT = 3
 SESSION_TTL = SUBAGENT_TTL = 1800.0  # seconds without an event
 DESKTOP_DONE_SECONDS = 30 * 60
 APPS = {"claude": "Claude Code", "codex": "Codex"}
@@ -75,7 +74,6 @@ class Session:
         self.last_event = now
         self.subagents = {}
         self.outcomes = deque(maxlen=32)
-        self.failures = 0
         self.approvals = set()
         self.pending_tool = None
         self.tool_window_until = 0.0
@@ -310,7 +308,6 @@ class Registry:
         if kind in TURN_END_KINDS and not event.agent_id and event.turn_id:
             remember(self._ended_turns, (event.source, event.session_id, event.turn_id), True, HISTORY)
         if kind == "prompt_submit":
-            session.failures = 0
             session.started_at = now
             self._set(session, "thinking", now)
         elif kind == "permission_request":
@@ -320,7 +317,6 @@ class Registry:
         elif kind == "awaiting_input":
             self._set(session, "awaiting_input", now, event.tool_name, event.tool_category, event.tool_target)
         elif kind == "stop":
-            session.failures = 0
             self._set(session, "done", now)
             self._record(session, "done", now)
         elif kind == "stop_failure":
@@ -362,14 +358,6 @@ class Registry:
         if event.kind == "tool_failure":
             self._record(session, "tool_failure", event.ts, tool_name=event.tool_name,
                          tool_category=event.tool_category)
-            session.failures += 1
-            if session.failures >= FAILURE_LIMIT:
-                session.pending_tool = None
-                self._set(session, "error", event.ts)
-                self._record(session, "error", event.ts)
-                return
-        elif event.kind == "tool_end":
-            session.failures = 0
         if event.ts < session.tool_window_until:
             session.pending_tool = event
             session.coalesced += 1
@@ -379,7 +367,7 @@ class Registry:
     def _apply_tool(self, session, event, now):
         session.pending_tool = None
         session.tool_window_until = now + COALESCE
-        if session.approvals or session.state == "error":
+        if session.approvals:
             return
         if event.kind == "tool_start":
             self._set(session, "running_tool", now, event.tool_name, event.tool_category, event.tool_target)

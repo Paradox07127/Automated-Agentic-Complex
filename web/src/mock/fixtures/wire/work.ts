@@ -165,7 +165,6 @@ export const WIRE_TASK_ROWS: WireTaskRow[] = [
 
 export const ledgerRow = (l: Pick<WireLedgerTask, 'task_id' | 'target' | 'cwd' | 'title' | 'state' | 'created_at' | 'updated_at'> & Partial<WireLedgerTask>): WireLedgerTask => ({
   mode: 'read_only',
-  verify_cmd: null,
   session_id: null,
   result: null,
   requested_by: null,

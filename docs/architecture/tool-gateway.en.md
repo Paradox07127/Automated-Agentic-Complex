@@ -30,7 +30,6 @@ Rules for dangerous commands and paths live in [danger.py](../../agent/agentd/se
 | Approval for an AI Engine's own tools, including the user's own MCP servers | AI Engine runner permission request → `_harness_permission` in `integration.py` → `interactions.approve` | —. Pi's own tools are in chat only while Tasks & Schedules (`personal_agent`) is on; with approval on, Pi then asks for `bash`, `powershell`, `write`, `edit`, and every `mcp__*` call. codex, claude, and acp ask when their CLI asks. | `exact_call` | Individual approval inbox | Inbox entry |
 | Other built-in character tools | `runtime.py` → `registry.offer(mode, ...)` | Availability determined by mode | `none`, `run_actions`, `scope` | — | — |
 | Character `web_search`, `web_fetch` | `runtime.py` → `WebTurn.call` in `tool_gateway/web.py` → `interactions.approved` | `POLICY.web`. Search shows no card; fetch shows one card per new host in a run and does not follow a redirect to another host. | `none`, `card` | Individual approval inbox | `tool.verdict`, inbox entry |
-| Task verification commands | `check_verify` in `sessions/tasks.py` | `POLICY.verify_command` | `none` | — | — |
 
 `tool.verdict` carries `tool, method, dangerous, rule, reason`. `ApprovalBroker.report` writes it to the decision trace (see [trace_format.py](../../agent/agentd/traces/trace_format.py)). Character paths use the run ID and app-owned sessions use the session ID.
 

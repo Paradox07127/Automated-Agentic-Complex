@@ -73,10 +73,10 @@ def _month_day(text):
 
 
 class Rituals:
-    def __init__(self, db, clock=time.time, *, memory, character, summary=None, on_change, arc=None, greeted, lock=None):
-        """arc(day): what was worked on, or None; greeted(date): whether her return performance welcomed the user."""
+    def __init__(self, db, clock=time.time, *, memory, character, summary=None, on_change, arc=None, lock=None):
+        """arc(day): what was worked on, or None."""
         self.db, self.clock, self.memory, self.summary, self.on_change = db, clock, memory, summary, on_change
-        self.arc, self.greeted, self.character = arc, greeted, character
+        self.arc, self.character = arc, character
         self._lock = threading.RLock() if lock is None else lock
 
     def pending(self):
@@ -113,8 +113,7 @@ class Rituals:
         if self._birthday(local) and not self._done("birthday", day):
             yield "birthday", {}
         evening = (local.hour, local.minute) >= REPORT_TIME
-        if not evening and local.hour >= MORNING_FROM and not self._done("morning", day) \
-                and not self.greeted(local.date()):
+        if not evening and local.hour >= MORNING_FROM and not self._done("morning", day):
             name = festivals.names(local.date(), language)
             yield "morning", {"weekday": WEEKDAYS[local.weekday()], "time": f"{local:%H:%M}",
                               "festival": FESTIVAL.format(name=name) if name else ""}

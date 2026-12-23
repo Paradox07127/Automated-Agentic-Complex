@@ -46,7 +46,7 @@ LINES = {'zh-Hans': {'check_exit': '{agent} 的 {label} 未通过（退出码 {e
                      'list': '、', 'check_offer': '打开会话查看',
                      'check_reply_n': '打开会话查看 {project} 的 {label} 失败原因（{n} 项）',
                      'check_reply_exit': '打开会话查看 {project} 的 {label} 未通过原因',
-                     'error_default': '会话执行出错', 'tool': '工具', 'error_tools': '连续 3 次 {target} 失败',
+                     'error_default': '会话执行出错',
                      'error': '{agent} 在 {project} 中止：{detail}', 'error_offer': '查看错误详情',
                      'error_reply': '检查 {project} 中止会话的错误原因', 'done': '{agent} 在 {project} 已完成：{sentence}',
                      'task': '任务', 'approval': '{agent} 等待批准 {target}（已等待 {minutes} 分钟）',
@@ -60,7 +60,7 @@ LINES = {'zh-Hans': {'check_exit': '{agent} 的 {label} 未通过（退出码 {e
                 'check_n': "{agent}'s {label} has {n} failing", 'list': ', ', 'check_offer': 'Open a session to look?',
                 'check_reply_n': "Open a session to look at why {project}'s {label} has {n} failing",
                 'check_reply_exit': "Open a session to look at why {project}'s {label} did not pass",
-                'error_default': 'the session hit an error', 'tool': 'a tool', 'error_tools': '{target} failed 3 times in a row',
+                'error_default': 'the session hit an error',
                 'error': '{agent} stopped in {project}: {detail}', 'error_offer': 'Want me to look at the error?',
                 'error_reply': 'Look at why that session in {project} stopped',
                 'done': '{agent} finished in {project}: {sentence}', 'task': 'the task',
@@ -77,7 +77,7 @@ LINES = {'zh-Hans': {'check_exit': '{agent} 的 {label} 未通过（退出码 {e
                 'list': '、', 'check_offer': 'セッションを開いて見てみる？',
                 'check_reply_n': 'セッションを開いて、{project} の {label} がなぜ {n} 件失敗したか見て',
                 'check_reply_exit': 'セッションを開いて、{project} の {label} がなぜ通らなかったか見て',
-                'error_default': 'セッションでエラーが出た', 'tool': 'ツール', 'error_tools': '{target} が 3 回続けて失敗',
+                'error_default': 'セッションでエラーが出た',
                 'error': '{agent} が {project} で止まった：{detail}', 'error_offer': 'エラーを見てみようか？',
                 'error_reply': '{project} のあのセッションがなぜ止まったか見て',
                 'done': '{agent} が {project} で終わった：{sentence}', 'task': 'タスク',
@@ -164,7 +164,7 @@ class Signals:
                 error = body.get('error_type') or body.get('error')
                 turn['error'] = error if isinstance(error, str) else ''
 
-    def on_transition(self, was, row, event):
+    def on_transition(self, row, event):
         if row is None or event.agent_id or self._own(event.session_id) or not self.allowed(row):
             return False
         with self._lock:
@@ -196,10 +196,8 @@ class Signals:
                                      lines['check_reply_n' if n is not None else 'check_reply_exit'].format(
                                          project=self._session_name(row, event.ts), label=label, n=n),
                                      subject=(row['display_session'], label, tuple(sorted(check['names']))))
-            if not handled and state == 'error' and was != 'error':
-                target = row.get('last_tool_target') or event.tool_target or event.tool_name or lines['tool']
-                detail = localized(ERRORS, self.semantic.reply()).get(turn['error'], lines['error_default']) \
-                    if event.kind == 'stop_failure' else lines['error_tools'].format(target=target)
+            if not handled and event.kind == 'stop_failure':
+                detail = localized(ERRORS, self.semantic.reply()).get(turn['error'], lines['error_default'])
                 project = self._session_name(row, event.ts)
                 handled = self._emit('session_error', row, lines['error'].format(agent=agent, project=project, detail=detail),
                                      lines['error_offer'], lines['error_reply'].format(project=project))

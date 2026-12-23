@@ -91,8 +91,8 @@ export interface MessageListProps extends Pick<TextMessageProps, 'roleName' | 'h
   roleId: string | null;
   names: Record<string, string>;
   now: number;
-  /** Per reply turn_id: the facts it used and the facts it added; the same arrays every time, or its row is drawn again. */
-  memsOf: (turnId: string | undefined) => Pick<TextMessageProps, 'mems' | 'learned'>;
+  /** Per reply turn_id: the facts it used; the same arrays every time, or its row is drawn again. */
+  memsOf: (turnId: string | undefined) => Pick<TextMessageProps, 'mems'>;
   /** Why a stored failed turn failed. */
   failureOf: (turnId: string) => TextMessageProps['failure'];
   /** The turn a link points at: its reply is marked. */
@@ -175,6 +175,7 @@ export function MessageList(p: MessageListProps) {
             failure={m.state === 'failed' && m.turn_id ? p.failureOf(m.turn_id) : null}
             source={m.source}
             {...p.memsOf(m.turn_id)}
+            learned={m.learned}
             guideActions={m.guide_actions}
             turnId={m.turn_id}
             selected={m.turn_id != null && m.turn_id === p.selectedTurn}

@@ -118,8 +118,8 @@ export function failureText(f: { status: number; code?: string | null; detail?: 
   return { text: statusText(f.status), code: f.code ?? null };
 }
 
-/** What a coding task's verify result says (tasks.py verify, dispatch.py verify_rejected, own.py and server.py stop_task). */
-const VERIFY_REASONS = ['no_verify_cmd', 'timeout', 'not_started', 'interrupted', 'restart', 'stop_task', 'verify_rejected'] as const;
+/** What a coding task's verify result says (dispatch.py, own.py and server.py stop_task). */
+const VERIFY_REASONS = ['start_failed', 'interrupted', 'restart', 'stop_task'] as const;
 type VerifyReason = (typeof VERIFY_REASONS)[number];
 
 export function verifyText(v: { exit_code: number | null; reason: string | null }): string {

@@ -95,6 +95,12 @@ describe('an approval', () => {
     expect(h.posted(DECISION)).toHaveLength(1);
   });
 
+  it('a failure without a reason shows its title alone', async () => {
+    const h = mount();
+    await h.push.cards({ id: 'announce-1', kind: 'error', at: 1, task_id: 's1', title: 'codex 的会话出错了', reason: '' });
+    expect(said('codex 的会话出错了')).toBeTruthy();
+  });
+
   it('does not carry what another card could not send', async () => {
     const h = mount();
     vi.spyOn(h.bridge.stack, 'decide').mockRejectedValue(new Error('外壳没有响应'));

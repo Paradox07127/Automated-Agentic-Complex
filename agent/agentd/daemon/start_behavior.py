@@ -28,8 +28,7 @@ def start(server, store_db):
     server.rituals = Rituals(store_db, memory=server.memory, character=lambda: server.character,
                              lock=store_db._idle_lock,
                              summary=server.day_session_summary if plugins.on("daily_brief") else None,
-                             arc=server.day_arc if plugins.on("daily_brief") else None, on_change=server.ritual_check,
-                             greeted=server.returning.welcomed_on)
+                             arc=server.day_arc if plugins.on("daily_brief") else None, on_change=server.ritual_check)
 
     def work(cwds):
         return thought_work(server, lambda row: work_row_allowed(server, row), cwds) if server.worklog else ""

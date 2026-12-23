@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from personal.history import History
+from personal.memory import Memory
 from personal import conversation_deletion
 from sessions.own import OwnSession, SessionManager
 from infra.store import open_store
@@ -60,6 +61,28 @@ class ControlPanelTest(test_server.FeedServerCase):
         self.addCleanup(restarted.db.close)
         self.assertEqual(restarted.conversations.active, first['id'])
         self.assertEqual(len(restarted.conversations.list()), 2)
+
+    def test_a_turn_names_the_facts_first_taken_from_it(self):
+        self.addCleanup(setattr, self.server, 'memory', self.server.memory)
+        memory = self.server.memory = Memory(open_store(self.path))
+        self.addCleanup(memory.db.close)
+        for text in ('one', 'two'): self.record(text)
+
+        def take(text, turns, owner=None, by='pipeline'):
+            fact = memory.add(text, 'asserted_by_user', manual=True, by=by, owner=owner)
+            with memory.db:
+                memory.db.executemany("INSERT INTO fact_sightings VALUES(?,?,'2026-12-16',1)",
+                                      [(fact, 'history:turn-' + turn) for turn in turns])
+            return fact
+        kept = take('likes tea', ('one', 'two'))
+        gone = take('likes coffee', ('two',))
+        take('of another character', ('two',), owner='someone-else')
+        take('the user wrote it in the settings', ('two',), by='user')
+        ident = self.conversations()[0]['id']
+        learned = lambda: [r.get('learned') for r in self.request('GET', f'/conversations/{ident}/turns')[1]['turns']]
+        self.assertEqual(learned(), [[{'id': kept, 'text': 'likes tea'}], [{'id': gone, 'text': 'likes coffee'}]])
+        memory.delete(gone)
+        self.assertEqual(learned(), [[{'id': kept, 'text': 'likes tea'}], None])
 
     def test_rename_pin_archive_restore_conflict_and_delete(self):
         self.record()

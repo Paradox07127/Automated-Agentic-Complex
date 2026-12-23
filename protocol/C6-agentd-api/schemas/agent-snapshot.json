@@ -199,12 +199,6 @@
               "state": {
                 "type": "string"
               },
-              "verify_cmd": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
               "session_id": {
                 "type": [
                   "string",
@@ -293,7 +287,6 @@
               "title",
               "mode",
               "state",
-              "verify_cmd",
               "session_id",
               "created_at",
               "updated_at",
@@ -1421,7 +1414,6 @@
             "title": "整理周报",
             "mode": "workspace_write",
             "state": "needs_review",
-            "verify_cmd": "make check",
             "session_id": "own:0123456789ab",
             "created_at": 1793503600.2,
             "updated_at": 1793503662.4,

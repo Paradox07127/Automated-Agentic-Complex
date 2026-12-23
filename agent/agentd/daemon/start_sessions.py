@@ -27,6 +27,8 @@ def start(server, args, store_db, hook_token):
             store=store_db, computer_control=server.computer_control if plugins.on("computer_use") else None,
             reply_language=server.word_language, egress=server.egress)
         server.sessions.on_change = lambda ev: server.feed.publish("session", ev)
+        server.sessions.on_codex_done = lambda session_id: server.commitments is not None and server.commitments.fire(
+            "session_done", {"agent": "codex", "session_id": session_id})
         server.registry.on_session = server.sessions.on_change
         server.sessions.tasks = server.dispatcher.tasks = server.tasks
 

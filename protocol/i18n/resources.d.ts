@@ -184,11 +184,7 @@ export interface Resources {
       "approvalSource": "角色 │ 请求批准",
       "operator": "角色",
       "taskSource": "角色任务 │ {{title}}",
-      "coding": {
-        "no_verify_cmd": "未配置校验命令，请人工复核结果。",
-        "verify_rejected": "所选运行模式不允许运行校验命令，本次未做校验，请人工复核结果。",
-        "unknown": "执行异常，请查看详情"
-      },
+      "coding": "请人工复核结果。",
       "voice": {
         "listening": "正在录音",
         "sent": "已发送",
@@ -2835,7 +2831,6 @@ export interface Resources {
         "unknown_task": "该记录已不存在，请刷新后查看",
         "unknown_run": "该运行记录已不存在，请刷新后查看",
         "unknown_character_task": "该记录已不存在，请刷新后查看",
-        "invalid_verify_cmd": "校验命令未通过安全检查，请改用只读或安全命令",
         "invalid_state": "任务当前状态不支持此操作",
         "no_tasks": "后台服务未启用任务记录",
         "invalid_query": "查询参数无效，未被后台服务接受",
@@ -2886,13 +2881,10 @@ export interface Resources {
       },
       "verify": {
         "reason": {
-          "no_verify_cmd": "没有设置检查命令",
-          "timeout": "检查命令超时",
-          "not_started": "检查命令未能启动，请检查命令与工作目录",
+          "start_failed": "智能体工具启动失败。请确认该工具已安装、能在终端里运行，然后重试",
           "interrupted": "当前轮次已中断",
           "restart": "后台服务重启时已中断",
-          "stop_task": "已被停止",
-          "verify_rejected": "所选运行模式不允许运行检查命令，未做检查"
+          "stop_task": "已被停止"
         },
         "unfinished": "检查未完成",
         "passed": "检查通过",
@@ -10663,8 +10655,7 @@ export interface Resources {
       },
       "code": {
         "title": "验收智能体结果",
-        "pendingReview": "{{check}}，结果待复核",
-        "noCheck": "无检查结果",
+        "pendingReview": "结果待复核",
         "accept": "验收"
       },
       "numerals": "零一二三四五六七八九十",

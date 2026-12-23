@@ -60,7 +60,7 @@ def approval_card(a, fetched_at):
         "session_scope": {"kind": scope["kind"], "detail": scope.get("detail") or ""} if scope else None,
         "dispatch": {"target": d.get("target") or "", "cwd": d.get("cwd") or "", "prompt": d.get("prompt") or "",
                      "source": d.get("source") or "", "utterance": d.get("utterance"), "modes": d.get("modes") or [],
-                     "mode": d.get("mode") or "", "verify_cmd": d.get("verify_cmd")} if d else None,
+                     "mode": d.get("mode") or ""} if d else None,
         "status": a["status"], "window_s": a["window_s"], "seconds_left": a["seconds_left"], "fetched_at": ms(fetched_at),
         "scope_ok": "allow_session" in a["options"],
     }
@@ -146,19 +146,15 @@ def delivery_card(row, d):
 def coding_card(t):
     ident, task, title, since = f"c-{t['task_id']}", f"task:{t['task_id']}", t.get("title") or "", ms(t.get("updated_at"))
     result = t.get("result") or {}
-    summary = "" if result.get("reason") is not None else result.get("output_tail") or ""
     agent = AGENT_NAMES.get(t["target"], t["target"])
     item = {"id": ident, "kind": "review", "task_id": task, "delivery_id": "", "title": title, "source": f"{agent} │ {title}",
             "since": since, "revision": 0, "generation": 0, "verification_source": "unverified"}
     delivery = {"id": "", "task_id": task, "version": 1, "revision": 0, "generation": 0, "run_id": result.get("run_id") or "",
-                "job_id": None, "title": title, "summary": summary, "outcome": "", "redacted": False, "state": "produced",
+                "job_id": None, "title": title, "summary": "", "outcome": "", "redacted": False, "state": "produced",
                 "verification_source": "unverified", "produced_at": since, "presented_at": None, "viewed_at": None,
                 "decided_at": None, "artifacts": _artifacts(result.get("artifacts"))}
-    card = {"id": ident, "kind": "review", "source": "coding", "item": item, "delivery": delivery, "summary": summary,
+    return {"id": ident, "kind": "review", "source": "coding", "item": item, "delivery": delivery, "summary": "",
             "lifeS": 60, "lifeTotalS": 60}
-    if result.get("reason") is not None:
-        card["reason"] = result["reason"]
-    return card
 
 
 class StackView:

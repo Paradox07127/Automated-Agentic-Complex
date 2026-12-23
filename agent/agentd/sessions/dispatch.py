@@ -3,7 +3,6 @@ import threading
 import time
 
 from sessions.own import MODES, title_of
-from sessions.tasks import check_verify
 from tool_gateway.policy import WINDOWS
 from brain.language import localized
 
@@ -21,14 +20,13 @@ class Dispatcher:
         self.tasks = None  # TaskLedger; None keeps no task rows
         self.window = WINDOWS["dispatch"]
 
-    def propose(self, target, cwd, prompt, source="text", utterance=None, cwd_from=None, verify_cmd=None,
-                title=None, requested_by=None):
-        verify_cmd = check_verify("workspace_write", verify_cmd)
+    def propose(self, target, cwd, prompt, source="text", utterance=None, cwd_from=None, title=None,
+                requested_by=None):
         dispatch_id = secrets.token_hex(6)
         request = self.broker.open("agentd", dispatch_id, target, tool_summary=prompt, kind="dispatch",
                                    dispatch={"target": target, "cwd": cwd, "prompt": prompt,
                                              "source": source, "utterance": utterance,
-                                             "modes": list(MODES), "mode": "read_only", "verify_cmd": verify_cmd,
+                                             "modes": list(MODES), "mode": "read_only",
                                              "cwd_from": cwd_from,
                                              **({"title": title} if title is not None else {}),
                                              **({"requested_by": {k: requested_by[k] for k in ("run_id", "conversation_id")}}
@@ -37,7 +35,7 @@ class Dispatcher:
         if self.tasks is not None:
             try:
                 self.tasks.create(request.request_id, target, cwd, title if title is not None else title_of(prompt),
-                                  "read_only", verify_cmd, requested_by=requested_by)
+                                  "read_only", requested_by=requested_by)
             except Exception:
                 self.broker._cancel(lambda r: r.request_id == request.request_id, "task_not_created")
                 raise
@@ -60,17 +58,12 @@ class Dispatcher:
             elif request.status == "cancelled":
                 self._task(request, "cancelled", result={"reason": request.ended_by})
             return
-        approved = {"mode": mode, "verify_cmd": request.dispatch["verify_cmd"]}
-        try:
-            check_verify(mode, approved["verify_cmd"])
-        except ValueError:
-            approved.update(verify_cmd=None, result={"reason": "verify_rejected"})
-        self._task(request, "approved", **approved)
+        self._task(request, "approved", mode=mode)
         try:
             self.sessions.create(target, cwd, prompt, origin=request.request_id, mode=mode)
         except Exception as error:
             try:
-                self._task(request, "cancelled", result={"reason": "start_failed"})
+                self._task(request, "failed", result={"reason": "start_failed"})
             except ValueError:
                 pass
             self.broker.report("dispatch.failed", {"request_id": request.request_id, "error": type(error).__name__},

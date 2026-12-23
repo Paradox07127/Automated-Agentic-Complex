@@ -53,7 +53,6 @@
       "unknown_task": "该记录已不存在，请刷新后查看",
       "unknown_run": "该运行记录已不存在，请刷新后查看",
       "unknown_character_task": "该记录已不存在，请刷新后查看",
-      "invalid_verify_cmd": "校验命令未通过安全检查，请改用只读或安全命令",
       "invalid_state": "任务当前状态不支持此操作",
       "no_tasks": "后台服务未启用任务记录",
       "invalid_query": "查询参数无效，未被后台服务接受",
@@ -104,13 +103,10 @@
     },
     "verify": {
       "reason": {
-        "no_verify_cmd": "没有设置检查命令",
-        "timeout": "检查命令超时",
-        "not_started": "检查命令未能启动，请检查命令与工作目录",
+        "start_failed": "智能体工具启动失败。请确认该工具已安装、能在终端里运行，然后重试",
         "interrupted": "当前轮次已中断",
         "restart": "后台服务重启时已中断",
-        "stop_task": "已被停止",
-        "verify_rejected": "所选运行模式不允许运行检查命令，未做检查"
+        "stop_task": "已被停止"
       },
       "unfinished": "检查未完成",
       "passed": "检查通过",

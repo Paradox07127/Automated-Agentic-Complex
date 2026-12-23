@@ -53,7 +53,6 @@
       "unknown_task": "This record no longer exists; refresh to see the latest",
       "unknown_run": "This run record no longer exists; refresh to see the latest",
       "unknown_character_task": "This record no longer exists; refresh to see the latest",
-      "invalid_verify_cmd": "The check command didn’t pass the safety check; use a read-only or safe command",
       "invalid_state": "The task’s current state doesn’t allow this action",
       "no_tasks": "The background service doesn’t have task records turned on",
       "invalid_query": "The query parameters are invalid and weren’t accepted by the background service",
@@ -104,13 +103,10 @@
     },
     "verify": {
       "reason": {
-        "no_verify_cmd": "No check command is set",
-        "timeout": "The check command timed out",
-        "not_started": "The check command couldn’t run; check the command and folder",
+        "start_failed": "The agent tool failed to start. Make sure it’s installed and runs in a terminal, then try again",
         "interrupted": "This turn was interrupted",
         "restart": "Interrupted when the background service restarted",
-        "stop_task": "Stopped",
-        "verify_rejected": "The chosen run mode doesn’t allow the check command, so no check ran"
+        "stop_task": "Stopped"
       },
       "unfinished": "The check didn’t finish",
       "passed": "Check passed",

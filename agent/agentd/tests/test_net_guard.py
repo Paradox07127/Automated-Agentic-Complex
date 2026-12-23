@@ -12,7 +12,7 @@ AGENTD = Path(__file__).resolve().parents[1]
 if str(AGENTD) not in sys.path:
     sys.path.insert(0, str(AGENTD))
 
-from tool_gateway import net_guard  # noqa: E402
+from tool_gateway import net_guard, web  # noqa: E402
 from tool_gateway.net_guard import NetGuardError  # noqa: E402
 
 PUBLIC_HOST = "public.test"
@@ -35,6 +35,10 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def do_CONNECT(self):
+        self.server.hits.append(self.path)
+        self._send(502)
 
     def do_GET(self):
         srv = self.server
@@ -77,6 +81,7 @@ class _LocalServers(unittest.TestCase):
             patch.object(net_guard, "ALLOWED_PORTS", ports),
             patch.object(net_guard, "blocked_ip", lambda ip: str(ip) != "::1"),
             patch("socket.getaddrinfo", _public_to_v6_loopback),
+            patch("urllib.request.getproxies", return_value={}),
         ):
             p.start()
             self.addCleanup(p.stop)
@@ -103,13 +108,69 @@ class NetGuardFetchTests(_LocalServers):
             self.assertEqual(self._code("http://intranet.example.com/"), "url_blocked")
 
 
+class ProxyTests(unittest.TestCase):
+    """A local proxy that answers for every name; nothing leaves the machine."""
+
+    def setUp(self):
+        self.proxy = _serve(http.server.ThreadingHTTPServer, ("127.0.0.1", 0))
+        address = f"http://127.0.0.1:{self.proxy.server_address[1]}"
+        for p in (patch.dict("os.environ", {"HTTP_PROXY": address, "HTTPS_PROXY": address, "NO_PROXY": "127.0.0.1",
+                                            "http_proxy": address, "https_proxy": address, "no_proxy": "127.0.0.1"}),
+                  patch.object(net_guard, "ALLOWED_PORTS", {80, 443, self.proxy.server_address[1]})):
+            p.start()
+            self.addCleanup(p.stop)
+        self.addCleanup(self.proxy.server_close)
+        self.addCleanup(self.proxy.shutdown)
+
+    def resolving(self, address):
+        def lookup(host, port, *args, **kwargs):
+            if host != "page.test":
+                return REAL_GETADDRINFO(host, port, *args, **kwargs)
+            if address is None:
+                raise socket.gaierror("no such name")
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, port))]
+        return patch("socket.getaddrinfo", lookup)
+
+    def test_a_page_and_a_search_go_through_the_proxy(self):
+        for address in (None, "93.184.216.34", "198.18.0.5"):
+            with self.subTest(address), self.resolving(address), self.assertRaises(NetGuardError) as ctx:
+                net_guard.fetch("http://page.test/secret", max_bytes=1000)
+                net_guard.fetch("https://page.test/", max_bytes=1000)
+            self.assertEqual(ctx.exception.code, "fetch_failed")  # the proxy refuses the tunnel
+            self.assertEqual(self.proxy.hits, ["http://page.test/secret", "page.test:443"])
+            self.proxy.hits.clear()
+        with self.assertRaises(web.WebError):
+            web.search(web.SearchBackend("brave", None, "k"), "q")
+        self.assertEqual(self.proxy.hits, ["api.search.brave.com:443"])
+
+    def test_a_local_address_never_goes_to_the_proxy(self):
+        with self.resolving("192.168.1.5"):
+            for url in ("http://page.test/", "http://192.168.1.5/", "http://198.18.0.5/", "http://printer/", "http://localhost/"):
+                with self.subTest(url), self.assertRaises(NetGuardError) as ctx:
+                    net_guard.fetch(url, max_bytes=1000)
+                self.assertEqual(ctx.exception.code, "url_blocked")
+        self.assertEqual(self.proxy.hits, [])
+
+    def test_a_fake_ip_answer_is_reached_when_no_proxy_is_set(self):
+        class Tunnel(socket.socket):
+            def getpeername(self):
+                return ("198.18.0.5", 80)
+
+        sock = Tunnel()
+        sock.connect(self.proxy.server_address)
+        with patch("urllib.request.getproxies", return_value={}), self.resolving("198.18.0.5"), \
+                patch("socket.create_connection", return_value=sock):
+            self.assertEqual(net_guard.fetch("http://page.test/page", max_bytes=1000).body, b"<html>hello</html>")
+
+
 class NetGuardUrlTests(unittest.TestCase):
     def test_blocked_tcp_peer_is_refused_before_any_write(self):
         sock = Mock(spec=socket.socket)
         sock.getpeername.return_value = ("127.0.0.1", 80)
         sock.send.side_effect = AssertionError("attempted write to blocked peer")
         public = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 80))]
-        with patch("socket.getaddrinfo", return_value=public), patch("socket.create_connection", return_value=sock):
+        with patch("socket.getaddrinfo", return_value=public), patch("socket.create_connection", return_value=sock), \
+                patch("urllib.request.getproxies", return_value={}):
             with self.assertRaises(NetGuardError) as ctx:
                 net_guard.fetch(f"http://{PUBLIC_HOST}/page", max_bytes=1000)
         self.assertEqual(ctx.exception.code, "url_blocked")

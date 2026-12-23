@@ -103,7 +103,7 @@ class IngestRacesTest(test_server.FeedServerCase):
         self.server.attention, self.server.state_dir = None, state
         seen = []
         self.server.signals = types.SimpleNamespace(
-            on_transition=lambda was, row, event: seen.append(("signal", event.session_id)) and False,
+            on_transition=lambda row, event: seen.append(("signal", event.session_id)) and False,
             on_hook=lambda event, body: seen.append(("hook", event.session_id)))
         self.server.thoughts = types.SimpleNamespace(notice=lambda reason, detail: seen.append(("thought", detail)),
                                                      forget=lambda *_: None)

@@ -56,7 +56,7 @@ class IngestMixin:
                 self.behavior.event(kind)
         signals = self.signals
         allowed = not hidden and self.attention is not None and self._signals_allowed(event.to_dict())
-        handled = signals is not None and allowed and signals.on_transition(was, row, event)
+        handled = signals is not None and allowed and signals.on_transition(row, event)
         if turned and allowed and not handled and self.thoughts is not None:
             self.thoughts.notice(turned, {"session_id": after.display_id, "state": after.state})
 

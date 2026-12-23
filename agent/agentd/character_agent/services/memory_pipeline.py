@@ -500,6 +500,8 @@ class MemoryPipeline:
                 ident, version = (renamed[0], renamed[1]+1) if renamed else (str(uuid.uuid4()), 1)
                 if renamed: memory._supersede(ident)
                 memory._insert(ident,version,item['kind'],text,item['source'],json.dumps(evidence),occurred,owner=owner,by='pipeline')
+                db.executemany('INSERT INTO fact_sightings VALUES(?,?,?,1)',
+                               [(ident, src['source_id'], dt.date.fromtimestamp(src['at']).isoformat()) for src in sightings])
             [source] = db.execute("SELECT source FROM facts WHERE fact_id=? AND state='active'", (ident,)).fetchone()
             commits.append({'fact_id':ident,'version':version,'text':text,'source':source,'state':'active','evidence':item['evidence']})
         return commits

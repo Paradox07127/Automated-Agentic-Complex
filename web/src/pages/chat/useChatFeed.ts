@@ -50,13 +50,15 @@ interface FeedHandlers {
   turns: () => void;
   /** A run, request or delivery changed: re-read the task reads. */
   tasks: () => void;
+  /** A memory was taken from a talk, changed or deleted: re-read the turns that name it. */
+  memory: () => void;
   /** The feed lost events: re-read everything. */
   reload: () => void;
 }
 
 const TERMINAL = new Set(['completed', 'failed', 'cancelled', 'interrupted']);
-/** The feed events this page reads: replies, run items and ends, interactions and deliveries. */
-const EVENTS = new Set(['line', 'agent_item', 'agent_run', 'agent_interaction', 'delivery', 'background_job', 'turn_accepted']);
+/** The feed events this page reads: replies, run items and ends, interactions, deliveries and memories. */
+const EVENTS = new Set(['line', 'agent_item', 'agent_run', 'agent_interaction', 'delivery', 'background_job', 'turn_accepted', 'memory']);
 
 type Data = Record<string, unknown>;
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -118,6 +120,9 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers, down = 
           if (d.final === true && (mine || d.conversation_id == null)) on.current.turns();
           return;
         }
+        case 'memory':
+          on.current.memory();
+          return;
         case 'agent_item': {
           const run = str(d.run_id);
           if (d.kind !== 'assistant_text' || d.status !== 'delta' || d.work_kind !== 'foreground' || !run) return;

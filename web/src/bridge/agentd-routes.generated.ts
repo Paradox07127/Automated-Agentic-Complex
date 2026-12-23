@@ -428,7 +428,6 @@ export interface ApprovalsResponse {
       utterance: string | null;
       modes: string[];
       mode: string;
-      verify_cmd: string | null;
       cwd_from: null | { source: 'explicit' } | { source: 'focus'; display_session: string; state: string } | { source: 'agent'; project: string | null; matched: 'cwd' | 'project' | 'focus' | 'workspace' };
       title?: string;
       requested_by?: { run_id: string; conversation_id: string | null };
@@ -487,7 +486,6 @@ export interface AgentSnapshotResponse {
       title: string;
       mode: string;
       state: string;
-      verify_cmd: string | null;
       session_id: string | null;
       created_at: number;
       updated_at: number;
@@ -1292,7 +1290,6 @@ export interface TasksResponse {
     title: string;
     mode: string;
     state: string;
-    verify_cmd: string | null;
     session_id: string | null;
     created_at: number;
     updated_at: number;
@@ -2131,6 +2128,7 @@ export interface ConversationsTurnsResponse {
       tab?: string;
       prompt?: string;
     }>;
+    learned?: Array<{ id: string; text: string }>;
   }>;
   before: number | null;
 }
@@ -3313,7 +3311,6 @@ export interface TaskReviewResponse {
     title: string;
     mode: string;
     state: string;
-    verify_cmd: string | null;
     session_id: string | null;
     created_at: number;
     updated_at: number;
@@ -4119,7 +4116,6 @@ export interface SayRequestRequest {
   look?: boolean;
   no_memory?: boolean;
   cwd?: string | null;
-  verify_cmd?: string | null;
   voice_timing?: null | { pressed_ms: number; released_ms: number; final_ms: number };
   surface?: 'quick_input' | 'bubble_reply' | 'thought_offer' | 'chat' | null;
   quote?: null | { text: string; app?: string | null };
