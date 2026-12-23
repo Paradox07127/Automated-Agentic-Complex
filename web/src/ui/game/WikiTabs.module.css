@@ -48,44 +48,12 @@
   color: var(--ef-kit-cnt-ink);
 }
 
-/* An 18 px game sprite in the current colour; the line icon stands in without the sprites. */
 .ic {
   display: inline-grid;
   flex: none;
   place-items: center;
   width: 18px;
   height: 18px;
-}
-
-:global(html[data-kit]) .ic[data-sprite] {
-  background: currentColor;
-  mask: center / contain no-repeat;
-}
-
-:global(html[data-kit]) .ic[data-sprite] > svg {
-  display: none;
-}
-
-:global(html[data-kit]) .ic[data-sprite='narrate'] {
-  mask-image: url('/game-ui/kit/narrate_icon.png');
-}
-
-:global(html[data-kit]) .ic[data-sprite='backpack'] {
-  mask-image: url('/game-ui/kit/backpack_icon.png');
-}
-
-:global(html[data-kit]) .ic[data-sprite='date'] {
-  mask-image: url('/game-ui/kit/ui_main_menu_date_btn.png');
-}
-
-/* No hub sprite in the game set: the line icon stays. */
-:global(html[data-kit]) .ic[data-sprite='hub'] {
-  background: none;
-  mask: none;
-}
-
-:global(html[data-kit]) .ic[data-sprite='hub'] > svg {
-  display: block;
 }
 
 /* The orange diamond rides the tab's top right corner (.g-dot). */

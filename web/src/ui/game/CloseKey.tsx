@@ -1,5 +1,4 @@
 import { useTranslation } from 'react-i18next';
-import '../../i18n';
 import { Icon, type IconName } from '../Icon';
 import { placeAt, type Box } from './WatchKey';
 import styles from './CloseKey.module.css';

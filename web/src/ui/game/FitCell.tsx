@@ -1,7 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../../design/gameClips.generated';
-import '../../i18n';
 import { CharacterArt } from '../CharacterArt';
 import { delayClip, useGameClip } from '../fx/useGameClip';
 import { Pill } from '../Pill';
@@ -38,7 +37,7 @@ export function FitCell({ label, thumb, source, mark, pressed = false, pending, 
           <Pill tone="info">{mark}</Pill>
         </span>
       )}
-      {pressed && <i className={styles.tick} data-tick="" aria-hidden="true" />}
+      {pressed && <i className={styles.tick} aria-hidden="true" />}
       {pending && <i className={styles.rd} role="img" aria-label={t('indexCell.pending')} />}
     </button>
   );

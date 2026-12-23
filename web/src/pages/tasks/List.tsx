@@ -3,8 +3,8 @@ import { minSec } from '../../domain/time';
 import { memo, useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../../design/gameClips.generated';
-import { Btn, Icon, Pill, pickTracks, Row as Cell, useCountdown, useGameClip } from '../../ui';
-import { ClockTag, KitGlyph, MissionHead } from '../../ui/game';
+import { Btn, Icon, Pill, pickTracks, Row as Cell, SecHead, useCountdown, useGameClip } from '../../ui';
+import { ClockTag, KitGlyph } from '../../ui/game';
 import type { WireCommitment } from '../overview/wire';
 import { useRowIn } from './motion';
 import { reminderWhen } from './reminders';
@@ -150,7 +150,7 @@ function ReminderRow({ c, index, now, busy, onCancel }: { c: WireCommitment; ind
 function Chapter({ title, count, children }: { title: string; count: number; children: ReactNode }) {
   return (
     <section className={gs.grp} aria-label={title}>
-      <MissionHead title={title} count={count} />
+      <SecHead variant="mission" title={title} count={count} />
       <div className={gs.rows} role="group" aria-label={title}>
         {children}
       </div>

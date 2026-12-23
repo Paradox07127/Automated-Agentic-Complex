@@ -44,21 +44,9 @@
   text-overflow: ellipsis;
 }
 
-.mag {
-  display: inline-flex;
-  flex: none;
-}
-
-/* With the game's sprites: wiki_magnifying_glass, tinted the icon colour. */
-:global(html[data-kit]) .mag {
-  width: 15px;
-  height: 15px;
-  background: currentColor;
-  mask: url('/game-ui/kit/wiki_magnifying_glass.png') center / contain no-repeat;
-}
-
-:global(html[data-kit]) .mag > svg {
-  display: none;
+:global(html[data-kit]) .field:not([data-look='capsule']) > [data-stub='KitGlyph'] {
+  min-width: 15px;
+  min-height: 15px;
 }
 
 .field[data-look='bar'] {
@@ -124,11 +112,6 @@
 
 .field[data-look='capsule'] .input::placeholder {
   color: var(--ef-kit-input-hint);
-}
-
-:global(html[data-kit]) .field[data-look='capsule'] .mag {
-  width: 14px;
-  height: 14px;
 }
 
 .field[data-look='capsule'] .clear {

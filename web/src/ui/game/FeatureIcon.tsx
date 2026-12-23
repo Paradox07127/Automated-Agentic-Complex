@@ -37,9 +37,9 @@ export interface FeatureIconProps {
 
 export function FeatureIcon({ name, src, size, tile, state }: FeatureIconProps) {
   const icon = src ? (
-    <span className={styles.icon} data-src="" style={{ width: size, height: size, '--fi-img': `url("${src}")` } as CSSProperties} />
+    <span className={styles.icon} data-src="" style={{ width: size, height: size, '--kg-img': `url("${src}")` } as CSSProperties} />
   ) : (
-    <span className={styles.icon} data-name={name} style={{ width: size, height: size, '--fi-img': `url('/game-ui/kit/${name}.png')` } as CSSProperties}>
+    <span className={styles.icon} data-name={name} style={{ width: size, height: size, '--kg-img': `url('/game-ui/kit/${name}.png')` } as CSSProperties}>
       <Icon name={PLAIN[name]} size={size >= 28 ? 24 : size >= 20 ? 20 : 16} />
     </span>
   );

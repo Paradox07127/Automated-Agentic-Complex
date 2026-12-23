@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Btn } from '../../ui';
-import { ChatLine } from '../../ui/game';
+import { Bubble } from '../../ui/game';
 import { MessageText } from '../../features/message';
 import { useMessageMenu, type MessageMenuProps } from './MessageMenu';
 import { useRowIn } from './motion';
@@ -39,9 +39,9 @@ export function SideMessage({ at, text, streaming, roleName, frontTitle, onFront
           </Btn>
         )}
       </span>
-      <ChatLine head={headUrl} first tabIndex={-1} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
+      <Bubble look="line" head={headUrl} first tabIndex={-1} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
         <MessageText text={text} streaming={streaming} />
-      </ChatLine>
+      </Bubble>
       <div className={`${styles.foot} ${styles.actions}`}>
         <Btn size="sm" variant="ghost" icon="plus" disabled={queueOff != null} disabledReason={queueOff ?? undefined} onClick={onQueue}>
           {t('common:actions.assignTask')}

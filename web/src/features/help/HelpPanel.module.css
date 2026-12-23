@@ -416,37 +416,14 @@
   -webkit-line-clamp: 3;
 }
 
-.fresh {
-  position: absolute;
+.cell > [data-new] {
   top: -9px;
   right: -9px;
   z-index: 3;
-  width: 40px;
-  height: 19px;
-  padding-left: 6px;
-  color: #050505;
-  font: 800 var(--ef-fs-mark) / 19px var(--ef-font-num);
-  letter-spacing: 0.04em;
-  text-align: center;
-  isolation: isolate;
-  pointer-events: none;
 }
 
-.cell[data-on] .fresh {
+.cell[data-on] > [data-new] {
   right: 19px;
-}
-
-.fresh::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: var(--ef-kit-new);
-}
-
-:global(html[data-kit]) .fresh::before {
-  inset: -2px;
-  mask: url('/game-ui/kit/new_bg.png') center / 100% 100% no-repeat;
 }
 
 .group {

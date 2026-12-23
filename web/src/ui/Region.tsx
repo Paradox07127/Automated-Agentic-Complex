@@ -77,7 +77,7 @@ export function Region<T>({ q, what, reserve, skel, isEmpty, empty, onRetry, chi
     case 'failed':
       // Nothing to show: the failure line「没有读到X：原因 · [重试]」in place.
       return box(
-        <p role="alert" className={styles.fail} data-region-fail="">
+        <p role="alert" className={styles.fail}>
           <span className={styles.sq} aria-hidden="true" />
           <span>
             {t('region.failed', { what, reason: v.reason })}

@@ -1,62 +1,25 @@
-/* A round key in the flow: a dark disc with a white ring, a light face inside it carrying the glyph (CloseKey's look). */
+/* A round key in the flow. */
 .key {
+  composes: disc from './KeyDisc.module.css';
   --key: var(--ef-h-key-lg);
-  display: grid;
-  place-items: center;
   flex: none;
   width: var(--key);
   height: var(--key);
-  padding: 0;
-  border: 1.5px solid var(--ef-g-watch-ink);
-  border-radius: 50%;
-  background: var(--ef-g-watch-map);
-  color: var(--ef-g-icon);
-  cursor: pointer;
-  box-shadow: var(--ef-shadow-key);
-  transition: scale var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
 .key[data-size='32'] {
   --key: 32px;
 }
 
-.key::before {
-  content: '';
-  grid-area: 1 / 1;
-  width: 72%;
-  height: 72%;
-  border-radius: 50%;
-  background: var(--ef-g-btn-face);
-  transition: background var(--ef-dur-g-btn) var(--ef-ease-g-fade);
-}
-
-.key > * {
-  grid-area: 1 / 1;
-  position: relative;
-}
-
 .key:hover {
   scale: 1.1;
 }
 
-.key:hover::before {
-  background: var(--ef-g-btn-hover);
-}
-
-/* Pressed: back to size, down onto its shadow. */
 .key:active {
   scale: 1;
-  translate: 1px 1px;
-  box-shadow: none;
 }
 
-.key:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: 2px;
-}
-
-/* Back: the glyph is the face itself, a disc with the arrow cut out to the key's ground. The face takes the ring's ink, so
-   it stands off the ground in either theme (light on dark, dark on light). */
+/* Back: the glyph is the face itself, a disc with the arrow cut out to the key's ground. */
 .key[data-kind='back'] {
   color: color-mix(in srgb, var(--ef-g-watch-ink) 90%, var(--ef-g-watch-map));
   transition:
@@ -72,8 +35,7 @@
   color: var(--ef-g-watch-ink);
 }
 
-/* With the game's sprites (board .g-round): the back key is btn_common_return_shadeless over a 36 px dark disc, the ✕
-   key close_btn_bg itself; both square boxes with no ring of their own. */
+/* The back key is btn_common_return_shadeless over a dark disc, the ✕ key close_btn_bg itself. */
 :global(html[data-kit]) .key {
   border: 0;
   border-radius: 0;

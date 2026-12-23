@@ -1,5 +1,4 @@
-/* The whole-page editor key at the tab bar's right end (.cr-graph): a 40 px #1f1f1f block, a 1 px white rim at 30 %, its
-   shadow straight down; the yellow formation icon (charfomation_icon), the name at 15 px medium, a white out-arrow. */
+/* The whole-page editor key at the tab bar's right end (.cr-graph). */
 .key {
   display: inline-flex;
 }
@@ -45,25 +44,8 @@
   cursor: default;
 }
 
-.ic {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
+.key > button:not(:disabled) > [data-stub='KitGlyph'] {
   color: var(--ef-accent);
-}
-
-.key > button:disabled .ic {
-  color: var(--ef-k-w50);
-}
-
-:global(html[data-kit]) .ic > * {
-  display: none;
-}
-
-:global(html[data-kit]) .ic {
-  background: currentColor;
-  mask: url('/game-ui/kit/charfomation_icon.png') center / contain no-repeat;
 }
 
 /* ↗: a 12 px corner and its diagonal. */

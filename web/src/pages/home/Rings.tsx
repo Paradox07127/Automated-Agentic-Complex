@@ -1,5 +1,4 @@
 import { memo, type CSSProperties, type ReactNode } from 'react';
-import { GlowLayer, MaskSweep, RadialFill } from '../../ui';
 import { WatchDeco } from '../../ui/game';
 import { around, at, CROSSES, GLOWS, RING_DOTS, TECHLINES, TICKS, TRIANGLES } from './geometry';
 import styles from './Rings.module.css';
@@ -45,9 +44,7 @@ export const Rings = memo(function Rings() {
       <Node g="yellowRing" z={-50} y={-19.5}>
         <Flat>
           <WatchDeco part="dotGrid" className={`${styles.ring} ${styles.grid}`} style={ring(452.6, 0, -0.5)} />
-          <span className={styles.fill} style={ring(512)}>
-            <RadialFill amount={1} size={512} thickness={1.5} tone="ring-yellow" />
-          </span>
+          <span className={styles.fill} style={ring(512)} />
         </Flat>
       </Node>
       <Node g="mesh" z={-61} x={3.5} y={-25.5}>
@@ -69,18 +66,16 @@ export const Rings = memo(function Rings() {
       <Node g="yellowLine" z={7} y={14}>
         <Flat>
           {ARCS.map((a) => (
-            <span key={a} className={styles.arc} style={{ ...ring(436.2), transform: `rotate(${a}deg)` }}>
-              <RadialFill amount={0.1} size={436.2} thickness={3} origin="right" tone="yellow" />
-            </span>
+            <span key={a} className={styles.arc} style={{ ...ring(436.2), transform: `rotate(${a}deg)` }} />
           ))}
         </Flat>
       </Node>
       <Node g="techlines" z={16}>
         {TECHLINES.map(([x, y, a, yellow], i) => (
           <span key={`${x}-${y}`} className={styles.tech} style={{ ...at(around(x, y, 44, 3)), transform: `rotate(${a}deg)` }} data-yellow={yellow || undefined}>
-            <MaskSweep g={i < 4 ? `techline${i + 1}` : i === 4 ? 'techlineYellowL' : 'techlineYellowR'}>
+            <span className={styles.sweep} data-g={i < 4 ? `techline${i + 1}` : i === 4 ? 'techlineYellowL' : 'techlineYellowR'}>
               <i />
-            </MaskSweep>
+            </span>
           </span>
         ))}
       </Node>
@@ -124,7 +119,7 @@ export const Backdrop = memo(function Backdrop() {
       </Node>
       {GLOWS.map((b, i) => (
         <span key={b.left} className={styles.glow} style={at(b)}>
-          <GlowLayer w={b.width} h={b.height} opacity={i === 0 ? 0.6 : 0.35} g={i === 0 ? 'glowLeft' : 'glowRight'} />
+          <span style={{ opacity: i === 0 ? 0.6 : 0.35 }} data-g={i === 0 ? 'glowLeft' : 'glowRight'} />
         </span>
       ))}
     </div>

@@ -23,13 +23,13 @@ export function DecoLayer({ tone = 'dark', panel, lattice = true }: DecoLayerPro
     <div className={styles.layer} data-stub="DecoLayer" data-tone={tone} data-panel={panel || undefined} aria-hidden="true" hidden={!kit}>
       {kit && (
         <>
-          <i className={styles.bar} data-deco="bar" />
-          <i className={`${styles.sprite} ${styles.markL}`} data-deco="left" />
-          <i className={`${styles.sprite} ${styles.ruleL}`} data-deco="ruler" />
-          <i className={`${styles.sprite} ${styles.markR}`} data-deco="right" />
-          <i className={`${styles.sprite} ${styles.ruleR}`} data-deco="ruler" />
-          {lattice && <i className={`${styles.sprite} ${styles.lattice}`} data-deco="lattice" />}
-          <i className={`${styles.sprite} ${styles.prts}`} data-deco="contour" />
+          <i className={styles.bar} />
+          <i className={`${styles.sprite} ${styles.markL}`} />
+          <i className={`${styles.sprite} ${styles.ruleL}`} />
+          <i className={`${styles.sprite} ${styles.markR}`} />
+          <i className={`${styles.sprite} ${styles.ruleR}`} />
+          {lattice && <i className={`${styles.sprite} ${styles.lattice}`} />}
+          <i className={`${styles.sprite} ${styles.prts}`} />
         </>
       )}
     </div>

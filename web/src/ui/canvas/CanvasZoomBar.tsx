@@ -20,10 +20,10 @@ export function CanvasZoomBar({ look = 'tree', zoom, onZoom, onArrange, onFit }:
   if (look === 'editor')
     return (
       <div className={styles.chips} data-stub="CanvasZoomBar" role="group" aria-label={t('canvas.zoom')}>
-        <span className={styles.chip} data-pct="">
+        <span className={styles.chip}>
           {pct}
         </span>
-        <button type="button" data-fit="" onClick={onFit}>
+        <button type="button" onClick={onFit}>
           {t('canvas.fitGraph')}
         </button>
       </div>
@@ -33,7 +33,7 @@ export function CanvasZoomBar({ look = 'tree', zoom, onZoom, onArrange, onFit }:
       <button type="button" aria-label={t('canvas.zoomOut')} onClick={() => onZoom(-1)}>
         −
       </button>
-      <b className={styles.pct} data-pct="">
+      <b className={styles.pct}>
         {pct}
       </b>
       <button type="button" aria-label={t('canvas.zoomIn')} onClick={() => onZoom(1)}>

@@ -85,7 +85,6 @@ export function Toast({ message, severity = 'neutral', action, persistent, onClo
       className={styles.toast}
       data-stub="Toast"
       data-severity={severity}
-      data-persistent={long || undefined}
       data-cause={cause || undefined}
       data-leaving={leaving || undefined}
       inert={leaving}

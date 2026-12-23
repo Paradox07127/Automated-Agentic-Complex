@@ -1,6 +1,5 @@
 import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import '../../i18n';
 import { Btn } from '../Btn';
 import styles from './PowerState.module.css';
 
@@ -22,7 +21,7 @@ const WORD = { off: 'status.off', unlinked: 'status.notConnected' } as const;
 const MICRO = { off: 'STATE CLOSED', unlinked: 'POWER NOT LINKED' } as const;
 
 /** icon_ui_power_pole_machine_state_4 */
-function OffGlyph({ size }: { size: number }) {
+export function OffGlyph({ size }: { size: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-shape="off">
       <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" strokeWidth="2.6" pathLength="100" strokeDasharray="38 12" transform="rotate(-80 12 12)" />

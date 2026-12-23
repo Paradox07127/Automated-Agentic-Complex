@@ -33,11 +33,6 @@ export function GameFrame({ title, micro, foot, variant = 'monitor', label, comp
         <i className={styles.cross} data-at="b" aria-hidden="true" />
         <i className={styles.tickL} aria-hidden="true" />
         <i className={styles.tickR} aria-hidden="true" />
-        {micro && (
-          <span className={styles.mediaMark} aria-hidden="true">
-            <MicroLabel>{micro}</MicroLabel>
-          </span>
-        )}
         <span className={styles.mediaCode}>
           <Barcode width={40} height={8} />
         </span>

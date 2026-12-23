@@ -1,5 +1,4 @@
-/* Text tabs inside a panel (charinfoprofiletab): equal light-grey hatched cells, the current one a dark plate with a yellow bar
-   before its name; a white rule under the strip with a 4 px yellow end. The same colours on either theme. */
+/* Text tabs inside a panel (charinfoprofiletab), the same colours on either theme. */
 .root {
   /* The Light overlay's ColorTint (charinfoprofiletabnew): white .502 hovered, #444 .502 pressed. */
   --gt-light: var(--ef-kit-ttab-on-ink);
@@ -68,10 +67,7 @@
 .tab::before {
   content: '';
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
+  inset: 0;
   background-color: var(--gt-light);
   opacity: 0;
   pointer-events: none;
@@ -127,10 +123,7 @@
 /* The hatch (tab_bg_1 at 64 px); drawn as fine stripes without the game's sprites; the plate covers it on the current tab. */
 .hatch {
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
+  inset: 0;
   background: repeating-linear-gradient(135deg, transparent 0 4px, var(--ef-kit-ttab-hatch) 4px 5px);
   pointer-events: none;
 }
@@ -229,10 +222,7 @@
 /* The selected plate: solid dark grey. */
 .plate {
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
+  inset: 0;
   background: var(--ef-kit-ttab-on);
 }
 

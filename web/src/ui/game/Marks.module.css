@@ -11,6 +11,35 @@
   pointer-events: none;
 }
 
+/* NEW: the yellow new_bg tag. Its holder places it and may set its size and how far the ground runs past it. */
+.newTag {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  width: var(--new-w, 40px);
+  height: var(--new-h, 19px);
+  padding-left: var(--ef-sp-6);
+  color: var(--ef-kit-new-ink);
+  font: var(--ef-fw-wide) var(--ef-fs-mark) / var(--new-h, 19px) var(--ef-font-num);
+  letter-spacing: 0.04em;
+  text-align: center;
+  isolation: isolate;
+  pointer-events: none;
+}
+
+.newTag::before {
+  content: '';
+  position: absolute;
+  inset: var(--new-out, 0);
+  z-index: -1;
+  background: var(--ef-kit-new);
+}
+
+:global(html[data-kit]) .newTag::before {
+  inset: var(--new-out, -2px);
+  mask: url('/game-ui/kit/new_bg.png') center / 100% 100% no-repeat;
+}
+
 .diamond {
   --d: 9px;
 

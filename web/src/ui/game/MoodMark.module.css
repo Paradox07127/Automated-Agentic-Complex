@@ -1,21 +1,3 @@
-/* The status marks' 34 px disc (StatusMark: dark in both themes, a white .7 ring, the shadow below) with her face drawn in it. */
-.mood {
-  display: grid;
-  place-items: center;
-  width: var(--ef-sp-34);
-  height: var(--ef-sp-34);
-  border-radius: 50%;
-  background: var(--ef-hud-ico);
-  color: var(--ef-hud-ink);
-  box-shadow: inset 0 0 0 1.5px var(--ef-hud-ico-ring), var(--ef-shadow-hud-ico);
-}
-
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .mood {
-    background: var(--ef-hud-solid);
-  }
-}
-
 .face {
   animation: mm-in 150ms var(--ef-ease-g-fade) both;
 }

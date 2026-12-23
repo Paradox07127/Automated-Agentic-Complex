@@ -67,7 +67,6 @@ export function Line({ states, cards, selected, onSelect, flow, stale, alert }: 
     return (
       <div className={styles.cell} data-sel={selected === k || undefined} data-k={k}>
         <StationCard
-          tab
           {...NAME[k]}
           name={stationName(k)}
           {...cards[k]}

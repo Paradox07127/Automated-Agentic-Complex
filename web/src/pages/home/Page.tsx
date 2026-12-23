@@ -25,7 +25,7 @@ import { usePlugins } from '../../shell/plugins';
 import { useVisibleRoutes } from '../../shell/registry';
 import { pluginBlock, routeBlock } from '../../shell/switches';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
-import { Btn, Dialog, fxCalm, Stage3D, useGameClip } from '../../ui';
+import { Btn, Dialog, fxCalm, useGameClip } from '../../ui';
 import { CharCard, CloseKey, NewsBanner, TopIcon, WatchKey, type NewsItem } from '../../ui/game';
 import { nextReminder, reminderTime } from '../overview/briefModel';
 import { useNow } from '../overview/nav';
@@ -61,9 +61,6 @@ const GLYPH = { character: 'charinfo', chat: 'sns', memory: 'wiki', tasks: 'miss
 /** 显示 on her card while she is hidden: its bottom right corner, over the chevron and clear of the line saying what she
  *  does; a longer word grows leftward. */
 const SHOW: Box = { left: CARD.left + CARD.width - 6 - 64, top: CARD.top + CARD.height - 6 - 24, width: 64, height: 24 };
-
-/** Viewing distance for the watch's tilt, in stage px. */
-const PERSPECTIVE = 1000;
 
 /** Room kept clear round the stage: the tipped face and the slabs' walls and shadows reach about this far past it. */
 const FIT_PAD = 28;
@@ -301,7 +298,6 @@ export function HomePage() {
   return (
     <div ref={fit} className={styles.page} data-page="home" onPointerMove={onMove} onPointerLeave={onLeave} onScroll={keepPut}>
       <div className={styles.stage} style={{ '--k': k, width: STAGE.w, height: STAGE.h } as CSSProperties}>
-        <Stage3D w={STAGE.w} h={STAGE.h} perspective={PERSPECTIVE}>
           <div ref={tilt} className={styles.tilt} data-tilt="">
           <div ref={hud} className={styles.hud} data-hud="" data-g="watch">
             <Floor />
@@ -358,7 +354,6 @@ export function HomePage() {
             {entered && !still && <Sway root={hud} on={attended} />}
           </div>
           </div>
-        </Stage3D>
       </div>
       <Dialog
         open={quitting}

@@ -1,5 +1,4 @@
-/* Wardrobe cell (.cr-fit): a dark 166 px cell, the 128 px thumbnail on top with the MOD mark at its lower right, the 3 px source bar
-   under it, the name at the cell's lower left; the worn one has a yellow frame round it and its picture and a yellow corner with the game's tick. */
+/* Wardrobe cell (.cr-fit). */
 .cell {
   all: unset;
   position: relative;
@@ -202,6 +201,5 @@
 [data-reduce-motion] {
   .cell {
     transition: none;
-    animation: none;
   }
 }

@@ -1,5 +1,4 @@
-/* Top-left icons: the icon over its name on a 0.2 shadow, a grey bar under both. Hover (prtsCardHover, TopIcon.tsx) grows
-   the icon a little and lights the bar; the shadow lengthens down and right. A press drops it back to rest. */
+/* Hover plays prtsCardHover (TopIcon.tsx). */
 .slot {
   position: relative;
   display: inline-block;
@@ -42,6 +41,11 @@
   transition: filter var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
+/* The 30×26 sprite takes the line icon's 20 px. */
+.topIcon > * {
+  margin: -3px -5px;
+}
+
 .bar {
   position: absolute;
   bottom: 0;
@@ -64,37 +68,4 @@
 .top .dot {
   top: 2px;
   right: 8px;
-}
-
-/* The game's icons (html[data-kit]), in the icon's ink; the icon's offset shadow doubles them as the game's 0.2 copy does. */
-:global(html[data-kit]) .topIcon {
-  position: relative;
-}
-
-:global(html[data-kit]) .topIcon[data-icon='settings'] {
-  --sprite: url('/game-ui/kit/ui_main_menu_option_btn.png');
-}
-
-:global(html[data-kit]) .topIcon[data-icon='bell'] {
-  --sprite: url('/game-ui/kit/ui_main_menu_notice_btn.png');
-}
-
-:global(html[data-kit]) .topIcon[data-icon='mail'] {
-  --sprite: url('/game-ui/kit/ui_main_menu_mail_btn.png');
-}
-
-:global(html[data-kit]) .topIcon:is([data-icon='settings'], [data-icon='bell'], [data-icon='mail'])::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 30px;
-  height: 26px;
-  background: currentColor;
-  translate: -50% -50%;
-  mask: var(--sprite) center / 100% 100% no-repeat;
-}
-
-:global(html[data-kit]) .topIcon:is([data-icon='settings'], [data-icon='bell'], [data-icon='mail']) > svg {
-  visibility: hidden;
 }

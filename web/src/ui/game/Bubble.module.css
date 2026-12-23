@@ -1,5 +1,4 @@
-/* Chat bubble beside a round head: hers dark on the left, the user's light on the right, a thinking one dashed. The corner by
-   the head stays square. */
+/* The corner by the head stays square. */
 .msg {
   display: flex;
   align-items: flex-start;
@@ -40,6 +39,30 @@
   object-fit: cover;
 }
 
+/* The chat page (.c-body .g-msg): a 42 px square head with a 1 px rim, the user's the friend icon at 60 %. */
+.msg[data-look='line'] .slot {
+  width: 42px;
+  height: 42px;
+}
+
+.msg[data-look='line'] .face {
+  border-radius: var(--ef-r-2);
+  color: var(--ef-hud-ink);
+  box-shadow: 0 0 0 var(--ef-lw-hair) var(--ef-k-w85);
+}
+
+:global(html[data-kit]) .msg[data-look='line'][data-kind='me'] .face > svg {
+  display: none;
+}
+
+:global(html[data-kit]) .msg[data-look='line'][data-kind='me'] .face::before {
+  content: '';
+  width: 100%;
+  height: 100%;
+  background: var(--ef-hud-ink);
+  mask: url('/game-ui/kit/sns_icon_friend.png') center / 60% no-repeat;
+}
+
 .bub {
   min-width: 0;
   max-width: 72%;
@@ -70,8 +93,7 @@
   color: var(--ef-hud-ink);
 }
 
-/* With the game's sprites (.g-bub): the SNS nine-slice bubbles at half scale, hers dark grey with the turned-out corner by
-   the head, the user's dotted white; a soft shadow straight down. */
+/* The SNS nine-slice bubbles at half scale. */
 :global(html[data-kit]) .msg:is([data-kind='her'], [data-kind='me']) .bub {
   border: 0 solid transparent;
   border-radius: 0;
@@ -86,10 +108,8 @@
   color: var(--ef-bubble-me-text);
 }
 
-/* On the light ground the user's light sprite would melt into it: a shade darker, with the game bubble's drop shadow
-   straight down. */
+/* On the light ground the user's light sprite would melt into it. */
 :global(html[data-kit][data-theme='light']) .msg[data-kind='me']:not(:global([data-theme='dark']) *) .bub {
   filter: brightness(0.9) drop-shadow(0 2px 3px color-mix(in srgb, var(--ef-popup-text) 28%, transparent));
 }
-
 

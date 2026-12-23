@@ -12,10 +12,7 @@
 /* Opening: quickmenuIn (GameWheel's WheelIn) turns it in and lifts the centre. */
 .content {
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
+  inset: 0;
 }
 
 .svg {
@@ -90,14 +87,10 @@
   stroke-width: 3;
 }
 
-/* One level's slots. A level that replaces another turns in a sixteenth of a turn while the one before turns out the same
-   way and fades: the disc, its lines and the centre stay. */
+/* A level that replaces another turns in while the one before turns out; the disc, its lines and the centre stay. */
 .slots {
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
+  inset: 0;
 }
 
 .slots[data-turn='in'] {
@@ -126,10 +119,7 @@
    (mainCycle on .rings, so their own opacities stay). */
 .rings {
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
+  inset: 0;
 }
 
 .ringOut,
@@ -167,8 +157,7 @@
   display: none;
 }
 
-/* A slot, 96 x 72 round its point on the slots' circle: the icon, its name under it, its number small at the top right.
-   The first level's slots spring out of the centre one after another as the wheel opens. */
+/* A slot round its point on the slots' circle. */
 .slot {
   position: absolute;
   display: grid;

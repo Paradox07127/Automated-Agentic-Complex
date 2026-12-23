@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import '../../i18n';
 import { animate, fxCalm, playOnce } from '../fx/motion';
 import { Icon, type IconName } from '../Icon';
+import { useAway } from '../popup';
 import { GlyphOrIcon, type KitGlyphName } from './KitGlyph';
 import { stepMenu } from './RowMenu';
 import styles from './GameTabs.module.css';
@@ -22,13 +22,6 @@ export interface GameTabsProps {
   onChange: (id: string) => void;
   onReselect?: ((id: string) => void) | undefined;
 }
-
-const STEP: Record<string, (i: number, n: number) => number> = {
-  ArrowRight: (i) => i + 1,
-  ArrowLeft: (i) => i - 1,
-  Home: () => 0,
-  End: (_, n) => n - 1,
-};
 
 // btnprofiletab_open / _close: the dark plate grows rightwards from 143 px short of the cell.
 const SHUT = 'inset(-6px 143px -6px -6px)';
@@ -109,23 +102,9 @@ export function GameTabs({ tabs, value: current, label, onChange, onReselect }: 
   const index = sel >= 0 && shown(sel) ? sel : (vis[0] ?? 0);
   if (menu && away.length === 0) setMenu(false);
 
+  useAway(menu, () => setMenu(false), [moreBox], moreKey);
   useEffect(() => {
-    if (!menu) return;
-    moreBox.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
-    const out = (e: MouseEvent) => !moreBox.current?.contains(e.target as Node) && setMenu(false);
-    const esc = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      // Closes the menu only: the top bar's Esc, which goes home, skips a handled key.
-      e.preventDefault();
-      setMenu(false);
-      moreKey.current?.focus();
-    };
-    document.addEventListener('mousedown', out);
-    document.addEventListener('keydown', esc);
-    return () => {
-      document.removeEventListener('mousedown', out);
-      document.removeEventListener('keydown', esc);
-    };
+    if (menu) moreBox.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
   }, [menu]);
 
   // The tab picked opens its plate; the one left keeps a plate until its close run ends.
@@ -158,11 +137,11 @@ export function GameTabs({ tabs, value: current, label, onChange, onReselect }: 
 
   // Steps through the tabs in the bar; the menu holds the rest.
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const step = STEP[e.key];
-    const n = vis.length;
-    if (!step) return;
+    const at = Math.max(0, vis.indexOf(index));
+    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: vis.length - 1 }[e.key];
+    if (to == null) return;
     e.preventDefault();
-    const j = vis[(step(Math.max(0, vis.indexOf(index)), n) + n) % n]!;
+    const j = vis[(to + vis.length) % vis.length]!;
     const t = tabs[j]!;
     if (t.id !== current) onChange(t.id);
     refs.current[j]?.focus();

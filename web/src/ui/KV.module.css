@@ -36,18 +36,47 @@
   padding-top: var(--ef-sp-4);
 }
 
-/* Row look (.g-kv): a 34 px #424241 bar per item at 15 px, the key in light grey over a short barcode (deco_num03), the value
-   at the right end: a text value in a 20 px capsule of 25 % white, a control as it is; ··· after it. Dark in both themes. */
-.kv[data-look='row'] {
+/* row (.g-kv): a dark bar an item in both themes, the key over a short barcode; pop: the bar on a popup's light body. */
+.kv:not([data-look='list']) {
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--ef-sp-6);
 }
 
-.kv[data-look='row'] .row {
+.kv:not([data-look='list']) .row {
   display: flex;
   align-items: center;
   min-height: var(--ef-sp-34);
   padding: 0 var(--ef-sp-14);
+}
+
+.kv:not([data-look='list']) :is(.key, .value) {
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.kv:not([data-look='list']) .key {
+  flex: none;
+  max-width: 45%;
+  white-space: nowrap;
+}
+
+.kv:not([data-look='list']) .value {
+  margin-left: auto;
+  text-align: right;
+}
+
+.kv[data-look='pop'] .row {
+  background: var(--ef-k-b08);
+  color: var(--ef-k-pp-text);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 1.55 var(--ef-font-sans);
+}
+
+.kv[data-look='row'] {
+  gap: var(--ef-sp-6);
+}
+
+.kv[data-look='row'] .row {
   background: var(--ef-k-kv);
   color: var(--ef-hud-ink);
   font: var(--ef-fw-regular) var(--ef-fs-title-2) / 1.45 var(--ef-font-sans);
@@ -60,13 +89,7 @@
 
 .kv[data-look='row'] .key {
   position: relative;
-  flex: none;
-  max-width: 45%;
-  padding: 0;
-  background: none;
   color: var(--ef-k-kv-key);
-  font: inherit;
-  white-space: nowrap;
 }
 
 .kv[data-look='row'] .key::after {
@@ -87,13 +110,6 @@
 .kv[data-look='row'] .value {
   display: flex;
   align-items: center;
-  min-width: 0;
-  margin-left: auto;
-  padding: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: right;
 }
 
 /* Beside a pill the key gives way first, then the pill; both go on in a second line. */
@@ -119,40 +135,4 @@
   border-radius: var(--ef-r-10);
   background: var(--ef-k-w25);
   font: var(--ef-fw-regular) var(--ef-fs-body) / 20px var(--ef-font-sans);
-}
-
-/* Pop look (.g-kv inside a popup's light body): the row bar at 8 % black, keys and values in #333, 4 px apart, no shadow. */
-.kv[data-look='pop'] {
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--ef-sp-4);
-}
-
-.kv[data-look='pop'] .row {
-  display: flex;
-  align-items: center;
-  min-height: var(--ef-sp-34);
-  padding: 0 var(--ef-sp-14);
-  background: var(--ef-k-b08);
-  color: var(--ef-k-pp-text);
-  font: var(--ef-fw-regular) var(--ef-fs-body) / 1.55 var(--ef-font-sans);
-}
-
-.kv[data-look='pop'] .key {
-  flex: none;
-  max-width: 45%;
-  padding: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  white-space: nowrap;
-}
-
-.kv[data-look='pop'] .value {
-  min-width: 0;
-  margin-left: auto;
-  padding: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: right;
 }

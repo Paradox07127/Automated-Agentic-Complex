@@ -41,6 +41,9 @@ const PLAIN = {
   ui_main_menu_date_btn: 'clock',
   icon_settings_audio: 'voice',
   icon_mission_complet: 'check',
+  charfomation_icon: 'hub',
+  wiki_icon: 'look',
+  wiki_magnifying_glass: 'search',
 } as const satisfies Record<string, IconName | null>;
 
 export type KitGlyphName = keyof typeof PLAIN;

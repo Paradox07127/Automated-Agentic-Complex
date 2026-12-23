@@ -1,5 +1,4 @@
-/* Head-band popup: a light grey box under a yellow (or dark, hatched) title band, its keys riding the bottom edge and its
-   close key the top right corner, half outside; the shadow falls straight down. */
+/* Head-band popup: its keys ride the bottom edge, its close key the top right corner, half outside. */
 .scrim {
   position: absolute;
   inset: 0;
@@ -48,6 +47,7 @@
 }
 
 .head {
+  composes: contour from './Contour.module.css';
   display: flex;
   flex: none;
   align-items: center;
@@ -62,23 +62,6 @@
   margin: 0;
   overflow-wrap: anywhere;
   font: 700 var(--ef-fs-17) / 1.3 var(--ef-font-sans);
-}
-
-/* Yellow band (.g-pop .hd): 46 px, #ffe21f, the title at 17 px bold in #222, 18 px in. */
-/* With the game's sprites the yellow band ends in deco_btn_contour_lines at the right, on a layer under the title. */
-:global(html[data-kit]) .head {
-  position: relative;
-  isolation: isolate;
-}
-
-:global(html[data-kit]) .head::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: var(--ef-k-ink-12-33);
-  mask: url('/game-ui/kit/deco_btn_contour_lines.png') right center / auto 100% no-repeat;
-  pointer-events: none;
 }
 
 .body {

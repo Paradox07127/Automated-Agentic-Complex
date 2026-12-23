@@ -1,0 +1,16 @@
+/* A yellow band ends in deco_btn_contour_lines at the right, on a layer under its title. */
+.contour {
+  position: relative;
+  isolation: isolate;
+}
+
+:global(html[data-kit]) .contour::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--ef-k-ink-12-33);
+  mask: url('/game-ui/kit/deco_btn_contour_lines.png') right center / auto 100% no-repeat;
+  pointer-events: none;
+}

@@ -1,9 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
+import { useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../design/gameClips.generated';
 import { isKitGlyph, KitGlyph, type KitGlyphName } from './game/KitGlyph';
 import { Icon, type IconName } from './Icon';
-import { pageKeysOff } from './overlay';
 import { startClip } from './ToggleClip';
 import styles from './Tabs.module.css';
 
@@ -29,7 +28,6 @@ export function Tabs({ tabs, value, label, variant, onChange }: TabsProps) {
   const sel = tabs.findIndex((t) => t.id === value);
   const index = Math.max(0, sel);
   const root = useRef<HTMLDivElement>(null);
-  const steps = variant === 'steps';
 
   const prev = useRef(value);
   useLayoutEffect(() => {
@@ -47,21 +45,6 @@ export function Tabs({ tabs, value, label, variant, onChange }: TabsProps) {
     const id = tabs[i]?.id;
     if (id !== undefined && id !== value) onChange?.(id);
   };
-
-  const latest = useRef({ index, go });
-  latest.current = { index, go };
-  useEffect(() => {
-    if (!steps) return;
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.defaultPrevented) return;
-      const k = e.key.toLowerCase();
-      if ((k !== 'q' && k !== 'e') || pageKeysOff(e)) return;
-      e.preventDefault();
-      latest.current.go(latest.current.index + (k === 'q' ? -1 : 1));
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [steps]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const n = tabs.length;

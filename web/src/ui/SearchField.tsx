@@ -1,5 +1,6 @@
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
+import { KitGlyph } from './game/KitGlyph';
 import { Icon } from './Icon';
 import { Kbd } from './Kbd';
 import { overlayOpen } from './overlay';
@@ -38,9 +39,7 @@ export function SearchField({ value, label, placeholder, inputRef, onChange, onS
 
   return (
     <span className={styles.field} data-stub="SearchField" data-look={look}>
-      <span className={styles.mag}>
-        <Icon name="search" size={14} />
-      </span>
+      <KitGlyph name="wiki_magnifying_glass" size={14} plain={<Icon name="search" size={14} />} />
       <input
         ref={own}
         className={styles.input}

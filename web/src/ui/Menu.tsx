@@ -2,10 +2,11 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Btn } from './Btn';
+import { OffGlyph } from './game/PowerState';
 import { Icon, type IconName } from './Icon';
 import { IconBtn } from './IconBtn';
 import { ExitFade } from './overlay';
-import { placePopup, usePopupLayer } from './popup';
+import { placePopup, useAway, usePopupLayer } from './popup';
 import styles from './Menu.module.css';
 
 /** One menu entry; radio (with checked) is one choice of several and closes the menu, checked alone toggles and keeps it open; icon is drawn before the label;
@@ -30,15 +31,12 @@ export interface MenuProps {
   look?: 'bar';
 }
 
-/** 已关闭's ⊗ (PowerState's ring cut twice round a ×) and the word, grey. */
+/** 已关闭's ⊗ and the word, grey. */
 function OffMark() {
   const { t } = useTranslation();
   return (
     <span className={styles.off} data-off="" aria-hidden="true">
-      <svg width={12} height={12} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" strokeWidth="2.6" pathLength="100" strokeDasharray="38 12" transform="rotate(-80 12 12)" />
-        <path d="M6.8 6.8l3.8 3.8M17.2 6.8l-3.8 3.8M6.8 17.2l3.8-3.8M17.2 17.2l-3.8-3.8" stroke="currentColor" strokeWidth="2.8" />
-      </svg>
+      <OffGlyph size={12} />
       {t('status.off')}
     </span>
   );
@@ -177,26 +175,18 @@ export function Menu({ label, items, icon, align = 'left', narrowed, look }: Men
     trigger.current?.focus();
   };
 
+  useAway(open, () => setOpen(false), [root, pop]);
   useEffect(() => {
     if (!open) return;
-    const away = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (root.current && !root.current.contains(t) && !pop.current?.contains(t)) setOpen(false);
-    };
-    // WebKit does not focus a clicked button, so Escape is heard on the document; capture keeps it from also closing a
-    // Modal or Sheet around the menu.
+    // On the document in capture: it must not also close a Dialog or Sheet around the menu.
     const esc = (e: globalThis.KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.preventDefault();
       e.stopPropagation();
       close();
     };
-    document.addEventListener('mousedown', away);
     document.addEventListener('keydown', esc, true);
-    return () => {
-      document.removeEventListener('mousedown', away);
-      document.removeEventListener('keydown', esc, true);
-    };
+    return () => document.removeEventListener('keydown', esc, true);
   }, [open]);
 
   const show = (at: 'first' | 'last') => {

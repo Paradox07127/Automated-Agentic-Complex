@@ -13,7 +13,7 @@ export interface SkelProps {
 export function Skel({ rows = 4, label, shape = 'rows', height }: SkelProps) {
   const { t } = useTranslation('ui');
   return (
-    <div className={styles.skel} aria-busy="true" role="status" aria-label={label ?? t('loading')} data-stub="Skel" data-rows={rows} data-shape={shape}>
+    <div className={styles.skel} aria-busy="true" role="status" aria-label={label ?? t('loading')} data-stub="Skel" data-shape={shape}>
       {label && <span className={styles.label}>{label}</span>}
       <SkelShapes rows={rows} shape={shape} height={height} />
     </div>

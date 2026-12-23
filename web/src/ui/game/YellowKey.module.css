@@ -1,5 +1,4 @@
-/* Yellow square key, drawn after the game's yellow confirm capsule as a rounded rectangle: a yellow outer ring, a dark
-   hairline, the bevelled yellow face with contour lines, and the button shadow. */
+/* Drawn after the game's yellow confirm capsule as a rounded rectangle. */
 /* The face colour's multiplier (f_white_commom_btn on BG): 1 at rest, .6 hovered, .478 pressed. */
 @property --yk-mul {
   syntax: '<number>';
@@ -10,10 +9,6 @@
 @keyframes yk-hover {
   from {
     --yk-mul: 1;
-  }
-
-  to {
-    --yk-mul: 0.6;
   }
 }
 
@@ -29,7 +24,6 @@
   --yk-top: color-mix(in srgb, var(--yk-face-top) calc(var(--yk-mul) * 100%), #000);
   --yk-mid: color-mix(in srgb, var(--ef-accent) calc(var(--yk-mul) * 100%), #000);
   --yk-low: color-mix(in srgb, var(--yk-face-low) calc(var(--yk-mul) * 100%), #000);
-  --yk-ring: var(--yk-mid);
 
   display: inline-flex;
   flex: none;
@@ -41,21 +35,17 @@
   transition: --yk-mul var(--ef-dur-g-btn) linear;
 }
 
-/* Ring 2, hairline 1.5, then a light line under the top of the hairline and a dark one above its bottom. */
+/* The icon on top, the label under it. Ring 2, hairline 1.5, then a light line under its top and a dark one above its bottom. */
 .tall {
+  --yk-th: var(--yk-h, 76px);
+
   position: relative;
   box-shadow:
-    inset 0 0 0 2px var(--yk-ring),
+    inset 0 0 0 2px var(--yk-mid),
     inset 0 0 0 3.5px var(--yk-gap),
     inset 0 2px 0 -3.5px var(--yk-rim),
     inset 0 -2px 0 -3.5px var(--yk-seam),
     var(--yk-cast);
-}
-
-/* The icon on top, the label under it. */
-.tall {
-  --yk-th: var(--yk-h, 76px);
-
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -89,11 +79,6 @@
 }
 
 /* The icon disc and the label shrink with the key's height, the label not under 13 px. */
-.tall .ki {
-  width: min(28px, calc(var(--yk-th) * 0.37));
-  height: min(28px, calc(var(--yk-th) * 0.37));
-}
-
 .lbl {
   position: relative;
   font: 700 clamp(13px, calc(var(--yk-th) * 0.21), 16px) / 1 var(--ef-font-sans);
@@ -107,8 +92,8 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: min(28px, calc(var(--yk-th) * 0.37));
+  height: min(28px, calc(var(--yk-th) * 0.37));
   border-radius: 50%;
   background: var(--yk-ink);
   color: var(--ef-accent);

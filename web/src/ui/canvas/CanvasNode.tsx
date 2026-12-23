@@ -26,7 +26,6 @@ function Ports({ side, list }: { side: 'in' | 'out'; list: CanvasPort[] }) {
       key={p.id}
       className={styles.port}
       data-side={side}
-      data-port={p.id}
       data-tone={p.tone}
       title={p.label}
       style={{ top: p.y == null ? `${(100 * (i + 1)) / (list.length + 1)}%` : `${p.y}px`, ...toneStyle(p.tone) }}
@@ -50,7 +49,7 @@ export function CanvasNode({ id, x, y, w, h, ports, state = 'off', shape = 'card
       <Ports side="in" list={p.in} />
       {children}
       {badge != null && (
-        <span className={styles.badge} data-badge="">
+        <span className={styles.badge}>
           {badge}
         </span>
       )}

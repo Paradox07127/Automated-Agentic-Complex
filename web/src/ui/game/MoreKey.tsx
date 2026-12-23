@@ -1,6 +1,5 @@
 import type { MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import '../../i18n';
 import styles from './MoreKey.module.css';
 
 /** 行尾「···」键 */

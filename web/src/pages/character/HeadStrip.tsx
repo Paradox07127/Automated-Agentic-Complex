@@ -5,6 +5,7 @@ import { ImportRun } from '../../features/character/ImportRun';
 import type { CharacterProfile } from '../../domain';
 import { Btn, CharacterArt, ContextMenu, Icon, type MenuItem } from '../../ui';
 import { CornerKey, HeadStrip as GameHeadStrip, headState, RoundKey } from '../../ui/game';
+import { useAway } from '../../ui/popup';
 import type { ImportState } from '../../../../protocol/ui-bridge/motion.mts';
 import styles from './HeadStrip.module.css';
 import pop from './RosterPop.module.css';
@@ -82,23 +83,7 @@ export function CharKeys(p: CharKeysProps) {
   const gridKey = useRef<HTMLButtonElement>(null);
   const bareKey = useRef<HTMLButtonElement>(null);
   const wasBare = useRef(p.bare);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: MouseEvent) => !boxRef.current?.contains(e.target as Node) && setOpen(false);
-    // Taken here, so the shell's Esc does not also go home.
-    const esc = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      setOpen(false);
-      gridKey.current?.focus({ preventScroll: true });
-    };
-    document.addEventListener('mousedown', away);
-    document.addEventListener('keydown', esc);
-    return () => {
-      document.removeEventListener('mousedown', away);
-      document.removeEventListener('keydown', esc);
-    };
-  }, [open]);
+  useAway(open, () => setOpen(false), [boxRef], gridKey);
   useEffect(() => {
     if (wasBare.current !== p.bare) (p.bare ? boxRef.current?.querySelector('button') : bareKey.current)?.focus({ preventScroll: true });
     wasBare.current = p.bare;

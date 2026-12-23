@@ -1,4 +1,5 @@
 import { Icon } from '../Icon';
+import { NewTag } from './Marks';
 import styles from './VersionMail.module.css';
 
 /** From this many changes on the slot's edge is gold, as the game's rare items have it. */
@@ -38,11 +39,7 @@ export function VersionMail({ title, sub, tag, count, countLabel, isNew, newLabe
           <em>{countLabel}</em>
         </span>
       </button>
-      {isNew && (
-        <i className={styles.nw} data-new="" aria-hidden="true">
-          NEW
-        </i>
-      )}
+      {isNew && <NewTag />}
     </span>
   );
 }

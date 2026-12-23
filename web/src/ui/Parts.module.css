@@ -1,0 +1,17 @@
+/* Rules the parts compose. */
+
+/* For screen readers only. */
+.vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* The pointer finds a smaller control anywhere in the 24 px square around it; the control is positioned. */
+.hit::after {
+  content: '';
+  position: absolute;
+  inset: min(0px, calc(50% - 12px));
+}

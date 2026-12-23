@@ -333,8 +333,8 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
         )}
         <h3 className={styles.sec}>{t('graph.joints')}</h3>
         <div>
-          {into && <ParamRow data-param="joint-in" name={inName} value={<b>{cm(into.gap)}</b>} end={<Band gap={into.gap} />} />}
-          {out && <ParamRow data-param="joint-out" name={outName} value={<b>{cm(out.gap)}</b>} end={<Band gap={out.gap} />} />}
+          {into && <ParamRow name={inName} value={<b>{cm(into.gap)}</b>} end={<Band gap={into.gap} />} />}
+          {out && <ParamRow name={outName} value={<b>{cm(out.gap)}</b>} end={<Band gap={out.gap} />} />}
         </div>
         {options.length > 0 && (
           <Fold label={t('graph.swap')} count={options.length}>
@@ -378,7 +378,6 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
               <ParamRow
                 key={p.key}
                 edit
-                data-param={`drawer:${p.key}`}
                 name={triggerName(p, c.groupTitle)}
                 end={
                   <MiniStep

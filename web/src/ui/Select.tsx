@@ -1,22 +1,27 @@
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useCompact } from './compact';
 import { Icon } from './Icon';
 import { ExitFade } from './overlay';
-import { placePopup, usePopupLayer } from './popup';
+import { placePopup } from './popup';
+import { useListbox } from './useListbox';
 import styles from './Select.module.css';
 
 /** The plate reaches 4 px past the caption on each side; the list is at least as wide. */
 const PLATE_OUT = 4;
 const LIST_MAX = 235;
 
+const place = (r: DOMRect, list: HTMLElement) => {
+  const plate = { top: r.top, bottom: r.bottom, left: r.left - PLATE_OUT, right: r.right + PLATE_OUT };
+  const minWidth = plate.right - plate.left;
+  return { ...placePopup(plate, Math.max(minWidth, list.offsetWidth), list.scrollHeight, 'left', LIST_MAX), minWidth };
+};
+
 export interface SelectProps {
   value: string;
   options: Array<{ value: string; label: string; risky?: boolean; /** 不能选的原因 */ off?: string | undefined }>;
   label: string;
   prefix?: string;
-  open?: boolean;
   disabled?: boolean;
   /** 宽度 px，默认填满控件列；dark 款默认按字宽 */
   width?: number;
@@ -25,116 +30,38 @@ export interface SelectProps {
   onChange?: (value: string) => void;
 }
 
-export function Select({ value, options, label, prefix, open: forced, disabled, width, look = 'light', onChange }: SelectProps) {
+export function Select({ value, options, label, prefix, disabled, width, look = 'light', onChange }: SelectProps) {
   const { t } = useTranslation('ui');
   const compact = useCompact();
   // md 27 high; in an SRowCompactScope xs: 22 high, 12 px text, as wide as its words within 96–150 (.fc-dd).
   const size = compact ? 'xs' : 'md';
-  const [openState, setOpen] = useState(false);
-  const open = !!forced || openState;
-  const selIndex = Math.max(0, options.findIndex((o) => o.value === value));
-  const [active, setActive] = useState(selIndex);
-  const root = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const list = useRef<HTMLUListElement>(null);
-  const id = useId();
   const text = (v: string) => options.find((o) => o.value === v)?.label ?? v;
 
-  const place = useCallback(() => {
-    const d = root.current;
-    const l = list.current;
-    if (!d || !l) return null;
-    const r = d.getBoundingClientRect();
-    const plate = { top: r.top, bottom: r.bottom, left: r.left - PLATE_OUT, right: r.right + PLATE_OUT };
-    const minWidth = plate.right - plate.left;
-    return { ...placePopup(plate, Math.max(minWidth, l.offsetWidth), l.scrollHeight, 'left', LIST_MAX), minWidth };
-  }, []);
-  const layer = usePopupLayer(open, root, place);
+  const { open, root, list, layer, trigger, box, row } = useListbox({
+    count: options.length,
+    selected: Math.max(0, options.findIndex((o) => o.value === value)),
+    disabled,
+    place,
+    choose: (i) => {
+      const o = options[i];
+      if (!o || o.off !== undefined) return false;
+      onChange?.(o.value);
+      return true;
+    },
+  });
   const up = layer?.place.bottom !== undefined;
-
-  useEffect(() => {
-    if (!openState || forced) return;
-    const away = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (root.current && !root.current.contains(t) && !list.current?.contains(t)) setOpen(false);
-    };
-    document.addEventListener('mousedown', away);
-    return () => document.removeEventListener('mousedown', away);
-  }, [openState, forced]);
-
-  useEffect(() => {
-    if (openState) list.current?.focus();
-  }, [openState]);
-
-  useEffect(() => {
-    if (disabled) setOpen(false);
-  }, [disabled]);
-
-  // The list mounts on open with `active` unchanged, so opening scrolls too.
-  useEffect(() => {
-    list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' });
-  }, [active, open]);
-
-  const show = () => {
-    setActive(selIndex);
-    setOpen(true);
-  };
-  const close = (focusTrigger: boolean) => {
-    setOpen(false);
-    if (focusTrigger) trigger.current?.focus();
-  };
-  const choose = (i: number) => {
-    const o = options[i];
-    if (!o || o.off !== undefined) return;
-    onChange?.(o.value);
-    close(true);
-  };
-
-  const onTriggerKey = (e: KeyboardEvent<HTMLButtonElement>) => {
-    if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) {
-      e.preventDefault();
-      show();
-    }
-  };
-
-  const onListKey = (e: KeyboardEvent<HTMLUListElement>) => {
-    const last = options.length - 1;
-    const move: Record<string, number> = { ArrowDown: Math.min(last, active + 1), ArrowUp: Math.max(0, active - 1), Home: 0, End: last };
-    if (e.key in move) {
-      e.preventDefault();
-      setActive(move[e.key] ?? active);
-    } else if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      choose(active);
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      close(true);
-    } else if (e.key === 'Tab') {
-      // The list sits at the end of body: Tab goes on from the trigger, Shift+Tab lands on it.
-      trigger.current?.focus();
-      if (e.shiftKey) e.preventDefault();
-      setOpen(false);
-    }
-  };
 
   return (
     <div ref={root} className={styles.drop} data-stub="Select" data-look={look} data-size={size} data-open={open || undefined} data-up={up || undefined} style={width ? { width } : undefined}>
       <button
-        ref={trigger}
+        {...trigger}
         type="button"
         className={styles.head}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={open ? `${id}-list` : undefined}
         aria-label={label}
         title={text(value) || prefix}
-        disabled={disabled}
-        onClick={() => (openState ? close(false) : show())}
-        onKeyDown={onTriggerKey}
       >
         {prefix && (
-          <span className={styles.prefix} data-prefix="" aria-hidden="true">
+          <span className={styles.prefix} aria-hidden="true">
             {prefix}
           </span>
         )}
@@ -143,32 +70,20 @@ export function Select({ value, options, label, prefix, open: forced, disabled, 
       </button>
       {open && createPortal(
         <ul
-          ref={list}
-          id={`${id}-list`}
-          role="listbox"
-          data-overlay=""
+          {...box}
           className={styles.list}
           data-theme={layer?.theme}
           data-up={up || undefined}
-          style={layer?.place}
           aria-label={label}
-          tabIndex={-1}
-          aria-activedescendant={`${id}-o${active}`}
-          onKeyDown={onListKey}
         >
           {options.map((o, i) => (
             <li
               key={o.value}
-              id={`${id}-o${i}`}
-              data-index={i}
-              role="option"
+              {...row(i)}
               className={styles.opt}
               aria-selected={o.value === value}
               aria-disabled={o.off !== undefined || undefined}
               title={o.off ?? text(o.value)}
-              data-active={i === active || undefined}
-              onMouseEnter={() => setActive(i)}
-              onClick={() => choose(i)}
             >
               <span className={styles.optLabel}>{text(o.value)}</span>
               {o.risky && (

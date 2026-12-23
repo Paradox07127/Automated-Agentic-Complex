@@ -52,11 +52,7 @@
 }
 
 .vh {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+  composes: vh from './Parts.module.css';
 }
 
 /* Portalled to body and placed by Menu.tsx; above a Modal or drawer the trigger may sit in. */
@@ -201,8 +197,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* With descriptions (data-desc): icon, name, what it is for and key on columns shared by every row; as tall as the window
-   allows rather than scrolling at 320. */
 .menu[data-desc] {
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr) auto;

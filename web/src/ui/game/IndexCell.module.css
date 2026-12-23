@@ -1,39 +1,11 @@
-/* Wiki list row (.g-wrow): a grey plate with the wiki's hatch column near its right end, the name, the count in a dark block;
-   the pressed row is the wiki's selected plate (bg_wiki_equip_btn_select) with a yellow bar at its left. */
+/* Wiki list row (.g-wrow): the name, the count in a dark block. */
 .cell {
-  all: unset;
-  position: relative;
-  box-sizing: border-box;
-  display: flex;
-  gap: var(--ef-sp-10);
-  align-items: center;
-  width: 100%;
+  composes: row from './WikiRow.module.css';
   height: 46px;
-  padding: 0 var(--ef-sp-16) 0 var(--ef-sp-20);
   overflow: hidden;
-  background: var(--ef-kit-wrow);
-  color: var(--ef-kit-wrow-ink);
   font: var(--ef-fw-medium) var(--ef-fs-title-2) / 1 var(--ef-font-sans);
   box-shadow: var(--ef-shadow-kit-wrow);
-  cursor: pointer;
   transition: filter 0.083s var(--ef-ease-g-fade);
-}
-
-/* deco_wiki_group_22: an 8 px column 14 px in from the right, as tall as the row; drawn as a hatch without the sprites. */
-.cell::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  background: repeating-linear-gradient(135deg, transparent 0 3px, var(--ef-kit-wrow-hatch) 3px 4px) right 14px top 0 / 8px 100% no-repeat;
-  pointer-events: none;
-}
-
-:global(html[data-kit]) .cell::before {
-  background: var(--ef-kit-wrow-hatch);
-  mask: url('/game-ui/kit/deco_wiki_group_22.png') right 14px center / 8px 100% no-repeat;
 }
 
 .cell:hover {
@@ -77,32 +49,14 @@
   text-align: center;
 }
 
-/* Pressed: the wiki's selected plate in light ink; drawn as a dark gradient without the sprites. */
-.cell[aria-pressed='true'] {
-  background: linear-gradient(180deg, var(--ef-g-btn-dark-hover), var(--ef-g-wiki-sel));
-  color: var(--ef-kit-wrow-on-ink);
-}
-
-:global(html[data-kit]) .cell[aria-pressed='true'] {
-  background: url('/game-ui/kit/bg_wiki_equip_btn_select.png') 0 0 / 100% 100% no-repeat;
-}
-
-.cell[aria-pressed='true']::before {
-  content: none;
-}
-
 .cell[aria-pressed='true'] .ic {
   color: var(--ef-accent);
 }
 
-/* The yellow bar: grows from the middle when the row is pressed. */
+/* Grows from the middle when the row is pressed. */
 .yb {
-  position: absolute;
-  top: 2px;
-  bottom: 2px;
-  left: 6px;
+  composes: bar from './WikiRow.module.css';
   width: 5px;
-  background: var(--ef-kit-wrow-bar);
   transform: scaleY(0);
   transition: transform 0.25s var(--ef-ease-g-enter);
 }
@@ -119,11 +73,8 @@
 
 [data-reduce-motion] {
   .cell,
-  .ic,
-  .ct,
   .yb {
     transition: none;
-    animation: none;
   }
 }
 

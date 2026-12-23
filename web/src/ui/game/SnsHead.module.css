@@ -1,7 +1,4 @@
-/* Friend-chat title strip (.c-hd): 43 high, #3a3a3a under a light 1 px rim and a 3 px dark foot line, top corners r14; the name at
-   17 px medium 40 in, its grey line at 12.5 px. Sprites (kit only): the hatch at the left, the faint BAKE mark 150 in from the right,
-   the grey block (cut lead, dot grid, figures icon) before the light end cap with two marks and the round black key; the magenta,
-   yellow and cyan bars hang under the right end. */
+/* Friend-chat title strip (.c-hd). */
 .hd {
   position: relative;
   display: flex;
@@ -131,10 +128,7 @@
 .tex::before {
   content: '';
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
+  inset: 0;
   background: var(--ef-ink-s1);
 }
 

@@ -4,6 +4,7 @@ import { gameClips, type GameClip } from '../../design/gameClips.generated';
 import { useGameClip } from '../fx/useGameClip';
 import { Icon, type IconName } from '../Icon';
 import { Kbd } from '../Kbd';
+import { KitGlyph } from './KitGlyph';
 import { Slab, unit, type Pt, type SlabSkin } from './Slab';
 import styles from './WatchKey.module.css';
 
@@ -67,6 +68,8 @@ export function useClipHover<T extends HTMLElement>(hoverClip: GameClip) {
   };
 }
 
+const GLYPH = { charinfo: 'charinfo_icon', sns: 'sns_icon', wiki: 'wiki_icon', mission: 'mission' } as const;
+
 /** 手表方键 */
 export interface WatchKeyProps {
   box: Box;
@@ -80,7 +83,7 @@ export interface WatchKeyProps {
   contour?: boolean;
   /** 有游戏贴图时左侧第几号大键的底图（1–4，自上而下）；不给是方键 */
   plate?: 1 | 2 | 3 | 4;
-  glyph?: 'charinfo' | 'sns' | 'wiki' | 'mission';
+  glyph?: keyof typeof GLYPH;
   icon: IconName;
   title: string;
   hotkey?: string | undefined;
@@ -117,7 +120,6 @@ export function WatchKey({ box, pts, mid, big, shift, contour = big, plate, glyp
         title={off ?? dormant}
         disabled={!!off}
         data-dormant={dormant ? '' : undefined}
-        data-glyph={glyph}
         onClick={onClick}
         data-g="btn"
         {...hover}
@@ -138,7 +140,7 @@ export function WatchKey({ box, pts, mid, big, shift, contour = big, plate, glyp
           <span className={styles.face} style={{ left: mx, top: my }} aria-hidden="true">
             <span className={styles.icon} data-g="icon">
               {/* The game's locked cell: a padlock about a fifth of the key's width. */}
-              {dormant ? <Icon name="lock" size={big ? 24 : 20} /> : <Icon name={icon} size={32} />}
+              {dormant ? <Icon name="lock" size={big ? 24 : 20} /> : glyph ? <KitGlyph name={GLYPH[glyph]} size={32} plain={<Icon name={icon} size={32} />} /> : <Icon name={icon} size={32} />}
             </span>
             <span className={styles.name} data-g="label">
               {title}

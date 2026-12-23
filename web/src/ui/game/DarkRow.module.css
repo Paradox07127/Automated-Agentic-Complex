@@ -1,6 +1,4 @@
-/* ▶ dark row (.g-lrow): a 34 px #595954 plate, a #3f3f3d lead with a white ▶, the name and its line on one line at 15 px,
-   the barcode at the right end; selected is a yellow frame and a yellow lead. The character panel's lists (kind) are 36 high
-   with the board's columns. The plate is dark in both themes; its shadow falls straight down. */
+/* ▶ dark row (.g-lrow), dark in both themes. */
 .row {
   /* Pages colour their own cells from the row's ink. */
   --dr-ink: var(--ef-hud-ink);
@@ -204,8 +202,7 @@ button.hit:focus-visible {
   gap: var(--ef-sp-10);
 }
 
-/* With the game's sprites a row without end controls ends in the barcode: deco_num03 over a strip of pup_up_bg_deco08,
-   white at 22 %, 58×14 at the right end (40 wide in the character lists, none in the dance list). */
+/* A row without end controls ends in the barcode: deco_num03 over a strip of pup_up_bg_deco08. */
 :global(html[data-kit]) .row:not([data-end])::after {
   content: '';
   flex: none;
@@ -219,16 +216,11 @@ button.hit:focus-visible {
 }
 
 .vh {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+  composes: vh from '../Parts.module.css';
   white-space: nowrap;
 }
 
-/* The character panel's lists (.cr-vrow, .cr-mrow, .cr-dl): 36 high, the name at 14.5 px medium; 12 px at the right end, a
-   tall key's room beside its words. */
+/* The character panel's lists (.cr-vrow, .cr-mrow, .cr-dl). */
 .row[data-kind] {
   --dr-h: 36px;
   --dr-pad: var(--ef-sp-12);

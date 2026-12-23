@@ -1,5 +1,4 @@
-/* Expandable row (fachub stat row): 38 high, a hairline under it, darker on hover; selected a yellow left bar, failed a
-   red wash and red left bar, running a blue left bar. In a GameTable the cells sit on the table's columns (subgrid). */
+/* Expandable row (fachub stat row). */
 .item {
   display: grid;
   min-width: 0;
@@ -154,45 +153,8 @@
   white-space: normal;
 }
 
-/* Open: the body grows from 0fr to 1fr and fades in; the closing copy shuts back to 0fr. The middle box clips, so the body's padding shrinks too. */
-.reveal {
-  display: grid;
-  grid-template-rows: 1fr;
-  min-width: 0;
-  animation: reveal-open var(--ef-dur-g-cell-in) var(--ef-ease-g-enter) both;
-}
-
-.reveal > * {
-  min-height: 0;
-  overflow: clip;
-  overflow-clip-margin: 4px;
-}
-
-.reveal[data-closing] {
-  animation: reveal-shut var(--ef-dur-g-panel-out) var(--ef-ease-g-exit) both;
-}
-
-@keyframes reveal-open {
-  from {
-    grid-template-rows: 0fr;
-    opacity: 0;
-  }
-}
-
-@keyframes reveal-shut {
-  to {
-    grid-template-rows: 0fr;
-    opacity: 0;
-  }
-}
-
 :is(:global(.still), [data-reduce-motion]) {
   .chev {
     transition: none;
-  }
-
-  .reveal,
-  .reveal[data-closing] {
-    animation: none;
   }
 }

@@ -63,6 +63,7 @@
 
 .who,
 .all {
+  position: relative;
   display: grid;
   grid-template-columns: subgrid;
   align-items: center;
@@ -140,11 +141,6 @@ button.who:not([aria-disabled='true']):hover .nm b {
 
 :global(html[data-kit]) .warn > * {
   display: none;
-}
-
-.who,
-.all {
-  position: relative;
 }
 
 /* The head's top right: 2 px in from the 64 px head's corner. */
@@ -226,8 +222,7 @@ button.who:not([aria-disabled='true']):hover .nm b {
   white-space: nowrap;
 }
 
-/* 导出 and 卸载… float over the tags column under the pointer or the keyboard (focus on the row's first key shows them, so Tab
-   reaches them next); greyed ones stay, so their reason can be read. */
+/* Focus on the row's first key shows them, so Tab reaches them next; greyed ones stay, so their reason can be read. */
 .acts {
   position: absolute;
   top: 50%;

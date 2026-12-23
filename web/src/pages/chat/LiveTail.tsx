@@ -8,7 +8,7 @@ import { TroubleLink } from '../../features/help';
 import { useDevMode } from '../../shell/devMode';
 import { navigate } from '../../shell/nav';
 import { Btn } from '../../ui';
-import { ChatLine } from '../../ui/game';
+import { Bubble } from '../../ui/game';
 import type { SendResult } from './Composer';
 import type { MessageMenuProps } from './MessageMenu';
 import { useRowIn } from './motion';
@@ -64,13 +64,13 @@ function Thinking({ headUrl, roleName, since }: { headUrl: string | undefined; r
   return (
     <>
       <div ref={row} className={styles.msg} data-g="cell" data-first="" data-new="">
-        <ChatLine kind="think" head={headUrl}>
+        <Bubble look="line" kind="think" head={headUrl}>
           <span className={styles.typing}>
             <i aria-hidden="true" />
             <i aria-hidden="true" />
             <i aria-hidden="true" />
           </span>
-        </ChatLine>
+        </Bubble>
       </div>
       <p className={styles.note} role="status">
         {t(long ? 'stream.thinkingLong' : 'stream.thinking', { name: roleName })}

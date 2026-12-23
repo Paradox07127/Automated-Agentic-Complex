@@ -30,7 +30,7 @@ const UNIT: Record<string, string> = {
 
 /** Control factories bound to the settings model; a row agentd has not answered for is read-only and reads「未读到」. */
 export function useControls() {
-  const { model, ro: groupRo, roReason, agentdOff, demo, item, native, schema } = useSettings();
+  const { model, ro: groupRo, roReason, agentdOff, native, schema } = useSettings();
   const plugins = usePlugins();
   // The narrow column's segments and dropdowns are as wide as their words.
   const compact = useCompact();
@@ -63,7 +63,6 @@ export function useControls() {
         width={compact ? undefined : DROP_W}
         value={String(v(id) ?? '')}
         options={opts(id, given)}
-        open={demo === 'dropdown-open' && (item ?? 'replyLang') === id}
         disabled={lock(id) || dis}
         onChange={set ?? ((x) => model.set(id, x))}
       />

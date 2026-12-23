@@ -1,15 +1,6 @@
-/* A choice as the game's dialogue option: a capsule plate with a hairline rim, its mark in a disc at the left end.
-   Pointing or keying draws the white frame (a 100 ms ColorTint, as the game's buttons); the chosen one turns to the solid face
-   with a frame just outside it, which snsCellSelectIn plays in (OptionRow.tsx). */
+/* The chosen face and frame are played in by snsCellSelectIn (OptionRow.tsx). */
 .opt {
-  --or-face: var(--ef-mission-row);
   --or-rim: var(--ef-mission-row-line);
-  --or-ink: var(--ef-mission-row-text);
-  --or-hot: var(--ef-text-1);
-  --or-sel: var(--ef-text-1);
-  --or-sel-ink: var(--ef-canvas);
-  --or-disc: var(--ef-canvas);
-  --or-disc-ink: var(--ef-text-1);
 
   position: relative;
   isolation: isolate;
@@ -22,9 +13,9 @@
   padding: 0 var(--ef-sp-16) 0 var(--ef-sp-8);
   border: 0;
   border-radius: 999px;
-  background: var(--or-face);
+  background: var(--ef-mission-row);
   box-shadow: inset 0 0 0 1px var(--or-rim);
-  color: var(--or-ink);
+  color: var(--ef-mission-row-text);
   font-weight: var(--ef-fw-medium);
   text-align: left;
   cursor: pointer;
@@ -38,7 +29,7 @@
 }
 
 .opt:is(:hover, :focus-visible) {
-  box-shadow: inset 0 0 0 1px var(--or-hot);
+  box-shadow: inset 0 0 0 1px var(--ef-text-1);
 }
 
 .opt:hover:not([aria-selected='true']) {
@@ -55,7 +46,7 @@
 }
 
 .opt[aria-selected='true'] {
-  color: var(--or-sel-ink);
+  color: var(--ef-canvas);
 }
 
 /* The chosen face over the plate, and its frame 4 px outside the capsule. */
@@ -70,12 +61,12 @@
 .face {
   z-index: -1;
   inset: 0;
-  background: var(--or-sel);
+  background: var(--ef-text-1);
 }
 
 .frame {
   inset: -4px;
-  border: 1px solid var(--or-hot);
+  border: 1px solid var(--ef-text-1);
 }
 
 .opt[aria-selected='true'] :is(.face, .frame) {
@@ -93,8 +84,8 @@
 }
 
 .opt[aria-selected='true'] .dot {
-  background: var(--or-disc);
-  color: var(--or-disc-ink);
+  background: var(--ef-canvas);
+  color: var(--ef-text-1);
   box-shadow: none;
 }
 

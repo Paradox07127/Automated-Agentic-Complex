@@ -76,8 +76,7 @@ export function OptionStack({ items, side = 'right', compact, note, onPick, onPi
     if (id != null) onPressEnd?.(id, how);
   };
   return (
-    <div className={styles.stack} data-stub="OptionStack" data-side={side} data-compact={compact || undefined} data-leaving={leaving || undefined} role="group"
-      style={{ '--n': items.length } as CSSProperties}>
+    <div className={styles.stack} data-stub="OptionStack" data-side={side} data-compact={compact || undefined} data-leaving={leaving || undefined} role="group">
       {items.map((it, i) => (
         <button
           key={it.id}

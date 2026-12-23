@@ -10,6 +10,8 @@ export interface BubbleProps extends Pick<HTMLAttributes<HTMLDivElement>, 'tabIn
   head?: string | false | undefined;
   name?: string | undefined;
   first?: boolean;
+  /** line：对话页（.c-body .g-msg），42 px 方头像，用户的是好友图标 */
+  look?: 'line';
 }
 
 function Face({ src, name }: { src: string | undefined; name: string | undefined }) {
@@ -22,9 +24,9 @@ function Face({ src, name }: { src: string | undefined; name: string | undefined
   );
 }
 
-export function Bubble({ kind = 'her', children, head, name, first = true, ...bubble }: BubbleProps) {
+export function Bubble({ kind = 'her', children, head, name, first = true, look, ...bubble }: BubbleProps) {
   return (
-    <div className={styles.msg} data-stub="Bubble" data-kind={kind} data-first={first || undefined}>
+    <div className={styles.msg} data-stub="Bubble" data-kind={kind} data-look={look}>
       {head !== false && (
         <span className={styles.slot} data-head-slot="" aria-hidden="true">
           {first && <Face src={head} name={name} />}

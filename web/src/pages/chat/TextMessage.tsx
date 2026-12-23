@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { navigate, type NavTarget } from '../../shell/nav';
 import { Btn } from '../../ui';
-import { ChatLine } from '../../ui/game';
+import { Bubble } from '../../ui/game';
 import { TroubleLink } from '../../features/help';
 import { MessageText } from '../../features/message';
 import type { WireGuideAction } from '../../domain/wire/context';
@@ -79,7 +79,7 @@ export const TextMessage = memo(function TextMessage({ mine, at, text, roleName,
   return (
     <div ref={row} className={styles.msg} data-g="cell" data-kind={mine ? 'me' : 'ai'} data-first={first || undefined} data-sel={selected || undefined} data-new={fresh || undefined}>
       <Who name={mine ? t('message.user') : roleName} at={at} via={via} />
-      <ChatLine kind={mine ? 'me' : 'her'} head={mine ? undefined : headUrl} first={first} tabIndex={-1} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
+      <Bubble look="line" kind={mine ? 'me' : 'her'} head={mine ? undefined : headUrl} first={first} tabIndex={-1} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
         {(text || streaming) && <MessageText text={text} streaming={streaming} />}
         {!mine && !streaming && guideActions.length > 0 && <GuideActions actions={guideActions} />}
         {ended && (
@@ -104,7 +104,7 @@ export const TextMessage = memo(function TextMessage({ mine, at, text, roleName,
           </p>
         )}
         {failure?.detail && raw && <p className={`${styles.ended} ${styles.cause}`}>{failure.detail}</p>}
-      </ChatLine>
+      </Bubble>
       {!mine && (learned.length > 0 || textOnly) && (
         <span className={styles.foot}>
           {learned.length > 0 && (

@@ -1,6 +1,5 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
-import '../../i18n';
 import { fxCalm, tokenMs } from '../fx/motion';
 import styles from './LoadBar.module.css';
 
@@ -13,7 +12,7 @@ export interface LoadBarProps {
   variant?: 'load' | 'port';
   label?: string;
   ok?: boolean;
-  /** 阈值（0–1）：条上各画一道细刻度 */
+  /** port 款的阈值（0–1）：条上各画一道细刻度 */
   thresholds?: readonly number[];
   /** load 款不知道进度：不写百分比，填充来回扫；减少动态效果时不动 */
   indeterminate?: boolean;
@@ -37,14 +36,13 @@ export function LoadBar({ fraction, name, variant = 'load', label, ok, threshold
     const t = setTimeout(() => doneRef.current?.(), fxCalm() ? 0 : tokenMs(el, 'dur-g-complete', 417));
     return () => clearTimeout(t);
   }, [done]);
-  const ticks = thresholds.map((t) => (
-    <i key={t} className={styles.threshold} data-threshold="" style={{ '--t': t } as CSSProperties} />
-  ));
   if (variant === 'port')
     return (
       <span className={styles.port} data-stub="LoadBar" data-tone={tone} data-full={pct >= 100 || undefined} data-ok={ok || undefined} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
         <i className={styles.portFill} style={{ width: `${pct}%` }} />
-        {ticks}
+        {thresholds.map((t) => (
+          <i key={t} className={styles.threshold} style={{ '--t': t } as CSSProperties} />
+        ))}
       </span>
     );
   return (
@@ -59,7 +57,6 @@ export function LoadBar({ fraction, name, variant = 'load', label, ok, threshold
       )}
       <span className={styles.track}>
         <span className={styles.fill} data-fill="" style={indeterminate ? undefined : { width: `${pct}%` }} />
-        {ticks}
       </span>
     </div>
   );

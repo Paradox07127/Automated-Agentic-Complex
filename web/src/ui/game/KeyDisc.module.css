@@ -1,0 +1,42 @@
+/* A round key's disc: dark with a white ring, a light face inside it carrying the glyph; pressed, down onto its shadow. */
+.disc {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1.5px solid var(--ef-g-watch-ink);
+  border-radius: 50%;
+  background: var(--ef-g-watch-map);
+  color: var(--ef-g-icon);
+  cursor: pointer;
+  box-shadow: var(--ef-shadow-key);
+  transition: scale var(--ef-dur-g-btn) var(--ef-ease-g-fade);
+}
+
+.disc::before {
+  content: '';
+  grid-area: 1 / 1;
+  width: 72%;
+  height: 72%;
+  border-radius: 50%;
+  background: var(--ef-g-btn-face);
+  transition: background var(--ef-dur-g-btn) var(--ef-ease-g-fade);
+}
+
+.disc > * {
+  grid-area: 1 / 1;
+  position: relative;
+}
+
+.disc:hover::before {
+  background: var(--ef-g-btn-hover);
+}
+
+.disc:active {
+  translate: 1px 1px;
+  box-shadow: none;
+}
+
+.disc:focus-visible {
+  outline: var(--ef-lw-focus) solid var(--ef-focus);
+  outline-offset: 2px;
+}

@@ -14,7 +14,7 @@ export function ItemSlot({ icon, version, seen, bad }: ItemSlotProps) {
   return (
     <span className={styles.slot} data-stub="ItemSlot" data-seen={seen ? '' : undefined} data-bad={bad ? '' : undefined}>
       {icon}
-      <small className="num" data-ver="" aria-hidden="true">
+      <small className="num" aria-hidden="true">
         {version}
       </small>
     </span>

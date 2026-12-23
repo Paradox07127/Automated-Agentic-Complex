@@ -14,6 +14,15 @@ export function MicroLabel({ children }: MicroLabelProps) {
   );
 }
 
+/** 黄色 NEW 角标：贴在上一层的右上角，位置和大小由那一层的 CSS 给 */
+export function NewTag({ spoken }: { spoken?: boolean }) {
+  return (
+    <i className={styles.newTag} data-new="" aria-hidden={!spoken || undefined}>
+      NEW
+    </i>
+  );
+}
+
 /** 菱形标 */
 export interface DiamondProps {
   tone?: 'orange' | 'yellow';

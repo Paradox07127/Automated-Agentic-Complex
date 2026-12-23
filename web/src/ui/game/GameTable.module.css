@@ -4,7 +4,7 @@
 .table {
   --gt-cols: var(--gt-wide);
   display: grid;
-  grid-template-columns: 0 14px var(--gt-cols) var(--gt-end, auto) 0;
+  grid-template-columns: 0 14px var(--gt-cols) auto 0;
   column-gap: 10px;
   min-width: 0;
 }

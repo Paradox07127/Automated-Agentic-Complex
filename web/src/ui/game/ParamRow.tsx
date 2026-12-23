@@ -7,12 +7,11 @@ export interface ParamRowProps {
   value?: ReactNode;
   end?: ReactNode;
   edit?: boolean;
-  'data-param'?: string;
 }
 
-export function ParamRow({ name, value, end, edit, ...data }: ParamRowProps) {
+export function ParamRow({ name, value, end, edit }: ParamRowProps) {
   return (
-    <div className={styles.row} data-edit={edit || undefined} data-stub="ParamRow" {...data}>
+    <div className={styles.row} data-edit={edit || undefined} data-stub="ParamRow">
       <span className={styles.name} title={typeof name === 'string' ? name : undefined}>
         {name}
       </span>

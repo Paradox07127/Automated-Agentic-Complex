@@ -1,5 +1,3 @@
-/* The game's mail cell: a dark plate (see-through in the dark theme) with a light rim, the Endfield stamp in its left end, a white item slot in
-   its right one; picked, a light plate. */
 .row {
   position: relative;
   display: flex;
@@ -221,38 +219,9 @@
   visibility: hidden;
 }
 
-/* NEW over the row's top right corner. */
-.nw {
-  position: absolute;
+.row > [data-new] {
   top: -7px;
   right: -5px;
-  z-index: 1;
-  width: 40px;
-  height: 19px;
-  padding-left: var(--ef-sp-6);
-  box-sizing: border-box;
-  color: var(--ef-kit-new-ink);
-  font: var(--ef-fw-wide) var(--ef-fs-mark) / 19px var(--ef-font-num);
-  letter-spacing: 0.04em;
-  text-align: center;
-  isolation: isolate;
-  pointer-events: none;
-}
-
-.nw::before {
-  content: '';
-  position: absolute;
-  inset: calc(-1 * var(--ef-sp-2));
-  z-index: -1;
-  background: var(--ef-kit-new);
-}
-
-:global(html:not([data-kit])) .nw::before {
-  inset: 0;
-}
-
-:global(html[data-kit]) .nw::before {
-  mask: url('/game-ui/kit/new_bg.png') center / 100% 100% no-repeat;
 }
 
 @media (max-width: 900px) {
@@ -270,7 +239,7 @@
     line-height: 19px;
   }
 
-  .nw {
+  .row > [data-new] {
     top: -12px;
   }
 }

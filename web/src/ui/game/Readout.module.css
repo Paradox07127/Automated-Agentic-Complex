@@ -187,7 +187,6 @@
 }
 
 .cell[data-end] {
-  gap: 10px;
   margin-left: auto;
   padding-right: 0;
   border-left: 0;

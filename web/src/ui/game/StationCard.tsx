@@ -1,6 +1,5 @@
 import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import '../../i18n';
 import type { VisualStateKey } from '../../domain/states';
 import { stateVisual } from '../../domain/status';
 import { Icon, type IconName } from '../Icon';
@@ -23,7 +22,6 @@ export interface StationCardProps {
   stateLabel?: string;
   why?: string;
   selected?: boolean;
-  tab?: boolean;
   compact?: boolean;
   onSelect: () => void;
 }
@@ -31,7 +29,7 @@ export interface StationCardProps {
 /** Text in a flex box clips mid-glyph; in this span it ends in an ellipsis instead. */
 const clip = (x: ReactNode) => (typeof x === 'string' ? <span className={styles.clip}>{x}</span> : x);
 
-export function StationCard({ no, micro, icon, name, value, unit, note, sub, state, stateLabel, why, selected = false, tab, compact, onSelect }: StationCardProps) {
+export function StationCard({ no, micro, icon, name, value, unit, note, sub, state, stateLabel, why, selected = false, compact, onSelect }: StationCardProps) {
   const { t } = useTranslation('game');
   const word = stateLabel ?? stateVisual(state).label;
   const id = useId();
@@ -41,9 +39,8 @@ export function StationCard({ no, micro, icon, name, value, unit, note, sub, sta
       className={styles.card}
       data-stub="StationCard"
       data-compact={compact || undefined}
-      role={tab ? 'tab' : undefined}
-      aria-selected={tab ? selected : undefined}
-      aria-pressed={tab ? undefined : selected}
+      role="tab"
+      aria-selected={selected}
       aria-label={why != null ? t('stationCard.labelWhy', { name, state: word, why }) : t('stationCard.label', { name, state: word })}
       // The label replaces the card's text, so the figure and the sub line come back as its description.
       aria-describedby={`${id}-big ${id}-sub`}

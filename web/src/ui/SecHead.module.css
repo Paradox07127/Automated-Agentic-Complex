@@ -1,6 +1,4 @@
-/* Group title (.g-sec): a 33 px line, a 4×15 bar 12 px in, the title 21 px in at 13 px bold, a hairline that stops 50 px
-   short of the end where deco_mission_end sits, white at half strength. White on dark (pure white), ink on light, by the ground it is on: a panel that stays
-   dark on a light page has data-theme="dark". */
+/* Group title (.g-sec): white on dark, ink on light, by the ground it is on: a panel that stays dark on a light page has data-theme="dark". */
 .head {
   --sec-ink: var(--ef-sec-ink);
   --sec-rule: var(--ef-sec-rule);
@@ -135,9 +133,43 @@
   content: none;
 }
 
-/* Folding head (Fold variant="head"): the chevron, bar, title, count and summary are one button inside the heading. */
-/* The clear 3 px borders above and below, taken back by the margin, make the one-line head a band of at least 24 px for the pointer.
-   The toggle is not positioned: the bar inside it is placed against the heading. */
+.head[data-variant='mission'] {
+  padding-left: var(--ef-sp-14);
+}
+
+.head[data-variant='mission'] .bar {
+  left: 4px;
+}
+
+.head[data-variant='mission'] .count {
+  flex: none;
+  min-width: 26px;
+  height: 20px;
+  padding: 0 var(--ef-sp-6);
+  background: var(--ef-kit-cnt);
+  color: var(--ef-kit-cnt-ink);
+  font: var(--ef-fw-bold) var(--ef-fs-text) / 20px var(--ef-font-num);
+  text-align: right;
+}
+
+:global([data-theme='light']) .head[data-variant='mission'] {
+  --sec-ink: var(--ef-text-1);
+  --sec-rule: var(--ef-k-b40);
+}
+
+.head[data-variant='mission'] .end {
+  --sec-rule: var(--ef-k-w50);
+}
+
+:global([data-theme='light']) .head[data-variant='mission'] .end {
+  --sec-rule: var(--ef-k-b50);
+}
+
+:global(html[data-kit][data-theme='light']) .head[data-variant='mission'] .end {
+  background: var(--sec-rule);
+}
+
+/* The clear borders make a 24 px band for the pointer. Not positioned: the bar inside is placed against the heading. */
 .toggle {
   display: inline-flex;
   align-items: center;

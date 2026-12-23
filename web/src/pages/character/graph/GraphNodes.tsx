@@ -1,6 +1,6 @@
 import i18next from '../../../i18n';
 import { labelTable } from '../../../features/labelTable';
-import { GridHatch, KitGlyph } from '../../../ui/game';
+import { KitGlyph } from '../../../ui/game';
 import type { CanvasGroupProps, CanvasNodeSpec, CanvasWire } from '../../../ui/canvas';
 import { baseLabel, lengthText, type GraphIndex } from './chainPath';
 import type { MotionGraph } from './graph';
@@ -108,7 +108,7 @@ function spec(n: GraphNode, x: NodeText): CanvasNodeSpec {
       label: i18next.t('motions:graph.segLabel', { name, role: r.role, length: len }),
       children: (
         <span className={styles.card} data-kind="seg" data-origin={origin} data-loop={r.seg.loop || undefined} title={[name, `${r.role} ${len}`, small].filter(Boolean).join('\n')}>
-          {r.seg.loop && <GridHatch className={styles.loopHatch} />}
+          {r.seg.loop && <span className={styles.loopHatch} aria-hidden="true" />}
           <span className={styles.head}>
             <KitGlyph name={ORIGIN_ICON[origin]} size={13} />
             <b>{name}</b>

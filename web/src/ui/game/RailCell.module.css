@@ -1,5 +1,4 @@
-/* Rail cell (charinfo MenuListCell, .cr-cell): an opaque dark plate, the icon top left, the name bottom left, a short barcode top
-   right; the current one a light plate with a yellow left edge and a dark corner. The same colours on either theme. */
+/* Rail cell (charinfo MenuListCell, .cr-cell), the same colours on either theme. */
 .cell {
   --rc-black: var(--ef-popup-text);
   --rc-plate: var(--ef-k-rail);
@@ -39,19 +38,11 @@
   from {
     --rc-grow: 0px;
   }
-
-  to {
-    --rc-grow: var(--rc-reach);
-  }
 }
 
 @keyframes rc-light {
   from {
     opacity: 0;
-  }
-
-  to {
-    opacity: 1;
   }
 }
 
@@ -131,8 +122,7 @@
   border-bottom-color: var(--ef-k-rail-on-ink);
 }
 
-/* A short barcode top right (deco_num03, right-aligned in its 26 px); drawn as stripes without the game's sprites. The rest
-   plate carries it (.cr-cell::before); on the current cell it is the band the select clip fades in. */
+/* deco_num03: the rest plate carries it; on the current cell it is the band the select clip fades in. */
 .plate::before,
 .band {
   content: '';

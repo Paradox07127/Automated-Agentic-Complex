@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import i18next from '../../i18n';
 import styles from './MoodMark.module.css';
+import mark from './StatusMark.module.css';
 
 /** Her face at the top of the status column (MoodMark): her state first, else her body's activity and mood. */
 export type MoodKey = 'troubled' | 'asking' | 'thinking' | 'busy' | 'asleep' | 'normal' | 'happy' | 'sad' | 'surprised' | 'sleepy' | 'low';
@@ -124,8 +125,8 @@ export interface MoodMarkProps {
 
 export function MoodMark({ mood, label }: MoodMarkProps) {
   return (
-    <span className={styles.mood} data-stub="MoodMark" role="img" aria-label={label}>
-      <svg key={mood} className={styles.face} width="30" height="30" viewBox="0 0 32 32" aria-hidden="true" focusable="false" data-mood={mood}
+    <span className={`${mark.mark} ${mark.disc}`} data-stub="MoodMark" role="img" aria-label={label}>
+      <svg key={mood} className={styles.face} width="30" height="30" viewBox="0 0 32 32" aria-hidden="true" focusable="false"
         fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
         {FACE[mood]}
       </svg>

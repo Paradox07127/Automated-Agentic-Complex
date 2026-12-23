@@ -3,6 +3,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { pad2 } from '../../../../protocol/ui-bridge/time.mts';
 import { gameClips } from '../../design/gameClips.generated';
 import { Btn, delayClip, useGameClip } from '../../ui';
+import { NewTag } from '../../ui/game/Marks';
 import type { MarkdownPlace } from '../codex/MarkdownView';
 import type { CodexEntry } from '../codex/types';
 import styles from './HelpPanel.module.css';
@@ -46,11 +47,7 @@ export function Strip({ index, on, top, bottom, clock, title, fresh, onPick }: S
           <span>{title}</span>
         </b>
       </button>
-      {fresh && (
-        <i className={styles.fresh} data-new="">
-          NEW
-        </i>
-      )}
+      {fresh && <NewTag spoken />}
     </div>
   );
 }

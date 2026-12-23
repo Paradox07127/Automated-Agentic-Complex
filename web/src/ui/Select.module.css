@@ -108,8 +108,7 @@
   border-radius: 0 0 5px 5px;
 }
 
-/* Portalled to body and placed by Select.tsx; above a Modal the control may sit in. As wide as its longest option, 8 px inside the
-   window at most. */
+/* Portalled to body; above a Modal the control may sit in. */
 .list {
   position: fixed;
   width: max-content;
@@ -222,11 +221,7 @@
 }
 
 .riskText {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+  composes: vh from './Parts.module.css';
 }
 
 :is(:global(.still), [data-reduce-motion]) {

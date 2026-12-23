@@ -13,9 +13,11 @@ export interface FilterChipsProps {
   value: string[];
   onChange?: (value: string[]) => void;
   onPick?: (value: string) => void;
+  /** paper：浅底面板上的分区小胶囊（.cr-chips），当前那片深底白字 */
+  look?: 'chip' | 'paper';
 }
 
-export function FilterChips({ label, options, value, onChange, onPick }: FilterChipsProps) {
+export function FilterChips({ label, options, value, onChange, onPick, look = 'chip' }: FilterChipsProps) {
   const group = useRef<HTMLDivElement>(null);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -28,12 +30,12 @@ export function FilterChips({ label, options, value, onChange, onPick }: FilterC
   };
 
   return (
-    <div ref={group} role="group" aria-label={label} className={styles.chips} data-stub="FilterChips" onKeyDown={onKeyDown}>
+    <div ref={group} role="group" aria-label={label} className={styles.chips} data-stub="FilterChips" data-look={look} onKeyDown={onKeyDown}>
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
-          className={styles.chip}
+          className={styles[look]}
           aria-pressed={value.includes(o.value)}
           onClick={() => {
             onPick?.(o.value);

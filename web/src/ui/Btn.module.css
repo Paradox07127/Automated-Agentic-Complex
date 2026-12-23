@@ -1,6 +1,4 @@
-/* The game's capsule key (board .cap): .face = fill inside a ring of the fill colour, a dark gap line inside the ring, an
-   outer dark rim and the shadow straight below; .contour = contour lines at the right end; .line = the short line left of
-   the words; .sfx = the round suffix icon. lg / deck / md are long capsules, sm / xs small ones without line and contour. */
+/* The game's capsule key (board .cap): .face the fill in its rings, .contour the lines at the right end, .line the short line left of the words, .sfx the round suffix icon. */
 /* How far the pressed layers sink; the button box itself never moves, so the release lands on it even in a 3D stage. */
 @property --btn-sink {
   syntax: '<length>';
@@ -176,7 +174,7 @@
   font-size: var(--ef-fs-body);
 }
 
-.sm .label {
+:is(.sm, .xs) .label {
   padding-top: var(--ef-sp-2);
 }
 
@@ -184,10 +182,6 @@
   height: var(--ef-h-key-xs);
   padding: 0 var(--ef-sp-10);
   font-size: var(--ef-fs-key-xs);
-}
-
-.xs .label {
-  padding-top: var(--ef-sp-2);
 }
 
 .mini {
@@ -230,10 +224,6 @@
   margin: 0 var(--ef-sp-6) 0 calc(-1 * var(--ef-sp-2));
 }
 
-.ghost {
-  --btn-fill: var(--ef-kit-cap-white);
-}
-
 .primary {
   --btn-fill: var(--ef-kit-cap-yellow);
 }
@@ -256,8 +246,7 @@
 }
 
 /* Text only: the small capsule's box with no fill, ring or shadow (the board's .cap.s.lt in a dark bar). */
-.text,
-.link {
+.text {
   --btn-fg: var(--ef-kit-cap-ink-text);
 }
 
@@ -269,8 +258,6 @@
   --btn-fg: var(--ef-text-1);
 }
 
-/* Link: body text over a 2 px yellow underline, inline in a row, a chip or a ban plate; hover takes the accent ink,
-   press dims it. */
 .link:hover:not([aria-disabled='true']) {
   --btn-fg: var(--ef-accent-text);
 }

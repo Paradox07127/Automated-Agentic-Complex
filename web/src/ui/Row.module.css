@@ -17,16 +17,12 @@
   cursor: pointer;
 }
 
-.row[data-category='mission'] {
+.row:is([data-category='mission'], [data-category='doing']) {
   --row-cat: var(--ef-mission-accent);
 }
 
 .row[data-category='yours'] {
   --row-cat: var(--ef-accent);
-}
-
-.row[data-category='doing'] {
-  --row-cat: var(--ef-mission-accent);
 }
 
 .row[data-category='timed'] {
@@ -152,8 +148,7 @@
   pointer-events: none;
 }
 
-/* With the game's sprites the strip is the game's own lit bar, white core and glow: bg_mission_select_yellow, _blue for the
-   blue categories; other categories take the yellow one's shape in their colour. */
+/* The game's own lit bar; it has yellow and blue only, other categories take the yellow one's shape in their colour. */
 :global(html[data-kit]) .lit {
   background: url('/game-ui/kit/bg_mission_select_yellow.png') center / 100% 100% no-repeat;
 }
@@ -178,8 +173,7 @@
   opacity: 1;
 }
 
-/* Track mark: icon_mission_blue's own blue rings at 36 px times the mark's colour (white at 40 % at rest; yellow, which
-   makes them green, on the selected row and the rows waiting on the user). */
+/* icon_mission_blue's own blue rings times the mark's colour (yellow makes them green). */
 :global(html[data-kit]) .trk {
   background: url('/game-ui/kit/icon_mission_blue.png') center / 36px 36px no-repeat, var(--ef-hud-ink);
   background-blend-mode: multiply;
@@ -345,7 +339,6 @@
     transition: none;
   }
 
-  .row[aria-pressed='true']::before,
   .row[aria-pressed='true']::after,
   .row[aria-pressed='true'] .lit {
     animation: none;

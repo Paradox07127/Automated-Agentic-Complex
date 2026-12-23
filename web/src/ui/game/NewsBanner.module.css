@@ -147,6 +147,7 @@
 }
 
 .turn {
+  composes: hit from '../Parts.module.css';
   position: relative;
   display: grid;
   place-items: center;
@@ -159,13 +160,6 @@
   cursor: pointer;
   pointer-events: auto;
   opacity: 0.6;
-}
-
-/* The pointer finds the 18 px arrow anywhere in the 24 px square around it. */
-.turn::after {
-  content: '';
-  position: absolute;
-  inset: min(0px, calc(50% - 12px));
 }
 
 .turn:first-child {

@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import '../../i18n';
 import { Diamond } from './Marks';
 import styles from './DarkRow.module.css';
 
@@ -105,7 +104,6 @@ export function DarkRow({ title, sub, mark = 'play', lead, noLead, state, compac
       data-compact={compact || undefined}
       data-selected={selected || undefined}
       data-state={state}
-      data-no-lead={noLead || undefined}
       data-end={end != null || queue != null || onAdd != null || undefined}
     >
       {onPress ? (

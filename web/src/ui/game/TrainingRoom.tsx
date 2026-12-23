@@ -59,7 +59,7 @@ export function TrainingRoom({ stage }: TrainingRoomProps) {
       </svg>
       {!stage && (
         <div className={styles.scene}>
-          <i className={styles.disk} data-room-shadow="" />
+          <i className={styles.disk} />
         </div>
       )}
       <div className={styles.shade} />

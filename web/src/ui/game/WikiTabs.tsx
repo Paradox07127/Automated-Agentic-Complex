@@ -1,15 +1,15 @@
 import { useRef, type KeyboardEvent } from 'react';
 import { Icon, type IconName } from '../Icon';
+import { KitGlyph, type KitGlyphName } from './KitGlyph';
 import { Diamond } from './Marks';
 import styles from './WikiTabs.module.css';
-
-/** The game sprite each tab can show, and the line icon drawn in its place without the sprites. */
-const PLAIN = { narrate: 'file', backpack: 'folder', date: 'history', hub: 'hub' } as const satisfies Record<string, IconName>;
 
 interface WikiTab {
   id: string;
   label: string;
-  sprite: keyof typeof PLAIN;
+  icon: IconName;
+  /** The game sprite drawn instead of the icon. */
+  sprite?: KitGlyphName;
   mark?: string | undefined;
   dormant?: string | undefined;
   guide?: string | undefined;
@@ -56,9 +56,13 @@ export function WikiTabs({ tabs, value, label, onChange }: WikiTabsProps) {
             data-dormant={t.dormant ? '' : undefined}
             onClick={() => onChange(t.id)}
           >
-            <span className={styles.ic} data-sprite={t.dormant ? undefined : t.sprite} aria-hidden="true">
-              <Icon name={t.dormant ? 'lock' : PLAIN[t.sprite]} size={16} />
-            </span>
+            {t.sprite && !t.dormant ? (
+              <KitGlyph name={t.sprite} size={18} plain={<Icon name={t.icon} size={16} />} />
+            ) : (
+              <span className={styles.ic} aria-hidden="true">
+                <Icon name={t.dormant ? 'lock' : t.icon} size={16} />
+              </span>
+            )}
             {on && <span>{t.label}</span>}
             {t.mark && (
               <span className={styles.mark} title={t.mark}>

@@ -1,6 +1,5 @@
 import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import '../../i18n';
 import { CharacterArt } from '../CharacterArt';
 import { Icon } from '../Icon';
 import { Slab } from './Slab';

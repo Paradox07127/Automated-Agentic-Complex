@@ -1,7 +1,4 @@
-/* Dossier card (.cr-doc): a #464644 card in white ink, its shadow straight down; the doc panel head on top. The list under
-   the rows (.cr-phr): 12 / 12 / 14 / 16 inside, 6 px between the capsules, its label at 14.5 px light grey. */
-/* The DocRow columns, for the rows a page puts on the card as subgrids, so their texts start at one line; the end columns
-   also hold the row's own padding on that side. */
+/* The DocRow columns, for rows a page puts on the card as subgrids; the end columns also hold the row's own padding on that side. */
 .card {
   display: grid;
   flex: none;
@@ -18,20 +15,9 @@
   grid-column: 1 / -1;
 }
 
-/* The head's folder: the game's icon_profile_record_2 where the kit is on, the folder glyph without it. */
-.folder {
-  display: block;
-  width: 16px;
-  height: 16px;
-}
-
-:global(html[data-kit]) .folder {
-  background: currentColor;
-  mask: url('/game-ui/kit/icon_profile_record_2.png') center / contain no-repeat;
-}
-
-:global(html[data-kit]) .folder > svg {
-  visibility: hidden;
+/* The line icon in the sprite's place. */
+.card [data-name='icon_profile_record_2'] > svg {
+  translate: 0 3px;
 }
 
 .list {

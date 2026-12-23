@@ -1,5 +1,4 @@
-/* The close key: close_btn_bg (a white disc with a dark X) inside btn_number_back02 (a dark disc with a white ring),
-   forward of the face with the clock strip. */
+/* The close key: close_btn_bg inside btn_number_back02, forward of the face with the clock strip. */
 .closeNode {
   position: relative;
   display: inline-block;
@@ -13,33 +12,9 @@
 }
 
 .close {
-  display: grid;
-  place-items: center;
+  composes: disc from './KeyDisc.module.css';
   width: 100%;
   height: 100%;
-  padding: 0;
-  border: 1.5px solid var(--ef-g-watch-ink);
-  border-radius: 50%;
-  background: var(--ef-g-watch-map);
-  color: var(--ef-g-icon);
-  cursor: pointer;
-  box-shadow: var(--ef-shadow-key);
-  transition: scale var(--ef-dur-g-btn) var(--ef-ease-g-fade);
-}
-
-.close::before {
-  content: '';
-  grid-area: 1 / 1;
-  width: 72%;
-  height: 72%;
-  border-radius: 50%;
-  background: var(--ef-g-btn-face);
-  transition: background var(--ef-dur-g-btn) var(--ef-ease-g-fade);
-}
-
-.close > * {
-  grid-area: 1 / 1;
-  position: relative;
 }
 
 /* The pointer finds a small ✕ key anywhere in the 24 px square around it. */
@@ -53,23 +28,7 @@
   inset: min(0px, calc(50% - 12px));
 }
 
-/* Pressed: down onto its shadow. */
-.close:active {
-  translate: 1px 1px;
-  box-shadow: none;
-}
-
-.close:hover::before {
-  background: var(--ef-g-btn-hover);
-}
-
-.close:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: 2px;
-}
-
-/* 退出, the game's QuitBtn: a rounded square of red twill at 72%, its shadow down right, the power sign in white nearly as
-   large; hovered the twill goes full red. Pitch, radius and offset are quit_icon_bg's shares of its side. */
+/* 退出, the game's QuitBtn. Pitch, radius and offset are quit_icon_bg's shares of its side. */
 .close[data-danger] {
   --quit-red: color-mix(in srgb, var(--ef-danger-vivid) 72%, transparent);
   border: 0;
@@ -105,8 +64,7 @@
   height: 100%;
 }
 
-/* With the game's sprites: the ✕ key is close_btn_bg itself (its white disc, dark ✕ and soft shadow are in the picture);
-   hovered it grows 10%. */
+/* close_btn_bg has the disc, the ✕ and the shadow in the picture. */
 :global(html[data-kit]) .close[data-icon='close']:not([data-danger]) {
   border: 0;
   background: url('/game-ui/kit/close_btn_bg.png') center / 100% 100% no-repeat;

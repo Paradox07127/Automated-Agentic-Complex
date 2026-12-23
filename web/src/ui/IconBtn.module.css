@@ -1,6 +1,5 @@
 .btn {
   --press: rgba(0, 0, 0, 0.357);
-  /* Not --fill: RadialFill registers --fill globally as a <number>, which voids a colour. */
   --plate: var(--ef-btn-dark);
   position: relative;
   isolation: isolate;
@@ -65,8 +64,8 @@
   width: 24px;
 }
 
-.btn[data-icon='close']::before,
-.btn[data-icon='close']::after {
+.btn:is([data-icon='close'], [data-shape='round'], [data-shape='disc'])::before,
+.btn:is([data-icon='close'], [data-shape='round'], [data-shape='disc'])::after {
   inset: 0;
   border-radius: 50%;
 }
@@ -80,23 +79,11 @@
   height: 24px;
 }
 
-.btn[data-shape='round']::before,
-.btn[data-shape='round']::after {
-  inset: 0;
-  border-radius: 50%;
-}
-
 .btn[data-shape='disc'] {
   --plate: var(--ef-g-state-ink);
   width: 27px;
   height: 27px;
   color: var(--ef-g-btn-hover);
-}
-
-.btn[data-shape='disc']::before,
-.btn[data-shape='disc']::after {
-  inset: 0;
-  border-radius: 50%;
 }
 
 .btn[data-shape='disc']::before {
@@ -174,8 +161,7 @@
   }
 }
 
-/* Square (the brief's date keys, .y-date button): 22 px, a #2f2f2f face, a white 12 px glyph; disabled at 35 %. The pointer
-   finds it 1 px past each edge: a clear border around the 22 px face, taken back by the margin. */
+/* The pointer finds it 1 px past each edge: a clear border around the 22 px face, taken back by the margin. */
 .btn[data-shape='square'],
 .btn[data-shape='square']:is(:disabled, [aria-disabled='true']) {
   --plate: var(--ef-k-rail);

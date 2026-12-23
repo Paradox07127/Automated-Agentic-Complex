@@ -112,8 +112,7 @@
   }
 }
 
-/* Indeterminate: a 30% band enters at the left, crosses and leaves at the right, one way; standing still, the whole
-   line shows faint. The band is the full-width fill scaled, so it never leaves the line. */
+/* The band is the full-width fill scaled, so it never leaves the line. */
 .bar[data-indeterminate] .fill {
   position: absolute;
   top: 0;
@@ -151,7 +150,7 @@
   left: calc(var(--t) * 100%);
   width: 1px;
   margin-left: -0.5px;
-  background: var(--lb-tick);
+  background: var(--ef-text-2);
 }
 
 :is(:global(.still), [data-reduce-motion]) {
@@ -161,18 +160,12 @@
   }
 
   .bar[data-indeterminate] .fill {
-    width: 100%;
     opacity: 0.4;
-    animation: none;
-  }
-
-  .bar[data-done] .fill::after {
     animation: none;
   }
 }
 
-/* Port meter (the factory's PortMeter): a 4 px line, a 6 px port dot past each end, a hatched fill that turns the
-   short-of-power orange when the quota is used up. */
+/* Port meter (the factory's PortMeter); full, it turns the short-of-power orange. */
 .port {
   position: relative;
   display: block;
@@ -211,10 +204,6 @@
   transition: background-color var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
-.port .threshold {
-  background: var(--ef-text-2);
-}
-
 .port[data-full] .portFill {
   background-color: var(--ef-danger-g-power-save);
 }
@@ -237,8 +226,7 @@
   background: color-mix(in srgb, var(--ef-g-tick) 72%, transparent);
 }
 
-/* With the game's sprites: the meter is bg_common_deco_baseplate stretched to the bar (a faint plate between two bracket
-   ends), the fill a solid bar inside the brackets: yellow, green when the reading is in its normal range. */
+/* The meter is bg_common_deco_baseplate stretched to the bar, the fill inside its bracket ends. */
 :global(html[data-kit]) .port {
   height: 11px;
   margin: 0;
@@ -247,10 +235,7 @@
 }
 
 :global(html[data-kit]) .port::before {
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
+  inset: 0;
   width: auto;
   height: auto;
   border-radius: 0;

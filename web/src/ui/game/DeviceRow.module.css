@@ -1,5 +1,4 @@
-/* The production statistic row: a dark name plate │ a light gridded middle (lamp and reason) │ fix buttons │ a read
-   block │ a go cell. The plate is dark in both themes; the rest follows the page. */
+/* The production statistic row: name plate (dark in both themes) │ lamp and reason │ fix buttons │ a read block │ a go cell. */
 .row {
   --dv-grid: color-mix(in srgb, var(--ef-canvas) 96%, var(--ef-text-1));
   --dv-read: color-mix(in srgb, var(--ef-canvas) 92%, var(--ef-text-1));
@@ -28,43 +27,19 @@
 }
 
 .plate {
-  position: relative;
-  display: grid;
-  grid-template-columns: 34px minmax(0, 1fr);
+  composes: plate from './DevicePlate.module.css';
   gap: 0 10px;
   align-items: center;
-  padding: var(--ef-sp-6) var(--ef-sp-16) var(--ef-sp-6) var(--ef-sp-12);
-  overflow: hidden;
   background: var(--dv-plate);
-  color: var(--ef-g-watch-ink);
-}
-
-.plate::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 46%;
-  background: linear-gradient(135deg, transparent 50%, color-mix(in srgb, var(--ef-g-watch-ink) 4%, transparent) 50%);
-  pointer-events: none;
 }
 
 .glyph {
-  display: grid;
+  composes: glyph from './DevicePlate.module.css';
   grid-row: 1 / 3;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  background: color-mix(in srgb, var(--ef-g-watch-ink) 4%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ef-g-watch-ink) 18%, transparent);
 }
 
 .name {
-  overflow: hidden;
-  font: var(--ef-fw-semibold) var(--ef-fs-text) / 20px var(--ef-font-sans);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  composes: name from './DevicePlate.module.css';
 }
 
 /* The sub line and the reason wrap to a second line before they are cut. */

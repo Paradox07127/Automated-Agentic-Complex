@@ -1,4 +1,5 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react';
+import { useAway } from '../popup';
 import styles from './RowMenu.module.css';
 
 export interface RowMenuItem {
@@ -30,19 +31,12 @@ export function RowMenu({ label, items, onClose }: RowMenuProps) {
   const box = useRef<HTMLDivElement>(null);
   // The key that opened the menu: pressing it again is its own toggle, and focus goes back to it.
   const opener = useRef<HTMLElement | null>(null);
-  const close = useRef(onClose);
-  close.current = onClose;
+  useAway(true, onClose, [box, opener]);
   useEffect(() => {
     // A rerun (StrictMode) finds focus already on the first item; with nothing focused there is no opener.
     const at = document.activeElement;
     if (at instanceof HTMLElement && at !== document.body && !box.current?.contains(at)) opener.current = at;
     box.current?.querySelector<HTMLButtonElement>('button')?.focus();
-    const out = (e: MouseEvent) => {
-      const at = e.target as Node;
-      if (!box.current?.contains(at) && !opener.current?.contains(at)) close.current();
-    };
-    document.addEventListener('mousedown', out);
-    return () => document.removeEventListener('mousedown', out);
   }, []);
   const back = () => {
     opener.current?.focus();

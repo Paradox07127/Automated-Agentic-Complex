@@ -205,7 +205,6 @@ export function HeadStrip(p: HeadStripProps) {
             aria-label={h.ariaLabel ?? h.name}
             title={s.title}
             data-current={s.on || undefined}
-            data-in-use={h.inUse || undefined}
             data-pending={p.pending === h.id || undefined}
             data-damaged={h.damaged || undefined}
             disabled={s.disabled}

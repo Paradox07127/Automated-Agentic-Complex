@@ -34,7 +34,7 @@ export function IndexCell({ icon, label, count, pressed = false, i, onClick }: I
       {icon != null && <span className={styles.ic}>{icon}</span>}
       <span className={styles.ct}>{label}</span>
       {count != null && (
-        <span className={`${styles.n} num`} data-count="">
+        <span className={`${styles.n} num`}>
           {count}
         </span>
       )}

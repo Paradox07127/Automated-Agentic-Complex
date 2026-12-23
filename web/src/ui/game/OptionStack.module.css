@@ -1,5 +1,4 @@
-/* The F interaction options (interactoptionpanel: rows 78 high, the plate 407 × 66) at half size. The plate is dark in both
-   themes, as the game's: its white names need it on a light desktop too. Every row as wide as the widest, at least 204. */
+/* The F interaction options (interactoptionpanel) at half size; the plate is dark in both themes, as the game's. */
 .stack {
   --os-fill: rgb(46 46 46 / 80%);
   --os-rim: rgb(255 255 255 / 55%);
@@ -260,13 +259,8 @@
   justify-self: end;
 }
 
-/* With the game's sprites: the dialogue option cell (dialogpanel PanelOptionCell, 512 × 92 at half size, 256 × 46): the
-   white rim dialog_option_line2 at 55 % (the plate, the row's full size) over the fill dialog_option_bg2 at 80 % dark (::before,
-   2 px in), both round toward her and fading away from her. Pointed, the fill turns its own white, the ink dark, and a yellow triangle nudges at the round end
-   (667 ms a round trip). The rows fade in one after another over 583 ms. */
+/* The dialogue option cell (dialogpanel PanelOptionCell) at half size: the rim dialog_option_line2 is the plate, the fill dialog_option_bg2 its ::before. */
 :global(html[data-kit]) .stack:not([data-compact]) {
-  --os-kit-fill: rgb(46 46 46 / 80%);
-  --os-kit-rim: rgb(255 255 255 / 55%);
   --os-kit-ink: #1f1f1f;
 
   row-gap: var(--ef-sp-4);
@@ -300,13 +294,13 @@
 :global(html[data-kit]) .stack:not([data-compact]) .opt::before {
   inset: 2px;
   display: block;
-  background: var(--os-kit-fill);
+  background: var(--os-fill);
   mask: url('/game-ui/kit/dialog_option_bg2.png') 0 0 / 100% 100% no-repeat;
 }
 
 :global(html[data-kit]) .stack:not([data-compact]) .plate {
   inset: 0;
-  background: var(--os-kit-rim);
+  background: var(--os-rim);
   mask: url('/game-ui/kit/dialog_option_line2.png') 0 0 / 100% 100% no-repeat;
 }
 

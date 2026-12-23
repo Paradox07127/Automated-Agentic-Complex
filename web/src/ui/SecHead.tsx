@@ -11,8 +11,8 @@ export interface SecHeadProps {
   hue?: 'yellow' | 'white' | 'ink';
   right?: ReactNode;
   micro?: string;
-  /** 诊断页分组头，默认 band。panel：角色面板里的小节头（.cr-hd），30 高、竖条左 2、标题左 14，计数 12 px 不带括号，没有尾部刻线 */
-  variant?: 'band' | 'panel';
+  /** 诊断页分组头，默认 band。panel：角色面板里的小节头（.cr-hd），30 高、竖条左 2、标题左 14，计数 12 px 不带括号，没有尾部刻线。mission：任务列表的分组头（.g-sec.w），竖条左 4、标题左 14，计数是一块深底 */
+  variant?: 'band' | 'panel' | 'mission';
   rule?: boolean;
   fold?: SecHeadFold | undefined;
 }
@@ -37,7 +37,7 @@ export function SecHead({ title, no, count, info, hue = 'white', right, micro, v
       )}
     </>
   );
-  const bracket = variant !== 'panel';
+  const bracket = variant === 'band';
   const counter = count != null && (
     <span className={styles.count}>
       {bracket && <span aria-hidden="true">[</span>}

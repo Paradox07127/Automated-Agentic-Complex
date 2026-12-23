@@ -1,8 +1,8 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import type { AvatarAction, ImportedMotionEntry } from '../../bridge';
-import { Btn, Empty, ErrBar, Pill, SearchField, SecHead, SRow, SRowFoot, SRowFootScope, Switch } from '../../ui';
-import { DarkRow, Diamond, FootBar, GameSeg, JumpChips, PickBar, PickBox, ReqMark } from '../../ui/game';
+import { Btn, Empty, ErrBar, FilterChips, Pill, SearchField, SecHead, SRow, SRowFoot, SRowFootScope, Switch } from '../../ui';
+import { DarkRow, Diamond, FootBar, GameSeg, PickBar, PickBox, ReqMark } from '../../ui/game';
 import { useCompact } from './compact';
 import { MotionEditDialog, type MotionEdit } from '../../features/character/MotionEditDialog';
 import type { MotionLibrary } from '../../features/character/useMotionLibrary';
@@ -233,7 +233,7 @@ export function MotionSwitches(p: MotionSwitchesProps) {
       <div className={styles.sw} data-motion-switches="">
         {groups.length > 1 && (
           <div className={styles.chips}>
-            <JumpChips label={t('motionTable.jump')} options={groups.map((g) => ({ value: g.key, label: g.name }))} value={here} onPick={jump} />
+            <FilterChips look="paper" label={t('motionTable.jump')} options={groups.map((g) => ({ value: g.key, label: g.name }))} value={here ? [here] : []} onPick={jump} />
           </div>
         )}
         <div className={styles.rules} ref={listRef}>

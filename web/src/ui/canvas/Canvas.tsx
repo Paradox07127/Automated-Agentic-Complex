@@ -110,7 +110,7 @@ function Legend({ items, box }: { items: CanvasLegendItem[]; box: Ref<HTMLDivEle
         const shape = SHAPE_MARKS.has(it.mark);
         return (
           <span key={it.label} className={styles.entry}>
-            {it.sep && <i className={styles.sep} data-sep="" />}
+            {it.sep && <i className={styles.sep} />}
             {it.mark === 'lock' ? (
               <Icon name="lock" size={12} />
             ) : (

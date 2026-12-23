@@ -1,6 +1,4 @@
-/* A slab: a see-through plate on the watch face and the face above it, then the content. --press (set by the button
-   that holds it) scales the lift. The layers ignore the pointer but the raised face's shape: perspective draws the face
-   away from the button's own box, and near its rim the box of a neighbour lies under the pointer. */
+/* --press (set by the button that holds it) scales the lift. Only the raised face's shape takes the pointer: perspective draws it away from the button's own box, over a neighbour's. */
 .slab {
   --lift: calc(var(--depth) * var(--press, 1));
   position: absolute;
@@ -21,6 +19,8 @@
   --rim: #dfdfdf;
   --gap: color-mix(in srgb, #000 22%, transparent);
   --frame: color-mix(in srgb, var(--ef-g-btn-hover) 55%, transparent);
+  --skin-face: var(--ef-g-btn);
+  --skin-plate: var(--ef-g-btn-shadow);
 }
 
 .slab[data-tone='dark'] {
@@ -33,6 +33,8 @@
   --rim: color-mix(in srgb, var(--ef-g-watch-ink) 30%, transparent);
   --gap: transparent;
   --frame: color-mix(in srgb, var(--ef-g-watch-ink) 18%, transparent);
+  /* bg_walletbar_1's tint, #444 at 0.7. */
+  --skin-face: color-mix(in srgb, var(--ef-g-frost) 70%, transparent);
 }
 
 /* watchfactory_bg under the #FADA27 tint, its Light copy white at 0.5 over it: a bright yellow with a white strip. */
@@ -47,6 +49,7 @@
   --gap: color-mix(in srgb, #000 22%, transparent);
   --band: color-mix(in srgb, #fff 82%, var(--ef-g-yellow));
   --frame: color-mix(in srgb, var(--ef-g-btn-hover) 60%, transparent);
+  --skin-face: var(--ef-g-yellow);
 }
 
 .plate,
@@ -167,10 +170,10 @@
 
 :global([data-theme='light']) .slab[data-tone='dark'] {
   --plate: color-mix(in srgb, #000 14%, transparent);
+  --skin-face: color-mix(in srgb, var(--ef-g-watch-ink) 14%, transparent);
 }
 
-/* The game's sprites (html[data-kit]). A sprite is a white template: the face's own colour shows through it as a mask. The
-   drawn face gives way to it but stays, unseen, as the hit shape; a key keeps its rim, which holds its edge on a dark ground. */
+/* A sprite is a white template: a mask over the face's own colour. The drawn face stays, unseen, as the hit shape. */
 .slab[data-skin='key1'] {
   --skin: url('/game-ui/kit/rightbutton_bg01.png');
   --skin-deco: url('/game-ui/kit/deco_btn01.png');
@@ -201,21 +204,6 @@
   --skin: url('/game-ui/kit/watchfactory_r_bg.png');
 }
 
-/* Btn's and Shadow's tints: the face 0.906 grey at 0.7, the plate white at 0.39. */
-.slab[data-tone='light'] {
-  --skin-face: var(--ef-g-btn);
-  --skin-plate: var(--ef-g-btn-shadow);
-}
-
-.slab[data-tone='yellow'] {
-  --skin-face: var(--ef-g-yellow);
-}
-
-/* bg_walletbar_1's tint, #444 at 0.7. */
-.slab[data-tone='dark'] {
-  --skin-face: color-mix(in srgb, var(--ef-g-frost) 70%, transparent);
-}
-
 :global(html[data-kit]) .slab[data-skin] .top {
   background: var(--skin-deco, none) center / 92% 90% no-repeat, var(--skin-face);
   mask: var(--skin) center / 100% 100% no-repeat;
@@ -244,8 +232,7 @@
   display: none;
 }
 
-/* ui_main_menu_banner_bg_1 in its own colours: its 151 px left and 159 px right ends unstretched, the sprite reaching a little
-   past the box as the game's does. */
+/* Its 151 px left and 159 px right ends unstretched, the sprite reaching a little past the box as the game's does. */
 :global(html[data-kit]) .slab[data-skin='banner'] .top {
   background: none;
   mask: none;
@@ -257,13 +244,6 @@
   background: var(--skin-face);
   mask: none;
   -webkit-mask-box-image: url('/game-ui/kit/bg_walletbar_1.png') 0 29 fill / 0 17px;
-  mask-border: url('/game-ui/kit/bg_walletbar_1.png') 0 29 fill / 0 17px;
-}
-
-/* On the light ground the clock strip is a grey film and the banner's sprite turns light, its yellow edge kept, so the dark
-   ink on them reads. */
-:global([data-theme='light']) .slab[data-tone='dark'] {
-  --skin-face: color-mix(in srgb, var(--ef-g-watch-ink) 14%, transparent);
 }
 
 :global(html[data-kit][data-theme='light']) .slab[data-skin='banner'] .top {

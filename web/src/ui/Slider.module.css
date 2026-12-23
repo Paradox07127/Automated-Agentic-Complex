@@ -1,6 +1,4 @@
-/* Slider: a 4 px track filled up to the value, a 38x6 white handle with a small shadow below that stays inside the track (its ends
-   meet the track's ends at min and max); the readout on the right. The native range sits on top, transparent, with a thumb as
-   wide as the handle so a click maps to the handle's place. */
+/* The native range sits on top, transparent, its thumb as wide as the handle so a click maps to the handle's place. */
 .slider {
   display: inline-flex;
   align-items: center;
@@ -26,21 +24,13 @@
   background: none;
   opacity: 0;
   cursor: pointer;
-  -webkit-appearance: none;
   appearance: none;
 }
 
 .range::-webkit-slider-thumb {
   width: 38px;
   height: 20px;
-  -webkit-appearance: none;
   appearance: none;
-}
-
-.range::-moz-range-thumb {
-  width: 38px;
-  height: 20px;
-  border: 0;
 }
 
 .bar {

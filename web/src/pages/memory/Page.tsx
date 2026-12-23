@@ -194,10 +194,10 @@ export function MemoryPage() {
     </>
   );
   const tabs = [
-    { id: 'about', label: t('common:nav.profile'), sprite: 'narrate' as const, ...(asks > 0 ? { mark: t('page.pendingMark') } : {}), dormant: profileBlock(plugins)?.reason },
-    { id: 'projects', label: t('common:nav.projects'), sprite: 'backpack' as const, dormant: projectsOff[0] ? offReason(projectsOff[0]) : undefined },
-    { id: 'activity', label: t('common:nav.recap'), sprite: 'date' as const, guide: plugins.screen_awareness ? 'memory-review' : undefined, dormant: plugins.screen_awareness ? undefined : offReason('screen_awareness') },
-    ...(dev ? [{ id: 'pipeline', label: t('page.pipelineTab'), sprite: 'hub' as const }] : []),
+    { id: 'about', label: t('common:nav.profile'), icon: 'file' as const, sprite: 'narrate' as const, ...(asks > 0 ? { mark: t('page.pendingMark') } : {}), dormant: profileBlock(plugins)?.reason },
+    { id: 'projects', label: t('common:nav.projects'), icon: 'folder' as const, sprite: 'backpack_icon' as const, dormant: projectsOff[0] ? offReason(projectsOff[0]) : undefined },
+    { id: 'activity', label: t('common:nav.recap'), icon: 'history' as const, sprite: 'ui_main_menu_date_btn' as const, guide: plugins.screen_awareness ? 'memory-review' : undefined, dormant: plugins.screen_awareness ? undefined : offReason('screen_awareness') },
+    ...(dev ? [{ id: 'pipeline', label: t('page.pipelineTab'), icon: 'hub' as const }] : []),
   ];
   const projects = (
     <Projects

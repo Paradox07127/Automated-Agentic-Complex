@@ -38,14 +38,9 @@
   transform-style: preserve-3d;
 }
 
-/* Highlighted: the whole face brightens and the key rises (keyboard_btn's clip, useClipHover). Pressed is the game's
-   Normal: back at once. */
+/* Highlighted (keyboard_btn): the face brightens and the plate closes in by half. */
 .key:not(:disabled):is(:hover, :focus-visible) [data-tone] {
   --lit: brightness(1.14);
-}
-
-/* Hovered or focused, the plate closes in by half as if the key were pressed toward it. */
-.key:not(:disabled):is(:hover, :focus-visible) [data-tone] {
   --sink: 0.5;
 }
 
@@ -136,30 +131,7 @@
   visibility: hidden;
 }
 
-/* The game's icons for the large keys (html[data-kit]), in the icon ink; a locked key keeps its padlock. */
-:global(html[data-kit]) .key[data-glyph]:not([data-dormant]) .icon {
-  width: 34px;
-  height: 34px;
-  background: currentColor;
-  mask: var(--glyph) center / contain no-repeat;
-}
-
-:global(html[data-kit]) .key[data-glyph]:not([data-dormant]) .icon > svg {
-  visibility: hidden;
-}
-
-.key[data-glyph='charinfo'] {
-  --glyph: url('/game-ui/kit/charinfo_icon.png');
-}
-
-.key[data-glyph='sns'] {
-  --glyph: url('/game-ui/kit/sns_icon.png');
-}
-
-.key[data-glyph='wiki'] {
-  --glyph: url('/game-ui/kit/wiki_icon.png');
-}
-
-.key[data-glyph='mission'] {
-  --glyph: url('/game-ui/kit/mission_icon.png');
+:global(html[data-kit]) .icon > [data-stub='KitGlyph'] {
+  min-width: 34px;
+  min-height: 34px;
 }

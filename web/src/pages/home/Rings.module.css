@@ -75,11 +75,21 @@
 .fill,
 .arc {
   position: absolute;
-  display: flex;
+  border-radius: 50%;
+}
+
+.fill {
+  background: var(--ef-g-ring-yellow);
+  mask: radial-gradient(closest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
 }
 
 .arc {
+  background: var(--ef-g-yellow);
   opacity: 0.22;
+  mask:
+    conic-gradient(from 90deg, #000 36deg, transparent 0),
+    radial-gradient(closest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+  mask-composite: intersect;
 }
 
 /* DecoOut: curved side frames, the left one mirrored. */
@@ -172,8 +182,16 @@
   display: flex;
 }
 
-.tech > * {
+/* The reveal mask is three times the box; --mask-y 0 (the clip's start) shows its hidden third, 1 its shown third. */
+@property --mask-y {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
+
+.sweep {
   flex: 1;
+  mask: linear-gradient(to right, #000 0 44%, transparent 56%) calc((1 - var(--mask-y)) * 100%) 0 / 300% 100% no-repeat;
 }
 
 .tech i {
@@ -204,6 +222,12 @@
 /* The bloom at half the game's alpha: CSS adds the light without the game's tone mapping. */
 .glow {
   position: absolute;
-  display: flex;
   opacity: 0.5;
+}
+
+.glow > span {
+  position: absolute;
+  inset: 0;
+  mix-blend-mode: plus-lighter;
+  background: radial-gradient(closest-side, var(--ef-g-btn-hover), transparent);
 }

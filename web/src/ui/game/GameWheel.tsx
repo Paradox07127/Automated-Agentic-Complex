@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { WHEEL_BOX } from '../../../../protocol/ui-bridge/desktop.mts';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 import { gameClips } from '../../design/gameClips.generated';
-import '../../i18n';
 import { useGameClip } from '../fx/useGameClip';
 import { Icon, type IconName } from '../Icon';
 import styles from './GameWheel.module.css';

@@ -35,7 +35,6 @@ export function GameTable({ label, columns, rows, selected, onSelect, expanded, 
   const grid = {
     '--gt-wide': columns.map((c) => c.width).join(' '),
     '--gt-narrow': columns.filter((c) => !c.opt).map((c) => c.width).join(' '),
-    '--gt-end': 'auto',
   } as CSSProperties;
   const toggle = (id: string, next: boolean) => {
     const n = new Set(open);

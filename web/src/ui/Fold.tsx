@@ -83,9 +83,9 @@ export function Fold({ id, label, count, info, open: given, onToggle, rule = tru
       <section className={styles.sec} data-stub="Fold" data-variant="head" data-open={shown || undefined} aria-label={label}>
         <SecHead title={label} count={count} info={info} right={right} {...head} fold={toggle} rule={rule} />
         {shown && (
-          <Body id={bodyId} atOnce={atOnce} className={styles.secBody}>
+          <Reveal id={bodyId} atOnce={atOnce} className={styles.secBody}>
             {children}
-          </Body>
+          </Reveal>
         )}
       </section>
     );
@@ -126,16 +126,16 @@ export function Fold({ id, label, count, info, open: given, onToggle, rule = tru
         )}
       </div>
       {shown && (
-        <Body id={bodyId} atOnce={atOnce} className={styles.body}>
+        <Reveal id={bodyId} atOnce={atOnce} className={styles.body}>
           {children}
-        </Body>
+        </Reveal>
       )}
     </div>
   );
 }
 
-/** The body opens from 0fr to 1fr; on close a copy shuts back to 0fr before it goes. */
-function Body({ id, atOnce, className, children }: { id: string; atOnce: boolean; className: string | undefined; children: ReactNode }) {
+/** A body that opens from 0fr to 1fr; on close a copy shuts back to 0fr before it goes. */
+export function Reveal({ id, atOnce, className, children }: { id: string; atOnce?: boolean; className: string | undefined; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useExitFade(ref);
   return (

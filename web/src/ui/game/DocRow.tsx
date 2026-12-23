@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import '../../i18n';
 import { MoreKey } from './MoreKey';
 import styles from './DocRow.module.css';
 

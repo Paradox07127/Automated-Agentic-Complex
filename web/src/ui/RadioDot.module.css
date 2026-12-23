@@ -1,4 +1,5 @@
 .dot {
+  composes: hit from './Parts.module.css';
   position: relative;
   display: inline-block;
   flex: none;
@@ -12,13 +13,6 @@
   background: var(--ef-seg-track);
   vertical-align: middle;
   cursor: pointer;
-}
-
-/* The pointer finds the dot anywhere in the 24 px square around it. */
-.dot::after {
-  content: '';
-  position: absolute;
-  inset: min(0px, calc(50% - 12px));
 }
 
 .dot[data-size='sm'] {

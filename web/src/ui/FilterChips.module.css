@@ -58,3 +58,40 @@
 .chip[aria-pressed='true'] .count {
   color: var(--ef-on-accent);
 }
+
+.chips[data-look='paper'] {
+  gap: var(--ef-sp-6);
+}
+
+.paper {
+  height: 24px;
+  padding: 0 var(--ef-sp-12);
+  border: 0;
+  border-radius: var(--ef-r-seg-knob);
+  background: var(--ef-k-w55);
+  color: var(--ef-kit-cap-ink);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 1 var(--ef-font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 var(--ef-sp-1) var(--ef-sp-2) var(--ef-k-b18);
+  transition: background-color var(--ef-dur-g-btn) var(--ef-ease-g-fade);
+}
+
+.paper:hover:not([aria-pressed='true']) {
+  background: var(--ef-k-w85);
+}
+
+.paper:active:not([aria-pressed='true']) {
+  translate: 0 1px;
+  box-shadow: none;
+}
+
+.paper[aria-pressed='true'] {
+  background: var(--ef-kit-cnt);
+  color: var(--ef-kit-cnt-ink);
+}
+
+.paper:focus-visible {
+  outline: var(--ef-lw-focus) solid var(--ef-focus);
+  outline-offset: var(--ef-sp-2);
+}

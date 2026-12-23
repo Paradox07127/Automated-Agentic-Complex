@@ -35,8 +35,6 @@
   font-size: var(--ef-fs-14h);
 }
 
-/* With the game's sprites: deco_settings_bg_contour 131 px in at 235×46, white at 15 %; deco_settings_texture's stripes in
-   a 56 px block at the left end, white at 10 %. */
 :global(html[data-kit]) .row::after {
   content: '';
   position: absolute;
@@ -62,12 +60,13 @@
   pointer-events: none;
 }
 
-/* Narrow column (.fc-row): a flat plate of white 7 %, 38 high, 3 apart, 12.5 px titles, 10 in at the left and 8 at the right;
-   no rim or contour. In a light page the plate stays the theme's. */
 .row[data-compact] {
   --sr-plate: var(--ef-k-w07);
   --sr-rim: transparent;
-  column-gap: var(--ef-sp-8);
+  /* The title keeps its whole width; a control too wide to sit beside it drops under it, at the right. */
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-sp-4) var(--ef-sp-8);
   min-height: var(--ef-row-min-compact);
   margin-bottom: var(--ef-sp-3);
   padding: var(--ef-row-pad-y) var(--ef-sp-8) var(--ef-row-pad-y) var(--ef-sp-10);
@@ -81,13 +80,6 @@
 
 .row[data-compact]:has(> .lab > .st) {
   min-height: var(--ef-row-min);
-}
-
-/* The title keeps its whole width; a control too wide to sit beside it drops under it, at the right. */
-.row[data-compact] {
-  display: flex;
-  flex-wrap: wrap;
-  row-gap: var(--ef-sp-4);
 }
 
 .row[data-compact] > .lab {
@@ -147,11 +139,7 @@
 }
 
 .vh {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+  composes: vh from './Parts.module.css';
   white-space: nowrap;
 }
 
@@ -177,10 +165,7 @@
   display: contents;
 }
 
-/* The foot line (.s-desc): a yellow left rule, the row's title in bold, then its description; white on the dark ground, the
-   theme's inks on the light one (FootBar sets the dark ground's inks on either theme). The pointer cannot reach its title
-   without leaving the row, so a long description wraps to a second line, which still fits the 40 px foot bar. The two
-   lines are kept at all times, a short note centred in them, so the bar does not grow as the pointer moves between rows. */
+/* The pointer cannot reach its title without leaving the row, so a long description wraps; the two lines are always kept, so the bar does not grow between rows. */
 .foot {
   flex: 1;
   align-content: center;

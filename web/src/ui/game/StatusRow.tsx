@@ -1,6 +1,5 @@
 import { isValidElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import '../../i18n';
 import { stateVisual } from '../../domain/status';
 import { StatusLamp, type StatusLampProps } from './StatusLamp';
 import { placeAt, type Box } from './WatchKey';

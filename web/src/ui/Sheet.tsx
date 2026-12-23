@@ -51,7 +51,7 @@ export function Sheet(props: SheetProps) {
     return (
       <>
         {children}
-        <aside className={styles.dock} data-stub="Sheet" data-docked="" data-width={props.width ?? 360} {...label}>
+        <aside className={styles.dock} data-stub="Sheet" data-width={props.width ?? 360} {...label}>
           <Head {...props} titleId={titleId} />
           {hidden}
           <div className={styles.body} ref={take} />

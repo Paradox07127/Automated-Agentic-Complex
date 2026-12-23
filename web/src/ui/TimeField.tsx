@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Btn } from './Btn';
 import { ExitFade } from './overlay';
-import { placePopup, usePopupLayer } from './popup';
+import { placePopup, useAway, usePopupLayer } from './popup';
 import fieldStyles from './Field.module.css';
 import styles from './TimeField.module.css';
 
@@ -125,15 +125,9 @@ export function TimeField({ label, value, exclude, disabled, onChange, onInput }
   };
   useEffect(() => () => unsaved.current(), []);
 
+  useAway(open, () => setOpen(false), [root, pop]);
   useEffect(() => {
-    if (!open) return;
-    hourList.current?.focus();
-    const away = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (!root.current?.contains(t) && !pop.current?.contains(t)) setOpen(false);
-    };
-    document.addEventListener('mousedown', away);
-    return () => document.removeEventListener('mousedown', away);
+    if (open) hourList.current?.focus();
   }, [open]);
 
   useEffect(() => {

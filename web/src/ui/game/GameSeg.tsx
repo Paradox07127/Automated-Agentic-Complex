@@ -1,13 +1,12 @@
 import { useRef, type CSSProperties, type KeyboardEvent } from 'react';
 import { useCompact } from '../compact';
-import { Icon, type IconName } from '../Icon';
 import { useToggleClip } from '../ToggleClip';
 import { MicroLabel } from './Marks';
 import styles from './GameSeg.module.css';
 
 /** 分段开关（游戏的白分段） */
 export interface GameSegProps {
-  options: Array<{ value: string; label: string; disabled?: boolean; title?: string; icon?: IconName }>;
+  options: Array<{ value: string; label: string; disabled?: boolean; title?: string }>;
   value: string;
   /** md 高 25（默认；SRowCompactScope 里默认 xs）；sm 高 24、12.5 px 字（面板里的控件行）；xs 高 22、12 px 字（表头和窄行） */
   size?: 'md' | 'sm' | 'xs';
@@ -87,7 +86,6 @@ export function GameSeg({ options, value, size: asked, width: askedWidth, tone, 
             onClick={() => pick(options.length === 2 && i === sel ? 1 - i : i)}
           >
             <span className={styles.hit} aria-hidden="true" />
-            {o.icon && <Icon name={o.icon} size={12} />}
             {o.label}
           </button>
         ))}

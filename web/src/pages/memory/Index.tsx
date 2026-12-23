@@ -24,7 +24,6 @@ export function Plate({ name, hint, selected, onClick }: { name: string | null |
   return (
     <div className={styles.plate}>
       <YouPlate
-        micro="YOU / PROFILE"
         name={name === undefined ? '—' : name}
         note={name != null ? t('plate.nameNote') : hint && name === null ? t('plate.noNameHint') : undefined}
         empty={t('plate.noName')}

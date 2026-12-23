@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { NewTag } from './Marks';
 import { StateGlyph } from './StateGlyph';
 import styles from './MailRow.module.css';
 
@@ -29,11 +30,7 @@ export function MailRow({ kind, title, sub, isNew, newLabel, selected, busy, onP
           </span>
         )}
       </button>
-      {isNew && (
-        <i className={styles.nw} data-new="" aria-hidden="true">
-          NEW
-        </i>
-      )}
+      {isNew && <NewTag />}
     </span>
   );
 }

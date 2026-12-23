@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent as PressEvent, type ReactElement } from 'react';
+import { useState, type KeyboardEvent, type MouseEvent as PressEvent, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import '../../i18n';
-import { placePopup, usePopupLayer } from '../popup';
+import { placePopup } from '../popup';
+import { useListbox } from '../useListbox';
 import styles from './Stepper.module.css';
 
 /** More values than this: the value between the arrows opens a list of them all. */
 const MENU_OVER = 6;
 const LIST_MAX = 260;
+const place = (r: DOMRect, list: HTMLElement) => ({ ...placePopup(r, r.width, list.scrollHeight, 'left', LIST_MAX), width: r.width });
 /** How far Shift and an arrow go on a number. */
 const BIG = 10;
 
@@ -108,52 +109,23 @@ function ListStepper({ label, options, value: current, defaultValue, disabled, c
   const { t } = useTranslation('game');
   const i = options.findIndex((o) => o.value === current);
   const menu = options.length > MENU_OVER;
-  const [open, setOpen] = useState(false);
-  if (open && (disabled || !menu)) setOpen(false);
-  const [active, setActive] = useState(Math.max(0, i));
-  const root = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const list = useRef<HTMLUListElement>(null);
-  const id = useId();
   const text = (o: { value: string; label: string } | undefined) => o?.label ?? current;
-
-  const place = useCallback(() => {
-    const r = root.current?.getBoundingClientRect();
-    const l = list.current;
-    if (!r || !l) return null;
-    return { ...placePopup(r, r.width, l.scrollHeight, 'left', LIST_MAX), width: r.width };
-  }, []);
-  const layer = usePopupLayer(open, root, place);
-
-  useEffect(() => {
-    if (!open) return;
-    list.current?.focus();
-    const away = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (!root.current?.contains(t) && !list.current?.contains(t)) setOpen(false);
-    };
-    document.addEventListener('mousedown', away);
-    return () => document.removeEventListener('mousedown', away);
-  }, [open]);
-
-  useEffect(() => {
-    // Only once placed: before that the list sits at the page's foot, and revealing it would scroll the page.
-    if (layer) list.current?.children[active]?.scrollIntoView({ block: 'nearest' });
-  }, [layer !== undefined, active]);
 
   const go = (k: number) => {
     const o = options[k];
     if (!o || disabled) return;
     if (o.value !== current) onChange(o.value);
   };
-  const close = () => {
-    setOpen(false);
-    trigger.current?.focus();
-  };
-  const show = () => {
-    setActive(Math.max(0, i));
-    setOpen(true);
-  };
+  const { open, root, list, trigger, box, row } = useListbox({
+    count: options.length,
+    selected: Math.max(0, i),
+    disabled: disabled || !menu,
+    place,
+    choose: (k) => {
+      go(k);
+      return true;
+    },
+  });
 
   const onRowKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (list.current?.contains(e.target as Node)) return;
@@ -162,32 +134,6 @@ function ListStepper({ label, options, value: current, defaultValue, disabled, c
     e.preventDefault();
     go(i + by);
   };
-  const onTriggerKey = (e: KeyboardEvent<HTMLButtonElement>) => {
-    if (!['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) return;
-    e.preventDefault();
-    show();
-  };
-  const onListKey = (e: KeyboardEvent<HTMLUListElement>) => {
-    const last = options.length - 1;
-    const move: Record<string, number> = { ArrowDown: Math.min(last, active + 1), ArrowUp: Math.max(0, active - 1), Home: 0, End: last };
-    if (e.key in move) {
-      e.preventDefault();
-      setActive(move[e.key]!);
-    } else if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      go(active);
-      close();
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      close();
-    } else if (e.key === 'Tab') {
-      trigger.current?.focus();
-      if (e.shiftKey) e.preventDefault();
-      setOpen(false);
-    }
-  };
-
   return (
     <div className={styles.wrap} data-stub="Stepper" data-size={compact ? 'compact' : undefined}>
       <div ref={root} role="group" aria-label={label} className={styles.step} data-open={open || undefined} aria-disabled={disabled || undefined} onKeyDown={onRowKey}>
@@ -197,16 +143,10 @@ function ListStepper({ label, options, value: current, defaultValue, disabled, c
         <span className={styles.mid}>
           {menu ? (
             <button
-              ref={trigger}
+              {...trigger}
               type="button"
               className={styles.val}
-              aria-haspopup="listbox"
-              aria-expanded={open}
-              aria-controls={open ? `${id}-list` : undefined}
               aria-label={t('stepper.value', { label, value: text(options[i]) })}
-              disabled={disabled}
-              onClick={() => (open ? setOpen(false) : show())}
-              onKeyDown={onTriggerKey}
             >
               <span className={styles.text}>{text(options[i])}</span>
               <i className={styles.caret} aria-hidden="true" />
@@ -228,32 +168,9 @@ function ListStepper({ label, options, value: current, defaultValue, disabled, c
       </div>
       {open &&
         createPortal(
-          <ul
-            ref={list}
-            id={`${id}-list`}
-            role="listbox"
-            data-overlay=""
-            className={styles.list}
-            style={layer?.place}
-            aria-label={label}
-            tabIndex={-1}
-            aria-activedescendant={`${id}-o${active}`}
-            onKeyDown={onListKey}
-          >
+          <ul {...box} className={styles.list} aria-label={label}>
             {options.map((o, k) => (
-              <li
-                key={o.value}
-                id={`${id}-o${k}`}
-                role="option"
-                className={styles.opt}
-                aria-selected={k === i}
-                data-active={k === active || undefined}
-                onMouseEnter={() => setActive(k)}
-                onClick={() => {
-                  go(k);
-                  close();
-                }}
-              >
+              <li key={o.value} {...row(k)} className={styles.opt} aria-selected={k === i}>
                 <span className={styles.ix} aria-hidden="true">
                   {String(k + 1).padStart(2, '0')}
                 </span>

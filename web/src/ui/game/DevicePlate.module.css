@@ -1,0 +1,34 @@
+/* A device's name plate (DeviceRow, the diagnostics' process row): dark in both themes, a light corner, its glyph in a 34 px box. */
+.plate {
+  position: relative;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  padding: var(--ef-sp-6) var(--ef-sp-16) var(--ef-sp-6) var(--ef-sp-12);
+  overflow: hidden;
+  color: var(--ef-g-watch-ink);
+}
+
+.plate::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 46%;
+  background: linear-gradient(135deg, transparent 50%, color-mix(in srgb, var(--ef-g-watch-ink) 4%, transparent) 50%);
+  pointer-events: none;
+}
+
+.glyph {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  background: color-mix(in srgb, var(--ef-g-watch-ink) 4%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ef-g-watch-ink) 18%, transparent);
+}
+
+.name {
+  overflow: hidden;
+  font: var(--ef-fw-semibold) var(--ef-fs-text) / 20px var(--ef-font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

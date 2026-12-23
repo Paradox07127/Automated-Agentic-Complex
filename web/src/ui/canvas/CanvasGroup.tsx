@@ -30,11 +30,11 @@ export function CanvasGroup({ id, title, count, tone, dashed, frame }: CanvasGro
   return (
     <div className={styles.group} data-group={id} data-dashed={dashed || undefined} style={{ transform: at(frame), width: frame.w, height: frame.h, ...toneStyle(tone) }}>
       <span className={styles.head}>
-        <b className={styles.title} data-title="">
+        <b className={styles.title}>
           {title}
         </b>
         {count != null && (
-          <em className={styles.count} data-count="">
+          <em className={styles.count}>
             {count}
           </em>
         )}

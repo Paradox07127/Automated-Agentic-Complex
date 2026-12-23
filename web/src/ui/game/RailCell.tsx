@@ -1,6 +1,5 @@
 import { useId, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import '../../i18n';
 import { gameClips } from '../../design/gameClips.generated';
 import { Icon } from '../Icon';
 import { startClip } from '../ToggleClip';
