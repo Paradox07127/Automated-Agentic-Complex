@@ -258,14 +258,20 @@ function importOutfit(ctx: OpsContext, choose: () => Promise<string | null>, exp
 
 /** agentd's character (`GET /state`); while agentd does not answer, the switch's current one. Null for none. */
 async function currentCharacter(ctx: OpsContext): Promise<string | null> {
+  const read = await agentdCharacter(ctx);
+  return read !== undefined ? read : ctx.switcher?.current ?? null;
+}
+
+/** agentd's `GET /state` character, null without one; undefined when it cannot be read. */
+async function agentdCharacter(ctx: OpsContext): Promise<string | null | undefined> {
   try {
     const reply = await ctx.agentd?.json('GET', '/state');
     if (reply?.status === 200) {
       const character = reply.body?.character;
       if (typeof character === 'string' || character === null) return character;
     }
-  } catch { /* falls back */ }
-  return ctx.switcher?.current ?? null;
+  } catch { /* unread */ }
+  return undefined;
 }
 
 /** The directory of the library's `current.json`, which the tools take as `--library`. */
@@ -1301,9 +1307,13 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           }
         }
         const others = doc.entries.map((e) => e.id).filter((x) => x !== id);
-        let current = others.length > 0 ? await currentCharacter(ctx) : null;
+        const read = others.length > 0 ? await agentdCharacter(ctx) : null;
+        // Neither agentd nor a linked renderer says who she is now: the one removed may be the one agentd speaks as.
+        if (!removingDamage && read === undefined && ctx.agentd && sw && sw.current === null) return { ok: false, reason: NOT_LINKED() };
+        let current = read !== undefined ? read : sw?.current ?? null;
         if (!removingDamage && current === id) {
-          if (!hold) return { ok: false, reason: NOT_LINKED() };
+          // Without a linked renderer the switch only remembers the target and answers switched while agentd stays on her.
+          if (!hold || sw!.current === null) return { ok: false, reason: NOT_LINKED() };
           const target = doc.defaultCharacter !== null && others.includes(doc.defaultCharacter) ? doc.defaultCharacter : others[0]!;
           const outcome = await hold.switchOutcome(target);
           if (outcome.kind === 'failed') return { ok: false, reason: outcome.reason, ...(outcome.detail !== undefined && { detail: outcome.detail }) };

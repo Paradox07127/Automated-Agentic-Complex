@@ -11,7 +11,7 @@ import type { ImportProgress } from '../src/common/import-state.ts';
 import { MmdSync } from '../src/common/mmd-sync.ts';
 import { PageSession } from '../src/common/page.ts';
 import { PushSource } from '../src/common/push.ts';
-import type { CharacterHold, SwitchOutcome } from '../src/common/switch.ts';
+import { type CharacterHold, CharacterSwitch, type SwitchOutcome, type SwitchPorts } from '../src/common/switch.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import type { AvatarHost } from '../src/main/ops/avatar.ts';
 import { characterOps, dropMmdScans, handDroppedDance, handDroppedImport, type ImportPicker, mmdOps, mmdScanRoot, stopTools } from '../src/main/ops/character.ts';
@@ -666,6 +666,40 @@ test('character.removePackage of the current character switches to the default f
     assert.equal(asked.at(-1), 'aster');
   } finally {
     await f.done();
+  }
+});
+
+test('character.removePackage of the current character removes nothing while no renderer is linked, and removes once the switch lands', async () => {
+  // The last round: agentd, starting, does not say who she is either.
+  for (const [linked, status] of [[false, 200], [true, 200], [false, 503]] as const) {
+    const f = fixture({ agentd: { json: async () => ({ status, body: status === 200 ? { character: 'si' } : null }) } as unknown as OpsContext['agentd'] });
+    try {
+      catalog(f, ['birch', 'si'], 'birch');
+      const restarted: string[] = [];
+      const sw: CharacterSwitch = new CharacterSwitch({
+        agentdRunning: () => true, prepare: async (id) => ({ kind: 'prepared', switchId: id }), commit: async () => ({ kind: 'committed' }),
+        abort: async () => ({ kind: 'aborted' }), setAgentdCharacter: async () => ({ kind: 'changed', changed: true }), readAgentd: async () => null,
+        setCharacter: (id) => linked && (setTimeout(() => sw.avatar({ kind: 'changed', id })), true),
+        restartAvatar: (id) => { restarted.push(id); }, persist: () => {}, renderable: () => true, known: () => true, log: () => {}, record: () => {},
+      } satisfies SwitchPorts);
+      if (status === 200) sw.agentdReported('si');
+      if (linked) sw.avatar({ kind: 'current', id: 'si' });
+      f.ctx.switcher = sw;
+      f.tool = () => removed(['birch']);
+      const reply = await f.call('character.removePackage', 'si');
+      if (linked) {
+        assert.deepEqual(reply, { ok: true });
+        assert.equal(sw.current, 'birch');
+        assert.deepEqual(f.tools, [['character_tool.py', 'remove', 'si', '--library', LIBRARY(f)]]);
+      } else {
+        assert.deepEqual(reply, { ok: false, reason: '角色画面尚未连接' });
+        assert.deepEqual(f.tools, []);
+        assert.deepEqual(restarted, []);
+      }
+      assert.equal(sw.held, false);
+    } finally {
+      await f.done();
+    }
   }
 });
 

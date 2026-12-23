@@ -1282,6 +1282,35 @@ for (const [platform, appId] of [['mac', 'com.example.Form'], ['Windows', 'form.
   });
 }
 
+test('a window without an app id is told apart from its process\'s same-titled windows, and one missing from the window list is not taken as alone', async () => {
+  const form = (window_id: number, title: string, app_id?: string) =>
+    ({ window_id, pid: 1, bounds: { x: window_id, y: 0, width: 800, height: 600 }, layer: 0, title, app_name: 'Form', ...(app_id !== undefined && { app_id }) });
+  const h = await setup();
+  let windows = [form(11, 'Form')], unlisted: number[] = [], n = 0;
+  h.helper['apps.running'] = (p) => ok({ apps: [{ pid: 1, name: 'Form', app_id: 'com.example.Form', launched_at: 1000, regular: true }]
+    .filter((a) => p.pid === undefined || a.pid === p.pid) });
+  h.helper['windows.list'] = (p) => ok({ windows: windows.filter((w) => (p.pid === undefined ? !unlisted.includes(w.window_id) : w.pid === p.pid)) });
+  const act = async (target: Record<string, unknown> = { pid: 1, window_id: 11 }) => {
+    const chat = { session_id: `character:c${n++}` };
+    return h.ask('desktop_act', { snapshot_id: await h.observe(target, chat), ...PRESS }, chat);
+  };
+  try {
+    assert.ok((await act()).result, 'one window');
+    windows = [form(11, 'Form'), form(12, 'Other')];
+    assert.ok((await act()).result, 'another title');
+    windows = [form(11, 'Form'), form(12, 'Form')];
+    assert.equal((await act()).error?.code, 'target_ambiguous', 'neither has an app id');
+    windows = [form(11, 'Form', 'com.example.Form'), form(12, 'Form')];
+    assert.equal((await act()).error?.code, 'target_ambiguous', 'the other has no app id');
+    windows = [{ ...form(11, 'Z'), pid: 2 }, form(11, 'Form', 'com.example.Form'), form(12, 'Form', 'com.example.Form')];
+    assert.equal((await act()).error?.code, 'target_ambiguous', 'listed twice, under two processes');
+    windows = [form(11, 'Form')];
+    unlisted = [11];
+    assert.equal((await act()).error?.code, 'target_ambiguous', 'missing from the list of all windows');
+    assert.equal((await h.ask('desktop_observe', { pid: 1 }, { session_id: 'character:c-unnamed' })).error?.code, 'target_ambiguous');
+  } finally { h.cleanup(); }
+});
+
 test('the user\'s answer about two same windows counts after agentd released the session in between, once, and not after agentd restarts', async () => {
   const appId = 'com.example.Form';
   const form = (pid: number, window_id: number, title: string) =>

@@ -419,17 +419,18 @@ export class ControlHost {
       ...(same.has(w.windowId) && { same_title: true }) }));
   }
 
-  /** The windows on screen of the apps `windowIds` are windows of, titled, without this shell's own: no other app's titles
-   *  are read. */
+  /** Every window on screen of the processes of `windowIds` and of their apps' other processes, titled, without this shell's
+   *  own: no other app's titles are read. A window without an app id is kept with its process. */
   private async listed(windowIds: readonly number[], signal?: AbortSignal): Promise<RawWindow[]> {
     const own = this.ports.ownPids();
     const all = decodeWindows(await this.call('windows.list', { layer0_only: true }, signal)).filter((w) => !own.includes(w.pid));
-    const apps = new Set(all.filter((w) => windowIds.includes(w.windowId) && w.appId !== null).map((w) => w.appId));
-    const pids = [...new Set(all.filter((w) => apps.has(w.appId)).map((w) => w.pid))];
+    const targets = all.filter((w) => windowIds.includes(w.windowId));
+    const apps = new Set(targets.filter((w) => w.appId !== null).map((w) => w.appId));
+    const pids = [...new Set([...targets, ...all.filter((w) => apps.has(w.appId))].map((w) => w.pid))];
     const titled: RawWindow[] = [];
     for (const pid of pids) {
       titled.push(...decodeWindows(await this.call('windows.list', { pid, layer0_only: true, include_titles: true }, signal))
-        .filter((w) => w.pid === pid && apps.has(w.appId)));
+        .filter((w) => w.pid === pid));
     }
     return titled;
   }
@@ -439,7 +440,10 @@ export class ControlHost {
    *  she was told of them all (`heard`); a retry or `desktop_status` in the same turn does not answer. */
   private async tellApart(session: string, windowId: number, named: boolean, heard: number, signal: AbortSignal): Promise<void> {
     if (this.tasks.get(session)?.has(windowId)) return;
-    const others = lookalikes(await this.listed([windowId], signal), windowId).map((w) => w.windowId), answered = this.answered.get(session);
+    const listed = await this.listed([windowId], signal);
+    // Its look-alikes are unknown when the list has not got it, or has it more than once.
+    if (listed.filter((w) => w.windowId === windowId).length !== 1) throw new ControlError('target_ambiguous', 'windowAmbiguous');
+    const others = lookalikes(listed, windowId).map((w) => w.windowId), answered = this.answered.get(session);
     if (others.length === 0 || (named && [windowId, ...others].every((id) => (answered?.get(id) ?? Infinity) <= heard))) return;
     this.told.set(session, new Set([...this.told.get(session) ?? [], windowId, ...others]));
     throw new ControlError('target_ambiguous', 'windowLookalike', { windows: others.join(', ') });
@@ -529,8 +533,12 @@ export class ControlHost {
   private async observe(session: string, params: Record<string, unknown>, signal: AbortSignal): Promise<Record<string, unknown>> {
     const asked = asObject(params.target) ?? params, named = requestedInteger(asked, 'window_id', WINDOW_ID_MAX) !== null;
     const { target, app } = await this.resolve(asked, signal);
-    if (!named && !this.tasks.get(session)?.has(target.windowId)
-      && lookalikes(await this.listed([target.windowId], signal), target.windowId).length > 0) throw new ControlError('target_ambiguous', 'windowAmbiguous');
+    if (!named && !this.tasks.get(session)?.has(target.windowId)) {
+      const listed = await this.listed([target.windowId], signal);
+      if (listed.filter((w) => w.windowId === target.windowId).length !== 1 || lookalikes(listed, target.windowId).length > 0) {
+        throw new ControlError('target_ambiguous', 'windowAmbiguous');
+      }
+    }
     await this.require('read', session, target, params.watch_input === true);
     const text = params.include_text === true, image = params.include_image === true;
     // The user's inputs counted before the read, so that one during it shows at the next.

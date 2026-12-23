@@ -1004,6 +1004,8 @@ export class PushToTalk {
     if (!reply.ok) this.ports.log(`VOICE failed mic.stop ${reply.error.code}`);
     const text = normalizeTranscript(reply.ok && typeof reply.result.text === 'string' ? reply.result.text : '');
     const finalAt = this.ports.now(), releasedAt = this.releasedAt ?? this.pressedAt, held = releasedAt - this.pressedAt;
+    // A new press after idle() sets startedAt again.
+    const startedAt = this.startedAt;
     this.session = null;
     this.idle();
     if (held < MIN_HOLD_MS || text === '' || this.typedWhileHeld) {
@@ -1029,7 +1031,7 @@ export class PushToTalk {
     }
     const submitted = markNow();
     const { status, body } = await postSay(this.ports.agentd, { text, source: 'voice',
-      voice_timing: { pressed_ms: Math.round(this.startedAt), released_ms: Math.round(releasedAt), final_ms: Math.round(finalAt) },
+      voice_timing: { pressed_ms: Math.round(startedAt), released_ms: Math.round(releasedAt), final_ms: Math.round(finalAt) },
       ...(on && { look_window: { window_id: on.windowId, pid: on.pid } }) });
     this.ports.marks?.acceptedBody(status, body, submitted);
     const sent = (status === 202 && typeof body?.line_id === 'string') || ((status === 200 || status === 202) && typeof body?.command === 'string');

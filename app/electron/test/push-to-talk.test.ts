@@ -1751,3 +1751,21 @@ test('a press whose language read is slow opens the microphone in the language l
   assert.deepEqual([starts().at(-1), says()], ['en-US', 3]);
   s.closedUnlessShown();
 });
+
+test('a new press while the last release waits for its language read sends that recording with its own press time', async () => {
+  let reading: ReturnType<typeof later<string>> | null = null;
+  const s = setup({ locale: () => reading?.promise ?? Promise.resolve('zh-CN') });
+  const t = 1_800_000_000_000;
+  await s.up();
+  await s.hold(500);
+  await s.advance(900);
+  reading = later<string>();
+  await s.hold(500);
+  await s.advance(100);
+  await s.event('ptt.down');
+  reading.resolve('zh-CN');
+  await s.settle(20);
+  const says = s.posts.filter(([p]) => p === 'POST /say');
+  assert.deepEqual((says[1]?.[1] as { voice_timing: unknown }).voice_timing,
+    { pressed_ms: t + 1400, released_ms: t + 1900, final_ms: t + 1900 });
+});
