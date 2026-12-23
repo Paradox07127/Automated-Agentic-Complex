@@ -136,38 +136,35 @@ describe('功能 canvas from GET /plugins', () => {
     expect(pop.textContent).toContain('屏幕录制 · 未授权');
   });
 
-  // agentd's refusals of POST /plugins/install (plugins/store.py, plugins/manifest.py), each with a sentence of its own.
-  it.each([
-    ['invalid_package: kind', 'kind'],
-    ['invalid_package: archive', 'archive'],
-    ['invalid_package: files', 'files'],
-    ['invalid_package: bytes', 'bytes'],
-    ['invalid_package: link', 'link'],
-    ['invalid_manifest: plugin.json', 'manifestFile'],
-    ['invalid_manifest: settings.key', 'manifest'],
-  ] as const)('says why a package agentd refuses as %s was not imported, in a toast with a close key', async (error, reason) => {
-    const stage: MockRoute = { method: 'POST', path: '/plugins/install', handler: () => ({ status: 400, body: { error } }) };
+  const refusedAs = async (body: Record<string, string>) => {
+    const stage: MockRoute = { method: 'POST', path: '/plugins/install', handler: () => ({ status: 400, body }) };
     window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes: [stage] });
     pluginsOn('light_ai');
     await mount();
     await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '导入插件…' })));
-    const said = await screen.findByText(i18n.t(`userPlugins:import.reason.${reason}`));
-    expect(said.closest('[data-stub="Toast"]')!.getAttribute('data-persistent')).toBe('true');
-  });
-
-  it('says the general sentence for a refusal it has no words for, with agentd\'s own in developer mode', async () => {
-    const stage: MockRoute = { method: 'POST', path: '/plugins/install', handler: () => ({ status: 400, body: { error: 'invalid_package: something_new' } }) };
-    window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes: [stage] });
-    pluginsOn('light_ai');
-    await mount();
-    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '导入插件…' })));
-    const toast = await waitFor(() => {
+    return waitFor(() => {
       const newest = [...document.querySelectorAll<HTMLElement>('[data-stub="Toast"]')].at(-1);
-      expect(newest?.textContent).toContain(i18n.t('userPlugins:import.failed', { reason: i18n.t('overview:err.badRequest') }));
+      expect(newest?.textContent).toContain('导入失败');
       return newest!;
     });
-    expect(toast.textContent).toContain('invalid_package: something_new');
+  };
+
+  it('says why a package was not imported and what to do, in the error table\'s words, until the user closes it', async () => {
+    const toast = await refusedAs({ error: 'plugin_too_many_files' });
+    expect(toast.textContent).toContain('导入失败：插件包里的文件超过 64 个');
+    expect(toast.textContent).toContain('联系插件作者精简后再导入');
+    expect(toast.textContent).not.toContain('请检查插件文件后重新导入');
     expect(toast.getAttribute('data-persistent')).toBe('true');
+  });
+
+  it('names the plugin.json entry at fault, for the plug-in\'s author', async () => {
+    expect((await refusedAs({ error: 'plugin_invalid_manifest', detail: 'settings.key' })).textContent).toContain('settings.key');
+  });
+
+  it('says the general sentence for a refusal the table has no words for', async () => {
+    const toast = await refusedAs({ error: 'something_new' });
+    expect(toast.textContent).toContain(i18n.t('userPlugins:import.failed', { reason: i18n.t('overview:err.badRequest') }));
+    expect(toast.textContent).not.toContain('something_new');
   });
 
   it('keeps 导入插件… busy while agentd checks the package, and the window open with its key busy until the install is done', async () => {
@@ -256,7 +253,7 @@ describe('功能 canvas from GET /plugins', () => {
     });
 
     it('puts back the saved text when agentd does not take the new one', async () => {
-      const panel = await open({ ...USER_PLUGIN, settings: [TEXT] }, () => ({ status: 400, body: { error: 'invalid_setting' } }));
+      const panel = await open({ ...USER_PLUGIN, settings: [TEXT] }, () => ({ status: 400, body: { error: 'plugin_invalid_setting', detail: 'prefix' } }));
       const box = within(panel).getByRole('textbox', { name: '前缀' }) as HTMLInputElement;
       fireEvent.change(box, { target: { value: 'new' } });
       await act(async () => void fireEvent.blur(box));
@@ -282,7 +279,7 @@ describe('功能 canvas from GET /plugins', () => {
           path: '/plugins/:id',
           handler: ({ body }) =>
             new Promise((r) => void (answer = () => {
-              if (how === 'refused') return r({ status: 400, body: { error: 'invalid_setting' } });
+              if (how === 'refused') return r({ status: 400, body: { error: 'plugin_invalid_setting', detail: 'prefix' } });
               saved = (body as { settings: { prefix: string } }).settings.prefix;
               r({ status: 200, body: {} });
             })),

@@ -3,9 +3,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type PickedHandle } from '../../bridge';
 import { AgentdCallError, post, seg } from '../../bridge/agentd';
+import { codeText } from '../../domain/errorText';
 import { errText } from '../../features/error/errText';
 import i18next from '../../i18n';
-import { isDevMode } from '../../shell/devMode';
 import { localized, PLUGIN_TABLE_KEY, type UserPlugin } from '../../shell/pluginTable';
 import { toast } from '../../shell/toast';
 import { Btn, KV } from '../../ui';
@@ -141,23 +141,12 @@ export function PluginImport({ on, onInstalled }: { on: (id: string) => boolean;
   );
 }
 
-/** POST /plugins/install's refusals (agentd plugins/store.py, plugins/manifest.py) by their sentence. */
-const REFUSED: Record<string, 'kind' | 'archive' | 'files' | 'bytes' | 'link' | 'manifestFile'> = {
-  'invalid_package: kind': 'kind',
-  'invalid_package: archive': 'archive',
-  'invalid_package: files': 'files',
-  'invalid_package: bytes': 'bytes',
-  'invalid_package: link': 'link',
-  'invalid_manifest: plugin.json': 'manifestFile',
-};
-
-/** Why a package was not imported; a refusal without words of its own gets the general sentence, agentd's code under it in 开发者模式. */
+/** Why a package was not imported: the error table's reason and next step, with the plugin.json entry at fault for its author, or the general sentence. */
 function importFailed(e: unknown): string {
-  const code = e instanceof AgentdCallError ? e.code : '';
-  const reason = REFUSED[code] ?? (code.startsWith('invalid_manifest: ') ? 'manifest' : null);
-  if (reason) return i18next.t(`userPlugins:import.reason.${reason}`);
-  const text = i18next.t('userPlugins:import.failed', { reason: errText(e) });
-  return code.startsWith('invalid_') && isDevMode() ? `${text}\n${code}` : text;
+  const known = e instanceof AgentdCallError ? codeText(e.code) : null;
+  if (!known) return i18next.t('userPlugins:import.failed', { reason: errText(e) });
+  const text = i18next.t('userPlugins:import.refused', { reason: known });
+  return e instanceof AgentdCallError && e.code === 'plugin_invalid_manifest' && e.detail ? `${text}\nplugin.json: ${e.detail}` : text;
 }
 
 /** The built-ins it needs that are off: of each `a|b`, the first. */
