@@ -95,6 +95,7 @@ class WorkLogL3Test(test_worklog_l2.WorkLogCase):
         self.l1("fri", at(4, 10), "修 HostLink 断线")  # a Friday
         self.assertEqual(due(4, 23), [])
         self.assertEqual(due(5, 3), [])
+        self.assertEqual(due(6, 3), [("day", "2026-12-04", False)])  # held back all of the day it was due
         self.assertEqual(due(6, 12), [("day", "2026-12-04", False)])
         self.l1("sun", at(6, 15), "真机复测")
         self.assertEqual(due(7, 12), [("day", "2026-12-04", False), ("day", "2026-12-06", False)])
