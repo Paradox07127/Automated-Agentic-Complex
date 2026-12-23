@@ -15,6 +15,9 @@ import { toast as pushToast } from '../../src/shell/toast';
 import { state } from './desktopHarness';
 import { pluginsOn, pluginsReset, setPlugins } from './plugins';
 import { WithQuery } from './withQuery';
+// Loaded here, not inside a test: a cold load on a busy machine outlasts the wait of the first test that needs it.
+import '../../src/features/codex/data';
+import '../../src/locales/en';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
 

@@ -7,6 +7,8 @@ import { DEFAULT_PLUGINS, setRunningPlugins } from '../../src/shell/plugins';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { desktopHarness, state } from './desktopHarness';
 import { stubMatchMedia } from './mediaStub';
+// Loaded here, not inside a test: a cold load on a busy machine outlasts the wait of the first test that needs it.
+import '../../src/locales/en';
 
 stubMatchMedia();
 afterEach(() => {

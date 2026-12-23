@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { afterEach, expect, it } from 'vitest';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import i18n, { followCharacterGender, setCharacterGender } from '../../src/i18n';
+// Loaded here, not inside a test: a cold load on a busy machine outlasts the wait of the first test that needs it.
+import '../../src/locales/en';
 
 afterEach(async () => {
   cleanup();
