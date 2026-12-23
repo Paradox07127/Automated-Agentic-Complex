@@ -63,7 +63,7 @@ from sessions import approval_hooks
 from infra.platform import (COMPONENT_PLATFORM, MODEL_MEMORY, make_private_tree,
                             watch_parent as watch_parent_process)
 from infra.secrets import ModelError
-from infra.store import NewerStoreError, checkpoint, open_store
+from infra.store import NewerStoreError, open_store
 from sessions.tasks import TaskLedger
 from infra.tokens import ensure_state_dir, read_token, write_secret
 from traces.trace_store import TraceStore
@@ -306,38 +306,15 @@ def startup_privacy(server):
     """What a switch that is off covers goes at startup: turning it off restarts agentd, and agentd may have been
     stopped then, so the first snapshot never sees the revocation. Only summaries that depend on a switch now off go,
     with what was derived from them. While config.json is absent, unreadable or the shell's defaults for an unreadable one,
-    no switch is known to be off and nothing goes."""
+    no switch is known to be off and nothing goes; when only this read failed, the first sync that reads deletes it."""
     with server.consent.lock:
         permissions = server.consent.snapshot()[0]
         known = server.consent.known()
+        server.consent.startup_owed = not known and not server.consent.unread_at_start
     if not known:
         LOG.warning("config.json absent, unreadable or replaced by defaults at startup: nothing deleted")
         return
-    server.forget_rescoped_observations()
-    if not permissions["typed_text"]:
-        if server.attention is not None:
-            server.attention.clear_typed_text()
-        if server.timeline is not None:
-            server.timeline.clear_typed_text()
-    if not permissions["agent_sessions"] and server.attention is not None:
-        server.attention.clear_agent_sessions()
-    if not permissions["page_text"] and server.attention is not None:
-        server.attention.clear_browser_text()
-    # window_text may have been turned off, or the level narrowed past "focused", while agentd was stopped.
-    if not permissions["window_text"] and server.timeline is not None:
-        server.timeline.clear_trees()
-    off = {kind for kind, on in permissions.items() if not on}
-    worklog = server.stored_worklog()
-    if off and worklog is not None:
-        worklog.delete_permissions(off)
-    if server.episodes is None:
-        return
-    if not off:
-        return
-    deleted = server.episodes.delete_permissions(off)
-    server._forget_derived(deleted)
-    if deleted:
-        checkpoint(server.episodes)
+    server.forget_switched_off(permissions)
 
 
 def start_optional(server, name, start):

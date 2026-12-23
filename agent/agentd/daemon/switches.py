@@ -6,7 +6,7 @@ import threading
 from character.interactions import preset
 from infra import plugins
 from infra.store import checkpoint
-from observation.privacy import forget_rescoped, read_consent, saved_settings
+from observation.privacy import forget_rescoped, read_consent, saved_settings, stored_grants
 from infra.localtime import wall
 from traces.trace_store import TURN_TRACE, new_trace_id
 
@@ -50,6 +50,48 @@ class SwitchesMixin:
             forget_rescoped(self.memory, None if revoked else scope)
             self._stored_scope = scope
 
+    def narrowed_since_stored(self):
+        """The kinds the stored observations were kept under that the user's own switches no longer grant, with every
+        capability so a plug-in off takes nothing, and window_text when the level left "window"; empty without a stored
+        scope; None when config.json cannot be read."""
+        granted, kept_level = stored_grants(self.memory.setting("observation_permission_signature")) \
+            if self.memory is not None else (None, None)
+        if granted is None:
+            return set()
+        try:
+            now, level = read_consent(self.privacy_config, dict.fromkeys(self.consent.capabilities(), True))
+        except (OSError, ValueError, TypeError):
+            return None
+        return {kind for kind in granted if not now.get(kind)} | ({"window_text"} if kept_level == "window" != level else set())
+
+    def forget_switched_off(self, permissions, wait=True):
+        """What startup_privacy deletes once it knows the user's switches, permissions; wait as _forget_derived's."""
+        self.forget_rescoped_observations()
+        if not permissions["typed_text"]:
+            if self.attention is not None:
+                self.attention.clear_typed_text()
+            if self.timeline is not None:
+                self.timeline.clear_typed_text()
+        if not permissions["agent_sessions"] and self.attention is not None:
+            self.attention.clear_agent_sessions()
+        if not permissions["page_text"] and self.attention is not None:
+            self.attention.clear_browser_text()
+        # window_text may have been turned off, or the level narrowed past "focused", while agentd was stopped.
+        if not permissions["window_text"] and self.timeline is not None:
+            self.timeline.clear_trees()
+        off = {kind for kind, on in permissions.items() if not on}
+        worklog = self.stored_worklog()
+        if off and worklog is not None:
+            worklog.delete_permissions(off)
+        if self.episodes is None:
+            return
+        if not off:
+            return
+        deleted = self.episodes.delete_permissions(off)
+        self._forget_derived(deleted, wait)
+        if deleted:
+            checkpoint(self.episodes)
+
     def sync_privacy(self, revoked=()):
         """Apply saved revocations before reading context, dispatching, or accepting a late result."""
         self.consent.revoke(revoked)
@@ -62,6 +104,18 @@ class SwitchesMixin:
             revoked, read = self.consent.pending()
             self.sync_session_logs()  # stopped before the revoked rows go, so none comes back from a log
             self.forget_rescoped_observations(revoked)
+            if self.consent.startup_owed:
+                with self.consent.lock:
+                    now, known = self.consent.snapshot()[0], self.consent.known()
+                    narrowed = self.narrowed_since_stored() if known else None
+                if narrowed is not None:
+                    self.consent.startup_owed = False
+                    self.forget_switched_off(now, wait=False)
+                    # With no read before this one to compare, a switch the user turned off since the stored scope
+                    # (while stopped, or while the file could not be read) is revoked as a running agentd revokes it.
+                    if narrowed:
+                        self.consent.revoke(narrowed)
+                        revoked, read = self.consent.pending()
             if revoked:
                 if self.live is not None and {"window_text", "page_text", "screenshots", "background_screenshots", "typed_text"}.intersection(revoked):
                     self.live.stop("privacy_revoked")

@@ -133,6 +133,11 @@ def _signed_scopes():
     return scopes
 
 
+def stored_grants(stored):
+    """(granted kinds, level) of the signature `stored`; (None, None) for a damaged or missing record."""
+    return _signed_scopes().get(stored, (None, None)) if isinstance(stored, str) else (None, None)
+
+
 def same_scope(stored, permissions, level):
     """Whether what was kept under the signature `stored` is still allowed by these grants and level: going from its
     scope to them revokes no kind and does not leave the window level, as ConsentPolicy.snapshot counts a revocation."""
@@ -162,6 +167,7 @@ class ConsentPolicy:
         self.level = None
         self.readable = True  # whether the last read of the file succeeded
         self.unread_at_start = False  # set at startup: config.json was absent, unreadable or the shell's defaults for one
+        self.startup_owed = False  # startup_privacy's own read failed: the first sync that reads deletes what it would have
         self.epoch = 0
         self.revoked = set()
         self.revoked_at = {}  # kind -> how many times it has been revoked; applied() settles only the revocations pending() read
@@ -181,9 +187,6 @@ class ConsentPolicy:
                 return dict.fromkeys(capabilities, False), self.epoch
             # The first read revokes nothing: startup_privacy covers what was turned off while agentd was stopped.
             before = permissions if self.permissions is None else self.permissions
-            if self.permissions is None and not self.readable and not self.unread_at_start:
-                # startup_privacy could not read: this first good read revokes what is off, as it would have deleted.
-                before = dict.fromkeys(permissions, True)
             if permissions != self.permissions or level != self.level or not self.readable:
                 revoked = {k for k in before if before[k] and not permissions[k]} \
                     | ({"window_text"} if self.level == "window" and level != "window" else set())

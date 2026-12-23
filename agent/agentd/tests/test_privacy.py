@@ -619,6 +619,67 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
                 self.server.sync_privacy()
                 self.assertEqual({entry for entry,there in self.stored().items() if not there},gone)  # once
 
+    def test_a_start_whose_own_read_failed_deletes_at_the_next_read_what_a_start_that_read_deletes(self):
+        from infra import plugins
+        s,cancels=self.server,[]
+        s.character_agent=NS(cancel=lambda reason,**_:cancels.append(reason));self.addCleanup(setattr,s,'character_agent',None)
+        def facts():
+            return dict(s.memory.db.execute("SELECT fact_id,text FROM facts WHERE state IN ('active','candidate')"))
+        def held():
+            frames=sum(s.memory.db.execute('SELECT count(*) FROM '+table).fetchone()[0]
+                       for table in ('observation_frames','observation_content','observation_analyses'))
+            return self.stored(),frames,sorted(facts().values()),list(cancels)
+        def run(file,settings,kept_under,later='normal'):
+            """What is held once a start reads config.json as file, then the file reads as later and a sync runs."""
+            self.empty()
+            with s.memory.lock:
+                s.memory.db.execute('DELETE FROM facts');s.memory.db.execute('DELETE FROM facts_fts')
+                s.memory.db.execute('INSERT INTO observation_content VALUES (?,?,?,?)',('h','window text',None,1.0))
+                s.memory.db.execute('INSERT INTO observation_analyses VALUES (?,?,?,?,?,?)',('a','c',1.0,'r','{}','[]'))
+                s.memory.db.commit()
+            self.keep(scope_signature(*kept_under))
+            for kind in KINDS:  # as the extraction marks a memory from an observation that needed each
+                s.memory.add(f'seen through {kind}','observed_context',state='candidate',evidence=[f'requires:{kind}','agent_run:r'])
+            cancels.clear()
+            before=held()
+            self.start(False,False,FILES[file],settings)
+            if FILES[file][1]!='normal':
+                self.assertEqual(held(),before,f'{file}: nothing goes while the switches are unknown')
+                self.write(later,settings);s.sync_privacy()
+            return before,held()
+        with patch.dict(plugins.resolved,{'coding_sessions':False}):
+            on={**{'share_'+kind:True for kind in KINDS},'screen_context_level':'focused'}
+            # Kept by her observation service while Screen Awareness was on, without the coding sessions plug-in.
+            kept_under=({**self.scope(on)[0],'agent_sessions':False},'focused')
+            normal=run('normal',on,kept_under)[1]
+            before,owed=run('read, then corrupt',on,kept_under)
+            self.assertEqual(owed,normal)
+            stores,frames,kept,cancelled=owed
+            self.assertEqual((frames,kept,cancelled),before[1:])  # every stored observation and memory stays; no run is cancelled
+            self.assertTrue(stores['observations','memory'])
+            self.assertTrue(all(stores[kind,'work'] for kind in ('window_text','screenshots')))
+            # a revocation after the good read deletes as it does now
+            self.write('normal',{**on,'share_window_text':False});s.sync_privacy()
+            stores,frames,kept,cancelled=held()
+            self.assertEqual((stores['observations','memory'],frames,stores['window_text','work']),(False,0,False))
+            self.assertIn('context_changed',cancelled)
+            self.assertNotIn('seen through window_text',kept)
+            # a scope narrower than the stored one: what goes is what goes at a start that read
+            narrow={**on,'share_screenshots':False}
+            normal=run('normal',narrow,kept_under)[1]
+            owed=run('read, then corrupt',narrow,kept_under)[1]
+            # with no earlier read to compare, the switch turned off since the stored scope is also revoked as a running
+            # agentd revokes it: the memories extracted through it go and the run is cancelled
+            self.assertEqual(owed[:2],normal[:2])
+            self.assertEqual(owed[2],[text for text in normal[2] if text!='seen through screenshots'])
+            self.assertIn('context_changed',owed[3])
+            self.assertEqual((normal[0]['observations','memory'],normal[1]),(False,0))
+            # never readable: nothing goes
+            for later in ('corrupt','absent'):
+                before,after=run('read, then corrupt',on,kept_under,later)
+                s.sync_privacy()
+                self.assertEqual((after,held()),(before,before),later)
+
 
 PAUSE_EVENTS=('pause 1','pause 2','pause off','quiet 1','quiet 2','quiet off','meeting on','meeting off','1s','settle','restart')
 
