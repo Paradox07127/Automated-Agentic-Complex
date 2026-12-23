@@ -44,9 +44,9 @@ class Bridge:
 
 
 class Session:
-    """A scripted kernel: calls its tools in order, then ends with text; loop repeats the last call forever."""
-    def __init__(self, script, text='', loop=False, after=None):
-        self.script, self.text, self.loop, self.after = list(script), text, loop, after
+    """A scripted kernel: calls its tools in order, then ends with text."""
+    def __init__(self, script, text='', after=None):
+        self.script, self.text, self.after = list(script), text, after
         self.results, self.closed, self.cancelled_seen = [], False, False
 
     def stream(self, prompt, *, system_prompt, history, cancelled, tool_handler, run_id=None):
@@ -58,12 +58,12 @@ class Session:
                 self.cancelled_seen = True
                 yield {'type': 'result', 'success': False, 'subtype': 'cancelled'}
                 return
-            if index >= len(self.script) and not self.loop:
+            if index >= len(self.script):
                 if self.text:
                     yield {'type': 'text_delta', 'text': self.text}
                 yield {'type': 'result', 'success': True}
                 return
-            name, args = self.script[min(index, len(self.script) - 1)]
+            name, args = self.script[index]
             index += 1
             result = tool_handler(name, args)
             self.results.append((name, result))
@@ -77,9 +77,9 @@ class Session:
 
 class DesktopTaskTests(unittest.TestCase):
 
-    def run_task(self, *script, args=None, bridge=None, current=lambda: True, text='', loop=False, after=None, kernel=Session):
+    def run_task(self, *script, args=None, bridge=None, current=lambda: True, text='', after=None):
         self.bridge = bridge or Bridge()
-        self.session = kernel(script, text, loop, after)
+        self.session = Session(script, text, after)
         self.trace, self.factory_calls = [], []
         def factory(definitions, config):
             self.factory_calls.append((definitions, config))
