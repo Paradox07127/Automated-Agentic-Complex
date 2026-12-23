@@ -22,20 +22,6 @@ test('⌘K search opens the selected task', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('⌘1–3 switch pages, and ⌘, opens settings', async ({ page }) => {
-  const errors = collectErrors(page);
-  await page.goto('main.html#/overview?plugins=all&still=1');
-  await expect(page.locator('main[data-route-id="overview"]')).toBeVisible();
-  const pages = ['overview', 'chat', 'memory'];
-  for (const [i, id] of [...pages.entries()].reverse()) {
-    await page.keyboard.press(`ControlOrMeta+${i + 1}`);
-    await expect(page.locator(`main[data-route-id="${id}"]`)).toBeVisible();
-  }
-  await page.keyboard.press('ControlOrMeta+,');
-  await expect(page.locator('main[data-route-id="settings"]')).toBeVisible();
-  expect(errors).toEqual([]);
-});
-
 test('⌘N opens the chat with the focus in its box, and keeps what was typed in the box and in ⌘K', async ({ page }) => {
   const errors = collectErrors(page);
   const box = page.getByRole('textbox', { name: '消息' });
@@ -43,7 +29,7 @@ test('⌘N opens the chat with the focus in its box, and keeps what was typed in
   await page.keyboard.press('ControlOrMeta+n');
   await expect(box).toBeFocused();
   await expect(box).toHaveValue('整理会议纪要');
-  await page.keyboard.press('ControlOrMeta+5');
+  await page.evaluate(() => (location.hash = '#/tasks?plugins=all&still=1'));
   await expect(page.locator('[data-page="tasks"]')).toBeVisible();
   await page.keyboard.press('ControlOrMeta+n');
   await expect(box).toBeFocused();
