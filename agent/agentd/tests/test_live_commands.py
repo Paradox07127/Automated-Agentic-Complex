@@ -426,6 +426,8 @@ class DesktopStream(unittest.TestCase):
     def test_the_words_ask_first_inside_a_quote_or_a_plain_request_card_nothing(self):
         self.assertFalse(wants_confirmation("在备注填入「先问我」，再点保存"))
         self.assertFalse(wants_confirmation("点确认后再点保存"))
+        for text in ("先跟我确认一下，再点击审核", "先让我看一眼再提交", "等我同意再发送", "问过我再删", "Check with me, then click Send"):
+            self.assertTrue(wants_confirmation(text), text)
         self.after = lambda _: dict(verified=True)
         self.request("点保存草稿")
         self.emit("click", "保存草稿")
@@ -624,7 +626,7 @@ class DesktopStream(unittest.TestCase):
                 self.emit("say", said)
                 spoken = self.done()
                 self.assertTrue(spoken.startswith(said))
-                self.assertEqual(spoken.endswith(message("missing_steps", "zh-Hans")), not asks)
+                self.assertEqual(spoken.endswith(message("no_action", "zh-Hans")), not asks)
         self.assertEqual(self.dispatches, [])
 
     def test_an_app_opens_only_for_a_request_that_names_it_and_asks_nothing_more(self):

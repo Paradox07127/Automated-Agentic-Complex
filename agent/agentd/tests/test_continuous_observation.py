@@ -300,6 +300,9 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(self.db.execute('SELECT id FROM observation_frames').fetchall(),[(kept,)])
         self.assertEqual(self.db.execute('SELECT count(*) FROM observation_content').fetchone()[0],1)
         self.assertIn('new line',self.o.get(kept)['text'])
+        store=self.db.execute('PRAGMA database_list').fetchone()[2]
+        for path in (store,store+'-wal'):
+            with open(path,'rb') as file: self.assertNotIn(b'SYNTHETIC_OLD',file.read(),path)
 
     def test_a_kind_turned_off_and_on_again_shows_nothing_from_before_and_the_thread_deletes_it(self):
         self.filled()

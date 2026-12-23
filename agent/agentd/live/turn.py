@@ -133,6 +133,7 @@ _MESSAGES = {
     "unknown_result": ("上一步有没有生效我确认不了，先不重复操作。你看一眼后再告诉我。",
                        "I can't confirm whether the last step took effect, so I won't repeat it. Take a look and tell me.",
                        "前の操作が反映されたか確認できないので、繰り返しません。確認してから教えてください。"),
+    "no_action": ("这次我没有操作电脑。", "I did not operate the computer this time.", "今回はパソコンを操作していません。"),
     "missing_steps": ("还有步骤没有完成，请核对当前内容。", "Some requested steps are still missing. Please check the current content.", "未完了の手順があります。内容を確認してください。"),
     "step_limit": ("这次连续操作的步数到上限了，我先停下。请核对当前画面，需要的话让我继续。",
                    "I reached the step limit for one request and stopped. Check the window and ask me to continue if needed.",
@@ -1535,7 +1536,9 @@ class Turn:
             if self.mode == "act":
                 self.live.reactor.fade_actions()
             if self._said and not self.result and not self._answer:
-                self.result = "missing_steps"  # asked to act, and nothing was done
+                self.result = "missing_steps"
+            if self.result == "missing_steps" and not self.receipts:
+                self.result = "no_action"
             if self.result == "verified" and self.receipts and all("format" in r and r["verified"] for r in self.receipts):
                 self.result = "format"
             if not self._spoken and not self._answer and not self.result:

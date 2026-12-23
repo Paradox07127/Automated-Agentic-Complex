@@ -112,6 +112,8 @@ def delete_gone(memory, stopped):
         with memory.lock:
             _delete_batch(memory.db)
             memory.db.commit()
+            if memory.setting(GONE) is None:
+                memory.db.truncate_wal()
 
 
 def delete_stored_since(db, cutoff):
