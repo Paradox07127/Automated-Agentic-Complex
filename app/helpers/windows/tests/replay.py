@@ -562,7 +562,7 @@ def control_pipe(checks, scratch, desktop):
 
 def microphone(checks, scratch, desktop):
     """The real microphone is open from mic.start to mic.stop only; a WAV as the microphone (AC_HELPER_MIC_WAV) shows the
-    end of a recording nobody speaks into and of one cancelled while it starts."""
+    end of a recording nobody speaks into, of one cancelled while it starts and of one paused before it."""
     quiet = {'AC_HELPER_MIC_WAV': silence(scratch / 'quiet.wav')}
     for label, env in (('the default input', {}), ('a WAV', quiet)):
         with session(checks, label, **env) as helper, session(checks, 'microphone watcher') as watcher:
@@ -593,6 +593,13 @@ def microphone(checks, scratch, desktop):
         checks.expect(heard == {'session': 'q-1', 'heard': False} and took >= 1.9 and got.get('text') == ''
                       and not any(e['event'] == 'speech.started' for e in helper.events),
                       'a recording nobody speaks into ends after no_speech_ms', f'event {heard} at {took:.1f} s, stop {got}')
+    with session(checks, 'paused microphone', AC_HELPER_MIC_WAV=silence(scratch / 'paused.wav', 30)) as helper:
+        helper.ask('mic.pause', session='p-1', on=True)
+        got = helper.ask('mic.start', session='p-1', locale='en-US', transcribe=False, level_events=True)
+        paused = helper.event('mic.level', 1)
+        helper.ask('mic.pause', session='p-1', on=False)
+        checks.expect(got.get('session') == 'p-1' and paused is None and helper.event('mic.level', 5),
+                      'a paused recording takes in no sound until it goes on', f'{got}, level while paused {paused}')
     with session(checks, 'cancelled microphone', **quiet) as helper:
         request = helper.start('mic.start', session='c-1', locale='zh-CN')
         time.sleep(0.1)  # the recognizer loads

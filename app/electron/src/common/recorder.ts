@@ -58,7 +58,8 @@ interface RecorderPorts {
   log(line: string): void;
 }
 
-interface Take { session: string; sink: TakeSink; opening: AbortController; open: boolean; said: boolean }
+/** `asked`: mic.start went out. */
+interface Take { session: string; sink: TakeSink; opening: AbortController; asked: boolean; open: boolean; said: boolean }
 
 /** Chinese characters and full-width punctuation. */
 const CHINESE = '[\\u3000-\\u303f\\u3400-\\u4dbf\\u4e00-\\u9fff\\uf900-\\ufaff\\uff00-\\uffef\\u{20000}-\\u{2ffff}]';
@@ -116,7 +117,7 @@ export class Recorder {
   /** Null once the microphone is open. */
   async start(sink: TakeSink, o: TakeOptions): Promise<StartFailure | null> {
     if (this.take !== null) return 'mic_busy';
-    const t: Take = { session: `take-${++this.sessions}`, sink, opening: new AbortController(), open: false, said: false };
+    const t: Take = { session: `take-${++this.sessions}`, sink, opening: new AbortController(), asked: false, open: false, said: false };
     this.set(t);
     const why = await this.open(t, o);
     if (why !== null) {
@@ -162,6 +163,7 @@ export class Recorder {
     if (inputs?.ok && inputs.result.devices.length === 0) return this.failed('mic.devices', 'no_audio_device');
     await o.opening?.();
     if (gone()) return 'cancelled';
+    t.asked = true;
     const device = this.ports.device();
     const reply = await helper.request('mic.start', { session: t.session, locale, ...(t.sink.level && { level_events: true }),
       ...(o.preview && { live_preview: true }), ...(device && { device }), ...(this.keep !== 'key' && { end_silence_ms: END_SILENCE_MS, no_speech_ms: NO_SPEECH_MS }) },
@@ -193,6 +195,16 @@ export class Recorder {
     this.ports.log(`VOICE failed ${op} ${code}`);
     if (code === 'permission_denied') this.mic = 'denied';
     return oneOf(HELPER_CODES, code) ? code : 'failed';
+  }
+
+  /** `on` keeps what is said from now on out of a take whose microphone still opens: mic.start answers only once the
+   *  recogniser is there, seconds after the input opened. */
+  pause(on: boolean): void {
+    const t = this.take;
+    if (t === null || !t.asked || t.open) return;
+    void this.ports.helper.request('mic.pause', { session: t.session, on }).then((reply) => {
+      if (!reply.ok) this.ports.log(`VOICE failed mic.pause ${reply.error.code}`);
+    });
   }
 
   /** Ends the open take with its words. */

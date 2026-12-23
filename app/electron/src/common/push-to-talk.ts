@@ -80,7 +80,7 @@ const MODEL_POLL_MS = 500;
 
 /** The ops push-to-talk calls on the hot key, the model and the microphone. The Mac helper leaves out the microphone and the
  *  model below macOS 26: voice is then off, and no key is registered. */
-const NEEDED_OPS = ['ptt.register', 'ptt.unregister', 'speech.model', 'mic.start', 'mic.stop'];
+const NEEDED_OPS = ['ptt.register', 'ptt.unregister', 'speech.model', 'mic.start', 'mic.pause', 'mic.stop'];
 
 /** The helper connection's own failures: they do not say which key the helper holds. */
 export const UNSURE = ['helper_timeout', 'protocol_error', 'helper_exited'] as const;
@@ -619,6 +619,7 @@ export class PushToTalk {
     if (this.phase !== 'idle') {
       // The key is held again, so the earlier release no longer counts.
       if (this.phase === 'starting') {
+        this.recorder.pause(false);
         this.releasedAt = null;
         this.dropAs = null;
       }
@@ -864,6 +865,7 @@ export class PushToTalk {
         return;
       case 'starting':
         this.releasedAt ??= this.ports.now();
+        this.recorder.pause(true);
         return;
       case 'recording':
         this.releasedAt = this.ports.now();

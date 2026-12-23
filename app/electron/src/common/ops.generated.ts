@@ -165,6 +165,7 @@ export interface HelperResults {
   'mic.devices': { devices: C12AudioDevice[] };
   'audio.outputs': { devices: C12AudioDevice[] };
   'mic.start': { session: string; locale: string; device: string | null };
+  'mic.pause': { paused: boolean };
   'mic.stop': { session: string; text: string };
   'speech.model': { state: 'ready' | 'missing' | 'unsupported'; bytes: number | null; source: string };
   'speech.fetch': { session: string };
@@ -281,6 +282,7 @@ const RESULTS: { readonly [K in HelperOp]: (v: Record<string, unknown>) => boole
   'mic.devices': (v) => Array.isArray(v.devices) && v.devices.every((i1: unknown) => isC12AudioDevice(i1)),
   'audio.outputs': (v) => Array.isArray(v.devices) && v.devices.every((i1: unknown) => isC12AudioDevice(i1)),
   'mic.start': (v) => typeof v.session === 'string' && typeof v.locale === 'string' && (typeof v.device === 'string' || v.device === null),
+  'mic.pause': (v) => typeof v.paused === 'boolean',
   'mic.stop': (v) => typeof v.session === 'string' && typeof v.text === 'string',
   'speech.model': (v) => (['ready', 'missing', 'unsupported'] as unknown[]).includes(v.state) && (Number.isInteger(v.bytes) || v.bytes === null) && typeof v.source === 'string',
   'speech.fetch': (v) => typeof v.session === 'string',

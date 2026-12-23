@@ -61,6 +61,7 @@ function setup(o: { sharedVoice?: () => SharedVoicePress | null; name?: string; 
     'speech.fetch': (p) => ok({ session: p.session }),
     'mic.devices': ok({ devices: [{ id: 'm1', name: 'Mic', default: true }] }),
     'mic.start': (p) => ok({ session: p.session, locale: 'zh-CN' }),
+    'mic.pause': (p) => ok({ paused: p.on }),
     'mic.stop': (p) => ok({ session: p.session, text: '  明天 下午\n三点 开会 ', duration_ms: 900 }),
     ...o.helper,
   };
@@ -408,12 +409,13 @@ test('the microphone opens once agentd holds her voice, and without its answer a
   }
 });
 
-test('a release while the microphone starts stops it once it runs; a press again before that keeps it going', async () => {
+test('a release while the microphone starts records nothing more and stops it once it runs; a press again before that keeps it going', async () => {
   let started = later<FakeAnswer>();
   const s = setup({ helper: { 'mic.start': () => started.promise } });
   await s.up();
   await s.hold(500);
-  assert.ok(!s.ops().includes('mic.stop'));
+  const { session } = s.requests.find(([op]) => op === 'mic.start')![1];
+  assert.deepEqual(s.requests.at(-1), ['mic.pause', { session, on: true }]);
   started.resolve(ok({ session: 's', locale: 'zh-CN' }));
   await s.settle(20);
   assert.ok(s.ops().includes('mic.stop'), 'stopped as soon as it started');
@@ -427,6 +429,7 @@ test('a release while the microphone starts stops it once it runs; a press again
   started.resolve(ok({ session: 's', locale: 'zh-CN' }));
   await again.settle(20);
   assert.ok(!again.ops().includes('mic.stop'), 'held again');
+  assert.deepEqual(again.requests.filter(([op]) => op === 'mic.pause').map(([, p]) => p.on), [true, false]);
   assert.equal(again.last()?.phase, 'listening');
 });
 

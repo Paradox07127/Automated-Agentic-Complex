@@ -100,6 +100,7 @@ enum Ops {
             table["speech.model"] = Handler(cancellable: SpeechModel.model)
             table["speech.fetch"] = Handler(run: SpeechModel.fetch)
             table["mic.start"] = Handler(committing: Mic.start, answered: Mic.answered)
+            table["mic.pause"] = Handler(run: Mic.pause)
             table["mic.stop"] = Handler(run: Mic.stop)
         }
         return table
