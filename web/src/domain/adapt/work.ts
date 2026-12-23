@@ -124,7 +124,6 @@ export function fromDelivery(w: WireDelivery): Delivery {
     redacted: w.redacted,
     state: w.state,
     produced_at: secToMs(w.produced_at),
-    presented_at: secToMsOrNull(w.presented_at),
     artifacts: w.artifacts.map(fromArtifact),
   };
 }

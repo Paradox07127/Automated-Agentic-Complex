@@ -111,17 +111,19 @@ test('the guide saves only its own rows, at once, restarts agentd for a row the 
   const dir = tempDir();
   try {
     const g = closing(dir, { plugins: { light_ai: false } });
-    assert.deepEqual(await call(g.ops, 'settings.save', [{ 'plugins.light_ai': true }]), { ok: true, value: { restart: 'backend', notApplied: [] } });
+    assert.deepEqual(await call(g.ops, 'settings.save', [{ 'plugins.light_ai': true }]), { ok: true, value: { restart: 'backend', values: { 'plugins.light_ai': true }, notApplied: [] } });
     assert.deepEqual(g.config(), { plugins: { light_ai: true } });
     t.mock.timers.tick(2000);
     assert.equal(g.restarts(), 1);
-    assert.deepEqual(await call(g.ops, 'settings.save', [{ hk_ptt: '⌃⌥V' }]), { ok: true, value: { restart: 'none', notApplied: [] } });
+    assert.deepEqual(await call(g.ops, 'settings.save', [{ hk_ptt: '⌃⌥V' }]), { ok: true, value: { restart: 'none', values: { hk_ptt: '⌃⌥V' }, notApplied: [] } });
     t.mock.timers.tick(2000);
     assert.equal(g.restarts(), 1, 'a hot key needs no restart');
-    assert.deepEqual(await call(g.ops, 'settings.save', [{ 'plugins.harness_bridge': true }]), { ok: true, value: { restart: 'backend', notApplied: [] } });
+    assert.deepEqual(await call(g.ops, 'settings.save', [{ 'plugins.harness_bridge': true }]), { ok: true, value: { restart: 'backend', values: { 'plugins.harness_bridge': true }, notApplied: [] } });
     t.mock.timers.tick(2000);
     assert.equal(g.restarts(), 2, 'a local kernel the guide picks runs on the bridge');
-    assert.deepEqual(await call(g.ops, 'settings.save', [{ 'rnd.quality': 'low' }]), { ok: true, value: { restart: 'avatar', notApplied: [] } });
+    const tier = await call(g.ops, 'settings.save', [{ 'rnd.quality': 'low' }]) as { value: { restart: string; values: Record<string, unknown> } };
+    assert.equal(tier.value.restart, 'avatar');
+    assert.deepEqual([tier.value.values['rnd.quality'], tier.value.values['rnd.aa'], tier.value.values['rnd.bloom']], ['low', 'smaa', false]);
     assert.equal(g.config().render_quality, 'low');
     for (const id of ['plugins.computer_use', 'login', 'kernel']) {
       assert.deepEqual(await call(g.ops, 'settings.save', [{ mute: true, [id]: true }]),

@@ -29,6 +29,8 @@ export interface SettingsSnapshot {
 
 interface SettingsSaveResult {
   restart: 'none' | 'avatar' | 'backend';
+  /** What the asked rows, and those the save changed with them (a 画质总档's rows, or 自定义), now hold. */
+  values: Record<SettingId, SettingValue>;
   notApplied: SettingId[];
   /** A failure code; the save wrote nothing. */
   error?: string;

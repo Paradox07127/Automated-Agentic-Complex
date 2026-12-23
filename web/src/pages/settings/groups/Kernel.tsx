@@ -318,8 +318,6 @@ function OtherSections({ acp, routes, mainKey, models: kernelModels, llm }: { ac
   const c = useControls();
   const selected = String(model.value('kernel'));
   const isAcp = selected === 'acp';
-  // An ACP agent and Claude Code use only their own login.
-  const ownLogin = isAcp || selected === 'claude';
   const savedAgent = runtime!.wire.acp_agent;
   // DeepSeek Harness has no ACP sign-in: its own choice of the DeepSeek account or the app's DeepSeek key.
   const dsh = isAcp && model.value('acpAgent') === 'deepseek-harness';
@@ -360,7 +358,6 @@ function OtherSections({ acp, routes, mainKey, models: kernelModels, llm }: { ac
           />
         )}
         {loginShown && <KernelLoginRow backend={dsh ? 'deepseek' : selected} methods={dsh ? [] : savedMethods} />}
-        {!ownLogin && <ProviderRow />}
         {!acctShown && !loginShown && <p className={styles.note}>{t('kernel.acpOwnLogin')}</p>}
         {llm}
       </StepFold>
@@ -391,14 +388,14 @@ function ProviderRow() {
   const pick = (x: string) => {
     const need = profiles.find((p) => p.id === x)?.auth_source;
     // The default account hides the runtime model row; a model left there would still override the connection's.
-    model.set('provider', x, { ...(need && { acct: need }), ...(x === '' && model.value('kernel') === 'pi' && { mainModel: '' }) });
+    model.set('provider', x, { ...(need && { acct: need }), ...(x === '' && { mainModel: '' }) });
   };
   return (
     <SetRow
       id="provider"
       title={labelOf('provider')}
       desc={i18next.t('settings:rowDesc.provider')}
-      control={<Select label={labelOf('provider')} value={String(model.value('provider') ?? '')} options={providerOptions(String(model.value('kernel')), profiles)} disabled={ro || agentdOff} onChange={pick} />}
+      control={<Select label={labelOf('provider')} value={String(model.value('provider') ?? '')} options={providerOptions(profiles)} disabled={ro || agentdOff} onChange={pick} />}
     />
   );
 }

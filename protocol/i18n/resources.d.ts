@@ -717,14 +717,7 @@ export interface Resources {
     },
     "settings": {
       "configUnreadable": "设置文件无法读取，可能已损坏或正被其他程序改动。请稍后再改一次；仍不行请在「设置 › 关于」复制诊断信息",
-      "restart": {
-        "none": "立即生效",
-        "avatar": "正在重载角色画面",
-        "backend": "重启后台服务后生效"
-      },
-      "failed": "{{fail}}：{{reason}}",
-      "saved": "{{ok}} │ {{restart}}",
-      "notApplied_other": "{{names}}须重启 Agentic Complex 后生效"
+      "noResponse": "应用设置服务无响应"
     },
     "rows": {
       "light": {
@@ -2558,8 +2551,6 @@ export interface Resources {
       "denied": "已拒绝",
       "expired": "已过期",
       "produced": "已产出",
-      "presented": "已送达",
-      "viewed": "已查看",
       "warning": "注意",
       "blocked": "已阻塞",
       "accepted": "已接受",
@@ -4358,7 +4349,7 @@ export interface Resources {
       "sourceGone": "该来源已过期、已被排除或无读取权限",
       "imageGone": "该截图已过期或无读取权限",
       "back": "返回片段",
-      "briefNote": "每日完整经过可在「每日简报」中查看",
+      "briefNote": "每个应用当天用了多久，可在「每日简报」中查看",
       "toBrief": "前往简报 ›",
       "evidenceTitle": "观察证据",
       "time": "时间",
@@ -4496,7 +4487,6 @@ export interface Resources {
       "switching": "角色切换中",
       "editBusy": "上一项修改尚未完成",
       "importing": "导入中",
-      "saveFailed": "未能保存「{{label}}」",
       "playFailed": "播放失败：角色没有确认开始播放。请确认角色已显示在桌面后重试",
       "stopFailed": "停止失败：{{reason}}",
       "previewControlFailed": "预览控制失败：{{reason}}",
@@ -6143,7 +6133,6 @@ export interface Resources {
         "productLogin": "在应用内登录"
       },
       "defaultAccount": "默认账号",
-      "inherit": "沿用 AI 引擎配置",
       "archive": {
         "7d": "7 天",
         "30d": "30 天",
@@ -6178,8 +6167,7 @@ export interface Resources {
         "thinking": "思考",
         "priced": "有目录价格",
         "unpriced": "不计价"
-      },
-      "modelDefault": "模型默认"
+      }
     },
     "api": {
       "noNative": "设置服务无响应",
@@ -6274,8 +6262,7 @@ export interface Resources {
       "voiceNeedsMacos": "语音输入需要 macOS 26 或更新"
     },
     "overlays": {
-      "failed": "未能完成「{{action}}」：{{reason}}。请再试一次；反复出现时复制诊断信息",
-      "busy": "正在处理…"
+      "failed": "未能完成「{{action}}」：{{reason}}。请再试一次；反复出现时复制诊断信息"
     },
     "page": {
       "nativeRo": "读取设置失败，这一组暂不能修改",
@@ -6316,7 +6303,7 @@ export interface Resources {
       "notSaved": "未能保存「{{what}}」：{{reason}}",
       "savedNeedsRestart": "已保存，{{list}}须重启 Agentic Complex 后生效",
       "changed": "已更改「{{label}}」",
-      "restartFailed": "未能重启后台服务：桌面端无响应",
+      "changedAgain": "「{{label}}」已被再次修改，未执行撤销",
       "keyCleared": "模型服务地址已更改，原来的 API Key 已清除，请在「API Key」一行重新填写",
       "defaults": "默认设置"
     },
@@ -6368,7 +6355,6 @@ export interface Resources {
       "switchOff": "关闭「{{name}}」",
       "switchRow": "更改「{{name}}」",
       "resetPage": "恢复这一页的默认值",
-      "saving": "正在保存更改",
       "regionPage": "本页设置",
       "back": "返回",
       "resetNone": "这一页已经是默认值",
@@ -7272,10 +7258,6 @@ export interface Resources {
       "signedIn": "已登录",
       "notSignedIn": "未登录",
       "token": "令牌",
-      "pasteToken": "粘贴令牌",
-      "tokenSaved": "令牌已保存",
-      "tokenSaveFailed": "未能保存令牌：{{error}}",
-      "tokenDeleteFailed": "未能删除令牌：{{error}}",
       "notReadBackend": "尚未读取后台服务配置",
       "readBackendFailed": "未能读取后台服务配置：{{error}}。离开此页再回来即可重试",
       "readBackendNoService": "未能读取后台服务配置：后台服务尚未启用这项服务，通常是插件刚开启、后台服务还没重启。后台服务重启后会自动重新读取",
@@ -7329,9 +7311,7 @@ export interface Resources {
       },
       "fonts": {
         "desc": "HarmonyOS Sans SC │ HarmonyOS Sans 字体许可协议；Material Symbols │ Apache 2.0",
-        "title": "字体许可",
-        "note": "本应用使用 HarmonyOS Sans SC 字体（Copyright 2021 Huawei Device Co., Ltd.），按 HarmonyOS Sans Fonts License Agreement 原样随应用打包，许可原文随应用附在 licenses/HarmonyOS-Sans-LICENSE.txt；Material Symbols 按 Apache License 2.0。",
-        "ok": "知道了"
+        "note": "本应用使用 HarmonyOS Sans SC 字体（Copyright 2021 Huawei Device Co., Ltd.），按 HarmonyOS Sans Fonts License Agreement 原样随应用打包，许可原文随应用附在 licenses/HarmonyOS-Sans-LICENSE.txt；Material Symbols 按 Apache License 2.0。"
       },
       "dev": {
         "desc": "显示诊断页与开发者设置项",
@@ -7407,9 +7387,6 @@ export interface Resources {
       "none": "当前无可用设置项",
       "restarting": "正在重启角色画面…",
       "restartFailed": "未能重启角色画面：角色没有响应。请稍后再试；仍不行请在「设置 › 关于」复制诊断信息",
-      "saveFailed": "未能保存「{{label}}」",
-      "changedAgain": "「{{label}}」已被再次修改，未执行撤销",
-      "resetFailed": "未能恢复这一页的默认值",
       "desktopOperator": "桌面角色",
       "offline": "角色画面未运行，修改将在重启角色画面后生效",
       "restartProcess": "重启角色画面"
@@ -7907,7 +7884,7 @@ export interface Resources {
       "noKeyNeeded": "本机连接无需配置密钥",
       "keySavedIn": "密钥已保存于「设置 › AI 引擎 › 自建模型接口」",
       "fillIn": "请在「设置 › AI 引擎 › 自建模型接口」填写地址与 API Key",
-      "thinkInfo": "等级越高，模型推理越充分，复杂问题回答更准确，但响应耗时与 Token 用量也会相应增加。",
+      "thinkInfo": "等级越高，模型推理越充分，复杂问题回答更准确，但响应耗时与 Token 用量也会相应增加。「应用默认」在内置引擎上不做额外思考，直接回答。",
       "servedWindow": "这个模型现在一次能读 {{n}} 个 token",
       "servedWindowSmall": "太少，角色设定会送不全：在 Ollama 的设置里把上下文长度调到 16384 或更大"
     },
@@ -7984,8 +7961,6 @@ export interface Resources {
         "invalid_motion_format": "返回值非有效动作数据",
         "retarget_failed": "未能重定向到当前角色"
       },
-      "motionTokenDeleted": "已删除动作生成服务令牌",
-      "mocapTokenDeleted": "已删除动捕服务令牌",
       "motionOn": "已开启对话实时动作生成",
       "motionOff": "已切换为仅使用角色动作",
       "motionSaveFailed": "未能更新动作生成设置：{{error}}",
@@ -8228,17 +8203,12 @@ export interface Resources {
     },
     "ttsSecret": {
       "token": {
-        "saved": "令牌已保存",
-        "saveFailed": "未能保存令牌：{{error}}",
         "stored": "令牌仅保存于后台服务，不予回显",
         "info": "令牌仅保存于后台服务；更改{{service}}地址后将自动清除旧令牌。"
       },
       "apiKey": {
-        "saved": "API Key 已保存",
-        "saveFailed": "未能保存 API Key：{{error}}",
         "stored": "API Key 仅保存于后台服务，不予回显",
-        "info": "API Key 仅保存于后台服务；更改{{service}}地址后将自动清除旧 API Key。",
-        "paste": "粘贴 API Key"
+        "info": "API Key 仅保存于后台服务；更改{{service}}地址后将自动清除旧 API Key。"
       }
     },
     "speakWhen": {
@@ -8264,8 +8234,7 @@ export interface Resources {
       "fetchVia": "读网页：{{via}}",
       "readFailed": "读取失败：{{error}}",
       "url": "服务地址",
-      "key": "API 密钥",
-      "pasteKey": "粘贴密钥"
+      "key": "API 密钥"
     },
     "soundOutput": {
       "desc": "{{ta}}说话、脚步声和舞蹈音乐从这个设备播放",
@@ -8282,6 +8251,17 @@ export interface Resources {
       "noPermission": "未授予麦克风权限，请先前往开启",
       "readFailed": "没能读取麦克风列表。请确认麦克风已连接，再打开此列表重试",
       "none": "没有找到麦克风，按住说话无法录音。请接上麦克风，接好后这里会自动更新"
+    },
+    "token": {
+      "saved": "令牌已保存",
+      "saveFailed": "未能保存令牌：{{error}}",
+      "removeTitle": "确认移除{{name}}的令牌？",
+      "removeWarning": "此操作将立即删除令牌且不可撤销",
+      "removeNote": "若该服务要求验证，移除后将无法使用，直至重新填写。",
+      "removed": "已移除令牌",
+      "removeFailed": "未能移除令牌：{{error}}",
+      "placeholderReplace": "输入新令牌以替换",
+      "placeholderPaste": "粘贴令牌"
     }
   };
   "settingsItems": {

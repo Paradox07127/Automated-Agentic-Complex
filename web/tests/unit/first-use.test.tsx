@@ -1,5 +1,5 @@
-// A choice whose component is not in the app: asked with its size, saved only once its install is done, and never silent. One that is
-// on already downloads by itself at the start.
+// A choice whose component is not in the app: asked with its size, handed to the shell with what to save after it
+// (app/electron/test/start-installs.test.ts), and never silent.
 import { useState, type ReactNode } from 'react';
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
@@ -14,6 +14,8 @@ import { FeaturesPage } from '../../src/pages/features/Page';
 import { ServiceCards, useServices } from '../../src/pages/settings/groups/ServicesData';
 import { CmdPalette } from '../../src/shell/CmdPalette';
 import type { PluginFlipRequest } from '../../src/shell/CmdPalette.data';
+import { useFirstUses } from '../../src/pages/settings/groups/Components';
+import { followInstalls } from '../../src/pages/settings/firstUse';
 import { FlipHost } from '../../src/pages/settings/FlipHost';
 import { Layout } from '../../src/shell/Layout';
 import { visibleRoutes } from '../../src/shell/registry';
@@ -30,35 +32,33 @@ const entry = (id: string, title: string): WireComponentEntry => ({
 
 /** agentd's store and the shell's components: nothing in the app, an index with both. */
 let app: { used: ComponentInUse[]; body: WireComponents };
-/** Every settings.save and POST /components/…, in order. */
+/** Every settings.save and every ask to the shell or for the index, in order. */
 let sent: unknown[][];
-const job = (state: WireComponentJob['state'], over: Partial<WireComponentJob> = {}) => {
-  const at = { ...app.body.jobs[0]!, state, ...over };
-  app.body = { ...app.body, jobs: [at], store: { installed: state === 'done' ? [{ id: at.id, version: at.version, bytes: 1, files: 1, platform: 'macos-arm64', broken: null }] : [] } };
-};
+/** The shell says how its downloads are. */
+let tell: (installs: StartInstalls) => Promise<void>;
+const at = (id: string, state: WireComponentJob['state'], reason: string | null = null): WireComponentJob => ({ id, version: '1.0.0', op: 'install', state, fraction: 0.42, reason });
 
 function bridge() {
   const reply = () => ({ status: 200, body: app.body });
   const routes: MockRoute[] = [
     { method: 'GET', path: '/components', handler: reply },
     { method: 'POST', path: '/components/refresh', handler: () => (sent.push(['refresh']), reply()) },
-    { method: 'POST', path: '/components/install', handler: ({ body }) => {
-      const { id, version } = body as { id: string; version: string };
-      sent.push(['install', id]);
-      app.body = { ...app.body, jobs: [{ id, version, op: 'install', state: 'downloading', fraction: 0.42, reason: null }] };
-      return reply();
-    } },
-    { method: 'POST', path: '/components/cancel', handler: () => (sent.push(['cancel']), (app.body = { ...app.body, jobs: [] }), reply()) },
   ];
   const fake = window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes });
-  const { save } = fake.settings;
-  fake.components.list = async () => app.used;
-  // The shell starts agentd again with a save.
-  fake.settings.save = (changes) => {
-    sent.push(['save', changes]);
-    app.used = app.body.jobs.filter((j) => j.state === 'done').map((j) => ({ id: j.id, version: j.version, bytes: 1, source: 'store' }));
-    return save(changes);
+  const { save } = fake.settings, { onRuntime } = fake.app;
+  const tellers = new Set<(installs: StartInstalls) => void>();
+  fake.app.onRuntime = (cb) => {
+    let last: RuntimeSnapshot | null = null, installs: StartInstalls = {};
+    const teller = (next: StartInstalls) => { installs = next; if (last) cb({ ...last, installs }); };
+    tellers.add(teller);
+    const off = onRuntime((s) => { last = s; cb({ ...s, installs }); });
+    return () => { tellers.delete(teller); off(); };
   };
+  tell = (installs) => act(async () => { for (const t of tellers) t(installs); await vi.advanceTimersByTimeAsync(0); });
+  fake.components.list = async () => app.used;
+  fake.components.install = async (id, changes) => { sent.push(['install', id, changes]); void tell({ [id]: at(id, 'downloading') }); return null; };
+  fake.components.cancel = async (id) => { sent.push(['cancel', id]); void tell({}); return true; };
+  fake.settings.save = (changes) => (sent.push(['save', changes]), save(changes));
   sent = [];
 }
 
@@ -74,6 +74,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  useFirstUses.setState({}, true);
   pluginsReset();
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -94,14 +95,17 @@ describe('GPT-SoVITS with 应用内置', () => {
     await pass(0);
     return host;
   }
-  beforeEach(() => void render(<ToastHost />));
+  beforeEach(() => {
+    render(<ToastHost />);
+    followInstalls();
+  });
   const pick = async () => {
     await click(screen.getByRole('button', { name: '语音合成接口' }));
     await click(screen.getByRole('option', { name: 'GPT-SoVITS 接口' }));
   };
   const line = () => screen.getByRole('group', { name: 'GPT-SoVITS 引擎' });
 
-  it('asks with the size, shows the progress, and saves the choice once, when the install is done', async () => {
+  it('asks with the size, hands the choice to the shell, and tells once it is installed', async () => {
     await draw();
     await pick();
     expect(screen.getByRole('dialog', { name: '先下载 GPT-SoVITS 引擎？' }).textContent).toContain('100 MB');
@@ -109,14 +113,13 @@ describe('GPT-SoVITS with 应用内置', () => {
     await go();
     await pass();
     expect(line().textContent).toContain('42%');
-    expect(sent).toEqual([['install', 'voice.gsv']]);
-    job('done');
-    await pass();
-    await pass(5000);
-    expect(sent).toEqual([['install', 'voice.gsv'], ['save', { voiceProvider: 'gsv_cpp' }]]);
+    app.used = [{ id: 'voice.gsv', version: '1.0.0', bytes: 1, source: 'store' }];
+    await tell({});
+    expect(screen.getByText(/GPT-SoVITS 引擎.*已/)).toBeTruthy();
+    expect(sent).toEqual([['install', 'voice.gsv', { voiceProvider: 'gsv_cpp' }]]);
   });
 
-  it('saves nothing after 取消 or a failure, says why, and downloads again on 重试', async () => {
+  it('says that a download was canceled or why it failed, and asks again on 重试', async () => {
     await draw();
     await pick();
     await go();
@@ -124,34 +127,22 @@ describe('GPT-SoVITS with 应用内置', () => {
     expect(screen.getByText('已取消下载 GPT-SoVITS 引擎，没有改动')).toBeTruthy();
     await pick();
     await go();
-    job('failed', { reason: 'disk_space' });
-    await pass();
+    await tell({ 'voice.gsv': at('voice.gsv', 'failed', 'disk_space') });
     expect(line().textContent).toContain('安装失败：磁盘空间不足');
-    expect(sent).toEqual([['install', 'voice.gsv'], ['cancel'], ['install', 'voice.gsv']]);
     await click(within(line()).getByRole('button', { name: '重试' }));
     expect(screen.getByRole('dialog').textContent).toContain('100 MB');
+    expect(sent.map(([what]) => what)).toEqual(['install', 'cancel', 'install']);
   });
 
-  it('saves the choice with the page left, shows the progress on return, and tells a failure there on any page', async () => {
+  it('shows the progress again on return, and tells a failure in a notice while the page is left', async () => {
     const host = await draw();
     await pick();
     await go();
     host.unmount();
-    await pass();
     const back = await draw();
     expect(line().textContent).toContain('42%');
     back.unmount();
-    job('done');
-    await pass();
-    expect(sent).toEqual([['install', 'voice.gsv'], ['save', { voiceProvider: 'gsv_cpp' }]]);
-
-    app.used = [];
-    const again = await draw();
-    await pick();
-    await go();
-    again.unmount();
-    job('failed', { reason: 'sha256' });
-    await pass();
+    await tell({ 'voice.gsv': at('voice.gsv', 'failed', 'sha256') });
     expect(screen.getByText(/GPT-SoVITS 引擎.*校验不符/)).toBeTruthy();
   });
 
@@ -172,18 +163,6 @@ describe('GPT-SoVITS with 应用内置', () => {
     expect(screen.getByRole('dialog').textContent).toContain('100 MB');
   });
 
-  it('downloads again when the backend restarted under it', async () => {
-    await draw();
-    await pick();
-    await go();
-    app.body = { ...app.body, jobs: [] };
-    await pass();
-    expect(line().textContent).toContain('42%');
-    job('done');
-    await pass();
-    expect(sent).toEqual([['install', 'voice.gsv'], ['install', 'voice.gsv'], ['save', { voiceProvider: 'gsv_cpp' }]]);
-  });
-
   it('still leads to a service of the user\'s own without the download', async () => {
     await draw();
     await pick();
@@ -200,20 +179,19 @@ describe('和角色打牌', () => {
     await pluginsSaved();
     sent = [];
     const router = createRouter({ routeTree: createRootRoute({ component: () => node }), history: createMemoryHistory({ initialEntries: ['/?still=1&item=plugins.card_game'] }) });
+    followInstalls();
     render(<WithQuery><RouterProvider router={router} /><ToastHost /></WithQuery>);
     await pass(0);
   }
 
-  it('is off until the card table is installed, then on', async () => {
+  it('is turned on by the shell once the card table is installed', async () => {
     await page();
     await click(await within(await screen.findByRole('complementary')).findByRole('button', { name: '开启' }));
     expect(screen.getByRole('dialog', { name: '先下载牌桌素材？' }).textContent).toContain('100 MB');
     await go();
     await pass();
     expect(screen.getByRole('complementary').textContent).toContain('42%');
-    job('done');
-    await pass();
-    expect(sent).toEqual([['install', 'props.cardtable'], ['save', { 'plugins.card_game': true }]]);
+    expect(sent).toEqual([['install', 'props.cardtable', { 'plugins.card_game': true }]]);
   });
 
   it('stops the download from its details', async () => {
@@ -223,7 +201,7 @@ describe('和角色打牌', () => {
     await go();
     await pass();
     await click(within(panel).getByRole('button', { name: '取消下载牌桌素材' }));
-    expect(sent).toEqual([['install', 'props.cardtable'], ['cancel']]);
+    expect(sent.map(([what]) => what)).toEqual(['install', 'cancel']);
   });
 
   it('turned on in ⌘K without the card table asks to download it, and saves nothing before', async () => {
@@ -241,14 +219,6 @@ describe('和角色打牌', () => {
 
 it('shows the shell\'s own downloads in their details with 取消, tells how each ended', async () => {
   stubMatchMedia();
-  const fake = window.agenticComplex!;
-  let tell: (installs: StartInstalls) => Promise<void> = async () => {};
-  const { onRuntime } = fake.app;
-  fake.app.onRuntime = (cb) => onRuntime((s: RuntimeSnapshot) => {
-    const before = tell;
-    tell = async (installs) => (await before(installs), act(async () => cb({ ...s, installs })));
-    cb(s);
-  });
   const root = createRootRoute({ component: Layout });
   const router = createRouter({
     routeTree: root.addChildren([createRoute({ getParentRoute: () => root, path: '/chat', component: () => <p>chat</p> }), createRoute({ getParentRoute: () => root, path: '/features', component: FeaturesPage })]),
@@ -259,14 +229,12 @@ it('shows the shell\'s own downloads in their details with 取消, tells how eac
   sent = [];
   render(<RouterProvider router={router} />, { wrapper: WithQuery });
   await screen.findByText('chat');
-  const at = (id: string, state: WireComponentJob['state'], reason: string | null = null): WireComponentJob => ({ id, version: '1.0.0', op: 'install', state, fraction: 0.42, reason });
   await tell({ 'props.cardtable': at('props.cardtable', 'downloading'), 'voice.gsv': at('voice.gsv', 'failed', 'sha256') });
   expect(await screen.findByText(/GPT-SoVITS 引擎.*校验不符/)).toBeTruthy();
   await act(async () => void (await router.navigate({ to: '/features', search: { still: '1', item: 'plugins.card_game' } as never })));
   const card = await screen.findByRole('complementary');
   expect(card.textContent).toContain('42%');
   expect(within(card).getByRole('button', { name: '取消下载牌桌素材' })).toBeTruthy();
-  app.body = { ...app.body, jobs: [at('props.cardtable', 'done')], store: { installed: [{ id: 'props.cardtable', version: '1.0.0', bytes: 1, files: 1, platform: 'macos-arm64', broken: null }] } };
   await tell({ 'props.cardtable': at('props.cardtable', 'installing') });
   await pass(3000);
   app.used = [{ id: 'props.cardtable', version: '1.0.0', bytes: 1, source: 'store' }];

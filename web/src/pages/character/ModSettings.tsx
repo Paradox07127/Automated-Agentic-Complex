@@ -8,10 +8,10 @@ import { useAppTheme } from './useAppTheme';
 import type { Toast } from '../../shell/feedback';
 import { shellReason } from '../../domain/errorText';
 import type { ModSettingRow } from './modSettingsTable';
-import { gameControl } from './settings';
+import { RowControl } from '../settings/controls';
 import { previewLookChanged } from '../../features/character/usePreview';
 import pane from './LookPane.module.css';
-import rowStyles from './SettingRows.module.css';
+import rowStyles from '../../ui/PaneRow.module.css';
 import styles from './ModSettings.module.css';
 
 interface ModSettingsProps {
@@ -118,18 +118,20 @@ export function ModSettings({ character, appearance: { id }, settings, ro, toast
     }));
     const nameOf = (v: number) => options.find((o) => o.value === String(v))?.label ?? String(v);
     const was = nameOf(value(s));
-    return gameControl(
-      { id: s.id, label: s.name, kind: two ? 'toggle' : 'select', default: s.default, restart: 'none', options },
-      two ? value(s) === two.on : value(s),
-      off,
-      (picked) => {
-        const v = two ? (picked ? two.on : two.off) : Number(picked);
-        return send({
-          values: { [s.id]: v },
-          done: t('mods.done', { name: s.name, value: nameOf(v) }),
-          fail: (reason) => t('mods.fail', { name: s.name, reason, value: was }),
-        });
-      },
+    return (
+      <RowControl
+        row={{ id: s.id, label: s.name, kind: two ? 'toggle' : 'select', default: s.default, restart: 'none', options }}
+        value={two ? value(s) === two.on : value(s)}
+        disabled={off}
+        onChange={(picked) => {
+          const v = two ? (picked ? two.on : two.off) : Number(picked);
+          return send({
+            values: { [s.id]: v },
+            done: t('mods.done', { name: s.name, value: nameOf(v) }),
+            fail: (reason) => t('mods.fail', { name: s.name, reason, value: was }),
+          });
+        }}
+      />
     );
   };
 

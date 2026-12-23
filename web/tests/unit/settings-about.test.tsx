@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest';
 import type { UpdateOffer } from '../../../protocol/ui-bridge/shell.mts';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { demoNative } from '../../src/mock/settings';
 import { AboutGroup } from '../../src/pages/settings/groups/About';
 import { SettingsHost } from './settingsHarness';
 
@@ -29,4 +30,11 @@ it('offers a found version for download, shows how far it is, then installs on a
   screen.getByText('0.3.0 下次打开时更新');
   fireEvent.click(screen.getByRole('button', { name: '立即重启更新' }));
   expect(action).toHaveBeenLastCalledWith('install_update');
+});
+
+it('keeps 更新渠道 while updates are not checked by themselves, since 检查更新 follows it', async () => {
+  window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+  const native = await demoNative();
+  render(<SettingsHost native={{ ...native, saved: { ...native.saved, update: false } }}><AboutGroup /></SettingsHost>);
+  expect(screen.getByRole('group', { name: '更新渠道' })).toBeTruthy();
 });

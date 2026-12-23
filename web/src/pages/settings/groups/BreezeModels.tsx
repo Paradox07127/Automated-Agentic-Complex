@@ -102,7 +102,7 @@ export function useVoiceBase(on: boolean) {
     model.ask({
       title: t('services.baseModel.deleteTitle', { version: x.version }),
       danger: true,
-      warning: x.in_use ? t('services.baseModel.deleteInUse') : undefined,
+      alarm: x.in_use ? t('services.baseModel.deleteInUse') : undefined,
       note: t('breeze.deleteNote', { size: downloadSize(x.bytes_total) }),
       confirmLabel: t('common:actions.delete'),
       onConfirm: () => del<WireVoiceBaseModel>('/voice/base').then(took, failed('services.baseModel.deleteFailed')),
@@ -112,7 +112,7 @@ export function useVoiceBase(on: boolean) {
     model.ask({
       title: t('services.baseModel.replaceTitle', { version: x.version }),
       danger: true,
-      warning: x.in_use ? t('services.baseModel.deleteInUse') : undefined,
+      alarm: x.in_use ? t('services.baseModel.deleteInUse') : undefined,
       note: t('services.baseModel.replaceNote'),
       confirmLabel: t('services.baseModel.replace'),
       onConfirm: () =>
@@ -242,7 +242,7 @@ export function BreezeRows({ b, v, breeze, local, sounds, voiceOn, gsvEstimate, 
     model.ask({
       title: t('breeze.deleteTitle', { name: modelName(x) }),
       danger: true,
-      warning: x.current ? t('breeze.deleteCurrent') : undefined,
+      alarm: x.current ? t('breeze.deleteCurrent') : undefined,
       // An imported model has no catalog entry to download it from again.
       note: t(x.precision ? 'breeze.deleteNote' : 'breeze.deleteNoteImported', { size: downloadSize(x.bytes) }),
       confirmLabel: t('common:actions.delete'),
@@ -377,7 +377,7 @@ export function BreezeRows({ b, v, breeze, local, sounds, voiceOn, gsvEstimate, 
               desc={t('breeze.sourceDesc')}
               info={t('breeze.sourceInfo')}
               indent
-              control={c.select('voiceModelSource', SOURCES.map((value) => ({ value, label: t(`breeze.source.${value}`) })))}
+              control={c.choice('voiceModelSource', SOURCES.map((value) => ({ value, label: t(`breeze.source.${value}`) })))}
             />
           </div>
         </Fold>
@@ -408,7 +408,7 @@ export function BreezeRows({ b, v, breeze, local, sounds, voiceOn, gsvEstimate, 
           }
         />
       )}
-      {local && <SetRow id="voiceUnload" title={labelOf('voiceUnload')} desc={t('breeze.unloadDesc')} info={t('breeze.unloadInfo')} control={c.select('voiceUnload')} />}
+      {local && <SetRow id="voiceUnload" title={labelOf('voiceUnload')} desc={t('breeze.unloadDesc')} info={t('breeze.unloadInfo')} control={c.choice('voiceUnload')} />}
       {sounds && <SetRow id="voiceInlineSounds" title={labelOf('voiceInlineSounds')} desc={t('breeze.soundsDesc')} info={t('breeze.soundsInfo')} control={c.toggle('voiceInlineSounds')} />}
     </div>
   );

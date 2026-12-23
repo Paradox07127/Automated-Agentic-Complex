@@ -5,7 +5,7 @@ import { AgentdCallError, del, get, post, seg } from '../../bridge/agentd';
 import type { ObservationBriefDismissedResponse, ObservationBriefsRequestedResponse, ObservationBriefsResponse } from '../../bridge/agentd-routes.generated';
 import { DAY } from '../../domain/units';
 import i18next from '../../i18n';
-import { errorText, isOne } from './data';
+import { errorText, isOne } from '../../features/observe/data';
 
 const PERIODS = ['daily', 'weekly'] as const;
 

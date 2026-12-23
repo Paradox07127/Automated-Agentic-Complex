@@ -12,10 +12,10 @@ import { navigate as go } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
 import { ErrBar, Region, Sheet } from '../../ui';
-import { errorText } from '../observe/data';
-import { EpisodeDetail } from '../observe/EpisodeDetail';
-import { EpisodeEvidence } from '../observe/EpisodeEvidence';
-import { useActions } from '../observe/useActions';
+import { errorText } from '../../features/observe/data';
+import { EpisodeDetail } from './EpisodeDetail';
+import { EpisodeEvidence } from './EpisodeEvidence';
+import { useActions } from '../../features/observe/useActions';
 import s from './DayTimeline.module.css';
 
 /** The three apps used longest today, which get category colours 1–3; 其他 is agentd's own rest bucket. */

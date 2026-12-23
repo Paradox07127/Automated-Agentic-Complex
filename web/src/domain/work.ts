@@ -210,7 +210,6 @@ export interface Delivery {
   redacted: boolean;
   state: DeliveryState;
   produced_at: number;
-  presented_at: number | null;
   artifacts: Artifact[];
 }
 

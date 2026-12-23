@@ -24,7 +24,7 @@ import { Menu, SearchField, useKeepFocus } from '../../ui';
 import { GameSeg, Ground, PowerState, WikiTabs } from '../../ui/game';
 import { Archive } from './Archive';
 import { EVIDENCE_KEYS, RUNS_KEY, useLastConsolidation } from './data';
-import { errorText } from './errors';
+import { errorText } from '../../features/error/recordError';
 import { isCandidate, profileBlock, SRC, SRC_ORDER, stamp } from './model';
 import { ClearCard } from './Papers';
 import { BackendDown } from '../../features/fix';

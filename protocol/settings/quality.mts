@@ -18,6 +18,18 @@ type QualityKey = keyof typeof QUALITY_TIERS.high;
 export const QUALITY_ROWS = Object.fromEntries(SETTINGS.filter((s) => s.key in QUALITY_TIERS.high).map((s) => [s.id, s.key as QualityKey]));
 
 export type QualityTier = keyof typeof QUALITY_TIERS;
-export function qualityPreset(value: unknown) {
-  return typeof value === 'string' && Object.hasOwn(QUALITY_TIERS, value) ? QUALITY_TIERS[value as QualityTier] : null;
+const QUALITY_KEYS = Object.values(QUALITY_ROWS);
+type Values = Record<string, unknown>;
+
+export const tierOf = (values: Values): string =>
+  Object.entries(QUALITY_TIERS).find(([, rows]) => QUALITY_KEYS.every((k) => rows[k] === values[k]))?.[0] ?? 'custom';
+
+/** `old` with `changes`, by config key: a tier alone writes its rows, a row alone makes it 自定义, and a tier sent with rows stays only while all its rows match. */
+export function withQuality<V extends Values>(old: V, changes: Partial<V>): V {
+  const next = { ...old, ...changes };
+  const tier = changes.render_quality;
+  const picked = typeof tier === 'string' && Object.hasOwn(QUALITY_TIERS, tier);
+  const rows = QUALITY_KEYS.some((k) => changes[k] !== undefined && (picked || changes[k] !== old[k]));
+  if (picked && !rows) return { ...next, ...QUALITY_TIERS[tier as QualityTier] };
+  return rows ? { ...next, render_quality: picked ? tierOf(next) : 'custom' } : next;
 }

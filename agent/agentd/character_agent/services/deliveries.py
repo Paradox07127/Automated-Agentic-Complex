@@ -235,26 +235,6 @@ class DeliveryService:
         self._emit(value)
         return value
 
-    @staticmethod
-    def _version(value, revision, generation):
-        if value['revision'] != revision or value['generation'] != generation:
-            raise DeliveryError('delivery_version_changed')
-        if value['redacted']: raise DeliveryError('delivery_revoked')
-
-    def presented(self, ident, *, expected_revision, generation):
-        with self.lock:
-            value = self._row(ident)
-            if value is None: raise DeliveryError('unknown_delivery', 404)
-            self._version(value, expected_revision, generation)
-            if value['presented_at'] is not None: return value
-            now = self.clock()
-            self.db.execute("UPDATE personal_deliveries SET presented_at=?,state='presented',revision=revision+1 WHERE delivery_id=?", (now, ident))
-            self.db.execute('INSERT INTO personal_delivery_events VALUES(?,?,?,?,?)', (ident, value['revision'] + 1, 'presented', now, 'ui_presented'))
-            self.db.commit()
-            value = self._row(ident)
-        self._emit(value)
-        return value
-
     def opened(self, ident, artifact_id):
         with self.lock:
             value = self._row(ident)

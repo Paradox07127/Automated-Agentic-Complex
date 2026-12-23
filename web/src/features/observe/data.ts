@@ -2,7 +2,7 @@ import { get } from '../../bridge/agentd';
 import type { TaskUnderstandingResponse } from '../../bridge/agentd-routes.generated';
 import i18next from '../../i18n';
 import { activityLabel, secToMs, type WireDiagState } from '../../domain';
-import { errorText as recordErrorText } from '../memory/errors';
+import { errorText as recordErrorText } from '../error/recordError';
 
 export const TASK_KEY = ['observe', 'task'] as const;
 

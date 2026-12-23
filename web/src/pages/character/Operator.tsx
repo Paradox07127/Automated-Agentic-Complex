@@ -38,7 +38,7 @@ import type { MotionImport } from './useMotionImport';
 import type { MotionLibrary } from '../../features/character/useMotionLibrary';
 import { useImportState } from '../../features/character/useImportState';
 import { useLayers } from './useLayers';
-import { useLook, useRosterFollowsLook } from './useLook';
+import { useLook, useRosterFollowsLook } from '../../features/character/useLook';
 import { useOutfitImport } from './useOutfitImport';
 import { useSectionSwitch } from './useSectionSwitch';
 import { pendingHead, type SwitchState } from './useSwitch';

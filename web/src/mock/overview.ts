@@ -1,16 +1,16 @@
 // Overview reads in agentd's shapes. `demo=` and `state=error` in the page URL pick a demo.
+import type { CommitmentsResponse } from '../bridge/agentd-routes.generated';
 import { isoWithOffset } from '../domain/units';
-import type { WireCommitment } from '../pages/overview/wire';
 import { atS, DAY, MINUTE, NOW, WIRE_APPROVALS, WIRE_DELIVERIES, WIRE_INTERACTIONS, WIRE_LEDGER, WIRE_OBSERVATION, WIRE_TASK_ROWS } from './fixtures';
 import { CHARACTER } from './fixtures/ids';
 import type { MockResponse, MockRoute } from './types';
-import { bad, ok } from './respond';
+import { bad, never, ok } from './respond';
 import { hashQuery } from '../ui/pageQuery';
 
 const NOW_S = NOW / 1000;
 
 /** `commitments` rows (commitments.py COLUMNS): two went off this morning (the first one's card was shown), two armed this afternoon, one daily 14:30 snoozed to 14:45, one tomorrow morning. */
-const WIRE_COMMITMENTS: Array<WireCommitment & { revision: number }> = [
+const WIRE_COMMITMENTS: CommitmentsResponse['commitments'] = [
   { id: 'c2b3c4d5e6f7', text: '站会', due_at: atS(10, 30), state: 'fulfilled', created_at: atS(9, 5), created_line: null, delivered_line: '站会时间到了。', updated_at: atS(10, 31), revision: 1, repeat: null, trigger: null, seen_at: atS(10, 30, 5), handled_at: null, series_at: null },
   { id: 'c3c4d5e6f7a8', text: '午餐', due_at: atS(12, 0), state: 'triggered', created_at: atS(9, 6), created_line: null, delivered_line: '该吃午饭了。', updated_at: atS(12, 0), revision: 1, repeat: null, trigger: null, seen_at: null, handled_at: null, series_at: null },
   { id: 'c0a1b2c3d4e5', text: '交报销单', due_at: atS(15, 0), state: 'armed', created_at: atS(9, 12), created_line: null, delivered_line: null, updated_at: atS(9, 12), revision: 1, repeat: null, trigger: null, seen_at: null, handled_at: null, series_at: null },
@@ -61,7 +61,9 @@ export const routes: MockRoute[] = [
     path: '/agent/snapshot',
     handler: () => {
       const q = hashQuery();
+      if (q.get('state') === 'loading') return never();
       if (q.get('state') === 'error' || q.get('demo') === 'fail') return bad('internal_error', 500);
+      if (q.get('state') === 'empty') return ok({ ...SNAPSHOT, interactions: null, tasks: null, personal_tasks: null, deliveries: null, approvals: null, commitments: null });
       return ok(q.get('demo') === 'sparse' ? { ...SNAPSHOT, interactions: null, tasks: null, personal_tasks: null, deliveries: null, approvals: null } : SNAPSHOT);
     },
   },

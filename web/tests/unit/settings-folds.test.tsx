@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
-import { MORE_ROWS } from '../../src/pages/character/sections';
+import { MORE_ROWS } from '../../src/pages/settings/sections';
 import { runtimeView } from '../../src/pages/settings/ctx';
 import { BehaviorGroup, RenderGroup } from '../../src/pages/settings/groups/Character';
 import { GeneralGroup } from '../../src/pages/settings/groups/General';

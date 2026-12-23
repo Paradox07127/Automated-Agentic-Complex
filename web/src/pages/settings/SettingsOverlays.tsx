@@ -1,13 +1,11 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { gameClips } from '../../design/gameClips.generated';
+import { Confirm, type ConfirmSpec } from '../../shell/feedback';
 import { toast as pushToast } from '../../shell/toast';
-import { Btn, OverlayPortal, useGameClip, useOverlayFocus } from '../../ui';
 import { failure } from './api';
-import type { ConfirmSpec, SettingsModel } from './model';
-import styles from './SettingsOverlays.module.css';
+import type { SettingsModel } from './model';
 
-/** The model's confirms on the white paper card; `model.notify` toasts go to the shell's queue. */
+/** The model's confirms; `model.notify` toasts go to the shell's queue. */
 export function SettingsOverlays({ model }: { model: SettingsModel }) {
   const { confirm, toast, notify } = model;
 
@@ -18,74 +16,27 @@ export function SettingsOverlays({ model }: { model: SettingsModel }) {
     notify(null);
   }, [toast, notify]);
 
-  if (!confirm) return null;
-  return (
-    <OverlayPortal>
-      {/* Closes only the confirm it was opened for. */}
-      <Paper key={confirm.title} spec={confirm} notify={notify} onClose={() => model.ask((c) => (c?.title === confirm.title ? null : c))} />
-    </OverlayPortal>
-  );
+  // Closes only the confirm it was opened for.
+  return confirm && <Asked key={confirm.title} spec={confirm} notify={notify} onClose={() => model.ask((c) => (c?.title === confirm.title ? null : c))} />;
 }
 
-/** The confirm strip. Opens on 取消, so Enter cancels; while the confirmed action runs it cannot be dismissed. */
-function Paper({ spec, notify, onClose }: { spec: ConfirmSpec; notify: SettingsModel['notify']; onClose: () => void }) {
-  const { t } = useTranslation(['settings', 'common']);
+/** While the confirmed action runs the confirm cannot be dismissed. */
+function Asked({ spec, notify, onClose }: { spec: ConfirmSpec; notify: SettingsModel['notify']; onClose: () => void }) {
+  const { t } = useTranslation('settings');
   const [busy, setBusy] = useState(false);
-  const titleId = useId();
-  const panel = useRef<HTMLDivElement>(null);
-  const veil = useRef<HTMLDivElement>(null);
-  useGameClip(gameClips.popupIn, veil, { autoplay: true });
-  const dismiss = () => {
+  const cancel = () => {
     if (busy) return;
     spec.onCancel?.();
     onClose();
   };
-  const trap = useOverlayFocus(panel, dismiss);
   const run = async () => {
     setBusy(true);
     try {
       await spec.onConfirm();
     } catch (e) {
       notify({ message: t('overlays.failed', { action: spec.confirmLabel, reason: failure(e).reason }), severity: 'danger' });
-    } finally {
-      setBusy(false);
-      onClose();
     }
+    onClose();
   };
-  return (
-    <div
-      ref={veil}
-      className={styles.veil}
-      data-g="blur"
-      data-stub="SettingsConfirm"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) dismiss();
-      }}
-    >
-      <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} data-theme="light" data-danger={spec.danger || undefined} className={styles.paper} data-g="band" onKeyDown={trap}>
-        <p role={spec.warning ? 'alert' : undefined} className={styles.warning} data-g="warning">
-          {spec.warning}
-        </p>
-        <h2 id={titleId} className={styles.title}>
-          {spec.title}
-        </h2>
-        {spec.list && spec.list.length > 0 && (
-          <ul className={styles.list}>
-            {spec.list.map((x) => (
-              <li key={x}>{x}</li>
-            ))}
-          </ul>
-        )}
-        {spec.note && <div className={styles.note}>{spec.note}</div>}
-        <div className={styles.acts} data-g="btns">
-          <Btn disabled={busy} onClick={dismiss}>
-            {spec.cancelLabel ?? t('common:actions.cancel')}
-          </Btn>
-          <Btn variant={spec.danger ? 'danger' : 'primary'} loading={busy} onClick={() => void run()}>
-            {busy ? t('overlays.busy') : spec.confirmLabel}
-          </Btn>
-        </div>
-      </div>
-    </div>
-  );
+  return <Confirm {...spec} busy={busy} onCancel={cancel} onConfirm={() => void run()} />;
 }
