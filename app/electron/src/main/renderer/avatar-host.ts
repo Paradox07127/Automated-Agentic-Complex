@@ -9,7 +9,7 @@ export type AvatarLink = Omit<Required<AvatarHost>, 'setVisible' | 'clickThrough
 
 /** The link's hello lists these; the ops send their messages. */
 export const MOTION_OFFERS: readonly OfferedCapability[] = ['motion_overrides', 'play_chain', 'action_transport'];
-/** The hello lists these too: 拍照's window sends `capture`; `photo` lets `set_render` carry `dof`. */
+/** The hello lists these too: 拍照's window sends `capture`; `photo` lets `set_render` carry `photo`. */
 export const CAPTURE_OFFERS: readonly OfferedCapability[] = ['render_live', 'photo', 'capture'];
 
 interface AvatarShell {

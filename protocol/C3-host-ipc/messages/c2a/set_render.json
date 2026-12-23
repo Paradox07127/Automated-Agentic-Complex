@@ -177,19 +177,6 @@
       },
       "additionalProperties": false
     },
-    "dof": {
-      "type": "object",
-      "properties": {
-        "mode": {
-          "enum": [
-            "off",
-            "closeup"
-          ]
-        }
-      },
-      "additionalProperties": false,
-      "x-capability": "photo"
-    },
     "photo": {
       "type": "object",
       "properties": {
@@ -252,11 +239,6 @@
     {
       "required": [
         "steps"
-      ]
-    },
-    {
-      "required": [
-        "dof"
       ]
     },
     {

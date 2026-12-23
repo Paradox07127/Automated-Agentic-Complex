@@ -194,18 +194,6 @@
           },
           "additionalProperties": false
         },
-        "dof": {
-          "type": "object",
-          "properties": {
-            "mode": {
-              "enum": [
-                "off",
-                "closeup"
-              ]
-            }
-          },
-          "additionalProperties": false
-        },
         "photo": {
           "type": "object",
           "properties": {

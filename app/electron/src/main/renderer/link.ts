@@ -1296,10 +1296,7 @@ export class HostLink {
       // A live sample still waiting would land after this camera; its timer finds nothing and sends nothing.
       c.cameraLivePending = null;
     }
-    if (!this.both(c, 'photo')) {
-      delete m.dof;
-      delete m.photo;
-    }
+    if (!this.both(c, 'photo')) delete m.photo;
     return this.command(c, m, onResult);
   }
 

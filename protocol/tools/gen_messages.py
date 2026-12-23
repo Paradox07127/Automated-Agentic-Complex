@@ -603,7 +603,11 @@ def render_c(contract):
     h += [f"        {struct} {member};" for _, member, struct, *_ in messages]
     h += ["    } as;", f"}} {p}_msg;", "", doc,
           f"int {p}_msg_parse({signature}, {p}_msg** out, char* why, size_t why_len);",
-          f"void {p}_msg_free({p}_msg* message);", "", "#ifdef __cplusplus", "}", "#endif", "", f"#endif /* {P}_GENERATED_H */", ""]
+          f"void {p}_msg_free({p}_msg* message);"]
+    if contract == "c3":
+        h += ["/* The type of a kind, and the kind of a type `direction` sends, 0 for one it does not define. */",
+              f"const char* {p}_msg_type({p}_msg_kind kind);", f"{p}_msg_kind {p}_msg_kind_of(int direction, const char* type);"]
+    h += ["", "#ifdef __cplusplus", "}", "#endif", "", f"#endif /* {P}_GENERATED_H */", ""]
 
     c = [f"// {notice}", f'#include "../include/{p}.generated.h"', "", "#include <cmath>", "#include <cstdio>",
          "#include <cstring>", "#include <exception>", "#include <map>", "#include <memory>", "#include <mutex>",
@@ -668,6 +672,11 @@ def render_c(contract):
           '        say(why, why_len, std::string("exception ") + e.what());', "        return 1;", "    }", "}", "",
           f"void {p}_msg_free({p}_msg* message) {{", "    if (!message) return;",
           "    delete static_cast<Arena*>(message->arena_);", "    delete message;", "}", ""]
+    if contract == "c3":
+        c += [f"const char* {p}_msg_type({p}_msg_kind kind) {{ return kMessages[kind - 1].name; }}", "",
+              f"{p}_msg_kind {p}_msg_kind_of(int direction, const char* type) {{", "    for (const Message& m : kMessages)",
+              "        if (m.direction == direction && std::strcmp(m.name, type) == 0) return m.kind;",
+              f"    return {p}_msg_kind(0);", "}", ""]
     return "\n".join(h), "\n".join(c)
 
 
