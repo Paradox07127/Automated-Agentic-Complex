@@ -12,6 +12,7 @@ from character_agent.services.semantic import room
 from infra.localtime import wall
 from infra.schema import TEXT, closed, nullable
 from observation.activity import CONFIDENCE, INTERPRETED_FRESH
+from sessions.day_summary import project_root
 
 CATEGORY = "thought"
 LEVEL = "P2"
@@ -98,7 +99,6 @@ def _similar(a, b):
 
 @functools.lru_cache(maxsize=256)
 def project(cwd):
-    from sessions.day_summary import project_root  # day_summary imports character.proactive, which imports this module
     # PureWindowsPath splits a POSIX and a Windows cwd alike; only a cwd absolute on this machine can be looked up.
     return PureWindowsPath(project_root(cwd) if os.path.isabs(cwd) else cwd).name
 

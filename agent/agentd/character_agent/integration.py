@@ -11,12 +11,12 @@ import uuid
 
 from brain.markers import MarkerStream, unsounded
 from brain.persona import called, localized
-from brain.product_guide import ProductGuideTurn
 from character.binding import bound, effective, motion_service_available
 from character_library import own_model
 from character_agent.services.knowledge import DERIVED, KnowledgeService
 from character_agent.services.interactions import InteractionService, QuestionTurn, approved
 from character_agent.services.memory_service import MemoryJournal
+from character_agent.services.product_guide import ProductGuideTurn
 from character_agent.services.deliveries import DeliveryService
 from character_agent.services.capabilities import own_tools_in_chat
 from character_agent.services.jobs import JobCoordinator, JobStore

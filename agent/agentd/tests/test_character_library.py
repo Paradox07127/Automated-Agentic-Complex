@@ -150,6 +150,28 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(Library.prune(library.root / "current.json", self.fail), "pruned")
         self.assertIn("mod_a", appearances())
 
+    def test_a_change_to_one_character_keeps_a_damaged_neighbour_as_it_is(self):
+        library = Library(self.root / "character-libraries" / "main")
+        for cid in ("aide", "second"):
+            text_fixture(self.root / cid, cid)
+            library.install(pack(self.root / cid))
+        library.install(published(self.root / "base"))
+        catalog = read_json(library.root / "current.json")
+        row = next(entry for entry in catalog["characters"] if entry["id"] == "aide")
+        row["note"] = "from another build"
+        write_json(library.root / "current.json", catalog)
+        (library.root / row["package"]).write_bytes(b"damaged")
+        rows = lambda: {entry["id"]: entry for entry in read_json(library.root / "current.json")["characters"]}  # noqa: E731
+        opened, load = [], Library.load_entry
+        with mock.patch.object(Library, "load_entry", lambda self, entry: (opened.append(entry["id"]), load(self, entry))[1]):
+            library.publish_overlay("fixture", imported_overlay(library.package("fixture"), self.root / "stage", "mod_a"))
+        self.assertEqual(set(opened), {"fixture"})
+        self.assertEqual(rows()["aide"], row)
+        library.remove("second")
+        self.assertEqual((sorted(rows()), rows()["aide"]), (["aide", "fixture"], row))
+        library.install(published(self.root / "next", "1.0.1"), replace=True)
+        self.assertEqual((rows()["fixture"]["version"], rows()["aide"]), ("1.0.1", row))
+
     def test_prune_deletes_what_the_catalog_does_not_name(self):
         library = Library(self.root / "character-libraries" / "main")
         library.install(published(self.root / "voiced", voice=True))

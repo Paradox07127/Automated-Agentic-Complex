@@ -5,7 +5,7 @@ import uuid
 from urllib.parse import parse_qs, urlparse
 
 from api.views import _query_date
-from brain.product_guide import apply_config_changes
+from character_agent.services.product_guide import apply_config_changes
 from character.gate import NO_QUIET
 from infra import proxies
 from infra.secrets import ModelError

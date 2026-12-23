@@ -79,7 +79,7 @@ class Repository:
                 package, error = previous[3:]
             else:
                 try:
-                    package, error = library.load_entry(entry, snapshot), None
+                    package, error = library.load_entry(entry), None
                     watch = [package.path, package.overlay]
                     seen = _stamps(watch)
                     self._read_package_card(package, preparing=True)

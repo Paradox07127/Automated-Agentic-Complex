@@ -12,7 +12,7 @@ from character.behavior import CATEGORY_NAMES, category
 from character.thoughts import _thread, session_names
 from observation.activity import INTERPRETED_FRESH
 from observation.blacklist import HIDDEN
-from sessions.registry import own_app_wait
+from sessions.registry import WAITING, own_app_wait
 from observation.user_state import MODE_NAMES
 
 LEVEL = "P2"
@@ -31,7 +31,6 @@ WANT_COMMENT = {"id": "want_comment", "type": "yes_no",
                         "same thing calls for a breather. Answer yes when the value is greater, else no."}
 RESPONSE_WINDOW = 60.0  # seconds after a proactive line ends in which a /say answers it
 ENDED = {"done": "finished", "error": "hit an error"}
-WAITING = {"awaiting_approval": "waiting for approval", "awaiting_input": "waiting for a reply"}
 SESSION_NAME_MAX = 60  # characters of a session name a back report quotes; the name comes from outside agentd
 BEFORE_AWAY = 600  # away seconds after which a back line may name only what came before
 BEFORE_FRESH = 600  # seconds before leaving that before_away may have been last in effect

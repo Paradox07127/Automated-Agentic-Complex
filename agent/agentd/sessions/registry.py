@@ -34,6 +34,7 @@ SESSION_TTL = SUBAGENT_TTL = 1800.0  # seconds without an event
 DESKTOP_DONE_SECONDS = 30 * 60
 APPS = {"claude": "Claude Code", "codex": "Codex"}
 TERMINAL = ("done", "error")
+WAITING = {"awaiting_approval": "waiting for approval", "awaiting_input": "waiting for a reply"}
 
 
 def remember(memory, key, value, cap):

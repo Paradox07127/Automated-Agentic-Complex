@@ -63,7 +63,7 @@ def compose(sources, default, output):
     try:
         library = Library(stage)
         for source in sources: library.install(source)
-        snapshot = library.publish(library.packages(), default=default)
+        snapshot = library.publish(library.snapshot()["characters"], default=default)
         stage.rename(output)
         return snapshot
     finally:
