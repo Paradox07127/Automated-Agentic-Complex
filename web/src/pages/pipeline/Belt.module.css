@@ -157,9 +157,3 @@
     top: calc(50% + 6px);
   }
 }
-
-:is(:global(.still), [data-reduce-motion]) {
-  .belt[data-flow] .arrows {
-    animation: none;
-  }
-}

@@ -32,7 +32,7 @@ afterEach(() => {
 describe('task page load errors', () => {
   it('a failed request while agentd is offline is a disconnect, not an empty list', async () => {
     install('offline', () => ({ status: 0, body: null, error: { code: 'offline' } }));
-    expect((await failure(loadTasksList(false, { sessions: true, agent: true }))).kind).toBe('disconnected');
+    expect((await failure(loadTasksList({ sessions: true, agent: true }))).kind).toBe('disconnected');
   });
 });
 
@@ -67,7 +67,7 @@ describe('task page reads split', () => {
 
   it("a running task whose run is older than the newest 50 runs still has its live run, so it can be stopped", async () => {
     install('connected', (path) => (path === '/agent/runs' ? { status: 200, body: { runs: WIRE_RUNS.filter((r) => r.run_id !== 'run-9c1e') } } : null));
-    const base = await loadTasksList(false, { sessions: true, agent: true });
+    const base = await loadTasksList({ sessions: true, agent: true });
     expect(base.activeRuns[T3]?.run_id).toBe('run-9c1e');
   });
 });

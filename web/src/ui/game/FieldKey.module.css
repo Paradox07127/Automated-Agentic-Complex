@@ -30,11 +30,6 @@
   translate: 0 1px;
 }
 
-.key > button:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: var(--ef-sp-2);
-}
-
 .key > button:disabled {
   color: var(--ef-kit-input-hint);
   cursor: not-allowed;

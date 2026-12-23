@@ -34,11 +34,6 @@
   padding-top: var(--ef-sp-2);
 }
 
-.key > button:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-accent);
-  outline-offset: var(--ef-sp-2);
-}
-
 .key > button:disabled {
   color: var(--ef-k-w50);
   cursor: default;

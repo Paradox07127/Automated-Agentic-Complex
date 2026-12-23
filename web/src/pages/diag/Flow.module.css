@@ -142,10 +142,6 @@
   background: color-mix(in srgb, var(--ef-text-1) 6%, transparent);
 }
 
-.hb:focus-visible {
-  outline: 2px solid var(--ef-focus);
-}
-
 .hb i {
   display: block;
   flex: none;

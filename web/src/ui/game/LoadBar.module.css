@@ -153,16 +153,8 @@
   background: var(--ef-text-2);
 }
 
-:is(:global(.still), [data-reduce-motion]) {
-  .fill {
-    transition: none;
-    animation: none;
-  }
-
-  .bar[data-indeterminate] .fill {
-    opacity: 0.4;
-    animation: none;
-  }
+[data-reduce-motion] .bar[data-indeterminate] .fill {
+  opacity: 0.4;
 }
 
 /* Port meter (the factory's PortMeter); full, it turns the short-of-power orange. */

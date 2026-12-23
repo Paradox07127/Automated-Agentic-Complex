@@ -163,7 +163,3 @@
   box-shadow: none;
   color: var(--ef-text-1);
 }
-
-:is(:global(.still), [data-reduce-motion]) .wire[data-state='missing'] {
-  animation: none;
-}

@@ -30,11 +30,6 @@
   filter: drop-shadow(2px 2px 0 color-mix(in srgb, var(--ef-g-watch-ink) 32%, transparent));
 }
 
-.top:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: 2px;
-}
-
 .topIcon {
   display: inline-flex;
   filter: drop-shadow(1px 1px 0 color-mix(in srgb, var(--ef-g-watch-ink) 20%, transparent));

@@ -63,12 +63,6 @@
   }
 }
 
-:is(:global(.still), [data-reduce-motion]) {
-  .wait > svg {
-    animation: none;
-  }
-}
-
 .err {
   display: flex;
   flex-direction: column;

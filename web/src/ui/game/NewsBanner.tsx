@@ -21,7 +21,6 @@ export interface NewsItem {
 export interface NewsBannerProps {
   box: Box;
   items: readonly NewsItem[];
-  still?: boolean;
   count?: number;
   onReadAll?: () => void;
 }
@@ -32,7 +31,7 @@ const OUTLINE: readonly Pt[] = [[0.062, 0.029], [0.033, 0.058], [0.016, 0.099], 
 /** How long each item stays, as the game's banner turns. */
 const NEWS_MS = 6000;
 
-export function NewsBanner({ box, items, still = false, count, onReadAll }: NewsBannerProps) {
+export function NewsBanner({ box, items, count, onReadAll }: NewsBannerProps) {
   const { t } = useTranslation(['game', 'common']);
   const [i, setI] = useState(0);
   // Under the pointer, a press or focus it holds still on the item showing, so a click opens the item it was aimed at; leaving restarts the wait.
@@ -63,7 +62,7 @@ export function NewsBanner({ box, items, still = false, count, onReadAll }: News
   const n = Math.max(items.length, 1);
   const at0 = ((i % n) + n) % n;
   const item = items[at0];
-  const turning = !still && !fxCalm() && items.length > 1 && !held;
+  const turning = !fxCalm() && items.length > 1 && !held;
   useEffect(() => {
     if (!turning) return;
     const next = setTimeout(() => setI(at0 + 1), NEWS_MS);

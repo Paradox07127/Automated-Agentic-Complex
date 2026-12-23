@@ -43,15 +43,15 @@ const SIDE_OF: Record<string, SideTab> = { char: 'her', tm: 'apps' };
 /** `path` and `search`: this route's address, as the gate keeps it. */
 export function OverviewPage({ path, search }: { path: string; search: string }) {
   const { t } = useTranslation(['overview', 'common', 'plugins']);
-  const { state, demo, still } = useDemo();
+  const { state, still } = useDemo();
   const dev = useDevMode();
   const plugins = usePlugins();
-  const { q, data: snap } = useOverview(demo, state, { snapshot: true, role: false });
+  const { q, data: snap } = useOverview(state, { snapshot: true, role: false });
   const loading = !q.data && !q.isError;
   const offline = !!q.data && snap.connection !== 'connected';
   const lostOf = (connection: string | undefined) => t(connection === 'unauthorized' ? 'page.lostUnauthorized' : 'page.lostNoResponse');
 
-  const retention = useKernelRead(demo === 'kernel-off' ? 'logged-out' : null, (r) => r.history_retention).data;
+  const retention = useKernelRead((r) => r.history_retention).data;
   const back = retention === '7d' ? 6 : retention === '30d' ? 29 : MAX_BACK;
   const url = new URLSearchParams(search);
   const ep = url.get('ep');
@@ -85,11 +85,9 @@ export function OverviewPage({ path, search }: { path: string; search: string })
   const [side, setSide] = useState<SideTab>(SIDE_OF[url.get('tab') ?? ''] ?? 'her');
   const work = plugins.personal_agent || plugins.coding_sessions;
   const chat = chatRuns(plugins);
-  const convQ = useKeptError(useQuery({ queryKey: ['overview', demo, 'convs', date], queryFn: () => readConvs(date), enabled: reads && view === 'd' && chat, staleTime: isToday ? 60_000 : 0, refetchInterval: () => (isToday && !document.hidden ? 60_000 : false) }));
+  const convQ = useKeptError(useQuery({ queryKey: ['overview', 'convs', date], queryFn: () => readConvs(date), enabled: reads && view === 'd' && chat, staleTime: isToday ? 60_000 : 0, refetchInterval: () => (isToday && !document.hidden ? 60_000 : false) }));
   // A disabled query still holds what it read while 对话 was on, and a failed one what it read before.
-  const convRead = chat && state !== 'empty' && !convQ.isError ? (convQ.data ?? []) : [];
-  // `sparse`: one conversation with one turn, on the fake bridge only.
-  const convs = demo === 'sparse' && !window.agenticComplex ? convRead.slice(0, 1).map((c) => ({ ...c, turns: c.turns && c.turns.slice(-1) })) : convRead;
+  const convs = chat && state !== 'empty' && !convQ.isError ? (convQ.data ?? []) : [];
   const talkLost = chat && (convQ.isError || convs.some((c) => c.turns === null));
   const waiting = isToday && (work || plugins.external_access) ? snap.pending.filter((p) => !p.resolved) : [];
   // Approval windows run out by the second; the list drops one as soon as it has.
@@ -100,10 +98,9 @@ export function OverviewPage({ path, search }: { path: string; search: string })
   const pending = sortPending(waiting.filter((p) => !isExpired(p, now, snap.now)));
   const done = q.data && work ? snap.tasks.filter((x) => x.source !== 'ext' && inDay(x.updated_at) && effectiveState(x, snap) === 'done') : [];
 
-  const fake = !window.agenticComplex && demo ? `&demo=${encodeURIComponent(demo)}` : '';
   const sumQ = useQuery({
-    queryKey: ['today', demo, 'l1', date],
-    queryFn: async () => (await get<MemorySessionsResponse>(`/memory/sessions?day=${date}${fake}`)).sessions,
+    queryKey: ['today', 'l1', date],
+    queryFn: async () => (await get<MemorySessionsResponse>(`/memory/sessions?day=${date}`)).sessions,
     enabled: reads && !!sum,
   });
   const sumRow = sumQ.data?.find((r) => r.id === sum) ?? null;

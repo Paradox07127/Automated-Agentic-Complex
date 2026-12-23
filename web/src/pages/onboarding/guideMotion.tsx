@@ -2,7 +2,6 @@
 import { useRef, type ReactNode, type RefObject } from 'react';
 import { gameClips, type GameClip } from '../../design/gameClips.generated';
 import { useGameClip } from '../../ui';
-import { isStill } from '../../ui/still';
 import styles from './Page.module.css';
 
 const IN = gameClips.guideMediaIn;
@@ -17,20 +16,20 @@ const TURN_IN = part((k) => !STAY.includes(k), 417);
 
 /** guideMediaIn on the backing layers once, and the exit clip to play before the guide closes. */
 export function useGuideMotion(root: RefObject<HTMLElement | null>) {
-  useGameClip(BACK_IN, root, { autoplay: !isStill() });
+  useGameClip(BACK_IN, root, { autoplay: true });
   return useGameClip(gameClips.guideMediaOut, root);
 }
 
 /** guideMediaIn on one page of the media panel; mounted inside the page so each turn plays again. */
 export function MediaIn({ root, turned }: { root: RefObject<HTMLElement | null>; turned: boolean }) {
-  useGameClip(turned ? TURN_IN : MEDIA_IN, root, { autoplay: !isStill() });
+  useGameClip(turned ? TURN_IN : MEDIA_IN, root, { autoplay: true });
   return null;
 }
 
 /** The step's primary button; it fades in with the panel's close button track. */
 export function Primary({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLSpanElement>(null);
-  useGameClip(CLOSE_IN, ref, { autoplay: !isStill() });
+  useGameClip(CLOSE_IN, ref, { autoplay: true });
   return (
     <span ref={ref} className={styles.primary} data-g="close">
       {children}

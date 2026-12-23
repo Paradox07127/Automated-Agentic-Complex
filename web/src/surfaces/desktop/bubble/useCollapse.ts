@@ -75,7 +75,7 @@ export function useCollapse(target: CollapseTarget | null, still: boolean, pause
   }, [token, stay, collapsed, still, paused, voicing, retries]);
 
   const timer: CollapseTimer | null =
-    token && !collapsed ? { key: `${token}:${slot.current.resumes}`, ms: slot.current.ms, total: slot.current.total, paused: paused || voicing } : null;
+    token && !collapsed ? { key: `${token}:${slot.current.resumes}`, ms: slot.current.ms, total: slot.current.total, paused: paused || voicing || still } : null;
 
   return { collapsed, timer };
 }

@@ -220,11 +220,6 @@ button.rowWho {
   cursor: pointer;
 }
 
-button.rowWho:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: 2px;
-}
-
 .rowWho .names {
   gap: 0;
 }

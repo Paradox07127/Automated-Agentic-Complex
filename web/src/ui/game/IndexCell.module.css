@@ -13,8 +13,8 @@
 }
 
 .cell:focus-visible {
-  outline: 2px solid var(--ef-focus);
-  outline-offset: 2px;
+  --ef-focus: currentColor;
+  outline-offset: -3px;
 }
 
 .ic {
@@ -68,13 +68,6 @@
 @media (max-height: 620px) {
   .cell {
     height: 38px;
-  }
-}
-
-[data-reduce-motion] {
-  .cell,
-  .yb {
-    transition: none;
   }
 }
 

@@ -85,11 +85,6 @@
   opacity: var(--gt-light-a);
 }
 
-.tab:focus-visible {
-  outline: 2px solid var(--ef-kit-ttab-on);
-  outline-offset: 2px;
-}
-
 .tab > :not(.plate, .hatch) {
   position: relative;
 }
@@ -178,11 +173,6 @@
   background: color-mix(in srgb, var(--gt-light) 50%, var(--ef-kit-ttab));
 }
 
-.more:focus-visible {
-  outline: 2px solid var(--ef-kit-ttab-on);
-  outline-offset: 2px;
-}
-
 /* The selected plate: solid dark grey. */
 .plate {
   position: absolute;
@@ -244,10 +234,4 @@
 /* The plate of the tab just left covers its content while it closes. */
 .plate[data-leaving] {
   z-index: 1;
-}
-
-:where([data-reduce-motion]) {
-  .tab::before {
-    transition: none;
-  }
 }

@@ -132,9 +132,3 @@
   inset: 0;
   background: radial-gradient(farthest-corner, transparent 45%, var(--room-c-vignette));
 }
-
-:where([data-reduce-motion]) {
-  .room {
-    transition: none;
-  }
-}

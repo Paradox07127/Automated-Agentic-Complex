@@ -106,11 +106,6 @@
   background: var(--ef-slab-hover);
 }
 
-.node:focus-visible {
-  outline: 2px solid var(--ef-focus);
-  outline-offset: 2px;
-}
-
 .node[data-on='false'] {
   background: transparent;
   box-shadow: inset 0 0 0 1px var(--ef-line);

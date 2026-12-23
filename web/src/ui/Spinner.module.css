@@ -1,5 +1,5 @@
 /* Unknown progress: a segmented bar of 8 chip cells with a run of two yellow cells walking across.
-   The only looping motion; it stops under reduced motion and `still`. */
+   The only looping motion; it stops under reduced motion. */
 .spin {
   display: inline-block;
   flex: none;
@@ -47,9 +47,6 @@
   }
 }
 
-[data-reduce-motion] {
-  .spin {
-    background-position: 0 0, 0 0;
-    animation: none;
-  }
+[data-reduce-motion] .spin {
+  background-position: 0 0, 0 0;
 }

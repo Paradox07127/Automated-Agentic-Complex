@@ -29,10 +29,6 @@
   }
 }
 
-:where([data-reduce-motion]) :is(.fade, .slide) {
-  animation: none;
-}
-
 /* The game's clock at the top middle: the hourglass and the seconds in a white frame. */
 .clock {
   position: absolute;

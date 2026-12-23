@@ -161,10 +161,6 @@ export function Layout() {
     [tabs, right, action, bottom, ornate, tone, panel, lattice],
   );
 
-  useEffect(() => {
-    document.documentElement.classList.toggle('still', still);
-  }, [still]);
-
   useEffect(() => setPalette(demo === 'palette'), [demo]);
 
   // The 公告 window listens itself once it is mounted.

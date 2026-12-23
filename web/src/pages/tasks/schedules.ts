@@ -41,7 +41,7 @@ export function useSchedules(state: DemoState | null, enabled: boolean) {
     enabled: enabled && state !== 'loading',
     queryFn: async () => {
       if (state === 'empty') return [];
-      const res = await get<SchedulesResponse>(`/schedules${!window.agenticComplex && state === 'error' ? '?fail=1' : ''}`).catch((e: unknown) => {
+      const res = await get<SchedulesResponse>('/schedules').catch((e: unknown) => {
         throw new Error(scheduleErrMsg(e), { cause: e });
       });
       return res.schedules.map(fromSchedule);

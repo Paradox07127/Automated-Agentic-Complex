@@ -69,6 +69,5 @@
 }
 
 .clear:focus-visible {
-  outline: 2px solid var(--ef-trace);
-  outline-offset: -2px;
+  outline-offset: -3px;
 }

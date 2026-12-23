@@ -68,8 +68,8 @@
 
 /* The ring goes round the whole line, as the hover fill does, not only the toggle's columns. */
 .line:has(> .row[role='button']:focus-visible) {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: calc(var(--ef-lw-focus) * -1);
+  outline: 3px double var(--ef-focus);
+  outline-offset: -3px;
 }
 
 .cells {
@@ -151,10 +151,4 @@
   background: color-mix(in srgb, var(--ef-text-1) 3%, transparent);
   font: var(--ef-t-text);
   white-space: normal;
-}
-
-:is(:global(.still), [data-reduce-motion]) {
-  .chev {
-    transition: none;
-  }
 }

@@ -112,7 +112,7 @@ it('draws no cached conversation once 对话 is off', async () => {
   setPlugins(Object.fromEntries(PLUGINS.map((p) => [pluginKey(p.id), p.id !== 'light_ai' && p.id !== 'harness_bridge'])));
   const conv: DayConv = { id: 'conv-old', title: '缓存里的对话', turns: [new Date(dayStart(today())).setHours(12)] };
   const client = createQueryClient();
-  client.setQueryData(['overview', null, 'convs', today()], [conv]);
+  client.setQueryData(['overview', 'convs', today()], [conv]);
   mount('', client);
   expect(within(await events()).queryByText('缓存里的对话')).toBeNull();
 });

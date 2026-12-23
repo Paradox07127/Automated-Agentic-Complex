@@ -154,7 +154,7 @@
 }
 
 .tab:focus-visible {
-  outline: 2px solid #fdee00;
+  --ef-focus: #fdee00;
   outline-offset: -6px;
 }
 
@@ -303,7 +303,7 @@
 }
 
 .strip:focus-visible {
-  outline: 2px solid #fdee00;
+  --ef-focus: #fdee00;
   outline-offset: -4px;
 }
 
@@ -322,7 +322,7 @@
 }
 
 .cell[data-on] .strip:focus-visible {
-  outline-color: #222;
+  --ef-focus: #222;
 }
 
 /* Two figures parted by a slash, then an upright rule. */
@@ -450,8 +450,8 @@
 }
 
 .group:focus-visible {
-  outline: 2px solid #fdee00;
-  outline-offset: -2px;
+  --ef-focus: #fdee00;
+  outline-offset: -3px;
 }
 
 .group::before {

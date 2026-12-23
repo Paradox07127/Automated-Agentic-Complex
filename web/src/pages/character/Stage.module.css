@@ -25,18 +25,6 @@
     bottom var(--switch-in, 667ms) var(--ef-ease-g-enter);
 }
 
-:is(:global(.still), [data-reduce-motion]) {
-  .stage {
-    transition: none;
-  }
-
-  .load,
-  .ovl,
-  .ovl[data-closing] {
-    animation: none;
-  }
-}
-
 .frame[data-deck] {
   --deck-h: 60px;
 }

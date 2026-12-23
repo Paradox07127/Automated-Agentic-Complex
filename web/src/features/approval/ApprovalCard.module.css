@@ -22,11 +22,6 @@
   border-left: var(--ef-lw-focus) solid var(--ef-state-failed);
 }
 
-.card:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: 2px;
-}
-
 .card[data-outcome='expired'] {
   opacity: 0.6;
 }
@@ -51,12 +46,7 @@
 }
 
 .vh {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  composes: vh from '../../ui/Parts.module.css';
 }
 
 .src {
@@ -149,11 +139,6 @@
 .reason::placeholder {
   color: inherit;
   opacity: 0.55;
-}
-
-.reason:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: 1px;
 }
 
 /* The exact call a role wants to make, as agentd previews it. */

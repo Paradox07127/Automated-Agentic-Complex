@@ -171,14 +171,3 @@
 .wave > i {
   border-radius: 1px;
 }
-
-:is(:global(.still), [data-reduce-motion]) {
-  .bubble,
-  .body {
-    animation: none;
-  }
-
-  .bubble {
-    transition: none;
-  }
-}

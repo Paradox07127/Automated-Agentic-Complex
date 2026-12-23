@@ -100,10 +100,3 @@
     opacity: 0;
   }
 }
-
-[data-reduce-motion] {
-  .plate,
-  .bar > :is(.msg, .stale, .text) {
-    animation: none;
-  }
-}

@@ -201,6 +201,14 @@ const SPARSE_STATE = (): WireDiagState => {
   return { ...DIAG_STATE, budget: { ...DIAG_STATE.budget, model } };
 };
 
+/** `demo=hooks-off`: no approval hook installed. `demo=usage`: 82% of the $5 cap spent, 35% of the 2M tokens. */
+const demoState = (demo: string | null): WireDiagState => {
+  if (demo === 'sparse') return SPARSE_STATE();
+  if (demo === 'hooks-off') return { ...DIAG_STATE, hooks: { ...DIAG_STATE.hooks, claude: { installed: false, last_at: null } } };
+  if (demo === 'usage') return { ...DIAG_STATE, budget: { ...DIAG_STATE.budget, model: { ...WIRE_DIAG_BUDGET.model!, cost_usd: 4.12, estimated_usd: 0, input_tokens: 610_000, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 90_000 } } };
+  return DIAG_STATE;
+};
+
 const event = (event_id: string, trace_id: string, turn_id: string | null, kind: string, at: number, attrs: Record<string, unknown>, status = 'ok'): WireTraceEvent => ({
   event_id,
   trace_id,
@@ -325,7 +333,7 @@ export const routes: MockRoute[] = [
   {
     method: 'GET',
     path: '/diag/state',
-    handler: () => (hashQuery().get('state') === 'error' ? { status: 0, body: null, error: { code: 'offline' } } : ok(hashQuery().get('demo') === 'sparse' ? SPARSE_STATE() : DIAG_STATE)),
+    handler: () => (hashQuery().get('state') === 'error' ? { status: 0, body: null, error: { code: 'offline' } } : ok(demoState(hashQuery().get('demo')))),
   },
   {
     method: 'GET',

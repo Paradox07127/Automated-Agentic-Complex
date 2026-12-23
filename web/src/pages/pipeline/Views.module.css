@@ -65,12 +65,7 @@
 }
 
 .vh {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  composes: vh from '../../ui/Parts.module.css';
 }
 
 /* 一批写了什么：+2 新增  ~1 更新. */

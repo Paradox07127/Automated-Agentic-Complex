@@ -125,9 +125,3 @@
   right: -11px;
   display: grid;
 }
-
-:is(:global(.still), [data-reduce-motion]) {
-  .radio[data-speaking] {
-    animation: none;
-  }
-}

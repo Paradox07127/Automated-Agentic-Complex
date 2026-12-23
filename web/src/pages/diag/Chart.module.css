@@ -14,11 +14,6 @@
   min-width: 0;
 }
 
-.plot:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: 2px;
-}
-
 .plot svg {
   display: block;
   max-width: 100%;

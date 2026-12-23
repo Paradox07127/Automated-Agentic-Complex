@@ -46,11 +46,6 @@
   background-image: linear-gradient(var(--press), var(--press));
 }
 
-.head:focus-visible {
-  outline: 2px solid var(--ef-focus);
-  outline-offset: 2px;
-}
-
 .head:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -222,16 +217,6 @@
 
 .riskText {
   composes: vh from './Parts.module.css';
-}
-
-:is(:global(.still), [data-reduce-motion]) {
-  .head {
-    transition: none;
-  }
-
-  .list[data-closing] {
-    animation: none;
-  }
 }
 
 .drop[data-size='xs'] {

@@ -332,14 +332,6 @@
   font: var(--ef-fw-semibold) 11px / 16px var(--ef-font-num);
 }
 
-:is(:global(.still), [data-reduce-motion]) {
-  .selIn,
-  .slots[data-turn='in'],
-  .slots:not([data-turn]) .slot {
-    animation: none;
-  }
-
-  .slots[data-turn='out'] {
-    display: none;
-  }
+[data-reduce-motion] .slots[data-turn='out'] {
+  display: none;
 }

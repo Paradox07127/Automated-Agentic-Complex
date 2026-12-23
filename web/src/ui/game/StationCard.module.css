@@ -40,11 +40,6 @@
   filter: brightness(1.06);
 }
 
-.card:focus-visible {
-  outline: 2px solid var(--ef-accent);
-  outline-offset: 2px;
-}
-
 /* Selected: the tab's yellow — a yellow frame, a top bar growing in from the left. */
 .card[aria-selected='true'] {
   box-shadow:
@@ -229,12 +224,3 @@
   margin: var(--ef-sp-2) 0 var(--ef-sp-6);
 }
 
-:where([data-reduce-motion]) {
-  .card {
-    transition: none;
-  }
-
-  .card::before {
-    animation: none;
-  }
-}

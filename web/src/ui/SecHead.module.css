@@ -166,11 +166,6 @@
   background-color: var(--ef-chip);
 }
 
-.toggle:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: 2px;
-}
-
 .head[data-fold] .title {
   min-width: 0;
 }

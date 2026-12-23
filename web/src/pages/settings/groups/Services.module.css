@@ -5,18 +5,7 @@
 }
 
 .head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 16px;
-  min-height: 56px;
-  padding: 8px 22px 8px 16px;
-  background: linear-gradient(90deg, var(--ef-set-row-plate), color-mix(in srgb, var(--ef-set-row-plate) 40%, transparent));
-  box-shadow: inset 3px 0 0 var(--ef-accent);
-}
-
-:global([data-theme='light']) .head {
-  background: linear-gradient(90deg, var(--ef-step-bg), color-mix(in srgb, var(--ef-step-bg) 40%, transparent));
+  composes: plate from '../band.module.css';
 }
 
 .title {

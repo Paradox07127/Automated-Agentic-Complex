@@ -27,11 +27,6 @@
   background: color-mix(in srgb, var(--at-bg) 88%, #fff);
 }
 
-.alert:focus-visible {
-  outline: 2px solid var(--ef-accent);
-  outline-offset: 2px;
-}
-
 .ex {
   display: grid;
   flex: none;
@@ -88,11 +83,5 @@
   from {
     opacity: 0;
     transform: translateY(-4px);
-  }
-}
-
-:is(:global(.still), [data-reduce-motion]) {
-  .alert {
-    animation: none;
   }
 }

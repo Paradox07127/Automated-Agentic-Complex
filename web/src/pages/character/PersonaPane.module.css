@@ -33,11 +33,6 @@
   color: var(--ef-k-w50);
 }
 
-.v:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: 2px;
-}
-
 /* The words being typed sit in the row's own white box, which grows with them. */
 .input {
   display: block;

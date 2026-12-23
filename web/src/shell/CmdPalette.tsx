@@ -21,7 +21,6 @@ import { canContinue, notStopped, StopConfirm } from '../features/task';
 import { errText } from '../features/error';
 import { Empty, Icon, Kbd, pickTracks, Spinner, useExitFade, useGameClip, useOverlayFocus } from '../ui';
 import { FeatureIcon, FootBar, isKitGlyph, KitGlyph, PalRow } from '../ui/game';
-import { isStill } from '../ui/still';
 import { paletteItems, type PaletteItem, type PaletteRun } from './CmdPalette.data';
 import { PLUGIN_TABLE_KEY, pluginActions, readPluginTable } from './pluginTable';
 import { look, lookTarget, openQuickInput, stopSpeech } from './desktopOps';
@@ -191,7 +190,7 @@ const PALETTE_OUT = pickTracks(gameClips.popupOut, ['popup']);
 function Popup({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  useGameClip(PALETTE_IN, root, { autoplay: !isStill() });
+  useGameClip(PALETTE_IN, root, { autoplay: true });
   useExitFade(root, PALETTE_OUT);
   useOverlayFocus(panel, onClose);
   // The input is its one tab stop: the arrows pick the rows, and its keys work only while it has focus.

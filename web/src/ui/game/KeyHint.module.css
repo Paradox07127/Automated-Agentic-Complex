@@ -14,6 +14,11 @@
   cursor: pointer;
 }
 
+.hint:focus-visible {
+  outline: 3px double var(--ef-focus);
+  outline-offset: 2px;
+}
+
 /* Chinese and Japanese glyphs draw high in their line: the cap and the words a pixel lower put their ink in the middle. */
 .hint:is(:lang(zh), :lang(ja)) {
   box-sizing: border-box;
@@ -31,9 +36,4 @@
 
 :global([data-theme='light']) .hint:hover {
   color: var(--ef-text-1);
-}
-
-.hint:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: 2px;
 }

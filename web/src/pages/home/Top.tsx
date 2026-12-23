@@ -97,7 +97,7 @@ export function Status({ box, conn }: { box: Box; conn: Conn }) {
   const [desk, setDesk] = useState<DesktopState | null>(null);
   useEffect(() => getBridge().desktop.onState(setDesk), []);
   // The read is off with chat, but the shared entry another page read stays: plugin_off there is no fault.
-  const chat = useKernelRead(null, (r) => r.routes.chat).data;
+  const chat = useKernelRead((r) => r.routes.chat).data;
   const engine = chatRuns(plugins) ? kernel(chat) : undefined;
   const rows: Array<[string, [Lamp, string], NavTarget | null]> = [];
   // First: a row too long for one line wraps its last tabs onto a line over it.

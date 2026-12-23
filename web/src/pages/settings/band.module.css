@@ -1,19 +1,23 @@
 /* SettingItemCell/TitleNode: the grey band holding a capability's switch and the one line on what it gives. */
-.band {
-  position: relative;
+.plate {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 16px;
   min-height: 56px;
-  margin: var(--ef-sp-16) 0 6px;
   padding: 8px 22px 8px 16px;
   background: linear-gradient(90deg, var(--ef-set-row-plate), color-mix(in srgb, var(--ef-set-row-plate) 40%, transparent));
   box-shadow: inset 3px 0 0 var(--ef-accent);
 }
 
-:global([data-theme='light']) .band {
+:global([data-theme='light']) .plate {
   background: linear-gradient(90deg, var(--ef-step-bg), color-mix(in srgb, var(--ef-step-bg) 40%, transparent));
+}
+
+.band {
+  composes: plate;
+  position: relative;
+  margin: var(--ef-sp-16) 0 6px;
 }
 
 .bt {

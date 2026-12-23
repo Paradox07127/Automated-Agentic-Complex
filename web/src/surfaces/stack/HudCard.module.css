@@ -10,20 +10,11 @@
   }
 }
 
-[data-reduce-motion] .frame {
-  animation: none;
-}
-
 /* `stk` shell: a head row and a body, without a ground of their own. */
 .card {
   position: relative;
   color: var(--ef-text-1);
   font: var(--ef-fs-body) / var(--ef-lh-body) var(--ef-font-sans);
-}
-
-.card:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: 2px;
 }
 
 .hd {

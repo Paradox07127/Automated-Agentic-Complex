@@ -225,11 +225,6 @@
   transform: scaleY(1.2);
 }
 
-.mark:focus-visible {
-  outline: 2px solid var(--ef-accent);
-  outline-offset: 2px;
-}
-
 .lanes[data-picked] .mark:not([data-rel]) {
   opacity: 0.25;
 }

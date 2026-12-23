@@ -72,11 +72,6 @@
   cursor: pointer;
 }
 
-.past:focus-visible {
-  outline: 2px solid var(--ef-focus);
-  outline-offset: 2px;
-}
-
 .meta {
   margin: 0 auto 0 0;
   color: var(--ef-hud-bubble-text-2);

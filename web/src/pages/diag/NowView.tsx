@@ -263,7 +263,7 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
   const screenOff = side.perms.data?.screenRecording === 'denied' || side.perms.data?.screenRecording === 'notDetermined';
   const why = renderWhy(renderAvailable, health?.avatar ?? null, side.avatar.data ?? null);
   const loading = !enabled || (!ds.data && !ds.isError);
-  const calm = still || fxCalm();
+  const calm = fxCalm();
 
   const ov: OverviewProps = {
     loading,

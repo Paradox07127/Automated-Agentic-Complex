@@ -210,10 +210,3 @@
   color: var(--ef-text-2);
   font: var(--ef-t-meta);
 }
-
-:is(:global(.still), [data-reduce-motion]) {
-  .ring::after,
-  .hand {
-    animation: none;
-  }
-}

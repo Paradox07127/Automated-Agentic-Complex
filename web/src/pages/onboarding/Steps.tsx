@@ -10,7 +10,6 @@ import { ImportRun } from '../../features/character/ImportRun';
 import { useImportState } from '../../features/character/useImportState';
 import { usePlugins } from '../../shell/plugins';
 import { Btn, CharacterArt, Empty, ErrBar, Field, Icon, Select, Spinner, useGameClip } from '../../ui';
-import { isStill } from '../../ui/still';
 import { GameFrame, StatusLamp } from '../../ui/game';
 import { failure, readCatalog, saveModels } from '../settings/api';
 import { Band } from '../settings/Band';
@@ -65,8 +64,8 @@ export function StepChar({ o }: { o: Onboarding }) {
   const importingPackage = importing.running && importing.kind === 'package';
   // charListIn on the roster and charRowIn on its cells, as the game's character list comes in.
   const roll = useRef<HTMLDivElement>(null);
-  useGameClip(gameClips.charListIn, roll, { autoplay: !isStill() });
-  useGameClip(gameClips.charRowIn, roll, { autoplay: !isStill() });
+  useGameClip(gameClips.charListIn, roll, { autoplay: true });
+  useGameClip(gameClips.charRowIn, roll, { autoplay: true });
   // A newly picked one, an imported one too, comes into sight; the roster's first read leaves the scroll as it is.
   const picked = o.current?.id ?? null;
   const was = useRef<string | null | undefined>(undefined);

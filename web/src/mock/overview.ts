@@ -1,10 +1,11 @@
-// Overview reads in agentd's shapes. `?demo=…` and `?fail=1` pick a demo; the page sends them only to the fake bridge.
+// Overview reads in agentd's shapes. `demo=` and `state=error` in the page URL pick a demo.
 import { isoWithOffset } from '../domain/units';
 import type { WireCommitment, WireState } from '../pages/overview/wire';
 import { atS, DAY, MINUTE, NOW, WIRE_APPROVALS, WIRE_DELIVERIES, WIRE_INTERACTIONS, WIRE_LEDGER, WIRE_OBSERVATION, WIRE_TASK_ROWS } from './fixtures';
 import { CHARACTER } from './fixtures/ids';
 import type { MockResponse, MockRoute } from './types';
 import { bad, ok } from './respond';
+import { hashQuery } from '../ui/pageQuery';
 
 const NOW_S = NOW / 1000;
 
@@ -61,9 +62,13 @@ export const routes: MockRoute[] = [
   {
     method: 'GET',
     path: '/agent/snapshot',
-    handler: ({ query }) => (query.get('fail') ? bad('internal_error', 500) : ok(SNAPSHOT)),
+    handler: () => {
+      const q = hashQuery();
+      if (q.get('state') === 'error' || q.get('demo') === 'fail') return bad('internal_error', 500);
+      return ok(q.get('demo') === 'sparse' ? { ...SNAPSHOT, interactions: null, tasks: null, personal_tasks: null, deliveries: null, approvals: null } : SNAPSHOT);
+    },
   },
-  { method: 'GET', path: '/state', handler: ({ query }) => ok(state(query.get('demo'))) },
+  { method: 'GET', path: '/state', handler: () => ok(state(hashQuery().get('demo'))) },
   { method: 'GET', path: '/commitments', handler: () => ok({ commitments: WIRE_COMMITMENTS }) },
   { method: 'POST', path: '/commitments/:id/snooze', handler: ({ params, body }) => settle(params.id, 'snooze', body) },
   { method: 'POST', path: '/commitments/:id/complete', handler: ({ params, body }) => settle(params.id, 'complete', body) },

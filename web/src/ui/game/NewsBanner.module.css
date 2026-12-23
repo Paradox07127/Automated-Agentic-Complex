@@ -39,11 +39,6 @@
   cursor: default;
 }
 
-.banner:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: 2px;
-}
-
 .bannerIn {
   position: absolute;
   inset: 0;
@@ -115,10 +110,6 @@
   text-underline-offset: 3px;
 }
 
-.readAll:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-}
-
 /* PageTabList with an arrow either side. */
 .pages {
   position: absolute;
@@ -168,8 +159,4 @@
 
 .turn:hover {
   opacity: 1;
-}
-
-.turn:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
 }

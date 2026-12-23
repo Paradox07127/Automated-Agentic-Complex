@@ -110,11 +110,6 @@
   opacity: 0.5;
 }
 
-.box:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: 2px;
-}
-
 .label {
   min-width: 0;
   overflow-wrap: anywhere;

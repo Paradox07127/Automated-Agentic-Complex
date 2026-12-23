@@ -13,15 +13,15 @@ const NO_ROLE: RoleRead = { character: { name: null, head: null }, role: null };
 
 /**
  * `/agent/snapshot`, read again on the feed's events, and with `role` who she is and what she does.
- * `on` lets Home read each from the plug-ins that own it even while 每日简报 is off; `state` and `demo` are the pages' URL demos.
+ * `on` lets Home read each from the plug-ins that own it even while 每日简报 is off; `state` is the page's URL demo.
  */
-export function useOverview(demo: string | null, state: DemoState | null, on: { snapshot: boolean; role: boolean }) {
+export function useOverview(state: DemoState | null, on: { snapshot: boolean; role: boolean }) {
   const client = useQueryClient();
   const core = { staleTime: Number.POSITIVE_INFINITY } as const;
   const ready = state !== 'loading';
   // The pages' clocks (useNow) start from the snapshot's `now`: a page that mounts reads it again rather than start from a cached one.
-  const q = useKeptError(useQuery({ ...core, queryKey: ['overview', demo, 'snapshot'], queryFn: () => readSnapshot(demo, demo === 'fail' || state === 'error'), enabled: ready && on.snapshot, refetchOnMount: 'always' }));
-  const role = useQuery({ ...core, queryKey: ['overview', demo, 'role'], queryFn: readRole, enabled: ready && on.role });
+  const q = useKeptError(useQuery({ ...core, queryKey: ['overview', 'snapshot'], queryFn: readSnapshot, enabled: ready && on.snapshot, refetchOnMount: 'always' }));
+  const role = useQuery({ ...core, queryKey: ['overview', 'role'], queryFn: readRole, enabled: ready && on.role });
 
   const live = on.snapshot && q.data !== undefined;
   useEffect(() => {
@@ -34,7 +34,7 @@ export function useOverview(demo: string | null, state: DemoState | null, on: { 
       if (busy) return;
       busy = true;
       while (due) {
-        const queryKey = due === 'all' ? ['overview', demo] : ['overview', demo, 'snapshot'];
+        const queryKey = due === 'all' ? ['overview'] : ['overview', 'snapshot'];
         // A read already under way started before the event: wait for it, then read again.
         if (client.isFetching({ queryKey, type: 'active' }) === 0) due = null;
         await Promise.all([
@@ -52,15 +52,13 @@ export function useOverview(demo: string | null, state: DemoState | null, on: { 
       },
       () => void reload('all'),
     );
-  }, [live, client, demo]);
+  }, [live, client]);
 
   // A disabled query still returns what it cached while it was on.
   const read = on.snapshot ? q.data : undefined;
   const data = useMemo(() => {
     const s = { ...overviewOf(read), ...(role.data ?? NO_ROLE) };
-    // `sparse`: a quiet day on the fake bridge, only a reminder ahead.
-    const sparse = demo === 'sparse' && !window.agenticComplex;
-    return state === 'empty' || sparse ? { ...s, pending: [], tasks: [], deliveries: [], reminders: sparse ? s.reminders : [] } : s;
-  }, [read, role.data, state, demo]);
+    return state === 'empty' ? { ...s, pending: [], tasks: [], deliveries: [], reminders: [] } : s;
+  }, [read, role.data, state]);
   return { q, data };
 }

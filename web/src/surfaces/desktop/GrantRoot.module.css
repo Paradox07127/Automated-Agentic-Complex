@@ -220,9 +220,8 @@
   }
 }
 
-:where([data-reduce-motion]) {
+[data-reduce-motion] {
   .hint svg {
-    animation: none;
     opacity: 1;
   }
 
@@ -234,16 +233,5 @@
   .icon:hover,
   .icon:active {
     transform: none;
-    transition: opacity 160ms var(--ef-ease-g-fade);
-  }
-
-  .card[data-granted] .ring {
-    animation: none;
-  }
-
-  .card[data-granted] .check,
-  .card[data-granted] .check svg {
-    animation-duration: 1ms;
-    animation-delay: 0s;
   }
 }

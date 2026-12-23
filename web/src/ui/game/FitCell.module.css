@@ -14,13 +14,13 @@
   transition: filter 0.083s var(--ef-ease-g-fade);
 }
 
-.cell:hover {
-  filter: brightness(1.08);
+.cell:focus-visible {
+  outline: 3px double var(--ef-focus);
+  outline-offset: 2px;
 }
 
-.cell:focus-visible {
-  outline: 2px solid var(--ef-focus);
-  outline-offset: 2px;
+.cell:hover {
+  filter: brightness(1.08);
 }
 
 .th {
@@ -155,6 +155,11 @@
   cursor: pointer;
 }
 
+.add:focus-visible {
+  outline: 3px double var(--ef-focus);
+  outline-offset: 2px;
+}
+
 .add:hover:not([aria-disabled]) {
   filter: brightness(1.06);
 }
@@ -166,11 +171,6 @@
 
 .add[aria-busy] {
   cursor: progress;
-}
-
-.add:focus-visible {
-  outline: 2px solid var(--ef-focus);
-  outline-offset: 2px;
 }
 
 /* Breaks only at the <wbr> FitAdd puts between words, not between any two CJK letters. */
@@ -196,10 +196,4 @@
 
 .pct small {
   font-size: var(--ef-fs-caption);
-}
-
-[data-reduce-motion] {
-  .cell {
-    transition: none;
-  }
 }

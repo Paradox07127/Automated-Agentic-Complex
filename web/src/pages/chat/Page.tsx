@@ -33,7 +33,7 @@ import { Examples, MessageList, timeLine, useOneTabStop, walkLines } from './Mes
 import { ChatEmpty, useChatMotion } from './motion';
 import { RosterEnd } from './RosterEnd';
 import { chatStream, runEndLabel } from './stream';
-import { demoQuery, kernelState, useCharacters, useChatTasks, useConversations, useConvOwner, usePiKeyMissing, usePresent, useRuntime, useTurns, type ChatCharacter, type ChatTasks } from './useChatData';
+import { kernelState, useCharacters, useChatTasks, useConversations, useConvOwner, usePiKeyMissing, usePresent, useRuntime, useTurns, type ChatCharacter, type ChatTasks } from './useChatData';
 import { useChatFeed } from './useChatFeed';
 import { useTurnDemo, learnedOf, useTraceRows, useTurnFacts } from './useTurnData';
 import styles from './Chat.module.css';
@@ -54,7 +54,7 @@ const ENGINE_CHECKED: ReadonlySet<string> = new Set(['pi_connection_missing', 'n
 
 export function ChatPage() {
   const { t } = useTranslation(['chat', 'common']);
-  const { state, demo, still, off, live, src } = useTurnDemo();
+  const { state, demo, off, live, src } = useTurnDemo();
   const dev = useDevMode();
   const q = usePageParams();
   const qc = useQueryClient();
@@ -67,7 +67,7 @@ export function ChatPage() {
   const character = pickedChar ?? present ?? chars.data?.shown ?? charList[0]?.id ?? null;
   const who = charList.find((c) => c.id === character);
   const queueOff = character != null && present != null && character !== present ? t('page.notOnDesk', { ta: pronounOf(who?.gender) }) : null;
-  const convs = useConversations(character, state === 'error', !off, demoQuery(demo === 'sparse', '&demo=sparse'));
+  const convs = useConversations(character, !off);
   const [picked, setPicked] = useState<string | null>(q.get('conv'));
   // The turn a link points at: it is marked and scrolled to.
   const linked = () => (q.get('turn') ? { turn: q.get('turn')!, conv: q.get('conv') } : null);
@@ -91,7 +91,7 @@ export function ChatPage() {
   convRef.current = slot;
   const turns = useTurns(live ? conv : null);
   const { query: tasksQ, refetch: refetchTasks } = useChatTasks(conv, live);
-  const { query: runtime, recheck: recheckRuntime } = useRuntime(demo === 'kernel', live);
+  const { query: runtime, recheck: recheckRuntime } = useRuntime(live);
   const plugins = usePlugins();
   const lookOff = pluginBlock('screen_reading', plugins)?.reason ?? null;
   const traceRows = useTraceRows(live, src);
@@ -104,7 +104,7 @@ export function ChatPage() {
   const ask = (who: ChatCharacter, text: string) =>
     new Promise<boolean>((settle) => setSwapAsk({ who, from: charList.find((c) => c.id === present) ?? null, text, settle }));
   const scroller = useRef<HTMLDivElement>(null);
-  const motion = useChatMotion(conv, still);
+  const motion = useChatMotion(conv);
 
   /** `newest`: a line ended, which changes only the newest page of turns. */
   const reloadTurns = (newest = false) => {
@@ -246,7 +246,6 @@ export function ChatPage() {
         return read;
       },
     },
-    failSend: demo === 'sendfail',
   });
   // A stored reply's retry keeps the closure of the render it first showed in (TextMessage sameRow): it sends with this render's.
   const resend = useRef(actions.resend);
@@ -435,7 +434,7 @@ export function ChatPage() {
         {current && !empty && state == null && <SnsHead title={current.title} meta={t('head.meta', { name: roleName, count: current.turn_count })} menu={<MoreMenu label={t('topics.manage', { title: current.title })} items={manageItems(current)} />} />}
         {convs.data && state !== 'empty' && <ChatReadBanner errors={[convs.error, turns.query.error, tasksQ.error]} disconnected={convs.data.offline} agentd={agentdDown} readAt={convs.dataUpdatedAt} onRetry={reloadAll} />}
         {fresh && replies.length === 0 ? (
-          <ChatEmpty still={still}>
+          <ChatEmpty>
             <Examples onPick={(text) => setDraft({ text, topic: slot })} />
           </ChatEmpty>
         ) : (

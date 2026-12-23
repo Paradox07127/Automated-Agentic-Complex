@@ -240,12 +240,6 @@
   }
 }
 
-:is(:global(.still), [data-reduce-motion]) {
-  [data-state='unlinked'] :is(.halo, .link) {
-    animation: none;
-  }
-}
-
 @media (max-width: 640px) {
   .board {
     grid-template-columns: minmax(0, 1fr);

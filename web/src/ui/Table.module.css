@@ -50,6 +50,5 @@ th.cell {
 }
 
 .row:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: calc(-1 * var(--ef-lw-focus));
+  outline-offset: -3px;
 }

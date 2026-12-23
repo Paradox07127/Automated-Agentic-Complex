@@ -85,14 +85,3 @@
 .svg[data-paused] * {
   animation-play-state: paused;
 }
-
-:is(:global(.still), [data-reduce-motion]) {
-  .pulse,
-  .flow,
-  .scan,
-  .bar1,
-  .bar2,
-  .bar3 {
-    animation: none;
-  }
-}

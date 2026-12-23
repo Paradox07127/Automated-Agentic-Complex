@@ -22,11 +22,6 @@
   line-height: var(--ef-lh-body);
 }
 
-.input:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: 0;
-}
-
 .input::placeholder {
   color: var(--ef-text-3);
 }

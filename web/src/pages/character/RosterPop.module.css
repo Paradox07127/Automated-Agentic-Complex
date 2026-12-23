@@ -90,8 +90,7 @@
 }
 
 .card:focus-visible {
-  outline: 2px solid var(--ef-accent);
-  outline-offset: -2px;
+  outline-offset: -3px;
 }
 
 /* The current one: a yellow bar along the bottom. */
@@ -180,11 +179,5 @@
   .art {
     width: 52px;
     height: 52px;
-  }
-}
-
-:where([data-reduce-motion]) {
-  .card {
-    transition: none;
   }
 }

@@ -52,11 +52,6 @@
   box-shadow: none;
 }
 
-.chip:focus-visible {
-  outline: 2px solid var(--ef-trace);
-  outline-offset: 2px;
-}
-
 .count {
   color: var(--ef-text-2);
   font-family: var(--ef-font-ui);

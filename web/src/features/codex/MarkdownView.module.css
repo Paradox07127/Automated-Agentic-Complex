@@ -139,11 +139,6 @@
   color: #111;
 }
 
-.jump:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 2px;
-}
-
 .callout {
   margin-top: 0;
   margin-bottom: 14px;

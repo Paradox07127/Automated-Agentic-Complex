@@ -52,11 +52,6 @@
   pointer-events: auto;
 }
 
-.more:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: 2px;
-}
-
 /* Takes the wheel and the drag between the keys. */
 .hit {
   position: absolute;
@@ -132,12 +127,6 @@
 .list:not(:lang(zh)) [data-stub='WatchKey'] > :not([data-dormant]) [data-g='icon'] > svg {
   width: 22px;
   height: 22px;
-}
-
-[data-reduce-motion] {
-  .list [data-tone] > * {
-    transition: none;
-  }
 }
 
 /* A right-hand key group (ui/game/WatchKey keys inside). */

@@ -59,7 +59,6 @@ afterEach(() => {
   vi.restoreAllMocks();
   delete (Element.prototype as Partial<Element>).animate;
   delete (document as Partial<Document>).getAnimations;
-  document.documentElement.classList.remove('still');
   document.documentElement.removeAttribute('data-reduce-motion');
 });
 

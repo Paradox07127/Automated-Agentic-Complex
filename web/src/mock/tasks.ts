@@ -17,9 +17,10 @@ import {
 import { CODE_FAILED, CODE_REVIEW, S_C07A, T1, T3, T4, T6 } from './fixtures/ids';
 import type { MockRoute } from './types';
 import { bad, obj, ok } from './respond';
+import { hashQuery } from '../ui/pageQuery';
 
-// Task page endpoints in agentd's shapes (http.py, deliveries.py, server.py). `?fail=…` selects an error demo; the page
-// only adds it under the fake bridge.
+// Task page endpoints in agentd's shapes (http.py, deliveries.py, server.py). `state=error` and `demo=code-review` in the
+// page URL pick a demo.
 
 const NOW_S = NOW / 1000;
 
@@ -94,7 +95,7 @@ const CODE_LEDGER: WireLedgerTask[] = [
 ];
 /** The ledger rows as `/agent/tasks` lists them (deliveries.py `_canonical`). */
 const CODE_ROWS = CODE_LEDGER.map(({ task_id, title, state, created_at, updated_at }) => taskRow({ canonical_task_id: `task:${task_id}`, title, state, created_at, updated_at }));
-const codeDemo = (query: URLSearchParams) => query.get('demo') === 'code-review';
+const codeDemo = () => hashQuery().get('demo') === 'code-review';
 
 /** jobs.py job_record without the private payload, as POST /agent/jobs and the resume routes return it. */
 function jobRecord(jobId: string, title: string, over: Partial<Record<string, unknown>> = {}): Record<string, unknown> {
@@ -147,16 +148,16 @@ const opened: MockRoute['handler'] = ({ params, body }) => {
 
 export const routes: MockRoute[] = [
   // The reads behind loadTasksList and loadPending (deliveries.py tasks_page, tasks.py, http.py).
-  { method: 'GET', path: '/agent/tasks', handler: ({ query }) => (query.get('fail') ? bad('not_found', 404) : ok({ tasks: codeDemo(query) ? [...WIRE_TASK_ROWS, ...CODE_ROWS] : WIRE_TASK_ROWS, next_cursor: null })) },
+  { method: 'GET', path: '/agent/tasks', handler: () => (hashQuery().get('state') === 'error' ? bad('not_found', 404) : ok({ tasks: codeDemo() ? [...WIRE_TASK_ROWS, ...CODE_ROWS] : WIRE_TASK_ROWS, next_cursor: null })) },
   { method: 'GET', path: '/agent/deliveries', handler: () => ok({ deliveries: WIRE_DELIVERIES, next_cursor: null }) },
-  { method: 'GET', path: '/tasks', handler: ({ query }) => ok({ tasks: codeDemo(query) ? [...WIRE_LEDGER, ...CODE_LEDGER] : WIRE_LEDGER }) },
+  { method: 'GET', path: '/tasks', handler: () => ok({ tasks: codeDemo() ? [...WIRE_LEDGER, ...CODE_LEDGER] : WIRE_LEDGER }) },
   { method: 'GET', path: '/agent/interactions', handler: () => ok({ requests: WIRE_INTERACTIONS }) },
   { method: 'GET', path: '/agent/runs', handler: ({ query }) => ok({ runs: query.has('run_id') ? RUNS.filter((r) => query.getAll('run_id').includes(r.run_id)) : RUNS }) },
   {
     method: 'GET',
     path: '/agent/tasks/:id/steps',
-    handler: ({ params, query }) => {
-      if (query.get('fail') || !rowOf(params.id ?? '')) return bad('unknown_task', 404);
+    handler: ({ params }) => {
+      if (!rowOf(params.id ?? '')) return bad('unknown_task', 404);
       return ok({ steps: WIRE_STEPS[params.id ?? ''] ?? [], next_cursor: null });
     },
   },

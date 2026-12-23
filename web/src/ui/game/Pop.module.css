@@ -126,10 +126,3 @@
     translate: 0 var(--ef-sp-12);
   }
 }
-
-:is(:global(.still), [data-reduce-motion]) {
-  .scrim,
-  .pop {
-    animation: none;
-  }
-}

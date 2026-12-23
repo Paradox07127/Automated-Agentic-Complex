@@ -135,8 +135,7 @@
 }
 
 .text:focus-visible {
-  outline: 2px solid var(--ef-focus);
-  outline-offset: -2px;
+  outline-offset: -3px;
 }
 
 .text::-webkit-scrollbar {
@@ -206,11 +205,6 @@
 
 .text a:hover {
   color: var(--ef-accent-text);
-}
-
-.text a:focus-visible {
-  outline: 2px solid var(--ef-focus);
-  outline-offset: 1px;
 }
 
 /* An issue's number after an entry. */
@@ -292,11 +286,6 @@
   translate: 0 -3px;
 }
 
-.card:focus-visible {
-  outline: 2px solid var(--ef-focus);
-  outline-offset: 2px;
-}
-
 .card > svg {
   margin-top: -14px;
 }
@@ -311,12 +300,6 @@
   font: var(--ef-fw-medium) var(--ef-fs-eyebrow) / 17px var(--ef-font-sans);
   text-align: center;
   white-space: nowrap;
-}
-
-:where([data-reduce-motion]) {
-  .card {
-    transition: none;
-  }
 }
 
 @media (max-width: 900px) {

@@ -1373,36 +1373,12 @@
   transform: translate(-50%, 100%);
 }
 
-:where([data-reduce-motion]) {
-  .slot[data-fresh] .flip,
-  .bubble,
-  .goldDelta,
-  .status[data-settled] .says,
-  .hp i,
-  .key > button,
-  .key .keySelect,
-  .key .keyLight,
-  .drawCard,
-  .drawEdges i,
-  .tips,
-  .score,
-  .scoreFill,
-  .extra {
-    animation: none;
-  }
-
+[data-reduce-motion] {
   .scoreBurst {
     display: none;
   }
 
   .key[data-state='out'] > button {
     opacity: 0;
-  }
-
-  .key > button,
-  .keyBar,
-  .keyLight,
-  .scoreFill {
-    transition: none;
   }
 }

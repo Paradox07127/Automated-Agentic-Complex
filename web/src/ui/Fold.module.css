@@ -104,8 +104,8 @@
 }
 
 .head:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: -2px;
+  --ef-focus: currentColor;
+  outline-offset: -3px;
 }
 
 .chev {
@@ -217,17 +217,5 @@
   to {
     grid-template-rows: 0fr;
     opacity: 0;
-  }
-}
-
-:is(:global(.still), [data-reduce-motion]) {
-  .chev,
-  .caret {
-    transition: none;
-  }
-
-  .reveal,
-  .reveal[data-closing] {
-    animation: none;
   }
 }

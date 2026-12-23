@@ -8,19 +8,7 @@ import { reread } from './queryClient';
 /** The one cache entry for `GET /character/runtime`: the sidebar, ⌘K and every page read it. */
 export const RUNTIME_KEY = ['runtime'] as const;
 
-/** `demo` reaches only the fake bridge's mock, under its own entry. */
-const fakeDemo = (demo: string | null | undefined) => (!window.agenticComplex && demo ? demo : null);
-
-export const runtimeKey = (demo?: string | null) => {
-  const d = fakeDemo(demo);
-  return d ? [...RUNTIME_KEY, d] : RUNTIME_KEY;
-};
-
-/** The shared read of the entry, for useQuery and fetchQuery alike. */
-export const runtimeQuery = (demo?: string | null) => {
-  const d = fakeDemo(demo);
-  return queryOptions({ queryKey: runtimeKey(demo), queryFn: () => get<WireRuntimePublic>(`/character/runtime${d ? `?demo=${d}` : ''}`), staleTime: 30_000 });
-};
+export const RUNTIME_QUERY = queryOptions({ queryKey: RUNTIME_KEY, queryFn: () => get<WireRuntimePublic>('/character/runtime'), staleTime: 30_000 });
 
 /** Per client: its one `/feed` follower, how many readers hold it, and the newest notice revision it acted on. */
 const followers = new WeakMap<QueryClient, { readers: number; revision: number; stop: () => void }>();
@@ -61,19 +49,18 @@ function followRuntime(qc: QueryClient): () => void {
 }
 
 /** `enabled: false` (its feature is off): no read and no feed follower. */
-export function useRuntimePublic<T = WireRuntimePublic>({ demo, select, enabled = true }: { demo?: string | null; select?: (r: WireRuntimePublic) => T; enabled?: boolean } = {}) {
+export function useRuntimePublic<T = WireRuntimePublic>({ select, enabled = true }: { select?: (r: WireRuntimePublic) => T; enabled?: boolean } = {}) {
   const qc = useQueryClient();
   useEffect(() => (enabled ? followRuntime(qc) : undefined), [qc, enabled]);
-  return useQuery({ ...runtimeQuery(demo), select, enabled });
+  return useQuery({ ...RUNTIME_QUERY, select, enabled });
 }
 
 /** 重新检测: agentd rescans the installed runtimes (`refresh=1`); the reply replaces the shared entry. */
-export async function refreshRuntime(qc: QueryClient, demo?: string | null): Promise<WireRuntimePublic> {
-  const d = fakeDemo(demo);
+export async function refreshRuntime(qc: QueryClient): Promise<WireRuntimePublic> {
   // A read sent before the rescan would otherwise land after it and write the older snapshot back.
-  await qc.cancelQueries({ queryKey: runtimeKey(demo) });
-  const r = await get<WireRuntimePublic>(`/character/runtime?refresh=1${d ? `&demo=${d}` : ''}`);
-  await qc.cancelQueries({ queryKey: runtimeKey(demo) });
-  qc.setQueryData(runtimeKey(demo), r);
+  await qc.cancelQueries({ queryKey: RUNTIME_KEY });
+  const r = await get<WireRuntimePublic>('/character/runtime?refresh=1');
+  await qc.cancelQueries({ queryKey: RUNTIME_KEY });
+  qc.setQueryData(RUNTIME_KEY, r);
   return r;
 }

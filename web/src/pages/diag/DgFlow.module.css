@@ -97,11 +97,6 @@
   background: color-mix(in srgb, var(--dg-plate) 88%, var(--ef-g-watch-ink));
 }
 
-.node:focus-visible {
-  outline: 2px solid var(--ef-focus);
-  outline-offset: 2px;
-}
-
 .strip {
   position: absolute;
   top: 0;

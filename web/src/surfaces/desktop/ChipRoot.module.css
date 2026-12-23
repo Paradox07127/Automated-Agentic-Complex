@@ -111,15 +111,6 @@
   }
 }
 
-:is(:global(.still), [data-reduce-motion]) {
-  .col,
-  .tip,
-  .hit > *,
-  .face > * {
-    animation: none;
-  }
-}
-
 /* 任务追踪 (TaskTrack) at the top of the panel beside the column, on the side away from her, as the tips are. */
 .track {
   position: absolute;
@@ -142,5 +133,6 @@
 }
 
 .track > button:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
+  outline: 3px double var(--ef-focus);
+  outline-offset: 2px;
 }

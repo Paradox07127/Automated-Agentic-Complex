@@ -78,12 +78,6 @@
   }
 }
 
-:where([data-reduce-motion]) {
-  .prog[data-looping]::before {
-    animation: none;
-  }
-}
-
 /* A narrow deck keeps its controls whole and drops 选中 X (the list shows the pick). */
 @container (max-width: 520px) {
   .now {

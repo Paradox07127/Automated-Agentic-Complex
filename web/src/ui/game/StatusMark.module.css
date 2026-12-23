@@ -29,8 +29,7 @@ button.mark {
 }
 
 .mark:focus-visible {
-  outline: 2px solid var(--ef-accent);
-  outline-offset: -2px;
+  outline-offset: -3px;
 }
 
 .disc {
@@ -168,12 +167,5 @@ button.mark {
 @keyframes sm-spin {
   to {
     transform: rotate(360deg);
-  }
-}
-
-:is(:global(.still), [data-reduce-motion]) {
-  .mark [data-spin],
-  .mark[data-flash] .disc {
-    animation: none;
   }
 }

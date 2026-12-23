@@ -20,6 +20,11 @@
   cursor: pointer;
 }
 
+.more > button:focus-visible {
+  --ef-focus: currentColor;
+  outline-offset: -3px;
+}
+
 /* lg: the key, and the light on hover, 10 px wider than the dots each side. */
 .more[data-size='lg'] > button {
   width: auto;
@@ -51,8 +56,4 @@
 
 .more > button:active {
   translate: 0 1px;
-}
-
-.more > button:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
 }

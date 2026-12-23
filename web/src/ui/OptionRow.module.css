@@ -40,11 +40,6 @@
   background-color: var(--ef-surface-3);
 }
 
-.opt:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: 6px;
-}
-
 .opt[aria-selected='true'] {
   color: var(--ef-canvas);
 }
@@ -95,10 +90,4 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-[data-reduce-motion] {
-  .opt {
-    transition: none;
-  }
 }

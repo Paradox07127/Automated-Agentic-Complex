@@ -776,9 +776,3 @@
   width: 100%;
   filter: brightness(0);
 }
-
-:where([data-reduce-motion]) {
-  .arrow {
-    animation: none;
-  }
-}

@@ -144,8 +144,7 @@
 }
 
 .causes button:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: -2px;
+  outline-offset: -3px;
 }
 
 .causes button[aria-pressed='true'] {

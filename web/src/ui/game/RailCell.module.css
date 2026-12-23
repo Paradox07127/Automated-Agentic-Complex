@@ -200,10 +200,3 @@
 .cell[aria-current] .sel {
   opacity: 1;
 }
-
-:where([data-reduce-motion]) {
-  .cell :is(.plate, .light) {
-    transition: none;
-    animation: none;
-  }
-}

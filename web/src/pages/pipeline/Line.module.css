@@ -118,9 +118,3 @@
     grid-template-columns: minmax(0, 1fr) 26px minmax(0, 1fr) 54px minmax(0, 1fr) 26px minmax(0, 1fr);
   }
 }
-
-:where([data-reduce-motion]) {
-  .cell[data-sel]::after {
-    animation: none;
-  }
-}

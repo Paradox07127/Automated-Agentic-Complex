@@ -12,4 +12,4 @@ export function createQueryClient(): QueryClient {
 export const reread = (client: QueryClient, filters: QueryFilters): Promise<void> => client.cancelQueries(filters).then(() => client.invalidateQueries(filters));
 
 /** The overview's role read (useOverview). */
-export const OVERVIEW_ROLE: QueryFilters = { predicate: (q) => q.queryKey[0] === 'overview' && q.queryKey[2] === 'role' };
+export const OVERVIEW_ROLE: QueryFilters = { queryKey: ['overview', 'role'] };

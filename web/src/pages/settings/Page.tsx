@@ -9,7 +9,7 @@ import { BLACKLIST_KEY } from '../../data/blacklist';
 import { bridgeFailure } from '../../domain/errorText';
 import { dropRecordReads } from '../../data/accessReset';
 import { DIAG_STATE_KEY } from '../../data/diag';
-import { refreshRuntime, runtimeKey } from '../../data/runtime';
+import { refreshRuntime, RUNTIME_KEY } from '../../data/runtime';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { EdgeDeco } from '../../shell/EdgeDeco';
@@ -131,19 +131,19 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
   const navigate = useNavigate();
   const bridge = getBridge();
   const qc = useQueryClient();
-  const data = useSettingsData(demo);
+  const data = useSettingsData();
   const nativeQ: RegionSource<Native> = state === 'loading' || state === 'error' ? DEMO_NATIVE[state] : data.native;
   const runtime = useMemo(() => (data.runtime.data ? runtimeView(data.runtime.data) : null), [data.runtime.data]);
   const reload = useCallback(
-    (what: Reloadable) => (what === 'purged' ? dropRecordReads(qc) : void qc.invalidateQueries({ queryKey: what === 'runtime' ? runtimeKey(demo) : QUERY[what] })),
-    [qc, demo],
+    (what: Reloadable) => (what === 'purged' ? dropRecordReads(qc) : void qc.invalidateQueries({ queryKey: what === 'runtime' ? RUNTIME_KEY : QUERY[what] })),
+    [qc],
   );
   const merge = useCallback(
     (target: Target, reply: unknown) => {
-      const key = target === 'runtime' ? runtimeKey(demo) : ['settings', target];
+      const key = target === 'runtime' ? RUNTIME_KEY : ['settings', target];
       qc.setQueryData(key, (old: object | undefined) => ({ ...old, ...(reply as object) }));
     },
-    [qc, demo],
+    [qc],
   );
   const model = useSettingsModel(useMemo(() => (import.meta.env.MODE === 'app' ? {} : demoInit(demo)), [demo]), {
     native: nativeQ.data ?? null,
@@ -172,10 +172,10 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
   const [runtimeChecking, setRuntimeChecking] = useState(false);
   const recheckRuntime = useCallback(async () => {
     setRuntimeChecking(true);
-    const r = await refreshRuntime(qc, demo).catch(() => null);
+    const r = await refreshRuntime(qc).catch(() => null);
     setRuntimeChecking(false);
     return r ? runtimeView(r) : null;
-  }, [qc, demo]);
+  }, [qc]);
 
   // Each jump is a new history entry, also one to the row the page is on.
   const landing = useRouterState({ select: (s) => s.location.state.__TSR_key });

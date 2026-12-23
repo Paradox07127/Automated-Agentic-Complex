@@ -23,12 +23,10 @@ export interface SnapshotRead {
   wire: WireAgentSnapshot;
 }
 
-/** `demo` and `fail` only reach the mock. */
-export async function readSnapshot(demo: string | null, fail: boolean): Promise<SnapshotRead> {
+export async function readSnapshot(): Promise<SnapshotRead> {
   const connection = await getBridge().agentd.connection();
   const now = appNow();
-  const fake = !window.agenticComplex;
-  const wire = await get<WireAgentSnapshot>(`/agent/snapshot${fake ? `?demo=${demo ?? ''}${fail ? '&fail=1' : ''}` : ''}`);
+  const wire = await get<WireAgentSnapshot>('/agent/snapshot');
   return { now, connection, wire };
 }
 

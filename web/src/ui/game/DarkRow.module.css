@@ -66,8 +66,8 @@ button.hit {
 }
 
 button.hit:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-accent);
-  outline-offset: -2px;
+  --ef-focus: currentColor;
+  outline-offset: -3px;
 }
 
 .lead {

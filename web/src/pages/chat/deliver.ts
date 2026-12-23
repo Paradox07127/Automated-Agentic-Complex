@@ -9,7 +9,6 @@ import type { WireScope } from '../settings/wire';
 import type { ChatDeps, SendTarget } from './actions';
 import { moveDraft, type SendOptions, type SendResult } from './Composer';
 import { reasonOf } from './reasons';
-import { demoQuery } from './useChatData';
 import { newTopic } from './useSendState';
 
 /** Reply of `POST /conversations/{id}/messages` (turns.py say()); run_id and runtime only with the role agent on.
@@ -55,7 +54,7 @@ export async function bringOut(id: string) {
 }
 
 /** Sends `text` to `to` (the topic on screen); the swap card first when her character is not on the desktop. */
-export const createDeliver = (d: ChatDeps) => async (text: string, options: Partial<SendOptions>, fail: boolean, to: SendTarget = { conv: d.conv?.id ?? null, character: d.character }): Promise<SendResult> => {
+export const createDeliver = (d: ChatDeps) => async (text: string, options: Partial<SendOptions>, to: SendTarget = { conv: d.conv?.id ?? null, character: d.character }): Promise<SendResult> => {
   const who = to.character;
   const away = who != null && d.present != null && who !== d.present;
   if (away && !(await d.askSwap(text))) return 'kept';
@@ -111,7 +110,7 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
           }
           const body = { text, ...(target ? { look: true, look_window: target.window } : {}), ...(scope_id ? { scope_id } : {}), ...(sent.quote_turn ? { quote_turn: sent.quote_turn } : {}) };
           const id = convId;
-          const say = () => post<SayReply>(`/conversations/${seg(id)}/messages${demoQuery(fail, '?fail=1')}`, body);
+          const say = () => post<SayReply>(`/conversations/${seg(id)}/messages`, body);
           // Whether the topic is active is agentd's to say: the cached row lags an opening's activation and other clients.
           const r = await say().catch(async (e: unknown) => {
             if (!(e instanceof AgentdCallError && e.code === 'conversation_not_active')) throw e;

@@ -45,8 +45,7 @@
 }
 
 .card:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-accent);
-  outline-offset: calc(var(--ef-lw-focus) * -1);
+  outline-offset: -3px;
 }
 
 .card[data-drag] {

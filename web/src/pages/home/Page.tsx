@@ -98,7 +98,7 @@ function connOf(connection: AgentdConnection | undefined, isError: boolean): Con
 
 export function HomePage() {
   const { t } = useTranslation(['home', 'common', 'character']);
-  const { state, demo, still } = useDemo();
+  const { state, still } = useDemo();
   const plugins = usePlugins();
   const routes = useVisibleRoutes();
   const routeOf = (id: string) => routes.find((r) => r.id === id);
@@ -111,7 +111,7 @@ export function HomePage() {
   const today = routeOf('overview');
   const [fit, k] = useFit<HTMLDivElement>(STAGE.w, STAGE.h, FIT_PAD, K_MIN, K_MIN_EDGE);
   const hud = useRef<HTMLDivElement>(null);
-  const watchIn = useGameClip(gameClips.watchIn, hud, { autoplay: !still });
+  const watchIn = useGameClip(gameClips.watchIn, hud, { autoplay: true });
   const [entered, setEntered] = useState(false);
   const attended = useAttended();
   const tilt = useRef<HTMLDivElement>(null);
@@ -123,7 +123,7 @@ export function HomePage() {
   const remindersOn = plugins.personal_agent || plugins.external_access || todayOn;
   const deliveriesOn = plugins.personal_agent;
   const snapshotOn = pendingOn || todayOn;
-  const { q, data: snap } = useOverview(demo, state, { snapshot: snapshotOn, role: true });
+  const { q, data: snap } = useOverview(state, { snapshot: snapshotOn, role: true });
   const health = useQuery({ queryKey: ['home', 'health'], queryFn: readHealth, enabled: !snapshotOn && state !== 'loading', refetchInterval: 60_000 });
   const now = useNow(snap.now, still);
   const act = useOverviewActions(() => void q.refetch());
@@ -252,8 +252,8 @@ export function HomePage() {
       if (notice) news.push({ kind: t('common:nav.notice'), title: noticeText(notice).title, at: dayText(new Date(`${notice.date}T00:00`).getTime()), go: () => openHelp({ tab: 'notice', noticeId: notice.id }) });
       if (inbox && mail) news.push({ kind: pageTitle(inbox.id), title: mailTitle, at: dayText(isoToMs(mail.published_at)), go: () => go({ page: 'inbox', sel: mail.tag }) });
     }
-    return <NewsBanner box={BANNER} items={news} still={still} />;
-  }, [next, nextAt, delivered, notice, mail, mailTitle, inbox, plugins, t, still]);
+    return <NewsBanner box={BANNER} items={news} />;
+  }, [next, nextAt, delivered, notice, mail, mailTitle, inbox, plugins, t]);
   // New versions' mails and notices are fetched once a visit, and only while 自动检查更新 is on.
   const saved = useSavedSettingsRead();
   // The cached settings of an earlier visit may predate its being turned off.

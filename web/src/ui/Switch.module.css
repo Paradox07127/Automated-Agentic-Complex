@@ -25,11 +25,6 @@
   font-size: var(--ef-fs-caption);
 }
 
-.sw:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: var(--ef-sp-2);
-}
-
 /* Hovered, the track lightens; pressed, it dims (commontoggle_btn Highlighted / Pressed). */
 .light {
   position: absolute;
@@ -102,11 +97,4 @@
 
 .sw[aria-disabled] .knob {
   opacity: 0.5;
-}
-
-[data-reduce-motion] {
-  .light,
-  .side {
-    transition: none;
-  }
 }

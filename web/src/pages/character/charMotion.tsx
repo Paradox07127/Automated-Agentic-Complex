@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import { gameClips, type GameClip } from '../../design/gameClips.generated';
 import { useGameClip } from '../../ui';
 import { animate, fxCalm } from '../../ui/fx';
-import { isStill } from '../../ui/still';
 import { runsEnd } from '../../ui/ToggleClip';
 
 /** Up to this operator width the detail panel is a drawer over the stage (OperatorPart1.css). */
@@ -58,9 +57,9 @@ export function useDrawer(op: RefObject<HTMLElement | null>) {
 }
 
 export function useCharEntrance(op: RefObject<HTMLElement | null>, mid: RefObject<HTMLElement | null>, roster: RefObject<HTMLElement | null>) {
-  useGameClip(gameClips.charInfoIn, op, { autoplay: !isStill() });
-  useGameClip(gameClips.charBasicIn, mid, { autoplay: !isStill() });
-  useGameClip(gameClips.charListIn, roster, { autoplay: !isStill() });
+  useGameClip(gameClips.charInfoIn, op, { autoplay: true });
+  useGameClip(gameClips.charBasicIn, mid, { autoplay: true });
+  useGameClip(gameClips.charListIn, roster, { autoplay: true });
 }
 
 export function useSwitchFade(mid: RefObject<HTMLElement | null>, current: string) {

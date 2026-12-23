@@ -80,6 +80,11 @@
   cursor: pointer;
 }
 
+.choice:focus-visible {
+  outline: 3px double var(--ef-focus);
+  outline-offset: 2px;
+}
+
 .choice b {
   font-size: var(--ef-fs-text);
   font-weight: 600;
@@ -88,11 +93,6 @@
 
 .choice:hover:enabled {
   background: linear-gradient(var(--ef-overlay-hover) 0 0), var(--ef-plate-top);
-}
-
-.choice:focus-visible {
-  outline: 2px solid var(--ef-focus);
-  outline-offset: 2px;
 }
 
 .choice:disabled {
@@ -176,7 +176,7 @@
 }
 
 .rc:focus-visible {
-  outline: 2px solid var(--ef-focus);
+  outline: 3px double var(--ef-focus);
   outline-offset: 2px;
 }
 

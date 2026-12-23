@@ -121,11 +121,6 @@
   filter: brightness(1.15);
 }
 
-.hit:focus-visible {
-  outline: var(--ef-lw-focus, 2px) solid var(--ef-accent);
-  outline-offset: 2px;
-}
-
 .up {
   color: var(--ef-g-mission-green);
   font-weight: var(--ef-fw-semibold);
@@ -468,8 +463,7 @@
 }
 
 .ev > button:focus-visible {
-  outline: 2px solid var(--ef-accent);
-  outline-offset: -2px;
+  outline-offset: -3px;
 }
 
 .evT {
@@ -619,8 +613,7 @@
 }
 
 .calCell:focus-visible {
-  outline: 2px solid var(--ef-accent);
-  outline-offset: -2px;
+  outline-offset: -3px;
 }
 
 .calCell[data-cur] {
@@ -628,8 +621,8 @@
 }
 
 /* The fullest day is drawn in the accent itself: today and focus are marked in its ink there. */
-.calCell[data-l='4']:focus-visible {
-  outline-color: var(--cal-ink);
+.calCell[data-l='4'] {
+  --ef-focus: var(--cal-ink);
 }
 
 .calCell[data-l='4'][data-cur] {
@@ -697,12 +690,7 @@
 
 /* For a screen reader only. */
 .sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  composes: vh from '../../ui/Parts.module.css';
   contain: strict;
 }
 
