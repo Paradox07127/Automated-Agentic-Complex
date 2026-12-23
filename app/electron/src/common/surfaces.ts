@@ -328,7 +328,7 @@ export class SurfaceTracking {
   }
 }
 
-function aboveRects(input: SurfaceInput, windowId: number, body: Box | null): Box[] {
+export function aboveRects(input: SurfaceInput, windowId: number, body: Box | null): Box[] {
   const at = input.windows.findIndex((w) => w.id === windowId);
   if (body === null || at < 0) return [];
   const reach = boxGrow(body, TRACKING.aboveMargin);

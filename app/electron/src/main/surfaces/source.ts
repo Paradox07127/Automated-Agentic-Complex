@@ -8,7 +8,7 @@ import {
 } from '../../common/c3.ts';
 import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 import {
-  DesktopSurfaces, DOCK_WINDOW_ID, firstInteractive, nearCapsules, PassThroughCache, readHitChain, readScreens, readWindows, sameList,
+  aboveRects, DesktopSurfaces, DOCK_WINDOW_ID, firstInteractive, nearCapsules, PassThroughCache, readHitChain, readScreens, readWindows, sameList,
   type SurfaceInput, type SurfaceMessage, type SurfaceScreen, type SurfaceWindow, SurfaceTracking, TRACKING,
 } from '../../common/surfaces.ts';
 import { AvatarBody } from '../renderer/body.ts';
@@ -42,6 +42,8 @@ export interface SurfacePorts {
 class Connection {
   readonly avatarPid: number;
   readonly tracks = new Set<string>();
+  /** The window she is attached to and follows by herself, and the rects in front of it at the last read. */
+  followed: { windowId: number; above: Box[] | null } | null = null;
   readAt = -Infinity;
   readRequested = true;
   readRevision = 0;
@@ -79,6 +81,14 @@ class Connection {
   recheckDue = false;
   constructor(avatarPid: number) {
     this.avatarPid = avatarPid;
+  }
+
+  get attached(): boolean {
+    return this.followed !== null || this.tracking.attached != null;
+  }
+
+  get attachedAbove(): Box[] | null {
+    return this.followed ? this.followed.above : this.tracking.attachedAbove ?? null;
   }
 }
 
@@ -151,7 +161,7 @@ export class SurfaceSource {
     if (!running) {
       this.frontWatched = false;
       this.frontKey = null;
-      // No reads without the helper: the renderer drops the tracked windows after 250 ms.
+      // No reads without the helper: the Mac's renderer drops the tracked windows after 250 ms.
       if (this.conn) {
         this.conn.input = null;
         this.windowPlay(this.conn, null, this.seconds(), false);
@@ -199,6 +209,7 @@ export class SurfaceSource {
       return;
     }
     if (e.kind === 'attach') {
+      c.followed = e.windowId === null ? null : { windowId: e.windowId, above: null };
       c.tracking.attach(e.trackId);
       c.readRequested = true;
       return;
@@ -282,6 +293,7 @@ export class SurfaceSource {
       if (now < c.geometryUntil || this.pressedWindow(c, body) !== null) interval = TRACKING.trackInterval;
       else if (c.playPose.rects.length) interval = Math.min(interval, SCENE.maskedRead);
     }
+    if (c.followed) interval = Math.min(interval, SCENE.maskedRead);
     if (c.tracks.size > 0) interval = c.tracking.interval;
     if (now >= c.recheckAt) {
       c.recheckAt = Infinity;
@@ -296,6 +308,7 @@ export class SurfaceSource {
       const full = c.full.input;
       if (fresh) {
         c.coverSurfaces.update(full, body);
+        if (c.followed) c.followed.above = aboveRects(full, c.followed.windowId, body);
         // The first read after none, or after a null scene, has nothing to differ from.
         if (c.observed) for (const [id, change] of c.coverSurfaces.changed) c.changes.set(id, change);
       }
@@ -307,7 +320,7 @@ export class SurfaceSource {
     }
     this.passThrough(c, now);
     this.windowPlay(c, body, now, fresh);
-    link.setHitExclusions({ above: c.tracking.attachedAbove ?? c.playPose.rects, passThrough: c.passThrough.rects });
+    link.setHitExclusions({ above: c.attachedAbove ?? c.playPose.rects, passThrough: c.passThrough.rects });
   }
 
   private pressedWindow(c: Connection, body: Box): SurfaceWindow | null {
@@ -354,12 +367,12 @@ export class SurfaceSource {
     const visual = c.visual ?? body;
     // A raised hand or swaying sleeve changes the silhouette, never the standing anchor.
     const stand = c.body.placed(c.stand);
-    if (stand && !c.dragging && !c.tracking.attached) body = stand;
-    const attached = c.tracking.attached != null;
+    if (stand && !c.dragging && !c.attached) body = stand;
+    const attached = c.attached;
     const her: Her = attached ? 'attached' : c.dragging ? 'dragging' : c.dropped ? 'dropped' : 'free';
     const y = this.ports.helperY;
     const pressed = this.pressedWindow(c, body);
-    const above = attached ? c.tracking.attachedAbove ?? null : null;
+    const above = attached ? c.attachedAbove : null;
     // `all` stays the same array only over equal reads.
     const from = [c.displayId, y, body.x, body.y, body.w, body.h, visual.x, visual.y, visual.w, visual.h, her, above,
       pressed !== null && c.pressMoved, input.frontPid, c.coverSurfaces.all, this.pointedIds];
@@ -442,7 +455,7 @@ export class SurfaceSource {
     const link = this.ports.link;
     const d = this.late(now) ? restDecision : c.decision;
     let pose = restWindowPose;
-    if (body && c.input && !link.hidden && !this.ports.systemPaused() && !c.tracking.attached) {
+    if (body && c.input && !link.hidden && !this.ports.systemPaused() && !c.attached) {
       const windows = c.coverSurfaces.all;
       const from = [d, windows, c.dragging, c.visual, body.x, body.y, body.w, body.h];
       if (c.posed !== null && sameList(c.posed.from, from)) pose = c.posed.pose;

@@ -99,7 +99,9 @@ export type ClickEvent = { kind: 'left'; at: { x: number; y: number }; region: s
 export interface RightDragEvent { phase: 'down' | 'move' | 'up'; at: { x: number; y: number } }
 /** What the renderer asks of the surface source. */
 export type SurfaceTrackEvent = { kind: 'track'; trackId: string; windowId: number; generation: number | null }
-  | { kind: 'untrack'; trackId: string } | { kind: 'attach'; trackId: string | null };
+  | { kind: 'untrack'; trackId: string }
+  /** `windowId`: she follows the window by herself (Windows). */
+  | { kind: 'attach'; trackId: string | null; windowId: number | null };
 /** The items as she sent them, `x` and `y` in global points. */
 export interface DropEvent { items: Record<string, string>[]; x: number; y: number; truncated: boolean }
 export interface PoseState { character: string; id: string | null; locked: boolean }
@@ -576,7 +578,7 @@ export class HostLink {
         break;
       case 'attach':
         o.log(`attach track_id=${m.track_id}`);
-        o.onSurfaceTrack?.({ kind: 'attach', trackId: m.track_id });
+        o.onSurfaceTrack?.({ kind: 'attach', trackId: m.track_id, windowId: m.window_id ?? null });
         break;
       case 'drop': o.onDrop?.({ items: m.items, x: m.x, y: m.y, truncated: m.truncated === true }); break;
       case 'reaction': o.onReaction?.(m.trigger); break;
@@ -902,8 +904,8 @@ export class HostLink {
   /** The pass-through rects of setHitExclusions. */
   get passThrough(): Box[] { return this.conn?.passThrough ?? []; }
 
-  /** The rects over which `cursor.hit` is false from the next sample, in global points: `above` of the attached track's latest
-   *  `surface` and the current pass-through ones. For this connection; false without one. */
+  /** The rects over which `cursor.hit` is false from the next sample, in global points: those in front of the window she is
+   *  attached to and the current pass-through ones. For this connection; false without one. */
   setHitExclusions(rects: { above: Box[]; passThrough: Box[] }): boolean {
     if (this.conn === null) return false;
     this.conn.above = rects.above;
