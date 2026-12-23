@@ -57,7 +57,7 @@ def reminder(**extra):
 
 class Sources:
     def __init__(self):
-        self.rows = {"approvals": [], "coding": [], "questions": [], "tasks": [], "commitments": []}
+        self.rows = {"approvals": [], "questions": [], "tasks": [], "commitments": []}
 
     def __getattr__(self, name):
         def read():
@@ -142,11 +142,9 @@ class StackViewTest(unittest.TestCase):
 
     def test_what_waits_without_a_card_is_counted(self):
         self.sources.rows["questions"] = [asked("a", kind="question"), asked("b")]
-        self.sources.rows["coding"] = [{"task_id": "t1", "state": "needs_review", "target": "codex"},
-                                       {"task_id": "t2", "state": "running", "target": "codex"}]
         self.sources.rows["tasks"] = [{**produced(), "state": "succeeded"}]
         self.view.refresh()
-        self.assertEqual((list(self.cards()), self.view.view()["pending_count"]), (["b" * 32, "r-delivery-1"], 4))
+        self.assertEqual((list(self.cards()), self.view.view()["pending_count"]), (["b" * 32, "d-delivery-1"], 2))
 
     def test_a_revoked_delivery_leaves_the_stack_its_notification_and_the_feed(self):
         self.settings["system"] = True
@@ -183,18 +181,19 @@ class StackViewTest(unittest.TestCase):
         self.assertEqual(self.view.view()["notes"], ["d-noted-b"])  # the shell withdraws a notification once it leaves notes
         self.assertNotIn("被清的", self.shown())
 
-    def test_a_finished_task_follows_the_done_row_and_a_failed_one_the_error_row_and_an_old_one_stays_quiet(self):
+    def test_a_finished_task_follows_the_done_row_and_a_failed_one_the_error_row_and_an_old_one_is_no_news(self):
         self.settings["system"] = True
         old, done, failed = produced("0", at=900.0), produced("1"), produced("2")
         old["state"], done["state"], failed["state"] = "succeeded", "succeeded", "failed"
         self.sources.rows["tasks"] = [old, done, failed, {**produced("3", at=900.0), "state": "failed"}]
         self.view.refresh()
-        for modes, shown in (({"done": "sound", "error": "silent"}, {"r-0": "card", "r-1": "sound", "d-2": "silent"}),
-                             ({"done": "silent", "error": "sound"}, {"r-0": "card", "r-1": "card", "d-2": "sound"})):
+        for modes, shown in (({"done": "sound", "error": "silent"}, {"d-1": "sound", "d-2": "silent"}),
+                             ({"done": "silent", "error": "sound"}, {"d-1": "silent", "d-2": "sound"})):
             self.settings["modes"].update(modes)
             self.assertEqual({k: c["presentation"]["mode"] for k, c in self.cards().items()}, shown)
-        self.assertEqual({k: c["presentation"].get("note") for k, c in self.cards().items()}, {"r-0": None, "r-1": None, "d-2": {
-            "kind": "error", "text": "周报", "session_id": None, "trace_id": None, "commitment_id": None, "task_id": "job:j1"}})
+        self.assertEqual({k: c["presentation"].get("note") for k, c in self.cards().items()}, {f"d-{n}": {
+            "kind": kind, "text": "周报", "session_id": None, "trace_id": None, "commitment_id": None, "task_id": "job:j1"}
+            for n, kind in ((1, "done"), (2, "error"))})
         self.assertTrue(self.view.presented("d-2", True))
         self.view.refresh()
         self.assertNotIn("d-2", self.cards())

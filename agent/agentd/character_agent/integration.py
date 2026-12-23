@@ -183,7 +183,7 @@ class CharacterAgentController:
             self.jobs.store.settle(job_id, 'waiting_user', expected_run_id=run_id)
             self.jobs.publish()
 
-    def submit_job(self, title, user_request, instruction, scope_id=None, *, goal_id=None, config=None,
+    def submit_job(self, title, user_request, instruction, scope_id=None, *, config=None,
                    character_id=None, source_run_id=None, expected_outputs=None, resume_run_id=None,
                    conversation_id=_INFER_CONVERSATION, valid=lambda: True):
         if self.jobs is None: raise ValueError('job_store_unavailable')
@@ -210,7 +210,7 @@ class CharacterAgentController:
                    'source_run_id': source_run_id, 'expected_outputs': expected_outputs}
         if resume_run_id: payload['resume_run_id'] = resume_run_id
         try:
-            job = self.jobs.store.submit(title, payload, goal_id, conversation_id=conversation_id, source_turn_id=source_run_id,
+            job = self.jobs.store.submit(title, payload, conversation_id=conversation_id, source_turn_id=source_run_id,
                                          require_conversation=require_conversation)
         except BaseException:
             if own: self.workspace.discard_output_scope(own)
@@ -435,7 +435,6 @@ class CharacterAgentController:
                 if (data['scope_id'] or data['job_id']) and self.workspace is None:
                     raise ValueError('plugin_off')
                 if data['scope_id']: self.workspace.validate_scope(data['scope_id'])
-                if self.tools.ledger.unsettled(row['run_id']): raise ValueError('effect_unknown')
                 checkpoint = self.store.load_checkpoint(run_id=row['run_id'])
                 if checkpoint is None: raise ValueError('checkpoint_missing')
                 if not checkpoint.get('pending_tool'): raise ValueError('checkpoint_question_missing')
@@ -776,19 +775,16 @@ class CharacterAgentController:
         if task is None or run is None or not run['delivery_eligible'] or run['delivery_revoked'] or s.memory.paused():
             return
         if event['phase'] == 'failed' or event.get('outcome') == 'failed':
-            status, authority, blockers = 'active', 'agent_claimed', [(event.get('error') or 'verification_failed')[:80]]
-        elif event.get('outcome') == 'succeeded':
-            status, blockers = 'done', []
-            authority = 'agent_claimed' if (run['result'] or {}).get('validation_scope') == 'no_deliverable' else 'tool_verified'
+            status, blockers = 'active', [(event.get('error') or 'task_incomplete')[:80]]
         else:
-            status, authority, blockers = 'active', 'agent_claimed', []
+            status, blockers = 'done' if event.get('outcome') == 'succeeded' else 'active', []
         answer = next((item['text'] for item in reversed(self.store.items(run['run_id']))
                        if item['kind'] == 'assistant_text' and item['phase'] != 'commentary'), '')
         marks = MarkerStream()
         answer = unsounded(marks.feed(answer)[0] + marks.close()[0])
         try:
             s.worklog.upsert_task({'id': 'task-role-' + task['task_id'], 'project': '',
-                'title': task['title'][:40], 'goal': '', 'goal_authority': '', 'status': status, 'status_authority': authority,
+                'title': task['title'][:40], 'goal': '', 'goal_authority': '', 'status': status, 'status_authority': 'agent_claimed',
                 'progress': answer.strip()[:120], 'next_step': '', 'blockers': blockers,
                 'first_at': run['started_at'], 'last_at': time.time(), 'requires': []}, run_id=run['run_id'])
         except Exception as exc:
@@ -849,8 +845,7 @@ class CharacterAgentController:
                         current = self.store.db.execute('SELECT run_id,generation FROM character_runs WHERE conversation_id=? '
                                                         'ORDER BY started_at DESC LIMIT 1', (conversation_id,)).fetchone()
                     if current is None and self.jobs:
-                        current = next((job for job in self.jobs.store.list(limit=None)
-                                        if job['conversation_id'] == conversation_id), None)
+                        current = next(iter(self.jobs.store.list(conversation_id=conversation_id, limit=1)), None)
                 identity = {key: current[key] if current else None for key in ('run_id', 'generation')}
                 if identity != {'run_id': run_id, 'generation': generation}:
                     return 409, {'error': 'run_changed', **identity}
@@ -858,8 +853,7 @@ class CharacterAgentController:
                     self._user_stop(runtime, **asked)
                     cancelled = runtime.cancel('client_cancel', **asked)
                 run = self.store.get(run_id)
-                if run and run['state'] == 'waiting_user' and \
-                        not any(job['run_id'] == run_id for job in (self.jobs.store.list(limit=None) if self.jobs else ())):
+                if run and run['state'] == 'waiting_user' and not (self.jobs and self.jobs.store.by_run(run_id)):
                     self._cancel_waiting_run(run)
             if cancelled: self.tools.desktop.release(cancelled, 'turn_cancelled')
             voiced = self.server._voiced
@@ -874,7 +868,6 @@ class CharacterAgentController:
                 result={'error': error})
         if run['task_id'] and self.server.tasks and self.server.tasks.get(run['task_id'])['state'] == 'waiting_user':
             self.server.tasks.transition(run['task_id'], 'cancelled')
-        if self.workspace: self.workspace.cancel_run(run['run_id'])
         self.interactions.invalidate(run_ids={run['run_id']})
         return True
 
@@ -922,7 +915,7 @@ class CharacterAgentController:
             run_id, generation = next_id, next_generation
         else:
             return 409, {'error': 'continuation_changed'}
-        job = next((job for job in self.jobs.store.list(limit=None) if job['run_id'] == run_id), None) if self.jobs else None
+        job = self.jobs.store.by_run(run_id) if self.jobs else None
         runtime = self._background_runtimes.get(run_id, (None, None))[1] if job else self._side_runtime(run_id) or self.runtime
         cancelled = None
         with runtime._lock if runtime else self._lock:
@@ -1117,10 +1110,10 @@ class CharacterAgentController:
                 self.store.redact_items(affected)
             elif self.deliveries: self.deliveries.revoke(affected)
             affected -= speaking
-            owned = {job['run_id'] for job in self.jobs.store.list(limit=None)} if self.jobs else set()
-            for run_id in affected - owned:
+            for run_id in affected:
                 run = self.store.get(run_id)
-                if run and run['state'] == 'waiting_user': self._cancel_waiting_run(run, reason)
+                if run and run['state'] == 'waiting_user' and not (self.jobs and self.jobs.store.by_run(run_id)):
+                    self._cancel_waiting_run(run, reason)
             self.interactions.invalidate(run_ids=affected)
             for run_id in affected: self.tools.desktop.release(run_id, reason)
             self.memory_journal.redact(reason)
@@ -1216,7 +1209,7 @@ class CharacterAgentController:
         if self.workspace is None:
             return counts
         with self.workspace.lock:
-            for table in ("scopes", "expectations", "cancelled_runs", "artifacts", "effects"):
+            for table in ("scopes", "artifacts"):
                 counts["character_workspace_" + table] = self.workspace.db.execute("SELECT COUNT(*) FROM " + table).fetchone()[0]
         return counts
 

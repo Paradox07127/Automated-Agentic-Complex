@@ -161,9 +161,7 @@
                 "artifact_id": "art-1",
                 "path": "周报.md",
                 "absolute_path": "/tmp/周报.md",
-                "version": 1,
-                "self_checked": true,
-                "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+                "version": 1
               }
             ]
           },

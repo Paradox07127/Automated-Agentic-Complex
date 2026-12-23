@@ -10,7 +10,7 @@ class LifecycleForgetTests(base.IntegrationFixture):
         seen = [{'source': 'observations'}]
         def task(task_id, title):
             self.server.tasks.create(task_id, 'character', str(self.root), title, 'workspace_write')
-            for state in ('approved', 'running', 'returned', 'verifying', 'needs_review'): self.server.tasks.transition(task_id, state)
+            for state in ('approved', 'running', 'succeeded'): self.server.tasks.transition(task_id, state)
         def run(ident, task_id, dependencies=(), source=None):
             store.begin(ident, active, self.server.character, 0, delivery_eligible=True)
             store.item({'run_id': ident, 'item_id': 'said', 'seq': 1, 'kind': 'assistant_text', 'status': 'completed',
@@ -26,7 +26,7 @@ class LifecycleForgetTests(base.IntegrationFixture):
         run('r-kept', 't-kept')
         job = self.controller.jobs.store.submit('PRIVATE JOB TITLE', {'user_request': 'PRIVATE ASK', 'instruction': 'PRIVATE ORDER',
             'source_run_id': 'r-seen', 'character_id': self.server.character}, conversation_id=active, source_turn_id='r-seen')
-        self.controller.jobs.store.settle(job['job_id'], 'needs_review', {'reply': 'PRIVATE REPLY'}, from_states=('queued',))
+        self.controller.jobs.store.settle(job['job_id'], 'succeeded', {'reply': 'PRIVATE REPLY'}, from_states=('queued',))
         work = self.server.stored_worklog()
         for task_id, title in (('t-seen', 'PRIVATE SEEN TITLE'), ('t-went-on', 'PRIVATE WENT ON TITLE'), ('t-kept', 'Visible kept')):
             work.upsert_task({'id': 'task-role-' + task_id, 'project': '', 'title': title, 'goal': '', 'goal_authority': '',

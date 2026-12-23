@@ -130,8 +130,8 @@ class WriteBodiesTest(unittest.TestCase):
         scope = self.call("POST", "/agent/scopes", {"roots": [root]}, status=201)["scope_id"]
         store.begin("write-run", conversation, character, 1, scope)
         self.agent.workspace.write_artifact(scope, "write-run", "notes.md", "第一版")
-        self.agent.workspace.write_artifact(scope, "write-run", "notes.md", "第二版", expected_version=1)
-        self.call("POST", "/agent/artifacts/revert", {"run_id": "write-run", "path": "notes.md", "expected_version": 2})
+        self.agent.workspace.write_artifact(scope, "write-run", "notes.md", "第二版")
+        self.call("POST", "/agent/artifacts/revert", {"run_id": "write-run", "path": "notes.md"})
         self.call("POST", f"/agent/scopes/{scope}/revoke")
         [question] = self.agent.interactions.list()
         self.call("POST", f"/agent/interactions/{question['request_id']}/dismiss", {"expected_version": question["revision"]})
@@ -159,12 +159,9 @@ class WriteBodiesTest(unittest.TestCase):
 
     def test_tasks_and_deliveries(self):
         tasks = self.server.tasks
-        for ident, target, states in (("b" * 32, "claude", ("approved", "running", "returned", "verifying", "needs_review")),
-                                      ("c" * 32, "character", ("approved", "running"))):
-            tasks.create(ident, target, self.fixture.tmp.name, "跑测试", "read_only")
-            for state in states:
-                tasks.transition(ident, state)
-        self.call("POST", f"/tasks/{'b' * 32}/accept")
+        tasks.create("c" * 32, "character", self.fixture.tmp.name, "跑测试", "read_only")
+        for state in ("approved", "running"):
+            tasks.transition("c" * 32, state)
         job = self.agent.jobs.store.list()[0]  # its run holds the character task
         self.agent.store.begin(job["run_id"], job["conversation_id"], self.server.character, 0)
         self.agent.store.checkpoint(job["run_id"], "c" * 32, {})
@@ -173,10 +170,6 @@ class WriteBodiesTest(unittest.TestCase):
         delivery = deliveries.list(cursor=None, limit=50)["deliveries"][0]
         path = f"/agent/deliveries/{delivery['delivery_id']}"
         self.call("POST", path + "/opened", {"artifact_id": delivery["artifacts"][0]["artifact_id"]})
-        delivery = deliveries.get(delivery["delivery_id"])
-        self.call("POST", f"/agent/tasks/{delivery['canonical_task_id']}/accept",
-                  {"expected_revision": delivery["revision"], "generation": delivery["generation"],
-                   "delivery_id": delivery["delivery_id"]})
 
 
 if __name__ == "__main__":

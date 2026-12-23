@@ -30,7 +30,6 @@ SAMPLES = {  # one value per template parameter that every pattern using that na
     "entry_id": HEX32,
     "conversation_id": HEX32,
     "run_id": "run-1",
-    "goal_id": HEX32,
     "job_id": HEX32,
     "interaction_id": HEX32,
     "delivery_id": "delivery-" + HEX32,

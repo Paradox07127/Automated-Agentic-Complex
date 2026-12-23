@@ -8,7 +8,7 @@ import uuid
 
 from character_agent.services.interactions import ASK_TOOL, REFUSED
 from character_agent.services.store import TERMINAL
-from character_agent.services.workspace import WorkspaceError, _validate_arguments
+from character_agent.services.workspace import WorkspaceError, _relative, _validate_arguments
 from tool_gateway.registry import EFFECT_TOOLS, offer as offer_tools, tool
 from brain.language import localized
 from infra.canonical_json import digest
@@ -22,9 +22,12 @@ def _tool_failed(value):
     return bool(error or value.get('isError')) and code not in REFUSED.values()
 
 
-CHECK_FAILED = {'zh-Hans': '（产物检查没通过，这项任务不算完成，检查结果在任务卡里。）',
-               'en': '(The output check did not pass, so this task is not complete; the results are on the task card.)',
-               'ja': '（成果物のチェックが通らなかったので、このタスクは完了扱いになりません。結果はタスクカードにあります。）'}
+MISSING = {'zh-Hans': '（你点名要的没有写出来：{}。这项任务没做完。）',
+           'en': '(You asked for this and it was not written: {}. This task is not complete.)',
+           'ja': '（ご指定のものが書けていません：{}。このタスクは完了していません。）'}
+UNCONFIRMED = {'zh-Hans': '（电脑上有一步没能确认做成，这项任务不算做完。）',
+               'en': '(One step on the computer could not be confirmed, so this task is not complete.)',
+               'ja': '（パソコン上の操作のうち、完了を確認できなかったものがあるため、このタスクは完了していません。）'}
 
 
 @dataclass
@@ -46,10 +49,10 @@ class AgentReply:
 
 
 TASK_TOOL = tool("task_plan",
-    "Record the deliverable files of the user's request before producing them, so the product can track the task and check each output. "
+    "Record the deliverable files of the user's request before producing them, so the user can follow the task. "
     "Use it once, at the start of work whose result is one or more files (a report, a sheet, a converted document), not to answer a question. "
     "title is a short name for the task; outputs lists every file path you will write, and files require an authorized folder for this run. "
-    "It records a plan only: it grants no permission and marks no success, and each output still has to be written and checked with artifact_verify.",
+    "It records a plan only: it grants no permission, and each output still has to be written.",
     {"title": {"type": "string", "maxLength": 200},
      "outputs": {"type": "array", "maxItems": 12, "items": {"type": "string", "maxLength": 256}}}, ("title", "outputs"))
 
@@ -57,11 +60,11 @@ NO_FOLDER = {"error": {"code": "scope_required", "message":
     "This chat has no folder to work in. Tell the user both ways to give one: attach a file with ＋ beside the chat input, "
     "or open Features, Tasks & Schedules (功能, 派发任务与定时任务), add a folder and choose Make Default (设为默认)."}}
 PREVIOUS_ARTIFACT_TOOL = tool("artifact_read_previous",
-    "Read the verified bytes of an artifact from the earlier run the user explicitly asked to continue; "
+    "Read an artifact from the earlier run the user explicitly asked to continue; "
     "path is one of the previous_artifacts listed in the task checkpoint. "
     "Use it to revise or extend that earlier deliverable, not to read the user's current files. "
-    "It only reads: it never reruns old actions, and an unknown or changed artifact returns an error. "
-    "Write revisions in this run and verify them again; the old artifact is not this run's result.",
+    "It only reads: it never reruns old actions, and an unknown artifact returns an error. "
+    "Write revisions in this run; the old artifact is not this run's result.",
     {"path": {"type": "string"}}, ("path",))
 
 _UNREAD = object()
@@ -235,8 +238,6 @@ class PersonalAgentRuntime:
                 active["reason"] = reason
                 active["interrupted"] = interrupted
                 active["cancel"].set()
-                if self.workspace is not None:
-                    self.workspace.cancel_run(active["run_id"])
             # Keep the active run from handing its session to the next run before the interrupt.
             if session is not None:
                 session.interrupt()
@@ -372,8 +373,8 @@ class PersonalAgentRuntime:
         begun = False
         previous = None
         planned_outputs = None
-        write_attempted = False
         pending_tool = None
+        unconfirmed = []  # tools of earlier runs whose effect was never confirmed
         checkpointed = False
         suspended = False
         original_goal = text
@@ -441,7 +442,7 @@ class PersonalAgentRuntime:
                     "scope_id": scope_id, "dependencies": knowledge.dependencies(),
                     "expected_outputs": expected_outputs, "planned_outputs": planned_outputs,
                     "artifacts": self.workspace.run_artifacts(run_id) if self.workspace is not None else [], "backend": self.backend,
-                    "source_run_id": resume_run_id, "pending_tool": pending_tool})
+                    "source_run_id": resume_run_id, "pending_tool": pending_tool, "unconfirmed": unconfirmed})
 
         try:
             if not allow_actions and (expected_outputs is not None or resume_run_id is not None):
@@ -455,14 +456,8 @@ class PersonalAgentRuntime:
                 old_run = self.store.get(resume_run_id)
                 if old_run is None or old_run["character_id"] != character_id:
                     raise ValueError("checkpoint_character_changed")
-                if self.tools.ledger.unsettled(resume_run_id):
-                    raise ValueError("effect_unknown")
                 if previous.get("scope_id") != scope_id:
                     raise ValueError("scope_changed")
-                if self.workspace is not None:
-                    if any(effect["state"] != "committed" for effect in self.workspace.reconcile(resume_run_id)):
-                        raise ValueError("effect_unknown")
-                    previous["artifacts"] = self.workspace.run_artifacts(resume_run_id)
                 if not knowledge.valid(previous.get("dependencies", [])):
                     raise ValueError("checkpoint_context_changed")
                 original_goal = previous["goal"]
@@ -479,6 +474,10 @@ class PersonalAgentRuntime:
                 begun = True
             if scope_id:
                 self.workspace.validate_scope(scope_id)
+                if previous:
+                    # A run cut off between a write and its record left a file no row names.
+                    self.workspace.record_files(scope_id, resume_run_id)
+                    previous["artifacts"] = self.workspace.run_artifacts(resume_run_id)
             with self._lock:
                 if not current():
                     raise ValueError("cancelled")
@@ -489,10 +488,10 @@ class PersonalAgentRuntime:
                     memory_session.context(knowledge.dependencies(), mode="injected")
                 if orchestration_session is not None:
                     orchestration_session.open(current)
-                if expected_outputs is not None:
-                    self.workspace.set_expectations(run_id, expected_outputs)
-                elif planned_outputs:
-                    self.workspace.set_expectations(run_id, {"artifacts": [{"path": p} for p in planned_outputs]})
+                if previous:
+                    unconfirmed = self.tools.ledger.acknowledge(resume_run_id)
+                    if old_run["state"] != "completed":
+                        unconfirmed = [*previous.get("unconfirmed", ()), *unconfirmed]
                 if previous and previous.get("task_id") and self.tasks:
                     self.tasks.resume_character(previous["task_id"])
                     task_id = previous["task_id"]
@@ -554,8 +553,7 @@ class PersonalAgentRuntime:
                         self._emit(run_id, "task_started", task_id=task_id)
 
             def call(name, args, tool_call_id=None, **_context):
-                nonlocal planned_outputs, pending_tool, suspended, plan_title, plan_outputs, \
-                    write_attempted
+                nonlocal planned_outputs, pending_tool, suspended, plan_title, plan_outputs
                 active["answering"] = False
                 if not current():
                     return {"error": {"code": "run_cancelled"}}
@@ -611,9 +609,7 @@ class PersonalAgentRuntime:
                         _validate_arguments(args, PREVIOUS_ARTIFACT_TOOL['input_schema'])
                     except WorkspaceError:
                         return {"error": {"code": "checkpoint_artifact_unavailable"}}
-                    value = self.workspace.read_artifact(resume_run_id, args["path"], scope_id=scope_id)
-                    if value["changed"]:
-                        return {"error": {"code": "checkpoint_artifact_changed"}}
+                    value = self.workspace.read_artifact(resume_run_id, args["path"])
                 elif name == "task_plan":
                     try:
                         _validate_arguments(args, TASK_TOOL['input_schema'])
@@ -621,25 +617,15 @@ class PersonalAgentRuntime:
                         return {"error": {"code": "invalid_task_plan"}}
                     if not scope_id and args["outputs"]:
                         return NO_FOLDER
-                    if args["outputs"]:
-                        if planned_outputs is not None and planned_outputs != args["outputs"]:
-                            return {"error": {"code": "goal_revision_required"}}
-                        with self._lock:
-                            if not current():
-                                raise ValueError("cancelled")
-                            if expected_outputs is None:
-                                self.workspace.set_expectations(run_id, {"artifacts": [{"path": p} for p in args["outputs"]]})
-                            planned_outputs = list(args["outputs"])
+                    planned_outputs = [_relative(path) for path in args["outputs"]]
                     begin_task(args["title"])
-                    value = {"task_id": task_id, "outputs": args["outputs"], "status": "running"}
+                    value = {"task_id": task_id, "outputs": planned_outputs, "status": "running"}
                 elif family == "workspace":
                     if not scope_id:
                         return NO_FOLDER
                     if name == "artifact_write":
                         begin_task()
-                        write_attempted = True
                     value = self.workspace.call(name, args, scope_id=scope_id, run_id=run_id, is_current=current,
-                                                effect_id=(run_id + ":" + tool_call_id) if tool_call_id else None,
                                                 previous_run_id=resume_run_id)
                 elif family in ("desktop", "embodied"):
                     if name in EFFECT_TOOLS:
@@ -676,17 +662,17 @@ class PersonalAgentRuntime:
                     plan_title, plan_outputs = args['title'], dict.fromkeys(args['outputs'], 'pending')
                     publish_plan(args['title'], [{'text': path, 'status': 'pending'} for path in args['outputs']], 'task_plan')
                 elif name == "artifact_write":
-                    advance_plan({args['path']: 'in_progress'})
-                elif name == "artifact_verify":
-                    advance_plan({args['path']: 'completed' if value.get('ok') else 'in_progress'})
+                    advance_plan({args['path']: 'completed'})
                 return value
 
             if previous:
-                context += "\nTask checkpoint (it authorizes no replay of actions; read earlier outputs with artifact_read_previous, write revisions in this run and check them again): " + json.dumps({
+                context += "\nTask checkpoint (it authorizes no replay of actions; read earlier outputs with artifact_read_previous and write revisions in this run): " + json.dumps({
                     "goal": original_goal, "task_id": task_id, "previous_run_id": resume_run_id,
                     "previous_artifacts": previous.get("artifacts", []),
                     "planned_outputs": planned_outputs,
                     "remaining_request": text}, ensure_ascii=False)
+                for tool in unconfirmed:
+                    context += f"\nThe last step '{tool}' may already have been done: look at the screen before you repeat it."
             self._emit(run_id, "running", backend=self.backend, model=self.model,
                        queue_ms=round((acquired_at-enqueued_at)*1000),
                        context_setup_ms=round((time.monotonic()-acquired_at)*1000),
@@ -832,50 +818,30 @@ class PersonalAgentRuntime:
             background_only = bool(orchestration_session and orchestration_session.spawned) and \
                 not self.workspace.run_artifacts(run_id) and not self.tools.ledger.effects(run_id)
             if background_only:
-                result = {'background_jobs': list(orchestration_session.spawned), 'validation_scope': 'child_tasks_only'}
+                result = {'background_jobs': list(orchestration_session.spawned)}
                 outcome = 'background_pending'
                 self._emit(run_id, 'background_pending', task_id=task_id)
             elif task_id is not None or expected_outputs is not None and self.tasks is not None:
                 if task_id is None:
                     begin_task()
-                with self._lock:
-                    if not current():
-                        raise ValueError("cancelled")
-                    self.tasks.transition(task_id, "returned")
-                    self.tasks.transition(task_id, "verifying")
-                self._emit(run_id, "verifying", task_id=task_id)
-                artifacts = self.workspace.run_artifacts(run_id)
+                missing = self.workspace.missing(run_id, expected_outputs) if expected_outputs is not None else []
                 effects = self.tools.ledger.effects(run_id)
-                no_deliverable = expected_outputs is None and not planned_outputs and not artifacts and not effects and not write_attempted
-                result = {"ok": True, "artifacts": [], "checks": [], "validation_scope": "no_deliverable"} if no_deliverable \
-                    else self.workspace.verify_run(run_id, scope_id) if artifacts or expected_outputs is not None or planned_outputs \
-                    or write_attempted else None
-                if effects:
-                    seen = [(e['receipt'] or {}).get('effect') for e in effects]
-                    effects_ok = all(e['state'] == 'committed' or e['tool'] == 'desktop_act' and effect == 'unverifiable'
-                                     for e, effect in zip(effects, seen))
-                    check = {"name": "native_effect_confirmed", "ok": effects_ok}
-                    checked = all(effect == 'confirmed' for effect in seen)
-                    result = {"ok": effects_ok, "self_checked": checked, "artifacts": [], "checks": [check], "effects": effects} \
-                        if result is None else {**result, "ok": result["ok"] and effects_ok, "checks": [*result["checks"], check],
-                                                "self_checked": result.get("self_checked", False) and checked, "effects": effects}
-                checked = {a['path']: (a.get('validation') or {}).get('ok') for a in result.get('artifacts', [])}
-                advance_plan({path: 'completed' if checked.get(path) else 'in_progress' if path in checked else 'pending'
-                              for path in plan_outputs})
-                verified = result["ok"] and result.get("self_checked", False)
-                state = "succeeded" if no_deliverable or verified else "needs_review"
-                if not result["ok"]:
-                    state = "failed"
-                    final_text = localized(CHECK_FAILED, language) + ("\n\n" + final_text if final_text else "")
+                unsure = any(e['state'] != 'committed' and (e['tool'] != 'desktop_act' or
+                                  (e['receipt'] or {}).get('effect') != 'unverifiable') for e in effects)
+                result = {"ok": not missing and not unsure, "run_id": run_id, "backend": self.backend,
+                          "artifacts": self.workspace.run_artifacts(run_id) if self.workspace is not None else [],
+                          "missing": missing, "effects": effects}
+                advance_plan({artifact['path']: 'completed' for artifact in result['artifacts']})
+                outcome = "succeeded" if result["ok"] else "failed"
+                if missing:
+                    names = [m['path'] + (f"「{m['section']}」" if m['section'] else '') for m in missing]
+                    final_text = "\n\n".join(filter(None, (localized(MISSING, language).format(', '.join(names)), final_text)))
+                if unsure:
+                    final_text = "\n\n".join(filter(None, (localized(UNCONFIRMED, language), final_text)))
                 with self._lock:
                     if not current():
                         raise ValueError("cancelled")
-                    self.tasks.transition(task_id, state, result={**result, "backend": self.backend,
-                        "run_id": run_id, "validation_scope": result.get("validation_scope",
-                            "declared_checks" if expected_outputs is not None else "structure_only")})
-                outcome = state
-                phase = "verified" if state == "succeeded" else "verification_failed" if state == "failed" else "needs_review"
-                self._emit(run_id, phase, task_id=task_id, ok=result["ok"])
+                    self.tasks.transition(task_id, outcome, result=result)
             facts = {"trusted": [], "low_trust": []}
             ids = {d.get("id") for d in dependencies if d.get("source") == "memory"}
             for fact in knowledge.memory.visible(knowledge.character_id) if ids else ():
@@ -944,10 +910,9 @@ class PersonalAgentRuntime:
                 stored = self.store.get(run_id) if begun else None
                 if task_id is not None and self.tasks is not None and (not begun or stored and stored["state"] not in TERMINAL):
                     task = self.tasks.get(task_id)
-                    if task and task["state"] in ("running", "waiting_user", "returned", "verifying"):
+                    if task and task["state"] in ("running", "waiting_user"):
                         target = "interrupted" if cancelled_now and active.get('interrupted') else \
-                            "cancelled" if task["state"] in ("running", "waiting_user") and cancelled_now else \
-                            "interrupted" if cancelled_now or task["state"] in ("returned", "waiting_user") else "failed"
+                            "cancelled" if cancelled_now else "interrupted" if task["state"] == "waiting_user" else "failed"
                         self.tasks.transition(task_id, target, result={"reason": code, "run_id": run_id})
                 if begun:
                     self.store.finish(run_id, state, task_id=task_id, dependencies=dependencies, result={"error": code, "failure": failure})

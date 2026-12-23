@@ -126,7 +126,7 @@ class Memory:
     """A method whose name starts with _ runs under self.lock."""
     def __init__(self, db, lock=None, clock=time.time):
         self.db, self.clock = db, clock
-        self.lock = threading.Lock() if lock is None else lock
+        self.lock = threading.RLock() if lock is None else lock
         # None: no lists, nothing is hidden
         self.blacklist = None
         self.revision = 0

@@ -48,8 +48,7 @@
   "pending": {
     "kind": {
       "approval": "承認",
-      "question": "質問",
-      "review": "レビュー"
+      "question": "質問"
     },
     "danger": "危険"
   },
@@ -79,7 +78,6 @@
     "server": "バックグラウンドサービスでエラーが発生しました。もう一度お試しください。改善しない場合はアプリを再起動してください"
   },
   "load": {
-    "reviewSource": "オペレータータスク │ {{title}}",
     "tomorrow": "明日 {{time}}"
   },
   "timeline": {
@@ -273,8 +271,7 @@
       },
       "ask": {
         "approval": "承認待ち",
-        "question": "質問",
-        "review": "タスク完了"
+        "question": "質問"
       },
       "rem": "リマインダー",
       "talk": "会話",
@@ -286,8 +283,7 @@
     "note": {
       "wait": {
         "approve": "承認待ち",
-        "answer": "回答待ち",
-        "review": "レビュー待ち"
+        "answer": "回答待ち"
       },
       "reminded": "通知済み",
       "missed": "見逃し・未通知",

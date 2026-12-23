@@ -1808,12 +1808,6 @@ export interface Resources {
         "gift": "礼物",
         "tap": "点击"
       },
-      "outcome": {
-        "succeeded": "通过",
-        "failed": "未通过",
-        "needs_review": "待复核"
-      },
-      "completedWith": "已完成 │ {{outcome}}",
       "failedUnknown": "这次没有回复完，模型服务也没有给出本应用能识别的原因。请再发一次；反复出现时，在「设置 › AI 引擎」换个模型。"
     },
     "message": {
@@ -2429,7 +2423,6 @@ export interface Resources {
         "output_truncated": "回复长度超出模型输出上限已被截断，请分段生成或更换输出上限更高的模型",
         "version_conflict": "该记录已更新，请刷新后重试",
         "job_not_resumable": "该任务当前状态不支持继续，请刷新状态后重试",
-        "goal_not_active": "关联目标已暂停或结束，请先恢复目标",
         "busy": "{{ta}}正在执行中，请先停止当前轮次",
         "character_busy": "{{ta}}正在执行中，请先停止当前轮次",
         "task_still_running": "{{ta}}正在执行中，请先停止当前轮次",
@@ -2438,10 +2431,8 @@ export interface Resources {
         "no_history": "尚未开启对话记录，无法读取或管理历史；可在「设置 › 隐私与数据」中开启",
         "no_memory": "记忆功能未开启，请在「功能」中开启 AI 对话后重试",
         "voice_model_missing": "请填写模型名称：语音服务需要它才能发声",
-        "invalid_goal": "目标标题或描述为空或超出长度限制，请修改后重试",
         "invalid_job": "任务标题为空或超出长度限制，请修改后重试",
         "background_queue_full": "后台任务队列已满，请等待部分任务结束后再试",
-        "unknown_goal": "该记录已不存在，请刷新后查看",
         "unknown_job": "该记录已不存在，请刷新后查看",
         "unknown_task": "该记录已不存在，请刷新后查看",
         "unknown_run": "该运行记录已不存在，请刷新后查看",
@@ -2596,13 +2587,10 @@ export interface Resources {
     "state": {
       "queued": "排队中",
       "runningTool": "工具执行中",
-      "verifying": "验证中",
       "current": "当前",
       "approved": "已批准",
-      "returned": "已返回",
       "denied": "已拒绝",
       "expired": "已过期",
-      "needsReview": "待复核",
       "produced": "已产出",
       "presented": "已送达",
       "viewed": "已查看",
@@ -2612,7 +2600,6 @@ export interface Resources {
       "ok": "成功",
       "broken": "断开",
       "interrupted": "已中断",
-      "rejected": "已驳回",
       "notStarted": "未开始",
       "notReached": "未到达",
       "unreachable": "不可达",
@@ -2798,8 +2785,7 @@ export interface Resources {
       }
     },
     "pending": {
-      "operatorApproval": "角色 │ 请求批准",
-      "agentTool": "智能体工具"
+      "operatorApproval": "角色 │ 请求批准"
     }
   };
   "errors": {
@@ -3111,10 +3097,6 @@ export interface Resources {
       "reason": "磁盘满了，后台服务启动不了",
       "next": "腾出一些空间，再重启后台服务"
     },
-    "task_already_accepted": {
-      "reason": "这项任务已被接受，不能再继续",
-      "next": "在对话里把要做的事再说一次"
-    },
     "delete_incomplete": {
       "reason": "模型文件没能全部删掉，可能有别的程序正打开着它",
       "next": "稍后再删一次；仍删不掉时重启 app 后再删"
@@ -3398,30 +3380,6 @@ export interface Resources {
         "text": "已等待 {{duration}}"
       }
     },
-    "delivery": {
-      "check": {
-        "artifact_current": "文件内容已变化",
-        "nonempty": "文件为空",
-        "input_current": "来源已变化或不可用",
-        "artifact_input_current": "产物所用来源已变化",
-        "source_authorized": "来源未授权或未读取",
-        "source_provenance": "产物缺少要求的来源记录",
-        "source_reference": "缺少要求的正文引用",
-        "required_section": "缺少要求的章节",
-        "json_parse": "JSON 格式错误",
-        "csv_required": "要求 CSV 文件",
-        "csv_shape": "CSV 行列格式错误",
-        "required_column": "缺少要求的列",
-        "row_count": "数据行数不符",
-        "numeric_column": "数值格式错误",
-        "calculation": "计算结果不符",
-        "scope_revoked": "资料授权已撤销",
-        "scope_expired": "资料授权已过期",
-        "scope_changed": "授权目录已变化"
-      },
-      "checkFailed": "检查未通过",
-      "checkWithField": "{{check}}（{{field}}）"
-    },
     "kernel": {
       "label": "{{name}} 就绪状态",
       "steps": {
@@ -3446,23 +3404,6 @@ export interface Resources {
       "switchTo": "改用 {{name}}"
     },
     "task": {
-      "decideFail": {
-        "task_not_reviewable": "当前任务暂不支持复核",
-        "delivery_superseded": "已存在更新版本",
-        "delivery_already_decided": "此版本已处理",
-        "delivery_scope_revoked": "资料授权已撤销，无法接受当前版本",
-        "delivery_version_changed": "当前版本已在其他位置更新",
-        "delivery_revoked": "当前版本已撤回，无法操作",
-        "unknown_delivery": "未找到该交付版本",
-        "unknown_task": "未找到该任务",
-        "invalid_canonical_task": "任务标识无效",
-        "invalid_delivery_payload": "提交失败：请求内容不完整"
-      },
-      "decideNext": {
-        "seeLatest": "查看最新版",
-        "viewLatest": "查看最新版",
-        "permSettings": "前往「功能」"
-      },
       "stop": {
         "action": "停止任务",
         "keep": "不停止",
@@ -3473,20 +3414,16 @@ export interface Resources {
           "none": "已生成的产物会保留，停止后无法恢复执行。"
         },
         "notStopped": {
-          "needsReview": "当前任务待复核，无法停止",
           "ended": "该任务已结束，无需停止",
           "changed": "后台服务未能停止该任务：任务状态已变更，请刷新查看"
         }
       },
-      "reject": {
-        "noteReject": "补充要求（驳回后{{ta}}据此继续，只作用于这张卡）",
-        "noteContinue": "补充要求（只作用于这张卡）",
-        "placeholderReject": "例如：统计表按作者再拆一列",
-        "placeholderContinue": "例如：金额保留两位小数",
+      "note": {
+        "label": "补充要求（只作用于这张卡）",
+        "placeholder": "例如：金额保留两位小数",
         "useKernel": "使用当前选中的 AI 引擎",
         "useKernelNamed": "使用当前选中的 AI 引擎（{{name}}）",
-        "noteEmpty": "请先填写补充要求",
-        "submit": "驳回并继续"
+        "empty": "请先填写补充要求"
       }
     },
     "trace": {
@@ -4064,7 +4001,6 @@ export interface Resources {
     },
     "disc": {
       "dangerHit": "命中危险规则：{{rule}}",
-      "goReview": "前往复核",
       "goAnswer": "前往回答",
       "itemLabel": "{{kind}}：{{title}}",
       "pendingCount_other": "待处理 {{count}} 项"
@@ -5389,7 +5325,6 @@ export interface Resources {
       "result": "结果：{{text}}",
       "taskDone": "任务已完成",
       "taskNotDone": "任务未完成",
-      "taskReview": "任务已产出结果，待复核",
       "user": "用户：{{text}}",
       "reply": "回复：{{text}}",
       "nothing": "该条目无可用显示内容",
@@ -5697,8 +5632,7 @@ export interface Resources {
     "pending": {
       "kind": {
         "approval": "审批",
-        "question": "提问",
-        "review": "复核"
+        "question": "提问"
       },
       "danger": "危险"
     },
@@ -5728,7 +5662,6 @@ export interface Resources {
       "server": "后台服务出错了。请重试；仍不行请重启应用"
     },
     "load": {
-      "reviewSource": "角色任务 │ {{title}}",
       "tomorrow": "明天 {{time}}"
     },
     "timeline": {
@@ -5922,8 +5855,7 @@ export interface Resources {
         },
         "ask": {
           "approval": "待批准",
-          "question": "{{ta}}问你",
-          "review": "完成任务"
+          "question": "{{ta}}问你"
         },
         "rem": "提醒",
         "talk": "对话",
@@ -5935,8 +5867,7 @@ export interface Resources {
       "note": {
         "wait": {
           "approve": "等你批准",
-          "answer": "等你回答",
-          "review": "等你复核"
+          "answer": "等你回答"
         },
         "reminded": "已提醒",
         "missed": "已错过，未提醒",
@@ -7909,7 +7840,7 @@ export interface Resources {
         "domain_tools": "资料与产物工具",
         "memory_write_and_journal": "长期记忆与生成记录",
         "automatic_memory_observation_proactive": "自动记忆与现场理解",
-        "goal_and_job_interaction": "目标与后台任务交互",
+        "goal_and_job_interaction": "后台任务交互",
         "parallel_background_tasks": "后台任务并行",
         "clarification_and_approval": "澄清与操作审批",
         "native_shell": "AI 引擎原生执行工具",
@@ -9057,9 +8988,6 @@ export interface Resources {
       "quitWarn": "后台服务与桌面角色将一并停止",
       "quit": "退出",
       "keys": "常用入口",
-      "waiting": {
-        "reviews": "待复核"
-      },
       "process": {
         "running": "运行中",
         "starting": "启动中",
@@ -9379,7 +9307,6 @@ export interface Resources {
         "invalid_approval": "审批仅支持选择「允许」或「拒绝」",
         "approval_expired": "该请求已过期",
         "job_not_resumable": "该任务当前不可继续执行",
-        "goal_not_active": "所属目标当前未处于进行状态",
         "job_store_unavailable": "任务存储暂不可用，请稍后重试；仍失败请在「设置 › 关于」复制诊断信息",
         "not_found": "未找到该条目",
         "unknown_artifact": "未找到该产物文件",
@@ -9395,17 +9322,10 @@ export interface Resources {
       "copyCodeFailed": "未能复制诊断信息",
       "clientFailed": "客户端未完成该操作",
       "stoppedOne": "已停止「{{title}}」 │ {{time}}",
-      "accepted": "已接受 v{{version}}",
-      "rejected": "已驳回 v{{version}}",
-      "rejectedWithNote": "已驳回 v{{version}}，{{ta}}将按补充要求继续执行",
-      "rejectedNoteFailed": "已驳回 v{{version}}；补充说明未能送达：{{reason}}",
-      "reviewAccepted": "已验收「{{title}}」",
-      "reviewRejected": "已驳回「{{title}}」",
       "noteSent": "已将补充说明发送至任务",
       "opened": "已打开：{{name}}",
       "revealed": "已{{where}}显示：{{name}}",
       "copied": "已复制路径：{{path}}",
-      "latest": "已切换至最新版本",
       "sentToSession": "已发送至智能体会话",
       "sessionBusy": "会话正在执行当前轮次，请等待结束后发送",
       "approved": "已批准 │ {{session}}",
@@ -9469,12 +9389,10 @@ export interface Resources {
       "codeSession": "智能体会话",
       "outputs_other": "产物 {{count}}",
       "end": {
-        "rejected": "已驳回",
         "denied": "已拒绝",
         "failed": "执行失败",
         "interrupted": "已中断",
-        "expired": "已过期",
-        "accepted": "已接受"
+        "expired": "已过期"
       },
       "sched": {
         "lastFailed": "上次运行失败",
@@ -9496,8 +9414,7 @@ export interface Resources {
       "idleFor": "空闲 │ {{time}}",
       "wait": {
         "approval": "等你批准",
-        "question": "等你回答",
-        "review": "等你复核"
+        "question": "等你回答"
       }
     },
     "data": {
@@ -9598,24 +9515,8 @@ export interface Resources {
       "conv": "「{{title}}」"
     },
     "papers": {
-      "review": {
-        "submitting": "正在提交",
-        "accept": "接受{{version}}",
-        "collapse": "收起",
-        "reject": "驳回",
-        "rejectTitle": "驳回 v{{version}}"
-      },
-      "code": {
-        "title": "验收智能体结果",
-        "pendingReview": "结果待复核",
-        "accept": "验收"
-      },
       "numerals": "零一二三四五六七八九十",
       "version": "第{{n}}版"
-    },
-    "verify": {
-      "auto": "已自动检查",
-      "none": "未验证"
     },
     "bottom": {
       "tip": "保存后可在「定时」列表查看",
@@ -9659,7 +9560,7 @@ export interface Resources {
         "title": "向任务补充说明",
         "endedTitle": "补充说明并继续执行",
         "body": "{{ta}}收到以下补充说明后将据此调整执行。",
-        "endedBody": "{{ta}}将结合以下补充说明，从中断位置继续执行该任务。"
+        "endedBody": "{{ta}}将结合以下补充说明，接着做这个任务。"
       },
       "sessionHere": "该会话即为当前任务",
       "startedUsed": "{{time}} 开始，已用 {{used}}",
@@ -9667,19 +9568,6 @@ export interface Resources {
       "endedAt": "{{when}} {{state}}"
     },
     "artifacts": {
-      "check": {
-        "passed": "检查通过",
-        "failed": "检查未通过",
-        "failedWith": "检查未通过：{{problems}}",
-        "self": "已自检",
-        "none": "未检查"
-      },
-      "verdict": {
-        "accepted": "已接受",
-        "acceptedAt": "已接受 {{time}}",
-        "rejected": "已驳回",
-        "pending": "待复核"
-      },
       "reveal": "{{where}}显示",
       "copyPath": "复制路径",
       "revertTo": "恢复至 v{{version}}",

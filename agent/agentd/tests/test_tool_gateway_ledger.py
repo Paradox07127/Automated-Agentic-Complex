@@ -25,5 +25,7 @@ class LedgerTest(unittest.TestCase):
             raise RuntimeError('handler failed')
         self.assertEqual(ledger.effect('run:2', 'run', 'desktop_act', 'hash').replay,
                          {'error': {'code': 'effect_unknown'}})
-        self.assertEqual([(e['effect_id'], e['receipt']) for e in ledger.unsettled('run')],
-                         [('run:2', {'effect': 'unknown'})])
+        self.assertEqual(ledger.acknowledge('run'), ['desktop_act'])
+        self.assertEqual(ledger.acknowledge('run'), [])
+        self.assertEqual(ledger.effect('run:2', 'run', 'desktop_act', 'hash').replay,
+                         {'error': {'code': 'effect_unknown'}})

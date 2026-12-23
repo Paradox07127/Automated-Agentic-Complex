@@ -120,14 +120,14 @@ class ControlPanelTest(test_server.FeedServerCase):
         deliveries = DeliveryService(memory, runs, tasks, jobs, validate_scope=lambda scope_id: None)
         for ident, target in (('chat', 'character'), ('coding', 'codex')):
             tasks.create(ident, target, self.tmp.name, ident.upper(), 'workspace_write')
-            for state in ('approved', 'running', 'returned', 'verifying', 'needs_review'):
+            for state in ('approved', 'running', 'succeeded'):
                 tasks.transition(ident, state)
         runs.begin('run-chat', conversation['id'], 'aster', 1, delivery_eligible=True)
         runs.finish('run-chat', 'completed', task_id='chat', result={'artifacts': []})
         deliveries.produce('run-chat')
         done = jobs.submit('DONE', {'character_id': 'aster'}, conversation_id=conversation['id'])
         jobs.claim()
-        jobs.settle(done['job_id'], 'needs_review', {'task_id': 'chat'}, expected_run_id=done['run_id'])
+        jobs.settle(done['job_id'], 'succeeded', {'task_id': 'chat'}, expected_run_id=done['run_id'])
         live = jobs.submit('LIVE', {'character_id': 'aster'}, conversation_id=conversation['id'])
         self.history.clear()
         count = lambda table: self.history.db.execute('SELECT COUNT(*) FROM ' + table).fetchone()[0]

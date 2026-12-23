@@ -13,11 +13,10 @@ interface Waiting {
   total: number;
 }
 
-/** Approvals first, then her questions, then results to look at (the order the brief's 待处理 decides them in). */
+/** Approvals first, then her questions (the order the brief's 待处理 decides them in). */
 const KINDS = [
   ['approvals', 'common:status.awaitingApproval'],
   ['questions', 'common:status.awaitingAnswer'],
-  ['results', 'surfaces:console.waiting.reviews'],
 ] as const;
 
 export function waitingOf(presence: DesktopPresence | null, live?: DesktopState['live']): Waiting | null {

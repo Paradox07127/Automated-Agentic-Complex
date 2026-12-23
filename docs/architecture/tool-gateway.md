@@ -100,15 +100,14 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 
 ## 账本
 
-`EffectLedger` 是 `<state_dir>/character-agent/runs.sqlite` 里 `character_effects` 表的记账 API（`prepare` / `settle` / `effect` / `effects` / `unsettled` / `reconcile`）：效果只经它准备和结清。`RunStore` 另外直接改这张表两处：打开时把未结清的 `prepared` 标为 `unknown`，删除运行时连同它的效果一起删。
+`EffectLedger` 是 `<state_dir>/character-agent/runs.sqlite` 里 `character_effects` 表的记账 API（`prepare` / `settle` / `effect` / `effects` / `unsettled` / `acknowledge`）：效果只经它准备和结清。`RunStore` 另外直接改这张表两处：打开时把未结清的 `prepared` 标为 `unknown`，删除运行时连同它的效果一起删。
 
 | 写入方 | 工具 | `run_id` | 回执 |
 |---|---|---|---|
 | 角色 run（`runtime.py`） | `desktop_act`, `desktop_task` | 角色 run id | `{"effect", "tool"}`；`effect` 为 `confirmed` 时 `committed`，否则 `unknown` |
 
 - 同一 effect id 再次调用时，`committed` 返回原回执，其它状态返回 `effect_unknown`；输入或 run 不同则 `effect_conflict`。
-- 处理器抛异常时记为 `unknown`；进程退出则留在 `prepared`，由重启清扫处理。角色 run 有未结清的效果时不能续跑（`effect_unknown`）。
-- 工作区的 `effects` 表是产物写入的预写日志，只经 `EffectLedger.reconcile` 读取。
+- 处理器抛异常时记为 `unknown`；进程退出则留在 `prepared`，由重启清扫处理。续跑一个角色 run 时，`acknowledge` 结清它没确认到结果的效果，并把工具名交给提示：那一步可能已经做过，先看屏幕。
 
 ## 注册表
 
@@ -120,10 +119,10 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 | `desktop` | `desktop_status`, `desktop_observe`, `desktop_act`, `desktop_task` | `none`, `native_panel` | `character`, `own_session` | `actions` |
 | `desktop` | `desktop_show`, `desktop_wait_user` | `none`, `native_panel` | `character` | `actions`, `read_only` |
 | `embodied` | `avatar_face`, `avatar_motions_list`, `avatar_motion`, `avatar_move`, `avatar_outfits_list`, `avatar_outfit` | `none` | `character` | `actions`, `embodied_only`；`avatar_outfit` 只在 `actions` |
-| `workspace` | `artifact_write`, `artifact_read`, `artifact_verify`, `document_read` | `scope` | `character`, `character_background` | `actions`, `background` |
+| `workspace` | `artifact_write`, `artifact_read`, `document_read` | `scope` | `character`, `character_background` | `actions`, `background` |
 | `task` | `task_plan`, `artifact_read_previous` | `run_actions`, `scope` | `character`, `character_background` | `actions`, `background` |
 | `memory` | `memory_propose` | `run_actions` | `character` | `actions` |
-| `orchestration` | `dispatch_session`, `dispatch_status`, `reminders_list`, `reminder_create`, `reminder_update`, `focus_start`, `focus_status`, `focus_stop`, `goals_list`, `goal_create`, `goal_update`, `background_start`, `background_status`, `background_cancel`, `task_continue`, `schedule_propose`, `schedules_list`, `schedule_update`, `settings_read`, `settings_update` | `none`, `card`, `run_actions` | `character` | `actions` |
+| `orchestration` | `dispatch_session`, `dispatch_status`, `reminders_list`, `reminder_create`, `reminder_update`, `focus_start`, `focus_status`, `focus_stop`, `background_start`, `background_status`, `background_cancel`, `task_continue`, `schedule_propose`, `schedules_list`, `schedule_update`, `settings_read`, `settings_update` | `none`, `card`, `run_actions` | `character` | `actions` |
 | `interaction` | `ask_user` | `none` | `character`, `character_background` | `actions`, `background` |
 | `web` | `web_search`, `web_fetch` | `none`, `card` | `character`, `character_background` | `actions`, `read_only`, `background` |
 

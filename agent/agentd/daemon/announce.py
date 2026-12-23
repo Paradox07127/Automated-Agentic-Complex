@@ -19,7 +19,7 @@ LOG = logging.getLogger(__name__)
 FAILURES = LoopFailures(LOG)
 ANNOUNCE_TTL = 15.0  # seconds an announcement waits in its slot for speech to end
 COUNTED = ("said",)
-TERMINAL = frozenset({"dispatch_done", "dispatch_returned", "dispatch_review", "dispatch_failed", "dispatch_closed",
+TERMINAL = frozenset({"dispatch_done", "dispatch_failed", "dispatch_closed",
                       "session_failed", "task_expired", "task_interrupted", "reminder_set", "reminder_due",
                       "reminder_missed"})
 PURGE_EVERY = 3600.0  # seconds between looks for run details past their keep time
@@ -245,8 +245,7 @@ class AnnounceMixin:
                     and (self.history is None or conversation_id in (None, self.history.conversations.active))
 
             def build(delivery, job=job, item=item):
-                kind = {'succeeded': 'dispatch_done', 'needs_review': 'dispatch_review'}.get(job['state'],
-                                                                                    'dispatch_failed')
+                kind = 'dispatch_done' if job['state'] == 'succeeded' else 'dispatch_failed'
                 result = job.get('result') or {}
                 task = {'task_id': result.get('task_id') or job['job_id'], 'title': item['title'],
                         'target': 'local background job', 'cwd': ''}
@@ -280,7 +279,7 @@ class AnnounceMixin:
 
     def _tell_job(self, key, job, valid, build):
         """None: told or redacted; False: untold, a later tick may."""
-        if key in self._reported_tasks or job['state'] not in ('succeeded', 'needs_review', 'failed'):
+        if key in self._reported_tasks or job['state'] not in ('succeeded', 'failed'):
             return True
         controller = self.character_agent
         deliveries = controller.deliveries
@@ -371,10 +370,9 @@ class AnnounceMixin:
             self.behavior.event(announcement["kind"])
         if self.state is not None and announcement["kind"] in ("dispatch_done", "dispatch_failed"):
             self.state.on_event(announcement["kind"])
-        if announcement["kind"] in ("dispatch_done", "dispatch_returned", "dispatch_review", "dispatch_failed",
-                                    "dispatch_closed"):
+        if announcement["kind"] in ("dispatch_done", "dispatch_failed", "dispatch_closed"):
             self._dispatch_finished(announcement)
-        if announcement['kind'] in ('dispatch_done', 'dispatch_review', 'session_failed'):
+        if announcement['kind'] in ('dispatch_done', 'session_failed'):
             with FAILURES("schedules_session_done"):
                 self._schedules_session_done(announcement)
         if speak and announcement["kind"] == "focus_done":
@@ -420,8 +418,7 @@ class AnnounceMixin:
             if task_id in self._reported_tasks:
                 return True
         task = self.tasks.get(task_id)
-        state = {'dispatch_done': 'succeeded', 'dispatch_review': 'needs_review',
-                 'dispatch_failed': 'failed'}[announcement['kind']]
+        state = {'dispatch_done': 'succeeded', 'dispatch_failed': 'failed'}[announcement['kind']]
         character = self.character
 
         def eligible(task):

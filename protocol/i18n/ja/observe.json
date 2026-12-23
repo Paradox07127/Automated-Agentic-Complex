@@ -116,7 +116,6 @@
     "result": "結果：{{text}}",
     "taskDone": "タスク完了",
     "taskNotDone": "タスク未完了",
-    "taskReview": "タスクの結果あり、レビュー待ち",
     "user": "ユーザー：{{text}}",
     "reply": "返答：{{text}}",
     "nothing": "この項目には表示できる内容がありません",

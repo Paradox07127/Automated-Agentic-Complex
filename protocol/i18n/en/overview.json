@@ -49,8 +49,7 @@
   "pending": {
     "kind": {
       "approval": "Approval",
-      "question": "Question",
-      "review": "Review"
+      "question": "Question"
     },
     "danger": "Dangerous"
   },
@@ -80,7 +79,6 @@
     "server": "The background service hit an error. Try again; if it keeps happening, restart the app"
   },
   "load": {
-    "reviewSource": "Operator Task │ {{title}}",
     "tomorrow": "Tomorrow {{time}}"
   },
   "timeline": {
@@ -280,8 +278,7 @@
       },
       "ask": {
         "approval": "Approval",
-        "question": "Question",
-        "review": "Task done"
+        "question": "Question"
       },
       "rem": "Reminder",
       "talk": "Chat",
@@ -293,8 +290,7 @@
     "note": {
       "wait": {
         "approve": "Waiting for your approval",
-        "answer": "Waiting for your answer",
-        "review": "Waiting for your review"
+        "answer": "Waiting for your answer"
       },
       "reminded": "Reminded",
       "missed": "Missed, not reminded",

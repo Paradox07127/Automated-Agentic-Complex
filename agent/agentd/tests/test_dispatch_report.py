@@ -18,13 +18,13 @@ class DispatchReportTests(unittest.TestCase):
     def task(self, task_id):
         self.server.tasks.create(task_id, 'codex', str(self.project), '修 HostLink 断线', 'read_only',
             requested_by={'kind': 'agent', 'character_id': self.server.character})
-        for step in ('approved', 'running', 'returned', 'verifying', 'needs_review'):
+        for step in ('approved', 'running', 'succeeded'):
             self.server.tasks.transition(task_id, step)
         return self.server.tasks.get(task_id)
 
     def announcement(self, task):
-        return {'kind': 'dispatch_review', 'level': 'P2', 'headline': 'codex 回话了，结果待你确认',
-                'origin': task['task_id'], 'session_id': None, 'project': task['cwd'], 'detail': '修复了重连；请确认断线后能自动恢复。'}
+        return {'kind': 'dispatch_done', 'level': 'P2', 'headline': 'codex 做完了',
+                'origin': task['task_id'], 'session_id': None, 'project': task['cwd'], 'detail': '修复了重连，断线后会自动恢复。'}
 
     def ready(self):
         self.server.share_agent_sessions = True

@@ -5,9 +5,6 @@ import { useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { revealText } from '../../bridge/platformText';
 import type { Artifact, Delivery } from '../../domain';
-import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
-import { failedChecks } from '../../features/delivery';
-import i18next from '../../i18n';
 import { Confirm } from '../../shell/feedback';
 import { ContextMenu, type MenuItem } from '../../ui';
 import { ItemSlot, KitGlyph } from '../../ui/game';
@@ -24,16 +21,6 @@ interface ArtifactsProps {
   /** Settles once agentd has answered; until then that file cannot be restored again. */
   onRevert: (a: Artifact) => Promise<unknown>;
 }
-
-const check = (a: Artifact) => {
-  const failed = a.validation?.ok === false ? failedChecks(a) : '';
-  if (failed) return i18next.t('tasks:artifacts.check.failedWith', { problems: failed });
-  return i18next.t(a.validation ? (a.validation.ok ? 'tasks:artifacts.check.passed' : 'tasks:artifacts.check.failed') : a.self_checked ? 'tasks:artifacts.check.self' : 'tasks:artifacts.check.none');
-};
-const verdict = (d: Delivery) =>
-  d.state === 'accepted'
-    ? d.decided_at ? i18next.t('tasks:artifacts.verdict.acceptedAt', { time: formatClock(d.decided_at) }) : i18next.t('tasks:artifacts.verdict.accepted')
-    : i18next.t(d.state === 'rejected' ? 'tasks:artifacts.verdict.rejected' : 'tasks:artifacts.verdict.pending');
 
 export function Artifacts({ delivery: d, canReveal, onOpen, onReveal, onCopy, onRevert }: ArtifactsProps) {
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
@@ -63,9 +50,8 @@ export function Artifacts({ delivery: d, canReveal, onOpen, onReveal, onCopy, on
     setReverting((r) => [...r, a.absolute_path]);
     void onRevert(a).finally(() => setReverting((r) => r.filter((p) => p !== a.absolute_path)));
   };
-  const checked = d.verification_source === 'auto' ? t('verify.auto') : t('verify.none');
   const seen = (a: Artifact) => t(a.opened ? 'artifacts.opened' : 'artifacts.unopened');
-  const tip = (a: Artifact) => [a.path, `v${d.version} ${verdict(d)}`, check(a), checked, seen(a)].join(' │ ');
+  const tip = (a: Artifact) => [a.path, `v${a.version}`, seen(a)].join(' │ ');
   return (
     <section className={styles.rw} aria-label={t('artifacts.title')}>
       <div className={styles.lab}>{t('artifacts.strip')}</div>
@@ -101,13 +87,13 @@ export function Artifacts({ delivery: d, canReveal, onOpen, onReveal, onCopy, on
                     }
                   }}
                 >
-                  <ItemSlot icon={<KitGlyph name={/\.(csv|json|xlsx?)$/i.test(a.name) ? 'hubdata' : 'narrate'} size={28} />} version={`v${a.version}`} seen={a.opened} bad={a.validation?.ok === false} />
+                  <ItemSlot icon={<KitGlyph name={/\.(csv|json|xlsx?)$/i.test(a.name) ? 'hubdata' : 'narrate'} size={28} />} version={`v${a.version}`} seen={a.opened} />
                 </button>
               ))}
             </div>
             <span className={styles.nm} title={named ? tip(named) : undefined}>
               <b>{named ? named.name : t('artifacts.noFiles')}</b>
-              {named && reverting.includes(named.absolute_path) ? t('artifacts.reverting', { version: named.version - 1 }) : named ? t('artifacts.sub', { version: versionWord(named.version), seen: t(named.opened ? 'artifacts.seenYes' : 'artifacts.seenNo') }) : `${versionWord(d.version)} ${verdict(d)}`}
+              {named && reverting.includes(named.absolute_path) ? t('artifacts.reverting', { version: named.version - 1 }) : named ? t('artifacts.sub', { version: versionWord(named.version), seen: t(named.opened ? 'artifacts.seenYes' : 'artifacts.seenNo') }) : versionWord(d.version)}
             </span>
           </>
         )}

@@ -67,7 +67,7 @@ src/
   data/     跨页共享的 agentd 查询
   ui/       基础组件
   charts/   图表
-  features/ 跨页复合件：approval character codex delivery error fix help kernel message task trace usage
+  features/ 跨页复合件：approval character codex error fix help kernel message task trace usage
   domain/   状态联合类型、实体类型和时间格式等
   mock/fixtures/  共享的 mock 数据
 tests/      unit/（vitest）  e2e/（Playwright）
@@ -141,13 +141,6 @@ scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
 - 数据：构建时导入 `docs/` 的文件（Markdown 用 `?raw`，图片在 `docs/images`）和 `protocol/ids.json`。不调 agentd，也不调桥。
 - 测试：单测 `markdown-view`、`manual`、`help-panel`。
 
-### `features/delivery/`
-
-- 作用：交付结果的复合件：`failedChecks`（`ArtifactChecks.tsx`）和 `useDeliveryVisibility`。
-- 入口：库，从 `features/delivery/index.ts` 导入。
-- 数据：不调 agentd，也不调桥。
-- 测试：单测 `task-detail`。
-
 ### `features/error/`
 
 - 作用：共享的错误提示 `ErrorNotice` 和 `errText`。
@@ -192,7 +185,7 @@ scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
 
 ### `features/task/`
 
-- 作用：任务复合件：`RejectBox` 和 `StopConfirm`。
+- 作用：任务复合件：`NoteBox` 和 `StopConfirm`。
 - 入口：库，从 `features/task/index.ts` 导入。
 - 数据：不调 agentd，也不调桥。
 - 测试：没有单独的。
@@ -320,8 +313,8 @@ scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
 
 - 作用：页签「进行中」「定时」「已完成」。左边是列表，右边是详情，底栏放动作。URL 带 `tab=`、`sel=`。
 - 入口：`main.html#/tasks`；`order` 40，快捷键 `⌘5`。`pluginsAny` 是 `personal_agent`、`coding_sessions`，经 `Gate.tsx` 的 `TasksGate` 打开。
-- 数据：agentd `/sessions`、`/sessions/:id/lines`、`/desktop/sessions/seen`、`/agent/artifacts/revert`、`/agent/jobs`、`/commitments`、`/agent/scopes`、`/schedules`、`/feed`；每个任务读 `/agent/tasks/:id/detail`（`useTasksData.ts`）；动作发 `/tasks/:id/cancel|continue|accept|reject`、`/agent/tasks/:id/accept|reject`、`/agent/runs/:id/cancel`、`/agent/interactions/:id/dismiss`、`/agent/deliveries/:id/opened`（`actions.ts`）和 `/agent/deliveries/:id/presented|viewed`（`live.ts`）；`/character/runtime` 经 `data/runtime`；桥 `feed.subscribe`、`files.pickFolder`、`clipboard.writeText`、`open.artifact`、`open.jumpToSession`、`open.revealInFinder`、`capabilities.nativeFilePicker`、`capabilities.revealInFinder`；`data/conversations`、`data/runTools`、`data/runtime`、`data/tasksBase`。
-- 测试：单测 `tasks-drafts`、`tasks-load`、`tasks-model`、`tasks-wiring`、`task-detail`、`schedules`、`plugin-off`；e2e `task-detail`、`coding-task-review`；`e2e:smoke`。
+- 数据：agentd `/sessions`、`/sessions/:id/lines`、`/desktop/sessions/seen`、`/agent/artifacts/revert`、`/agent/jobs`、`/commitments`、`/agent/scopes`、`/schedules`、`/feed`；每个任务读 `/agent/tasks/:id/detail`（`useTasksData.ts`）；动作发 `/tasks/:id/cancel|continue`、`/agent/jobs/:id/resume`、`/sessions/:id/messages`、`/agent/runs/:id/cancel`、`/agent/interactions/:id/dismiss`、`/agent/deliveries/:id/opened`（`actions.ts`）和 `/agent/deliveries/:id/presented|viewed`（`live.ts`）；`/character/runtime` 经 `data/runtime`；桥 `feed.subscribe`、`files.pickFolder`、`clipboard.writeText`、`open.artifact`、`open.jumpToSession`、`open.revealInFinder`、`capabilities.nativeFilePicker`、`capabilities.revealInFinder`；`data/conversations`、`data/runTools`、`data/runtime`、`data/tasksBase`。
+- 测试：单测 `tasks-drafts`、`tasks-load`、`tasks-model`、`tasks-wiring`、`task-detail`、`schedules`、`plugin-off`；e2e `task-detail`、`coding-task-done`；`e2e:smoke`。
 
 ### `pages/trace/`
 
@@ -459,7 +452,7 @@ export const routes: MockRoute[] = [
 共享的 mock 数据（`src/mock/fixtures/`）：
 
 - 「现在」固定在 2026-10-29 14:32:10 本地时间（`NOW`）。时间都是本地时间的毫秒数，用 `at(h, m, s)` 写。
-- 同一事实只写一处，别处派生：`PENDING`（审批、提问和复核）是总览、任务待处理和桌面卡片栈的唯一来源。
+- 同一事实只写一处，别处派生：`PENDING`（审批和提问）是总览、任务待处理和桌面卡片栈的唯一来源。
 - 取单条用 `pick(LIST, id)`，找不到时抛错。
 
 ## 桥

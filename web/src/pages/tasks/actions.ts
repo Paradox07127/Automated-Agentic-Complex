@@ -4,7 +4,7 @@ import { getBridge } from '../../bridge';
 import { AgentdCallError, isConflict, post, seg, stopWork } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
 import { revealText } from '../../bridge/platformText';
-import { AGENT_NAME, deliveryDecision, interactionDismiss, type Approval, type Artifact, type Delivery, type Question, type Session, type Task } from '../../domain';
+import { AGENT_NAME, interactionDismiss, type Approval, type Artifact, type Delivery, type Question, type Session, type Task } from '../../domain';
 import { roleView } from '../../features/approval/approvalView';
 import { answer as sendAnswer, decide as sendDecision } from '../../features/approval/decide';
 import { notStopped } from '../../features/task';
@@ -13,21 +13,6 @@ import i18next from '../../i18n';
 import { isPluginOff } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
 import { nextAfter, pendingOf, stopMark, type AskItem, type TasksLocal, type TasksView } from './model';
-
-/** Delivery decision failures (deliveries.py:240-283, http.py:42-43,64) and the step that fixes each; null when there is none. */
-export const DECIDE_FAIL = {
-  task_not_reviewable: null,
-  delivery_superseded: 'seeLatest',
-  delivery_already_decided: null,
-  delivery_scope_revoked: 'permSettings',
-  delivery_version_changed: 'viewLatest',
-  delivery_revoked: null,
-  unknown_delivery: null,
-  unknown_task: null,
-  invalid_canonical_task: null,
-  invalid_delivery_payload: null,
-} as const;
-export type DecideFailCode = keyof typeof DECIDE_FAIL;
 
 export interface ActionDeps {
   view: TasksView;
@@ -38,9 +23,6 @@ export interface ActionDeps {
   selected: () => string | null;
   /** After a decision: the row that took its task's place. */
   select: (id: string | null) => void;
-  /** `taskId`: the task the failed decision was sent for. */
-  setDecideFail: (c: DecideFailCode | null, taskId?: string) => void;
-  setBusy: (b: boolean) => void;
   /** Reads the snapshot and the open detail again. */
   reload: () => Promise<unknown> | void;
 }
@@ -63,7 +45,6 @@ const REASON_CODES = [
   'invalid_approval',
   'approval_expired',
   'job_not_resumable',
-  'goal_not_active',
   'job_store_unavailable',
   'not_found',
   'unknown_artifact',
@@ -100,12 +81,18 @@ async function stopOne(t: Task, view: TasksView): Promise<void> {
   else if (!(await stopWork(t, run))) throw new Error(notStopped(t));
 }
 
-/** The supplementary note after a reject or while running: a job resumes, a character ledger task continues. */
-async function sendNote(t: Task, text: string, useCurrentKernel: boolean): Promise<void> {
-  if (t.job_id) await post(`/agent/jobs/${seg(t.job_id)}/resume`, { text, use_current_backend: useCurrentKernel });
+/** The supplementary note, while running or once ended: a job resumes, a coding task's session gets it, a character ledger task continues. */
+async function sendNote(t: Task, text: string, useCurrentKernel: boolean, sessions: readonly Session[]): Promise<void> {
+  const session = noteSession(t, sessions);
+  if (session) await post(`/sessions/${seg(session.id)}/messages`, { text });
+  else if (t.job_id) await post(`/agent/jobs/${seg(t.job_id)}/resume`, { text, use_current_backend: useCurrentKernel });
   else if (t.task_id) await post(`/tasks/${seg(t.task_id)}/continue`, { text });
   else throw new Error(i18next.t('tasks:actions.cannotNote'));
 }
+
+/** The own session a coding task goes on in; undefined for another task, and once the session is put away. */
+export const noteSession = (t: Task, sessions: readonly Session[]) =>
+  t.source === 'code' ? sessions.find((s) => s.own && s.task_id === t.id && !s.archived) : undefined;
 
 export type Verdict = 'allow' | 'allow_session' | 'deny';
 
@@ -170,64 +157,6 @@ export function createTasksActions(d: ActionDeps) {
     void d.reload();
   };
 
-  /** False when the decision did not go through; the detail then says why. */
-  const decide = async (task: Task, delivery: Delivery, state: 'accepted' | 'rejected') => {
-    const id = seg(task.id);
-    const body = deliveryDecision(delivery);
-    d.setBusy(true);
-    try {
-      await (state === 'accepted' ? post(`/agent/tasks/${id}/accept`, body) : post(`/agent/tasks/${id}/reject`, body));
-    } catch (e) {
-      if (e instanceof AgentdCallError && e.code in DECIDE_FAIL) {
-        d.setDecideFail(e.code as DecideFailCode, task.id);
-        if (isConflict(e)) void d.reload();
-      } else fail(e);
-      return false;
-    } finally {
-      d.setBusy(false);
-    }
-    d.setDecideFail(null);
-    d.setLocal((l) => ({ ...l, decided: { ...l.decided, [delivery.id]: { state, at: appNow() } } }));
-    leave(task.id);
-    return true;
-  };
-  const accept = async (task: Task, delivery: Delivery) => {
-    if (!(await decide(task, delivery, 'accepted'))) return;
-    toast(i18next.t('tasks:actions.accepted', { version: delivery.version }));
-    void d.reload();
-  };
-  const reject = async (task: Task, delivery: Delivery, note: string, useCurrentKernel: boolean) => {
-    if (!(await decide(task, delivery, 'rejected'))) return;
-    const { version } = delivery;
-    try {
-      await sendNote(task, note, useCurrentKernel);
-      toast(i18next.t('tasks:actions.rejectedWithNote', { version }));
-    } catch (e) {
-      const reason = failMessage(e);
-      if (reason !== null) toast(i18next.t('tasks:actions.rejectedNoteFailed', { version, reason }), { severity: 'danger' });
-    }
-    void d.reload();
-  };
-
-  /** 验收 / 驳回 of a coding task that needs review: the ledger id, no body (server.py _task_review). */
-  const review = async (task: Task & { task_id: string }, verdict: 'accept' | 'reject') => {
-    d.setBusy(true);
-    try {
-      await (verdict === 'accept' ? post(`/tasks/${seg(task.task_id)}/accept`) : post(`/tasks/${seg(task.task_id)}/reject`));
-    } catch (e) {
-      fail(e);
-      // A refusal can mean another client settled the review: the task is read again.
-      if (!isConflict(e)) void d.reload();
-      return;
-    } finally {
-      d.setBusy(false);
-    }
-    resolve(`c-${task.task_id}`);
-    leave(task.id);
-    toast(i18next.t(verdict === 'accept' ? 'tasks:actions.reviewAccepted' : 'tasks:actions.reviewRejected', { title: task.title }));
-    void d.reload();
-  };
-
   const approve = async (a: Approval, decision: Verdict, mode?: string, reason?: string) => {
     try {
       await sendDecision(a, decision, mode, reason);
@@ -264,9 +193,6 @@ export function createTasksActions(d: ActionDeps) {
 
   return {
     stopNow,
-    accept,
-    reject,
-    review,
     answer,
     /** An approval card's verdict: a broker approval is decided, a role's exact-call approval answered. */
     decideAsk: (item: AskItem, v: Verdict, mode?: string, reason?: string) => {
@@ -278,18 +204,13 @@ export function createTasksActions(d: ActionDeps) {
       resolve(q.id);
       leave(q.id);
     },
-    note: (task: Task, text: string, useCurrentKernel: boolean) => send(() => sendNote(task, text, useCurrentKernel), i18next.t('tasks:actions.noteSent')),
+    note: (task: Task, text: string, useCurrentKernel: boolean) => send(() => sendNote(task, text, useCurrentKernel, d.view.sessions), i18next.t('tasks:actions.noteSent')),
     sendSession: (sessionId: string, text: string) =>
       send(() => post(`/sessions/${seg(sessionId)}/messages`, { text }), i18next.t('tasks:actions.sentToSession'), (e) => {
         // 409 busy: the session is still running its turn (own.py message), not someone else's change.
         if (e instanceof AgentdCallError && e.code === 'busy') toast(i18next.t('tasks:actions.sessionBusy'), { severity: 'danger' });
         else fail(e);
       }),
-    openLatest: (task: Task) => {
-      d.select(task.id);
-      void d.reload();
-      toast(i18next.t('tasks:actions.latest'));
-    },
     openArtifact: async (delivery: Delivery, a: Artifact) => {
       if (!(await native(getBridge().open.artifact(a.absolute_path), i18next.t('tasks:actions.opened', { name: a.name })))) return;
       try {
@@ -311,7 +232,7 @@ export function createTasksActions(d: ActionDeps) {
         }, fail),
     /** Writes the kept previous version back as a new version; settles once the new version is read. */
     revert: (delivery: Delivery, a: Artifact) =>
-      post('/agent/artifacts/revert', { run_id: delivery.run_id, path: a.path, expected_version: a.version }).then(async () => {
+      post('/agent/artifacts/revert', { run_id: delivery.run_id, path: a.path }).then(async () => {
         toast(i18next.t('tasks:actions.reverted', { name: a.name, next: a.version + 1, prev: a.version - 1 }));
         await d.reload();
       }, fail),

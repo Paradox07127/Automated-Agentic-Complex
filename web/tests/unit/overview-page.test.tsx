@@ -151,13 +151,6 @@ it('shows the report of the day before', async () => {
 const readDay = async () => (await getBridge().agentd.request<BriefDay>('GET', `/brief/day?date=${today()}`)).body!;
 const eventsOf = (day: BriefDay, pending: PendingItem[], dev = false) => dayEvents({ day, pending, dev });
 
-it('lists each finished task the figure counts once, also one that waits for review', async () => {
-  const day = await readDay();
-  const { id, title } = day.done[0]!;
-  const review = { kind: 'review', id: 'r-1', task_id: id, title, source: '', since: day.done[0]!.at * 1000 };
-  expect(eventsOf(day, [review] as unknown as PendingItem[]).filter((e) => e.kind === 'done')).toHaveLength(day.items.done.today);
-});
-
 it('marks a dangerous approval, and a question that asks for one, as approvals', async () => {
   const approval = { kind: 'approval', id: 'a-1', task_id: null, title: 'rm -rf build', source: 'Codex', since: appNow(), generation: 1, approval_kind: 'tool', dangerous: true };
   const list = eventsOf(await readDay(), [approval, { ...approval, id: 'q-1', kind: 'question', interaction_kind: 'approval', dangerous: false }] as unknown as PendingItem[]);

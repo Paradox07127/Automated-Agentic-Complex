@@ -8,7 +8,7 @@ import { FACTS_KEY, type MemoryView } from '../../src/data/memory';
 import { createQueryClient } from '../../src/data/queryClient';
 import type { Task } from '../../src/domain';
 import { pick, TASKS } from '../../src/mock/fixtures';
-import { T1, T3 } from '../../src/mock/fixtures/ids';
+import { T1, T3, T4 } from '../../src/mock/fixtures/ids';
 import { WIRE_FACTS } from '../../src/mock/fixtures/wire/memory';
 import { pluginsBody, STAGED_PLUGIN } from '../../src/mock/plugins';
 import { runtime } from '../../src/mock/runtime';
@@ -77,8 +77,8 @@ it.each<[string, Partial<Task>, string, unknown]>([
 });
 
 it('a stop that did not happen does not read 已停止, and 重试 asks for it again', async () => {
-  await stopTask(t1);
-  expect(lastToast()?.[0]).toBe('当前任务待复核，无法停止');
+  await stopTask(pick(TASKS, T4));
+  expect(lastToast()?.[0]).toBe('该任务已结束，无需停止');
   const spy = serve((m) => (m === 'POST' ? { status: 0, body: null, error: { code: 'offline' } } : null));
   await stopTask({ ...t1, id: T3, job_id: T3.slice(4), status: 'running' });
   expect(lastToast()?.[0]).toBe('停止失败：后台服务未运行');

@@ -2,13 +2,13 @@ import type { PendingItem } from '../../domain';
 import { labelTable } from '../../features/labelTable';
 import i18next from '../../i18n';
 
-export const KIND_LABEL: Record<PendingItem['kind'], string> = labelTable(['approval', 'question', 'review'] as const, (k) => i18next.t(`overview:pending.kind.${k}`));
+export const KIND_LABEL: Record<PendingItem['kind'], string> = labelTable(['approval', 'question'] as const, (k) => i18next.t(`overview:pending.kind.${k}`));
 
 export const requestKey = (item: PendingItem) => `${item.kind}:${item.id}:${item.generation}`;
 
 /** Seconds left at `now`, counted down from the snapshot time; null = no deadline. */
 function leftAt(item: PendingItem, now: number, at: number): number | null {
-  if (item.kind === 'review' || item.seconds_left == null) return null;
+  if (item.seconds_left == null) return null;
   return Math.max(0, item.seconds_left - Math.floor((now - at) / 1000));
 }
 

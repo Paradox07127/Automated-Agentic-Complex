@@ -122,7 +122,6 @@ export const PLUGINS = [
         "/agent/jobs",
         "/agent/tasks",
         "/agent/deliveries",
-        "/agent/goals",
         "/agent/runs",
         "/agent/artifacts",
         "/tasks",

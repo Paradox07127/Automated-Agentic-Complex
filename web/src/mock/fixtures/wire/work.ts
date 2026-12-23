@@ -15,13 +15,11 @@ const YESTERDAY_S = DAY / 1000;
 
 // ---- deliveries ----
 
-const artifact = (n: number, path: string, self_checked: boolean, version = 1, opened_at: number | null = null) => ({
+const artifact = (n: number, path: string, version = 1, opened_at: number | null = null) => ({
   artifact_id: `art-${n}`,
   path,
   absolute_path: path.replace(/^~\//, '/Users/me/'),
   version,
-  self_checked,
-  sha256: n.toString(16).padStart(64, '0'),
   opened_at,
 });
 
@@ -29,22 +27,18 @@ const delivery = (d: Partial<WireDelivery> & Pick<WireDelivery, 'delivery_id' | 
   delivery_version: d.generation + 1,
   task_id: null,
   job_id: d.canonical_task_id.startsWith('job:') ? hex(d.canonical_task_id) : null,
-  goal_id: null,
   conversation_id: null,
   character_id: id.CHARACTER,
   source_run_id: null,
   parent_run_id: null,
   scope_id: null,
-  outcome: 'needs_review',
-  verification_source: 'unverified',
-  decision_source: null,
+  outcome: 'succeeded',
   title: '',
   summary: '',
   artifacts: [],
   produced_at: 0,
   presented_at: null,
   viewed_at: null,
-  decided_at: null,
   redacted: false,
   schema_version: 1,
   kind: 'task_notice',
@@ -52,7 +46,7 @@ const delivery = (d: Partial<WireDelivery> & Pick<WireDelivery, 'delivery_id' | 
   ...d,
 });
 
-/** `personal_deliveries`. Timestamps only move forward: produced ≤ presented ≤ viewed ≤ decided; revision counts each step. */
+/** `personal_deliveries`. Timestamps only move forward: produced ≤ presented ≤ viewed; revision counts each step. */
 export const WIRE_DELIVERIES: WireDelivery[] = [
   delivery({
     delivery_id: id.DLV_T1_V1,
@@ -60,16 +54,14 @@ export const WIRE_DELIVERIES: WireDelivery[] = [
     run_id: 'run-71a2',
     conversation_id: id.C1,
     generation: 0,
-    revision: 4,
-    state: 'rejected',
-    decision_source: 'user',
+    revision: 3,
+    state: 'viewed',
     title: '整理本周提交周报',
     summary: '按日期整理了 10-26 至 10-29 的 142 条提交。',
-    artifacts: [artifact(1, '~/Documents/周报/2026-W44 周报.md', false)],
+    artifacts: [artifact(1, '~/Documents/周报/2026-W44 周报.md')],
     produced_at: atS(14, 20),
     presented_at: atS(14, 20),
     viewed_at: atS(14, 21),
-    decided_at: atS(14, 22),
   }),
   delivery({
     delivery_id: id.DLV_T1_V2,
@@ -82,7 +74,7 @@ export const WIRE_DELIVERIES: WireDelivery[] = [
     title: '整理本周提交周报',
     summary:
       '按项目分组整理了 10-26 至 10-29 的 142 条提交：Companion 58、agentd 41、渲染管线 29、其他 14。每个项目列出主要变更和未合入的分支。',
-    artifacts: [artifact(2, '~/Documents/周报/2026-W44 周报.md', true, 2), artifact(3, '~/Documents/周报/提交统计.csv', false, 1, atS(14, 31))],
+    artifacts: [artifact(2, '~/Documents/周报/2026-W44 周报.md', 2), artifact(3, '~/Documents/周报/提交统计.csv', 1, atS(14, 31))],
     produced_at: atS(14, 26),
     presented_at: atS(14, 27),
     viewed_at: atS(14, 30),
@@ -91,19 +83,15 @@ export const WIRE_DELIVERIES: WireDelivery[] = [
     delivery_id: id.DLV_T4_V1,
     canonical_task_id: id.T4,
     run_id: 'run-5b20',
-    goal_id: id.G1,
     generation: 0,
-    revision: 4,
-    state: 'accepted',
-    verification_source: 'automatic_checks',
-    decision_source: 'user',
+    revision: 3,
+    state: 'viewed',
     title: '生成 Metal 渲染基准报告',
     summary: 'Metal 渲染基准：60 fps 下 p95 15.6 ms，GPU 6.1 ms。',
-    artifacts: [artifact(4, '~/Documents/报告/metal-bench-1029.md', true)],
+    artifacts: [artifact(4, '~/Documents/报告/metal-bench-1029.md')],
     produced_at: atS(10, 58),
     presented_at: atS(10, 58),
     viewed_at: atS(11, 0),
-    decided_at: atS(11, 2),
   }),
 ];
 
@@ -116,7 +104,6 @@ export const taskRow = (r: Partial<WireTaskRow> & Pick<WireTaskRow, 'canonical_t
   return {
     task_id: r.canonical_task_id.startsWith('task:') ? hex(r.canonical_task_id) : null,
     job_id: r.canonical_task_id.startsWith('job:') ? hex(r.canonical_task_id) : null,
-    goal_id: null,
     run_id: null,
     source_run_id: null,
     parent_run_id: null,
@@ -127,7 +114,6 @@ export const taskRow = (r: Partial<WireTaskRow> & Pick<WireTaskRow, 'canonical_t
     run_count: r.run_id ? 1 : 0,
     delivery: d,
     revision: d?.revision ?? 0,
-    verification_source: d?.verification_source ?? null,
     redacted: d?.redacted ?? false,
     ...r,
   };
@@ -136,12 +122,12 @@ export const taskRow = (r: Partial<WireTaskRow> & Pick<WireTaskRow, 'canonical_t
 /** `GET /agent/tasks` page, newest first (deliveries.py `_canonical`): jobs plus every ledger row as `task:<id>`. */
 export const WIRE_TASK_ROWS: WireTaskRow[] = [
   taskRow({ canonical_task_id: id.T8, title: '给 agentd 的 /feed line 加 lane 字段', target: 'claude', state: 'approved', created_at: atS(14, 32, 10), updated_at: atS(14, 32, 10) }),
-  taskRow({ canonical_task_id: id.T3, title: '汇总 10 月开销表', state: 'running', goal_id: id.G2, run_id: 'run-9c1e', created_at: atS(14, 26), updated_at: atS(14, 30) }),
+  taskRow({ canonical_task_id: id.T3, title: '汇总 10 月开销表', state: 'running', run_id: 'run-9c1e', created_at: atS(14, 26), updated_at: atS(14, 30) }),
   taskRow({ canonical_task_id: id.T2, title: '修 HostLink 断线重连', target: 'codex', state: 'running', created_at: atS(14, 20), updated_at: atS(14, 31, 38) }),
   taskRow({
     canonical_task_id: id.T1,
     title: '整理本周提交周报',
-    state: 'needs_review',
+    state: 'waiting_user',
     run_count: 2,
     run_id: 'run-8d03',
     conversation_id: id.C1,
@@ -154,7 +140,6 @@ export const WIRE_TASK_ROWS: WireTaskRow[] = [
     canonical_task_id: id.T4,
     title: '生成 Metal 渲染基准报告',
     state: 'succeeded',
-    goal_id: id.G1,
     run_id: 'run-5b20',
     delivery: deliveryOf(id.DLV_T4_V1),
     created_at: atS(10, 40),

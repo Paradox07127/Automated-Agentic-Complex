@@ -29,7 +29,7 @@ export const routes: MockRoute[] = [
     path: '/character/runtime',
     handler: ({ body }) => ({ status: 200, body: putRuntime(hashQuery().get('demo'), obj(body)) }),
   },
-  // jobs.py cancel settles only a live job; a job waiting for review answers cancelled:false.
+  // jobs.py cancel settles only a live job; a finished job answers cancelled:false.
   {
     method: 'POST',
     path: '/agent/jobs/:id/cancel',

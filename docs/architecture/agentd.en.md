@@ -288,7 +288,7 @@ Her body's motions come from the chooser (idle layer, small motions, transitions
 
 ### Layout
 
-- `services/`: product domain services (storage, goals and tasks, deliveries, workspace, questions and approvals, memory, knowledge, observation and briefs, semantic tasks, settings, capabilities and embodiment); they depend on no other subdirectory of the package.
+- `services/`: product domain services (storage, tasks, deliveries, workspace, questions and approvals, memory, knowledge, observation and briefs, semantic tasks, settings, capabilities and embodiment); they depend on no other subdirectory of the package.
 - `harness/`: each AI Engine's config, discovery, isolation, transport, and runner subprocess (including `pi_runner.mjs`); depends only on `services/`.
 - `routes/`: the package's HTTP routes; depend only on `services/`.
 - Root: `integration.py`, `engine.py`, `job_runner.py`, `runtime.py`, `presentation.py`, and `pi-runtime/`, which wire the three layers together.
@@ -318,10 +318,10 @@ Her body's motions come from the chooser (idle layer, small motions, transitions
 
 ### Tasks, cancellation, and resumption
 
-- Ordinary chat creates no task. A file task starts with `task_plan`, then reads sources, writes files, and calls `artifact_read` and `artifact_verify`; the server then reads the actual bytes to check them. Acceptance conditions given by the user or the API cannot be weakened by the model; a task that passed only structural checks goes to "needs review".
+- Ordinary chat creates no task. A file task starts with `task_plan`, then reads sources and writes files. A task that ends without an error is `succeeded` and waits for no confirmation; it is `failed` when a file or section the user named is missing or a desktop action was not confirmed, and the reply names what is missing. A finished task also goes on with a note, as a new run.
 - Switching AI Engines cancels the foreground run, invalidates old internal semantic tasks, and closes the old main session; background tasks already started keep their original AI Engine and continue.
 - While the foreground is busy, what the user types or says is answered by a side session and also sent into the foreground run through C8 `steer`, so the foreground model sees it after its current tool call (Claude accepts it only while a tool runs; when refused, only the side reply remains). Temporary conversations are not sent.
-- Continuing from a task card gives the same task ID a new run ID; the new AI Engine reads the product checkpoint and reads earlier output through `artifact_read_previous`. A change in knowledge dependencies, character, or scope refuses the resumption. An unknown desktop effect is never replayed automatically.
+- Continuing from a task card gives the same task ID a new run ID; the new AI Engine reads the product checkpoint and reads earlier output through `artifact_read_previous`. A change in knowledge dependencies, character, or scope refuses the resumption. A last run with an unconfirmed desktop action does not: the ledger acknowledges it, and the prompt says that step may already have been done and to look at the screen first; a desktop action is never replayed automatically.
 - Proactive greetings use the selected AI Engine with knowledge reads open; gift and ritual turns can additionally request facing and read receipts, but get no file, desktop, memory, or background work permissions. Temporary conversations cannot write files or act on the desktop and write no long-term history.
 - `reminders_list`, `reminder_create`, and `reminder_update` let the character create, cancel, reschedule, complete or snooze reminders through the reminder store, on the user's own words: one-time, repeating daily or on weekdays, or triggered when a session finishes or waits for approval; writes have persistent idempotency receipts and changes check the revision. Reminders work only while the app runs.
 - `focus_start`, `focus_status`, and `focus_stop` start, read and end the focus session on the user's own words (「陪我专注 25 分钟」): while it runs only urgent notices reach the user, and at its end she suggests a break with a count-only recap. They are offered only while `light_ai` is on, never on her own lines.
@@ -330,8 +330,7 @@ Her body's motions come from the chooser (idle layer, small motions, transitions
 
 - A stable `job_id` identifies the work; each resumption creates a new `run_id`. Asynchronous results are committed after comparison with `expected_run_id`, so an old run cannot overwrite a newer one.
 - One foreground turn, two background execution slots, and one quiet semantic slot are managed separately. Cancelling ordinary chat cancels no other work; revocation, reset, and shutdown share one invalidation path.
-- The user's original request is user input; work splits the model generated are observation material. Background work cannot fan out recursively, widen the original scope, or weaken check conditions.
-- Only checks the user or the API declared make a job `succeeded`; passing conditions the model wrote itself leaves it at `needs_review`.
+- The user's original request is user input; work splits the model generated are observation material. Background work cannot fan out recursively or widen the original scope.
 
 ### Daily and weekly reports
 

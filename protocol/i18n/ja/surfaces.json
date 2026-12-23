@@ -191,9 +191,6 @@
     "quitWarn": "バックグラウンドサービスとデスクトップのオペレーターも停止します",
     "quit": "終了",
     "keys": "よく使う項目",
-    "waiting": {
-      "reviews": "レビュー待ち"
-    },
     "process": {
       "running": "稼働",
       "starting": "起動中",

@@ -599,7 +599,7 @@
       "domain_tools": "資料と成果物のツール",
       "memory_write_and_journal": "長期記憶と生成記録",
       "automatic_memory_observation_proactive": "自動記憶と状況理解",
-      "goal_and_job_interaction": "目標とバックグラウンドタスク",
+      "goal_and_job_interaction": "バックグラウンドタスク",
       "parallel_background_tasks": "バックグラウンドタスクの並列実行",
       "clarification_and_approval": "確認と操作の承認",
       "native_shell": "エンジン独自の実行ツール",

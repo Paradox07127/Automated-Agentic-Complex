@@ -84,8 +84,8 @@ test('agentd\'s stack: read at start, then each feed push; a new sounding card s
 test('a finished task sounds once and she hands nothing over for it: the bubble draws no card of it', () => {
   const h = new Harness();
   h.source.start(h.feed);
-  h.feed.push(view([{ id: 'r-1', kind: 'review', title: '周报', task_id: 'job:j1', at: 1, presentation: { mode: 'sound', system_note: false } }], { pending: 1 }));
-  assert.deepEqual([h.sounds, h.counts, h.ids.at(-1), h.source.presents('r-1')], [1, [1], [], false]);
+  h.feed.push(view([{ id: 'd-1', kind: 'delivery', title: '周报', task_id: 'job:j1', at: 1, presentation: { mode: 'sound', system_note: false } }], { pending: 0 }));
+  assert.deepEqual([h.sounds, h.counts, h.ids.at(-1), h.source.presents('d-1')], [1, [], [], false]);
 });
 
 test('speech that failed keeps its reason, and each reason is told once in ten minutes', (t) => {

@@ -48,8 +48,7 @@
   "pending": {
     "kind": {
       "approval": "审批",
-      "question": "提问",
-      "review": "复核"
+      "question": "提问"
     },
     "danger": "危险"
   },
@@ -79,7 +78,6 @@
     "server": "后台服务出错了。请重试；仍不行请重启应用"
   },
   "load": {
-    "reviewSource": "角色任务 │ {{title}}",
     "tomorrow": "明天 {{time}}"
   },
   "timeline": {
@@ -273,8 +271,7 @@
       },
       "ask": {
         "approval": "待批准",
-        "question": "{{ta}}问你",
-        "review": "完成任务"
+        "question": "{{ta}}问你"
       },
       "rem": "提醒",
       "talk": "对话",
@@ -286,8 +283,7 @@
     "note": {
       "wait": {
         "approve": "等你批准",
-        "answer": "等你回答",
-        "review": "等你复核"
+        "answer": "等你回答"
       },
       "reminded": "已提醒",
       "missed": "已错过，未提醒",

@@ -268,7 +268,7 @@ class LiveSessions:
             live = self._live
             if live is None or ident not in live.jobs:
                 return
-            if state in ("succeeded", "needs_review", "failed", "cancelled", "interrupted", "waiting_user"):
+            if state in ("succeeded", "failed", "cancelled", "interrupted", "waiting_user"):
                 live.jobs[ident] = state
                 self._report_jobs(live)
             elif state in ("queued", "running"):
@@ -288,8 +288,7 @@ class LiveSessions:
                 del live.jobs[ident]
             if state == "cancelled":
                 continue
-            code = {"succeeded": "job_done", "waiting_user": "job_waiting",
-                    "needs_review": "job_waiting"}.get(state, "job_failed")
+            code = {"succeeded": "job_done", "waiting_user": "job_waiting"}.get(state, "job_failed")
             live.reactor.say(Say(message(code, self._language()), True, live.high_water, live.revision))
 
     def _dequeue(self, live):

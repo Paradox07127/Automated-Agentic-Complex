@@ -517,7 +517,6 @@ export interface AgentSnapshotResponse {
       canonical_task_id: string;
       task_id: string | null;
       job_id: string | null;
-      goal_id: string | null;
       run_id: string | null;
       source_run_id: string | null;
       parent_run_id: string | null;
@@ -536,7 +535,6 @@ export interface AgentSnapshotResponse {
         run_id: string;
         task_id: string | null;
         job_id: string | null;
-        goal_id: string | null;
         conversation_id: string | null;
         character_id: string | null;
         source_run_id: string | null;
@@ -544,15 +542,12 @@ export interface AgentSnapshotResponse {
         scope_id: string | null;
         generation: number;
         revision: number;
-        state: 'produced' | 'presented' | 'viewed' | 'accepted' | 'rejected';
+        state: 'produced' | 'presented' | 'viewed';
         outcome: string;
-        verification_source: 'automatic_checks' | 'unverified';
-        decision_source: string | null;
         title: string;
         produced_at: number;
         presented_at: number | null;
         viewed_at: number | null;
-        decided_at: number | null;
         redacted: boolean;
         schema_version: number;
         summary: string;
@@ -561,16 +556,12 @@ export interface AgentSnapshotResponse {
           path: string;
           absolute_path: string;
           version: number;
-          self_checked: boolean;
-          sha256: string;
           opened_at: number | null;
-          validation?: null | { ok: boolean; checks: Array<{ check: string; ok: boolean }> };
         }>;
         kind: string;
         material_is_instruction: boolean;
       } | null;
       revision: number;
-      verification_source: string | null;
       redacted: boolean;
     }>;
     next_cursor: string | null;
@@ -583,7 +574,6 @@ export interface AgentSnapshotResponse {
       run_id: string;
       task_id: string | null;
       job_id: string | null;
-      goal_id: string | null;
       conversation_id: string | null;
       character_id: string | null;
       source_run_id: string | null;
@@ -591,28 +581,16 @@ export interface AgentSnapshotResponse {
       scope_id: string | null;
       generation: number;
       revision: number;
-      state: 'produced' | 'presented' | 'viewed' | 'accepted' | 'rejected';
+      state: 'produced' | 'presented' | 'viewed';
       outcome: string;
-      verification_source: 'automatic_checks' | 'unverified';
-      decision_source: string | null;
       title: string;
       produced_at: number;
       presented_at: number | null;
       viewed_at: number | null;
-      decided_at: number | null;
       redacted: boolean;
       schema_version: number;
       summary: string;
-      artifacts: Array<{
-        artifact_id: string;
-        path: string;
-        absolute_path: string;
-        version: number;
-        self_checked: boolean;
-        sha256: string;
-        opened_at: number | null;
-        validation?: null | { ok: boolean; checks: Array<{ check: string; ok: boolean }> };
-      }>;
+      artifacts: Array<{ artifact_id: string; path: string; absolute_path: string; version: number; opened_at: number | null }>;
       kind: string;
       material_is_instruction: boolean;
     }>;
@@ -1109,10 +1087,8 @@ export interface DesktopPresenceResponse {
   pending: {
     questions: Array<{ title: string }>;
     approvals: Array<{ title: string | null }>;
-    results: Array<{ title: string }>;
     questions_more: number;
     approvals_more: number;
-    results_more: number;
     reminders: Array<{ due_at: number; state: string }>;
     observed_waiting: number;
   };
@@ -1142,7 +1118,7 @@ export interface DesktopInboxReadResponse { session_id: string | null }
 export interface StackResponse {
   cards: Array<{
     id: string;
-    kind: 'approval' | 'question' | 'review' | 'delivery' | 'error' | 'notice';
+    kind: 'approval' | 'question' | 'delivery' | 'error' | 'notice';
     at: number;
     collapsed?: true;
     fetched_at?: number;
@@ -1336,7 +1312,7 @@ export interface TasksResponse {
     session_id: string | null;
     created_at: number;
     updated_at: number;
-    result: null | { exit_code?: number | null; output_tail?: string | null; reason?: string | null; delivery_id?: string };
+    result: null | { exit_code?: number | null; output_tail?: string | null; reason?: string | null };
     requested_by: null | { kind: 'agent'; run_id: string; conversation_id: string | null; character_id: string };
   }>;
 }
@@ -2204,19 +2180,6 @@ export interface MemoryRunResponse {
   events: Array<{ seq: number; at: number; event: string }>;
 }
 
-/** protocol/C6-agentd-api/schemas/agent-goals.json */
-export interface AgentGoalsResponse {
-  goals: Array<{
-    goal_id: string;
-    title: string;
-    objective: string;
-    state: 'active' | 'paused' | 'completed' | 'cancelled';
-    revision: number;
-    created_at: number;
-    updated_at: number;
-  }>;
-}
-
 /** protocol/C6-agentd-api/schemas/agent-tasks.json */
 export interface AgentTasksResponse {
   tasks: Array<{
@@ -2224,7 +2187,6 @@ export interface AgentTasksResponse {
     canonical_task_id: string;
     task_id: string | null;
     job_id: string | null;
-    goal_id: string | null;
     run_id: string | null;
     source_run_id: string | null;
     parent_run_id: string | null;
@@ -2243,7 +2205,6 @@ export interface AgentTasksResponse {
       run_id: string;
       task_id: string | null;
       job_id: string | null;
-      goal_id: string | null;
       conversation_id: string | null;
       character_id: string | null;
       source_run_id: string | null;
@@ -2251,33 +2212,20 @@ export interface AgentTasksResponse {
       scope_id: string | null;
       generation: number;
       revision: number;
-      state: 'produced' | 'presented' | 'viewed' | 'accepted' | 'rejected';
+      state: 'produced' | 'presented' | 'viewed';
       outcome: string;
-      verification_source: 'automatic_checks' | 'unverified';
-      decision_source: string | null;
       title: string;
       produced_at: number;
       presented_at: number | null;
       viewed_at: number | null;
-      decided_at: number | null;
       redacted: boolean;
       schema_version: number;
       summary: string;
-      artifacts: Array<{
-        artifact_id: string;
-        path: string;
-        absolute_path: string;
-        version: number;
-        self_checked: boolean;
-        sha256: string;
-        opened_at: number | null;
-        validation?: null | { ok: boolean; checks: Array<{ check: string; ok: boolean }> };
-      }>;
+      artifacts: Array<{ artifact_id: string; path: string; absolute_path: string; version: number; opened_at: number | null }>;
       kind: string;
       material_is_instruction: boolean;
     } | null;
     revision: number;
-    verification_source: string | null;
     redacted: boolean;
   }>;
   next_cursor: string | null;
@@ -2300,7 +2248,6 @@ export interface AgentDeliveriesResponse {
     run_id: string;
     task_id: string | null;
     job_id: string | null;
-    goal_id: string | null;
     conversation_id: string | null;
     character_id: string | null;
     source_run_id: string | null;
@@ -2308,137 +2255,20 @@ export interface AgentDeliveriesResponse {
     scope_id: string | null;
     generation: number;
     revision: number;
-    state: 'produced' | 'presented' | 'viewed' | 'accepted' | 'rejected';
+    state: 'produced' | 'presented' | 'viewed';
     outcome: string;
-    verification_source: 'automatic_checks' | 'unverified';
-    decision_source: string | null;
     title: string;
     produced_at: number;
     presented_at: number | null;
     viewed_at: number | null;
-    decided_at: number | null;
     redacted: boolean;
     schema_version: number;
     summary: string;
-    artifacts: Array<{
-      artifact_id: string;
-      path: string;
-      absolute_path: string;
-      version: number;
-      self_checked: boolean;
-      sha256: string;
-      opened_at: number | null;
-      validation?: null | { ok: boolean; checks: Array<{ check: string; ok: boolean }> };
-    }>;
+    artifacts: Array<{ artifact_id: string; path: string; absolute_path: string; version: number; opened_at: number | null }>;
     kind: string;
     material_is_instruction: boolean;
   }>;
   next_cursor: string | null;
-}
-
-/** protocol/C6-agentd-api/schemas/agent-task-decision.json */
-export interface AgentTaskDecisionResponse {
-  task: {
-    canonical_task_id: string;
-    task_id: string | null;
-    job_id: string | null;
-    goal_id: string | null;
-    run_id: string | null;
-    source_run_id: string | null;
-    parent_run_id: string | null;
-    conversation_id: string | null;
-    character_id: string | null;
-    generation: number;
-    run_count: number;
-    title: string;
-    target: string;
-    state: string;
-    created_at: number;
-    updated_at: number;
-    delivery: {
-      delivery_version: number;
-      delivery_id: string;
-      canonical_task_id: string;
-      run_id: string;
-      task_id: string | null;
-      job_id: string | null;
-      goal_id: string | null;
-      conversation_id: string | null;
-      character_id: string | null;
-      source_run_id: string | null;
-      parent_run_id: string | null;
-      scope_id: string | null;
-      generation: number;
-      revision: number;
-      state: 'produced' | 'presented' | 'viewed' | 'accepted' | 'rejected';
-      outcome: string;
-      verification_source: 'automatic_checks' | 'unverified';
-      decision_source: string | null;
-      title: string;
-      produced_at: number;
-      presented_at: number | null;
-      viewed_at: number | null;
-      decided_at: number | null;
-      redacted: boolean;
-      schema_version: number;
-      summary: string;
-      artifacts: Array<{
-        artifact_id: string;
-        path: string;
-        absolute_path: string;
-        version: number;
-        self_checked: boolean;
-        sha256: string;
-        opened_at: number | null;
-        validation?: null | { ok: boolean; checks: Array<{ check: string; ok: boolean }> };
-      }>;
-      kind: string;
-      material_is_instruction: boolean;
-    } | null;
-    revision: number;
-    verification_source: string | null;
-    redacted: boolean;
-  };
-  delivery: {
-    delivery_version: number;
-    delivery_id: string;
-    canonical_task_id: string;
-    run_id: string;
-    task_id: string | null;
-    job_id: string | null;
-    goal_id: string | null;
-    conversation_id: string | null;
-    character_id: string | null;
-    source_run_id: string | null;
-    parent_run_id: string | null;
-    scope_id: string | null;
-    generation: number;
-    revision: number;
-    state: 'produced' | 'presented' | 'viewed' | 'accepted' | 'rejected';
-    outcome: string;
-    verification_source: 'automatic_checks' | 'unverified';
-    decision_source: string | null;
-    title: string;
-    produced_at: number;
-    presented_at: number | null;
-    viewed_at: number | null;
-    decided_at: number | null;
-    redacted: boolean;
-    schema_version: number;
-    summary: string;
-    artifacts: Array<{
-      artifact_id: string;
-      path: string;
-      absolute_path: string;
-      version: number;
-      self_checked: boolean;
-      sha256: string;
-      opened_at: number | null;
-      validation?: null | { ok: boolean; checks: Array<{ check: string; ok: boolean }> };
-    }>;
-    kind: string;
-    material_is_instruction: boolean;
-  };
 }
 
 /** protocol/C6-agentd-api/schemas/agent-delivery.json */
@@ -2450,7 +2280,6 @@ export interface AgentDeliveryResponse {
     run_id: string;
     task_id: string | null;
     job_id: string | null;
-    goal_id: string | null;
     conversation_id: string | null;
     character_id: string | null;
     source_run_id: string | null;
@@ -2458,28 +2287,16 @@ export interface AgentDeliveryResponse {
     scope_id: string | null;
     generation: number;
     revision: number;
-    state: 'produced' | 'presented' | 'viewed' | 'accepted' | 'rejected';
+    state: 'produced' | 'presented' | 'viewed';
     outcome: string;
-    verification_source: 'automatic_checks' | 'unverified';
-    decision_source: string | null;
     title: string;
     produced_at: number;
     presented_at: number | null;
     viewed_at: number | null;
-    decided_at: number | null;
     redacted: boolean;
     schema_version: number;
     summary: string;
-    artifacts: Array<{
-      artifact_id: string;
-      path: string;
-      absolute_path: string;
-      version: number;
-      self_checked: boolean;
-      sha256: string;
-      opened_at: number | null;
-      validation?: null | { ok: boolean; checks: Array<{ check: string; ok: boolean }> };
-    }>;
+    artifacts: Array<{ artifact_id: string; path: string; absolute_path: string; version: number; opened_at: number | null }>;
     kind: string;
     material_is_instruction: boolean;
   };
@@ -2928,23 +2745,6 @@ export interface MemoryFactVersionResponse { version: number }
 /** protocol/C6-agentd-api/schemas/memory-fact-rejected.json */
 export interface MemoryFactRejectedResponse { rejected: true }
 
-/** protocol/C6-agentd-api/schemas/task-review.json */
-export interface TaskReviewResponse {
-  task: {
-    task_id: string;
-    target: string;
-    cwd: string;
-    title: string;
-    mode: string;
-    state: string;
-    session_id: string | null;
-    created_at: number;
-    updated_at: number;
-    result: unknown;
-    requested_by: unknown;
-  };
-}
-
 /** protocol/C6-agentd-api/schemas/commitment.json */
 export interface CommitmentResponse {
   commitment: {
@@ -3057,17 +2857,13 @@ export interface AgentArtifactResponse {
   run_id: string;
   scope_id: string;
   path: string;
-  sha256: string;
   version: number;
-  validation: unknown;
-  self_checked: boolean;
   absolute_path: string;
 }
 
 /** protocol/C6-agentd-api/schemas/character-task.json */
 export type CharacterTaskResponse = { task_id: string; cancellation_requested: true } | {
   job_id: string;
-  goal_id: string | null;
   title: string;
   state: string;
   run_id: string;
@@ -3137,7 +2933,6 @@ export type AgentInteractionActionResponse = { dismissed: true } | {
   resume_reason?: 'character_busy';
 } | {
   job_id: string;
-  goal_id: string | null;
   title: string;
   state: string;
   run_id: string;
@@ -3162,7 +2957,6 @@ export type AgentInteractionActionResponse = { dismissed: true } | {
 /** protocol/C6-agentd-api/schemas/agent-job.json */
 export interface AgentJobResponse {
   job_id: string;
-  goal_id: string | null;
   title: string;
   state: string;
   run_id: string;
@@ -3178,7 +2972,6 @@ export interface AgentJobResponse {
 /** protocol/C6-agentd-api/schemas/agent-job-action.json */
 export type AgentJobActionResponse = { job_id: string; cancelled: boolean } | {
   job_id: string;
-  goal_id: string | null;
   title: string;
   state: string;
   run_id: string;
@@ -3471,12 +3264,9 @@ export interface AgentdResponses {
   'GET /agent/runs/:run_id/items': AgentRunItemsResponse;
   'GET /memory/runs': MemoryRunsResponse;
   'GET /memory/runs/:run_id': MemoryRunResponse;
-  'GET /agent/goals': AgentGoalsResponse;
   'GET /agent/tasks': AgentTasksResponse;
   'GET /agent/tasks/:task_id/detail': AgentTaskDetailResponse;
   'GET /agent/deliveries': AgentDeliveriesResponse;
-  'POST /agent/tasks/:task_id/accept': AgentTaskDecisionResponse;
-  'POST /agent/tasks/:task_id/reject': AgentTaskDecisionResponse;
   'POST /agent/deliveries/:delivery_id/opened': AgentDeliveryResponse;
   'GET /task-understanding': TaskUnderstandingResponse;
   'GET /observation/sources': ObservationSourcesResponse;
@@ -3579,8 +3369,6 @@ export interface AgentdResponses {
   'POST /sessions/:session_id/interrupt': SessionCommandResponse;
   'POST /memory/facts/:fact_id/confirm': MemoryFactVersionResponse;
   'POST /memory/facts/:fact_id/reject': MemoryFactRejectedResponse;
-  'POST /tasks/:task_id/accept': TaskReviewResponse;
-  'POST /tasks/:task_id/reject': TaskReviewResponse;
   'POST /commitments/:commitment_id/cancel': CommitmentResponse;
   'POST /commitments/:commitment_id/complete': CommitmentResponse;
   'POST /commitments/:commitment_id/snooze': CommitmentResponse;
@@ -3712,9 +3500,6 @@ export interface ScheduleRequestRequest {
   scope_id?: string | null;
 }
 
-/** protocol/C6-agentd-api/schemas/agent-task-decision-request.json */
-export interface AgentTaskDecisionRequestRequest { expected_revision: number; generation: number; delivery_id: string }
-
 /** protocol/C6-agentd-api/schemas/agent-delivery-opened-request.json */
 export interface AgentDeliveryOpenedRequestRequest { artifact_id: string }
 
@@ -3767,7 +3552,7 @@ export interface SayRequestRequest {
   read_url?: string | null;
   scope_id?: string | null;
   resume_run_id?: string | null;
-  expected_outputs?: null | { artifacts: Array<{ path: string; checks?: Record<string, unknown> }> };
+  expected_outputs?: null | { artifacts: Array<{ path: string; checks?: { required_sections?: string[] } }> };
 }
 
 /** protocol/C6-agentd-api/schemas/speech-cancel-request.json */
@@ -4196,7 +3981,7 @@ export type AgentScopeRequestRequest = { roots: string[]; output_root?: string |
 export type AgentScopeRevokeRequestRequest = Record<string, unknown>;
 
 /** protocol/C6-agentd-api/schemas/agent-artifact-revert-request.json */
-export interface AgentArtifactRevertRequestRequest { run_id: string; path: string; expected_version: number }
+export interface AgentArtifactRevertRequestRequest { run_id: string; path: string }
 
 /** protocol/C6-agentd-api/schemas/character-task-request.json */
 export interface CharacterTaskRequestRequest { text?: string }
@@ -4218,8 +4003,7 @@ export interface AgentJobRequestRequest {
   title: string;
   text: string;
   scope_id?: string | null;
-  expected_outputs?: null | { artifacts: Array<{ path: string; checks?: Record<string, unknown> }> };
-  goal_id?: string | null;
+  expected_outputs?: null | { artifacts: Array<{ path: string; checks?: { required_sections?: string[] } }> };
 }
 
 /** protocol/C6-agentd-api/schemas/agent-job-action-request.json */
@@ -4536,8 +4320,6 @@ export interface AgentdRequests {
   'POST /plugins/:plugin_id/actions/:action_id': PluginActionRequest;
   'POST /schedules': SchedulesRequestRequest;
   'PUT /schedules/:schedule_id': ScheduleRequestRequest;
-  'POST /agent/tasks/:task_id/accept': AgentTaskDecisionRequestRequest;
-  'POST /agent/tasks/:task_id/reject': AgentTaskDecisionRequestRequest;
   'POST /agent/deliveries/:delivery_id/opened': AgentDeliveryOpenedRequestRequest;
   'POST /observation/briefs': ObservationBriefsRequestRequest;
   'POST /observation/briefs/settings': ObservationBriefsSettingsRequestRequest;

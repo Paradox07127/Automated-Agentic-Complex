@@ -30,7 +30,7 @@ import { usePlugins } from '../shell/plugins';
 /** Everything the task page lists, as domain objects. `roleMissing` = `/agent/tasks` answered 404. */
 export interface TasksBase {
   tasks: Task[];
-  /** Every version of every task; only a row's current one (`task.delivery`) can be reviewed. */
+  /** Every version of every task; a row's `task.delivery` is its current one. */
   deliveries: Delivery[];
   sessions: Session[];
   approvals: Approval[];
@@ -96,7 +96,7 @@ function check(all: Array<AgentdResponse<unknown>>): void {
   if (fatal) throw fatal;
 }
 
-/** 待处理 as read: approvals and questions; reviews come with the task list. */
+/** 待处理 as read: approvals and questions. */
 export interface PendingBase {
   approvals: Approval[];
   questions: Question[];

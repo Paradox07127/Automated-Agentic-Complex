@@ -602,7 +602,7 @@
       "domain_tools": "Files & outputs",
       "memory_write_and_journal": "Long-term memory",
       "automatic_memory_observation_proactive": "Auto memory & context",
-      "goal_and_job_interaction": "Goals & tasks",
+      "goal_and_job_interaction": "Background tasks",
       "parallel_background_tasks": "Parallel tasks",
       "clarification_and_approval": "Questions & approvals",
       "native_shell": "Native run tools",

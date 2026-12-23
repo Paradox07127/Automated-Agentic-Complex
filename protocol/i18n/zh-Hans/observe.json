@@ -116,7 +116,6 @@
     "result": "结果：{{text}}",
     "taskDone": "任务已完成",
     "taskNotDone": "任务未完成",
-    "taskReview": "任务已产出结果，待复核",
     "user": "用户：{{text}}",
     "reply": "回复：{{text}}",
     "nothing": "该条目无可用显示内容",

@@ -21,7 +21,6 @@ The disc says what she is doing and how she feels. When something is waiting for
 | --- | --- |
 | Approve an action | **Details**, **Deny**, **Approve**. If it matches a dangerous rule, confirm it with one more press |
 | Answer her question | With a single question of at most three options, click an option; otherwise click **Go to Answer** |
-| Review a result | **Go to Review** |
 
 The pending count below it says how many items there are in all; click it to see them all.
 

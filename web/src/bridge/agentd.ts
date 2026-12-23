@@ -23,7 +23,6 @@ const CONFLICT_CODES: ReadonlySet<string> = new Set([
   'run_changed',
   'run_finished',
   'character_changed',
-  'goal_version_changed',
   'revision_conflict',
   'cascade_changed',
   'continuation_changed',
@@ -31,9 +30,6 @@ const CONFLICT_CODES: ReadonlySet<string> = new Set([
   'stale_generation',
   'interaction_cancelled',
   'interaction_character_changed',
-  'delivery_superseded',
-  'delivery_already_decided',
-  'delivery_owner_changed',
 ]);
 
 /** Status-0 codes of a request the bridge refused to send. `offline` is not one: it alone means agentd is unreachable. */

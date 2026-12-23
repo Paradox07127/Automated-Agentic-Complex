@@ -15,12 +15,12 @@ let agentdIds = new Set<string>();
 const watchers = new Set<() => void>();
 const changed = () => { for (const w of watchers) w(); };
 
-/** The bubble's card for one of agentd's; none for a result that waits on the task page, which agentd lists for the shell. */
+/** The bubble's card for one of agentd's; none for a finished task, which agentd lists for the shell. */
 function shownCards(c: StackResponse['cards'][number], now: number): Card[] {
   const { id, at, collapsed } = c;
   if (c.kind === 'approval') return [{ id, at, ...(collapsed && { collapsed }), kind: 'approval', item: fromApproval(c.approval as WireApproval, c.fetched_at!) }];
   if (c.kind === 'question') return [{ id, at, ...(collapsed && { collapsed }), kind: 'question', item: fromInteraction(c.request as WireInteraction, now) }];
-  return c.kind === 'review' || c.kind === 'delivery' ? [] : [c as unknown as Card];
+  return c.kind === 'delivery' ? [] : [c as unknown as Card];
 }
 
 /** This page decided agentd's card `id`: it goes at once, before agentd drops it. */

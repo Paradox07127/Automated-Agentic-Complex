@@ -117,7 +117,6 @@
     "result": "Result: {{text}}",
     "taskDone": "task completed",
     "taskNotDone": "task not completed",
-    "taskReview": "task produced a result, awaiting review",
     "user": "User: {{text}}",
     "reply": "Reply: {{text}}",
     "nothing": "Nothing to show for this item",

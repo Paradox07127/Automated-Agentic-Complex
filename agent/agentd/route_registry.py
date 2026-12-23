@@ -36,7 +36,6 @@ CONVERSATION_PATH = re.compile(r"^/conversations/([a-f0-9]{32})$")
 CONVERSATION_TURNS_PATH = re.compile(r"^/conversations/([a-f0-9]{32})/turns$")
 CONVERSATION_ACTION_PATH = re.compile(r"^/conversations/([a-f0-9]{32})/(activate|messages|cancel)$")
 CANONICAL_TASK_DETAIL_PATH = re.compile(r"^/agent/tasks/[^/]{1,196}/detail$")
-CANONICAL_TASK_DECISION_PATH = re.compile(r"^/agent/tasks/[^/]{1,196}/(accept|reject)$")
 DELIVERY_OPENED_PATH = re.compile(r"^/agent/deliveries/delivery-[a-f0-9]{32}/opened$")
 OBSERVATION_SOURCE_PATH = re.compile(r"^/observation/sources/(?:(?:obs-|work-)[a-f0-9]{32}(?:/image)?|tl-[0-9]{1,18})$")
 TASK_UNDERSTANDING_PATH = re.compile(r"^/task-understanding/(?:seg-|hyp-)?[A-Za-z0-9_-]{1,128}/correct$")
@@ -271,14 +270,10 @@ REGISTRY = (
     Route("GET", "/memory/runs", UI, ("main",), owner=AGENT_HTTP, response="memory-runs.json"),
     Route("GET", MEMORY_RUN_PATH, UI, ("main",), templates=("/memory/runs/:run_id",), owner=AGENT_HTTP,
           response="memory-run.json"),
-    Route("GET", "/agent/goals", UI, ("main",), owner=AGENT_HTTP, response="agent-goals.json"),
     Route("GET", "/agent/tasks", UI, ("main",), owner=AGENT_HTTP, response="agent-tasks.json"),
     Route("GET", CANONICAL_TASK_DETAIL_PATH, UI, ("main",), templates=("/agent/tasks/:task_id/detail",),
           owner=AGENT_HTTP, response="agent-task-detail.json"),
     Route("GET", "/agent/deliveries", UI, ("main",), owner=AGENT_HTTP, response="agent-deliveries.json"),
-    Route("POST", CANONICAL_TASK_DECISION_PATH, UI, ("main", "stack"),
-          templates=("/agent/tasks/:task_id/accept", "/agent/tasks/:task_id/reject"), owner=AGENT_HTTP,
-          request="agent-task-decision-request.json", response="agent-task-decision.json"),
     Route("POST", DELIVERY_OPENED_PATH, UI, ("main",), templates=("/agent/deliveries/:delivery_id/opened",),
           owner=AGENT_HTTP, request="agent-delivery-opened-request.json", response="agent-delivery.json"),
     Route("GET", "/task-understanding", UI, ("main",), owner=UNDERSTANDING_HTTP,
@@ -501,9 +496,6 @@ REGISTRY = (
     Route("POST", re.compile(r"^/memory/facts/([^/]{1,64})/reject$"), UI, ("main",),
           templates=("/memory/facts/:fact_id/reject",), action="_memory_post",
           request="memory-fact-version-request.json", response="memory-fact-rejected.json", user_data=True),
-    Route("POST", re.compile(r"^/tasks/([^/]{1,64})/(accept|reject)$"), UI, ("main", "stack"),
-          templates=("/tasks/:task_id/accept", "/tasks/:task_id/reject"), action="_task_review",
-          response="task-review.json"),
     Route("POST", re.compile(r"^/commitments/([^/]{1,64})/(cancel|complete)$"), UI, ("main", "stack"),
           templates=("/commitments/:commitment_id/cancel", "/commitments/:commitment_id/complete"),
           action="_commitment_action", response="commitment.json"),

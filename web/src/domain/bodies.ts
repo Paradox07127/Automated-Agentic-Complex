@@ -4,7 +4,7 @@
 import type { Conversation, Fact } from './context';
 import { msToEpochSec } from './units';
 import type { WireRuntimeSettings } from './wire';
-import type { ActiveRun, Approval, Delivery, Question } from './work';
+import type { ActiveRun, Approval, Question } from './work';
 
 /** POST /approvals/{id}/decision. `mode` only goes with a dispatch card; `message`, the user's reason, only with a deny. */
 export function approvalDecision(a: Approval, decision: 'allow' | 'allow_session' | 'deny', mode?: string, message?: string) {
@@ -23,9 +23,6 @@ export function interactionAnswer(q: Question, answers: Record<string, string[]>
 
 /** POST /agent/interactions/{id}/dismiss. */
 export const interactionDismiss = (q: Question) => ({ expected_version: q.revision });
-
-/** POST /agent/tasks/{cid}/(accept|reject). */
-export const deliveryDecision = (d: Delivery) => ({ expected_revision: d.revision, generation: d.generation, delivery_id: d.id });
 
 /** PUT /conversations/{id}: one or more of archived, pinned, title. */
 export const conversationPatch = (c: Conversation, patch: { archived?: boolean; pinned?: boolean; title?: string }) => ({

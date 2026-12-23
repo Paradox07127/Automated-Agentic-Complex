@@ -314,14 +314,13 @@ class C6SchemaTest(unittest.TestCase):
         server.history.record(turn_id="tr1", source="text", character_id=server.character, persona_revision="1",
                               user_text="你好", reply="在呢", state="completed", started_at=time.time())
         jobs = controller.jobs.store
-        goal = jobs.create_goal("周报", "每周五整理提交")
         # The payload keys CharacterAgentController.submit_job stores.
         jobs.submit("整理本周提交", {"user_request": "整理本周提交", "instruction": "整理本周提交", "scope_id": None,
                                  "config": None, "character_id": server.character, "consent_epoch": None,
                                  "source_run_id": None, "expected_outputs": None},
-                    goal["goal_id"], conversation_id=conversation)
+                    conversation_id=conversation)
         server.tasks.create("a" * 32, "character", self.tmp.name, "整理周报", "workspace_write")
-        for task_state in ("approved", "running", "returned", "verifying", "needs_review"):
+        for task_state in ("approved", "running", "succeeded"):
             server.tasks.transition("a" * 32, task_state)
         server.commitments = Commitments(self.db, lock=lock)
         server.commitments.add("提醒喝水", time.time() + 3600)
@@ -333,8 +332,7 @@ class C6SchemaTest(unittest.TestCase):
         runs = controller.store
         runs.begin("run-1", conversation, server.character, 1, delivery_eligible=True)
         runs.finish("run-1", "completed", task_id="a" * 32, result={"artifacts": [
-            {"artifact_id": "art-1", "path": "周报.md", "absolute_path": "/tmp/周报.md", "version": 1,
-             "self_checked": True, "sha256": "0" * 64}]})
+            {"artifact_id": "art-1", "path": "周报.md", "absolute_path": "/tmp/周报.md", "version": 1}]})
         with self.assertRaisesRegex(ValueError, "interaction_pending"):
             controller.interactions.ask("run-1", [{"id": "scope", "question": "包含外部会话吗？",
                                                    "options": [{"label": "包含"}]}],
@@ -378,12 +376,6 @@ class C6SchemaTest(unittest.TestCase):
                                                           {}, purpose="memory_extract")
         turn.open(lambda: True)
         turn.finish("committed", "")
-        folder = state / "ledger" / "-Users-demo-work-orbit" / datetime.date.today().isoformat()
-        folder.mkdir(parents=True)
-        (folder / "s1.jsonl").write_text(json.dumps({
-            "timestamp": datetime.datetime.fromtimestamp(nine).astimezone().isoformat(), "event_name": "gate.result",
-            "severity_text": "INFO", "attributes": {"session.id": "s1", "outcome": "pass"}}) + "\n", encoding="utf-8")
-        server.ledger_root = state / "ledger"
         server.sessions = SessionManager(server.broker, lambda *a, **k: None, state, "http://127.0.0.1:48810",
                                          HOOK, 60, store=self.db)
         own = OwnSession("codex", "/Users/demo/work/orbit", "整理周报")

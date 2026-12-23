@@ -1,4 +1,4 @@
-import type { WireDelivery, WireLedgerTask, WireRun, WireRunItem } from '../domain';
+import type { WireLedgerTask, WireRun, WireRunItem } from '../domain';
 import {
   atS,
   ledgerRow,
@@ -14,12 +14,12 @@ import {
   WIRE_TASK_RUN_IDS,
   WIRE_TASK_ROWS,
 } from './fixtures';
-import { CODE_FAILED, CODE_REVIEW, S_C07A, T1, T3, T4, T6 } from './fixtures/ids';
+import { CODE_DONE, CODE_FAILED, S_C07A, T1, T3, T4, T6 } from './fixtures/ids';
 import type { MockRoute } from './types';
 import { bad, obj, ok } from './respond';
 import { hashQuery } from '../ui/pageQuery';
 
-// Task page endpoints in agentd's shapes (http.py, deliveries.py, server.py). `state=error` and `demo=code-review` in the
+// Task page endpoints in agentd's shapes (http.py, deliveries.py, server.py). `state=error` and `demo=code-ended` in the
 // page URL pick a demo.
 
 const NOW_S = NOW / 1000;
@@ -28,11 +28,11 @@ const NOW_S = NOW / 1000;
 const ownSession = (id: string | undefined) => WIRE_SESSIONS.find((x) => x.own && x.session_id === id) as Extract<(typeof WIRE_SESSIONS)[number], { own: true }> | undefined;
 const hex32 = (n: number) => n.toString(16).padStart(32, '0');
 
-/** What `result` a finished task run stores (store.py finish: `{error, failure}` or verify_run's checks). */
+/** What `result` a finished task run stores (store.py finish: `{error, failure}`, or what it wrote and what is missing). */
 const RESULTS: Record<string, unknown> = {
   'run-0f11': { error: 'scope_revoked', failure: { code: 'unknown' } },
-  'run-5b20': { ok: true, self_checked: true, artifacts: [], checks: [{ check: 'required_artifact', ok: true }, { check: 'artifact_verified', ok: true }, { check: 'effects_reconciled', ok: true }] },
-  'run-71a2': { ok: true, self_checked: true, artifacts: [], checks: [{ check: 'required_artifact', ok: true }, { check: 'artifact_verified', ok: true }] },
+  'run-5b20': { ok: true, artifacts: [], missing: [] },
+  'run-71a2': { ok: true, artifacts: [], missing: [] },
 };
 const RUNS: WireRun[] = WIRE_RUNS.map((r) => (RESULTS[r.run_id] ? { ...r, result: RESULTS[r.run_id] } : r));
 
@@ -61,15 +61,14 @@ const rowOf = (cid: string) => WIRE_TASK_ROWS.find((r) => r.canonical_task_id ==
 
 const CODE_LEDGER: WireLedgerTask[] = [
   ledgerRow({
-    task_id: CODE_REVIEW.slice('task:'.length),
+    task_id: CODE_DONE.slice('task:'.length),
     target: 'codex',
     cwd: '/Users/me/demo-app/app',
     title: '给快速输入加「这一轮不记」开关',
     mode: 'workspace_write',
-    state: 'needs_review',
+    state: 'succeeded',
     created_at: atS(13, 40),
     updated_at: atS(13, 58),
-    result: { exit_code: null, output_tail: null, reason: null, delivery_id: 'delivery-d439477959f613d1dcc65d3caa7701ac' },
   }),
   ledgerRow({
     task_id: CODE_FAILED.slice('task:'.length),
@@ -90,20 +89,18 @@ const CODE_LEDGER: WireLedgerTask[] = [
         'Executed 14 tests, with 1 failure (0 unexpected) in 3.208 seconds',
       ].join('\n'),
       reason: null,
-      delivery_id: 'delivery-516d123071c5ed9ba2a6645937a14fed',
     },
   }),
 ];
 /** The ledger rows as `/agent/tasks` lists them (deliveries.py `_canonical`). */
 const CODE_ROWS = CODE_LEDGER.map(({ task_id, target, title, state, created_at, updated_at }) => taskRow({ canonical_task_id: `task:${task_id}`, target, title, state, created_at, updated_at }));
-const codeDemo = () => hashQuery().get('demo') === 'code-review';
+const codeDemo = () => hashQuery().get('demo') === 'code-ended';
 
 /** jobs.py job_record without the private payload, as POST /agent/jobs and the resume routes return it. */
 function jobRecord(jobId: string, title: string, over: Partial<Record<string, unknown>> = {}): Record<string, unknown> {
   const row = WIRE_TASK_ROWS.find((r) => r.job_id === jobId);
   return {
     job_id: jobId,
-    goal_id: row?.goal_id ?? null,
     title: row?.title ?? title,
     state: 'queued',
     run_id: `bg-${hex32(NOW + 2)}`,
@@ -122,20 +119,6 @@ function jobRecord(jobId: string, title: string, over: Partial<Record<string, un
 const LINES: Record<string, string[]> = {
   [S_C07A]: ['读取 Sources/CompanionCore/HostLink.swift', '运行 swift test --filter HostLinkTests（42 通过，1 失败）', '修改 reconnect()：心跳超时从 1.5 s 放宽到 3 s', '待批准：修改 HostLink.swift、运行 swift test'],
 };
-
-function decide(action: 'accept' | 'reject'): MockRoute['handler'] {
-  return ({ params, body }) => {
-    const row = rowOf(params.id ?? '');
-    if (!row) return bad('unknown_task', 404);
-    const b = obj(body);
-    const d = WIRE_DELIVERIES.find((x) => x.delivery_id === b.delivery_id);
-    if (!d) return bad('unknown_delivery', 404);
-    if (d.revision !== b.expected_revision || d.generation !== b.generation) return bad('delivery_version_changed', 409);
-    const state = action === 'accept' ? 'accepted' : 'rejected';
-    const delivery: WireDelivery = { ...d, state, revision: d.revision + 1, decided_at: NOW_S, decision_source: 'user' };
-    return ok({ task: { ...row, state, delivery, revision: delivery.revision }, delivery });
-  };
-}
 
 /** deliveries.py opened: the artifact's first opened_at; the revision stays. */
 const opened: MockRoute['handler'] = ({ params, body }) => {
@@ -193,22 +176,6 @@ export const routes: MockRoute[] = [
       return ok({ lines, next: lines.at(-1)?.seq ?? after });
     },
   },
-  { method: 'POST', path: '/agent/tasks/:id/accept', handler: decide('accept') },
-  { method: 'POST', path: '/agent/tasks/:id/reject', handler: decide('reject') },
-  // server.py _task_review: a coding task that needs review; a character task settles through its delivery.
-  ...(['accept', 'reject'] as const).map(
-    (verdict): MockRoute => ({
-      method: 'POST',
-      path: `/tasks/:id/${verdict}`,
-      handler: ({ params }) => {
-        const l = [...WIRE_LEDGER, ...CODE_LEDGER].find((x) => x.task_id === params.id);
-        if (!l) return bad('unknown_task', 404);
-        if (l.target === 'character') return bad('delivery_receipt_required', 409);
-        if (l.state !== 'needs_review') return bad('invalid_state', 409);
-        return ok({ task: { ...l, state: verdict === 'accept' ? 'succeeded' : 'failed', updated_at: NOW_S } });
-      },
-    }),
-  ),
   { method: 'POST', path: '/agent/deliveries/:id/opened', handler: opened },
   { method: 'POST', path: '/approvals/:id/decision', handler: () => ok({ ok: true }) },
   {
@@ -247,7 +214,7 @@ export const routes: MockRoute[] = [
     path: '/agent/jobs',
     handler: ({ body }) => {
       const b = obj(body);
-      return ok(jobRecord(hex32(NOW), String(b.title), { goal_id: b.goal_id ?? null, created_at: NOW_S, previous_run_id: null }), 202);
+      return ok(jobRecord(hex32(NOW), String(b.title), { created_at: NOW_S, previous_run_id: null }), 202);
     },
   },
   { method: 'POST', path: '/sessions', handler: () => ok({ session_id: 'own:0f1e2d3c4b5a', state: 'accepted' }, 201) },

@@ -9,6 +9,7 @@ from character_agent.services.semantic import MARKER
 from infra import plugins
 from infra.platform import USER_MACHINE
 from observation.privacy import saved_switch
+from sessions.tasks import DONE_BEFORE
 from voice.voice_provider import ENGINE_INFO
 
 RULES = (
@@ -128,10 +129,9 @@ def _egressed(history, egress):
 
 
 WORK_STATES = {"proposed": "awaiting approval", "waiting_user": "waiting for an answer", "approved": "running", "running": "running",
-               "returned": "to verify", "verifying": "to verify", "queued": "queued", "succeeded": "done", "failed": "failed",
-               "needs_review": "awaiting the user's review", "expired": "expired", "denied": "cancelled", "cancelled": "cancelled",
-               "interrupted": "interrupted", "accepted": "accepted by the user", "rejected": "sent back by the user"}
-WORK_OPEN = ("proposed", "waiting_user", "approved", "running", "returned", "verifying", "queued")  # in the order shown
+               "queued": "queued", "succeeded": "done", **dict.fromkeys(DONE_BEFORE, "done"), "failed": "failed",
+               "expired": "expired", "denied": "cancelled", "cancelled": "cancelled", "interrupted": "interrupted"}
+WORK_OPEN = ("proposed", "waiting_user", "approved", "running", "queued")  # in the order shown
 WORK_OPEN_FOR, WORK_ENDED_FOR = 7 * 86400, 86400  # seconds since its last change an item is listed
 WORK_LINES, WORK_ENDED = 10, 3
 
@@ -231,11 +231,6 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
         entries = [f"\n- {entry['text']}" for entry in lore if entry["tier"] == tier]
         if entries:
             lore_parts.append(header + ":" + "".join(entries))
-    if controller.jobs and trace.get('remember', True):
-        goals = [f"- {goal['title']} ({goal['state']})" for goal in controller.jobs.store.goals()
-                 if goal['state'] in ('active', 'paused')][:10]
-        if goals:
-            context += "\nGoals:\n" + "\n".join(goals)
     if side:
         context += controller._foreground_brief()
     dynamic_context = egress.observed(context).lstrip("\n")

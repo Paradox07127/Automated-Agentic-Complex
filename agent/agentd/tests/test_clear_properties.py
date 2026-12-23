@@ -56,7 +56,7 @@ AGES = (60, 1800, 5400)  # seconds before now an observation or summary is from:
 QUIET = 3600  # seconds: a conversation this quiet is read by her next memory extraction
 # what the app reads; with the feed a reconnecting client is replayed and the window her next line is written with
 READS = ("/memory", "/memory/tasks", "/memory/export", "/desktop/inbox", "/stack", "/episodes",
-         "/trace/events", "/trace/turns", "/conversations", "/agent/runs", "/memory/runs", "/agent/goals",
+         "/trace/events", "/trace/turns", "/conversations", "/agent/runs", "/memory/runs",
          "/agent/tasks", "/agent/deliveries", "/attention/summary", "/task-understanding",
          "/observation/briefs", "/tasks", "/memory/sessions")
 # times and durations in a read, which go on as it waits, and the count of privacy syncs each sync adds 1 to

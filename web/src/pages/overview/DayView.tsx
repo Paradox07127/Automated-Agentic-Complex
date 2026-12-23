@@ -162,10 +162,10 @@ const WHY_GROUP: Record<string, string> = {
   comment: 'chat',
   stuck: 'care',
   dispatch_done: 'result',
-  dispatch_review: 'result',
   dispatch_failed: 'result',
-  succeeded: 'result',
+  dispatch_review: 'result',
   needs_review: 'result',
+  succeeded: 'result',
   failed: 'result',
 };
 const WHY_ORDER = ['remind', 'greet', 'chat', 'care', 'result'];

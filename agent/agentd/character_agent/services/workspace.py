@@ -1,11 +1,7 @@
 """The UI creates scopes, model tools only take their ids."""
-import csv
 import hashlib
-import io
-import itertools
 import json
 import logging
-import math
 import os
 from pathlib import Path, PurePath, PurePosixPath
 import secrets
@@ -40,12 +36,11 @@ BINARY_SUFFIXES = NON_TEXT_READ_SUFFIXES | {
 READ_SUFFIXES = TEXT_SUFFIXES | NON_TEXT_READ_SUFFIXES
 WORKSPACE_SCHEMA = '''
     CREATE TABLE IF NOT EXISTS scopes(id TEXT PRIMARY KEY, data TEXT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0);
-    CREATE TABLE IF NOT EXISTS expectations(run_id TEXT PRIMARY KEY, data TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS cancelled_runs(run_id TEXT PRIMARY KEY);
-    CREATE TABLE IF NOT EXISTS artifacts(id TEXT PRIMARY KEY, run_id TEXT, scope_id TEXT, path TEXT,
-      sha256 TEXT, version INTEGER, checks TEXT, validation TEXT, self_checked INTEGER DEFAULT 0,
+    CREATE TABLE IF NOT EXISTS artifacts(id TEXT PRIMARY KEY, run_id TEXT, scope_id TEXT, path TEXT, version INTEGER,
       UNIQUE(run_id,path));
-    CREATE TABLE IF NOT EXISTS effects(id TEXT PRIMARY KEY, run_id TEXT, digest TEXT, state TEXT, receipt TEXT);
+    DROP TABLE IF EXISTS expectations;
+    DROP TABLE IF EXISTS cancelled_runs;
+    DROP TABLE IF EXISTS effects;
 '''
 MAX_BYTES = 1024 * 1024  # of a text file read or written
 MAX_TEXT = 32000
@@ -56,10 +51,6 @@ class WorkspaceError(ValueError):
     def __init__(self, code, message=None):
         self.code = code
         super().__init__(message or code)
-
-
-def _hash(value):
-    return hashlib.sha256(value).hexdigest()
 
 
 def _is_env_file(path):
@@ -117,41 +108,21 @@ def _resolve(root, relative):
     return path
 
 
-def _create(path, data):
-    with open(path, 'xb', opener=lambda name, flags: os.open(name, flags, 0o600)) as stream:
-        stream.write(data); stream.flush(); os.fsync(stream.fileno())
-
-
-def _replace(source, target, digest):
-    # Windows refuses to replace a file another process holds open; such holds are usually brief.
-    for attempt in range(10):
-        try: return os.replace(source, target)
-        except PermissionError:
-            if attempt == 9: raise
-            time.sleep(0.05)
-            # The holder may have saved over target while it held it.
-            try: changed = _hash(_raw(target)) != digest
-            except PermissionError: changed = False
-            except OSError: changed = True
-            if changed: raise WorkspaceError('artifact_changed')
-
-
-def _opened(root, relative, read):
-    path = _resolve(root, relative)
+def _put(target, data, ready=lambda: None):
+    """Whole or not at all. ready runs just before each try."""
+    temp = target.parent / ('.agentic-complex-' + secrets.token_hex(12))
     try:
-        # Only regular files are opened: opening a FIFO would block.
-        if not path.is_file():
-            raise WorkspaceError('unsupported_file' if path.exists() else 'file_missing')
-        with open(path, 'rb') as stream:
-            return read(stream)
-    except FileNotFoundError as e:
-        raise WorkspaceError('file_missing') from e
-    except OSError as e:
-        raise WorkspaceError('path_not_allowed') from e
-
-
-def _file_hash(root, relative):
-    return _opened(root, relative, lambda stream: hashlib.file_digest(stream, 'sha256').hexdigest())
+        with open(temp, 'xb', opener=lambda name, flags: os.open(name, flags, 0o600)) as stream:
+            stream.write(data); stream.flush(); os.fsync(stream.fileno())
+        # Windows refuses to replace a file another process holds open; such holds are usually brief.
+        for attempt in range(10):
+            ready()
+            try: return os.replace(temp, target)
+            except PermissionError:
+                if attempt == 9: raise
+                time.sleep(0.05)
+    finally:
+        temp.unlink(missing_ok=True)
 
 
 def _decode(data):
@@ -165,48 +136,28 @@ def _decode(data):
 
 
 def _read(root, relative):
-    data = _opened(root, relative, lambda stream: stream.read(MAX_BYTES + 1))
+    path = _resolve(root, relative)
+    try:
+        # Only regular files are opened: opening a FIFO would block.
+        if not path.is_file():
+            raise WorkspaceError('unsupported_file' if path.exists() else 'file_missing')
+        with open(path, 'rb') as stream:
+            data = stream.read(MAX_BYTES + 1)
+    except OSError as e:
+        raise WorkspaceError('path_not_allowed') from e
     if len(data) > MAX_BYTES:
         raise WorkspaceError('file_too_large')
-    return _decode(data), _hash(data)
+    return _decode(data)
 
 
 VERSIONS = '.versions'
 
 
-def _absent(path):
-    """True only when lstat says path does not exist; any other error propagates (lexists would call it absent)."""
-    try: os.lstat(path)
-    except FileNotFoundError: return True
-    return False
-
-
-def _raw(path):
-    with open(path, 'rb') as stream: data = stream.read(MAX_BYTES + 1)
-    if len(data) > MAX_BYTES: raise WorkspaceError('file_too_large')
-    return data
-
-
-def _keep_version(path, version, digest, beside=None):
-    """Copies path, which must still hash to digest, durably to .versions/<name>.v<version> beside it or beside the file
-    beside."""
-    beside = beside or path
-    try:
-        data = _raw(path)
-        if _hash(data) != digest: raise WorkspaceError('artifact_changed')
-        store = beside.parent / VERSIONS
-        store.mkdir(mode=0o700, exist_ok=True)
-        if store.is_symlink() or store.is_junction(): raise WorkspaceError('path_not_allowed', 'The version store is a link')
-        target, temp = store / f'{beside.name}.v{version}', store / ('.agentic-complex-' + secrets.token_hex(12))
-        _create(temp, data)
-        try:
-            # link publishes atomically and never replaces a version already kept.
-            try: os.link(temp, target)
-            except FileExistsError:
-                if _hash(_raw(target)) != digest: raise WorkspaceError('version_store_conflict') from None
-        finally: os.unlink(temp)
-    except OSError as error:
-        raise WorkspaceError('path_not_allowed', 'The version store is unavailable') from error
+def _version(target, version):
+    """Where target's content of that version is kept once it is replaced."""
+    store = target.parent / VERSIONS
+    if store.is_symlink() or store.is_junction(): raise WorkspaceError('path_not_allowed', 'The version store is a link')
+    return store / f'{target.name}.v{version}'
 
 
 def _schema(properties, required=()):
@@ -215,38 +166,6 @@ def _schema(properties, required=()):
 
 def _validate_arguments(value, schema):
     if first_problem(schema, value) is not None: raise WorkspaceError('invalid_arguments')
-
-
-CHECKS_SCHEMA = _schema({
-    'required_sections': {'type': 'array', 'items': {'type': 'string'}, 'maxItems': 32},
-    'required_columns': {'description':'CSV artifact only. Omit for Markdown or other formats.', 'type': 'array', 'items': {'type': 'string'}, 'maxItems': 64},
-    'numeric_columns': {'description':'CSV artifact only. Omit for Markdown or other formats.', 'type': 'array', 'items': {'type': 'string'}, 'maxItems': 64},
-    'row_count': {'description':'CSV artifact only. Omit for Markdown or other formats.', 'type': 'integer', 'minimum': 1, 'maximum': 10000},
-    'required_inline_source_ids': {'description':'Require literal IDs inside output text ONLY when the user explicitly requests inline citations. Do not use for fixed numeric CSV without citation columns.', 'type':'array', 'items':{'type':'string'}, 'maxItems':256},
-    'calculations': {'description':'CSV artifact only. Omit for Markdown or other formats.', 'type': 'array', 'maxItems': 16, 'items': _schema({
-        'column': {'type': 'string'},
-        'sum': {'type': 'array', 'minItems': 1, 'maxItems': 16, 'items': _schema({
-            'column': {'type': 'string'}, 'multiply': {'type': 'number'}, 'constant': {'type': 'number'}
-        })}, 'tolerance': {'type': 'number', 'minimum': 0, 'maximum': 0.01}
-    }, ['column', 'sum'])},
-})
-
-
-def _check_spec_for_path(path, spec):
-    if first_problem(CHECKS_SCHEMA, spec) is not None: raise WorkspaceError('invalid_checks')
-    for key in ('required_sections', 'required_columns', 'numeric_columns', 'required_inline_source_ids'):
-        if any(not x or len(x) > 512 for x in spec.get(key, [])):
-            raise WorkspaceError('invalid_checks')
-    for calc in spec.get('calculations', []):
-        if not calc.get('tolerance', 0) <= 0.01: raise WorkspaceError('invalid_checks')  # NaN passes the schema
-        for term in calc['sum']:
-            if ('column' in term) == ('constant' in term) or term.get('column') == '':
-                raise WorkspaceError('invalid_checks')
-            if any(not abs(term[key]) <= 1e12 for key in ('constant', 'multiply') if key in term):
-                raise WorkspaceError('invalid_checks')
-    if PurePosixPath(path).suffix.lower() != '.csv' and any(
-            spec.get(key) for key in ('required_columns', 'numeric_columns', 'row_count', 'calculations')):
-        raise WorkspaceError('checks_require_csv_artifact')
 
 
 class WorkspaceService:
@@ -260,7 +179,7 @@ class WorkspaceService:
     def forget(self):
         """The records and scopes go; the files written stay the user's."""
         with self.lock:
-            for table in ("scopes", "expectations", "cancelled_runs", "artifacts", "effects"):
+            for table in ("scopes", "artifacts"):
                 self.db.execute("DELETE FROM " + table)
             self.db.commit()
             self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
@@ -367,29 +286,9 @@ class WorkspaceService:
             raise WorkspaceError('scope_changed', 'Selected directory is unavailable')
         return scope
 
-    def cancel_run(self, run_id):
-        """Shares the atomic-commit lock; after this returns no new write commits."""
-        with self.lock:
-            self.db.execute('INSERT OR IGNORE INTO cancelled_runs VALUES (?)', (run_id,)); self.db.commit()
-
-    def _current(self, run_id, is_current):
-        if not is_current() or self.db.execute('SELECT 1 FROM cancelled_runs WHERE run_id=?', (run_id,)).fetchone():
-            raise WorkspaceError('run_cancelled')
-
-    def set_expectations(self, run_id, expected):
-        for artifact in expected['artifacts']: _relative(artifact['path'])
-        with self.lock:
-            old = self.db.execute('SELECT data FROM expectations WHERE run_id=?', (run_id,)).fetchone()
-            if old and old[0] != dump(expected): raise WorkspaceError('expectations_frozen')
-            self.db.execute('INSERT OR IGNORE INTO expectations VALUES (?,?)', (run_id, dump(expected))); self.db.commit()
-
-    def _expected(self, run_id, path):
-        row = self.db.execute('SELECT data FROM expectations WHERE run_id=?', (run_id,)).fetchone()
-        return [a.get('checks', {}) for a in json.loads(row[0])['artifacts'] if a['path'] == path] if row else []
-
     @staticmethod
     def _run_folder(run_id):
-        return 'run-' + _hash(run_id.encode())[:24]
+        return 'run-' + hashlib.sha256(run_id.encode()).hexdigest()[:24]
 
     def _run_path(self, run_id, relative):
         return self._run_folder(run_id) + '/' + _relative(relative)
@@ -401,118 +300,47 @@ class WorkspaceService:
         return self.db.execute('SELECT * FROM artifacts WHERE run_id=? AND path=?', (run_id, path)).fetchone()
 
     def _public(self, row):
-        if row is None: return None
         return {'artifact_id': row['id'], 'run_id': row['run_id'], 'scope_id': row['scope_id'], 'path': row['path'],
-                'sha256': row['sha256'], 'version': row['version'],
-                'validation': json.loads(row['validation']) if row['validation'] else None,
-                'self_checked': bool(row['self_checked']),
+                'version': row['version'],
                 'absolute_path': str(Path(self.get_scope(row['scope_id'])['output']['path']) /
                                      self._run_path(row['run_id'], row['path']))}
 
-    def write_artifact(self, scope_id, run_id, path, content, *, expected_version=None,
-                       is_current=lambda: True, effect_id=None, previous_run_id=None):
+    def write_artifact(self, scope_id, run_id, path, content, *, is_current=lambda: True, previous_run_id=None):
         path = _text_path(path)
-        data = content.encode(); digest = _hash(data)
+        data = content.encode()
         if len(data) > MAX_BYTES: raise WorkspaceError('invalid_content')
         if '\x00' in content: raise WorkspaceError('unsupported_encoding')
-        supplied_effect = effect_id
-        with self.lock:
-            self._current(run_id, is_current); scope = self.validate_scope(scope_id)
-            operation = _hash(dump([run_id, scope_id, path, digest, expected_version]).encode())
-            effect_id = _hash((run_id + ':' + supplied_effect).encode()) if supplied_effect else operation
-            previous = self.db.execute('SELECT * FROM effects WHERE id=?', (effect_id,)).fetchone()
-            if previous:
-                if previous['digest'] != operation: raise WorkspaceError('effect_conflict')
-                if previous['state'] == 'committed':
-                    receipt = json.loads(previous['receipt']); receipt.pop('checks', None)
-                    data_now = self.read_artifact(run_id, path, scope_id=scope_id)
-                    if data_now['current_sha256'] != receipt['sha256']:
-                        raise WorkspaceError('artifact_changed')
-                    return receipt
-                if previous['state'] != 'failed':
-                    raise WorkspaceError('effect_unknown', 'Reconcile the prepared effect before retrying')
-            old = self._artifact(run_id, path)
-            if old and old['scope_id'] != scope_id: raise WorkspaceError('scope_conflict')
-            output = scope['output']
-            relative = self._run_path(run_id, path)
-            target = _resolve(output['path'], relative)
-            prior = self._artifact(previous_run_id, path) if previous_run_id and not old else None
-            if prior:
-                prior_relative = self._run_path(previous_run_id, path)
-                try: prior_hash = _read(output['path'], prior_relative)[1]
-                except WorkspaceError: prior_hash = None
-                if prior['scope_id'] != scope_id or prior_hash != prior['sha256']: prior = None
-            if old:
-                _, current_hash = _read(output['path'], relative)
-                if current_hash != old['sha256']: raise WorkspaceError('artifact_changed')
-                if digest == old['sha256']:
-                    return {**self._public(old), 'effect_id': effect_id, 'unchanged': True}
-                if expected_version != old['version']:
-                    raise WorkspaceError('version_conflict', 'Read the artifact and pass its current expected_version')
-            elif expected_version not in (None, 0, *((prior['version'],) if prior else ())): raise WorkspaceError('version_conflict')
-            version = old['version'] + 1 if old else prior['version'] + 1 if prior else 1
-            checks = old['checks'] if old else prior['checks'] if prior else '{}'
-            receipt = {'artifact_id': old['id'] if old else secrets.token_hex(16), 'run_id': run_id,
-                       'scope_id': scope_id, 'path': path, 'sha256': digest, 'version': version,
-                       'validation': None, 'self_checked': False,
-                       'effect_id': effect_id, 'absolute_path': str(Path(output['path']) / relative)}
-            try:
-                if scope.get('kind') == 'output': Path(output['path']).mkdir(parents=True, exist_ok=True, mode=0o700)
-                target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-            except OSError as error: raise WorkspaceError('path_not_allowed', 'A path component is unavailable') from error
-            temp = target.parent / ('.agentic-complex-' + secrets.token_hex(12))
-            prepared = committed = False
-            try:
-                if not old:
-                    if os.path.lexists(target): raise WorkspaceError('output_exists', 'Refusing to overwrite an unowned file')
-                    if prior:
-                        _keep_version(_resolve(output['path'], prior_relative), prior['version'], prior['sha256'], beside=target)
-                else:
-                    # Durable before the effect is prepared, so a crash at any later point keeps the old content.
-                    _keep_version(target, old['version'], old['sha256'])
-                _create(temp, data)
-                self._current(run_id, is_current)
-                self.validate_scope(scope_id)
-                try:
-                    if previous: self.db.execute('DELETE FROM effects WHERE id=?', (effect_id,))
-                    self.db.execute('INSERT INTO effects VALUES (?,?,?,?,?)',
-                                    (effect_id, run_id, operation, 'prepared', dump({**receipt, 'checks': checks}))); self.db.commit()
-                except BaseException:
-                    self.db.rollback(); raise  # a later commit would carry a lone DELETE with it
-                prepared = True
-                if old:
-                    _replace(temp, target, old['sha256']); committed = True
-                else:
-                    # link is atomic and fails if an unowned target appeared after our check.
-                    try:
-                        os.link(temp, target)
-                    except FileExistsError as error:
-                        raise WorkspaceError('output_exists') from error
-                    committed = True
-                    os.unlink(temp)
-                self._commit_receipt(receipt, checks)
-                return receipt
-            except Exception as failure:
-                if not committed:
-                    # A refused link or replace never wrote the target; any other failure stays prepared for reconcile().
-                    refused = isinstance(failure, (PermissionError, WorkspaceError))
-                    if prepared and not refused and isinstance(failure, OSError):
-                        # A full disk or an I/O error does not say whether the target was written: look at it.
-                        try: refused = _hash(_raw(target)) == old['sha256'] if old else _absent(target)
-                        except (OSError, WorkspaceError): pass
-                    if prepared and refused:
-                        self.db.execute('UPDATE effects SET state=? WHERE id=?', ('failed', effect_id)); self.db.commit()
-                    try: os.unlink(temp)
-                    except FileNotFoundError: pass
-                raise
+        return self._write(scope_id, run_id, path, data, is_current=is_current, previous_run_id=previous_run_id)
 
-    def _commit_receipt(self, receipt, checks='{}'):
-        self.db.execute('INSERT OR REPLACE INTO artifacts(id,run_id,scope_id,path,sha256,version,checks,validation,self_checked) '
-                        'VALUES (?,?,?,?,?,?,?,?,?)',
-                        (receipt['artifact_id'], receipt['run_id'], receipt['scope_id'], receipt['path'],
-                         receipt['sha256'], receipt['version'], checks, None, 0))
-        self.db.execute('UPDATE effects SET state=? WHERE id=?', ('committed', receipt['effect_id']))
-        self.db.commit()
+    def _write(self, scope_id, run_id, path, data, *, is_current=lambda: True, previous_run_id=None):
+        """The content replaced is kept as the file's one previous version."""
+        with self.lock:
+            output = self.validate_scope(scope_id)['output']['path']
+            target = _resolve(output, self._run_path(run_id, path))
+            old = self._artifact(run_id, path)
+            source = target
+            if not old:
+                if os.path.lexists(target): raise WorkspaceError('output_exists', 'Refusing to overwrite an unowned file')
+                old = self._artifact(previous_run_id, path) if previous_run_id else None
+                if old: source = _resolve(output, self._run_path(previous_run_id, path))
+            try:
+                kept = old and source.is_file()
+                if kept and source == target and source.read_bytes() == data: return self._public(old)
+                target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            except OSError as error: raise WorkspaceError('path_not_allowed', 'The output folder is unavailable') from error
+            def ready():
+                if not is_current(): raise WorkspaceError('run_cancelled')
+                if kept:
+                    before = _version(target, old['version'])
+                    before.parent.mkdir(mode=0o700, exist_ok=True)
+                    _put(before, source.read_bytes())
+            _put(target, data, ready)
+            if kept: _version(target, old['version'] - 1).unlink(missing_ok=True)
+            self.db.execute('INSERT INTO artifacts(id,run_id,scope_id,path,version) VALUES (?,?,?,?,?) '
+                            'ON CONFLICT(run_id,path) DO UPDATE SET version=excluded.version',
+                            (secrets.token_hex(16), run_id, scope_id, path, old['version'] + 1 if old else 1))
+            self.db.commit()
+            return self._public(self._artifact(run_id, path))
 
     def record_files(self, scope_id, run_id):
         with self.lock:
@@ -531,58 +359,46 @@ class WorkspaceService:
                         continue
                     try:
                         if not file.stat().st_size: continue
-                        digest = _file_hash(output, self._run_path(run_id, path))
+                        _relative(path)
                     except (OSError, WorkspaceError): continue
-                    self.db.execute("INSERT INTO artifacts(id,run_id,scope_id,path,sha256,version,checks) VALUES (?,?,?,?,?,1,'{}')",
-                                    (secrets.token_hex(16), run_id, scope_id, path, digest))
+                    self.db.execute('INSERT INTO artifacts(id,run_id,scope_id,path,version) VALUES (?,?,?,?,1)',
+                                    (secrets.token_hex(16), run_id, scope_id, path))
                     self.db.commit()
                     known.add(path); recorded = True
             if left_out: LOG.warning('run_files_left_out count=%d', left_out)
             return recorded
 
-    def reconcile(self, run_id):
-        outcomes = []
-        with self.lock:
-            for row in self.db.execute('SELECT * FROM effects WHERE run_id=? AND state=?', (run_id, 'prepared')).fetchall():
-                receipt = json.loads(row['receipt']); outcome = 'unknown'
-                try:
-                    out = self.validate_scope(receipt['scope_id'])['output']
-                    _, digest = _read(out['path'], self._run_path(run_id, receipt['path']))
-                    if digest == receipt['sha256']:
-                        old = self._artifact(run_id, receipt['path'])
-                        self._commit_receipt(receipt, old['checks'] if old else receipt.get('checks', '{}')); outcome = 'committed'
-                except WorkspaceError: pass
-                outcomes.append({'effect_id': row['id'], 'state': outcome})
-        return outcomes
+    def missing(self, run_id, expected):
+        """What the user named in expected_outputs and this run did not write: a file, or a section of one."""
+        written = {artifact['path']: Path(artifact['absolute_path']) for artifact in self.run_artifacts(run_id)}
+        found = []
+        for item in expected['artifacts']:
+            path = _relative(item['path'])
+            if path not in written or not written[path].is_file():
+                found.append({'path': path, 'section': None}); continue
+            sections = item.get('checks', {}).get('required_sections', ())
+            try: text = _read(written[path].parent, written[path].name) if sections else ''
+            except WorkspaceError: text = ''
+            found += [{'path': path, 'section': section} for section in sections if section not in text]
+        return found
 
-    def read_artifact(self, run_id, path, *, scope_id=None):
-        path = _relative(path)
-        with self.lock:
-            row = self._artifact(run_id, path)
-            if not row or scope_id is not None and row['scope_id'] != scope_id: raise WorkspaceError('unknown_artifact')
-            out = self.validate_scope(row['scope_id'])['output']
-            text, digest = _read(out['path'], self._run_path(run_id, path))
-            return {**self._public(row), 'text': self.egress.observed(text)[:MAX_TEXT], 'current_sha256': digest,
-                    'changed': digest != row['sha256'], 'truncated': len(text) > MAX_TEXT}
+    def _row(self, run_id, path):
+        row = self._artifact(run_id, _relative(path))
+        if row is None: raise WorkspaceError('unknown_artifact')
+        return row, self.validate_scope(row['scope_id'])['output']['path']
 
-    def revert_artifact(self, run_id, path, *, scope_id, expected_version):
-        path = _relative(path)
+    def read_artifact(self, run_id, path):
         with self.lock:
-            row = self._artifact(run_id, path)
-            if not row or row['scope_id'] != scope_id: raise WorkspaceError('unknown_artifact')
-            if expected_version != row['version']:
-                raise WorkspaceError('version_conflict', 'Read the artifact and pass its current expected_version')
-            previous = row['version'] - 1
-            if previous < 1: raise WorkspaceError('no_previous_version')
-            out = self.validate_scope(scope_id)['output']
-            target = _resolve(out['path'], self._run_path(run_id, path))
-            try: data = _raw(target.parent / VERSIONS / f'{target.name}.v{previous}')
-            except FileNotFoundError as error: raise WorkspaceError('no_previous_version') from error
-            except OSError as error: raise WorkspaceError('path_not_allowed') from error
-            try: content = data.decode('utf-8')
-            except UnicodeDecodeError as error: raise WorkspaceError('unsupported_encoding') from error
-            self.write_artifact(scope_id, run_id, path, content, expected_version=expected_version)
-            return self._public(self._artifact(run_id, path))
+            row, output = self._row(run_id, path)
+            text = _read(output, self._run_path(run_id, path))
+            return {**self._public(row), 'text': self.egress.observed(text)[:MAX_TEXT], 'truncated': len(text) > MAX_TEXT}
+
+    def revert_artifact(self, run_id, path):
+        with self.lock:
+            row, output = self._row(run_id, path)
+            before = _version(_resolve(output, self._run_path(run_id, path)), row['version'] - 1)
+            if not before.is_file(): raise WorkspaceError('no_previous_version')
+            return self._write(row['scope_id'], run_id, row['path'], before.read_bytes())
 
     def _selected_file(self, scope, value):
         if not value or '\x00' in value:
@@ -619,84 +435,15 @@ class WorkspaceService:
         with self.lock:
             return [self._public(row) for row in self.db.execute('SELECT * FROM artifacts WHERE run_id=? ORDER BY path', (run_id,))]
 
-    def verify_artifact(self, run_id, path, *, scope_id=None, checks=None, model_requested=True):
-        path = _relative(path); _check_spec_for_path(path, {} if checks is None else checks)
-        with self.lock:
-            row = self._artifact(run_id, path)
-            if not row or scope_id is not None and row['scope_id'] != scope_id: raise WorkspaceError('unknown_artifact')
-            assertions = json.loads(row['checks'])
-            if checks:
-                # A registered assertion cannot be weakened by a later call.
-                for key, value in checks.items():
-                    if key in assertions and assertions[key] != value: raise WorkspaceError('checks_conflict')
-                    assertions[key] = value
-            scope_id = row['scope_id']; findings = []
-            try:
-                scope = self.validate_scope(scope_id)
-                file = scope['output']['path'], self._run_path(run_id, path)
-                specs = [assertions, *self._expected(run_id, path)]
-                try: text, digest = _read(*file)
-                except WorkspaceError as error:
-                    if any(specs) or error.code not in ('file_too_large', 'unsupported_encoding'): raise
-                    text, digest = None, _file_hash(*file)
-                findings.append({'check': 'artifact_current', 'ok': digest == row['sha256']})
-                if text is not None:
-                    findings.append({'check': 'nonempty', 'ok': bool(text.strip())})
-                    for spec in specs: findings.extend(validate_text(path, text, spec))
-            except WorkspaceError as error:
-                findings.append({'check': error.code, 'ok': False})
-            result = {'ok': all(x['ok'] for x in findings), 'checks': findings,
-                      'artifact_id': row['id'], 'version': row['version'], 'sha256': row['sha256'],
-                      'semantic_review': 'not_established_by_structural_checks'}
-            self.db.execute('UPDATE artifacts SET checks=?,validation=?,self_checked=? WHERE id=?',
-                            (dump(assertions), dump(result), int(model_requested or row['self_checked']), row['id']))
-            self.db.commit()
-            return result
-
-    def verify_run(self, run_id, scope_id=None):
-        with self.lock:
-            artifacts = self.run_artifacts(run_id); results = []; checks = []
-            if not artifacts: checks.append({'check': 'artifacts_present', 'ok': False})
-            unknown = self.db.execute('SELECT 1 FROM effects WHERE run_id=? AND state=?', (run_id, 'prepared')).fetchone()
-            checks.append({'check': 'effects_reconciled', 'ok': not bool(unknown)})
-            versions = {a['path']: a['version'] for a in artifacts}
-            for row in self.db.execute('SELECT receipt FROM effects WHERE run_id=? AND state=?', (run_id, 'failed')):
-                receipt = json.loads(row['receipt'])
-                if versions.get(receipt['path'], 0) < receipt['version']:
-                    checks.append({'check': 'write_committed', 'path': receipt['path'], 'ok': False})
-            expected = self.db.execute('SELECT data FROM expectations WHERE run_id=?', (run_id,)).fetchone()
-            if expected:
-                actual = {a['path'] for a in artifacts}
-                for a in json.loads(expected[0])['artifacts']:
-                    checks.append({'check': 'required_artifact', 'path': a['path'], 'ok': a['path'] in actual})
-            for artifact in artifacts:
-                if scope_id is not None and artifact['scope_id'] != scope_id:
-                    checks.append({'check': 'scope_matches', 'ok': False}); continue
-                results.append(self.verify_artifact(run_id, artifact['path'], scope_id=scope_id, model_requested=False))
-            checks.extend({'check': 'artifact_verified', 'artifact_id': r['artifact_id'], 'ok': r['ok']} for r in results)
-            self_checked = bool(artifacts) and all(a['self_checked'] for a in artifacts)
-            return {'ok': bool(artifacts) and all(c['ok'] for c in checks),
-                    'checks': checks, 'artifacts': self.run_artifacts(run_id), 'self_checked': self_checked,
-                    'semantic_review': 'not_established_by_structural_checks'}
-
     def tool_definitions(self):
         text = {'type': 'string'}
         return [
             {'name': 'artifact_write', 'description': 'Write a UTF-8 text, data, or source-code deliverable in this run\'s output directory; it never overwrites the user\'s originals. '
-                'Keep fixed CSV columns intact. '
-                'Replacing an artifact needs its current version as expected_version (from artifact_read); a stale version is refused. '
-                'Returns the path and version; run artifact_verify before calling it done.',
+                'Writing a path again replaces its content; the user can go back to the content before. Returns the path and version.',
              'input_schema': _schema({'path': {**text, 'description': 'File path relative to the output directory, e.g. "summary.md".'},
-                                     'content': {'type': 'string', 'maxLength': MAX_BYTES, 'description': 'The complete file content (replaces any previous version).'},
-                                     'expected_version': {'type': 'integer', 'minimum': 0, 'description': 'Current version when replacing an existing artifact.'}}, ['path', 'content'])},
-            {'name': 'artifact_read', 'description': 'Read back an artifact written in this run, with its content and current version, before checking or revising it; '
-                'the version is what artifact_write needs as expected_version. It reads only this run\'s outputs, not the user\'s originals.',
+                                     'content': {'type': 'string', 'maxLength': MAX_BYTES, 'description': 'The complete file content.'}}, ['path', 'content'])},
+            {'name': 'artifact_read', 'description': 'Read back an artifact written in this run before you check or revise it. It reads only this run\'s outputs, not the user\'s originals.',
              'input_schema': _schema({'path': text}, ['path'])},
-            {'name': 'artifact_verify', 'description': 'Check a written artifact\'s actual bytes, structure and numeric assertions. '
-                'checks are optional: required_sections lists headings that must exist, required_inline_source_ids checks literal inline IDs (only when the user asks for citations), '
-                'and the CSV column, row and calculation checks apply only to .csv files. Returns ok with each check; fix reported failures and verify again. '
-                'Structural checks do not prove semantic truth.',
-             'input_schema': _schema({'path': text, 'checks': CHECKS_SCHEMA}, ['path'])},
             {'name': 'document_read', 'description': 'Read the text of a PDF, Word (.docx), Excel (.xlsx) or PowerPoint (.pptx) file the user selected for this conversation. '
                 'path is the file\'s absolute path as listed in the selected material, or a path relative to a selected folder. '
                 'first and last pick a 1-based range of pages, sheets or slides (last defaults to first); omit both for the whole file. '
@@ -706,60 +453,11 @@ class WorkspaceService:
                                      'first': {'type': 'integer', 'minimum': 1}, 'last': {'type': 'integer', 'minimum': 1}}, ['path'])},
         ]
 
-    def call(self, name, args, *, scope_id, run_id, is_current=lambda: True, effect_id=None, previous_run_id=None):
+    def call(self, name, args, *, scope_id, run_id, is_current=lambda: True, previous_run_id=None):
         _validate_arguments(args, {d['name']: d['input_schema'] for d in self.tool_definitions()}[name])
+        if not is_current(): raise WorkspaceError('run_cancelled')
         if name == 'document_read':
-            # Parsing a large file holds no lock.
-            with self.lock: self._current(run_id, is_current)
             return self.read_document(scope_id, **args)
-        with self.lock:
-            self._current(run_id, is_current); self.validate_scope(scope_id)
-            if name == 'artifact_write': return self.write_artifact(scope_id, run_id, is_current=is_current, effect_id=effect_id,
-                                                                   previous_run_id=previous_run_id, **args)
-            if name == 'artifact_read': return self.read_artifact(run_id, scope_id=scope_id, **args)
-            return self.verify_artifact(run_id, scope_id=scope_id, **args)
-
-
-def validate_text(path, text, spec):
-    out = []; suffix = PurePosixPath(path).suffix.lower()
-    for section in spec.get('required_sections', []):
-        out.append({'check': 'required_section', 'section': section, 'ok': section in text})
-    for ref in dict.fromkeys(spec.get('required_inline_source_ids', [])):
-        out.append({'check': 'source_reference', 'source_id': ref, 'ok': ref in text})
-    if suffix == '.json':
-        try: json.loads(text, parse_constant=lambda value: (_ for _ in ()).throw(ValueError(value))); valid = True
-        except (ValueError, TypeError, RecursionError): valid = False
-        out.append({'check': 'json_parse', 'ok': valid})
-    if suffix != '.csv': return out
-    try:
-        rows = list(itertools.islice(csv.reader(io.StringIO(text), strict=True), 10002))
-        header = rows[0] if rows else []; body = rows[1:]
-        valid = bool(header) and bool(body) and len(body) <= 10000 and len(set(header)) == len(header) and all(header) and all(len(row) == len(header) for row in body)
-    except csv.Error:
-        valid = False; header = []; body = []
-    out.append({'check': 'csv_shape', 'ok': valid})
-    if not valid: return out
-    records = [dict(zip(header, row)) for row in body]
-    for column in spec.get('required_columns', []):
-        out.append({'check': 'required_column', 'column': column, 'ok': column in header})
-    if 'row_count' in spec: out.append({'check': 'row_count', 'expected': spec['row_count'], 'actual': len(body), 'ok': len(body) == spec['row_count']})
-    def number(value):
-        n = float(value)
-        if not math.isfinite(n) or abs(n) > 1e15: raise ValueError('invalid number')
-        return n
-    def numeric(row, column):
-        try: number(row[column]); return True
-        except (ValueError, KeyError): return False
-    def calculated(row, calc):
-        try:
-            expected = sum((number(row[t['column']]) if 'column' in t else t['constant']) * t.get('multiply', 1) for t in calc['sum'])
-            return math.isfinite(expected) and abs(number(row[calc['column']]) - expected) <= calc.get('tolerance', 0.000001)
-        except (KeyError, ValueError, TypeError): return False
-    def tally(check, column, passes):
-        failed = [index for index, row in enumerate(records, 1) if not passes(row)]
-        out.append({'check': check, 'column': column, 'failed': len(failed), 'rows': failed[:20], 'ok': not failed})
-    for column in spec.get('numeric_columns', []):
-        tally('numeric_column', column, lambda row: numeric(row, column))
-    for calc in spec.get('calculations', []):
-        tally('calculation', calc['column'], lambda row: calculated(row, calc))
-    return out
+        if name == 'artifact_read':
+            return self.read_artifact(run_id, **args)
+        return self.write_artifact(scope_id, run_id, is_current=is_current, previous_run_id=previous_run_id, **args)

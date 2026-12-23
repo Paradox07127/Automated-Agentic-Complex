@@ -100,15 +100,14 @@ An app-owned session uses its session ID as the native session ID. Each turn end
 
 ## Effect ledger
 
-`EffectLedger` is the bookkeeping API for the `character_effects` table in `<state_dir>/character-agent/runs.sqlite` (`prepare`, `settle`, `effect`, `effects`, `unsettled`, and `reconcile`): effects are prepared and settled only through it. `RunStore` writes the table directly in two places: on open it marks unsettled `prepared` effects `unknown`, and deleting a run deletes its effects with it.
+`EffectLedger` is the bookkeeping API for the `character_effects` table in `<state_dir>/character-agent/runs.sqlite` (`prepare`, `settle`, `effect`, `effects`, `unsettled`, and `acknowledge`): effects are prepared and settled only through it. `RunStore` writes the table directly in two places: on open it marks unsettled `prepared` effects `unknown`, and deleting a run deletes its effects with it.
 
 | Writer | Tool | `run_id` | Receipt |
 |---|---|---|---|
 | Character run (`runtime.py`) | `desktop_act`, `desktop_task` | Character run ID | `{"effect", "tool"}`. `committed` when `effect` is `confirmed`, otherwise `unknown`. |
 
 - Reusing an effect ID returns the original receipt for `committed` and `effect_unknown` for other states. Different input or a different run returns `effect_conflict`.
-- A handler exception records `unknown`. A process exit leaves `prepared` for cleanup on restart. A character run with unsettled effects cannot resume and reports `effect_unknown`.
-- The workspace `effects` table is the write-ahead log for artifact writes. `EffectLedger.reconcile` reads it.
+- A handler exception records `unknown`. A process exit leaves `prepared` for cleanup on restart. When a character run resumes, `acknowledge` settles its unconfirmed effects and names their tools to the prompt: that step may already have been done, look at the screen first.
 
 ## Registry
 
@@ -120,10 +119,10 @@ An app-owned session uses its session ID as the native session ID. Each turn end
 | `desktop` | `desktop_status`, `desktop_observe`, `desktop_act`, `desktop_task` | `none`, `native_panel` | `character`, `own_session` | `actions` |
 | `desktop` | `desktop_show`, `desktop_wait_user` | `none`, `native_panel` | `character` | `actions`, `read_only` |
 | `embodied` | `avatar_face`, `avatar_motions_list`, `avatar_motion`, `avatar_move`, `avatar_outfits_list`, `avatar_outfit` | `none` | `character` | `actions`, `embodied_only`; `avatar_outfit` only `actions` |
-| `workspace` | `artifact_write`, `artifact_read`, `artifact_verify`, `document_read` | `scope` | `character`, `character_background` | `actions`, `background` |
+| `workspace` | `artifact_write`, `artifact_read`, `document_read` | `scope` | `character`, `character_background` | `actions`, `background` |
 | `task` | `task_plan`, `artifact_read_previous` | `run_actions`, `scope` | `character`, `character_background` | `actions`, `background` |
 | `memory` | `memory_propose` | `run_actions` | `character` | `actions` |
-| `orchestration` | `dispatch_session`, `dispatch_status`, `reminders_list`, `reminder_create`, `reminder_update`, `focus_start`, `focus_status`, `focus_stop`, `goals_list`, `goal_create`, `goal_update`, `background_start`, `background_status`, `background_cancel`, `task_continue`, `schedule_propose`, `schedules_list`, `schedule_update`, `settings_read`, `settings_update` | `none`, `card`, `run_actions` | `character` | `actions` |
+| `orchestration` | `dispatch_session`, `dispatch_status`, `reminders_list`, `reminder_create`, `reminder_update`, `focus_start`, `focus_status`, `focus_stop`, `background_start`, `background_status`, `background_cancel`, `task_continue`, `schedule_propose`, `schedules_list`, `schedule_update`, `settings_read`, `settings_update` | `none`, `card`, `run_actions` | `character` | `actions` |
 | `interaction` | `ask_user` | `none` | `character`, `character_background` | `actions`, `background` |
 | `web` | `web_search`, `web_fetch` | `none`, `card` | `character`, `character_background` | `actions`, `read_only`, `background` |
 

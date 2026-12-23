@@ -1,4 +1,3 @@
-import hashlib
 import json
 import threading
 import time
@@ -6,29 +5,22 @@ import time
 TRANSITIONS = {
     "proposed": ("approved", "denied", "expired", "cancelled"),
     "approved": ("running", "failed", "cancelled", "expired"),
-    "running": ("returned", "needs_review", "failed", "cancelled", "interrupted", "waiting_user"),
+    "running": ("succeeded", "failed", "cancelled", "interrupted", "waiting_user"),
     "waiting_user": ("cancelled", "interrupted"),
-    "returned": ("verifying", "interrupted"),
-    "verifying": ("succeeded", "failed", "needs_review", "interrupted"),
-    "needs_review": ("succeeded", "failed", "accepted", "rejected"),
-    "succeeded": ("accepted", "rejected"), "accepted": (), "rejected": (), "failed": (), "denied": (), "expired": (), "cancelled": (),
-    "interrupted": (),
 }
-RESTART = {"proposed": "expired", "approved": "expired", "running": "interrupted", "returned": "interrupted",
-           "verifying": "interrupted"}
+RESTART = {"proposed": "expired", "approved": "expired", "running": "interrupted"}
+DONE_BEFORE = ("needs_review", "accepted", "rejected")  # how earlier versions stored finished work
 COLUMNS = ("task_id", "target", "cwd", "title", "mode", "state", "session_id", "created_at",
            "updated_at", "result_json", "requested_by")
 SELECT = f"SELECT {', '.join(COLUMNS)} FROM tasks"
-
-
-def delivery_id(task_id):
-    return "delivery-" + hashlib.sha256(("task:" + task_id).encode()).hexdigest()[:32]
 
 
 def _row(row):
     if row is None:
         return None
     task = dict(zip(COLUMNS, row))
+    if task["state"] in DONE_BEFORE:
+        task["state"] = "succeeded"
     result = task.pop("result_json")
     task["result"] = None if result is None else json.loads(result)
     task["requested_by"] = None if task["requested_by"] is None else json.loads(task["requested_by"])
@@ -73,7 +65,7 @@ class TaskLedger:
             task = self._get(task_id)
             if task is None:
                 raise ValueError("unknown_task")
-            if state not in TRANSITIONS[task["state"]]:
+            if state not in TRANSITIONS.get(task["state"], ()):
                 raise ValueError("illegal_transition")
             sets, args = ["state = ?", "updated_at = ?"], [state, now]
             for column in ("session_id", "mode"):
@@ -103,9 +95,9 @@ class TaskLedger:
             task = self._get(task_id)
             if task is None or task["target"] != "character":
                 raise ValueError("unknown_character_task")
-            if task["state"] in ("running", "returned", "verifying"):
+            if task["state"] == "running":
                 raise ValueError("task_still_running")
-            if task["state"] not in ("interrupted", "failed", "cancelled", "needs_review", "succeeded", "waiting_user", "rejected"):
+            if task["state"] not in ("interrupted", "failed", "cancelled", "succeeded", "waiting_user"):
                 raise ValueError("task_not_resumable")
             # Resumed and running in one commit: a stored approved would expire at the next start.
             self.db.execute("UPDATE tasks SET state='running',updated_at=?,result_json=NULL WHERE task_id=?", (now, task_id))
@@ -120,28 +112,11 @@ class TaskLedger:
         with self.lock:
             return self._get(task_id)
 
-    @staticmethod
-    def review_in_transaction(db, task_id, state, decision, now):
-        """Join the delivery transaction on the shared file, even with a separate ledger connection."""
-        if not db.in_transaction or state not in ('accepted', 'rejected'):
-            raise ValueError('task_review_transaction_required')
-        task = _row(db.execute(SELECT + ' WHERE task_id=?', (task_id,)).fetchone())
-        if task is None or task['state'] not in ('needs_review', 'succeeded'):
-            raise ValueError('task_not_reviewable')
-        result = dict(task['result'] or {})
-        result['user_acceptance'] = {**decision, 'state': state}
-        db.execute('UPDATE tasks SET state=?,updated_at=?,result_json=? WHERE task_id=?',
-                   (state, now, json.dumps(result, ensure_ascii=False), task_id))
-        _event(db, task_id, state, now, {'source': 'user', 'delivery_id': decision['delivery_id']})
-
-    def list(self, limit=None):
-        """None: the 50 changed last, and every older coding task that waits for a review."""
-        waiting = "" if limit else " OR state = 'needs_review' AND target != 'character'"
+    def list(self, limit=50):
         with self.lock:
             # The latest event breaks ties of tasks changed within one Windows clock tick: every change writes one.
-            newest = " ORDER BY updated_at DESC, (SELECT MAX(e.rowid) FROM task_events e WHERE e.task_id = tasks.task_id) DESC"
-            rows = self.db.execute(f"{SELECT} WHERE task_id IN (SELECT task_id FROM tasks{newest} LIMIT ?){waiting}{newest}",
-                                   (limit or 50,)).fetchall()
+            rows = self.db.execute(f"{SELECT} ORDER BY updated_at DESC, (SELECT MAX(e.rowid) FROM task_events e"
+                                   " WHERE e.task_id = tasks.task_id) DESC LIMIT ?", (limit,)).fetchall()
         return [_row(row) for row in rows]
 
     def agent_dispatches(self, character_id, *, task_id=None, limit=5):

@@ -13,6 +13,18 @@ from sessions.tasks import TaskLedger
 from traces.trace_store import TraceStore
 
 
+def remember_goals(memory):
+    """Goals an earlier version kept apart become agreements in her memory, each once."""
+    with memory.lock:
+        for goal_id, objective in memory.db.execute(
+                "SELECT goal_id, objective FROM personal_goals WHERE state IN ('active','paused')").fetchall():
+            if not memory._suppressed(objective) and memory.db.execute(
+                    "SELECT 1 FROM facts WHERE state='active' AND text=?", (objective,)).fetchone() is None:
+                memory.add(objective, "asserted_by_user", kind="agreement", manual=True)
+            memory.db.execute("DELETE FROM personal_goals WHERE goal_id=?", (goal_id,))
+            memory.db.commit()
+
+
 def start(server, args, store_db, memory, models, mouth_factory, secret_store):
     store_lock, state_dir, errors, attention = store_db.lock, server.state_dir, server.errors, server.attention
     light, awareness = plugins.on("light_ai"), plugins.on("screen_awareness")
@@ -52,6 +64,7 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
         server.tasks = TaskLedger(store_db, lock=store_lock)
         server.tasks.on_change = lambda t: server.feed.publish("task", {"task_id": t["task_id"], "state": t["state"]})
     server.memory = memory
+    remember_goals(memory)
     if server.character is not None:
         server.character_since = memory.character_came(server.character)
     server.focus = Focus(paths.focus(state_dir), clock=lambda: server.clock(),

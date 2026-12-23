@@ -7,12 +7,11 @@ export interface ItemSlotProps {
   icon: ReactNode;
   version: string;
   seen?: boolean;
-  bad?: boolean;
 }
 
-export function ItemSlot({ icon, version, seen, bad }: ItemSlotProps) {
+export function ItemSlot({ icon, version, seen }: ItemSlotProps) {
   return (
-    <span className={styles.slot} data-stub="ItemSlot" data-seen={seen ? '' : undefined} data-bad={bad ? '' : undefined}>
+    <span className={styles.slot} data-stub="ItemSlot" data-seen={seen ? '' : undefined}>
       {icon}
       <small className="num" aria-hidden="true">
         {version}

@@ -599,7 +599,7 @@
       "domain_tools": "资料与产物工具",
       "memory_write_and_journal": "长期记忆与生成记录",
       "automatic_memory_observation_proactive": "自动记忆与现场理解",
-      "goal_and_job_interaction": "目标与后台任务交互",
+      "goal_and_job_interaction": "后台任务交互",
       "parallel_background_tasks": "后台任务并行",
       "clarification_and_approval": "澄清与操作审批",
       "native_shell": "AI 引擎原生执行工具",

@@ -191,9 +191,6 @@
     "quitWarn": "后台服务与桌面角色将一并停止",
     "quit": "退出",
     "keys": "常用入口",
-    "waiting": {
-      "reviews": "待复核"
-    },
     "process": {
       "running": "运行中",
       "starting": "启动中",

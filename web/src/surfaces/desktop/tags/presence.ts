@@ -61,7 +61,7 @@ export function doingOf(p: DesktopPresence | null): string {
  *  nothing before the first. */
 export type DesktopPresence = Partial<DesktopPresenceResponse> & { offline?: boolean };
 
-type Kind = 'questions' | 'approvals' | 'results';
+type Kind = 'questions' | 'approvals';
 
 /** The rows of `kind`, with those past the first 3. */
 export const count = (p: DesktopPresence | null, kind: Kind): number =>

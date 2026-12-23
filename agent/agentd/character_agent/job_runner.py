@@ -61,12 +61,12 @@ class JobRunner:
         self.server.feed.publish('background_job', {**event, 'source':'task_notice', 'not_user_authorization':True,
             'run_id':job['run_id'] if job else None, 'conversation_id':job['conversation_id'] if job else None,
             'character_id':payload.get('character_id'), 'parent_run_id':payload.get('source_run_id')})
-        kind = {'succeeded': 'job_done', 'needs_review': 'job_done', 'failed': 'job_failed'}.get(event['state'])
+        kind = {'succeeded': 'job_done', 'failed': 'job_failed'}.get(event['state'])
         if kind and self.server.behavior is not None:
             self.server.behavior.event(kind)
         if job:
             self.controller.deliveries.produce(job['run_id'])
-            if job['state'] in ('succeeded', 'needs_review', 'failed', 'accepted', 'rejected', 'cancelled'):
+            if job['state'] in ('succeeded', 'failed', 'cancelled'):
                 self.interactions.retire_questions(job['job_id'])
         if self.server.live.active():
             self.server.live.job_updated(event['job_id'], event['state'])
@@ -86,12 +86,10 @@ class JobRunner:
             if all(j['state'] == 'cancelled' for j in jobs):
                 self.server.tasks.transition(task['task_id'], 'cancelled', result={'reason': 'background_work_cancelled', 'background_jobs': ids})
                 return
-            self.server.tasks.transition(task['task_id'], 'returned')
-            self.server.tasks.transition(task['task_id'], 'verifying')
             failed = any(j['state'] in ('failed', 'cancelled', 'interrupted') for j in jobs)
-            self.server.tasks.transition(task['task_id'], 'failed' if failed else 'needs_review',
+            self.server.tasks.transition(task['task_id'], 'failed' if failed else 'succeeded',
                 result={'reason': 'background_work_returned', 'background_jobs': ids,
-                    'validation_scope': 'child_tasks_only', 'child_states': {j['job_id']: j['state'] for j in jobs}})
+                    'child_states': {j['job_id']: j['state'] for j in jobs}})
         self.controller.deliveries.produce(run_id)
 
     def _recover_job(self, job, store=None, reason='process_restarted'):
@@ -99,10 +97,10 @@ class JobRunner:
         run = self.store.get(job['run_id'])
         task = self.server.tasks.get(run['task_id']) if run and run.get('task_id') and self.server.tasks else None
         if run and run['state'] == 'completed' and task:
-            store.settle(job['job_id'], task['state'] if task['state'] in ('succeeded', 'failed', 'needs_review') else 'interrupted',
+            store.settle(job['job_id'], task['state'] if task['state'] in ('succeeded', 'failed') else 'interrupted',
                 {'task_id': task['task_id'], 'recovered': True, 'validation': task['result']}, expected_run_id=job['run_id'])
         else:
-            if task and task['state'] in ('running', 'returned', 'verifying'):
+            if task and task['state'] == 'running':
                 self.server.tasks.transition(task['task_id'], 'interrupted')
             store.settle(job['job_id'], 'interrupted', {'reason': reason}, expected_run_id=job['run_id'])
 
@@ -167,12 +165,12 @@ class JobRunner:
                 private = True
                 system += ('\nThis job has no authorized folder. Files it must produce go to the app\'s own folder through artifact_write, '
                            'which needs no approval; reading or changing the user\'s other files, or running a command, asks the user first. '
-                           'Use task_plan only when the job must produce files: list them in outputs, write them, and check each with artifact_verify. '
+                           'Use task_plan only when the job must produce files: list them in outputs, then write them. '
                            'Otherwise deliver text in the result.')
             else:
                 system += ('\nAuthorized material, to read with your own file tools: '
                            + s.egress.observed(', '.join([f['path'] for f in scope.get('files', [])] + [r['path'] + '/' for r in scope['roots']])) + '.')
-                system += '\nYou may read the authorized material as needed. Use task_plan only when the job must produce files: list them in outputs, write them, and check each with artifact_verify. When you answer from material, put the answer in the result.'
+                system += '\nYou may read the authorized material as needed. Use task_plan only when the job must produce files: list them in outputs, then write them. When you answer from material, put the answer in the result.'
             system +=('\nartifact_write puts files in ' + s.egress.observed(self.workspace.output_folder(p['scope_id'], job['run_id']))
                        + '; when you write any, the first sentence names that folder and the files.')
         else:
@@ -219,7 +217,7 @@ class JobRunner:
             task = s.tasks.get(answer.task_id) if answer.task_id else None
             run = self.store.get(job['run_id']) or {}
             failure = (run.get('result') or {}).get('failure') or {} if answer.error else {}
-            return {'job_state': 'cancelled' if not current() else 'waiting_user' if run.get('state') == 'waiting_user' else 'failed' if answer.error else task['state'] if task else 'needs_review',
+            return {'job_state': 'cancelled' if not current() else 'waiting_user' if run.get('state') == 'waiting_user' else 'failed' if answer.error else task['state'] if task else 'succeeded',
                     'run_id': job['run_id'], 'task_id': answer.task_id, 'reply': answer.text,
                     'error': answer.error, 'reason': failure.get('code') if failure.get('code') in JOB_FAILURE_REASONS else None,
                     'validation': answer.result}
@@ -233,8 +231,6 @@ class JobRunner:
         job = jobs.store.get(ident, private=True)
         if job is None: raise ValueError('unknown_job')
         missing_checkpoint = self.store.load_checkpoint(run_id=job['run_id']) is None
-        if self.tools.ledger.unsettled(job['run_id']): raise ValueError('effect_unknown')
-        if any(e['state'] != 'committed' for e in self.workspace.reconcile(job['run_id'])): raise ValueError('effect_unknown')
         if missing_checkpoint and (self.tools.ledger.effects(job['run_id']) or self.workspace.run_artifacts(job['run_id'])):
             raise ValueError('checkpoint_missing')
         start_fresh = missing_checkpoint and not job['payload'].get('resume_run_id')
@@ -246,16 +242,3 @@ class JobRunner:
         # The job goes on without the answers its earlier runs still wait for; a worker may have started its new run already.
         self.interactions.retire_questions(ident, keep_run=value['run_id'])
         jobs.start(); return value
-
-    def update_goal(self, ident, revision, state):
-        jobs = self.controller.jobs
-        if state == 'completed':
-            for job in jobs.store.list(goal_id=ident, states=('succeeded', 'accepted'), limit=None, private=True):
-                if job['payload'].get('expected_outputs') is None and not self.workspace.run_artifacts(job['run_id']): continue
-                check = self.workspace.verify_run(job['run_id'], job['payload']['scope_id'])
-                if not check.get('ok'): raise ValueError('goal_results_not_current')
-        value = jobs.store.update_goal(ident, revision, state)
-        if state in ('paused', 'cancelled'):
-            for job in jobs.store.list(goal_id=ident, states=('running', 'queued', 'waiting_user'), limit=None):
-                jobs.cancel(job['job_id'], 'goal_' + state, interrupted=state == 'paused')
-        return value

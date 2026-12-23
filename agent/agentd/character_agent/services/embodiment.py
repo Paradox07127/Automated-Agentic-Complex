@@ -5,11 +5,9 @@ import time
 from sessions.registry import PRIORITY
 
 ACTIVE = ('running', 'waiting_user')
-PHASES = {'tool_started': 'running_tool', 'verifying': 'thinking',
-          'verification_failed': 'error', 'needs_review': 'awaiting_input',
-          'waiting_user': 'awaiting_input'}
+PHASES = {'tool_started': 'running_tool', 'waiting_user': 'awaiting_input'}
 OUTCOMES = {'answered': ('done', 'acknowledge'), 'succeeded': ('done', 'celebrate'),
-            'needs_review': ('awaiting_input', 'uncertain'), 'failed': ('error', 'apologize'),
+            'failed': ('error', 'apologize'),
             'background_pending': ('thinking', 'think')}
 RANK = {'awaiting_approval': 0, 'awaiting_input': 1, 'thinking': 2, 'running_tool': 2, 'error': 3, 'background': 5}
 
@@ -74,7 +72,7 @@ def _read_projection(store, character_id, now):
             continue
         meta = json.loads(row['metadata'] or '{}')
         phase = row['phase'] or 'running'
-        if row['open_tool'] and phase not in ('verifying', 'verified', 'needs_review', 'verification_failed'):
+        if row['open_tool']:
             phase = 'tool_started'
             meta['tool'] = row['open_tool']
         state = PHASES.get(phase, 'thinking')
