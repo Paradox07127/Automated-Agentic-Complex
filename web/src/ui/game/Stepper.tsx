@@ -1,32 +1,12 @@
-import { useState, type KeyboardEvent, type MouseEvent as PressEvent, type ReactElement } from 'react';
-import { createPortal } from 'react-dom';
+import { useState, type KeyboardEvent, type MouseEvent as PressEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { placePopup } from '../popup';
-import { useListbox } from '../useListbox';
 import styles from './Stepper.module.css';
 
-/** More values than this: the value between the arrows opens a list of them all. */
-const MENU_OVER = 6;
-const LIST_MAX = 260;
-const place = (r: DOMRect, list: HTMLElement) => ({ ...placePopup(r, r.width, list.scrollHeight, 'left', LIST_MAX), width: r.width });
 /** How far Shift and an arrow go on a number. */
 const BIG = 10;
 
-/** 步进器 ◀ 值 ▶ */
-export type StepperProps = StepperListProps | StepperNumberProps;
-
-export interface StepperListProps {
-  label: string;
-  options: Array<{ value: string; label: string }>;
-  value: string;
-  defaultValue?: string;
-  disabled?: boolean;
-  compact?: boolean;
-  onChange: (value: string) => void;
-}
-
-/** 数字款 ◀ 数 ▶ */
-export interface StepperNumberProps {
+/** 步进器 ◀ 数 ▶ */
+export interface StepperProps {
   label: string;
   value: number;
   min: number;
@@ -34,7 +14,6 @@ export interface StepperNumberProps {
   changed?: boolean;
   disabled?: boolean;
   disabledReason?: string;
-  compact?: boolean;
   onChange: (value: number) => void;
 }
 
@@ -46,13 +25,7 @@ function Chev({ left }: { left?: boolean }) {
   );
 }
 
-export function Stepper(p: StepperNumberProps): ReactElement;
-export function Stepper(p: StepperListProps): ReactElement;
-export function Stepper(p: StepperProps): ReactElement {
-  return 'min' in p ? <NumberStepper {...p} /> : <ListStepper {...p} />;
-}
-
-function NumberStepper({ label, value, min, max, changed, disabled, disabledReason, compact, onChange }: StepperNumberProps) {
+export function Stepper({ label, value, min, max, changed, disabled, disabledReason, onChange }: StepperProps) {
   const { t } = useTranslation('game');
   const [text, setText] = useState<string | null>(null);
   const put = (v: number) => {
@@ -79,8 +52,8 @@ function NumberStepper({ label, value, min, max, changed, disabled, disabledReas
     }
   };
   return (
-    <div className={styles.wrap} data-stub="Stepper" data-size={compact ? 'compact' : undefined} data-changed={changed || undefined}>
-      <div className={styles.step} data-num="" aria-disabled={disabled || undefined} title={disabled ? disabledReason : undefined}>
+    <div className={styles.wrap} data-stub="Stepper" data-changed={changed || undefined}>
+      <div className={styles.step} aria-disabled={disabled || undefined} title={disabled ? disabledReason : undefined}>
         <button type="button" className={styles.ar} tabIndex={-1} aria-label={t('stepper.decrease', { label })} disabled={disabled || value <= min} onClick={by(-1)}>
           <Chev left />
         </button>
@@ -101,86 +74,6 @@ function NumberStepper({ label, value, min, max, changed, disabled, disabledReas
           <Chev />
         </button>
       </div>
-    </div>
-  );
-}
-
-function ListStepper({ label, options, value: current, defaultValue, disabled, compact, onChange }: StepperListProps) {
-  const { t } = useTranslation('game');
-  const i = options.findIndex((o) => o.value === current);
-  const menu = options.length > MENU_OVER;
-  const text = (o: { value: string; label: string } | undefined) => o?.label ?? current;
-
-  const go = (k: number) => {
-    const o = options[k];
-    if (!o || disabled) return;
-    if (o.value !== current) onChange(o.value);
-  };
-  const { open, root, list, trigger, box, row } = useListbox({
-    count: options.length,
-    selected: Math.max(0, i),
-    disabled: disabled || !menu,
-    place,
-    choose: (k) => {
-      go(k);
-      return true;
-    },
-  });
-
-  const onRowKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (list.current?.contains(e.target as Node)) return;
-    const by = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
-    if (!by) return;
-    e.preventDefault();
-    go(i + by);
-  };
-  return (
-    <div className={styles.wrap} data-stub="Stepper" data-size={compact ? 'compact' : undefined}>
-      <div ref={root} role="group" aria-label={label} className={styles.step} data-open={open || undefined} aria-disabled={disabled || undefined} onKeyDown={onRowKey}>
-        <button type="button" className={styles.ar} aria-label={t('stepper.prev', { label })} disabled={disabled || i <= 0} onClick={() => go(i - 1)}>
-          <Chev left />
-        </button>
-        <span className={styles.mid}>
-          {menu ? (
-            <button
-              {...trigger}
-              type="button"
-              className={styles.val}
-              aria-label={t('stepper.value', { label, value: text(options[i]) })}
-            >
-              <span className={styles.text}>{text(options[i])}</span>
-              <i className={styles.caret} aria-hidden="true" />
-            </button>
-          ) : (
-            <span className={styles.val} data-value="">
-              <span className={styles.text}>{text(options[i])}</span>
-            </span>
-          )}
-          <span className={styles.pips} aria-hidden="true">
-            {options.map((o, k) => (
-              <i key={o.value} data-on={k === i || undefined} data-default={o.value === defaultValue || undefined} />
-            ))}
-          </span>
-        </span>
-        <button type="button" className={styles.ar} aria-label={t('stepper.next', { label })} disabled={disabled || i < 0 || i >= options.length - 1} onClick={() => go(i + 1)}>
-          <Chev />
-        </button>
-      </div>
-      {open &&
-        createPortal(
-          <ul {...box} className={styles.list} aria-label={label}>
-            {options.map((o, k) => (
-              <li key={o.value} {...row(k)} className={styles.opt} aria-selected={k === i}>
-                <span className={styles.ix} aria-hidden="true">
-                  {String(k + 1).padStart(2, '0')}
-                </span>
-                <span className={styles.optLabel}>{o.label}</span>
-                {o.value === defaultValue && <span className={styles.dt}>{t('stepper.default')}</span>}
-              </li>
-            ))}
-          </ul>,
-          document.body,
-        )}
     </div>
   );
 }

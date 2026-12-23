@@ -11,7 +11,7 @@ interface ListboxOptions {
   choose: (i: number) => boolean;
 }
 
-/** The list a control opens over the page (Select, Stepper): the row in focus, the keys, and what opens and closes it. */
+/** The list a control opens over the page (Select): the row in focus, the keys, and what opens and closes it. */
 export function useListbox({ count, selected, disabled, place, choose }: ListboxOptions) {
   const [open, setOpen] = useState(false);
   if (open && disabled) setOpen(false);

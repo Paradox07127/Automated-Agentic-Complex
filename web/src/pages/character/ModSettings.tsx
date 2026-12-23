@@ -1,16 +1,16 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useRef, useState } from 'react';
+import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type ModSettingValues } from '../../bridge';
-import { Btn, ErrBar, Chips, Icon, Kbd, SecHead, SRow, Switch } from '../../ui';
-import { FootBar, Stepper } from '../../ui/game';
+import { Btn, Chips, ErrBar, SecHead, SRow } from '../../ui';
+import { FootBar } from '../../ui/game';
 import { useAppTheme } from './useAppTheme';
-import { useCompact } from './compact';
 import type { Toast } from '../../shell/feedback';
 import { shellReason } from '../../domain/errorText';
-import { SHOWN_NAMES, type ModSettingRow } from './modSettingsTable';
+import type { ModSettingRow } from './modSettingsTable';
+import { gameControl } from './settings';
 import { previewLookChanged } from '../../features/character/usePreview';
 import pane from './LookPane.module.css';
-import head from './ModCard.module.css';
 import rowStyles from './SettingRows.module.css';
 import styles from './ModSettings.module.css';
 
@@ -23,329 +23,164 @@ interface ModSettingsProps {
   toast: Toast;
 }
 
-const nameOf = (s: ModSettingRow, v: number) => s.values.find((x) => x.value === v)?.name ?? String(v);
+interface Change {
+  character: string;
+  appearance: string;
+  settings: ModSettingRow[];
+  values: ModSettingValues;
+  done: string;
+  fail: (reason: string) => string;
+}
 
 const GROUPS: ReadonlyArray<NonNullable<ModSettingRow['category']>> = ['clothing', 'accessory', 'hair', 'color', 'other'];
 const groupOf = (s: ModSettingRow) => (GROUPS.some((c) => c === s.category) ? s.category : 'other');
 
-/** The importer names the two values of a part that can be hidden 显示 and 隐藏. */
-const shownValue = (s: ModSettingRow) => {
-  const on = s.values.find((x) => x.name === SHOWN_NAMES.on);
-  const off = s.values.find((x) => x.name === SHOWN_NAMES.off);
-  return s.values.length === 2 && on && off ? { on: on.value, off: off.value } : null;
+/** The two values of a part that is shown or hidden and that the mod does not name. */
+const onOff = (s: ModSettingRow) => {
+  const off = s.values.find((v) => v.hidden);
+  const on = s.values.find((v) => !v.hidden);
+  return s.values.length === 2 && on && off && s.values.every((v) => v.name === undefined) ? { on: on.value, off: off.value } : null;
 };
 
-interface Change {
-  values: Record<string, number>;
-  what: string;
-  done: string;
-  fail: (reason: string) => string;
-  at: string | null;
-}
+const CHANGE = ['mod-settings'];
 
-interface Acts {
-  pick: (s: ModSettingRow, v: number) => void;
-  reset: (title: string, rows: ModSettingRow[], at: string | null) => void;
-  flip: (s: ModSettingRow) => void;
-  step: (s: ModSettingRow, by: -1 | 1) => void;
-  turn: (s: ModSettingRow) => void;
-  send: (c: Change) => void;
-}
+/** Read once each time the pane opens: `avatar_outfit` can change the values meanwhile. */
+const valuesQuery = (character: string) => ({
+  queryKey: ['character', 'mod-settings', character],
+  queryFn: () => getBridge().avatar.modSettings.get({ character }),
+  staleTime: Infinity,
+  gcTime: 0,
+});
 
-export function ModSettings({ character, appearance, settings, ro, toast }: ModSettingsProps) {
+export function ModSettings({ character, appearance: { id }, settings, ro, toast }: ModSettingsProps) {
   const { t } = useTranslation(['character', 'common']);
-  const id = appearance.id;
-  const [stored, setStored] = useState<{ character: string; values: Record<string, ModSettingValues> }>();
-  // Why the stored values could not be read: until a read succeeds the rows are read only, or a change would send defaults for the rest.
-  const [unread, setUnread] = useState<{ character: string; why: string } | null>(null);
-  const [marks, setMarks] = useState<{ appearance: string; notes: Record<string, string>; fail: (Change & { text: string }) | null }>();
-  const [run, setRun] = useState<{ ids: string[]; what: string } | null>(null);
-  const [prev, setPrev] = useState<{ appearance: string; values: Record<string, number> }>();
-  const [cur, setCur] = useState<string>();
-  const [at, setAt] = useState<string>();
-  const [focused, setFocused] = useState<string | null>(null);
-  const compact = useCompact();
+  const qc = useQueryClient();
   const theme = useAppTheme();
-  const root = useRef<HTMLDivElement>(null);
-  const groupRefs = useRef<Record<string, HTMLDivElement | null>>({});
-  // A press or click while a change is applied waits here, tagged with the appearance it was made on; each runs in order once the one before answers.
-  const sending = useRef(false);
-  const queue = useRef<Array<{ of: string; act: (a: Acts) => void }>>([]);
-  const acts = useRef<Acts | null>(null);
-  const place = `${character}\n${appearance.id}`;
-
-  useEffect(() => {
-    while (!sending.current && queue.current.length > 0) {
-      const q = queue.current.shift()!;
-      if (q.of === place && acts.current) q.act(acts.current);
-    }
+  const stored = useQuery(valuesQuery(character));
+  const change = useMutation({
+    mutationKey: CHANGE,
+    // One at a time: each sends the whole set over what the one before it left.
+    scope: { id: 'mod-settings' },
+    mutationFn: async (c: Change) => {
+      const saved = (await qc.ensureQueryData(valuesQuery(c.character))).appearances[c.appearance];
+      return getBridge().avatar.modSettings.set({
+        character: c.character,
+        appearance: c.appearance,
+        values: Object.fromEntries(c.settings.map((s) => [s.id, c.values[s.id] ?? saved?.[s.id] ?? s.default])),
+      });
+    },
+    onSuccess: (res, c) => {
+      qc.setQueryData(valuesQuery(c.character).queryKey, (was: typeof stored.data) => was && { appearances: { ...was.appearances, [c.appearance]: res.values } });
+      previewLookChanged();
+      if (res.adjusted.length === 0) toast(c.done);
+    },
+    onError: (e, c) => toast(c.fail(shellReason(e)), { severity: 'danger' }),
   });
+  const pending = useMutationState({ filters: { mutationKey: CHANGE, status: 'pending' }, select: (m) => m.state.variables as Change });
+  const [at, setAt] = useState<string>();
+  const groupRefs = useRef<Record<string, HTMLElement | null>>({});
 
-  useEffect(() => {
-    let live = true;
-    void getBridge()
-      .avatar.modSettings.get({ character })
-      .then(
-        (res) => {
-          if (!live) return;
-          setStored({ character, values: res.appearances });
-          setUnread(null);
-        },
-        (e: unknown) => {
-          if (!live) return;
-          setStored((x) => (x?.character === character ? x : { character, values: {} }));
-          setUnread({ character, why: shellReason(e) });
-        },
-      );
-    return () => {
-      live = false;
-    };
-  }, [character]);
-
-  acts.current = null;
-  if (stored?.character !== character || settings.length === 0) return null;
-  const value = (s: ModSettingRow) => stored.values[id]?.[s.id] ?? s.default;
-  const mark = marks?.appearance === id ? marks : undefined;
-  const before = prev?.appearance === id ? prev.values : {};
-  const failedRead = unread?.character === character ? unread.why : null;
+  if (stored.isPending) return null;
+  const values: ModSettingValues = Object.assign({}, stored.data?.appearances[id], ...pending.filter((c) => c.character === character && c.appearance === id).map((c) => c.values));
+  const value = (s: ModSettingRow) => values[s.id] ?? s.default;
+  const moved = (s: ModSettingRow) => value(s) !== s.default;
+  const failedRead = stored.isError ? shellReason(stored.error) : null;
   const lockWhy = ro ?? failedRead;
   const off = lockWhy != null;
-  const put = (values: ModSettingValues) => setStored((x) => (x?.character === character ? { ...x, values: { ...x.values, [id]: values } } : x));
+  const adjusted = change.variables?.appearance === id ? change.data?.adjusted : undefined;
 
-  const send = (c: Change) => {
-    const old = stored.values[id] ?? {};
-    const next = Object.fromEntries(settings.map((x) => [x.id, c.values[x.id] ?? value(x)]));
-    const moved = settings.filter((x) => next[x.id] !== value(x));
-    setPrev({ appearance: id, values: { ...before, ...Object.fromEntries(moved.map((x) => [x.id, value(x)])) } });
-    put(next);
-    setMarks({ appearance: id, notes: {}, fail: null });
-    setRun({ ids: moved.map((x) => x.id), what: c.what });
-    sending.current = true;
-    getBridge()
-      .avatar.modSettings.set({ character, appearance: id, values: next })
-      .then(
-        (res) => {
-          put(res.values);
-          previewLookChanged();
-          setMarks({ appearance: id, notes: Object.fromEntries(res.adjusted.map((a) => [a.id, t(`mods.adjusted.${a.reason}`)])), fail: null });
-          if (res.adjusted.length === 0) toast(c.done);
-        },
-        (e: unknown) => {
-          put(old);
-          setPrev({ appearance: id, values: before });
-          setMarks({ appearance: id, notes: {}, fail: { ...c, text: c.fail(shellReason(e)) } });
-        },
-      )
-      .finally(() => {
-        sending.current = false;
-        setRun(null);
-      });
-  };
-  const pick = (s: ModSettingRow, v: number) => {
-    const was = value(s);
-    send({
-      values: { [s.id]: v },
-      what: s.name,
-      done: t('mods.done', { name: s.name, value: nameOf(s, v) }),
-      fail: (w) => t('mods.fail', { name: s.name, reason: w, value: nameOf(s, was) }),
-      at: s.id,
-    });
-  };
-  const reset = (title: string, rows: ModSettingRow[], at: string | null) =>
-    send({
-      values: Object.fromEntries(rows.map((s) => [s.id, s.default])),
-      what: title,
-      done: t('mods.resetDone', { title }),
-      fail: (w) => t('mods.resetFail', { title, reason: w }),
-      at,
-    });
-  const flip = (s: ModSettingRow) => {
-    const v = before[s.id];
-    if (v !== undefined && v !== value(s) && !off) pick(s, v);
-  };
-  const step = (s: ModSettingRow, by: -1 | 1) => {
-    const two = shownValue(s);
-    const x = two ? { value: by < 0 ? two.on : two.off } : s.values[s.values.findIndex((y) => y.value === value(s)) + by];
-    if (x && x.value !== value(s) && !off) pick(s, x.value);
-  };
-  const turn = (s: ModSettingRow) => step(s, value(s) === shownValue(s)?.on ? 1 : -1);
-  acts.current = off ? null : { pick, reset, flip, step, turn, send };
-  const later = (act: (a: Acts) => void) => {
-    if (sending.current) queue.current.push({ of: place, act });
-    else if (acts.current) act(acts.current);
-  };
+  const send = (c: Pick<Change, 'values' | 'done' | 'fail'>) => change.mutateAsync({ character, appearance: id, settings, ...c }).then(() => true, () => false);
 
-  const groups = GROUPS.map((category) => ({ category, title: t(`mods.group.${category}`), rows: settings.filter((s) => groupOf(s) === category) })).filter((g) => g.rows.length > 0);
-  const moved = (s: ModSettingRow) => value(s) !== s.default;
-  const current = cur && settings.some((s) => s.id === cur) ? cur : groups[0]?.rows[0]?.id;
-  const here = at && groups.some((g) => g.category === at) ? at : groups[0]?.category;
-
-  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
-    const row = (e.target as HTMLElement).closest<HTMLElement>('[data-mod-setting]');
-    const s = settings.find((x) => x.id === row?.dataset.modSetting);
-    if (!row || !s) return;
-    const onRow = e.target === row;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      const all = Array.from(root.current?.querySelectorAll<HTMLElement>('[data-mod-setting]') ?? []);
-      all[all.indexOf(row) + (e.key === 'ArrowDown' ? 1 : -1)]?.focus();
-    } else if (onRow && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) later((a) => a.step(s, e.key === 'ArrowLeft' ? -1 : 1));
-    else if (onRow && e.key === ' ' && shownValue(s)) later((a) => a.turn(s));
-    else if (onRow && e.key === 'Enter') row.querySelector<HTMLElement>('[aria-haspopup]')?.click();
-    else if (e.key === 'x' || e.key === 'X') later((a) => a.flip(s));
-    else return;
-    e.preventDefault();
-  };
+  const reset = (title: string, rows: ModSettingRow[]) => (
+    <Btn
+      size="sm"
+      variant={rows === settings ? 'secondary' : 'ghost'}
+      icon="refresh"
+      disabled={off || !rows.some(moved)}
+      disabledReason={rows.some(moved) ? (lockWhy ?? '') : t('mods.atDefault')}
+      onClick={() =>
+        void send({
+          values: Object.fromEntries(rows.map((s) => [s.id, s.default])),
+          done: t('mods.resetDone', { title }),
+          fail: (reason) => t('mods.resetFail', { title, reason }),
+        })
+      }
+    >
+      {rows === settings ? t('mods.resetAll') : t('common:actions.resetToDefault')}
+    </Btn>
+  );
 
   const control = (s: ModSettingRow) => {
-    const two = shownValue(s);
-    if (two)
-      return (
-        <Switch label={s.name} checked={value(s) === two.on} disabled={off} onChange={(on) => later((a) => a.pick(s, on ? two.on : two.off))} />
-      );
-    return (
-      <Stepper
-        label={s.name}
-        compact={compact}
-        options={s.values.map((x) => ({ value: String(x.value), label: x.name }))}
-        value={String(value(s))}
-        defaultValue={String(s.default)}
-        disabled={off}
-        onChange={(v) => {
-          // An arrow is one step from what the queue leaves, not from what is on screen now.
-          const by = s.values.findIndex((y) => String(y.value) === v) - s.values.findIndex((y) => y.value === value(s));
-          later((a) => (by === 1 || by === -1 ? a.step(s, by) : a.pick(s, Number(v))));
-        }}
-      />
+    const two = onOff(s);
+    const options = s.values.map((v) => ({
+      value: String(v.value),
+      label: v.name ?? (v.hidden ? t('mods.value.hidden') : s.values.length === 2 && s.values.some((x) => x.hidden) ? t('mods.value.shown') : t('mods.value.option', { n: v.value + 1 })),
+    }));
+    const nameOf = (v: number) => options.find((o) => o.value === String(v))?.label ?? String(v);
+    const was = nameOf(value(s));
+    return gameControl(
+      { id: s.id, label: s.name, kind: two ? 'toggle' : 'select', default: s.default, restart: 'none', options },
+      two ? value(s) === two.on : value(s),
+      off,
+      (picked) => {
+        const v = two ? (picked ? two.on : two.off) : Number(picked);
+        return send({
+          values: { [s.id]: v },
+          done: t('mods.done', { name: s.name, value: nameOf(v) }),
+          fail: (reason) => t('mods.fail', { name: s.name, reason, value: was }),
+        });
+      },
     );
   };
 
-  const failBar = (where: string | null) =>
-    mark?.fail && mark.fail.at === where ? (
-      <div className={styles.err}>
-        <span className={styles.errTag} aria-hidden="true">
-          ROLLBACK
-        </span>
-        <span role="alert">{mark.fail.text}</span>
-        <Btn size="sm" variant="ghost" icon="refresh" disabled={off} disabledReason={lockWhy ?? ''} onClick={() => mark.fail && later((a) => a.send(mark.fail!))}>
-          {t('mods.retry')}
-        </Btn>
-      </div>
-    ) : null;
-
-  const sync = ro ?? (failedRead ? t('mods.sync.unread') : run ? t('mods.sync.applying', { what: run.what }) : mark?.fail ? t('mods.sync.failed') : t('mods.sync.ok'));
-  const anyMoved = settings.some(moved);
+  const groups = GROUPS.map((category) => ({ category, title: t(`mods.group.${category}`), rows: settings.filter((s) => groupOf(s) === category) })).filter((g) => g.rows.length > 0);
 
   return (
-    <div ref={root} className={`${pane.look} ${styles.mods}`} role="group" aria-label={t('mods.label')} data-off={off || undefined} onKeyDown={onKey}>
+    <div className={pane.look} role="group" aria-label={t('mods.label')}>
       <div className={pane.scroll}>
         {failedRead && <ErrBar message={t('mods.readFailed', { error: failedRead })} />}
-        {failBar(null)}
         <Chips
           label={t('mods.jump')}
           options={groups.map((g) => ({ value: g.category, label: g.title, count: g.rows.length, changed: g.rows.some(moved) }))}
-          value={here ?? null}
+          value={at ?? groups[0]?.category ?? null}
           onPick={(c) => {
             setAt(c);
             groupRefs.current[c]?.scrollIntoView({ block: 'start' });
           }}
         />
-        {groups.map((g) => {
-          const changed = g.rows.filter(moved).length;
-          return (
-            <div
-              key={g.category}
-              ref={(el) => {
-                groupRefs.current[g.category] = el;
-              }}
-              className={styles.group}
-              role="group"
-              aria-label={g.title}
-              data-mod-group={g.category}
-            >
-              <SecHead
-                title={g.title}
-                right={
-                  <Btn size="sm" variant="ghost" icon="refresh" disabled={off || changed === 0} disabledReason={changed ? (lockWhy ?? '') : t('mods.atDefault')} onClick={() => later((a) => a.reset(g.title, g.rows, `group:${g.category}`))}>
-                    {t('common:actions.resetToDefault')}
-                  </Btn>
-                }
-              />
-              {failBar(`group:${g.category}`)}
+        {groups.map((g) => (
+          <section
+            key={g.category}
+            ref={(el) => {
+              groupRefs.current[g.category] = el;
+            }}
+            className={styles.group}
+            aria-label={g.title}
+            onFocus={() => setAt(g.category)}
+          >
+            <SecHead title={g.title} right={reset(g.title, g.rows)} />
+            <div className={styles.rows} data-theme={theme ?? 'dark'}>
               {g.rows.map((s) => {
-                const note = mark?.notes[s.id];
-                const was = before[s.id];
-                const busy = run?.ids.includes(s.id);
-                const fail = mark?.fail?.at === s.id;
+                const note = adjusted?.find((a) => a.id === s.id);
                 return (
-                  <div key={s.id}>
-                    <div
-                      className={styles.slot}
-                      data-theme={theme ?? 'dark'}
-                      data-mod-setting={s.id}
-                      data-changed={moved(s) || undefined}
-                      data-busy={busy || undefined}
-                      data-fail={fail || undefined}
-                      data-icon={s.icon ? '' : undefined}
-                      tabIndex={s.id === current ? 0 : -1}
-                      onFocus={(e) => {
-                        setCur(s.id);
-                        setAt(g.category);
-                        if (e.target === e.currentTarget) setFocused(s.id);
-                      }}
-                      onBlur={(e) => e.target === e.currentTarget && setFocused(null)}
-                    >
-                      {s.icon && <img className={styles.icon} src={s.icon} alt="" />}
-                      <SRow
-                        id={`mod-${s.id}`}
-                        title={s.name}
-                        className={rowStyles.row}
-                        desc={busy ? t('mods.applying') : note}
-                        data-focused={focused === s.id || undefined}
-                        data-state={busy ? 'busy' : fail ? 'fail' : undefined}
-                        control={
-                          <>
-                            {was !== undefined && was !== value(s) && !busy && (
-                              <button type="button" className={styles.flip} disabled={off} onClick={() => later((a) => a.flip(s))}>
-                                <Icon name="sync" size={12} />
-                                {t('mods.compare', { value: nameOf(s, was) })}
-                                <kbd aria-hidden="true">X</kbd>
-                              </button>
-                            )}
-                            {control(s)}
-                          </>
-                        }
-                      />
-                    </div>
-                    {failBar(s.id)}
-                  </div>
+                  <SRow
+                    key={s.id}
+                    id={`mod-${s.id}`}
+                    title={s.name}
+                    tone={theme === 'light' ? undefined : 'dark'}
+                    className={rowStyles.row}
+                    marks={s.icon && <img className={styles.icon} src={s.icon} alt="" />}
+                    desc={note && t(`mods.adjusted.${note.reason}`)}
+                    descTone="attention"
+                    control={control(s)}
+                  />
                 );
               })}
             </div>
-          );
-        })}
+          </section>
+        ))}
       </div>
-      <div data-mod-top="">
-        <FootBar
-          label={t('look.actions')}
-          hint={
-            <span className={head.foot}>
-              <span className={head.keys}>
-                <Kbd variant="bar" items={[{ keys: ['↑↓'], label: t('mods.keys.row') }, { keys: ['←→'], label: t('mods.keys.value') }, { keys: ['X'], label: t('mods.keys.compare') }]} />
-              </span>
-              <span className={head.sync} role="status" data-sync={off ? 'ro' : run ? 'busy' : mark?.fail ? 'fail' : 'ok'}>
-                <i aria-hidden="true" />
-                {sync}
-              </span>
-            </span>
-          }
-          actions={
-            <Btn size="sm" variant="secondary" icon="refresh" disabled={off || !anyMoved} disabledReason={anyMoved ? (lockWhy ?? '') : t('mods.atDefault')} onClick={() => later((a) => a.reset(t('mods.allSwitches'), settings, null))}>
-              {t('mods.resetAll')}
-            </Btn>
-          }
-        />
-      </div>
+      <FootBar label={t('look.actions')} actions={reset(t('mods.allSwitches'), settings)} />
     </div>
   );
 }

@@ -402,7 +402,7 @@ export interface CharacterModSettingsResponse {
       id?: string;
       name?: string;
       category?: string;
-      values?: Array<{ value: number; name: string }>;
+      values?: Array<{ value: number; name?: string; hidden?: boolean }>;
       default?: number;
       icon?: string;
     }>;

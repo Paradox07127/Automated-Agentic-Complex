@@ -39,11 +39,13 @@
                       },
                       "name": {
                         "type": "string"
+                      },
+                      "hidden": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
-                      "value",
-                      "name"
+                      "value"
                     ]
                   }
                 },
@@ -93,6 +95,20 @@
                 {
                   "value": 1,
                   "name": "脱"
+                }
+              ]
+            },
+            {
+              "id": "bag",
+              "name": "挎包",
+              "default": 0,
+              "values": [
+                {
+                  "value": 0
+                },
+                {
+                  "value": 1,
+                  "hidden": true
                 }
               ]
             }

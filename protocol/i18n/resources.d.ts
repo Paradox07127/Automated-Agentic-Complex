@@ -1052,26 +1052,17 @@ export interface Resources {
       "fail": "「{{name}}」未能更改：{{reason}}，已还原为「{{value}}」",
       "resetDone": "「{{title}}」已恢复默认",
       "resetFail": "「{{title}}」未能恢复默认：{{reason}}",
-      "retry": "重试",
-      "sync": {
-        "unread": "无法读取已保存的设置（当前只读）",
-        "applying": "正在应用「{{what}}」…",
-        "failed": "上次修改未生效，已恢复原值",
-        "ok": "设置与实时显示一致"
-      },
       "label": "模组设置",
       "resetAll": "全部恢复默认",
       "atDefault": "已是默认",
       "allSwitches": "全部开关",
       "readFailed": "读取模组设置失败：{{error}}",
       "jump": "跳到类别",
-      "keys": {
-        "row": "选行",
-        "value": "换值",
-        "compare": "对比上一值"
-      },
-      "applying": "应用中",
-      "compare": "对比「{{value}}」"
+      "value": {
+        "shown": "显示",
+        "hidden": "隐藏",
+        "option": "选项 {{n}}"
+      }
     },
     "motionTable": {
       "noPlay": "由行为触发 │ 不支持单独预览",
@@ -3989,11 +3980,7 @@ export interface Resources {
     },
     "stepper": {
       "decrease": "{{label}}：减少",
-      "increase": "{{label}}：增加",
-      "prev": "{{label}}：上一个",
-      "next": "{{label}}：下一个",
-      "value": "{{label}}：{{value}}",
-      "default": "默认"
+      "increase": "{{label}}：增加"
     }
   };
   "guide": {
