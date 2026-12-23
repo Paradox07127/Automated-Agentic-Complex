@@ -72,7 +72,7 @@ export const nodePorts: PackagedPorts = {
   },
 };
 
-/** The window a launch shows while it prepares (index.ts). */
+/** The window a launch shows while it prepares (index.ts); `close` does nothing when it was not opened. */
 export interface PreparingView {
   open(): void;
   close(): void;
@@ -134,22 +134,15 @@ type PackagedOptions = { resources: string; supportBase: string; agentdStateDir:
  * and writes config.json: managed paths recomputed on every launch, user settings and a user's catalog kept, the old file
  * backed up first. Throws ConfigError when the components, the seed or the prospective config are unusable; config.json is
  * unchanged then. Null without distribution.json. `agentdStateDir` is the app's own id's; another id's is `agentd-<id>` beside it.
- * `view` opens once `delayMs` has passed, and is closed before this settles.
+ * `view` opens once PREPARING_DELAY_MS has passed, and is closed before this settles.
  */
-export async function preparePackaged(options: PackagedOptions, ports: PackagedPorts = nodePorts, view: PreparingView | null = null,
-  delayMs = PREPARING_DELAY_MS): Promise<PackagedLaunch | null> {
-  let shown = false;
-  const show = () => {
-    if (shown || view === null) return;
-    shown = true;
-    view.open();
-  };
-  const timer = setTimeout(show, delayMs);
+export async function preparePackaged(options: PackagedOptions, ports: PackagedPorts = nodePorts, view: PreparingView | null = null): Promise<PackagedLaunch | null> {
+  const timer = setTimeout(() => view?.open(), PREPARING_DELAY_MS);
   try {
     return await prepare(options, ports);
   } finally {
     clearTimeout(timer);
-    if (shown) view!.close();
+    view?.close();
   }
 }
 

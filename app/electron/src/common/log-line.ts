@@ -5,7 +5,7 @@ import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 import { isAgentdError, isCompanionError } from './diagnostics.ts';
 import { parseJson } from './json.ts';
 
-/** `dir`: `support` is `<support dir>/logs`, `web` the pages' logs dir (config.ts `webLogsDir`), `agentd` agentd's state dir
+/** `dir`: `support` is `<support dir>/logs`, `web` the pages' logs dir (log.ts `webLogs`), `agentd` agentd's state dir
  *  (config.ts `agentdStateDir`). `voice` and `voiceText` are the stdout and stderr of agentd's gsv_server and text sidecar
  *  (gsv_cpp_proc.py). */
 export const LOG_SOURCES: ReadonlyArray<{ id: LogSourceId; file: string; dir: 'support' | 'web' | 'agentd' }> = [

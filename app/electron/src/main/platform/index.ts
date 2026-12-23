@@ -54,7 +54,7 @@ export function defaultDirs(platform: NodeJS.Platform = process.platform, env: N
 }
 
 /** The pids of `netstat -a -n -o`'s TCP rows on local `port` without a remote port, the listening ones in any language. */
-export function netstatListeners(stdout: string, port: number): number[] {
+function netstatListeners(stdout: string, port: number): number[] {
   const pids = stdout.split(/\r?\n/).map((l) => /^\s*TCP\s+\S+:(\d+)\s+\S+:(\d+)\s.*?(\d+)\s*$/i.exec(l))
     .filter((m) => m !== null && Number(m[1]) === port && m[2] === '0').map((m) => Number(m![3]));
   return [...new Set(pids)];
@@ -414,7 +414,7 @@ export function localPath(path: string, platform: NodeJS.Platform = process.plat
 }
 
 /** Where `wt.exe`, Windows Terminal's App Execution Alias, may be: each `PATH` directory, then the aliases' own folder. */
-export function windowsTerminalPaths(env: Readonly<Record<string, string | undefined>>): string[] {
+function windowsTerminalPaths(env: Readonly<Record<string, string | undefined>>): string[] {
   const dirs = (env.PATH ?? '').split(';').map((d) => d.replaceAll('"', '')).filter((d) => d !== '');
   return [...dirs, win32.join(windowsFolders(env).localAppData, 'Microsoft', 'WindowsApps')].map((d) => win32.join(d, 'wt.exe'));
 }
@@ -498,7 +498,7 @@ export type Overlay = PanelKind | 'resize' | 'camera' | 'title' | 'annotate' | '
  * front. Windows has no levels: every overlay is topmost alike and a shown one stays where it was in the order, so
  * `makeOverlay` raises the shown overlays by these levels; the avatar window goes topmost behind them.
  */
-export const OVERLAY_LEVELS: Readonly<Record<Overlay, number>> = {
+const OVERLAY_LEVELS: Readonly<Record<Overlay, number>> = {
   bubble: 1, chip: 1, title: 1, cards: 1, dock: 2, annotate: 3, resize: 4, camera: 4, cmd: 76, console: 76,
 };
 

@@ -6,7 +6,7 @@ import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 import type { RegistryPort } from '../browser-host.ts';
 
-export const NOTIFICATION_KEYS = 'HKCU\\Software\\Classes\\AppUserModelId';
+const NOTIFICATION_KEYS = 'HKCU\\Software\\Classes\\AppUserModelId';
 
 /** Whether `executable` is in the directory of Velopack's Portable.zip, which has `.portable` beside `current`. */
 export function portableWindowsCopy(executable: string, platform: ShellPlatform): boolean {

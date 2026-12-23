@@ -19,7 +19,6 @@ export interface SingleInstanceOptions {
   ready: Promise<void>;
   /** Shows and focuses the main window, opening it when there is none. */
   showMain(): void;
-  pid: number;
   appPath: string;
   log(line: string): void;
   /** Free bytes on the disk of `userData`; null when unknown. */
@@ -36,14 +35,14 @@ export function singleInstance(o: SingleInstanceOptions): boolean {
   if (!o.requestLock()) {
     const free = o.freeBytes();
     if (free !== null && free < FULL_DISK_BYTES && !o.lockHeld()) {
-      o.log(`NO_SPACE pid=${o.pid} app=${o.appPath}: the single-instance lock cannot be made, the disk is full`);
+      o.log(`NO_SPACE pid=${process.pid} app=${o.appPath}: the single-instance lock cannot be made, the disk is full`);
       // Written before the alert, which the caller's exit follows; on a disk too full for it, on stderr.
       flushLogsSync(true);
       const lng = o.language();
       o.alert(i18n.t('appMain:diskFull.title', { lng }), i18n.t('appMain:diskFull.detail', { lng }));
       return false;
     }
-    o.log(`LOCKED pid=${o.pid} app=${o.appPath}: another instance holds the single-instance lock`);
+    o.log(`LOCKED pid=${process.pid} app=${o.appPath}: another instance holds the single-instance lock`);
     return false;
   }
   const show = () => { void o.ready.then(() => o.showMain()); };

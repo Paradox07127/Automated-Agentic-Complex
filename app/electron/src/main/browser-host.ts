@@ -40,11 +40,12 @@ export function regExe(env: NodeJS.ProcessEnv = process.env): RegistryPort {
 
 /** Takes `keys` away before Velopack's uninstaller ends the process, which it does as soon as its hook returns; a key that
  *  is not there is passed over. */
-export function removeHostKeysSync(keys: readonly string[], remove: (key: string) => void = (key) =>
-  execFileSync(win32.join(windowsFolders(process.env).systemRoot, 'System32', 'reg.exe'), ['delete', key, '/f'],
-    { windowsHide: true, stdio: 'ignore' })): void {
+export function removeHostKeysSync(keys: readonly string[]): void {
+  const reg = win32.join(windowsFolders(process.env).systemRoot, 'System32', 'reg.exe');
   for (const key of keys) {
-    try { remove(key); } catch { /* not there */ }
+    try {
+      execFileSync(reg, ['delete', key, '/f'], { windowsHide: true, stdio: 'ignore' });
+    } catch { /* not there */ }
   }
 }
 
@@ -56,7 +57,7 @@ export function manifestDirs(): RegistryPort {
   };
 }
 
-export interface BrowserHostOptions {
+interface BrowserHostOptions {
   /** `<support>/native-host` gets the manifest and the `.cmd` it names. */
   supportDir: string;
   agentdStateDir: string;
@@ -71,7 +72,6 @@ export interface BrowserHostOptions {
   platform: ShellPlatform;
   log(line: string): void;
 }
-
 
 /** Registers the host for the browsers when `on` and the script is there; else takes a registration made before away. */
 export async function syncBrowserHost(on: boolean, o: BrowserHostOptions): Promise<void> {

@@ -38,27 +38,14 @@ export const SERVICE_TIMING = {
   urlRecheck: 60,
 } as const;
 
-
-/** ssh arguments forwarding each of `ports` (duplicates dropped) from `host` to the same port on this machine. */
-export function tunnelArguments(host: string, ports: number[], platform: ShellPlatform = shellPlatform(), env: NodeJS.ProcessEnv = process.env): string[] {
-  const forwards = [...new Set(ports)].flatMap((p) => ['-L', `127.0.0.1:${p}:127.0.0.1:${p}`]);
-  return [sshPath(platform, env), '-N', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '-o', 'ExitOnForwardFailure=yes',
-    '-o', 'ServerAliveInterval=15', '-o', 'GatewayPorts=no', ...forwards, '--', host];
-}
-
-/** ssh's argv running `script action` on `host`. */
-function remoteArguments(host: string, script: string, action: RemoteAction, platform: ShellPlatform = shellPlatform(),
-  env: NodeJS.ProcessEnv = process.env): string[] {
-  return [sshPath(platform, env), '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '--', host, script, action];
+/** ssh's argv forwarding `port` from `host` to the same port on this machine. */
+function tunnelArguments(host: string, port: number, platform: ShellPlatform): string[] {
+  return [sshPath(platform, process.env), '-N', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '-o', 'ExitOnForwardFailure=yes',
+    '-o', 'ServerAliveInterval=15', '-o', 'GatewayPorts=no', '-L', `127.0.0.1:${port}:127.0.0.1:${port}`, '--', host];
 }
 
 /** parent_watch.py's first stderr line when it could not start its command (its CANNOT_RUN). */
 const CANNOT_RUN = 'parent_watch: cannot run';
-
-/** `python`'s arguments running `script` around `command`, after `pythonFlags` (platform/index.ts `pythonFlags`, as agentd's). */
-function watcherArguments(script: string, command: string[], pythonFlags: string[] = []): string[] {
-  return [...pythonFlags, script, '--parent-pid', String(process.pid), '--', ...command];
-}
 
 /** Whether something accepts a TCP connection at `url`'s host and port. */
 function urlListens(url: string, port: number): Promise<boolean> {
@@ -79,15 +66,14 @@ const SUCCESS: Record<RemoteAction, string[]> = { ensure: ['ready'], stop: ['sto
 
 /** Runs `script action` on `host` over ssh, killed when `signal` aborts; a timeout, an abort or a missing ssh reads as a
  *  failed line. */
-function runRemote(host: string, script: string, action: RemoteAction, platform: ShellPlatform = shellPlatform(),
-  signal?: AbortSignal): Promise<RemoteReply> {
-  const [file, ...args] = remoteArguments(host, script, action, platform);
+function runRemote(host: string, script: string, action: RemoteAction, platform: ShellPlatform,
+  signal: AbortSignal): Promise<RemoteReply> {
   const timeout = (action === 'ensure' ? SERVICE_TIMING.ensure : SERVICE_TIMING.remote) * 1000;
   return new Promise((resolve) => {
-    execFile(file!, args, { windowsHide: true, timeout, ...(signal !== undefined && { signal }) }, (error, stdout) => {
+    execFile(sshPath(platform, process.env), ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '--', host, script, action], { windowsHide: true, timeout, signal }, (error, stdout) => {
       const first = String(stdout).split(/\r?\n/)[0]!.trim();
       const status = error === null ? 0 : typeof error.code === 'number' ? error.code : null;
-      const line = first !== '' ? first : signal?.aborted ? 'fail aborted' : error?.killed ? 'fail timeout' : `fail exit ${status ?? error?.code ?? '?'}`;
+      const line = first !== '' ? first : signal.aborted ? 'fail aborted' : error?.killed ? 'fail timeout' : `fail exit ${status ?? error?.code ?? '?'}`;
       resolve({ ok: status === 0 && SUCCESS[action].includes(first.split(' ')[0]!), line });
     });
   });
@@ -110,7 +96,7 @@ export interface ServiceOptions {
   /** The listeners on a port that is not free; tests give a fake. */
   listeners?: (port: number) => Promise<Listener[]>;
   /** The record's remote `start_script`, ended when `signal` aborts; tests give a fake. */
-  remote?: (host: string, script: string, action: RemoteAction, signal?: AbortSignal) => Promise<RemoteReply>;
+  remote?: (host: string, script: string, action: RemoteAction, signal: AbortSignal) => Promise<RemoteReply>;
   /** Default the shell's own; tests give the other. */
   platform?: ShellPlatform;
   /** Multiplies every delay but the listen deadline; tests shorten them. */
@@ -136,7 +122,6 @@ export class ServiceSupervisor {
   private child: ChildProcess | null = null;
   // Bumped whenever the current process is abandoned; stale exit handlers, checks and timers compare against it.
   private generation = 0;
-  private readonly quitReasons = new Map<number, { reason: string; logged: boolean }>();
   private startedAt = 0;
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
   private stopping: Promise<void> | undefined;
@@ -251,12 +236,9 @@ export class ServiceSupervisor {
     return this.remote('stop');
   }
 
-  /** `services.restart`: `end`, then `begin`. */
+  /** `services.restart`: `end`, then `begin`, which refuses with the plug-in off: then nothing is stopped either. */
   async again(): Promise<ServiceActionResult> {
-    if (!this.supervised) return { ok: false, error: 'not_supervised', line: null };
-    // begin would refuse after end stopped it.
-    if (this.pluginOff) return { ok: false, error: 'plugin_off', line: null };
-    await this.end();
+    if (this.supervised && !this.pluginOff) await this.end();
     return this.begin();
   }
 
@@ -341,32 +323,23 @@ export class ServiceSupervisor {
     // A later start abandons this one's checks and rechecks.
     this.generation += 1;
     const gen = this.generation;
-    if (r.mode === 'ssh') {
-      if (!(await portAvailable(port))) {
-        const listeners = await (this.options.listeners ?? ((p: number) => portListeners(p, this.platform)))(port);
-        if (gen !== this.generation) return;
-        if (!ownSshListeners(listeners, this.platform)) return this.setState({ kind: 'failed', reason: i18n.t('appMain:services.portInUse', { port }) });
-        this.setState({ kind: 'external' });
-        this.after(SERVICE_TIMING.externalRecheck, () => {
-          if (gen === this.generation && this.slot.kind === 'external') void this.startService();
-        });
-        return;
-      }
-      if (gen !== this.generation) return;
-      const command = tunnelArguments(r.ssh_host, [port], this.platform);
-      // ExitOnForwardFailure ends ssh when it cannot listen, so a listening port is a forward that works.
-      if (await this.launch(watcherArguments(this.options.watcherScript, command, this.options.pythonFlags), undefined, command[0]!)) this.runningOnceListening(r.url, port);
-      return;
-    }
+    const local = r.mode === 'local';
     if (!(await portAvailable(port))) {
-      if (gen === this.generation) this.setState({ kind: 'failed', reason: i18n.t('appMain:services.portInUse', { port }) });
+      const ours = !local && ownSshListeners(await (this.options.listeners ?? ((p: number) => portListeners(p, this.platform)))(port), this.platform);
+      if (gen !== this.generation) return;
+      if (!ours) return this.setState({ kind: 'failed', reason: i18n.t('appMain:services.portInUse', { port }) });
+      this.setState({ kind: 'external' });
+      this.after(SERVICE_TIMING.externalRecheck, () => {
+        if (gen === this.generation && this.slot.kind === 'external') void this.startService();
+      });
       return;
     }
-    if (r.cwd !== '' && !existsSync(r.cwd)) return this.setState({ kind: 'failed', reason: i18n.t('appMain:services.cwdMissing', { cwd: r.cwd }) });
     if (gen !== this.generation) return;
-    // argv as it is, no shell, on either platform.
-    if (!(await this.launch(watcherArguments(this.options.watcherScript, r.command, this.options.pythonFlags), r.cwd === '' ? undefined : r.cwd, r.command[0]!))) return;
-    this.runningOnceListening(r.url, port);
+    if (local && r.cwd !== '' && !existsSync(r.cwd)) return this.setState({ kind: 'failed', reason: i18n.t('appMain:services.cwdMissing', { cwd: r.cwd }) });
+    // argv as it is, no shell, on either platform. ExitOnForwardFailure ends ssh when it cannot listen, so a listening port
+    // is a forward that works.
+    const command = local ? r.command : tunnelArguments(r.ssh_host, port, this.platform);
+    if (await this.launch(command, local && r.cwd !== '' ? r.cwd : undefined)) this.runningOnceListening(r.url, port);
   }
 
   /** Checks every SERVICE_TIMING.listenPoll whether the process just launched listens at `url`, then marks it running;
@@ -389,18 +362,17 @@ export class ServiceSupervisor {
     void poll();
   }
 
-  /** Spawns `config.python` with `args`, each output line appended to `<support>/logs/services.log`; false (and failed)
-   *  when it cannot. Failed, not restarted, when parent_watch.py could not start `program`. */
-  private async launch(args: string[], cwd: string | undefined, program: string): Promise<boolean> {
+  /** Runs `command` under parent_watch.py, each output line appended to `<support>/logs/services.log`; false (and failed)
+   *  when it cannot. Failed, not restarted, when parent_watch.py could not start it. */
+  private async launch(command: string[], cwd: string | undefined): Promise<boolean> {
     this.setState({ kind: 'starting' });
     this.generation += 1;
-    const gen = this.generation;
-    const executable = this.current.python;
-    const began = performance.now();
-    this.startedAt = began;
+    const gen = this.generation, executable = this.current.python;
+    const args = [...this.options.pythonFlags ?? [], this.options.watcherScript, '--parent-pid', String(process.pid), '--', ...command];
+    this.startedAt = performance.now();
     let child: ChildProcess;
     try {
-      child = spawn(executable, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], ...(cwd !== undefined && { cwd }) });
+      child = spawn(executable, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], cwd });
     } catch (e) {
       this.setState({ kind: 'failed', reason: launchFailure((e as NodeJS.ErrnoException).code, executable) });
       return false;
@@ -436,13 +408,8 @@ export class ServiceSupervisor {
       return false;
     }
     child.once('exit', (code, signal) => {
-      const quit = this.quitReasons.get(gen);
-      this.quitReasons.delete(gen);
-      const outcome = quit !== undefined
-        ? `closed(quit) child=${this.id} reason=${quit.reason}`
-        : `exit child=${this.id} ${signal !== null ? `signal=${constants.signals[signal] ?? signal}` : `status=${code}`}`;
-      if (quit?.logged !== true) this.log(`${outcome} runtime=${((performance.now() - began) / 1000).toFixed(3)}s`);
       if (gen !== this.generation) return;
+      this.log(`exit child=${this.id} ${signal !== null ? `signal=${constants.signals[signal] ?? signal}` : `status=${code}`} runtime=${this.runtime()}`);
       this.generation += 1;
       this.child = null;
       if (code !== 126 && code !== 127) return this.handleCrash();
@@ -450,7 +417,7 @@ export class ServiceSupervisor {
       const ended = this.generation;
       void cannotRun.then((cannot) => {
         if (ended !== this.generation) return;
-        if (cannot) this.setState({ kind: 'failed', reason: launchFailure(code === 127 ? 'ENOENT' : 'EACCES', program) });
+        if (cannot) this.setState({ kind: 'failed', reason: launchFailure(code === 127 ? 'ENOENT' : 'EACCES', command[0]!) });
         else this.handleCrash();
       });
     });
@@ -468,22 +435,20 @@ export class ServiceSupervisor {
     });
   }
 
+  /** The current process's seconds since its launch. */
+  private runtime(): string {
+    return `${((performance.now() - this.startedAt) / 1000).toFixed(3)}s`;
+  }
+
   private async stopNow(reason: string): Promise<void> {
     const child = this.child;
-    const live = child !== null && running(child);
     // Cancels checks and retries before waiting for the process.
-    if (live) this.quitReasons.set(this.generation, { reason, logged: false });
-    const gen = this.generation;
     this.generation += 1;
     for (const timer of this.timers) clearTimeout(timer);
     this.timers.clear();
-    if (child !== null && live) {
+    if (child !== null && running(child)) {
       await stopChild(child, () => child.kill('SIGTERM'), SERVICE_TIMING.stop * 1000 * this.scale);
-    }
-    const quit = this.quitReasons.get(gen);
-    if (quit !== undefined && !quit.logged) {
-      this.log(`closed(quit) child=${this.id} reason=${quit.reason} runtime=${((performance.now() - this.startedAt) / 1000).toFixed(3)}s`);
-      quit.logged = true;
+      this.log(`closed(quit) child=${this.id} reason=${reason} runtime=${this.runtime()}`);
     }
     this.child = null;
     this.reachable = null;

@@ -204,7 +204,7 @@ export interface LaunchContext {
 /** The credential reference path of voice service `id`, shared with agentd (C10). */
 export const serviceTokenFile = (supportDir: string, id: 'tts' | 'tts_api' | 'tts_openai' | 'tts_breeze') => `${supportDir}/${id}-token`;
 
-/** sockaddr_un's 104 bytes less the NUL; the helper's ControlListen.maxPathBytes. */
+/** sockaddr_un's 104 bytes less the NUL. */
 export const MAX_SOCKET_PATH = 103;
 
 /** FNV-1a 64 of the UTF-8 bytes, as 16 hex digits. */

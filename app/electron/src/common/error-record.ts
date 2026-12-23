@@ -25,8 +25,6 @@ export interface ErrorInput {
   code: ErrorCode;
   message: string;
   detail?: string;
-  turn_id?: string;
-  trace_id?: string;
   req?: string;
 }
 
@@ -85,9 +83,7 @@ export class ErrorLog {
   }
 
   private line(e: ErrorInput, at: number, count: number): void {
-    const r: ErrorRecord = { t: new Date(at).toISOString(), component: e.component, code: e.code, message: e.message,
-      ...(e.detail !== undefined && { detail: e.detail }), ...(e.turn_id !== undefined && { turn_id: e.turn_id }),
-      ...(e.trace_id !== undefined && { trace_id: e.trace_id }), ...(e.req !== undefined && { req: e.req }), count };
+    const r: ErrorRecord = { t: new Date(at).toISOString(), ...e, count };
     this.write(`${JSON.stringify(r)}\n`);
   }
 }

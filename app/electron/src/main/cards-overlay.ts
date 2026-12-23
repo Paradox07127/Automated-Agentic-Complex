@@ -12,7 +12,7 @@ import { InteractiveOverlay, type OverlayOptions, type Region } from './interact
 import { watch } from './ops/events.ts';
 
 /** `cards.onSeat`: where the renderer draws her, in the page (CSS px, top-left origin). */
-export interface CardsSeat {
+interface CardsSeat {
   /** Her head; the page puts her HP over it. */
   head: Region;
   /** Her cards on the table; the page puts her points under them. */
@@ -20,9 +20,7 @@ export interface CardsSeat {
 }
 
 /** No `presses`: a press outside the keys must not take the table down. */
-export interface CardsOverlayOptions extends Omit<OverlayOptions, 'presses'> {
-  /** `stack.html#/cards`. */
-  url: string;
+interface CardsOverlayOptions extends Omit<OverlayOptions, 'presses'> {
   /** The connected displays, the main one first. */
   screens(): ScreenInfo[];
   /** Her figure in C3 global points; null while she has none (the main display is used then). */

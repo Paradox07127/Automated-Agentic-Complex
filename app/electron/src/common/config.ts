@@ -3,7 +3,7 @@ import {
   SERVICE_IDS, SERVICE_MODES, type ServiceId, type ServiceMode, type ServiceRecord, type ShellPlatform,
 } from '../../../../protocol/ui-bridge/shell.mts';
 import { i18n } from './i18n.ts';
-import { isObject } from './json.ts';
+import { isObject, oneOf } from './json.ts';
 import { DEFAULT_PLUGINS, isPluginId, type Plugins } from './plugins.ts';
 import { current, unsafeSshHost } from './settings.ts';
 import { errorText } from '../../../../protocol/ui-bridge/values.mts';
@@ -30,10 +30,10 @@ export const SERVICE_DEFAULTS: Readonly<Record<ServiceId, ServiceRecord>> = {
 
 export const isServiceId = (v: unknown): v is ServiceId => SERVICE_IDS.includes(v as ServiceId);
 
-const VOICE_SERVICES: readonly ServiceId[] = ['tts', 'tts_api', 'tts_openai', 'tts_breeze'];
 const VOICE_SERVICE: Readonly<Record<VoiceProvider, ServiceId | null>> = {
   gsv_cpp: null, breeze_cpp: null, breeze_api: 'tts_breeze', gsv_api: 'tts_api', openai_speech: 'tts_openai', gsv_remote: 'tts',
 };
+const VOICE_SERVICES = Object.values(VOICE_SERVICE).filter((id) => id !== null);
 /** Whether service `id` is in use: of the voice records only the one `provider` speaks through is. */
 export const serviceInUse = (id: ServiceId, provider: VoiceProvider): boolean => !VOICE_SERVICES.includes(id) || VOICE_SERVICE[provider] === id;
 
@@ -43,28 +43,21 @@ export function servicePort(url: string): number | null {
   return port === '' ? null : Number(port);
 }
 
-/** Whether `url` names this machine. */
-function loopbackURL(url: string): boolean {
-  const host = URL.parse(url)?.hostname;
-  return host === '127.0.0.1' || host === 'localhost' || host === '[::1]';
+/** `url` as agentd's parse_args takes it: http or https, no user information, query or fragment; null for any other. */
+function plainHttpUrl(url: string): URL | null {
+  const u = URL.parse(url);
+  return u && ['http:', 'https:'].includes(u.protocol) && u.username === '' && u.password === '' && u.search === '' && u.hash === '' ? u : null;
 }
 
-/** Whether `url` names this machine, a `.local` mDNS host, an RFC1918 LAN IPv4 address, or a Tailscale CGNAT IPv4 address. */
-function localNetworkURL(url: string): boolean {
-  if (loopbackURL(url)) return true;
-  const host = URL.parse(url)?.hostname?.replace(/\.$/, '').toLowerCase();
-  if (!host) return false;
-  if (host.endsWith('.local')) return true;
-  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
-  if (!m) return false;
-  const octets = m.slice(1).map(Number);
-  if (octets.some((n) => n < 0 || n > 255)) return false;
-  const [a, b] = octets as [number, number, number, number];
-  return a === 10
-    || a === 127
-    || (a === 172 && b >= 16 && b <= 31)
-    || (a === 192 && b === 168)
-    || (a === 100 && b >= 64 && b <= 127);
+const isLoopback = (u: URL): boolean => ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname);
+
+/** Whether `u` names this machine, a `.local` mDNS host, an RFC1918 LAN IPv4 address, or a Tailscale CGNAT IPv4 address. */
+function isLocalNetwork(u: URL): boolean {
+  const host = u.hostname.replace(/\.$/, '');
+  if (isLoopback(u) || host.endsWith('.local')) return true;
+  if (!/^\d+\.\d+\.\d+\.\d+$/.test(host)) return false;
+  const [a, b] = host.split('.').map(Number) as [number, number];
+  return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
 }
 
 /** A `services` record that does not hold: `field` is the record key at fault, `message` the text shown. */
@@ -82,8 +75,8 @@ export class ServiceRecordError extends Error {
 export function serviceRecord(id: ServiceId, v: unknown, warnings: string[] = []): ServiceRecord {
   const r = storedServiceRecord(id, v, warnings);
   // A model or voice key and the text travel in the clear over http: loopback, LAN (RFC1918 / Tailscale) and .local only.
-  if (r.mode !== 'off' && (id === 'llm' || (r.mode === 'url' && VOICE_SERVICES.includes(id))) && URL.parse(r.url)?.protocol === 'http:'
-    && !localNetworkURL(r.url)) throw new ServiceRecordError('url', i18n.t('appCommon:config.service.needsHttps', { id }));
+  const url = URL.parse(r.url);
+  if (r.mode !== 'off' && (id === 'llm' || (r.mode === 'url' && VOICE_SERVICES.includes(id))) && url?.protocol === 'http:' && !isLocalNetwork(url)) throw new ServiceRecordError('url', i18n.t('appCommon:config.service.needsHttps', { id }));
   return r;
 }
 
@@ -104,14 +97,11 @@ export function storedServiceRecord(id: ServiceId, v: unknown, warnings: string[
     command: field('command', (x): x is string[] => Array.isArray(x) && x.every(isString)), cwd: field('cwd', isString),
   };
   if (r.mode === 'off' || r.mode === 'app') return r;
-  const url = URL.parse(r.url);
-  // As agentd's parse_args: it exits at each start on an address it refuses. URL.parse drops the blanks r.url would keep.
-  if (url === null || !['http:', 'https:'].includes(url.protocol) || url.username !== '' || url.password !== '' || url.search !== ''
-    || url.hash !== '' || r.url !== r.url.trim()) {
-    throw new ServiceRecordError('url', i18n.t('appCommon:config.service.badUrl', { id }));
-  }
+  // agentd exits at each start on an address it refuses. URL.parse drops the blanks r.url would keep.
+  const url = plainHttpUrl(r.url);
+  if (url === null || r.url !== r.url.trim()) throw new ServiceRecordError('url', i18n.t('appCommon:config.service.badUrl', { id }));
   if (r.mode === 'url') return r;
-  if (!loopbackURL(r.url) || servicePort(r.url) === null) throw new ServiceRecordError('url', i18n.t('appCommon:config.service.needsLocal', { id }));
+  if (!isLoopback(url) || url.port === '') throw new ServiceRecordError('url', i18n.t('appCommon:config.service.needsLocal', { id }));
   if (r.mode === 'ssh' && (r.ssh_host === '' || unsafeSshHost(r.ssh_host))) {
     throw new ServiceRecordError('ssh_host', i18n.t('appCommon:config.service.badSsh', { id }));
   }
@@ -158,7 +148,7 @@ export interface Catalog {
   damagedDefault?: string;
 }
 
-export interface ConfigContext {
+interface ConfigContext {
   supportDir: string;
   agentdStateDir: string;
   /** Reads the library at `path`; null when the file does not exist. Throws when it cannot be read. */
@@ -223,28 +213,23 @@ const stringMap: Check<Record<string, string>> = (v, path) => {
   if (!isObject(v)) throw typeError(path);
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, str(x, `${path}.${k}`)]));
 };
-/** As agentd's `--component-index`: https, or http to this machine; a host, and no user information, query or fragment. */
+/** As agentd's `--component-index`: https, or http to this machine. */
 const indexUrl: Check<string> = (v, path) => {
-  const url = URL.parse(str(v, path));
-  if (url === null || !['http:', 'https:'].includes(url.protocol) || url.hostname === '' || url.username !== '' || url.password !== ''
-    || url.search !== '' || url.hash !== '') throw new ConfigError(i18n.t('appCommon:config.notHttp', { path }));
-  if (url.protocol === 'http:' && !loopbackURL(url.href)) throw new ConfigError(i18n.t('appCommon:config.notHttps', { path }));
-  return v as string;
+  const text = str(v, path), url = plainHttpUrl(text);
+  if (url === null) throw new ConfigError(i18n.t('appCommon:config.notHttp', { path }));
+  if (url.protocol === 'http:' && !isLoopback(url)) throw new ConfigError(i18n.t('appCommon:config.notHttps', { path }));
+  return text;
+};
+/** One of `list`; `key` is the error text's. */
+const choice = <T extends string>(list: readonly T[], key: 'voiceProvider' | 'gsvVariant'): Check<T> => (v, path) => {
+  const text = str(v, path);
+  if (!oneOf(list, text)) throw new ConfigError(i18n.t(`appCommon:config.${key}`, { path }));
+  return text;
 };
 const VOICE_PROVIDERS = ['gsv_cpp', 'breeze_cpp', 'breeze_api', 'gsv_api', 'openai_speech', 'gsv_remote'] as const;
 type VoiceProvider = typeof VOICE_PROVIDERS[number];
-const voiceProvider: Check<VoiceProvider> = (v, path) => {
-  if (!VOICE_PROVIDERS.includes(str(v, path) as VoiceProvider)) {
-    throw new ConfigError(i18n.t('appCommon:config.voiceProvider', { path }));
-  }
-  return v as VoiceProvider;
-};
 const GSV_VARIANTS = ['v5turbo', 'v5dev'] as const;
 type GsvVariant = typeof GSV_VARIANTS[number];
-const gsvVariant: Check<GsvVariant> = (v, path) => {
-  if (!GSV_VARIANTS.includes(str(v, path) as GsvVariant)) throw new ConfigError(i18n.t('appCommon:config.gsvVariant', { path }));
-  return v as GsvVariant;
-};
 const plugins: Check<Plugins> = (v, path) => {
   if (!isObject(v)) throw typeError(path);
   return {
@@ -297,70 +282,58 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
     return v.map((x, i) => avatarCharacter(x, `${path}.Index ${i}`, warnings));
   }, warnings) ?? [];
   const avatarAppKey = optional(o, 'avatar_app', str, warnings);
-  let catalogDefault: string | null = null;
-  let damagedCharacters: string[] | undefined;
-  let damagedDefault: string | undefined;
+  let loaded: Catalog = { characters: [], defaultCharacterID: null };
   if (characterCatalog !== null) {
-    let loaded: Catalog | null = null, reason = '不存在';
+    let reason = '不存在', found: Catalog | null = null;
     try {
-      loaded = ctx.catalog(characterCatalog);
+      found = ctx.catalog(characterCatalog);
     } catch (e) {
       reason = errorText(e);
     }
-    if (loaded === null) {
-      warnings.push(`角色目录读不了，没有角色：${characterCatalog}：${reason}`);
-      loaded = { characters: [], defaultCharacterID: null };
-    }
-    // Both renderers find every character's package through the catalog.
-    const catalogPath = characterCatalog;
-    const launches = loaded.characters.map((c) => ({ args: ['--character-catalog', catalogPath], renderEnabled: c.renderEnabled }));
+    if (found) loaded = found;
+    else warnings.push(`角色目录读不了，没有角色：${characterCatalog}：${reason}`);
     // Text-only characters start no renderer, so a library of only them needs no host.
     const host = avatarAppKey ?? characters[0]?.avatarApp;
-    if (host === undefined && launches.some((l) => l.renderEnabled)) throw new ConfigError(i18n.t('appCommon:config.catalogNeedsHost'));
-    characters = loaded.characters.map((c, i) => ({ id: c.id, name: c.name, avatarApp: host ?? '',
-      avatarArgs: launches[i]!.args, renderEnabled: launches[i]!.renderEnabled }));
-    catalogDefault = loaded.defaultCharacterID;
-    damagedCharacters = loaded.damagedCharacters;
-    damagedDefault = loaded.damagedDefault;
+    if (host === undefined && loaded.characters.some((c) => c.renderEnabled)) throw new ConfigError(i18n.t('appCommon:config.catalogNeedsHost'));
+    // Both renderers find every character's package through the catalog.
+    characters = loaded.characters.map((c) => ({ ...c, avatarApp: host ?? '', avatarArgs: ['--character-catalog', characterCatalog] }));
   }
+  const { damagedCharacters, damagedDefault } = loaded;
   const requested = optional(o, 'character', str, warnings);
-  const damagedStartup = requested !== undefined && damagedCharacters?.includes(requested) ? requested :
-    requested !== undefined && characters.some((c) => c.id === requested) ? undefined : damagedDefault;
-  const chosen = (requested !== undefined ? characters.find((c) => c.id === requested) : undefined)
-    ?? (catalogDefault !== null ? characters.find((c) => c.id === catalogDefault) : undefined)
-    ?? characters[0];
-  // Without characters no avatar starts until a character package is imported.
-  const character = chosen?.id ?? '';
-  const avatarApp = chosen?.avatarApp ?? avatarAppKey ?? '';
-  const avatarExecutable = optional(o, 'avatar_executable', str, warnings) ?? null;
-  const agentdDir = required(o, 'agentd_dir', str);
-  const python = required(o, 'python', str);
-  const agentdLauncher = optional(o, 'agentd_launcher', str, warnings) ?? null;
-  const harnessSites = optional(o, 'harness_sites', stringMap, warnings) ?? {};
-  const gsvServer = optional(o, 'gsv_server', str, warnings) ?? '';
-  const gsvSidecarScript = optional(o, 'gsv_sidecar_script', str, warnings) ?? '';
-  const breezeServer = optional(o, 'breeze_server', str, warnings) ?? '';
-  const missingComponents = optional(o, 'missing_components', stringMap, warnings) ?? {};
-  // A character_catalog that loaded is a library, also one the user set after the launch that wrote character_library_missing.
-  const characterLibraryMissing = characterCatalog === null ? optional(o, 'character_library_missing', strings, warnings) ?? [] : [];
-  const agentdPort = required(o, 'agentd_port', int);
-  const supportDir = optional(o, 'support_dir', str, warnings) ?? ctx.supportDir;
-  const pluginsOn = optional(o, 'plugins', plugins, warnings) ?? DEFAULT_PLUGINS;
+  const byId = (id: string | null | undefined) => characters.find((c) => c.id === id);
+  const damagedStartup = requested !== undefined && damagedCharacters?.includes(requested) ? requested : byId(requested) ? undefined : damagedDefault;
+  const chosen = byId(requested) ?? byId(loaded.defaultCharacterID) ?? characters[0];
   const defaults = current({}, null, ctx.platform).values;
-  const shareActions = optional(o, 'share_actions', bool, warnings) ?? defaults.share_actions as boolean;
-  const shareScreenshots = optional(o, 'share_screenshots', bool, warnings) ?? defaults.share_screenshots as boolean;
-  const voiceProviderOn = optional(o, 'voice_provider', voiceProvider, warnings) ?? defaults.voice_provider as VoiceProvider;
-  const gsvVariantOn = optional(o, 'gsv_variant', gsvVariant, warnings) ?? defaults.gsv_variant as GsvVariant;
-  const agentdStateDir = optional(o, 'agentd_state_dir', str, warnings) ?? ctx.agentdStateDir;
-  const servicesOn = optional(o, 'services', services(warnings), warnings) ?? SERVICE_DEFAULTS;
-  const devResources = optional(o, 'dev_resources', str, warnings) ?? null;
-  const componentsIndex = optional(o, 'components_index', indexUrl, warnings) ?? null;
   return {
-    characters, characterCatalog, character, avatarApp, avatarExecutable, agentdDir, python, agentdLauncher, harnessSites, gsvServer, gsvSidecarScript,
+    characters, characterCatalog,
     ...(damagedCharacters !== undefined && { damagedCharacters }),
     ...(damagedStartup !== undefined && { damagedStartup }),
-    breezeServer, missingComponents, characterLibraryMissing, agentdPort, supportDir, plugins: pluginsOn,
-    shareActions, shareScreenshots, voiceProvider: voiceProviderOn, gsvVariant: gsvVariantOn, agentdStateDir, services: servicesOn, devResources, componentsIndex, warnings,
+    // Without characters no avatar starts until a character package is imported.
+    character: chosen?.id ?? '',
+    avatarApp: chosen?.avatarApp ?? avatarAppKey ?? '',
+    avatarExecutable: optional(o, 'avatar_executable', str, warnings) ?? null,
+    agentdDir: required(o, 'agentd_dir', str),
+    python: required(o, 'python', str),
+    agentdLauncher: optional(o, 'agentd_launcher', str, warnings) ?? null,
+    harnessSites: optional(o, 'harness_sites', stringMap, warnings) ?? {},
+    gsvServer: optional(o, 'gsv_server', str, warnings) ?? '',
+    gsvSidecarScript: optional(o, 'gsv_sidecar_script', str, warnings) ?? '',
+    breezeServer: optional(o, 'breeze_server', str, warnings) ?? '',
+    missingComponents: optional(o, 'missing_components', stringMap, warnings) ?? {},
+    // A character_catalog that loaded is a library, also one the user set after the launch that wrote character_library_missing.
+    characterLibraryMissing: characterCatalog === null ? optional(o, 'character_library_missing', strings, warnings) ?? [] : [],
+    agentdPort: required(o, 'agentd_port', int),
+    supportDir: optional(o, 'support_dir', str, warnings) ?? ctx.supportDir,
+    plugins: optional(o, 'plugins', plugins, warnings) ?? DEFAULT_PLUGINS,
+    shareActions: optional(o, 'share_actions', bool, warnings) ?? defaults.share_actions as boolean,
+    shareScreenshots: optional(o, 'share_screenshots', bool, warnings) ?? defaults.share_screenshots as boolean,
+    voiceProvider: optional(o, 'voice_provider', choice(VOICE_PROVIDERS, 'voiceProvider'), warnings) ?? defaults.voice_provider as VoiceProvider,
+    gsvVariant: optional(o, 'gsv_variant', choice(GSV_VARIANTS, 'gsvVariant'), warnings) ?? defaults.gsv_variant as GsvVariant,
+    agentdStateDir: optional(o, 'agentd_state_dir', str, warnings) ?? ctx.agentdStateDir,
+    services: optional(o, 'services', services(warnings), warnings) ?? SERVICE_DEFAULTS,
+    devResources: optional(o, 'dev_resources', str, warnings) ?? null,
+    componentsIndex: optional(o, 'components_index', indexUrl, warnings) ?? null,
+    warnings,
   };
 }
 
@@ -391,11 +364,6 @@ export function componentStoreDir(agentdStateDir: string, platform: ShellPlatfor
 /** Instances on another support dir (the automated tests) must not look like the installed app in the menu bar. */
 export function statusTitle(supportDir: string, defaultSupportDir: string): string {
   return supportDir === defaultSupportDir ? 'Agentic Complex' : `Agentic Complex·${i18n.t('appCommon:test')}`;
-}
-
-/** The directory of the web pages' `ui.log`: the installed app's under ~/Library/Logs, any other support dir's `logs`. */
-export function webLogsDir(supportDir: string, defaultSupportDir: string, defaultWebLogsDir: string): string {
-  return supportDir === defaultSupportDir ? defaultWebLogsDir : `${supportDir}/logs`;
 }
 
 /** `state.json`'s `last_character` when the library still has it, else the configured character. */

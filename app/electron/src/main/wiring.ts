@@ -1,29 +1,15 @@
-// The pieces index.ts wires between the renderer link, agentd and the system, kept apart so the tests can drive them.
+// The pieces index.ts wires between the renderer link, agentd and the system.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { i18n } from '../common/i18n.ts';
 import { type Annotation, parseAnnotations } from '../common/annotations.ts';
 import type { HelperY } from '../common/attention.ts';
 import type { Box } from '../common/c3.ts';
 import { DEV_MODE_KEY, devModeOn } from '../common/menus.ts';
 import type { StreamEvent } from '../common/page.ts';
-import type { Point, Rect } from '../common/placement.ts';
 import { readWindows } from '../common/surfaces.ts';
 import type { HelperPort } from '../common/push-to-talk.ts';
 import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 import type { AnnotationStyle } from '../../../../protocol/ui-bridge/annotations.mts';
-
-/** HostLink's `cursor`: the pointer, a DIP point from Electron, in C3 global points. */
-export function c3Cursor(space: { fromDip(r: { x: number; y: number; width: number; height: number }): Rect; pointToC3(p: Point): Point },
-  dip: { x: number; y: number }): Point {
-  const r = space.fromDip({ x: dip.x, y: dip.y, width: 0, height: 0 });
-  return space.pointToC3({ x: r.x, y: r.y });
-}
-
-/** A window's helper `bounds` in her window's points, `frame` being her window in C3 global points. */
-function avatarPointRect(bounds: Box, mainHeight: number, frame: Box, y: HelperY): Box {
-  return { x: bounds.x - frame.x, y: y(bounds.y, bounds.h, mainHeight) - frame.y, w: bounds.w, h: bounds.h };
-}
 
 /** For a `/feed` event: an `alert` has her point at its `target` window's bounds from
  *  `windows.list`, at null without the helper, that window or her frame; every nudge is logged. */
@@ -50,7 +36,8 @@ export async function handleNudge(e: StreamEvent,
     if (n.target != null && helper && frame) {
       const r = await helper.request('windows.list');
       const w = r.ok ? readWindows(r.result).find((x) => x.id === n.target) : undefined;
-      if (w) rect = avatarPointRect(w.bounds, place.mainHeight(), frame, place.helperY);
+      // In her window's points.
+      if (w) rect = { ...w.bounds, x: w.bounds.x - frame.x, y: place.helperY(w.bounds.y, w.bounds.h, place.mainHeight()) - frame.y };
     }
     const shown = rect ? [rect.x, rect.y, rect.w, rect.h].map(Math.round).join(',') : 'null';
     result = link?.sendPointAt(n.nudge_id, rect) ? `point_at rect=${shown}` : 'point_at no_avatar';
@@ -79,16 +66,7 @@ export function handleAnnotations(e: StreamEvent, overlay: { set(list: Annotatio
 /** For a `/feed` event: `settings_changed` notifies open pages and shell listeners that agentd updated config.json. */
 export function handleSettingsChanged(e: StreamEvent, changed: (keys: string[]) => void): void {
   if (e.event !== 'settings_changed') return;
-  let body: unknown;
-  try {
-    body = JSON.parse(e.data);
-  } catch {
-    return;
-  }
-  if (typeof body !== 'object' || body === null) return;
-  const raw = (body as { keys?: unknown }).keys;
-  if (!Array.isArray(raw)) return;
-  const keys = raw.filter((k): k is string => typeof k === 'string' && k.length > 0);
+  const { keys } = JSON.parse(e.data) as { keys: string[] };
   if (keys.length > 0) changed(keys);
 }
 
@@ -144,14 +122,4 @@ export function pagesRoot(o: { devWeb: string | null; webSrc: string; packaged: 
   // dev_deploy.py stages the art into ui/.
   if (dev !== null && existsSync(dev)) return { root: dev, art: null };
   return { root: o.packaged ?? o.webDist, art: o.packaged === null ? o.uiArt : null };
-}
-
-/** The main window's page without pages to serve: why the packaged launch failed, that a packaged app lacks its web-ui, else
- *  (the repo) that web/dist is not built. */
-export function webMissing(o: { bootstrapError: unknown; packaged: boolean; webDist: string }): { title: string; text: string } {
-  if (o.bootstrapError !== null) {
-    return { title: i18n.t('appMain:missing.bootstrapFailed'), text: errorText(o.bootstrapError) };
-  }
-  if (o.packaged) return { title: i18n.t('appMain:missing.webUi'), text: i18n.t('appMain:missing.webUiText') };
-  return { title: i18n.t('appMain:missing.webDist'), text: i18n.t('appMain:missing.webDistText', { path: o.webDist }) };
 }

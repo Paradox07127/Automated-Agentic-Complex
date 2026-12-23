@@ -5,18 +5,6 @@ import { basename } from 'node:path';
 import { isObject } from '../common/json.ts';
 import { writeAtomic } from './files.ts';
 
-export interface ConfigStoreFs {
-  statSync(path: string, options: { bigint: true }): { mtimeNs: bigint; size: bigint; ino: bigint };
-  readFileSync(path: string, encoding: 'utf8'): string;
-  writeAtomic(path: string, text: string, mode?: number): void;
-}
-
-const DEFAULT_FS: ConfigStoreFs = {
-  statSync: (path, options) => statSync(path, options),
-  readFileSync: (path, encoding) => readFileSync(path, encoding),
-  writeAtomic,
-};
-
 /** BigInt: a Windows file id passes 2^53. */
 interface Stamp {
   mtimeNs: bigint;
@@ -26,7 +14,7 @@ interface Stamp {
 
 type CacheEntry =
   | { ok: true; stamp: Stamp; value: Record<string, unknown> }
-  | { ok: false; stamp: Stamp; error: Error };
+  | { ok: false; stamp: Stamp; error: unknown };
 
 const sameStamp = (a: Stamp, b: Stamp): boolean => a.mtimeNs === b.mtimeNs && a.size === b.size && a.ino === b.ino;
 
@@ -134,12 +122,7 @@ export function configText(object: Record<string, unknown>): string {
 }
 
 export class ConfigStore {
-  private readonly fs: ConfigStoreFs;
   private readonly cache = new Map<string, CacheEntry>();
-
-  constructor(fs: ConfigStoreFs = DEFAULT_FS) {
-    this.fs = fs;
-  }
 
   /** Reads `path` as a JSON object; `{}` when missing; throws when the file exists but is unreadable or not a JSON object.
    *  Returns a fresh clone so callers can mutate the result before writing without affecting the cache. */
@@ -152,13 +135,7 @@ export class ConfigStore {
 
   /** Reads `path` as a JSON object, a fresh clone; null when missing, unreadable or not a JSON object. */
   read(path: string): Record<string, unknown> | null {
-    try {
-      const entry = this.load(path);
-      return entry !== null && entry.ok ? structuredClone(entry.value) : null;
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== undefined) return null;
-      throw e;
-    }
+    return structuredClone(this.peek(path)) as Record<string, unknown> | null;
   }
 
   /** `read` without the copy, for a caller that only looks: the cached object itself, frozen. The file is still checked
@@ -166,7 +143,7 @@ export class ConfigStore {
   peek(path: string): Readonly<Record<string, unknown>> | null {
     try {
       const entry = this.load(path);
-      return entry !== null && entry.ok ? entry.value : null;
+      return entry?.ok ? entry.value : null;
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== undefined) return null;
       throw e;
@@ -174,62 +151,37 @@ export class ConfigStore {
   }
 
   /** Under `<path>.lock`: reads `path` as readStrict does (throwing, with nothing written, when it is unreadable), hands
-   *  that copy to `change`, and atomically writes what it returns (owner-only), refreshing the cached entry; a null
+   *  that copy to `change`, and atomically writes what it returns (owner-only); a null
    *  leaves the file as it is. `change` must not touch `path` itself. */
   update(path: string, change: (current: Record<string, unknown>) => Record<string, unknown> | null): void {
     withLock(path, () => {
       const object = change(this.readStrict(path));
       if (object === null) return;
-      const text = configText(object);
       this.cache.delete(path);
-      this.fs.writeAtomic(path, text, 0o600);
-      try {
-        const st = this.fs.statSync(path, { bigint: true });
-        this.cache.set(path, {
-          ok: true,
-          stamp: { mtimeNs: st.mtimeNs, size: st.size, ino: st.ino },
-          value: frozen(JSON.parse(text)) as Record<string, unknown>,
-        });
-      } catch {
-        // Left uncached: the next read loads the file.
-      }
+      writeAtomic(path, configText(object), 0o600);
     });
   }
 
   private load(path: string): CacheEntry | null {
-    let st: Stamp;
+    let stamp: Stamp, text: string;
     try {
-      const raw = this.fs.statSync(path, { bigint: true });
-      st = { mtimeNs: raw.mtimeNs, size: raw.size, ino: raw.ino };
+      stamp = statSync(path, { bigint: true });
+      const hit = this.cache.get(path);
+      if (hit !== undefined && sameStamp(hit.stamp, stamp)) return hit;
+      text = readFileSync(path, 'utf8');
     } catch (e) {
       this.cache.delete(path);
       if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
       throw e;
     }
-    const hit = this.cache.get(path);
-    if (hit !== undefined && sameStamp(hit.stamp, st)) return hit;
-    let text: string;
+    let entry: CacheEntry;
     try {
-      text = this.fs.readFileSync(path, 'utf8');
-    } catch (e) {
-      this.cache.delete(path);
-      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
-      throw e;
+      const value: unknown = JSON.parse(text);
+      if (!isObject(value)) throw new Error(`${basename(path)} is not an object`);
+      entry = { ok: true, stamp, value: frozen(value) as Record<string, unknown> };
+    } catch (error) {
+      entry = { ok: false, stamp, error };
     }
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text);
-    } catch (e) {
-      const entry: CacheEntry = { ok: false, stamp: st, error: e instanceof Error ? e : new Error(String(e)) };
-      this.cache.set(path, entry);
-      return entry;
-    }
-    if (!isObject(parsed)) {
-      const entry: CacheEntry = { ok: false, stamp: st, error: new Error(`${basename(path)} is not an object`) };
-      this.cache.set(path, entry);
-      return entry;
-    }
-    const entry: CacheEntry = { ok: true, stamp: st, value: frozen(parsed) as Record<string, unknown> };
     this.cache.set(path, entry);
     return entry;
   }
