@@ -554,6 +554,7 @@ export interface Made {
   gender?: 'female' | 'male' | undefined;
   rebuilt: boolean;
   lost: string[];
+  gone: string[];
   chains: number;
   leftOut: string[];
 }
@@ -597,6 +598,7 @@ export function MadeWindow({ made, onSwitch, onShow, onEngine, onClose }: { made
             </Btn>
           )}
           {made.lost.map((name, i) => <p key={i} className={styles.note}>{t('importer.lost', { name })}</p>)}
+          {made.gone.map((name, i) => <p key={i} className={styles.note}>{t('importer.gone', { name })}</p>)}
           {made.chains > 0 && <p className={styles.note}>{t('importer.chains', { count: made.chains })}</p>}
         </div>
         <LeftOut codes={made.leftOut} />

@@ -486,9 +486,10 @@ function checkedPackages(rows: Json[]): PackageCandidate[] {
 }
 
 /** What character_tool install's result says of the replaced package's imports and chain edits it could not carry over. */
-function lostIn(line: Json): { notCarriedOver?: string[]; chainEditsNotCarriedOver?: number } {
-  const { not_carried_over: names, chain_edits_not_carried_over: edits } = line as { not_carried_over?: string[]; chain_edits_not_carried_over?: number };
-  return { ...(names?.length ? { notCarriedOver: names } : {}), ...(edits !== undefined && { chainEditsNotCarriedOver: edits }) };
+function lostIn(line: Json): { notCarriedOver?: string[]; notKept?: string[]; chainEditsNotCarriedOver?: number } {
+  const { not_carried_over: names, not_kept: gone, chain_edits_not_carried_over: edits } =
+    line as { not_carried_over?: string[]; not_kept?: string[]; chain_edits_not_carried_over?: number };
+  return { ...(names?.length ? { notCarriedOver: names } : {}), ...(gone?.length ? { notKept: gone } : {}), ...(edits !== undefined && { chainEditsNotCarriedOver: edits }) };
 }
 
 /** Where the app instance of `supportDir` keeps the files of its running inspections and conversions. */

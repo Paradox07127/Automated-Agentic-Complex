@@ -111,8 +111,10 @@ interface PackageOutcome {
   reason?: string;
   /** What the tool said of its failure beside the code in `reason`. */
   detail?: string;
-  /** An installed one's: the names of the replaced package's imports it could not take. */
+  /** An installed one's: the names of the replaced package's imports it could not take, which wait for the next. */
   notCarriedOver?: string[];
+  /** Of outfits it could not take that need their mod folder again: a file of theirs was missing. */
+  notKept?: string[];
   /** An installed one's: how many of the replaced package's motion chain edits it could not take; absent from an older shell. */
   chainEditsNotCarriedOver?: number;
 }
@@ -168,7 +170,7 @@ export type ImportInspection = { ok: true; task: string; files: HeldFile[]; pack
 
 /** The character a model became; `notCarriedOver` names the imports a rebuilt one lost, `chainEditsNotCarriedOver` counts the
  *  motion chain edits it lost. */
-export type ModelImportResult = { ok: true; id: string; name: string; leftOut: string[]; notCarriedOver?: string[]; chainEditsNotCarriedOver?: number } | Refused;
+export type ModelImportResult = { ok: true; id: string; name: string; leftOut: string[]; notCarriedOver?: string[]; notKept?: string[]; chainEditsNotCarriedOver?: number } | Refused;
 
 /** What to inspect: the panel's choice (files, folders or both; with the `filesOrFolderPicker` capability off a folder when `folder`, else files), a drop on her by its token, the kept source of an installed
  *  character, or another model file of an inspected one. */

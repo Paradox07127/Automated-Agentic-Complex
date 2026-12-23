@@ -141,8 +141,10 @@ def graft(package, donor, appearance):
     settings = compose.graft_appearance(d.source, d.graph, d.palette, d.pack, (old.source, old.graph, old.palette, old.pack), appearance,
                                         d.settings, old.settings)
     report = "provenance/outfit-" + appearance + ".json"
-    inside(overlay, report).parent.mkdir(parents=True, exist_ok=True)
-    inside(overlay, report).write_bytes((donor.root / relative(report)).read_bytes())
+    # Without its report an outfit is whole but for the warnings of its import.
+    if (donor.root / relative(report)).is_file():
+        inside(overlay, report).parent.mkdir(parents=True, exist_ok=True)
+        inside(overlay, report).write_bytes((donor.root / relative(report)).read_bytes())
     if settings is not None: write_json(inside(overlay, d.settings_name), settings)
     for name in set(file_names([d.source, d.graph])) - before:
         if not (package.root / relative(name)).is_file(): carry_file(donor.root / name, inside(overlay, name))
@@ -159,8 +161,16 @@ def made_dir(library, character, appearance):
     return library.imports_dir(character) / "outfit" / (appearance.removeprefix("mod_") + ".made")
 
 
+def unkept(library, character):
+    """The names of the user's outfits character's package lacks and nothing is kept to make again from."""
+    present = imported(library.package(character))
+    return [entry["name"] for entry in library.read_imports(character, "outfit")["imports"] if entry["removed_at"] is None
+            and entry["appearance"] not in present and not source_dir(library, character, entry["appearance"]).is_dir()
+            and not (made_dir(library, character, entry["appearance"]) / "entry.json").is_file()]
+
+
 def keep_made(library, package, appearance):
-    """Keep what graft reads of package's appearance."""
+    """Keep what graft reads of package's appearance, whole or not at all."""
     folder, d, prefix = made_dir(library, package.id, appearance), documents(package), "outfit:" + appearance + "/"
     shutil.rmtree(folder, ignore_errors=True)
     draws = {n for n, draw in enumerate(d.source["draws"]) if draw["mesh"].startswith(prefix)}
@@ -169,10 +179,13 @@ def keep_made(library, package, appearance):
     own += [x for field in ("state_overrides", "overrides") for x in d.graph["frame_inputs"][field] if x["draw_index"] in draws]
     for table in (d.graph["sampler_overrides"], *(p.get(field, {}) for p in d.graph["passes"] for field in ("texture_bindings", "sampler_overrides"))):
         own += [value for key, value in table.items() if key.startswith("draw:") and int(key.split(":")[1]) in draws]
-    names = {d.source_name, d.graph_name, d.pack_name, d.palette_name, "provenance/outfit-" + appearance + ".json"} | set(file_names(own))
+    names, report = {d.source_name, d.graph_name, d.pack_name, d.palette_name} | set(file_names(own)), "provenance/outfit-" + appearance + ".json"
     if d.settings is not None: names.add(d.settings_name)
-    for name in names: carry_file(package.root / relative(name), inside(folder, name))
-    write_json(folder / "entry.json", d.entry)
+    if (package.root / relative(report)).is_file(): names.add(report)
+    try:
+        for name in names: carry_file(package.root / relative(name), inside(folder, name))
+        write_json(folder / "entry.json", d.entry)
+    except BaseException: shutil.rmtree(folder, ignore_errors=True); raise
 
 
 @contextlib.contextmanager

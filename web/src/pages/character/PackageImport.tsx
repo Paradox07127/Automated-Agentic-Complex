@@ -23,7 +23,7 @@ type Phase =
   | { at: 'running'; name: string; rebuild: boolean }
   | { at: 'made'; made: Made; desk: boolean; engine: boolean };
 
-interface Tally { installed: string[]; done: number; skipped: number; failed: string[]; pending: string[]; notes: string[]; lost: string[]; chains: number }
+interface Tally { installed: string[]; done: number; skipped: number; failed: string[]; pending: string[]; notes: string[]; lost: string[]; gone: string[]; chains: number }
 
 const PATIENCE = 300;
 
@@ -41,8 +41,9 @@ const thrown = (e: unknown) => {
   const { code, detail } = bridgeFailure(e);
   return code === 'not_implemented' ? i18next.t('character:packages.notSupported') : inLine(failed(code ?? '', detail ?? undefined));
 };
-const lostText = (names: string[], chains: number) =>
-  names.map((name) => i18next.t('character:packages.sum.lost', { name })).join('') + (chains > 0 ? i18next.t('character:packages.sum.chains', { count: chains }) : '');
+const lostText = ({ lost, gone, chains }: Pick<Made, 'lost' | 'gone' | 'chains'>) =>
+  lost.map((name) => i18next.t('character:packages.sum.lost', { name })).join('') +
+  gone.map((name) => i18next.t('character:packages.sum.gone', { name })).join('') + (chains > 0 ? i18next.t('character:packages.sum.chains', { count: chains }) : '');
 const showHer = (toast: Toast) => void getBridge().avatar.setVisible(true).catch(sceneFailed(i18next.t('character:name.show'), toast));
 const openEngine = () => navigate({ page: 'settings', group: 'kernel' });
 
@@ -223,10 +224,10 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
     if (live.current && shown.current?.at === 'running') return setPhase({ at: 'made', made, desk, engine });
     // The toast may outlast the page and the character it was shown over.
     const press = () => (live.current ? switchTo(made)?.() : navigate({ page: 'character', pane: 'manage' }));
-    const done = (desk ? i18next.t('character:importer.madeOnDesk', { made: madeText(made), ta: pronounOf(made.gender) }) : madeText(made)) + lostText(made.lost, made.chains);
+    const done = (desk ? i18next.t('character:importer.madeOnDesk', { made: madeText(made), ta: pronounOf(made.gender) }) : madeText(made)) + lostText(made);
     const text = engine ? i18next.t('character:importer.withNext', { made: done, next: i18next.t('character:importer.noEngine', { ta: pronounOf(made.gender) }) }) : done;
     const action = desk ? { label: i18next.t('character:name.show'), onClick: () => showHer(toast) } : to ? { label: switchText(made), onClick: press } : engine ? { label: i18next.t('character:importer.openEngine'), onClick: toEngine } : undefined;
-    toast(text, { severity: made.lost.length + made.chains > 0 ? 'warning' : 'success', action });
+    toast(text, { severity: made.lost.length + made.gone.length + made.chains > 0 ? 'warning' : 'success', action });
   };
 
   const run = async (confirm: Confirm, plan: ImportPlan) => {
@@ -234,7 +235,7 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
     // The motions and appearances are hers, whoever is current by their turn.
     const her = page.current.current?.id ?? '';
     const chosen = held.packages.length + held.files.length, only = chosen === 1;
-    const t: Tally = { installed: [], done: 0, skipped: chosen - plan.items.length - plan.files.length, failed: [], pending: [], notes: [], lost: [], chains: 0 };
+    const t: Tally = { installed: [], done: 0, skipped: chosen - plan.items.length - plan.files.length, failed: [], pending: [], notes: [], lost: [], gone: [], chains: 0 };
     const join = i18next.t('character:outfitImport.warningJoin');
     const detail = (name: string, reason: string) => i18next.t('character:packages.sum.detail', { name, reason });
     const running = (name: string) => {
@@ -266,10 +267,11 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
         // The skipped ones and those the check could not read are the plan's, counted above.
         else if (x.outcome === 'failed' && plan.items.some((i) => i.index === x.index)) t.failed.push(detail(x.name, packageReason(x.reason, x.detail)));
         t.lost.push(...(x.notCarriedOver ?? []));
+        t.gone.push(...(x.notKept ?? []));
         t.chains += x.chainEditsNotCarriedOver ?? 0;
       }
       if (t.done > 0 || t.pending.length > 0) page.current.onChanged(t.installed);
-      if (only && t.done === 1 && !('error' in of)) made = { id: of.id, name: of.name, art: of.about?.head ?? undefined, gender: genderOf(of), rebuilt: false, lost: t.lost, chains: t.chains, leftOut: [] };
+      if (only && t.done === 1 && !('error' in of)) made = { id: of.id, name: of.name, art: of.about?.head ?? undefined, gender: genderOf(of), rebuilt: false, lost: t.lost, gone: t.gone, chains: t.chains, leftOut: [] };
     }
     let dances = plan.files.filter((x) => x.choice.as === 'dance').map((x) => x.file.index);
     const files = plan.files.filter((x) => x.choice.as !== 'dance');
@@ -282,10 +284,11 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
         if (r.ok) {
           t.done++;
           t.lost.push(...(r.notCarriedOver ?? []));
+          t.gone.push(...(r.notKept ?? []));
           t.chains += r.chainEditsNotCarriedOver ?? 0;
           page.current.onChanged([r.id]);
           const told = new Set([...(file.model?.leftOut ?? []), ...(file.model?.missingTextures ?? []).map((n) => `missing_texture:${n}`)]);
-          made = { id: r.id, name: r.name, art: rebuild?.head ?? file.model?.info.thumbnail ?? undefined, rebuilt: rebuild !== null, lost: r.notCarriedOver ?? [],
+          made = { id: r.id, name: r.name, art: rebuild?.head ?? file.model?.info.thumbnail ?? undefined, rebuilt: rebuild !== null, lost: r.notCarriedOver ?? [], gone: r.notKept ?? [],
             chains: r.chainEditsNotCarriedOver ?? 0, leftOut: r.leftOut.filter((code) => !told.has(code)) };
           if (!only && r.leftOut.length > 0)
             t.notes.push(detail(name, i18next.t('character:save.backItem', { label: i18next.t('character:importer.fields.leftOut'), reason: leftOutGroups(r.leftOut).map((g) => g.what).join(join) })));
@@ -347,10 +350,10 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
         failed: t.failed.length,
         pending: t.pending.length > 0 ? i18next.t('character:packages.sum.pending', { count: t.pending.length }) : '',
         details: [...t.failed, ...t.pending, ...t.notes].join(''),
-        lost: lostText(t.lost, t.chains),
+        lost: lostText(t),
       });
       if (t.failed.length > 0) toast(sum, { severity: 'danger' });
-      else if (t.pending.length + t.notes.length + t.lost.length + t.chains > 0) toast(sum, { severity: 'warning' });
+      else if (t.pending.length + t.notes.length + t.lost.length + t.gone.length + t.chains > 0) toast(sum, { severity: 'warning' });
       else toast(sum);
     }
     if (dances.length > 0) openDance(held.task, dances);

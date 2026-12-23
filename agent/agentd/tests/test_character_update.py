@@ -110,6 +110,15 @@ class CharacterUpdateTests(unittest.TestCase):
         self.assertEqual((self.update("1.0.3"), self.worn(), self.records()), ([], ["mod_a"], [("mod_a", "雨衣", None)]))
         self.assertEqual(tree(self.index.parent), ["imports.json"])
 
+    def test_an_outfit_without_its_import_report_waits_too_and_one_without_a_file_is_not_said_to_be_kept(self):
+        self.dress()
+        overlay = self.library.package("fixture").overlay
+        (overlay / "provenance/outfit-mod_a.json").unlink()
+        self.assertEqual((self.update("1.0.1", bones=3), self.update("1.0.2"), self.worn()), (["雨衣"], [], ["mod_a"]))
+        (self.library.package("fixture").overlay / "outfits/mod_a/cloth.tex").unlink()
+        self.assertEqual((self.update("1.0.3", bones=3), self.records()), (["雨衣"], [("mod_a", "雨衣", None)]))
+        self.assertEqual((outfit_tool.unkept(self.library, "fixture"), tree(self.index.parent)), (["雨衣"], ["imports.json"]))
+
     def test_a_package_in_place_of_a_damaged_one_keeps_the_outfit(self):
         self.dress()
         for version in ("1.0.0", "1.0.1"):

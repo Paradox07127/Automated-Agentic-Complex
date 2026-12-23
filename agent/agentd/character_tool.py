@@ -107,8 +107,10 @@ def main():
             doc, lost, chains_left = library.install(args.source, replace=args.replace, repair=args.repair, model=args.model, expect=args.expect,
                                         undo=LAST if args.same_change else NEW,
                                         progress=lambda stage, fraction: print(json.dumps(dict(event="progress", stage=stage, fraction=fraction)), flush=True))
-            result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]], not_carried_over=lost,
-                          chain_edits_not_carried_over=chains_left)
+            import outfit_tool
+            gone = outfit_tool.unkept(library, Package(args.source).id) if lost else []
+            result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]], not_carried_over=[name for name in lost if name not in gone],
+                          not_kept=[name for name in lost if name in gone], chain_edits_not_carried_over=chains_left)
         elif args.command == "compose":
             doc = compose(args.package, args.default, args.output)
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]])
