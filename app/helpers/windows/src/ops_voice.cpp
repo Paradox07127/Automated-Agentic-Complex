@@ -264,12 +264,12 @@ bool drop_damaged(const std::wstring& dir) {
     return dropped;
 }
 
-// The download speech.fetch (or --transcribe) starts; a speech.fetch while it runs waits for the same one.
+// The download speech.fetch starts; a speech.fetch while it runs waits for the same one.
 struct Download {
     std::mutex lock;
     std::condition_variable ended;
     bool running = false;
-    int waiting = 0;                    // the speech.fetch and --transcribe calls waiting for it
+    int waiting = 0;                    // the speech.fetch calls waiting for it
     std::atomic<bool> cancel{false};    // the last speech.fetch waiting for it was cancelled: it stops
     uint64_t completed = 0, total = 0;  // bytes of the files being fetched
     std::string error;                  // why the last one failed, else empty
@@ -383,8 +383,8 @@ void download_thread(std::wstring dir) {
 }
 
 // Empty once the model is in dir, else why not; retryable when a later try may succeed. While the download runs it
-// sends speech.download every 250 ms for session, unless session is null.
-std::string ensure_model(const std::wstring& dir, const std::string* session, bool& retryable) {
+// sends speech.download every 250 ms for session.
+std::string ensure_model(const std::wstring& dir, const std::string& session, bool& retryable) {
     if (dir.empty()) return "there is no local application data directory for the model";
     if (model_present(dir)) return {};
     {
@@ -407,7 +407,7 @@ std::string ensure_model(const std::wstring& dir, const std::string* session, bo
         ++g_download.waiting;
     }
     // Only this speech.fetch sends, until it is answered.
-    std::shared_ptr<Request> request = session ? this_request() : nullptr;
+    std::shared_ptr<Request> request = this_request();
     for (;;) {
         std::unique_lock<std::mutex> hold(g_download.lock);
         g_download.ended.wait_for(hold, std::chrono::milliseconds(kDownloadMs), [] { return !g_download.running; });
@@ -417,20 +417,18 @@ std::string ensure_model(const std::wstring& dir, const std::string* session, bo
             if (!g_download.error.empty()) return g_download.error;
             break;
         }
-        if (request && !request->open) {
+        if (!request->open) {
             if (--g_download.waiting == 0) g_download.cancel = true;
             return "the request was cancelled";
         }
         uint64_t completed = g_download.completed, total = g_download.total;
         hold.unlock();
-        if (session) {
-            json::Value data = json::object();
-            data.set("session", json::str(*session));
-            data.set("fraction", json::number(total ? static_cast<double>(completed) / static_cast<double>(total) : 0));
-            data.set("completed", json::integer(static_cast<int64_t>(completed)));
-            data.set("total", json::integer(static_cast<int64_t>(total)));
-            send_event("speech.download", std::move(data), request->open);
-        }
+        json::Value data = json::object();
+        data.set("session", json::str(session));
+        data.set("fraction", json::number(total ? static_cast<double>(completed) / static_cast<double>(total) : 0));
+        data.set("completed", json::integer(static_cast<int64_t>(completed)));
+        data.set("total", json::integer(static_cast<int64_t>(total)));
+        send_event("speech.download", std::move(data), request->open);
     }
     return model_present(dir) ? std::string() : "the model download ended without the model";
 }
@@ -442,17 +440,13 @@ std::mutex g_recognizer_lock;
 Recognizer g_recognizer;           // each recording's Segments holds it too
 ULONGLONG g_recognizer_used = 0;  // the tick it was last asked for or seen in use
 
-// Gives the recognizer up, its memory and threads with it, once nothing has used it for kRecognizerIdleMs, or the
-// milliseconds of AC_HELPER_RECOGNIZER_IDLE_MS, the replay's switch.
+// Gives the recognizer up, its memory and threads with it, once nothing has used it for kRecognizerIdleMs.
 void release_idle_recognizer() {
-    wchar_t value[16] = {};
-    DWORD idle = GetEnvironmentVariableW(L"AC_HELPER_RECOGNIZER_IDLE_MS", value, 16) ? std::wcstoul(value, nullptr, 10)
-                                                                                     : kRecognizerIdleMs;
     for (;;) {
-        Sleep(idle / 10);
+        Sleep(kRecognizerIdleMs / 10);
         std::lock_guard<std::mutex> hold(g_recognizer_lock);
         if (g_recognizer.use_count() > 1) g_recognizer_used = GetTickCount64();
-        if (GetTickCount64() - g_recognizer_used < idle) continue;
+        if (GetTickCount64() - g_recognizer_used < kRecognizerIdleMs) continue;
         g_recognizer.reset();
         return;
     }
@@ -742,7 +736,7 @@ void record(Session& s, const float* samples, size_t count) {
 }
 
 // The replay's switch for a machine without a microphone: AC_HELPER_MIC_WAV names a 16 kHz WAV that plays in place
-// of the microphone, in real time and then as silence, or with AC_HELPER_MIC_STALL as a microphone that sends no more.
+// of the microphone, in real time; after it the microphone sends no more.
 void play_wav(std::shared_ptr<Session> s, std::promise<Opened> opened, const std::wstring& path) {
     const Sherpa* api = sherpa();
     const SherpaOnnxWave* wave = api ? api->read_wave(utf8(path).c_str()) : nullptr;
@@ -757,13 +751,11 @@ void play_wav(std::shared_ptr<Session> s, std::promise<Opened> opened, const std
         std::lock_guard<std::mutex> hold(s->lock);
         s->started_ms = GetTickCount64();
     }
-    const bool stalls = GetEnvironmentVariableW(L"AC_HELPER_MIC_STALL", nullptr, 0) != 0;
     const size_t chunk = kSampleRate / 20, total = static_cast<size_t>(wave->num_samples);
     size_t at = 0;
     while (WaitForSingleObject(s->done, 50) == WAIT_TIMEOUT && !start_cancelled(s)) {
         size_t take = std::min(chunk, total - at);
         record(*s, wave->samples + at, take);
-        if (!stalls) record(*s, nullptr, chunk - take);
         at += take;
     }
     api->free_wave(wave);
@@ -1277,7 +1269,7 @@ Outcome speech_fetch(const json::Value& params) {
         return failure("locale_unsupported", "SenseVoice has no language like the locale");
     }
     bool retryable = false;
-    std::string problem = ensure_model(model_dir(), &session, retryable);
+    std::string problem = ensure_model(model_dir(), session, retryable);
     if (!problem.empty()) return failure("download_failed", problem, retryable);
     json::Value result = json::object();
     result.set("session", json::str(session));
@@ -1504,38 +1496,4 @@ bool ptt_is(unsigned vk, bool ctrl, bool alt, bool shift) {
     std::lock_guard<std::mutex> hold(g_ptt_lock);
     unsigned modifiers = (ctrl ? kControl : 0) | (alt ? kAlt : 0) | (shift ? kShift : 0);
     return g_ptt_registered && !g_combo.lone && g_combo.key == vk && g_combo.modifiers == modifiers;
-}
-
-int transcribe_file(const wchar_t* wav) {
-    const Sherpa* api = sherpa();
-    auto fail = [](const std::string& why) {
-        std::fprintf(stderr, "ac-helper --transcribe: %s\n", why.c_str());
-        return 1;
-    };
-    if (!api) return fail("the sherpa-onnx DLLs beside ac-helper.exe are missing or do not load");
-    std::wstring dir = model_dir();
-    bool retryable = false;
-    std::string problem = ensure_model(dir, nullptr, retryable);
-    if (!problem.empty()) return fail(problem);
-    Recognizer recognizer = load_recognizer(*api, dir);
-    if (!recognizer) return fail("sherpa-onnx could not load the SenseVoice model");
-    const SherpaOnnxVoiceActivityDetector* vad = create_vad(*api, dir);
-    if (!vad) return fail("sherpa-onnx could not load the Silero VAD model");
-    Segments segments(*api, std::move(recognizer), vad);
-    const SherpaOnnxWave* wave = api->read_wave(utf8(std::wstring(wav)).c_str());
-    if (!wave) return fail("the WAV file does not read");
-    std::string text;
-    bool rate = wave->sample_rate == kSampleRate;
-    if (rate) {
-        segments.feed(wave->samples, static_cast<size_t>(wave->num_samples));
-        text = segments.close();
-    }
-    api->free_wave(wave);
-    if (!rate) return fail("the WAV file is not 16 kHz");
-    json::Value out = json::object();
-    out.set("text", json::str(text));
-    std::string line = json::dump(out) + "\n";
-    std::fwrite(line.data(), 1, line.size(), stdout);
-    std::fflush(stdout);
-    return 0;
 }

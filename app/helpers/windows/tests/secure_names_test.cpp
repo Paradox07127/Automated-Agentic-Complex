@@ -21,18 +21,10 @@ int main(int argc, char** argv) {
     }
     int passed = 0, failed = 0;
     for (const json::Value& row : cases->values) {
-        const json::Value* title = row.get("title");
-        const json::Value* description = row.get("description");
-        const bool want = row.get("secure")->b;
-        const bool got = uia::secure(false, true, L"", title ? win32::wide(title->s) : L"",
-                                     description ? win32::wide(description->s) : L"");
-        if (got == want) {
-            ++passed;
-            continue;
-        }
-        ++failed;
-        std::printf("FAIL %s: title %s, description %s: got %s\n", json::dump(row).c_str(),
-                    title ? title->s.c_str() : "-", description ? description->s.c_str() : "-", got ? "true" : "false");
+        auto text_of = [&](const char* key) { return row.get(key) ? win32::wide(row.get(key)->s) : std::wstring(); };
+        const bool ok = uia::secure(false, true, L"", text_of("title"), text_of("description")) == row.get("secure")->b;
+        ++(ok ? passed : failed);
+        if (!ok) std::printf("FAIL %s\n", json::dump(row).c_str());
     }
     std::printf("SECURE-NAMES: %d passed, %d failed\n", passed, failed);
     return failed ? 1 : 0;

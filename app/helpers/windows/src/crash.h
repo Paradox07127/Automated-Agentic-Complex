@@ -8,7 +8,5 @@ void crash_install();
 // op table name).
 void crash_set_op(const char* op);
 const char* crash_op();
-// The replay's switch AC_HELPER_FAULT=<op>[:<kind>]: as a request of op starts on its thread, it faults there; kind is
-// access_violation (the default), uia (an access violation in work on the UIA thread), invalid_parameter, purecall or
-// throw (an exception no handler catches).
+// The replay's switch AC_HELPER_FAULT=<op>: as a request of op starts on its thread, it faults there.
 void crash_probe(const char* op);

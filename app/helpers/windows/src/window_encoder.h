@@ -87,11 +87,10 @@ class WindowEncoder {
     }
 
 public:
-    // An encoder for pictures of w by h; false when none is there, as under AC_HELPER_NO_ENCODER, the replay's switch.
+    // An encoder for pictures of w by h; false when none is there.
     bool prepare(UINT w, UINT h, float quality) {
         if (encoder_ && w == width_ && h == height_) return true;
         close();
-        if (GetEnvironmentVariableW(L"AC_HELPER_NO_ENCODER", nullptr, 0)) return false;
         // mfplat.dll is delay-loaded: Windows N editions without the Media Feature Pack have none.
         if (!started_) started_ = LoadLibraryW(L"mfplat.dll") && SUCCEEDED(MFStartup(MF_VERSION, MFSTARTUP_LITE));
         if (!started_) return false;

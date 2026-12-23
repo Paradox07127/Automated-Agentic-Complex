@@ -810,12 +810,9 @@ std::vector<std::vector<INPUT>> text_units(const std::wstring& text) {
 // The keyboard layout of the foreground window's thread.
 HKL front_layout() { return GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), nullptr)); }
 
-// AC_HELPER_INPUT_RECORD's value as milliseconds: the replay's typed groups are recorded that far apart, so that it can
-// change the keyboard layout between two of them.
-DWORD record_gap() {
-    wchar_t value[16] = {};
-    return GetEnvironmentVariableW(L"AC_HELPER_INPUT_RECORD", value, 16) ? std::wcstoul(value, nullptr, 10) : 0;
-}
+// AC_HELPER_INPUT_RECORD, the replay's switch so that no test sends input into the host's session: send_input writes each
+// record to stderr instead.
+bool recording() { return GetEnvironmentVariableW(L"AC_HELPER_INPUT_RECORD", nullptr, 0) != 0; }
 
 // key's combo with modifiers is the push-to-talk combo or a hot key another program holds (the shell's own global
 // shortcuts), which Windows hands to that hot key's owner instead of the window in front; nullptr when neither.
@@ -840,11 +837,10 @@ const char* own_shortcut(const std::string& key, const std::vector<std::string>&
 }
 
 // The number of records that went out, gap_ms apart when it is not 0, up to the first k at which intact(k), when given,
-// is false. Under AC_HELPER_INPUT_RECORD, the replay's switch so that no test sends input into the host's session, each
-// record goes to stderr instead and none is sent.
+// is false.
 UINT send_input(std::vector<INPUT>& records, DWORD pid, DWORD gap_ms = 0,
                 const std::function<bool(size_t)>& intact = nullptr) {
-    bool record = GetEnvironmentVariableW(L"AC_HELPER_INPUT_RECORD", nullptr, 0) != 0;
+    const bool record = recording();
     if (!record && gap_ms == 0) {
         return SendInput(static_cast<UINT>(records.size()), records.data(), static_cast<int>(sizeof(INPUT)));
     }
@@ -1292,7 +1288,7 @@ Outcome keyboard_on(IUIAutomation* automation, const Snapshot& snapshot, const s
     // leaving the control or a cancel meanwhile stops the rest.
     std::vector<std::vector<INPUT>> units = text_units(text);
     HKL layout = front_layout();
-    DWORD gap = record_gap();
+    const DWORD gap = recording() ? 60 : 0;  // so that the replay can act between two groups
     for (size_t k = 0; k < units.size(); ++k) {
         if (k > 0 && gap) Sleep(gap);
         if (k > 0 && request.stop) {

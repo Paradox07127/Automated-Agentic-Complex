@@ -129,6 +129,3 @@ bool ptt_holding();
 void ptt_lock();
 // The registered push-to-talk combo is the virtual key vk with exactly these modifiers.
 bool ptt_is(unsigned vk, bool ctrl, bool alt, bool shift);
-// ac-helper.exe --transcribe <wav>: the replay's check of the recognizer on a 16 kHz WAV, downloading the model when it
-// is missing; prints {"text": ...} and returns the exit code.
-int transcribe_file(const wchar_t* wav);

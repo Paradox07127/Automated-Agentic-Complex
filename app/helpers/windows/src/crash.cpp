@@ -15,7 +15,6 @@
 #include <intrin.h>
 
 #include "crash.h"
-#include "uia.h"
 
 namespace {
 
@@ -35,8 +34,6 @@ HANDLE g_stderr = nullptr;
 WriteDumpFn g_write_dump = nullptr;
 wchar_t g_dir[MAX_PATH] = {};  // ends in a backslash; empty when stderr is not a file
 std::atomic<DWORD> g_reporter{0};
-char g_fault_op[96] = {};  // AC_HELPER_FAULT's op; empty when unset
-const char* g_fault_kind = "access_violation";
 thread_local const char* t_op = nullptr;
 
 struct Line {
@@ -240,21 +237,6 @@ void pure_call() {
 // The CRT goes on to end the process after it.
 void aborted(int) { report_here("abort", kFatalAppExit); }
 
-void fault() { *reinterpret_cast<volatile int*>(static_cast<uintptr_t>(0x10)) = 1; }
-
-struct Pure {
-    Pure() {
-        Pure* volatile self = this;
-        self->run();
-    }
-    virtual ~Pure() = default;
-    virtual void run() = 0;
-};
-
-struct Impure : Pure {
-    void run() override {}
-};
-
 }  // namespace
 
 void crash_install() {
@@ -271,12 +253,6 @@ void crash_install() {
         HMODULE help = LoadLibraryExW(L"dbghelp.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
         if (help) g_write_dump = reinterpret_cast<WriteDumpFn>(GetProcAddress(help, "MiniDumpWriteDump"));
     }
-    DWORD asked = GetEnvironmentVariableA("AC_HELPER_FAULT", g_fault_op, sizeof g_fault_op);
-    if (asked >= sizeof g_fault_op) g_fault_op[0] = '\0';
-    if (char* kind = std::strchr(g_fault_op, ':')) {
-        *kind = '\0';
-        g_fault_kind = kind + 1;
-    }
     SetUnhandledExceptionFilter(unhandled);
     _set_invalid_parameter_handler(invalid_parameter);
     _set_purecall_handler(pure_call);
@@ -288,18 +264,7 @@ void crash_set_op(const char* op) { t_op = op; }
 const char* crash_op() { return t_op; }
 
 void crash_probe(const char* op) {
-    if (!g_fault_op[0] || std::strcmp(g_fault_op, op) != 0) return;
-    const char* kind = g_fault_kind;
-    if (std::strcmp(kind, "access_violation") == 0) {
-        fault();
-    } else if (std::strcmp(kind, "uia") == 0) {
-        uia::call(5000, 0, [](IUIAutomation*) { fault(); });
-    } else if (std::strcmp(kind, "invalid_parameter") == 0) {
-        char* volatile none = nullptr;
-        strcpy_s(none, 1, "x");
-    } else if (std::strcmp(kind, "purecall") == 0) {
-        Impure probe;
-    } else if (std::strcmp(kind, "throw") == 0) {
-        throw 0;
-    }
+    char asked[96];
+    const DWORD length = GetEnvironmentVariableA("AC_HELPER_FAULT", asked, sizeof asked);
+    if (length && length < sizeof asked && std::strcmp(asked, op) == 0) *reinterpret_cast<volatile int*>(0x10ull) = 1;
 }

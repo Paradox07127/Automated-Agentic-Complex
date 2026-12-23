@@ -48,7 +48,7 @@ using namespace win32;
 constexpr GUID kConsoleDisplayState = {0x6fe69556, 0x704a, 0x47a0, {0x8f, 0x24, 0xc2, 0x8d, 0x93, 0x6f, 0xda, 0x47}};
 constexpr ULONGLONG kMediaMs = 500;  // video_pids' share of attention.sample's 2000 ms timeout_ms
 constexpr uint64_t kActivityMs = 100;  // one key or scroll input.activity per 100 ms
-constexpr UINT kProbeMessage = WM_APP;  // input_probe's input, fed on the watch thread
+constexpr UINT kProbeMessage = WM_APP;  // probe_input, on the watch thread
 constexpr UINT_PTR kHoldTimer = 1;      // runs while a push-to-talk hold is down
 constexpr UINT kHoldMs = 200;
 
@@ -315,20 +315,20 @@ void raw_input(HRAWINPUT handle) {
     count_input(raw, GetTickCount64(), dragging);
 }
 
-// The replay's switch: with 1 input.watch feeds count_input control.act's click, wheel turn and key as Raw Input reports
-// them, tagged kInputMarker, and then the same untagged, as another program's SendInput comes; with anything else the
-// steps it lists (probe_steps). No input is sent.
-std::wstring input_probe() {
+// The replay's switch AC_HELPER_INPUT_PROBE: input.watch feeds count_input the steps it lists, separated by spaces, as
+// Raw Input reports them; no input is sent. A virtual-key code is a keyboard's press of that key, a negative one its
+// release, mouse a left button's press, X,Y a click at that point of the screen for input.actions, lock the session's
+// lock, and own makes the following keys and presses control.act's, or the user's again.
+void probe_input() {
     wchar_t steps[256] = {};
     GetEnvironmentVariableW(L"AC_HELPER_INPUT_PROBE", steps, 256);
-    return steps;
-}
-
-// Steps separated by spaces: a virtual-key code is a keyboard's press of that key, a negative one its release, X,Y a
-// click at that point of the screen for input.actions, and lock the session's lock.
-void probe_steps(const std::wstring& steps) {
     std::wistringstream read(steps);
+    ULONG extra = 0;
     for (std::wstring step; read >> step;) {
+        if (step == L"own") {
+            extra ^= kInputMarker;
+            continue;
+        }
         if (step == L"lock") {
             SendMessageW(g_window, WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK, 0);
             continue;
@@ -337,61 +337,22 @@ void probe_steps(const std::wstring& steps) {
             uia::click_action(at, false);
             continue;
         }
-        int code = static_cast<int>(std::wcstol(step.c_str(), nullptr, 10)), vkey = std::abs(code);
-        RAWINPUT key{};
-        key.header.dwType = RIM_TYPEKEYBOARD;
-        key.header.hDevice = INVALID_HANDLE_VALUE;
-        key.data.keyboard.MakeCode = static_cast<USHORT>(MapVirtualKeyW(vkey, MAPVK_VK_TO_VSC));
-        key.data.keyboard.Flags = static_cast<USHORT>((code < 0 ? RI_KEY_BREAK : 0) | (vkey == VK_RMENU ? RI_KEY_E0 : 0));
-        key.data.keyboard.VKey = static_cast<USHORT>(vkey == VK_RMENU ? VK_MENU : vkey);
-        count_input(key, GetTickCount64(), false);
-    }
-}
-
-void probe_input() {
-    std::wstring steps = input_probe();
-    if (steps != L"1") return probe_steps(steps);
-    const uint64_t now = GetTickCount64();
-    for (ULONG extra : {kInputMarker, 0UL}) {
-        // No system input: feed a burst, a drag and a new absolute gesture directly into the classifier.
-        RAWINPUT move{};
-        move.header.dwType = RIM_TYPEMOUSE;
-        move.data.mouse.ulExtraInformation = extra;
-        move.data.mouse.lLastX = 1;
-        count_input(move, now - 330, false);
-        count_input(move, now - 320, false);
-        move.data.mouse.lLastX = 11;
-        count_input(move, now - 310, false);
-        count_input(move, now - 300, true);
-        for (int buttons : {0, RI_MOUSE_LEFT_BUTTON_DOWN, RI_MOUSE_LEFT_BUTTON_UP, RI_MOUSE_WHEEL}) {
-            RAWINPUT raw{};
+        RAWINPUT raw{};
+        raw.header.hDevice = INVALID_HANDLE_VALUE;
+        if (step == L"mouse") {
             raw.header.dwType = RIM_TYPEMOUSE;
-            RAWMOUSE& mouse = raw.data.mouse;
-            if (!buttons) {
-                mouse.usFlags = MOUSE_MOVE_ABSOLUTE | MOUSE_VIRTUAL_DESKTOP;
-                mouse.lLastX = mouse.lLastY = 32768;
-            }
-            mouse.usButtonFlags = static_cast<USHORT>(buttons);
-            mouse.usButtonData = buttons == RI_MOUSE_WHEEL ? WHEEL_DELTA : 0;
-            mouse.ulExtraInformation = extra;
-            count_input(raw, now, false);
+            raw.data.mouse.usButtonFlags = RI_MOUSE_LEFT_BUTTON_DOWN;
+            raw.data.mouse.ulExtraInformation = extra;
+        } else {
+            int code = static_cast<int>(std::wcstol(step.c_str(), nullptr, 10)), vkey = std::abs(code);
+            RAWKEYBOARD& key = raw.data.keyboard;
+            raw.header.dwType = RIM_TYPEKEYBOARD;
+            key.MakeCode = static_cast<USHORT>(MapVirtualKeyW(vkey, MAPVK_VK_TO_VSC));
+            key.Flags = static_cast<USHORT>((code < 0 ? RI_KEY_BREAK : 0) | (vkey == VK_RMENU ? RI_KEY_E0 : 0));
+            key.VKey = static_cast<USHORT>(vkey == VK_RMENU ? VK_MENU : vkey);
+            key.ExtraInformation = extra;
         }
-        RAWINPUT key{};
-        key.header.dwType = RIM_TYPEKEYBOARD;
-        key.data.keyboard.VKey = 'A';
-        key.data.keyboard.MakeCode = static_cast<USHORT>(MapVirtualKeyW('A', MAPVK_VK_TO_VSC));
-        key.data.keyboard.Message = WM_KEYDOWN;
-        key.data.keyboard.ExtraInformation = extra;
-        count_input(key, now, false);
-        // With escape on: an Escape press, its auto-repeat and its release.
-        if (!g_escape) continue;
-        key.data.keyboard.VKey = VK_ESCAPE;
-        key.data.keyboard.MakeCode = static_cast<USHORT>(MapVirtualKeyW(VK_ESCAPE, MAPVK_VK_TO_VSC));
-        count_input(key, now, false);
-        count_input(key, now, false);
-        key.data.keyboard.Flags = RI_KEY_BREAK;
-        key.data.keyboard.Message = WM_KEYUP;
-        count_input(key, now, false);
+        count_input(raw, GetTickCount64(), false);
     }
 }
 
@@ -876,13 +837,9 @@ std::optional<bool> focus_blocked(DWORD front, bool guard) {
         const auto info = uia::info(element.Get());
         // The focused element of a Store or WebView2 app is of another process than the window in front.
         if (!info.type || !info.pid) return;
-        // Info::password stays false when IsPassword did not come back. AC_HELPER_UNREAD_PASSWORD, the replay's switch,
-        // stands for a focused element that does not answer it.
+        // Info::password stays false when IsPassword did not come back.
         BOOL on = FALSE;
-        if (GetEnvironmentVariableW(L"AC_HELPER_UNREAD_PASSWORD", nullptr, 0) ||
-            FAILED(element->get_CachedIsPassword(&on))) {
-            return;
-        }
+        if (FAILED(element->get_CachedIsPassword(&on))) return;
         if (!guard) {
             *password = info.password;
             return;
@@ -988,7 +945,7 @@ Outcome input_watch(const json::Value& params) {
     return watch(params, g_input, [] {
         if (!g_input) ++g_input_watch;
         g_input = true;
-        if (!input_probe().empty()) PostMessageW(g_window, kProbeMessage, 0, 0);
+        if (GetEnvironmentVariableW(L"AC_HELPER_INPUT_PROBE", nullptr, 0)) PostMessageW(g_window, kProbeMessage, 0, 0);
     });
 }
 
