@@ -95,10 +95,15 @@ export class LiveFollow {
 
   private async picture(part: Part): Promise<void> {
     let picture: Picture;
-    try {
-      picture = await this.p.frame(part);
-    } catch {
-      return this.end('capture_unavailable');
+    for (;;) {
+      try {
+        picture = await this.p.frame(part);
+        break;
+      } catch (error) {
+        // Our windows or her figure kept moving over the picture: the next one is read instead.
+        if (error instanceof Error && error.message === 'motion_unsettled' && !this.ended) continue;
+        return this.end('capture_unavailable');
+      }
     }
     if (this.ended) return;
     this.sent.push(picture);

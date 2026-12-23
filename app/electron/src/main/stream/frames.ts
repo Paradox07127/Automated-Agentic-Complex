@@ -491,7 +491,9 @@ export class FrameHub {
       const now = await shown();
       if (ticket !== this.motion || this.p.paused()) throw new Error('stream_ended');
       if (now.every(r => masks.reduce((rest, m) => rest.flatMap(x => minus(x, m)), [r]).length === 0)) return picture;
-      if (request.again || read === MOTION_READS) throw new Error('capture_failed');
+      if (request.again) throw new Error('capture_failed');
+      // None goes out this time; the caller may ask again.
+      if (read === MOTION_READS) throw new Error('motion_unsettled');
       masks = read === 1 ? now : [...masks, ...now];
     }
   }

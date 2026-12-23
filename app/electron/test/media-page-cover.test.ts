@@ -102,3 +102,16 @@ test('a display track lags its capture: a picture drawn just after a refused win
   assert.deepEqual(await desktop([now]), [[68, 48, 15, 15]], 'once the track has caught up, only where it is now');
   await ask({ ids: [], fps: 1, sharing: null, motion: null });
 });
+
+test('a changed display track picture read after an action is sent as taken when it was read, so agentd counts it as after the action', async () => {
+  const ask = await mediaPage();
+  const tile = { id: 'screen:13', bounds: { x: 0, y: 0, width: 100, height: 100 } };
+  await ask({ ids: [tile.id], fps: 60, sharing: 13, motion: null });
+  const acted = Date.now();
+  const [picture, error] = await ask({ tiles: [tile], crop: null, masks: [], side: 100, purpose: 'desktop', generation: 13 });
+  assert.equal(error, undefined);
+  const { at, change } = picture as Picture;
+  assert.ok(change > 0);
+  assert.ok(at >= acted - 5, `sent as ${acted - at} ms before the action`);
+  await ask({ ids: [], fps: 1, sharing: null, motion: null });
+});

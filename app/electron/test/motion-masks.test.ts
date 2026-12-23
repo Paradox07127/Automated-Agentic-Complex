@@ -5,7 +5,9 @@ import { test } from 'node:test';
 import { parseBlacklist, type AttentionSample, type Rect } from '../src/common/attention.ts';
 import type { MotionRequest, Part } from '../src/common/capture.ts';
 import { FrameHub } from '../src/main/stream/frames.ts';
+import { LiveFollow } from '../src/main/stream/follow.ts';
 import type { FakeAnswer } from './fake-helper.ts';
+import { FakeLiveSocket } from './fake-live-socket.ts';
 
 const left = { x: -1280, y: 100, width: 1280, height: 800 };
 const right = { x: 0, y: 0, width: 1920, height: 1080 };
@@ -21,7 +23,7 @@ function fixture(place: (n: number) => Rect | null) {
     reader: {
       async sources(_ids, _fps, _owner, motion) { followed.push(motion); },
       async read() { return null; },
-      async motion(req) { motions.push(req); return { jpeg: new Uint8Array([1]), at: Date.now(), time: motions.length }; },
+      async motion(req) { motions.push(req); return { jpeg: new Uint8Array([motions.length]), at: Date.now(), time: motions.length }; },
       dispose: () => {},
     },
     cursorScreen: () => right,
@@ -58,8 +60,27 @@ test('our window going back and forth on the followed display is painted over at
 test('our window moving across the followed display without rest ends the picture instead of reading on', async () => {
   const { hub, motions } = fixture(n => n > 40 ? null : { x: 100 + 40 * n, y: 100, width: 300, height: 200 });
   await hub.startMotion('pose', 'two');
-  await assert.rejects(hub.motionFrame('pose', WHOLE), /capture_failed/);
+  await assert.rejects(hub.motionFrame('pose', WHOLE), /motion_unsettled/);
   assert.ok(motions.length < 10, `${motions.length} pictures read`);
+});
+
+test('a live follow sends no picture while our window moves on without rest, and sends the next once it rests, painted over', async () => {
+  const rest = { x: 900, y: 100, width: 300, height: 200 };
+  const { hub, motions } = fixture(n => n > 8 ? rest : { x: 100 + 40 * n, y: 100, width: 300, height: 200 });
+  await hub.startMotion('pose', 'two');
+  const socket = new FakeLiveSocket();
+  let ended = false;
+  const follow = new LiveFollow({ socket: socket as unknown as WebSocket, frame: part => hub.motionFrame('pose', part),
+    deliver: () => true, ended: () => { ended = true; } }, {});
+  socket.open();
+  for (let i = 0; i < 1000 && !ended && socket.said.length < 2; i++) await new Promise(resolve => setImmediate(resolve));
+  assert.equal(ended, false, 'the follow goes on');
+  assert.equal(socket.said.length, 2, 'the options, then one picture');
+  assert.ok(motions.length > 5, `${motions.length} pictures read`);
+  const sent = socket.said[1] as Buffer;
+  assert.equal(sent.at(-1), motions.length, 'the picture sent is the last one read');
+  assert.ok(motions.at(-1)!.masks.some(m => JSON.stringify(m) === JSON.stringify(rest)), 'painted over where the window rests');
+  follow.end('done');
 });
 
 test('pausing while the window list is read leaves the next picture unread; a locked screen starts no motion', async () => {

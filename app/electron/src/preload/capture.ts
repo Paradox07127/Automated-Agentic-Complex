@@ -8,11 +8,11 @@ import { coverFor, desktopLayout, extent, MEDIA_REPLY, MEDIA_REQUEST, noteCover,
 interface Feed {
   fps: number;
   open(): boolean;
-  /** Null while there is no picture to draw. */
+  /** Null while there is no picture to draw. `at`: when it was captured, or read from a track. */
   picture(): { source: CanvasImageSource; width: number; height: number; at: number } | null;
   close(): void;
   push?(frame: VideoPicture | null): Promise<void>;
-  /** When its picture was captured; a pushed feed's, when it opened before the first. */
+  /** When its picture was captured at the earliest, which its masks go by; a pushed feed's, when it opened before the first. */
   captured(): number;
 }
 const video = new VideoTrack();
@@ -69,7 +69,7 @@ async function sources(ids: string[], fps: number, owner: number | null, motion:
       const captured = () => Date.now() - Math.max(TRACK_LAG_MS, 3000 / fps);
       feeds.set(id, { fps, open: () => stream.active, captured,
         picture: () => !stream.active || stream.getVideoTracks()[0]?.muted || video.readyState < 2 ? null
-          : { source: video, width: video.videoWidth, height: video.videoHeight, at: captured() },
+          : { source: video, width: video.videoWidth, height: video.videoHeight, at: Date.now() },
         close: () => {
           stream.getTracks().forEach(t => t.stop());
           video.srcObject = null;
@@ -193,9 +193,10 @@ async function draw(request: RenderRequest | VideoPicture): Promise<Picture | nu
   covers.set(purpose, history);
   // A picture taken before the masks moved may show what they now hide: it keeps the old masks too. A control read
   // has no masks of its own: it keeps every one of the desktop's in force since the picture, and never adds to the desktop's history.
-  const times = pictures.map(p => p.at), own = coverFor(history, times, now);
+  // agentd takes a picture as after an action by its `at`: a track's goes out as when it was read.
+  const times = tiles.map(t => feeds.get(t.id)!.captured()), own = coverFor(history, times, now);
   const under = purpose === 'control' ? coverFor(covers.get('desktop') ?? [], times, now) : { masks: [], allowed: [] };
-  const at = own.at, hidden = [...own.masks, ...under.masks], shown = [...own.allowed, ...under.allowed];
+  const at = Math.min(now, ...pictures.map(p => p.at)), hidden = [...own.masks, ...under.masks], shown = [...own.allowed, ...under.allowed];
   const bounds = tiles.map(t => t.bounds);
   const area = crop ?? extent(bounds);
   const density = Math.max(...bounds.map((b, i) => Math.min(pictures[i].width / b.width, pictures[i].height / b.height)));
