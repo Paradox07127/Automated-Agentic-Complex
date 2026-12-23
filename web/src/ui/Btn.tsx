@@ -1,5 +1,4 @@
-import { useEffect, useImperativeHandle, useRef, useState, type AriaAttributes, type KeyboardEvent, type ReactNode, type Ref } from 'react';
-import i18next from '../i18n';
+import { useImperativeHandle, useRef, type AriaAttributes, type ReactNode, type Ref } from 'react';
 import { useCompact } from './compact';
 import { Icon, type IconName } from './Icon';
 import { Kbd } from './Kbd';
@@ -26,8 +25,6 @@ export interface BtnProps {
   /** 禁用原因（禁用时必给）：悬停和聚焦时用 ⓘ 同款浮层说明，同 IconBtn */
   disabledReason?: string;
   tip?: string;
-  /** 只能用鼠标点（危险批准）：不响应 ⏎ 和空格 */
-  mouseOnly?: boolean;
   tabIndex?: number;
   onClick?: () => void;
   children: ReactNode;
@@ -44,10 +41,8 @@ type Size = NonNullable<BtnProps['size']>;
 const TAIL: Partial<Record<Variant, IconName | null>> = { primary: 'check', secondary: 'chev', danger: null, ghost: null };
 /** Sizes that carry the long capsule's short line, contour lines and the absolute tail. */
 const LONG: ReadonlySet<Size> = new Set(['lg', 'deck', 'md']);
-const mouseOnlyHint = (): string => i18next.t('ui:btn.mouseOnly');
 
-export function Btn({ variant: v = 'ghost', size: asked, minWidth, dense, icon, tail, go, label, kbd, loading, pressed, disabled, disabledReason, tip, mouseOnly, tabIndex, onClick, children, ref, ...aria }: BtnProps) {
-  const [hint, setHint] = useState(false);
+export function Btn({ variant: v = 'ghost', size: asked, minWidth, dense, icon, tail, go, label, kbd, loading, pressed, disabled, disabledReason, tip, tabIndex, onClick, children, ref, ...aria }: BtnProps) {
   const btn = useRef<HTMLButtonElement>(null);
   useImperativeHandle(ref, () => btn.current as HTMLButtonElement);
   const reason = useTip(btn, (disabled && disabledReason) || undefined);
@@ -57,18 +52,6 @@ export function Btn({ variant: v = 'ghost', size: asked, minWidth, dense, icon, 
   const inactive = !!disabled || !!loading;
   const slot = TAIL[v] === undefined || tail === false ? undefined : (tail ?? (long ? (go ? 'chev' : (TAIL[v] ?? undefined)) : undefined));
   const goMark = go && slot !== 'chev';
-
-  useEffect(() => {
-    if (!hint) return;
-    const t = setTimeout(() => setHint(false), 2400);
-    return () => clearTimeout(t);
-  }, [hint]);
-
-  const blockKeys = (e: KeyboardEvent<HTMLButtonElement>) => {
-    if (!mouseOnly || (e.key !== 'Enter' && e.key !== ' ')) return;
-    e.preventDefault();
-    if (e.type === 'keydown') setHint(true);
-  };
 
   const lead = !icon ? null : (
     <span className={styles.ic} aria-hidden="true">
@@ -97,12 +80,10 @@ export function Btn({ variant: v = 'ghost', size: asked, minWidth, dense, icon, 
       aria-busy={loading || undefined}
       {...reason.hover}
       {...reason.focus}
-      title={disabled ? undefined : mouseOnly ? mouseOnlyHint() : tip}
+      title={disabled ? undefined : tip}
       onClick={() => {
         if (!inactive) onClick?.();
       }}
-      onKeyDown={blockKeys}
-      onKeyUp={blockKeys}
     >
       <span className={styles.face} aria-hidden="true">
         <span className={styles.contour} />
@@ -124,24 +105,12 @@ export function Btn({ variant: v = 'ghost', size: asked, minWidth, dense, icon, 
   );
 
   // The reason lives outside the button so it describes, not names, it.
-  if (!mouseOnly)
-    return reason.tip ? (
-      <>
-        {button}
-        {reason.tip}
-      </>
-    ) : (
-      button
-    );
-  return (
-    <span className={styles.wrap}>
+  return reason.tip ? (
+    <>
       {button}
       {reason.tip}
-      {hint && (
-        <span role="status" className={styles.hint}>
-          {mouseOnlyHint()}
-        </span>
-      )}
-    </span>
+    </>
+  ) : (
+    button
   );
 }

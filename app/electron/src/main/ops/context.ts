@@ -129,11 +129,8 @@ export interface OpsContext {
     /** Why the renderer did not load `id` from the package file `pkg` (UnloadablePackages.of); absent without a renderer. */
     unloadable?(id: string, pkg: string): Failure | null;
   } | null;
-  /** Asks the user natively; true to go on. `signal` closes the dialog as a cancel. */
-  confirm(text: string, signal?: AbortSignal): Promise<boolean>;
-  /** Whether the user's own click or key on `page`'s desktop panel was recent enough to stand for a workspace_write
-   *  confirm (DesktopAssembly.gestured). */
-  gestured?(page: PageSession): boolean;
+  /** Asks the user natively; true to go on. */
+  confirm(text: string): Promise<boolean>;
   shell: {
     openExternal(url: string): Promise<void>;
     /** Resolves to an error message, empty on success (Electron's `shell.openPath`). */

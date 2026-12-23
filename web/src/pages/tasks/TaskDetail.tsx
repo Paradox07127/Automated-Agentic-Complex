@@ -15,7 +15,7 @@ import { MessageText } from '../../features/message';
 import { Artifacts } from './Artifacts';
 import { Clock, Warn } from './Glyphs';
 import { isAsk, isEnded, type AskItem } from './model';
-import { AskPaper, DecideFail, openScopes, RejectPaper, StepQuestion, waitsOf } from './Papers';
+import { AskPaper, DecideFail, openScopes, QuestionPaper, RejectPaper, waitsOf } from './Papers';
 import { endState } from './rows';
 import { dayText } from './schedules';
 import { SessionMenu } from './SessionMenu';
@@ -81,7 +81,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
       onOpenTimeline={onOpenTurn && shown.kind === 'approval' && shown.trace_id ? () => onOpenTurn(shown.trace_id!) : undefined}
     />
   ) : (
-    <StepQuestion key={shown.id} question={shown} now={desk.now} onAnswer={(ans, unmounted) => actions.answer(shown, ans, unmounted)} />
+    <QuestionPaper key={shown.id} question={shown} now={desk.now} onAnswer={(ans, unmounted) => actions.answer(shown, ans, unmounted)} />
   );
   const decision = shown ? { title: shown.title, note: t(isAsk(shown) ? 'steps.waitApproval' : 'steps.waitAnswer'), papers } : null;
 

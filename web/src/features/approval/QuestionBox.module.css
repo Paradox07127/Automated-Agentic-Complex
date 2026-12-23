@@ -80,3 +80,30 @@
   color: var(--ef-success-text);
   font-size: var(--ef-fs-caption);
 }
+
+/* Under a task's step (.t-ask): the options 5 apart, the wait in small grey words. */
+.root[data-compact] {
+  color: var(--ef-paper-text);
+}
+
+.root[data-compact] .title {
+  font: var(--ef-fw-bold) var(--ef-fs-title-2) / 22px var(--ef-font-sans);
+}
+
+.root[data-compact] .time {
+  color: var(--ef-k-grey77);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 22px var(--ef-font-sans);
+}
+
+/* The paper is light in both themes; this is the light theme around it. */
+:global([data-theme='light'] [data-theme='light']) .root[data-compact] .time {
+  color: var(--ef-paper-text-2);
+}
+
+.root[data-compact] :is(.title, .time) {
+  align-self: start;
+}
+
+.root[data-compact] .options {
+  gap: var(--ef-sp-5);
+}

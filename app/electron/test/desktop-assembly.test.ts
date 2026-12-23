@@ -408,27 +408,6 @@ test('desktop.say: 附上当前窗口 names the window 屏幕识读 would read; 
   s.done();
 });
 
-test('only a fresh click or key press on a card that shows stands in for the native approval', (t) => {
-  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
-  const h = setup();
-  h.desktop.start();
-  h.desktop.notice('批准？');
-  const contents = h.contents.get('/bubble')!, approved = () => h.desktop.gestured(h.own('/bubble'));
-  const enter = () => contents.emit('before-input-event', {}, { type: 'keyDown', isAutoRepeat: false, key: 'Enter' });
-  enter();
-  assert.equal(approved(), false, 'Enter with no card showing');
-  confirmCard(h);
-  enter();
-  assert.equal(approved(), true);
-  t.mock.timers.tick(5_000);
-  assert.equal(approved(), false, 'an old Enter');
-  contents.emit('before-mouse-event', { preventDefault() {} }, { type: 'mouseDown', button: 'left', x: 100, y: 100, clickCount: 1 });
-  assert.equal(approved(), true);
-  t.mock.timers.tick(5_000);
-  assert.equal(approved(), false, 'an old click');
-  h.done();
-});
-
 test('sharing starts only from the wheel while it shows', async () => {
   const h = setup();
   h.desktop.start();

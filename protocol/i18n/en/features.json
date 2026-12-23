@@ -75,7 +75,6 @@
       "workspace_write": "Can edit workspace"
     },
     "dangerSuffix": " (dangerous)",
-    "mouseOnly": "Dangerous actions need a mouse click on “{{action}}”",
     "bar": {
       "reasonLabel": "Reason to {{action}}",
       "reasonPlaceholder": "Optional reason for denying; Enter denies, Esc closes"
@@ -87,6 +86,8 @@
       "goTerminal": "Go to Terminal ↗"
     },
     "question": {
+      "waited": "Waited {{time}}",
+      "option": "{{label}}, {{description}}",
       "answered": "✓ Answered",
       "answeredWith": "Answered: {{answer}}",
       "undoWithin": "Undo within {{seconds}} s",

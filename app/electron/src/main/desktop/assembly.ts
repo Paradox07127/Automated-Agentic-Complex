@@ -91,7 +91,6 @@ const OFFSETS_FILE = 'desktop-offsets.json';
 /** Points. */
 const COMPACT_HEIGHT = 200;
 const SHARED = new Set<PanelKind>(['bubble', 'chip', 'dock']);
-const GESTURE_MS = 1_500;
 
 interface DockView { open: boolean; talking?: boolean; side: 'left' | 'right' | 'above' | 'split'; compact: boolean }
 
@@ -153,7 +152,6 @@ export class DesktopAssembly {
   private wokenThought: unknown = null;
   private presenceShown: boolean | null = null;
   private openCards = new Set<string>();
-  private readonly pagePanels = new WeakMap<PageSession, DesktopPanel>();
 
   constructor(options: DesktopOptions) {
     this.o = options;
@@ -169,7 +167,6 @@ export class DesktopAssembly {
         },
         ...(shared && { group: options.group, keep: () => !options.avatarHidden() }),
         cursor: options.cursorDip, mouse: options.mouse, register: (contents, page) => {
-          this.pagePanels.set(page, p);
           options.register(contents, page, this.ops(p));
         },
         unregister: options.unregister, guard: options.guard, log: options.log, passAll: options.clickThroughAll,
@@ -293,12 +290,6 @@ export class DesktopAssembly {
     this.tellBubble({ kind: 'expandStack' });
     this.source.focusNow();
     this.kick();
-  }
-
-  /** A click, Enter or Space in the panel within `GESTURE_MS` stands in for the native confirm of a workspace_write decision. */
-  gestured(page: PageSession): boolean {
-    const p = this.pagePanels.get(page), now = Date.now();
-    return !!p && [p.lastRegionClick, p.lastKeyActivation].some((t) => t !== null && now - t >= 0 && now - t <= GESTURE_MS);
   }
 
   agentd(running: boolean): void {

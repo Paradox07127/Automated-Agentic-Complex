@@ -30,7 +30,7 @@ interface ConfirmCardProps {
   note: string | null;
 }
 
-/** 要你批准: a dangerous 批准 takes a second click and only the mouse; ✕ folds it into the status mark's 待批准 n. */
+/** 要你批准: a dangerous 批准 takes a second press; ✕ folds it into the status mark's 待批准 n. */
 export function ConfirmCard({ card, more, tail, act, note }: ConfirmCardProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const v = approvalView(card);
@@ -53,6 +53,7 @@ export function ConfirmCard({ card, more, tail, act, note }: ConfirmCardProps) {
       data-danger={v.dangerous || undefined}
       role="alertdialog"
       aria-label={t('confirm.label', { title: v.title })}
+      onKeyDown={approve.onKeyDown}
     >
       {/* Before the window, so the keys at its ends cover the tail. */}
       <Tail to={tail} />
@@ -73,7 +74,7 @@ export function ConfirmCard({ card, more, tail, act, note }: ConfirmCardProps) {
               </Btn>
             )}
             {allow && (
-              <Btn variant="primary" size="md" minWidth={150} mouseOnly={v.dangerous} onClick={approve.press}>
+              <Btn variant="primary" size="md" minWidth={150} onClick={approve.press}>
                 {approve.name}
                 {approve.tail}
               </Btn>

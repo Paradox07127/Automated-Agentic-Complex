@@ -11,9 +11,6 @@
     "fitAll": "全体を表示",
     "fitGraph": "全体"
   },
-  "btn": {
-    "mouseOnly": "マウスクリックのみ"
-  },
   "devMark": {
     "label": "開発者"
   },

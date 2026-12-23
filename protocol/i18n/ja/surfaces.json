@@ -429,7 +429,6 @@
       "progress": "ダウンロードの進行状況"
     },
     "toast": {
-      "declined": "未確認のため、この判断は送信されませんでした",
       "notSent": "送信できませんでした：{{reason}}",
       "snoozeFailed": "リマインダーを延期できませんでした：{{reason}}",
       "completeFailed": "リマインダーを完了できませんでした：{{reason}}",

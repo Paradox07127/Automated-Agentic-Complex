@@ -245,8 +245,6 @@ export interface Resources {
         "unreachable": "语音服务连接失败"
       },
       "speechFailed": "语音播报失败：{{why}}",
-      "approveDangerous": "确认批准此高风险操作？\n\n{{summary}}",
-      "allowWorkspaceWrite": "允许此任务修改工作区中的文件？\n\n{{prompt}}",
       "recovering": "角色恢复中",
       "lookReceipt": "正在识读：{{title}}",
       "drop": "拖给{{ta}}",
@@ -3707,7 +3705,6 @@ export interface Resources {
         "workspace_write": "可修改工作区"
       },
       "dangerSuffix": "（危险操作）",
-      "mouseOnly": "危险操作只能用鼠标点击「{{action}}」",
       "bar": {
         "reasonLabel": "{{action}}理由",
         "reasonPlaceholder": "可填写拒绝理由（回车确认拒绝，Esc 收起）"
@@ -3719,6 +3716,8 @@ export interface Resources {
         "goTerminal": "前往终端 ↗"
       },
       "question": {
+        "waited": "等了 {{time}}",
+        "option": "{{label}}，{{description}}",
         "answered": "✓ 已回答",
         "answeredWith": "已回答：{{answer}}",
         "undoWithin": "{{seconds}} 秒内可撤销",
@@ -10360,7 +10359,6 @@ export interface Resources {
         "progress": "下载进度"
       },
       "toast": {
-        "declined": "未确认，该决定未发送",
         "notSent": "未能送达：{{reason}}",
         "snoozeFailed": "未能延后提醒：{{reason}}",
         "completeFailed": "未能完成提醒：{{reason}}",
@@ -10702,9 +10700,7 @@ export interface Resources {
         "accept": "验收"
       },
       "numerals": "零一二三四五六七八九十",
-      "version": "第{{n}}版",
-      "waited": "等了 {{time}}",
-      "option": "{{label}}，{{description}}"
+      "version": "第{{n}}版"
     },
     "verify": {
       "auto": "已自动检查",
@@ -11207,9 +11203,6 @@ export interface Resources {
       "arrange": "整理",
       "fitAll": "查看全部",
       "fitGraph": "整图"
-    },
-    "btn": {
-      "mouseOnly": "仅限鼠标点击"
     },
     "devMark": {
       "label": "开发者"

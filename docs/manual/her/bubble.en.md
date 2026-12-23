@@ -42,7 +42,7 @@ When an answer fails, the bubble shows **Error**, the reason and a button for th
 An approval card shows the action, where it runs and the time left. It does not close by itself like a bubble, but when the time runs out before you answer, the request expires. Click **Collapse** to put it into the icons; click the **Awaiting Approval** icon to open it again.
 
 > [!WARNING]
-> An action marked in red with **Matches a danger rule** can delete or change your files. Make sure you understand the command before you approve it. These take two mouse clicks.
+> An action marked in red with **Matches a danger rule** can delete or change your files. Make sure you understand the command before you approve it. These take two presses.
 
 When she has a question for you during a task, the icons show **A question waits for your answer**. Open the main window and answer on the dial on the [Home](app:home) page.
 

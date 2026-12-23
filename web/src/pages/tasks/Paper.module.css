@@ -34,31 +34,11 @@
   line-height: 24px;
 }
 
-/* The question under her step (.t-ask): no drop, its title line, then the option capsules 5 apart. */
+/* The question under her step (.t-ask): no drop. */
 .paper[data-ask] {
-  gap: var(--ef-sp-8);
   margin-top: 0;
   padding: var(--ef-sp-16) var(--ef-sp-16) calc(var(--ef-sp-14) + var(--ef-sp-5));
   box-shadow: none;
-}
-
-.paper .ask {
-  display: flex;
-  gap: var(--ef-sp-12);
-  color: var(--ef-paper-text);
-  font: var(--ef-fw-bold) var(--ef-fs-title-2) / 22px var(--ef-font-sans);
-}
-
-.paper .ask small {
-  margin-left: auto;
-  color: var(--ef-k-grey77);
-  font: var(--ef-fw-regular) var(--ef-fs-caption) / 22px var(--ef-font-sans);
-  white-space: nowrap;
-}
-
-.opts {
-  display: grid;
-  gap: var(--ef-sp-5);
 }
 
 /* Her question fills the paper: options, answer box and 取消请求 as wide as the card inside its padding. */
@@ -118,10 +98,6 @@
 :global([data-theme='light']) .paper {
   background: var(--ef-k-plate-white);
   box-shadow: 0 3px 8px var(--ef-k-b18);
-}
-
-:global([data-theme='light']) .paper .ask small {
-  color: var(--ef-paper-text-2);
 }
 
 :global([data-theme='light']) .paper [data-stub='RadioPill'] {

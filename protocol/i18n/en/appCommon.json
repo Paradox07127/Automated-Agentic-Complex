@@ -245,8 +245,6 @@
       "unreachable": "Couldn’t connect to the voice service"
     },
     "speechFailed": "Could not speak this reply: {{why}}",
-    "approveDangerous": "Approve this high-risk action?\n\n{{summary}}",
-    "allowWorkspaceWrite": "Allow this task to modify files in the workspace?\n\n{{prompt}}",
     "recovering": "Operator Recovering",
     "lookReceipt": "Reading: {{title}}",
     "drop": "Handed to Operator",

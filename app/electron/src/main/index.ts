@@ -94,7 +94,6 @@ import { trayContextMenu } from './menus/tray.ts';
 import { SystemNotifier } from './notify/system.ts';
 import { greetOnDesktop, onboardingWindow } from './onboarding/window.ts';
 import { adoptPasted, adoptPaths, dropOldPasted, filePage, SCOPE_FILE_TYPES } from './ops/adopt.ts';
-import { closeEndedApproval } from './ops/agentd.ts';
 import { bundleBuild } from './ops/app.ts';
 import { processUsageReader, resendOverrides } from './ops/avatar.ts';
 import { catalogGender, characterArt, danceOn, dropMmdScans, endLiveFollows, importMotion, shellMmdSync, stopTools as stopCharacterTools } from './ops/character.ts';
@@ -681,7 +680,6 @@ store?.subscribe((e) => turnMarks?.feed(e));
 store?.subscribe((e) => void handleNudge(e, hostLink, helper, { helperY: helperYFor(), mainHeight: () => screen.getPrimaryDisplay().bounds.height },
   companionLog));
 store?.subscribe(annotations.receive);
-store?.subscribe(closeEndedApproval);
 store?.subscribe((e) => handleSettingsChanged(e, settingsKeysChanged));
 function settingsKeysChanged(keys: string[]): void {
   settingsChanges.changed(keys);
@@ -1143,8 +1141,8 @@ function trayIcon(icon: IconBitmap): NativeImage {
   return trayImage(nativeImage.createFromBitmap(Buffer.from(b.pixels), { width: b.width, height: b.height, scaleFactor: 2 }));
 }
 
-async function confirm(text: string, signal?: AbortSignal): Promise<boolean> {
-  const options = { type: 'question' as const, message: text, buttons: [i18n.t('appMain:dialog.cancel'), i18n.t('appMain:dialog.ok')], defaultId: 1, cancelId: 0, signal };
+async function confirm(text: string): Promise<boolean> {
+  const options = { type: 'question' as const, message: text, buttons: [i18n.t('appMain:dialog.cancel'), i18n.t('appMain:dialog.ok')], defaultId: 1, cancelId: 0 };
   const { response } = mainWindow?.isVisible() ? await dialog.showMessageBox(mainWindow, options) : await dialog.showMessageBox(options);
   return response === 1;
 }
@@ -1218,7 +1216,6 @@ function opsContext(surface: Surface): OpsContext {
       },
     },
     confirm,
-    gestured: (page) => desktop?.gestured(page) ?? false,
     shell, clipboard,
     dialog: {
       pickFile: (purpose) => ({

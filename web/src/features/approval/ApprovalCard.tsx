@@ -26,10 +26,10 @@ export interface ApprovalCardProps {
   busy?: boolean;
 }
 
-/** How long a dangerous 批准 stays 确认批准 waiting for the second click. */
+/** How long a dangerous 批准 stays 确认批准 waiting for the second press. */
 export const CONFIRM_MS = 4000;
 
-/** A second press sooner than this after the first is the rest of a double click, not a confirmation. */
+/** A second press sooner than this after the first is the rest of a double press, not a confirmation. */
 export const DOUBLE_CLICK_MS = 400;
 
 /** 「（n 秒）」 after 确认批准, left out of the button's name. */
@@ -39,7 +39,8 @@ function ConfirmLeft() {
   return <span aria-hidden="true">{t('approval.confirmLeft', { seconds: Math.max(1, left!) })}</span>;
 }
 
-/** 批准 on every approval surface: a dangerous one first turns into 确认批准（n 秒）, and only a second press within CONFIRM_MS decides. */
+/** 批准 on every approval surface: a dangerous one first turns into 确认批准（n 秒）, and only a second press within CONFIRM_MS decides.
+ *  `onKeyDown` goes on an element around the button: a held ⏎ clicks it again and again, and only its first press counts. */
 export function useApprove(dangerous: boolean, decide: () => void) {
   const { t } = useTranslation(['features', 'common']);
   const [confirming, setConfirming] = useState(false);
@@ -58,7 +59,10 @@ export function useApprove(dangerous: boolean, decide: () => void) {
       decide();
     }
   };
-  return { press, name: confirming ? t('approval.confirmApprove') : t('common:actions.approve'), tail: confirming ? <ConfirmLeft /> : null };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.repeat && e.key === 'Enter') e.preventDefault();
+  };
+  return { press, onKeyDown, name: confirming ? t('approval.confirmApprove') : t('common:actions.approve'), tail: confirming ? <ConfirmLeft /> : null };
 }
 
 /** What 本对话都允许 lets through without asking again (api/hooks.py session_scope, sessions/own.py); `detail` null: no rule beside the edits. */
@@ -77,13 +81,12 @@ function cwdFrom(f: NonNullable<ApprovalDispatch['cwd_from']>): string {
   return f.matched === 'project' ? i18next.t('features:approval.cwdFrom.project', { project: f.project ?? '' }) : i18next.t(`features:approval.cwdFrom.${f.matched}`);
 }
 
-/** 审批卡（主窗口，放在白纸上）：依次「详情 │ 拒绝 │ 批准」；危险时批准只能鼠标点，且要点两次。 */
+/** 审批卡（主窗口，放在白纸上）：依次「详情 │ 拒绝 │ 批准」；危险时批准要按两次。 */
 export function ApprovalCard({ approval, view, position, sessionReason, onDecide, onOpenSession, onOpenTimeline, busy = false }: ApprovalCardProps) {
   const { t } = useTranslation(['features', 'common']);
   const card = approval ?? view!;
   const left = useCountdown(card.seconds_left);
   const [scope, setScope] = useState(false);
-  const [hint, setHint] = useState(false);
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const detailsId = useId();
@@ -107,8 +110,7 @@ export function ApprovalCard({ approval, view, position, sessionReason, onDecide
     if (!live || e.nativeEvent.isComposing) return;
     if (e.key === 'Escape') deny();
     else if (e.key !== 'Enter' || e.target !== e.currentTarget) return;
-    else if (danger) setHint(true);
-    else allow();
+    else if (!e.repeat) allow();
     e.preventDefault();
     e.stopPropagation();
   };
@@ -242,18 +244,13 @@ export function ApprovalCard({ approval, view, position, sessionReason, onDecide
               <Btn variant="secondary" size="sm" kbd="esc" disabled={busy} onClick={deny}>
                 {t('common:actions.deny')}
               </Btn>
-              <span data-approve="" className={bar.approve}>
-                <Btn variant={danger ? 'danger' : 'primary'} size="sm" kbd={danger ? undefined : '⏎'} mouseOnly={danger} loading={busy} onClick={allow}>
+              <span data-approve="" className={bar.approve} onKeyDown={approve.onKeyDown}>
+                <Btn variant={danger ? 'danger' : 'primary'} size="sm" kbd={danger ? undefined : '⏎'} loading={busy} onClick={allow}>
                   {approve.name}
                   {approve.tail}
                 </Btn>
               </span>
             </div>
-            {hint && (
-              <p className={bar.hint} role="alert">
-                {t('approval.mouseOnly', { action: approve.name })}
-              </p>
-            )}
           </div>
         ) : (
           <div data-stub="DecisionReceipt" className={receipt.root} data-kind="expired" role="status">

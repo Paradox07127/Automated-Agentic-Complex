@@ -1,14 +1,13 @@
 // White decision papers inside a task's detail: approve a call, answer a question, the note a rejected version goes back with;
 // and what a task waits on, which the detail and the foot bar both read.
-import { useState, type KeyboardEvent } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatDuration, isCodingReview, isReviewableDelivery, type Delivery, type Question, type Task } from '../../domain';
+import { isCodingReview, isReviewableDelivery, type Delivery, type Question, type Task } from '../../domain';
 import { ApprovalCard, QuestionBox, roleView } from '../../features/approval';
 import { RejectBox } from '../../features/task';
 import i18next from '../../i18n';
 import { navigate } from '../../shell/nav';
 import { Btn } from '../../ui';
-import { RadioPill } from '../../ui/game';
 import { DECIDE_FAIL, type DecideFailCode, type Verdict } from './actions';
 import { isAsk, pendingOf, type AskItem, type TasksView } from './model';
 import styles from './Paper.module.css';
@@ -101,51 +100,13 @@ export function DecideFail({ code, onLatest }: { code: DecideFailCode; onLatest:
   );
 }
 
-/** ↑↓ move between the options without picking one; a click, Space or ⏎ picks. */
-function stepOptions(e: KeyboardEvent<HTMLDivElement>) {
-  const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
-  if (!step) return;
-  const dots = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')];
-  const at = dots.indexOf(document.activeElement as HTMLElement);
-  // The tasks page moves its list on ↑↓ from the document, also past the first and last option.
-  e.preventDefault();
-  e.stopPropagation();
-  dots[Math.max(0, Math.min(dots.length - 1, at + step))]?.focus();
-}
-
-/** Her question: QuestionBox on paper; without `onCancel`, no 取消请求. */
+/** Her question: QuestionBox on paper. Without `onCancel` it is the one her step waits on: no 取消请求, and one item with
+ *  options takes the step's small capsules. */
 export function QuestionPaper({ question, now, onAnswer, onCancel }: { question: Question; now: number; onAnswer: (a: Record<string, string[]>, unmounted?: boolean) => Promise<unknown>; onCancel?: (() => void) | undefined }) {
+  const compact = !onCancel && question.questions.length === 1 && question.questions[0]!.options.length > 0;
   return (
-    <div className={styles.paper} data-theme="light" tabIndex={-1}>
-      <QuestionBox question={question} now={now} onAnswer={onAnswer} onCancel={onCancel} />
-    </div>
-  );
-}
-
-/** The question her step waits on, under that step (.t-ask): the question and how long it has waited, one capsule per
- *  option, and a pick answers it. A question of several items, or one with no options to pick, is QuestionBox on the
- *  paper, without 取消请求. */
-export function StepQuestion({ question, now, onAnswer }: { question: Question; now: number; onAnswer: (a: Record<string, string[]>, unmounted?: boolean) => Promise<unknown> }) {
-  const { t } = useTranslation('tasks');
-  const [picked, setPicked] = useState<string | null>(null);
-  const item = question.questions[0]!;
-  if (question.questions.length > 1 || item.options.length === 0) return <QuestionPaper question={question} now={now} onAnswer={onAnswer} />;
-  const pick = (label: string) => {
-    if (picked) return;
-    setPicked(label);
-    void onAnswer({ [item.id]: [label] }).finally(() => setPicked(null));
-  };
-  return (
-    <div className={styles.paper} data-theme="light" data-ask="" tabIndex={-1}>
-      <h4 className={styles.ask}>
-        {question.title}
-        <small>{t('papers.waited', { time: formatDuration(Math.max(0, now - question.since)) })}</small>
-      </h4>
-      <div className={styles.opts} role="radiogroup" aria-label={question.title} onKeyDown={stepOptions}>
-        {item.options.map((o) => (
-          <RadioPill key={o.label} label={o.description ? t('papers.option', { label: o.label, description: o.description }) : o.label} checked={picked === o.label} disabled={picked != null && picked !== o.label} onSelect={() => pick(o.label)} />
-        ))}
-      </div>
+    <div className={styles.paper} data-theme="light" data-ask={compact || undefined} tabIndex={-1}>
+      <QuestionBox question={question} now={now} onAnswer={onAnswer} onCancel={onCancel} compact={compact} />
     </div>
   );
 }

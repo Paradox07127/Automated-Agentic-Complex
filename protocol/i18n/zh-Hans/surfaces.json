@@ -429,7 +429,6 @@
       "progress": "下载进度"
     },
     "toast": {
-      "declined": "未确认，该决定未发送",
       "notSent": "未能送达：{{reason}}",
       "snoozeFailed": "未能延后提醒：{{reason}}",
       "completeFailed": "未能完成提醒：{{reason}}",

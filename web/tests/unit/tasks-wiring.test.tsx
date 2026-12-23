@@ -154,19 +154,43 @@ describe('approvals and questions', () => {
     }
   });
 
-  it('a pick on her question sends that answer', async () => {
+  it('a pick on her question can be undone for 5 s, and typed text is sent as the answer', async () => {
     const { writes } = installBridge();
     mountTasksPage(`&sel=${T1}`);
-    fireEvent.click(await screen.findByRole('radio', { name: '包含' }));
+    const pickOne = await screen.findByRole('radio', { name: '包含' });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fireEvent.click(pickOne);
+    await act(async () => void vi.advanceTimersByTime(4900));
+    fireEvent.click(screen.getByRole('button', { name: '撤销' }));
+    await act(async () => void vi.advanceTimersByTime(10_000));
+    expect(writes()).toEqual([]);
+    const field = screen.getByRole('textbox', { name: '输入回答' });
+    fireEvent.change(field, { target: { value: '只写结论' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    await act(async () => void vi.advanceTimersByTime(5000));
     const q = pick(QUESTIONS, Q1);
-    await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/agent/interactions/${Q1}/answer`, body: { expected_version: q.revision, answers: { [q.questions[0]!.id]: ['包含'] } } }]));
+    expect(writes()).toEqual([{ method: 'POST', path: `/agent/interactions/${Q1}/answer`, body: { expected_version: q.revision, answers: { [q.questions[0]!.id]: ['只写结论'] } } }]);
+  });
+
+  it('↑↓ in the options of her question do not move the task list', async () => {
+    installBridge();
+    const { router } = mountTasksPage(`&sel=${T1}`);
+    const options = await screen.findAllByRole('radio', { name: /包含/ });
+    options[0]!.focus();
+    fireEvent.keyDown(options[0]!, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(options[1]);
+    fireEvent.keyDown(options[1]!, { key: 'ArrowUp' });
+    fireEvent.keyDown(options[0]!, { key: 'ArrowUp' });
+    expect((router.state.location.search as { sel?: string }).sel).toBe(T1);
   });
 
   it('an answer inside a task keeps that task open: what is typed next goes to it', async () => {
-    installBridge();
+    const { writes } = installBridge();
     const { router } = mountTasksPage(`&sel=${T1}`);
     fireEvent.click(await screen.findByRole('radio', { name: '包含' }));
-    await screen.findByText(/^已回答/);
+    act(() => void window.dispatchEvent(new Event('pagehide')));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    await screen.findAllByText(/^已回答/, { selector: '[data-stub="Toast"] *' });
     expect((router.state.location.search as { sel?: string }).sel).toBe(T1);
   });
 

@@ -51,9 +51,6 @@ export class DesktopPanel implements FollowPanel {
   readonly visibility = new PushSource('visibility');
   readonly anchor = new PushSource('anchor');
   isShown = false;
-  /** Epoch ms, as `lastKeyActivation`; null without one. */
-  lastRegionClick: number | null = null;
-  lastKeyActivation: number | null = null;
   onVisibility: () => void = () => {};
   onBlur: () => void = () => {};
   onUserMoved: (frame: Rect) => void = () => {};
@@ -146,8 +143,6 @@ export class DesktopPanel implements FollowPanel {
     contents.on('render-process-gone', () => {
       this.clearRegions();
       this.drag = this.press = null;
-      this.lastRegionClick = null;
-      this.lastKeyActivation = null;
       this.keyOnShow = false;
       this.commandRequested = false;
       this.hide('page gone');
@@ -192,11 +187,6 @@ export class DesktopPanel implements FollowPanel {
           e.preventDefault();
           this.click(contents, press);
         }
-      }
-    });
-    contents.on('before-input-event', (_e, input) => {
-      if (input.type === 'keyDown' && !input.isAutoRepeat && (input.key === 'Enter' || input.key === ' ') && this.regions.length > 0) {
-        this.lastKeyActivation = Date.now();
       }
     });
     // Unfocusable but while it takes key: a key panel that hides would hand the keyboard to another panel.
@@ -461,7 +451,6 @@ export class DesktopPanel implements FollowPanel {
 
   private mouseDown(x: number, y: number): void {
     if (!this.regions.some((r) => within(r, x, y))) return;
-    this.lastRegionClick = Date.now();
     this.pressedInRegion = true;
   }
 

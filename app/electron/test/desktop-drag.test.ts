@@ -65,7 +65,6 @@ test('the panel window: a press in a drag region that travels 4 pt or less reach
     return prevented;
   };
   assert.equal(event('mouseDown', 120, 40), true);
-  assert.notEqual(p.lastRegionClick, null);
   mouse = { x: 503, y: 500 };
   event('mouseMove', 123, 40);
   assert.equal(p.isDragging, false);

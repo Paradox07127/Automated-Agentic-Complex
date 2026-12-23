@@ -169,7 +169,7 @@ export function BubbleRoot() {
   const commOpen = input.open != null;
   // 对话气泡 off: her lines and thoughts draw nothing here, and her own go unread once finished.
   const quiet = state?.showBubble === false;
-  // A decision that did not go out (a declined native confirm, busy, offline) shows on the approval card, else under the
+  // A decision that did not go out (busy, offline) shows on the approval card, else under the
   // card that asked, the drop card, the 通讯窗 or the subtitle bar, whichever shows, for NOTICE_MS.
   const [decideNote, setDecideNote] = useBrief<{ text: string; danger: boolean }>(NOTICE_MS);
   const { act } = useStackActions({ toast: setDecideNote });

@@ -12,6 +12,7 @@ import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { pluginKey } from '../../src/shell/plugins';
 import { formatClock } from '../../../protocol/ui-bridge/time.mts';
 import { pluginsOn, pluginsReset, setPlugins } from './plugins';
+import { pressKey } from './pressKey';
 
 // Every plug-in on, so each group shows all its rows.
 beforeEach(() => pluginsOn());
@@ -84,19 +85,20 @@ describe('home disc', () => {
     expect(act.onApprove).toHaveBeenCalledExactlyOnceWith(a, 'deny');
   });
 
-  it.each(['pointer', 'keyboard'])('a dangerous approval needs a second, separate press by pointer: %s', (how) => {
+  it.each(['pointer', 'keyboard'])('a dangerous approval needs a second, separate press by %s, and a held key is one press', (how) => {
     vi.useFakeTimers();
     const a = { ...pick(APPROVALS, A2), dangerous: true };
     const act_ = { onApprove: vi.fn(async () => {}), onAnswer: vi.fn(async () => {}), onReply: vi.fn(async () => {}) };
     render(<Disc title="圆盘" her={null} urgent={[a]} act={act_} go={vi.fn()} onRetry={vi.fn()} />);
     const approve = () => screen.getByRole('button', { name: /批准$/ });
-    // As the browser does: ⏎ on a button clicks it unless the key was taken.
-    const press = () => (how === 'pointer' || fireEvent.keyDown(approve(), { key: 'Enter' })) && fireEvent.click(approve());
+    const press = () => (how === 'pointer' ? void fireEvent.click(approve()) : pressKey(approve(), 'Enter'));
     press();
-    expect(act_.onApprove).not.toHaveBeenCalled();
+    press();
     act(() => void vi.advanceTimersByTime(1000));
+    pressKey(approve(), 'Enter', true);
+    expect(act_.onApprove).not.toHaveBeenCalled();
     press();
-    expect(act_.onApprove).toHaveBeenCalledTimes(how === 'pointer' ? 1 : 0);
+    expect(act_.onApprove).toHaveBeenCalledExactlyOnceWith(a, 'allow');
     vi.useRealTimers();
   });
 

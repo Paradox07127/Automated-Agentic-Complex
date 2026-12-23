@@ -243,8 +243,6 @@
       "unreachable": "ボイスサービスに接続できませんでした"
     },
     "speechFailed": "音声を読み上げられませんでした：{{why}}",
-    "approveDangerous": "この高リスク操作を承認しますか？\n\n{{summary}}",
-    "allowWorkspaceWrite": "このタスクにワークスペース内のファイル変更を許可しますか？\n\n{{prompt}}",
     "recovering": "オペレーター復旧中",
     "lookReceipt": "読み取り中：{{title}}",
     "drop": "オペレーターへ渡す",

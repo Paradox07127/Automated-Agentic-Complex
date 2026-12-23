@@ -305,9 +305,7 @@
       "accept": "受け入れる"
     },
     "numerals": "0123456789",
-    "version": "第{{n}}版",
-    "waited": "{{time}} 待機中",
-    "option": "{{label}}、{{description}}"
+    "version": "第{{n}}版"
   },
   "verify": {
     "auto": "自動チェック済み",

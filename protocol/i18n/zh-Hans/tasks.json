@@ -305,9 +305,7 @@
       "accept": "验收"
     },
     "numerals": "零一二三四五六七八九十",
-    "version": "第{{n}}版",
-    "waited": "等了 {{time}}",
-    "option": "{{label}}，{{description}}"
+    "version": "第{{n}}版"
   },
   "verify": {
     "auto": "已自动检查",

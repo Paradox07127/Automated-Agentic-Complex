@@ -17,12 +17,10 @@ import { current, ROWS, settingValues } from '../src/common/settings.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
 import { adoptPasted, dropOldPasted, PASTED_KEEP_MS } from '../src/main/ops/adopt.ts';
-import { closeEndedApproval } from '../src/main/ops/agentd.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { systemCommands } from '../src/main/ops/jump.ts';
 import { localPath, shellPlatform } from '../src/main/platform/index.ts';
 import { opsContext } from './ops-context.ts';
-import { until } from './wait.ts';
 
 function scratch(t: TestContext, config: unknown = {}): string {
   const dir = mkdtempSync(join(tmpdir(), 'ops-'));
@@ -155,31 +153,6 @@ test('a pasted image sent long after its paste stays as long after its sending a
   assert.ok(!existsSync(entry.path));
 });
 
-test('a decision agentd wants confirmed goes out confirmed only after a yes; a click on the card stands for a workspace write, never for a dangerous one', async (t) => {
-  const dir = scratch(t), sent: Record<string, string>[] = [], asked: string[] = [];
-  let yes = false, ask = { kind: 'dangerous', summary: 'rm -rf build' };
-  const agentd = fakeAgentd((_m, _p, _b, extra) => {
-    sent.push(extra);
-    return extra['X-Surface'] === 'main' || extra['X-Native-Confirmed'] === '1' ? { status: 200 } : { status: 428, body: { error: 'confirm_required', confirm: ask } };
-  });
-  const decide = async (gestured: boolean) => {
-    sent.length = asked.length = 0;
-    const reply = await caller(opsContext(dir, { surface: 'stack', agentd, confirm: async (text) => { asked.push(text); return yes; }, gestured: () => gestured }))(
-      'agentd.request', 'POST', '/approvals/ab12/decision', { decision: 'allow', generation: 4 });
-    return [codeOf(reply), asked.length, sent.length];
-  };
-  assert.deepEqual(await decide(true), ['declined', 1, 1]);
-  assert.ok(asked[0]!.includes('rm -rf build'));
-  yes = true;
-  assert.deepEqual(await decide(false), [undefined, 1, 2]);
-  ask = { kind: 'workspace_write', summary: 'fix' };
-  assert.deepEqual(await decide(true), [undefined, 0, 2]);
-  yes = false;
-  assert.deepEqual(await decide(false), ['declined', 1, 1]);
-  ask = { kind: 'unknown', summary: '' };
-  assert.deepEqual((await decide(true)).slice(1), [0, 1], 'a confirmation the shell cannot word is no question');
-});
-
 test('a page\'s delete of all data and an export with the text ask first; an export serves memory and turns only', async (t) => {
   const sent: string[] = [], call = caller(opsContext(scratch(t), { confirm: async () => false, agentd: fakeAgentd((_m, path) => { sent.push(path); return { status: 200 }; }),
     dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => true } }));
@@ -188,40 +161,6 @@ test('a page\'s delete of all data and an export with the text ask first; an exp
   assert.equal(await call('files.saveAgentdExport', { path: '/state' }), 'invalid_args');
   assert.equal(await call('files.saveAgentdExport', { path: '/memory/export' }), true);
   assert.deepEqual(sent, ['/memory/export']);
-});
-
-test('a native confirmation closes, unconfirmed, when its approval ends elsewhere, is up once, and asks no more after that', async (t) => {
-  const sent: string[] = [], dialogs: AbortSignal[] = [];
-  const agentd = fakeAgentd((_m, path, _b, extra) => {
-    if (extra['X-Native-Confirmed'] === '1') sent.push(path);
-    return { status: 428, body: { error: 'confirm_required', confirm: { kind: 'dangerous', summary: 'x' } } };
-  });
-  // Worst case: a dialog closed by its signal reads as a yes.
-  const call = caller(opsContext(scratch(t), { surface: 'stack', agentd, confirm: (_text, signal) => new Promise<boolean>((resolve) => {
-    dialogs.push(signal!);
-    signal!.addEventListener('abort', () => resolve(true));
-  }) }));
-  const feed = (event: string, data: Record<string, unknown>) => closeEndedApproval({ event, id: null, data: JSON.stringify(data) });
-  const interaction = 'c'.repeat(32);
-  for (const [path, body, event, open, ended] of [
-    ['/approvals/cd34/decision', { decision: 'allow', generation: 4 }, 'approval', { action: 'opened', request_id: 'cd34' }, { action: 'retired', request_id: 'cd34' }],
-    [`/agent/interactions/${interaction}/answer`, { answers: { q: ['allow'] } }, 'agent_interaction',
-      { kind: 'approval', state: 'pending', request_id: interaction }, { kind: 'approval', state: 'answered', request_id: interaction }],
-  ] as const) {
-    dialogs.length = 0;
-    const decide = () => call('agentd.request', 'POST', path, body);
-    const first = decide();
-    assert.ok(await until(2, () => dialogs.length === 1));
-    assert.equal(codeOf(await decide()), 'declined', 'its dialog is up');
-    feed(event, open);
-    feed(event, { ...ended, request_id: 'ffff' });
-    assert.equal(dialogs[0]!.aborted, false, 'another approval');
-    feed(event, ended);
-    assert.equal(codeOf(await first), 'declined');
-    assert.equal(codeOf(await decide()), 'declined');
-    assert.equal(dialogs.length, 1);
-  }
-  assert.deepEqual(sent, []);
 });
 
 test('复制诊断信息 holds states and error codes, no title, path or message', async (t) => {

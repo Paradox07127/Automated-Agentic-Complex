@@ -44,7 +44,8 @@ export function Steps({ steps, decision, folded = false }: StepsProps) {
         const cur = s.wait || s.status === 'in_progress';
         const n = shown.indexOf(s) + 1;
         return (
-          <div key={`${i}-${s.text}`} className={styles.item} data-s={s.status} data-cur={cur ? '' : undefined} role="listitem" aria-label={t(WORD[s.status])}>
+          // The step with the papers stays mounted when the plan changes: a held answer goes out on unmount.
+          <div key={s.wait ? 'wait' : `${i}-${s.text}`} className={styles.item} data-s={s.status} data-cur={cur ? '' : undefined} role="listitem" aria-label={t(WORD[s.status])}>
             <div className={styles.g} title={s.detail ?? undefined}>
               {s.wait && decision ? t('steps.lead', { text: s.text }) : s.text}
               {s.wait && decision && <em>{decision.note}</em>}

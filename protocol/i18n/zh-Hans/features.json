@@ -75,7 +75,6 @@
       "workspace_write": "可修改工作区"
     },
     "dangerSuffix": "（危险操作）",
-    "mouseOnly": "危险操作只能用鼠标点击「{{action}}」",
     "bar": {
       "reasonLabel": "{{action}}理由",
       "reasonPlaceholder": "可填写拒绝理由（回车确认拒绝，Esc 收起）"
@@ -87,6 +86,8 @@
       "goTerminal": "前往终端 ↗"
     },
     "question": {
+      "waited": "等了 {{time}}",
+      "option": "{{label}}，{{description}}",
       "answered": "✓ 已回答",
       "answeredWith": "已回答：{{answer}}",
       "undoWithin": "{{seconds}} 秒内可撤销",

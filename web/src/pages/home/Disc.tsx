@@ -51,6 +51,7 @@ function Focus({ item, act, go }: { item: PendingItem; act: DiscProps['act']; go
   const approval = item.kind === 'approval' || (item.kind === 'question' && item.interaction_kind === 'approval');
   // Esc denies from any of its buttons, as on DecisionBar.
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    approve.onKeyDown(e);
     if (e.key !== 'Escape' || e.nativeEvent.isComposing) return;
     e.preventDefault();
     e.stopPropagation();
@@ -68,7 +69,7 @@ function Focus({ item, act, go }: { item: PendingItem; act: DiscProps['act']; go
           <>
             <Btn size="sm" variant="secondary" onClick={open}>{t('common:actions.details')}</Btn>
             <Btn size="sm" variant="secondary" loading={busy} onClick={() => decide(false)}>{t('common:actions.deny')}</Btn>
-            <Btn size="sm" variant={dangerous ? 'danger' : 'primary'} mouseOnly={dangerous} loading={busy} onClick={approve.press}>
+            <Btn size="sm" variant={dangerous ? 'danger' : 'primary'} loading={busy} onClick={approve.press}>
               {approve.name}
               {approve.tail}
             </Btn>

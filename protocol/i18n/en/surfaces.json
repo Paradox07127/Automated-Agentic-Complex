@@ -440,7 +440,6 @@
       "progress": "Download progress"
     },
     "toast": {
-      "declined": "Not confirmed; the decision wasn't sent",
       "notSent": "Couldn't deliver: {{reason}}",
       "snoozeFailed": "Couldn't snooze the reminder: {{reason}}",
       "completeFailed": "Couldn't complete the reminder: {{reason}}",

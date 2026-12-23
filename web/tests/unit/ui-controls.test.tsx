@@ -20,14 +20,6 @@ it('a disabled or busy control does nothing when clicked', () => {
   expect(act).not.toHaveBeenCalled();
 });
 
-it('a dangerous approval cannot be pressed with ⏎ or space', () => {
-  render(<Btn variant="danger" mouseOnly>批准</Btn>);
-  const b = screen.getByRole('button', { name: '批准' });
-  expect(fireEvent.keyDown(b, { key: 'Enter' })).toBe(false);
-  expect(fireEvent.keyDown(b, { key: ' ' })).toBe(false);
-  expect(fireEvent.keyUp(b, { key: ' ' })).toBe(false);
-});
-
 it('an option marked unusable and a locked choice cannot be picked', () => {
   const pick = vi.fn();
   render(

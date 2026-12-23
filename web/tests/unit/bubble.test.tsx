@@ -9,6 +9,7 @@ import { desktopHarness, state } from './desktopHarness';
 import { stubMatchMedia } from './mediaStub';
 // Loaded here, not inside a test: a cold load on a busy machine outlasts the wait of the first test that needs it.
 import '../../src/locales/en';
+import { pressKey } from './pressKey';
 
 stubMatchMedia();
 afterEach(() => {
@@ -80,18 +81,17 @@ describe('an approval', () => {
     expect(asking()).toBeNull();
   });
 
-  it('a dangerous one takes two clicks that are no double click, and no key', async () => {
+  it.each(['click', 'Enter', ' '])('a dangerous one takes two separate presses (%s), and a held key is one press', async (how) => {
     const h = mount();
     await h.push.cards(approval(true));
-    await click(/批准$/);
-    await click(/批准/);
-    expect(h.posted(DECISION)).toEqual([]);
+    const approve = () => within(asking()!).getByRole('button', { name: /批准/ });
+    const press = () => act(async () => (how === 'click' ? void fireEvent.click(approve()) : pressKey(approve(), how)));
+    await press();
+    await press();
     await act(() => new Promise((r) => setTimeout(r, DOUBLE_CLICK_MS)));
-    // As the browser does: Enter or Space on a button clicks it unless the key was taken.
-    const approve = within(asking()!).getByRole('button', { name: /批准/ });
-    for (const key of ['Enter', ' ']) if (fireEvent.keyDown(approve, { key }) && fireEvent.keyUp(approve, { key })) await click(/批准/);
+    await act(async () => pressKey(approve(), 'Enter', true));
     expect(h.posted(DECISION)).toEqual([]);
-    await click(/批准/);
+    await press();
     expect(h.posted(DECISION)).toHaveLength(1);
   });
 

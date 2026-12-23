@@ -1,9 +1,7 @@
 // `agentd.*`: requests to agentd on the page's behalf and the `/feed` connection's state.
 import { utimesSync } from 'node:fs';
-import { i18n } from '../../common/i18n.ts';
 import { checkRequest, type HandleRequired, rejected, RouteTable, swapHandles } from '../../common/routes.ts';
 import { parseJson } from '../../common/json.ts';
-import type { StreamEvent } from '../../common/page.ts';
 import { markNow } from '../../common/turn-marks.ts';
 import { NotSentError, TimedOutError } from '../agentd/client.ts';
 import type { Ops, OpsContext } from './context.ts';
@@ -20,47 +18,6 @@ function pageHeaders(headers: unknown): Record<string, string> | null {
   if (o === null || Object.keys(o).join() !== 'Idempotency-Key') return null;
   const key = o['Idempotency-Key'];
   return typeof key === 'string' && IDEMPOTENCY_KEY.test(key) ? { 'Idempotency-Key': key } : null;
-}
-
-/** agentd's 428 `confirm_required` (api/confirm_gate.py) as the native question to ask, and whether the user's recent
- *  gesture may stand for it (workspace_write); null for any other reply. */
-function confirmQuestion(json: unknown): { text: string; gesture: boolean } | null {
-  const o = asObject(json);
-  const ask = o?.error === 'confirm_required' ? asObject(o.confirm) : null;
-  if (typeof ask?.summary !== 'string') return null;
-  if (ask.kind === 'dangerous') return { text: i18n.t('appCommon:stack.approveDangerous', { summary: ask.summary }), gesture: false };
-  return ask.kind === 'workspace_write'
-    ? { text: i18n.t('appCommon:stack.allowWorkspaceWrite', { prompt: ask.summary }), gesture: true } : null;
-}
-
-/** The native confirmations up for agentd's 428s, by decision route, and the routes whose approval ended; every surface's
- *  decisions share them. */
-const dialogs = new Map<string, AbortController>();
-const ended = new Set<string>();
-
-/** True only for a yes to the dialog `show` opens while agentd still holds the approval; another ask for a route whose
- *  dialog is up, or whose approval has ended, opens none and is false. */
-async function askOnce(route: string, show: (signal: AbortSignal) => Promise<boolean>): Promise<boolean> {
-  if (dialogs.has(route) || ended.has(route)) return false;
-  const controller = new AbortController();
-  dialogs.set(route, controller);
-  try {
-    return await show(controller.signal) && !controller.signal.aborted;
-  } finally {
-    dialogs.delete(route);
-  }
-}
-
-/** `/feed`: an approval card past `opened` or an exact-call approval past `pending` closes the dialog asking for it, and
- *  opens none later. */
-export function closeEndedApproval(e: StreamEvent): void {
-  if (e.event !== 'approval' && e.event !== 'agent_interaction') return;
-  const o = asObject(parseJson(e.data)) ?? {};
-  const route = e.event === 'approval' ? (o.action !== 'opened' ? `/approvals/${o.request_id}/decision` : null)
-    : o.kind === 'approval' && o.state !== 'pending' ? `/agent/interactions/${o.request_id}/answer` : null;
-  if (route === null) return;
-  ended.add(route);
-  dialogs.get(route)?.abort();
 }
 
 export function agentdOps(ctx: OpsContext): Ops {
@@ -108,18 +65,9 @@ export function agentdOps(ctx: OpsContext): Ops {
       };
       const message = checked.method === 'POST' && route.startsWith('/conversations/') && route.endsWith('/messages');
       const submittedAt = markNow();
-      const send = (more: Record<string, string>) =>
-        agentd.request(checked.method, checked.path, swapped.body, { ...extra, 'X-Surface': ctx.surface, ...more });
-      let status: number, data: Buffer, declined = false;
+      let status: number, data: Buffer;
       try {
-        ({ status, body: data } = await send({}));
-        // agentd asks for the user's gesture a decision from this surface needs: a recent click or key on the card is one
-        // for workspace_write, else the native dialog; declined, nothing more goes out.
-        const question = status === 428 ? confirmQuestion(parseJson(data.toString('utf8'))) : null;
-        if (question !== null) {
-          declined = !(question.gesture && ctx.gestured?.(page)) && !(await askOnce(route, (signal) => ctx.confirm(question.text, signal)));
-          if (!declined) ({ status, body: data } = await send({ 'X-Native-Confirmed': '1' }));
-        }
+        ({ status, body: data } = await agentd.request(checked.method, checked.path, swapped.body, { ...extra, 'X-Surface': ctx.surface }));
       } catch (e) {
         // Never sent, they go back; otherwise (a timeout too) agentd may have taken them and read a pasted file until its
         // scope ends: dropOldPasted removes it by age.
@@ -128,7 +76,6 @@ export function agentdOps(ctx: OpsContext): Ops {
       }
       const ok = status >= 200 && status < 300;
       if (!ok) giveBack();
-      if (declined) return rejected('declined', `${checked.method} ${route}`);
       const json = parseJson(data.toString('utf8'));
       if (message) ctx.turnMarks?.acceptedBody(status, asObject(json), submittedAt);
       return { status, body: json, ...(!ok && { error: agentdError(status, json) }) };

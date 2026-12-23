@@ -19,7 +19,7 @@ The disc says what she is doing and how she feels. When something is waiting for
 
 | Waiting for you | Buttons on the disc |
 | --- | --- |
-| Approve an action | **Details**, **Deny**, **Approve**. If it matches a dangerous rule, confirm it with one more mouse click |
+| Approve an action | **Details**, **Deny**, **Approve**. If it matches a dangerous rule, confirm it with one more press |
 | Answer her question | With a single question of at most three options, click an option; otherwise click **Go to Answer** |
 | Review a result | **Go to Review** |
 

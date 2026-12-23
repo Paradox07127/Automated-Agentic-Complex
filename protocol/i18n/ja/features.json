@@ -75,7 +75,6 @@
       "workspace_write": "ワークスペースを変更可"
     },
     "dangerSuffix": "（危険な操作）",
-    "mouseOnly": "危険な操作はマウスで「{{action}}」をクリックしてください",
     "bar": {
       "reasonLabel": "{{action}}の理由",
       "reasonPlaceholder": "拒否の理由（任意）。Enter で拒否、Esc で閉じる"
@@ -87,6 +86,8 @@
       "goTerminal": "ターミナルへ ↗"
     },
     "question": {
+      "waited": "{{time}} 待機中",
+      "option": "{{label}}、{{description}}",
       "answered": "✓ 回答済み",
       "answeredWith": "回答済み：{{answer}}",
       "undoWithin": "{{seconds}} 秒以内なら元に戻せます",

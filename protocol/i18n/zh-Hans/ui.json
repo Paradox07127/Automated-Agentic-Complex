@@ -11,9 +11,6 @@
     "fitAll": "查看全部",
     "fitGraph": "整图"
   },
-  "btn": {
-    "mouseOnly": "仅限鼠标点击"
-  },
   "devMark": {
     "label": "开发者"
   },

@@ -308,9 +308,7 @@
       "accept": "Accept"
     },
     "numerals": "0123456789",
-    "version": "version {{n}}",
-    "waited": "Waited {{time}}",
-    "option": "{{label}}, {{description}}"
+    "version": "version {{n}}"
   },
   "verify": {
     "auto": "Checked automatically",

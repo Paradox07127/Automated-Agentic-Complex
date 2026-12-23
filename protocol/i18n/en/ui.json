@@ -11,9 +11,6 @@
     "fitAll": "Show all",
     "fitGraph": "Fit"
   },
-  "btn": {
-    "mouseOnly": "Mouse click only"
-  },
   "devMark": {
     "label": "Developer"
   },

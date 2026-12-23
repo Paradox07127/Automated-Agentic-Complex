@@ -243,8 +243,6 @@
       "unreachable": "语音服务连接失败"
     },
     "speechFailed": "语音播报失败：{{why}}",
-    "approveDangerous": "确认批准此高风险操作？\n\n{{summary}}",
-    "allowWorkspaceWrite": "允许此任务修改工作区中的文件？\n\n{{prompt}}",
     "recovering": "角色恢复中",
     "lookReceipt": "正在识读：{{title}}",
     "drop": "拖给{{ta}}",

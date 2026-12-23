@@ -14,7 +14,7 @@ afterEach(() => {
 
 const OWN = { id: S_C07A, task_id: T2, kind: 'code' as const, own: true, target: 'codex' as const, display_session: null, agent: 'Codex', title: 'companion', state: 'running' as const, since: NOW, started_at: NOW, cwd: '~/demo-app/app' };
 
-it('⏎ approves a role call, never a dangerous one', async () => {
+it('one ⏎ approves a role call, never a dangerous one', async () => {
   const onDecide = vi.fn(() => Promise.resolve());
   const ask = { ...pick(QUESTIONS, Q1), interaction_kind: 'approval' as const, approval_answers: ['allow', 'deny'] as Array<'allow' | 'deny'>, preview_text: '{"tool": "read_file"}' };
   const { container, rerender } = render(<AskPaper item={{ ...ask, id: 'q-danger', dangerous: true }} onDecide={onDecide} />);

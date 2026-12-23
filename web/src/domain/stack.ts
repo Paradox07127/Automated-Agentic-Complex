@@ -80,11 +80,10 @@ export interface StackPayload {
   history: StackHistoryEntry[];
 }
 
-/** What a card can ask the desktop panels to do; useStackActions carries each one out through the bridge.
- *  `confirmed` on a decide or answer: set only by the second click of a dangerous 批准 (确认批准). */
+/** What a card can ask the desktop panels to do; useStackActions carries each one out through the bridge. */
 export type CardAction =
-  | { type: 'decide'; id: string; decision: 'allow' | 'deny' | 'allow_session'; generation: number; mode?: string; confirmed?: true }
-  | { type: 'answer'; id: string; expected_version: number; answers: Record<string, string[]>; confirmed?: true }
+  | { type: 'decide'; id: string; decision: 'allow' | 'deny' | 'allow_session'; generation: number }
+  | { type: 'answer'; id: string; expected_version: number; answers: Record<string, string[]> }
   | { type: 'collapse'; id: string }
   | { type: 'archive'; id: string }
   /** 下载 or 重试 on the voice hint's recognition model card. */

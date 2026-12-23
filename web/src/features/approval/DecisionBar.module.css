@@ -35,11 +35,3 @@
 .approve {
   display: inline-flex;
 }
-
-.hint {
-  flex-basis: 100%;
-  margin: 0;
-  font: var(--ef-t-meta);
-  font-weight: var(--ef-fw-semibold);
-  color: var(--ef-danger-text);
-}
