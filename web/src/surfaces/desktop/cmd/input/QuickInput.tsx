@@ -8,6 +8,7 @@ import { lookTarget } from '../../../../shell/desktopOps';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
 import { pluginActions, usePluginTableRead, type PluginAction } from '../../../../shell/pluginTable';
 import { usePlugins } from '../../../../shell/plugins';
+import { useNoMicrophone } from '../../../../pages/settings/perms';
 import { FeatureIcon, PalList, PalRow } from '../../../../ui/game';
 import { usePresence } from '../../hooks/usePresence';
 import { fakeDemo, readPresence } from '../../tags/presence';
@@ -111,7 +112,7 @@ export interface QuickInputProps {
 /** 快速输入 through `desktop.say`: a sent line goes to `onSent`; a failed one stays with its reason and a fix. Without
  *  agentd or a model it opens as 未接入, before anything is sent. */
 export function QuickInput({ role, kind, prefill, voice, recording = false, autoFocus, look, initial, attachment, surface, replyTo, onDrop, onClose, onEnd, onSent }: QuickInputProps) {
-  const { t } = useTranslation(['surfaces', 'common', 'plugins', 'userPlugins', 'appCommon']);
+  const { t } = useTranslation(['surfaces', 'common', 'plugins', 'userPlugins', 'appCommon', 'chat']);
   const bridge = getBridge();
   const [text, setText] = useState(initial?.text ?? prefill ?? (draft === outgoing ? '' : draft));
   const [attach, setAttach] = useState(false);
@@ -176,10 +177,14 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
     recorded.current = recording;
   }, [recording]);
 
+  const noMic = useNoMicrophone();
   const talk = () => {
     const next = !talking;
-    setTalking(next);
     setError(null);
+    setMissing(null);
+    // The shell answers this panel's press with nothing and its hint card stays behind the open box, so the box says it.
+    if (next && noMic) return setMissing(t('chat:actions.voiceNoMic'));
+    setTalking(next);
     void bridge.desktop.action('talk', next ? 'start' : 'stop').catch((e: unknown) => {
       setTalking(false);
       const f = bridgeFailure(e);

@@ -126,6 +126,38 @@ describe('语音输入 in the chat input bar', () => {
     expect(mic().getAttribute('aria-pressed')).toBe('false');
   });
 
+  it('with no microphone a press that did not start says the microphone is missing, before a missing model, and offers the microphone row', async () => {
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { enumerateDevices: async () => [{ kind: 'audiooutput' }], addEventListener: () => {}, removeEventListener: () => {} },
+    });
+    try {
+      vi.mocked(toast).mockClear();
+      const action = shell();
+      const modelNeeded = '需要先下载语音识别模型。在角色旁的卡片上选择「下载」，然后按住说话';
+      action.mockImplementationOnce(async () => {
+        throw Object.assign(new Error('declined'), { code: 'declined', detail: modelNeeded });
+      });
+      action.mockImplementationOnce(async () => {
+        throw new Error('helper gone');
+      });
+      render(<Composer {...props} />);
+      await waitFor(() => expect(mic().getAttribute('aria-disabled')).toBeNull());
+      await new Promise((r) => setTimeout(r, 0));
+      for (const n of [1, 2]) {
+        fireEvent.pointerDown(mic(), { button: 0, pointerId: n });
+        await waitFor(() => expect(toast).toHaveBeenCalledTimes(n));
+        const [message, opts] = vi.mocked(toast).mock.calls[n - 1]!;
+        expect(message).toBe('没有找到麦克风，语音输入没有开始。连接麦克风后再按住说话，或在「功能 › 语音」选用另一个麦克风');
+        expect(opts?.action?.label).toBe('选择麦克风');
+        opts?.action?.onClick?.();
+        expect(window.location.hash).toBe(`#${navRoute({ page: 'features', item: 'micDevice' })}`);
+      }
+    } finally {
+      delete (navigator as { mediaDevices?: unknown }).mediaDevices;
+    }
+  });
+
   it('a release the shell refused says why nothing was sent; a sent one or a refusal with nothing to say stays quiet', async () => {
     vi.mocked(toast).mockClear();
     const action = shell();

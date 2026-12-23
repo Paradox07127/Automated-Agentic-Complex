@@ -2032,7 +2032,9 @@ export interface Resources {
       "kernelNotReady": "重新检测：AI 引擎仍未就绪",
       "copiedMessage": "已复制消息",
       "copyMessageFailed": "未能复制消息",
-      "voiceFailed": "未能启动语音输入，原因未知。可复制诊断信息反馈"
+      "voiceFailed": "未能启动语音输入，原因未知。可复制诊断信息反馈",
+      "voiceNoMic": "没有找到麦克风，语音输入没有开始。连接麦克风后再按住说话，或在「功能 › 语音」选用另一个麦克风",
+      "chooseMic": "选择麦克风"
     },
     "reasons": {
       "busy": "{{ta}}正在执行，请在结束后重试",

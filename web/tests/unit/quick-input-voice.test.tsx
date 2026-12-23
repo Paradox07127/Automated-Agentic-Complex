@@ -123,6 +123,35 @@ describe('快速输入 controls', () => {
     expect(action).toHaveBeenLastCalledWith('talk', 'stop');
   });
 
+  it('语音输入 with no microphone does not start and says why under the capsule, as the chat page does, until one is connected', async () => {
+    let devices = [{ kind: 'audiooutput' }];
+    const changed = new Set<() => void>();
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { enumerateDevices: async () => devices, addEventListener: (_: string, cb: () => void) => changed.add(cb), removeEventListener: (_: string, cb: () => void) => changed.delete(cb) },
+    });
+    const notice = '没有找到麦克风，语音输入没有开始。连接麦克风后再按住说话，或在「功能 › 语音」选用另一个麦克风';
+    try {
+      const dialog = await mount({});
+      const action = vi.spyOn(window.agenticComplex!.desktop, 'action').mockResolvedValue();
+      await act(async () => new Promise((r) => setTimeout(r, 0)));
+      await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: '语音输入' })));
+      within(dialog).getByText(notice);
+      expect(within(dialog).getByRole('button', { name: '语音输入' }).getAttribute('aria-pressed')).not.toBe('true');
+      expect(action.mock.calls.filter(([name]) => name === 'talk')).toEqual([]);
+      // A microphone connected, the next click records and the notice goes.
+      devices = [{ kind: 'audioinput' }];
+      await act(async () => changed.forEach((cb) => cb()));
+      await act(async () => new Promise((r) => setTimeout(r, 0)));
+      await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: '语音输入' })));
+      expect(action.mock.calls.filter(([name]) => name === 'talk')).toEqual([['talk', 'start']]);
+      within(dialog).getByRole('button', { name: '录音中，点击发送' });
+      expect(within(dialog).queryByText(notice)).toBeNull();
+    } finally {
+      delete (navigator as { mediaDevices?: unknown }).mediaDevices;
+    }
+  });
+
   it('语音输入 lets go when native ends the recording on its own', async () => {
     const dialog = await mount({}, 'on', ['light_ai']);
     const action = vi.spyOn(window.agenticComplex!.desktop, 'action').mockResolvedValue();

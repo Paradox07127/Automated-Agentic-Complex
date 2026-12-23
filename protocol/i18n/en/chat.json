@@ -238,7 +238,9 @@
     "kernelNotReady": "Checked again: the AI engine still isn’t ready",
     "copiedMessage": "Message copied",
     "copyMessageFailed": "Couldn’t copy the message",
-    "voiceFailed": "Couldn’t start voice input. Unknown cause; you can copy diagnostics to report it"
+    "voiceFailed": "Couldn’t start voice input. Unknown cause; you can copy diagnostics to report it",
+    "voiceNoMic": "No microphone found, so voice input didn’t start. Connect a microphone and hold to talk again, or choose another one in Features › Voice",
+    "chooseMic": "Choose Microphone"
   },
   "reasons": {
     "busy": "The Operator is working; try again when it’s done",

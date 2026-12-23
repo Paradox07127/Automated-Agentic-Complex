@@ -13,6 +13,7 @@ import { offReason, switchRoute } from '../../shell/switches';
 import { toast } from '../../shell/toast';
 import { Btn, Icon, IconBtn, Menu, TextArea, type MenuItem } from '../../ui';
 import { PowerState } from '../../ui/game';
+import { useNoMicrophone } from '../settings/perms';
 import { AttachTray, type TrayItem } from './AttachTray';
 import { reasonOf } from './reasons';
 import styles from './Composer.module.css';
@@ -141,6 +142,7 @@ function MicKey() {
   const [voice, setVoice] = useState<DesktopState['pips']['voice'] | null>(null);
   useEffect(() => getBridge().desktop.onState((s) => setVoice(s.pips.voice)), []);
   const [held, setHeld] = useState(false);
+  const noMic = useNoMicrophone();
   const holding = useRef(false);
   const talk = (phase: 'start' | 'stop') => {
     if (holding.current === (phase === 'start')) return;
@@ -151,7 +153,13 @@ function MicKey() {
       setHeld(false);
       // `declined` carries the shell's own sentence for why nothing was sent; empty when there is nothing to say.
       const { code, detail } = bridgeFailure(e);
-      if (code === 'declined') {
+      // Without an input nothing records, whatever the shell found missing first (it asks for the model before the microphone).
+      if (phase === 'start' && noMic) {
+        toast(t('chat:actions.voiceNoMic'), {
+          severity: 'warning',
+          action: { label: t('chat:actions.chooseMic'), onClick: () => navigate({ page: 'features', item: 'micDevice' }) },
+        });
+      } else if (code === 'declined') {
         if (detail) toast(detail, { severity: 'warning' });
       } else if (phase === 'start') {
         toast(t('chat:actions.voiceFailed'), {
