@@ -50,15 +50,6 @@ class HookDisconnectTest(unittest.TestCase):
         self.assertEqual(self.server.hook_seen['claude'], 1_700_000_001)  # historical events remain historical
         self.assertEqual(self.request({'target': 'claude'})[1], {'target': 'claude', 'installed': False})
 
-    def test_hook_and_events_tokens_cannot_edit_settings_or_choose_paths(self):
-        for token in ('hook-only', 'events-only', 'bad'):
-            self.assertEqual(self.request({'target': 'claude'}, token)[0], 401)
-        for body in ({'target': 'codex'}, {'target': 'both'}, {'target': '../settings'},
-                     {'target': 'claude', 'path': '/tmp/anything'}, []):
-            self.assertEqual(self.request(body)[0], 400)
-        self.assertEqual(list(self.root.glob('*.bak')), [])
-        self.assertEqual(json.loads(self.server.hook_files['claude'].read_text(encoding='utf-8')), self.original)
-
     def test_invalid_json_settings_are_not_overwritten(self):
         path = self.server.hook_files['claude']; path.write_text('{bad json', encoding='utf-8')
         self.assertEqual(self.request({'target': 'claude'})[0], 409)

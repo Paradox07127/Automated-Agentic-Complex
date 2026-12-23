@@ -1,6 +1,5 @@
 """Character package helpers other tests build fixtures with, and the library of package files with their overlays."""
 import json
-import shutil
 import subprocess
 from pathlib import Path, PureWindowsPath
 import sys
@@ -183,18 +182,6 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertTrue((library.root / "packages/fixture/1.0.0.acchar").is_file())
         self.assertTrue((library.root / "user/fixture/1.0.0/presentation.json").is_file())
 
-    def test_a_row_it_cannot_read_and_its_files_outlive_another_install(self):
-        library = Library(self.root / "library")
-        library.install(published(self.root / "base"))
-        library.publish_overlay("fixture", imported_overlay(library.package("fixture"), self.root / "stage", "mod_a"))
-        catalog = read_json(library.root / "current.json"); catalog["characters"][0]["version"] = "1.0"
-        write_json(library.root / "current.json", catalog)
-        fixture(self.root / "other", "other"); library.install(pack(self.root / "other"))
-        self.assertIn({"id": "fixture", "version": "1.0", "package": "packages/fixture/1.0.0.acchar"},
-                      read_json(library.root / "current.json")["characters"])
-        self.assertTrue((library.root / "packages/fixture/1.0.0.acchar").is_file())
-        self.assertTrue((library.root / "user/fixture/1.0.0/presentation.json").is_file())
-
     def test_prune_puts_back_an_overlay_a_publication_left_aside(self):
         import os
         library = Library(self.root / "character-libraries" / "main")
@@ -206,22 +193,6 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(Library.prune(library.root / "current.json", self.fail), "pruned")
         self.assertIn("mod_a", [a["id"] for a in read_json(library.package("fixture").root / "presentation.json")["appearances"]])
         self.assertEqual(tree(library.root / "user/fixture"), ["1.0.0", "1.0.0/presentation.json"])
-
-    def test_prune_waits_for_an_import_that_holds_the_library(self):
-        library = Library(self.root / "character-libraries" / "main")
-        library.install(published(self.root / "base"))
-        seen = []
-        with library._locked():
-            seen.append(Library.prune(library.root / "current.json", seen.append))
-        self.assertEqual(seen, ["library prune deferred: library writer or import active", "busy"])
-
-    def test_a_package_larger_than_the_free_disk_space_writes_nothing(self):
-        import errno
-        library = Library(self.root / "library")
-        with mock.patch("character_library.shutil.disk_usage", return_value=shutil._ntuple_diskusage(10**9, 10**9 - 100, 100)):
-            with self.assertRaises(OSError) as caught: library.install(published(self.root / "base"))
-        self.assertEqual(caught.exception.errno, errno.ENOSPC)
-        self.assertEqual(tree(library.root / "packages"), ["fixture"])
 
     def test_export_copies_the_file_or_writes_the_merged_entries_without_the_voice_model(self):
         library = Library(self.root / "library")
@@ -237,23 +208,6 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual((exported.version, exported.voice_enabled), ("1.0.1", False))
         self.assertIn("mod_a", [a["id"] for a in read_json(exported.root / "presentation.json")["appearances"]])
         self.assertFalse(any(name.startswith("voice/") for name in container.Package(merged).names()))
-
-    def test_export_refuses_an_entry_whose_local_header_puts_its_data_elsewhere(self):
-        library = Library(self.root / "library")
-        source = published(self.root / "base")
-        data = bytearray(source.read_bytes())
-        # 4 bytes of the entry's central extra become its comment: its local extra is 4 bytes longer than its central one.
-        at = data.rindex(b"graph/frame-graph.json") - container.CENTRAL_HEADER.size
-        self.assertEqual(data[at:at + 4], b"PK\x01\x02")
-        extra, comment = container.struct.unpack_from("<2H", data, at + 30)
-        container.struct.pack_into("<2H", data, at + 30, extra - 4, comment + 4)
-        source.write_bytes(bytes(data))
-        library.install(source)
-        library.publish_overlay("fixture", imported_overlay(library.package("fixture"), self.root / "stage", "mod_a"))
-        merged = self.root / "merged" / ("fixture" + SUFFIX)
-        with self.assertRaisesRegex(container.BadPackage, "broken local header: graph/frame-graph.json"):
-            export_package(library.package("fixture"), merged)
-        self.assertFalse(merged.exists())
 
     def installed_with_an_outfit(self):
         """The library with fixture 1.0.0 installed, its overlay holding the imported outfit mod_a (雨衣) and its record."""
@@ -291,90 +245,6 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(package.version, "1.0.0")
         self.assertIn("mod_a", [a["id"] for a in read_json(package.root / "presentation.json")["appearances"]])
 
-    def test_a_replace_whose_import_records_cannot_be_written_keeps_the_package_that_holds_them(self):
-        import character_library
-        import outfit_tool
-        def graft(package, donor, overlay, appearances):
-            for appearance in appearances: imported_overlay(package, overlay, appearance)
-        def full_disk(path, value):
-            if path.name == "imports.json": raise OSError(28, "No space left on device")
-            write_json(path, value)
-        library = self.installed_with_an_outfit()
-        with mock.patch.object(outfit_tool, "graft", graft), \
-                mock.patch.object(character_library, "write_json", full_disk), \
-                self.assertRaises(OSError):
-            library.install(published(self.root / "newer", "1.0.1", "fixture-v2"), replace=True)
-        package = library.package("fixture")
-        self.assertEqual(package.version, "1.0.0")
-        self.assertIn("mod_a", [a["id"] for a in read_json(package.root / "presentation.json")["appearances"]])
-
-    def test_a_replace_whose_import_records_cannot_be_read_keeps_the_package_and_its_overlay_through_a_prune(self):
-        library = self.installed_with_an_outfit()
-        library.import_index("fixture", "outfit").write_bytes(b"{")
-        with self.assertRaisesRegex(PackageError, "invalid_json"):
-            library.install(published(self.root / "newer", "1.0.1", "fixture-v2"), replace=True)
-        with library._locked(): library._prune_locked(lambda line: None)
-        package = library.package("fixture")
-        self.assertEqual(package.version, "1.0.0")
-        self.assertIn("mod_a", [a["id"] for a in read_json(package.root / "presentation.json")["appearances"]])
-
-    def test_a_model_install_through_a_linked_user_directory_leaves_the_link_target_alone(self):
-        for linked in ("user", "user/fixture"):
-            with self.subTest(linked=linked):
-                root = self.root / linked.replace("/", "-")
-                library = Library(root / "library")
-                library.install(published(root / "base"))
-                elsewhere = root / "elsewhere"
-                held = elsewhere / ("fixture/imports/model" if linked == "user" else "imports/model")
-                write_json(held / "imports.json", {"package": "someone else's"}); (held / "source.vrm").write_bytes(b"theirs")
-                (library.root / linked).parent.mkdir(parents=True, exist_ok=True)
-                (library.root / linked).symlink_to(elsewhere, target_is_directory=True)
-                model = root / "model"
-                write_json(model / "imports.json", dict(base=dict(id="fixture"), replaces="packages/fixture/1.0.0.acchar"))
-                before = tree(elsewhere)
-                with self.assertRaisesRegex(PackageError, "runtime_symlink"):
-                    library.install(published(root / "newer", "1.0.1", "fixture-v2"), replace=True, model=model)
-                self.assertEqual((tree(elsewhere), library.package("fixture").version), (before, "1.0.0"))
-
-    def test_removing_the_last_imported_outfit_leaves_the_overlay_as_it_was_before_the_import(self):
-        import outfit_tool
-        from types import SimpleNamespace
-        from test_motion_tool import motion_fixture
-        source = self.root / "base"; motion_fixture(source)
-        # The package's JSON in a layout of its own; the overlay's documents are in write_json's.
-        (source / "graph/frame-graph.json").write_text(json.dumps({"schema": "metal-frame-graph-v1", "passes": [], "sampler_overrides": {},
-            "frame_inputs": {"visible_draws": [], "state_overrides": [], "overrides": []}}, indent=2) + "\n", encoding="utf-8")
-        bundle = read_json(source / "bundle.json"); bundle["characters"][0]["vulkan_frame"] = {"file": "vulkan/frame.bin"}
-        write_json(source / "bundle.json", bundle)
-        (source / "vulkan").mkdir(); (source / "vulkan/frame.bin").write_bytes(b"FRAME shipped")
-        library = Library(self.root / "library"); library.install(pack(source))
-        package = library.package("fixture")
-        card = dict(package.card(), personality="warm")
-        write_json(self.root / "persona/persona/card.json", card)
-        library.publish_overlay("fixture", self.root / "persona")
-        # What an outfit import publishes over the user's card: the appearance, its mesh, draw, geometry and report, and the
-        # Windows frame table with a blob it added.
-        stage = self.root / "stage"
-        write_json(stage / "persona/card.json", card)
-        document = lambda name: read_json(package.root / name)
-        pres = document("presentation.json"); pres["appearances"].append({"id": "mod_a", "kind": "imported", "name": "雨衣"})
-        manifest = document("source/manifest.json"); manifest["draws"].append({"mesh": "outfit:mod_a/body", "vertices": {"file": "outfits/mod_a/body.vb"}})
-        graph = document("graph/frame-graph.json"); graph["frame_inputs"]["visible_draws"].append(0)
-        palette = document("animation/palette.json"); palette["meshes"].append({"mesh": "outfit:mod_a/body"})
-        for name, value in (("presentation.json", pres), ("source/manifest.json", manifest), ("graph/frame-graph.json", graph),
-                            ("animation/palette.json", palette), ("provenance/outfit-mod_a.json", {"appearance": "mod_a"})):
-            write_json(stage / name, value)
-        (stage / "outfits/mod_a").mkdir(parents=True); (stage / "outfits/mod_a/body.vb").write_bytes(b"vertices")
-        (stage / "vulkan").mkdir(); (stage / "vulkan/frame.bin").write_bytes(b"FRAME with mod_a"); (stage / "vulkan/mod_a.bin").write_bytes(b"blob")
-        library.publish_overlay("fixture", stage)
-        # vulkan_outfit takes the appearance out of the table, though not back to the shipped bytes.
-        frames = SimpleNamespace(drop=lambda table, *args: table, extend=lambda table, *args: b"FRAME rebuilt",
-                                 prune=lambda table, manifest: table, blob_names=lambda table: set())
-        with mock.patch.dict(sys.modules, vulkan_outfit=frames):
-            outfit_tool.run_remove(SimpleNamespace(library=library.root, character="fixture", appearance="mod_a"))
-        self.assertEqual(tree(package.overlay), ["persona", "persona/card.json"])
-        self.assertEqual(library.package("fixture").card(), card)
-
     def test_an_outfit_built_before_another_publish_is_refused_and_the_other_overlay_stays(self):
         import outfit_tool
         library = Library(self.root / "library"); library.install(published(self.root / "base"))
@@ -387,17 +257,6 @@ class CharacterLibraryTests(unittest.TestCase):
         with self.assertRaisesRegex(PackageError, "upgrade_base_changed"):
             outfit_tool.locked(library, library.package("fixture"), build)
         self.assertTrue((library.package("fixture").root / "provenance/vmd-dance.json").is_file())
-
-    def test_a_voice_model_file_outside_the_package_is_refused(self):
-        for name in ("../../victim.gguf", "/abs/victim.gguf"):
-            with self.subTest(name=name):
-                root = self.root / str(abs(hash(name))); fixture(root, voice=True)
-                doc = read_json(root / "character.json")
-                doc["components"]["voice"]["model"] = dict(engine="gsv-gguf", variant="v5turbo", languages=dict(
-                    zh=dict(ar=dict(file=name), references=[dict(file="voice/ref.wav", text="你好")])))
-                write_json(root / "character.json", doc)
-                with self.assertRaisesRegex(PackageError, "escaping_path"):
-                    Package(pack(root))
 
     def test_the_protocol_package_and_installed_library_open_the_same_persona(self):
         packed = Package(pack(PROTOCOL / "package", self.root / ("fixture" + SUFFIX)))

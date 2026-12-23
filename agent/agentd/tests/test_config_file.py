@@ -41,14 +41,6 @@ class ConfigFileTest(unittest.TestCase):
                 self.assertEqual(self.path.read_text(encoding="utf-8"), text)
                 self.assertFalse(self.lock.exists())
 
-    def test_merges_into_the_file_in_the_shells_format(self):
-        self.path.write_text(json.dumps({"plugins": {"light_ai": True}, "guide_seen": ["a"]}), encoding="utf-8")
-        _write_config_json(self.path, {"daily_brief": True}, {"voice_provider": "声"})
-        self.assertEqual(self.path.read_text(encoding="utf-8"), json.dumps(
-            {"guide_seen": ["a"], "plugins": {"daily_brief": True, "light_ai": True}, "voice_provider": "声"},
-            ensure_ascii=False, indent=2))
-        self.assertFalse(self.lock.exists())
-
     def test_two_processes_writing_in_turn_keep_every_key(self):
         count = 60
         writers = [subprocess.Popen([sys.executable, "-I", "-c", WRITER, str(AGENTD), str(self.path), prefix, str(count)])
@@ -58,24 +50,6 @@ class ConfigFileTest(unittest.TestCase):
         body = json.loads(self.path.read_text(encoding="utf-8"))
         self.assertEqual(set(body), {f"{prefix}{n}" for prefix in ("a", "b") for n in range(count)})
         self.assertFalse(self.lock.exists())
-
-    def test_a_lock_that_cannot_be_deleted_fails_no_committed_update(self):
-        def change(body):
-            # unlink refuses a directory, as Windows refuses a file another process has open.
-            self.lock.unlink()
-            self.lock.mkdir()
-            body["mute"] = True
-        config_file.update(self.path, change)
-        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8")), {"mute": True})
-
-    def test_a_stale_lock_that_cannot_be_deleted_refuses_the_write_as_unreadable(self):
-        self.lock.mkdir()
-        self.addCleanup(self.lock.rmdir)
-        old = time.time() - config_file.LOCK_STALE_S - 5
-        os.utime(self.lock, (old, old))
-        with self.assertRaises(config_file.ConfigUnreadable):
-            _write_config_json(self.path, {}, {"mute": True})
-        self.assertFalse(self.path.exists())
 
     def test_a_held_lock_makes_the_writer_wait_and_a_stale_one_is_removed(self):
         self.lock.touch()

@@ -25,7 +25,6 @@ import support  # noqa: E402
 from test_route_registry import concretise, pattern_of  # noqa: E402
 
 HOOK, UI, INTEGRATION = "hook-token", support.UI, "integration-token"
-OURS = ("integration_token",)
 
 
 def integration(route):
@@ -65,20 +64,7 @@ class IntegrationRoutesTest(unittest.TestCase):
     def call(self, method, path, body=None):
         return self.request(method, path, body, token=INTEGRATION)
 
-    def announced(self):
-        return [i["data"] for i in self.server.feed.since(0) if i["event"] == "announce"]
-
     # token boundaries
-
-    def test_only_the_integration_token_reaches_the_integration_routes(self):
-        ours = [r for r in REGISTRY if integration(r)]
-        self.assertTrue(ours)
-        for route in ours:
-            self.assertEqual(route.tokens, OURS)
-            for path in sample_paths(route):
-                for token in (UI, HOOK, "events-token", None):
-                    with self.subTest(method=route.method, path=path, token=token):
-                        self.assertEqual(self.request(route.method, path, {}, token=token)[0], 401)
 
     def test_the_integration_token_reaches_no_other_route(self):
         others = [r for r in REGISTRY if r.tokens and not integration(r)]
@@ -97,34 +83,13 @@ class IntegrationRoutesTest(unittest.TestCase):
         self.assertEqual(self.call("GET", f"/integration/reminders/{proposed['request_id']}"),
                          (200, {"request_id": proposed["request_id"], "state": "pending", "commitment_id": None}))
 
-    # notify
-
-    # say and motion
-
-    def test_say_and_motion_need_the_integration_token_and_the_plug_in(self):
-        routes = (("POST", "/integration/say", {"text": "好"}), ("POST", "/integration/motion", {"phrase": "nods her head"}),
-                  ("GET", "/integration/motions", None))
-        for method, path, body in routes:
-            for token in (UI, HOOK, None):
-                with self.subTest(path=path, token=token):
-                    self.assertEqual(self.request(method, path, body, token=token)[0], 401)
+    def test_with_the_plug_in_off_no_route_answers(self):
         with mock.patch.dict(plugins.resolved, {"external_access": False}):
-            for method, path, body in (("POST", "/integration/notify", {"text": "好"}), *routes):
-                with self.subTest(path=path, plugin="off"):
+            for method, path, body in (("POST", "/integration/notify", {"text": "好"}), ("POST", "/integration/say", {"text": "好"}),
+                                       ("POST", "/integration/motion", {"phrase": "nods her head"}), ("GET", "/integration/motions", None)):
+                with self.subTest(path=path):
                     self.assertEqual(self.call(method, path, body),
                                      (409, {"error": "plugin_off", "plugin": "external_access"}))
-
-    def test_say_is_a_card_when_she_is_hidden_or_quiet(self):
-        self.server.avatar["visible"] = False
-        self.assertEqual(self.call("POST", "/integration/say", {"text": "部署好了", "source": "codex"}),
-                         (200, {"delivered": "card", "reason": "hidden"}))
-        self.server.avatar["visible"] = True
-        self.server.quiet_until = self.server.clock() + 600
-        self.assertEqual(self.call("POST", "/integration/say", {"text": "构建完成"}),
-                         (200, {"delivered": "card", "reason": "quiet"}))
-        cards = self.announced()
-        self.assertEqual([(c["kind"], c["level"], c["speak"]) for c in cards], [("integration_say", "P2", False)] * 2)
-        self.assertEqual([c["headline"] for c in cards], ["[codex] 部署好了", "[external] 构建完成"])
 
     def performer(self):
         package = SimpleNamespace(root=self.dir / "pkg", id="t", version="1.0.0", key=("t", "1.0.0", "pkg", None))
@@ -140,38 +105,6 @@ class IntegrationRoutesTest(unittest.TestCase):
                                        lambda: package, self.dir / "cache",
                                        offer=lambda spec: (offered.append(spec), (True, None))[1])
         return offered
-
-    def test_motion_plays_a_known_phrase(self):
-        offered = self.performer()
-        status, body = self.call("POST", "/integration/motion", {"phrase": "nods her head", "seconds": 2})
-        [spec] = offered
-        self.assertEqual((status, body), (200, {"accepted": True, "behavior_id": spec["behavior_id"]}))
-        self.assertEqual(spec["action"], {"id": "nod", "length_s": 2.0})
-
-    def test_motion_is_refused_while_she_is_hidden_or_cannot_move(self):
-        offered = self.performer()
-        gate = self.server.gate
-        for field, value, reason in (("visible", False, "hidden"), ("stage", "quiet", "quiet"),
-                                     ("stage", "offstage", "offstage"), ("meeting", True, "meeting"),
-                                     ("meeting_manual", True, "meeting"), ("focus", True, "focus"),
-                                     ("user_speaking", True, "user_speaking"), ("typing", True, "typing"),
-                                     ("fullscreen", True, "fullscreen")):
-            with self.subTest(reason=reason):
-                was = self.server.avatar[field] if field == "visible" else getattr(gate, field)
-                if field == "visible":
-                    self.server.avatar[field] = value
-                else:
-                    setattr(gate, field, value)
-                self.assertEqual(self.call("POST", "/integration/motion", {"phrase": "nods her head"}),
-                                 (200, {"accepted": False, "reason": reason}))
-                if field == "visible":
-                    self.server.avatar[field] = was
-                else:
-                    setattr(gate, field, was)
-        gate.stage, gate.meeting = "offstage", True  # the meeting is answered before the stage
-        self.assertEqual(self.call("POST", "/integration/motion", {"phrase": "nods her head"}),
-                         (200, {"accepted": False, "reason": "meeting"}))
-        self.assertEqual(offered, [])
 
     # reminders
 

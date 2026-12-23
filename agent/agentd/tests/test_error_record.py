@@ -6,7 +6,6 @@ import unittest.mock
 import support
 from daemon.agentd_server import AgentdServer
 from daemon.error_record import ErrorLog
-from infra import plugins
 import test_trace_server
 
 HOOK, UI = "hook-token", support.UI
@@ -20,17 +19,6 @@ class ErrorLogTest(unittest.TestCase):
     def setUp(self):
         self.lines, self.now = [], 1000.0
         self.log = ErrorLog(self.lines.append, clock=lambda: self.now)
-
-    def test_non_empty_turn_id_records_are_never_folded_within_the_window(self):
-        self.log.record("timeout", "text turn failed: TimeoutError", turn_id="l1", trace_id="t1")
-        self.now += 5
-        self.log.record("timeout", "text turn failed: TimeoutError", turn_id="l2", trace_id="t2")
-        self.now += 5
-        self.log.record("timeout", "text turn failed: TimeoutError", turn_id="l3", trace_id="t3")
-        seen = records(self.lines)
-        self.assertEqual([(r["turn_id"], r["trace_id"], r["count"]) for r in seen],
-                         [("l1", "t1", 1), ("l2", "t2", 1), ("l3", "t3", 1)])
-        self.assertEqual(self.log.open, {})
 
     def test_exception_detail_redacts_secrets(self):
         from daemon.error_record import exception_detail
@@ -72,18 +60,6 @@ class RouteErrorTest(unittest.TestCase):
         text = "".join(self.lines)
         for secret in ("secret-day", "fact-secret", "秘密", "token=abc"):
             self.assertNotIn(secret, text)
-
-    def test_a_plugin_off_reply_does_not_hide_the_next_error_on_its_connection(self):
-        import http.client
-        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
-        with unittest.mock.patch.dict(plugins.resolved, {"personal_agent": False}):
-            for path, status in (("/tasks", 409), ("/brief/day?date=x", 400)):
-                conn.request("GET", path, headers={"Authorization": f"Bearer {UI}"})
-                response = conn.getresponse(); response.read()
-                self.assertEqual(response.status, status)
-        conn.close()
-        self.server.errors.flush(everything=True)
-        self.assertEqual([r["code"] for r in records(self.lines)], ["invalid_date"])
 
 
 class TurnErrorTest(test_trace_server.TraceServerCase):

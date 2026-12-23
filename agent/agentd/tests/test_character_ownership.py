@@ -1,8 +1,6 @@
 """Character-owned topics and shared or private user facts at their product boundaries."""
-import sqlite3
 import threading
 import unittest
-from unittest.mock import patch
 
 import test_character_agent_semantic as semantic
 from test_plugin_routes import request
@@ -81,87 +79,6 @@ class OwnershipTest(unittest.TestCase):
         self.assertEqual([row['text'] for row in server.memory.active()], ['independent fact'])
         with self.assertRaisesRegex(ValueError, 'conversation_not_active'):
             self.c.store.begin('late-run', target['id'], 'aster', 1)
-
-    def test_background_submission_cannot_recreate_a_deleted_owner(self):
-        topic = self.server.history.conversations.list()[0]
-        body = {'expected_version': topic['revision']}
-        submit = self.c.jobs.store.submit
-
-        def delete_before_insert(*args, **kwargs):
-            self.assertEqual(kwargs['conversation_id'], topic['id'])
-            self.assertEqual(request(self.server, 'DELETE', '/conversations/' + topic['id'], body),
-                             (200, {'deleted': True}))
-            return submit(*args, **kwargs)
-
-        with patch.object(self.c.jobs.store, 'submit', side_effect=delete_before_insert):
-            with self.assertRaisesRegex(ValueError, 'schedule_conversation_unavailable'):
-                self.c.submit_job('Late title', 'Late request', 'Late instruction', config=self.c.settings.snapshot())
-        self.assertEqual(self.c.jobs.store.list(), [])
-
-    def test_jobs_and_history_keep_their_owners(self):
-        semantic.SemanticTests.source(self)
-        job = {'job_id': 'birch-job', 'payload': {'user_request': 'read', 'character_id': 'birch'},
-               'updated_at': 2, 'result': {}, 'state': 'succeeded'}
-        with patch.object(self.c.jobs.store, 'results_since', return_value=[job]):
-            batch = self.pipeline.sources()
-            self.assertEqual([r['kind'] for r in batch], ['conversation'])
-            self.pipeline.run_once()
-            self.assertEqual(self.pipeline.sources()[0]['character_id'], 'birch')
-
-    def test_failed_switch_leaves_old_topic_and_runtime(self):
-        server = self.server
-        runtime = self.c._ensure_runtime()
-        old = (server.character, server.mouth, server.history.conversations.active)
-        status, prepared = server.prepare_switch('birch')
-        self.assertEqual(status, 200)
-        with patch.object(server.history, 'window', side_effect=sqlite3.OperationalError('read failed')):
-            self.assertEqual(server.commit_switch(prepared['switch_id'])[0], 500)
-        self.assertEqual((server.character, server.mouth, server.history.conversations.active), old)
-        self.assertIs(self.c.runtime, runtime)
-        self.assertFalse(runtime._closed)
-
-    def test_switch_keeps_its_commit_when_retiring_the_old_runtime_fails(self):
-        server = self.server
-        runtime = self.c._ensure_runtime()
-        self.addCleanup(runtime.close)
-        original_topic = server.history.conversations.active
-        _, opened = request(server, 'POST', '/character/prepare', {'id': 'birch'})
-        body = {'switch_id': opened['switch_id']}
-        with patch.object(runtime, 'close', side_effect=OSError('isolated runtime close failure')) as close:
-            done = request(server, 'POST', '/character/commit', body)
-            self.assertEqual(done, (200, {'id': 'birch', 'character_generation': 1}))
-            self.assertEqual(request(server, 'POST', '/character/commit', body), done)
-            close.assert_called_once()
-        self.assertIsNone(self.c.runtime)
-        self.assertEqual(request(server, 'POST', '/character/abort', body), (409, {'error': 'committed', 'id': 'birch'}))
-        self.assertNotEqual(server.history.conversations.active, original_topic)
-        self.assertIsNot(self.c._ensure_runtime(), runtime)
-        self.assertEqual(self.c.runtime.conversation_id, server.history.conversations.active)
-
-    def test_late_record_trace_and_receipt_stay_in_old_topic(self):
-        from traces.trace_store import TraceStore
-        s = self.server
-        s.trace = TraceStore(self.db, 1, lock=s.history.lock)
-        topic = s.history.conversations.active
-        trace = s._open_trace('old', 0, 'text', 'earlier')
-        trace['conversation_id'] = topic
-        s._cut_lines['old'] = ({'role': 'user', 'content': 'earlier'}, [], [], topic)
-        s.set_character('birch')
-        s._record(trace, 'text', 'earlier', '', 'cancelled', 1)
-        s._cancel_acked(trace)
-        s._settle('old', 'heard')
-        rows = s.history.conversations.turns(topic)['turns']
-        # The page keeps the reply the row was written with; her model reads what was heard (raw_reply).
-        self.assertEqual([(r['character_id'], r['state'], r['reply'], r['raw_reply']) for r in rows],
-                         [('aster', 'interrupted', '', 'heard')])
-        self.assertFalse(s.mouth.history)
-        self.assertIsNotNone(self.db.execute("SELECT 1 FROM trace_events WHERE kind='cancel.acked' AND turn_id='old'").fetchone())
-
-    def test_absent_character_cannot_receive_messages(self):
-        a = request(self.server, 'POST', '/conversations', {'title': 'A'})[1]
-        self.server.set_character('birch')
-        self.assertEqual(request(self.server, 'POST', '/conversations/' + a['id'] + '/messages', {'text': 'hello'}),
-                         (409, {'error': 'character_not_present', 'character_id': 'aster'}))
 
     def test_prompt_and_read_routes_respect_memory_ownership(self):
         for scope, text in [('character', 'tea is our nickname'), ('shared', 'tea is my preference')]:

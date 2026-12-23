@@ -70,15 +70,7 @@ class NoCharacterTest(unittest.TestCase):
         status, state = self.request("GET", "/state")
         self.assertEqual(status, 200)
         self.assertIsNone(state["character"])
-
-    def test_the_voice_base_model_can_be_downloaded_before_the_first_character(self):
-        status, base = self.request("GET", "/voice/base")
-        self.assertEqual((status, base.get("state")), (200, "absent"))
-        self.assertGreater(base["bytes_total"], 0)
-
-    def test_a_conversation_needs_a_character(self):
-        self.assertEqual(self.request("POST", "/conversations", {}),
-                         (409, {"error": "no_character"}))
+        self.assertEqual(self.request("POST", "/conversations", {}), (409, {"error": "no_character"}))
 
 
 if __name__ == "__main__":

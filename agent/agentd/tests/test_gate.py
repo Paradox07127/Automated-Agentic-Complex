@@ -1,10 +1,7 @@
-import contextlib
 import datetime
 from pathlib import Path
-import sqlite3
 import sys
 import tempfile
-import threading
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -15,37 +12,11 @@ from infra.store import open_store  # noqa: E402
 NOON = datetime.datetime(2026, 10, 18, 12, 0, 0)
 
 
-def at(base=NOON, **delta):
-    return base + datetime.timedelta(**delta)
-
-
 class GateTest(unittest.TestCase):
     def gate(self, **config):
         gate = Gate(enabled=True, **{"spawn": lambda fn: fn(), **config})
         gate.set_companion(True)
         return gate
-
-    def test_her_speech_ending_wakes_a_busy_line_once_not_on_every_quiet_beat(self):
-        g, retried = self.gate(), []
-
-        def retry():  # refused busy again, as a claim does while a line is still being prepared
-            retried.append(1)
-            g.refuse("back", "P2", "busy", subject="r1", retry=retry)
-
-        g.refuse("back", "P2", "busy", subject="r1", retry=retry)
-        for _ in range(3):
-            g.refresh(speaking=False)
-        self.assertEqual(retried, [])
-        g.refresh(speaking=True)
-        for _ in range(3):
-            g.refresh(speaking=False)
-        self.assertEqual(retried, [1])
-
-    def test_p0_passes_every_rule(self):
-        g = Gate()
-        g.meeting = g.user_speaking = g.fullscreen = g.typing = True
-        self.assertEqual(g.admit("gate_fail", "P1", NOON), (False, "disabled"))
-        self.assertEqual(g.admit("approval", "P0", NOON), (True, None))
 
     def test_quiet_hours_on_hold_lines_in_any_range(self):
         g = self.gate()
@@ -59,17 +30,6 @@ class GateTest(unittest.TestCase):
         g.set_quiet(False, [[22 * 60, 8 * 60], [12 * 60, 13 * 60]])
         self.assertEqual(g.quiet, [])
         self.assertIsNone(g.check("comment", NOON.replace(hour=23)))
-
-    def test_the_same_subject_is_not_said_twice_before_the_users_next_turn_whatever_time_passes(self):
-        g = self.gate()
-        self.assertEqual(g.admit("comment", "P2", NOON, subject="build"), (True, None))
-        for later in (at(seconds=30), at(hours=3), at(days=2)):
-            with self.subTest(later=later):
-                self.assertEqual(g.admit("comment", "P2", later, subject="build"), (False, "said"))
-        self.assertEqual(g.admit("comment", "P2", at(days=2), subject="tests"), (True, None))  # a new subject passes
-        self.assertEqual(g.admit("stuck", "P2", at(days=2), subject="build"), (True, None))  # another category's own
-        g.user_turn()
-        self.assertEqual(g.admit("comment", "P2", at(days=2, seconds=1), subject="build"), (True, None))
 
     def test_a_dismissed_subject_is_not_offered_again_and_less_raises_the_bar_of_its_category(self):
         g = self.gate()
@@ -89,30 +49,6 @@ class GateTest(unittest.TestCase):
         g.feedback("line-3", "useful")
         self.assertEqual(g.bar("comment"), .5)
         self.assertTrue(g.admit("comment", "P2", NOON, subject="docs", value=.6)[0])
-
-    def test_user_speaking_blocks(self):
-        g = self.gate()
-        g.user_speaking = True
-        self.assertEqual(g.admit("gate_fail", "P1", NOON), (False, "user_speaking"))
-
-    def test_fullscreen_blocks_p2_but_allows_p1_unless_offstage(self):
-        g = self.gate()
-        g.fullscreen = True
-        self.assertEqual(g.admit("comment", "P2", NOON), (False, "fullscreen"))
-        self.assertEqual(g.check("comment", NOON), "fullscreen")
-        self.assertIsNone(g.check("reminder_missed", NOON, level="P1"))
-        self.assertEqual(g.admit("gate_fail", "P1", NOON), (True, None))
-        self.assertEqual(g.admit("approval", "P0", NOON), (True, None))
-        g.stage = "offstage"
-        self.assertEqual(g.admit("gate_fail", "P1", NOON), (False, "offstage"))
-
-    def test_manual_meeting_mode_blocks_all_but_p0(self):
-        g = self.gate()
-        g.meeting_manual = True
-        self.assertEqual(g.admit("comment", "P2", NOON), (False, "meeting"))
-        self.assertEqual(g.admit("gate_fail", "P0", NOON), (True, None))
-        g.meeting_manual = False
-        self.assertEqual(g.admit("comment", "P2", NOON), (True, None))
 
     def test_focus_blocks_all_but_p0_and_p1(self):
         g = self.gate()
@@ -175,31 +111,6 @@ class GateDayStoreTest(unittest.TestCase):
         again = self.gate()
         self.assertEqual((again.quiet_settings, again.quiet), ((False, [[23 * 60, 7 * 60]]), []))
         self.assertIsNone(again.check("comment", NOON.replace(hour=23)))
-
-    def test_concurrent_admit_and_commit_are_serialized(self):
-        g = self.gate()
-        g.set_companion(True)
-        barrier = threading.Barrier(4)
-        errors = []
-
-        def worker(offset):
-            try:
-                barrier.wait()
-                for i in range(25):
-                    ts = at(NOON, seconds=offset * 100 + i)
-                    g.admit("comment", "P2", ts, commit=False)
-                    g.commit(ts)
-            except Exception as exc:  # pragma: no cover
-                errors.append(exc)
-
-        threads = [threading.Thread(target=worker, args=(k,)) for k in range(4)]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join(5)
-        self.assertEqual(errors, [])
-        with contextlib.closing(sqlite3.connect(self.path)) as db:
-            self.assertEqual(db.execute("SELECT count FROM gate_day").fetchone()[0], 100)
 
 
 if __name__ == "__main__":

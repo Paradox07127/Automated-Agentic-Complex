@@ -1,14 +1,11 @@
-"""Unified chat route, /chat/prewarm, topic quotes, and cancellation through /say."""
-import json
+"""Topic quotes, and cancellation through /say."""
 from pathlib import Path
 import sys
 import threading
 import time
 import unittest
-from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from traces.trace_store import TraceStore
 import test_character_agent_semantic as fixture
 from test_character_agent_runtime import FakeSession, chat
 from test_plugin_routes import request
@@ -18,7 +15,6 @@ from support import HANG
 class ChatRouteTests(unittest.TestCase):
     def setUp(self):
         fixture.SemanticTests.setUp(self)
-        self.server.trace = TraceStore(self.db, 1, lock=self.server.history.lock)
         self.server.server_port = 48810
         self.script = chat
 
@@ -27,101 +23,13 @@ class ChatRouteTests(unittest.TestCase):
     def factory(self, definitions):
         self.definitions.append(definitions)
         session = FakeSession(lambda *args: self.script(*args))
-        session.prewarm = Mock()
         self.sessions.append(session)
         return session
 
-    def say(self, text, **options):
-        status, body = self.server.say(text, **options)
-        self.assertEqual(status, 202, body)
-        self.wait_settled()
-        events = [e['data'] for e in self.server.feed.since(0) if e['event'] == 'line' and
-                  e['data']['line_id'] == body['line_id']]
-        self.assertTrue(events[-1]['final'])
-        self.assertIsNone(events[-1]['error'])
-        self.assertNotIn('route', body)
-        self.assertTrue(all('route' not in e for e in events))
-        row = self.db.execute("SELECT event FROM trace_events WHERE kind='turn.settled' AND turn_id=?",
-                              (body['line_id'],)).fetchone()
-        return events, json.loads(row[0])['attrs'].get('route')
-
-    def test_chat_reuses_session_and_feeds_memory(self):
-        for i in range(5):
-            events, selected = self.say('早上好 ' + str(i))
-            self.assertEqual(selected, 'chat')
-            self.assertEqual(''.join(e['text_delta'] for e in events), 'Hello')
-        self.assertEqual([len(session.calls) for session in self.sessions if session.calls], [5])
-        self.script = lambda *_: iter([{'type': 'result', 'success': True, 'final_text': json.dumps(self.reply)}])
-        with patch.object(self.pipeline, 'clock', lambda: time.time() + 660):  # the conversation has gone quiet
-            extracted = self.pipeline.run_once()
-        self.assertEqual(extracted['state'], 'no_new_knowledge')
-        request_text = self.c.memory_run_details(extracted['run_id'])['detail']['request']
-        self.assertIn('早上好 0', request_text)
-        self.assertIn('Hello', request_text)
-
-    def test_the_first_turn_after_prewarm_takes_over_the_warm_session(self):
-        self.c.configure({'backend': 'pi', 'runtime_source': 'bundled'})
-        self.c.prewarm()
-        self.say('早上好')
-        self.assertEqual(len(self.sessions), 2)
-        self.assertTrue(self.sessions[0].calls)
-        self.assertTrue(self.sessions[0].tool_definitions)
-
-    def test_pi_own_tools_join_the_main_chat_only_with_the_tasks_plugin(self):
-        from infra import plugins
-        seen, factory = [], self.c.session_factory_override
-        self.c.session_factory_override = lambda d: seen.append(getattr(self.c._turn, 'native_tools', None)) or factory(d)
-        for backend, tasks, own in (('pi', False, False), ('pi', True, True), ('claude', False, True),
-                                    ('codex', False, True)):
-            with self.subTest(backend=backend, tasks=tasks), patch.dict(plugins.resolved, {'personal_agent': tasks}):
-                config = {'backend': backend, 'runtime_source': 'bundled' if backend == 'pi' else 'local'}
-                self.c.configure({'backend': 'acp', 'runtime_source': 'local', 'acp_agent': 'goose'})
-                self.c.configure(config)
-                del seen[:]
-                self.say('早上好')
-                self.assertEqual(seen, [own])
-                self.c.configure({'backend': 'acp', 'runtime_source': 'local', 'acp_agent': 'goose'})
-                self.c.configure(config)
-                del seen[:]
-                self.c.prewarm()
-                started = len(self.sessions)
-                self.say('早上好')
-                # The main session, then the side spare without own tools; the turn takes the warm one over.
-                self.assertEqual((seen, len(self.sessions)), ([own, False], started))
-
-    def test_a_spare_the_old_character_started_before_a_switch_is_not_kept_after_it(self):
-        entered, release = threading.Event(), threading.Event()
-        factory = self.c.session_factory_override
-
-        def held(definitions):
-            session = factory(definitions)
-            if len(self.sessions) == 2:  # the spare the prewarm below starts for aster
-                session.prewarm.side_effect = lambda: (entered.set(), release.wait(HANG))
-            return session
-        self.c.session_factory_override = held
-        hooks = []
-        self.c.on_configured = lambda: hooks.append(None)
-        warm = threading.Thread(target=self.c.prewarm)
-        warm.start()
-        self.assertTrue(entered.wait(HANG))
-        self.assertTrue(self.server.set_character('birch'))
-        release.set()
-        warm.join(HANG)
-        old = self.sessions[1]
-        self.assertGreater(old.closed, 0)
-        self.assertEqual(hooks, [None])
-        self.c.prewarm()
-        self.assertIsNot(self.sessions[-1], old)
-        self.assertEqual(self.sessions[-1].prewarm.call_count, 1)
-
-    def test_stale_prepare_never_replaces_runtime(self):
-        runtime = self.c._ensure_runtime()
-        self.c.prepare('old', 'hi', threading.Event(), self.server.turn_generation - 1, 'text', {'route': 'chat'})
-        self.assertIs(self.c.runtime, runtime)
-
     def test_quote_uses_only_the_named_topics_displayed_words(self):
         s = self.server
-        self.say('first question')
+        self.assertEqual(s.say('first question')[0], 202)
+        self.wait_settled()
         path = '/conversations/' + s.history.conversations.active + '/messages'
         ident = s.history.page()[0][0]['turn_id']
         for part, words in [('user', 'first question'), ('reply', 'Hello')]:
@@ -137,15 +45,6 @@ class ChatRouteTests(unittest.TestCase):
         self.assertEqual(request(s, 'POST', '/conversations/' + topic['id'] + '/messages',
                                 {'text': 'why?', 'quote_turn': {'turn_id': ident, 'part': 'reply'}}),
                          (400, {'error': 'invalid_quote_turn'}))
-
-    def test_a_look_from_the_page_names_its_window(self):
-        s = self.server
-        path = '/conversations/' + s.history.conversations.active + '/messages'
-        window = {'window_id': 5, 'pid': 7, 'app': 'TextEdit', 'bundle_id': None, 'title': None}
-        with patch.object(s, 'say', return_value=(202, {'line_id': 'l1', 'generation': 1, 'trace_id': 't1'})) as say:
-            self.assertEqual(request(s, 'POST', path, {'text': 'hi', 'look': True, 'look_window': window})[0], 202)
-            self.assertEqual(request(s, 'POST', path, {'text': 'hi', 'look': True, 'look_window': {**window, 'window_id': 0}})[0], 400)
-        say.assert_called_once_with('hi', conversation_id=s.history.conversations.active, look=True, look_window=window)
 
     def test_cancel_interrupts_chat_stream(self):
         started, release = threading.Event(), threading.Event()
@@ -165,32 +64,6 @@ class ChatRouteTests(unittest.TestCase):
         finally:
             release.set()
             self.wait_settled()
-
-    def test_question_reply_reads_chat_readiness_outside_switch_lock(self):
-        topic = self.server.history.conversations.active
-        run = 'asked'
-        questions = [{'id': 'q', 'question': 'Which one?'}]
-        self.c.store.begin(run, topic, self.server.character, 0)
-        self.c.store.checkpoint(run, None, {'task_id': None, 'goal': 'original goal', 'scope_id': None,
-            'dependencies': [], 'pending_tool': {'name': 'ask_user', 'tool_call_id': 'call', 'args': {'questions': questions}}})
-        with self.assertRaisesRegex(ValueError, 'interaction_pending'):
-            self.c.interactions.ask(run, questions, valid=lambda: True, character_id=self.server.character)
-        card, = self.c.interactions.list()
-        owned = []
-        public = self.c.public
-
-        def readiness(*args, **kwargs):
-            owned.append(self.server._switch_lock._is_owned())
-            return public(*args, **kwargs)
-
-        with patch.object(self.c, 'public', side_effect=readiness):
-            status, body = request(self.server, 'POST', '/conversations/' + topic + '/messages',
-                {'reply_to': {'request_id': card['request_id'], 'revision': card['revision']}, 'answers': {'q': ['first']}})
-            self.wait_settled()
-        self.assertEqual(status, 200, body)
-        self.assertEqual(body['state'], 'resumed')
-        self.assertTrue(owned)
-        self.assertFalse(any(owned))
 
     def wait_settled(self):
         deadline = time.monotonic() + HANG

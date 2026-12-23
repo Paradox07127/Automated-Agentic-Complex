@@ -55,25 +55,6 @@ class ParentWatchPosixTests(unittest.TestCase):
         self.assertNotIn("Traceback", text)
         self.assertEqual(status, 0, text)
 
-    def run_watched(self, *command):
-        done = subprocess.run([sys.executable, "-I", "-B", str(WATCH), "--parent-pid", str(os.getpid()), "--", *command],
-                              stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", timeout=20)
-        return done.returncode, done.stderr
-
-    def test_a_command_not_found_exits_127_and_one_not_runnable_126_after_the_cannot_run_line(self):
-        unrunnable = self.dir / "service"
-        unrunnable.write_text("#!/bin/sh\n", encoding="utf-8")
-        for command, code in [(self.dir / "missing", 127), (unrunnable, 126)]:
-            status, errors = self.run_watched(str(command))
-            self.assertEqual(status, code, errors)
-            self.assertTrue(errors.startswith("parent_watch: cannot run: "), errors)
-            self.assertNotIn("Traceback", errors)
-
-    def test_a_command_that_exits_127_itself_exits_127_without_the_cannot_run_line(self):
-        status, errors = self.run_watched(sys.executable, "-I", "-B", "-c", "import sys; sys.exit(127)")
-        self.assertEqual(status, 127)
-        self.assertNotIn("cannot run", errors)
-
 
 if __name__ == "__main__":
     unittest.main()

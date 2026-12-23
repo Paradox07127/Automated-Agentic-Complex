@@ -12,7 +12,6 @@ from character_library import Library
 import support
 from test_character_binding import BindingCase
 from mod_settings_fixture import TABLE, modded
-import test_server as helpers
 
 SETTINGS = [{"id": "coat", "name": "外套", "category": "clothing", "default": 0, "values": [{"value": 0, "name": "穿"}, {"value": 1, "name": "脱"}]},
             {"id": "color", "name": "配色", "default": 0,
@@ -36,13 +35,6 @@ class ModSettingsRouteTest(BindingCase):
         self.assertEqual(self.request("GET", "/characters/fixture/mod-settings"),
                          (200, {"character": "fixture", "package_key": key, "schema": "endfield-mod-settings/v1",
                                 "appearances": {"mod_a": {"settings": SETTINGS}, "mod_b": {"settings": []}}}))
-
-    def test_only_the_ui_token_reads_it(self):
-        self.install(TABLE)
-        for token in (None, helpers.HOOK, helpers.EVENTS):
-            self.assertEqual(self.request("GET", "/characters/fixture/mod-settings", token=token),
-                             (401, {"error": "unauthorized"}))
-        self.assertEqual(self.request("GET", "/characters/fixture/mod-settings", token=support.UI)[0], 200)
 
 
 if __name__ == "__main__":

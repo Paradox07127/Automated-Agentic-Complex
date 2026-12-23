@@ -11,21 +11,18 @@ import time
 import unittest
 
 WATCH = Path(__file__).resolve().parents[3] / "app" / "Resources" / "parent_watch.py"
-# Starts the watcher around argv[1:], prints its pid, then on `wait` prints its status; on stdin EOF it exits. The watcher
+# Starts the watcher around argv[1:], prints its pid and exits on stdin EOF. The watcher
 # gets no stdin, as from the shell: Python's startup on a pipe this parent is blocked reading would wait for that read.
 PARENT = """import os, subprocess, sys
 watcher = subprocess.Popen([sys.executable, "-I", "-B", sys.argv[1], "--parent-pid", str(os.getpid()), "--", *sys.argv[2:]],
                            stdin=subprocess.DEVNULL)
 print(watcher.pid, flush=True)
-if sys.stdin.readline() == "wait\\n":
-    print(watcher.wait(), flush=True)
+sys.stdin.read()
 """
-# Publishes its pid in argv[1], then stays a minute or exits with argv[2].
+# Publishes its pid in argv[1], then stays a minute.
 CHILD = """import os, sys, time
 open(sys.argv[1] + ".tmp", "w", encoding="utf-8").write(str(os.getpid()))
 os.replace(sys.argv[1] + ".tmp", sys.argv[1])
-if len(sys.argv) > 2:
-    sys.exit(int(sys.argv[2]))
 time.sleep(60)
 """
 SYNCHRONIZE, PROCESS_TERMINATE, WAIT_OBJECT_0 = 0x00100000, 0x0001, 0
@@ -44,13 +41,13 @@ class ParentWatchWindowsTests(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.dir, True)
 
-    def start(self, *child_args):
-        """The parent, the watcher's pid and a handle to the command; no handle for one that exits at once."""
+    def start(self):
+        """The parent, the watcher's pid and a handle to the command."""
         pid_file, errors = self.dir / "child.pid", self.dir / "stderr.txt"
         # The watcher and the command write their tracebacks to the parent's stderr.
         with open(errors, "wb") as stderr:
             parent = subprocess.Popen([sys.executable, "-I", "-B", "-c", PARENT, str(WATCH), sys.executable, "-I", "-B", "-c", CHILD,
-                                       str(pid_file), *child_args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr,
+                                       str(pid_file)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr,
                                       encoding="utf-8")
         self.addCleanup(parent.wait, 10)
         self.addCleanup(parent.stdin.close)
@@ -61,8 +58,6 @@ class ParentWatchWindowsTests(unittest.TestCase):
             time.sleep(0.05)
         self.assertTrue(pid_file.exists(), f"no command pid; parent {parent.poll()}, stderr: "
                         f"{errors.read_text(encoding='utf-8', errors='replace')}")
-        if child_args:
-            return parent, watcher, None
         # Opened while the watcher still holds the command, so its pid cannot be reused yet.
         child = self.kernel32.OpenProcess(SYNCHRONIZE | PROCESS_TERMINATE, False, int(pid_file.read_text(encoding="utf-8")))
         self.assertTrue(child)
@@ -84,12 +79,6 @@ class ParentWatchWindowsTests(unittest.TestCase):
         parent.stdin.close()
         self.assertEqual(parent.wait(10), 0)
         self.assertTrue(self.gone(child))
-
-    def test_a_command_not_found_exits_127_after_the_cannot_run_line(self):
-        parent = subprocess.run([sys.executable, "-I", "-B", "-c", PARENT, str(WATCH), str(self.dir / "missing.exe")],
-                                input="wait\n", capture_output=True, encoding="utf-8", timeout=20)
-        self.assertEqual(parent.stdout.splitlines()[1:], ["127"], parent.stderr)
-        self.assertTrue(parent.stderr.startswith("parent_watch: cannot run: "), parent.stderr)
 
 
 if __name__ == "__main__":

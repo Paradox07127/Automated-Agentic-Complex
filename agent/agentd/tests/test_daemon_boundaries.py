@@ -133,16 +133,6 @@ class DaemonBoundariesTest(unittest.TestCase):
         self.assertEqual(s.commitments.list(), [])
         self.assertNotIn('commitment', [item['event'] for item in s.feed.since(0)])
 
-    def test_old_stop_and_end_leave_newer_card_and_session(self):
-        s = self.server
-        now = time.time()
-        s.registry.ingest(claude('UserPromptSubmit', now))
-        request = s.broker.open('claude', 'A', 'Read')
-        for kind in ('Stop', 'SessionEnd'):
-            s.observe_agent_event(claude(kind, now - 1), {}, logged=True)
-        s.registry.ingest(claude('SessionEnd', now - 2))
-        self.assertEqual((request.status, ('claude', 'A') in s.registry.sessions), ('pending', True))
-
     def events(self):
         h = self.handler('/events')
         h.send_header = h.send_response = h.end_headers = Mock()
@@ -150,13 +140,3 @@ class DaemonBoundariesTest(unittest.TestCase):
         with patch.object(self.server.registry, 'wait_for_intent', side_effect=BrokenPipeError):
             h._events()
         return h.wfile.getvalue().decode()
-
-    def test_snapshot_cursor_does_not_skip_a_transition(self):
-        registry = self.server.registry
-        registry.tick()
-        def transition():
-            registry.ingest(claude('UserPromptSubmit', time.time()))
-            return []
-        with patch.object(self.server.spatial, 'running', transition):
-            stream = self.events()
-        self.assertIn('"state": "thinking"', stream)

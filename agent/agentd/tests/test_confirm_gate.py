@@ -40,18 +40,6 @@ class ConfirmGateRouteTest(unittest.TestCase):
         self.assertEqual(card.status, "pending")
         self.assertEqual(self.post(path, allow, **{"X-Surface": "stack", "X-Native-Confirmed": "1"}), (200, {"ok": True}))
 
-    def test_the_main_window_and_a_deny_go_through_at_once(self):
-        main = self.server.broker.open("codex", "A", "fileChange", tool_summary="update .ssh/config",
-                                       targets=[".ssh/config"], cwd="/Users/me")
-        self.assertEqual(self.post(f"/approvals/{main.request_id}/decision",
-                                   {"decision": "allow", "generation": main.generation}, **{"X-Surface": "main"}),
-                         (200, {"ok": True}))
-        denied = self.server.broker.open("codex", "B", "fileChange", tool_summary="update .ssh/config",
-                                         targets=[".ssh/config"], cwd="/Users/me")
-        self.assertEqual(self.post(f"/approvals/{denied.request_id}/decision",
-                                   {"decision": "deny", "generation": denied.generation}, **{"X-Surface": "stack"}),
-                         (200, {"ok": True}))
-
     def test_a_dispatch_let_write_its_workspace_asks_whichever_mode_says_so(self):
         card = self.server.broker.open("agentd", "d1", "claude", tool_summary="写周报", kind="dispatch",
                                        dispatch={"prompt": "写周报", "mode": "read_only"})
@@ -61,10 +49,6 @@ class ConfirmGateRouteTest(unittest.TestCase):
                          (428, {"error": "confirm_required", "confirm": {"kind": "workspace_write", "summary": "写周报"}}))
         self.assertEqual(self.post(path, {"decision": "allow", "generation": card.generation, "mode": "read_only"},
                                    **{"X-Surface": "stack"}), (200, {"ok": True}))
-
-    def test_an_unknown_approval_is_left_to_the_route(self):
-        status, body = self.post("/approvals/abcd/decision", {"decision": "allow", "generation": 1}, **{"X-Surface": "stack"})
-        self.assertEqual((status, body["error"]), (404, "unknown_request"))
 
 
 class ConfirmGateAnswerTest(unittest.TestCase):

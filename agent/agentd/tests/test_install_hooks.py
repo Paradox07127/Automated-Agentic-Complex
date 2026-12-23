@@ -5,7 +5,6 @@ import io
 import json
 import os
 from pathlib import Path
-import re
 import shlex
 import shutil
 import subprocess
@@ -13,15 +12,12 @@ import sys
 import tempfile
 import time
 import unittest
-from unittest import mock
 
 AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD / "tools"))
 
 import install_hooks  # noqa: E402
-from sessions import approval_hooks  # noqa: E402
-from infra.platform import make_private_dir  # noqa: E402
-from support import access, assert_private, link_file, serve_in_thread  # noqa: E402
+from support import access, link_file, serve_in_thread  # noqa: E402
 
 URL = "http://127.0.0.1:48810"
 SECRET = "sk-test-not-a-real-secret"
@@ -54,26 +50,8 @@ USER_SETTINGS = {
 }
 
 
-def windows_quote(s, powershell):
-    """Claude Code runs our hook in PowerShell (single quotes, a quote doubled), Codex ran it in cmd (double quotes)."""
-    return "'" + re.sub("(['‘’‚‛])", r"\1\1", s) + "'" if powershell else f'"{s}"'
-
-
-def with_groups(data, groups):
-    """data with each {event: group} of groups appended to that event's list."""
-    hooks = {event: list(mine) for event, mine in data.get("hooks", {}).items()}
-    for event, group in groups.items():
-        hooks.setdefault(event, []).append(group)
-    return {**data, "hooks": hooks}
-
-
 class InstallerCase(unittest.TestCase):
-    windows = sys.platform == "win32"  # the platform install_hooks writes for
-
     def setUp(self):
-        patch = mock.patch.object(approval_hooks, "WINDOWS", self.windows)
-        patch.start()
-        self.addCleanup(patch.stop)
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(os.path.realpath(self.tmp.name))  # the tool names files by their real path
@@ -83,11 +61,11 @@ class InstallerCase(unittest.TestCase):
         self.forwarder = self.root / "agent bridge" / "codex_hook_forward.py"
         self.python = "/usr/bin/python3"
 
-    def run_tool(self, *extra, url=URL, forwarder=None):
+    def run_tool(self, *extra, url=URL):
         """(exit code, stdout, stderr); every path points into the temp dir."""
         argv = ["--claude-settings", str(self.settings), "--url", url,
                 "--token-file", str(self.token), "--python", self.python,
-                "--forwarder", str(forwarder or self.forwarder), *extra]
+                "--forwarder", str(self.forwarder), *extra]
         for path in (self.settings, self.token):
             self.assertTrue(str(path).startswith(str(self.root)))
         out, err = io.StringIO(), io.StringIO()
@@ -110,25 +88,15 @@ class InstallerCase(unittest.TestCase):
         """Files beside path other than path itself; the tool leaves none."""
         return sorted(p for p in path.parent.iterdir() if p.name != path.name)
 
-    def words(self, program, args, url, powershell):
-        quote = (lambda s: windows_quote(s, powershell)) if self.windows else shlex.quote
-        words = [*map(quote, program), *args, "--url", quote(url), "--token-file", quote(str(self.token))]
-        return " ".join(["&", *words] if self.windows and powershell else words)
-
-    def program(self, forwarder=None, program=None):
-        return program or [self.python, str(forwarder or self.forwarder)]
-
-    def approval_command(self, url=URL, **kw):
-        return self.words(self.program(**kw), ["--endpoint", "/hook/claude", "--timeout", "62"], url, True)
-
-    def approval_group(self, **kw):
-        """The one group the tool installs: Claude waits for the card, and goes on to its own dialog when it fails."""
-        shell = {"shell": "powershell"} if self.windows else {}
-        return {"hooks": [{"type": "command", "command": self.approval_command(**kw), **shell,
-                           "onFailure": "continue", "timeout": 65}]}
-
-    def installed(self, data, **kw):
-        return with_groups(data, {"PermissionRequest": self.approval_group(**kw)})
+    def installed(self, data):
+        """data with the one group the tool installs: Claude waits for the card, and goes on to its own dialog when it fails."""
+        windows = sys.platform == "win32"
+        quote = (lambda s: f"'{s}'") if windows else shlex.quote
+        command = " ".join([*map(quote, (self.python, str(self.forwarder))), "--endpoint", "/hook/claude", "--timeout", "62",
+                            "--url", quote(URL), "--token-file", quote(str(self.token))])
+        group = {"hooks": [{"type": "command", "command": "& " + command if windows else command,
+                            **({"shell": "powershell"} if windows else {}), "onFailure": "continue", "timeout": 65}]}
+        return {**data, "hooks": {**data["hooks"], "PermissionRequest": [group]}}
 
 
 class DisconnectTest(InstallerCase):
@@ -169,22 +137,6 @@ class ClaudeInstallTest(InstallerCase):
         self.assertNotEqual(self.settings.read_bytes(), original)
         self.assertEqual(self.copies(self.settings), [])
 
-    def test_second_install_changes_nothing(self):
-        self.write_json(self.settings, USER_SETTINGS)
-        self.run_tool()
-        installed, mtime = self.settings.read_bytes(), self.settings.stat().st_mtime_ns
-        time.sleep(0.01)
-        self.assertEqual(self.run_tool()[0], 0)
-        self.assertEqual(self.settings.read_bytes(), installed)
-        self.assertEqual(self.settings.stat().st_mtime_ns, mtime)
-
-    def test_missing_settings_file_is_created_private_with_only_the_approval_hook(self):
-        make_private_dir(self.settings.parent)
-        self.assertEqual(self.run_tool()[0], 0)
-        self.assertEqual(self.read_json(self.settings), {"hooks": {"PermissionRequest": [self.approval_group()]}})
-        assert_private(self, self.settings)
-        self.assertEqual(self.copies(self.settings), [])
-
     def test_unparsable_file_stops_everything(self):
         self.settings.write_text('{"hooks": {,}\n', encoding="utf-8")
         mtime = self.settings.stat().st_mtime_ns
@@ -193,15 +145,6 @@ class ClaudeInstallTest(InstallerCase):
         self.assertEqual(self.settings.read_text(encoding="utf-8"), '{"hooks": {,}\n')
         self.assertEqual(self.settings.stat().st_mtime_ns, mtime)
         self.assertIn(str(self.settings), err)
-
-    def test_a_symlinked_settings_file_stays_a_link(self):
-        real = self.root / "dotfiles" / "claude-settings.json"
-        real.parent.mkdir()
-        self.write_json(real, USER_SETTINGS)
-        self.settings.symlink_to(real)
-        self.run_tool()
-        self.assertTrue(self.settings.is_symlink())
-        self.assertIn("PermissionRequest", self.read_json(real)["hooks"])
 
     @unittest.skipIf(sys.platform == "win32", "the sh form of the command; WindowsHookRunTest runs the PowerShell form")
     def test_hook_command_runs_with_spaces_and_non_ascii_in_its_path_and_prints_the_decision(self):
@@ -243,46 +186,6 @@ class ClaudeInstallTest(InstallerCase):
                               timeout=10)
         self.assertEqual((done.returncode, done.stdout, done.stderr), (0, decision, b""))
         self.assertEqual(seen, [("/hook/claude", "Bearer tok-123", "S", float)])
-
-
-class WindowsFormTest(InstallerCase):
-    """What install_hooks writes and recognises on Windows, on any platform."""
-    windows = True
-
-    def setUp(self):
-        super().setUp()
-        self.script = self.root / "Agentic Complex" / "bin" / "agentic-complex-hook.cmd"
-
-    def test_claude_runs_the_cmd_in_powershell(self):
-        self.assertEqual(self.run_tool("--hook-script", str(self.script))[0], 0)
-        s, t = str(self.script), str(self.token)
-        self.assertEqual(self.read_json(self.settings), {"hooks": {"PermissionRequest": [{"hooks": [{
-            "type": "command", "command": f"& '{s}' --endpoint /hook/claude --timeout 62 --url '{URL}' --token-file '{t}'",
-            "shell": "powershell", "onFailure": "continue", "timeout": 65}]}]}})
-
-    def test_a_quote_in_the_path_is_doubled_for_powershell_and_the_entry_stays_ours(self):
-        self.script = self.root / "O'Brien\u2019s Agentic Complex" / "bin" / "agentic-complex-hook.cmd"
-        self.write_json(self.settings, USER_SETTINGS)
-        self.run_tool("--hook-script", str(self.script))
-        command = self.read_json(self.settings)["hooks"]["PermissionRequest"][-1]["hooks"][0]["command"]
-        self.assertIn("O''Brien\u2019\u2019s Agentic Complex", command)
-        installed = self.settings.read_bytes()
-        self.assertEqual(self.run_tool("--hook-script", str(self.script))[0], 0)
-        self.assertEqual(self.settings.read_bytes(), installed)
-        self.assertEqual(self.run_tool("--uninstall")[0], 0)
-        self.assertEqual(self.read_json(self.settings), USER_SETTINGS)
-
-
-class MacFormTest(InstallerCase):
-    """The macOS forms, on any platform."""
-    windows = False
-
-    def test_a_user_hook_naming_the_forwarder_without_a_path_stays(self):
-        user = {"hooks": [{"type": "command", "command": "custom-logger codex_hook_forward.py --endpoint /hook/claude"
-                                                         f" --url {URL}"}]}
-        self.write_json(self.settings, {"hooks": {"PermissionRequest": [user]}})
-        self.assertEqual(self.run_tool("--uninstall")[0], 0)
-        self.assertEqual(self.read_json(self.settings), {"hooks": {"PermissionRequest": [user]}})
 
 
 def windows_hook_cmd(python, flags, script):

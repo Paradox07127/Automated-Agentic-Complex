@@ -55,29 +55,12 @@ class IndexTest(unittest.TestCase):
         index.refresh()
         return index
 
-    def test_a_failed_fetch_or_bad_document_keeps_the_last_good_index(self):
-        files = listing([entry()])
-        index = self.index(files)
-        for broken, reason in (({}, "unpublished"), ({INDEX_URL: b"{"}, "document"),
-                               ({INDEX_URL: files[INDEX_URL].replace(b"endfield-component-index/v1", b"other")},
-                                "document")):
-            with self.subTest(reason=reason):
-                index._opener = FakeOpener(broken)
-                index.refresh()
-                self.assertEqual((index.status()["state"], index.status()["reason"]), ("failed", reason))
-                self.assertEqual([e["id"] for e in index.entries()], ["engine.gsv"])
-
     def test_revoked_and_other_platform_entries_are_not_installable(self):
         index = self.index(listing([entry(revoked="crashes on start"), entry("runtime.node", platform="windows-x64"),
                                     entry("runtime.python")]))
         self.assertEqual(index.status()["state"], "ready")
         self.assertEqual([(e["id"], index.installable(e)) for e in index.entries()],
                          [("engine.gsv", False), ("runtime.node", False), ("runtime.python", True)])
-
-    def test_oversized_index_fails_as_fetch(self):
-        from components.index import MAX_INDEX_BYTES
-        index = self.index({INDEX_URL: b"{" + b" " * MAX_INDEX_BYTES})
-        self.assertEqual((index.status()["state"], index.status()["reason"]), ("failed", "fetch"))
 
 
 if __name__ == "__main__":

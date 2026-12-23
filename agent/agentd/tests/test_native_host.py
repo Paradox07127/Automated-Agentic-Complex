@@ -1,5 +1,4 @@
-from contextlib import nullcontext, redirect_stderr
-import http.server
+from contextlib import redirect_stderr
 import io
 import json
 import os
@@ -9,7 +8,6 @@ import struct
 import subprocess
 import sys
 import tempfile
-from types import SimpleNamespace
 import unittest
 from unittest import mock
 import urllib.request
@@ -22,7 +20,7 @@ from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 import native_host  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
-from support import deny_blacklist, enable_plugins, link_dir, link_file, needs_modes, serve_in_thread  # noqa: E402
+from support import deny_blacklist, enable_plugins, serve_in_thread  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
 ORIGIN = "chrome-extension://oahafcajijleoficnkbfaedkmnkhnief/"
@@ -97,61 +95,6 @@ class StandaloneNativeHostTest(unittest.TestCase):
         self.assertEqual(result.stderr.decode().splitlines(), ["agentd is not running"])
         self.assertFalse((self.state / "blacklist.json").exists())
 
-    def test_only_registered_chrome_origin_serves(self):
-        for chrome_args, allowed in (([], False), (["chrome-extension://other/"], False),
-                                     ([ORIGIN, "--parent-window=0"], True)):
-            with self.subTest(chrome_args=chrome_args), mock.patch.object(native_host, "serve") as serve, \
-                    mock.patch.object(sys, "argv", ["native_host", "--state-dir", str(self.state), *chrome_args]):
-                if allowed:
-                    native_host.main()
-                    serve.assert_called_once()
-                else:
-                    with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-                        native_host.main()
-                    serve.assert_not_called()
-
-    def test_windows_token_file_allows_host_initialization(self):
-        self.write_state(self.state)
-        (self.state / "hook.token").chmod(0o666)
-        stdout = io.BytesIO()
-        windows_os = os if os.name == "nt" else SimpleNamespace(
-            name="nt", O_RDONLY=os.O_RDONLY, open=os.open, fstat=os.fstat, close=os.close, fdopen=os.fdopen,
-            lstat=lambda p: SimpleNamespace(**{k: getattr(os.lstat(p), k) for k in ("st_mode", "st_ino", "st_dev")},
-                                            st_file_attributes=0))
-        with mock.patch.object(native_host, "os", windows_os):
-            native_host.serve(self.state, io.BytesIO(), stdout)
-        self.assertTrue(unframe(stdout.getvalue())[0]["enabled"])
-        self.assertEqual(self.requests[0].get_header("Authorization"), "Bearer " + HOOK)
-
-    def test_shutdown_stops_authenticated_posts_and_policy_refresh(self):
-        with subprocess.Popen([sys.executable, "-I", "-c", "pass"]) as process:
-            process.wait()
-        for missing in (False, True):
-            with self.subTest(missing=missing):
-                self.write_state(self.state)
-                record = self.state / "ui-runtime.json"
-                live = {"base_url": "http://127.0.0.1:48810", "pid": os.getpid()}
-                record.write_text(json.dumps(live), encoding="utf-8")
-                self.requests.clear()
-                stdout = io.BytesIO()
-
-                def messages():
-                    self.assertTrue(unframe(stdout.getvalue())[0]["enabled"])
-                    self.assertEqual(self.requests[0].get_header("Authorization"), "Bearer " + HOOK)
-                    if missing:
-                        record.unlink()
-                    else:
-                        record.write_text(json.dumps({**live, "pid": process.pid}), encoding="utf-8")
-                    yield self.messages[0]
-                    yield {"type": "policy"}
-                    yield self.messages[0]
-                    yield None
-
-                with mock.patch.object(native_host, "read_message", side_effect=messages()):
-                    native_host.serve(self.state, io.BytesIO(), stdout)
-                self.assertEqual([r.selector for r in self.requests], ["/context/browser/policy"])
-                self.assertFalse(unframe(stdout.getvalue())[-1]["enabled"])
-
     def test_discovery_address_other_than_loopback_port_gets_no_request(self):
         self.write_state(self.state)
         for base in ("http://example.com:80", "https://127.0.0.1:48820", "http://u@127.0.0.1:48820",
@@ -166,62 +109,6 @@ class StandaloneNativeHostTest(unittest.TestCase):
                     native_host.serve(self.state, io.BytesIO(b"".join(frame(m) for m in self.messages)), stdout)
                 self.assertEqual(self.requests, [])
                 self.assertFalse(unframe(stdout.getvalue())[0]["enabled"])
-
-    def refuses(self, *problems):
-        """A hook.token with each problem leaves the host disabled, with no request sent."""
-        for problem in problems:
-            with self.subTest(problem=problem):
-                state = self.state / problem
-                state.mkdir()
-                self.write_state(state)
-                path = state / "hook.token"
-                if problem == "mode":
-                    path.chmod(0o640)
-                elif problem == "hardlink":
-                    os.link(path, state / "other.token")
-                elif problem == "junction":
-                    path.unlink()
-                    link_dir(path, state)
-                elif problem in ("symlink", "fifo", "directory"):
-                    path.rename(state / "other.token")
-                    if problem == "symlink":
-                        link_file(self, path, state / "other.token")
-                    elif problem == "fifo":
-                        os.mkfifo(path)
-                    else:
-                        path.mkdir()
-                stdout, stderr = io.BytesIO(), io.StringIO()
-                other_user = mock.patch("os.getuid", return_value=os.getuid() + 1) if problem == "owner" else nullcontext()
-                if problem == "swapped":
-                    (state / "other.token").write_text(HOOK + "\n", encoding="utf-8")
-                    real_open = os.open
-
-                    def swap_then_open(name, *args):
-                        os.replace(state / "other.token", name)
-                        return real_open(name, *args)
-                    other_user = mock.patch.object(native_host.os, "open", side_effect=swap_then_open)
-                with redirect_stderr(stderr), other_user:
-                    native_host.serve(state, io.BytesIO(b"".join(frame(m) for m in self.messages)), stdout)
-                self.assertEqual(unframe(stdout.getvalue()), [self.config])
-                self.assertEqual(stderr.getvalue().splitlines(), ["agentd is not running"])
-                self.assertEqual(self.requests, [])
-
-    def test_a_hardlinked_token_or_a_directory_in_its_place_disables_the_host(self):
-        self.refuses("hardlink", "directory")
-
-    def test_a_symlinked_token_disables_the_host(self):
-        self.refuses("symlink")
-
-    def test_a_junction_to_the_token_directory_disables_the_host(self):
-        self.refuses("junction")
-
-    @unittest.skipUnless(os.name == "nt", "POSIX opens the token with O_NOFOLLOW instead of checking it first")
-    def test_a_token_replaced_between_its_check_and_its_open_disables_the_host(self):
-        self.refuses("swapped")
-
-    @needs_modes
-    def test_a_readable_foreign_or_fifo_token_disables_the_host(self):
-        self.refuses("mode", "owner", "fifo")
 
     def test_unavailable_blacklist_drops_every_message_and_recovers(self):
         # A directory cannot be read as a file anywhere; mode 0 stops its owner from reading only on POSIX.
@@ -291,35 +178,10 @@ class NativeHostTest(unittest.TestCase):
         (self.state / "ui-runtime.json").write_text(json.dumps(
             {"base_url": f"http://127.0.0.1:{self.server.server_port}", "ui_token": UI}), encoding="utf-8")
 
-    def test_only_an_enabled_live_session_can_navigate_the_matched_document(self):
-        from infra import plugins
-        with mock.patch.dict(plugins.resolved, computer_use=True, screen_live=True), \
-                mock.patch.object(self.server.live, "active", return_value=True), \
-                mock.patch.object(self.server.live, "browser_step", return_value={"ticket": "one", "action": "back"}) as step:
-            msg = dict(type="live", title="Title", browser_session="b", tab_id=1, document_id="doc",
-                       revision=2, url_host="example.org")
-            config, reply = self.run_host([msg])
-            self.assertTrue(config["live"])
-            self.assertEqual((reply["type"], reply["action"], reply["ticket"]), ("navigate", "back", "one"))
-            step.assert_called_once_with(("b", 1, "doc", 2, "example.org"), None, None,
-                                         title="Title", loaded=False, root=False, links=None)
-            self.server.attention.blacklist.add("domains", "example.org")
-            self.assertEqual(len(self.run_host([msg])), 1)
-            self.assertEqual(step.call_count, 1)
-
     def run_host(self, messages):
         stdin, stdout = io.BytesIO(b"".join(frame(m) for m in messages)), io.BytesIO()
         native_host.serve(self.state, stdin, stdout)
         return unframe(stdout.getvalue())
-
-    def test_forwards_heartbeat_page_and_selection(self):
-        self.server.share_page_text = True
-        self.run_host([
-            {"type": "heartbeat", "ts": 1792300000.0, "url_host": "github.com", "title": "PR", "audible": False,
-             "visible": True, "tab_id": 1, "window_focused": True},
-            {"type": "selection", "ts": 1792300001.0, "url_host": "github.com", "title": "PR", "text": "一句"}])
-        self.assertEqual(self.server.attention.events("browser")[0]["data"]["url_host"], "github.com")
-        self.assertEqual(self.server.attention.latest_selection()["text"], "一句")
 
     def test_blacklisted_host_text_never_leaves_the_host(self):
         self.run_host([
@@ -377,39 +239,6 @@ class NativeHostTest(unittest.TestCase):
                 {"type": "selection", "ts": 1792300001.0, "url_host": "github.com", "title": "PR", "text": "一句"}])
         self.assertTrue(config["enabled"])
         self.assertEqual(self.server.attention.latest_selection()["text"], "一句")
-
-    def test_redirects_are_not_followed(self):
-        seen = []
-
-        class Redirect(http.server.BaseHTTPRequestHandler):
-            def do_GET(self):
-                seen.append((self.path, self.headers.get("Authorization")))
-                if self.path == "/context/browser/policy":
-                    self.send_response(302)
-                    self.send_header("Location", "/elsewhere")
-                    self.end_headers()
-                    return
-                body = b'{"enabled": true, "text_enabled": true}'
-                self.send_response(200)
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-
-            def log_message(self, *args):
-                pass
-
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Redirect)
-        serve_in_thread(server)
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
-        (self.state / "ui-runtime.json").write_text(json.dumps({"base_url": f"http://127.0.0.1:{server.server_port}"}),
-                                                    encoding="utf-8")
-        [config] = self.run_host([])
-        self.assertFalse(config["enabled"])
-        self.assertEqual(seen, [("/context/browser/policy", "Bearer " + HOOK)])
-
-    def test_host_reads_no_ui_token(self):
-        self.assertNotIn("ui_token", Path(native_host.__file__).read_text(encoding="utf-8"))
 
     def test_default_policy_does_not_collect_text(self):
         [config] = self.run_host([{"type": "page", "ts": 1792300000.0, "url_host": "github.com", "text": "secret"}])

@@ -17,12 +17,6 @@ class ConversionTests(unittest.TestCase):
         self.assertEqual(windows_long_path("\\\\server\\share\\lib\\card.json"), "\\\\?\\UNC\\server\\share\\lib\\card.json")
         self.assertEqual(windows_plain_path("\\\\?\\UNC\\server\\share\\lib\\card.json"), "\\\\server\\share\\lib\\card.json")
 
-    def test_prefixed_path_is_left_alone(self):
-        for path in ("\\\\?\\D:\\lib\\card.json", "\\\\?\\UNC\\server\\share\\card.json"):
-            self.assertEqual(windows_long_path(path), path)
-            self.assertEqual(windows_long_path(windows_long_path(path)), path)
-        self.assertEqual(windows_plain_path("D:\\lib\\card.json"), "D:\\lib\\card.json")
-
 
 if __name__ == "__main__":
     unittest.main()

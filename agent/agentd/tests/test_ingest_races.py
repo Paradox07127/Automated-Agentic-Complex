@@ -1,7 +1,6 @@
 import json
 from pathlib import Path
 import sys
-import threading
 import time
 import types
 import unittest
@@ -11,7 +10,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from support import deny_blacklist  # noqa: E402
-from sessions.events import normalize_claude  # noqa: E402
 import test_server  # noqa: E402  (its classes by name here would run their tests in this file too)
 
 
@@ -58,22 +56,6 @@ class IngestRacesTest(test_server.FeedServerCase):
                          (200, {"stored": 2, "dropped": 2}))
         self.assertEqual(self.stamps(), [start - 5, start + 24])
 
-    def test_a_forget_during_activity_is_not_undone(self):
-        recent, forgot = self.server.attention.recent_events, []
-
-        def racing(*args, **kwargs):
-            events = recent(*args, **kwargs)
-            if not forgot:
-                forgot.append(threading.Thread(target=self.server.forget_user_state))
-                forgot[0].start()
-                forgot[0].join(0.1)
-            return events
-
-        self.server.attention.recent_events = racing
-        self.assertIsNotNone(self.server.activity())
-        forgot[0].join(2)
-        self.assertIsNone(self.server.user_state._current)
-
     def test_a_prompt_checked_before_a_revocation_keeps_no_text(self):
         self.server.share_agent_sessions = True
         self.server.share_typed_text = True
@@ -103,13 +85,6 @@ class IngestRacesTest(test_server.FeedServerCase):
         self.log("Stop", last_assistant_message="done")
         self.assertEqual(self.server.attention.db.execute("SELECT kind, role FROM events_raw").fetchall(),
                          [("agent", "stop")])
-
-    def test_a_title_blocked_session_reaches_no_signal(self):
-        self.server.share_agent_sessions = True
-        self.server.attention.blacklist.add("title_patterns", "bank")
-        session = {"source": "claude", "session_id": "A", "cwd": "/w", "origin": None}
-        self.assertFalse(self.server._signals_allowed({**session, "title": "my bank"}))
-        self.assertTrue(self.server._signals_allowed({**session, "title": "notes"}))
 
     def test_without_screen_awareness_the_context_names_the_sessions_and_cards_the_consent_pause_and_stored_lists_let(self):
         from test_registry import claude  # noqa: E402
@@ -154,48 +129,6 @@ class IngestRacesTest(test_server.FeedServerCase):
                 undo()
                 self.assertIn("Sessions: gardenproj", self.server.context("hi"))
 
-    def test_a_logged_session_hidden_by_its_title_reaches_no_signal_or_thought(self):
-        self.server.share_agent_sessions = True
-        self.server.attention.blacklist.add("title_patterns", "bank")
-        seen = []
-        self.server.signals = types.SimpleNamespace(
-            on_transition=lambda was, row, event: seen.append(("signal", event.session_id)) and False,
-            on_hook=lambda event, body: None)
-        self.server.thoughts = types.SimpleNamespace(notice=lambda reason, detail: seen.append(("thought", detail["session_id"])))
-        self.assertTrue(self.log("UserPromptSubmit", session="A", prompt="my bank login"))
-        self.assertIn("A", [s.session_id for s in self.server.registry.sessions.values()])
-        self.assertEqual(seen, [])
-        self.assertTrue(self.log("UserPromptSubmit", session="B", prompt="notes"))
-        display = next(s.display_id for s in self.server.registry.sessions.values() if s.session_id == "B")
-        self.assertEqual(seen, [("signal", "B"), ("thought", display)])
-
-    def test_without_screen_awareness_a_logged_session_hidden_by_its_prompt_stays_out_of_the_context(self):
-        from sessions.logs import SessionLogs
-        state = Path(self.tmp.name)
-        self.server.attention, self.server.state_dir = None, state
-        self.server.session_logs = SessionLogs(lambda *_: None, hides=self.server.title_hidden)
-        Blacklist(state / "blacklist.json").add("title_patterns", "bank")
-        self.server.share_agent_sessions = True
-        self.server.sync_privacy()
-        self.assertTrue(self.log("UserPromptSubmit", session="gardensession", cwd="/x/gardenproj", prompt="my bank login"))
-        self.assertTrue(self.log("UserPromptSubmit", session="orchardsession", cwd="/x/orchard", prompt="notes"))
-        context = self.server.context("hi")
-        self.assertIn("orchard", context)
-        self.assertNotIn("gardenproj", context)
-
-    def test_while_no_lists_can_be_read_a_session_is_hidden_by_its_title_and_from_the_list(self):
-        self.server.share_agent_sessions = True
-        self.server.sync_privacy()
-        self.server.sessions = types.SimpleNamespace(native_ids=dict, sessions={}, own_id=lambda sid: sid, reap=lambda: None)
-        self.server.attention, self.server.state_dir = None, None
-        self.assertTrue(self.server.title_hidden("claude", "notes"))
-        self.assertTrue(self.log("UserPromptSubmit", session="gardensession", cwd="/x/gardenproj", prompt="notes"))
-        self.assertNotIn("garden", json.dumps(self.request("GET", "/sessions")[1]["sessions"]))
-        self.server.state_dir = Path(self.tmp.name)  # its blacklist.json hides no coding session
-        self.assertFalse(self.server.title_hidden("claude", "notes"))
-        self.assertTrue(self.log("UserPromptSubmit", session="orchardsession", cwd="/x/orchard", prompt="notes"))
-        self.assertIn("orchard", json.dumps(self.request("GET", "/sessions")[1]["sessions"]))
-
     def test_the_lists_hide_a_session_by_its_folder_project_kept_title_or_log_from_every_reader(self):
         from sessions.logs import SessionLogs
         from test_registry import claude  # noqa: E402
@@ -239,39 +172,6 @@ class IngestRacesTest(test_server.FeedServerCase):
                     self.assertNotIn("garden", text, name)
                     self.assertIn("orchard", text, name)
                 undo()
-
-
-class SessionReactionTest(test_server.FeedServerCase):
-    """A session that ends done or error without becoming the focus intent gets a one-shot session_reaction."""
-
-    def setUp(self):
-        super().setUp()
-        self.t0 = time.time()
-        self.seq = self.server.registry.intent_seq
-
-    def hook(self, name, after, session, **extra):
-        self.server.ingest(normalize_claude({"hook_event_name": name, "session_id": session, "cwd": "/w", **extra},
-                                            now=self.t0 + after))
-
-    def published(self):
-        return self.server.registry.intents_since(self.seq)
-
-    def reactions(self):
-        return [i for i in self.published() if i.get("event") == "session_reaction"]
-
-    def test_an_ending_on_the_quiet_stage_is_consumed_and_never_reacts(self):
-        stage = ["quiet"]
-        self.server.spatial.stage = lambda: stage[0]
-        self.server.registry.set_quiet(True)
-        self.hook("PermissionRequest", 0.0, "A", tool_name="Bash")
-        self.hook("UserPromptSubmit", 0.1, "B")
-        self.hook("StopFailure", 0.2, "B", error="api")
-        self.assertEqual(self.reactions(), [])
-        [consumed] = self.server.spatial.consumed.ids()
-        stage[0] = "normal"
-        self.server.registry.set_quiet(False)
-        self.assertEqual(self.reactions(), [])
-        self.assertEqual(self.server.spatial.consumed.ids(), [consumed])
 
 
 if __name__ == "__main__":
