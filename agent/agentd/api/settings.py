@@ -176,6 +176,8 @@ class SettingsMixin:
         now = self.server.clock()
         if not 0 <= (date.fromtimestamp(now) - day).days <= 90:
             return self.json(400, {"error": "date_out_of_range"})
+        if self.server.trace is not None:
+            self.server.trace.flush()
         return self.json(200, brief_day(self.server, day, now))
 
     def _brief_range_get(self):

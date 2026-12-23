@@ -13,7 +13,7 @@ SPECS = {entry["key"]: entry for entry in SETTINGS}
 _KINDS = ("window_text", "page_text", "screenshots", "typed_text", "agent_sessions")
 SIGNED_KINDS = (_KINDS, (*_KINDS, "background_screenshots"))  # the kinds earlier versions signed
 PAUSE_MAX = 1440  # minutes the user's observation pause may last
-SETTLED_NS = 10**9  # a write this long after the file's last one always moves its mtime
+SETTLED_NS = 3 * 10**9  # a write this long after the file's last one always moves its mtime, on FAT32 too (2 s)
 _PARSED = {}  # path -> (bytes, body, _stamp or None) of its last good read; callers only read the body
 
 
@@ -30,12 +30,12 @@ def _saved(path):
     for attempt in range(4):
         at = time.time_ns()
         with path.open("rb") as source:
-            data = source.read()
             read = os.fstat(source.fileno())
+            data = source.read()
         current = path.stat()
         if (read.st_ino, read.st_mtime_ns) == (current.st_ino, current.st_mtime_ns):
             # a same-size rewrite within one clock tick (15.6 ms on Windows) keeps inode and mtime
-            stamp = _stamp(read) if at - read.st_mtime_ns > SETTLED_NS else None
+            stamp = _stamp(read) if at - max(read.st_mtime_ns, read.st_ctime_ns) > SETTLED_NS else None
             cached = _PARSED.get(key_path)
             body = cached[1] if cached is not None and cached[0] == data else json.loads(data.decode("utf-8"))
             if not isinstance(body, dict):

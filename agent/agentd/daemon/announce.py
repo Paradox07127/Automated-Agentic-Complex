@@ -105,9 +105,6 @@ class AnnounceMixin:
                 with FAILURES("motion_package"):
                     self._motion_package_due()
                 self._focus_due()
-                if summaries is not None and self.capture is not None and not self.screen_paused() \
-                        and not self.resetting:
-                    self.capture.tick()
             if controller is not None:
                 controller.refresh_presentation()
             else:
@@ -115,6 +112,8 @@ class AnnounceMixin:
             if self.signals is not None:
                 self.signals.tick(self.clock())
             self.registry.tick()
+            if summaries is not None and self.capture is not None and not self.screen_paused() and not self.resetting:
+                self.capture.tick()
             if self.switch is not None:
                 self._switch_due()
             if self._gift_pending is not None:
@@ -125,7 +124,7 @@ class AnnounceMixin:
                 with FAILURES("trace.flush"):
                     self.trace.flush()
         if self.trace is not None:
-            self.trace.close()
+            self.trace.hold(False)
 
     def schedules_store(self):
         if self.memory is None:

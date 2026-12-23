@@ -234,9 +234,9 @@ class TraceStore:
                 self._insert_held()
                 self.db.commit()
 
-    def close(self):
-        """Each later event is stored at once."""
-        self.hold_rows = 1
+    def hold(self, on):
+        """Off, each event is stored at once."""
+        self.hold_rows = HOLD_ROWS if on else 1
         self.flush()
 
     @contextmanager

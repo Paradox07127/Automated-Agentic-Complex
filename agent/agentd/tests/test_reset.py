@@ -443,6 +443,19 @@ class ResetTest(unittest.TestCase):
         self.assertEqual((self.count("agentd.sqlite", "history_turns"), self.count("agentd.sqlite", "trace_events")),
                          (0, 0))
 
+    def test_an_event_that_comes_once_the_rows_are_gone_is_not_left_behind_a_success(self):
+        for owner, name in ((self.server, "forget_user_state"), (self.server.trace, "clear")):
+            run = getattr(owner, name)
+
+            def late():
+                run()
+                self.server.trace.emit("motion.fallback", "f" * 32, attrs={"reason": "late"}, texts={"text": "转个圈"})
+
+            with patch.object(owner, name, late):
+                status, body = self.server.reset(timeout=0.2)
+            self.server.trace.flush()
+            self.assertEqual(self.count("agentd.sqlite", "trace_events"), 0 if status == 200 else 1, (name, body))
+
     def test_reset_needs_the_exact_confirmation_and_the_ui_token(self):
         self.turn("留着")
         self.assertEqual(self.request("POST", "/reset", {"confirm": "yes"}),

@@ -487,3 +487,19 @@ class ConsentPolicyTest(unittest.TestCase):
             now = path.stat()
             self.assertEqual((now.st_ino, now.st_mtime_ns, now.st_size), (kept.st_ino, kept.st_mtime_ns, kept.st_size))
             self.assertIs(saved_switch(path, 'share_typed_text'), False)
+
+    def test_a_switch_turned_off_in_place_under_a_read_reads_off_at_the_next(self):
+        import os
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'config.json'
+            path.write_text(json.dumps({'share_typed_text': True}), encoding='utf-8')
+            stat = os.fstat
+
+            def rewritten(fd):
+                path.write_text(json.dumps({'share_typed_text': None}), encoding='utf-8')
+                os.utime(path, ns=(0, 0))  # as a restore that keeps the times
+                return stat(fd)
+
+            with patch('observation.privacy.os.fstat', rewritten):
+                saved_switch(path, 'share_typed_text')
+            self.assertIs(saved_switch(path, 'share_typed_text'), False)

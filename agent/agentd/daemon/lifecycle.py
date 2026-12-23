@@ -316,6 +316,8 @@ class LifecycleMixin:
         try:
             with self._slot_lock:  # a claim already admitted registers its line before reset clears the index
                 self.resetting = True
+            if self.trace is not None:
+                self.trace.hold(False)  # an event that waits in memory would be stored after the rows are counted
             with self._switch_lock:  # finish pending deletes before any reset step can discard their records
                 domain = self.history or self.memory
                 if domain is not None:
@@ -434,6 +436,8 @@ class LifecycleMixin:
                 return 500, {"error": "reset_incomplete", "rows": rows}
             return 200, {"deleted": deleted, "rows": rows, "logs": logs}
         finally:
+            if self.trace is not None:
+                self.trace.hold(True)
             self.resetting = False
             self._reset_lock.release()
 
