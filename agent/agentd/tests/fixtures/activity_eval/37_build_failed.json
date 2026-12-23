@@ -12,7 +12,7 @@
   ],
   "checks": [
     {"t": 8, "activity": "terminal"},
-    {"t": 20, "activity": "build_failed", "mode": "coding", "can_interrupt": true, "related_session_ids": ["claude:s-a"]},
+    {"t": 20, "activity": "build_failed", "mode": "coding", "related_session_ids": ["claude:s-a"]},
     {"t": 60, "activity": "build_failed", "related_session_ids": ["claude:s-a"]}
   ]
 }

@@ -7,7 +7,6 @@ from observation.attention import WEB_PULSE
 from character.behavior import _windows_id, category
 from observation.blacklist import HIDDEN, host_matches, judges
 from observation.user_now import ABSENT
-from infra.paths import COMPANION_BUNDLE, COMPANION_WINDOWS_APP_ID
 
 MODE = {"away": "away", "meeting": "meeting", "watching_video": "relaxing", "gaming": "relaxing",
         "editing_code": "coding", "build_failed": "coding", "terminal": "coding", "reading": "reading",
@@ -66,18 +65,14 @@ WINDOWS_HOSTS = {"code.exe": {"code.exe"}, "code - insiders.exe": {"code - insid
                  "windowsterminal.exe": {"windowsterminal.exe", "microsoft.windowsterminal",
                                          "microsoft.windowsterminalpreview"}}
 SERVICE_HOSTS = {"claude": ("claude.ai", "console.anthropic.com"), "codex": ("chatgpt.com", "platform.openai.com")}
-APPROVAL_SURFACES = {COMPANION_BUNDLE, COMPANION_WINDOWS_APP_ID}
 GENERIC_DIRS = {"src", "app", "code", "work", "projects", "repos", "tmp", "home", "Desktop", "Documents",
                 "Downloads"}
 TITLE_TOKENS = re.compile(r"[\s/\\|·:\[\]()「」—–]+")
 INTERPRETED_FRESH = 180.0  # seconds after its newest evidence an interpreter task still describes its window
 INTERPRETED_ACTIVITY = {"reading": "reading", "comparing": "reading", "investigating": "reading"}
 
-NO_INTERRUPT = {"typing", "away", "unreadable", "unknown", "meeting", "gaming", "switching"}
-INTERRUPT_HOLDS = ("fullscreen", "approval_elsewhere", "typing")
 
-
-def snapshot(attention, registry, capture, own, user=None, fullscreen=False):
+def snapshot(attention, registry, capture, own, user):
     now = attention.clock()
     focus, dwell_s = None, None
     run = attention.dwell()
@@ -85,7 +80,7 @@ def snapshot(attention, registry, capture, own, user=None, fullscreen=False):
         start, dwell_s, data = run
         raw = json.dumps({"start": start, "data": data}, sort_keys=True, ensure_ascii=False)
         focus = {**data, "id": f"focus:{hashlib.sha256(raw.encode()).hexdigest()[:12]}", "since": start,
-                 "secure_input": attention.secure_input(), "fullscreen": fullscreen}
+                 "secure_input": attention.secure_input(), "fullscreen": user["flags"]["fullscreen"]}
         declared = attention.app_category(data)
         if declared is not None:
             focus["category"] = declared
@@ -193,7 +188,6 @@ class _Scene:
                 and not self.secure and window_id in t["windows"]]
         self.task = max(mine, key=lambda t: t["observed_at"], default=None)
         self.facts, self.related, self.identity = [], set(), set()
-        self.flags = dict.fromkeys(INTERRUPT_HOLDS, False)
 
     def fact(self, text):
         if text not in self.facts:
@@ -224,10 +218,7 @@ def _base_facts(scene):
             scene.fact(f"The user is at the computer{idle}")
     if user is not None and user["presence"] in ABSENT:
         scene.fact("The user has left the computer")
-    if focus is not None and not scene.withheld:
-        scene.flags["fullscreen"] = bool(focus.get("fullscreen"))
     if user is not None and user["typing"]:
-        scene.flags["typing"] = True
         scene.fact("Keyboard input keeps going")
     if user is not None and user["doing"] == "sharing":
         scene.fact("Presentation mode is on" if scene.beat.get("screen_mode") == "presentation"
@@ -341,9 +332,6 @@ def _waiting_approval(scene):
         scene.relate(s, f"Session {s['id']} is waiting for approval ({s['tool'] or 'a tool'})")
     if not waiting:
         return None
-    on_card = scene.focus is not None and (scene.focus.get("bundle_id") in APPROVAL_SURFACES or scene.own
-                                           or any(s["id"] in scene.identity for s in waiting))
-    scene.flags["approval_elsewhere"] = not on_card
     return "waiting_approval", "state", f"{waiting[0]['id']} awaiting approval"
 
 
@@ -445,9 +433,6 @@ def assemble(inputs, correction=None):
         if task["state"] in INTERPRETED_ACTIVITY:
             found = INTERPRETED_ACTIVITY[task["state"]], "interpreted", task["title"]
     activity, evidence, subject = found or ("unknown", "none", None)
-    holds = [h for h in INTERRUPT_HOLDS if scene.flags[h]]
     return {"activity": activity, "subject": subject, "facts": scene.facts,
             "confidence": 1.0 if corrected else CONFIDENCE[evidence], "related_session_ids": sorted(scene.related),
-            "focus_id": focus_id, "corrected": corrected, "interpreted": task, "holds": holds,
-            "can_interrupt": activity not in NO_INTERRUPT and not holds
-            and (scene.user is None or scene.user["stage"] not in ("offstage", "quiet"))}
+            "focus_id": focus_id, "corrected": corrected, "interpreted": task}

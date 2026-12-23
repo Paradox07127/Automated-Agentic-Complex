@@ -7,12 +7,12 @@ import { GatePanel } from '../../src/pages/diag/GatePanel';
 
 afterEach(cleanup);
 
-it('names 专注模式 and typing when they hold her back', () => {
+it('names each reason that holds her back', () => {
   render(
     <QueryClientProvider client={createQueryClient()}>
-      <GatePanel waiting={[]} gate={{ ...WIRE_DIAG_GATE, focus: true, typing: true }} />
+      <GatePanel waiting={[]} gate={{ ...WIRE_DIAG_GATE, why: ['focus', 'user_speaking'] }} />
     </QueryClientProvider>,
   );
   expect(screen.getByText('专注模式中，仅播报重要提醒')).toBeTruthy();
-  expect(screen.getByText('用户正在输入，仅播报重要提醒')).toBeTruthy();
+  expect(screen.getByText('用户正在语音输入')).toBeTruthy();
 });

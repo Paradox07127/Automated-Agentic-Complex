@@ -58,7 +58,7 @@ class CommitmentServerTest(unittest.TestCase):
     def test_a_due_reminder_is_said_past_the_usual_give_way_conditions_and_fulfilled(self):
         gate = self.server.gate
         gate.focus = True
-        gate.user = lambda: user("meeting", typing=True, fullscreen=True)
+        gate.user = lambda: user(typing=True, fullscreen=True, stage="offstage", presence="away")
         item = self.server.commitments.add("喝水", self.now + 600)
         self.server._commitments_due()
         self.assertEqual(self.feed("announce"), [])
@@ -70,6 +70,47 @@ class CommitmentServerTest(unittest.TestCase):
         [done] = self.server.commitments.list()
         self.assertEqual((done["id"], done["state"]), (item["id"], "fulfilled"))
         self.assertEqual(self.changes(), [{"action": "fulfilled", "commitment": done}])
+
+    def test_in_a_call_or_over_a_fullscreen_video_a_due_reminder_is_a_card_that_rings_and_no_voice(self):
+        for doing, full in (("meeting", False), ("sharing", False), ("watching", True), ("gaming", True)):
+            with self.subTest(doing=doing):
+                self.server.gate.user = lambda doing=doing, full=full: user(doing, fullscreen=full)
+                item = self.server.commitments.add(doing, self.now)
+                self.server._commitments_due()
+                due = self.feed("announce")[-1]
+                self.assertEqual((due["origin"], due["speak"]), (item["id"], False))
+                self.server.stack_view.announce(due)
+                self.assertEqual(self.server.stack_view.view()["cards"][-1]["presentation"]["mode"], "sound")
+                self.assertEqual([c["state"] for c in self.server.commitments.list() if c["id"] == item["id"]], ["fulfilled"])
+        self.assertEqual(self.server.speech.calls, [])
+
+    def test_a_task_done_and_a_task_failed_are_told_alike(self):
+        self.server.character_agent = None  # the headline alone
+        for doing, full, dnd, on, said in (("idle", False, False, True, True), ("idle", False, False, False, True),
+                                           ("meeting", False, False, True, False), ("watching", True, False, True, False),
+                                           ("idle", False, True, True, False)):
+            self.server.gate.user = lambda doing=doing, full=full: user(doing, fullscreen=full)
+            self.server.gate.enabled, self.server.gate.dnd = on, dnd
+            for kind in ("dispatch_done", "dispatch_failed"):
+                with self.subTest(kind, doing=doing, dnd=dnd, on=on):
+                    before = len(self.server.speech.calls)
+                    self.server.announce({"ts": self.now, "level": "P1", "kind": kind, "headline": "x", "project": None,
+                                          "session_id": None, "detail": None, "origin": None})
+                    self.assertEqual(len(self.server.speech.calls) - before, int(said))
+                    self.server.stack_view.announce(self.feed("announce")[-1])
+                    card = self.server.stack_view.view()["cards"][-1]
+                    self.assertEqual(card["kind"], "notice" if kind == "dispatch_done" else "error")
+
+    def test_a_result_that_ends_while_the_user_speaks_is_said_after(self):
+        self.server.character_agent = None
+        self.server.gate.user = lambda: user(user_speaking=True)
+        self.server.announce({"ts": self.now, "level": "P1", "kind": "dispatch_failed", "headline": "出错了", "project": None,
+                              "session_id": None, "detail": None, "origin": None})
+        self.server._announce_due()
+        self.assertEqual(self.server.speech.calls, [])
+        self.server.gate.user = user
+        self.server._announce_due()
+        self.assertEqual([c[2] for c in self.server.speech.calls], ["出错了"])
 
     def test_a_reminder_is_said_in_the_language_of_her_voice_unless_the_user_picked_one(self):
         agent = self.server.character_agent
@@ -169,11 +210,13 @@ class CommitmentServerTest(unittest.TestCase):
         self.server._commitments_due()
         self.server._commitments_due()
         [due] = self.feed("announce")
-        self.assertEqual((due["kind"], due["level"], due["headline"], due["origin"], due["speak"], due["silent"]),
-                         ("reminder_due", "P0", "日程提醒：喝水", item["id"], False, True))
+        self.assertEqual((due["kind"], due["level"], due["headline"], due["origin"], due["speak"], due["gate"]),
+                         ("reminder_due", "P0", "日程提醒：喝水", item["id"], False, "dnd"))
+        self.server.stack_view.announce(due)
+        self.assertEqual(self.server.stack_view.view()["cards"][0]["presentation"]["mode"], "card")
         self.assertEqual(self.server.speech.calls, [])
         [done] = self.server.commitments.list()
-        self.assertEqual((done["state"], done["delivered_line"]), ("fulfilled", "silent_card"))
+        self.assertEqual(done["state"], "fulfilled")
         self.assertEqual(self.changes(), [{"action": "fulfilled", "commitment": done}])
         self.assertEqual(self.request("PUT", "/observation/quiet", {"on": False}), (200, {"quiet": False, "quiet_until": None}))
         self.server._commitments_due()

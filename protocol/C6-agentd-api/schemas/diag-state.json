@@ -184,26 +184,19 @@
             }
           }
         },
-        "dnd": {
-          "type": "boolean"
-        },
-        "meeting": {
-          "type": "boolean"
-        },
-        "focus": {
-          "type": "boolean"
-        },
-        "typing": {
-          "type": "boolean"
-        },
-        "stage": {
-          "type": "string"
-        },
-        "fullscreen": {
-          "type": "boolean"
-        },
-        "user_speaking": {
-          "type": "boolean"
+        "why": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "dnd",
+              "meeting",
+              "offstage",
+              "quiet",
+              "focus",
+              "user_speaking",
+              "fullscreen"
+            ]
+          }
         },
         "threshold": {
           "type": "number"
@@ -230,13 +223,7 @@
       "required": [
         "enabled",
         "quiet_hours",
-        "dnd",
-        "meeting",
-        "focus",
-        "typing",
-        "stage",
-        "fullscreen",
-        "user_speaking",
+        "why",
         "threshold",
         "waiting",
         "today",
@@ -1770,13 +1757,7 @@
             780
           ]
         ],
-        "dnd": false,
-        "meeting": false,
-        "focus": false,
-        "typing": false,
-        "stage": "normal",
-        "fullscreen": false,
-        "user_speaking": false,
+        "why": [],
         "threshold": 0.5,
         "waiting": {
           "comment": [

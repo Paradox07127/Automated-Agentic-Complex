@@ -880,13 +880,7 @@ export interface DiagStateResponse {
   gate: {
     enabled: boolean;
     quiet_hours: Array<number[]>;
-    dnd: boolean;
-    meeting: boolean;
-    focus: boolean;
-    typing: boolean;
-    stage: string;
-    fullscreen: boolean;
-    user_speaking: boolean;
+    why: Array<'dnd' | 'meeting' | 'offstage' | 'quiet' | 'focus' | 'user_speaking' | 'fullscreen'>;
     threshold: number;
     waiting: Record<string, string[]>;
     today: number;

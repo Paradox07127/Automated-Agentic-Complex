@@ -388,7 +388,7 @@
       "repeat": "Recurring Items"
     },
     "until": {
-      "typing_stops": "Typing stops",
+      "user_returns": "You are back",
       "stage_normal": "No longer busy",
       "user_speech_ends": "Voice input ends",
       "speech_ends": "The Operator finishes speaking",
@@ -398,7 +398,6 @@
       "dnd_ends": "Do Not Disturb ends",
       "user_turn": "You next talk to the Operator",
       "subject_changes": "A new topic comes up",
-      "scene_changes": "The current screen can be interrupted",
       "unmuted": "Unmuted",
       "proactive_on": "Proactive Interaction turned on"
     }

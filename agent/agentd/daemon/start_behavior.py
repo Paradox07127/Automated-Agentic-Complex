@@ -38,19 +38,18 @@ def start(server, store_db):
         server.proactive = Proactive(server.attention, server.gate, server.feed.publish,
                                      lambda: server.live.active() or server.busy(),
                                      judge=Judge(SemanticJudge(server.character_agent.semantic, "proactive_decide")),
-                                     activity=server.activity, claim=server.claim_line,
+                                     activity=server.activity,
+                                     claim=lambda *args, **kwargs: server.claim_line(*args, **kwargs, own=True),
                                      sessions=lambda: named_sessions(server),
                                      log=server.proactive_log, user=server.user_title,
-                                     language=server.character_agent.semantic.reply,
-                                     presence=lambda: server.user_now.snapshot()["presence"], work=work)
+                                     language=server.character_agent.semantic.reply, work=work)
 
     if light:
         server.thoughts = Thoughts(server.gate, server._proactive_publish, server.character_agent.semantic,
                                    scene=server.activity, context=server._attention_context,
                                    sessions=lambda: named_sessions(server),
                                    consent=server.page_text_allowed,
-                                   egress=server.egress, work=work, log=server.proactive_log, user=server.user_title,
-                                   presence=lambda: server.user_now.snapshot()["presence"])
+                                   egress=server.egress, work=work, log=server.proactive_log, user=server.user_title)
         server.thoughts.on_decision = server._decision
 
     if server.proactive is not None:
@@ -69,7 +68,6 @@ def start(server, store_db):
                                  semantic=server.character_agent.semantic,
                                  egress=server.egress,
                                  work_allowed=lambda row: work_row_allowed(server, row),
-                                 absent=lambda: server.user_now.snapshot()["absence"] is not None,
                                  look=lambda app: server.spatial.computer_use(
                                      app, server.attention.front_window(app) if server.attention else None))
     server.behavior = Behavior(server.registry.set_activity, server._decision, routine=server.spatial.director.routine,

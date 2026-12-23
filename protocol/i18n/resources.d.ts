@@ -2291,10 +2291,9 @@ export interface Resources {
         "off": "主动发言已关闭",
         "meeting": "会议中",
         "offstage": "用户不在或角色已隐藏",
-        "busy": "用户正忙",
+        "quiet": "用户正忙",
         "focus": "专注模式中，仅播报重要提醒",
-        "speaking": "用户正在语音输入",
-        "typing": "用户正在输入，仅播报重要提醒",
+        "user_speaking": "用户正在语音输入",
         "fullscreen": "前台处于全屏状态，仅播报重要提醒",
         "dnd": "免打扰中"
       },
@@ -2773,7 +2772,7 @@ export interface Resources {
         "repeat": "重复事项"
       },
       "until": {
-        "typing_stops": "停止打字",
+        "user_returns": "您回来",
         "stage_normal": "不再忙碌",
         "user_speech_ends": "语音输入结束",
         "speech_ends": "{{ta}}播报结束",
@@ -2783,7 +2782,6 @@ export interface Resources {
         "dnd_ends": "免打扰结束",
         "user_turn": "下次发起对话",
         "subject_changes": "出现新话题",
-        "scene_changes": "当前画面可以打断",
         "unmuted": "取消静音",
         "proactive_on": "开启主动发言"
       }
