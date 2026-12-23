@@ -170,8 +170,8 @@ interface RendererOptions {
   props?(): string | null;
   /** Arguments before the renderer's own: the tests run a Node script with `process.execPath` as the executable. */
   prefix?: string[];
-  /** Why she did not start, each time a start fails; null once she shows or is stopped. */
-  onFailed?: (reason: string | null) => void;
+  /** Why she did not start, each time a start fails. */
+  onFailed?: (reason: string) => void;
   /** Scales the backoff and the startup poll; tests shorten the backoff with it. */
   timeScale?: number;
   /** Scales the startup deadline alone, for the test that waits it out: a renderer starting slowly under load must not
@@ -232,8 +232,7 @@ export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
 
   protected override setState(state: ChildState): void {
     if (sameState(this.current, state)) return;
-    if (state.kind === 'stopped') this.options.onFailed?.(null);
-    else if (state.kind === 'failed') this.options.onFailed?.(state.reason);
+    if (state.kind === 'failed') this.options.onFailed?.(state.reason);
     super.setState(state);
   }
 
@@ -255,13 +254,14 @@ export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
     if (link !== null && !link.listening) return this.setState(failedState(link.startFailure ?? { code: 'link_start_failed' }, 'link_start_failed'));
     const { executable, missing } = this.config.avatarExecutable !== null ? { executable: this.config.avatarExecutable, missing: '' }
       : bundledRenderer(() => bundleExecutable(this.config.avatarApp), this.options.platform);
-    if (executable === null) return this.setState({ kind: 'failed', reason: missing });
+    if (executable === null) return this.setState({ kind: 'failed', reason: missing, code: 'load_failed', detail: missing });
     this.clearStartupStatus();
     const run = join(this.config.supportDir, 'run');
     try {
       mkdirSync(run, { recursive: true });
     } catch {
-      return this.setState({ kind: 'failed', reason: i18n.t('appMain:renderer.runDirFailed') });
+      const reason = i18n.t('appMain:renderer.runDirFailed');
+      return this.setState({ kind: 'failed', reason, code: 'load_failed', detail: reason });
     }
     const startupPath = this.startupPath = join(run, `startup-${randomUUID().toUpperCase()}.json`);
     this.launched = character;
@@ -291,8 +291,7 @@ export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
       return this.options.onFailed?.(failureReason(failure.code, 'load_failed'));
     }
     if (status?.stage === 'ready' && (link === null || (link.connected && link.currentCharacter === status.character))) {
-      this.clearStartupStatus();
-      return this.options.onFailed?.(null);
+      return this.clearStartupStatus();
     }
     if (status !== null) stage = status.stage === 'ready' ? 'connecting' : status.stage;
     if ((seconds() - began) / (this.options.startupTimeScale ?? 1) >= RENDERER_TIMING.startup) {

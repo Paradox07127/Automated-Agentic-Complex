@@ -77,7 +77,7 @@ export function installCollaboration() {
     let retry: { id: string; text: string; draft: string } | null = null;
     let clearing = 0;
     /** The status line the Esc hint covers; while set, the next Esc stops her step or ends. */
-    let escaped: { text: string; style: 'reply' | 'progress' | '' } | null = null;
+    let escaped: { text: string; style: 'reply' | 'progress' | ''; stops: boolean } | null = null;
     const status = (text: string, style: 'reply' | 'progress' | '' = '') => {
       window.clearTimeout(clearing);
       escaped = null;
@@ -442,16 +442,16 @@ export function installCollaboration() {
       if (!manual.hidden) dismiss.click();
       else if (reviewToken) decide('decline');
       else if (recording || draft) undo();
-      else if (escaped && activeToken) {
+      else if (escaped && (activeToken || escaped.stops)) {
         status(escaped.text, escaped.style);
-        interrupt.click();
+        if (activeToken) interrupt.click();
       } else if (escaped) action('end');
       else {
         const text = state.textContent, style = state.hasAttribute('data-reply') ? 'reply' : state.hasAttribute('data-progress') ? 'progress' : '';
         status(activeToken ? labels.escapeAgainStop : labels.escapeAgain);
         // Beside a draft the status line is cut short or hidden: a hint not seen whole never lets the next Esc end.
         if (!activeToken && state.scrollWidth > state.clientWidth) return status(text, style);
-        escaped = { text, style };
+        escaped = { text, style, stops: !!activeToken };
         clearing = window.setTimeout(() => status(text, style), ESCAPE_AGAIN_MS);
       }
     };

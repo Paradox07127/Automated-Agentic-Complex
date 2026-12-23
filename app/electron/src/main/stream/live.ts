@@ -41,7 +41,7 @@ export interface LiveStreamPorts {
 }
 
 /** Two Escape presses this close (seconds) stop her. */
-const ESCAPE_TWICE_S = 0.4;
+const ESCAPE_TWICE_S = 1;
 /** Pictures a second at most, and only when the screen changed. */
 const CAPTURE_FPS = 30;
 

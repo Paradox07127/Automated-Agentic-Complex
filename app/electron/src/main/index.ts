@@ -447,7 +447,7 @@ const renderer = config && new RendererSupervisor({
     syncAttentionDemand();
     runtimeChanged();
   },
-  onFailed: (reason) => tellAvatarFailed(reason),
+  onFailed: tellAvatarFailed,
 });
 hostLink?.on((e) => {
   if (e.kind !== 'message' ? ['hello', 'lost', 'character', 'appearance'].includes(e.kind) : ['placement', 'playback', 'stats'].includes(e.message.type)) avatarChanged();
@@ -1446,15 +1446,17 @@ const updater = new Updater({
 });
 const checkUpdates = updatesOn ? () => { void updater.check(true); } : undefined;
 
-let failureTold = false;
-/** Once until she shows: the app starts her again by itself, and each try may fail. */
-function tellAvatarFailed(reason: string | null): void {
-  if (reason !== null && !failureTold) {
-    const note = new Notification({ title: i18n.t('appMain:renderer.failed'), body: reason });
-    note.on('click', () => openMainAt('#/character'));
-    note.show();
-  }
-  failureTold = reason !== null;
+/** Kept: Electron takes a notification away once its object is collected. */
+let failureNote: Notification | null = null;
+let lastFailed = -Infinity;
+/** Said once while she keeps failing: the app starts her again by itself, at most a minute apart. */
+function tellAvatarFailed(reason: string): void {
+  const again = performance.now() - lastFailed < 10 * 60_000;
+  lastFailed = performance.now();
+  if (again) return;
+  failureNote = new Notification({ title: i18n.t('appMain:renderer.failed'), body: reason });
+  failureNote.on('click', () => openMainAt('#/character'));
+  failureNote.show();
 }
 
 function startDesktop(): void {

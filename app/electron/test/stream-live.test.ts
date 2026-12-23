@@ -154,7 +154,7 @@ test('keys and clicks in this app\'s own windows neither nudge nor revoke the ac
   stream.agentd(false);
 });
 
-test('Escape pressed twice within 400 ms elsewhere stops her as the bar\'s stop does; once, too slow or our own does not', async () => {
+test('Escape pressed twice within a second elsewhere stops her as the bar\'s stop does; once, too slow or our own does not', async () => {
   const { h, stream } = await streaming({ state: { ...ON, watch_input: true } });
   const acting = (token: string) =>
     h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'acting', token }) });
@@ -164,19 +164,19 @@ test('Escape pressed twice within 400 ms elsewhere stops her as the bar\'s stop 
   assert.deepEqual(h.calls.filter(([op]) => op === 'input.watch').map(([, p]) => p), [{ enabled: true, escape: true }]);
   escape(10);
   assert.deepEqual(h.inputs.filter(i => (i as { phase: string }).phase !== 'armed'), []);
-  escape(10.5);
-  escape(10.2, true);
-  escape(10.95);
+  escape(11.1);
+  escape(11.5, true);
+  escape(12.2);
   assert.deepEqual(h.inputs.filter(i => (i as { phase: string }).phase !== 'armed'), []);
-  escape(11.3);
+  escape(13.1);
   assert.deepEqual(h.inputs.filter(i => (i as { phase: string }).phase !== 'armed'),
     [{ session_id: 'session', phase: 'interrupt', mode: 'act', token: 'one' }]);
-  escape(11.4);
+  escape(13.2);
   assert.equal(h.inputs.filter(i => (i as { phase: string }).phase === 'interrupt').length, 1);
   acting('two');
-  escape(12);
+  escape(14);
   acting('three');
-  escape(12.1);
+  escape(14.1);
   assert.equal(h.inputs.filter(i => (i as { phase: string }).phase === 'interrupt').length, 1);
   h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'interrupted' }) });
   await settle();
