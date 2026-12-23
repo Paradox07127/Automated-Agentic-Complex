@@ -11,8 +11,6 @@
   "child": {
     "crashLoop_one": "Crashed {{count}} time in {{window}} s",
     "crashLoop_other": "Crashed {{count}} times in {{window}} s",
-    "contractMismatch": "The background service doesn’t match this version of the app. Reinstall the app",
-    "missingComponent": "Missing the {{id}} component",
     "notFound": "Program not found: {{path}}",
     "noPermission": "No permission to run {{path}}",
     "cannotRun": "Can’t run {{path}}",
@@ -69,10 +67,9 @@
   "diagnostics": {
     "platform": "Platform {{os}}",
     "children": "Child processes",
-    "codes": "Error codes (error.jsonl: {{fields}})",
+    "codes": "Error codes ({{fields}})",
     "count": "count",
     "latest": "latest",
-    "errorLines": "Error lines: companion.log {{companion}}, agentd.log {{agentd}}",
     "dumps": "Crash dumps (logs/crashes)"
   },
   "handover": {

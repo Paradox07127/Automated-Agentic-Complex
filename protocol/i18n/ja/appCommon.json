@@ -10,8 +10,6 @@
   "downloadError": "ダウンロードエラー",
   "child": {
     "crashLoop_other": "{{window}} 秒以内に {{count}} 回クラッシュしました",
-    "contractMismatch": "バックグラウンドサービスとアプリのバージョンが合っていません。アプリを再インストールしてください",
-    "missingComponent": "{{id}} コンポーネントがありません",
     "notFound": "プログラムが見つかりません：{{path}}",
     "noPermission": "{{path}} を実行する権限がありません",
     "cannotRun": "{{path}} を実行できません",
@@ -68,10 +66,9 @@
   "diagnostics": {
     "platform": "プラットフォーム {{os}}",
     "children": "子プロセス",
-    "codes": "エラーコード（error.jsonl：{{fields}}）",
+    "codes": "エラーコード（{{fields}}）",
     "count": "回数",
     "latest": "最終発生",
-    "errorLines": "エラー行数：companion.log {{companion}}、agentd.log {{agentd}}",
     "dumps": "クラッシュダンプ（logs/crashes）"
   },
   "handover": {

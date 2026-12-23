@@ -114,7 +114,7 @@ export function settingsOps(ctx: OpsContext): PageOps {
   const setSwitch = (id: string, on: boolean) => {
     let characters: string[];
     try {
-      characters = loadConfig(path, platform).characters.map((c) => c.id);
+      characters = loadConfig(path, platform, ctx.config.paths).characters.map((c) => c.id);
     } catch (e) {
       ctx.log(`${id} save: ${errorText(e)}`);
       return;

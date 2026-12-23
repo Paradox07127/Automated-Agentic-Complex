@@ -45,7 +45,7 @@ export interface SwitchPorts {
 
 /** `reason` the failure's code (protocol/errors/errors.json), `detail` its original text. */
 export interface SwitchFailure { target: string; stage: 'prepare' | 'avatar' | 'commit'; reason: string; detail?: string }
-export type SwitchOutcome = { kind: 'switched' } | { kind: 'failed'; stage: string; reason: string; detail?: string } | { kind: 'superseded' }
+export type SwitchOutcome = { kind: 'switched' } | { kind: 'failed'; stage: SwitchFailure['stage']; reason: string; detail?: string } | { kind: 'superseded' }
   | { kind: 'noAvatar' };
 
 export interface CharacterHold {

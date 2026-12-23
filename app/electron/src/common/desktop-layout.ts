@@ -54,8 +54,8 @@ export interface PanelRequest {
   userOffset: UserOffset | null; /** The top-left corner. */ pin: Point | null; pixelsPerCss: number;
 }
 
-/** The side the bubble and chip share, and the one waiting to replace it since `since`. */
-export interface SideMemory { side: PanelSide | null; candidate: PanelSide | null; since: number; hiddenAt: number | null }
+/** The side the bubble and chip share, and since when neither is shown. */
+export interface SideMemory { side: PanelSide; hiddenAt: number | null }
 
 export interface LayoutInput {
   reserved: readonly Rect[];
@@ -88,8 +88,6 @@ export const EDGE = 8;
 export const GAP = 8;
 /** CSS px: Talk `.acts` is 8 off the card, Bubble `.act` 24 high. */
 const ACTS_ROW = 32;
-const HYSTERESIS = 40;
-const SIDE_DELAY = 0.5;
 const SIDE_MEMORY = 600;
 const FAR_DISTANCE = 240;
 const KEEP_OUT_MARGIN = 8;
@@ -217,10 +215,7 @@ class Pass {
   place(r: PanelRequest): PanelPlacement {
     if (r.kind === 'console') return this.placed(this.consoleFrame(r), 'status', r);
     const { body, docked, scale, bust } = this.input, head = this.headOf(r.kind);
-    if (docked !== null || !head || !body) {
-      if (r.kind === 'bubble' && this.memory) this.memory = { ...this.memory, candidate: null };
-      return this.dockedPlacement(r, docked ?? 'hidden');
-    }
+    if (docked !== null || !head || !body) return this.dockedPlacement(r, docked ?? 'hidden');
     const k = keepOutOf(r.kind, body, head, scale, bust, this.faceOf(r.kind), this.u);
     if (r.pin) {
       const f = { x: r.pin.x, y: r.pin.y - r.size.h, w: r.size.w, h: r.size.h };
@@ -229,59 +224,29 @@ class Pass {
     const dragged = r.userOffset && this.dragged(r, r.userOffset, k, head);
     if (dragged && !this.blocked(r, dragged)) {
       const side = Pass.sideOf(cardIn(r.cardInsets, dragged), k);
-      if (r.kind === 'bubble') this.memory = { side, candidate: null, since: 0, hiddenAt: null };
+      if (r.kind === 'bubble') this.memory = { side, hiddenAt: null };
       return this.placed(dragged, side, r);
     }
     if (r.kind === 'dock') return this.dock(r, k, body, head);
     return r.kind === 'chip' ? this.chip(r, k, head) : this.column(r, k, head);
   }
 
-  /** The side with more room first, then that side while it fits with `GAP` to spare; another replaces it with `HYSTERESIS` more
-   *  room after `SIDE_DELAY`, or at once when the panel no longer fits. */
+  /** The side it was on while it fits there, else the other, the one with more room first without one; the bubble leaves a side
+   *  without room for the status column too, unless the sides are held. Then above her or below. */
   column(r: PanelRequest, k: Rect, head: Rect): PanelPlacement {
-    const now = this.input.now, v = this.v, gap = GAP * this.u;
-    const frame = (s: PanelSide) => {
-      const f = this.beside(s, r, k, maxY(head), midX(head));
-      return f && !this.blocked(r, f) ? f : null;
-    };
-    const reach = (s: PanelSide) => gap + r.size.w - facingInset(r.cardInsets, s);
-    const room: Record<string, number> = { left: k.x - v.x, right: maxX(v) - maxX(k) };
+    const v = this.v, hiddenAt = this.memory?.hiddenAt ?? null, kept = this.memory?.side;
     const chip = r.kind === 'bubble' ? this.input.requests.find((x) => x.kind === 'chip' && !x.pin && !x.userOffset) : undefined;
-    const fits = (s: PanelSide) => room[s]! >= reach(s) + gap && (!chip || this.beside(s, chip, k, 0, 0) !== null);
-    const roomier: PanelSide = room.right! >= room.left! ? 'right' : 'left';
-    const other: PanelSide = roomier === 'left' ? 'right' : 'left';
-    let mem: SideMemory = this.memory ?? { side: null, candidate: null, since: 0, hiddenAt: null };
-    let order: PanelSide[];
-    const s = mem.side;
-    if (s === 'left' || s === 'right') {
-      const kept = this.input.holdSides ? frame(s) : null;
-      if (kept) {
-        this.memory = { ...mem, candidate: null };
-        return this.placed(kept, s, r);
-      }
-      const o: PanelSide = s === 'left' ? 'right' : 'left';
-      if (!fits(s) && fits(o) && room[o]! >= room[s]! + HYSTERESIS * this.u && frame(o) !== null) {
-        if (mem.candidate !== o) mem = { ...mem, candidate: o, since: now };
-        const held = frame(s);
-        if (now - mem.since < SIDE_DELAY && room[s]! >= reach(s) && held) {
-          this.memory = mem;
-          return this.placed(held, s, r);
-        }
-        order = [o, s];
-      } else {
-        mem = { ...mem, candidate: null };
-        order = [s, o];
-      }
-    } else {
-      order = [...[roomier, other].filter(fits), ...(s === null ? [] : [s]), roomier, other];
-    }
-    for (const side of [...order, 'above', 'below'] as PanelSide[]) {
-      const f = frame(side);
-      if (!f) continue;
-      this.memory = side === mem.side ? mem : { side, candidate: null, since: 0, hiddenAt: mem.hiddenAt };
+    const sideways = kept === 'left' || kept === 'right';
+    const first: PanelSide = sideways ? kept : maxX(v) - maxX(k) >= k.x - v.x ? 'right' : 'left';
+    const sides: PanelSide[] = [first, first === 'left' ? 'right' : 'left'];
+    const both = !chip || (sideways && this.input.holdSides) ? sides : sides.filter((s) => this.beside(s, chip, k, 0, 0) !== null);
+    for (const side of [...both, ...(kept ? [kept] : []), ...sides, 'above', 'below'] as PanelSide[]) {
+      const f = this.beside(side, r, k, maxY(head), midX(head));
+      if (!f || this.blocked(r, f)) continue;
+      this.memory = { side, hiddenAt };
       return this.placed(f, side, r);
     }
-    this.memory = { side: 'corner', candidate: null, since: 0, hiddenAt: null };
+    this.memory = { side: 'corner', hiddenAt };
     return this.noRoom(r);
   }
 

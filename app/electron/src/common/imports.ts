@@ -1,5 +1,6 @@
 // The motion, MMD and model imports' rules: which files the panels offer, and the tools' result lines in camelCase.
 import { type MmdImportPlan, type MmdScan, MOTION_EXTENSIONS } from '../../../../protocol/ui-bridge/motion.mts';
+import type { ImportedMotion } from '../../../../web/src/bridge/protocol.ts';
 import { baseName } from '../../../../protocol/ui-bridge/values.mts';
 import { BridgeFailure } from './bridge.ts';
 import { motionTitle } from './character.ts';
@@ -23,10 +24,10 @@ export function motionImportTitle(source: string): string {
 }
 
 /** The action of a motion_tool import or mmd-media result, as `character.importMotion` and `mmd.importScan` send it. */
-export function importedMotion(o: Json): Json {
+export function importedMotion(o: Json): ImportedMotion {
   const action = o.action as Json;
   return { id: action.id, title: action.title, durationS: action.duration_s, hasBgm: action.has_bgm, format: o.format ?? 'vmd',
-    warnings: o.warnings ?? [] };
+    warnings: o.warnings ?? [] } as ImportedMotion;
 }
 
 /** MMD files the import panel offers: VMD, a ZIP of them, and the music. */

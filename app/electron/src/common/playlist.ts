@@ -1,17 +1,17 @@
 // The MMD playlist player: one `play_action` at a time, following the `action_played` of its own play ids.
-import type { Playlist } from './character.ts';
+import type { MotionPlaylist } from '../../../../web/src/bridge/protocol.ts';
 
 type PlaylistState = { kind: 'idle' } | { kind: 'playing'; index: number; playId: string };
 
 interface PlaylistPorts {
   /** Sends `play_action`; the play id, or null when nothing was sent. */
-  send(id: string, speed: number, loop: boolean): string | null;
+  send(id: string, speed: MotionPlaylist['speed'], loop: boolean): string | null;
   stop(playId: string): void;
 }
 
 export class PlaylistPlayer {
   private _state: PlaylistState = { kind: 'idle' };
-  private config: Playlist = { items: [], loop: 'off', speed: 1 };
+  private config: MotionPlaylist = { items: [], loop: 'off', speed: 1 };
   private readonly ports: PlaylistPorts;
 
   constructor(ports: PlaylistPorts) {
@@ -20,7 +20,7 @@ export class PlaylistPlayer {
 
   get state(): PlaylistState { return this._state; }
 
-  start(config: Playlist, index: number): void {
+  start(config: MotionPlaylist, index: number): void {
     this.config = config;
     this.play(index);
   }

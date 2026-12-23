@@ -4,7 +4,7 @@ import errors from '../../../../protocol/errors/errors.json' with { type: 'json'
 import type { FailureTable } from '../../../../protocol/errors/errors.generated.ts';
 import type { Failure } from './c3.ts';
 import type { AgentdApi } from './c6.ts';
-import { componentStoreDir, type Config, firstMissingFrom, launchAgentdDir, serviceInUse } from './config.ts';
+import { componentStoreDir, type Config, launchAgentdDir, serviceInUse } from './config.ts';
 import { i18n } from './i18n.ts';
 import { utf8Bytes } from './json.ts';
 import { PLUGIN_IDS } from './plugins.ts';
@@ -121,6 +121,15 @@ export function crashState(decision: BackoffDecision, cause?: Failure): ChildSta
     : { kind: 'backoff', seconds: decision.retry, ...cause };
 }
 
+/** The renderer's state after it exits: 78 (the package does not load), 69 (no usable Metal device) and 71 (Vulkan cannot run)
+ * fail without a restart. `cause` is the failure it gave; without its code the exit status's generic one stands. */
+export function rendererExit(status: number | null, signal: string | null, backoff: Backoff, cause: Partial<Failure> = {}): ChildState {
+  const as = (generic: string): Failure => ({ code: cause.code ?? generic, ...(cause.detail !== undefined && { detail: cause.detail }) });
+  if (signal === null && status === 78) return failedState(as('load_failed'), 'load_failed');
+  if (signal === null && (status === 69 || status === 71)) return failedState(as('gpu_unavailable'), 'gpu_unavailable');
+  return crashState(backoff.recordCrash(), as('host_exit'));
+}
+
 /** Seconds until the start that follows `state` from crashState; null for any other state. */
 export function restartDelay(state: ChildState): number | null {
   if (state.kind === 'backoff') return state.seconds;
@@ -128,7 +137,7 @@ export function restartDelay(state: ChildState): number | null {
 }
 
 export type Health =
-  | { kind: 'ready'; c6Contract?: string }
+  | { kind: 'ready' }
   | { kind: 'starting'; stage: string }
   | { kind: 'unreachable' };
 
@@ -136,16 +145,9 @@ export type Health =
 export function parseHealth(body: unknown): Health {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return { kind: 'unreachable' };
   const b = body as Record<string, unknown>;
-  if (b.status === 'ok') return typeof b.c6_contract === 'string' ? { kind: 'ready', c6Contract: b.c6_contract } : { kind: 'ready' };
+  if (b.status === 'ok') return { kind: 'ready' };
   if (b.status === 'starting') return { kind: 'starting', stage: typeof b.stage === 'string' ? b.stage : '' };
   return { kind: 'unreachable' };
-}
-
-/** A ready agentd's `c6_contract` against the host manifest's `requires.C6` (`1` there is `v1` in /health); null when they agree. */
-export function contractFailure(got: string | undefined, required: string): ChildState | null {
-  const want = `v${required}`;
-  return got === want ? null
-    : { kind: 'failed', reason: i18n.t('appCommon:child.contractMismatch'), detail: `c6_contract ${got ?? 'none'}, host requires ${want}` };
 }
 
 type HealthStep =
@@ -170,13 +172,6 @@ export class HealthWatch {
     if (silent || now >= TIMING.readyTimeout) return { action: 'kill', reason: silent ? 'no_health_answer' : 'not_ready' };
     return stage === undefined ? { action: 'wait' } : { action: 'wait', stage };
   }
-}
-
-/** Why agentd, or with `ids` the renderer, does not start at all with this config; null when it may. */
-export function preflightFailure(config: Config, ids?: string[]): ChildState | null {
-  const id = firstMissingFrom(config.missingComponents, ids);
-  if (id !== undefined) return { kind: 'failed', reason: i18n.t('appCommon:child.missingComponent', { id }) };
-  return null;
 }
 
 export interface LaunchContext {

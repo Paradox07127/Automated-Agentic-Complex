@@ -107,7 +107,6 @@
     "switchingOrImporting": "オペレーターの切り替え中か、別のインポートが完了していません",
     "noSupportDir": "データフォルダがありません（設定エラー）",
     "noSupportDirConfig": "データフォルダが未設定です（設定エラー）",
-    "missingComponent": "コンポーネント {{id}} がありません",
     "noLibraryDir": "オペレーターフォルダが未設定です",
     "staleScan": "識別結果が無効になりました。もう一度インポートしてください",
     "danceOff": "ダンスはOFF：「機能」で「ダンス」をONにしてください"
@@ -141,9 +140,6 @@
   },
   "child": {
     "logUnopened": "ログ {{path}} を開けません"
-  },
-  "components": {
-    "unusable": "コンポーネントを使用できません：{{component}} {{reason}}"
   },
   "config": {
     "notFound": "設定ファイルが見つかりません：{{path}}"
@@ -241,7 +237,6 @@
     "cleanupUnconfirmed": "バックグラウンドサービスが停止しているか、クリーンアップの結果を確認できていません",
     "packProgress": "{{index}}/{{total}} 件目：{{name}}",
     "confirmRemoveDamaged": "破損したオペレーターパック {{id}} を削除しますか？\nこのオペレーターパックだけを削除し、記憶・状態・セッションは残ります。キャンセルして再インポートすることもできます。",
-    "exportFailed": "オペレーターパックのエクスポートに失敗しました：{{error}}",
     "exportPack": "オペレーターパックをエクスポート",
     "motionFiles": "BVH・glTF/GLB・VRMA・FBX のモーションファイルを選択してください。MMD ダンスは「ダンス」ページでインポートします",
     "outfitFolder": "元のMODフォルダを選択",
@@ -306,7 +301,7 @@
   "packaged": {
     "invalidDistribution": "配布設定が無効です",
     "configNotJson": "設定ファイルが有効な JSON ではないため、変更していません：{{path}}",
-    "webUiUnusable": "UIコンポーネントを使用できません：web-ui {{reason}}。完全なインストーラーを再ダウンロードしてください。ポータブル版はすべて展開してから開いてください。"
+    "webUiUnusable": "UIコンポーネントを使用できません。完全なインストーラーを再ダウンロードしてください。ポータブル版はすべて展開してから開いてください。"
   },
   "link": {
     "missing": "このモーションにはリソースファイルがありません",

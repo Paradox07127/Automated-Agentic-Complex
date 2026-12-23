@@ -5,7 +5,7 @@ import { createServer } from 'node:net';
 import { constants } from 'node:os';
 import { join } from 'node:path';
 import {
-  agentdArguments, agentdEnv, Backoff, type ChildState, contractFailure, crashState, failedState, HealthWatch, launchFailure, preflightFailure,
+  agentdArguments, agentdEnv, Backoff, type ChildState, crashState, failedState, HealthWatch, launchFailure,
   proxyVariables, restartDelay, stateText, systemProxyUrl, TIMING,
 } from '../../common/agentd.ts';
 import { type Config, launchAgentdDir } from '../../common/config.ts';
@@ -244,9 +244,6 @@ export interface SupervisorOptions extends ChildOptions<Config> {
   uiLanguage?: () => UiLanguage;
   /** LaunchContext `componentIndex`: a packaged build's release index. */
   componentIndex?: string;
-  /** The host manifest's `requires.C6`: a ready agentd reporting another `c6_contract` is stopped and failed. Absent without a
-   *  host manifest. */
-  c6Contract?: string;
   /** Seconds between checks of an agentd port held by another process; TIMING.portRecheck when absent. */
   portRecheck?: number;
   /** Electron `session.resolveProxy`, asked before each launch and while agentd runs; absent: agentd keeps the inherited proxy
@@ -335,8 +332,6 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
   private async startAgentd(): Promise<void> {
     if (this.held) await this.held;
     if (this.ended) return;
-    const failure = preflightFailure(this.config);
-    if (failure !== null) return this.setState(failure);
     const gen = this.generation, port = this.config.agentdPort;
     if (!(await portAvailable(port))) {
       if (gen !== this.generation) return;
@@ -372,12 +367,6 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
       read = now;
       const step = watch.observe(reply, awake);
       if (step.action === 'ready') {
-        const required = this.options.c6Contract;
-        const mismatch = reply.kind === 'ready' && required !== undefined ? contractFailure(reply.c6Contract, required) : null;
-        if (mismatch !== null) {
-          void this.halt('contract_mismatch', mismatch);
-          return;
-        }
         this.setState({ kind: 'running' });
         this.checkProxy(launchGen);
         return;

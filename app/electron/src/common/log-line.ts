@@ -2,7 +2,6 @@
 // source by id, never by path.
 import type { LogLevel, LogLine, LogSourceId, ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
-import { isAgentdError, isCompanionError } from './diagnostics.ts';
 import { parseJson } from './json.ts';
 
 /** `dir`: `support` is `<support dir>/logs`, `web` the pages' logs dir (log.ts `webLogs`), `agentd` agentd's state dir
@@ -41,6 +40,13 @@ const NSLOG = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})\.(\d{3}) \S+\[\d
 const EXCEPTION = /^[A-Za-z_][\w.]*(Error|Exception|Interrupt|Exit)\b/;
 const TURN = /\b(?:turn_id|trace_id)=([\w-]+)/;
 
+/** agentd.log is agentd's stdout and stderr: Python tracebacks and their exception lines, each perhaps prefixed with
+ *  `<ISO time> pid=<n> `. */
+function isAgentdError(line: string): boolean {
+  const bare = line.replace(/^\S+ pid=\d+ /, '');
+  return bare.startsWith('Traceback') || /^[A-Za-z_][\w.]*(Error|Exception)\b/.test(bare);
+}
+
 function childLevel(text: string): LogLevel {
   if (/^DEBUG\b/.test(text)) return 'dbg';
   if (isAgentdError(text) || /\b(failed|error)\b/i.test(text)) return 'err';
@@ -48,11 +54,16 @@ function childLevel(text: string): LogLevel {
   return 'info';
 }
 
+/** companion.log has no level field: an error line says so in words (`=failed(`, `… failed:`, `KILL`), or carries a non-2xx `status=`. */
 function companionLevel(text: string): LogLevel {
   if (/\bretry/i.test(text)) return 'warn';
-  if (isCompanionError(text)) return 'err';
-  if (/\bwarn(ing)?\b|not granted/i.test(text)) return 'warn';
-  return 'info';
+  if (text.includes('closed(quit) child=')) return 'info';
+  const exit = /exit child=\w+ (status|signal)=(\d+)/.exec(text);
+  if (exit) return exit[1] === 'status' && exit[2] === '0' ? 'info' : 'err';
+  if (/fail|error|unreadable|timed out|bad_|kill|=backoff\(/i.test(text)) return 'err';
+  const status = Number(/status=(\d+)/.exec(text)?.[1] ?? 200);
+  if (status < 200 || status >= 300) return 'err';
+  return /\bwarn(ing)?\b|not granted|refused|rejected|denied/i.test(text) ? 'warn' : 'info';
 }
 
 function avatarLevel(text: string): LogLevel {

@@ -3,7 +3,7 @@ import type { FilePurpose, FolderPurpose } from './files.ts';
 import type { ChildState } from '../../common/agentd.ts';
 import type { Handler, Surface } from '../../common/bridge.ts';
 import type { Failure } from '../../common/c3.ts';
-import type { OpAnswer, OpName } from '../../common/op-types.ts';
+import type { OpAnswer, OpArgs, OpName } from '../../common/op-types.ts';
 import type { EventSource, PageSession } from '../../common/page.ts';
 import type { ImportProgress } from '../../common/import-state.ts';
 import type { MmdSync } from '../../common/mmd-sync.ts';
@@ -11,6 +11,7 @@ import type { Route } from '../../common/routes.ts';
 import type { ServiceView, VoicePids } from '../../common/runtime.ts';
 import type { LookResult, LookTarget } from '../../common/screen-context.ts';
 import type { AgentdClient } from '../agentd/client.ts';
+import type { ConfigPaths } from '../../common/config.ts';
 import type { ComponentInUse } from '../components.ts';
 import type { ServiceActionResult } from '../services/supervisor.ts';
 import type { GrantGuide } from '../grant/guide.ts';
@@ -34,10 +35,9 @@ import type { ServiceId, ShellPlatform } from '../../../../../protocol/ui-bridge
 export type Op = Handler<PageSession>;
 /** A tool's last stdout line that is not progress, its exit status and, when that is not 0, the end of its stderr. */
 export interface ToolResult { last: string; status: number; stderr: string }
-/** ops/character.ts's handlers; every other file's are `PageOps`. */
-export type Ops = Record<string, Op>;
-/** Handlers by op name, each answering what the page's bridge type says. */
-export type PageOps = { [N in OpName]?: (args: unknown[], page: PageSession) => OpAnswer<N> | Promise<OpAnswer<N>> };
+/** Handlers by op name, each given and answering what the page's bridge type says. The arguments still come from a page: what names a
+ *  file, a path or a setting is checked where it is used. */
+export type PageOps = { [N in OpName]?: (args: OpArgs<N>, page: PageSession) => OpAnswer<N> | Promise<OpAnswer<N>> };
 
 export interface OpsContext {
   surface: Surface;
@@ -50,6 +50,8 @@ export interface OpsContext {
     /** null when config.json did not load. */
     supportDir: string | null;
     devResources: string | null;
+    /** loadConfig's. */
+    paths?: ConfigPaths;
     /** agentd's `--state-dir` (config.ts `agentdStateDir`); there whenever `supportDir` is. */
     agentdStateDir?: string | null;
   };

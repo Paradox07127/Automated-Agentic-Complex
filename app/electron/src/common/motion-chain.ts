@@ -9,12 +9,9 @@ export function chainArgs(library: string, character: string, proposal: string, 
   return ['chain', '--library', library, '--character', character, '--proposal', proposal, ...(check ? ['--check'] : [])];
 }
 
-/** The failure reasons `chain` prints; any other failure is `internal`. */
-const CHAIN_REASONS = new Set(['stale', 'bad_proposal', 'chain_refused', 'validate_failed', 'busy', 'internal']);
-
 /** The tool's stderr, whose last line is the failure JSON except after a usage error or a crash. */
 export function chainFailure(stderr: string): BridgeFailure {
-  const failure = toolFailure(stderr, CHAIN_REASONS);
+  const failure = toolFailure(stderr);
   return new BridgeFailure(failure.reason, failure.detail);
 }
 

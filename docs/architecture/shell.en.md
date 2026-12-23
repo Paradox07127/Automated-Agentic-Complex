@@ -53,7 +53,7 @@ A `Contents/Resources/distribution.json` means a launch from the app bundle (`sr
 
 1. config.json is in the support directory.
 2. The first launch writes an empty character library, `character-libraries/seed-<build>/current.json`, the build being `buildVersion` in `distribution.json`. On every launch agentd, once ready, deletes in the background the library's files no character uses; when an import was stopped midway, the shell first puts that right with `character_tool.py prune`, before it starts anything else.
-3. A new config.json holds only the managed paths, every setting at its default; an existing one keeps the user's settings. Each launch recomputes `avatar_app`, the component paths and `missing_components`, checks the whole file with `parseConfig`, and replaces it atomically (mode 0600) only when it changed.
+3. A new config.json has every setting at its default; an existing one keeps the user's settings. The paths of the app's own parts are not in it: `src/main/components.ts` gives them at each launch, and those an earlier version wrote are dropped. The launch checks the whole file with `parseConfig`, and replaces it atomically (mode 0600) only when it changed.
 4. Pages come from the web-ui component's `ui/`, and the helper is `Contents/MacOS/ac-helper`.
 
 ## Desktop panels
@@ -217,7 +217,7 @@ TTS (`tts` the lip sync interface, `tts_api` the GPT-SoVITS interface, `tts_open
 | `blacklist_pattern_invalid` | shell: a title rule of the exclusion list the shell cannot read as agentd does (Python `re` syntax it does not translate, or a rule that does not compile), so it hides every window, with a title or without; once per rule | `blacklist.json title pattern not read: <why>`, `detail` the rule and the file |
 
 - Noise: on one connection, `rejected type=… why=…` and `heartbeat stale` go out at most once a minute each, the skipped count riding on the next one as `(+N more)`; a `heartbeat resumed` only follows a logged stale. `desk: <panel> frame` at most once a minute per panel (the latest frame); the character page preview's frame-rate line after each load's first at most once a minute.
-- 复制诊断信息 gives a structured summary only: version, build, platform, each child process's state code, the count and latest time of each error code in `error.jsonl`, and the number of error lines in companion.log and agentd.log, and the names of the crash dumps; no log text and no error detail.
+- 复制诊断信息 gives a structured summary only: version, build, platform, each child process's state code, the count and latest time of each error code in `error.jsonl` and `agentd-error.jsonl`, and the names of the crash dumps; no log text and no error detail.
 - Crash dumps (`src/main/crash.ts`): Electron's crashReporter writes the dumps of the main, page, GPU and utility processes to `logs/crashes`; nothing is uploaded, the newest 3 are kept, and deleting all local data deletes them too.
 
 ## Quitting

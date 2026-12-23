@@ -11,7 +11,7 @@ import { AgentdSupervisor, type SupervisorOptions } from '../src/main/agentd/sup
 import { loadConfig } from '../src/main/config.ts';
 import { flushLogs, logPath } from '../src/main/log.ts';
 import { opsContext } from './ops-context.ts';
-import { settle, sleep, until } from './wait.ts';
+import { sleep, until } from './wait.ts';
 import { coalescedRestart, supervisorOps } from '../src/main/ops/supervisor.ts';
 
 /** Appends its arguments to `launches`, answers /health with `health` on `--port`, and exits when its stdin ends (Windows' stop). */
@@ -147,15 +147,6 @@ test('a system sleep while agentd starts does not count as its start time, so it
     await sleep(500);
     assert.deepEqual([supervisor.state.kind, launches().length], ['starting', 1]);
   }, { health: { status: 'starting', stage: 'store', degraded: [] } });
-});
-
-test('an agentd of another C6 version is stopped and fails without a restart', async () => {
-  await withAgentd(async ({ supervisor, launches }) => {
-    supervisor.start();
-    assert.ok(await until(10, () => supervisor.state.kind === 'failed'), JSON.stringify(supervisor.state));
-    await settle(5);
-    assert.deepEqual([supervisor.state.kind, launches().length], ['failed', 1]);
-  }, { health: { status: 'ok', c6_contract: 'v2' }, options: { c6Contract: '1' } });
 });
 
 test('a stop while a restart is stopping agentd wins: agentd stays stopped', async () => {

@@ -10,8 +10,6 @@
   "downloadError": "下载出错",
   "child": {
     "crashLoop_other": "{{window}} 秒内崩溃 {{count}} 次",
-    "contractMismatch": "后台服务与当前应用的版本不一致，请重新安装应用",
-    "missingComponent": "缺少 {{id}} 组件",
     "notFound": "未找到可执行程序：{{path}}",
     "noPermission": "缺少运行权限：{{path}}",
     "cannotRun": "无法启动程序：{{path}}",
@@ -68,10 +66,9 @@
   "diagnostics": {
     "platform": "平台 {{os}}",
     "children": "子进程",
-    "codes": "错误码（error.jsonl：{{fields}}）",
+    "codes": "错误码（{{fields}}）",
     "count": "次数",
     "latest": "最近一次",
-    "errorLines": "错误行数：companion.log {{companion}}，agentd.log {{agentd}}",
     "dumps": "崩溃转储（logs/crashes）"
   },
   "handover": {

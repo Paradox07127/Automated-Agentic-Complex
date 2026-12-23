@@ -21,7 +21,6 @@ import { avatarHovered } from '../common/desktop-hover.ts';
 import { remindersRoute } from '../common/stack-cards.ts';
 import type { KeepClearRect } from '../common/keepclear.ts';
 import type { Point } from '../common/placement.ts';
-import { rendererPreflight } from '../common/components.ts';
 import {
   componentStoreDir, type Config, IDS, launchCharacter, startupCharacter, statusTitle,
 } from '../common/config.ts';
@@ -55,7 +54,7 @@ import { desktopPoses } from './camera/pose.ts';
 import { shellCamera } from './camera/shell.ts';
 import { looksCommands } from './commands/looks.ts';
 import { CardTable, propsPackage } from './commands/table.ts';
-import { composedConfig, type Composition, prepareComponents } from './components.ts';
+import { compose, type Composition } from './components.ts';
 import {
   configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, loadConfig, quitAfterFromArgs, supportDirOf, unloadedConfig,
 } from './config.ts';
@@ -175,7 +174,7 @@ const PRELOAD = join(import.meta.dirname, 'preload.cjs');
 /** A new object each time: Electron keeps a window.open page's contents on the one it was given, and a second window built on
  *  the same object would take that page over. */
 const pagePreferences = () => ({ preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false });
-/** Without a composition lock there is no agentd component to take the launcher from. */
+/** The launcher of a run that is no packaged app's. */
 const LAUNCHER = resolve(import.meta.dirname, '../../Resources/agentd_launcher.py');
 const APP_DIR = resolve(import.meta.dirname, '../..');
 
@@ -285,18 +284,14 @@ if (!explicitConfig && bootstrapError === null) {
 }
 let composition: Composition | null = packaged?.composition ?? null;
 function recompose(c: Config): Config {
-  if (packaged === null) return c;
-  const platform = shellPlatform(), table = composition?.cardTable;
-  try {
-    composition = prepareComponents({ resources: RESOURCES, platform, store: componentStoreDir(c.agentdStateDir, platform), log: companionLog });
-  } catch (e) {
-    companionLog(`components not resolved again: ${errorText(e)}`);
-    return c;
-  }
+  if (composition === null) return c;
+  const platform = shellPlatform(), table = composition.cardTable;
+  composition = compose({ resources: RESOURCES, platform, store: componentStoreDir(c.agentdStateDir, platform), log: companionLog });
   // The renderer has the card table it was launched with.
   if (composition.cardTable !== table) void renderer.restart();
-  return composedConfig(c, composition);
+  return { ...c, ...composition.paths };
 }
+const readConfig = () => loadConfig(configPath, shellPlatform(), composition?.paths);
 const runtime = new RuntimeState();
 let blockedStartup: string | null = null;
 let startupCheck: Promise<string | null> = Promise.resolve(null);
@@ -311,7 +306,7 @@ function childCharacter(c: Config): string {
 const config = ((): Config => {
   try {
     if (bootstrapError !== null) throw bootstrapError;
-    const loaded = loadConfig(configPath), selected = startupCharacter(loaded, lastCharacter(supportDir));
+    const loaded = readConfig(), selected = startupCharacter(loaded, lastCharacter(supportDir));
     if (loaded.damagedCharacters?.includes(selected)) blockedStartup = selected;
     startupCheck = blockedStartupRole(loaded, selected, startupTool(loaded), companionLog);
     return loaded;
@@ -325,7 +320,7 @@ const config = ((): Config => {
 const configError = runtime.snapshot().config_error;
 let agentdState: ChildState = { kind: 'stopped' };
 let helperState: ChildState = { kind: 'stopped' };
-let rendererState: ChildState = (configError === null ? rendererPreflight(config) : null) ?? { kind: 'stopped' };
+let rendererState: ChildState = { kind: 'stopped' };
 let launched = childCharacter(config);
 
 const transport = c3Transport();
@@ -441,7 +436,7 @@ let cardTable: CardTable | null = null;
 const annotations = annotationFeed({ hidden: () => hostLink.hidden, overlay: () => overlays.annotation,
   point: (ids) => watchers?.point(ids), log: companionLog });
 const renderer = new RendererSupervisor({
-  config, reload: () => loadConfig(configPath), settings: readObject, state: () => configStore.read(join(supportDir, 'state.json')) ?? {},
+  config, reload: readConfig, settings: readObject, state: () => configStore.read(join(supportDir, 'state.json')) ?? {},
   character: () => childCharacter(config),
   placement: (character) => placer?.launchPlacement(character) ?? null, link: hostLink,
   captureDir: CAPTURE_DIR, platform: shellPlatform(), previewRendezvous: () => addon?.rendezvous() ?? undefined, props: propsFile,
@@ -466,7 +461,7 @@ const services = new Map(SERVICE_IDS.map((id) => [id, new ServiceSupervisor({
 function restartServices(what: string, only?: ServiceId | 'changed'): void {
   let fresh: Config;
   try {
-    fresh = loadConfig(configPath);
+    fresh = readConfig();
   } catch (e) {
     companionLog(`restart ${what}: config.json unreadable: ${errorText(e)}`);
     return;
@@ -478,8 +473,7 @@ function restartServices(what: string, only?: ServiceId | 'changed'): void {
 }
 let voiceAsked = false;
 const supervisor = new AgentdSupervisor({
-  config, reload: () => recompose(loadConfig(configPath)), launcherScript: config.agentdLauncher ?? LAUNCHER, pythonFlags: PYTHON_FLAGS,
-  ...(packaged?.composition.hostRequires.C6 !== undefined && { c6Contract: packaged.composition.hostRequires.C6 }),
+  config, reload: () => recompose(readConfig()), launcherScript: config.agentdLauncher ?? LAUNCHER, pythonFlags: PYTHON_FLAGS,
   // This build's own release: a newer one's engines can need a newer bundled Python, and releases/latest skips prereleases.
   ...(typeof AAC_UPDATE_REPO === 'string' && PACKED !== null
     && { componentIndex: `${AAC_UPDATE_REPO}/releases/download/v${PACKED.version}/components-index.json` }),
@@ -956,7 +950,7 @@ const live = sharedBlacklist && attention ? new LiveStream({
  *  with `--no-attention` unless `--control` is given (sharedBlacklist). */
 const control = sharedBlacklist ? shellControl({
   helper, blacklist: sharedBlacklist, supportDir, configPath,
-  saved: (path) => loadConfig(path),
+  saved: readConfig,
   sharedCrop: target => frames?.control(target) ?? Promise.resolve(null),
   ownPids,
   panelFocused: () => collaboration.holdingFocus(),
@@ -1167,7 +1161,7 @@ const dictationOps: [string, Handler<PageSession>][] = pushToTalk ? [['desktop.d
 function opsContext(surface: Surface): OpsContext {
   return {
     surface, routes, platform: shellPlatform(), glassSupported: glassOnSystem,
-    config: { path: configPath, supportDir: config.supportDir, devResources: config.devResources, agentdStateDir: config.agentdStateDir },
+    config: { path: configPath, supportDir: config.supportDir, devResources: config.devResources, paths: composition?.paths, agentdStateDir: config.agentdStateDir },
     agentd: agentdClient, feedSource: store,
     diag: diagSource,
     components: () => composition?.inUse ?? null,
@@ -1205,7 +1199,7 @@ function opsContext(surface: Surface): OpsContext {
       unloadable: (id, pkg) => unloadable?.of(id, pkg) ?? null,
       rosterChanged: () => {
         try {
-          const fresh = loadConfig(configPath);
+          const fresh = readConfig();
           config.characters = fresh.characters;
           config.character = fresh.character;
           config.damagedCharacters = fresh.damagedCharacters;

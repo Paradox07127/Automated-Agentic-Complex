@@ -12,8 +12,6 @@ export interface Resources {
     "downloadError": "下载出错",
     "child": {
       "crashLoop_other": "{{window}} 秒内崩溃 {{count}} 次",
-      "contractMismatch": "后台服务与当前应用的版本不一致，请重新安装应用",
-      "missingComponent": "缺少 {{id}} 组件",
       "notFound": "未找到可执行程序：{{path}}",
       "noPermission": "缺少运行权限：{{path}}",
       "cannotRun": "无法启动程序：{{path}}",
@@ -70,10 +68,9 @@ export interface Resources {
     "diagnostics": {
       "platform": "平台 {{os}}",
       "children": "子进程",
-      "codes": "错误码（error.jsonl：{{fields}}）",
+      "codes": "错误码（{{fields}}）",
       "count": "次数",
       "latest": "最近一次",
-      "errorLines": "错误行数：companion.log {{companion}}，agentd.log {{agentd}}",
       "dumps": "崩溃转储（logs/crashes）"
     },
     "handover": {
@@ -351,7 +348,6 @@ export interface Resources {
       "switchingOrImporting": "正在切换角色，或另一项导入尚未完成",
       "noSupportDir": "缺少数据目录（配置异常）",
       "noSupportDirConfig": "未配置数据目录（配置异常）",
-      "missingComponent": "缺少 {{id}} 组件",
       "noLibraryDir": "未配置角色库目录",
       "staleScan": "识别结果已失效，请重新导入",
       "danceOff": "舞蹈已关闭：请在「功能」开启「舞蹈」"
@@ -385,9 +381,6 @@ export interface Resources {
     },
     "child": {
       "logUnopened": "无法打开日志 {{path}}"
-    },
-    "components": {
-      "unusable": "组件无法使用：{{component}} {{reason}}"
     },
     "config": {
       "notFound": "找不到配置文件 {{path}}"
@@ -485,7 +478,6 @@ export interface Resources {
       "cleanupUnconfirmed": "后台服务未运行或未确认清理结果",
       "packProgress": "第 {{index}}/{{total}} 个：{{name}}",
       "confirmRemoveDamaged": "确认移除损坏的角色包 {{id}}？\n仅移除此角色包文件，保留记忆、状态与会话记录；您也可以取消并重新导入该角色包。",
-      "exportFailed": "角色包导出失败：{{error}}",
       "exportPack": "导出角色包",
       "motionFiles": "选择 BVH、glTF/GLB、VRMA 或 FBX 动作文件。MMD 舞蹈请在「舞蹈」页导入",
       "outfitFolder": "选择原来的模组文件夹",
@@ -550,7 +542,7 @@ export interface Resources {
     "packaged": {
       "invalidDistribution": "无效的发行配置",
       "configNotJson": "配置文件不是有效的 JSON 格式，未作修改：{{path}}",
-      "webUiUnusable": "界面组件无法加载（web-ui {{reason}}）。请重新下载完整安装包；若使用便携版，请完整解压后再启动。"
+      "webUiUnusable": "界面组件无法加载。请重新下载完整安装包；若使用便携版，请完整解压后再启动。"
     },
     "link": {
       "missing": "该动作缺少资源文件",

@@ -154,11 +154,12 @@ test('复制诊断信息 holds states and error codes, no title, path or message
   writeFileSync(join(dir, 'logs', 'crashes', 'new', '7f3a.dmp'), '秘密');
   writeFileSync(join(dir, 'logs', 'error.jsonl'), `${JSON.stringify({ t: '2026-12-03T10:00:00.000+08:00', component: 'host', code: 'host_exit',
     message: 'Uncaught 秘密', detail: '/Users/u/秘密.txt', count: 2 })}\nnot json 秘密\n`);
-  writeFileSync(join(dir, 'logs', 'companion.log'), 'open /Users/u/秘密.txt failed\n');
+  writeFileSync(join(dir, 'logs', 'agentd-error.jsonl'), `${JSON.stringify({ t: '2026-12-03T09:00:00.000+08:00', component: 'memory', code: 'store_failed',
+    message: '秘密', detail: '/Users/u/秘密.txt' })}\n`);
   let copied = '';
   await caller(opsContext(dir, { clipboard: { writeText: (text) => { copied = text; } }, supervisor: { state: () => ({ kind: 'running' }), pid: () => 1,
     restartSoon: () => {}, restart: () => {}, avatar: () => ({ kind: 'failed', reason: '打开 秘密.txt 失败', code: 'host_exit', detail: '秘密' }) } }))('app.action', 'copy_diagnostics');
-  assert.match(copied, /failed\(host_exit\)[^]*host host_exit ×2[^]*\n7f3a\.dmp$/);
+  assert.match(copied, /failed\(host_exit\)[^]*host host_exit ×2[^]*memory store_failed ×1[^]*\n7f3a\.dmp$/);
   assert.doesNotMatch(copied, /秘密|Uncaught|\/Users/);
 });
 

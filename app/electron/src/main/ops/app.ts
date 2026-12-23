@@ -5,12 +5,11 @@ import { basename, dirname, join } from 'node:path';
 import { SERVICE_IDS, type ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
-import { diagnosticsText, errorCodeCounts, errorLineCounts, stateCode } from '../../common/diagnostics.ts';
+import { diagnosticsText, errorCodeCounts, stateCode } from '../../common/diagnostics.ts';
 import { ERROR_FILES } from '../../common/log-line.ts';
 import { configStore } from '../config-store.ts';
 import { supportDirOf } from '../config.ts';
 import { crashDumps } from '../crash.ts';
-import { logPath } from '../log.ts';
 import { saveDevMode } from '../placement/store.ts';
 import { buildRecord } from '../platform/index.ts';
 import type { PageOps, OpsContext } from './context.ts';
@@ -99,8 +98,7 @@ export function appOps(ctx: OpsContext): PageOps {
             return state === null ? [] : [[id, stateCode(state)]];
           });
           ctx.clipboard.writeText(diagnosticsText(ctx.app.version, ctx.app.build || '?', ctx.app.os, [['agentd', agentd], ['avatar', avatar], ...services],
-            errorCodeCounts(readTail(join(support, 'logs', ERROR_FILES.shell), 256 * 1024)),
-            errorLineCounts(readTail(logPath(support, 'companion'), 256 * 1024), readTail(logPath(support, 'agentd'), 256 * 1024)),
+            errorCodeCounts(Object.values(ERROR_FILES).map((file) => readTail(join(support, 'logs', file), 256 * 1024)).join('\n')),
             crashDumps(support).map((dump) => basename(dump))));
           return null;
         }

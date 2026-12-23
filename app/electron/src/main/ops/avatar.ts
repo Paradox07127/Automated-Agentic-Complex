@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { ActionPlayed, ActionRow, Stats } from '../../common/c3.ts';
-import { decodePlaylist, motionID, type Playlist, SPEEDS } from '../../common/character.ts';
+import { decodePlaylist, motionID, SPEEDS } from '../../common/character.ts';
 import { isObject } from '../../common/json.ts';
 import { modValues } from '../../common/looks.ts';
 import { chainArgs, chainFailure, chainRefused, chainRejected, chainReply, playChainArg } from '../../common/motion-chain.ts';
@@ -86,8 +86,7 @@ function playlistOf(ctx: OpsContext): PlaylistHost | null {
   let h = playlistHosts.get(link);
   if (!h) {
     const made: PlaylistHost = h = { character: null, starts: 0, player: new PlaylistPlayer({
-      // decodePlaylist keeps only SPEEDS.
-      send: (id, speed, loop) => (link.currentCharacter === null ? null : link.playListed(link.currentCharacter, id, speed as ActionSpeed, loop)),
+      send: (id, speed, loop) => (link.currentCharacter === null ? null : link.playListed(link.currentCharacter, id, speed, loop)),
       stop: (playId) => link.stopAction(playId),
     }) };
     link.on((e) => {
@@ -130,7 +129,7 @@ export function stopDances(ctx: OpsContext): void {
 }
 
 /** Empty when config.json cannot be read. */
-const savedPlaylist = (ctx: OpsContext): Playlist => decodePlaylist(configStore.read(ctx.config.path)?.motion_playlist);
+const savedPlaylist = (ctx: OpsContext): OpAnswer<'character.getPlaylist'> => decodePlaylist(configStore.read(ctx.config.path)?.motion_playlist);
 
 /** The desktop play panel's rule: move motions and ones lacking assets do not play alone. */
 const playsAlone = (a: ActionRow): boolean => a.missing === null && a.section !== 'move';
