@@ -107,8 +107,8 @@ def import_take(package, take, stage, *, title, bgm=None, bgm_start=None, foot_l
     rig_doc, rig_package = package_rig(package); rig = NativeRig(rig_doc, package_humanoid(package))
     Q, T, info = HumanoidToRig(rig, take).bake(foot_lock); fingers = info['finger_nodes'] > 0
     q, t = rig.unity_pose(Q, T)
-    # A track that stays at 0 shows nothing, and VRM's neutral is her own face.
-    expressions = {morph.expression_key(e.name): e for e in take.expressions if np.any(e.weights) and e.name != 'neutral'}
+    # A track that stays at 0 shows nothing, and the neutral face of VRM and VRoid is her own.
+    expressions = {key: e for e in take.expressions if np.any(e.weights) and (key := morph.expression_key(e.name)) not in ('neutral', 'fclallneutral')}
     face, _ = face_clip(package, title, [{key: e.weights for key, e in expressions.items()}], morph.expression_slots())
     shown = [expressions[key].name for key in face['mapped']] if face else []
     lost = [e.name for e in expressions.values() if e.name not in shown]
