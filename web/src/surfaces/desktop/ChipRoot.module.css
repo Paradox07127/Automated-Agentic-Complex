@@ -22,7 +22,8 @@
 .col {
   --chip-fill: rgb(from var(--ef-hud-bubble) r g b / var(--bubble-a, 0.9));
   position: absolute;
-  top: 0;
+  /* The shell's chip insets (fallbackInsets): 4 above the column, the rest of CHIP_PANEL's 12 below it. */
+  top: var(--ef-sp-4);
   left: calc(50% - 17px);
   display: flex;
   flex-direction: column;
