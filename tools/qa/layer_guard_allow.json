@@ -9,7 +9,6 @@
   "agent/agentd/character/thoughts.py -> character_agent",
   "agent/agentd/character/thoughts.py -> sessions",
   "agent/agentd/observation/desktop_presence.py -> character_agent",
-  "agent/agentd/observation/desktop_presence.py -> sessions",
-  "app/electron/src/common/push-to-talk.ts -> src/main"
+  "agent/agentd/observation/desktop_presence.py -> sessions"
  ]
 }

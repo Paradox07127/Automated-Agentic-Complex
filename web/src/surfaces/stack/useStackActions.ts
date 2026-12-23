@@ -23,10 +23,10 @@ export function useStackActions(ui: { toast: (t: { text: string; danger: boolean
   // Native answers `declined` when the user said no to the confirm agentd asked for.
   const notSent = (e: unknown) => ui.toast({ text: bridgeFailure(e).code === 'declined' ? t('surfaces:stack.toast.declined') : t('surfaces:stack.toast.notSent', { reason: errorText(e) }), danger: true });
 
-  /** Posts a decision on agentd's card. A card agentd already settled elsewhere (404, 409, a lapsed role approval's 400)
+  /** Waits for a decision on agentd's card. A card agentd already settled elsewhere (404, 409, a lapsed role approval's 400)
    *  needs no word: its next view says so. Any other failure leaves the approval live in agentd and its buttons here. */
-  const decide = (path: string, body: object, settled: () => void) =>
-    void post(path, body).then(settled, (e: unknown) => {
+  const decide = (sent: Promise<unknown>, settled: () => void) =>
+    void sent.then(settled, (e: unknown) => {
       if (!(e instanceof AgentdCallError && (e.status === 404 || e.status === 409 || (e.status === 400 && e.code === 'approval_expired')))) notSent(e);
     });
   const settle = (id: string, verdict: keyof typeof RECEIPT) => settleCard(id, t(RECEIPT[verdict]), verdict === 'deny' ? 'denied' : 'approved');
@@ -34,17 +34,17 @@ export function useStackActions(ui: { toast: (t: { text: string; danger: boolean
   const act = (a: CardAction) => {
     switch (a.type) {
       case 'decide':
-        return decide(`/approvals/${seg(a.id)}/decision`, { decision: a.decision, generation: a.generation }, () => settle(a.id, a.decision));
+        return decide(post(`/approvals/${seg(a.id)}/decision`, { decision: a.decision, generation: a.generation }), () => settle(a.id, a.decision));
       case 'answer': {
         const card = cardOf(a.id);
         if (card?.kind !== 'question') return;
         // The answer is one of the options' labels; its place in approval_answers is the verdict, allow / deny on a row that lacks it.
         const at = card.item.questions[0]?.options.findIndex((o) => o.label === a.text) ?? -1;
         const verdict = (card.item.approval_answers ?? (['allow', 'deny'] as const))[at] ?? 'allow';
-        return decide(`/agent/interactions/${seg(a.id)}/answer`, { expected_version: a.expected_version, answers: a.answers }, () => settle(a.id, verdict));
+        return decide(post(`/agent/interactions/${seg(a.id)}/answer`, { expected_version: a.expected_version, answers: a.answers }), () => settle(a.id, verdict));
       }
       case 'cancel-question':
-        return decide(`/agent/interactions/${seg(a.id)}/dismiss`, { expected_version: a.expected_version }, () => settleCard(a.id, t('features:approval.receiptText.cancelledRequest'), 'denied'));
+        return decide(post(`/agent/interactions/${seg(a.id)}/dismiss`, { expected_version: a.expected_version }), () => settleCard(a.id, t('features:approval.receiptText.cancelledRequest'), 'denied'));
       case 'collapse':
       case 'archive':
         return void collapseCard(a.id).catch(notSent);

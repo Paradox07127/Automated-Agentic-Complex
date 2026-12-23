@@ -405,7 +405,7 @@ def ts_fields(node, value):
 
 def render_ts(spec):
     types = spec["types"]
-    out = [f"// {NOTICE}", "import { isObject } from '../../common/json.ts';", ""]
+    out = [f"// {NOTICE}", "import { isObject } from './json.ts';", ""]
     for name, node in types.items():
         out.append(f"export type {ts_name(TYPE_REF + name)} = {ts_type(node, '', ts_name)};")
     out += ["", '/** ops.json "ops" by name: the result each answers. */', "export interface HelperResults {"]
