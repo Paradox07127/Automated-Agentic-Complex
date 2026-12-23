@@ -149,6 +149,12 @@
   opacity: 0.6;
 }
 
+/* Faded, the level reads too faint over the stage; there her name stands out by its weight alone. */
+.top[data-look='stage'] .level {
+  opacity: 1;
+  font-weight: var(--ef-fw-regular);
+}
+
 /* 记忆 and 每日简报 (.w-bar): a 26 px row 14 px down, the back key at 32, then the framed path icon › page › level. */
 .top[data-look='path'] {
   --top-pad: calc(var(--ef-sp-32) - 1px);

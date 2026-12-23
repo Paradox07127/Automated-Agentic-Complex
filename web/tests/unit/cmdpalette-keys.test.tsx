@@ -60,6 +60,11 @@ describe('⌘K keyboard selection', () => {
     }
   });
 
+  it('tells a screen reader the page behind is out of reach while it is open', () => {
+    mount();
+    expect(screen.getByRole('dialog').getAttribute('aria-modal')).toBe('true');
+  });
+
   it('lists 动作生成 once, and ArrowDown moves past it', () => {
     mount();
     const input = screen.getByRole('combobox', { name: '命令' });

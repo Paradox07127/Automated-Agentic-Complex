@@ -223,7 +223,7 @@ function Popup({ label, onClose, children }: { label: string; onClose: () => voi
     <div ref={root} className={styles.scrim} data-g="popup">
       <span className={styles.veil} data-g="blur" data-part="veil" aria-hidden="true" onMouseDown={onClose} />
       {/* The panel is light paper in both themes, so its content reads light-theme tokens. */}
-      <div ref={panel} className={styles.panel} role="dialog" aria-label={label} data-theme="light" data-g="body" onKeyDown={onKeyDown}>
+      <div ref={panel} className={styles.panel} role="dialog" aria-modal="true" aria-label={label} data-theme="light" data-g="body" onKeyDown={onKeyDown}>
         {children}
       </div>
     </div>

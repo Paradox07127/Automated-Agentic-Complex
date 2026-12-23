@@ -75,3 +75,23 @@ it('each page is named by a heading, which has focus when a key press brings the
   expect(title.textContent).toBe(pageTitle(findRoute('/memory')!));
   await waitFor(() => expect(document.activeElement).toBe(title));
 });
+
+it('names the open page in the window title', async () => {
+  const root = createRootRoute({ component: Layout });
+  const router = createRouter({
+    routeTree: root.addChildren([
+      createRoute({ getParentRoute: () => root, path: '/home', component: () => <button type="button" onClick={() => void router.navigate({ to: '/memory' })}>open</button> }),
+      createRoute({ getParentRoute: () => root, path: '/memory', component: () => <button type="button" onClick={() => void router.navigate({ to: '/home' })}>back</button> }),
+    ]),
+    history: createMemoryHistory({ initialEntries: ['/home'] }),
+  });
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'open' }));
+  await waitFor(() => expect(document.title).toBe(pageTitle(findRoute('/memory')!)));
+  fireEvent.click(await screen.findByRole('button', { name: 'back' }));
+  await waitFor(() => expect(document.title).toBe(pageTitle(findRoute('/home')!)));
+});

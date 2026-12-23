@@ -7,7 +7,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { CommandBar } from '../../src/shell/CommandBar';
 import { HeaderSlotContext, PageHeaderSlot } from '../../src/shell/headerSlot';
 import { pageRoutes, useVisibleRoutes } from '../../src/shell/registry';
-import { Tabs } from '../../src/ui';
+import { Tabs, TimeField } from '../../src/ui';
 import { stubMatchMedia } from './mediaStub';
 
 afterEach(() => {
@@ -27,7 +27,7 @@ function Shell({ activeId, page, onSearch = () => {} }: { activeId: string; page
   return (
     <HeaderSlotContext.Provider value={{ tabs, right, action, bottom }}>
       <CommandBar routes={useVisibleRoutes()} activeId={activeId} title={title} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} onSearch={onSearch} />
-      <div ref={setBottom} data-shell="bottom-bar" data-slot="bottom" data-theme="dark" />
+      <div ref={setBottom} data-shell="bottom-bar" data-slot="bottom" />
       {page}
     </HeaderSlotContext.Provider>
   );
@@ -60,6 +60,14 @@ describe('CommandBar', () => {
     expect(window.location.hash).toBe('');
     fireEvent.keyDown(document.body, { key: 'Escape' });
     expect(window.location.hash).toMatch(/^#\/home\?/);
+  });
+
+  it('keeps the page on Esc in a time field with nothing being set', async () => {
+    await mountCommandBar('features', () => <TimeField label="结束" value={7 * 60} onChange={() => {}} />);
+    const h = screen.getByRole('spinbutton', { name: '结束 时' });
+    h.focus();
+    fireEvent.keyDown(h, { key: 'Escape' });
+    expect(window.location.hash).toBe('');
   });
 
   it('stops Q and E at either end of the first-time setup steps instead of jumping to the other end', async () => {

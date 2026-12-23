@@ -85,7 +85,7 @@
   container: page / inline-size;
 }
 
-/* Dark bottom action bar (44px) along the bottom of <main>, shown only when a page fills it. */
+/* Bottom action bar (44px) along the bottom of <main>, shown only when a page fills it. */
 .bottomBar {
   position: relative;
   flex: none;

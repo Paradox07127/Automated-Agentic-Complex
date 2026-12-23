@@ -37,3 +37,9 @@ it('lets each page with its own ground extend it beneath the top bar', async () 
     cleanup();
   }
 });
+
+it('leaves the bottom bar in the page theme', async () => {
+  document.documentElement.dataset.kit = '';
+  await mountAt('/memory');
+  expect(document.querySelector('[data-shell="bottom-bar"]')!.getAttribute('data-theme')).toBeNull();
+});

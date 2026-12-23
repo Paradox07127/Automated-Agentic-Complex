@@ -25,6 +25,8 @@
     var(--toast-plate);
   color: var(--ef-toast-text);
   font: var(--ef-fw-regular) var(--ef-fs-body) / 1.45 var(--ef-font-sans);
+  /* The page under the plate, a tab bar's names too, blurs out instead of showing through the words. */
+  backdrop-filter: blur(6px);
 }
 
 /* Recipe toast-plate, sliced 47 / 16 at half scale, over the darkened plate; it brings its own dots. */

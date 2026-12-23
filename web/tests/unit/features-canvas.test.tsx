@@ -119,6 +119,29 @@ describe('功能 canvas', () => {
     expect(voice.textContent).not.toContain('麦克风 · 可选');
   });
 
+  it('closes a node\'s details on Esc from inside them and gives focus back to the node, without the page going up a level', async () => {
+    pluginsOn('light_ai');
+    await mount('');
+    await waitFor(() => expect(node('voice')).not.toBeNull());
+    node('voice')!.focus();
+    fireEvent.click(node('voice')!);
+    const panel = await screen.findByRole('complementary', { name: '语音' });
+    const inside = within(panel).getAllByRole('button')[0]!;
+    inside.focus();
+    // The command bar goes up a level on an Esc that reaches the window not handled.
+    let up = false;
+    const bar = (e: KeyboardEvent) => void (e.key === 'Escape' && !e.defaultPrevented && (up = true));
+    window.addEventListener('keydown', bar);
+    try {
+      fireEvent.keyDown(inside, { key: 'Escape' });
+    } finally {
+      window.removeEventListener('keydown', bar);
+    }
+    expect(up).toBe(false);
+    expect(screen.queryByRole('complementary')).toBeNull();
+    expect(document.activeElement).toBe(node('voice'));
+  });
+
   it('shows the goal filter and a feature\'s setup tier and guide key in English with no Chinese left', async () => {
     await act(() => i18n.changeLanguage('en'));
     try {

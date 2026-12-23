@@ -1,8 +1,9 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { type PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { pluginKey, usePlugins } from '../../shell/plugins';
+import { pageKeysOff } from '../../ui';
 import { FeatureIcon, TechTag } from '../../ui/game';
 import { boundsOf, Canvas, fitView, layout, type CanvasGroupProps, type CanvasJoinSpec, type CanvasNodeSpec, type CanvasPoint, type CanvasView, type CanvasWire } from '../../ui/canvas';
 import { useSettings } from '../settings/ctx';
@@ -207,6 +208,13 @@ export function FeatureBoard() {
   }, []);
   const lit = graph.nodes.filter((n) => n.state === 'lit').length;
   const picks = sel != null && graph.nodes.some((n) => n.id === sel) ? sel : null;
+  // Esc in the details closes them and goes back to their node, before the command bar's Esc leaves the page.
+  const closeSide = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key !== 'Escape' || e.defaultPrevented || pageKeysOff(e.nativeEvent)) return;
+    e.preventDefault();
+    pick(null);
+    [...(box.current?.querySelectorAll<HTMLElement>('[data-node]') ?? [])].find((n) => n.dataset.node === picks)?.focus();
+  };
 
   return (
     <FeatureServices.Provider value={services.runtimes}>
@@ -258,7 +266,7 @@ export function FeatureBoard() {
         </div>
         {picks && (
           // A click in the details picks their node: a switch turned there does not move a link's row to its other card.
-          <aside className={styles.side} aria-label={nameOf(picks, byId.get(picks)?.user)} data-guide="features-detail" onClickCapture={() => pick(picks)}>
+          <aside className={styles.side} aria-label={nameOf(picks, byId.get(picks)?.user)} data-guide="features-detail" onClickCapture={() => pick(picks)} onKeyDown={closeSide}>
             {byId.get(picks)?.user ? (
               <PluginDetail key={picks} entry={byId.get(picks) as FeatureEntry & { user: NonNullable<FeatureEntry['user']> }} graph={graph} items={items} on={on} onPick={pick} onRemoved={() => pick(null)} />
             ) : (

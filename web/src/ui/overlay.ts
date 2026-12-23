@@ -5,7 +5,7 @@ import { runsEnd, startClip } from './ToggleClip';
 /** Element the main-window shell provides so a dialog covers the whole window, sidebar included. */
 export const MODAL_ROOT_ID = 'ef-modal-root';
 
-const FIELD = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
+const FIELD = 'input, textarea, select, [role="spinbutton"], [contenteditable]:not([contenteditable="false"])';
 const OVERLAY = '[role="dialog"], [role="alertdialog"], [aria-modal="true"], [role="menu"], [role="listbox"][data-overlay]';
 /** Longer than any `[data-closing]` exit. */
 const EXIT_MAX_MS = 1000;

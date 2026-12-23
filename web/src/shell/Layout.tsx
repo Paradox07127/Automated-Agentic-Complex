@@ -144,6 +144,10 @@ export function Layout() {
   useEffect(() => {
     if (loaded && (!document.activeElement || document.activeElement === document.body)) heading.current?.focus({ preventScroll: true });
   }, [route?.id, loaded]);
+  const name = route ? pageTitle(route) : null;
+  useEffect(() => {
+    if (name) document.title = name;
+  }, [name]);
   const themeNow = useSystemTheme(theme);
   // The edge ornaments: ink on paper and on 角色's light stage, white on dark grounds; 主页 draws its own watch face and 信箱 its
   // own mailbox marks. 角色's rail runs along the right edge, so its screens have no right edge mark or lattice.
@@ -247,7 +251,7 @@ export function Layout() {
                 <Outlet />
               </PageExit>
             </div>
-            <div ref={setBottom} className={styles.bottomBar} data-shell="bottom-bar" data-slot="bottom" data-theme="dark" />
+            <div ref={setBottom} className={styles.bottomBar} data-shell="bottom-bar" data-slot="bottom" />
           </main>
           {palette && <CmdPalette routes={routes} onClose={() => setPalette(false)} />}
         </div>
