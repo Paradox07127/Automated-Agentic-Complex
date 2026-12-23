@@ -28,9 +28,6 @@ export const interactionDismiss = (q: Question) => ({ expected_version: q.revisi
 /** POST /agent/tasks/{cid}/(accept|reject). */
 export const deliveryDecision = (d: Delivery) => ({ expected_revision: d.revision, generation: d.generation, delivery_id: d.id });
 
-/** POST /agent/deliveries/{id}/(presented|viewed). */
-export const deliveryReceipt = (d: Delivery) => ({ expected_revision: d.revision, generation: d.generation });
-
 /** PUT /conversations/{id}: one or more of archived, pinned, title. */
 export const conversationPatch = (c: Conversation, patch: { archived?: boolean; pinned?: boolean; title?: string }) => ({
   expected_version: c.revision,

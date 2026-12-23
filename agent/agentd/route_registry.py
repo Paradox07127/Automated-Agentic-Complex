@@ -37,7 +37,6 @@ CONVERSATION_TURNS_PATH = re.compile(r"^/conversations/([a-f0-9]{32})/turns$")
 CONVERSATION_ACTION_PATH = re.compile(r"^/conversations/([a-f0-9]{32})/(activate|messages|cancel)$")
 CANONICAL_TASK_STEPS_PATH = re.compile(r"^/agent/tasks/[^/]{1,196}/steps$")
 CANONICAL_TASK_DECISION_PATH = re.compile(r"^/agent/tasks/[^/]{1,196}/(accept|reject)$")
-DELIVERY_RECEIPT_PATH = re.compile(r"^/agent/deliveries/delivery-[a-f0-9]{32}/(presented|viewed)$")
 DELIVERY_OPENED_PATH = re.compile(r"^/agent/deliveries/delivery-[a-f0-9]{32}/opened$")
 OBSERVATION_SOURCE_PATH = re.compile(r"^/observation/sources/(?:(?:obs-|work-)[a-f0-9]{32}(?:/image)?|tl-[0-9]{1,18})$")
 TASK_UNDERSTANDING_PATH = re.compile(r"^/task-understanding/(?:seg-|hyp-)?[A-Za-z0-9_-]{1,128}/correct$")
@@ -279,9 +278,6 @@ REGISTRY = (
     Route("POST", CANONICAL_TASK_DECISION_PATH, UI, "write", ("main", "stack"),
           templates=("/agent/tasks/:task_id/accept", "/agent/tasks/:task_id/reject"), owner=AGENT_HTTP,
           request="agent-task-decision-request.json", response="agent-task-decision.json"),
-    Route("POST", DELIVERY_RECEIPT_PATH, UI, "write", ("main",),
-          templates=("/agent/deliveries/:delivery_id/presented", "/agent/deliveries/:delivery_id/viewed"),
-          owner=AGENT_HTTP, request="agent-delivery-receipt-request.json", response="agent-delivery.json"),
     Route("POST", DELIVERY_OPENED_PATH, UI, "write", ("main",), templates=("/agent/deliveries/:delivery_id/opened",),
           owner=AGENT_HTTP, request="agent-delivery-opened-request.json", response="agent-delivery.json"),
     Route("GET", "/task-understanding", UI, "read", ("main",), owner=UNDERSTANDING_HTTP,

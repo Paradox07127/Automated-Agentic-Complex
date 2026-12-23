@@ -4,24 +4,19 @@ import { Btn, Kbd, SRowFoot, StatusTag } from '../../ui';
 import { FootBar } from '../../ui/game';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import type { GroupId } from '../../domain/pageTabs';
-import { pluginKey } from '../../shell/plugins';
 import { useSettings, type PageReset } from './ctx';
-import { switchingText, useSwitching } from './flip';
+import { switchingText } from './flip';
 import { labelOf, REGISTRY, useRowOff, useRowShown } from './registry';
 import { draftNeedsAgentd } from './servicesDraft';
 import styles from './ApplyBar.module.css';
 
 /** The page's foot; `group` null (a search on screen) leaves the reset key out, `features` draws the dark bar only while it has a state to show. */
 export function ApplyBar({ group = null, features = false }: { group?: GroupId | null; features?: boolean }) {
-  const { model, ro, roReason, agentdOff, goRow } = useSettings();
+  const { model, ro, roReason, agentdOff } = useSettings();
   const { t } = useTranslation(['settings', 'common']);
   const reset = usePageReset(group);
   const drafts = Object.keys(model.draft).length;
   const needsAgentd = draftNeedsAgentd(Object.keys(model.draft));
-  const switching = useSwitching(model);
-  // A switch's restart reads as under way until SWITCH_RESTART_MS, then as a row that waits for a restart.
-  const pending = Object.keys(model.pending).filter((id) => !switching.some((s) => pluginKey(s.id) === id));
-  const waits = drafts > 0 || pending.length > 0 || switching.length > 0;
   const [rt] = useRuntimeSnapshot();
   // Without its config the shell never starts agentd, and `stopped` stays.
   const agentd = rt?.processes.agentd.state;
@@ -38,26 +33,15 @@ export function ApplyBar({ group = null, features = false }: { group?: GroupId |
   const restarting = agentdOff && (starting || (reaching && !late));
   if (restarting !== begun) setBegun(restarting);
   if (!reaching && late) setLate(false);
+  // A restart that did not come back reads as not running.
+  const switching = Object.keys(model.pending).length > 0 && (!agentdOff || restarting);
+  const waits = drafts > 0 || switching;
   const status = (
     <span className={styles.status} role="status">
-      {switching.length > 0 && (
+      {switching && (
         <span className={styles.tip}>
           <StatusTag state="waiting" iconOnly />
-          {switchingText(switching)}
-        </span>
-      )}
-      {pending.length > 0 && (
-        <span className={styles.tip}>
-          <StatusTag state="waiting" iconOnly />
-          <Trans t={t} i18nKey="applyBar.pending" count={pending.length} components={{ num: <span className="num" /> }} />
-          {pending.map((id, i) => (
-            <span key={id}>
-              {i > 0 && t('listSep')}
-              <Btn variant="link" size="sm" onClick={() => goRow(id)}>
-                {labelOf(id)}
-              </Btn>
-            </span>
-          ))}
+          {switchingText(model)}
         </span>
       )}
       {drafts > 0 && (
@@ -66,7 +50,7 @@ export function ApplyBar({ group = null, features = false }: { group?: GroupId |
           <Trans t={t} i18nKey="applyBar.drafts" count={drafts} components={{ num: <span className="num" /> }} />
         </span>
       )}
-      {agentdOff && ((restarting && switching.length === 0) || !waits) && (
+      {agentdOff && ((restarting && !switching) || !waits) && (
         <span className={styles.tip}>
           {restarting ? <StatusTag state="waiting" label={t('applyBar.restarting')} /> : <StatusTag state="broken" label={t('api.offline')} />} {t('applyBar.readOnly')}
         </span>
@@ -75,11 +59,6 @@ export function ApplyBar({ group = null, features = false }: { group?: GroupId |
   );
   const actions = (
     <>
-      {pending.length > 0 && (
-        <Btn size="sm" variant={drafts ? 'ghost' : 'primary'} loading={model.restarting || restarting} disabled={agentdOff} disabledReason={t('applyBar.agentdDown')} onClick={() => void model.restartBackend()}>
-          {t('applyBar.restartNow')}
-        </Btn>
-      )}
       {drafts > 0 && (
         <span className={styles.choice}>
           <Btn size="sm" disabled={model.applying} disabledReason={t('applyBar.applying')} onClick={model.revertAll}>

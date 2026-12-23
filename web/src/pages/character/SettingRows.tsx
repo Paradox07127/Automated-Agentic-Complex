@@ -10,7 +10,7 @@ import { SettingsCtx } from '../settings/ctx';
 import { DEV_ROWS, rowOf, useRowShown } from '../settings/registry';
 import { SetSection } from '../settings/SetSection';
 import { shellFailure } from './labels';
-import { CHAR_SECTIONS, CUSTOM_FOLD, DROPDOWN_ROWS, LOOK_SECTIONS, MORE_ROWS, PADS, type Pad, OFF_WHEN, rowDesc, rowTip, SHOWN_WHEN, TOUCH_PAIR, type CharTab } from './sections';
+import { CHAR_SECTIONS, CUSTOM_ROWS, DROPDOWN_ROWS, LOOK_SECTIONS, MORE_ROWS, PADS, type Pad, OFF_WHEN, rowDesc, rowTip, SHOWN_WHEN, TOUCH_PAIR, type CharTab } from './sections';
 import { dropWidth, gameControl, valueText } from './settings';
 import rowStyles from '../settings/rows.module.css';
 import styles from './SettingRows.module.css';
@@ -66,7 +66,7 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
     const restarts = r.restart === 'avatar';
     const waits = restarts && pending.has(id);
     const tip = [rowTip(id), restarts ? i18next.t('ui:effectTag.character.title') : undefined].filter(Boolean).join(' │ ');
-    const impact = CUSTOM_FOLD.rows[id];
+    const impact = CUSTOM_ROWS.rows[id];
     const cost = impact && t(`renderLoad.impact.${impact}`);
     return (
       <div key={id} className={styles.item}>
@@ -171,12 +171,10 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
       list.map((id) =>
         pads.some((p) => p.yaw === id) ? pad(pads.find((p) => p.yaw === id)!, ids) : inPad.has(id) ? null
           : pair && id === TOUCH_PAIR.regions ? touch() : pair && id === TOUCH_PAIR.pat ? null
-          : id === CUSTOM_FOLD.tier && load ? [row(id), <Fragment key="load">{load}</Fragment>] : row(id),
+          : id === CUSTOM_ROWS.tier && load ? [row(id), <Fragment key="load">{load}</Fragment>] : row(id),
       );
-    const folded = key === CUSTOM_FOLD.section ? ids.filter((id) => id in CUSTOM_FOLD.rows) : [];
+    const customRows = key === CUSTOM_ROWS.section ? ids.filter((id) => id in CUSTOM_ROWS.rows) : [];
     const more = ids.filter((id) => MORE_ROWS.has(id));
-    const tier = n.rows[CUSTOM_FOLD.tier];
-    const custom = n.saved[CUSTOM_FOLD.tier] === 'custom';
     return (
       <SetSection
         key={key}
@@ -190,21 +188,14 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
         }
       >
         {first}
-        {draw(ids.filter((id) => !folded.includes(id) && !more.includes(id)))}
+        {draw(ids.filter((id) => !customRows.includes(id) && !more.includes(id)))}
         {more.length > 0 && (
           <Fold label={i18next.t('common:actions.more')} summary={more.map((id) => n.rows[id]!.label).join(' │ ')} autoOpen={hl != null && more.includes(hl)}>
             {draw(more)}
           </Fold>
         )}
-        {folded.length > 0 && (
-          <Fold
-            label={i18next.t('settingsItems:options.render_quality.custom')}
-            right={!custom && tier ? valueText(tier, n.saved[CUSTOM_FOLD.tier]) : undefined}
-            autoOpen={custom || (hl != null && folded.includes(hl))}
-          >
-            {draw(folded)}
-          </Fold>
-        )}
+        {customRows.length > 0 && <h4 className={styles.lookHead}>{i18next.t('settingsItems:options.render_quality.custom')}</h4>}
+        {draw(customRows)}
       </SetSection>
     );
   };

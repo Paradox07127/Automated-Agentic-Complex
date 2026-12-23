@@ -65,7 +65,6 @@
     "approvedSession": "Approved (this session)",
     "denied": "Denied",
     "allowed": "Allowed",
-    "allowedChat": "Allowed (this chat)",
     "answered": "Answered",
     "line": "{{text}}: {{title}}",
     "conflict": "Couldn’t {{what}}: it was already updated elsewhere, so the data was read again",

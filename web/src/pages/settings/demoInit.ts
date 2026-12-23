@@ -4,9 +4,7 @@ import type { WireDiagSlice } from './wire';
 
 /** Initial model state per `?demo=` so every state opens by URL. Confirm demos are opened by the page. */
 export function demoInit(demo: string | null): ModelInit {
-  // A demo starts from its own restart notice and never stores one.
-  const init: ModelInit = demo ? { pending: [] } : {};
-  if (demo === 'pending') init.pending = ['shot'];
+  const init: ModelInit = {};
   if (demo === 'draft') init.draft = { maxCost: 2, kernel: 'pi' };
   if (demo === 'confirm-wipe') init.confirm = { ...WIPE, onConfirm: () => undefined };
   return init;

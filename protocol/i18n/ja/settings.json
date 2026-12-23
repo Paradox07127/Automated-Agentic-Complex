@@ -347,15 +347,14 @@
     "applyNote": "適用せずに離れると上記の変更は取り消されます。"
   },
   "applyBar": {
-    "pending_other": "<num>{{count}}</num> 件はバックグラウンドサービスの再起動完了後に反映：",
     "drafts_other": "未適用 <num>{{count}}</num> 件 │ まとめて反映するには「適用」をクリック",
     "readOnly": "AI 設定は一時的に読み取り専用です",
     "agentdDown": "バックグラウンドサービスが動いていません",
     "restarting": "バックグラウンドサービスを起動しています",
-    "restartNow": "今すぐ再起動",
     "switching": "{{what}}ため、バックグラウンドサービスを再起動しています。通常は数十秒で終わります",
     "switchOn": "「{{name}}」をオンにする",
     "switchOff": "「{{name}}」をオフにする",
+    "switchRow": "「{{name}}」を変更する",
     "applying": "適用中",
     "resetPage": "このページを既定値に戻す",
     "saving": "変更を保存中",

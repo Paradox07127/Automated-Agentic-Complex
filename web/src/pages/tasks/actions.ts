@@ -5,7 +5,7 @@ import { AgentdCallError, isConflict, post, seg } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
 import { revealText } from '../../bridge/platformText';
 import { AGENT_NAME, deliveryDecision, interactionDismiss, runCancel, type Approval, type Artifact, type Delivery, type Question, type Session, type Task } from '../../domain';
-import PROTOCOL from '../../features/approval/protocolWords.json';
+import { roleView } from '../../features/approval/approvalView';
 import { answer as sendAnswer, decide as sendDecision } from '../../features/approval/decide';
 import { notStopped } from '../../features/task';
 import { codeText, conflictText, failureText } from '../../domain/errorText';
@@ -105,14 +105,6 @@ async function sendNote(t: Task, text: string, useCurrentKernel: boolean): Promi
 }
 
 export type Verdict = 'allow' | 'allow_session' | 'deny';
-
-/** The option a role approval's answer names: its own 允许 / 拒绝 label, or `allow_session`. */
-function askAnswer(q: Question, v: Verdict): Record<string, string[]> {
-  const item = q.questions[0]!;
-  const labels = item.options.map((o) => o.label);
-  const pick = v === 'allow_session' ? 'allow_session' : (labels.find((l) => (v === 'allow' ? /允许/.test(l) && !/都/.test(l) : /拒绝/.test(l))) ?? PROTOCOL.answers[v]);
-  return { [item.id]: [pick] };
-}
 
 export function createTasksActions(d: ActionDeps) {
   /** Selects the row that takes the place of `itemId`'s own; an item inside a listed task leaves that task selected, or the next
@@ -247,8 +239,8 @@ export function createTasksActions(d: ActionDeps) {
     void d.reload();
   };
 
-  /** `unmounted`: sent by a card no longer on screen, so the selection stays where the user has gone since. */
-  const answer = async (q: Question, answers: Record<string, string[]>, unmounted = false) => {
+  /** `unmounted`: sent by a card no longer on screen, so the selection stays where the user has gone since. `done`: the notice. */
+  const answer = async (q: Question, answers: Record<string, string[]>, unmounted = false, done: string = i18next.t('tasks:actions.answered', { answer: Object.values(answers).flat()[0] ?? '' })) => {
     let resume: (() => Promise<void>) | undefined;
     try {
       ({ resume } = await sendAnswer(q, answers));
@@ -259,7 +251,7 @@ export function createTasksActions(d: ActionDeps) {
     resolve(q.id);
     if (!unmounted) leave(q.id);
     toast(
-      i18next.t('tasks:actions.answered', { answer: Object.values(answers).flat()[0] ?? '' }),
+      done,
       resume && { action: { label: i18next.t('common:actions.continue'), onClick: () => void send(resume, i18next.t('tasks:actions.resumed')) } },
     );
     void d.reload();
@@ -272,7 +264,10 @@ export function createTasksActions(d: ActionDeps) {
     review,
     answer,
     /** An approval card's verdict: a broker approval is decided, a role's exact-call approval answered. */
-    decideAsk: (item: AskItem, v: Verdict, mode?: string, reason?: string) => (item.kind === 'approval' ? approve(item, v, mode, reason) : answer(item, askAnswer(item, v))),
+    decideAsk: (item: AskItem, v: Verdict, mode?: string, reason?: string) => {
+      if (item.kind === 'approval') return approve(item, v, mode, reason);
+      return answer(item, roleView(item).action(v).answers, false, i18next.t(v === 'deny' ? 'tasks:actions.denied' : 'tasks:actions.approved', { session: i18next.t('common:nav.operator') }));
+    },
     cancelQuestion: async (q: Question) => {
       if (!(await send(() => post(`/agent/interactions/${seg(q.id)}/dismiss`, interactionDismiss(q)), i18next.t('tasks:actions.questionCanceled')))) return;
       resolve(q.id);

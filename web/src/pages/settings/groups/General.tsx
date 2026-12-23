@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import { capHideText, loginOnText, reduceMotionInfoText, systemSettingsText, winBgInfoText } from '../../../bridge/platformText';
-import { Fold, RadioDot, RadioDotGroup, Switch } from '../../../ui';
+import { RadioDot, RadioDotGroup, Switch } from '../../../ui';
 import { bridgeReason } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
@@ -144,49 +144,43 @@ export function GeneralGroup() {
           desc={t('general.sysnotifyDesc')}
           control={<Switch checked={model.value('sysnotify') === true} label={labelOf('sysnotify')} disabled={ro} onChange={(on) => void sysNotify(on)} />}
         />
-        <Fold
-          label={t('notifyTable.title')}
-          summary={kinds.map((id) => t(`general.notify.${id}.label`)).join(' │ ')}
-          autoOpen={NOTIFY.some((id) => id === hl)}
-        >
-          <Slab id="n_done" label={t('notifyTable.title')}>
-            {/* One radio group per kind; each dot's name carries its column's level, so the head is not read out. */}
-            <div className={styles.mx} role="group" aria-label={t('general.notifyAll')}>
-              <span className={styles.mxHead} aria-hidden="true">
-                <span />
-                {notifyLevels.map((o) => (
-                  <span key={o.value}>{o.label}</span>
-                ))}
-              </span>
-              {kinds.map((id) => {
-                const label = t(`general.notify.${id}.label`);
-                const note = t(`general.notify.${id}.note`);
-                const value = model.value(id);
-                const known = notifyLevels.some((o) => o.value === value);
-                return (
-                  <RadioDotGroup key={id} label={label} id={id === 'n_done' ? undefined : `set-${id}`} className={styles.mxRow} data-row={id}>
-                    <span className={[styles.mxK, hl === id && rows.hl].filter(Boolean).join(' ')}>
-                      {label}
-                      <small>{note}</small>
+        <Slab id="n_done" label={t('notifyTable.title')}>
+          {/* One radio group per kind; each dot's name carries its column's level, so the head is not read out. */}
+          <div className={styles.mx} role="group" aria-label={t('general.notifyAll')}>
+            <span className={styles.mxHead} aria-hidden="true">
+              <span />
+              {notifyLevels.map((o) => (
+                <span key={o.value}>{o.label}</span>
+              ))}
+            </span>
+            {kinds.map((id) => {
+              const label = t(`general.notify.${id}.label`);
+              const note = t(`general.notify.${id}.note`);
+              const value = model.value(id);
+              const known = notifyLevels.some((o) => o.value === value);
+              return (
+                <RadioDotGroup key={id} label={label} id={id === 'n_done' ? undefined : `set-${id}`} className={styles.mxRow} data-row={id}>
+                  <span className={[styles.mxK, hl === id && rows.hl].filter(Boolean).join(' ')}>
+                    {label}
+                    <small>{note}</small>
+                  </span>
+                  {notifyLevels.map((o, i) => (
+                    <span key={o.value} className={styles.mxCell}>
+                      <RadioDot
+                        label={t('general.notifyCell', { kind: label, level: o.label })}
+                        checked={value === o.value}
+                        tabStop={known ? value === o.value : i === 0}
+                        disabled={ro}
+                        onSelect={() => model.set(id, o.value)}
+                      />
                     </span>
-                    {notifyLevels.map((o, i) => (
-                      <span key={o.value} className={styles.mxCell}>
-                        <RadioDot
-                          label={t('general.notifyCell', { kind: label, level: o.label })}
-                          checked={value === o.value}
-                          tabStop={known ? value === o.value : i === 0}
-                          disabled={ro}
-                          onSelect={() => model.set(id, o.value)}
-                        />
-                      </span>
-                    ))}
-                  </RadioDotGroup>
-                );
-              })}
-            </div>
-            {kindsOff > 0 && <div className={band.fold}>{t('settings:fold.notify', { count: kindsOff })}</div>}
-          </Slab>
-        </Fold>
+                  ))}
+                </RadioDotGroup>
+              );
+            })}
+          </div>
+          {kindsOff > 0 && <div className={band.fold}>{t('settings:fold.notify', { count: kindsOff })}</div>}
+        </Slab>
       </SetSection>
     </>
   );

@@ -10,7 +10,7 @@ import type { RuntimeChildState, RuntimeService } from '../../../bridge/runtimeS
 import type { VisualStateKey } from '../../../domain/states';
 import { pluginKey, usePlugins } from '../../../shell/plugins';
 import { voiceInterface, voiceLamp, VOICE_INTERFACES, type VoiceInterface } from '../../../domain/voiceState';
-import { Btn, Field, IconBtn, InfoTip, RadioDot, Select, StatusTag, Table, TableCell, TableHead, TableRow, useCompact } from '../../../ui';
+import { Btn, Field, IconBtn, Select, StatusTag, useCompact } from '../../../ui';
 import { GameSeg } from '../../../ui/game';
 import { useSettings } from '../ctx';
 import { draftOf, problem, recordOf, serviceName, serviceRow, type ServiceDraft } from '../servicesDraft';
@@ -102,7 +102,7 @@ export function ServicesGroup({ ids, records, runtimes, disabled, components, ..
   return (
     <>
       {ids.map((id) => {
-        if (id === 'tts') return <VoiceCard key={id} use={t(`services.use.${id}`)} records={records} runtimes={runtimes} disabled={disabled} components={components} {...on} />;
+        if (id === 'tts') return <VoiceCard key={id} records={records} runtimes={runtimes} disabled={disabled} components={components} {...on} />;
         const fold = folded(id);
         return fold ? (
           <div key={id} id={`set-${serviceRow(id)}`} className={band.fold} data-row={serviceRow(id)} data-nav-target={`set-${serviceRow(id)}`}>
@@ -331,12 +331,11 @@ function Service({ id, use, record, runtime, components, ...run }: ServiceProps)
   );
 }
 
-type VoiceCardProps = RunProps & Pick<ServicesGroupProps, 'records' | 'runtimes' | 'components'> & { use: string };
+type VoiceCardProps = RunProps & Pick<ServicesGroupProps, 'records' | 'runtimes' | 'components'>;
 
-function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProps) {
+function VoiceCard({ records, runtimes, components, ...run }: VoiceCardProps) {
   const { t } = useTranslation(['settingsGroups', 'common']);
-  const { model, ro, hl, diag, goPage } = useSettings();
-  const compact = useCompact();
+  const { model, ro, diag, goPage } = useSettings();
   // An interface that also runs built in goes back to it when its service's address is removed, so 应用 keeps a voice that works.
   const removed = () => via?.builtin && setProvider(via.builtin);
   const cards: Record<VoiceService, ReturnType<typeof useServiceDraft>> = {
@@ -483,84 +482,37 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
     </>
   );
 
-  if (compact) {
-    const est = picked && estimate(picked);
-    return (
-      <section id={`set-${serviceRow('tts')}`} aria-label={t('services.voice')} data-row={serviceRow('tts')} data-nav-target={`set-${serviceRow('tts')}`}>
-        <SetRow
-          id="voiceProvider"
-          title={labelOf('voiceProvider')}
-          desc={picked ? t(`services.interface.${picked}`) : undefined}
-          info={t('breeze.estimateInfo')}
-          control={
-            <Select
-              label={t('services.interfaceLabel')}
-              value={picked ?? ''}
-              options={VOICE_INTERFACES.map((i) => ({ value: i.value, label: i.label }))}
-              disabled={ro || model.applying}
-              onChange={(v) => v !== picked && pick(v as VoiceInterface)}
-            />
-          }
-        />
-        <div className={styles.state}>
-          <StatusTag state={tone} label={text} />
-          {est && <span className={styles.est}>{est}</span>}
-          {mark && (
-            <span className={rows.mark} data-k="draft">
-              {mark}
-            </span>
-          )}
-          {id && runState.controls}
-        </div>
-        {id && runState.note && <p className={styles.stateNote}>{runState.note}</p>}
-        {runMode}
-        {how}
-      </section>
-    );
-  }
-
+  const est = picked && estimate(picked);
   return (
-    <Card row={serviceRow('tts')} name={t('services.voice')} use={use} mark={mark} note={id ? runState.note : ''} ctl={id ? runState.controls : null}>
-      <div className={styles.body}>
-        <div id="set-voiceProvider" data-row="voiceProvider" data-nav-target="set-voiceProvider" className={hl === 'voiceProvider' ? rows.hl : undefined}>
-          <Table
+    <section id={`set-${serviceRow('tts')}`} aria-label={t('services.voice')} data-row={serviceRow('tts')} data-nav-target={`set-${serviceRow('tts')}`}>
+      <SetRow
+        id="voiceProvider"
+        title={labelOf('voiceProvider')}
+        desc={picked ? t(`services.interface.${picked}`) : undefined}
+        info={t('breeze.estimateInfo')}
+        control={
+          <Select
             label={t('services.interfaceLabel')}
-            selected={picked}
-            // 应用 saves the provider it started with; a pick while it runs would be overwritten.
-            onSelect={(v) => !ro && !model.applying && v !== picked && pick(v as VoiceInterface)}
-            head={
-              <TableHead>
-                <TableCell head />
-                <TableCell head>
-                  {t('services.table.interface')} <InfoTip>{t('breeze.estimateInfo')}</InfoTip>
-                </TableCell>
-                <TableCell head>{t('services.table.desc')}</TableCell>
-                <TableCell head>{t('shared.table.status')}</TableCell>
-              </TableHead>
-            }
-          >
-            {VOICE_INTERFACES.map((i) => {
-              const on = picked === i.value;
-              const est = estimate(i.value);
-              return (
-                <TableRow key={i.value} id={i.value}>
-                  <TableCell>
-                    <RadioDot size="sm" checked={on} label={i.label} disabled={ro || model.applying} />
-                  </TableCell>
-                  <TableCell>
-                    {i.label}
-                    {est && <span className={styles.est}>{est}</span>}
-                  </TableCell>
-                  <TableCell>{t(`services.interface.${i.value}`)}</TableCell>
-                  <TableCell>{on && <StatusTag state={tone} label={text} />}</TableCell>
-                </TableRow>
-              );
-            })}
-          </Table>
-        </div>
-        {runMode}
-        {how}
+            value={picked ?? ''}
+            options={VOICE_INTERFACES.map((i) => ({ value: i.value, label: i.label }))}
+            disabled={ro || model.applying}
+            onChange={(v) => v !== picked && pick(v as VoiceInterface)}
+          />
+        }
+      />
+      <div className={styles.state}>
+        <StatusTag state={tone} label={text} />
+        {est && <span className={styles.est}>{est}</span>}
+        {mark && (
+          <span className={rows.mark} data-k="draft">
+            {mark}
+          </span>
+        )}
+        {id && runState.controls}
       </div>
-    </Card>
+      {id && runState.note && <p className={styles.stateNote}>{runState.note}</p>}
+      {runMode}
+      {how}
+    </section>
   );
 }

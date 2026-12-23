@@ -9,7 +9,7 @@ import { CHAR_SETTINGS_KEY } from '../../features/character/usePreview';
 import { readModels, readScopes } from './api';
 import { demoDiag } from './demoInit';
 import { diagView } from './diag';
-import { loadNative } from './native';
+import { loadNative, SCHEMA_QUERY } from './native';
 import type { WireDiagSlice, WireModelSettings } from './wire';
 import type { WireDiagState } from '../../domain/wire';
 import { useAgentdConnection } from '../../data/agentdConnection';
@@ -28,12 +28,8 @@ export function useSettingsData(demo: string | null) {
   const fake = import.meta.env.MODE !== 'app' && !window.agenticComplex;
   const plugins = usePlugins();
 
-  const native = useQuery({ queryKey: CHAR_SETTINGS_KEY, queryFn: () => loadNative(bridge), ...once });
-  const schema = useQuery({
-    queryKey: ['settings', 'schema'],
-    queryFn: async () => Object.fromEntries((await bridge.settings.schema()).map((r) => [r.id, r])),
-    ...once,
-  });
+  const native = useQuery({ queryKey: CHAR_SETTINGS_KEY, queryFn: () => loadNative(qc), ...once });
+  const schema = useQuery({ ...SCHEMA_QUERY, ...once });
   const connection = useAgentdConnection();
   const runtime = useRuntimePublic({ demo });
   const models = useQuery({ queryKey: ['settings', 'models'], queryFn: () => (fake && demo ? get<WireModelSettings>(`/model/settings?demo=${demo}`) : readModels()), enabled: plugins.light_ai, ...once,

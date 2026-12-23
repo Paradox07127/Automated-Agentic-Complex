@@ -1,11 +1,10 @@
 // Tasks data, local overrides and actions behind the task page's 进行中 and 已完成.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { Delivery } from '../../domain';
 import type { DemoState } from '../../shell/demo';
 import { joinTasks, PENDING_KEY, usePending, type PendingBase, type TasksList, type TasksListPage } from '../../data/tasksBase';
 import { createTasksActions, type DecideFailCode } from './actions';
-import { useClock, useReceipts } from './live';
+import { useClock } from './live';
 import { deriveView, emptyLocal, withFeed, type TasksLocal } from './model';
 import { runGroups } from './rows';
 import { useKernelName, useTasksFeed, useTasksList, type TaskExtras } from './useTasksData';
@@ -70,17 +69,6 @@ export function useTaskDesk(state: DemoState | null, demo: string | null, select
   const listData = loading ? undefined : state === 'empty' ? EMPTY_LIST : list.data;
   const pendData = loading ? undefined : state === 'empty' ? NO_PENDING : pend.data;
   const data = useMemo(() => (listData || pendData ? withFeed(joinTasks(listData ?? EMPTY_LIST, pendData ?? NO_PENDING), plans, tools) : null), [listData, pendData, plans, tools]);
-  // A receipt's reply carries the delivery's next revision; put it where the next decision reads it, unless a newer or redacted copy is there.
-  const patchDelivery = useCallback(
-    (d: Delivery) => {
-      const older = (x: Delivery) => x.id === d.id && d.revision > x.revision && !x.redacted;
-      queryClient.setQueriesData<TasksListPage>({ queryKey: ['tasks-page', roleFail, demo] }, (b) =>
-        b ? { ...b, deliveries: b.deliveries.map((x) => (older(x) ? d : x)), tasks: b.tasks.map((t) => (t.delivery && older(t.delivery) ? { ...t, delivery: d } : t)) } : b,
-      );
-    },
-    [queryClient, roleFail, demo],
-  );
-  const receipt = useReceipts(data?.deliveries ?? [], patchDelivery, reload);
   const [local, setLocal] = useState<TasksLocal>(emptyLocal);
   // A failed decision belongs to the task it was sent for; another task's detail does not show it.
   const [decided, setDecided] = useState<{ sel: string | null; code: DecideFailCode } | null>(null);
@@ -121,7 +109,6 @@ export function useTaskDesk(state: DemoState | null, demo: string | null, select
     view,
     listReady: listData != null,
     reload,
-    receipt,
     /** 进行中's groups. */
     runs,
     actions,

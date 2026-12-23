@@ -8,7 +8,6 @@ import { formatDuration, type Question, type Task } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { verifyText } from '../../domain/errorText';
 import { unmarked } from '../../domain/markers';
-import { useDeliveryVisibility } from '../../features/delivery';
 import { canContinue, RejectBox } from '../../features/task';
 import { Btn, Field, Fold, Pill, SecHead, Spinner, type PillProps } from '../../ui';
 import { KitGlyph } from '../../ui/game';
@@ -52,7 +51,6 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
   const extras = useTaskExtras(task).data;
   const jobReason = useJobReason(task);
   const { stopped, asks, questions, latest, review, codeReview } = waitsOf(view, task);
-  const visible = useDeliveryVisibility<HTMLDivElement>(latest, desk.receipt, 'viewed');
   const eff = view.effective[task.id];
   const decideFail = desk.decideFailFor(task.id);
   const stoppedAt = view.stopped[task.id] ?? null;
@@ -253,9 +251,8 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
           </div>
         )}
       </div>
-      {/* The reward strip is a box with layout: the viewed receipt watches it. */}
       {latest != null && (
-        <div ref={visible} className={styles.rw}>
+        <div className={styles.rw}>
           <Artifacts
             delivery={latest}
             canReveal={getBridge().capabilities.revealInFinder}

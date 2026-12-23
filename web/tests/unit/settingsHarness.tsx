@@ -15,6 +15,7 @@ import { useServices } from '../../src/pages/settings/groups/ServicesData';
 import { useSettingsModel, type ModelInit } from '../../src/pages/settings/model';
 import { useRowShown } from '../../src/pages/settings/registry';
 import { pluginKey, usePlugins } from '../../src/shell/plugins';
+import { SRowCompactScope } from '../../src/ui';
 
 const DIAG = diagView(null);
 
@@ -53,7 +54,7 @@ export function FeatureRows() {
       {ids
         .filter((id) => (model.vals[pluginKey(id)] === true || running[id]) && shown(pluginKey(id)))
         .map((id) => (
-          <FeatureSettings key={id} plugin={id} services={services} components={components} />
+          <SRowCompactScope key={id}><FeatureSettings plugin={id} services={services} components={components} /></SRowCompactScope>
         ))}
     </FeatureServices.Provider>
   );

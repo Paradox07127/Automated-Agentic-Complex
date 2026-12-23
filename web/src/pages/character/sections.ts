@@ -39,8 +39,8 @@ export const LOOK_SECTIONS: ReadonlySet<SectionId> = new Set(['render/light', 'r
 
 export type Impact = 'gpu' | 'gpuSmall' | 'gpuParticles' | 'memory' | 'look';
 
-/** A section's 自定义 fold: these rows, shut while the `tier` row holds a preset rather than `custom`; a row with an impact is tagged with it. */
-export const CUSTOM_FOLD: { section: SectionId; tier: string; rows: Readonly<Record<string, Impact | null>> } = {
+/** The rows under a section's 自定义 heading, which its `tier` row's presets write; a row with an impact is tagged with it. */
+export const CUSTOM_ROWS: { section: SectionId; tier: string; rows: Readonly<Record<string, Impact | null>> } = {
   section: 'render/quality',
   tier: 'rnd.quality',
   rows: {

@@ -19,7 +19,7 @@ export const readFail = (e: unknown): string => {
 /** `watch`: false on 设置, whose page reads the same entry again on a change. */
 export function useCharSettings(enabled = true, watch = true) {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: KEY, queryFn: () => loadNative(getBridge()), enabled });
+  const q = useQuery({ queryKey: KEY, queryFn: () => loadNative(qc), enabled });
   // A menu changed config.json (e.g. 自由活动 flips beh.stay): read it again.
   useEffect(() => (watch ? getBridge().settings.onChange(() => void qc.invalidateQueries({ queryKey: KEY })) : undefined), [qc, watch]);
   const merge = (changes: Record<string, SettingValue>) => qc.setQueryData<Native>(KEY, (n) => n && { ...n, saved: { ...n.saved, ...changes } });

@@ -10,7 +10,6 @@ import i18next, { language } from '../../i18n';
 import { failure, saveModels, saveRuntime } from './api';
 import { modelsBody, modelVals, runtimeBody, runtimeVals, targetOf, type Handles, type Target, type Vals } from './fields';
 import type { Native } from './native';
-import { loadPendingRestart, PENDING_KEY, type Pending } from './pendingRestart';
 import { DELETE_WHAT, DRAFT_GROUP, labelOf } from './registry';
 import { applyService, serviceName, serviceOf, type ServiceDraft, type ServiceRejected } from './servicesDraft';
 import type { WireModelSettings } from './wire';
@@ -36,7 +35,6 @@ export interface ToastSpec {
 }
 
 export interface ModelInit {
-  pending?: string[];
   draft?: Vals;
   confirm?: ConfirmSpec;
 }
@@ -70,6 +68,9 @@ function deleteConfirm(id: string, onConfirm: ConfirmSpec['onConfirm'], count?: 
 const VOICE_PROVIDER = 'voiceProvider';
 const VOICE_PLUGIN = 'plugins.voice';
 
+/** When each row that restarts the backend was last saved, until a newer agentd runs; 设置 and 功能 read one record. */
+let restartingRows: Readonly<Record<string, number>> = {};
+
 export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
   const bridge = getBridge();
   const [vals, setVals] = useState<Vals>(() => ({
@@ -78,10 +79,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     ...(src.models && modelVals(src.models)),
   }));
   const [draft, setDraft] = useState<Vals>(init.draft ?? {});
-  // A demo's own pending rows are not stored.
-  const stored = useRef(init.pending === undefined);
-  const [pending, setPending] = useState<Record<string, Pending>>(() =>
-    init.pending ? Object.fromEntries(init.pending.map((id) => [id, { at: appNow(), old: false }])) : loadPendingRestart());
+  const [pending, setPending] = useState(restartingRows);
   const [ok, setOk] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmSpec | null>(init.confirm ?? null);
   const [toast, setToast] = useState<ToastSpec | null>(null);
@@ -103,11 +101,9 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
   useEffect(() => {
     const started = src.agentdStartedAt;
     if (started == null) return;
-    setPending((p) => (Object.values(p).some((e) => e.at < started) ? Object.fromEntries(Object.entries(p).filter(([, e]) => e.at >= started)) : p));
+    setPending((p) => (Object.values(p).some((at) => at < started) ? Object.fromEntries(Object.entries(p).filter(([, at]) => at >= started)) : p));
   }, [src.agentdStartedAt]);
-  useEffect(() => {
-    if (stored.current) localStorage.setItem(PENDING_KEY, JSON.stringify(pending));
-  }, [pending]);
+  useEffect(() => void (restartingRows = pending), [pending]);
 
   // The compatible API's address last shown and, once it moved while agentd held the key, that agentd start, or 'gone' once a read says the key was dropped.
   const [llmKey, setLlmKey] = useState<{ endpoint: string; moved: { at: number | null } | 'gone' | null } | null>(null);
@@ -138,8 +134,6 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
       const failed = { saved: false, notApplied: false };
       const rows = s.current.native?.rows ?? {};
       const restart = Object.keys(changes).filter((id) => rows[id]?.restart === 'backend');
-      // Read before the save: config.json's change notice may refresh `vals` while it is out.
-      const before = Object.fromEntries(restart.map((id) => [id, now.current[id] ?? rows[id]!.default]));
       let res;
       try {
         res = await bridge.settings.save(changes);
@@ -152,17 +146,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
         return failed;
       }
       setVals((v) => ({ ...v, ...changes }));
-      if (restart.length)
-        setPending((p) => {
-          const next = { ...p };
-          for (const id of restart) {
-            const old = p[id]?.old ?? before[id]!;
-            // Back to the value the backend runs with: nothing waits.
-            if (changes[id] === old) delete next[id];
-            else next[id] = { at: appNow(), old };
-          }
-          return next;
-        });
+      if (restart.length) setPending((p) => ({ ...p, ...Object.fromEntries(restart.map((id) => [id, appNow()])) }));
       if (res.notApplied.length) setToast({ message: i18next.t('settings:model.savedNeedsRestart', { list: res.notApplied.map(labelOf).join(i18next.t('settings:listSep')) }), severity: 'warning', persistent: true });
       return { saved: true, notApplied: res.notApplied.length > 0 };
     },
@@ -396,7 +380,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     setRejected({});
   }, []);
 
-  /** True once the shell took the restart; the waiting rows go when a newer agentd's start time arrives (`agentdStartedAt`). */
+  /** True once the shell took the restart; `pending` empties when a newer agentd's start time arrives (`agentdStartedAt`). */
   const restartBackend = useCallback(async (): Promise<boolean> => {
     setRestarting(true);
     try {

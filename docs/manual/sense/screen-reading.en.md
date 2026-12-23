@@ -137,7 +137,7 @@ How it differs from the other features:
 
 **She cannot point to a place**: first check whether it is a browser, then whether “Accessibility” is granted on the Mac.
 
-**It is on but does nothing**: if the Features page says “After restart”, the background service has not finished restarting. Wait a few seconds. If it stays that way, click “Restart Background Now”.
+**It is on but does nothing**: if the Features page says “After restart”, the background service has not finished restarting. Wait a few seconds. If it stays that way, right-click the app icon and choose “Restart Background Service and Operator”.
 
 ## Next
 

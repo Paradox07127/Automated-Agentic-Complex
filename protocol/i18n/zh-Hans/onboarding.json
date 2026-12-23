@@ -170,25 +170,9 @@
     "readFailed": "暂时读不到语音模型下载进度：{{reason}}。下载可能仍在进行，本页会继续读取，也可稍后回到此页查看"
   },
   "perm": {
-    "state": {
-      "granted": "已允许",
-      "denied": "未授权",
-      "notDetermined": "尚未请求",
-      "unsupported": "当前平台不支持",
-      "loading": "读取中",
-      "unread": "未能读取"
-    },
     "settingsWin": "系统「设置」",
     "settingsMac": "「系统设置」",
-    "opened": "已打开{{settings}} › {{perm}} │ 授权后返回本页面将自动重新检测",
-    "openFailed": "无法打开{{settings}}，请手动检查「{{perm}}」权限。",
-    "grantedNow": "{{perm}}：已授予，{{features}}现已可用",
-    "noPrompt": "{{perm}}：当前系统环境无法直接弹出授权窗口，请前往{{settings}}中开启",
-    "notGranted": "{{perm}}：未授予，可前往{{settings}}中开启",
-    "usedFor": "用于{{features}}",
-    "ask": "授权",
-    "noJump": "当前平台无法直接跳转，请手动打开系统隐私权限设置",
-    "openSettings": "前往系统设置"
+    "opened": "已打开{{settings}} › {{name}} │ 授权后返回本页面将自动重新检测"
   },
   "done": {
     "noCharTitle": "配置完成",

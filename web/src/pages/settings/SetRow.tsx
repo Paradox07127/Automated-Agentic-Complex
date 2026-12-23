@@ -79,11 +79,6 @@ function Row({ id, title, subtitle, desc, descTone, keepDesc, info, state, contr
               {t('marks.deletes')}
             </span>
           )}
-          {model.pending[id] && (
-            <span className={styles.mark} data-k="re">
-              {t('marks.restart')}
-            </span>
-          )}
           {id in model.draft && (
             <span className={styles.mark} data-k="draft">
               {t('marks.draft')}

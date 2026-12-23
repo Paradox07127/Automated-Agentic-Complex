@@ -88,8 +88,7 @@ class ServerSources:
         if controller is None:
             return None
         try:
-            return _deliveries(controller).receipt(delivery["delivery_id"], "presented",
-                                                   expected_revision=delivery["revision"], generation=delivery["generation"])
+            return _deliveries(controller).presented(delivery["delivery_id"], expected_revision=delivery["revision"], generation=delivery["generation"])
         except DeliveryError:
             return None
 

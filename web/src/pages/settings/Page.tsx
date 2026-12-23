@@ -23,7 +23,7 @@ import { startClip } from '../../ui/ToggleClip';
 import { ApplyBar } from './ApplyBar';
 import { runtimeView, SettingsCtx, type PageReset, type Reloadable, type SettingsCtxValue } from './ctx';
 import type { Target } from './fields';
-import { switchingText, useSwitching } from './flip';
+import { switchingText } from './flip';
 import { AboutGroup } from './groups/About';
 import { BehaviorGroup, RenderGroup } from './groups/Character';
 import { GeneralGroup } from './groups/General';
@@ -168,7 +168,6 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
   const nativeRead = nativeQ.data != null;
   const nativeRo = nativeErr && NATIVE_GROUPS.includes(group);
   const ro = (agentdOff && NEEDS_AGENTD.includes(group)) || nativeRo;
-  const switching = useSwitching(model);
 
   const { perms, recheckPerms } = usePerms(bridge);
   const [runtimeChecking, setRuntimeChecking] = useState(false);
@@ -374,9 +373,9 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
       </Region>
     );
   else if (agentdOff && NEEDS_AGENTD.includes(group))
-    body = switching.length ? (
+    body = Object.keys(model.pending).length ? (
       <>
-        <Banner severity="info" title={t('page.agentdTitle')} desc={switchingText(switching)} />
+        <Banner severity="info" title={t('page.agentdTitle')} desc={switchingText(model)} />
         <Group />
       </>
     ) : (

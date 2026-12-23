@@ -1,21 +1,20 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBridge, type CharacterEntry } from '../../bridge';
-import { hotkeyText, micOnlyText, pttKeyText, systemSettingsText } from '../../bridge/platformText';
+import type { CharacterEntry } from '../../bridge';
+import { hotkeyText, micOnlyText, pttKeyText } from '../../bridge/platformText';
 import type { VisualStateKey } from '../../domain/states';
 import { downloadSize, ttsText, voiceCauseUnknown, voiceLamp, voiceSource, voiceVerdict } from '../../domain/voiceState';
 import type { WireVoiceBase } from '../../domain/wire';
 import { FixActions } from '../../features/fix';
 import i18next from '../../i18n';
 import { usePlugins } from '../../shell/plugins';
-import { loadPendingRestart } from '../settings/pendingRestart';
 import { useSettings } from '../settings/ctx';
 import { jobFailure } from '../settings/groups/breezeLibrary';
 import { capsOf, useHotkeyRecorder } from '../settings/groups/Keys';
 import { Btn } from '../../ui';
 import { GameSeg, LoadBar, StatusLamp } from '../../ui/game';
-import { Dis, KeyCell } from '../settings/kit';
-import { PERM_TONE, permTip, useNoMicrophone, type PermRow } from '../settings/perms';
+import { KeyCell } from '../settings/kit';
+import { PermissionRow } from '../settings/PermissionRow';
+import { useNoMicrophone } from '../settings/perms';
 import { labelOf } from '../settings/registry';
 import { SetRow } from '../settings/SetRow';
 import { SetSection } from '../settings/SetSection';
@@ -95,7 +94,14 @@ function HerVoice({ v, her }: { v: GuideVoice; her: CharacterEntry | null }) {
   const { t } = useTranslation('onboarding');
   const { model, diag } = useSettings();
   if (her && !her.voice)
-    return <SetRow id="tts" title={t('voice.readsAloud', { name: her.name })} desc={t('voice.silentDesc')} control={<Dis>{t('voice.noVoice', { name: her.name })}</Dis>} />;
+    return <SetRow id="tts" title={t('voice.readsAloud', { name: her.name })} desc={t('voice.silentDesc')} control={
+      <span className={styles.silent}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path fillRule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zM6.6 8.7a6.5 6.5 0 0 0 8.7 8.7zM8.7 6.6l8.7 8.7a6.5 6.5 0 0 0-8.7-8.7z" fill="currentColor" />
+        </svg>
+        <span>{t('voice.noVoice', { name: her.name })}</span>
+      </span>
+    } />;
   const provider = diag.voiceSource?.provider ?? 'none';
   const voice = diag.voice;
   const mute = model.value('mute');
@@ -103,9 +109,6 @@ function HerVoice({ v, her }: { v: GuideVoice; her: CharacterEntry | null }) {
   const failed = v.test.state === 'bad';
   const verdict = !v.base && voice && mute === false && !failed ? voiceVerdict(voice, provider, null) : null;
   const lamp: [VisualStateKey, string] | null = failed ? ['broken', v.test.text] : voice ? voiceLamp(voice, null) : null;
-  // An interface switch saved in the settings runs only after a backend restart; an agentd started since runs it.
-  const switched = loadPendingRestart().voiceProvider;
-  const waiting = switched !== undefined && (diag.agentdStartedAt == null || switched.at >= diag.agentdStartedAt);
   return (
     <>
       <SetRow
@@ -144,7 +147,7 @@ function HerVoice({ v, her }: { v: GuideVoice; her: CharacterEntry | null }) {
           control={
             <>
               {!failed && voice && voiceCauseUnknown(voice) && <FixActions code={voice.reason!} ids={['copy_diagnostics']} />}
-              {provider !== 'none' && !waiting && <TestControl v={v} />}
+              {provider !== 'none' && <TestControl v={v} />}
             </>
           }
         />
@@ -156,44 +159,12 @@ function HerVoice({ v, her }: { v: GuideVoice; her: CharacterEntry | null }) {
 /** 你的声音: 按住说话's key and the permissions it needs, asked here only. */
 function YourVoice() {
   const { t } = useTranslation(['onboarding', 'common', 'settingsGroups']);
-  const { model, caps, perms, recheckPerms, ro } = useSettings();
-  const bridge = getBridge();
+  const { model, caps, perms, ro } = useSettings();
   const rec = useHotkeyRecorder();
   const recording = rec.recording === 'hk_ptt';
   const label = labelOf('hk_ptt');
   const combo = String(model.value('hk_ptt') ?? '');
-  const settingsName = systemSettingsText();
   const noMic = useNoMicrophone();
-  const openSettings = async (p: PermRow) => {
-    try {
-      await bridge.permissions.openSettings(p.kind);
-      model.notify({ message: t('perm.opened', { settings: settingsName, perm: p.label }), persistent: true });
-    } catch {
-      model.notify({ message: t('perm.openFailed', { settings: settingsName, perm: p.label }), severity: 'danger', persistent: true });
-    }
-  };
-  // macOS can still read 未决定 after its prompt (输入监控); a grant asked for here offers its system settings page from then on.
-  const [asked, setAsked] = useState<ReadonlySet<string>>(new Set());
-  const [asking, setAsking] = useState<string | null>(null);
-  const ask = async (p: PermRow) => {
-    if (asking !== null) return;
-    setAsking(p.kind);
-    setAsked((a) => new Set(a).add(p.kind));
-    let s;
-    try {
-      s = await bridge.permissions.request(p.kind);
-    } catch {
-      setAsking(null);
-      return model.notify({ message: t('perm.noPrompt', { perm: p.label, settings: settingsName }), severity: 'warning', persistent: true });
-    }
-    try {
-      await recheckPerms(p.kind);
-    } finally {
-      setAsking(null);
-    }
-    if (s === 'granted') model.notify({ message: t('perm.grantedNow', { perm: p.label, features: p.features.join(t('listSep')) }), severity: 'success' });
-    else model.notify({ message: t('perm.notGranted', { perm: p.label, settings: settingsName }), severity: 'warning', persistent: true });
-  };
   return (
     <>
       <SetRow
@@ -212,33 +183,7 @@ function YourVoice() {
       />
       {perms
         .filter((p) => GUIDE_PERMS.includes(p.kind) && p.state !== 'unsupported')
-        .map((p) => {
-          const tone = PERM_TONE[p.state];
-          const text = t(`perm.state.${p.state}`);
-          const known = p.state !== 'loading' && p.state !== 'unread';
-          const askable = p.state === 'notDetermined' && !asked.has(p.kind);
-          return (
-            <SetRow
-              key={p.kind}
-              id={p.kind}
-              title={p.label}
-              indent
-              info={[t('perm.usedFor', { features: p.features.join(t('listSep')) }), permTip(p.kind)].filter(Boolean).join(' │ ')}
-              control={
-                <>
-                  <StatusLamp size="sm" state={tone} label={text} />
-                  {askable && <Btn loading={asking === p.kind} disabled={asking !== null} onClick={() => void ask(p)}>{t('perm.ask')}</Btn>}
-                  {p.state === 'unread' && <Btn onClick={() => void recheckPerms(p.kind)}>{t('common:actions.retry')}</Btn>}
-                  {known && p.state !== 'granted' && !askable && (
-                    <Btn go disabled={!caps.systemSettings} disabledReason={t('perm.noJump')} onClick={() => void openSettings(p)}>
-                      {t('perm.openSettings')}
-                    </Btn>
-                  )}
-                </>
-              }
-            />
-          );
-        })}
+        .map((p) => <PermissionRow key={p.kind} p={p} guide />)}
     </>
   );
 }

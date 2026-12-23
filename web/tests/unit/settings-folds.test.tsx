@@ -26,9 +26,7 @@ afterEach(() => {
 });
 
 it.each([
-  [GeneralGroup, 'sysnotify', ['n_done', 'n_remind']],
   [BehaviorGroup, 'beh.steps', [...MORE_ROWS].filter((id) => id.startsWith('beh.'))],
-  [RenderGroup, 'rnd.quality', ['rnd.scale', 'rnd.sharpen']],
   [KernelGroup, 'capUsd', ['capTokens', 'unpricedIn']],
   [KeysGroup, 'hk_quick', ['hk_main', 'hk_cmdk']],
 ])('keeps the rows few change shut, and opens them for a search hit or a link: %o', async (Group, always, folded) => {
@@ -45,4 +43,12 @@ it.each([
     await open(id);
     expect(document.getElementById(`set-${id}`), id).not.toBeNull();
   }
+});
+
+it.each([
+  [GeneralGroup, ['n_done', 'n_remind']],
+  [RenderGroup, ['rnd.scale', 'rnd.sharpen']],
+])('shows the notice kinds and the custom quality rows without a click: %o', async (Group, ids) => {
+  render(<SettingsHost native={await demoNative(null)}><Group /></SettingsHost>);
+  for (const id of ids) await screen.findByText((_, e) => e?.id === `set-${id}`);
 });

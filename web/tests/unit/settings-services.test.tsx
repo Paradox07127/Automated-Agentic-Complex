@@ -9,6 +9,7 @@ import type { Native } from '../../src/pages/settings/native';
 import { ServicesGroup } from '../../src/pages/settings/groups/Services';
 import { ServiceCards, useServices } from '../../src/pages/settings/groups/ServicesData';
 import { applyService, type ServiceDraft } from '../../src/pages/settings/servicesDraft';
+import { SRowCompactScope } from '../../src/ui';
 import { pluginsOn, pluginsReset } from './plugins';
 import { SettingsHost } from './settingsHarness';
 import type { ServiceId, ServiceRecord } from '../../../protocol/ui-bridge/shell.mts';
@@ -44,7 +45,10 @@ const secret = (name: string, label: string) => within(card(name)).getByLabelTex
 const type = (el: Element, value: string) => fireEvent.change(el, { target: { value } });
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 const apply = () => click(screen.getByRole('button', { name: '应用' }));
-const pickInterface = (name: string) => click(within(within(card(VOICE)).getByRole('grid', { name: '语音合成接口' })).getByRole('radio', { name }));
+const pickInterface = async (name: string) => {
+  await click(within(card(VOICE)).getByRole('button', { name: '语音合成接口' }));
+  await click(screen.getByRole('option', { name }));
+};
 const pickMode = (iface: string, name: string) => click(within(within(card(VOICE)).getByRole('radiogroup', { name: `${iface} 运行方式` })).getByRole('radio', { name }));
 
 beforeEach(async () => {
@@ -170,7 +174,7 @@ describe('service cards', () => {
     const start = vi.spyOn(services, 'start');
     const restart = vi.spyOn(services, 'restart');
     function Cards() {
-      return <ServiceCards s={useServices()} ids={['tts', 'motion']} />;
+      return <SRowCompactScope><ServiceCards s={useServices()} ids={['tts', 'motion']} /></SRowCompactScope>;
     }
     draw(<Cards />);
     await click(await screen.findByRole('button', { name: '重启口型同步接口' }));
@@ -184,7 +188,7 @@ describe('service cards', () => {
     await bridge().services.save('tts', { ...OFF, mode: 'ssh', url: 'http://127.0.0.1:9880', ssh_host: 'gpu-box' });
     const stop = vi.spyOn(bridge().services, 'stop').mockResolvedValue({ ok: false, error: 'stop_failed', line: 'Connection refused' });
     function Cards() {
-      return <ServiceCards s={useServices()} ids={['tts']} />;
+      return <SRowCompactScope><ServiceCards s={useServices()} ids={['tts']} /></SRowCompactScope>;
     }
     draw(<Cards />);
     await click(await waitFor(() => screen.getByRole('button', { name: '停止口型同步接口' })));

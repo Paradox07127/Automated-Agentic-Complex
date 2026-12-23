@@ -130,7 +130,6 @@ export function fromDelivery(w: WireDelivery): Delivery {
     verification_source: verification(w.verification_source),
     produced_at: secToMs(w.produced_at),
     presented_at: secToMsOrNull(w.presented_at),
-    viewed_at: secToMsOrNull(w.viewed_at),
     decided_at: secToMsOrNull(w.decided_at),
     artifacts: w.artifacts.map(fromArtifact),
   };

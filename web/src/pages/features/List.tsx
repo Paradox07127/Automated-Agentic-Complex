@@ -18,7 +18,7 @@ import { sendsOf } from '../settings/Band';
 import { useSettings } from '../settings/ctx';
 import { useFeature } from '../settings/featureState';
 import { firstUse, useFirstUse } from '../settings/firstUse';
-import { kernelKnown, usePluginFlip, useSwitching } from '../settings/flip';
+import { kernelKnown, usePluginFlip, switchingOf } from '../settings/flip';
 import { permMissingText } from '../settings/perms';
 import { useVoiceBase } from '../settings/groups/BreezeModels';
 import { useMissing, VOICE_ENGINE } from '../settings/groups/Components';
@@ -72,7 +72,7 @@ function useFacts(id: PluginId): FeatureFact[] {
   const on = useSavedOn();
   const f = useFeature(id);
   const p = PLUGINS.find((x) => x.id === id)!;
-  const switching = useSwitching(model).find((s) => s.id === id);
+  const switching = switchingOf(model).find((s) => s.id === id);
   const facts: FeatureFact[] = [];
   const word = t(`feature.state.${f.state}`, { n: f.missing.length });
   const service = f.missing[0];

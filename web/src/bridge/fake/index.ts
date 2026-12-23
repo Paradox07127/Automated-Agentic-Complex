@@ -336,7 +336,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       usage: async () => fakeUsage(),
     },
     settings: {
-      // The demo copy of the native schema; `demo=configerr` rejects like an unreadable config.json, `demo=pending` reads web off, `plugins=` turns plug-ins on.
+      // The demo copy of the native schema; `demo=configerr` rejects like an unreadable config.json, `plugins=` turns plug-ins on.
       schema: async () => Object.values((await demoNative(hashQuery().get('demo'))).rows),
       read: async () => ({ saved: { ...(await demoNative(hashQuery().get('demo'))).saved, ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }, statuses: {}, statusActions: {} }),
       save: async (changes) => {

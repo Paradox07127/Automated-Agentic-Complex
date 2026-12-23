@@ -14,6 +14,7 @@ import { CmdPalette } from '../../src/shell/CmdPalette';
 import { Layout } from '../../src/shell/Layout';
 import { visibleRoutes } from '../../src/shell/registry';
 import { ToastHost } from '../../src/shell/toast';
+import { SRowCompactScope } from '../../src/ui';
 import { stubMatchMedia } from './mediaStub';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 import { SettingsHost } from './settingsHarness';
@@ -78,7 +79,7 @@ afterEach(() => {
 
 describe('GPT-SoVITS with 应用内置', () => {
   function Cards() {
-    return <ServiceCards s={useServices()} ids={['tts']} />;
+    return <SRowCompactScope><ServiceCards s={useServices()} ids={['tts']} /></SRowCompactScope>;
   }
   async function draw() {
     pluginsOn();
@@ -89,7 +90,10 @@ describe('GPT-SoVITS with 应用内置', () => {
     return host;
   }
   beforeEach(() => void render(<ToastHost />));
-  const pick = () => click(screen.getByRole('radio', { name: 'GPT-SoVITS 接口' }));
+  const pick = async () => {
+    await click(screen.getByRole('button', { name: '语音合成接口' }));
+    await click(screen.getByRole('option', { name: 'GPT-SoVITS 接口' }));
+  };
   const line = () => screen.getByRole('group', { name: 'GPT-SoVITS 引擎' });
 
   it('asks with the size, shows the progress, and saves the choice once, when the install is done', async () => {

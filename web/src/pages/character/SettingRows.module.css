@@ -103,6 +103,11 @@
   letter-spacing: 0.08em;
 }
 
+/* 自定义, over the quality rows a tier writes. */
+.item + .lookHead {
+  margin-top: var(--ef-sp-16);
+}
+
 .look > section:first-of-type {
   margin-top: 0;
 }

@@ -24,7 +24,7 @@ import { FeatureIcon, SideKV } from '../../ui/game';
 import { sendsOf, Why } from '../settings/Band';
 import { useSettings } from '../settings/ctx';
 import { useFeature } from '../settings/featureState';
-import { usePluginFlip, kernelKnown, useSwitching } from '../settings/flip';
+import { usePluginFlip, kernelKnown, switchingOf } from '../settings/flip';
 import { FirstUseLine } from '../settings/firstUse';
 import { permMissingText, unconfirmed } from '../settings/perms';
 import { type Components, useMissing } from '../settings/groups/Components';
@@ -133,7 +133,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
   const flip = usePluginFlip();
   const f = useFeature(id);
   const tableMissing = useMissing(CARD_TABLE);
-  const switching = useSwitching(model).find((s) => s.id === id);
+  const switching = switchingOf(model).find((s) => s.id === id);
   const p = PLUGINS.find((x) => x.id === id)!;
   const state = graph.nodes.find((n) => n.id === id)!.state;
   const pi = String(model.value('kernel') ?? runtime?.selected ?? 'pi') === 'pi';

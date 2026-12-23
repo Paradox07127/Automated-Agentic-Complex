@@ -125,7 +125,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
     if (target === 'models') loadModels();
   }, [loadModels]);
   const view = useMemo(() => diagView(diag), [diag]);
-  const model = useSettingsModel({ pending: [] }, { native, models, runtime, merge, reload: reloadTarget, agentdStartedAt: view.agentdStartedAt });
+  const model = useSettingsModel({}, { native, models, runtime, merge, reload: reloadTarget, agentdStartedAt: view.agentdStartedAt });
 
   const { setVals, notify, save } = model;
 
@@ -355,7 +355,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
       const before = new Map(permsNow.current.map((p) => [p.kind, p.state]));
       void recheckPerms().then(() => {
         for (const p of permsNow.current) {
-          if (GUIDE_PERMS.includes(p.kind) && p.state === 'granted' && before.get(p.kind) !== 'granted') toast(i18next.t('onboarding:perm.grantedNow', { perm: p.label, features: p.features.join(i18next.t('onboarding:listSep')) }), { severity: 'success' });
+          if (GUIDE_PERMS.includes(p.kind) && p.state === 'granted' && before.get(p.kind) !== 'granted') toast(i18next.t('settingsGroups:act.perm.granted', { name: p.label, features: p.features.join(i18next.t('onboarding:listSep')) }), { severity: 'success' });
         }
       });
       refresh();

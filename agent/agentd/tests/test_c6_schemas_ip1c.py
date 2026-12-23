@@ -151,7 +151,6 @@ class WriteBodiesTest(unittest.TestCase):
         delivery = deliveries.list(cursor=None, limit=50)["deliveries"][0]
         path = f"/agent/deliveries/{delivery['delivery_id']}"
         self.call("POST", path + "/opened", {"artifact_id": delivery["artifacts"][0]["artifact_id"]})
-        self.call("POST", path + "/presented", {"expected_revision": delivery["revision"], "generation": delivery["generation"]})
         delivery = deliveries.get(delivery["delivery_id"])
         self.call("POST", f"/agent/tasks/{delivery['canonical_task_id']}/accept",
                   {"expected_revision": delivery["revision"], "generation": delivery["generation"],

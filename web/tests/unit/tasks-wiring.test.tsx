@@ -4,10 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentdResponse } from '../../src/bridge/protocol';
 import type { TasksListPage } from '../../src/data/tasksBase';
 import { DOUBLE_CLICK_MS } from '../../src/features/approval/ApprovalCard';
-import { APPROVALS, atS, NOW, pick, QUESTIONS, WIRE_DELIVERIES, WIRE_INTERACTIONS, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
+import { APPROVALS, NOW, pick, QUESTIONS, WIRE_DELIVERIES, WIRE_INTERACTIONS, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
 import { A1, DLV_T1_V2, Q1, S_C07A, T1, T2, T3, T6 } from '../../src/mock/fixtures/ids';
 import { problemOf, submitDraft } from '../../src/pages/tasks/create';
 import { newDraft, type EditDraft } from '../../src/pages/tasks/draft';
+import { WIRE_INTERACTION_APPROVAL } from './interactionApproval';
 import { pluginsOn, pluginsReset } from './plugins';
 import { installBridge, mountTasksPage, row } from './tasksPageMount';
 
@@ -69,24 +70,11 @@ describe('stopping a task', () => {
 });
 
 describe('deciding a delivery', () => {
-  it('counts as viewed only when it is on screen, and is then accepted at the revision that receipt returned', async () => {
-    let show!: () => void;
-    vi.stubGlobal('IntersectionObserver', class {
-      constructor(on: IntersectionObserverCallback) { this.on = on; }
-      on: IntersectionObserverCallback;
-      observe(target: Element) { show = () => this.on([{ target, isIntersecting: true, intersectionRatio: 1 } as IntersectionObserverEntry], this as never); }
-      disconnect() {}
-    });
-    const { writes } = installBridge((m, p) =>
-      isList(m, p) ? listed(WIRE_TASK_ROWS.map((r) => (r.delivery?.delivery_id === DLV_T1_V2 ? { ...r, delivery: { ...r.delivery, viewed_at: null } } : r)))
-      : p.endsWith('/viewed') ? { status: 200, body: { delivery: { ...V2, revision: V2.revision + 1, viewed_at: atS(14, 32) } } } : null);
+  it('opening a delivery writes nothing, and it is accepted at the revision listed', async () => {
+    const { writes } = installBridge();
     mountTasksPage(`&sel=${T1}`);
-    await key(/接受/);
-    expect(writes()).toEqual([]);
-    await act(async () => show());
-    expect(writes().map((c) => c.path)).toEqual([`/agent/deliveries/${DLV_T1_V2}/viewed`]);
     fireEvent.click(await key(/接受/));
-    await waitFor(() => expect(writes().at(-1)).toEqual({ method: 'POST', path: `/agent/tasks/${T1}/accept`, body: { expected_revision: V2.revision + 1, generation: V2.generation, delivery_id: DLV_T1_V2 } }));
+    await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/agent/tasks/${T1}/accept`, body: { expected_revision: V2.revision, generation: V2.generation, delivery_id: DLV_T1_V2 } }]));
   });
 
   it('驳回 needs a requirement, then sends the rejection and the note she continues from', async () => {
@@ -129,26 +117,6 @@ describe('deciding a delivery', () => {
     fireEvent.click(row(T1)!);
     expect(await screen.findByText('此版本已处理')).toBeTruthy();
   });
-
-  it('a late receipt reply does not bring back a delivery taken back meanwhile', async () => {
-    let show!: () => void;
-    vi.stubGlobal('IntersectionObserver', class {
-      constructor(on: IntersectionObserverCallback) { show = () => on([{ target: document.querySelector('[class*="rw"]'), isIntersecting: true, intersectionRatio: 1 } as unknown as IntersectionObserverEntry], this as never); }
-      observe() {}
-      disconnect() {}
-    });
-    let land!: (r: AgentdResponse<unknown>) => void;
-    installBridge((m, p) =>
-      isList(m, p) ? listed(WIRE_TASK_ROWS.map((r) => (r.delivery?.delivery_id === DLV_T1_V2 ? { ...r, delivery: { ...r.delivery, viewed_at: null } } : r)))
-      : p.endsWith('/viewed') ? new Promise((r) => (land = r)) : null);
-    const { client } = mountTasksPage(`&sel=${T1}`);
-    await key(/接受/);
-    await act(async () => show());
-    act(() => void client.setQueriesData<TasksListPage>({ queryKey: ['tasks-page'] }, (b) => b?.deliveries && { ...b, deliveries: b.deliveries.map((d) => (d.id === DLV_T1_V2 ? { ...d, revision: d.revision + 2, redacted: true, artifacts: [] } : d)) }));
-    expect(await screen.findByText(/该版本已撤回/)).toBeTruthy();
-    await act(async () => land({ status: 200, body: { delivery: { ...V2, revision: V2.revision + 1, viewed_at: atS(14, 32) } } }));
-    expect(screen.getByText(/该版本已撤回/)).toBeTruthy();
-  });
 });
 
 describe('approvals and questions', () => {
@@ -165,6 +133,27 @@ describe('approvals and questions', () => {
     await act(() => new Promise((r) => setTimeout(r, DOUBLE_CLICK_MS)));
     fireEvent.click(within(card).getByRole('button', { name: /^确认批准/ }));
     await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/approvals/${A1}/decision`, body: { generation: pick(APPROVALS, A1).generation, decision: 'allow' } }]));
+  });
+
+  it.each([
+    ['允许', '本对话都允许', '拒绝'],
+    ['Allow', 'Allow for this conversation', 'Deny'],
+    ['許可', 'この会話では常に許可', '拒否'],
+  ])("sends a role approval's verdict as agentd's own label (%s), and says it in the page's words", async (...labels) => {
+    const ask = { ...WIRE_INTERACTION_APPROVAL, data: { ...WIRE_INTERACTION_APPROVAL.data!, questions: [{ id: 'decision', question: '?', options: labels.map((label) => ({ label })) }], approval_answers: ['allow', 'allow_session', 'deny'] } };
+    for (const [i, label] of labels.entries()) {
+      const { writes } = installBridge((m, p) => {
+        if (m === 'GET' && p === '/agent/interactions') return { status: 200, body: { requests: [ask] } };
+        return m === 'POST' ? { status: 200, body: { ...ask, state: 'answered' } } : null;
+      });
+      mountTasksPage(`&sel=${T3}`);
+      const button = await screen.findByRole('button', { name: i === 2 ? /^拒绝/ : /^批准/ });
+      if (i === 1) fireEvent.click(screen.getByRole('checkbox'));
+      fireEvent.click(button);
+      await waitFor(() => expect(writes()).toMatchObject([{ path: `/agent/interactions/${ask.request_id}/answer`, body: { answers: { decision: [label] } } }]));
+      if (i < 2) cleanup();
+    }
+    await waitFor(() => expect([...document.querySelectorAll('[data-stub="Toast"]')].map((el) => el.textContent)).toEqual(['已批准 │ 角色', '已批准 │ 角色', '已拒绝 │ 角色']));
   });
 
   it('a pick on her question sends that answer', async () => {

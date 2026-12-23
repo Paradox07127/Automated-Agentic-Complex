@@ -55,16 +55,11 @@ class DeliveryTests(unittest.TestCase):
     def version(delivery):
         return {'expected_revision': delivery['revision'], 'generation': delivery['generation']}
 
-    def test_presented_and_viewed_are_distinct_idempotent_and_never_accept(self):
+    def test_a_delivery_shown_on_the_desktop_is_never_accepted_by_it(self):
         job, delivery = self.produce_job()
         self.assertEqual(delivery['state'], 'produced')
-        presented = self.service.receipt(delivery['delivery_id'], 'presented', **self.version(delivery))
-        self.assertIsNotNone(presented['presented_at']); self.assertIsNone(presented['viewed_at'])
-        again = self.service.receipt(delivery['delivery_id'], 'presented', **self.version(presented))
-        self.assertEqual(again['revision'], presented['revision'])
-        viewed = self.service.receipt(delivery['delivery_id'], 'viewed', **self.version(presented))
-        self.assertEqual(viewed['state'], 'viewed'); self.assertIsNotNone(viewed['viewed_at'])
-        self.assertIsNone(viewed['decision_source'])
+        presented = self.service.presented(delivery['delivery_id'], **self.version(delivery))
+        self.assertEqual((presented['state'], presented['decision_source']), ('presented', None))
         self.assertEqual(self.jobs.get(job['job_id'])['state'], 'needs_review')
         self.assertEqual(self.tasks.get(job['task_id'])['state'], 'needs_review')
 

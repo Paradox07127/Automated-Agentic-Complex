@@ -76,8 +76,7 @@ describe('CharGroup', () => {
   it('keeps the saved value and says so when a save is refused', async () => {
     vi.spyOn(getBridge().settings, 'save').mockResolvedValue({ restart: 'none', notApplied: [], error: 'authored: The file couldn’t be saved.' });
     view('render');
-    fireEvent.click(await screen.findByRole('button', { name: /^自定义/ }));
-    const bloom = screen.getByRole('switch', { name: '泛光' });
+    const bloom = await screen.findByRole('switch', { name: '泛光' });
     fireEvent.click(bloom);
     await waitFor(() => expect(toast).toHaveBeenCalledWith('未能保存「泛光」：桌面端没有接受这次修改', expect.anything()));
     expect(bloom.getAttribute('aria-checked')).toBe('true');
@@ -121,8 +120,7 @@ describe('CharGroup', () => {
 
   it('undoes one row of the tier alone when another row of the tier has changed since, so that change stays', async () => {
     view('render');
-    fireEvent.click(await screen.findByRole('button', { name: /^自定义/ }));
-    const bloom = screen.getByRole('switch', { name: '泛光' });
+    const bloom = await screen.findByRole('switch', { name: '泛光' });
     const save = vi.spyOn(getBridge().settings, 'save');
     fireEvent.click(bloom);
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^已保存/), { action: expect.objectContaining({ label: '撤销' }) }));

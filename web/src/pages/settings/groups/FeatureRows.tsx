@@ -8,7 +8,7 @@ import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { unreadText } from '../diag';
 import { ExcludeList } from '../ExcludeList';
-import { useSwitching } from '../flip';
+import { switchingOf } from '../flip';
 import { optionsOf } from '../native';
 import { labelOf, useRowShown } from '../registry';
 import { RowSource } from '../RowSource';
@@ -64,7 +64,7 @@ function BriefRows() {
   const [reads, setReads] = useState(0);
   const [reading, setReading] = useState(false);
   // The backend restarting into 每日简报 answers no brief settings: read again once the restart is over.
-  const turning = useSwitching(model).some((s) => s.id === 'daily_brief' && s.on);
+  const turning = switchingOf(model).some((s) => s.id === 'daily_brief' && s.on);
 
   useEffect(() => {
     if (!briefsOn) return;

@@ -120,14 +120,16 @@ describe('首次设置', () => {
     await waitFor(() => expect(steps()).toEqual(['inspect', 'start']));
   });
 
-  it('asks the system for a permission only when its 授权 is pressed', async () => {
+  it('asks the system for a permission only when its 请求授权 is pressed, then opens the drag card when that did not grant it', async () => {
     const request = vi.fn();
-    open({}, (fake) => ({ permissions: { ...fake.permissions, request: (kind) => (request(kind), fake.permissions.request(kind)) } }));
+    const guide = vi.fn(async () => 'granted' as const);
+    open({}, (fake) => ({ permissions: { ...fake.permissions, request: (kind) => (request(kind), fake.permissions.request(kind)), guide } }));
     await toStep(3);
-    const key = within(await screen.findByRole('group', { name: '输入监控' })).getByRole('button', { name: '授权' });
+    const key = within(await screen.findByRole('group', { name: '输入监控' })).getByRole('button', { name: '请求授权' });
     expect(request).not.toHaveBeenCalled();
     fireEvent.click(key);
-    await waitFor(() => expect(request.mock.calls).toEqual([['inputMonitoring']]));
+    await waitFor(() => expect(guide).toHaveBeenCalledWith('inputMonitoring', expect.anything()));
+    expect(request.mock.calls).toEqual([['inputMonitoring']]);
   });
 
   it('starts the voice model’s download only on 下载, and 取消 stops it', async () => {

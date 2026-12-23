@@ -42,8 +42,8 @@ describe('states and navigation', () => {
   });
 
   it('opens the fold of the row a link names each time, at full height before it scrolls to that row', async () => {
-    const router = await mount('&group=general', '');
-    await screen.findByRole('button', { name: /^通知方式/ });
+    const router = await mount('&group=keys', '');
+    const fold = await screen.findByRole('button', { name: /^主窗口内/ });
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const landed: (string | null)[] = [];
     Element.prototype.scrollIntoView = function () {
@@ -51,11 +51,11 @@ describe('states and navigation', () => {
     };
     try {
       for (let i = 0; i < 2; i++) {
-        await act(async () => void router.history.push('/?view=list&group=general&item=n_done'));
+        await act(async () => void router.history.push('/?view=list&group=keys&item=hk_main'));
         await act(() => vi.advanceTimersByTimeAsync(2000));
-        expect(landed.splice(0)).toContain('set-n_done open');
-        fireEvent.click(screen.getByRole('button', { name: /^通知方式/ }));
-        expect(document.getElementById('set-n_done')).toBeNull();
+        expect(landed.splice(0)).toContain('set-hk_main open');
+        fireEvent.click(fold);
+        expect(document.getElementById('set-hk_main')).toBeNull();
       }
     } finally {
       vi.useRealTimers();
@@ -70,12 +70,12 @@ describe('states and navigation', () => {
       let read!: () => void;
       const late = new Promise<void>((r) => (read = r));
       window.agenticComplex = { ...fake, settings: { ...fake.settings, read: () => late.then(() => fake.settings.read()) } };
-      await mount('&group=general&item=n_done', '');
+      await mount('&group=keys&item=hk_main', '');
       await act(() => vi.advanceTimersByTimeAsync(2500));
-      expect(document.getElementById('set-n_done')).toBeNull();
+      expect(document.getElementById('set-hk_main')).toBeNull();
       await act(async () => read());
       await act(() => vi.advanceTimersByTimeAsync(100));
-      expect(document.getElementById('set-n_done')).not.toBeNull();
+      expect(document.getElementById('set-hk_main')).not.toBeNull();
     } finally {
       vi.useRealTimers();
     }

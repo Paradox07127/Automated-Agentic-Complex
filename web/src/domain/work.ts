@@ -227,7 +227,6 @@ export interface Delivery {
   verification_source: VerificationSource;
   produced_at: number;
   presented_at: number | null;
-  viewed_at: number | null;
   decided_at: number | null;
   artifacts: Artifact[];
 }

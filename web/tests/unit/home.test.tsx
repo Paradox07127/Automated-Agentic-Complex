@@ -109,7 +109,7 @@ describe('home disc', () => {
     expect(act.onAnswer).not.toHaveBeenCalled();
     fireEvent.click(deny);
     fireEvent.keyDown(deny, { key: 'Escape' });
-    expect(act.onAnswer.mock.calls).toEqual([[q, '拒绝']]);
+    expect(act.onAnswer.mock.calls).toEqual([[q, 'deny']]);
   });
 });
 

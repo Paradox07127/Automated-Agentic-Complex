@@ -11,7 +11,7 @@ from brain.language import localized
 from infra import plugins
 from infra.secrets import ModelError
 from route_registry import (CANONICAL_TASK_DECISION_PATH, CANONICAL_TASK_STEPS_PATH, CHARACTER_TASK_PATH,
-                            DELIVERY_OPENED_PATH, DELIVERY_RECEIPT_PATH, INTERACTION_PATH, JOB_ACTION_PATH, JOB_PATH,
+                            DELIVERY_OPENED_PATH, INTERACTION_PATH, JOB_ACTION_PATH, JOB_PATH,
                             MEMORY_RUN_PATH, RUN_CANCEL_PATH, RUN_ITEMS_PATH, SCOPE_REVOKE_PATH)
 
 CONTINUE_TEXT = {"zh-Hans": "请继续这项任务，并检查结果。",
@@ -72,7 +72,7 @@ def route(handler, method, path):
     run_items = RUN_ITEMS_PATH.fullmatch(path)
     canonical = path.split('/')[2:] if any(p.fullmatch(path) for p in (
         CANONICAL_TASK_STEPS_PATH, CANONICAL_TASK_DECISION_PATH)) else None
-    delivery = path.split('/')[2:] if DELIVERY_RECEIPT_PATH.fullmatch(path) or DELIVERY_OPENED_PATH.fullmatch(path) else None
+    delivery = path.split('/')[3] if DELIVERY_OPENED_PATH.fullmatch(path) else None
     h, server = handler, handler.server
     def reply(status, data):
         h.json(status, data)
@@ -98,12 +98,10 @@ def route(handler, method, path):
                 if path == '/agent/deliveries': return reply(200, service.list(**options, **filters))
                 return reply(200, service.steps(ident, language=controller.semantic.reply(), **options))
             body = h.body()
-            if delivery and delivery[2] == 'opened':
-                return reply(200, {'delivery': service.opened(delivery[1], body['artifact_id'])})
-            options = {key: body[key] for key in ('expected_revision', 'generation')}
-            if canonical:
-                return reply(200, service.decide(ident, body['delivery_id'], canonical[2], **options))
-            return reply(200, {'delivery': service.receipt(delivery[1], delivery[2], **options)})
+            if delivery:
+                return reply(200, {'delivery': service.opened(delivery, body['artifact_id'])})
+            return reply(200, service.decide(ident, body['delivery_id'], canonical[2],
+                                             **{key: body[key] for key in ('expected_revision', 'generation')}))
         if method == "GET":
             if path == '/agent/interactions': return reply(*snapshot_part(server, 'interactions'))
             if path == '/agent/goals' or job:

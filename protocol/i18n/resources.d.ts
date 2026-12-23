@@ -6055,25 +6055,9 @@ export interface Resources {
       "readFailed": "暂时读不到语音模型下载进度：{{reason}}。下载可能仍在进行，本页会继续读取，也可稍后回到此页查看"
     },
     "perm": {
-      "state": {
-        "granted": "已允许",
-        "denied": "未授权",
-        "notDetermined": "尚未请求",
-        "unsupported": "当前平台不支持",
-        "loading": "读取中",
-        "unread": "未能读取"
-      },
       "settingsWin": "系统「设置」",
       "settingsMac": "「系统设置」",
-      "opened": "已打开{{settings}} › {{perm}} │ 授权后返回本页面将自动重新检测",
-      "openFailed": "无法打开{{settings}}，请手动检查「{{perm}}」权限。",
-      "grantedNow": "{{perm}}：已授予，{{features}}现已可用",
-      "noPrompt": "{{perm}}：当前系统环境无法直接弹出授权窗口，请前往{{settings}}中开启",
-      "notGranted": "{{perm}}：未授予，可前往{{settings}}中开启",
-      "usedFor": "用于{{features}}",
-      "ask": "授权",
-      "noJump": "当前平台无法直接跳转，请手动打开系统隐私权限设置",
-      "openSettings": "前往系统设置"
+      "opened": "已打开{{settings}} › {{name}} │ 授权后返回本页面将自动重新检测"
     },
     "done": {
       "noCharTitle": "配置完成",
@@ -6182,7 +6166,6 @@ export interface Resources {
       "approvedSession": "已批准（本会话）",
       "denied": "已拒绝",
       "allowed": "已允许",
-      "allowedChat": "已允许（本对话）",
       "answered": "已回答",
       "line": "{{text}}：{{title}}",
       "conflict": "{{what}}：已在其他位置更新，已重新读取",
@@ -7416,15 +7399,14 @@ export interface Resources {
       "applyNote": "未应用前离开将撤销上述更改。"
     },
     "applyBar": {
-      "pending_other": "<num>{{count}}</num> 项在后台服务重启后生效：",
       "drafts_other": "未应用 <num>{{count}}</num> 项 │ 点击「应用」统一保存生效",
       "readOnly": "AI 设置暂时只读",
       "agentdDown": "后台服务未运行",
       "restarting": "后台服务正在启动",
-      "restartNow": "立即重启后台服务",
       "switching": "正在重启后台服务以{{what}}，通常需要几十秒",
       "switchOn": "开启「{{name}}」",
       "switchOff": "关闭「{{name}}」",
+      "switchRow": "更改「{{name}}」",
       "applying": "正在应用",
       "resetPage": "恢复这一页的默认值",
       "saving": "正在保存更改",
@@ -9201,7 +9183,6 @@ export interface Resources {
     },
     "services": {
       "use": {
-        "tts": "所有角色共用，切换角色时换成该角色的声线",
         "motion": "用于生成角色动作",
         "mocap": "用于视频动作捕捉",
         "llm": "Pi 选择「兼容 API」时使用"
@@ -9270,10 +9251,6 @@ export interface Resources {
       "importFolder": "从文件夹导入",
       "voice": "语音合成",
       "interfaceLabel": "语音合成接口",
-      "table": {
-        "interface": "接口",
-        "desc": "说明"
-      },
       "runMode": "运行方式",
       "runModeOf": "{{name}} 运行方式",
       "engineInfo": "首次使用时将先征得确认，再下载约 2.6 GB 的底模文件。",

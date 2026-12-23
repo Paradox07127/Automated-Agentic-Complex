@@ -271,7 +271,8 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
         >
           <ModelTestNote test={test} />
         </SetRow>
-        {svc === 'compatible' && (
+        {/* A service not applied yet has nothing stored to show: these values are the saved one's. */}
+        {svc === 'compatible' && !svcDraft && (
           <Fold label={t('engineSteps.more')} autoOpen={MORE.some((id) => id in model.draft || item === id)}>
             {(
               [
@@ -285,12 +286,12 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
                 title={labelOf(id)}
                 desc={desc}
                 control={
-                  <NumberField label={labelOf(id)} value={Number(model.value(id) ?? min)} min={min} max={max} step={step} int format={formatTokens} snap freeInput disabled={ro || agentdOff || svcDraft} disabledReason={svcDraft ? t('model.applyProviderFirst') : agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onChange={(n) => n != null && model.set(id, n)} />
+                  <NumberField label={labelOf(id)} value={Number(model.value(id) ?? min)} min={min} max={max} step={step} int format={formatTokens} snap freeInput disabled={ro || agentdOff} disabledReason={agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onChange={(n) => n != null && model.set(id, n)} />
                 }
               />
             ))}
-            <SetRow id="images" title={labelOf('images')} desc={i18next.t('settings:rowDesc.images')} control={c.toggle('images', labelOf('images'), svcDraft, t('model.applyProviderFirst'))} />
-            <SetRow id="reasoning" title={labelOf('reasoning')} desc={i18next.t('settings:rowDesc.reasoning')} control={c.toggle('reasoning', labelOf('reasoning'), svcDraft, t('model.applyProviderFirst'))} />
+            <SetRow id="images" title={labelOf('images')} desc={i18next.t('settings:rowDesc.images')} control={c.toggle('images', labelOf('images'))} />
+            <SetRow id="reasoning" title={labelOf('reasoning')} desc={i18next.t('settings:rowDesc.reasoning')} control={c.toggle('reasoning', labelOf('reasoning'))} />
           </Fold>
         )}
         {/* A runtime provider of Pi's own runs the runtime's model, not the connection's above. */}

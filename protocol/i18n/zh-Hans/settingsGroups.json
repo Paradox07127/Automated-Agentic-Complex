@@ -835,7 +835,6 @@
   },
   "services": {
     "use": {
-      "tts": "所有角色共用，切换角色时换成该角色的声线",
       "motion": "用于生成角色动作",
       "mocap": "用于视频动作捕捉",
       "llm": "Pi 选择「兼容 API」时使用"
@@ -904,10 +903,6 @@
     "importFolder": "从文件夹导入",
     "voice": "语音合成",
     "interfaceLabel": "语音合成接口",
-    "table": {
-      "interface": "接口",
-      "desc": "说明"
-    },
     "runMode": "运行方式",
     "runModeOf": "{{name}} 运行方式",
     "engineInfo": "首次使用时将先征得确认，再下载约 2.6 GB 的底模文件。",

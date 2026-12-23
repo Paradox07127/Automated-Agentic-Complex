@@ -2,18 +2,13 @@ import { useCallback, useRef, useState } from 'react';
 import { isConflict } from '../../bridge/agentd';
 import type { Approval, PendingItem, Question } from '../../domain';
 import { answer, decide } from '../../features/approval/decide';
-import PROTOCOL from '../../features/approval/protocolWords.json';
+import { roleView } from '../../features/approval/approvalView';
 import i18next from '../../i18n';
 import { toast } from '../../shell/toast';
 import { errText } from '../../features/error';
 
-/** agentd's option label of a character approval (interactions.py APPROVAL_OPTIONS), sent as it is. */
-export type AnswerWord = (typeof PROTOCOL.answers)[keyof typeof PROTOCOL.answers];
-
 const decisionText = (d: 'allow' | 'deny' | 'allow_session') =>
   i18next.t(d === 'allow' ? 'overview:act.approved' : d === 'allow_session' ? 'overview:act.approvedSession' : 'overview:act.denied');
-const answerText = (label: AnswerWord) =>
-  i18next.t(label === PROTOCOL.answers.allow ? 'overview:act.allowed' : label === PROTOCOL.answers.allow_session ? 'overview:act.allowedChat' : 'overview:act.denied');
 
 export function useOverviewActions(refetch: () => void) {
   const [decided, setDecided] = useState<Readonly<Record<string, true>>>({});
@@ -79,10 +74,8 @@ export function useOverviewActions(refetch: () => void) {
     [once, settle, fail],
   );
   const onAnswer = useCallback(
-    (item: Question, label: AnswerWord) => {
-      const q = item.questions[0];
-      return q ? reply(item, { [q.id]: [label] }, answerText(label), 'decide') : Promise.resolve();
-    },
+    (item: Question, verdict: 'allow' | 'deny') =>
+      reply(item, roleView(item).action(verdict).answers, i18next.t(verdict === 'allow' ? 'overview:act.allowed' : 'overview:act.denied'), 'decide'),
     [reply],
   );
   const onReply = useCallback((item: Question, answers: Record<string, string[]>) => reply(item, answers, i18next.t('overview:act.answered'), 'answer'), [reply]);

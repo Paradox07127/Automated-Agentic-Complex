@@ -353,17 +353,15 @@
     "applyNote": "Leaving before applying undoes the changes above."
   },
   "applyBar": {
-    "pending_one": "<num>{{count}}</num> setting takes effect once the background service has restarted:",
-    "pending_other": "<num>{{count}}</num> settings take effect once the background service has restarted:",
     "drafts_one": "<num>{{count}}</num> change not applied │ Click “Apply” to save them together",
     "drafts_other": "<num>{{count}}</num> changes not applied │ Click “Apply” to save them together",
     "readOnly": "AI settings are read-only for now",
     "agentdDown": "The background service isn’t running",
     "restarting": "The background service is starting",
-    "restartNow": "Restart Background Now",
     "switching": "Restarting the background service to {{what}}; this usually takes under a minute",
     "switchOn": "turn on “{{name}}”",
     "switchOff": "turn off “{{name}}”",
+    "switchRow": "change “{{name}}”",
     "applying": "Applying",
     "resetPage": "Restore This Page’s Defaults",
     "saving": "Saving changes",

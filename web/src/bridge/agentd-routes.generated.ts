@@ -125,7 +125,6 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '^/agent/tasks/[^/]{1,196}/steps$', templates: ['/agent/tasks/:task_id/steps'], class: 'read', surfaces: ['main'], plugin: 'personal_agent', response: 'agent-task.json' },
   { method: 'GET', path: '/agent/deliveries', templates: ['/agent/deliveries'], class: 'read', surfaces: ['main'], plugin: 'personal_agent', response: 'agent-deliveries.json' },
   { method: 'POST', path: '^/agent/tasks/[^/]{1,196}/(accept|reject)$', templates: ['/agent/tasks/:task_id/accept', '/agent/tasks/:task_id/reject'], class: 'write', surfaces: ['main', 'stack'], plugin: 'personal_agent', request: 'agent-task-decision-request.json', response: 'agent-task-decision.json' },
-  { method: 'POST', path: '^/agent/deliveries/delivery-[a-f0-9]{32}/(presented|viewed)$', templates: ['/agent/deliveries/:delivery_id/presented', '/agent/deliveries/:delivery_id/viewed'], class: 'write', surfaces: ['main'], plugin: 'personal_agent', request: 'agent-delivery-receipt-request.json', response: 'agent-delivery.json' },
   { method: 'POST', path: '^/agent/deliveries/delivery-[a-f0-9]{32}/opened$', templates: ['/agent/deliveries/:delivery_id/opened'], class: 'write', surfaces: ['main'], plugin: 'personal_agent', request: 'agent-delivery-opened-request.json', response: 'agent-delivery.json' },
   { method: 'GET', path: '/task-understanding', templates: ['/task-understanding'], class: 'read', surfaces: ['main'], plugin: 'screen_awareness', response: 'task-understanding.json' },
   { method: 'GET', path: '/observation/state', templates: ['/observation/state'], class: 'read', surfaces: ['main'], plugin: 'screen_awareness', response: 'observation-state.json' },
@@ -4355,8 +4354,6 @@ export interface AgentdResponses {
   'GET /agent/deliveries': AgentDeliveriesResponse;
   'POST /agent/tasks/:task_id/accept': AgentTaskDecisionResponse;
   'POST /agent/tasks/:task_id/reject': AgentTaskDecisionResponse;
-  'POST /agent/deliveries/:delivery_id/presented': AgentDeliveryResponse;
-  'POST /agent/deliveries/:delivery_id/viewed': AgentDeliveryResponse;
   'POST /agent/deliveries/:delivery_id/opened': AgentDeliveryResponse;
   'GET /task-understanding': TaskUnderstandingResponse;
   'GET /observation/state': ObservationStateResponse;
@@ -4591,9 +4588,6 @@ export interface ScheduleRequestRequest {
 
 /** protocol/C6-agentd-api/schemas/agent-task-decision-request.json */
 export interface AgentTaskDecisionRequestRequest { expected_revision: number; generation: number; delivery_id: string }
-
-/** protocol/C6-agentd-api/schemas/agent-delivery-receipt-request.json */
-export interface AgentDeliveryReceiptRequestRequest { expected_revision: number; generation: number }
 
 /** protocol/C6-agentd-api/schemas/agent-delivery-opened-request.json */
 export interface AgentDeliveryOpenedRequestRequest { artifact_id: string }
@@ -5414,8 +5408,6 @@ export interface AgentdRequests {
   'PUT /schedules/:schedule_id': ScheduleRequestRequest;
   'POST /agent/tasks/:task_id/accept': AgentTaskDecisionRequestRequest;
   'POST /agent/tasks/:task_id/reject': AgentTaskDecisionRequestRequest;
-  'POST /agent/deliveries/:delivery_id/presented': AgentDeliveryReceiptRequestRequest;
-  'POST /agent/deliveries/:delivery_id/viewed': AgentDeliveryReceiptRequestRequest;
   'POST /agent/deliveries/:delivery_id/opened': AgentDeliveryOpenedRequestRequest;
   'POST /observation/briefs': ObservationBriefsRequestRequest;
   'POST /observation/briefs/settings': ObservationBriefsSettingsRequestRequest;

@@ -378,6 +378,7 @@
       "permissions.status",
       "permissions.request",
       "permissions.openSettings",
+      "permissions.guide",
       "character.list",
       "character.switchTo",
       "character.import",

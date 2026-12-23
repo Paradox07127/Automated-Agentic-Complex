@@ -9,7 +9,7 @@ import { DIAG_STATE } from '../../src/mock/diag';
 import { demoNative } from '../../src/mock/settings';
 import { FeatureList } from '../../src/pages/features/List';
 import { ApplyBar } from '../../src/pages/settings/ApplyBar';
-import { runtimeView } from '../../src/pages/settings/ctx';
+import { runtimeView, useSettings } from '../../src/pages/settings/ctx';
 import { diagView } from '../../src/pages/settings/diag';
 import { DataSections, ResetRow } from '../../src/pages/settings/groups/Data';
 import { PiSections } from '../../src/pages/settings/groups/Model';
@@ -62,8 +62,6 @@ function Harness({ d, children, ...over }: { d: Loaded } & Omit<SettingsHostProp
 let d: Loaded;
 let request: MockInstance<AgenticComplexBridge['agentd']['request']>;
 beforeEach(async () => {
-  // The restart notice is kept in localStorage across pages.
-  localStorage.clear();
   window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
   d = await load();
   request = vi.spyOn(window.agenticComplex.agentd, 'request');
@@ -139,6 +137,17 @@ it('saves and removes the API key for the provider on screen', async () => {
   await click(within(document.querySelector('[data-row="apikey"]')!).getByRole('button', { name: '移除' }));
   await click(within(screen.getByRole('dialog')).getByRole('button', { name: '移除' }));
   expect(request.mock.calls.filter((c) => c[1] === '/model/settings').at(-1)?.[2]).toEqual({ provider: 'anthropic', clear_key: true });
+});
+
+it("shows a compatible API's stored window, and none made up while it is only picked", async () => {
+  const at = (provider: 'anthropic' | 'compatible') => ({ ...d, models: { ...d.models, provider, backends: { ...d.models.backends, compatible: { ...d.models.backends.compatible, context_window: 128_000 } } } }) as Loaded;
+  const page = (provider: 'anthropic' | 'compatible') => <Harness d={at(provider)} item="ctxWindow"><PiSections /></Harness>;
+  const { unmount } = render(page('anthropic'));
+  await click(screen.getByRole('radio', { name: /兼容 API/ }));
+  expect(document.getElementById('set-ctxWindow')).toBeNull();
+  unmount();
+  render(page('compatible'));
+  expect((document.querySelector('#set-ctxWindow input') as HTMLInputElement).value).toMatch(/128/);
 });
 
 it('lists the blacklist and adds, removes and restores through /blacklist', async () => {
@@ -332,6 +341,23 @@ it('creates a scope from two picked folders and revokes by scope_id', async () =
   expect(ask).not.toContain('用这个范围的任务会停下');
   await click(within(screen.getByRole('dialog')).getByRole('button', { name: '撤销授权' }));
   expect(sent('POST', `/agent/scopes/${d.scopes[0]!.scope_id}/revoke`)).toEqual({});
+});
+
+it.each([
+  ['voiceProvider', ['openai_speech'], '正在重启后台服务以更改「语音接口」'],
+  ['plugins.card_game', [true, false], '正在重启后台服务以关闭「和角色打牌」'],
+] as const)('says the backend restarts for a saved %s until a newer one runs, and offers its restart when it does not come back', async (id, picks, line) => {
+  let model!: ReturnType<typeof useSettings>['model'];
+  const Model = () => ((model = useSettings().model), null);
+  const bar = (over: Partial<SettingsHostProps>) => <Harness d={d} {...over}><Model /><ApplyBar /></Harness>;
+  const { rerender } = render(bar({ agentdStartedAt: 1 }));
+  for (const v of picks) await act(async () => void (await model.save({ [id]: v }, id)));
+  expect(screen.getByRole('status').textContent).toContain(line);
+  rerender(bar({ agentdStartedAt: 1, agentdOff: true }));
+  expect(screen.getByRole('status').textContent).toContain('后台服务未运行');
+  expect(screen.getByRole('button', { name: '重启后台服务' })).toBeTruthy();
+  rerender(bar({ agentdStartedAt: Date.now() + 86_400_000 }));
+  expect(screen.getByRole('status').textContent).toBe('');
 });
 
 it('says it is not running, and lets it be restarted, when the shell could not read its config and never starts it', async () => {

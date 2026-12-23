@@ -136,18 +136,6 @@ function decide(action: 'accept' | 'reject'): MockRoute['handler'] {
   };
 }
 
-function receipt(kind: 'presented' | 'viewed'): MockRoute['handler'] {
-  return ({ params, body }) => {
-    const d = WIRE_DELIVERIES.find((x) => x.delivery_id === params.id);
-    if (!d) return bad('unknown_delivery', 404);
-    const b = obj(body);
-    const field = kind === 'presented' ? 'presented_at' : 'viewed_at';
-    if (d[field] != null) return ok({ delivery: d });
-    const state = d.state === 'accepted' || d.state === 'rejected' ? d.state : kind === 'viewed' || d.viewed_at != null ? 'viewed' : 'presented';
-    return ok({ delivery: { ...d, [field]: NOW_S, state, revision: Number(b.expected_revision) + 1 } });
-  };
-}
-
 /** deliveries.py opened: the artifact's first opened_at; the revision stays. */
 const opened: MockRoute['handler'] = ({ params, body }) => {
   const d = WIRE_DELIVERIES.find((x) => x.delivery_id === params.id);
@@ -208,8 +196,6 @@ export const routes: MockRoute[] = [
       },
     }),
   ),
-  { method: 'POST', path: '/agent/deliveries/:id/presented', handler: receipt('presented') },
-  { method: 'POST', path: '/agent/deliveries/:id/viewed', handler: receipt('viewed') },
   { method: 'POST', path: '/agent/deliveries/:id/opened', handler: opened },
   { method: 'POST', path: '/approvals/:id/decision', handler: () => ok({ ok: true }) },
   {

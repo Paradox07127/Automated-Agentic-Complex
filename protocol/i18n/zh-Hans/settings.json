@@ -347,15 +347,14 @@
     "applyNote": "未应用前离开将撤销上述更改。"
   },
   "applyBar": {
-    "pending_other": "<num>{{count}}</num> 项在后台服务重启后生效：",
     "drafts_other": "未应用 <num>{{count}}</num> 项 │ 点击「应用」统一保存生效",
     "readOnly": "AI 设置暂时只读",
     "agentdDown": "后台服务未运行",
     "restarting": "后台服务正在启动",
-    "restartNow": "立即重启后台服务",
     "switching": "正在重启后台服务以{{what}}，通常需要几十秒",
     "switchOn": "开启「{{name}}」",
     "switchOff": "关闭「{{name}}」",
+    "switchRow": "更改「{{name}}」",
     "applying": "正在应用",
     "resetPage": "恢复这一页的默认值",
     "saving": "正在保存更改",

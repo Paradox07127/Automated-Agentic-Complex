@@ -170,25 +170,9 @@
     "readFailed": "Couldn’t read the voice model’s download progress: {{reason}}. The download may still be running; this page keeps checking, or come back to it later"
   },
   "perm": {
-    "state": {
-      "granted": "Allowed",
-      "denied": "Denied",
-      "notDetermined": "Not requested",
-      "unsupported": "Not supported on this platform",
-      "loading": "Loading",
-      "unread": "Could not check"
-    },
     "settingsWin": "Windows Settings",
     "settingsMac": "System Settings",
-    "opened": "Opened {{settings}} › {{perm}} │ Come back here after allowing it and it’s checked again automatically",
-    "openFailed": "Couldn’t open {{settings}}. Please check the “{{perm}}” permission yourself.",
-    "grantedNow": "{{perm}}: allowed. {{features}} can be used now",
-    "noPrompt": "{{perm}}: the system can’t show the permission prompt here. Turn it on in {{settings}}",
-    "notGranted": "{{perm}}: not allowed. You can turn it on in {{settings}}",
-    "usedFor": "Used for {{features}}",
-    "ask": "Allow",
-    "noJump": "Can’t open it directly on this platform; open the system privacy settings yourself",
-    "openSettings": "Open System Settings"
+    "opened": "Opened {{settings}} › {{name}} │ Come back here after allowing it and it’s checked again automatically"
   },
   "done": {
     "noCharTitle": "Setup Complete",

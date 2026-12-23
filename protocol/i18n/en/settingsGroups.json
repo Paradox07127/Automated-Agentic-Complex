@@ -839,7 +839,6 @@
   },
   "services": {
     "use": {
-      "tts": "Shared by all Operators; switches to each Operator’s voice style",
       "motion": "Generates the Operator’s motions",
       "mocap": "For video motion capture",
       "llm": "Used when Pi picks Compatible API"
@@ -908,10 +907,6 @@
     "importFolder": "Import from Folder",
     "voice": "Voice Synthesis",
     "interfaceLabel": "Voice synthesis API",
-    "table": {
-      "interface": "Interface",
-      "desc": "Description"
-    },
     "runMode": "Run Mode",
     "runModeOf": "{{name}} run mode",
     "engineInfo": "The first time it’s needed, you’re asked before about 2.6 GB of base model downloads.",

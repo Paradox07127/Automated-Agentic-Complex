@@ -170,25 +170,9 @@
     "readFailed": "音声モデルのダウンロード進捗を読み取れません：{{reason}}。ダウンロードは続いている可能性があります。このページは確認を続けます。後でこのページに戻って確認することもできます"
   },
   "perm": {
-    "state": {
-      "granted": "許可済み",
-      "denied": "未許可",
-      "notDetermined": "未確認",
-      "unsupported": "このプラットフォームでは非対応",
-      "loading": "読み込み中",
-      "unread": "取得失敗"
-    },
     "settingsWin": "Windows の「設定」",
     "settingsMac": "「システム設定」",
-    "opened": "{{settings}} › {{perm}} を開きました │ 許可してからこのページに戻ると自動で再チェックします",
-    "openFailed": "{{settings}}を開けませんでした。「{{perm}}」の権限を手動で確認してください。",
-    "grantedNow": "{{perm}}：許可されました。{{features}}が使えるようになりました",
-    "noPrompt": "{{perm}}：この環境では許可ダイアログを表示できません。{{settings}}でONにしてください",
-    "notGranted": "{{perm}}：許可されていません。{{settings}}でONにできます",
-    "usedFor": "{{features}}に使用します",
-    "ask": "許可する",
-    "noJump": "このプラットフォームでは直接開けません。システムのプライバシー設定を手動で開いてください",
-    "openSettings": "システム設定を開く"
+    "opened": "{{settings}} › {{name}} を開きました │ 許可してからこのページに戻ると自動で再チェックします"
   },
   "done": {
     "noCharTitle": "設定完了",

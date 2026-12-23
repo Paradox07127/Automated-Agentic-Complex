@@ -62,7 +62,7 @@ export async function demoNative(demo: string | null): Promise<Native> {
   if (demo === 'configerr') throw { code: 'config_unreadable', detail: 'config.json' };
   const voice = DEMO_VOICE[demo ?? ''];
   const saved = {
-    ...Object.fromEntries(DEMO_SCHEMA.map((r) => [r.id, r.default])), ...DEMO_SAVED, ...(demo === 'pending' ? { web: false } : {}), ...(voice ? { voiceProvider: voice } : {}),
+    ...Object.fromEntries(DEMO_SCHEMA.map((r) => [r.id, r.default])), ...DEMO_SAVED, ...(voice ? { voiceProvider: voice } : {}),
   };
   return { rows: Object.fromEntries(DEMO_SCHEMA.map((r) => [r.id, r])), saved, statuses: {} };
 }

@@ -2,21 +2,14 @@ import { useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PendingItem, Question } from '../../domain';
 import { dangerRuleText, useApprove } from '../../features/approval';
-import PROTOCOL from '../../features/approval/protocolWords.json';
 import type { Go } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import { Btn } from '../../ui';
 import { KIND_LABEL, requestKey } from '../overview/pending';
-import type { useOverviewActions } from '../overview/useOverviewActions';
 import styles from './Disc.module.css';
 
 type Approval = PendingItem & { kind: 'approval' };
-
-/** The answer a role approval sends: agentd's own option words. */
-type AnswerLabel = Parameters<ReturnType<typeof useOverviewActions>['onAnswer']>[1];
-const ALLOW = PROTOCOL.answers.allow as AnswerLabel;
-const DENY = PROTOCOL.answers.deny as AnswerLabel;
 
 interface DiscProps {
   title: string;
@@ -26,7 +19,7 @@ interface DiscProps {
   /** Each settles once agentd has answered, so the item's buttons stay off until then. */
   act: {
     onApprove: (item: Approval, decision: 'allow' | 'deny' | 'allow_session') => Promise<void>;
-    onAnswer: (item: Question, label: AnswerLabel) => Promise<void>;
+    onAnswer: (item: Question, verdict: 'allow' | 'deny') => Promise<void>;
     onReply: (item: Question, answers: Record<string, string[]>) => Promise<void>;
   };
   go: Go;
@@ -52,7 +45,7 @@ function Focus({ item, act, go }: { item: PendingItem; act: DiscProps['act']; go
   };
   const decide = (allow: boolean) => {
     if (item.kind === 'approval') send(() => act.onApprove(item, allow ? 'allow' : 'deny'));
-    else if (item.kind === 'question') send(() => act.onAnswer(item, allow ? ALLOW : DENY));
+    else if (item.kind === 'question') send(() => act.onAnswer(item, allow ? 'allow' : 'deny'));
   };
   const approve = useApprove(dangerous, () => decide(true));
   const approval = item.kind === 'approval' || (item.kind === 'question' && item.interaction_kind === 'approval');

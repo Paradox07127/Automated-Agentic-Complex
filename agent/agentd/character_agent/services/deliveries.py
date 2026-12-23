@@ -257,21 +257,16 @@ class DeliveryService:
             raise DeliveryError('delivery_version_changed')
         if value['redacted']: raise DeliveryError('delivery_revoked')
 
-    def receipt(self, ident, action, *, expected_revision, generation):
+    def presented(self, ident, *, expected_revision, generation):
         with self.lock:
             value = self._row(ident)
             if value is None: raise DeliveryError('unknown_delivery', 404)
             self._version(value, expected_revision, generation)
-            field = action + '_at'
-            if value[field] is not None: return value
+            if value['presented_at'] is not None: return value
             now = self.clock()
-            presented = value['presented_at'] if value['presented_at'] is not None else now
-            viewed = now if action=='viewed' else value['viewed_at']
-            state = value['state'] if value['state'] in ('accepted', 'rejected') else action
-            self.db.execute('UPDATE personal_deliveries SET presented_at=?,viewed_at=?,state=?,revision=revision+1 WHERE delivery_id=?',
-                            (presented, viewed, state, ident))
-            self.db.execute('INSERT INTO personal_delivery_events VALUES(?,?,?,?,?)',
-                            (ident, value['revision'] + 1, state, now, 'user_view' if action == 'viewed' else 'ui_presented'))
+            state = value['state'] if value['state'] in ('accepted', 'rejected') else 'presented'
+            self.db.execute('UPDATE personal_deliveries SET presented_at=?,state=?,revision=revision+1 WHERE delivery_id=?', (now, state, ident))
+            self.db.execute('INSERT INTO personal_delivery_events VALUES(?,?,?,?,?)', (ident, value['revision'] + 1, state, now, 'ui_presented'))
             self.db.commit()
             value = self._row(ident)
         self._emit(value)
