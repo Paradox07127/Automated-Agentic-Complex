@@ -165,6 +165,7 @@ export function startInstalls(o: {
   return {
     async run(alive) {
       live = alive;
+      turn = null;
       begun.clear();
       under = {};
       placed = {};
@@ -185,10 +186,14 @@ export function startInstalls(o: {
       if (turn === null && live()) void follow(live);
     },
     chosen(keys) {
-      const held = Object.values(wishes).filter((values) => keys.some((k) => k in values));
+      const held = Object.entries(wishes).filter(([, values]) => keys.some((k) => k in values));
       if (held.length === 0) return;
-      for (const values of held) for (const k of keys) delete values[k];
+      for (const [id, values] of held) {
+        for (const k of keys) delete values[k];
+        if (Object.keys(values).length === 0 && !begun.has(id)) end(id, null);
+      }
       o.wishes.write(wishes);
+      tell();
     },
     async cancel(id) {
       const { status } = await ask('POST', '/components/cancel', { id });
