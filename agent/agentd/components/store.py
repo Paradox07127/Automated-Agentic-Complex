@@ -36,7 +36,7 @@ class Job:
     # failed: "disk_space" | "download" | "sha256" | "archive" | "manifest:<field>" | "tree" | "io" | "error:<type>"
     reason: str | None = None
     thread: threading.Thread | None = field(default=None, repr=False)
-    cancelled: bool = False  # a remove of its id came meanwhile: it installs nothing and is no longer listed
+    cancelled: bool = False  # a cancel or a remove of its id came meanwhile: it installs nothing and is no longer listed
 
     def wire(self):
         return {"id": self.id, "version": self.version, "op": "install", "state": self.state,
@@ -142,7 +142,7 @@ class Store:
 
     def jobs(self):
         with self._lock:
-            return [job.wire() for job in self._jobs.values()]
+            return [job.wire() for job in self._jobs.values() if not job.cancelled]
 
     def install(self, entry):
         """Starts installing an index entry on a thread; False while an install of its id runs."""
@@ -155,6 +155,17 @@ class Store:
                                           daemon=True)
             self._jobs[entry["id"]] = job
             job.thread.start()
+        return True
+
+    def cancel(self, id):
+        """Stops a running install of id: its download stops at the next block (a check or unpack under way finishes
+        first), its staging is deleted and it installs nothing unless it had already moved into place; it is no longer
+        listed, and a new install of id is busy until it has stopped. False when none runs."""
+        with self._lock:
+            job = self._jobs.get(id)
+            if job is None or job.cancelled or not job.thread.is_alive():
+                return False
+            job.cancelled = True
         return True
 
     def remove(self, id, release=None):

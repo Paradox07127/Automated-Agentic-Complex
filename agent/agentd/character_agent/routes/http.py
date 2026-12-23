@@ -224,14 +224,17 @@ def route(handler, method, path):
             if goal:
                 return reply(200, controller.update_goal(goal[1], body['expected_version'], body['state']))
             if path == '/agent/jobs':
-                validate_say(body)
-                try:
-                    value = controller.submit_job(body['title'], body['text'], body['text'],
-                        body['scope_id'] if 'scope_id' in body else controller.settings.snapshot().get('scope_id'), goal_id=body.get('goal_id'),
-                        expected_outputs=body.get('expected_outputs'), conversation_id=None)
-                except KernelNotReady as error:
-                    return reply(503, {'error': error.code, 'runtime': error.runtime})
-                return reply(202, value)
+                def submit():
+                    validate_say(body)
+                    try:
+                        return 202, controller.submit_job(body['title'], body['text'], body['text'],
+                            body['scope_id'] if 'scope_id' in body else controller.settings.snapshot().get('scope_id'), goal_id=body.get('goal_id'),
+                            expected_outputs=body.get('expected_outputs'), conversation_id=None)
+                    except KernelNotReady as error:
+                        return 503, {'error': error.code, 'runtime': error.runtime}
+                # A resend after the connection dropped with the job taken gets that job, not a second one.
+                h._idempotent(submit, body)
+                return True
             if job_action and job_action[2] == 'cancel':
                 if body: raise ValueError('invalid_payload')
                 return reply(202, {'job_id': job[1], 'cancelled': controller.jobs.cancel(job[1])})

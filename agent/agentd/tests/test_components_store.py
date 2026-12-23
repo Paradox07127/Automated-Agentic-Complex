@@ -143,6 +143,52 @@ class StoreTest(unittest.TestCase):
         support.until(self, lambda: store.jobs()[0]["state"] in ("done", "failed"))
         self.assertEqual((store.jobs()[0]["state"], store.versions()), ("done", {"engine.gsv": "1.0.0"}))
 
+    def test_a_cancelled_download_installs_nothing_and_the_next_install_starts_over(self):
+        data, entry = archive()
+        gate = threading.Event()
+        self.addCleanup(gate.set)
+        self.files[entry["url"]] = data
+        store = self.store(held={entry["url"]}, gate=gate)
+        self.assertFalse(store.cancel("engine.gsv"))  # nothing runs: nothing happens
+        self.assertTrue(store.install(entry))
+        support.until(self, lambda: store.jobs()[0]["state"] == "downloading")
+        thread = store._jobs["engine.gsv"].thread
+        self.assertTrue(store.cancel("engine.gsv"))
+        self.assertEqual(store.jobs(), [])
+        self.assertFalse(store.install(entry))  # busy until the download has stopped and cleaned up
+        gate.set()
+        thread.join(5)
+        self.assertEqual(store.versions(), {})
+        self.assertNothingInstalled()
+        _, job = self.install(entry, store)
+        self.assertEqual((job["state"], store.versions()), ("done", {"engine.gsv": "1.0.0"}))
+        self.assertFalse(store.cancel("engine.gsv"))  # done: still installed
+        self.assertEqual(store.installed()[0]["broken"], None)
+
+    def test_a_cancel_as_the_install_moves_into_place_leaves_it_installed_or_not_at_all(self):
+        real_place = Store._place
+        for when, versions in (("before", {}), ("after", {"engine.gsv": "1.0.0"})):
+            with self.subTest(when=when):
+                shutil.rmtree(self.root, ignore_errors=True)
+                entry = self.add(*archive())
+                store = self.store()
+
+                def place(job, entry, unpacked):
+                    if when == "before":
+                        store.cancel(job.id)
+                    result = real_place(store, job, entry, unpacked)
+                    if when == "after":
+                        store.cancel(job.id)
+                    return result
+                with mock.patch.object(store, "_place", side_effect=place):
+                    self.assertTrue(store.install(entry))
+                    store._jobs["engine.gsv"].thread.join(5)
+                self.assertEqual((store.versions(), store.jobs()), (versions, []))
+                if versions:
+                    self.assertEqual(store.installed()[0]["broken"], None)
+                else:
+                    self.assertNothingInstalled()
+
     def test_a_failed_reinstall_of_the_same_version_keeps_the_old_copy(self):
         store, _ = self.install(self.add(*archive()))
         unpacked = self.root.parent / "unpacked"
@@ -209,6 +255,18 @@ class RoutesTest(unittest.TestCase):
         self.assertEqual((code, body["store"]["installed"], body["available"][0]["installed_version"]), (200, [], None))
         self.assertEqual(self.request("POST", "/components/remove", {"id": "engine.gsv"}),
                          (404, {"error": "not_installed"}))
+
+    def test_cancel_stops_a_running_install(self):
+        self.request("POST", "/components/refresh")
+        self.assertEqual(self.request("POST", "/components/cancel", {"id": "engine.gsv"}), (404, {"error": "not_running"}))
+        self.assertEqual(self.request("POST", "/components/install", {"id": "engine.gsv", "version": "1.0.0"})[0], 202)
+        thread = self.server.component_store._jobs["engine.gsv"].thread
+        code, body = self.request("POST", "/components/cancel", {"id": "engine.gsv"})
+        self.assertEqual((code, body["jobs"], body["store"]["installed"]), (200, [], []))
+        self.gate.set()
+        thread.join(5)
+        self.assertEqual(self.request("POST", "/components/install", {"id": "engine.gsv", "version": "1.0.0"})[0], 202)
+        support.until(self, lambda: self.request("GET", "/components")[1]["jobs"][0]["state"] == "done")
 
     def test_removing_the_mocap_service_stops_it_for_good(self):
         data, entry = archive(id=COMPONENT)

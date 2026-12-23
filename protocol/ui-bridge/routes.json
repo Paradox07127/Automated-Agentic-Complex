@@ -153,6 +153,7 @@
   {"method": "POST", "path": "/release-mail/sync", "class": "write", "surfaces": ["main"]},
   {"method": "POST", "path": "/release-mail/read", "class": "write", "surfaces": ["main"]},
   {"method": "POST", "path": "/components/install", "class": "write", "surfaces": ["main"]},
+  {"method": "POST", "path": "/components/cancel", "class": "write", "surfaces": ["main"]},
   {"method": "POST", "path": "/components/remove", "class": "write", "surfaces": ["main"]},
   {"method": "POST", "path": "/play/blackjack/start", "class": "write", "surfaces": ["main", "stack"], "plugin": "card_game"},
   {"method": "POST", "path": "/play/blackjack/act", "class": "write", "surfaces": ["main", "stack"], "plugin": "card_game"},

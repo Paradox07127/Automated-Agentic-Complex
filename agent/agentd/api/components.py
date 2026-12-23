@@ -1,6 +1,7 @@
-"""GET /components and POST /components/refresh, /components/install and /components/remove: the component catalog,
-the store's installed components and its install jobs. A change takes effect for the shell at agentd's next launch;
-agentd starts no component itself but service.mocap, which it uses from the install on (mocap.installed)."""
+"""GET /components and POST /components/refresh, /components/install, /components/cancel and /components/remove: the
+component catalog, the store's installed components and its install jobs. A change takes effect for the shell at
+agentd's next launch; agentd starts no component itself but service.mocap, which it uses from the install on
+(mocap.installed)."""
 from mocap.installed import COMPONENT
 
 
@@ -34,6 +35,12 @@ def route(h, method, path):
             h.json(409, {"error": "busy"})
         else:
             h.json(202, body(server))
+        return True
+    if path == "/components/cancel":
+        if not server.component_store.cancel(payload["id"]):
+            h.json(404, {"error": "not_running"})
+        else:
+            h.json(200, body(server))
         return True
     release = None
     if payload["id"] == COMPONENT and server.mocap is not None and server.mocap.installed is not None:

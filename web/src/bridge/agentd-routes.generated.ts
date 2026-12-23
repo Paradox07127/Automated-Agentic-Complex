@@ -178,6 +178,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/release-mail/sync', templates: ['/release-mail/sync'], class: 'write', surfaces: ['main'], request: 'release-mail-sync-request.json', response: 'release-mail-sync.json' },
   { method: 'POST', path: '/release-mail/read', templates: ['/release-mail/read'], class: 'write', surfaces: ['main'], request: 'release-mail-read-request.json', response: 'release-mail-read.json' },
   { method: 'POST', path: '/components/install', templates: ['/components/install'], class: 'write', surfaces: ['main'], request: 'components-install-request.json', response: 'components.json' },
+  { method: 'POST', path: '/components/cancel', templates: ['/components/cancel'], class: 'write', surfaces: ['main'], request: 'components-remove-request.json', response: 'components.json' },
   { method: 'POST', path: '/components/remove', templates: ['/components/remove'], class: 'write', surfaces: ['main'], request: 'components-remove-request.json', response: 'components.json' },
   { method: 'POST', path: '/play/blackjack/start', templates: ['/play/blackjack/start'], class: 'write', surfaces: ['main', 'stack'], plugin: 'card_game', response: 'play-blackjack.json', noBody: ['/play/blackjack/start'] },
   { method: 'POST', path: '/play/blackjack/act', templates: ['/play/blackjack/act'], class: 'write', surfaces: ['main', 'stack'], plugin: 'card_game', request: 'play-blackjack-act-request.json', response: 'play-blackjack.json' },
@@ -4788,6 +4789,7 @@ export interface AgentdResponses {
   'POST /release-mail/sync': ReleaseMailSyncResponse;
   'POST /release-mail/read': ReleaseMailReadResponse;
   'POST /components/install': ComponentsResponse;
+  'POST /components/cancel': ComponentsResponse;
   'POST /components/remove': ComponentsResponse;
   'POST /play/blackjack/start': PlayBlackjackResponse;
   'POST /play/blackjack/act': PlayBlackjackResponse;
@@ -5837,6 +5839,7 @@ export interface AgentdRequests {
   'POST /release-mail/sync': ReleaseMailSyncRequestRequest;
   'POST /release-mail/read': ReleaseMailReadRequestRequest;
   'POST /components/install': ComponentsInstallRequestRequest;
+  'POST /components/cancel': ComponentsRemoveRequestRequest;
   'POST /components/remove': ComponentsRemoveRequestRequest;
   'POST /play/blackjack/act': PlayBlackjackActRequestRequest;
   'POST /play/blackjack/shop': PlayBlackjackShopRequestRequest;

@@ -1824,6 +1824,29 @@ class JobReportTests(IntegrationFixture):
         self.assertEqual(code, 200, here)
         self.assertEqual([t['canonical_task_id'] for t in here['tasks']], ['job:' + handed['job_id']])
 
+    def test_a_resent_job_with_its_idempotency_key_is_the_first_job_even_after_a_restart(self):
+        import http.client
+        def submit(key, title='整理'):
+            conn = http.client.HTTPConnection('127.0.0.1', self.server.server_port, timeout=5)
+            conn.request('POST', '/agent/jobs', json.dumps({'title': title, 'text': '整理本周提交'}).encode(),
+                         {'Authorization': f'Bearer {test_server.UI}', 'Content-Type': 'application/json', 'Idempotency-Key': key})
+            response = conn.getresponse()
+            try: return response.status, json.loads(response.read())
+            finally: conn.close()
+        self.server.load_receipts(self.db, threading.RLock())
+        first = submit('job-1')
+        self.assertEqual(first[0], 202, first)
+        self.assertEqual(submit('job-1'), first)
+        other = submit('job-2')
+        self.assertEqual(other[0], 202, other)
+        self.assertNotEqual(other[1]['job_id'], first[1]['job_id'])
+        self.assertEqual(submit('job-1', title='另一件')[0], 409)  # the same key for another request runs nothing
+        self.server._receipts.clear()  # a restart keeps only the stored receipts
+        self.server.load_receipts(self.db, threading.RLock())
+        self.assertEqual(submit('job-1'), first)
+        self.assertEqual(sorted(j['job_id'] for j in self.controller.jobs.store.list()),
+                         sorted([first[1]['job_id'], other[1]['job_id']]))
+
     def test_only_a_job_given_no_folder_works_in_an_empty_folder_of_its_own(self):
         opened, factory = [], self.controller._session_factory
         def spy(definitions, config, actor_id=None, **options):
