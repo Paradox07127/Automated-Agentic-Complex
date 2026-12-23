@@ -103,8 +103,9 @@ class ArtifactTests(WorkspaceCase):
         self.assertTrue(self.service.verify_run('run')['ok'])
 
     def test_unknown_effect_without_matching_output_is_not_replayed(self):
-        with mock.patch('character_agent.services.workspace.os.link', side_effect=OSError('simulated crash')):
-            with self.assertRaises(OSError): self.write()
+        # A crash part-way never reaches the handler; an OSError with the target absent is a refusal, settled as failed.
+        with mock.patch('character_agent.services.workspace.os.link', side_effect=KeyboardInterrupt('simulated crash')):
+            with self.assertRaises(KeyboardInterrupt): self.write()
         self.assertEqual(self.service.reconcile('run')[0]['state'], 'unknown')
         self.assertFalse(self.service.verify_run('run')['ok'])
         self.assertCode('effect_unknown', lambda: self.write())

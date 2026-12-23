@@ -154,6 +154,13 @@ def _read(root, relative):
 VERSIONS = '.versions'
 
 
+def _absent(path):
+    """True only when lstat says path does not exist; any other error propagates (lexists would call it absent)."""
+    try: os.lstat(path)
+    except FileNotFoundError: return True
+    return False
+
+
 def _raw(path):
     with open(path, 'rb') as stream: data = stream.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES: raise WorkspaceError('file_too_large')
@@ -351,9 +358,10 @@ class WorkspaceService:
         """A scope with none of the user's material, only an output directory of the app's own: for work given no
         folder. It is no grant of the user's, so list_scopes leaves it out. Its directory is made by the first write."""
         scope_id = secrets.token_hex(16)
-        output = self.directory / 'job-outputs' / scope_id
+        # Joined, not resolved: validate_scope refuses it once any part under the state directory is a link.
+        output = self.directory.resolve() / 'job-outputs' / scope_id
         data ={'scope_id': scope_id, 'revision': 1, 'kind': 'output', 'roots': [], 'files': [],
-                'output': {'path': str(output.resolve())}, 'created_at': self.clock(), 'expires_at': None}
+                'output': {'path': str(output)}, 'created_at': self.clock(), 'expires_at': None}
         with self.lock:
             self.db.execute('INSERT INTO scopes(id,data) VALUES (?,?)', (scope_id, dump(data)))
             self.db.commit()
@@ -395,6 +403,8 @@ class WorkspaceService:
         # The app's own output directory may not be made yet.
         for directory in [*_directories(scope), *(() if scope.get('kind') == 'output' else (scope['output']['path'],))]:
             if not Path(directory).is_dir(): raise WorkspaceError('scope_changed', 'Selected directory is unavailable')
+        if scope.get('kind') == 'output' and Path(scope['output']['path']).resolve() != Path(scope['output']['path']):
+            raise WorkspaceError('path_not_allowed', 'The path resolves outside the selected directory')
         return scope
 
     def cancel_run(self, run_id):
@@ -463,15 +473,14 @@ class WorkspaceService:
             if previous:
                 if previous['digest'] != operation: raise WorkspaceError('effect_conflict')
                 if previous['state'] == 'committed':
-                    receipt = json.loads(previous['receipt'])
+                    receipt = json.loads(previous['receipt']); receipt.pop('checks', None)
                     data_now = self.read_artifact(run_id, path, scope_id=scope_id)
                     if data_now['current_sha256'] != receipt['sha256']:
                         raise WorkspaceError('artifact_changed')
                     return receipt
                 if previous['state'] != 'failed':
                     raise WorkspaceError('effect_unknown', 'Reconcile the prepared effect before retrying')
-                # A failed effect never wrote the target: try it again.
-                self.db.execute('DELETE FROM effects WHERE id=?', (effect_id,)); self.db.commit()
+                # A failed effect never wrote the target: try it again, keeping its receipt until the retry prepares.
             old =self._artifact(run_id, path)
             if old and old['scope_id'] != scope_id: raise WorkspaceError('scope_conflict')
             output = scope['output']
@@ -493,6 +502,8 @@ class WorkspaceService:
                     raise WorkspaceError('version_conflict', 'Read the artifact and pass its current expected_version')
             elif expected_version not in (None, 0, *((prior['version'],) if prior else ())): raise WorkspaceError('version_conflict')
             version = old['version'] + 1 if old else prior['version'] + 1 if prior else 1
+            # A continued artifact keeps the assertions registered on the version it continues.
+            checks = old['checks'] if old else prior['checks'] if prior else '{}'
             receipt = {'artifact_id': old['id'] if old else secrets.token_hex(16), 'run_id': run_id,
                        'scope_id': scope_id, 'path': path, 'sha256': digest, 'version': version,
                        'validation': None, 'self_checked': False,
@@ -514,8 +525,14 @@ class WorkspaceService:
                 _create(temp, data)
                 self._current(run_id, is_current)
                 self.validate_scope(scope_id)
-                self.db.execute('INSERT INTO effects VALUES (?,?,?,?,?)',
-                                (effect_id, run_id, operation, 'prepared', dump(receipt))); self.db.commit()
+                try:
+                    if previous: self.db.execute('DELETE FROM effects WHERE id=?', (effect_id,))
+                    # reconcile() commits a continued artifact's receipt with the checks stored here.
+                    self.db.execute('INSERT INTO effects VALUES (?,?,?,?,?)',
+                                    (effect_id, run_id, operation, 'prepared', dump({**receipt, 'checks': checks}))); self.db.commit()
+                except BaseException:
+                    # Neither half may outlive the other: a later commit would carry a lone DELETE with it.
+                    self.db.rollback(); raise
                 prepared = True
                 if old:
                     _replace(temp, target, old['sha256']); committed = True
@@ -527,13 +544,18 @@ class WorkspaceService:
                         raise WorkspaceError('output_exists') from error
                     committed = True
                     os.unlink(temp)
-                self._commit_receipt(receipt, old['checks'] if old else '{}')
+                self._commit_receipt(receipt, checks)
                 return receipt
             except Exception as failure:
                 if not committed:
                     # A refused link or replace never wrote the target. Any other failure may be a crash part-way:
                     # that effect stays prepared for reconcile().
-                    if prepared and isinstance(failure, (PermissionError, WorkspaceError)):
+                    refused = isinstance(failure, (PermissionError, WorkspaceError))
+                    if prepared and not refused and isinstance(failure, OSError):
+                        # A full disk or an I/O error does not say whether the target was written: look at it.
+                        try: refused = _hash(_raw(target)) == old['sha256'] if old else _absent(target)
+                        except (OSError, WorkspaceError): pass
+                    if prepared and refused:
                         self.db.execute('UPDATE effects SET state=? WHERE id=?', ('failed', effect_id)); self.db.commit()
                     try: os.unlink(temp)
                     except FileNotFoundError: pass
@@ -558,7 +580,7 @@ class WorkspaceService:
                     _, digest, _ = _read(out['path'], self._run_path(run_id, receipt['path']))
                     if digest == receipt['sha256']:
                         old = self._artifact(run_id, receipt['path'])
-                        self._commit_receipt(receipt, old['checks'] if old else '{}'); outcome = 'committed'
+                        self._commit_receipt(receipt, old['checks'] if old else receipt.get('checks', '{}')); outcome = 'committed'
                 except WorkspaceError: pass
                 outcomes.append({'effect_id': row['id'], 'state': outcome})
         return outcomes

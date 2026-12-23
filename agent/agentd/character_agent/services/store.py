@@ -78,20 +78,24 @@ class RunStore:
         with self.lock:
             if self._closed:
                 return
-            keep = self.retention()
-            if keep is not None:
-                cutoff = time.time() - keep
-                self.db.execute("DELETE FROM character_run_items WHERE updated_at<?", (cutoff,))
-                ended = (f"SELECT run_id FROM character_runs WHERE state IN ({','.join('?' * len(TERMINAL))}) "
-                         "AND ended_at<?")
-                self._redacted_runs.difference_update(row[0] for row in self.db.execute(ended, (*TERMINAL, cutoff)))
-                for table in ('character_run_events', 'character_effects', 'character_checkpoints',
-                              'character_interactions', 'character_runs'):
-                    self.db.execute(f"DELETE FROM {table} WHERE run_id IN ({ended})", (*TERMINAL, cutoff))
-                self.db.commit()
-            self._item_expiry = threading.Timer(3600, self._expire_items)
-            self._item_expiry.daemon = True
-            self._item_expiry.start()
+            try:
+                keep = self.retention()
+                if keep is not None:
+                    cutoff = time.time() - keep
+                    self.db.execute("DELETE FROM character_run_items WHERE updated_at<?", (cutoff,))
+                    ended = (f"SELECT run_id FROM character_runs WHERE state IN ({','.join('?' * len(TERMINAL))}) "
+                             "AND ended_at<?")
+                    expired = [row[0] for row in self.db.execute(ended, (*TERMINAL, cutoff))]
+                    for table in ('character_run_events', 'character_effects', 'character_checkpoints',
+                                  'character_interactions', 'character_runs'):
+                        self.db.execute(f"DELETE FROM {table} WHERE run_id IN ({ended})", (*TERMINAL, cutoff))
+                    self.db.commit()
+                    # Only a run gone from the database stops needing its taken-back items kept blank.
+                    self._redacted_runs.difference_update(expired)
+            finally:
+                self._item_expiry = threading.Timer(3600, self._expire_items)
+                self._item_expiry.daemon = True
+                self._item_expiry.start()
 
     def item(self, value):
         with self.lock:

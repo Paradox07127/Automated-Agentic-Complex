@@ -1,6 +1,7 @@
 """Durable run lifecycle tests using isolated SQLite files."""
 import json
 from pathlib import Path
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -106,6 +107,23 @@ class RunStoreTests(unittest.TestCase):
         with self.assertRaises(ValueError): self.store.event('run', 'running', {'text': 'synthetic-secret'})
         rows = self.store.db.execute('SELECT metadata FROM character_run_events').fetchall()
         self.assertNotIn('synthetic-secret', json.dumps([r[0] for r in rows]))
+
+    def test_an_expiry_the_database_refused_keeps_a_taken_back_run_blank(self):
+        keep = []; self.store.retention = lambda: keep[0] if keep else None
+        self.begin(); self.store.finish('run', 'completed')
+        self.store.redact_items(['run'])
+        self.store.db.execute("UPDATE character_runs SET ended_at=0"); self.store.db.commit()
+        self.store.db.execute("CREATE TEMP TRIGGER refuse BEFORE DELETE ON character_runs BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END")
+        keep.append(60); armed = self.store._item_expiry
+        with self.assertRaises(sqlite3.DatabaseError): self.store._expire_items()
+        self.store.item({'run_id': 'run', 'item_id': 'late', 'seq': 1, 'kind': 'assistant_text', 'status': 'done',
+                         'text': 'taken-back words', 'summary': 'taken-back summary'})
+        self.assertEqual([(row['text'], row['summary']) for row in self.store.items('run')], [('', None)])
+        self.assertIsNot(self.store._item_expiry, armed); armed.cancel(); self.store._item_expiry.cancel()
+        self.store.db.execute("DROP TRIGGER refuse")
+        self.store._expire_items()
+        self.assertIsNone(self.store.get('run'))
+        self.assertEqual([(row['text'], row['summary']) for row in self.store.items('run')], [('', None)])
 
     def test_checkpoint_binds_task_before_terminal_result_and_rejects_rebinding(self):
         self.begin()
