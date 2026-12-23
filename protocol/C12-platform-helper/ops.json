@@ -833,7 +833,7 @@
     },
     "audio.outputs": {
       "group": "voice",
-      "platforms": ["macos"],
+      "platforms": ["macos", "windows"],
       "timeout_ms": 3000,
       "description": "The audio outputs now, as mic.devices lists the inputs; default is the system's default output.",
       "params": {"type": "object"},

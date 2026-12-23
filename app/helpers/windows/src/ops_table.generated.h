@@ -1001,7 +1001,7 @@ inline const std::vector<Op>& ops() {
         {"desktop.start", Platforms::mac, params_desktop_start},
         {"desktop.stop", Platforms::mac, params_desktop_stop},
         {"mic.devices", Platforms::both, params_mic_devices},
-        {"audio.outputs", Platforms::mac, params_audio_outputs},
+        {"audio.outputs", Platforms::both, params_audio_outputs},
         {"mic.start", Platforms::both, params_mic_start},
         {"mic.stop", Platforms::both, params_mic_stop},
         {"speech.model", Platforms::both, params_speech_model},

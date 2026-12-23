@@ -54,7 +54,7 @@ enum C12Ops {
         Op(name: "desktop.start", platforms: .mac, params: Params.desktopStart),
         Op(name: "desktop.stop", platforms: .mac, params: Params.desktopStop),
         Op(name: "mic.devices", platforms: .both, params: Params.micDevices),
-        Op(name: "audio.outputs", platforms: .mac, params: Params.audioOutputs),
+        Op(name: "audio.outputs", platforms: .both, params: Params.audioOutputs),
         Op(name: "mic.start", platforms: .both, params: Params.micStart),
         Op(name: "mic.stop", platforms: .both, params: Params.micStop),
         Op(name: "speech.model", platforms: .both, params: Params.speechModel),

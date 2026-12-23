@@ -1189,7 +1189,7 @@ Outcome mic_start(const json::Value& params) {
 }
 
 // The active capture endpoints, the default console one marked; none opened.
-Outcome mic_devices(const json::Value&) {
+static Outcome audio_devices(EDataFlow flow) {
     Com com;
     json::Value list = json::array();
     {
@@ -1199,10 +1199,10 @@ Outcome mic_devices(const json::Value&) {
         UINT count = 0;
         std::wstring default_id;
         if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&devices)))) {
-            if (SUCCEEDED(devices->GetDefaultAudioEndpoint(eCapture, eConsole, &fallback))) {
+            if (SUCCEEDED(devices->GetDefaultAudioEndpoint(flow, eConsole, &fallback))) {
                 default_id = endpoint_id(fallback.Get());
             }
-            if (FAILED(devices->EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE, &all)) || FAILED(all->GetCount(&count))) {
+            if (FAILED(devices->EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE, &all)) || FAILED(all->GetCount(&count))) {
                 count = 0;
             }
         }
@@ -1222,6 +1222,10 @@ Outcome mic_devices(const json::Value&) {
     result.set("devices", std::move(list));
     return success(std::move(result));
 }
+
+Outcome mic_devices(const json::Value&) { return audio_devices(eCapture); }
+
+Outcome audio_outputs(const json::Value&) { return audio_devices(eRender); }
 
 Outcome mic_stop(const json::Value& params) {
     const std::string& id = params.get("session")->s;
