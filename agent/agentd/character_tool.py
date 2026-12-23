@@ -10,7 +10,7 @@ import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I leaves the script's folder off the path
 from character import pack_rows
-from character_library import SUFFIX, Library, Package, export_package, need, package_failure, read_json, version_key
+from character_library import MOTION_MAP, SUFFIX, Library, Package, export_package, need, package_failure, read_json, version_key
 
 BAD_PACKAGE = (OSError, ValueError, zipfile.BadZipFile, zlib.error, KeyError, TypeError, AttributeError)
 WORK = "character-import-"
@@ -71,28 +71,43 @@ def compose(sources, default, output):
 
 
 def additions(library, package):
-    """What the user added to package, as export-list tells it: [{kind, id, name}], a motion's music by the motion's id."""
+    """What the user added to the installed package, as export-list tells it: [{kind, id, name}], a motion's music by the motion's id."""
     from motion_tool import list_motions
     if not package.render_enabled: return []
-    looks = read_json(package.resolve(package.native_entry["presentation"]))["appearances"]
-    items = [dict(kind="outfit", id=a["id"], name=a["name"]) for a in looks if a.get("kind") == "imported"]
+    presentation, media = package.native_entry["presentation"], package.root / "animation/motion-media.json"
+    own = {row["id"] for row in package.shipped(presentation["file"])["appearances"] + package.shipped("animation/actions.json")["actions"]}
+    items = [dict(kind="outfit", id=a["id"], name=a["name"]) for a in read_json(package.resolve(presentation))["appearances"]
+             if a.get("kind") == "imported" and a["id"] not in own]
     motions = list_motions(argparse.Namespace(library=library.root, character=package.id))["motions"]
-    items += [dict(kind="dance" if m["format"] == "vmd" else "motion", id=m["id"], name=m["title"]) for m in motions]
-    return items + [dict(kind="music", id=m["id"], name=m["title"]) for m in motions if m["has_bgm"]]
+    items += [dict(kind="dance" if m["format"] == "vmd" else "motion", id=m["id"], name=m["title"]) for m in motions if m["id"] not in own]
+    given = {t["action"] for t in read_json(media)["tracks"] if "audio" in t and package.added(t["audio"]["file"])} if media.is_file() else ()
+    return items + [dict(kind="music", id=m["id"], name=m["title"]) for m in motions if m["id"] in given]
 
 
 def without(package, stage, left_out):
     """package read with an overlay under the directory stage that holds none of the additions left_out, each KIND:ID."""
     from motion_tool import motion_import, on_stage
     from outfit_tool import strip
+    edit, chain_edit = motion_import(".edit"), motion_import(".chain_edit")
     left_out = [item.partition(":")[::2] for item in left_out]
     outfits = [ident for kind, ident in left_out if kind == "outfit"]
     if outfits: package = strip(package, stage / "outfits", outfits)
+    gone = [ident for kind, ident in left_out if kind in ("motion", "dance")]
+    clips = {report["action"]["clip"] for _, report in (edit.imported_report(package, ident) for ident in gone) if report}
+    # A clip the user led on to one that goes leads on as before that.
+    links = [(clip, field) for clip, field, value in package.chain_edits() if value in clips]
+    if links:
+        package, shipped = on_stage(package, stage / "chains"), package.shipped(MOTION_MAP)["clips"]
+        names = {field: key for key, field in chain_edit.SET_FIELDS.items()}
+        proposal = dict(schema=chain_edit.SCHEMA, character=package.id, package_key=package.key_text)
+        edits = [{"op": "set", "clip": clip, names[field]: shipped.get(clip, {}).get(field)} for clip, field in links]
+        try: chain_edit.chain_package(package, package.overlay, dict(proposal, edits=edits))
+        except chain_edit.Refused: chain_edit.chain_package(package, package.overlay, dict(proposal, edits=[dict(op="restore")]))
     for n, (kind, ident) in enumerate(left_out):
-        if kind == "outfit": continue
+        if kind == "outfit" or kind == "music" and ident in gone: continue
         package = on_stage(package, stage / str(n))
         change = dict(music=dict(source=None, start=None)) if kind == "music" else dict(remove=True)
-        motion_import(".edit").edit_package(package, package.overlay, action=ident, **change)
+        edit.edit_package(package, package.overlay, action=ident, **change)
     return package
 
 

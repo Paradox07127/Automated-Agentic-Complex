@@ -32,7 +32,7 @@ def edit_package(package, stage, *, action, title=None, remove=False, music=None
     (music=dict(source, start): source None takes the music out, start None starts it with the motion) or renamed to title;
     what removing it leaves unused goes from stage.
 
-    Returns the endfield-motion-edit/v1 report. Raises PackageError unknown_action, not_imported (music for a motion
+    Returns the endfield-motion-edit/v1 report. Raises PackageError unknown_action, not_imported (new music for a motion
     import_vmd did not add too), bad_title, linked_motion (another clip's next or exit or another action row names the clip to
     remove) or outside_package (package JSON names a file outside the package)."""
     root, stage = package.root, Path(stage)
@@ -43,7 +43,7 @@ def edit_package(package, stage, *, action, title=None, remove=False, music=None
     clip = report['action']['clip']
     op = 'remove' if remove else 'music' if music is not None else 'rename'
     if op == 'music':
-        need(report['format'] == 'vmd', 'not_imported')
+        need(report['format'] == 'vmd' or music['source'] is None, 'not_imported')
     if op == 'rename':
         title = (title or '').strip(); need(1 <= len(title) <= 64, 'bad_title')
     # Package JSON names the files this rewrites and deletes; an absolute or .. path would reach the user's own files.
@@ -117,10 +117,12 @@ def edit_package(package, stage, *, action, title=None, remove=False, music=None
             set_audio(track, wav)
         # A VMD import is a dance, whose track the stage preview plays with or without music (import_vmd's clip dance).
         finish_media(media)
-        write_json(stage/media_name, media)
-        if not pack_rows.listed(pack, 'animation', 'motion-media.json'): pack['animation']['data'].append(dict(file=media_name))
+        if info is None and report['format'] != 'vmd' and not {'face', 'camera'} & track.keys(): media['tracks'].remove(track)
+        if media['tracks']: write_json(stage/media_name, media)
+        else: (stage/media_name).unlink(missing_ok=True); unlisted(media_name)
+        if media['tracks'] and not pack_rows.listed(pack, 'animation', 'motion-media.json'): pack['animation']['data'].append(dict(file=media_name))
         change('interaction/blend-times.json', lambda d: d['clips'][clip].update(blend_in_s=0 if info else .25))
-        write_json(stage/report_name, report_document(character=report['character'], format='vmd', source=report['source'],
+        write_json(stage/report_name, report_document(character=report['character'], format=report['format'], source=report['source'],
             action=dict(report['action'], has_bgm=info is not None), tracks=dict(report['tracks'], audio=audio_track(info, action[len('mmd_'):])),
             warnings=report['warnings']))
     else:

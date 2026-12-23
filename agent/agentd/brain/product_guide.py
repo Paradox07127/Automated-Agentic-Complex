@@ -481,7 +481,7 @@ def apply_config_changes(controller, changes, run_id=None):
         server.gate.set_interaction(changes["proactive_speech"], server.interaction)
     if len(saved) < len(changes):
         server.feed.publish("settings_changed", {"keys": [key for key in changes if key not in saved]})
-    restarts = any(key == "voice_provider" or key.startswith("plugins.") for key in saved)
+    restarts = any(key == "voice_provider" or key.startswith("plugins.") and key != "plugins.dance" for key in saved)
     return {"applied": True, "changes": changes, **({"note": "It takes effect when the app restarts its background "
                                                      "service by itself after this reply."} if restarts else {})}
 

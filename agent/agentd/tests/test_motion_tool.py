@@ -168,6 +168,30 @@ class MotionToolTests(unittest.TestCase):
         self.assertEqual({(item["kind"], item["id"]) for item in tool("export-list")["items"]}, listed)
 
     @needs_numpy
+    def test_an_export_can_leave_out_any_motions_music_and_a_motion_that_another_leads_to_and_lists_only_what_was_added_here(self):
+        import character_tool
+        from character_library import MOTION_MAP, Library, read_json
+        from test_bvh_import import cmu_bvh_text
+        library, motion = self.installed()
+        (self.root / "walk.bvh").write_text(cmu_bvh_text(), encoding="utf-8")
+        walk = motion("import", "--source", self.root / "walk.bvh", "--bgm", self.wav("b.wav"))["action"]
+        edit = self.proposal(library, dict(op="set", clip="idle", next=walk["clip"]))
+        self.assertEqual(self.main(library, "chain", "--proposal", edit)[0], 0)
+        package = library.package("fixture")
+        listed = [(item["kind"], item["id"]) for item in character_tool.additions(library, package)]
+        self.assertEqual(listed, [("motion", walk["id"]), ("music", walk["id"])])
+        for left_out, following in ((["music:" + walk["id"]], walk["clip"]), (["music:" + walk["id"], "motion:" + walk["id"]], None)):
+            with self.subTest(left_out=left_out), self.no_graph():
+                made = character_tool.without(package, self.root / ("stage-%d" % len(left_out)), left_out)
+                self.assertEqual(read_json(made.root / MOTION_MAP)["clips"]["idle"].get("next"), following)
+                self.assertFalse([name for name in made.files() if name.startswith("animation/music/")])
+                self.assertFalse((made.root / "animation/motion-media.json").is_file())
+        whole = self.root / "whole.acchar"
+        self.success(tool_command("character_tool.py", "export", "fixture", "--library", library.root, "--output", whole))
+        other = Library(self.root / "other"); other.install(whole)
+        self.assertEqual(character_tool.additions(other, other.package("fixture")), [], "it came with the package")
+
+    @needs_numpy
     def test_a_motion_change_built_before_another_publish_is_refused_and_the_other_overlay_stays(self):
         from character_library import write_json
         import motion_tool
