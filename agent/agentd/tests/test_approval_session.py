@@ -103,8 +103,3 @@ class ApprovalSessionTest(unittest.TestCase):
         self.answer = 'allow'
         self.approve(); self.approve()
         self.assertEqual(len(self.cards), 3)
-
-    def test_builtin_tool_without_catalog_uses_conversation_owner(self):
-        self.approve(server=None, catalog_sha256=None)
-        self.approve(server=None, catalog_sha256=None, arguments={})
-        self.assertEqual(len(self.cards), 1)

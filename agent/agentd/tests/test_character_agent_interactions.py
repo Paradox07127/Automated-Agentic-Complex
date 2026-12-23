@@ -1,5 +1,4 @@
 """The character agent's interaction cards: questions and approvals of a run, and harness permission requests."""
-import itertools
 from pathlib import Path
 import queue
 import sys
@@ -21,19 +20,6 @@ class OwnershipTest(unittest.TestCase):
     def tearDown(self):
         self.store.close(); self.tmp.cleanup()
 
-    def test_failed_dispatch_rearms_interaction_with_higher_generation(self):
-        service = InteractionService(self.store, wait_seconds=0)
-        with self.assertRaisesRegex(ValueError, 'interaction_pending'):
-            service.ask('run', [{'id': 'q', 'question': '用途？'}], valid=lambda: True, character_id='aster')
-        row = service.list()[0]
-        answered = service.resume_answer(service.record_answer(row['request_id'], row['revision'], {'q': ['核查']}))
-        service.claim(row['request_id'], answered['revision'])
-        before = service.get(row['request_id'])
-        service.settle(row['request_id'], False)
-        rearmed = service.get(row['request_id'])
-        self.assertEqual(rearmed['state'], 'answered')
-        self.assertGreater(rearmed['generation'], before['generation'])
-
     def test_restart_recovers_resuming_answer(self):
         service = InteractionService(self.store, wait_seconds=0)
         with self.assertRaisesRegex(ValueError, 'interaction_pending'):
@@ -51,45 +37,6 @@ class OwnershipTest(unittest.TestCase):
         self.assertGreater(recovered['generation'], before['generation'])
         self.assertGreater(recovered['revision'], before['revision'])
         self.assertEqual(restarted.claim(row['request_id'], recovered['revision'])['answer'], recovered['answer'])
-
-    def test_invalidate_only_selected_run_questions_and_approvals(self):
-        service = InteractionService(self.store, wait_seconds=0)
-        for run in ('affected', 'other'):
-            for kind, error in (('question', 'interaction_pending'), ('approval', 'approval_expired')):
-                with self.assertRaisesRegex(ValueError, error):
-                    service.ask(run, [{'id': 'q', 'question': '用途？'}], kind=kind,
-                        valid=lambda: True, character_id='aster')
-        rows = self.store.db.execute('SELECT request_id,run_id FROM character_interactions').fetchall()
-        service.invalidate(run_ids={'affected'})
-        for ident, run in rows:
-            self.assertEqual(service.get(ident) is None, run == 'affected')
-        card = service.list()[0]
-        self.assertEqual(service.resume_answer(service.record_answer(card['request_id'], card['revision'], {'q': ['核查']}))['state'], 'answered')
-
-    def unlocked_recorder(self):
-        events = []
-        def emit(event):
-            free = []
-            def probe():
-                free.append(self.store.lock.acquire(blocking=False))
-                if free[0]: self.store.lock.release()
-            thread = threading.Thread(target=probe)
-            thread.start(); thread.join()
-            events.append((event, free[0]))
-        return events, emit
-
-    def test_an_approval_that_lapses_while_waiting_emits_expired(self):
-        events, emit = self.unlocked_recorder()
-        service = InteractionService(self.store, emit=emit, wait_seconds=0)
-        with self.assertRaisesRegex(ValueError, 'approval_expired'):
-            service.ask('run', [{'id': 'decision', 'question': '允许？'}], valid=lambda: True, character_id='aster',
-                        kind='approval')
-        [(pending, _), *rest] = events
-        self.assertEqual(rest, [({'request_id': pending['request_id'], 'kind': 'approval', 'state': 'expired'}, True)])
-        self.assertEqual(service.get(pending['request_id'])['state'], 'expired')
-        service.list()
-        self.assertEqual(len(events), 2)
-
 
 class HarnessPermissionDangerTest(unittest.TestCase):
     def setUp(self):

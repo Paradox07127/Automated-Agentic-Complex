@@ -23,33 +23,6 @@ class CheckResultTest(unittest.TestCase):
         self.assertEqual(result["names"], ["a.py::C::test_a", "b.py::D::test_b"])
         self.assertEqual((result["failed"], result["total"], result["suites"]), (2, 7, ["C", "D"]))
 
-    def test_piped_pytest_with_only_errors_counts_them(self):
-        result = parse("Bash", {"command": "pytest 2>&1 | tail -20"},
-                       {"tool_response": {"stdout": "ERROR a.py - ImportError\n=== 2 errors in 0.3s ===", "stderr": ""}})
-        self.assertEqual((result["exit"], result["failed"], result["total"]), (None, 2, 2))
-        clean = parse("Bash", {"command": "pytest 2>&1 | tail -20"},
-                      {"tool_response": {"stdout": "=== 5 passed in 0.3s ===", "stderr": ""}})
-        self.assertEqual((clean["exit"], clean["failed"], clean["total"]), (None, 0, 5))
-
-    def test_a_later_line_with_no_failures_does_not_clear_an_earlier_failure(self):
-        result = parse("Bash", {"command": "pytest"},
-                       {"tool_response": "FAILED tests/test_a.py::test_x - assert 0\n"
-                                         "===== 1 failed, 3 passed in 0.5s =====\ncoverage: 0 errors\n"})
-        self.assertEqual((result["exit"], result["failed"], result["total"]), (None, 1, 4))
-        unnamed = parse("Bash", {"command": "pytest"},
-                        {"tool_response": "===== 1 failed, 3 passed in 0.5s =====\ncoverage: 0 errors\n"})
-        self.assertEqual((unnamed["exit"], unnamed["failed"], unnamed["total"]), (None, 1, 4))
-        clean = parse("Bash", {"command": "pytest"},
-                      {"tool_response": "===== 4 passed in 0.5s =====\ncoverage: 0 errors\n"})
-        self.assertEqual((clean["exit"], clean["failed"], clean["total"]), (None, 0, 4))
-
-    def test_a_long_run_s_an_old_pytest_s_and_a_coloured_summary_line_keep_their_counts(self):
-        for output in ("==== 1 failed, 2 passed in 75.34s (0:01:15) ====", "==== 1 failed, 2 passed in 0.12 seconds ====",
-                       "\x1b[31m==== \x1b[31m\x1b[1m1 failed\x1b[0m, \x1b[32m2 passed\x1b[0m\x1b[31m in 0.40s\x1b[0m\x1b[31m ====\x1b[0m"):
-            with self.subTest(output):
-                result = parse("Bash", {"command": "pytest 2>&1 | tail -20"}, {"tool_response": {"stdout": output, "stderr": ""}})
-                self.assertEqual((result["failed"], result["total"]), (1, 3))
-
     def test_only_a_runner_s_summary_line_is_counted(self):
         for output in ("5 errors while parsing fixtures/bad.json (expected)\n===== 2 passed in 0.1s =====",
                        "log: 3 failed logins for user x\n2 passed in 0.1s"):

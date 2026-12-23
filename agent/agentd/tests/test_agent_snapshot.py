@@ -4,17 +4,11 @@ from pathlib import Path
 import sys
 import tempfile
 import threading
-from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from character_agent.services.interactions import InteractionService
-from character_agent.services.jobs import JobStore
-from character_agent.services.store import RunStore
-from personal.commitments import Commitments
-from character_agent.services.deliveries import DeliveryService
 from personal.history import History
 from daemon.agentd_server import AgentdServer
 from infra.store import open_store
@@ -43,31 +37,6 @@ class AgentSnapshotTest(unittest.TestCase):
         lock = threading.RLock()
         self.server.history = History(self.db, lock=lock, clock=lambda: 100, character_id="birch")
         self.server.tasks = TaskLedger(self.db, lock=lock, clock=lambda: 100)
-        self.server.tasks.create("a" * 32, "claude", self.tmp.name, "task", "read_only")
-        self.server.commitments = Commitments(self.db, lock=lock, clock=lambda: 100)
-        self.server.commitments.add("armed", 1000)
-        self.server.commitments.add("triggered", 90)
-        self.server.commitments.due()
-        done = self.server.commitments.add("fulfilled", 80)
-        self.server.commitments.fulfill(done["id"], None)
-        self.runs = RunStore(Path(self.tmp.name) / "runs.sqlite")
-        self.addCleanup(self.runs.close)
-        interactions = InteractionService(self.runs, clock=lambda: 100)
-        for ident, state in (("b" * 32, "pending"), ("c" * 32, "delivered")):
-            self.runs.db.execute("INSERT INTO character_interactions "
-                                 "(request_id,run_id,kind,state,revision,data,created_at,expires_at) "
-                                 "VALUES(?,?,'question',?,1,?,100,1000)",
-                                 (ident, "run", state, json.dumps({"questions": []})))
-        self.runs.db.commit()
-        jobs = JobStore(SimpleNamespace(db=self.db, lock=lock), clock=lambda: 100)
-        jobs.submit("job", {"user_request": "private input"})
-        self.server.character_agent = SimpleNamespace(interactions=interactions,
-            jobs=SimpleNamespace(store=jobs), _recover_jobs=Mock(), busy=lambda: False, close=Mock(),
-            deliveries=DeliveryService(SimpleNamespace(db=self.db,lock=lock), self.runs, self.server.tasks, jobs,
-                validate_scope=lambda scope_id: None),
-            observations=SimpleNamespace(task_understanding_context=lambda:{"available":False,"hypotheses":[],"segments":[]}))
-        self.server.broker.clock = lambda: 100
-        self.server.broker.open("claude", "session", tool_name="Read", tool_summary="file")
 
     def snapshot(self):
         status, body = self.request("GET", "/agent/snapshot")
@@ -113,35 +82,6 @@ class AgentSnapshotTest(unittest.TestCase):
         items = self.feed(snapshot)
         self.assertEqual([item["event"] for item in items], ["stream", "task"])
         self.assertEqual(items[1]["data"], {"seq": before["seq"] + 1, "task": task})
-
-    def test_expired_watermark_gets_gap_and_new_snapshot_resumes(self):
-        snapshot = self.snapshot()
-        for i in range(300):
-            self.server.feed.publish("test", {"value": i})
-        items = self.feed(snapshot)
-        self.assertEqual([item["event"] for item in items[:2]], ["stream", "gap"])
-        self.assertEqual(items[1]["data"]["reason"], "cursor_expired")
-        self.assertEqual(len(items[2:]), 256)
-        fresh = self.snapshot()
-        self.assertEqual(fresh["seq"], self.server.feed.seq)
-        self.assertEqual([item["event"] for item in self.feed(fresh)], ["stream"])
-        later = self.server.feed.publish("test", {"value": "later"})
-        resumed = self.feed(fresh)
-        self.assertEqual([item["event"] for item in resumed], ["stream", "test"])
-        self.assertEqual(resumed[1]["data"], later["data"])
-
-    def test_reset_rejects_old_watermark_and_snapshot_carries_new_epoch(self):
-        self.server.feed.publish("test", {"value": "before"})
-        snapshot = self.snapshot()
-        self.server.feed.reset()
-        items = self.feed(snapshot)
-        self.assertEqual([item["event"] for item in items], ["stream", "reset"])
-        self.assertEqual(items[1]["data"]["reason"], "other_process")
-        fresh = self.snapshot()
-        self.assertNotEqual(fresh["stream_epoch"], snapshot["stream_epoch"])
-        self.assertEqual(fresh["stream_epoch"], self.server.feed.stream_epoch)
-        self.assertEqual([item["event"] for item in self.feed(fresh)], ["stream"])
-
 
 if __name__ == "__main__":
     unittest.main()

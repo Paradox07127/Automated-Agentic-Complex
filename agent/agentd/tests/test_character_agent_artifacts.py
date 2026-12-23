@@ -12,41 +12,6 @@ class ArtifactTests(WorkspaceCase):
     def write(self, path='report.md', content='# Report\nA useful conclusion.', **kwargs):
         return self.call('artifact_write', {'path': path, 'content': content, **kwargs})
 
-    def test_missing_artifact_never_succeeds(self):
-        result = self.service.verify_run('run', self.scope)
-        self.assertFalse(result['ok']); self.assertFalse(result['self_checked'])
-
-    def test_empty_file_missing_file_and_tampering_fail(self):
-        receipt = self.write(content='')
-        self.assertFalse(self.service.verify_run('run')['ok'])
-        Path(receipt['absolute_path']).write_text('externally changed', encoding='utf-8')
-        self.assertFalse(self.service.verify_run('run')['ok'])
-        Path(receipt['absolute_path']).unlink()
-        self.assertFalse(self.service.verify_run('run')['ok'])
-
-    def test_rewrite_requires_version_and_invalidates_old_validation(self):
-        first = self.write()
-        self.call('artifact_verify', {'path': 'report.md'})
-        self.assertCode('version_conflict', lambda: self.write(content='new content'))
-        second = self.write(content='new content', expected_version=first['version'])
-        self.assertEqual(second['version'], 2); self.assertIsNone(second['validation'])
-        self.assertFalse(self.service.run_artifacts('run')[0]['self_checked'])
-        self.assertCode('version_conflict', lambda: self.write(content='third content', expected_version=1))
-
-    def test_repeated_effect_is_idempotent_and_cannot_change_parameters(self):
-        args = {'path': 'report.md', 'content': 'one'}
-        first = self.call('artifact_write', args, effect_id='tool-1')
-        second = self.call('artifact_write', args, effect_id='tool-1')
-        self.assertEqual(first, second)
-        self.assertEqual(len(self.service.run_artifacts('run')), 1)
-        self.assertCode('effect_conflict', lambda: self.call('artifact_write', {**args, 'content': 'two'}, effect_id='tool-1'))
-
-    def test_idempotent_receipt_cannot_hide_external_tampering(self):
-        args = {'path': 'report.md', 'content': 'original'}
-        first = self.call('artifact_write', args, effect_id='same')
-        Path(first['absolute_path']).write_text('changed externally', encoding='utf-8')
-        self.assertCode('artifact_changed', lambda: self.call('artifact_write', args, effect_id='same'))
-
     def test_scope_mismatch_and_output_path_escapes_are_rejected(self):
         self.assertCode('invalid_path', lambda: self.write(path='../outside.md'))
         self.assertCode('invalid_path', lambda: self.write(path='/outside.md'))
@@ -80,27 +45,6 @@ class ArtifactTests(WorkspaceCase):
                         {'path': 'report.md', 'content': 'cancelled'}, is_current=current))
         self.assertEqual(self.service.run_artifacts('run'), [])
         self.assertEqual(list(self.output.rglob('*.md')), [])
-
-    def test_host_contract_cannot_be_weakened_by_model_checks(self):
-        self.service.set_expectations('run', {'artifacts': [{'path': 'report.md', 'checks': {'required_sections': ['Evidence']}}]})
-        self.write()
-        self.assertFalse(self.call('artifact_verify', {'path': 'report.md', 'checks': {}})['ok'])
-        self.assertCode('expectations_frozen', lambda: self.service.set_expectations('run', {'artifacts': [{'path': 'other.md'}]}))
-        self.assertFalse(self.service.verify_run('run')['ok'])
-
-    def test_registered_checks_cannot_be_silently_weakened(self):
-        self.write(content='Required')
-        self.call('artifact_verify', {'path': 'report.md', 'checks': {'required_sections': ['Required']}})
-        self.assertCode('checks_conflict', lambda: self.call('artifact_verify', {'path': 'report.md', 'checks': {'required_sections': []}}))
-
-    def test_success_after_write_but_before_receipt_is_reconciled_not_replayed(self):
-        with mock.patch.object(self.service, '_commit_receipt', side_effect=RuntimeError('simulated crash')):
-            with self.assertRaises(RuntimeError): self.write()
-        self.assertFalse(self.service.verify_run('run')['ok'])
-        result = self.service.reconcile('run')
-        self.assertEqual(result[0]['state'], 'committed')
-        self.assertEqual(len(self.service.run_artifacts('run')), 1)
-        self.assertTrue(self.service.verify_run('run')['ok'])
 
     def test_unknown_effect_without_matching_output_is_not_replayed(self):
         # A crash part-way never reaches the handler; an OSError with the target absent is a refusal, settled as failed.

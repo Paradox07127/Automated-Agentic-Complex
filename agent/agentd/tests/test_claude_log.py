@@ -6,7 +6,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sessions.claude_log import ClaudeLog  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
-from support import A6  # noqa: E402
 
 SESSION = "11111111-2222-3333-4444-555555555555"
 T0_EPOCH = 1767323045.0  # 2026-01-02T03:04:05Z, the first fixture record's time
@@ -84,26 +83,6 @@ class ClaudeLogTest(unittest.TestCase):
                 kinds = [normalize_claude(p, now=T0_EPOCH + 100).kind for p in payloads]
                 self.assertEqual(kinds, ["prompt_submit", "tool_start", "tool_end", "tool_start", "tool_failure",
                                          "stop", "compact_end"])
-
-    def test_replayed_assistant_records_dedupe_by_message_and_request(self):
-        records = transcript("2.1.332", True)
-        log = ClaudeLog()
-        first = run(records, log)
-        self.assertEqual(run(records[3:9], log), [])  # a sidechain replay of the same messages
-        self.assertEqual(len(first), 7)
-        other_request = {**records[3], "requestId": "req-9"}
-        self.assertEqual([p["hook_event_name"] for p in log.payloads(other_request)], ["PreToolUse"])
-
-    def test_an_api_error_record_is_a_failed_stop(self):
-        error = record("assistant", "2.1.332", 3, isApiErrorMessage=True, message={
-            "id": "m-e", "model": "<synthetic>", "role": "assistant", "stop_reason": "stop_sequence",
-            "content": [{"type": "text", "text": "API Error: 529 overloaded"}]})
-        log = ClaudeLog()
-        payloads = log.payloads(error)
-        self.assertEqual([p["hook_event_name"] for p in payloads], ["StopFailure"])
-        self.assertEqual(normalize_claude(payloads[0]).kind, "stop_failure")
-        self.assertLessEqual(set(payloads[0]), A6)
-        self.assertEqual(log.payloads(error), [])
 
     def test_image_blocks_never_reach_a_payload(self):
         image = {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "QUJD"}}

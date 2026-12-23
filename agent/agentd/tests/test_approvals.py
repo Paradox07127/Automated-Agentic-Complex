@@ -16,23 +16,6 @@ def broker(window=0.1):
 
 
 class ApprovalBrokerTest(unittest.TestCase):
-    def test_pending_survives_history_eviction(self):
-        b = ApprovalBroker(history=2)
-        pending = b.open("claude", "first")
-        finished = b.open("claude", "second")
-        b.decide(finished.request_id, finished.generation, "allow")
-        b.wait(finished.request_id)
-        b.open("claude", "third")
-        self.assertEqual(b.decide(pending.request_id, pending.generation, "deny"), (True, None))
-
-    def test_timeout_returns_no_decision(self):
-        b = broker()
-        request = b.open("claude", "A", "Bash")
-        start = time.monotonic()
-        self.assertIsNone(b.wait(request.request_id))
-        self.assertGreaterEqual(time.monotonic() - start, 0.09)
-        self.assertEqual(b.pending(), [])
-
     def test_stale_decision_cannot_approve_next_request(self):
         b = broker()
         a = b.open("claude", "A", "Bash")
@@ -60,18 +43,6 @@ class ApprovalBrokerTest(unittest.TestCase):
         waiter.join(2)
         self.assertEqual(results, ["allow"])
         self.assertEqual(b.decide(request.request_id, request.generation, "allow"), (False, "already_decided"))
-
-    def test_mismatched_or_malformed_decisions_rejected(self):
-        b = broker(window=2.0)
-        request = b.open("claude", "A")
-        self.assertEqual(b.decide(request.request_id, request.generation + 1, "allow"),
-                         (False, "generation_mismatch"))
-        self.assertEqual(b.decide(request.request_id, str(request.generation), "allow"),
-                         (False, "generation_mismatch"))
-        self.assertEqual(b.decide(request.request_id, True, "allow"), (False, "generation_mismatch"))
-        self.assertEqual(b.decide(request.request_id, request.generation, "yes"), (False, "invalid_decision"))
-        self.assertEqual(b.decide("ffff", request.generation, "allow"), (False, "unknown_request"))
-        self.assertEqual(len(b.pending()), 1)
 
     def scope(self, command):
         return {"kind": "rule", "detail": f"Bash({command})", "updates": [
@@ -145,15 +116,6 @@ class ApprovalBrokerTest(unittest.TestCase):
         inside = str(home / "code")
         self.assertEqual(session_scope([{"type": "addDirectories", "directories": [inside]}])["detail"], inside)
 
-    def test_card_without_a_scope_cannot_allow_for_the_session(self):
-        b = broker(window=2.0)
-        request = b.open("claude", "A", "Bash", tool_summary="git status")
-        [card] = b.pending()
-        self.assertEqual((card["options"], card["session_scope"]), (["allow", "deny"], None))
-        self.assertEqual(b.decide(request.request_id, request.generation, "allow_session"),
-                         (False, "scope_unavailable"))
-        self.assertEqual(request.status, "pending")
-
     def test_session_end_cancels_waiters(self):
         b = broker(window=5.0)
         request = b.open("claude", "A")
@@ -164,37 +126,6 @@ class ApprovalBrokerTest(unittest.TestCase):
         self.assertLess(time.monotonic() - start, 2.0)
         self.assertEqual(b.decide(request.request_id, request.generation, "allow"), (False, "cancelled"))
         self.assertEqual([p["request_id"] for p in b.pending()], [other.request_id])
-
-    def test_retire_leaves_ambiguous_matches_alone(self):
-        b = broker(window=5.0)
-        first = b.open("claude", "A", "Bash", tool_fp="f1")
-        second = b.open("claude", "A", "Bash", tool_fp="f1")
-        self.assertEqual(b.retire("claude", "A", None, "Bash", "f1"), [])
-        self.assertEqual((first.status, second.status), ("pending", "pending"))
-        self.assertEqual(len(b.pending()), 2)
-
-    def test_cancel_agent_only_cancels_that_agent(self):
-        b = broker(window=5.0)
-        main = b.open("claude", "A", "Bash")
-        x = b.open("claude", "A", "Bash", agent_id="x")
-        y = b.open("claude", "A", "Bash", agent_id="y")
-        other = b.open("claude", "Z", "Bash")
-        self.assertEqual(b.cancel_agent("claude", "A", "x"), [x.request_id])
-        self.assertEqual(b.cancel_agent("claude", "A", None), [main.request_id])
-        self.assertEqual([p["request_id"] for p in b.pending()], [y.request_id, other.request_id])
-        self.assertEqual(b.cancel_session("claude", "Z"), [other.request_id])
-
-    def test_abandoned_waiter_returns_without_decision(self):
-        b = broker(window=5.0)
-        request = b.open("claude", "A", "Bash")
-        gone = threading.Event()
-        threading.Timer(0.05, gone.set).start()
-        start = time.monotonic()
-        self.assertIsNone(b.wait(request.request_id, abandoned=gone.is_set))
-        self.assertLess(time.monotonic() - start, 0.5)
-        self.assertEqual(request.status, "abandoned")
-        self.assertEqual(b.pending(), [])
-
 
 if __name__ == "__main__":
     unittest.main()

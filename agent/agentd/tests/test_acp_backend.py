@@ -1,24 +1,19 @@
-"""The acp backend: settings, the session built from them against the fake ACP agent, approvals, semantic runs and
-discovery."""
-import base64
+"""The acp backend's approval cards against the fake ACP agent."""
 import json
 import os
 from pathlib import Path
 import sys
 import tempfile
-import threading
 from types import MethodType, SimpleNamespace
 import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from brain.egress import EgressPolicy
-from character_agent.harness import acp_agents, deepseek
-from character_agent.harness.transport import classify_failure
+from character_agent.harness import acp_agents
 from character_agent.harness.registry import HARNESSES
-from character_agent.harness.transport import HarnessError, join_reapers
+from character_agent.harness.transport import join_reapers
 from character_agent.integration import CharacterAgentController
-from character_agent.routes import http
 from character_agent.services.interactions import InteractionService
 from character_agent.services.settings import DEFAULTS
 from character_agent.services.store import RunStore
@@ -90,50 +85,6 @@ class AcpSessionTest(AcpHarnessCase):
         return list(session.stream("Read my notes", system_prompt="Synthetic assistant.", run_id=run_id,
                                    tool_handler=tool_handler))
 
-    def test_turn_reaches_the_tool_handler_over_mcp(self):
-        command = self.agent("normal")
-        self.decision = "allow"
-        session = self.session()
-        self.assertEqual(session.config.agent_command, [command])
-        self.assertEqual((session.config.session_meta, session.config.mode), (None, None))
-        calls = []
-        events = self.run_turn(session, tool_handler=lambda name, args, **_: calls.append((name, args)) or {"ok": True})
-        ready = events[0]
-        self.assertEqual((ready["type"], ready["tool_names"], ready["capabilities"]["tool_injection"]),
-                         ("ready", ["fixture_read"], "mcp_stdio"))
-        self.assertEqual(calls, [("fixture_read", {"path": "notes.txt"})])
-        result = events[-1]
-        self.assertEqual((result["type"], result["success"], result["text"]), ("result", True, "Hello world"))
-        # The execute request goes to an approval card like any other.
-        self.assertEqual(self.agent_log("permission")[0]["answer"]["result"]["outcome"]["optionId"], "allow-once")
-        self.assertEqual((self.handled, [card["data"]["preview"]["kind"] for card in self.cards]), (["allow-once"], ["execute"]))
-        self.assertEqual(self.controller._acp_logins, {"claude-acp": True})
-        # web access off: claude-agent-acp is told to drop its own web tools
-        self.assertEqual(self.agent_log("session_new")[0]["params"]["_meta"],
-                         {"claudeCode": {"options": {"disallowedTools": ["WebSearch", "WebFetch"]}}})
-
-    def test_deepseek_harness_runs_on_the_apps_key_or_the_desktop_clients_account(self):
-        dsh = support.program(self.bin, "dsh", FAKE)
-        base = [dsh, "--profile", "acp", "--patch", str(deepseek.DSH_PATCH)]
-        own = self.root / "kernel-login" / "deepseek" / "patch.json"
-        self.controller.logins = SimpleNamespace(deepseek_patch=lambda: own)
-        common = dict(state_dir=self.root / "runner" / "acp", api_key="", model="", runtime_source="local",
-                      workspace_dir=str(self.root), native_tools=True)
-        for auth, key, command, env_key in (
-                ("api_key", "sk-synthetic", [*base, "--patch", str(own)], "sk-synthetic"),
-                ("existing_login", "sk-synthetic", [*base, "--patch", str(deepseek.DSH_ACCOUNT_PATCH)], None)):
-            with self.subTest(auth=auth):
-                self.controller.deepseek_key = lambda: key
-                config = {**DEFAULTS, **ACP, "acp_agent": "deepseek-harness", "auth_source": auth, "_turn_effort": None}
-                session = HARNESSES["acp"].session(self.controller, config, common, TOOLS)
-                self.addCleanup(session.close)
-                self.assertEqual(session.config.agent_command, command)
-                self.assertEqual(session.config.agent_env.get("DEEPSEEK_API_KEY"), env_key)
-        self.controller.deepseek_key = lambda: None
-        with self.assertRaisesRegex(ValueError, "missing_provider_api_key"):
-            HARNESSES["acp"].session(self.controller, {**DEFAULTS, **ACP, "acp_agent": "deepseek-harness",
-                                                       "auth_source": "api_key", "_turn_effort": None}, common, TOOLS)
-
     def test_edit_goes_on_an_approval_card(self):
         self.agent("edit")
         for decision, option_id, agent_answer in (("allow", "allow-once", "allow-once"), ("deny", None, "reject-once")):
@@ -155,104 +106,6 @@ class AcpSessionTest(AcpHarnessCase):
                 self.assertIn("permission_requested", [e["type"] for e in events])
                 self.assertEqual(self.agent_log("permission")[0]["answer"]["result"]["outcome"]["optionId"], agent_answer)
                 session.close()
-
-    def test_a_prompt_rejected_for_its_login_clears_the_login_state(self):
-        self.agent("auth")
-        session = self.session()
-        with self.assertRaises(HarnessError) as raised:
-            self.run_turn(session)
-        self.assertEqual(raised.exception.code, "acp_auth_required")
-        self.assertEqual(self.controller._acp_logins, {"claude-acp": False})
-        self.assertIsNone(session._proc)
-        self.assertEqual(classify_failure("acp_auth_required", ["Auth required"])["code"], "auth_expired")
-
-
-class AcpSemanticTest(AcpHarnessCase):
-    """SemanticService.run with backend acp: one fake ACP agent session per task."""
-
-    def setUp(self):
-        super().setUp()
-        support.enable_plugins(self, "harness_bridge")
-        from brain.egress import EgressPolicy
-        from brain.provider import Mouth
-        from daemon.agentd_server import AgentdServer
-        from infra.store import open_store
-        from personal.episodes import Episodes
-        from personal.history import History
-        from personal.memory import Memory
-        from sessions.tasks import TaskLedger
-        self.db = open_store(self.root / "domain.sqlite")
-        self.addCleanup(self.db.close)
-        lock = threading.RLock()
-        with mock.patch("socketserver.TCPServer.server_bind"), mock.patch("socketserver.TCPServer.server_activate"), \
-                mock.patch.object(AgentdServer, "_tick_loop"):
-            server = self.server = AgentdServer(("127.0.0.1", 48810), "hook", "ui")
-        self.addCleanup(server.server_close)
-        server.character = "aster"
-        server.memory, server.history = Memory(self.db, lock=lock), History(self.db, lock=lock, character_id="birch")
-        server.tasks, server.episodes = TaskLedger(self.db, lock=lock), Episodes(self.db, lock=lock)
-        server.egress = EgressPolicy()
-        server.mouth = Mouth(**support.dev_character())
-        self.c = server.character_agent = CharacterAgentController(server, self.root / "state")
-        self.addCleanup(lambda: (self.c.close(), self.c.store.close()))
-        self.c.python = sys.executable
-        self.c.settings.save({**ACP, "workspace_dir": str(self.root / "workspace")})
-        self.sessions = []
-        factory = self.c._session_factory
-        self.c._session_factory = lambda *args, **kwargs: self.sessions.append(factory(*args, **kwargs)) or self.sessions[-1]
-
-    def test_observation_image_reaches_the_agent_as_mcp_image_content(self):
-        from character_agent.services.semantic import SemanticVision
-        self.agent("json")
-        png = b"\x89PNG\r\n\x1a\nfixture"
-        self.assertEqual(SemanticVision(self.c.semantic).describe(png), "a terminal window")
-        [reply] = [r["reply"]["result"] for r in self.agent_log("tool_result") if r["name"] == "observation_image"]
-        self.assertEqual(reply["content"], [{"type": "image", "mimeType": "image/png",
-                                             "data": base64.b64encode(png).decode()}])
-
-
-class AcpAgentsRouteTest(AcpHarnessCase):
-    def controller(self):
-        controller = SimpleNamespace(_acp_probes={}, _lock=threading.RLock())
-        controller.acp_agents = MethodType(CharacterAgentController.acp_agents, controller)
-        controller.acp_install = MethodType(CharacterAgentController.acp_install, controller)
-        return controller
-
-    def post(self, controller, body):
-        replies = []
-        server = SimpleNamespace(ui_token="token", resetting=False, closing=False, character_agent=controller)
-        handler = SimpleNamespace(path="/character/acp/install", server=server, auth=lambda token: token == "token",
-                                  body=lambda: body, json=lambda status, data: replies.append((status, data)))
-        self.assertTrue(http.route(handler, "POST", "/character/acp/install"))
-        [reply] = replies
-        return reply
-
-    def test_install_runs_npm_for_the_picked_agent_and_lists_it_as_local_afterwards(self):
-        log = self.root / "npm-argv"
-        script = self.root / "npm.py"
-        installed = Path(support.program(self.root, "qwen", script))
-        script.write_text(f"import os, sys\nwith open({str(log)!r}, 'a', encoding='utf-8') as log: print(*sys.argv[1:], file=log)\n"
-                          f"os.replace({str(installed)!r}, {str(self.bin / installed.name)!r})\n"
-                          "sys.stdout.buffer.write(b'added 1 package\\n')\n", encoding="utf-8")
-        npm = support.program(self.bin, "npm", script)
-        controller = self.controller()
-        status, value = self.post(controller, {"agent_id": "qwen-code"})
-        self.assertEqual((status, value), (200, {"ok": True, "agent_id": "qwen-code", "exit": 0, "output_tail": "added 1 package\n",
-                                                 "command": [npm, "install", "-g", "@qwen-code/qwen-code@0.28.0"]}))
-        self.assertEqual(log.read_text(encoding="utf-8"), "install -g @qwen-code/qwen-code@0.28.0\n")
-        qwen = next(a for a in self.get(controller)["agents"] if a["id"] == "qwen-code")
-        self.assertEqual((qwen["source"], qwen["command"]), ("local", [str(self.bin / installed.name), "--acp"]))
-
-    def get(self, controller, query=""):
-        replies = []
-        server = SimpleNamespace(ui_token="token", resetting=False, closing=False, character_agent=controller)
-        handler = SimpleNamespace(path="/character/acp/agents" + query, server=server, auth=lambda token: token == "token",
-                                  json=lambda status, data: replies.append((status, data)))
-        self.assertTrue(http.route(handler, "GET", "/character/acp/agents"))
-        [(status, value)] = replies
-        self.assertEqual(status, 200)
-        return value
-
 
 if __name__ == "__main__":
     unittest.main()

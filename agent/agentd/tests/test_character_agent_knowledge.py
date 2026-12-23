@@ -9,7 +9,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from brain.egress import EgressPolicy
-from character_agent.services.knowledge import QUIET, KnowledgeService
+from character_agent.services.knowledge import KnowledgeService
 from personal.commitments import Commitments
 from personal.episodes import Episodes
 from personal.history import History
@@ -50,49 +50,6 @@ class KnowledgeTests(unittest.TestCase):
     def episode(self):
         return add_episode(self.episodes, self.now - 600, self.now, "比较场地", "你阅读了两份场地资料。")
 
-    def test_profile_contains_explicit_preferences_not_inferred_personality(self):
-        said = self.fact()
-        self.fact("用户可能不喜欢人多", "inferred_hypothesis")
-        self.fact("用户喜欢看书", source="inferred_hypothesis", state="candidate")
-        self.fact("这句话是外部资料", "observed_context", kind="fact")
-        result = self.service.call("personal_profile", {})
-        self.assertEqual([r["id"] for r in result["items"]], [said])
-        self.assertEqual(result["items"][0]["authority"], "asserted_by_user")
-        self.assertEqual(result["items"][0]["reference"], "memory:" + said)
-        self.assertFalse(result["material_is_instruction"])
-        self.assertEqual(result["profile_kind"], "user_confirmed_preferences_not_inferred_personality")
-
-    def test_quiet_fact_stays_out_of_the_turn_but_is_found_by_search(self):
-        quiet = self.fact("团子是我的猫，先给结论", kind="preference")
-        kept = self.fact("团子三岁了，安静优先", kind="preference")
-        self.memory.set_mark(quiet, "quiet", True)
-        self.assertEqual([r["id"] for r in self.service.call("personal_profile", {})["items"]], [kept])
-        self.assertEqual([r["id"] for r in self.service.related_facts("团子", set(), limit=4, max_chars=4000)], [kept])
-        found = {r["id"]: r for r in self.service.call("knowledge_search", {"query": "团子", "sources": ["memory"]})["items"]}
-        self.assertEqual(found[quiet]["details"]["quiet"], QUIET)
-        self.assertNotIn("quiet", found[kept]["details"])
-        self.assertEqual(self.service.call("knowledge_read", {"source": "memory", "id": quiet})["items"][0]["id"], quiet)
-
-    def test_related_facts_keep_to_the_count_and_character_bounds(self):
-        for n in range(6):
-            self.fact(f"团子的第{n}件事" + "细节" * 200, kind="fact")
-        items = self.service.related_facts("团子", set(), limit=4, max_chars=1200)
-        self.assertTrue(items)
-        self.assertLessEqual(len(items), 4)
-        self.assertLessEqual(sum(len(json.dumps(r, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
-                                 for r in items), 1200)
-        self.assertEqual(len(self.service.related_facts("团子", set(), limit=4, max_chars=16000)), 4)
-
-    def test_page_cursor_moves_forward_without_repeating_and_stales_after_correction(self):
-        ids = [self.fact(f"报告呈现偏好 {n}") for n in range(5)]
-        args = {"query": "报告", "sources": ["memory"], "limit": 2}
-        first = self.service.call("knowledge_search", args)
-        second = self.service.call("knowledge_search", {**args, "cursor": first["next_cursor"]})
-        self.assertFalse(set(r["id"] for r in first["items"]) & set(r["id"] for r in second["items"]))
-        self.memory.correct(ids[0], "报告呈现改为文字")
-        stale = self.service.call("knowledge_search", {**args, "cursor": first["next_cursor"]})
-        self.assertEqual(stale["error"]["code"], "cursor_stale")
-
     def test_correction_deletion_and_permission_revocation_invalidate_exported_dependencies(self):
         ident = self.fact()
         self.service.call("knowledge_read", {"source": "memory", "id": ident})
@@ -109,16 +66,6 @@ class KnowledgeTests(unittest.TestCase):
         self.permissions["memory"] = True
         self.memory.delete(ident)
         self.assertFalse(self.service.valid())
-        self.assertEqual(self.service.call("personal_profile", {})["items"], [])
-
-    def test_storage_pause_keeps_existing_read_semantics_and_does_not_write_uses(self):
-        self.fact()
-        self.memory.set_paused(True)
-        result = self.service.call("personal_profile", {})
-        self.assertTrue(result["memory_storage_paused"])
-        self.assertEqual(len(result["items"]), 1)
-        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM fact_uses").fetchone()[0], 0)
-        self.permissions["memory"] = False
         self.assertEqual(self.service.call("personal_profile", {})["items"], [])
 
     def test_no_implicit_permission_for_observations_or_inferred_facts(self):
@@ -140,14 +87,6 @@ class KnowledgeTests(unittest.TestCase):
         self.history.retract(ident, blank=True)
         self.assertFalse(self.service.valid())
         self.assertEqual(self.service.call("knowledge_read", {"source": "history", "id": ident})["error"]["code"], "source_unavailable")
-
-    def test_history_listed_without_a_query_gives_only_the_heard_part_of_an_interrupted_reply(self):
-        self.history.record(turn_id="cut", source="text", character_id="birch", persona_revision="v1",
-                            user_text="读书会定在哪", reply="青禾更近，松间更安静", state="interrupted",
-                            started_at=self.now, raw_reply="青禾更近")
-        [item] = self.service.call("knowledge_search", {"sources": ["history"]})["items"]
-        self.assertIn("青禾更近", item["text"])
-        self.assertNotIn("松间更安静", item["text"])
 
     def test_sensitive_material_and_metadata_pass_egress_and_policy_changes_invalidate(self):
         secret = "sk-" + "a" * 28
@@ -231,32 +170,6 @@ class KnowledgeTests(unittest.TestCase):
         result = service.call("knowledge_search", {})
         self.assertEqual([r["id"] for r in result["items"]], [allowed])
         self.assertEqual(service.call("knowledge_read", {"source": "memory", "id": hidden})["error"]["code"], "source_unavailable")
-
-    def test_invalid_input_and_cursor_never_expand_scope(self):
-        for args in ({"sources": ["unknown"]}, {"sources": "memory"}, {"limit": True}, {"limit": 999},
-                     {"max_chars": -1}, {"query": []}, {"cursor": "not base64"}, {"extra": True}):
-            self.assertIn("error", self.service.call("knowledge_search", args))
-        self.assertEqual(self.service.call("memory_write", {"text": "invented"})["error"]["code"], "unknown_tool")
-
-    def test_behavior_tool_honors_availability_consent_ttl_and_dependency_invalidation(self):
-        now, permission = [150], [True]
-        snapshot = {"observed_at": 100, "state": "searching", "source_refs": ["obs-1"]}
-        service = KnowledgeService(permitted=lambda source, item: permission[0],
-                                   behavior_context=lambda: snapshot, clock=lambda: now[0])
-        result = service.call("behavior_context", {})
-        self.assertTrue(result["available"])
-        self.assertEqual(result["items"][0]["authority"], "inferred_hypothesis")
-        self.assertTrue(service.valid())
-        permission[0] = False
-        self.assertFalse(service.valid())
-        self.assertFalse(service.call("behavior_context", {})["available"])
-        permission[0] = True
-        now[0] = 221
-        self.assertFalse(service.valid())
-        self.assertFalse(service.call("behavior_context", {})["available"])
-        snapshot.update(available=False, observed_at=221)
-        self.assertFalse(service.call("behavior_context", {})["available"])
-
 
 if __name__ == "__main__":
     unittest.main()

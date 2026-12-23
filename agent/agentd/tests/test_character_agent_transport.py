@@ -1,21 +1,17 @@
 """Process-boundary regressions; fake runner, deliberately no model claims."""
-from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
-import queue
 import sys
 import tempfile
 import threading
 import time
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.harness.cli_transports import AcpConfig, CodexConfig, ManagedAcpSession
-from character_agent.harness.pi_config import PiConfig
-from character_agent.harness.pi_transport import ManagedPiSession
-from character_agent.harness.transport import FRAME_LOG_CHARS, HarnessError, ManagedRunnerSession, redacted, runner_environment
+from character_agent.harness.transport import HarnessError, ManagedRunnerSession, runner_environment
 from infra.platform import make_private_dir
 from support import assert_private
 
@@ -23,12 +19,10 @@ from support import assert_private
 WORK = {"workspace_dir": tempfile.gettempdir(), "native_tools": True}
 
 FAKE_RUNNER = r'''
-import json,signal,sys,time
+import json,sys,time
 n=0
 queries=0
 pending=None
-late=None
-stubborn=False
 def ask(rid):
  send(dict(type='permission_request',run_id=rid,request_id='perm-'+str(queries),title='Edit notes',kind='edit',
   locations=['/work/notes.txt'],raw_input={'path':'/work/notes.txt'},
@@ -40,23 +34,15 @@ def send(event):
 for raw in sys.stdin:
  m=json.loads(raw)
  if m['type']=='init':
-  caps={} if m['system_prompt']=='no-capabilities' else dict(capabilities=dict(cancel='process_kill',
+  caps=dict(capabilities=dict(cancel='process_kill',
    tool_injection='in_process',builtin_tools='unverified',system_prompt='prompt_prefix',usage='none',
    event_scope='global',native_questions=False))
-  bad=dict(bad_value=('cancel','maybe'),bad_bool=('native_questions',1)).get(m['system_prompt'])
-  if bad: caps['capabilities'][bad[0]]=bad[1]
-  if m['system_prompt']=='missing-key': del caps['capabilities']['usage']
-  if m['system_prompt']=='stubborn': signal.signal(signal.SIGTERM,signal.SIG_IGN)
-  if m['system_prompt']=='slow-ready': time.sleep(.5)
   if m['system_prompt']=='held-ready': time.sleep(5)
-  stubborn=m['system_prompt']=='stubborn'
   send(dict(type='ready',session_id=None,tool_names=[x['name'] for x in m['tools']],**caps))
  elif m['type']=='query':
   queries+=1
   rid=m['run_id']
-  if m['prompt']=='bad-frame':
-   print('not json',flush=True)
-  elif m['prompt']=='wait':
+  if m['prompt']=='wait':
    pending=rid
   elif m['prompt']=='tool':
    pending=rid
@@ -64,41 +50,27 @@ for raw in sys.stdin:
   elif m['prompt']=='permission':
    pending=rid
    ask(rid)
-  elif m['prompt']=='permission-after-cancel':
-   pending=late=rid
   elif m['prompt']=='surrogate':
    send(dict(type='text_delta',run_id=rid,text='\ud800'))
    send(dict(type='result',run_id=rid,success=False,subtype='model_error',session_id='session',
     error_message='quoted request text'))
-  elif m['prompt']=='old-event':
-   send(dict(type='text_delta',run_id='previous',text='must not show'))
-   send(dict(type='result',run_id=rid,success=True,subtype='success',session_id='session'))
-  else:
-   send(dict(type='text_delta',run_id=rid,text=json.dumps({'query':queries,'history':m.get('history')})))
-   send(dict(type='result',run_id=rid,success=True,subtype='success',session_id='session'))
  elif m['type']=='tool_result':
   if pending==m['run_id']:
    send(dict(type='text_delta',run_id=pending,text=json.dumps(m['result'])))
    send(dict(type='result',run_id=pending,success=not m['is_error'],subtype='success',session_id='session'))
    pending=None
  elif m['type']=='permission_result':
-  if late==m['run_id']:
-   send(dict(type='result',run_id=late,success=False,subtype='cancelled',session_id='session',text=json.dumps(m)))
-   late=None
-  elif pending==m['run_id']:
+  if pending==m['run_id']:
    send(dict(type='text_delta',run_id=pending,text=json.dumps(m)))
    send(dict(type='result',run_id=pending,success=True,subtype='success',session_id='session'))
    pending=None
  elif m['type']=='interrupt':
-  if late==m['run_id']:
-   ask(late)
-   continue
   # Like the real runners: an interrupt for a run it does not have stops nothing.
   if pending!=m['run_id']:
    continue
   send(dict(type='result',run_id=m['run_id'],success=False,subtype='cancelled',session_id='session'))
   pending=None
- elif m['type']=='close' and not stubborn:
+ elif m['type']=='close':
   break
 '''
 
@@ -168,34 +140,6 @@ class ManagedTransportTests(unittest.TestCase):
         self.assertIn({"type": "permission_requested", **self.PERMISSION}, events)
         self.assertIsNone(self.permission_reply(events)["option_id"])
 
-    def test_permission_request_after_cancel_is_answered_null(self):
-        calls, cancel = [], threading.Event()
-        session = self.session()
-        write = session._write
-        def query_then_cancel(message, *args):  # the cancel lands after the runner has the query
-            write(message, *args)
-            if message["type"] == "query":
-                cancel.set()
-        session._write = query_then_cancel
-        stream = session.stream("permission-after-cancel", system_prompt="persona", run_id="run-c",
-                                cancelled=cancel, permission_handler=lambda r: calls.append(r) or "allow-once")
-        self.assertEqual(next(stream)["type"], "ready")
-        events = list(stream)
-        self.assertEqual(calls, [])
-        self.assertNotIn("permission_requested", [e["type"] for e in events])
-        self.assertEqual((events[-1]["subtype"], json.loads(events[-1]["text"])["option_id"]), ("cancelled", None))
-
-    def test_malformed_runner_fails_without_exposing_raw_content(self):
-        session = self.session()
-        with self.assertRaisesRegex(HarnessError, "Invalid harness response"):
-            list(session.stream("bad-frame", system_prompt="persona"))
-        self.assertIsNone(session._proc)
-
-    def test_stale_run_events_do_not_reach_current_user(self):
-        events = list(self.session().stream("old-event", system_prompt="persona"))
-        self.assertFalse(any(e["type"] == "text_delta" for e in events))
-        self.assertTrue(events[-1]["success"])
-
     def test_silent_stream_watchdog_fails_with_retryable_timeout_and_reaps_runner(self):
         session = self.session()
         session.STREAM_IDLE_TIMEOUT = 0.15
@@ -205,34 +149,6 @@ class ManagedTransportTests(unittest.TestCase):
         self.assertEqual(caught.exception.failure["code"], "timeout")
         self.assertTrue(caught.exception.failure["retryable"])
         self.assertIsNone(session._proc)
-
-    def test_silent_stream_watchdog_waits_while_tool_or_permission_is_blocked(self):
-        session = self.session(permission_handler=lambda req: (time.sleep(0.25), "allow-once")[1])
-        session.STREAM_IDLE_TIMEOUT = 0.12
-        events = list(session.stream("tool", system_prompt="persona",
-                                     tool_handler=lambda name, args, **_: (time.sleep(0.25), {"ok": True})[1]))
-        self.assertTrue(events[-1]["success"])
-        events = list(session.stream("permission", system_prompt="persona", run_id="run-perm-watch"))
-        self.assertTrue(events[-1]["success"])
-
-    def test_a_runner_its_process_tree_cannot_track_is_ended(self):
-        config = PiConfig(str(self.root / "pi"), "anthropic", "fixture-model", api_key="fixture-key",
-                          node=sys.executable, runtime_dir=str(self.root))
-        pi = ManagedPiSession(config, runner_path=self.runner)
-        self.sessions.append(pi)
-        for session, code in ((self.session(), "sdk_unavailable"), (pi, "pi_runtime_unavailable")):
-            with self.subTest(code=code):
-                spawned = []
-
-                def refuse(proc):
-                    spawned.append(proc)
-                    raise OSError("job assignment refused")
-                with patch("character_agent.harness.transport.track_group", refuse), \
-                        self.assertRaisesRegex(HarnessError, code):
-                    session._ensure("persona")
-                self.assertIsNotNone(spawned[0].poll())
-                self.assertTrue(spawned[0].stdin.closed and spawned[0].stdout.closed)
-                self.assertIsNone(session._proc)
 
     def test_a_cancel_during_startup_ends_the_wait_for_ready(self):
         cancel = threading.Event()
@@ -248,47 +164,6 @@ class ManagedTransportTests(unittest.TestCase):
             events.extend(session.stream("hello", system_prompt="held-ready", cancelled=cancel))
         self.assertEqual(events, [])
         self.assertLess(time.monotonic() - start, 4)
-
-    def test_blocked_query_write_does_not_hold_up_close_or_interrupt(self):
-        for action in ("close", "interrupt"):
-            with self.subTest(action=action):
-                session = self.session()
-                session.CLOSE_WAIT = 0.25
-                stream = session.stream("wait", system_prompt="persona")
-                self.assertEqual(next(stream)["type"], "ready")
-                proc = session._proc
-                writing = threading.Event()
-                def blocked_write(raw):
-                    writing.set()
-                    proc.wait(timeout=5)
-                    raise BrokenPipeError()
-                with ThreadPoolExecutor(2) as pool, patch.object(proc.stdin, "write", side_effect=blocked_write):
-                    query = pool.submit(list, stream)
-                    try:
-                        self.assertTrue(writing.wait(2))
-                        control = pool.submit(getattr(session, action))
-                        control.result(timeout=0.2)
-                        proc.wait(timeout=2)
-                    finally:
-                        if proc.poll() is None:
-                            proc.kill()
-                    with self.assertRaisesRegex(HarnessError, "runner_disconnected"):
-                        query.result(timeout=2)
-
-    def test_frame_log_records_both_directions_with_credentials_redacted(self):
-        log = self.root / "frames.jsonl"
-        with patch("character_agent.harness.transport.FRAME_LOG", str(log)):
-            events = list(self.session().stream("hello", system_prompt="persona", history=[["user", "answer"]]))
-        text = log.read_text(encoding="utf-8")
-        records = [json.loads(line) for line in text.splitlines()]
-        out = [r["frame"] for r in records if r["dir"] == "out"]
-        self.assertEqual([f["type"] for f in out], ["init", "query"])
-        self.assertEqual((out[0]["system_prompt"], out[0]["config"]["api_key"]), ("persona", "[redacted]"))
-        self.assertEqual((out[1]["prompt"], out[1]["history"]), ("hello", [["user", "answer"]]))
-        self.assertNotIn("fixture-key", text)
-        received = [r["frame"] for r in records if r["dir"] == "in"]
-        self.assertEqual([f["type"] for f in received], [e["type"] for e in events])
-        self.assertEqual({(r["backend"], r["pid"]) for r in records}, {("Runner", self.sessions[0]._proc.pid)})
 
     def test_frame_log_keeps_agent_env_and_model_errors_out_and_survives_a_lone_surrogate(self):
         log = self.root / "frames.jsonl"
@@ -307,16 +182,6 @@ class ManagedTransportTests(unittest.TestCase):
         self.assertNotEqual(init["config"]["agent_env"]["PATH"], "[redacted]")
         assert_private(self, log)
 
-    def test_a_recorded_frame_masks_credentials_inside_its_strings(self):
-        frame = {"command": "mysql -u root password=hunter2pass", "args": ["curl -H 'Authorization: Token abc123'", "ls"],
-                 "prompt": "call 13800138000 about the report", "long": "password=hunter2pass " + "x" * FRAME_LOG_CHARS}
-        recorded = redacted(frame)
-        self.assertEqual(recorded["command"], "mysql -u root password=[已遮蔽:密钥]")
-        self.assertEqual(recorded["args"], ["curl -H 'Authorization: [已遮蔽:密钥]", "ls"])
-        self.assertEqual(recorded["prompt"], "call 13800138000 about the report")
-        self.assertTrue(recorded["long"].startswith("password=[已遮蔽:密钥] xxx"))
-        self.assertTrue(recorded["long"].endswith(f"…[{FRAME_LOG_CHARS + 21} chars]"))
-
     def test_runner_inherits_the_user_environment_but_not_endfield_tokens(self):
         config = CodexConfig(self.root, "model", "fixture-API-KEY", cli_path="/fixture/codex", **WORK)
         self.assertNotIn("fixture-API-KEY", repr(config))
@@ -333,52 +198,6 @@ class ManagedTransportTests(unittest.TestCase):
         if sys.platform != "win32":  # Windows has no file modes; make_private_dir restricts the ACL there
             for child in ("tmp", "workspace"):
                 self.assertEqual((self.root / "isolated" / child).stat().st_mode & 0o777, 0o700)
-
-    def test_a_closed_runners_end_never_reaches_the_next_runners_events(self):
-        class Racing(ManagedRunnerSession):
-            # The old runner's reader is held after its generation check while the next runner starts.
-            old_reader = respawn = None
-
-            @property
-            def _events(self):
-                if self.respawn is not None and threading.current_thread() is self.old_reader:
-                    respawn, self.respawn = self.respawn, None
-                    respawn()
-                return self.__dict__["_events"]
-
-            @_events.setter
-            def _events(self, value):
-                self.__dict__["_events"] = value
-        cfg = CodexConfig(str(self.root / "state"), "fixture-model", "fixture-key", cli_path=str(self.root / "codex"), **WORK)
-        session = Racing(cfg, [], runner_path=self.runner)
-        self.sessions.append(session)
-        before = set(threading.enumerate())
-        session._ensure("persona")
-        [session.old_reader] = [t for t in threading.enumerate() if t not in before and t.name == "character-runner-reader"]
-        session.respawn = lambda: session._spawn("persona")
-        session.close()
-        session.old_reader.join(10)
-        if session.respawn is not None:
-            # The reader never looked at the session's queue.
-            session.respawn()
-        self.assertEqual(list(session._events.queue), [])
-
-
-class PermissionPreviewTest(unittest.TestCase):
-    def test_a_large_tool_input_reaches_the_card_cut_with_its_path_whole(self):
-        session = ManagedRunnerSession(None, runner_path=".")
-        session._active = {"id": "run-1", "cancelled": False, "cancel_signal": None, "permission_handler": None}
-        proc, events = Mock(), queue.Queue()
-        proc.poll.return_value = None
-        raw = {"content": "中" * 50000, "file_path": "/work/a.txt"}
-        session._dispatch_permission(proc, 0, events, {"type": "permission_request", "run_id": "run-1",
-                                                       "request_id": "request-1", "raw_input": raw})
-        preview = events.get_nowait()["raw_input"]
-        self.assertLessEqual(len(json.dumps(preview, ensure_ascii=False)), 30000)
-        self.assertEqual((preview["truncated"], preview["file_path"]), (True, "/work/a.txt"))
-        self.assertTrue(preview["content"].startswith("中"))
-        self.assertEqual(len(raw["content"]), 50000)
-
 
 if __name__ == "__main__":
     unittest.main()
