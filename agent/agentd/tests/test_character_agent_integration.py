@@ -401,14 +401,28 @@ class IntegrationTests(IntegrationFixture):
         own = job('PRIVATE JOB TEXT')
         run(own['run_id'], dependencies=used)
         job('Visible job')
+        # Her work-memory card of each task, as _role_worklog writes it when a run of it ends.
+        work = self.server.stored_worklog()
+        for task_id, title in (('character-kept', 'Visible task'), ('character-taken-back', 'PRIVATE TASK TEXT'),
+                               ('character-' + dispatched['run_id'], 'PRIVATE DISPATCHED TEXT')):
+            work.upsert_task({'id': 'task-role-' + task_id, 'project': '', 'title': title, 'goal': '', 'goal_authority': '',
+                              'status': 'done', 'status_authority': 'tool_verified', 'progress': 'Answered: ' + title,
+                              'next_step': '', 'blockers': [], 'first_at': 1., 'last_at': 2., 'requires': []})
+        seq = self.server.feed.seq
         self.server.memory.correct(fact, '更正资料')
         self.server._memories_changed([fact])
+        # Pages already open are told to read the blanked rows again.
+        told = {(e['event'], e['data'].get('task_id') or e['data'].get('job_id')) for e in self.server.feed.since(seq)}
+        self.assertLessEqual({('task', 'character-taken-back'), ('task', 'character-' + dispatched['run_id']),
+                              ('background_job', own['job_id']), ('background_job', dispatched['job_id'])}, told)
+        self.assertNotIn(('task', 'character-kept'), told)
         self.line('现在有哪些任务？')
         prompt = self.sessions[-1].calls[-1]['prompt']
         with patch.dict(plugins.resolved, {'personal_agent': True}):
             readers = {'model context': prompt, '/tasks': json.dumps(self.request('GET', '/tasks')[1], ensure_ascii=False),
                        'coding': json.dumps(ServerSources(self.server).coding(), ensure_ascii=False),
-                       'desktop presence': json.dumps(snapshot(self.server)['pending']['tasks'], ensure_ascii=False)}
+                       'desktop presence': json.dumps(snapshot(self.server)['pending']['tasks'], ensure_ascii=False),
+                       'work memory': json.dumps(work.tasks(), ensure_ascii=False)}
         self.assertIn('Recent tasks:', prompt)
         self.assertIn('Background jobs:', prompt)
         for reader, text in readers.items():
@@ -420,6 +434,90 @@ class IntegrationTests(IntegrationFixture):
         self.assertIn('"Visible task" awaiting approval', prompt)
         self.assertIn('- Visible task (proposed)', prompt)
         self.assertIn('- Visible job (needs_review)', prompt)
+
+    def test_taken_back_words_leave_no_delivery_of_what_they_named_or_what_went_on_from_them(self):
+        store, deliveries, active = self.controller.store, self.controller.deliveries, self.server.history.conversations.active
+        def task(task_id, title):
+            self.server.tasks.create(task_id, 'character', str(self.root), title, 'workspace_write')
+            for state in ('approved', 'running', 'returned', 'verifying', 'needs_review'): self.server.tasks.transition(task_id, state)
+        def run(ident, task_id, dependencies=(), source=None):
+            store.begin(ident, active, self.server.character, 0, delivery_eligible=True)
+            store.item({'run_id': ident, 'item_id': 'said', 'seq': 1, 'kind': 'assistant_text', 'status': 'completed',
+                        'summary': 'SAID ' + ident, 'text': 'SAID ' + ident})
+            if source: store.checkpoint(ident, task_id, {'source_run_id': source})
+            store.finish(ident, 'completed', task_id=task_id, dependencies=dependencies)
+            return deliveries.produce(ident, summary='SUMMARY ' + ident)
+        def job(prefix, parent):
+            row = self.controller.jobs.store.submit('JOB TITLE ' + prefix, {'user_request': 'ASK', 'instruction': 'ORDER',
+                'source_run_id': parent, 'character_id': self.server.character}, conversation_id=active, source_turn_id=parent)
+            self.controller.jobs.store.claim()
+            task(prefix + '-job-task', 'JOB TITLE ' + prefix)
+            store.begin(row['run_id'], active, self.server.character, row['generation'], delivery_eligible=True)
+            store.finish(row['run_id'], 'completed', task_id=prefix + '-job-task')
+            self.controller.jobs.store.settle(row['job_id'], 'needs_review', {'task_id': prefix + '-job-task', 'reply': 'REPLY'},
+                                              expected_run_id=row['run_id'])
+            return deliveries.produce(row['run_id'])
+        def take_back(prefix, used, revoke):
+            made = {}
+            task(prefix + '-continued', 'PRIVATE CONTINUED ' + prefix)
+            made['first'] = run(prefix + '-a-first', prefix + '-continued', used)
+            made['went on'] = run(prefix + '-b-went-on', prefix + '-continued', source=prefix + '-a-first')
+            task(prefix + '-fresh', 'PRIVATE FRESH ' + prefix)
+            run(prefix + '-a-read', prefix + '-fresh', used)
+            made['fresh'] = run(prefix + '-b-fresh', prefix + '-fresh')
+            store.begin(prefix + '-dispatcher', active, self.server.character, 0)
+            store.finish(prefix + '-dispatcher', 'completed', dependencies=used)
+            made['dispatched'] = job(prefix, prefix + '-dispatcher')
+            task(prefix + '-kept', 'Visible ' + prefix)
+            made['kept'] = run(prefix + '-kept-run', prefix + '-kept')
+            revoke()
+            got = {name: deliveries.get(row['delivery_id']) for name, row in made.items()}
+            return {name: (row['title'], row['summary'], row['redacted']) for name, row in got.items()}, \
+                {row['delivery_id'] for row in deliveries.pending()}, got
+        fact = self.server.memory.add('旧资料', 'asserted_by_user')
+        def correct():
+            self.server.memory.correct(fact, '更正资料')
+            self.server._memories_changed([fact])
+        for prefix, used, revoke in (
+                ('fact', [{'source': 'memory', 'id': fact, 'version': self.server.memory.versions(fact)[-1]['version']}], correct),
+                ('seen', [{'source': 'observations'}], lambda: self.controller.cancel('context_changed'))):
+            with self.subTest(prefix):
+                rows, pending, got = take_back(prefix, used, revoke)
+                # A run that went on from taken-back words by its checkpoint carries them, as does a job they dispatched.
+                for name in ('first', 'went on', 'dispatched'):
+                    self.assertEqual(rows[name], ('', '', True), name)
+                self.assertEqual(''.join(i['text'] for i in store.items(prefix + '-b-went-on')), '')
+                # A fresh attempt keeps its own result, not the name the taken-back words gave its task.
+                self.assertEqual(rows['fresh'], ('', 'SUMMARY ' + prefix + '-b-fresh', False))
+                self.assertEqual(rows['kept'], ('Visible ' + prefix, 'SUMMARY ' + prefix + '-kept-run', False))
+                self.assertEqual(pending & {row['delivery_id'] for row in got.values()},
+                                 {got['fresh']['delivery_id'], got['kept']['delivery_id']})
+
+    def test_each_taken_back_run_follows_its_continuation_however_many_there_are(self):
+        store, active, character = self.controller.store, self.server.history.conversations.active, self.server.character
+        roots = ['root-%02d' % n for n in range(70)]
+        for ident in roots + ['went-on']:
+            store.begin(ident, active, character, 0)
+            store.finish(ident, 'completed')
+        store.begin('linked', active, character, 0)
+        store.finish('linked', 'completed', result={'continuation': {'conversation_id': active, 'character_id': character,
+                                                                     'run_id': 'went-on', 'generation': 0}})
+        # The receipt is read last, after more roots than one chain may take.
+        self.assertEqual(self.controller._continued_runs(['linked'] + roots), {'went-on': 0})
+
+    def test_turning_tools_off_stops_a_job_started_while_the_change_waited_for_the_turn(self):
+        self.controller.configure({'interactive_tools': True})
+        cancel, started = self.controller.cancel, []
+        def waited(reason, **kwargs):
+            if reason == 'runtime_changed' and not started:
+                started.append(self.controller.submit_job('整理', '整理本周提交', '整理本周提交',
+                                                          config=self.controller.settings.snapshot()))
+            return cancel(reason, **kwargs)
+        with patch.object(self.controller, 'cancel', waited), patch.object(self.controller.jobs, 'start'):
+            self.controller.configure({'interactive_tools': False})
+        job = self.controller.jobs.store.get(started[0]['job_id'], private=True)
+        self.assertTrue(job['payload']['config']['interactive_tools'])
+        self.assertEqual(job['state'], 'cancelled')
 
     def dispatched_jobs(self, used=None):
         """A run that read a fact (or used) and one that did not, each dispatching a queued job and a finished one that
@@ -1725,6 +1823,22 @@ class JobReportTests(IntegrationFixture):
         code, here = self.request('GET', '/agent/tasks?conversation_id=' + conversation)
         self.assertEqual(code, 200, here)
         self.assertEqual([t['canonical_task_id'] for t in here['tasks']], ['job:' + handed['job_id']])
+
+    def test_only_a_job_given_no_folder_works_in_an_empty_folder_of_its_own(self):
+        opened, factory = [], self.controller._session_factory
+        def spy(definitions, config, actor_id=None, **options):
+            opened.append((actor_id, options.get('private_workspace')))
+            return factory(definitions, config, actor_id, **options)
+        jobs = {}
+        with patch.object(self.controller, '_session_factory', spy):
+            for name, scope in (('no folder', None), ('folder', self.scope_id())):
+                code, page = self.request('POST', '/agent/jobs', {'title': '整理', 'text': '整理本周提交', 'scope_id': scope})
+                self.assertEqual(code, 202, page)
+                until(self, lambda: self.controller.jobs.store.get(page['job_id'])['state'] not in ('queued', 'running'))
+                jobs[name] = self.controller.jobs.store.get(page['job_id'])['run_id']
+        # The prompt of a job given no folder says reading the user's other files asks first.
+        self.assertIn((jobs['no folder'], True), opened)
+        self.assertIn((jobs['folder'], False), opened)
 
     def test_a_job_writing_a_file_and_another_jobs_delivery_do_not_wait_on_each_other(self):
         code, done = self.request('POST', '/agent/jobs', {'title': '整理', 'text': '整理本周提交'})

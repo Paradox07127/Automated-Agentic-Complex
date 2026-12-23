@@ -245,7 +245,15 @@ class LifecycleMixin:
                 seen = {run_id for run_id, kinds in tuple(self._line_context.values()) if set(kinds) & set(SEEN)}
                 affected = {(run_id, task_id) for run_id, raw, task_id in rows
                             if run_id in seen or any(d.get("source") in DERIVED for d in json.loads(raw))}
-                runs.redact_items({run_id for run_id, _ in affected})
+                # As the agent's cancel: the runs that went on from them by their checkpoints, then the titles, work-memory
+                # cards and delivery titles those runs named, and the runs of a job one of them dispatched.
+                from types import SimpleNamespace
+                from character_agent.integration import CharacterAgentController as Agent
+                dormant_agent = SimpleNamespace(store=runs, jobs=None, server=self)
+                ids = {run_id for run_id, _ in affected}
+                ids |= Agent._checkpoint_continuations(dormant_agent, ids)
+                ids |= Agent._blank_titles(dormant_agent, ids, reason, interrupted=True)
+                runs.redact_items(ids)
         if self.memory is None:
             return
         db, lock = (self.tasks.db, self.tasks.lock) if self.tasks is not None else (self.memory.db, self.memory.lock)

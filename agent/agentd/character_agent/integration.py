@@ -433,9 +433,12 @@ class CharacterAgentController:
                    'output is, or where it is stuck. Then the complete deliverable, free of the everyday line length; end briefly with what was '
                    'checked and what could not be checked or finished. The character\'s voice takes at most the first sentence.\n'
                    '</background_job>')
+        private = False
         if p['scope_id']:
             scope = self.workspace.get_scope(p['scope_id'])
             if scope['kind'] == 'output':
+                # Its harness's own tools work in an empty folder of its own, so reading the user's files asks first.
+                private = True
                 system += ('\nThis job has no authorized folder. Files it must produce go to the app\'s own folder through artifact_write, '
                            'which needs no approval; reading or changing the user\'s other files, or running a command, asks the user first. '
                            'Use task_plan only when the job must produce files: list them in outputs, write them, and check each with artifact_verify. '
@@ -456,7 +459,8 @@ class CharacterAgentController:
             context['recent_conversation'] = [{'user': s.egress.user_text(turn['user_text']), 'reply': s.egress.observed(turn['reply'])}
                                               for turn in conversations.turns(job['conversation_id'], limit=6)['turns']]
         knowledge = self.knowledge(character_id=cid)
-        runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir), self._session_factory_bound(config, job['run_id']),
+        runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir),
+            self._session_factory_bound(config, job['run_id'], private_workspace=private),
             lambda: knowledge, self.workspace, tasks=s.tasks, backend=config['backend'], model=self._model(config),
             event_sink=lambda event: self._event(event, work_kind='background', job_id=job['job_id']),
             run_store=self.store, tools=self.tools, effort=config['_turn_effort'], egress=s.egress)
@@ -1093,6 +1097,9 @@ class CharacterAgentController:
                 self.runtime = None
             self.settings.save(config)
             self._runtime_config = None
+        if self.jobs and old["interactive_tools"] and not config["interactive_tools"]:
+            # A job started while this waited for the turn read the settings from before this save.
+            self.jobs.cancel_all('tools_disabled')
         self._drop_embodied()
         self._drop_side_spare()
         if self.on_configured:
@@ -1635,9 +1642,9 @@ class CharacterAgentController:
                 self.runtime, self._runtime_config = runtime, config
             return runtime
 
-    def _session_factory_bound(self, config, actor_id=None, spoken=False):
+    def _session_factory_bound(self, config, actor_id=None, spoken=False, private_workspace=False):
         return lambda definitions: self._session_factory(definitions, config, actor_id,
-            native_tools=getattr(self._turn, 'native_tools', True), spoken=spoken)
+            native_tools=getattr(self._turn, 'native_tools', True), spoken=spoken, private_workspace=private_workspace)
 
     def _event(self, event, *, work_kind='foreground', job_id=None):
         event = {**event, 'work_kind': 'semantic' if str(event.get('phase', '')).startswith('semantic_') else work_kind}
@@ -1880,12 +1887,12 @@ class CharacterAgentController:
             return self._cancel(reason, fact_ids=fact_ids, context_kind=context_kind, scope_id=scope_id, since=since)
 
     def _continued_runs(self, run_ids):
-        """Follow only product continuation receipts, bounded and scoped to their owner."""
-        pending, found = list(run_ids), {}
+        """Follow only product continuation receipts, at most 64 from each root, scoped to their owner."""
+        pending, found = [(ident, 0) for ident in run_ids], {}
         visited = set()
-        while pending and len(visited) < 64:
-            ident = pending.pop()
-            if ident in visited: continue
+        while pending:
+            ident, depth = pending.pop()
+            if ident in visited or depth >= 64: continue
             visited.add(ident)
             run = self.store.get(ident)
             link = (run.get('result') or {}).get('continuation') if run else None
@@ -1900,7 +1907,22 @@ class CharacterAgentController:
             elif link.get('dispatch_epoch') != self._continuation_epoch or link.get('job_id'):
                 continue
             found[link['run_id']] = link['generation']
-            pending.append(link['run_id'])
+            pending.append((link['run_id'], depth + 1))
+        return found
+
+    def _checkpoint_continuations(self, run_ids):
+        """The runs that went on by their checkpoints from one of run_ids, or from such a run."""
+        sources = {}
+        with self.store.lock:
+            for run_id, data in self.store.db.execute('SELECT run_id,data FROM character_checkpoints'):
+                if source := json.loads(data).get('source_run_id'):
+                    sources.setdefault(source, set()).add(run_id)
+        found, pending = set(), list(run_ids)
+        while pending:
+            for run_id in sources.get(pending.pop(), ()):
+                if run_id not in found and run_id not in run_ids:
+                    found.add(run_id)
+                    pending.append(run_id)
         return found
 
     def _blank_titles(self, run_ids, reason, *, interrupted=False):
@@ -1947,6 +1969,26 @@ class CharacterAgentController:
         with lock:
             db.executemany("UPDATE tasks SET title='' WHERE task_id=?", [(task_id,) for task_id in task_ids])
             db.commit()
+        if memory is not None:
+            # Copies of those titles: the delivery receipts' and her work-memory cards', which hold a run's answer too.
+            with memory.lock:
+                memory.db.executemany("UPDATE personal_deliveries SET title='' WHERE canonical_task_id=?",
+                    [('job:' + job['job_id'],) for job, _, _ in jobs] + [('task:' + task_id,) for task_id in task_ids])
+                memory.db.commit()
+            work = self.server.stored_worklog()
+            with work.lock:
+                work.db.executemany("UPDATE task_cards SET title='',progress='',revision=revision+1 WHERE id=?",
+                                    [('task-role-' + task_id,) for task_id in task_ids])
+                work.db.commit()
+        # Pages already open read the blanked rows again.
+        for job, _, _ in jobs:
+            current = store.get(job['job_id']) or job
+            self.server.feed.publish('background_job', {'job_id': job['job_id'], 'state': current['state'],
+                'source': 'task_notice', 'not_user_authorization': True, 'run_id': current['run_id'],
+                'conversation_id': current['conversation_id']})
+        for task_id in task_ids:
+            task = tasks.get(task_id) if tasks else None
+            self.server.feed.publish('task', {'task_id': task_id, 'state': task['state'] if task else None})
         return dispatched
 
     def _cancel(self, reason="cancelled", *, fact_ids=None, context_kind=None, scope_id=None, since=None):
@@ -1986,6 +2028,8 @@ class CharacterAgentController:
                 affected.update(run_id for run_id, kinds in tuple(self.server._line_context.values()) if context_kind in kinds
                                 and (ran is None or run_id in ran or self.store.get(run_id) is None))
             affected.discard(None)
+            if scope_id is None:
+                affected |= self._checkpoint_continuations(affected)
             continued = self._continued_runs(affected)
             affected.update(continued)
             for ident, generation in continued.items():
@@ -2040,7 +2084,8 @@ class CharacterAgentController:
             with self.store.lock:
                 observed = [row[0] for row in self.store.db.execute('SELECT run_id,dependencies FROM character_runs')
                     if any(d.get('source') in DERIVED for d in json.loads(row[1]))]
-            observed = set(observed) | self._blank_titles(observed, reason)
+            observed = set(observed) | self._checkpoint_continuations(observed)
+            observed |= self._blank_titles(observed, reason)
             self.store.redact_items(observed)
             if self.deliveries: self.deliveries.revoke(observed)
         if reason == "shutdown":
