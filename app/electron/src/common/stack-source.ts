@@ -33,23 +33,6 @@ interface AgentdCard extends Json {
 type Record_ = { kind: 'notice'; wire?: unknown } | { kind: 'computerUse' } | { kind: 'voiceHint'; hint: VoiceHint };
 interface Entry { record: Record_; card: Json; at: number; title: string; collapsed: boolean; until: number | null }
 
-type AvatarLoading =
-  | { kind: 'hidden' }
-  | { kind: 'loading'; character: string; title: string }
-  | { kind: 'recovering'; character: string; seconds: number }
-  | { kind: 'failed'; message: string; code?: string; detail?: string };
-
-export const AVATAR_STAGE_TITLES: Readonly<Record<string, string>> = {
-  get starting() { return i18n.t('appCommon:stack.stages.starting'); },
-  get loading_character() { return i18n.t('appCommon:stack.stages.loading_character'); },
-  get loading_animations() { return i18n.t('appCommon:stack.stages.loading_animations'); },
-  get preparing_graphics() { return i18n.t('appCommon:stack.stages.preparing_graphics'); },
-  get connecting() { return i18n.t('appCommon:stack.stages.connecting'); },
-  get ready() { return i18n.t('appCommon:stack.stages.ready'); },
-  get failed() { return i18n.t('appCommon:stack.stages.failed'); },
-};
-
-const AVATAR_LOADING_ID = 'avatar-loading';
 const COMPUTER_USE_ID = 'computer-use';
 const COMPUTER_USE_TITLES: Partial<Record<ComputerUsePhase, string>> = {
   get observing() { return i18n.t('appCommon:stack.computerUse.observing'); },
@@ -212,23 +195,6 @@ export class StackSource implements EventSource {
   }
 
   notificationPath(id: string): string | null { return this.awayPaths.get(id) ?? null; }
-
-  setAvatarLoading(state: AvatarLoading): void {
-    const id = AVATAR_LOADING_ID;
-    if (state.kind === 'hidden') {
-      if (this.entries.has(id)) this.drop(id);
-      return;
-    }
-    const card: Json = { id, kind: 'notice', variant: 'loading' };
-    if (state.kind === 'loading') Object.assign(card, { phase: 'loading', title: state.title, character: state.character });
-    else if (state.kind === 'recovering') {
-      Object.assign(card, { phase: 'recovering', title: i18n.t('appCommon:stack.recovering'), character: state.character, retry_at: Date.now() + state.seconds * 1000 });
-    } else {
-      Object.assign(card, { phase: 'failed', title: state.message, ...(state.code !== undefined && { code: state.code }),
-        ...(state.detail !== undefined && { detail: state.detail }) });
-    }
-    this.put(id, { kind: 'notice' }, card, card.title as string);
-  }
 
   setComputerUse(state: ComputerUseActivity | null): void {
     const id = COMPUTER_USE_ID;

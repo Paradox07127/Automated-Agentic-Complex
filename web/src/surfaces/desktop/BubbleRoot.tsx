@@ -14,7 +14,6 @@ import { usePlugins } from '../../shell/plugins';
 import { Btn } from '../../ui/Btn';
 import type { IconName } from '../../ui/Icon';
 import type { KitGlyphName } from '../../ui/game/KitGlyph';
-import { AvatarLoadingStackCard } from '../stack/cards/AvatarLoadingStackCard';
 import { VoiceHintStackCard } from '../stack/cards/VoiceHintStackCard';
 import { useHover } from '../stack/useHover';
 import { useStackActions } from '../stack/useStackActions';
@@ -294,7 +293,6 @@ export function BubbleRoot() {
     return () => clearTimeout(t);
   }, [lookId]);
   const hint = cards.voice?.phase === 'listening' ? null : cards.voice;
-  const broken = cards.loading?.phase === 'failed' ? cards.loading : null;
   // Stack cards put away here: their stack drops them from the next push.
   const [putAway, setPutAway] = useState<ReadonlySet<string>>(() => new Set());
   const hideCard = (id: string) => setPutAway((s) => new Set([...s, `card:${id}`]));
@@ -311,7 +309,6 @@ export function BubbleRoot() {
     [due && `card:${due.id}`, 4],
     [cards.failed && `card:${cards.failed.id}`, 5],
     [bar && (!quiet || bar.phase === 'error') && `line:${bar.id}`, barRank],
-    [broken && `card:${broken.id}`, 5],
     [again && `again:${again.kind}:${again.id}`, 6],
     [!quiet && !bar && thought && `thought:${thought.id}`, 6],
     [cards.done && `card:${cards.done.id}`, 7],
@@ -428,8 +425,6 @@ export function BubbleRoot() {
     if (failed && pick === `card:${failed.id}`)
       return event(failed.id, failed.reason ? t('bubble.failed', { title: failed.title, reason: failed.reason }) : failed.title, ERROR_MS, { tone: 'error', icon: 'warn', word: t('common:status.error') },
         link(t('common:actions.viewDetails'), () => go({ page: 'tasks', sel: failed.task_id })));
-    if (broken && pick === `card:${broken.id}`)
-      return { main: <AvatarLoadingStackCard card={broken} act={act} />, text: broken.title, strip: { tone: 'error', icon: 'warn', word: t('common:status.error') } };
     if (done && pick === `card:${done.id}`)
       return event(done.id, done.title, DONE_MS, { tone: 'done', icon: 'narrate', word: t('common:status.completed'), sub: done.body, tag: t('bubble.new'), time: t('bubble.justNow') },
         link(t('common:actions.open'), () => go(done.task_id ? { page: 'tasks', sel: done.task_id } : { page: 'tasks' })));

@@ -215,15 +215,6 @@
     }
   },
   "stack": {
-    "stages": {
-      "starting": "正在启动角色",
-      "loading_character": "正在加载角色",
-      "loading_animations": "正在加载动作",
-      "preparing_graphics": "正在准备画面",
-      "connecting": "正在连接角色",
-      "ready": "角色已就绪",
-      "failed": "角色加载失败"
-    },
     "computerUse": {
       "observing": "正在查看",
       "executing": "正在操作",
@@ -237,7 +228,6 @@
       "unreachable": "语音服务连接失败"
     },
     "speechFailed": "语音播报失败：{{why}}",
-    "recovering": "角色恢复中",
     "lookReceipt": "正在识读：{{title}}",
     "drop": "拖给{{ta}}",
     "dropItems_other": "{{count}} 项",

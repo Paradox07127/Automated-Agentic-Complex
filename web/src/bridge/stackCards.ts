@@ -17,7 +17,7 @@ interface DesktopCardBase {
 /** One thing dropped on her (C3 `drop`): a file's absolute path, name and the handle a scope reads it by, a link, or a text; never a file's contents. */
 export type DropItem = { kind: 'file'; path: string; name: string; handle: string } | { kind: 'url'; url: string } | { kind: 'text'; text: string };
 
-/** The notice cards native raises itself (StackSource `setComputerUse`, `setVoiceHint`, `setAvatarLoading`, `addDrop`); 屏幕识读 is the domain `look` notice. */
+/** The notice cards native raises itself (StackSource `setComputerUse`, `setVoiceHint`, `addDrop`); 屏幕识读 is the domain `look` notice. */
 export type DesktopStackCard =
   | (DesktopCardBase & {
       variant: 'computer';
@@ -41,16 +41,6 @@ export type DesktopStackCard =
       fraction?: number;
       received_mb?: number;
       total_mb?: number;
-    })
-  | (DesktopCardBase & {
-      variant: 'loading';
-      phase: 'loading' | 'recovering' | 'failed';
-      character?: string;
-      /** `recovering`: when the supervisor tries again (epoch ms). */
-      retry_at?: number;
-      /** `failed`: the failure's code in protocol/errors/errors.json and its raw detail, where known. */
-      code?: string;
-      detail?: string;
     })
   | (DesktopCardBase & {
       variant: 'drop';

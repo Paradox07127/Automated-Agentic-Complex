@@ -19,7 +19,6 @@ import { type ActionPlayed, type Box, boxContains, type UserFps } from '../commo
 import { DesktopPlay, dictation, mainDesktopAction } from '../common/desktop-action.ts';
 import { avatarHovered } from '../common/desktop-hover.ts';
 import { remindersRoute } from '../common/stack-cards.ts';
-import { AVATAR_STAGE_TITLES } from '../common/stack-source.ts';
 import type { KeepClearRect } from '../common/keepclear.ts';
 import type { Point } from '../common/placement.ts';
 import { rendererPreflight } from '../common/components.ts';
@@ -132,7 +131,7 @@ import { AvatarLooks, linkSwitchPorts, rememberedLooks } from './renderer/looks.
 import { rendererReports } from './renderer/reports.ts';
 import { sendLiveRender } from './renderer/saved.ts';
 import { WeatherDriver } from './renderer/weather.ts';
-import { type Loading, lookArguments, RendererSupervisor } from './renderer/supervisor.ts';
+import { lookArguments, RendererSupervisor } from './renderer/supervisor.ts';
 import { activateRole, blockedStartupRole, type RoleRecovery } from './role-recovery.ts';
 import { catalogPackage, UnloadablePackages } from './renderer/unloadable.ts';
 import { diskFreeBytes, singleInstance } from './single-instance.ts';
@@ -448,7 +447,7 @@ const renderer = config && new RendererSupervisor({
     syncAttentionDemand();
     runtimeChanged();
   },
-  onLoading: (loading) => showAvatarLoading(loading),
+  onFailed: (reason) => tellAvatarFailed(reason),
 });
 hostLink?.on((e) => {
   if (e.kind !== 'message' ? ['hello', 'lost', 'character', 'appearance'].includes(e.kind) : ['placement', 'playback', 'stats'].includes(e.message.type)) avatarChanged();
@@ -1447,10 +1446,15 @@ const updater = new Updater({
 });
 const checkUpdates = updatesOn ? () => { void updater.check(true); } : undefined;
 
-function showAvatarLoading(loading: Loading): void {
-  desktop?.source.setAvatarLoading(loading.kind === 'loading'
-    ? { kind: 'loading', character: characterName(loading.character), title: AVATAR_STAGE_TITLES[loading.stage] ?? loading.stage }
-    : loading.kind === 'recovering' ? { ...loading, character: characterName(loading.character) } : loading);
+let failureTold = false;
+/** Once until she shows: the app starts her again by itself, and each try may fail. */
+function tellAvatarFailed(reason: string | null): void {
+  if (reason !== null && !failureTold) {
+    const note = new Notification({ title: i18n.t('appMain:renderer.failed'), body: reason });
+    note.on('click', () => openMainAt('#/character'));
+    note.show();
+  }
+  failureTold = reason !== null;
 }
 
 function startDesktop(): void {
@@ -1548,7 +1552,6 @@ function startDesktop(): void {
   desktop.source.onCount = (n) => menus.pendingApprovalsChanged(n);
   desktop.source.onVoiceDownload = () => void pushToTalk?.download();
   if (agentdState.kind === 'running') desktop.agentd(true);
-  if (renderer) showAvatarLoading(renderer.loading);
 }
 
 ipcMain.on(BRIDGE_BOOT, (e) => {

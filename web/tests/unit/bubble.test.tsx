@@ -539,12 +539,4 @@ describe('the shell\'s own notices', () => {
     await click('下载');
     expect([h.posted('/voice/base/retry').length, decide.mock.calls.length]).toEqual([agentd, shell]);
   });
-
-  it('a character that did not start can be started again', async () => {
-    const h = mount();
-    const restart = vi.spyOn(h.bridge.supervisor, 'restart');
-    await h.push.cards({ id: 'avatar-loading', kind: 'notice', variant: 'loading', at: 1, phase: 'failed', title: '角色进程没能启动' });
-    await click('重新启动');
-    expect(restart).toHaveBeenCalledWith('avatar');
-  });
 });

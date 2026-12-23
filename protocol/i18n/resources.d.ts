@@ -217,15 +217,6 @@ export interface Resources {
       }
     },
     "stack": {
-      "stages": {
-        "starting": "正在启动角色",
-        "loading_character": "正在加载角色",
-        "loading_animations": "正在加载动作",
-        "preparing_graphics": "正在准备画面",
-        "connecting": "正在连接角色",
-        "ready": "角色已就绪",
-        "failed": "角色加载失败"
-      },
       "computerUse": {
         "observing": "正在查看",
         "executing": "正在操作",
@@ -239,7 +230,6 @@ export interface Resources {
         "unreachable": "语音服务连接失败"
       },
       "speechFailed": "语音播报失败：{{why}}",
-      "recovering": "角色恢复中",
       "lookReceipt": "正在识读：{{title}}",
       "drop": "拖给{{ta}}",
       "dropItems_other": "{{count}} 项",
@@ -600,7 +590,8 @@ export interface Resources {
     "renderer": {
       "noExecutableWindows": "角色画面的组件缺失，请重新安装应用",
       "noBundleExecutable": "角色画面的组件缺失，请重新安装应用",
-      "runDirFailed": "无法创建角色启动目录"
+      "runDirFailed": "无法创建角色启动目录",
+      "failed": "角色加载失败"
     },
     "role": {
       "checkUnfinished": "角色包启动校验未完成",
@@ -9412,16 +9403,6 @@ export interface Resources {
     },
     "stack": {
       "crashed": "浮窗出错，没能显示，原因未知。点重试；反复出现时在「诊断」复制诊断信息",
-      "avatar": {
-        "title": "角色加载失败",
-        "label": "角色：{{title}}",
-        "restarted": "已重新启动",
-        "restarting": "正在重新启动",
-        "restart": "重新启动",
-        "openedDiag": "已在主窗口打开：诊断 › 角色",
-        "goDiag": "前往诊断",
-        "restartFailed": "重启失败：{{reason}}"
-      },
       "voice": {
         "failed": {
           "download": "下载失败：{{reason}}",

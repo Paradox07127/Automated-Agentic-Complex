@@ -26,13 +26,6 @@ const RENDERER_TIMING = { startup: 180, poll: 0.2, stop: 4 } as const;
 const STAGES = ['starting', 'loading_character', 'loading_animations', 'preparing_graphics', 'connecting', 'ready', 'failed'] as const;
 type LoadingStage = typeof STAGES[number];
 
-/** What the loading panel shows; `code` and `detail` the failure's, where known. */
-export type Loading =
-  | { kind: 'hidden' }
-  | { kind: 'loading'; character: string; stage: LoadingStage }
-  | ({ kind: 'recovering'; character: string; seconds: number } & Partial<Failure>)
-  | ({ kind: 'failed'; message: string } & Partial<Failure>);
-
 /** Null when the file is missing, half written, not the schema or another pid's; `code` and `detail` the failure's
  *  (protocol/errors/README.md) when the file has them. */
 function readStartupStatus(path: string, pid: number): ({ character: string; stage: LoadingStage } & Partial<Failure>) | null {
@@ -177,7 +170,8 @@ interface RendererOptions {
   props?(): string | null;
   /** Arguments before the renderer's own: the tests run a Node script with `process.execPath` as the executable. */
   prefix?: string[];
-  onLoading?: (loading: Loading) => void;
+  /** Why she did not start, each time a start fails; null once she shows or is stopped. */
+  onFailed?: (reason: string | null) => void;
   /** Scales the backoff and the startup poll; tests shorten the backoff with it. */
   timeScale?: number;
   /** Scales the startup deadline alone, for the test that waits it out: a renderer starting slowly under load must not
@@ -199,14 +193,11 @@ export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
   private enabled = true;
   /** Set by start: start-up has her launch place, so a show, restart, retry or agentd coming up may launch her. */
   private launchable = false;
-  private _loading: Loading = { kind: 'hidden' };
 
   constructor(options: RendererOptions) {
     super(options);
     this.scale = options.timeScale ?? 1;
   }
-
-  get loading(): Loading { return this._loading; }
 
   protected changed(): void { this.options.onStatus?.(this.current); }
 
@@ -239,16 +230,10 @@ export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
     if (this.options.link?.sendQuit(reason) !== true) child.kill('SIGTERM');
   }
 
-  private setLoading(loading: Loading): void {
-    this._loading = loading;
-    this.options.onLoading?.(loading);
-  }
-
   protected override setState(state: ChildState): void {
     if (sameState(this.current, state)) return;
-    if (state.kind === 'stopped') this.setLoading({ kind: 'hidden' });
-    else if (state.kind === 'backoff') this.setLoading({ kind: 'recovering', character: this.options.character(), seconds: state.seconds, ...causeOf(state) });
-    else if (state.kind === 'failed') this.setLoading({ kind: 'failed', message: state.reason, ...causeOf(state) });
+    if (state.kind === 'stopped') this.options.onFailed?.(null);
+    else if (state.kind === 'failed') this.options.onFailed?.(state.reason);
     super.setState(state);
   }
 
@@ -281,7 +266,6 @@ export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
     const startupPath = this.startupPath = join(run, `startup-${randomUUID().toUpperCase()}.json`);
     this.launched = character;
     this.startupFailure = null;
-    this.setLoading({ kind: 'loading', character, stage: 'starting' });
     const args = rendererArguments({ config: this.config, settings: this.options.settings(), state: this.options.state(), character,
       parentPid: process.pid, startupPath, socketPath: link?.path ?? null, captureDir: this.options.captureDir,
       placement: this.options.placement?.(character), platform: this.options.platform,
@@ -304,11 +288,11 @@ export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
       const failure = this.startupFailure = { code: status.code ?? 'load_failed', ...causeOf({ detail: status.detail }) };
       this.log(`AVATAR_LOADING character=${character} stage=failed code=${failure.code}${failure.detail !== undefined ? ` detail=${failure.detail}` : ''}`);
       link?.rendererFailed(character, failure);
-      return this.setLoading({ kind: 'failed', message: failureReason(failure.code, 'load_failed'), ...failure });
+      return this.options.onFailed?.(failureReason(failure.code, 'load_failed'));
     }
     if (status?.stage === 'ready' && (link === null || (link.connected && link.currentCharacter === status.character))) {
       this.clearStartupStatus();
-      return this.setLoading({ kind: 'hidden' });
+      return this.options.onFailed?.(null);
     }
     if (status !== null) stage = status.stage === 'ready' ? 'connecting' : status.stage;
     if ((seconds() - began) / (this.options.startupTimeScale ?? 1) >= RENDERER_TIMING.startup) {
@@ -320,10 +304,7 @@ export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
       link?.rendererFailed(character, failure);
       return this.setState(failedState(failure));
     }
-    if (stage !== lastStage) {
-      this.log(`AVATAR_LOADING character=${character} stage=${stage}`);
-      this.setLoading({ kind: 'loading', character, stage });
-    }
+    if (stage !== lastStage) this.log(`AVATAR_LOADING character=${character} stage=${stage}`);
     this.after(RENDERER_TIMING.poll / this.scale, () => this.watchStartup(child, path, began, stage));
   }
 

@@ -337,7 +337,8 @@
   "renderer": {
     "noExecutableWindows": "A component of the Operator view is missing. Reinstall the app",
     "noBundleExecutable": "A component of the Operator view is missing. Reinstall the app",
-    "runDirFailed": "Can’t create the Operator’s startup folder"
+    "runDirFailed": "Can’t create the Operator’s startup folder",
+    "failed": "Operator Failed to Load"
   },
   "role": {
     "checkUnfinished": "The Operator Pack startup check didn’t finish",

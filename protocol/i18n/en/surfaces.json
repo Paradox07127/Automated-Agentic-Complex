@@ -400,16 +400,6 @@
   },
   "stack": {
     "crashed": "The overlay hit an error and could not show; the cause is unknown. Press Retry; if it keeps happening, copy the diagnostics from Diagnostics",
-    "avatar": {
-      "title": "The Operator didn't load",
-      "label": "Operator: {{title}}",
-      "restarted": "Restarted",
-      "restarting": "Restarting",
-      "restart": "Restart",
-      "openedDiag": "Opened in the main window: Diagnostics › Operator",
-      "goDiag": "Go to Diagnostics",
-      "restartFailed": "Restart failed: {{reason}}"
-    },
     "voice": {
       "failed": {
         "download": "Download failed: {{reason}}",

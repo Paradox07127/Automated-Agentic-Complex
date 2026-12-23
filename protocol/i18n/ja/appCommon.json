@@ -215,15 +215,6 @@
     }
   },
   "stack": {
-    "stages": {
-      "starting": "オペレーターを起動中",
-      "loading_character": "オペレーターを読み込み中",
-      "loading_animations": "モーションを読み込み中",
-      "preparing_graphics": "画面を準備中",
-      "connecting": "オペレーターに接続中",
-      "ready": "オペレーター準備完了",
-      "failed": "オペレーターの読み込みに失敗しました"
-    },
     "computerUse": {
       "observing": "確認中",
       "executing": "操作中",
@@ -237,7 +228,6 @@
       "unreachable": "ボイスサービスに接続できませんでした"
     },
     "speechFailed": "音声を読み上げられませんでした：{{why}}",
-    "recovering": "オペレーター復旧中",
     "lookReceipt": "読み取り中：{{title}}",
     "drop": "オペレーターへ渡す",
     "dropItems_other": "{{count}} 件",

@@ -389,16 +389,6 @@
   },
   "stack": {
     "crashed": "浮窗出错，没能显示，原因未知。点重试；反复出现时在「诊断」复制诊断信息",
-    "avatar": {
-      "title": "角色加载失败",
-      "label": "角色：{{title}}",
-      "restarted": "已重新启动",
-      "restarting": "正在重新启动",
-      "restart": "重新启动",
-      "openedDiag": "已在主窗口打开：诊断 › 角色",
-      "goDiag": "前往诊断",
-      "restartFailed": "重启失败：{{reason}}"
-    },
     "voice": {
       "failed": {
         "download": "下载失败：{{reason}}",
