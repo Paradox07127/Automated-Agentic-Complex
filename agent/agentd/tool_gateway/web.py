@@ -10,7 +10,6 @@ import urllib.parse
 import warnings
 
 import httpx
-from urllib3.exceptions import DependencyWarning
 
 from brain.language import localized
 from character_agent.services import documents
@@ -26,6 +25,7 @@ LOG = logging.getLogger(__name__)
 
 def _trafilatura():
     """Imported here: it and what it imports slow agentd's start."""
+    from urllib3.exceptions import DependencyWarning
     with warnings.catch_warnings():
         # It imports urllib3's SOCKS support, which warns that PySocks is missing; no fetch here uses a SOCKS proxy.
         warnings.filterwarnings("ignore", message="SOCKS support in urllib3", category=DependencyWarning)
