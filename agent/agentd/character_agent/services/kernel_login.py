@@ -56,10 +56,11 @@ class KernelLogin:
             attempt = self.attempt
             return {"pending": {"backend": attempt["backend"], "acp_agent": attempt["acp_agent"]} if attempt else None,
                     "error": self.error, "detail": self.detail,
-                    "accounts": {b: {k: s[k] for k in ("signed_in", "email", "plan")} for b, s in self.status.items()}}
+                    "accounts": {b: {k: s[k] for k in ("signed_in", "email", "plan")} for b, s in self.status.items()
+                                 if s["signed_in"] is not None}}
 
     def signed_in(self, backend, cli, wait):
-        """Whether the app's profile of `backend` is signed in; None while the first probe runs without `wait`."""
+        """Whether the app's profile of `backend` is signed in; None while no probe has answered."""
         with self.lock:
             known = self.status.get(backend)
             stale = known is None or time.monotonic() - known["at"] >= STATUS_SECONDS
@@ -78,11 +79,13 @@ class KernelLogin:
             with self.lock:
                 self.probing.discard(backend)
         with self.lock:
-            self.status[backend] = {**value, "at": time.monotonic()}
+            self.status[backend] = {**(value or self.status.get(backend) or {"signed_in": None, "email": None, "plan": None}),
+                                    "at": time.monotonic()}
         if self.on_change:
             self.on_change()
 
     def _probe(self, backend, cli):
+        """None without an answer."""
         if backend == "deepseek":
             return {"signed_in": deepseek.signed_in(cli), "email": None, "plan": None}
         env = {NATIVE_HOME_VAR[backend]: str(self.home(backend))}
@@ -96,7 +99,9 @@ class KernelLogin:
             path = self.home(backend) / "account.json"
             account = read_json(path) if ok and path.exists() else {}
             return {"signed_in": ok, "email": account.get("email"), "plan": account.get("plan")}
-        except (OSError, ValueError, subprocess.TimeoutExpired):
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        except ValueError:
             return {"signed_in": False, "email": None, "plan": None}
 
     def start(self, backend, cli=None, *, agent=None, method=None):
@@ -125,7 +130,7 @@ class KernelLogin:
                 self.error, self.detail = (None, None) if cancelled else (error, detail)
                 self.status.pop(backend, None)
             if self.on_login and not cancelled and error is None:
-                self.on_login()
+                self.on_login(backend)
             elif self.on_change:
                 self.on_change()
 

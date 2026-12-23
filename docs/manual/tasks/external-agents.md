@@ -54,7 +54,7 @@ related: other-kernels, screen-awareness, memory, reminders
 
 ## 断开
 
-关掉[外部智能体接入](app:features/plugins.external_access)。几秒后，所有程序都连不上了。粘贴进那些程序的那一段留着也没有用，可以自己删掉。
+关掉[外部智能体接入](app:features/plugins.external_access)。几秒后，所有程序都只会得到一句「功能没有打开」。粘贴进那些程序的那一段留着不会出错，也可以自己删掉。
 
 > [!NOTE]
 > 不能只断开其中一个程序。只要开着，用你这个账户运行的程序都能接入。
@@ -75,7 +75,7 @@ related: other-kernels, screen-awareness, memory, reminders
 
 ## 接上智能体
 
-打开功能以后，应用会放好一个命令行程序。关掉功能时，它会被删除。
+打开功能以后，应用会放好一个命令行程序。关掉功能后它还在原处，免得接过的智能体每次启动都报错；这时它只回答「功能没有打开」，什么都查不到，也什么都做不了。
 
 | 系统 | 位置 |
 | --- | --- |

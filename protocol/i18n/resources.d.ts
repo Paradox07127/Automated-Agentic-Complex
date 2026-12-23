@@ -5474,7 +5474,7 @@ export interface Resources {
       "hidden": "已隐藏"
     },
     "chat": {
-      "localCommand": "现在由本机命令启动。填写地址并保存后改用该地址，不再启动它。",
+      "localCommand": "现在由本机命令启动。填写地址并保存后改用该地址，不再启动它；留空并保存则停用。",
       "modelId": "模型 ID",
       "keyTooShort": "API Key 长度过短，未保存",
       "keySaved": "API Key 已保存",

@@ -511,6 +511,19 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(self.sessions[1].calls[0]['history'][0][0]['content'], '第一轮')
         self.assertEqual(len(history_rows(self.server.history)), 2)
 
+    def test_a_line_is_booked_on_the_account_that_answered_though_its_sign_in_ends_meanwhile(self):
+        first = self.controller.engine.config()
+        moved = {**first, 'backend': 'codex', 'auth_source': 'product_login'}
+        ensure = self.controller._ensure_runtime
+        def then_signed_out(*args):
+            runtime = ensure(*args)
+            self.controller.engine.effective = lambda *_, **__: moved
+            return runtime
+        with patch.object(self.controller, '_ensure_runtime', then_signed_out), patch.object(self.server.usage, 'record') as record:
+            self.line('你好')
+        self.assertEqual([call.kwargs['channel'] for call in record.call_args_list if call.args[1] == 'character_agent'],
+                         [first['backend'] + '_' + first['auth_source']])
+
     def test_a_model_stays_with_the_kernel_it_was_picked_for(self):
         put = lambda body: self.assertEqual(self.request('PUT', '/character/runtime', body)[0], 200)  # noqa: E731
         put({'model': 'pi-picked'})

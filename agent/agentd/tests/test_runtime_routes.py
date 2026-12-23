@@ -2,7 +2,9 @@
 import datetime
 import json
 from pathlib import Path
+import subprocess
 import tempfile
+import threading
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -71,6 +73,8 @@ class RuntimeRouteTests(unittest.TestCase):
         probes, clock, signed_in = [], [1e9], [True]
         def probe(argv, backend, timeout, env=()):
             probes.append((argv[0], argv[1]))
+            if argv[1] == 'login' and signed_in[0] is None:
+                raise subprocess.TimeoutExpired(argv, timeout)
             return SimpleNamespace(returncode=0 if argv[1] != 'login' or signed_in[0] else 1, stderr='',
                                    stdout={'--version': 'codex-cli 1.0.0', 'app-server': '--listen'}.get(argv[1], 'ChatGPT'))
         for patched in (patch('character_agent.harness.discovery._probe', probe),
@@ -217,7 +221,7 @@ class RuntimeRouteTests(unittest.TestCase):
         engine, models = self.controller.engine, self.server.models
         engine.logins.signed_in = lambda backend, *_: apps.get(backend, False)
         ran = lambda: (engine.config()['backend'], engine.config()['auth_source'])  # noqa: E731
-        using = lambda: self.request('GET')[1]['using']  # noqa: E731
+        using = lambda: self.request('GET')[1]['routes']['chat']['using']  # noqa: E731
         self.assertEqual((ran(), using()), (('codex', 'existing_login'), None))
         self.rows[0] = self.found('codex', False)
         self.assertEqual((using(), self.request('GET')[1]['error']), (None, 'native_login_required'))
@@ -231,12 +235,62 @@ class RuntimeRouteTests(unittest.TestCase):
         self.assertEqual(ran()[0], 'pi')
         self.rows[0] = self.found('codex', True)
         self.assertEqual(ran(), ('codex', 'existing_login'))
-        self.rows[0] = {**self.rows[0], 'auth_method': 'api_key'}
-        self.assertEqual(ran()[0], 'pi')
+        for method in ('api_key', 'api_key_helper', 'third_party', 'oauth_token', 'access_token', 'unknown'):
+            self.rows[0] = {**self.rows[0], 'auth_method': method}
+            self.assertEqual(ran()[0], 'pi', method)
         # Another service is another account.
         self.rows[0] = {**self.rows[0], 'auth_method': 'chatgpt'}
         models.save({'provider': 'deepseek'})
         self.assertEqual(ran()[0], 'pi')
+
+    def test_a_sign_in_check_without_an_answer_leaves_her_on_the_account_she_is_on(self):
+        probes, clock, signed_in = self.real_discovery()
+        self.put({'backend': 'codex'})
+        engine = self.controller.engine
+        engine.logins.signed_in = lambda *_: True
+        for answer, auth in ((True, 'existing_login'), (False, 'product_login')):
+            signed_in[0] = answer
+            engine.check_login(wait=True)
+            self.assertEqual(engine.config()['auth_source'], auth)
+            signed_in[0] = None
+            for check in (lambda: engine.check_login(wait=True), lambda: self.discovery.scan(refresh=True)):
+                check()
+                self.assertEqual(engine.config()['auth_source'], auth)
+        # Never answered since this program was found.
+        self.discovery._cached = None
+        self.assertEqual(engine.config(wait=True)['auth_source'], 'existing_login')
+
+    def test_the_background_engine_tells_its_own_way_and_a_keyless_model_on_this_computer_runs_it(self):
+        self.put({'backend': 'codex', 'background': {'backend': 'claude', 'acp_agent': None, 'model': None}})
+        self.controller.engine.logins.signed_in = lambda backend, *_: backend == 'claude'
+        self.rows.append(self.found('claude', False))
+        route = lambda: self.request('GET')[1]['routes']  # noqa: E731
+        self.assertEqual((route()['chat']['using'], route()['background']['using']['auth_source']), (None, 'product_login'))
+        self.server.models.llm_url = 'http://127.0.0.1:11434/v1'
+        self.server.models.save({'provider': 'compatible', 'model': 'qwen'})
+        self.put({'background': {'backend': 'pi', 'acp_agent': None, 'model': None}})
+        with patch.object(self.controller.engine, '_pi_available', return_value=True):
+            self.assertEqual(route()['background'], {'backend': 'pi', 'ready': True, 'error': None, 'using': None})
+            self.server.models.llm_url = 'http://10.0.0.5:11434/v1'
+            self.assertEqual(route()['background']['error'], 'pi_connection_missing')
+
+    def test_the_apps_own_sign_in_is_chosen_only_once_it_came_through(self):
+        self.put({'backend': 'codex'})
+        logins, hold = self.controller.engine.logins, threading.Event()
+        logins.signed_in = lambda *_: False
+        def start(outcome):
+            with patch.object(logins, '_codex', outcome):
+                code, reply = test_route_registry.ProactiveRoutesTest.request(self, 'POST', '/character/login/start', {})
+                self.assertEqual(code, 200, reply)
+                if outcome is not hold_on: logins_done()
+        def hold_on(_): hold.wait(5)
+        logins_done = lambda: until(self, lambda: not any(t.name == 'kernel-login' for t in threading.enumerate()))  # noqa: E731
+        start(hold_on)
+        self.controller.engine.login('cancel', {})
+        hold.set(); logins_done()
+        self.assertEqual(self.controller.settings.snapshot()['auth_source'], 'existing_login')
+        start(lambda _: None)
+        self.assertEqual(self.controller.settings.snapshot()['auth_source'], 'product_login')
 
 
 class SemanticRouteTests(unittest.TestCase):

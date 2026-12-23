@@ -27,9 +27,9 @@ export function useSignInAct(reloadKey: Reloadable) {
   return { acting, act };
 }
 
-/** `backend` "deepseek" is DeepSeek Harness's account in the DeepSeek desktop client; `before` runs ahead of a sign-in or a sign-out;
- *  `note` is what the row says while nothing is under way. */
-export function KernelLoginRow({ backend, methods = [], before, note }: { backend: string; methods?: Method[]; before?: (() => Promise<unknown>) | undefined; note?: string }) {
+/** `backend` "deepseek" is DeepSeek Harness's account in the DeepSeek desktop client; `note` is what the row says while nothing is
+ *  under way. agentd picks the app's own sign-in once it came through. */
+export function KernelLoginRow({ backend, methods = [], note }: { backend: string; methods?: Method[]; note?: string }) {
   const { t } = useTranslation('settingsGroups');
   const { ro, agentdOff, runtime } = useSettings();
   const login = runtime!.wire.product_login;
@@ -38,7 +38,7 @@ export function KernelLoginRow({ backend, methods = [], before, note }: { backen
   const off = ro || agentdOff || acting !== null;
   const deepseek = backend === 'deepseek';
   const start = (method?: Method) =>
-    act(`start:${method?.id ?? ''}`, async () => (await before?.(), loginStart(method?.id)), deepseek ? t('kernelLogin.openedDeepseek') : t('kernelLogin.openedBrowser'), (error) => t('shared.loginStartFailed', { error }));
+    act(`start:${method?.id ?? ''}`, () => loginStart(method?.id), deepseek ? t('kernelLogin.openedDeepseek') : t('kernelLogin.openedBrowser'), (error) => t('shared.loginStartFailed', { error }));
   const errorLabel = login.error ? (runtimeError(login.error)?.label ?? t('kernelLogin.failedUnknown')) : null;
   const failed = errorLabel && login.detail ? t('shared.withDetail', { text: errorLabel, detail: login.detail }) : errorLabel;
   const desc = login.pending
@@ -73,7 +73,7 @@ export function KernelLoginRow({ backend, methods = [], before, note }: { backen
               </Btn>
             )}
             {((signedIn && !deepseek) || backend === 'acp') && (
-              <Btn loading={acting === 'logout'} disabled={off} onClick={() => act('logout', async () => (await before?.(), loginLogout()), t('kernelLogin.loggedOut'), (error) => t('shared.logoutFailed', { error }))}>
+              <Btn loading={acting === 'logout'} disabled={off} onClick={() => act('logout', loginLogout, t('kernelLogin.loggedOut'), (error) => t('shared.logoutFailed', { error }))}>
                 {t('kernelLogin.logout')}
               </Btn>
             )}

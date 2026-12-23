@@ -25,17 +25,30 @@ class SettingsTests(unittest.TestCase):
         assert_private(self, self.settings.path)
         self.assertFalse(any(key in self.settings.snapshot() for key in ('persona', 'memory', 'api_key')))
 
-    def test_the_table_of_purposes_becomes_the_choice_of_its_background_row(self):
-        row = {'backend': 'claude', 'acp_agent': None, 'model': 'sonnet', 'effort': 'high'}
-        kept = {'backend': 'claude', 'acp_agent': None, 'model': 'sonnet'}
-        for routes, background in (({'background': row, 'memory': {**row, 'model': 'haiku'}}, kept),
-                                   ({'memory': row}, None), ({'background': {**row, 'backend': 'gone'}}, None), ('bad', None)):
-            with self.subTest(routes=routes):
-                atomic_write_text(self.settings.path, json.dumps({'model': 'kept', 'routes': routes,
-                                                                  'unpriced_usd_per_mtok': {'input': 1, 'output': 2}}))
-                loaded = RuntimeSettings(self.root)
-                self.assertEqual((loaded.error, loaded.snapshot()['model'], loaded.snapshot()['background']), (None, 'kept', background))
-                self.assertEqual(loaded.save(loaded.snapshot()), loaded.snapshot())
+    def test_the_table_of_purposes_keeps_the_conversation_and_the_screen_where_they_were(self):
+        on = lambda backend, model=None, effort=None: {'backend': backend, 'acp_agent': None, 'model': model, 'effort': effort}  # noqa: E731
+        codex, sonnet = {'backend': 'codex', 'runtime_source': 'local', 'model': 'gpt'}, on('claude', 'sonnet')
+        keyless = {'backend': 'pi', 'auth_source': 'local_no_auth', 'model': 'qwen'}
+        work = ('background', 'judge', 'understand', 'memory')
+        # main, its routes, whether Pi's model is on this computer -> the conversation, background
+        for main, routes, here, chat, background in (
+                (keyless, {'chat': on('codex', 'gpt', 'high')}, False, ('codex', 'gpt', 'existing_login', 'high'), ('pi', 'qwen')),
+                (codex, {'chat': on('codex', 'fast')}, False, ('codex', 'fast', 'existing_login', None), ('codex', 'gpt')),
+                (codex, dict.fromkeys(work, sonnet), False, ('codex', 'gpt', 'existing_login', None), ('claude', 'sonnet')),
+                (codex, {'chat': sonnet, **dict.fromkeys(work, sonnet)}, False, ('claude', 'sonnet', 'existing_login', None), None),
+                (codex, {'background': on('pi', 'qwen'), 'understand': sonnet}, True, ('codex', 'gpt', 'existing_login', None), ('pi', 'qwen')),
+                (codex, {'background': on('pi', 'big'), 'understand': sonnet}, False, ('codex', 'gpt', 'existing_login', None), ('claude', 'sonnet')),
+                (keyless, {'understand': sonnet}, False, ('pi', 'qwen', 'local_no_auth', None), None),
+                (codex, {'background': sonnet, 'computer': sonnet}, False, ('codex', 'gpt', 'existing_login', None), None),
+                (codex, dict.fromkeys(work, on('gone')), False, ('codex', 'gpt', 'existing_login', None), None),
+                (codex, 'bad', False, ('codex', 'gpt', 'existing_login', None), None)):
+            with self.subTest(main=main['backend'], routes=routes, here=here):
+                atomic_write_text(self.settings.path, json.dumps({**main, 'routes': routes, 'unpriced_usd_per_mtok': {'input': 1, 'output': 2}}))
+                loaded = RuntimeSettings(self.root, on_this_computer=lambda provider: here)
+                now = loaded.snapshot()
+                self.assertEqual((loaded.error, *(now[key] for key in ('backend', 'model', 'auth_source', 'effort'))), (None, *chat))
+                self.assertEqual(now['background'], background and {'backend': background[0], 'acp_agent': None, 'model': background[1]})
+                self.assertEqual(loaded.save(now), RuntimeSettings(self.root).snapshot())
 
     def test_a_save_over_a_config_past_reading_keeps_it_aside_and_one_that_cannot_be_opened_is_not_written_over(self):
         path = self.settings.path

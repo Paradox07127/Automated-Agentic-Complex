@@ -331,11 +331,11 @@ describe('首次设置', () => {
     expect(sentKernels()).toEqual(['acp', 'claude']);
   });
 
-  it('signs a kernel that is signed out on this machine in through the app', async () => {
+  it('leaves a kernel that is signed out on this machine on its own sign-in until the one in the app came through', async () => {
     open(localKernels);
     await toStep(2);
     await choose(/^Claude Code/);
-    await waitFor(() => expect(bodies('PUT /character/runtime')).toEqual([expect.objectContaining({ backend: 'claude', auth_source: 'product_login' })]));
+    await waitFor(() => expect(bodies('PUT /character/runtime')).toEqual([expect.objectContaining({ backend: 'claude', auth_source: 'existing_login' })]));
   });
 
   it('tests no model before a change, nor once AI 对话 is turned off after one', async () => {

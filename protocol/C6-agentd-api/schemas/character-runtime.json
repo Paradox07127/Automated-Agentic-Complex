@@ -93,12 +93,47 @@
                 "string",
                 "null"
               ]
+            },
+            "using": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "backend": {
+                  "enum": [
+                    "codex",
+                    "pi",
+                    "acp",
+                    "claude"
+                  ]
+                },
+                "auth_source": {
+                  "enum": [
+                    "existing_login",
+                    "product_login"
+                  ]
+                },
+                "email": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "backend",
+                "auth_source",
+                "email"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [
             "backend",
             "ready",
-            "error"
+            "error",
+            "using"
           ],
           "additionalProperties": false
         },
@@ -121,12 +156,47 @@
                 "string",
                 "null"
               ]
+            },
+            "using": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "backend": {
+                  "enum": [
+                    "codex",
+                    "pi",
+                    "acp",
+                    "claude"
+                  ]
+                },
+                "auth_source": {
+                  "enum": [
+                    "existing_login",
+                    "product_login"
+                  ]
+                },
+                "email": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "backend",
+                "auth_source",
+                "email"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [
             "backend",
             "ready",
-            "error"
+            "error",
+            "using"
           ],
           "additionalProperties": false
         }
@@ -168,40 +238,6 @@
         "backend",
         "acp_agent",
         "model"
-      ],
-      "additionalProperties": false
-    },
-    "using": {
-      "type": [
-        "object",
-        "null"
-      ],
-      "properties": {
-        "backend": {
-          "enum": [
-            "codex",
-            "pi",
-            "acp",
-            "claude"
-          ]
-        },
-        "auth_source": {
-          "enum": [
-            "existing_login",
-            "product_login"
-          ]
-        },
-        "email": {
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "backend",
-        "auth_source",
-        "email"
       ],
       "additionalProperties": false
     },
@@ -863,7 +899,6 @@
     "web_access",
     "routes",
     "background",
-    "using",
     "acp_agent",
     "acp_launcher",
     "workspace_dir",
@@ -905,12 +940,14 @@
         "chat": {
           "backend": "codex",
           "ready": true,
-          "error": null
+          "error": null,
+          "using": null
         },
         "background": {
           "backend": "claude",
           "ready": false,
-          "error": "native_login_required"
+          "error": "native_login_required",
+          "using": null
         }
       },
       "background": {
@@ -918,7 +955,6 @@
         "acp_agent": null,
         "model": "sonnet"
       },
-      "using": null,
       "acp_agent": null,
       "acp_launcher": "local",
       "workspace_dir": "/Users/demo/AgenticComplex",

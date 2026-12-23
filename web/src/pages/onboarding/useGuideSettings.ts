@@ -207,7 +207,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
       const body: Partial<WireRuntimeSettings> = k
         ? {
             backend: k.backend,
-            auth_source: k.state === 'signed_out' && k.backend !== 'acp' ? 'product_login' : 'existing_login',
+            auth_source: 'existing_login',
             ...(k.acp_agent && { acp_agent: k.acp_agent }),
           }
         : { backend: 'pi', auth_source: piAuth.current };
@@ -304,8 +304,6 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
     if (what === 'models' || what === 'runtime') reread(what);
     if (what === 'diag') refresh();
   }, [reread, refresh]);
-  /** Moves the kernel on screen from this machine's own login, found signed out, to one kept by the app. */
-  const useAppLogin = runtime?.error === 'native_login_required' ? () => saveRuntime({ auth_source: 'product_login' }).then((r) => merge('runtime', r)) : undefined;
   /** The model service's address was saved: the shell restarts the backend with it. */
   const serviceSaved = useCallback(() => {
     restarts();
@@ -347,5 +345,5 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
     ? (localName ?? agentName ?? KERNEL_LABEL[runtime!.backend]!)
     : svc === 'pi_catalog' ? (providers.find((p) => p.id === catalogId)?.name ?? catalogId ?? null)
       : (SVC.find((o) => o.value === svc)?.label ?? (svc || null));
-  return { ctx, backendStatus, accountError, talks, connected, piConnected, configured, blocker, test, modelsFailed, listFailed, runTest, touched, kernels, kernel, pickKernel, picking, kernelError, signsIn, useAppLogin, providers, piFileError, service, retryAgentd, serviceSaved };
+  return { ctx, backendStatus, accountError, talks, connected, piConnected, configured, blocker, test, modelsFailed, listFailed, runTest, touched, kernels, kernel, pickKernel, picking, kernelError, signsIn, providers, piFileError, service, retryAgentd, serviceSaved };
 }

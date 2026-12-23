@@ -140,7 +140,15 @@ class DiscoveryService:
         supported = entry_supported(path, backend)
         return {"backend": backend, "runtime_source": source, "path": str(path.absolute()),
                 "version": runtime_version(path, backend) or "unknown", "entry_supported": supported,
-                "reason": None if supported else "runtime_protocol_unavailable", **native_status(path, backend)}
+                "reason": None if supported else "runtime_protocol_unavailable", **self._login(str(path.absolute()), backend)}
+
+    def _login(self, path, backend):
+        """native_status, or its last answer while it gives none."""
+        login, known = native_status(path, backend), self._cached
+        if "auth_error" in login and known is not None:
+            row = next((row for row in known["runtimes"] if (row["backend"], row["path"]) == (backend, path)), login)
+            return {key: row[key] for key in AUTH_KEYS if key in row}
+        return login
 
     def _local_candidates(self):
         home = Path.home()
@@ -255,7 +263,7 @@ class DiscoveryService:
                     return
                 rows = self._cached["runtimes"]
             now = time.time()
-            logins = _parallel(lambda row: native_status(row["path"], row["backend"]), rows)
+            logins = _parallel(lambda row: self._login(row["path"], row["backend"]), rows)
             with self._lock:
                 self._cached = {**self._cached, "runtimes": [
                     {**{k: v for k, v in row.items() if k not in AUTH_KEYS}, **login}

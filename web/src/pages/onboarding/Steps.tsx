@@ -172,7 +172,7 @@ function LocalRows({ g }: { g: GuideSettings }) {
   const models = useKernelModels(g.connected ? [kernel] : [], [runtime?.wire.auth_source, diag.agentdStartedAt].join());
   const list = models.lists[kernel];
   const failed = models.failed[kernel];
-  if (g.signsIn) return <KernelLoginRow backend={kernel === 'acp:deepseek-harness' ? 'deepseek' : kernel} before={g.useAppLogin} />;
+  if (g.signsIn) return <KernelLoginRow backend={kernel === 'acp:deepseek-harness' ? 'deepseek' : kernel} />;
   if (!g.connected) return null;
   const picked = String(model.value('mainModel') ?? '');
   const effort = String(model.value('mainEffort') ?? '');

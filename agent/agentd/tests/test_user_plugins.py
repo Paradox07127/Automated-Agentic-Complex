@@ -28,7 +28,7 @@ EXAMPLE = {
     "author": "alice",
     "version": "1.0.0",
     "icon": "icon.svg",
-    "requires": [],
+    "requires": ["harness_bridge", "light_ai|harness_bridge"],
     "settings": [
         {"key": "target", "kind": "select", "title": {"zh-Hans": "翻成"}, "description": {"zh-Hans": "她念出来的语言"},
          "options": [{"value": "zh-Hans", "label": {"zh-Hans": "简体中文"}}, {"value": "en", "label": "English"}],

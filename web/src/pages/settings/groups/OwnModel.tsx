@@ -25,16 +25,23 @@ export function OwnModelRows({ onKey, onAddress }: { onKey?: () => void; onAddre
   const shown = typed ?? url;
   const off = ro || !llm || saving;
   const noKey = model.value('acct') === 'local_no_auth';
+  // Pi set back to its own account takes a server on this machine without a key as well.
+  const keyless = noKey || (model.value('acct') === 'existing_login' && isLoopback(url) && !models?.backends.compatible?.has_key);
+  /** An empty address turns it off, with the command that starts it. */
   const save = async () => {
     const to = shown.trim();
     // A server on this machine is taken without a key unless one is saved for it; agentd takes no other address so.
     const keyed = to === url && models?.backends.compatible?.has_key;
-    const acct = isLoopback(to) ? !keyed && !noKey && 'local_no_auth' : noKey && 'api_key';
+    const acct = to && isLoopback(to) ? !keyed && !noKey && 'local_no_auth' : !!to && noKey && 'api_key';
+    const was = model.value('acct') ?? null;
     setSaving(true);
     try {
       // Before the address, whose save restarts agentd.
       if (acct && !(await model.save({ acct }, labelOf('apikey')))) return;
-      if (!(await saveService('llm', { mode: 'url', url: to, command: '', cwd: '' })).ok) return;
+      if (!(await saveService('llm', { mode: to ? 'url' : 'off', url: to, command: '', cwd: '' })).ok) {
+        if (acct) await model.save({ acct: was }, labelOf('apikey'));
+        return;
+      }
       setTyped(null);
       model.notify({ message: t('model.changed', { label: labelOf('svc_llm') }), severity: 'success' });
       onAddress?.();
@@ -53,7 +60,7 @@ export function OwnModelRows({ onKey, onAddress }: { onKey?: () => void; onAddre
             <span className={steps.url}>
               <Field label={labelOf('svc_llm')} placeholder="http://127.0.0.1:11434/v1" value={shown} disabled={off} onChange={setTyped} />
             </span>
-            <Btn loading={saving} disabled={off || !shown.trim()} onClick={() => void save()}>
+            <Btn loading={saving} disabled={off || (!shown.trim() && llm.mode === 'off')} onClick={() => void save()}>
               {t('common:actions.save')}
             </Btn>
           </>
@@ -62,8 +69,8 @@ export function OwnModelRows({ onKey, onAddress }: { onKey?: () => void; onAddre
       <SetRow
         id="apikey"
         title={labelOf('apikey')}
-        desc={noKey ? t('settingsGroups:model.noKeyNeeded') : keyNote(models, 'compatible')}
-        descTone={noKey || models?.backends.compatible?.has_key ? undefined : 'attention'}
+        desc={keyless ? t('settingsGroups:model.noKeyNeeded') : keyNote(models, 'compatible')}
+        descTone={keyless || models?.backends.compatible?.has_key ? undefined : 'attention'}
         control={
           <>
             {(noKey || isLoopback(url)) && c.seg('acct', keyOptions(model.value('acct')), false, 'API Key')}

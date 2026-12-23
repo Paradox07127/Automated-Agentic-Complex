@@ -191,14 +191,9 @@ First check that the service is running and the model is there:
 curl http://127.0.0.1:11434/v1/models
 ```
 
-### Let the app start or connect to the service
+### Turn it off, or connect to a service on another computer
 
-Under “Self-Hosted Model API (Compatible API)”, choose how to connect:
-
-| How to connect | When to use it | What to fill in |
-| --- | --- | --- |
-| Address | The service runs by itself and the app only connects | Address |
-| Address, then “Local Command” under “Advanced” | You want the app to start the service and restart it if it crashes | Start command, working folder, `http://127.0.0.1:<port>/v1` |
+To stop using the model, clear the address in “Self-Hosted Model API (Compatible API)” and save. A start command set in an older version stops with it; you now start the service yourself and the app only connects.
 
 When the service runs on another computer and you do not want to open a port, run `ssh -N -L <port>:127.0.0.1:<port> <that computer>` in a terminal, keep it open, and set the address to `http://127.0.0.1:<port>/v1`.
 

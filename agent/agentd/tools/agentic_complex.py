@@ -79,6 +79,9 @@ class Client:
             raise AgentdError(f"agentd has not started: {self.runtime} is missing") from None
         except (ValueError, KeyError):
             raise AgentdError(f"agentd's {self.runtime} cannot be read") from None
+        if token is None:
+            return 403, {"error": "external_access_off", "detail": "External Agent Access is off in Agentic Complex; "
+                         "the user can turn it on under Features. Nothing was read or done."}
         target = path + ("?" + urlencode(query) if query else "")
         headers = {"Authorization": f"Bearer {token}"}
         raw = None if body is None else json.dumps(body, ensure_ascii=False).encode()

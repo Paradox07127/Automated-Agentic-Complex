@@ -81,7 +81,7 @@ export function engineStop(vals: Vals, runtime: RuntimeView, models: WireModelSe
   const pi = k === 'pi';
   if (vals[LIGHT] !== true) return { step: 'who', reason: i18next.t('settingsGroups:engineSteps.aiOff'), fix: { row: LIGHT, label: i18next.t('settingsGroups:shared.goConfigure') } };
   // Another way to the account stands in for the saved one, which the checks below look at.
-  if (runtime.wire.using && runtime.ready) return null;
+  if (runtime.wire.routes.chat.using && runtime.ready) return null;
   const cur = runtime.runtimes.find((r) => r.id === k);
   if (cur && !pi) {
     const bi = kernelBreak(cur);
@@ -90,7 +90,8 @@ export function engineStop(vals: Vals, runtime: RuntimeView, models: WireModelSe
   // A runtime provider of Pi's own does not use the model connection's account; agentd judges its credentials.
   if (pi && models && !runtime.wire.provider) {
     const stop = piAccount(models, vals);
-    if (stop) return stop;
+    // agentd takes a model on this computer without a key by itself.
+    if (stop && !(runtime.ready && models.provider === 'compatible')) return stop;
   }
   if (runtime.ready) return null;
   if (!runtime.error) return { step: 'who', reason: i18next.t('settingsGroups:kernelCard.notReady', { reason: i18next.t('settingsGroups:shared.unknownReason') }) };
@@ -98,6 +99,13 @@ export function engineStop(vals: Vals, runtime: RuntimeView, models: WireModelSe
   const row = p.fix?.row;
   const step: StepId = row ? (stepOfRow(row) ?? 'who') : ACCOUNT_CODES.has(runtime.error) ? 'account' : 'who';
   return { step, reason: p.label, ...(p.fix ? { fix: { row: p.fix.row, label: p.fix.action } } : {}) };
+}
+
+/** That another way to the account stands in for the saved one, signed out. */
+export function usingText(runtime: RuntimeView, saved: { backend: string; auth_source: string }, now: { backend: string; auth_source: string }): string {
+  const way = ({ backend, auth_source }: typeof saved) =>
+    i18next.t(`settingsGroups:engineSteps.way.${backend === 'pi' ? 'pi' : auth_source === 'product_login' ? 'app' : 'cli'}`, { name: runtime.runtimes.find((r) => r.id === backend)?.name ?? backend });
+  return i18next.t('settingsGroups:engineSteps.using', { saved: way(saved), now: way(now) });
 }
 
 export function stepStates(stop: StepStop | null): Record<StepId, StepState> {

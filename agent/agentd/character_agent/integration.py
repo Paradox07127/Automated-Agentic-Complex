@@ -108,7 +108,7 @@ class CharacterAgentController:
             purge_runner_indexes(runner_root)
             from character_agent.harness.codex_runner import discard_log_db
             discard_log_db(runner_root / 'codex')
-        self.settings = RuntimeSettings(state_dir)
+        self.settings = RuntimeSettings(state_dir, lambda provider: server.models.on_this_computer(provider))
         self.web_search = WebSearchSettings(state_dir, MemorySecrets() if secrets is None else secrets)
         self.workspace = (WorkspaceService(paths.character_files(self.state_dir), egress=server.egress)
                           if plugins.on("personal_agent") else None)
@@ -131,7 +131,7 @@ class CharacterAgentController:
         enter("character_agent.engine")
         self.engine = Engine(server, self.state_dir, self.settings, self.web_search, self._lock,
                              harness_sites=harness_sites, session_factory=session_factory,
-                             permission=self._harness_permission, busy=self.busy)
+                             permission=self._harness_permission, busy=self.busy, configure=self.configure)
         self._runtime_config = None
         self._configure_lock = threading.Lock()
         enter("character_agent.services")
@@ -1258,7 +1258,7 @@ class CharacterAgentController:
                 threading.Thread(target=warm_next, name='embodied-warm', daemon=True).start()
 
     def _line_runtime(self, config, actor_id, native):
-        return PersonalAgentRuntime(paths.character_agent(self.state_dir),
+        runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir),
             lambda definitions, own_tools: self.engine._session_factory(definitions, config, actor_id,
                 native_tools=own_tools and own_tools_in_chat(config['backend'])),
             self.workspace, tasks=self.server.tasks, backend=config['backend'], model=self.engine._model(config),
@@ -1266,6 +1266,8 @@ class CharacterAgentController:
             egress=self.server.egress,
             fresh_turns=actor_id is not None and config['backend'] != 'pi',
             served_window=lambda: self.engine._served_window(config), **native)
+        runtime.config = config
+        return runtime
 
     def _embodied_runtime(self, config, native, conversation):
         """Under self._lock: the runtime her own lines share; None while a line runs on it, and after shutdown."""
@@ -1352,7 +1354,7 @@ class CharacterAgentController:
             self, server, trace, text, wait, refused, turn_started, cancel, line_id,
             source, side, resume_run_id, scope_id, setting, card, motion, package.render_enabled, own_model(package.document), mouth,
             history, lore, unheard, egress, offered, mode)
-        config = self.engine.config()
+        config = runtime.config
         memory_session = self.memory_journal.turn(line_id, egress.user_text(text), runtime.backend, runtime.model,
             server.character, {"system_prompt": system, "history": history, "context": context + quoted},
             allowed=source in ("text", "voice") and trace.get("remember", True)) if main_session else None

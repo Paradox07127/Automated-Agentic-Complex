@@ -3,12 +3,17 @@ import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { WireKernelModel } from '../../../domain/wire';
 import { failure, readKernelModels, type AcpAgent } from '../api';
+import { StatusTag } from '../../../ui';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { KERNEL_LABEL, modelOptions, type Opt } from '../fields';
 import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
-import { usable } from './KernelSteps';
+import { runtimeProblem } from '../runtimeProblem';
+import { kernelBreak } from '../../../features/kernel';
+import { breakLabel, usable, useChainFix, usingText } from './KernelSteps';
+import steps from './KernelSteps.module.css';
+import styles from '../groups.module.css';
 
 export interface KernelModels {
   lists: Readonly<Record<string, WireKernelModel[]>>;
@@ -54,12 +59,20 @@ export function BackgroundRow({ agents, models }: { agents: AcpAgent[]; models: 
   const { model, runtime } = useSettings();
   const c = useControls();
   const label = labelOf('background');
+  const rt = runtime!;
+  const saved = rt.wire.background;
+  const { using, ready, error, backend } = rt.wire.routes.background;
+  const cur = rt.runtimes.find((r) => r.id === backend);
+  // The steps above tell of a switched-off AI 对话 and of the main engine.
+  const stuck = saved && !ready && error !== 'plugin_off' ? (breakLabel(cur ? kernelBreak(cur) : -1) ?? runtimeProblem(error ?? '', model.vals).label) : null;
+  const moved = saved && ready && using ? usingText(rt, { backend: saved.backend, auth_source: saved.backend === rt.selected ? rt.wire.auth_source : 'existing_login' }, using) : null;
+  const chain = useChainFix(stuck ? cur : undefined);
   const kernel = String(model.value('background') ?? '');
   const picked = String(model.value('backgroundModel') ?? '');
   // ACP agents with their own kernel are offered as that kernel.
   const kernels: Opt[] = [
     { value: '', label: t('background.followMain') },
-    ...runtime!.runtimes.filter((r) => r.id !== 'acp' && usable(r)).map((r) => ({ value: r.id, label: KERNEL_LABEL[r.id] ?? r.name })),
+    ...rt.runtimes.filter((r) => r.id !== 'acp' && usable(r)).map((r) => ({ value: r.id, label: KERNEL_LABEL[r.id] ?? r.name })),
     ...agents.filter((a) => a.source === 'local' && !a.native_backend).map((a) => ({ value: `acp:${a.id}`, label: a.name })),
   ];
   // A saved kernel that is no longer offered still shows as itself.
@@ -72,6 +85,7 @@ export function BackgroundRow({ agents, models }: { agents: AcpAgent[]; models: 
       id="background"
       title={label}
       desc={why ? t('shared.modelsFetchFailed', { error: why }) : t('background.desc')}
+      state={stuck && !/_(pending|checking)$/.test(error ?? '') && <StatusTag state="broken" label={t('engineSteps.state.stop')} />}
       control={
         <>
           {/* A model kept from another kernel would be sent to this one. */}
@@ -79,6 +93,14 @@ export function BackgroundRow({ agents, models }: { agents: AcpAgent[]; models: 
           {kernel && (list ? c.select('backgroundModel', modelOptions(list, picked), false, name) : c.text('backgroundModel', name, t('shared.defaultModel')))}
         </>
       }
-    />
+    >
+      {(stuck ?? moved) && (
+        <div className={styles.note}>
+          {stuck ?? moved}
+          {chain && <div>{chain.why}</div>}
+          {chain && <div className={steps.acts}>{chain.acts}</div>}
+        </div>
+      )}
+    </SetRow>
   );
 }

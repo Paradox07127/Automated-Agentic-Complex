@@ -146,6 +146,8 @@ class MainStartupTest(unittest.TestCase):
         self.assertEqual(self.ready(), (200, {"status": "ok", "degraded": [], "c6_contract": "v1"}))
         self.assertEqual(request(self.port, "GET", "/state", self.ui)[0], 200)
         self.assertTrue((self.state / "events-runtime.json").exists())
+        # 外部智能体接入 is off: what its program reads tells it so.
+        self.assertIsNone(json.loads((self.state / "integration-runtime.json").read_text(encoding="utf-8"))["integration_token"])
         self.stop()
         self.assertEqual(self.process.returncode, 0, self.output)
         self.assertEqual([name for name in runtime if (self.state / name).exists()], [])

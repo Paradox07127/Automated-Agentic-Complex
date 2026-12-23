@@ -241,10 +241,8 @@ def main(secret_store=None):
     base_url = f"http://127.0.0.1:{server.server_port}"
     for path, key, token in ((runtime, "ui_token", ui_token), (paths.events_runtime(state_dir), "events_token", events_token),
                              (paths.integration_runtime(state_dir), "integration_token", integration_token)):
-        if token:
-            write_secret(path, json.dumps({"schema": 1, "base_url": base_url, key: token}, indent=2))
-        else:
-            path.unlink(missing_ok=True)
+        # A null integration_token tells the program outside agents run that 外部智能体接入 is off.
+        write_secret(path, json.dumps({"schema": 1, "base_url": base_url, key: token}, indent=2))
     enter("ready")
     LOG.info("STARTUP total=%d %s", round((stages[-1][1] - stages[0][1]) * 1000),
              " ".join(f"{name}={round((next(t for n, t in stages[i:] if not n.startswith(name)) - start) * 1000)}"

@@ -388,13 +388,15 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
     void probe();
   }
 
-  /** onboarding.ts `hookScript` (only with `hooks` in the plan) and `cliScript` (only with 外部智能体接入 on) in `<support>/bin`,
-   *  the fixed paths users' hook and MCP settings run, for this launch's agentd; deleted while their condition is off. */
+  /** onboarding.ts `hookScript` and `cliScript` in `<support>/bin`, the fixed paths users' hook and MCP settings run, for this
+   *  launch's agentd. The first is deleted without `hooks` in the plan; the second, once written with 外部智能体接入 on, stays, as the
+   *  settings of other tools still run it, and says while it is off that it is. */
   private writeBinScripts(): void {
     const dir = join(this.config.supportDir, 'bin'), flags = this.options.pythonFlags ?? [], agentd = launchAgentdDir(this.config);
+    const cli = cliScript(this.config.python, flags, agentd, this.config.agentdStateDir, shellPlatform());
     const scripts = [
       { on: shellPlan(this.config.plugins).has('hooks'), ...hookScript(this.config.python, flags, agentd, shellPlatform()) },
-      { on: this.config.plugins.external_access, ...cliScript(this.config.python, flags, agentd, this.config.agentdStateDir, shellPlatform()) },
+      { on: this.config.plugins.external_access || existsSync(join(dir, cli.name)), ...cli },
     ];
     for (const { on, name, text: script } of scripts) {
       const path = join(dir, name);

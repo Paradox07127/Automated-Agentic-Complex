@@ -64,7 +64,9 @@ RETENTION = {"keep": None, "7d": 7 * 86400, "30d": 30 * 86400}
 
 
 class RuntimeSettings:
-    def __init__(self, state_dir):
+    def __init__(self, state_dir, on_this_computer=lambda provider: True):
+        """on_this_computer(Pi provider, "" for its connection): whether its model runs here; taken as so where nobody can tell."""
+        self.on_this_computer = on_this_computer
         self.directory = Path(state_dir)
         self.path = character_runtime(self.directory)
         self.lock = threading.RLock()
@@ -88,24 +90,36 @@ class RuntimeSettings:
             return False
         return data if isinstance(data, dict) else False
 
-    @classmethod
-    def readable(cls, data):
+    def readable(self, data):
         result, left = dict(DEFAULTS), {key: data[key] for key in DEFAULTS if key in data}
-        # Files and queued jobs from before one engine did all background work.
-        old = data["routes"].get("background") if "background" not in data and isinstance(data.get("routes"), dict) else None
-        if isinstance(old, dict):
-            left["background"] = {key: value for key, value in old.items() if key != "effort"}
         kept = True
         while kept:
             kept = False
             for key in list(left):
                 try:
-                    result = cls.validate({**result, key: left[key]})
+                    result = self.validate({**result, key: left[key]})
                 except ValueError:
                     continue
                 del left[key]
                 kept = True
-        return result
+        return result if "background" in data or not isinstance(data.get("routes"), dict) else self._one_background(result, data["routes"])
+
+    def _one_background(self, main, routes):
+        """Files and queued jobs from before one engine did all background work: each purpose had its own or main."""
+        def on(purpose):
+            try:
+                return self.validate({**self.on_engine(main, routes[purpose]), "effort": routes[purpose]["effort"]})
+            except (KeyError, TypeError, ValueError):
+                return main
+        chat, work = on("chat"), [on(purpose) for purpose in ("understand", "background", "judge", "memory")]
+        # Where they differ, the screen's content stays on this computer, else with the engine that read it.
+        work = next((config for config in work if config["backend"] == "pi" and (
+            config["auth_source"] == "local_no_auth" or self.on_this_computer(config["provider"]))), work[0])
+        engine = lambda config: {"backend": config["backend"], "acp_agent": config["acp_agent"] if config["backend"] == "acp" else None,  # noqa: E731
+                                 "model": config["model"] or None}
+        models = main["models_by_backend"] if chat["backend"] == main["backend"] else {
+            **main["models_by_backend"], main["backend"]: main["model"]}
+        return {**chat, "models_by_backend": models, "background": None if engine(work) == engine(chat) else engine(work)}
 
     @staticmethod
     def validate(data):

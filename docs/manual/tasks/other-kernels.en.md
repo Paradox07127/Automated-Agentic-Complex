@@ -61,6 +61,7 @@ One ChatGPT account can be signed in at three places: Codex in the terminal, Cod
 
 - While the one you picked is signed in, it is always used.
 - While it is signed out, the app uses another one, and the steps bar at the top says which engine and account that is.
+- The same goes for the model for background work: its own row says which one is used now, or why it cannot run and what to do.
 - It never moves to a pay-as-you-go API key by itself, and never signs in, signs out or copies a sign-in for you.
 
 The built-in Pi reads your own Pi config: a provider whose key is written directly in `~/.pi/agent/models.json` (or in the folder `PI_CODING_AGENT_DIR` names) appears under the model providers, marked “key from your Pi config”. Once you pick it, a new address or key that a tool such as CC Switch writes there takes effect from your next message. If the app has a saved key for the same provider, that key is used. The app only reads this file and never changes it, and changes in it to the app's own providers, such as Anthropic and OpenAI, have no effect.

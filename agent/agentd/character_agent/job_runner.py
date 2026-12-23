@@ -11,7 +11,6 @@ from character_agent.runtime import PersonalAgentRuntime
 from character_agent.services.interactions import QuestionTurn
 from character_agent.services.jobs import JobStore
 from character_agent.services.personal import PERSONAL_INSTRUCTIONS
-from character_agent.services.settings import RuntimeSettings
 from infra import paths, plugins
 from infra.localtime import local_time
 from traces.trace_store import TURN_TRACE, new_span_id
@@ -149,7 +148,7 @@ class JobRunner:
     def _run_job(self, job, cancel, trace):
         s, p = self.server, job['payload']
         config, cid = p['config'], p['character_id']
-        config = self.engine.effective(RuntimeSettings.readable(config), background=True)
+        config = self.engine.effective(self.controller.settings.readable(config), background=True)
         current = lambda: not cancel.is_set() and not s.closing and s.consent.snapshot()[1] == p['consent_epoch'] \
             and self.controller.jobs.store.get(job['job_id']) is not None
         card, motion = bound(s.characters.load_card(cid), effective(s, cid),

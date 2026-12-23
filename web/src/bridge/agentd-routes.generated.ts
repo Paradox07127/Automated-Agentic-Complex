@@ -1913,15 +1913,28 @@ export interface CharacterRuntimeResponse {
   history_retention: 'keep' | '7d' | '30d';
   web_access: 'off' | 'search' | 'search_and_fetch';
   routes: {
-    chat: { backend: 'codex' | 'pi' | 'acp' | 'claude'; ready: boolean; error: string | null };
-    background: { backend: 'codex' | 'pi' | 'acp' | 'claude'; ready: boolean; error: string | null };
+    chat: {
+      backend: 'codex' | 'pi' | 'acp' | 'claude';
+      ready: boolean;
+      error: string | null;
+      using: {
+        backend: 'codex' | 'pi' | 'acp' | 'claude';
+        auth_source: 'existing_login' | 'product_login';
+        email: string | null;
+      } | null;
+    };
+    background: {
+      backend: 'codex' | 'pi' | 'acp' | 'claude';
+      ready: boolean;
+      error: string | null;
+      using: {
+        backend: 'codex' | 'pi' | 'acp' | 'claude';
+        auth_source: 'existing_login' | 'product_login';
+        email: string | null;
+      } | null;
+    };
   };
   background: { backend: 'codex' | 'pi' | 'acp' | 'claude'; acp_agent: string | null; model: string | null } | null;
-  using: {
-    backend: 'codex' | 'pi' | 'acp' | 'claude';
-    auth_source: 'existing_login' | 'product_login';
-    email: string | null;
-  } | null;
   models_by_backend: { codex?: string; pi?: string; acp?: string; claude?: string };
   acp_agent: string | null;
   acp_launcher: 'local' | 'npx' | 'uvx';

@@ -54,7 +54,7 @@ No system permissions are needed.
 
 ## Disconnect
 
-Turn off [External Agent Access](app:features/plugins.external_access). A few seconds later, no program can connect. The block you pasted into those programs does nothing any more; you can delete it.
+Turn off [External Agent Access](app:features/plugins.external_access). A few seconds later, every program is only told that the feature is off. The block you pasted into those programs causes no error; you can delete it.
 
 > [!NOTE]
 > You cannot disconnect only one program. While it is on, any program running under your user account can connect.
@@ -75,7 +75,7 @@ Turn off [External Agent Access](app:features/plugins.external_access). A few se
 
 ## Connect an agent
 
-When you turn the feature on, the app puts a command-line program in place. When you turn the feature off, it is deleted.
+When you turn the feature on, the app puts a command-line program in place. It stays there when you turn the feature off, so that agents you connected do not report an error at each start; it then only answers that the feature is off, and gives and does nothing.
 
 | System | Location |
 | --- | --- |

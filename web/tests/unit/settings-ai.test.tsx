@@ -169,8 +169,60 @@ it('takes the address of a model on this computer without a key, and one elsewhe
   expect(writes.at(-1)).toEqual(['PUT', '/character/runtime', { auth_source: 'api_key' }]);
 });
 
+it('turns the model of the user off with an emptied address, one a command of this computer starts too', async () => {
+  models = { ...models, provider: 'compatible' };
+  for (const mode of ['url', 'local'] as const) {
+    await window.agenticComplex!.services.save('llm', { mode, url: 'http://127.0.0.1:9000/v1', command: mode === 'local' ? ['serve'] : [], cwd: '' });
+    draw(<PiSections />, { ...PI, provider: '', auth_source: 'local_no_auth' });
+    const field = inRow('svc_llm').getByRole('textbox');
+    await waitFor(() => expect(field).toHaveProperty('disabled', false));
+    fireEvent.change(field, { target: { value: '' } });
+    await click(inRow('svc_llm').getByRole('button', { name: '保存' }));
+    expect((await window.agenticComplex!.services.read()).llm).toEqual({ mode: 'off', url: '', command: [], cwd: '' });
+    cleanup();
+  }
+  expect(writes).toEqual([]);
+});
+
+it('puts the way without a key back when the address it was changed for is not saved', async () => {
+  models = { ...models, provider: 'compatible' };
+  vi.spyOn(window.agenticComplex!.services, 'save').mockRejectedValue({ code: 'failed', detail: '磁盘只读' });
+  draw(<PiSections />, { ...PI, provider: '' });
+  await waitFor(() => expect(inRow('svc_llm').getByRole('textbox')).toHaveProperty('disabled', false));
+  fireEvent.change(inRow('svc_llm').getByRole('textbox'), { target: { value: 'http://127.0.0.1:1234/v1' } });
+  await click(inRow('svc_llm').getByRole('button', { name: '保存' }));
+  expect(writes.map(([, , body]) => body)).toEqual([{ auth_source: 'local_no_auth' }, { auth_source: 'api_key' }]);
+});
+
+it('signs in through the app without choosing that sign-in before it came through', async () => {
+  const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
+  draw(<KernelGroup />, WIRE_RUNTIME);
+  openSteps();
+  await click(inRow('kernelLogin').getByRole('button', { name: '登录' }));
+  expect(request).toHaveBeenCalledWith('POST', '/character/login/start', {}, undefined);
+  expect(writes).toEqual([]);
+});
+
+it('says on the row of 后台用的模型 which sign-in it uses now, or why it cannot run and what to do', () => {
+  const background = { backend: 'claude', acp_agent: null, model: null } as const;
+  const claude = { ...WIRE_RUNTIME.installed_runtimes[0]!, backend: 'claude' as const, path: '/opt/claude', authenticated: false, login_command: 'claude auth login' };
+  const wire = (route: Partial<WireRuntimePublic['routes']['background']>): WireRuntimePublic => ({ ...WIRE_RUNTIME, background,
+    available_backends: [...WIRE_RUNTIME.available_backends, { id: 'claude', title: 'Claude Code', available: true, reason: null }],
+    installed_runtimes: [...WIRE_RUNTIME.installed_runtimes, claude],
+    routes: { ...WIRE_RUNTIME.routes, background: { backend: 'claude', ready: true, error: null, using: null, ...route } } });
+  const row = () => document.querySelector('[data-row="background"]')!.textContent;
+  draw(<KernelGroup />, wire({ using: { backend: 'claude', auth_source: 'product_login', email: null } }));
+  openSteps();
+  expect(row()).toContain('Claude Code 自己的登录没有登录，现在自动改用在应用内登录的 Claude Code 账号');
+  cleanup();
+  draw(<KernelGroup />, wire({ ready: false, error: 'native_login_required' }));
+  openSteps();
+  expect(row()).toContain('claude auth login');
+  expect(inRow('background').getByRole('button', { name: '重新检测' })).toBeTruthy();
+});
+
 it('says in the account step which sign-in is used in place of the signed-out one', () => {
-  draw(<KernelGroup />, { ...WIRE_RUNTIME, using: { backend: 'codex', auth_source: 'product_login', email: 'me@example.com' } });
+  draw(<KernelGroup />, { ...WIRE_RUNTIME, routes: { ...WIRE_RUNTIME.routes, chat: { ...WIRE_RUNTIME.routes.chat, using: { backend: 'codex', auth_source: 'product_login', email: 'me@example.com' } } } });
   const step = within(screen.getByRole('list', { name: 'AI 引擎设置步骤' })).getAllByRole('listitem')[1]!.textContent;
   expect(step).toContain('me@example.com');
   expect(step).toContain('Codex 自己的登录没有登录，现在自动改用在应用内登录的 Codex 账号');

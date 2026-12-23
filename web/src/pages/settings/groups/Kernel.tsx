@@ -6,7 +6,7 @@ import { kernelBreak } from '../../../features/kernel';
 import { usePlugins } from '../../../shell/plugins';
 import { Btn, Fold, Missing, Pill, RadioDot, Select, Skel, StatusTag, Table, TableCell, TableHead, TableRow } from '../../../ui';
 import { LoadBar } from '../../../ui/game';
-import { saveRuntime, type AcpAgent } from '../api';
+import type { AcpAgent } from '../api';
 import { useControls } from '../controls';
 import { SettingsCtx, useSettings } from '../ctx';
 import { unreadText } from '../diag';
@@ -24,7 +24,7 @@ import { AcpAgentSlab, useAcpAgents, type AcpState } from './KernelAcp';
 import { KernelLoginRow } from './KernelLogin';
 import { KernelPi, PathRow, WorkspaceRow } from './KernelPi';
 import { BackgroundRow, useKernelModels, type KernelModels } from './KernelModels';
-import { breakLabel, capOf, engineStop, INSTALL, KernelSteps, piAccount, providerName, signInWord, StepFold, stepOfRow, StepsCtx, stepStates, usable, useChainFix, type StepCell, type StepId } from './KernelSteps';
+import { breakLabel, capOf, engineStop, INSTALL, KernelSteps, piAccount, providerName, signInWord, StepFold, stepOfRow, StepsCtx, stepStates, usable, usingText, useChainFix, type StepCell, type StepId } from './KernelSteps';
 import { PiSections } from './Model';
 import { AgentActSection } from './WebAccess';
 import band from '../band.module.css';
@@ -80,17 +80,16 @@ function EngineSteps({ acp, models: kernelModels, children }: { acp: AcpState; m
 
   const agent = rt.wire.acp_agent ? (acp.list?.agents.find((a) => a.id === rt.wire.acp_agent)?.name ?? rt.wire.acp_agent) : null;
   // Where agentd runs instead while the saved way to the account is signed out.
-  const using = rt.wire.using;
+  const { using } = rt.wire.routes.chat;
   const nameOf = (id: string) => rt.runtimes.find((r) => r.id === id)?.name ?? id;
   const who = using ? nameOf(using.backend) : cur ? (cur.id === 'acp' && agent ? `${cur.name} │ ${agent}` : cur.name) : rt.selected;
-  const wayName = (backend: string, auth: string) => t(backend === 'pi' ? 'engineSteps.way.pi' : auth === 'product_login' ? 'engineSteps.way.app' : 'engineSteps.way.cli', { name: nameOf(backend) });
   const signedInAs = rt.wire.auth_source === 'product_login' ? rt.wire.product_login.accounts[rt.selected]?.email : null;
   const gpt = models?.chatgpt;
   const gptActive = gpt?.profiles.find((p) => p.id === gpt.active && p.connected);
   const account = using ? [t('shared.signedIn'), using.email].filter(Boolean).join(' │ ')
     : savedPi
     ? models
-      ? [providerName(models), models.provider === 'chatgpt' ? (gptActive?.email || t('engineSteps.provider.connected')) : models.provider === 'compatible' && vals.acct === 'local_no_auth' ? t('engineSteps.provider.keyless') : t('engineSteps.provider.keySaved')].join(' │ ')
+      ? [providerName(models), models.provider === 'chatgpt' ? (gptActive?.email || t('engineSteps.provider.connected')) : models.provider === 'compatible' && (vals.acct === 'local_no_auth' || !models.backends.compatible?.has_key) ? t('engineSteps.provider.keyless') : t('engineSteps.provider.keySaved')].join(' │ ')
       : t('shared.unread')
     : cur ? [signInWord(cur), signedInAs].filter(Boolean).join(' │ ') : '';
   const savedKey = rt.selected === 'acp' ? `acp:${String(rt.wire.acp_agent ?? '')}` : rt.selected;
@@ -117,7 +116,7 @@ function EngineSteps({ acp, models: kernelModels, children }: { acp: AcpState; m
         {t('shared.testConnection')}
       </Btn>
     );
-    const why = id === 'account' && using && t('engineSteps.using', { saved: wayName(rt.selected, rt.wire.auth_source), now: wayName(using.backend, using.auth_source) });
+    const why = id === 'account' && using && usingText(rt, rt.wire, using);
     return { id, state, value: done[id], ...(test && { acts: test }), ...(why && { why }) };
   });
 
@@ -304,7 +303,7 @@ function Supports() {
 
 function OtherSections({ acp, background, mainKey, models: kernelModels }: { acp: AcpState; background: ReactNode; mainKey: string; models: KernelModels }) {
   const { t } = useTranslation('settingsGroups');
-  const { model, ro, agentdOff, runtime, models, reload } = useSettings();
+  const { model, ro, agentdOff, runtime, models } = useSettings();
   const c = useControls();
   const selected = String(model.value('kernel'));
   const isAcp = selected === 'acp';
@@ -319,8 +318,6 @@ function OtherSections({ acp, background, mainKey, models: kernelModels }: { acp
   );
   const loginShown = runtime!.selected === selected &&
     (dsh ? runtime!.wire.auth_source === 'existing_login' : isAcp ? !!savedAgent : runtime!.wire.auth_source !== 'api_key');
-  // agentd signs the app's own account in and out only while it is the one picked; the CLI's sign-in still runs until that works.
-  const appLogin = !isAcp && runtime!.wire.auth_source === 'existing_login' ? () => saveRuntime({ auth_source: 'product_login' }).then(() => reload('runtime')) : undefined;
   const acctShown = selected === 'codex' || dsh;
   const keyed = acctShown && model.value('acct') === 'api_key';
   const keyProvider = dsh ? 'deepseek' : 'openai';
@@ -348,7 +345,7 @@ function OtherSections({ acp, background, mainKey, models: kernelModels }: { acp
             control={<ApiKeyControl key={keyProvider} provider={keyProvider} />}
           />
         )}
-        {loginShown && <KernelLoginRow backend={dsh ? 'deepseek' : selected} methods={dsh ? [] : savedMethods} before={appLogin} note={isAcp ? undefined : t('kernelLogin.note')} />}
+        {loginShown && <KernelLoginRow backend={dsh ? 'deepseek' : selected} methods={dsh ? [] : savedMethods} note={isAcp ? undefined : t('kernelLogin.note')} />}
         {!ownLogin && <ProviderRow />}
         {isAcp && !acctShown && !loginShown && <p className={styles.note}>{t('kernel.acpOwnLogin')}</p>}
       </StepFold>
