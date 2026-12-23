@@ -211,7 +211,7 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
         </Btn>
         {!broken &&
           (p.on ? (
-            <Btn variant="secondary" size="lg" minWidth={180} tail={false} disabled={busy} onClick={() => void change({ on: false })}>
+            <Btn variant="secondary" size="lg" minWidth={180} tail="close" disabled={busy} onClick={() => void change({ on: false })}>
               {t('settings:featureBoard.turnOff')}
             </Btn>
           ) : (

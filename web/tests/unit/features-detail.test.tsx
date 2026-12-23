@@ -59,6 +59,17 @@ describe('a plug-in\'s details', () => {
     await waitFor(async () => expect(await switches()).toEqual([false, false]));
   });
 
+  it('ends 关闭 with the cancel circle of the other dark keys, for a built-in and a user plug-in', async () => {
+    pluginsOn('light_ai', 'screen_reading');
+    await mount('&item=plugins.screen_reading');
+    const off = async () => within(await screen.findByRole('complementary')).findByRole('button', { name: '关闭' });
+    expect((await off()).dataset.tail).toBe('close');
+    await waitFor(() => expect(node('alice.screenshot-translate')).not.toBeNull());
+    await act(async () => void fireEvent.click(node('alice.screenshot-translate')!));
+    await waitFor(() => expect(side().textContent).toContain('本地文件'));
+    expect((await off()).dataset.tail).toBe('close');
+  });
+
   it('shows a missing permission and links to its settings row', async () => {
     window.location.hash = '#/?perms=denied:screenRecording';
     window.agenticComplex = createFakeBridge({ surface: 'main', still: true });

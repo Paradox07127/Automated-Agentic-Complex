@@ -76,6 +76,26 @@
   -webkit-line-clamp: 2;
 }
 
+/* A longer name in another language takes a second line from its line below: one clamp over both, the name ending its own line. */
+.tx:not(:lang(zh)) {
+  display: -webkit-box;
+  overflow: hidden;
+  /* No strut: each line is as tall as its own words. */
+  line-height: 0;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.tx:not(:lang(zh)) > :is(.name, .effect) {
+  display: inline;
+  white-space: normal;
+}
+
+.tx:not(:lang(zh)) > .name::after {
+  content: '\A';
+  white-space: pre;
+}
+
 .tag {
   position: absolute;
   right: var(--ef-sp-6);
@@ -121,8 +141,10 @@
   flex-direction: column;
   min-height: 0;
   overflow: auto;
-  padding: var(--ef-sp-18) var(--ef-sp-24) var(--ef-sp-12);
+  /* A row cut at the bottom fades out; the bottom padding keeps the last row clear of the fade when scrolled to the end. */
+  padding: var(--ef-sp-18) var(--ef-sp-24) var(--ef-sp-24);
   scrollbar-width: thin;
+  mask-image: linear-gradient(#000 calc(100% - var(--ef-sp-24)), transparent);
 }
 
 .dh {

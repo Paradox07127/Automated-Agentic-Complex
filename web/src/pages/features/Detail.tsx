@@ -193,7 +193,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
     );
   else if (isOn)
     key = (
-      <Btn variant="secondary" size="lg" minWidth={180} tail={false} disabled={blocked} disabledReason={t('bandRow.unread')} onClick={() => flip(id, false)}>
+      <Btn variant="secondary" size="lg" minWidth={180} tail="close" disabled={blocked} disabledReason={t('bandRow.unread')} onClick={() => flip(id, false)}>
         {t('featureBoard.turnOff')}
       </Btn>
     );
