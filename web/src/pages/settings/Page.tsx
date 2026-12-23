@@ -339,6 +339,22 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
 
   // Only the groups holding config.json rows wait for it; a failed read leaves them read-only under the error bar.
   const nativePending = NATIVE_GROUPS.includes(group) && nativeQ.status === 'pending';
+  const onBoard = board != null && !away && !nativePending;
+  // data-more while rows lie below the list's bottom edge: the edge fades, so a row cut there reads as more to scroll to.
+  useEffect(() => {
+    const el = main.current;
+    if (!el) return;
+    const more = () => el.toggleAttribute('data-more', el.scrollTop + el.clientHeight < el.scrollHeight - 1);
+    more();
+    const ro = new ResizeObserver(more);
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    el.addEventListener('scroll', more, { passive: true });
+    return () => {
+      ro.disconnect();
+      el.removeEventListener('scroll', more);
+    };
+  }, [onBoard]);
   let body;
   if (away) body = null;
   else if (results) body = <SearchResults q={q} results={results} onPick={pickResult} />;
@@ -377,7 +393,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
           />
         )}
         <SRowFootScope>
-          {board != null && !away && !nativePending ? (
+          {onBoard ? (
             <div className={styles.board} onKeyDownCapture={moveRow} onFocus={focusRow}>
               {roBar}
               {board}

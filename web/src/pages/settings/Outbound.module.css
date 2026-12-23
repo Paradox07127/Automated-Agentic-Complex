@@ -93,7 +93,7 @@
   width: 100%;
   padding: var(--ef-sp-8) var(--ef-sp-12);
   border: 0;
-  border-radius: var(--ef-r-card);
+  border-radius: var(--ef-r-2);
   background: var(--ef-slab);
   box-shadow: inset 0 0 0 1px var(--ef-slab-rim);
   color: var(--ef-text-1);

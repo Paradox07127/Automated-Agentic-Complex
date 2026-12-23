@@ -178,6 +178,20 @@ describe(' states and navigation', () => {
     expect(said.textContent).toContain('后台服务未运行');
     expect(said.textContent).toContain('再试一次');
   });
+
+  it('the list column marks that rows lie below its bottom edge until it is scrolled to the end', async () => {
+    await mount('&group=about');
+    const list = (await screen.findByRole('region', { name: labelOf('ver') })).closest('[data-g="content"]')!.parentElement as HTMLElement;
+    let top = 0;
+    Object.defineProperty(list, 'clientHeight', { configurable: true, get: () => 400 });
+    Object.defineProperty(list, 'scrollHeight', { configurable: true, get: () => 1000 });
+    Object.defineProperty(list, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => void (top = v) });
+    fireEvent.scroll(list);
+    expect(list.hasAttribute('data-more')).toBe(true);
+    top = 600;
+    fireEvent.scroll(list);
+    expect(list.hasAttribute('data-more')).toBe(false);
+  });
 });
 
 describe(' 功能\'s cards', () => {

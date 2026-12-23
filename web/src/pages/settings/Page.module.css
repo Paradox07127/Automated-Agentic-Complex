@@ -97,6 +97,14 @@
   background: var(--ef-text-1);
 }
 
+/* Rows below the bottom edge (data-more) fade out over its last 24 px; the second layer keeps the 6 px scroll bar whole. */
+.main[data-more] {
+  mask-image: linear-gradient(#000 calc(100% - var(--ef-sp-24)), transparent), linear-gradient(#000, #000);
+  mask-position: 0 0, right;
+  mask-size: 100% 100%, 6px 100%;
+  mask-repeat: no-repeat;
+}
+
 /* 功能's canvas in place of the list: it fills the page and pans inside itself. */
 .board {
   display: flex;

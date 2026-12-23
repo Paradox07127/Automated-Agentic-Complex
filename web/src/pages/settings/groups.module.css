@@ -133,6 +133,10 @@
   letter-spacing: 0.01em;
 }
 
+.big small {
+  margin-left: var(--ef-sp-12);
+}
+
 .meta {
   display: flex;
   flex-wrap: wrap;
