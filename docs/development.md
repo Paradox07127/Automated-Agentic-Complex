@@ -126,7 +126,7 @@ bash app/helpers/mac/Tests/gate.sh                          # 构建、单测和
 npm --prefix web ci --ignore-scripts   # 装依赖（版本锁在 package-lock.json）
 npm --prefix web run dev               # 开发服务器，打开 /main.html#/overview
 npm --prefix web run gen:tokens        # tokens.json -> tokens.css
-npm --prefix web run check             # i18n + tsc --noEmit + check-shared-parts.mjs --strict
+npm --prefix web run check             # i18n + tsc --noEmit + 下面的 check:parts、check:unused、check:dup、check:budget（门禁的 web-types）
 npm --prefix web run i18n:types        # 生成 protocol/i18n/resources.d.ts
 npm --prefix web run build             # 产出 dist/main.html、dist/stack.html 和组件目录 tests/fixtures/catalog/index.html（加 -- --mode app 时没有组件目录）
 npm --prefix web test                  # vitest 单测
@@ -138,6 +138,16 @@ npm --prefix web run e2e               # 全部 e2e
 ```
 
 e2e 的端口默认是 `4317`，并行的工作树各设一个 `EF_WEB_PORT`。第一次跑 e2e 前装浏览器（下到 Playwright 的默认缓存，不进仓库）：`(cd web && npx playwright install chromium)`。各项检查的规则见[网页 UI](architecture/web-ui.md)。
+
+#### 防止杂物回来的检查
+
+清掉的东西不该再长回来。下面五项各管一类，红了时按它打印的提示改：
+
+- `check:boundary`：生产代码 import 演示代码（mock 数据、假桥、演示预设）。红了：把要用的东西挪出演示目录，或改成不经演示代码；确实只在非 app 构建里读的，写进 `scripts/check-boundary.mjs` 的 `EXCEPTIONS` 并注明理由。
+- `check:parts`：页面样式自己画共用部件（按键、行、对话框、页签、标题、标签、卡片）。红了：改用打印出的 `src/ui` 部件；没有部件能画而不改颜色或形状的，才写进 `scripts/check-shared-parts.exceptions.json` 并注明理由。
+- `check:unused`：新出现没人用的文件或导出（knip，入口配置在 `scripts/knip.jsonc`）。`scripts/unused-baseline.json` 冻结了引入时已有的，只减不增。红了：删掉它，或用上它；不要加进基线。基线里已不存在的条目只提示，`npm run check:unused -- --prune` 把它们删掉。
+- `check:dup`：`src/` 里新的复制代码（jscpd，ts、tsx、css，至少 70 个记号、6 行，不算注释；ts、tsx 里名字一一改过的副本也算；测试、生成文件、演示和 mock 数据、语言表不查）。`scripts/dup-baseline.json` 按两个文件和去掉注释、空白后的片段哈希冻结已有的克隆，片段在文件里挪位置不算新。新克隆和某个已消失的基线克隆哈希相同（文件改了名）或两个文件相同（改了那段克隆），算作那个克隆挪了位置，不算新，检查保持绿并打印提示。红了：只留一份，挪到最近的共用模块。`--prune` 删掉已消失的克隆，并把挪过位置的克隆换成新键。
+- `check:budget`：各区域的行数（`src/` 下按顶层目录分的产品代码、样式、测试、演示和假数据、`protocol/i18n` 的文本、脚本和配置；生成文件不算）超过 `scripts/line-budget.json` 的预算（建立时的行数加 2%）。红了：在 `line-budget.json` 里调高预算，并在 `reasons` 加一行，说明加了什么、为什么不能替换已有代码。比预算低 5% 以上时提示调低预算。
 
 ## Windows
 

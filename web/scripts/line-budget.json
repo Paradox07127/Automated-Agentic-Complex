@@ -1,0 +1,24 @@
+{
+  "areas": {
+    "demos and fakes": 12637,
+    "scripts and config": 2657,
+    "src": 275,
+    "src/bridge": 2756,
+    "src/charts": 804,
+    "src/data": 785,
+    "src/design": 86,
+    "src/domain": 3149,
+    "src/features": 5759,
+    "src/guide": 977,
+    "src/i18n": 14,
+    "src/locales": 7,
+    "src/pages": 55701,
+    "src/shell": 2818,
+    "src/surfaces": 12173,
+    "src/ui": 13252,
+    "styles": 49014,
+    "tests": 57123,
+    "texts": 35365
+  },
+  "reasons": []
+}

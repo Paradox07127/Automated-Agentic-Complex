@@ -126,7 +126,7 @@ Run every command from the repository root, or from `web/` without `--prefix`.
 npm --prefix web ci --ignore-scripts   # install dependencies (pinned in package-lock.json)
 npm --prefix web run dev               # dev server; open /main.html#/overview
 npm --prefix web run gen:tokens        # tokens.json -> tokens.css
-npm --prefix web run check             # i18n + tsc --noEmit + check-shared-parts.mjs --strict
+npm --prefix web run check             # i18n + tsc --noEmit + check:parts, check:unused, check:dup, check:budget below (the gate's web-types)
 npm --prefix web run i18n:types        # writes protocol/i18n/resources.d.ts
 npm --prefix web run build             # writes dist/main.html, dist/stack.html and the component catalog tests/fixtures/catalog/index.html (no catalog with -- --mode app)
 npm --prefix web test                  # vitest unit tests
@@ -138,6 +138,16 @@ npm --prefix web run e2e               # all e2e tests
 ```
 
 The e2e port defaults to `4317`; parallel worktrees each set their own `EF_WEB_PORT`. Before the first e2e run, install the browser (into Playwright's default cache, outside the repository): `(cd web && npx playwright install chromium)`. The rules behind each check are in [web UI](architecture/web-ui.en.md).
+
+#### Checks that stop clutter coming back
+
+What was cleared out should not grow back. Each of these five stops one kind; when one is red, do what it prints:
+
+- `check:boundary`: production code importing demo code (mock data, the fake bridge, demo presets). When red: move what is needed out of the demo directories, or stop going through demo code; an import read only outside the app build goes into `EXCEPTIONS` in `scripts/check-boundary.mjs` with its reason.
+- `check:parts`: a page stylesheet drawing a shared part itself (key, row, dialog, tabs, title, tag, card). When red: use the `src/ui` part it names; only a rule no part can draw without changing its colour or shape goes into `scripts/check-shared-parts.exceptions.json` with its reason.
+- `check:unused`: a new file or export nothing uses (knip; entries configured in `scripts/knip.jsonc`). `scripts/unused-baseline.json` freezes the ones there when the check came in and only shrinks. When red: delete it, or use it; do not add it to the baseline. A baseline entry that no longer exists is a note; `npm run check:unused -- --prune` drops it.
+- `check:dup`: new copied code in `src/` (jscpd over ts, tsx and css, from 70 tokens over 6 lines, comments not counted; in ts and tsx a copy whose names are renamed one to one still counts; tests, generated files, demo and mock data and locale tables are left out). `scripts/dup-baseline.json` freezes today's clones by their two files and a hash of the fragment without comments and blanks, so moving a fragment within its file keeps it known. A new clone with the hash of a gone baseline clone (a renamed file) or with its two files (an edit to that clone) counts as that clone moved, not as new; the check stays green and prints a note. When red: keep one copy and move it to the nearest shared module. `--prune` drops clones that are gone and writes the new key of a moved one.
+- `check:budget`: lines per area (product code under `src/` by top folder, styles, tests, demos and fakes, texts under `protocol/i18n`, scripts and config; generated files not counted) over its budget in `scripts/line-budget.json` (the count when set plus 2 %). When red: raise the budget in `line-budget.json` and add one line to `reasons` saying what was added and why it could not replace existing code. An area more than 5 % under its budget prints a note to lower it.
 
 ## Windows
 
