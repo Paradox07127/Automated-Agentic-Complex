@@ -45,7 +45,7 @@ class VoiceState:
     last_ok: float | None = None  # monotonic time of the last success
     retry_after: float | None = None  # monotonic end of the ensurer's negative cache
     fraction: float | None = None  # the base model's share on disk while it downloads
-    bytes_total: int | None = None  # the absent base model's size: all files of its variant
+    bytes_total: int | None = None  # the absent base model's size
     sources: tuple[str, ...] | None = None  # the host names the absent base model downloads from, sorted
 
     def wire(self, now):
@@ -224,7 +224,7 @@ def base_wire(base, in_use):
     fraction = 1.0 if state.name == "ready" else state.fraction
     return {"state": state.name, "fraction": fraction, "bytes_done": None if fraction is None else round(fraction * total),
             "bytes_total": total, "reason": state.reason, "version": base.manifest.version,
-            "variant": base.manifest.variant, "in_use": in_use, "old": base.old()}
+            "in_use": in_use, "old": base.old()}
 
 
 # (root, manifest) -> the one BaseModel there: a provider rebuilt on a character switch sees the running download.
@@ -256,8 +256,8 @@ def unsupported(bindings, character):
 
 
 def gsv_base(args):
-    """The one BaseModel of args' variant under the local support dir; building it reads its marker only."""
-    manifest = load_manifest(json.loads(BASE_MANIFEST.read_bytes()), args.gsv_variant)
+    """The one BaseModel under the local support dir; building it reads its marker only."""
+    manifest = load_manifest(json.loads(BASE_MANIFEST.read_bytes()))
     root = root_for(paths.local_support_dir(args.state_dir), manifest)
     if (root, manifest) not in _BASES:  # main() builds it before any provider does
         _BASES[root, manifest] = BaseModel(root, manifest,
@@ -316,7 +316,7 @@ def make_provider(args, bindings, character, epoch, token, *, models=None, tunin
                                     models_dir=base.root, library_dir=repository.catalog.parent,
                                     state_dir=args.state_dir, env={k: plain_path(v) for k, v in env.items()},
                                     idle_s=idle_s)
-        engine = lambda relay: GsvCppEngine(base, processes, repository, args.gsv_variant)  # noqa: E731
+        engine = lambda relay: GsvCppEngine(base, processes, repository)  # noqa: E731
     elif provider == "gsv_api":
         engine = lambda relay: GsvApiEngine(relay, lambda cid: bindings.interface(cid, "gsv_api"))  # noqa: E731
     elif provider == "openai_speech":

@@ -148,7 +148,7 @@ const RAW: (string | Raw)[] = [
   ['unpricedOut', 'kernel', 'usageLimit'],
   ['workspace', 'kernel', 'run'],
   ['exe', 'kernel', 'run'],
-  'voiceProvider', 'gsvVariant', 'voiceModelSource', 'voiceUnload', 'voiceInlineSounds',
+  'voiceProvider', 'voiceModelSource', 'voiceUnload', 'voiceInlineSounds',
   ['svc_tts', 'features', 'chat', 'settingsItems:items.voice_provider'],
   ['svc_motion', 'features', 'create'],
   ['motionBackend', 'features', 'create'],
@@ -306,7 +306,7 @@ export const rowOf = (id: string): string => WRITTEN_BY[id] ?? id;
 /** The rows each plug-in's card on 功能 holds under 细项 (its switch is the card itself). */
 const CARD_ROWS: Readonly<Partial<Record<PluginId, readonly string[]>>> = {
   light_ai: ['speakWhen', 'quiet_hours'],
-  voice: ['mute', 'voice_volume', 'soundOutput', 'micDevice', 'tts', 'svc_tts', 'voiceProvider', 'gsvVariant', 'voiceModelSource', 'voiceUnload', 'voiceInlineSounds', 'svc_tts_api', 'svc_tts_openai', 'svc_tts_breeze'],
+  voice: ['mute', 'voice_volume', 'soundOutput', 'micDevice', 'tts', 'svc_tts', 'voiceProvider', 'voiceModelSource', 'voiceUnload', 'voiceInlineSounds', 'svc_tts_api', 'svc_tts_openai', 'svc_tts_breeze'],
   screen_awareness: ['wintext', 'web', 'typing', 'actions', 'bgshot'],
   screen_reading: ['shot'],
   computer_use: ['shot'],

@@ -241,7 +241,7 @@ export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
     args.push('--gsv-server', config.gsvServer, '--gsv-sidecar-python', config.python, '--gsv-sidecar-script', config.gsvSidecarScript);
   }
   if (config.breezeServer !== '') args.push('--breeze-server', config.breezeServer);
-  args.push('--voice-provider', config.voiceProvider, '--gsv-variant', config.gsvVariant);
+  args.push('--voice-provider', config.voiceProvider);
   args.push('--component-store', componentStoreDir(config.agentdStateDir, ctx.platform));
   const index = config.componentsIndex ?? ctx.componentIndex;
   if (index !== undefined) args.push('--component-index', index);

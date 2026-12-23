@@ -92,8 +92,6 @@ Every line she says is sent to that provider, and you pay by its price list.
 
 To hear Japanese, choose the GPT-SoVITS API with “Built In”. The voice engine (a few dozen MB) does not come with the app: the first time, you are asked to download it, and the switch happens by itself once it is installed. Then download the base model of about 2.6 GB. The Operator pack must include reference audio in that language. Without it, it says “This Operator has no reference audio yet”. Reference audio you upload yourself is used only by Breeze.
 
-With its “Built In” mode there is one more row, “Synthesis Mode”. “Fast turbo” (default) starts speaking sooner. “Detailed dev” works out each line in more detail but is slower, and the first time it downloads about 0.8 GB more.
-
 ## Common settings
 
 | Setting | What it does | Default |

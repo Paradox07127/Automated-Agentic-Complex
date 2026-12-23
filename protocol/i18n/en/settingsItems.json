@@ -74,7 +74,6 @@
     "sound_output_device": "Sound Output",
     "proactive_speech": "Proactive Interaction",
     "voice_provider": "Voice Synthesis",
-    "gsv_variant": "Synthesis Mode",
     "voice_model_source": "Model Download Source",
     "voice_unload_after": "Free the Voice Model When Idle",
     "voice_inline_sounds": "Sounds in Speech",
@@ -216,10 +215,6 @@
       "gsv_api": "GPT-SoVITS API",
       "openai_speech": "OpenAI-Compatible API",
       "gsv_remote": "Lip Sync Interface"
-    },
-    "gsv_variant": {
-      "v5turbo": "Fast turbo",
-      "v5dev": "Detailed dev"
     },
     "voice_unload_after": {
       "1": "After 1 minute",

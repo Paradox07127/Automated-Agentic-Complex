@@ -688,7 +688,6 @@
     "workspace": "workspace 工作目录 文件夹 AgenticComplex",
     "exe": "路径",
     "voiceProvider": "语音服务 TTS GPT-SoVITS 接口 OpenAI 兼容接口 口型同步接口 应用内置 引擎 本机引擎 提供方 运行方式 声音模型 底模",
-    "gsvVariant": "快速 细腻 v5turbo v5dev 应用内置 底模 步数 语音合成",
     "voiceModelSource": "下载来源 镜像 hf-mirror Hugging Face Breeze 语音模型 下载",
     "voiceUnload": "语音模型 自动卸载 释放 内存 显存 常驻 空闲 闲置 Breeze GPT-SoVITS",
     "voiceInlineSounds": "句中声音 笑 叹气 咳嗽 Breeze 语音",

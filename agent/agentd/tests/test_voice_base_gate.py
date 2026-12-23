@@ -17,7 +17,7 @@ from voice.voice_provider import EngineVoice  # noqa: E402
 
 MANIFEST = Manifest("v1", (ManifestFile("a.bin", "https://huggingface.co/a", "0" * 64, 600),
                            ManifestFile("b.bin", "https://github.com/b", "0" * 64, 300),
-                           ManifestFile("c.bin", "https://huggingface.co/c", "0" * 64, 100)), "v5turbo")
+                           ManifestFile("c.bin", "https://huggingface.co/c", "0" * 64, 100)))
 
 
 class FakeBase:
@@ -90,8 +90,7 @@ class ServerBaseGateTest(FeedServerCase):
 
 
 DATA = b"base model"
-REAL = Manifest("v1", (ManifestFile("a.bin", "https://huggingface.co/a", hashlib.sha256(DATA).hexdigest(), len(DATA)),),
-                "v5turbo")
+REAL = Manifest("v1", (ManifestFile("a.bin", "https://huggingface.co/a", hashlib.sha256(DATA).hexdigest(), len(DATA)),))
 
 
 class Held:

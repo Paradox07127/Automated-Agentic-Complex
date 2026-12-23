@@ -316,7 +316,7 @@ class SpeechMixin:
         if voice is None:
             found, reason = [], "no_voice"
         elif provider == "gsv_cpp":
-            profile = package_profile(bindings.repository, bindings.package(cid), voice[1], self.server.gsv_variant)
+            profile = package_profile(bindings.repository, bindings.package(cid), voice[1])
             found, reason = [] if profile is None else [profile], None
         elif provider != "gsv_remote":
             found, reason = [], None

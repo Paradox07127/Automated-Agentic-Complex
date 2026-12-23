@@ -74,7 +74,6 @@
     "sound_output_device": "音声の出力先",
     "proactive_speech": "自発的な交流",
     "voice_provider": "音声合成",
-    "gsv_variant": "合成モード",
     "voice_model_source": "モデルのダウンロード元",
     "voice_unload_after": "待機後に音声モデルを解放",
     "voice_inline_sounds": "笑い声などの音",
@@ -216,10 +215,6 @@
       "gsv_api": "GPT-SoVITS API",
       "openai_speech": "OpenAI互換API",
       "gsv_remote": "リップシンクインターフェース"
-    },
-    "gsv_variant": {
-      "v5turbo": "高速 turbo",
-      "v5dev": "精細 dev"
     },
     "voice_unload_after": {
       "1": "1分後",

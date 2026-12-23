@@ -81,9 +81,6 @@ def parse_args(argv=None):
     parser.add_argument("--breeze-server", help="Breeze-TTS-2.cpp's breeze-server program, the local Breeze engine")
     parser.add_argument("--gsv-sidecar-python", help="the Python that runs gsv.cpp's text sidecar")
     parser.add_argument("--gsv-sidecar-script", help="gsv.cpp's tools/text_sidecar.py")
-    parser.add_argument("--gsv-variant", choices=SPECS["gsv_variant"]["options"],
-                        default=SPECS["gsv_variant"]["default"],
-                        help="the base model every gsv_cpp voice runs on: v5turbo, 4 steps; v5dev, 32 steps with cfg")
     parser.add_argument("--mocap-app", action="store_true",
                         help="use the mocap service installed as the component service.mocap, in place of --mocap-url")
     parser.add_argument("--plugin-on", action="append", choices=plugins.DEFAULTS, default=[], metavar="ID")

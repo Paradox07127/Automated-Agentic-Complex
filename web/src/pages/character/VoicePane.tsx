@@ -47,6 +47,8 @@ const PARAMS: Array<{ key: Param; min: number; max: number; step: number }> = [
   { key: 'sample_steps', min: 1, max: 64, step: 1 },
   { key: 'cfg_rate', min: 0, max: 3, step: 0.05 },
 ];
+/** Steps and guidance of the built-in engine stay its model's own. */
+const paramsOf = (provider: string | undefined) => (provider === 'gsv_cpp' ? PARAMS.slice(0, 2) : PARAMS);
 /** What a GPT-SoVITS /tts server uses when the request leaves a parameter out; steps and guidance differ by service, so they read 服务默认. */
 const API_DEFAULTS: Partial<Record<Param, number>> = { temperature: 1, top_k: 15 };
 const serviceDefault = () => [{ value: 'service', label: i18next.t('character:voice.serviceDefault') }];
@@ -499,7 +501,8 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack }: Voi
       }}
     />,
   );
-  const setParams = PARAMS.filter((x) => cur[x.key] != null).length;
+  const params = paramsOf(provider);
+  const setParams = params.filter((x) => cur[x.key] != null).length;
   const resetBtn = (atDefault: boolean, onClick: () => void) => (
     <Btn size="sm" disabled={atDefault} disabledReason={t('voice.allDefault')} onClick={onClick}>
       {t('common:actions.resetToDefault')}
@@ -517,7 +520,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack }: Voi
   const advanced = (defaults: Partial<Record<Param, number | null>>) => (
     <Fold label={t('voice.advanced')} summary={t('voice.advancedSummary', { state: setParams > 0 ? t('voice.advancedSet', { count: setParams }) : t('voice.advancedDefault') })}>
       <div className={rowStyles.plate} data-theme="dark">
-        {PARAMS.map((x) => {
+        {params.map((x) => {
           const fallback = defaults[x.key];
           const value = cur[x.key];
           const label = t(`voice.param.${x.key}`);
@@ -551,7 +554,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack }: Voi
           );
         })}
       </div>
-      <span className={styles.reset}>{resetBtn(setParams === 0, () => set({ temperature: null, top_k: null, sample_steps: null, cfg_rate: null }))}</span>
+      <span className={styles.reset}>{resetBtn(setParams === 0, () => set(Object.fromEntries(params.map((x) => [x.key, null]))))}</span>
     </Fold>
   );
 
@@ -620,7 +623,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack }: Voi
             )}
             {provider === 'gsv_cpp' && (
               <>
-                {row('voice_model', t('voice.model'), t('voice.desc.model'), <span className={styles.pack}>{prof ? [t('voice.fromPack'), variant(prof.variant), langName(voice.language ?? '')].filter(Boolean).join(' │ ') : '—'}</span>)}
+                {row('voice_model', t('voice.model'), t('voice.desc.model'), <span className={styles.pack}>{prof ? [t('voice.fromPack'), langName(voice.language ?? '')].filter(Boolean).join(' │ ') : '—'}</span>)}
                 {referenceRow}
               </>
             )}

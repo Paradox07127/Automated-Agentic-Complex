@@ -131,6 +131,21 @@ describe('声线 saves as it changes', () => {
   });
 });
 
+describe('内置 GPT-SoVITS', () => {
+  it('offers 随机性 and 候选范围 only, and 恢复默认 leaves a service\'s saved steps as they are', async () => {
+    const tuning = { ...UNSET_TUNING, top_k: 30, sample_steps: 16 };
+    const defaults = { temperature: 1, top_k: 15, sample_steps: null, cfg_rate: null };
+    const profile = { id: '', variant: 'v5turbo', postprocess: null, defaults, default_reference_id: 'calm', references: [{ id: 'calm', duration_s: 5.9, text: '平静地说。' }], version: '1' };
+    const body = { tuning, gsv_api: null, openai_speech: null, language: 'zh', service: { profiles: [profile], reason: null }, openai_voices: [] };
+    await open({ tab: 'cfg', provider: 'gsv_cpp', routes: [{ method: 'GET', path: '/characters/:character_id/voice', handler: () => ({ status: 200, body }) }] });
+    await click(await screen.findByRole('button', { name: /^高级参数/ }));
+    expect(screen.queryByText('采样步数')).toBeNull();
+    expect(screen.queryByText('引导强度')).toBeNull();
+    await click(screen.getAllByRole('button', { name: '恢复默认' }).find((b) => b.ariaDisabled !== 'true')!);
+    expect(puts().at(-1)).toEqual({ tuning: { ...UNSET_TUNING, sample_steps: 16 } });
+  });
+});
+
 describe('声线 without a service', () => {
   it('reads nothing of her voice from agentd while the voice plug-in is off', async () => {
     setPlugins({ 'plugins.voice': false });

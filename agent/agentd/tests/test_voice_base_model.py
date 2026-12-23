@@ -314,6 +314,23 @@ class BaseModelTest(unittest.TestCase):
         self.assertEqual((opener.requests, self.server.requests), ([], []))
         self.assertEqual(self.model(manifest).state().name, "ready")
 
+    def test_the_model_no_longer_offered_is_removed_once_the_base_is_ready_and_nothing_else(self):
+        model = self.model()
+        old = ["gsv-v5dev-dit-f16all.gguf", "gsv-v5dev-cond-f16.gguf" + transfer.PARTIAL, "voices/v5dev/manifest.json"]
+        kept = ["gsv-dit-f16all.gguf", "voices/v5turbo/manifest.json", "note.txt"]
+        for name in old + kept:
+            (model.root / name).parent.mkdir(parents=True, exist_ok=True)
+            (model.root / name).write_bytes(b"x")
+        left = lambda: [name for name in old + kept if (model.root / name).exists()]
+        model.resume()
+        self.assertEqual(left(), old + kept, "the base is not whole yet")
+        model.start()
+        self.assertEqual(self.finish(model).name, "ready")
+        until(self, lambda: left() == kept)
+        (model.root / old[0]).write_bytes(b"x")
+        self.model().resume()
+        self.assertEqual(left(), kept, "a start with a whole base removes it too")
+
     def test_another_spelling_of_the_current_version_is_not_deleted_as_old(self):
         model = self.model()
         model.root.mkdir(parents=True)

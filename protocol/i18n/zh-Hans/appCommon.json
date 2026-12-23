@@ -31,7 +31,6 @@
     "notHttp": "字段 {{path}} 不是 http(s) 地址",
     "notHttps": "字段 {{path}} 须为 https 地址或本机 http 地址",
     "voiceProvider": "已保存的「语音接口」不是可选的选项。请在「功能」重新选择「语音接口」",
-    "gsvVariant": "字段 {{path}} 不是 v5turbo 或 v5dev",
     "missingField": "缺少字段 {{key}}",
     "badJson": "JSON 无效",
     "catalogNeedsHost": "找不到角色画面程序，所以无法读取配置、无法显示角色。请重新安装应用后重试",

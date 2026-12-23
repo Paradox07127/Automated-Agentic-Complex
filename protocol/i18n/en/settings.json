@@ -695,7 +695,6 @@
     "workspace": "workspace working folder folder AgenticComplex",
     "exe": "path",
     "voiceProvider": "voice service TTS GPT-SoVITS API OpenAI compatible lip sync built-in engine local engine provider run mode voice model base model",
-    "gsvVariant": "fast detailed v5turbo v5dev built-in base model steps voice synthesis",
     "voiceModelSource": "download source mirror hf-mirror Hugging Face Breeze voice model download",
     "voiceUnload": "voice model unload free memory graphics memory keep loaded idle Breeze GPT-SoVITS",
     "voiceInlineSounds": "sounds in speech laugh sigh cough Breeze voice",

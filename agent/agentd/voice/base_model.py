@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import errno
 import functools
 import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -21,11 +22,14 @@ from resource_store import digest
 from voice import transfer
 from voice.transfer import PARTIAL
 
+LOG = logging.getLogger(__name__)
+
 # {"files": [{"name", "bytes", "sha256", "unpacked"?}, ...]} of the files whose sha256 was checked; "unpacked" names
 # the directory the file's archive was extracted to.
 MARKER = ".verified.json"
 LOCK = ".lock"  # held for a whole download: agentd processes of one user share the root
 UNPACKING = ".unpacking"
+RETIRED = ("gsv-v5dev-*", "voices/v5dev")  # under root: a second GPT-SoVITS model of about 800 MB, no longer offered
 IMPORT_DEPTH = 4  # directory levels below an import's folder that it searches
 
 _NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")  # one path component; the leading character rules out "." and ".."
@@ -45,7 +49,6 @@ class ManifestFile:
 class Manifest:
     version: str
     files: tuple
-    variant: str | None = None  # the variant whose files it holds besides those that name none
 
 
 @dataclass(frozen=True)
@@ -61,9 +64,9 @@ def _relative(path):
     return isinstance(path, str) and all(_NAME.fullmatch(part) for part in path.split("/"))
 
 
-def load_manifest(doc, variant=None):
-    """The Manifest of a decoded JSON document {"version", "files": [{"name", "url", "sha256", "bytes", "unpack"?,
-    "variant"?}]}, with the files that name no variant and those of variant; ValueError for a bad one."""
+def load_manifest(doc):
+    """The Manifest of a decoded JSON document {"version", "files": [{"name", "url", "sha256", "bytes", "unpack"?}]};
+    ValueError for a bad one."""
     version = doc.get("version")
     if not isinstance(version, str) or not _NAME.fullmatch(version):
         raise ValueError(f"manifest version {version!r} is not a plain name")
@@ -83,8 +86,7 @@ def load_manifest(doc, variant=None):
             raise ValueError(f"{name}: sha256 {sha!r} is not 64 hex digits")
         if type(size) is not int or size <= 0:
             raise ValueError(f"{name}: bytes {size!r} is not above 0")
-        if entry.get("variant", variant) == variant:
-            out.append(ManifestFile(name, url, sha.lower(), size, unpack))
+        out.append(ManifestFile(name, url, sha.lower(), size, unpack))
     if len({f.name for f in out}) != len(out):
         raise ValueError("manifest names a file twice")
     for f in out:
@@ -92,7 +94,7 @@ def load_manifest(doc, variant=None):
         others = [g.name for g in out] + [g.unpack for g in out if g.unpack and g is not f]
         if f.unpack and any(f"{p}/".startswith(f"{f.unpack}/") or f"{f.unpack}/".startswith(f"{p}/") for p in others):
             raise ValueError(f"{f.name}: unpack {f.unpack!r} overlaps another file or unpack")
-    return Manifest(version, tuple(out), variant)
+    return Manifest(version, tuple(out))
 
 
 def root_for(support_dir, manifest):
@@ -207,6 +209,18 @@ class BaseModel:
         """Goes on with the download an agentd that stopped left."""
         if self._worker.left() is not None:
             self.start()
+        else:
+            self._drop_retired()
+
+    def _drop_retired(self):
+        """Removes RETIRED's files once every file in use is there."""
+        if self.state().name != "ready":
+            return
+        for path in [found for pattern in RETIRED for found in self.root.glob(pattern)]:
+            try:
+                _remove_tree(path)
+            except OSError as error:
+                LOG.warning("%s stays: %s", path, error)
 
     def cancel(self):
         """Stops the running download or copy, which then ends "absent", its partial kept for the next start."""
@@ -253,6 +267,7 @@ class BaseModel:
 
     def _end(self, phase, error):
         self._set(State("failed", reason=error) if error else phase)
+        self._drop_retired()
 
     def _download_all(self, source):
         if all(self._done(f) for f in self.manifest.files):

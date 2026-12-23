@@ -33,7 +33,6 @@ export interface Resources {
       "notHttp": "字段 {{path}} 不是 http(s) 地址",
       "notHttps": "字段 {{path}} 须为 https 地址或本机 http 地址",
       "voiceProvider": "已保存的「语音接口」不是可选的选项。请在「功能」重新选择「语音接口」",
-      "gsvVariant": "字段 {{path}} 不是 v5turbo 或 v5dev",
       "missingField": "缺少字段 {{key}}",
       "badJson": "JSON 无效",
       "catalogNeedsHost": "找不到角色画面程序，所以无法读取配置、无法显示角色。请重新安装应用后重试",
@@ -6900,7 +6899,6 @@ export interface Resources {
       "workspace": "workspace 工作目录 文件夹 AgenticComplex",
       "exe": "路径",
       "voiceProvider": "语音服务 TTS GPT-SoVITS 接口 OpenAI 兼容接口 口型同步接口 应用内置 引擎 本机引擎 提供方 运行方式 声音模型 底模",
-      "gsvVariant": "快速 细腻 v5turbo v5dev 应用内置 底模 步数 语音合成",
       "voiceModelSource": "下载来源 镜像 hf-mirror Hugging Face Breeze 语音模型 下载",
       "voiceUnload": "语音模型 自动卸载 释放 内存 显存 常驻 空闲 闲置 Breeze GPT-SoVITS",
       "voiceInlineSounds": "句中声音 笑 叹气 咳嗽 Breeze 语音",
@@ -8321,10 +8319,6 @@ export interface Resources {
       "runMode": "运行方式",
       "runModeOf": "{{name}} 运行方式",
       "engineInfo": "首次使用时将先征得确认，再下载约 2.6 GB 的底模文件。",
-      "gsvVariant": {
-        "desc": "快速模式起声延迟更低；细腻模式每句计算更充分，出声略慢",
-        "info": "首次启用细腻模式前将征得确认，并额外下载约 0.8 GB 底模文件。若显卡性能较弱，细腻模式可能出现合成延迟或语音断续。修改后须重启后台服务生效。"
-      },
       "download": "下载",
       "baseProgress": "底模下载进度",
       "baseMissing_other": "所选文件夹缺少 {{count}} 个必需底模文件",
@@ -8599,7 +8593,6 @@ export interface Resources {
       "sound_output_device": "声音输出设备",
       "proactive_speech": "主动交互",
       "voice_provider": "语音合成",
-      "gsv_variant": "合成档位",
       "voice_model_source": "模型下载来源",
       "voice_unload_after": "空闲后释放语音模型",
       "voice_inline_sounds": "句中声音",
@@ -8741,10 +8734,6 @@ export interface Resources {
         "gsv_api": "GPT-SoVITS 接口",
         "openai_speech": "OpenAI 兼容接口",
         "gsv_remote": "口型同步接口"
-      },
-      "gsv_variant": {
-        "v5turbo": "快速 turbo",
-        "v5dev": "细腻 dev"
       },
       "voice_unload_after": {
         "1": "1 分钟后",

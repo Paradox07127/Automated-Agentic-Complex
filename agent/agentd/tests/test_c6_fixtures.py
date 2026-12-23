@@ -512,7 +512,7 @@ class C6SchemaTest(unittest.TestCase):
         server.voice_tuning = VoiceTuning(state)
         server.breeze_models = BreezeModels(state / "support", lambda: None)
         server.recognizer_model = recognizer_model(None, state / "recognizer")
-        server.gsv_base = gsv_base(SimpleNamespace(state_dir=state, gsv_variant="v5turbo", privacy_config=None))
+        server.gsv_base = gsv_base(SimpleNamespace(state_dir=state, privacy_config=None))
         self.errors = []
         catch = patch.object(server, "handle_error", lambda *_: self.errors.append(
             " / ".join(traceback.format_exc().strip().splitlines()[-2:])))

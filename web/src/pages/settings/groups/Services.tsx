@@ -52,7 +52,6 @@ const MOCAP_MODES: Connect[] = ['off', 'app', 'url'];
 const modeOptions = (modes: Connect[]) => modes.map((value) => ({ value, label: i18next.t(`settingsGroups:services.mode.${value}`) }));
 const BUILTIN = 'builtin';
 const builtinModes = () => [{ value: BUILTIN, label: i18next.t('settingsGroups:services.builtin') }, ...modeOptions(['url'])];
-const gsvVariants = () => (['v5turbo', 'v5dev'] as const).map((value) => ({ value, label: i18next.t(`settingsGroups:services.variant.${value}`) }));
 
 const STATE = {
   stopped: 'stopped',
@@ -477,18 +476,7 @@ function VoiceCard({ records, runtimes, components, ...run }: VoiceCardProps) {
         {!engineJob && ownServer}
       </FirstUseLine>
       <BreezeRows b={b} v={base} breeze={provider === 'breeze_cpp'} local={provider === 'breeze_cpp' || provider === 'gsv_cpp'} sounds={picked === 'breeze'} voiceOn={voiceOn} gsvEstimate={estimate('gsv')} disabled={run.disabled} />
-      {provider === 'gsv_cpp' && (
-        <>
-          {engine && components && !engineMissing && <ComponentLine c={components} row={engine} info={t('services.engineInfo')} />}
-          <SetRow
-            id="gsvVariant"
-            title={labelOf('gsvVariant')}
-            desc={t('services.gsvVariant.desc')}
-            info={t('services.gsvVariant.info')}
-            control={<GameSeg label={labelOf('gsvVariant')} value={String(model.value('gsvVariant'))} options={gsvVariants()} disabled={ro} onChange={(v) => model.set('gsvVariant', v)} />}
-          />
-        </>
-      )}
+      {provider === 'gsv_cpp' && engine && components && !engineMissing && <ComponentLine c={components} row={engine} info={t('services.engineInfo')} />}
       {id && (!via?.builtin || card.draft.mode !== 'off') && (
         <>
           {card.fields}

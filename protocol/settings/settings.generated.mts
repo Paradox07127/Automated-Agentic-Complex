@@ -421,18 +421,6 @@ const TABLE = [
     "restart": "backend"
   },
   {
-    "key": "gsv_variant",
-    "id": "gsvVariant",
-    "page": "features/chat",
-    "kind": "choice",
-    "options": [
-      "v5turbo",
-      "v5dev"
-    ],
-    "default": "v5turbo",
-    "restart": "backend"
-  },
-  {
     "key": "voice_model_source",
     "id": "voiceModelSource",
     "page": "features/chat",

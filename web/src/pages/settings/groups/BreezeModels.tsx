@@ -144,7 +144,7 @@ const oldTitle = (o: WireVoiceBaseModel['old'][number]): string =>
 function BaseRows({ v, base: x, estimate, disabled }: { v: VoiceBase; base: WireVoiceBaseModel; estimate: string | null; disabled: boolean }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const off = t('shared.cantOperate');
-  const meta = [x.version, x.variant && t(`services.variant.${x.variant}`), downloadSize(x.bytes_total), estimate].filter(Boolean).join(t('breeze.sep'));
+  const meta = [x.version, downloadSize(x.bytes_total), estimate].filter(Boolean).join(t('breeze.sep'));
   const [tone, label]: [VisualStateKey, string] = x.state === 'verifying' ? ['waiting', t('services.baseModel.verifying')]
     : x.state === 'ready' ? ['ok', x.in_use ? t('breeze.inUse') : t('breeze.installed')]
     : x.state === 'absent' ? ['stopped', t('breeze.notInstalled')]

@@ -208,7 +208,7 @@ class EngineTest(Case):
                               env={"FAKE_GSV_RECORD": str(self.record), "FAKE_GSV_DEVICES": DGPU_AND_IGPU, **env})
         self.addCleanup(procs.stop)
         relay = SpeechRelay(None, epoch=1, character="voiced", language="zh", package="voiced",
-                            engine=lambda relay: GsvCppEngine(self.base, procs, self.repository, "v5turbo"))
+                            engine=lambda relay: GsvCppEngine(self.base, procs, self.repository))
         voice = EngineVoice(relay, base=self.base, processes=procs)
         relay.on_event = lambda kind, speech_id, attrs: voice.on_speech(kind, attrs)
         return procs, relay, voice
@@ -222,6 +222,7 @@ class EngineTest(Case):
         procs, relay, voice = self.make()
         self.assertEqual(procs.status().state, STOPPED, "nothing starts before a line is voiced")
         self.assertEqual(relay.engine.health(), (False, "engine_stopped"))
+        relay.tuning = lambda: {"inference_overrides": {"top_k": 30, "sample_steps": 32, "cfg_rate": 1.3}}
         utterance = relay.begin_utterance("line-1", generation=0)
         speech_id = relay.add_clause(utterance, "你好。")
         relay.end_utterance(utterance)
@@ -240,7 +241,8 @@ class EngineTest(Case):
         [tts] = self.records("tts")
         self.assertEqual(tts["body"], {"text": "你好。", "text_lang": "zh", "voice": "v5turbo",
                                        "ref_audio_path": self.clip(),
-                                       "prompt_text": entry["references"][0]["text"], "prompt_lang": "zh", "stream": True})
+                                       "prompt_text": entry["references"][0]["text"], "prompt_lang": "zh", "stream": True,
+                                       "top_k": 30}, "steps and cfg saved for a service are not sent")
         self.assertEqual(procs.status().state, READY)
         self.assertEqual(relay.engine.health(), (True, None))
         support.until(self, lambda: voice.state().state == "ready")
@@ -301,7 +303,7 @@ class StreamTest(Case):
 
     def engine(self, tts):
         server = Server(self, tts)
-        return server, GsvCppEngine(self.base, Ready(server.url), self.repository, "v5turbo")
+        return server, GsvCppEngine(self.base, Ready(server.url), self.repository)
 
     def stream(self, engine):
         stream = engine.synthesize_clause(clause())
@@ -333,7 +335,7 @@ class ServerRequestsTest(Case):
         super().setUp()
         self.install_copy("another", "another")
         self.server = Server(self, wav_header() + bytes(4800))
-        self.engine = GsvCppEngine(self.base, Ready(self.server.url), self.repository, "v5turbo")
+        self.engine = GsvCppEngine(self.base, Ready(self.server.url), self.repository)
 
     def stream(self, package):
         stream = self.engine.synthesize_clause(clause(package))
@@ -395,7 +397,7 @@ class SwitchTest(Case):
         server.breeze_models = server.vram_handoff = None
         server.voice_tuning = VoiceTuning(self.state_dir)
         args = Namespace(tts_url=None, gsv_server="/opt/gsv_server", gsv_sidecar_python="/opt/python3",
-                         gsv_sidecar_script="/opt/text_sidecar.py", state_dir=str(self.state_dir), gsv_variant="v5turbo")
+                         gsv_sidecar_script="/opt/text_sidecar.py", state_dir=str(self.state_dir))
         server.rebuild_voice = lambda cid: start_voice.use_voice(server, args, cid)
         server.rebuild_voice("pelica")
         self.assertEqual(self.spoken(), [self.clip("pelica")])

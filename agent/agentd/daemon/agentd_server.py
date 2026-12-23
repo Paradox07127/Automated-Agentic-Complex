@@ -367,7 +367,6 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.voice = NoVoice()
         self.tts_ensurer = None
         self.tts_credentials = {}
-        self.gsv_variant = "v5turbo"
         self.tts_urls = {}
         self.voice_speed = None
         self.motion = None

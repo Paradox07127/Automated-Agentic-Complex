@@ -205,7 +205,6 @@ export interface VoiceBaseResponse {
   bytes_total: number;
   reason: string | null;
   version: string;
-  variant: 'v5turbo' | 'v5dev' | null;
   in_use: boolean;
   old: Array<{ version: string; bytes: number; modified: number }>;
 }

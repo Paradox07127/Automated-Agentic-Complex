@@ -32,7 +32,6 @@
     "notHttp": "Field {{path}} is not an http(s) address",
     "notHttps": "Field {{path}} is not an https address or an http address on this computer",
     "voiceProvider": "The saved Voice interface isn’t one of the available options. Choose the Voice interface again in Features",
-    "gsvVariant": "Field {{path}} is not v5turbo or v5dev",
     "missingField": "Missing field {{key}}",
     "badJson": "Invalid JSON",
     "catalogNeedsHost": "The Operator view program can’t be found, so the settings couldn’t be loaded and no Operator can be shown. Reinstall the app, then try again",

@@ -160,8 +160,6 @@ export interface Config {
   shareScreenshots: boolean;
   /** agentd's `--voice-provider`, the TTS engine every character speaks through. */
   voiceProvider: VoiceProvider;
-  /** The base model the built-in engine runs every voice on: v5turbo (4 steps) or v5dev (32 steps). */
-  gsvVariant: GsvVariant;
   agentdStateDir: string;
   /** `services`, each id it leaves out at its default. */
   services: Record<ServiceId, ServiceRecord>;
@@ -196,14 +194,12 @@ const indexUrl: Check<string> = (v, path) => {
   if (url.protocol === 'http:' && !isLoopback(url)) throw new ConfigError(i18n.t('appCommon:config.notHttps', { path }));
   return text;
 };
-/** One of the options of the setting `key`; `error` is the error text's. */
-const choice = <K extends 'voice_provider' | 'gsv_variant'>(key: K, error: 'voiceProvider' | 'gsvVariant'): Check<SettingOption<K>> => (v, path) => {
-  const text = str(v, path), row = SETTINGS.find((s) => s.key === key)!;
-  if (!('options' in row && oneOf(row.options, text))) throw new ConfigError(i18n.t(`appCommon:config.${error}`, { path }));
-  return text as SettingOption<K>;
-};
 type VoiceProvider = SettingOption<'voice_provider'>;
-type GsvVariant = SettingOption<'gsv_variant'>;
+const voiceProvider: Check<VoiceProvider> = (v, path) => {
+  const text = str(v, path), row = SETTINGS.find((s) => s.key === 'voice_provider')!;
+  if (!('options' in row && oneOf(row.options, text))) throw new ConfigError(i18n.t('appCommon:config.voiceProvider', { path }));
+  return text as VoiceProvider;
+};
 const plugins: Check<Plugins> = (v, path) => {
   if (!isObject(v)) throw typeError(path);
   return {
@@ -299,8 +295,7 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
     plugins: optional(o, 'plugins', plugins, warnings) ?? DEFAULT_PLUGINS,
     shareActions: optional(o, 'share_actions', bool, warnings) ?? defaults.share_actions as boolean,
     shareScreenshots: optional(o, 'share_screenshots', bool, warnings) ?? defaults.share_screenshots as boolean,
-    voiceProvider: optional(o, 'voice_provider', choice('voice_provider', 'voiceProvider'), warnings) ?? defaults.voice_provider as VoiceProvider,
-    gsvVariant: optional(o, 'gsv_variant', choice('gsv_variant', 'gsvVariant'), warnings) ?? defaults.gsv_variant as GsvVariant,
+    voiceProvider: optional(o, 'voice_provider', voiceProvider, warnings) ?? defaults.voice_provider as VoiceProvider,
     agentdStateDir: optional(o, 'agentd_state_dir', str, warnings) ?? ctx.agentdStateDir,
     services: optional(o, 'services', services(warnings), warnings) ?? SERVICE_DEFAULTS,
     devResources: optional(o, 'dev_resources', str, warnings) ?? null,
