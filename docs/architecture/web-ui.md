@@ -260,7 +260,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 - 作用：所有插件画在一张画布上，分区排列，前置条件用连线表示，旁边是详情。拖开的位置存在 localStorage `ef.features.places`。
 - 入口：`main.html#/features`；`order` 75，快捷键 `⌘6`。
-- 数据：agentd `/observation/paused`、`POST /plugins`、`POST /plugins/install`、`POST /plugins/install/:token`、`PUT /plugins/:id`、`DELETE /plugins/:id`；`/character/runtime` 经 `pages/settings`（`SettingsBody`、`useSettings`）；插件表经 `shell/pluginTable.ts` 读 `/plugins`；桥 `desktop.onState`、`logs.sources`、`files.pickFile`、`files.pickFolder`。
+- 数据：agentd `POST /plugins`、`POST /plugins/install`、`POST /plugins/install/:token`、`PUT /plugins/:id`、`DELETE /plugins/:id`；`/character/runtime` 经 `pages/settings`（`SettingsBody`、`useSettings`）；插件表经 `shell/pluginTable.ts` 读 `/plugins`；桥 `desktop.onState`、`logs.sources`、`files.pickFile`、`files.pickFolder`。
 - 测试：单测 `features-canvas`、`features-detail`、`features-user-plugins`、`plugins-gating`、`power-pages`；e2e `keyboard`；`e2e:smoke`。
 
 ### `pages/home/`（主页）
@@ -337,7 +337,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 - 作用：主窗口的框架：布局、命令栏、底栏、⌘K 面板、hash 路由（TanStack Router）、页面注册表、导航和页标题、演示参数 `useDemo`、提示条、快捷键、插件开关、开发者模式、系统主题、`LanguageRoot`、`ErrorPage` 和 `ComputerUseBanner`。
 - 入口：`main.html` 加载 `main.tsx`，它调 `shell/router.ts` 的 `createAppRouter()`。`shell/registry.ts` 用 `import.meta.glob` 收集 `pages/*/route.ts`。
-- 数据：agentd `/agent/tasks`、`/tasks`、`/sessions`、`/memory`、`/conversations`（⌘K 搜索），`/observation/quiet`、`/character/runtime`、`/capabilities`、`/say`、`/agent/jobs`、`/agent/jobs/:id/cancel`、`/agent/runs/:id/cancel`、`/tasks/:id/cancel`、`POST /plugins/:id/actions/:action`（⌘K 动作），`/capabilities`（`Layout.tsx`，结果交给 `plugins.ts`；静音、开会或暂停变化时，它让主页重读 `/diag/state`），`/plugins`（`pluginTable.ts`）；桥 `window.onRoute`、`desktop.onState`、`app.look`、`app.lookTarget`、`app.openQuickInput`、`app.setDevMode`、`app.onRuntime`、`computerUse.stop`、`avatar.stopSpeech`、`clipboard.writeText`；localStorage `ef.devMode`（`shell/devMode.ts`）；URL 参数见「URL 状态」。
+- 数据：agentd `/agent/tasks`、`/tasks`、`/sessions`、`/memory`、`/conversations`（⌘K 搜索），`/observation/quiet`、`/character/runtime`、`/capabilities`、`/say`、`/agent/jobs`、`/agent/jobs/:id/cancel`、`/agent/runs/:id/cancel`、`/tasks/:id/cancel`、`POST /plugins/:id/actions/:action`（⌘K 动作），`/capabilities`（`Layout.tsx`，结果交给 `plugins.ts`；静音或免打扰变化时，它让主页重读 `/diag/state`），`/plugins`（`pluginTable.ts`）；桥 `window.onRoute`、`desktop.onState`、`app.look`、`app.lookTarget`、`app.openQuickInput`、`app.setDevMode`、`app.onRuntime`、`computerUse.stop`、`avatar.stopSpeech`、`clipboard.writeText`；localStorage `ef.devMode`（`shell/devMode.ts`）；URL 参数见「URL 状态」。
 - 测试：单测 `shell-chrome`、`shell-live-state`、`command-palette-shell`、`cmdpalette-keys`、`layout-capabilities`、`layout-lazy`、`layout-observation`、`error-page`、`toast-undo`、`native-route`、`computer-use-banner`、`plugins-gating`；e2e `nav`、`command-palette`、`shell-appearance`、`computer-use-banner`。
 
 ### `surfaces/desktop/`：各面板
@@ -383,7 +383,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 - 作用：她的命令环，由原生命令打开和关闭。子目录 `cmd/ring`（`CommandRing`、`RingSlot`）、`cmd/input`（`QuickInput`、附件、选区）和 `cmd/actions.ts`。「控制台」是另一个面板。
 - 入口：`stack.html#/cmd`，`CmdRoot.tsx`。
-- 数据：agentd `/character/runtime`、`POST /plugins/:id/actions/:action`（`cmd/input/QuickInput.tsx`；输入的话经桥 `desktop.say` 发出）、`PUT /observation/quiet`、`PUT /observation/meeting`（`cmd/ring/run.ts`）；`/desktop/presence` 由原生经桥 `desktop.onPresence` 推来（`hooks/usePresence`，`CmdRoot.tsx` 和 `cmd/input/QuickInput.tsx` 调用）；桥 `desktop.onCommand`、`desktop.action`、`desktop.say`、`desktop.dictate`、`desktop.notice`、`avatar.actions`、`avatar.playAction`、`avatar.playPlaylist`、`character.getPlaylist`、`window.close`、`window.onVisibility`、`window.openMain`、`supervisor.restart`。
+- 数据：agentd `/character/runtime`、`POST /plugins/:id/actions/:action`（`cmd/input/QuickInput.tsx`；输入的话经桥 `desktop.say` 发出）、`PUT /observation/quiet`（`cmd/ring/run.ts`）；`/desktop/presence` 由原生经桥 `desktop.onPresence` 推来（`hooks/usePresence`，`CmdRoot.tsx` 和 `cmd/input/QuickInput.tsx` 调用）；桥 `desktop.onCommand`、`desktop.action`、`desktop.say`、`desktop.dictate`、`desktop.notice`、`avatar.actions`、`avatar.playAction`、`avatar.playPlaylist`、`character.getPlaylist`、`window.close`、`window.onVisibility`、`window.openMain`、`supervisor.restart`。
 - 测试：单测 `command-ring`、`quick-input-plugins`、`window-attachment`；e2e `command-ring`。
 
 #### `console`

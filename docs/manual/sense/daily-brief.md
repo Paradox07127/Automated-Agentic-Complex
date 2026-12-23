@@ -32,7 +32,7 @@ related: screen-awareness, coding-sessions, review, usage-cap
 
 下面这些时候她不写，恢复后再写：
 
-- 她被隐藏，或正在免打扰、开会、暂停观察
+- 她被隐藏，或正在免打扰
 - [记忆](app:memory)页的「自动记录」关着
 - 她正忙着别的任务
 

@@ -32,7 +32,7 @@ If the app is not open at the set time, it writes the report when you open the a
 
 She does not write at these times, and writes once they are over:
 
-- She is hidden, or in DND, a meeting, or paused observing
+- She is hidden, or in DND
 - “Auto Record” on the [Memory](app:memory) page is off
 - She is busy with another task
 

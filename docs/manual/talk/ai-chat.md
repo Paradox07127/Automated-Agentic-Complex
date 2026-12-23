@@ -104,7 +104,7 @@ related: voice, reply-language, other-kernels, model-offline
 - 「＋」可以加文件和图片。要先打开[功能 › 派发任务与定时任务](app:features)，这项默认关着。一张图片最大 5 MiB。
 - 「＋」里的「附带当前屏幕识读」，把主窗口后面那个窗口一起带给她。要打开[屏幕识读](app:features/plugins.screen_reading)；窗口没有能读的文字时，还要开着[附带截图](app:features/shot)。窗口不能读时，这一句不会发出，输入框旁边会写明原因。
 
-**不知道怎么弄时直接问她**，比如「帮我开启屏幕识读」「刚刚为什么没声音？」。她会查手册和当前状态，再给你可以点的按钮。改设置前她一般先出确认卡；开着[派发任务与定时任务](app:features/plugins.personal_agent)时，你直接让她改要不要主动说话、免打扰时段、回复语言或暂停看屏幕，她会马上改好再告诉你。
+**不知道怎么弄时直接问她**，比如「帮我开启屏幕识读」「刚刚为什么没声音？」。她会查手册和当前状态，再给你可以点的按钮。改设置前她一般先出确认卡；开着[派发任务与定时任务](app:features/plugins.personal_agent)时，你直接让她改要不要主动说话、免打扰、免打扰时段或回复语言，她会马上改好再告诉你。
 
 ## 让她主动开口，或者安静些
 
@@ -126,7 +126,7 @@ related: voice, reply-language, other-kernels, model-offline
 | [允许她联网](app:settings/kernel/webAccess) | 她能不能搜索和读网页 | 仅搜索 |
 | [允许角色通过提问卡向用户提问](app:settings/kernel/k_ask) | 缺少关键信息时，她先出一张卡片问你。关掉后，正等你回答的后台任务会取消 | 开 |
 | [她回复用的语言](app:settings/general/replyLang) | 见[回复语言](reply-language.md) | 跟随对话 |
-| [免打扰时段](app:features/quiet_hours) | 时段内不主动开口 | 关 |
+| [免打扰时段](app:features/quiet_hours) | 时段内自动打开免打扰 | 关 |
 
 用应用自带的 Pi 引擎时，联网搜索还要在「允许她联网」下面配一个搜索服务（Brave、Tavily、Exa 或 SearXNG）；Claude Code 和 Codex 自带搜索。
 

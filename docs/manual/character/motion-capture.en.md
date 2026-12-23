@@ -61,7 +61,7 @@ Click "Stop Following" to end. It also stops by itself when:
 
 - You switch to "Dance Library", leave this page, or close the main window.
 - You switch Operators, or hide her.
-- You pause observing, or the computer locks or sleeps.
+- You turn on DND, or the computer locks or sleeps.
 
 The images are used only to read the motion, and aren't saved. The app's own windows aren't in the list.
 
@@ -108,7 +108,7 @@ When extracting, the **whole video file** is sent to the mocap service; when fol
 | The mocap service reports an error | The token is wrong, or the service doesn't have the method you chose. Set "Method" back to "Auto", then click "Test" |
 | Couldn’t capture the screen or window | On a Mac, see whether "Screen Recording" is granted. If the window was closed or changed, click "Refresh" and choose again |
 | Looking for a body | No person was found in the picture. Make the person bigger and fully visible, and don't cover the window playing the video completely |
-| No shareable screens or windows found | Show her first, end "Pause Observing", then click "Refresh" |
+| No shareable screens or windows found | Show her first, end DND, then click "Refresh" |
 | Analysis only | The motion is recognized but didn't reach her on the desktop. See whether she is shown |
 
 **She follows the wrong person**: when two people overlap, she may follow the wrong one, and switches back to the one who moves the most within a few seconds. It's best to have only one person in the picture.
