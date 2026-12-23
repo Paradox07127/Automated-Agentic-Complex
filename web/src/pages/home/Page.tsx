@@ -365,9 +365,9 @@ export function HomePage() {
           </div>
           </div>
       </div>
-      {shell?.config_error != null && (
-        <div className={styles.configError}>
-          <ConfigErrorBar error={shell.config_error} />
+      {(shell?.config_error ?? shell?.config_broke) != null && (
+        <div className={shell?.config_error == null ? `${styles.configError} ${styles.configBroke}` : styles.configError}>
+          <ConfigErrorBar />
         </div>
       )}
       <Dialog

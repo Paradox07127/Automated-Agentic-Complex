@@ -56,7 +56,7 @@ import { settingsCommands } from './commands/settings.ts';
 import { CardTable, propsPackage } from './commands/table.ts';
 import { compose, type Composition } from './components.ts';
 import {
-  configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, loadConfig, onceConfigLoads, quitAfterFromArgs, supportDirOf, unloadedConfig,
+  configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, loadConfig, quitAfterFromArgs, supportDirOf, unloadedConfig, watchConfig,
 } from './config.ts';
 import { agentdPost, lookReceipt, shellContext } from './context/shell.ts';
 import { FrameHub, focusClear } from './stream/frames.ts';
@@ -326,8 +326,19 @@ const config = ((): Config => {
 const configError = runtime.snapshot().config_error;
 /** Opens the main window, as it was open before the restart below. */
 const SHOW_MAIN = '--show-main';
-// Every part takes the config it was made with, so a config.json put right starts the app again; nothing of it runs yet.
-if (configError !== null && bootstrapError === null) onceConfigLoads(configPath, readConfig, () => {
+if (bootstrapError === null) watchConfig(configPath, readConfig, configError, (error) => {
+  if (error !== null) companionLog(`ERROR config ${error}`);
+  if (configError === null) {
+    runtime.set({ configBroke: error });
+    // The pages read what is saved again.
+    settingsChanges.send({ ids: [] });
+    return;
+  }
+  if (error !== null) {
+    runtime.set({ configError: error });
+    return;
+  }
+  // Every part takes the config it was made with, so a config.json put right starts the app again; nothing of it runs yet.
   companionLog('config.json loads again: restarting');
   const args = process.argv.slice(1).filter((arg) => arg !== SHOW_MAIN);
   app.relaunch({ args: mainWindow.window?.isVisible() ? [...args, SHOW_MAIN] : args });

@@ -67,6 +67,22 @@ it('names a config.json that could not be read as the cause, and offers its file
   expect(screen.queryByText('没有响应')).toBeNull();
 });
 
+it('names a config.json that broke while the app runs, and drops it once the file loads', async () => {
+  const fake = window.agenticComplex!;
+  const snap = await fake.app.runtime();
+  let push: (s: typeof snap) => void = () => {};
+  window.agenticComplex = { ...fake, app: { ...fake.app, onRuntime: (cb) => { push = cb; cb(snap); return () => {}; } } };
+  mount('tab=overview');
+  await waitFor(() => expect(document.querySelector('[data-nav-target="proc-agentd"]')).not.toBeNull());
+  act(() => push({ ...snap, config_broke: 'JSON 无效' }));
+  const bar = (await screen.findByText(/配置文件读取失败/)).closest<HTMLElement>('[role="alert"]')!;
+  expect(bar.textContent).toContain('JSON 无效');
+  expect(bar.textContent).not.toContain('没有启动');
+  expect(within(bar).getByRole('button', { name: '打开配置文件' })).toBeTruthy();
+  act(() => push(snap));
+  expect(screen.queryByText(/配置文件读取失败/)).toBeNull();
+});
+
 describe('diag restart', () => {
   /** The shell pushes agentd's process changed so. */
   let agentd: (now: Partial<RuntimeSnapshot['processes']['agentd']>) => void;

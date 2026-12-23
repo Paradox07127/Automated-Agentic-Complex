@@ -27,7 +27,8 @@ export function PageReads({ away, onDiag, more, children }: PageReadsProps) {
       offline={down}
       into={(bars, at) => (
         <Slot name="bars">
-          {!down ? bars : rt?.config_error != null ? <ConfigErrorBar error={rt.config_error} /> : (
+          {rt?.config_broke != null && <ConfigErrorBar />}
+          {!down ? bars : rt?.config_error != null ? <ConfigErrorBar /> : (
             <BackendDown mode="block" refused={refused} onDiag={onDiag} more={more} reason={[why, at ? t('ui:errBar.staleData', { time: staleTime(at) }) : null].filter(Boolean).join(' │ ')}>
               {null}
             </BackendDown>

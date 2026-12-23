@@ -3016,7 +3016,7 @@ export interface Resources {
     },
     "character_changed": {
       "reason": "角色状态已变更",
-      "next": "刷新后重试"
+      "next": "等角色切换完成后，再操作一次"
     },
     "unknown_switch": {
       "reason": "后台服务找不到这次切换的记录",
@@ -6185,6 +6185,7 @@ export interface Resources {
     },
     "page": {
       "nativeRo": "读取设置失败，这一组暂不能修改",
+      "configBroke": "配置文件读取失败，可能已损坏。后台服务与角色仍按原来的设置运行，改好后自动恢复",
       "attention": {
         "voice": "语音合成未连接",
         "group": "有需要注意的设置（{{list}}）"

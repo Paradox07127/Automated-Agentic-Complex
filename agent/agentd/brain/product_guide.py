@@ -13,6 +13,7 @@ from daemon.error_record import FILE as ERROR_FILE
 from infra import plugins
 from infra.platform import OS_NAME
 from infra.plugins_generated import PLUGINS
+from infra.setting_names_generated import NAMES
 from models import capabilities, plugin_state
 from observation.privacy import SPECS
 from personal.history import terms
@@ -44,6 +45,7 @@ CONFIG_CARD_TITLE = {
     "en": "Update app settings: {}",
     "ja": "アプリ設定を変更：{}",
 }
+CHOICE_LINE = {"zh-Hans": "{}：{}", "en": "{}: {}", "ja": "{}：{}"}
 
 
 def tool_definitions():
@@ -466,6 +468,20 @@ def validate_config_changes(changes):
     return _expand_plugin_prereqs(changes), None
 
 
+def _changes_text(changes, language):
+    """What each change does, in the words of the pages that hold the settings."""
+    names = localized(NAMES, language)
+
+    def line(key, value):
+        name = names["rows"][key]
+        if key in names["options"]:
+            return localized(CHOICE_LINE, language).format(name, names["options"][key][value])
+        # The row of mute is her voice, which mute turns off.
+        return names["on" if value != (key == "mute") else "off"].replace("{{name}}", name)
+
+    return names["separator"].join(line(key, value) for key, value in changes.items())
+
+
 def apply_config_changes(controller, changes, run_id=None):
     server = controller.server
     saved = {key: value for key, value in changes.items() if key not in ("quiet_enabled", "reply_language")}
@@ -536,10 +552,10 @@ class ProductGuideTurn:
             if err is not None:
                 return err
             language = self.controller.semantic.reply()
-            summary = ", ".join(f"{k}={v}" for k, v in expanded.items())
+            summary = _changes_text(expanded, language)
             outcome = approved(self.controller.interactions, self.run_id,
                                localized(CONFIG_CARD_TITLE, language).format(summary[:120]),
-                               {"changes": expanded, "reason": args["reason"].strip()}, valid=self.current,
+                               {"changes": summary, "reason": args["reason"].strip()}, valid=self.current,
                                character_id=self.character_id, scope_id=self.scope_id, language=language)
             if outcome != "allowed":
                 return tool_error(REFUSED[outcome])

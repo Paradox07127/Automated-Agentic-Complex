@@ -281,7 +281,7 @@
   },
   "character_changed": {
     "reason": "The Operator’s state has changed",
-    "next": "Refresh and try again"
+    "next": "Wait until the Operator has finished switching, then do it again"
   },
   "unknown_switch": {
     "reason": "The background service can’t find a record of this switch",

@@ -407,6 +407,24 @@ over('an install the disk did not confirm is a failure that still shows in the r
   assert.deepEqual([f.rosters, f.restarts, f.switcher.held], [1, [], false]);
 });
 
+test('a package installed over the current character gets her dances again', async () => {
+  const synced: string[] = [], events = new PushSource('sync');
+  const sync = new MmdSync({ run: async (character) => { synced.push(character); return null; }, reload: async () => {}, current: () => 'si',
+    send: (s) => events.send(s), log: () => {} });
+  const f = fixture({ mmdSync: { sync, events } });
+  try {
+    await sync.follow('si');
+    const { inspect } = packages(f);
+    await f.import({ step: 'start', task: await inspect(), items: [{ index: 0, replace: false }] });
+    assert.deepEqual(synced, ['si'], 'another package leaves her as she is');
+    await f.import({ step: 'start', task: await inspect(), items: [{ index: 1, replace: true }] });
+    assert.deepEqual(synced, ['si', 'si']);
+  } finally {
+    await flushLogs();
+    rmSync(f.dir, { recursive: true, force: true });
+  }
+});
+
 test('a motion import stops the automatic dance sync, waits for its tool to exit, and the sync runs again after it, failed or not', async () => {
   for (const fails of [false, true]) {
     const order: string[] = [], events = new PushSource('sync');

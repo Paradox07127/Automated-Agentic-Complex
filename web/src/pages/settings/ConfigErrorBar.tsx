@@ -1,12 +1,14 @@
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
+import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { bridgeFailure } from '../../domain/errorText';
 import { toast } from '../../shell/toast';
 import { Btn, ErrBar } from '../../ui';
 
-/** config.json cannot be read, with the key that opens it. `error`: why the app started without it (`config_error`); null, it broke since. */
-export function ConfigErrorBar({ error }: { error: string | null }) {
+/** config.json does not load and why, with the key that opens it. */
+export function ConfigErrorBar() {
   const { t } = useTranslation(['settings', 'surfaces']);
+  const rt = useRuntimeSnapshot();
   const open = () =>
     void getBridge().app.action('open_config').then(
       () => toast(t('page.configOpened')),
@@ -14,8 +16,8 @@ export function ConfigErrorBar({ error }: { error: string | null }) {
     );
   return (
     <ErrBar
-      message={error === null ? t('page.nativeRo') : t('surfaces:console.configReadFailed')}
-      detail={error ?? undefined}
+      message={t(rt?.config_error == null ? 'page.configBroke' : 'surfaces:console.configReadFailed')}
+      detail={rt?.config_error ?? rt?.config_broke ?? undefined}
       extra={
         <Btn go onClick={open}>
           {t('page.openConfig')}

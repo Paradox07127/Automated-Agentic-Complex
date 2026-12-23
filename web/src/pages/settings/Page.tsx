@@ -233,7 +233,6 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
   const engine = runtime && engineStop(model.vals, runtime, data.models.data ?? null);
   const shell = useRuntimeSnapshot();
   const update = shell?.update;
-  const configError = shell?.config_error ?? null;
   if (engine) attention.kcur = engine.reason;
   const reasons: Partial<Record<RowGroup, string[]>> = {};
   for (const [id, why] of Object.entries(attention)) {
@@ -291,7 +290,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     const row = (e.target as Element).closest(ROW)?.getAttribute('data-row');
     if (row) setSel(row);
   };
-  const roBar = (nativeRo || configError !== null) && <ConfigErrorBar error={configError} />;
+  const roBar = (nativeRo || (shell?.config_error ?? shell?.config_broke) != null) && <ConfigErrorBar />;
 
   // Only the groups holding config.json rows wait for it; a failed read leaves them read-only under the error bar.
   const nativePending = NATIVE_GROUPS.includes(group) && data.native.status === 'pending';

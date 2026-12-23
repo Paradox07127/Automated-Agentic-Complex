@@ -98,6 +98,8 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
 
         self.script = deny_script
 
+        shown = []
+
         def answer_card(decision):
             deadline = time.monotonic() + 5.0
             card = None
@@ -108,6 +110,7 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
                     break
                 time.sleep(0.01)
             assert card is not None, "approval card did not appear"
+            shown.append((card["data"]["preview"]["title"], card["data"]["preview"]["raw_input"]))
             self.controller.interactions.record_answer(card["request_id"], card["revision"], {"decision": [decision]})
 
         t = threading.Thread(target=answer_card, args=("deny",), daemon=True)
@@ -117,6 +120,8 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
         self.assertEqual(results["forbidden"]["error"]["code"], "secret_or_forbidden_setting")
         self.assertEqual(results["denied"]["error"]["code"], "user_declined")
         self.assertFalse(self.server.muted)
+
+        self.assertEqual(shown, [("修改应用设置：关闭 角色语音输出", {"changes": "关闭 角色语音输出", "reason": "mute voice"})])
 
         # 2) Allowed proposal: the shell saves it, then it applies; without a shell nothing does.
         with patch.dict(plugins.switches), patch.dict(plugins.resolved):
@@ -157,6 +162,7 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
             t2.join(timeout=5)
 
             self.assertEqual(results["unsaved"], {"error": {"code": "setting_not_saved", "retryable": False, "reason": "timeout"}})
+            self.assertEqual(shown[1][1]["changes"], "开启 每日简报、语音接口：OpenAI 兼容接口、关闭 主动交互、关闭 角色语音输出")
             applied = results["allowed"]
             self.assertTrue(applied["applied"])
             self.assertIn("note", applied)

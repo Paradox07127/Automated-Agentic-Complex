@@ -196,6 +196,7 @@
   },
   "page": {
     "nativeRo": "Couldn’t read the settings, so this group can’t be changed for now",
+    "configBroke": "Couldn’t read the settings file; it may be damaged. The background service and Operator keep running on the earlier settings, and this clears by itself once the file is fixed",
     "attention": {
       "voice": "Voice synthesis not connected",
       "group": "Settings need attention ({{list}})"
