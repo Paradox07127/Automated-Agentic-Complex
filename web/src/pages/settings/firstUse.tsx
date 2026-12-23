@@ -103,8 +103,8 @@ export function followInstalls(): void {
     }
     const gone = Object.entries(before).filter(([id, at]) => !(id in installs) && 'id' in at && at.state !== 'failed').map(([id]) => id);
     if (gone.length === 0) return;
-    // Before the state clears: a page that still read them as missing would restart the backend again.
-    void readInUse().then((used) => {
+    // Before the state clears, agentd's list first: a page that read them as missing or as removed would restart the backend again.
+    void get<WireComponents>('/components').then(takeBody, () => null).then(readInUse).then((used) => {
       const ready = gone.filter((id) => used?.some((c) => c.id === id));
       if (ready.length > 0) installedNotice(ready);
       for (const id of gone) setFirstUse(id, null);
@@ -155,26 +155,20 @@ export async function saveChoice(changes: Vals, what: string): Promise<void> {
   if (why) toast(i18next.t('settings:model.notSaved', { what, reason: why }), { severity: 'danger' });
 }
 
-/** Where a first use of `id` is: its line and its control, null with nothing to show. `missing`: the choice is on and the app has no copy. */
-export function useFirstUse(id: FirstUseId | null, missing: boolean, onChoose: () => void): { text?: string; control?: ReactNode } | null {
-  const at = useFirstUses((s) => (id ? s[id] : undefined));
+/** Where a first use of `id` is, as a row under the choice, `children` beside its control; nothing to show, no row. `missing`: the choice is on and the app has no copy. */
+export function FirstUseLine({ id, missing, onChoose, children }: { id: FirstUseId; missing: boolean; onChoose: () => void; children?: ReactNode }) {
+  const at = useFirstUses((s) => s[id]);
   useEffect(() => {
-    if (!id) return;
     shown.add(id);
     return () => void shown.delete(id);
   }, [id]);
-  if (!id || (!at && !missing)) return null;
-  if (at?.job) return { control: <JobCtl job={at.job} title={titleOf(id)} onCancel={() => cancel(id)} /> };
-  if (at && at.note === undefined) return { text: i18next.t('settingsGroups:components.index.reading') };
-  return {
-    text: at?.note ?? i18next.t('settingsGroups:components.firstUse.needed'),
-    control: at?.final ? undefined : <Btn size="sm" onClick={onChoose}>{at ? i18next.t('common:actions.retry') : i18next.t('settingsGroups:components.firstUse.download')}</Btn>,
-  };
-}
-
-/** `useFirstUse` as a row under the choice; `children` beside its control. */
-export function FirstUseLine({ id, missing, onChoose, children }: { id: FirstUseId; missing: boolean; onChoose: () => void; children?: ReactNode }) {
-  const use = useFirstUse(id, missing, onChoose);
-  if (!use) return null;
-  return <SetRow id={`use_${id}`} title={titleOf(id)} desc={use.text} descTone="attention" keepDesc control={<span className={styles.ctl}>{children}{use.control}</span>} />;
+  if (!at && !missing) return null;
+  let desc: string | undefined, control: ReactNode;
+  if (at?.job) control = <JobCtl job={at.job} title={titleOf(id)} onCancel={() => cancel(id)} />;
+  else if (at && at.note === undefined) desc = i18next.t('settingsGroups:components.index.reading');
+  else {
+    desc = at?.note ?? i18next.t('settingsGroups:components.firstUse.needed');
+    if (!at?.final) control = <Btn size="sm" onClick={onChoose}>{at ? i18next.t('common:actions.retry') : i18next.t('settingsGroups:components.firstUse.download')}</Btn>;
+  }
+  return <SetRow id={`use_${id}`} title={titleOf(id)} desc={desc} descTone="attention" keepDesc control={<span className={styles.ctl}>{children}{control}</span>} />;
 }

@@ -35,10 +35,10 @@ export type SettingsHostProps = Over & {
   children: ReactNode;
 };
 
-/** 功能's list (what FeaturesPage draws at `?view=list`) under a router, for a SettingsHost around it in place of the page's own reads. */
+/** 功能's canvas under a router, for a SettingsHost around it in place of the page's own reads. */
 export function InFeatures({ children }: { children: ReactNode }) {
   const [router] = useState(() =>
-    createRouter({ routeTree: createRootRoute({ component: () => children }), history: createMemoryHistory({ initialEntries: ['/?view=list'] }) }),
+    createRouter({ routeTree: createRootRoute({ component: () => children }), history: createMemoryHistory({ initialEntries: ['/'] }) }),
   );
   return <RouterProvider router={router} />;
 }

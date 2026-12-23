@@ -10,9 +10,9 @@ import { toast } from '../../shell/toast';
 import { Btn, Field, KV, Pill, Select, SRow, StatusTag, Switch } from '../../ui';
 import { FeatureIcon } from '../../ui/game';
 import { useSettings } from '../settings/ctx';
-import { permMissingText } from '../settings/perms';
 import { SettleSlider } from '../settings/SettleSlider';
 import { costText, entriesOf, iconOf, nameOf, outboundOf, type FeatureEntry } from './entries';
+import { PermNeed } from './Detail';
 import { TAG_TONE, unmet, type FeatureGraph, type FeatureItem } from './graph';
 import styles from './board.module.css';
 
@@ -52,7 +52,7 @@ function SettingRow({ row, onSave }: { row: UserPluginSetting; onSave: (value: u
 }
 
 /** A user plug-in's switch and settings, saved with agentd's PUT /plugins/:id; false when agentd refused. */
-export function useSavePlugin(id: string) {
+function useSavePlugin(id: string) {
   const { t } = useTranslation('userPlugins');
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
@@ -141,7 +141,7 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
     });
   const permRows = p.permissions.flatMap((kind) => {
     const row = perms.find((r) => r.kind === kind);
-    return row && row.state !== 'unsupported' ? [row.state === 'granted' ? t('settings:feature.pill.granted', { perm: row.label }) : permMissingText(row)] : [];
+    return row && row.state !== 'unsupported' ? [<PermNeed key={kind} row={row} />] : [];
   });
   const [icon, size] = iconOf(entry.icon);
   const entries = entriesOf(entry);
@@ -196,7 +196,7 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
             </h4>
             <KV
               items={[
-                { key: t('settings:featureBoard.perm'), value: permRows.length ? permRows.join(t('listSep')) : t('settings:featureBoard.permNone') },
+                { key: t('settings:featureBoard.perm'), value: permRows.length ? permRows : t('settings:featureBoard.permNone') },
                 { key: t('settings:featureBoard.sends'), value: outboundOf(p).join(t('listSep')) },
                 { key: t('settings:featureBoard.cost'), value: costText(p.cost, runtime) },
               ]}

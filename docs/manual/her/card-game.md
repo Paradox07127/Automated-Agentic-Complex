@@ -5,7 +5,6 @@ title: 和她打牌
 order: 9
 plugin: card_game
 target: {"page":"features","item":"plugins.card_game"}
-tour: teach-cardgame
 related: touch, sleep, wheel
 ---
 

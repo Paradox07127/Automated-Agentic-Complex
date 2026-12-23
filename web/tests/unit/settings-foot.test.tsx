@@ -10,7 +10,7 @@ import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 async function mount(search: string) {
   await pluginsSaved();
   const root = createRootRoute({ component: SettingsPage });
-  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1&view=list${search}`] }) });
+  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
   render(
     <QueryClientProvider client={createQueryClient()}>
       <RouterProvider router={router} />

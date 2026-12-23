@@ -7,7 +7,7 @@ import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { WireBlacklist, WireRuntimePublic } from '../../src/domain/wire';
 import { DIAG_STATE } from '../../src/mock/diag';
 import { demoNative } from '../../src/mock/settings';
-import { FeatureList } from '../../src/pages/features/List';
+import { FeatureBoard } from '../../src/pages/features/Board';
 import { ApplyBar } from '../../src/pages/settings/ApplyBar';
 import { runtimeView, useSettings } from '../../src/pages/settings/ctx';
 import { diagView } from '../../src/pages/settings/diag';
@@ -392,11 +392,11 @@ it('asks before 智能体会话 goes off, counting what its reading deletes, the
   const preview = vi.spyOn(window.agenticComplex!.settings, 'previewDestructive');
   render(
     <InFeatures>
-      <Harness d={on}><FeatureList /></Harness>
+      <Harness d={on} item="plugins.coding_sessions"><FeatureBoard /></Harness>
     </InFeatures>,
   );
-  const toggle = () => screen.getByRole('switch', { name: '智能体会话' });
-  await screen.findByRole('switch', { name: '智能体会话' });
+  const toggle = () => screen.getByRole('button', { name: '关闭' });
+  await screen.findByRole('button', { name: '关闭' });
   await click(toggle());
   let dialog = await screen.findByRole('dialog');
   expect(preview).toHaveBeenCalledWith('agent_sessions');
@@ -404,7 +404,6 @@ it('asks before 智能体会话 goes off, counting what its reading deletes, the
   await click(within(dialog).getByRole('button', { name: '取消' }));
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(save).not.toHaveBeenCalled();
-  expect(toggle().getAttribute('aria-checked')).toBe('true');
   await click(toggle());
   dialog = await screen.findByRole('dialog');
   await click(within(dialog).getByRole('button', { name: '关闭并删除' }));

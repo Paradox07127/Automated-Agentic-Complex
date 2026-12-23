@@ -1011,13 +1011,7 @@
     "or": "{{a}} 或 {{b}}",
     "pill": {
       "granted": "{{perm}} ✓",
-      "sends": "送出：{{what}}",
-      "sendsNone": "不外发",
-      "voiceBase": "要先下载声音模型 {{size}}",
-      "voiceBaseRuns": "声音模型下载中",
-      "voiceBaseRunsPct": "声音模型下载中 {{pct}}%",
-      "voiceBaseFailed": "声音模型没下载成功，语音用不了 · 重试 ›",
-      "voiceBaseUnread": "读不到声音模型的状态 · 再读一次 ›"
+      "sendsNone": "不外发"
     },
     "cost": {
       "model": "按模型用量计费",
@@ -1049,16 +1043,7 @@
       "voiceProvider": "语音接口"
     }
   },
-  "card": {
-    "details": "细项",
-    "download": "下载"
-  },
   "featureBoard": {
-    "view": {
-      "label": "查看方式",
-      "canvas": "画布",
-      "list": "列表"
-    },
     "count": "已开启 <n>{{on}}</n>/{{total}}",
     "sections": {
       "chat": "对话与语音",
@@ -1227,19 +1212,6 @@
       "lock": "缺前提"
     },
     "hint": "拖节点换位置 · 滚轮平移 · Ctrl + 滚轮缩放",
-    "goal": {
-      "label": "按目标高亮",
-      "all": "全部",
-      "companion": "陪聊与语音",
-      "screen": "看屏幕一起做事",
-      "coding": "接编码工具",
-      "creative": "跳舞与打牌"
-    },
-    "tier": {
-      "ready": "开箱即用",
-      "self_host": "需自建服务",
-      "account": "需模型账号"
-    },
     "guide": "部署指南",
     "permMissing": "{{perm}} · 未授权",
     "permNotConfirmed": "{{perm}} · 尚未确认",
@@ -1247,20 +1219,8 @@
     "permOptionalMissing": "{{perm}} · 可选 · 未授权",
     "permWhy": "已打开但没在运行：系统还没给本应用{{perms}}权限。在下方「权限与费用」的「系统权限」一栏点未授权的项去授权，授权后才能运行。",
     "awarenessPermWhy": "部分运行：系统还没给本应用{{perms}}权限，需要这项权限的记录暂时做不了；你在用的应用名和使用时长仍会记录，并随对话发给模型。在下方「权限与费用」的「系统权限」一栏点未授权的项去授权，授权后才能完整运行。",
-    "listCount": "开着 {{on}} 项，关着 {{off}} 项",
     "customEmpty": "用「导入插件…」可以装上别人做的插件，装之前会先给你看它要的权限",
-    "needOn": "要开：{{name}}",
-    "listOr": " 或 ",
-    "listDesc": {
-      "light_ai": "{{ta}}能和你对话、记住你说过的事，合适的时候主动搭话。",
-      "voice": "{{ta}}用声音说出回复，你按住快捷键对{{ta}}说话。",
-      "screen_awareness": "{{ta}}知道你在用哪个窗口、在做什么，用来主动搭话和写每日简报。",
-      "screen_reading": "按快捷键，{{ta}}读一次前台窗口并回答；也可读选中的文字或剪贴板。",
-      "coding_sessions": "{{ta}}读本机 Claude Code 和 Codex 的会话记录，替你盯它们的进度。",
-      "daily_brief": "每天写好前一天的日报，每周写好周报，还统计{{ta}}这一天做了什么。",
-      "personal_agent": "让{{ta}}在后台办比较长的事，也可以定时办。",
-      "computer_use": "在排除名单以外的应用窗口里，{{ta}}替你点击和输入；浏览器窗口除外。"
-    }
+    "listOr": " 或 "
   },
   "load": {
     "gpu": "显卡负载",

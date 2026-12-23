@@ -5,7 +5,6 @@ title: Dance
 order: 7
 plugin: dance
 target: {"page":"character","pane":"mmd"}
-tour: teach-dance
 related: motions, motion-capture, wheel
 ---
 
@@ -32,7 +31,7 @@ You can choose files, a whole folder, or a ZIP. `.pmx` models aren't used; she d
 4. When the music doesn't match the motion, fill in "Music Offset": a positive number skips that many seconds at the start of the music, a negative number starts the music that many seconds later.
 5. Click "Import".
 
-You can also drag the `.vmd` files, along with the music, onto her on the desktop. For ZIPs and folders, use "Import MMD…".
+You can also drag the `.vmd` files, along with the music, onto her on the desktop. For ZIPs and folders, use "Import MMD…". Import BVH and other motion files in [Operator › Motions](app:character/motion).
 
 After the import, she reloads once. When it says "Imported" and the dance is in the list, it worked.
 

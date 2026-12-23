@@ -42,6 +42,26 @@ describe('功能 canvas', () => {
     expect((await window.agenticComplex!.settings.read()).saved.shot).toBe(false);
   });
 
+  it('keeps a moved block where it was put after the page is left, until 整理', async () => {
+    const at = () => document.querySelector<HTMLElement>('[data-node="voice"]')!.style.cssText;
+    await mount('&item=plugins.voice');
+    await screen.findByRole('complementary');
+    const home = at();
+    fireEvent.keyDown(document.querySelector('[data-node="voice"]')!, { key: 'ArrowRight' });
+    const moved = at();
+    expect(moved).not.toBe(home);
+    cleanup();
+    await mount('&item=plugins.voice');
+    await screen.findByRole('complementary');
+    expect(at()).toBe(moved);
+    fireEvent.click(screen.getByRole('button', { name: '整理' }));
+    expect(at()).toBe(home);
+    cleanup();
+    await mount('&item=plugins.voice');
+    await screen.findByRole('complementary');
+    expect(at()).toBe(home);
+  });
+
   it('turns a locked feature on together with its prerequisite', async () => {
     setPlugins(Object.fromEntries(PLUGINS.map((p) => [pluginKey(p.id), false])));
     await mount('&item=plugins.external_access');

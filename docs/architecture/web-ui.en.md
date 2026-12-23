@@ -139,8 +139,8 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `features/codex/`
 
-- Does: the data and views of the in-app manual. It reads `docs/manual` (the troubleshooting entries are in `docs/manual/trouble/`), `docs/guides`, `docs/notices` and `protocol/plugins/plugins.generated.mts`. The views are `MarkdownView` and `CodexSchematic`; the website links are in `site.ts` and `links.ts`.
-- Entry: library. `index.ts` exports only `CodexSchematic`, `SHOWCASE_ITEMS` and `CodexGoal`; `pages/features` imports them from there. The other users import each file directly (`data.ts`, `MarkdownView.tsx`, `links.ts`, `site.ts`): `features/help`, the settings group `Services.tsx`, `shell/CmdPalette.data.ts`, `data/releaseMail.ts`, `pages/inbox` and `pages/onboarding`.
+- Does: the data and views of the in-app manual. It reads `docs/manual` (the troubleshooting entries are in `docs/manual/trouble/`), `docs/guides`, `docs/notices` and `protocol/plugins/plugins.generated.mts`. The view is `MarkdownView`; the website links are in `site.ts` and `links.ts`.
+- Entry: library, imported file by file (`data.ts`, `showcase.ts`, `MarkdownView.tsx`, `links.ts`, `site.ts`): `features/help`, `pages/features`, the settings group `Services.tsx`, `shell/CmdPalette.data.ts`, `data/releaseMail.ts`, `pages/inbox` and `pages/onboarding`.
 - Data: imports `docs/` files at build time (Markdown with `?raw`, images from `docs/images`) and `protocol/ids.json`. It calls neither agentd nor the bridge.
 - Tests: unit `markdown-view`, `manual`, `help-panel`.
 
@@ -258,10 +258,10 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `pages/features/` (Features)
 
-- Does: all plug-ins on one canvas, in sections, with wires for prerequisites and the details beside it. `?view=list` shows a card list instead.
+- Does: all plug-ins on one canvas, in sections, with wires for prerequisites and the details beside it. Moved blocks keep their places in localStorage `ef.features.places`.
 - Entry: `main.html#/features`; `order` 75, hotkey `⌘6`.
 - Data: agentd `/observation/paused`, `POST /plugins/install`, `POST /plugins/install/:token`, `PUT /plugins/:id`, `DELETE /plugins/:id`; `/character/runtime` through `pages/settings` (`SettingsBody`, `useSettings`); the plug-in table reads `/plugins` through `shell/pluginTable.ts`; bridge `desktop.onState`, `logs.sources`, `files.pickFile`, `files.pickFolder`.
-- Tests: unit `features-canvas`, `features-detail`, `features-user-plugins`, `plugins-gating`, `power-pages`; e2e `features-canvas`; `e2e:smoke`.
+- Tests: unit `features-canvas`, `features-detail`, `features-user-plugins`, `plugins-gating`, `power-pages`; e2e `keyboard`; `e2e:smoke`.
 
 ### `pages/home/` (Home)
 

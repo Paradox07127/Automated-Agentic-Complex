@@ -139,8 +139,8 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 ### `features/codex/`
 
-- 作用：应用内手册的数据和视图。它读 `docs/manual`（排障条目在 `docs/manual/trouble/`）、`docs/guides`、`docs/notices` 和 `protocol/plugins/plugins.generated.mts`。视图有 `MarkdownView`、`CodexSchematic`，网站链接在 `site.ts` 和 `links.ts`。
-- 入口：库。`index.ts` 只导出 `CodexSchematic`、`SHOWCASE_ITEMS` 和 `CodexGoal`，`pages/features` 从这里导入。其他使用者直接导入各文件（`data.ts`、`MarkdownView.tsx`、`links.ts`、`site.ts`）：`features/help`、设置分组 `Services.tsx`、`shell/CmdPalette.data.ts`、`data/releaseMail.ts`、`pages/inbox`、`pages/onboarding`。
+- 作用：应用内手册的数据和视图。它读 `docs/manual`（排障条目在 `docs/manual/trouble/`）、`docs/guides`、`docs/notices` 和 `protocol/plugins/plugins.generated.mts`。视图是 `MarkdownView`，网站链接在 `site.ts` 和 `links.ts`。
+- 入口：库，直接导入各文件（`data.ts`、`showcase.ts`、`MarkdownView.tsx`、`links.ts`、`site.ts`）：`features/help`、`pages/features`、设置分组 `Services.tsx`、`shell/CmdPalette.data.ts`、`data/releaseMail.ts`、`pages/inbox`、`pages/onboarding`。
 - 数据：构建时导入 `docs/` 的文件（Markdown 用 `?raw`，图片在 `docs/images`）和 `protocol/ids.json`。不调 agentd，也不调桥。
 - 测试：单测 `markdown-view`、`manual`、`help-panel`。
 
@@ -258,10 +258,10 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 ### `pages/features/`（功能）
 
-- 作用：所有插件画在一张画布上，分区排列，前置条件用连线表示，旁边是详情。`?view=list` 改成卡片列表。
+- 作用：所有插件画在一张画布上，分区排列，前置条件用连线表示，旁边是详情。拖开的位置存在 localStorage `ef.features.places`。
 - 入口：`main.html#/features`；`order` 75，快捷键 `⌘6`。
 - 数据：agentd `/observation/paused`、`POST /plugins/install`、`POST /plugins/install/:token`、`PUT /plugins/:id`、`DELETE /plugins/:id`；`/character/runtime` 经 `pages/settings`（`SettingsBody`、`useSettings`）；插件表经 `shell/pluginTable.ts` 读 `/plugins`；桥 `desktop.onState`、`logs.sources`、`files.pickFile`、`files.pickFolder`。
-- 测试：单测 `features-canvas`、`features-detail`、`features-user-plugins`、`plugins-gating`、`power-pages`；e2e `features-canvas`；`e2e:smoke`。
+- 测试：单测 `features-canvas`、`features-detail`、`features-user-plugins`、`plugins-gating`、`power-pages`；e2e `keyboard`；`e2e:smoke`。
 
 ### `pages/home/`（主页）
 

@@ -42,7 +42,7 @@ describe('core pages with the plug-ins at their defaults', () => {
     const paths = spyPaths();
     for (const Page of [ChatPage, MemoryPage]) {
       const root = createRootRoute({ component: Page });
-      const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1&view=list'] }) });
+      const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
       render(
         <QueryClientProvider client={createQueryClient()}>
           <RouterProvider router={router} />

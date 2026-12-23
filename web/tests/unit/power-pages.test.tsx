@@ -25,7 +25,7 @@ async function settings(search: string) {
   await pluginsSaved();
   window.location.hash = `#/settings?still=1${search}`;
   const root = createRootRoute({ component: SettingsPage });
-  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1&view=list${search}`] }) });
+  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
   const client = createQueryClient();
   render(
     <QueryClientProvider client={client}>

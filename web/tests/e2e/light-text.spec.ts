@@ -9,7 +9,7 @@ const PAGES = [
   'tasks',
   'tasks?tab=sched',
   'overview',
-  'features?view=list',
+  'features',
   'settings',
   'settings?group=kernel',
   'settings?group=privacy',

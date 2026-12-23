@@ -5,7 +5,6 @@ title: 实时桌面协作
 order: 3
 plugin: screen_live
 target: {"page":"features","item":"plugins.screen_live"}
-tour: teach-live
 related: screen-reading, computer-use
 ---
 
@@ -26,7 +25,7 @@ related: screen-reading, computer-use
 5. 第一次会说明看哪块屏幕、怎么收费，再点一次「开始协作」。
 6. 屏幕底部出现一条协作栏。在里面写「用一句话概括当前画面」，按回车。她回答了，就设好了。
 
-以后右键点她，选「玩法 › 协作」就能开始。
+以后右键点她，选「玩法 › 协作」就能开始；协作中同一个位置变成「结束协作」。
 
 ## 怎么问，怎么让她做
 

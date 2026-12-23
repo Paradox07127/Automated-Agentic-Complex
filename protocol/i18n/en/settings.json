@@ -1018,13 +1018,7 @@
     "or": "{{a}} or {{b}}",
     "pill": {
       "granted": "{{perm}} ✓",
-      "sends": "Sends: {{what}}",
-      "sendsNone": "Sends nothing out",
-      "voiceBase": "Download the voice model first ({{size}})",
-      "voiceBaseRuns": "Downloading the voice model",
-      "voiceBaseRunsPct": "Downloading the voice model {{pct}}%",
-      "voiceBaseFailed": "Voice model download failed; voice can't speak · Retry ›",
-      "voiceBaseUnread": "Couldn't read the voice model's state · Read again ›"
+      "sendsNone": "Sends nothing out"
     },
     "cost": {
       "model": "Billed by model usage",
@@ -1056,16 +1050,7 @@
       "voiceProvider": "Voice interface"
     }
   },
-  "card": {
-    "details": "Details",
-    "download": "Download"
-  },
   "featureBoard": {
-    "view": {
-      "label": "View",
-      "canvas": "Canvas",
-      "list": "List"
-    },
     "count": "<n>{{on}}</n>/{{total}} on",
     "sections": {
       "chat": "Chat & Voice",
@@ -1234,19 +1219,6 @@
       "lock": "Needs prereq."
     },
     "hint": "Drag nodes to move · scroll to pan · Ctrl + scroll to zoom",
-    "goal": {
-      "label": "Highlight by goal",
-      "all": "All",
-      "companion": "Chat & Voice",
-      "screen": "Work on Screen Together",
-      "coding": "Coding Tools",
-      "creative": "Dance & Cards"
-    },
-    "tier": {
-      "ready": "Ready to use",
-      "self_host": "Needs own service",
-      "account": "Needs model account"
-    },
     "guide": "Deployment guide",
     "permMissing": "{{perm}} · not granted",
     "permNotConfirmed": "{{perm}} · not confirmed yet",
@@ -1254,20 +1226,8 @@
     "permOptionalMissing": "{{perm}} · optional · not granted",
     "permWhy": "Turned on but not running: {{perms}} is not allowed for this app. Click what is not granted under Permissions in Permissions & cost below to allow it, and it can run.",
     "awarenessPermWhy": "Running in part: {{perms}} is not allowed for this app, so what needs it is not recorded. The apps you use and for how long are still recorded and sent to the model with your chats. Click what is not granted under Permissions in Permissions & cost below to allow it, and it can run in full.",
-    "listCount": "{{on}} on, {{off}} off",
     "customEmpty": "Use “Import plug-in…” to add plug-ins made by others; before installing, you see the permissions each one needs",
-    "needOn": "Needs: {{name}}",
-    "listOr": " or ",
-    "listDesc": {
-      "light_ai": "The Operator talks with you, remembers what you say and speaks up when it fits.",
-      "voice": "The Operator speaks replies aloud; hold a hot key to talk to the Operator.",
-      "screen_awareness": "The Operator knows which window you use and for what, to speak up and write the Daily Report.",
-      "screen_reading": "Press a hot key and the Operator reads the front window once and answers; selected text and the clipboard work too.",
-      "coding_sessions": "The Operator reads the Claude Code and Codex sessions on this computer and keeps track of them for you.",
-      "daily_brief": "The Operator writes a report of each day and week, with a tally of what it did itself.",
-      "personal_agent": "The Operator does longer jobs in the background, on a schedule too.",
-      "computer_use": "The Operator clicks and types for you in app windows not on the exclude list; browser windows are not supported."
-    }
+    "listOr": " or "
   },
   "load": {
     "gpu": "GPU Load",

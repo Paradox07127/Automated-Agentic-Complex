@@ -70,6 +70,7 @@ afterEach(() => {
   delete g.poses;
   g.package_key = 'si@1.0.0#0';
   delete window.agenticComplex;
+  localStorage.clear();
   vi.restoreAllMocks();
 });
 
@@ -241,6 +242,20 @@ describe('动作编排 › 触发和播放参数', () => {
 });
 
 describe('动作编排 › 入口', () => {
+  it('keeps a moved block where it was put after the page is left, until 整理', async () => {
+    const { unmount } = await mount();
+    const home = nodes()[0]!.style.cssText;
+    await click(nodes()[0]!);
+    fireEvent.keyDown(nodes()[0]!, { key: 'ArrowRight' });
+    const moved = nodes()[0]!.style.cssText;
+    expect(moved).not.toBe(home);
+    unmount();
+    await mount();
+    expect(nodes()[0]!.style.cssText).toBe(moved);
+    await click(screen.getByRole('button', { name: '整理' }));
+    expect(nodes()[0]!.style.cssText).toBe(home);
+  });
+
   it('gives the shell the timeline stage cell as the one preview layer, and goes back to 动作库 on Esc', async () => {
     const root = createRootRoute({ component: CharacterPage });
     const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1&pane=chain'] }) });

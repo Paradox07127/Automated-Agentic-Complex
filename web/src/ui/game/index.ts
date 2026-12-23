@@ -83,4 +83,3 @@ export * from './InputCapsule';
 export * from './PopWin';
 export * from './FeatureIcon';
 export * from './TechTag';
-export * from './FeatureCard';

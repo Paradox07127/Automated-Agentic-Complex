@@ -1,5 +1,0 @@
-/* On the light top bar the switch takes the paper look a light SRow hands it (.cr-band .fg .g-seg). */
-.view {
-  composes: paper from '../../ui/game/SegPaper.module.css';
-  display: contents;
-}

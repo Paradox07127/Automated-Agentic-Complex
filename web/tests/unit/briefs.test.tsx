@@ -12,7 +12,7 @@ import { demoNative } from '../../src/mock/settings';
 import type { MockRoute } from '../../src/mock/types';
 import { BriefHealth } from '../../src/pages/observe/BriefHealth';
 import { BriefsSec } from '../../src/pages/observe/BriefsSec';
-import { FeatureList } from '../../src/pages/features/List';
+import { FeatureBoard } from '../../src/pages/features/Board';
 import { ToastHost } from '../../src/shell/toast';
 import { pluginsOn, pluginsReset } from './plugins';
 import { FeatureRows, InFeatures, SettingsHost } from './settingsHarness';
@@ -65,7 +65,6 @@ describe('settings › 观察 › 每日简报', () => {
     render(
       <InFeatures>
         <SettingsHost native={native} recheckPerms={async () => 'denied'}>
-          <FeatureList />
           <FeatureRows />
         </SettingsHost>
       </InFeatures>,
@@ -91,13 +90,12 @@ describe('settings › 观察 › 每日简报', () => {
     const native = { ...base, saved: { ...base.saved, 'plugins.daily_brief': false } };
     render(
       <InFeatures>
-        <SettingsHost native={native} recheckPerms={async () => 'denied'}>
-          <FeatureList />
-          <FeatureRows />
+        <SettingsHost native={native} recheckPerms={async () => 'denied'} item="plugins.daily_brief">
+          <FeatureBoard />
         </SettingsHost>
       </InFeatures>,
     );
-    await act(async () => fireEvent.click(await screen.findByRole('switch', { name: '每日简报' })));
+    await act(async () => fireEvent.click(await screen.findByRole('button', { name: '开启' })));
     expect(sent(spy, 'POST', '/observation/briefs/settings')).toEqual([]);
     // The backend comes up running the plug-in and answers the read.
     await act(async () => up());

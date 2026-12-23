@@ -5,7 +5,6 @@ title: 舞蹈
 order: 7
 plugin: dance
 target: {"page":"character","pane":"mmd"}
-tour: teach-dance
 related: motions, motion-capture, wheel
 ---
 
@@ -32,7 +31,7 @@ related: motions, motion-capture, wheel
 4. 音乐对不上动作时，填「音乐偏移」：正数跳过音乐开头的几秒，负数让音乐晚几秒开始。
 5. 点「导入」。
 
-也可以把 `.vmd` 连同音乐一起拖到桌面上的她身上。ZIP 和文件夹请用「导入 MMD…」。
+也可以把 `.vmd` 连同音乐一起拖到桌面上的她身上。ZIP 和文件夹请用「导入 MMD…」。BVH 等动作文件在[角色 › 动作](app:character/motion)导入。
 
 导入完，她会重新加载一次。上面写着「已导入」，列表里多出这支舞，就成功了。
 

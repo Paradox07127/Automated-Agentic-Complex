@@ -4,10 +4,6 @@ import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mt
 /** The tabs of the 公告 window. */
 export type CodexTab = 'notice' | 'manual' | 'trouble';
 
-export type CodexGoal = 'all' | 'companion' | 'screen' | 'coding' | 'creative';
-
-export type SetupTier = 'ready' | 'account' | 'self_host';
-
 export interface CodexGroup {
   id: string;
   label: string;
@@ -25,7 +21,7 @@ export interface CodexEntry {
   order: number;
   plugin?: PluginId;
   target?: NavTarget;
-  /** Strong tour id 带我用 starts. */
+  /** Tour id 带我用 starts. */
   tour?: string;
   /** Markdown (see MarkdownView), up to the text's `<!-- web -->` line. */
   body: string;
@@ -55,15 +51,13 @@ export interface CodexNotice {
 
 export interface CodexShowcaseItem {
   id: PluginId;
-  goal: Exclude<CodexGoal, 'all'>;
-  tier: SetupTier;
   /** Linked manual entry id in docs/manual. */
   docId: string;
   /** Optional linked deployment guide id. */
   guideId?: string;
   /** The manual entry holding its deployment steps, opened in the app where it has no guide on the website. */
   guideEntryId?: string;
-  /** Optional strong tour id. */
+  /** Optional tour id. */
   tour?: string;
 }
 

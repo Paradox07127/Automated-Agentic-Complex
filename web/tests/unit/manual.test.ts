@@ -16,6 +16,6 @@ it('the help articles and the app: links in the docs lead to places this app has
   expect([...new Set(links)].filter((href) => !leads(appTarget(href)))).toEqual([]);
   for (const { id, target, tour } of BUILTIN_ENTRIES) {
     if (target) expect(leads(target), id).toBe(true);
-    if (tour) expect(TOURS.some((t) => t.id === tour && t.kind === 'strong'), id).toBe(true);
+    if (tour) expect(TOURS.some((t) => t.id === tour && t.start), id).toBe(true);
   }
 });

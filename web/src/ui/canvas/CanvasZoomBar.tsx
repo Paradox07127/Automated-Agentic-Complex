@@ -2,15 +2,15 @@ import { useTranslation } from 'react-i18next';
 import styles from './CanvasZoomBar.module.css';
 
 /**
- * tree: a bar of −, the zoom in per cent, +, then 整理 (back to the default layout, when there is one) and 看全部 (fit
- * every node). editor: the zoom as a chip and 整图 (fit every node).
+ * tree: a bar of −, the zoom in per cent, +, then 整理 (back to the default layout) and 看全部 (fit every node). editor: the
+ * zoom as a chip, 整理 and 整图 (fit every node).
  */
 export interface CanvasZoomBarProps {
   look?: 'tree' | 'editor';
   zoom: number;
   /** One step out (-1) or in (1). */
   onZoom: (step: -1 | 1) => void;
-  onArrange?: (() => void) | undefined;
+  onArrange: () => void;
   onFit: () => void;
 }
 
@@ -23,6 +23,9 @@ export function CanvasZoomBar({ look = 'tree', zoom, onZoom, onArrange, onFit }:
         <span className={styles.chip}>
           {pct}
         </span>
+        <button type="button" onClick={onArrange}>
+          {t('canvas.arrange')}
+        </button>
         <button type="button" onClick={onFit}>
           {t('canvas.fitGraph')}
         </button>
@@ -40,11 +43,9 @@ export function CanvasZoomBar({ look = 'tree', zoom, onZoom, onArrange, onFit }:
         +
       </button>
       <i className={styles.rule} />
-      {onArrange && (
-        <button type="button" data-word="" onClick={onArrange}>
-          {t('canvas.arrange')}
-        </button>
-      )}
+      <button type="button" data-word="" onClick={onArrange}>
+        {t('canvas.arrange')}
+      </button>
       <button type="button" data-word="" onClick={onFit}>
         {t('canvas.fitAll')}
       </button>

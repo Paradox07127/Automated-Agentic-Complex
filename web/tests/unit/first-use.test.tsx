@@ -192,11 +192,11 @@ describe('GPT-SoVITS with 应用内置', () => {
 });
 
 describe('和角色打牌', () => {
-  async function page(node: ReactNode = <FeaturesPage />, at = '/?still=1&item=plugins.card_game') {
+  async function page(node: ReactNode = <FeaturesPage />) {
     pluginsOn('light_ai');
     await pluginsSaved();
     sent = [];
-    const router = createRouter({ routeTree: createRootRoute({ component: () => node }), history: createMemoryHistory({ initialEntries: [at] }) });
+    const router = createRouter({ routeTree: createRootRoute({ component: () => node }), history: createMemoryHistory({ initialEntries: ['/?still=1&item=plugins.card_game'] }) });
     render(<WithQuery><RouterProvider router={router} /><ToastHost /></WithQuery>);
     await pass(0);
   }
@@ -213,15 +213,13 @@ describe('和角色打牌', () => {
     expect(sent).toEqual([['install', 'props.cardtable'], ['save', { 'plugins.card_game': true }], ['restart']]);
   });
 
-  it('shows the download on its card in the list too', async () => {
-    await page(undefined, '/?still=1&view=list');
-    await click(await screen.findByRole('switch', { name: '和角色打牌' }));
+  it('stops the download from its details', async () => {
+    await page();
+    const panel = await screen.findByRole('complementary');
+    await click(await within(panel).findByRole('button', { name: '开启' }));
     await go();
     await pass();
-    const card = screen.getByRole('group', { name: '和角色打牌' });
-    expect(card.textContent).toContain('42%');
-    expect(screen.getByRole('switch', { name: '和角色打牌' }).getAttribute('aria-checked')).toBe('false');
-    await click(within(card).getByRole('button', { name: '取消下载牌桌素材' }));
+    await click(within(panel).getByRole('button', { name: '取消下载牌桌素材' }));
     expect(sent).toEqual([['install', 'props.cardtable'], ['cancel']]);
   });
 
@@ -234,7 +232,7 @@ describe('和角色打牌', () => {
   });
 });
 
-it('shows the shell\'s own downloads on their cards with 取消, tells how each ended, and restarts nothing itself', async () => {
+it('shows the shell\'s own downloads in their details with 取消, tells how each ended, and restarts nothing itself', async () => {
   stubMatchMedia();
   const fake = window.agenticComplex!;
   let tell: (installs: StartInstalls) => Promise<void> = async () => {};
@@ -257,11 +255,11 @@ it('shows the shell\'s own downloads on their cards with 取消, tells how each 
   const at = (id: string, state: WireComponentJob['state'], reason: string | null = null): WireComponentJob => ({ id, version: '1.0.0', op: 'install', state, fraction: 0.42, reason });
   await tell({ 'props.cardtable': at('props.cardtable', 'downloading'), 'voice.gsv': at('voice.gsv', 'failed', 'sha256') });
   expect(await screen.findByText(/GPT-SoVITS 引擎.*校验不符/)).toBeTruthy();
-  await act(async () => void (await router.navigate({ to: '/features', search: { still: '1', view: 'list' } as never })));
-  const card = await screen.findByRole('group', { name: '和角色打牌' });
+  await act(async () => void (await router.navigate({ to: '/features', search: { still: '1', item: 'plugins.card_game' } as never })));
+  const card = await screen.findByRole('complementary');
   expect(card.textContent).toContain('42%');
   expect(within(card).getByRole('button', { name: '取消下载牌桌素材' })).toBeTruthy();
-  app.body = { ...app.body, jobs: [at('props.cardtable', 'done')] };
+  app.body = { ...app.body, jobs: [at('props.cardtable', 'done')], store: { installed: [{ id: 'props.cardtable', version: '1.0.0', bytes: 1, files: 1, platform: 'macos-arm64', broken: null }] } };
   await tell({ 'props.cardtable': at('props.cardtable', 'installing') });
   await pass(3000);
   app.used = [{ id: 'props.cardtable', version: '1.0.0', bytes: 1, source: 'store' }];

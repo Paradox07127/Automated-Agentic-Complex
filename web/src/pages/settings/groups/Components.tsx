@@ -108,9 +108,9 @@ export async function readInUse(): Promise<ComponentInUse[] | null> {
 }
 
 /** Whether the packaged app has no copy of `id`. */
-export function useMissing(id: string | null): boolean {
+export function useMissing(id: string): boolean {
   useEffect(() => void readInUse(), []);
-  return useInUse((s) => id !== null && s.used != null && !s.used.some((c) => c.id === id));
+  return useInUse((s) => s.used != null && !s.used.some((c) => c.id === id));
 }
 
 /** The first uses this window is on (firstUse.tsx), by component: `job` null while the index is read, `note` why there is none, `final` when another read cannot change it. */

@@ -59,7 +59,7 @@ def tool_definitions():
                       "description": "Short button text shown to the user (max 40 chars)."},
             "target": target_schema,
             "tour_id": {"type": "string", "minLength": 1, "maxLength": 64,
-                        "description": "Interactive tour id, e.g. teach-model, teach-voice, teach-import, teach-reading."},
+                        "description": "Interactive tour id, e.g. teach-model, teach-voice, teach-import, teach-kernel."},
             "doc_id": {"type": "string", "minLength": 1, "maxLength": 128,
                        "description": "Manual document id from app_docs_search; opens the article in the app."},
             "guide_id": {"type": "string", "minLength": 1, "maxLength": 128,

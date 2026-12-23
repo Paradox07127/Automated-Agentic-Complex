@@ -74,10 +74,10 @@ export interface CanvasProps {
   focusWires?: boolean;
   /** Something dragged in from outside was dropped at `point` (world); the canvas lights up while it is dragged over. */
   onDropItem?: (point: CanvasPoint, data: DataTransfer) => void;
-  /** New positions: one node at the end of a drag or per arrow key, every node on 整理. */
+  /** A node's new position, at the end of a drag or per arrow key. */
   onMove: (moves: Record<string, CanvasPoint>) => void;
-  /** Default positions, for 整理; without it there is no 整理. */
-  arrange?: () => Record<string, CanvasPoint>;
+  /** 整理: puts the default positions back. */
+  onArrange: () => void;
   legend: CanvasLegendItem[];
   /** A line between the legend and the zoom bar, gone when it does not fit whole. */
   hint?: string;
@@ -178,7 +178,7 @@ export function Canvas({
   focusWires = false,
   onDropItem,
   onMove,
-  arrange,
+  onArrange,
   legend,
   hint,
   ground,
@@ -411,7 +411,7 @@ export function Canvas({
     commitView(zoomAt(v, Math.round(v.zoom * 10 + s) / 10, { x: size.w / 2, y: size.h / 2 }));
   };
 
-  const zoomBar = <CanvasZoomBar look={look} zoom={shown.zoom} onZoom={zoomStep} onArrange={arrange && (() => onMove(arrange()))} onFit={() => commitView(fitAll())} />;
+  const zoomBar = <CanvasZoomBar look={look} zoom={shown.zoom} onZoom={zoomStep} onArrange={onArrange} onFit={() => commitView(fitAll())} />;
 
   const world = useMemo(
     () => (

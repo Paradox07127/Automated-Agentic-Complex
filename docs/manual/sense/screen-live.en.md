@@ -5,7 +5,6 @@ title: Live Desktop Collaboration
 order: 3
 plugin: screen_live
 target: {"page":"features","item":"plugins.screen_live"}
-tour: teach-live
 related: screen-reading, computer-use
 ---
 
@@ -26,7 +25,7 @@ When you start a collaboration, the Operator can watch your screen while she ans
 5. The first time, it explains which screen she sees and how you are charged. Click “Start collaborating” again.
 6. A collaboration bar appears at the bottom of the screen. Type “Sum up the current screen in one sentence” in it and press Return. When she answers, you are set.
 
-From then on, right-click her and choose “Play › Collaborate” to start.
+From then on, right-click her and choose “Play › Collaborate” to start; while it runs, the same slot is “Stop collaborating”.
 
 ## How to ask, and how to have her act
 

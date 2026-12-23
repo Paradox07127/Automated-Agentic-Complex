@@ -28,55 +28,28 @@
       "2": "Use the right panel to tune options and see where each feature is triggered—Quick Wheel, hover actions, or shortcuts."
     },
     "teach-voice": {
-      "title": "Voice",
       "1": "This is the 「Voice」 toggle. Turning it on lets the Operator speak replies aloud and enables Hold to Talk.",
       "2": "Choose the voice synthesis service here to control the Operator’s speech engine and voice output.",
       "3": "All set. Hold {key:hk_ptt} to speak to me, and release to transcribe and send."
     },
-    "teach-reading": {
-      "title": "Read My Screen",
-      "1": "This is the 「Read My Screen」 toggle. Turning it on lets the Operator read the front window; macOS needs Accessibility permission.",
-      "2": "From now on, press {key:hk_look} or click 「Let the character see the screen」 on hover, and I’ll read the front window and tell you about it."
-    },
     "teach-import": {
-      "title": "Import Operator Pack",
       "1": "Click here to open the 「All Operators」 panel.",
       "2": "Click 「Manage」 to enter 「Manage Operators」.",
       "3": "Click 「Import…」 and select one or more .acchar packs, or your own models (VRM, PMX and others).",
       "4": "Imported Operators appear here—click any Operator to bring them onto your desktop."
     },
     "teach-model": {
-      "title": "Connect a Model",
       "1": "This is the 「AI Chat」 toggle. Enable it to chat and save memories; if it is off, turn it on first.",
       "2": "Shows the active AI engine and readiness. If not ready, follow the link beside it to sign in or configure an account.",
       "3": "Once connected, open the 「Chat」 page or press {key:hk_quick} to start talking with me."
     },
     "teach-kernel": {
-      "title": "Connect an External AI Engine",
       "1": "Open 「Change AI Engine」 here to switch to the Claude Code, Codex, or other compatible agent installed and signed in on this computer.",
       "2": "After you save and the background service restarts, I will run on the external AI engine you picked, with no separate API Key needed."
-    },
-    "teach-dance": {
-      "title": "Dance & Motion Import",
-      "1": "Make sure 「Dance」 is enabled. Then open Character › Dance or drop VMD/audio files onto me on the desktop.",
-      "2": "All set! Import VMD dances or zipped MMD packs under Operator › Dance anytime; import BVH and other motion files under Operator › Motions."
-    },
-    "teach-cardgame": {
-      "title": "Desktop Card Game",
-      "1": "This is the 「Cards with the Character」 toggle. Enable it to open the desktop 21-point tabletop match.",
-      "2": "Once enabled, right-click me on the desktop and pick Play › Cards, or ask me in chat to play a round."
-    },
-    "teach-live": {
-      "title": "Live Desktop Collaboration",
-      "1": "This is the 「Live Desktop Collaboration」 toggle for continuous screen viewing and real-time voice help.",
-      "2": "Once it is on and the collaboration key is filled in (and, on macOS, Screen Recording is allowed), start it from the desktop Quick Wheel under 「Play › Collaborate」; while it runs, the same slot becomes 「Stop collaborating」."
     }
   },
   "run": {
     "label": "Tour",
-    "aimed": "Click the highlighted area to continue",
-    "armed": "Click anywhere to continue",
-    "targetMissing": "The highlighted item is no longer visible, so the tour ended",
     "unavailable": "No guided tour items are currently available on this page",
     "markFailed": "Couldn't save that you've seen this tour, so it may open again the next time you visit this page. Click Skip to close it then."
   },
