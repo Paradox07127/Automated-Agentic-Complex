@@ -2,7 +2,7 @@
 #pragma once
 
 // Before anything else in wmain.
-void crash_install();
+void crash_install(int argc, wchar_t** argv);
 // The op named in a crash's line, from the op table; nullptr for none.
 void crash_set_op(const char* op);
 const char* crash_op();

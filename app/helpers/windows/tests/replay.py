@@ -521,7 +521,7 @@ def crash(checks, scratch, desktop):
         code = None
     proc.communicate()
     line = log_path.read_text(encoding='utf-8')
-    dump = re.search(r'^ac-helper: crash exception code=0xC0000005 .* op=system\.usage .*dump=(\S+\.dmp)$', line, re.M)
+    dump = re.search(r'^ac-helper: crash exception code=0xC0000005 .* op=system\.usage.*?^ac-helper: crash dump=(\S+\.dmp)$', line, re.M | re.S)
     checks.expect(code == 0xC0000005 and dump and (scratch / dump[1]).read_bytes()[:4] == b'MDMP',
                   'a crash ends the helper and leaves its line and a minidump', f'exit {code}, helper.log {line!a:.400}')
 

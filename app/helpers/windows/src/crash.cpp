@@ -19,7 +19,10 @@ using WriteDumpFn = BOOL(WINAPI*)(HANDLE, DWORD, HANDLE, MINIDUMP_TYPE, PMINIDUM
                                   PMINIDUMP_USER_STREAM_INFORMATION, PMINIDUMP_CALLBACK_INFORMATION);
 
 constexpr int kKeptDumps = 3;
-constexpr DWORD kDumpWaitMs = 15000;
+constexpr wchar_t kWriterFlag[] = L"--write-crash-dump";
+// The writer holds the crashed process suspended while it writes; past kWriterMs it ends both.
+constexpr DWORD kWriterMs = 10000;
+constexpr DWORD kDumpWaitMs = kWriterMs + 5000;
 constexpr DWORD kInvalidParameter = 0xC0000417;  // STATUS_INVALID_CRUNTIME_PARAMETER
 constexpr DWORD kFatalAppExit = 0x40000015;      // STATUS_FATAL_APP_EXIT, which abort reports
 // Stacks, thread times and the names of unloaded modules; no heap. What a thread's stack held is in it.
@@ -28,7 +31,7 @@ constexpr auto kDumpType =
 
 // The report allocates nothing, so it formats with wsprintf: the heap may be what broke.
 HANDLE g_stderr = nullptr;
-WriteDumpFn g_write_dump = nullptr;
+wchar_t g_exe[MAX_PATH] = {};
 wchar_t g_dir[MAX_PATH] = {};  // ends in a backslash; empty when stderr is not a file
 std::atomic<DWORD> g_reporter{0};
 thread_local const char* t_op = nullptr;
@@ -60,43 +63,73 @@ void make_room() {
 }
 
 struct DumpJob {
-    HANDLE file;
-    DWORD thread;
-    EXCEPTION_POINTERS* pointers;
-    BOOL written;
+    wchar_t command[2 * MAX_PATH + 100];
+    bool written;
 };
 
-DWORD WINAPI write_dump(void* arg) {
+DWORD WINAPI run_writer(void* arg) {
     auto* job = static_cast<DumpJob*>(arg);
-    MINIDUMP_EXCEPTION_INFORMATION exception{job->thread, job->pointers, FALSE};
-    job->written =
-        g_write_dump(GetCurrentProcess(), GetCurrentProcessId(), job->file, kDumpType, &exception, nullptr, nullptr);
+    STARTUPINFOW startup{sizeof startup};
+    PROCESS_INFORMATION writer;
+    if (!CreateProcessW(g_exe, job->command, nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &startup, &writer)) {
+        return 0;
+    }
+    DWORD code = 1;
+    job->written = WaitForSingleObject(writer.hProcess, kDumpWaitMs) == WAIT_OBJECT_0 &&
+                   GetExitCodeProcess(writer.hProcess, &code) && code == 0;
+    CloseHandle(writer.hThread);
+    CloseHandle(writer.hProcess);
     return 0;
 }
 
 // From a thread of its own: the faulting one may have little stack left.
 bool dump(EXCEPTION_POINTERS* pointers, wchar_t (&name)[48]) {
-    if (!g_dir[0] || !g_write_dump) return false;
+    static DumpJob job;  // one report per process
+    if (!g_dir[0] || !g_exe[0]) return false;
     make_room();
     SYSTEMTIME now;
     GetLocalTime(&now);
-    wsprintfW(name, L"ac-helper-%04u%02u%02u-%02u%02u%02u-%lu.dmp", now.wYear, now.wMonth, now.wDay, now.wHour,
-              now.wMinute, now.wSecond, GetCurrentProcessId());
+    wsprintfW(name, L"ac-helper-%04u%02u%02u-%02u%02u%02u-%lu.dmp", now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute,
+              now.wSecond, GetCurrentProcessId());
     wchar_t path[MAX_PATH];
     if (!in_dir(name, path)) return false;
-    HANDLE file = CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    wsprintfW(job.command, L"\"%s\" %s %lu %lu %Iu \"%s\"", g_exe, kWriterFlag, GetCurrentProcessId(), GetCurrentThreadId(),
+              reinterpret_cast<ULONG_PTR>(pointers), path);
+    HANDLE runner = CreateThread(nullptr, 0, run_writer, &job, 0, nullptr);
+    if (!runner) return false;
+    WaitForSingleObject(runner, kDumpWaitMs);
+    CloseHandle(runner);
+    return job.written;
+}
+
+DWORD WINAPI end_both(void* crashed) {
+    Sleep(kWriterMs);
+    TerminateProcess(crashed, 1);
+    TerminateProcess(GetCurrentProcess(), 1);
+    return 0;
+}
+
+// The writer: ac-helper.exe --write-crash-dump <process id> <thread id> <address of its EXCEPTION_POINTERS> <path>.
+bool write_dump(wchar_t** argv) {
+    const DWORD id = std::wcstoul(argv[2], nullptr, 10);
+    HANDLE crashed = OpenProcess(PROCESS_ALL_ACCESS, FALSE, id);
+    HMODULE help = LoadLibraryExW(L"dbghelp.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    auto write = help ? reinterpret_cast<WriteDumpFn>(GetProcAddress(help, "MiniDumpWriteDump")) : nullptr;
+    HANDLE watch = crashed && write ? CreateThread(nullptr, 0, end_both, crashed, 0, nullptr) : nullptr;
+    if (!watch) return false;
+    HANDLE file = CreateFileW(argv[5], GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE) return false;
-    DumpJob job{file, GetCurrentThreadId(), pointers, FALSE};
-    HANDLE writer = CreateThread(nullptr, 0, write_dump, &job, 0, nullptr);
-    if (writer) {
-        WaitForSingleObject(writer, kDumpWaitMs);
-        CloseHandle(writer);
-    } else {
-        write_dump(&job);
-    }
+    MINIDUMP_EXCEPTION_INFORMATION exception{
+        std::wcstoul(argv[3], nullptr, 10), reinterpret_cast<EXCEPTION_POINTERS*>(std::wcstoull(argv[4], nullptr, 10)), TRUE};
+    const bool written = write(crashed, id, file, kDumpType, &exception, nullptr, nullptr) != FALSE;
     CloseHandle(file);
-    if (!job.written) DeleteFileW(path);
-    return job.written != FALSE;
+    if (!written) DeleteFileW(argv[5]);
+    return written;
+}
+
+void say(const char* line, int length) {
+    DWORD wrote = 0;
+    if (g_stderr) WriteFile(g_stderr, line, static_cast<DWORD>(length), &wrote, nullptr);
 }
 
 int module_of(char* text, void* address) {
@@ -127,12 +160,11 @@ void report(const char* reason, EXCEPTION_POINTERS* pointers) {
         used += wsprintfA(line + used, " %s=0x%IX", how == 0 ? "read" : how == 8 ? "execute" : "write",
                           record->ExceptionInformation[1]);
     }
-    wchar_t name[48];
-    used += wsprintfA(line + used, " thread=%lu op=%s%s", me, t_op ? t_op : "none",
+    used += wsprintfA(line + used, " thread=%lu op=%s%s\n", me, t_op ? t_op : "none",
                       GetErrorMode() & SEM_NOGPFAULTERRORBOX ? " wer=off" : "");
-    used += wsprintfA(line + used, " dump=%S\n", dump(pointers, name) ? name : L"none");
-    DWORD wrote = 0;
-    if (g_stderr) WriteFile(g_stderr, line, static_cast<DWORD>(used), &wrote, nullptr);
+    say(line, used);  // before the dump, which may end the process
+    wchar_t name[48];
+    if (dump(pointers, name)) say(line, wsprintfA(line, "ac-helper: crash dump=%S\n", name));
 }
 
 __declspec(noinline) void report_here(const char* reason, DWORD code) {
@@ -165,9 +197,11 @@ void aborted(int) { report_here("abort", kFatalAppExit); }
 
 }  // namespace
 
-void crash_install() {
+void crash_install(int argc, wchar_t** argv) {
+    if (argc == 6 && std::wcscmp(argv[1], kWriterFlag) == 0) ExitProcess(write_dump(argv) ? 0 : 1);
     g_stderr = GetStdHandle(STD_ERROR_HANDLE);
     if (g_stderr == INVALID_HANDLE_VALUE) g_stderr = nullptr;
+    if (GetModuleFileNameW(nullptr, g_exe, MAX_PATH) >= MAX_PATH) g_exe[0] = L'\0';
     wchar_t path[MAX_PATH];
     DWORD length = g_stderr && GetFileType(g_stderr) == FILE_TYPE_DISK
                        ? GetFinalPathNameByHandleW(g_stderr, path, MAX_PATH, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS)
@@ -176,8 +210,6 @@ void crash_install() {
     if (cut) {
         cut[1] = L'\0';
         wcsncpy_s(g_dir, path, _TRUNCATE);
-        HMODULE help = LoadLibraryExW(L"dbghelp.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
-        if (help) g_write_dump = reinterpret_cast<WriteDumpFn>(GetProcAddress(help, "MiniDumpWriteDump"));
     }
     SetUnhandledExceptionFilter(unhandled);
     _set_invalid_parameter_handler(invalid_parameter);

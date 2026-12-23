@@ -248,7 +248,7 @@ void send_event(const char* name, json::Value data, const std::atomic<bool>& liv
 }
 
 int wmain(int argc, wchar_t** argv) {
-    crash_install();
+    crash_install(argc, argv);
     if (argc == 3 && std::wcscmp(argv[1], L"--console-of") == 0) return console_of(argv[2]);
     // Window and screen coordinates in physical pixels.
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
