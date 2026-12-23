@@ -32,7 +32,7 @@ const FIX = {
   row: '用 ui/SRow（窄列放进 SRowCompactScope）、ui/Row 或 ui/game 的行部件代替自绘行',
   dialog: '用 ui/Dialog、ui/Sheet 或 ui/game/Pop 代替自绘对话框',
   tab: '用 ui/Tabs、ui/game/GameTabs 或 ui/game/WikiTabs 代替自绘页签',
-  title: '用 ui/SecHead、ui/game/PanelHead 或 ui/game/MissionHead 代替自绘标题',
+  title: '用 ui/SecHead 或 ui/game/PanelHead 代替自绘标题',
   tag: '用 ui/StatusTag、ui/Pill、ui/EffectTag 或 ui/game/TechTag 代替自绘标签',
   card: '用 ui/Paper 或 ui/game/GameFrame 代替自绘卡片',
 };
@@ -45,7 +45,7 @@ const SHARED = {
   row: ['SRow', 'Row', 'OptionRow', 'KV', 'game/ClipRow', 'game/DarkRow', 'game/DeviceRow', 'game/DocRow', 'game/ExpandRow', 'game/MailRow', 'game/PalRow', 'game/ParamRow', 'game/PhraseRow', 'game/SideKV'],
   gameKey: ['game/ChainKey', 'game/CloseKey', 'game/CornerKey', 'game/FieldKey', 'game/MoreKey', 'game/RoundKey', 'game/WatchKey', 'game/YellowKey'],
   key: ['Btn', 'IconBtn'],
-  title: ['SecHead', 'game/PanelHead', 'game/MissionHead', 'game/SnsHead', 'game/PkgRow'],
+  title: ['SecHead', 'game/PanelHead', 'game/SnsHead', 'game/PkgRow'],
   tab: ['Tabs', 'game/GameTabs', 'game/WikiTabs'],
   dialog: ['Dialog', 'game/Pop'],
 };

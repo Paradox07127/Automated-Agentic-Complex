@@ -8,18 +8,11 @@
  "src/pages/chat/Chat.module.css src/ui/game/Ground.module.css 0a33690a2c1012a1",
  "src/pages/diag/Diag.module.css src/pages/trace/Bars.module.css 79ee13d48a6d584a",
  "src/pages/diag/Flow.module.css src/ui/game/GameFrame.module.css 29660328ab3c6a2e",
- "src/pages/diag/Proc.module.css src/ui/game/DeviceRow.module.css 5cc27ce0f3251704",
- "src/pages/diag/Proc.module.css src/ui/game/DeviceRow.module.css e6956d21bbc09710",
  "src/pages/settings/Outbound.module.css src/pages/settings/groups/KernelSteps.module.css 8b76e38fbebc4ff4",
  "src/pages/settings/band.module.css src/pages/settings/groups/Services.module.css a8b88df27103bb53",
  "src/pages/trace/Lanes.module.css src/pages/trace/Trace.module.css bd3c066bcc341203",
  "src/shell/CmdPalette.module.css src/ui/game/PalList.module.css 8834eef06f1a3717",
  "src/surfaces/desktop/CameraRoot.tsx src/surfaces/desktop/PhotoRoot.tsx d99e77ab51fc6e87",
  "src/surfaces/desktop/CameraRoot.tsx src/surfaces/desktop/ResizeRoot.tsx 8acc73a3a211239b",
- "src/surfaces/desktop/cards/FinalSettle.module.css src/surfaces/desktop/cards/Pending.module.css aa59651f7303e5c9",
- "src/ui/Fold.module.css src/ui/game/ExpandRow.module.css 4dfde8f839b0ff55",
- "src/ui/Select.tsx src/ui/game/Stepper.tsx 99f81fad520aae99",
- "src/ui/TimeField.tsx src/ui/game/Stepper.tsx bac8a2e9bc4796de",
- "src/ui/game/CloseKey.module.css src/ui/game/RoundKey.module.css f3bc59cb3a8af5e0",
- "src/ui/game/CloseKey.module.css src/ui/game/RoundKey.module.css f41c63b871d030c3"
+ "src/surfaces/desktop/cards/FinalSettle.module.css src/surfaces/desktop/cards/Pending.module.css aa59651f7303e5c9"
 ]
