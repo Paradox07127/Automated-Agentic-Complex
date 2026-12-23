@@ -173,7 +173,7 @@ class HistoryTest(unittest.TestCase):
                 self.db.execute("INSERT INTO task_events (task_id, seq, kind, at) VALUES (?, 1, 'done', 0)",
                                 ("character-" + run_id,))
                 self.db.execute("INSERT INTO memory_agent_runs (run_id, backend, model, character_id, started_at, state,"
-                                " prompt_version, input_sha256) VALUES (?, '', '', 'aster', 0, 'done', 'conversation-v2', '')",
+                                " prompt_version, input_sha256) VALUES (?, '', '', 'aster', 0, 'done', 'conversation', '')",
                                 (run_id,))
                 self.db.execute("INSERT INTO memory_agent_events (run_id, seq, at, event, metadata)"
                                 " VALUES (?, 1, 0, 'reply', '{}')", (run_id,))

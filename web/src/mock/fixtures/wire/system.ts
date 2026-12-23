@@ -198,7 +198,7 @@ export const WIRE_DIAG_CONNECTIONS: WireDiagConnections = {
   agentd: { started_at: isoAt(13, 20), epoch: 7 },
   tts: WIRE_TTS.unreachable,
   browser: { last_message_at: isoAt(14, 31) },
-  avatar: { speech_readers: 1, heartbeat_at: null },
+  avatar: { speech_readers: 1 },
 };
 
 /** `GET /state` observation block: nothing paused. */

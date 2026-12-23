@@ -36,10 +36,8 @@ export interface AvatarDetails {
 export interface AvatarAction {
   id: string;
   label: string;
-  /** The saved switch, else `defaultEnabled`. */
+  /** The saved switch, else the package's. */
   enabled: boolean;
-  /** Whether the action is on while the user's table lacks it. */
-  defaultEnabled?: boolean;
   /** Group the action belongs to. */
   section?: string;
   /** The character package lacks this action. */
@@ -48,7 +46,6 @@ export interface AvatarAction {
   requiredReason?: string;
   trigger?: string | null;
   durationS?: number | null;
-  isNew?: boolean;
   missingReason?: string | null;
   playable?: boolean;
   /** C3 `motion_media`: the media tracks the renderer plays with it; only on actions that have them. */

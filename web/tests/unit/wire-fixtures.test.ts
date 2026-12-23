@@ -29,8 +29,8 @@ it('every body the fake reads out fits its route’s schema', async () => {
   expect(faults).toEqual([]);
 });
 
-it.each([['', 'desktop-presence.json'], ['?demo=empty', 'desktop-presence-idle.json']])('her presence on the desktop%s fits %s', async (query, name) => {
-  vi.stubGlobal('location', { hash: `#/${query}` });
-  const presence = await new Promise<{ role: unknown }>((resolve) => createFakeBridge({ surface: 'stack', still: true }).desktop.onPresence((p) => resolve(p as { role: unknown })));
-  expect(problems(schema(name), query ? { role: presence.role } : JSON.parse(JSON.stringify(presence)))).toEqual([]);
+it('her presence on the desktop fits its schema', async () => {
+  vi.stubGlobal('location', { hash: '#/' });
+  const presence = await new Promise((resolve) => createFakeBridge({ surface: 'stack', still: true }).desktop.onPresence(resolve));
+  expect(problems(schema('desktop-presence.json'), JSON.parse(JSON.stringify(presence)))).toEqual([]);
 });

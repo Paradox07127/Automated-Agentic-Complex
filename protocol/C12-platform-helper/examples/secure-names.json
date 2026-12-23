@@ -1,5 +1,5 @@
 {
-  "description": "The title and description of a control one types in (macOS AXTextField, Windows Edit: Name and HelpText) and whether ops.json's secure_keywords make it a password control. Both helpers' rules and protocol/tools/tests are tested against it.",
+  "description": "The title and description of a control one types in (macOS AXTextField, Windows Edit: Name and HelpText) and whether ops.json's secure_keywords make it a password control. Both helpers' rules are tested against it.",
   "cases": [
     {"title": "PIN", "secure": true},
     {"title": "PIN:", "secure": true},

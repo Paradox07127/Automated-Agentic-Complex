@@ -355,7 +355,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 - 作用：她头边的气泡：审批纸卡、她的话或想法、通知条（提醒、失败、结果、用量、语音提示）。一次按优先级显示一件。她的话由 `bubble/Talk.tsx` 一个组件画：短的一句是小气泡，放不下、连着第二句或回复时，同一个元素展开成对话窗；对话记录在 `bubble/useTalkLog.ts`，窗的部件是 `ui/game/CommFloat`。快速输入在同一处打开。气泡也画卡片栈的 `AvatarLoading` 和 `VoiceHint` 卡。
 - 入口：`stack.html#/bubble`，`BubbleRoot.tsx`；子目录 `bubble/`。
-- 数据：agentd `/desktop/inbox/unread`、`/feed`、`/turn/cancel`、`/feedback`、`/say`、`/agent/scopes`、`/character/runtime`、`POST /commitments/:id/seen`（提醒卡关闭时）；`/desktop/presence` 由原生经桥 `desktop.onPresence` 推来（`hooks/usePresence`）；桥 `desktop.onCommand`、`desktop.say`、`desktop.action`、`feed.subscribe`、`stack.collapse`、`window.releaseKey`、`window.openMain`、`avatar.stopSpeech`、`character.list`；localStorage `ef.bubble.shownThoughts`（`bubble/shownThoughts.ts`）；`data/reminders`。
+- 数据：agentd `/desktop/inbox/unread`、`/feed`、`/turn/cancel`、`/feedback`、`/say`、`/agent/scopes`、`/character/runtime`、`POST /commitments/:id/seen`（提醒卡关闭时）；`/desktop/presence` 由原生经桥 `desktop.onPresence` 推来（`hooks/usePresence`）；桥 `desktop.onCommand`、`desktop.say`、`desktop.action`、`feed.subscribe`、`stack.collapse`、`window.releaseKey`、`window.openMain`、`avatar.stopSpeech`、`character.list`；`data/reminders`。
 - 测试：单测 `comm-reducer`、`quick-input-voice`、`selection-actions`；e2e `bubble`、`command-ring`、`shell-appearance`、`desktop-panels`。
 
 #### `camera`

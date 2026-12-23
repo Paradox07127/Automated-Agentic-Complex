@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopAnchor, type DockReason, type SayReplyTo, type UnreadItem } from '../../bridge';
 import { AgentdCallError, get, post, seg } from '../../bridge/agentd';
@@ -24,7 +24,6 @@ import { ConfirmCard } from './bubble/ConfirmCard';
 import { DropCard } from './bubble/DropCard';
 import { NoticeStrip, StripOut, type NoticeTone } from './bubble/NoticeStrip';
 import { pickShown, type Shown } from './bubble/rank';
-import { keepShownThought, shownThoughts } from './bubble/shownThoughts';
 import { isLong, Talk } from './bubble/Talk';
 import { sayOrWhy } from './bubble/why';
 import { useBubbleCards } from './bubble/useBubbleCards';
@@ -33,7 +32,7 @@ import { useCollapse } from './bubble/useCollapse';
 import { useQuickInput, type SentLine } from './bubble/useQuickInput';
 import { useHold, useSpeech } from './bubble/useSpeech';
 import { saidBar, useTalkLog, type Heard, type HerRow } from './bubble/useTalkLog';
-import { asksFeedback, ERROR_MS, failedThere, isLive, lingerMs, type Bar } from './comm/commReducer';
+import { asksFeedback, ERROR_MS, failedThere, isLive, isThought, lingerMs, type Bar } from './comm/commReducer';
 import { Subtitle } from './comm/Subtitle';
 import { useActiveCharacter } from './hooks/useActiveCharacter';
 import { useAnchor } from './hooks/useAnchor';
@@ -43,10 +42,8 @@ import { useContentSize } from './hooks/useContentSize';
 import { useDeskPage } from './hooks/useDeskPage';
 import { useDesktopState } from './hooks/useDesktopState';
 import { useMountedLog } from './hooks/useMountedLog';
-import { usePresence } from './hooks/usePresence';
 import { useRegions } from './hooks/useRegions';
 import { reasonOrOff } from './reason';
-import { readPresence } from './tags/presence';
 import bubble from './bubble/Bubble.module.css';
 import styles from './BubbleRoot.module.css';
 
@@ -138,8 +135,6 @@ export function BubbleRoot() {
     pips: { voice: s.pips.voice }, away: s.away,
   });
   const plugins = usePlugins();
-  const pushed = usePresence();
-  const { thought: latest } = useMemo(() => readPresence(pushed), [pushed]);
   const input = useQuickInput();
   const { notice, unfold, again, setAgain } = useCommands();
   // Feedback stays attached to the originating line as the bubble content changes.
@@ -147,7 +142,7 @@ export function BubbleRoot() {
   // Her own lines and thoughts the user saw, and those already gone unread: not again.
   const seen = useRef(new Set<string>());
   const reported = useRef(new Set<string>());
-  // The utterance that says each line or thought.
+  // The utterance that says each line.
   const voiceOf = useRef(new Map<string, string>());
   // Lines whose 停止 is on its way, and those agentd answered not_stopped: it answers a repeat on them as if it spared the line.
   const stops = useRef(new Set<string>());
@@ -273,17 +268,13 @@ export function BubbleRoot() {
     if (b.phase !== 'error' && asksFeedback(b.reason)) void feedback(b.id, 'dismissed').catch(logError);
     dispatch({ type: 'close', id: b.id });
   };
+  const itemOf = (b: Bar): UnreadItem => ({ kind: isThought(b) ? 'thought' : 'line', id: b.id, text: b.text });
   /** Her own line or thought put away unseen goes to agentd's 未读, which the status chip counts. */
   const putUnread = (item: UnreadItem) => post('/desktop/inbox/unread', item).then(() => void reported.current.add(item.id));
   const unseen = (id: string) => !seen.current.has(id) && !reported.current.has(id)
     && state?.playback?.[voiceOf.current.get(id) ?? ''] !== 'ended';
   const docked = anchor.docked && SUBTITLE.includes(anchor.docked) ? anchor.docked : null;
   const due = cards.reminder;
-
-  // A thought pops up once: a thought already shown, here or on an earlier page, or put away, does not come back.
-  const [goneThoughts, setGoneThoughts] = useState<ReadonlySet<string>>(() => new Set(shownThoughts()));
-  const dropThought = (id: string) => setGoneThoughts((s) => new Set([...s, id]));
-  const thought = latest && !goneThoughts.has(latest.id) ? latest : null;
 
   // A 屏幕识读 receipt and the push-to-talk card while she listens draw nothing: the status column shows them.
   const lookId = cards.look?.id ?? null;
@@ -301,16 +292,16 @@ export function BubbleRoot() {
     void collapseCard(id).catch(logError);
   };
 
+  const thinks = bar && isThought(bar) ? bar : null;
   // What may show, by rank (lower first) and in order within a rank: her line being said, a due reminder, a failure, her
-  // said line, a reopened unread or a thought, then a result, usage or a voice hint.
+  // said line or thought, a reopened unread, then a result, usage or a voice hint.
   const playing = bar?.utterance != null && state?.playback?.[bar.utterance] === 'playing';
-  const barRank = bar?.phase === 'thinking' || bar?.phase === 'streaming' || playing ? 3 : bar?.phase === 'error' ? 5 : 6;
+  const barRank = !thinks && (bar?.phase === 'thinking' || bar?.phase === 'streaming' || playing) ? 3 : bar?.phase === 'error' ? 5 : 6;
   const ranked: [string | false | null, number][] = [
     [due && `card:${due.id}`, 4],
     [cards.failed && `card:${cards.failed.id}`, 5],
     [bar && (!quiet || bar.phase === 'error') && `line:${bar.id}`, barRank],
     [again && `again:${again.kind}:${again.id}`, 6],
-    [!quiet && !bar && thought && `thought:${thought.id}`, 6],
     [cards.done && `card:${cards.done.id}`, 7],
     [cards.usage && `card:${cards.usage.id}`, 7],
     [cards.brief && `card:${cards.brief.id}`, 7],
@@ -318,7 +309,7 @@ export function BubbleRoot() {
   ];
   // Docked, only her line draws (in the subtitle bar), so nothing else may take its place and stop its time.
   const queue = ranked
-    .filter((e): e is [string, number] => typeof e[0] === 'string' && !putAway.has(e[0]) && (!docked || e[0].startsWith('line:')))
+    .filter((e): e is [string, number] => typeof e[0] === 'string' && !putAway.has(e[0]) && (!docked || (e[0].startsWith('line:') && !thinks)))
     .sort((a, b) => a[1] - b[1]);
   const showing = useRef<Shown>({ pick: null, waited: new Map() });
   showing.current = pickShown(queue, showing.current.pick, showing.current.waited);
@@ -336,19 +327,17 @@ export function BubbleRoot() {
   const ranOut = bar?.phase === 'fading' && !lineShown ? bar : null;
   useEffect(() => {
     if (!ranOut) return;
-    const { id, text, reason } = ranOut;
-    if (id === lingered.current && asksFeedback(reason) && unseen(id)) void putUnread({ kind: 'line', id, text }).catch(logError);
+    if (ranOut.id === lingered.current && asksFeedback(ranOut.reason) && unseen(ranOut.id)) void putUnread(itemOf(ranOut)).catch(logError);
   }, [ranOut?.id]);
-  const forgotten = useRef<readonly string[]>([]);
-  for (const c of deleted) if (!forgotten.current.includes(c)) talk.forget(c);
-  forgotten.current = deleted;
+  const forgotten = useRef(0);
+  for (const c of deleted.slice(forgotten.current)) talk.forget(c);
+  forgotten.current = deleted.length;
   const head = useActiveCharacter()?.head ?? null;
   const beforeSeen = useRef<readonly Bar[]>([]);
   const fresh = before.filter((b) => !beforeSeen.current.includes(b));
   beforeSeen.current = before;
   const reopened = again && pick === `again:${again.kind}:${again.id}` ? again : null;
-  const thinks = thought && pick === `thought:${thought.id}` ? thought : null;
-  const current = lineShown ? bar.id : (reopened ?? thinks)?.id ?? null;
+  const current = lineShown ? bar.id : reopened?.id ?? null;
   // With 对话气泡 off she is heard while the user writes to her, and a failed line always.
   const hearing = !quiet || typing;
   // A line of the talk keeps its record to its end, shown or not.
@@ -357,9 +346,8 @@ export function BubbleRoot() {
   // A line 停止 cut before its first word leaves no bar to end it.
   const ends = typing ? talk.rows().flatMap((r) => (r.kind === 'her' && isLive(r.bar) && cut.has(r.bar.id) && !lines.some((b) => b.id === r.bar.id) ? [{ ...r.bar, phase: 'interrupted' as const }] : [])) : [];
   const heard: Heard[] = [
-    ...[...ends, ...lines].map((b) => ({ of: 'line' as const, bar: b })),
+    ...[...ends, ...lines].map((b) => ({ of: itemOf(b).kind, bar: b })),
     ...(reopened ? [{ of: reopened.kind, bar: saidBar(reopened.id, reopened.text) }] : []),
-    ...(thinks ? [{ of: 'thought' as const, bar: saidBar(thinks.id, thinks.text) }] : []),
   ];
   const log = talk.hear(heard, typing);
   // A thinking line that never said a word has no row once something else is said.
@@ -428,6 +416,10 @@ export function BubbleRoot() {
       return event(brief.id, brief.title, lingerMs(brief.title + (brief.body ?? '')), { tone: 'done', icon: 'narrate', word: t('bubble.kind.brief'), sub: brief.body, time: formatClock(brief.at) });
     if (hint && pick === `card:${hint.id}`)
       return { main: <VoiceHintStackCard card={hint} act={act} />, text: hint.title, strip: { tone: 'warn', icon: hint.phase === 'mic_denied' ? 'mic' : 'voice', word: t('plugins:voice') } };
+    if (lineShown && thinks) {
+      const own = itemOf(thinks);
+      return { text: thinks.text, replyTo: { kind: 'thought', id: thinks.id }, vote: voteOn(thinks.id), onClose: () => closeLine(thinks), ms: lingerMs(thinks.text), own, wide: Boolean(thinks.offer && thinks.reply) };
+    }
     if (lineShown) {
       if (bar.phase === 'thinking') return { text: '', line: true, wide: true };
       if (bar.phase === 'error') return { text: bar.text, onClose: () => closeLine(bar), line: true, wide: true };
@@ -444,33 +436,17 @@ export function BubbleRoot() {
         wide: !spoken,
       };
     }
-    if (thinks) {
-      const { id, text } = thinks;
-      return {
-        text,
-        replyTo: { kind: 'thought', id },
-        vote: voteOn(id),
-        onClose: () => {
-          void feedback(id, 'dismissed').catch(logError);
-          dropThought(id);
-        },
-        ms: lingerMs(text),
-        own: { kind: 'thought', id, text },
-        wide: Boolean(thinks.offer && thinks.reply),
-      };
-    }
     return null;
   })();
   const { text = '', strip, one, main, replyTo, vote = null, line = false } = say ?? {};
-  const stop = line || typing ? (bar && stopOf(bar)) ?? (side && stopOf(side)) : null;
+  const stop = line || typing ? (bar && !thinks && stopOf(bar)) || (side && stopOf(side)) : null;
   // The window stays longer for each line above the newest.
   const stay = resting ? REST_MS : say?.ms != null && windowed && !strip ? Math.min(MAX_TALK_MS, say.ms + TALK_ROW_MS * (lately - 1)) : say?.ms;
   /** Her rows the user has read go for good. */
   const putRows = (rows: readonly HerRow[]) => {
     for (const r of rows) {
       seen.current.add(r.bar.id);
-      if (r.of === 'thought') dropThought(r.bar.id);
-      else dispatch({ type: 'close', id: r.bar.id });
+      dispatch({ type: 'close', id: r.bar.id });
     }
   };
   /** ✕, or nothing typed for a while: all of the talk goes at once, and her next line starts alone. Over the input, a line
@@ -491,11 +467,8 @@ export function BubbleRoot() {
     ? herRows.filter((r) => r.of === 'thought' || asksFeedback(r.bar.reason)).map((r) => ({ kind: r.of, id: r.bar.id, text: r.bar.text }))
     : say?.own ? [say.own] : [];
 
-  // Her voice says her line in its own utterance; a thought's utterance is not named, and no line plays while it shows.
   for (const b of [...before, bar]) if (b?.utterance) voiceOf.current.set(b.id, b.utterance);
-  const saying = thinks ? Object.entries(state?.playback ?? {}).find(([, p]) => p === 'playing')?.[0] : undefined;
-  if (thinks && saying) voiceOf.current.set(thinks.id, saying);
-  const voicing = line ? heldForVoice : saying != null;
+  const voicing = lineShown && heldForVoice;
   // Shown for its whole time, she is seen by a user at the computer. For one who is away her own lines and thoughts go
   // unread first; one agentd did not keep stays until its next time.
   const keepUnread = () => {
@@ -507,7 +480,7 @@ export function BubbleRoot() {
   const awayKey = resting ? 'rest' : stay != null ? pick : null;
   const away = awayKey == null || stay == null || cards.drop || confirm || (docked && !line) ? null : { key: awayKey, ms: stay };
   const { collapsed, timer } = useCollapse(away, still, hovered || subHover.hovered || typing, voicing, keepUnread);
-  // What went away stays away: a thought by its id, her line out of the reducer, a stack card in native's history.
+  // What went away stays away: her line out of the reducer, a stack card in native's history.
   useEffect(() => {
     if (!collapsed || awayKey == null) return;
     if (awayKey === 'rest') setRest(false);
@@ -516,20 +489,13 @@ export function BubbleRoot() {
     if (awayKey.startsWith('card:')) putCard(awayKey.slice('card:'.length));
   }, [collapsed, awayKey]);
 
-  // With 对话气泡 off, a finished line of hers and a new thought leave at once; one of her own goes unread.
+  // With 对话气泡 off, a finished line of hers leaves at once; one of her own goes unread.
   const quietLine = quiet && !typing && bar?.phase === 'linger' ? bar : null;
   useEffect(() => {
     if (!quietLine) return;
-    if (asksFeedback(quietLine.reason)) void putUnread({ kind: 'line', id: quietLine.id, text: quietLine.text }).catch(logError);
+    if (asksFeedback(quietLine.reason)) void putUnread(itemOf(quietLine)).catch(logError);
     dispatch({ type: 'close', id: quietLine.id });
   }, [quietLine?.id, dispatch]);
-  const quietThought = quiet && !typing ? thought : null;
-  useEffect(() => {
-    if (!quietThought) return;
-    void putUnread({ kind: 'thought', id: quietThought.id, text: quietThought.text }).catch(logError);
-    keepShownThought(quietThought.id);
-    dropThought(quietThought.id);
-  }, [quietThought?.id]);
 
   const said = say != null && !collapsed;
   const ownIds = owns.map((o) => o.id).join('\n');
@@ -538,15 +504,6 @@ export function BubbleRoot() {
   useEffect(() => {
     if (said && ownIds && (hovered || typing) && !covered) for (const id of ownIds.split('\n')) seen.current.add(id);
   }, [said, ownIds, hovered, typing, covered]);
-  // A thought shown once, then replaced or put away, does not come back.
-  const showingThought = said && !covered && pick?.startsWith('thought:') ? pick.slice('thought:'.length) : null;
-  const lastThought = useRef<string | null>(null);
-  useEffect(() => {
-    const was = lastThought.current;
-    lastThought.current = showingThought;
-    if (showingThought != null) keepShownThought(showingThought);
-    if (was != null && was !== showingThought) dropThought(was);
-  }, [showingThought]);
   const alert = (words: string | null) => words && <p className={bubble.err} role="alert">{words}</p>;
   const stopNote = stopped && <p className={bubble.note} role="status">{t('common:status.stopped')}</p>;
   const decideLine = decideNote && (decideNote.danger ? alert(decideNote.text) : <p className={bubble.note} role="status">{decideNote.text}</p>);
@@ -567,7 +524,7 @@ export function BubbleRoot() {
           {notice.text}
         </p>
       )}
-      {preparing && lineShown && <p className={bubble.note} role="status">{t('bubble.voicePreparing')}</p>}
+      {preparing && lineShown && !thinks && <p className={bubble.note} role="status">{t('bubble.voicePreparing')}</p>}
       {replyTo && voteFailed(replyTo.id)}
       {alert(actionError)}
       {stopNote}
@@ -622,7 +579,7 @@ export function BubbleRoot() {
         head={head}
         rows={rows}
         current={current}
-        thought={thought}
+        thought={thinks}
         onOverflow={() => setOver(current)}
         go={go}
         retryOf={retryOf}
@@ -668,7 +625,7 @@ export function BubbleRoot() {
   }, [leaving]);
   const shown = body ?? last.current;
   // A fixed size per mode, the card at its top (at its bottom above her): native resizes the panel only when the mode changes.
-  const subtitled = docked && bar && !typing && !quiet;
+  const subtitled = docked && bar && !thinks && !typing && !quiet;
   // Only her line alone runs free in the subtitle; an approval under it keeps its size.
   const sized = shown && !(subtitled && lastMode.current === 'text') ? lastMode.current : null;
   const sizing = sized ? panelSize(sized) : undefined;

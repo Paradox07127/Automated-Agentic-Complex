@@ -217,7 +217,7 @@ class DiagnosticsMixin:
                         if models is not None and self.voice_kind == "breeze_cpp" else None,
                         "unloaded": handoff is not None and handoff.unloaded()},
                 "browser": {"last_message_at": wall(self._browser_at) if self._browser_at else None},
-                "avatar": {"speech_readers": self.speech_readers, "heartbeat_at": None}}
+                "avatar": {"speech_readers": self.speech_readers}}
 
     def _diag_behavior(self):
         state = self.spatial.diag()

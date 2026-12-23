@@ -14,12 +14,19 @@ from types import SimpleNamespace
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
 from character import pack_rows
-from character.outfit_reasons_generated import IMPORT_REASONS
 from character_library import Library, PackageError, read_json, relative, write_json
 from infra.platform import lock_file, plain_path
 from motion.zip_import import Failure, fail
 from motion_tool import Progress, content_module, now, on_stage
 
+# Each has its own text in web/src/pages/character/labels.ts.
+IMPORT_REASONS = (
+    "unsupported_mod", "merged_skeleton", "unsafe_path", "unmapped_component", "missing_channel", "texture_mismatch",
+    "nothing_to_import", "not_this_character", "unsupported_texture_format", "unsupported_geometry",
+    "geometry_invalid", "channel_unresolved", "geometry_too_large", "ambiguous_ini", "absent_template_mesh",
+    "absent_template_submesh", "index_format", "unknown_bone", "duplicate_bone", "duplicate_submesh",
+    "skin_matrices_layout", "channel_size", "texture_size", "buffer_size", "mod_too_large",
+)
 STAGES = (("read", .2), ("compose", .25), ("write", .25), ("publish", .3))
 
 

@@ -36,7 +36,7 @@ import ops from '../../../../protocol/ui-bridge/ops.json' with { type: 'json' };
 import onboardingOps from '../../../../protocol/ui-bridge/onboarding-ops.json' with { type: 'json' };
 import { createDispatcher } from './agentd';
 import { fakeCharacterImport } from './characterImport';
-import { createFakeDesktop, inboxRoutes } from './desktop';
+import { createFakeDesktop, demoThought, inboxRoutes } from './desktop';
 import { playOnce, replyScript } from './feed';
 import { createFakeGuide } from './guide';
 import { busyFailure, busyReply, fakeImports } from './imports';
@@ -319,6 +319,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     feed: {
       subscribe: (onEvent) => {
         listeners.add(onEvent);
+        const thought = demoThought(hashQuery().get('demo'));
+        if (thought) queueMicrotask(() => listeners.has(onEvent) && onEvent(thought));
         const offTable = onTableChange((game) => onEvent({ event: TABLE_EVENT, id: null, data: JSON.stringify({ cause: 'timeout', game }) }));
         return () => {
           listeners.delete(onEvent);
@@ -493,7 +495,6 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
             fps: 30,
             finger_lateral_max_deg: 0.0,
             self_collision_frames: 0,
-            stance_hover_mm: 4.5,
             foot_slide_mm_per_step: 2.1,
             finite: true,
           },

@@ -269,16 +269,12 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
     (id: string) => {
       const was = kernel;
       const k = kernels?.find((x) => kernelId(x) === id);
-      // A model and an effort belong to the kernel they were picked on.
-      const own = { provider: '', model: '', effort: null };
-      const pi: Partial<WireRuntimeSettings> = { ...own, backend: 'pi', runtime_source: 'bundled', auth_source: piAuth.current };
+      const pi: Partial<WireRuntimeSettings> = { backend: 'pi', auth_source: piAuth.current };
       const body: Partial<WireRuntimeSettings> = k
         ? {
-            ...own,
             backend: k.backend,
-            runtime_source: 'local',
             auth_source: k.state === 'signed_out' && k.backend !== 'acp' ? 'product_login' : 'existing_login',
-            ...(k.acp_agent ? { acp_agent: k.acp_agent, acp_launcher: 'local' as const } : {}),
+            ...(k.acp_agent && { acp_agent: k.acp_agent }),
           }
         : pi;
       const failed = (e: unknown) => notify({ message: i18next.t('onboarding:save.kernelFailed', { reason: failure(e).text }), severity: 'danger' });

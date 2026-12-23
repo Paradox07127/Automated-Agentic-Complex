@@ -285,20 +285,9 @@ export function runtimeBody(w: WireRuntimePublic, changes: Vals, handles: Handle
     const v = { ...runtimeVals(w), ...changes };
     patch.unpriced_usd_per_mtok = { input: Number(v.unpricedIn), output: Number(v.unpricedOut) };
   }
-  // agentd refuses Codex, ACP and Claude Code with the bundled source; Codex takes no provider but OpenAI and no 本机无需密钥.
-  const implied: Record<string, unknown> =
-    patch.backend === 'acp' || patch.backend === 'claude'
-      ? { runtime_source: 'local', auth_source: 'existing_login', provider: '' }
-      : patch.backend === 'codex'
-        ? { runtime_source: 'local', ...(w.provider === 'openai' ? {} : { provider: '' }), ...(w.auth_source === 'local_no_auth' ? { auth_source: 'existing_login' } : {}) }
-        : patch.backend
-          ? { runtime_source: 'bundled', ...(w.auth_source === 'product_login' ? { auth_source: 'api_key' } : {}) }
-          : {};
-  for (const [key, v] of Object.entries(implied)) if (!(key in patch)) patch[key] = v;
-  // Only DeepSeek Harness runs on another auth source than the agent's own login.
-  if (patch.acp_agent != null && patch.acp_agent !== 'deepseek-harness') patch.auth_source = 'existing_login';
-  // On a switch agentd fills what is left out from the kernel's last use, so even a value equal to the old kernel's is sent.
-  return patch.backend && patch.backend !== w.backend ? (patch as Partial<WireRuntimeSettings>) : runtimeSettings(w, patch as Partial<WireRuntimeSettings>);
+  // On a switch agentd fills what is left out for the picked engine, so even a value equal to the old one's is sent.
+  const switched = ('backend' in patch && patch.backend !== w.backend) || ('acp_agent' in patch && patch.acp_agent !== w.acp_agent);
+  return switched ? (patch as Partial<WireRuntimeSettings>) : runtimeSettings(w, patch as Partial<WireRuntimeSettings>);
 }
 
 /** POST /model/settings: the provider always and the connection keys that changed. */

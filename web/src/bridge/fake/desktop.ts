@@ -1,6 +1,6 @@
 import type { PendingItem } from '../../domain';
 import type { DesktopInboxResponse, DesktopPresenceResponse } from '../agentd-routes.generated';
-import type { CmdMode, DesktopAnchor, DesktopCommand, DesktopPanel, DesktopState, AgenticComplexBridge, Unsubscribe } from '../protocol';
+import type { CmdMode, DesktopAnchor, DesktopCommand, DesktopPanel, DesktopState, AgenticComplexBridge, StreamEvent, Unsubscribe } from '../protocol';
 import { CHARACTERS, PENDING, PRESENCE_ROLE, SESSION_STATUS, SESSIONS } from '../../mock/fixtures';
 import { demoPlugins } from '../../mock/settings';
 import { atS, NOW } from '../../mock/fixtures/clock';
@@ -44,9 +44,16 @@ export function inboxRoutes(publish: (inbox: DesktopInboxResponse) => void): Moc
   ];
 }
 
+const THOUGHTS: Record<string, { line_id: string; text_delta: string; offer?: string; reply?: string }> = {
+  thought: { line_id: 'd-bubble-thought', text_delta: '测试又红了，像是同一个超时。', offer: '帮我看看', reply: '好，帮我看看报错' },
+  passage: { line_id: 'd-bubble-passage', text_delta: '那份日志我看完了，'.repeat(14) },
+};
+
 /** `demo=thought`: her thought with an offer, for the bubble; `demo=passage`: one longer than the bubble holds. */
-const THOUGHT: DesktopPresenceResponse['thought'] = { id: 'd-bubble-thought', text: '测试又红了，像是同一个超时。', offer: '帮我看看', reply: '好，帮我看看报错', reason: 'error', at: 0, session_id: null };
-const PASSAGE = { ...THOUGHT, id: 'd-bubble-passage', text: '那份日志我看完了，'.repeat(14), offer: null, reply: null };
+export function demoThought(demo: string | null): StreamEvent | null {
+  const thought = hashPanel() === 'bubble' && THOUGHTS[demo ?? ''];
+  return thought ? { event: 'line', id: null, data: JSON.stringify({ ...thought, final: true, cancelled: false, error: null, lane: 'character', reason: { code: 'thought' }, conversation_id: 'thoughts' }) } : null;
+}
 
 /**
  * She stands settled at the right of one screen; the bubble and her hover buttons sit on her left, the command layer
@@ -125,7 +132,6 @@ export function createFakeDesktop(
       agent: { state: 'working', since: PRESENCE_ROLE.since / 1000, count: 1 },
       focus: null,
       proactive_speech: true,
-      thought: demo() === 'thought' ? THOUGHT : demo() === 'passage' ? PASSAGE : null,
       voice: { muted: false },
       observation: { active: false },
     };

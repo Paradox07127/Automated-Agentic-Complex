@@ -9,7 +9,6 @@ import { Btn } from '../../../ui/Btn';
 import { Icon } from '../../../ui/Icon';
 import { CommFace, CommPlate, CommRule, CommTitle } from '../../../ui/game';
 import { isLive, type Bar } from '../comm/commReducer';
-import type { PresenceThought } from '../tags/presence';
 import { Acts, CloseAct, StopAct, type ActsProps } from './Acts';
 import { Speech } from './Speech';
 import { Thought } from './Thought';
@@ -54,8 +53,8 @@ export interface TalkProps {
   rows: readonly TalkRow[];
   /** The id of what she says now. */
   current: string | null;
-  /** Her latest thought, whose row carries its offer. */
-  thought: PresenceThought | null;
+  /** The thought she has now, whose row carries its offer. */
+  thought: Bar | null;
   /** `current` has more than the bubble holds. */
   onOverflow: () => void;
   go: (to: NavTarget) => void;

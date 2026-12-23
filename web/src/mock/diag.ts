@@ -241,7 +241,7 @@ function eventsOf(r: WireTraceTurn, withText: boolean): WireTraceEvent[] {
       out.push(
         ['model.first_token', at(0.4)],
         ['model.finished', at(0.6), { model: 'claude-sonnet-4-5', input_tokens: 4200, output_tokens: 180, stop_reason: 'end_turn' }, 'ok', at(0.6) - at(0.12)],
-        ['line.parsed', at(0.62), { line_id: r.turn_id, intents: [], target: null, first_sentence_only: false }],
+        ['line.parsed', at(0.62), { line_id: r.turn_id, intents: [] }],
         ['speech.requested', at(0.65), { speech_id: `sp-${r.trace_id}`, line_id: r.turn_id }],
         ['speech.first_audio', at(0.72), { speech_id: `sp-${r.trace_id}` }],
         ['playback.started', at(0.75), { speech_id: `sp-${r.trace_id}` }],

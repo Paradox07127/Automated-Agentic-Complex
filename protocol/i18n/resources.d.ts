@@ -243,12 +243,7 @@ export interface Resources {
       "idCard": "[已遮蔽:身份证]",
       "ssn": "[已遮蔽:社会安全号]",
       "card": "[已遮蔽:银行卡]",
-      "address": "[已遮蔽:地址]",
-      "shellCredential": "[凭据已遮蔽]",
-      "shellValue": "[已遮蔽]",
-      "shellSecret": "[密钥已遮蔽]",
-      "shellEmail": "[邮箱已遮蔽]",
-      "shellPhone": "[电话已遮蔽]"
+      "address": "[已遮蔽:地址]"
     }
   };
   "appMain": {
@@ -6328,8 +6323,9 @@ export interface Resources {
         "provider_unreachable": "无法连接模型服务",
         "provider_request_failed": "模型服务返回了错误。请稍后再试；一直失败时请检查所选模型和 API Key",
         "sign_in_pending": "已有登录流程进行中",
-        "hook_file_unavailable": "后台服务未找到该工具的配置文件",
-        "hook_settings_unreadable_or_changed": "配置文件正被其他程序占用或修改",
+        "hook_file_unavailable": "后台服务未找到该工具的配置文件，请重启后台服务后重试",
+        "hook_settings_unreadable_or_changed": "配置文件无法解析，或正被其他程序修改。请检查该文件后重试",
+        "hook_settings_write_failed": "无法读取或写入配置文件，请检查文件权限后重试",
         "invalid_scope": "所选文件夹不可用",
         "scope_expired": "该目录授权已过期",
         "no_attention": "后台观察模块未运行",

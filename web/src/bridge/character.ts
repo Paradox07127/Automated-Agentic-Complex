@@ -266,10 +266,7 @@ export interface MocapQuality {
   fps?: number;
   finger_lateral_max_deg?: number;
   self_collision_frames?: number;
-  stance_hover_mm?: number | null;
   foot_slide_mm_per_step?: number | null;
-  contact_transitions?: number;
-  leg_max_step_deg?: number;
   finite?: boolean;
 }
 

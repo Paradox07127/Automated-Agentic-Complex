@@ -25,7 +25,6 @@ from api.settings import SettingsMixin
 from api.speech import SpeechMixin
 from api.voice_models import VoiceModelsMixin
 from api.voice_refs import VoiceRefsMixin
-from brain.language import localized
 from models import capabilities
 from observation.blacklist import ALLOW_FIELDS
 from observation.privacy import forget_rescoped
@@ -51,20 +50,6 @@ MAX_BODY = 32 * 1024 * 1024
 DRAIN_TIMEOUT = 2  # seconds finish waits for the rest of a body no handler read
 C6_CONTRACT = "v1"
 IDEMPOTENCY_KEY_MAX = 128  # bytes of an Idempotency-Key header
-# Hook disconnect error details by reply language code; "harness" (None) takes the Chinese ones.
-HOOK_DETAILS = {
-    "zh-Hans": {"hook_file_unavailable": "后台尚未定位此工具的配置文件，请重启后台服务后重试",
-                "hook_settings_unreadable_or_changed": "配置无法解析或正在被其他程序修改，请重新检查后重试",
-                "hook_settings_write_failed": "无法读取或写入配置文件，请检查文件权限后重试"},
-    "en": {"hook_file_unavailable":
-               "The background service has not found this tool's settings file yet; restart it and try again",
-           "hook_settings_unreadable_or_changed":
-               "The settings cannot be parsed or another program is changing them; check them and try again",
-           "hook_settings_write_failed":
-               "The settings file cannot be read or written; check its permissions and try again"},
-    "ja": {"hook_file_unavailable": "バックグラウンドがこのツールの設定ファイルをまだ見つけていません。再起動してからもう一度お試しください",
-           "hook_settings_unreadable_or_changed": "設定を解析できないか、別のプログラムが変更中です。確認してからもう一度お試しください",
-           "hook_settings_write_failed": "設定ファイルを読み書きできません。ファイルの権限を確認してからもう一度お試しください"}}
 
 
 _LITERAL, _PATTERNS = {}, {}
@@ -474,20 +459,16 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         target = body["target"]
         hook_file = self.server.hook_files.get(target)
         if hook_file is None:
-            return self.json(503, {"error": "hook_file_unavailable", "detail": self._hook_detail("hook_file_unavailable")})
+            return self.json(503, {"error": "hook_file_unavailable"})
         try:
             with self.server._hook_edit_lock:
                 install_hooks.disconnect(hook_file, f"http://127.0.0.1:{self.server.server_port}")
                 self.server._hook_installed.pop(hook_file, None)
         except install_hooks.Refused:
-            return self.json(409, {"error": "hook_settings_unreadable_or_changed",
-                                    "detail": self._hook_detail("hook_settings_unreadable_or_changed")})
+            return self.json(409, {"error": "hook_settings_unreadable_or_changed"})
         except OSError:
-            return self.json(500, {"error": "hook_settings_write_failed", "detail": self._hook_detail("hook_settings_write_failed")})
+            return self.json(500, {"error": "hook_settings_write_failed"})
         return self.json(200, {"target": target, "installed": False})
-
-    def _hook_detail(self, error):
-        return localized(HOOK_DETAILS, self.server.ui_language)[error]
 
     def _privacy_sync(self, body):
         if body.get("dry_run"):

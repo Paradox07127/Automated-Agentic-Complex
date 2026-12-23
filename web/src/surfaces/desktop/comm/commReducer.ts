@@ -4,7 +4,7 @@ import i18next from '../../../i18n';
 import { canRetry, nextOf } from '../../../domain/replyFailure';
 import type { NavTarget } from '../../../shell/nav';
 
-/** `reason` of a proactive, ritual or tap `line` (proactive.py `line_reason`, rituals_glue.py `tap`). */
+/** `reason` of a proactive, ritual, tap or thought `line` (proactive.py `line_reason`, rituals_glue.py `tap`, `_proactive_publish`). */
 interface LineReason {
   code: string;
 }
@@ -26,6 +26,9 @@ interface LineEvent {
   /** The utterance her voice plays it in, from the event after the first clause was voiced. */
   utterance_id?: string | null;
   conversation_id?: string | null;
+  /** A thought's: her question, and the user's acceptance of it. */
+  offer?: string | null;
+  reply?: string | null;
 }
 
 /** thinking: agentd accepted the user's turn and no word of the answer has come yet. */
@@ -51,10 +54,15 @@ export interface Bar {
   plugin?: string | undefined;
   /** The conversation the line belongs to; null or absent outside one. */
   conversation?: string | null | undefined;
+  /** A thought's button and the line it sends. */
+  offer?: string | null | undefined;
+  reply?: string | null | undefined;
 }
 
 interface CommState {
   bars: Bar[];
+  /** Her newest thought that came while a line of hers was up: it takes the bar once that has gone. */
+  waiting: Bar | null;
   /** line_id of the foreground run's line until its final. */
   run: string | null;
   /** Lines closed before their final: their later deltas are dropped, and the id is forgotten at the final. */
@@ -99,7 +107,7 @@ const ENDED: Record<string, 'surfaces:comm.lost' | 'surfaces:comm.noReply' | 'su
   [EMPTY]: 'domain:reply.empty',
 };
 
-export const INITIAL: CommState = { bars: [], run: null, closed: [], before: [], deleted: [] };
+export const INITIAL: CommState = { bars: [], waiting: null, run: null, closed: [], before: [], deleted: [] };
 
 /** How many replaced lines `before` keeps. */
 const BEFORE_KEEP = 12;
@@ -113,6 +121,8 @@ export function failOf(bar: Bar): { reason: string; next: { label: string; to: N
   const ended = ENDED[code];
   return { reason: (ended ? i18next.t(ended) : codeText(code)) ?? i18next.t('surfaces:comm.failed'), next: canRetry(code, 0, 0) ? null : nextOf(code) ?? null };
 }
+
+export const isThought = (b: Bar) => b.reason?.code === 'thought';
 
 /** How long a finished line stays: clamp(3.5 s + 70 ms × characters, 4 s, 15 s). */
 export function lingerMs(text: string): number {
@@ -152,8 +162,10 @@ function onLine(s: CommState, e: LineEvent): CommState {
     return { ...s, run, bars: s.bars.flatMap((b) => (b !== old ? [b] : next ? [next] : [])) };
   }
   if (!e.text_delta && !(e.final && e.error)) return { ...s, run };
-  const kind = e.lane === 'side' || (e.lane === 'character' && s.run !== null) ? 'side' : 'main';
-  const fresh = settle({ ...said, id, kind, text: e.text_delta, reason: e.reason ?? null, held: false, conversation: e.conversation_id }, e);
+  const thought = e.reason?.code === 'thought';
+  const kind = !thought && (e.lane === 'side' || (e.lane === 'character' && s.run !== null)) ? 'side' : 'main';
+  const fresh = settle({ ...said, id, kind, text: e.text_delta, reason: e.reason ?? null, held: false, conversation: e.conversation_id, offer: e.offer, reply: e.reply }, e);
+  if (thought && s.bars[0] && !isThought(s.bars[0])) return { ...s, run, waiting: fresh };
   return fresh ? { ...s, ...add(s, s.bars, fresh), run } : { ...s, run };
 }
 
@@ -175,7 +187,7 @@ function onLost(s: CommState): CommState {
 
 function onDeleted(s: CommState, conversation: string): CommState {
   const gone = s.bars.filter((b) => b.conversation === conversation);
-  return { ...s, bars: s.bars.filter((b) => !gone.includes(b)), before: s.before.filter((b) => b.conversation !== conversation),
+  return { ...s, bars: s.bars.filter((b) => !gone.includes(b)), waiting: s.waiting?.conversation === conversation ? null : s.waiting, before: s.before.filter((b) => b.conversation !== conversation),
     closed: [...s.closed, ...gone.filter(isLive).map((b) => b.id)], deleted: [...s.deleted, conversation] };
 }
 
@@ -201,7 +213,12 @@ function onTick(s: CommState, dt: number): CommState {
   return { ...s, bars, closed: [...s.closed, ...lost] };
 }
 
-export function commReducer(s: CommState, a: CommAction): CommState {
+export function commReducer(was: CommState, a: CommAction): CommState {
+  const s = reduce(was, a);
+  return s.waiting && s.bars.length === 0 ? { ...s, bars: [s.waiting], waiting: null } : s;
+}
+
+function reduce(s: CommState, a: CommAction): CommState {
   switch (a.type) {
     case 'line':
       return onLine(s, a.line);

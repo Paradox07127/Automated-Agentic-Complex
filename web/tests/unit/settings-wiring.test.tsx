@@ -285,6 +285,16 @@ it('uninstalls the approval hook only after a confirm', async () => {
   expect(sent('POST', '/integrations/hooks/disconnect')).toEqual({ target: 'claude' });
 });
 
+it('says in the interface language why the approval hook stayed', async () => {
+  const answer = request.getMockImplementation()!;
+  request.mockImplementation(((method, p, body) =>
+    method === 'POST' ? Promise.resolve({ status: 500, body: null, error: { code: 'hook_settings_write_failed' } } as never) : answer(method, p, body)) as typeof answer);
+  render(<Harness d={d}><FeatureRows /></Harness>);
+  await click(within(document.querySelector<HTMLElement>('[data-row="hooks"]')!).getByRole('button', { name: '卸载' }));
+  await click(within(screen.getByRole('dialog')).getByRole('button', { name: '卸载' }));
+  expect(screen.getByTestId('toast').textContent).toContain('无法读取或写入配置文件');
+});
+
 describe('hot keys', () => {
   const record = async (combo: string) => {
     const { settings } = window.agenticComplex!;

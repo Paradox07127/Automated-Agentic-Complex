@@ -1005,7 +1005,7 @@ export interface DiagStateResponse {
       sources?: string[];
     };
     browser: { last_message_at: string | null };
-    avatar: { speech_readers: number; heartbeat_at: null };
+    avatar: { speech_readers: number };
     updated_at: string;
   };
   context: {
@@ -1120,15 +1120,6 @@ export interface DesktopPresenceResponse {
   agent: { state: string; since: number | null; count: number };
   focus: { until: number; minutes: number } | null;
   proactive_speech: boolean;
-  thought: {
-    id: string;
-    text: string;
-    offer: string | null;
-    reply: string | null;
-    reason: string;
-    at: number;
-    session_id: string | null;
-  } | null;
   voice: { muted: boolean };
   observation: { active: boolean };
 }

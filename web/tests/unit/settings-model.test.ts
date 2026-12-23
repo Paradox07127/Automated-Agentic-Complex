@@ -18,14 +18,9 @@ afterEach(() => {
 });
 
 describe('the runtime write a kernel switch makes, as agentd accepts it', () => {
-  const pi = { ...WIRE_RUNTIME, backend: 'pi' as const, runtime_source: 'bundled' as const, auth_source: 'api_key' as const, provider: 'anthropic' };
-
-  it('gives the picked kernel its own source, account and provider', () => {
-    expect(runtimeBody(pi, { kernel: 'codex' })).toMatchObject({ backend: 'codex', runtime_source: 'local', provider: '' });
-    expect(runtimeBody({ ...pi, auth_source: 'local_no_auth' }, { kernel: 'codex' })).toMatchObject({ auth_source: 'existing_login' });
-    expect(runtimeBody({ ...WIRE_RUNTIME, backend: 'codex', auth_source: 'product_login' }, { kernel: 'pi' })).toMatchObject({ backend: 'pi', runtime_source: 'bundled', auth_source: 'api_key' });
-    expect(runtimeBody(pi, { kernel: 'acp', acpAgent: 'claude-acp', acpLauncher: 'npx' }))
-      .toEqual({ backend: 'acp', runtime_source: 'local', auth_source: 'existing_login', provider: '', acp_agent: 'claude-acp', acp_launcher: 'npx' });
+  it('is sent whole with another ACP agent, as agentd starts that one from its own defaults', () => {
+    const acp = { ...WIRE_RUNTIME, backend: 'acp' as const, acp_agent: 'goose', acp_launcher: 'npx' as const };
+    expect(runtimeBody(acp, { kernel: 'acp', acpAgent: 'opencode', acpLauncher: 'npx' })).toEqual({ backend: 'acp', acp_agent: 'opencode', acp_launcher: 'npx' });
   });
 
   it('does not send a saved executable back with other changes', () => {
