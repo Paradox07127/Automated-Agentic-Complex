@@ -240,7 +240,7 @@ export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
                 components={{ long: <span className={styles.long} data-fold="1" />, num: <b className="num" />, sl: <span className={bars.sl} />, bad: <b className="num" data-bad={linkBad > 0 || undefined} /> }}
               />
             )}
-            <span className={styles.lamp} role="status">
+            <span className={styles.lamp} role="status" data-as-of={staleAt || unreadAt ? '' : undefined}>
               <StatusLamp
                 state={offline ? 'broken' : unreadAt != null ? 'warning' : paused ? 'paused' : 'ok'}
                 label={offline ? t('common:status.disconnected') : unreadAt != null ? t('now.readFailed') : paused ? t('common:status.paused') : t('now.live')}

@@ -271,6 +271,13 @@
   }
 }
 
+/* The time of old data takes the long field's room. */
+@container status (max-width: 330px) {
+  .slot > :has([data-as-of]) [data-fold] {
+    display: none;
+  }
+}
+
 @container status (max-width: 210px) {
   .slot [data-fold] {
     display: none;
