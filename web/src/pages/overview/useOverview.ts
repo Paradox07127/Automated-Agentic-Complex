@@ -5,6 +5,7 @@ import { appNow } from '../../bridge/clock';
 import { dayKey } from '../../domain';
 import type { DemoState } from '../../shell/demo';
 import { overviewOf, readRole, readSnapshot, type RoleRead } from './load';
+import { useKeptError } from '../../data/keptError';
 
 const RELOAD_ON: ReadonlySet<string> = new Set(['agent_run', 'agent_interaction', 'delivery', 'commitment', 'approval', 'task']);
 
@@ -19,7 +20,7 @@ export function useOverview(demo: string | null, state: DemoState | null, on: { 
   const core = { staleTime: Number.POSITIVE_INFINITY } as const;
   const ready = state !== 'loading';
   // The pages' clocks (useNow) start from the snapshot's `now`: a page that mounts reads it again rather than start from a cached one.
-  const q = useQuery({ ...core, queryKey: ['overview', demo, 'snapshot'], queryFn: () => readSnapshot(demo, demo === 'fail' || state === 'error'), enabled: ready && on.snapshot, refetchOnMount: 'always' });
+  const q = useKeptError(useQuery({ ...core, queryKey: ['overview', demo, 'snapshot'], queryFn: () => readSnapshot(demo, demo === 'fail' || state === 'error'), enabled: ready && on.snapshot, refetchOnMount: 'always' }));
   const role = useQuery({ ...core, queryKey: ['overview', demo, 'role'], queryFn: readRole, enabled: ready && on.role });
 
   const live = on.snapshot && q.data !== undefined;

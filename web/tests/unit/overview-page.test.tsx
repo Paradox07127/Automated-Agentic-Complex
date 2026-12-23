@@ -78,6 +78,20 @@ it.each([
   expect(within(list).getByRole('button', { name: '重新读取' })).toBeTruthy();
 });
 
+it('keeps the note and its key while the conversations that never came are read again', async () => {
+  pluginsOn();
+  let reads = 0;
+  serve((p) => (p !== '/conversations' ? null : ++reads === 1 ? { status: 500, body: { error: 'internal' } } : new Promise(() => {})));
+  mount();
+  const list = await events();
+  const said = '未能读取对话记录，这一天的对话可能未显示。';
+  fireEvent.click((await within(list).findByText(said, undefined, T)).parentElement!.querySelector('button')!);
+  await waitFor(() => expect(reads).toBe(2), T);
+  await act(async () => {});
+  expect(within(list).getByText(said)).toBeTruthy();
+  expect(within(list).getByRole('button', { name: '重新读取' })).toBeTruthy();
+});
+
 it('draws no cached conversation once 对话 is off', async () => {
   setPlugins(Object.fromEntries(PLUGINS.map((p) => [pluginKey(p.id), p.id !== 'light_ai' && p.id !== 'harness_bridge'])));
   const conv: DayConv = { id: 'conv-old', title: '缓存里的对话', turns: [new Date(dayStart(today())).setHours(12)] };

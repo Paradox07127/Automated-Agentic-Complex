@@ -4,8 +4,9 @@ import type { WireTurn } from '../../src/domain';
 import type { MockResponse } from '../../src/mock';
 import { WIRE_CONVERSATIONS } from '../../src/mock/fixtures';
 import { C1, C2 } from '../../src/mock/fixtures/ids';
-import { chatBridge, mountChat, sendLive, takesLines, topics } from './chatPage';
+import { chatBridge, mountChat, press, sendLive, takesLines, topics, type } from './chatPage';
 import { WIRE_TURNS } from './chatTurns';
+import { forgetFailures } from '../../src/pages/chat/useSendState';
 
 const TITLE = 'HostLink 断线排查';
 const choose = (title: string, name: RegExp | string) => {
@@ -71,6 +72,23 @@ describe('changes to a topic', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除' }));
     await waitFor(() => expect(b.of('DELETE', `/conversations/${C2}`)).toEqual([{ expected_version: revision }]));
   });
+});
+
+it('deleting a topic forgets the line that failed to send in it', async () => {
+  chatBridge([
+    { method: 'GET', path: '/conversations', handler: () => ({ status: 200, body: { conversations: WIRE_CONVERSATIONS, busy: false } }) },
+    { method: 'POST', path: '/conversations/:id/messages', handler: () => ({ status: 500, body: { error: 'internal' } }) },
+    { method: 'DELETE', path: '/conversations/:id', handler: () => ({ status: 200, body: {} }) },
+  ]);
+  const thread = await mountChat(`&demo=history&conv=${C2}`, /超时阈值是 1.5 s/);
+  type(thread, '没发出去');
+  press(thread);
+  await within(thread).findByRole('button', { name: /重新发送|重试/ });
+  choose(TITLE, /删除/);
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除' }));
+  await screen.findByText(`已删除「${TITLE}」`);
+  // It gives whether any were still kept.
+  expect(forgetFailures(C2)).toBe(false);
 });
 
 it('派发任务 pressed again after a lost answer does not start a second job', async () => {

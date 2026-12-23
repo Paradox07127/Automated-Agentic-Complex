@@ -179,6 +179,15 @@ describe('声线包', () => {
 describe('声线 tab on each voice interface', () => {
   const box = (name: string) => screen.getByRole('textbox', { name }) as HTMLInputElement;
 
+  it('OpenAI 兼容接口: 应用 waits for a model name', async () => {
+    await open({ tab: 'cfg', provider: 'openai_speech' });
+    await screen.findByRole('group', { name: '模型' });
+    await change(box('模型'), ' ');
+    expect(screen.getByRole('group', { name: '模型' }).textContent).toContain('请填写模型名称');
+    await click(foot().getByRole('button', { name: '应用' }));
+    expect(sent('PUT', '/characters/si/voice')).toEqual([]);
+  });
+
   it('keeps what was typed while 应用 saved, and clears only what it sent', async () => {
     let done!: () => void;
     let api: unknown = { gpt_weights: 'GPT_weights_v2/si-e15.ckpt', sovits_weights: 'SoVITS_weights_v2/si_e8_s400.pth', ref_audio_path: '/data/ref/si_calm.wav', prompt_text: '', prompt_lang: 'zh' };

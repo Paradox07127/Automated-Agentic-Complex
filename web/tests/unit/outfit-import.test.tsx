@@ -59,7 +59,7 @@ const mount = async (toast: Toast = noop) => {
   );
   const ui = render(at());
   await screen.findByRole('group', { name: '外观' });
-  return { become: (id: string) => ui.rerender(at(id)) };
+  return { client, become: (id: string) => ui.rerender(at(id)) };
 };
 
 /** 「导入外观模组…」 right of the wardrobe's title. */
@@ -107,6 +107,23 @@ describe('角色页 · 导入外观', () => {
     expect(wear).not.toHaveBeenCalled();
     expect(window.location.hash).not.toContain('pane=look');
   });
+});
+
+it('reads her motion graph again after an import and after a remove, whose overlay its package key names', async () => {
+  await bridge.character.importOutfit();
+  const { client } = await mount();
+  const keys = ['motion-graph', 'motion-groups'].map((name) => ['character', name, 'si']);
+  const stale = async (act: () => Promise<unknown>) => {
+    for (const k of keys) client.setQueryData(k, {});
+    await act();
+    await waitFor(() => expect(keys.map((k) => client.getQueryState(k)?.isInvalidated)).toEqual([true, true]));
+  };
+  await stale(async () => {
+    fireEvent.click(await delOf('示例外观'));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: '删除「示例外观」' })).getByRole('button', { name: '删除' }));
+  });
+  vi.spyOn(bridge.character, 'importOutfit').mockResolvedValue(FIELD);
+  await stale(async () => fireEvent.click(await key()));
 });
 
 describe('角色页 · 删除导入的外观', () => {

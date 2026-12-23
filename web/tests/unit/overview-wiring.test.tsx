@@ -140,6 +140,15 @@ describe('overview feed', () => {
     expect(feed).not.toHaveBeenCalled();
   });
 
+  it('reads a cached snapshot again when a page comes back, so a settled or expired approval goes', async () => {
+    const client = createQueryClient();
+    serve();
+    client.setQueryData(['overview', null, 'snapshot'], await readSnapshot(null, false));
+    vi.restoreAllMocks();
+    const { snapshots } = live(undefined, client);
+    await waitFor(() => expect(snapshots()).toBe(1));
+  });
+
   it('an event that lands while a read is under way reads again once that read ends', async () => {
     let held: ReturnType<typeof gate> | null = null;
     const { hook, snapshots, send } = live(undefined, undefined, (p) => (p.startsWith('/agent/snapshot') && held ? held.wait : null));

@@ -83,8 +83,8 @@ describe('the import confirm', () => {
   });
 });
 
-function Harness({ toast = noop }: { toast?: Toast }) {
-  const flow = usePackageImport(toast, noop);
+function Harness({ toast = noop, onChanged = noop }: { toast?: Toast; onChanged?: (ids: string[]) => void }) {
+  const flow = usePackageImport(toast, onChanged);
   return (
     <>
       <button type="button" onClick={() => flow.start()}>
@@ -143,6 +143,17 @@ describe('usePackageImport', () => {
     await click(within(dialog).getByRole('button', { name: /^导入 \d+ 个$/ }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith('成功 0、跳过 4、失败 2；新角色：角色包内容损坏或格式不对，重新导入这个角色包；较新：角色包校验未通过', { severity: 'danger', persistent: true }));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('reads the roster again and warns when an install could not be confirmed on disk', async () => {
+    answer(CANDIDATES.slice(0, 1), [{ index: 0, source: '/picked/aurora', name: '新角色', id: 'aurora', outcome: 'failed', reason: 'catalog_sync_unconfirmed' }]);
+    const toast = vi.fn();
+    const changed = vi.fn();
+    render(<Harness toast={toast} onChanged={changed} />);
+    await click(screen.getByRole('button', { name: '开始' }));
+    await click(within(await screen.findByRole('dialog', { name: '导入「新角色」' })).getByRole('button', { name: '导入' }));
+    await waitFor(() => expect(changed).toHaveBeenCalledWith([]));
+    expect(toast).toHaveBeenCalledWith('成功 0、跳过 0、失败 0、同步待确认 1；新角色：角色库已更新，但没能确认写入磁盘。重启应用后若这次变更不见了，请再导入或删除一次', { severity: 'warning', persistent: true });
   });
 
   it('names each import the new package could not take in the result', async () => {
@@ -246,6 +257,35 @@ describe('the character page', () => {
     expect(sum.closest('[role="alert"]')).not.toBeNull();
     expect(remove.mock.calls.filter(([id]) => typeof id === 'string')).toEqual([['voice_a', false], ['cedar', false], ['si', false]]);
     await waitFor(() => expect(pane.getAllByRole('listitem').map((r) => r.textContent?.slice(0, 3))).toEqual(['佩丽卡']));
+  });
+
+  it('counts only the healthy ones of a batch in 同时删除, and offers none for damaged ones only', async () => {
+    const roster = await bridge.character.list();
+    vi.spyOn(bridge.character, 'list').mockResolvedValue(roster.map((c) => (c.active ? c : { ...c, damaged: true })));
+    const pane = await openManage();
+    await click(pane.getByRole('button', { name: '多选' }));
+    await click(screen.getByRole('button', { name: '全选' }));
+    await click(pane.getByRole('button', { name: '卸载所选' }));
+    const all = within(screen.getByRole('alertdialog', { name: '卸载 3 个角色？' }));
+    expect(all.getByRole('radiogroup', { name: '同时删除这 1 个角色的记忆和状态' })).toBeTruthy();
+    await click(all.getByRole('button', { name: '取消' }));
+    await click(pane.getByRole('checkbox', { name: '祀' }));
+    await click(pane.getByRole('button', { name: '卸载所选' }));
+    expect(within(screen.getByRole('alertdialog', { name: '卸载 2 个角色？' })).queryByRole('radiogroup')).toBeNull();
+  });
+
+  it('reads the roster again and warns when a removal could not be confirmed on disk', async () => {
+    const other = (await bridge.character.list()).find((c) => !c.active)!;
+    const real = bridge.character.removePackage.bind(bridge.character);
+    vi.spyOn(bridge.character, 'removePackage').mockImplementation(async (request, forget) => {
+      const done = await real(request, forget);
+      return typeof request === 'string' ? { ok: false, reason: 'catalog_sync_unconfirmed' } : done;
+    });
+    const pane = await openManage();
+    await click(pane.getByRole('button', { name: `卸载 ${other.name}` }));
+    await click(within(screen.getByRole('alertdialog', { name: `卸载 ${other.name}？` })).getByRole('button', { name: '卸载' }));
+    expect(await screen.findByText('角色库已更新，但没能确认写入磁盘。重启应用后若这次变更不见了，请再导入或删除一次')).toBeTruthy();
+    await waitFor(() => expect(pane.queryByRole('button', { name: `卸载 ${other.name}` })).toBeNull());
   });
 
   it('marks only the damaged role and delegates its scoped confirmation to the shell', async () => {

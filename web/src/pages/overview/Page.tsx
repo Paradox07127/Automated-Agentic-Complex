@@ -33,6 +33,7 @@ import { RangeView } from './RangeView';
 import { dayStart, hourAvg, MAX_BACK, md, rangeOf, shift, VIEWS, type View } from './stats';
 import { useOverview } from './useOverview';
 import s from './Stats.module.css';
+import { useKeptError } from '../../data/keptError';
 
 const RESTART_WAIT_MS = 30_000;
 
@@ -86,7 +87,7 @@ export function OverviewPage({ path, search }: { path: string; search: string })
   const [side, setSide] = useState<SideTab>(SIDE_OF[url.get('tab') ?? ''] ?? 'her');
   const work = plugins.personal_agent || plugins.coding_sessions;
   const chat = chatRuns(plugins);
-  const convQ = useQuery({ queryKey: ['overview', demo, 'convs', date], queryFn: () => readConvs(date), enabled: reads && view === 'd' && chat, staleTime: isToday ? 60_000 : 0, refetchInterval: () => (isToday && !document.hidden ? 60_000 : false) });
+  const convQ = useKeptError(useQuery({ queryKey: ['overview', demo, 'convs', date], queryFn: () => readConvs(date), enabled: reads && view === 'd' && chat, staleTime: isToday ? 60_000 : 0, refetchInterval: () => (isToday && !document.hidden ? 60_000 : false) }));
   // A disabled query still holds what it read while 对话 was on, and a failed one what it read before.
   const convRead = chat && state !== 'empty' && !convQ.isError ? (convQ.data ?? []) : [];
   // `sparse`: one conversation with one turn, on the fake bridge only.

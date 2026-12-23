@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentdResponse } from '../../src/bridge/protocol';
 import type { TasksListPage } from '../../src/data/tasksBase';
 import { DOUBLE_CLICK_MS } from '../../src/features/approval/ApprovalCard';
-import { APPROVALS, atS, NOW, pick, QUESTIONS, WIRE_DELIVERIES, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
+import { APPROVALS, atS, NOW, pick, QUESTIONS, WIRE_DELIVERIES, WIRE_INTERACTIONS, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
 import { A1, DLV_T1_V2, Q1, S_C07A, T1, T2, T3, T6 } from '../../src/mock/fixtures/ids';
 import { problemOf, submitDraft } from '../../src/pages/tasks/create';
 import { newDraft, type EditDraft } from '../../src/pages/tasks/draft';
@@ -104,6 +104,16 @@ describe('deciding a delivery', () => {
     ]));
   });
 
+  it.each([['驳回', 'reject'], ['验收', 'accept']])('%s of a coding result is sent to that task', async (name, verdict) => {
+    const id = '9c0d1e2f3a4b5c6d';
+    const task = { task_id: id, requested_by: null, target: 'codex', cwd: '/w/app', title: '修重连测试', mode: 'workspace_write', state: 'needs_review', verify_cmd: null, session_id: null, created_at: NOW / 1000 - 600, updated_at: NOW / 1000 - 60,
+      result: { exit_code: null, output_tail: null, reason: 'no_verify_cmd', delivery_id: 'delivery-c0' } };
+    const { writes } = installBridge((m, p) => (m === 'GET' && p === '/tasks' ? { status: 200, body: { tasks: [task] } } : p.startsWith('/tasks/') ? { status: 200, body: { task } } : null));
+    mountTasksPage(`&sel=task:${id}`);
+    fireEvent.click(await key(name));
+    await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/tasks/${id}/${verdict}`, body: undefined }]));
+  });
+
   it('a refusal that lands after another task was picked shows on the task it was sent for', async () => {
     const B = `job:${'b'.repeat(32)}`;
     const delivery = { ...V2, delivery_id: 'delivery-b0', canonical_task_id: B, run_id: 'run-b0' };
@@ -163,6 +173,14 @@ describe('approvals and questions', () => {
     fireEvent.click(await screen.findByRole('radio', { name: '包含' }));
     const q = pick(QUESTIONS, Q1);
     await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/agent/interactions/${Q1}/answer`, body: { expected_version: q.revision, answers: { [q.questions[0]!.id]: ['包含'] } } }]));
+  });
+
+  it('取消请求 on a question no listed task holds dismisses it at its version', async () => {
+    const [q] = WIRE_INTERACTIONS;
+    const { writes } = installBridge((m, p) => (m === 'GET' && p === '/agent/interactions' ? { status: 200, body: { requests: [{ ...q, run_id: null, data: { ...q!.data, job_id: null } }] } } : null));
+    mountTasksPage(`&sel=${Q1}`);
+    fireEvent.click(await screen.findByRole('button', { name: '取消请求' }));
+    await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/agent/interactions/${Q1}/dismiss`, body: { expected_version: q!.revision } }]));
   });
 
   it('approvals that could not be read are said to be missing', async () => {

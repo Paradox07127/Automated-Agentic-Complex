@@ -82,6 +82,17 @@ it('works without a character: one import key, and the roster read again after a
   await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(reads));
 });
 
+it('asks before 动作编排 drops unsaved motion switches', async () => {
+  const router = await mount('&pane=motion');
+  await turnNodOff();
+  const pane = () => new URLSearchParams(router.state.location.searchStr).get('pane');
+  await click(screen.getByRole('button', { name: '动作编排' }));
+  const ask = await screen.findByRole('dialog', { name: '放弃未保存的动作开关？' });
+  expect(pane()).toBe('motion');
+  await click(within(ask).getByRole('button', { name: '放弃并前往' }));
+  await waitFor(() => expect(pane()).toBe('chain'));
+});
+
 it('keeps a damaged package manageable without letting the user activate it', async () => {
   await mount('&pane=manage&pkg=damaged');
   await within(await screen.findByRole('region', { name: '角色管理' })).findByText('未命名角色包');

@@ -7,6 +7,7 @@ import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { MOTION_GRAPH } from '../../src/mock/motionGraph';
 import { CharacterPage } from '../../src/pages/character/Page';
+import { isDisabled } from './dom';
 import type { ConfirmSpec, Toast } from '../../src/shell/feedback';
 import { setNavRouter } from '../../src/shell/nav';
 import { FIDGET, IDLE, PAT, PONDER, PONDER_END, PONDER_LOOP, THINK, WAVE, canvas, click, inspector, mount as mountGraph, node, nodes, openFold, pick, pose, save, still, toView, trigger, unsaved } from './graphPage';
@@ -33,11 +34,12 @@ const ponderNodes = () => nodes().filter((n) => n.dataset.node!.startsWith('seg/
 const heavier = () => click(within(inspector()).getByRole('button', { name: `「${FIDGET}」的权重：增加` }));
 /** Opens 思考 and swaps the last segment for FIDGET. */
 async function replaceEnd() {
-  await mount();
+  const view = await mount();
   await toView('思考');
   await pick(node(PONDER_END));
   await openFold('替换或前插');
   await click(within(cand(FIDGET)).getByRole('button', { name: '替换' }));
+  return view;
 }
 /** The window comes back to the front, which reads the graph again. */
 const refocus = () =>
@@ -104,6 +106,19 @@ describe('动作编排 › 改结构', () => {
     await click(screen.getByRole('button', { name: '撤销' }));
     expect(unsaved()).toBe('');
     expect(ponderNodes()).toEqual([PONDER, PONDER_LOOP, PONDER_END]);
+  });
+
+  it('holds undo, redo and leaving while the check runs, and asks nothing once the editor is gone', async () => {
+    let pass!: (c: Awaited<ReturnType<typeof bridge.avatar.motionChain.check>>) => void;
+    vi.spyOn(bridge.avatar.motionChain, 'check').mockReturnValueOnce(new Promise((r) => (pass = r)));
+    const { unmount } = await replaceEnd();
+    await save();
+    for (const name of ['撤销', '重做']) expect(isDisabled(screen.getByRole('button', { name }))).toBe(true);
+    await act(async () => void fireEvent.keyDown(window, { key: 'Escape' }));
+    expect(ask).not.toHaveBeenCalled();
+    unmount();
+    await act(async () => pass({ ok: true, problems: [], graph_changes: { ...NO_CHANGES, chains_changed: [PONDER] } }));
+    expect(ask).not.toHaveBeenCalled();
   });
 
   it('keeps the edits when the rebuild is refused', async () => {
@@ -175,6 +190,12 @@ describe('动作编排 › 触发和播放参数', () => {
     await save();
     expect(set).toHaveBeenLastCalledWith('si', { chains: {}, pools: { 'idle.t1': [{ clip: FIDGET, weight: 2 }] }, blend_in: {} });
     await waitFor(() => expect(unsaved()).toBe(''));
+  });
+
+  it.each([{ offline: true }, { switching: true }])('locks every write with %o, and can still be browsed', async (o) => {
+    await mountGraph(toast, o);
+    await pick(trigger('空闲 · 第 1 档'));
+    expect(isDisabled(within(inspector()).getByRole('button', { name: `「${FIDGET}」的权重：增加` }))).toBe(true);
   });
 
   it('keeps the draft when reading the graph again fails, and says so in place', async () => {

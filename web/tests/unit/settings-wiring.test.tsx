@@ -1,6 +1,6 @@
 // What each settings row that deletes, sends or stores the user's data does, and what it asks first.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi, type MockInstance } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { WireBlacklist, WireRuntimePublic } from '../../src/domain/wire';
@@ -13,7 +13,8 @@ import { diagView } from '../../src/pages/settings/diag';
 import { DataSections, ResetRow } from '../../src/pages/settings/groups/Data';
 import { PiSections } from '../../src/pages/settings/groups/Model';
 import { SeeGroup } from '../../src/pages/settings/groups/See';
-import { MotionTokenRow } from '../../src/pages/settings/groups/ServiceSecrets';
+import { KeysGroup } from '../../src/pages/settings/groups/Keys';
+import { MocapTokenRow, MotionTokenRow } from '../../src/pages/settings/groups/ServiceSecrets';
 import { TtsSecretRows } from '../../src/pages/settings/groups/SpeakService';
 import { AgentActSection } from '../../src/pages/settings/groups/WebAccess';
 import type { Native } from '../../src/pages/settings/native';
@@ -239,6 +240,81 @@ it('stores the token once and tests without sending it again', async () => {
   expect(sent('POST', '/voice/test')).toEqual({});
 });
 
+it('removes the web search key only after a confirm', async () => {
+  const body = { provider: 'brave', url: null, key_set: true };
+  request.mockImplementation((_, p) => Promise.resolve({ status: 200, body: p === '/agent/web-search' ? body : {} } as never));
+  render(<Harness d={searching()}><AgentActSection /></Harness>);
+  await act(async () => {});
+  await click(within(document.querySelector<HTMLElement>('[data-row="webSearchKey"]')!).getByRole('button', { name: '移除' }));
+  expect(sent('PUT', '/agent/web-search')).toBeUndefined();
+  await click(within(screen.getByRole('dialog')).getByRole('button', { name: '移除' }));
+  expect(sent('PUT', '/agent/web-search')).toEqual({ key: '' });
+});
+
+it.each([
+  ['/motion/settings', { backend: 'generated' }, <MotionTokenRow key="motion" pending={false} configured />],
+  ['/mocap/settings', { engine: 'gem_x' }, <MocapTokenRow key="mocap" pending={false} app={false} />],
+])('移除 clears the token saved at %s', async (path, src, row) => {
+  request.mockImplementation((method) => Promise.resolve({ status: 200, body: { ...src, token_set: method === 'GET', ambient: false, parameters: {}, ranges: {} } } as never));
+  render(<Harness d={d}>{row}</Harness>);
+  await click(await screen.findByRole('button', { name: '移除' }));
+  expect(sent('PUT', path)).toEqual({ ...src, token: '' });
+  expect(screen.getByLabelText(/令牌/, { selector: 'input' })).toBeTruthy();
+});
+
+it('uninstalls the approval hook only after a confirm', async () => {
+  render(<Harness d={d}><FeatureRows /></Harness>);
+  await click(within(document.querySelector<HTMLElement>('[data-row="hooks"]')!).getByRole('button', { name: '卸载' }));
+  expect(sent('POST', '/integrations/hooks/disconnect')).toBeUndefined();
+  await click(within(screen.getByRole('dialog')).getByRole('button', { name: '卸载' }));
+  expect(sent('POST', '/integrations/hooks/disconnect')).toEqual({ target: 'claude' });
+});
+
+it('恢复这一页的默认值 lists what changes and saves nothing before the confirm', async () => {
+  const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+  const changed = { ...d, native: { ...d.native, saved: { ...d.native.saved, hk_hide: '⌃⌥J' } } };
+  render(<Harness d={changed}><ApplyBar group="keys" /></Harness>);
+  await click(screen.getByRole('button', { name: /恢复这一页的默认值/ }));
+  const ask = screen.getByRole('dialog', { name: '恢复这一页的默认值？' });
+  expect(ask.textContent).toContain('显示或隐藏角色');
+  expect(save).not.toHaveBeenCalled();
+  await click(within(ask).getByRole('button', { name: '恢复默认' }));
+  expect(save.mock.calls.map(([values]) => values)).toEqual([expect.objectContaining({ hk_hide: d.native.rows.hk_hide!.default })]);
+});
+
+describe('hot keys', () => {
+  const record = async (combo: string) => {
+    const { settings } = window.agenticComplex!;
+    vi.spyOn(settings, 'recordHotkey').mockResolvedValue(combo);
+    const check = vi.spyOn(settings, 'validateHotkey');
+    const save = vi.spyOn(settings, 'save');
+    render(<Harness d={d}><KeysGroup /></Harness>);
+    await click(within(document.querySelector<HTMLElement>('[data-row="hk_hide"]')!).getByRole('button', { name: '更改' }));
+    return { check, save };
+  };
+
+  it('records, checks, then saves', async () => {
+    const { check, save } = await record('⌃⌥J');
+    expect(check).toHaveBeenCalledWith('hk_hide', '⌃⌥J');
+    expect(save).toHaveBeenCalledWith({ hk_hide: '⌃⌥J' });
+  });
+
+  it('saves nothing when the shell says the combo is taken', async () => {
+    vi.spyOn(window.agenticComplex!.settings, 'validateHotkey').mockResolvedValue({ ok: false, conflictWith: '切换全局鼠标穿透' });
+    const { save } = await record('⌃⌥P');
+    expect(screen.getByTestId('toast').textContent).toContain('⌃⌥P 已被「切换全局鼠标穿透」占用');
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  // On Windows the main window's ⌘2 is Ctrl+2, which a recording returns as ⌃2.
+  it.each([['mac', '⌘F', '⌘F 已被「搜索设置」占用'], ['windows', '⌃2', 'Ctrl+2 已被「']] as const)("refuses a combo the main window's own keys use on %s", async (platform, combo, said) => {
+    window.agenticComplex = { ...window.agenticComplex!, platform };
+    const { save } = await record(combo);
+    expect(screen.getByTestId('toast').textContent).toContain(said);
+    expect(save).not.toHaveBeenCalled();
+  });
+});
+
 it('creates a scope from two picked folders and revokes by scope_id', async () => {
   const root = { handle: 'h-root', displayName: '周报' };
   const out = { handle: 'h-out', displayName: '产物' };
@@ -323,6 +399,8 @@ it('MotionTokenRow keeps a newer number when an earlier save answers late, and o
   const steps = await screen.findByRole<HTMLInputElement>('spinbutton', { name: '去噪步数' });
   expect(steps.disabled).toBe(true);
   const weight = { min: 0, max: 5, default: 2 };
+  // The poll starts on the fake clock before it is moved.
+  await act(async () => {});
   ranges = { steps: { min: 1, max: 10, default: 8 }, text_weight: weight, path_weight: weight };
   await act(async () => {});
   await act(() => vi.advanceTimersByTimeAsync(3100));

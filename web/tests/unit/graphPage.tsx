@@ -22,13 +22,14 @@ export const still = (dx: number) => ({ start: pose(dx), end: pose(dx) });
 export const click = (el: Element) => act(async () => void fireEvent.click(el));
 export const save = () => click(screen.getByRole('button', { name: '保存' }));
 
-export async function mount(toast: Toast = () => {}, o: { ask?: (s: ConfirmSpec) => void } = {}) {
-  render(
+export async function mount(toast: Toast = () => {}, o: { ask?: (s: ConfirmSpec) => void; offline?: boolean; switching?: boolean } = {}) {
+  const view = render(
     <QueryClientProvider client={createQueryClient()}>
-      <MotionGraph character="si" name="祀" switching={false} offline={false} toast={toast} ask={o.ask ?? ((s) => s.onConfirm())} />
+      <MotionGraph character="si" name="祀" switching={!!o.switching} offline={!!o.offline} toast={toast} ask={o.ask ?? ((s) => s.onConfirm())} />
     </QueryClientProvider>,
   );
   await screen.findByRole('group', { name: '动作图' });
+  return view;
 }
 
 export const canvas = () => screen.getByRole('group', { name: '动作图' });

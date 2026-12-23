@@ -73,3 +73,19 @@ it('deletes a model only after a confirm, which says she falls silent without it
   await click(within(dialog).getByRole('button', { name: '删除' }));
   expect(writes).toEqual([['DELETE', '/voice/models/q8_0', undefined]]);
 });
+
+it('follows a running download through a failed read', async () => {
+  const job = (fraction: number): WireVoiceModels => ({ models: [MODEL], current: null, job: { id: 'q8_0', source: 'huggingface', fraction, bytes: 1, state: 'downloading', reason: null } });
+  lib = job(0.42);
+  const request = vi.mocked(window.agenticComplex!.agentd.request);
+  await draw();
+  const progress = () => within(row('标准')).getByRole('meter').getAttribute('aria-valuenow');
+  await waitFor(() => expect(progress()).toBe('42'));
+  const reads = request.mock.calls.length;
+  request.mockRejectedValueOnce(new Error('agentd went away'));
+  await waitFor(() => expect(request.mock.calls.length).toBeGreaterThan(reads));
+  await act(async () => {});
+  expect(progress()).toBe('42');
+  lib = job(0.8);
+  await waitFor(() => expect(progress()).toBe('80'));
+});

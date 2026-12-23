@@ -9,6 +9,7 @@ import { DarkRow, GameSeg } from '../../ui/game';
 import { forgetHerMotion, herMotionReason, keepHerMotion, readHerMotions, type HerMotion } from './api';
 import { failed } from './operatorScene';
 import styles from './HerMotions.module.css';
+import { useKeptError } from '../../data/keptError';
 
 interface HerMotionsProps {
   character: string;
@@ -24,13 +25,13 @@ export function HerMotions(p: HerMotionsProps) {
   const { t } = useTranslation(['character', 'common']);
   const selected = useRef(p.selected);
   selected.current = p.selected;
-  const list = useQuery({
+  const list = useKeptError(useQuery({
     queryKey: ['character', 'her-motions', p.character],
     // `pick`: the pick when the read went out; only a read sent after it can tell that it is gone.
     queryFn: async () => ({ pick: selected.current, ...(await readHerMotions()) }),
     refetchOnMount: false,
     refetchOnWindowFocus: false,
-  });
+  }));
   const again = () => void list.refetch();
   useEffect(again, [p.stamp]);
   const [removing, setRemoving] = useState<string | null>(null);

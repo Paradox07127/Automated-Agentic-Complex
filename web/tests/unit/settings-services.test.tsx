@@ -148,6 +148,37 @@ describe('service cards', () => {
     expect(services).toHaveBeenCalledWith('tts_openai', OFF);
   });
 
+  it('says the token was cleared when the address it was saved for changed', async () => {
+    voice('gsv_remote');
+    vi.spyOn(bridge().services, 'save').mockResolvedValue({ ok: true, ttsTokenCleared: true });
+    drawCards({ tts: url('http://127.0.0.1:9880') });
+    type(screen.getByRole('textbox', { name: '口型同步接口 地址' }), 'http://10.0.0.5:9880');
+    await apply();
+    expect(screen.getByTestId('toast').textContent).toBe('口型同步接口地址已更改，原有令牌已清除，请在「功能 › 语音」中重新保存令牌');
+  });
+
+  it('starts and restarts the service its key names', async () => {
+    voice('gsv_remote');
+    const { services, app } = bridge();
+    await services.save('tts', { ...OFF, mode: 'ssh', url: 'http://127.0.0.1:9880', ssh_host: 'gpu-box' });
+    await services.save('motion', { ...OFF, mode: 'local', url: 'http://127.0.0.1:7860', command: ['run'] });
+    const runtime = app.runtime.bind(app);
+    vi.spyOn(app, 'runtime').mockImplementation(async () => {
+      const r = await runtime();
+      return { ...r, services: { ...r.services, motion: { mode: 'local', state: { kind: 'stopped' }, pid: null, detail: null, reachable: null } } };
+    });
+    const start = vi.spyOn(services, 'start');
+    const restart = vi.spyOn(services, 'restart');
+    function Cards() {
+      return <ServiceCards s={useServices()} ids={['tts', 'motion']} />;
+    }
+    draw(<Cards />);
+    await click(await screen.findByRole('button', { name: '重启口型同步接口' }));
+    await click(await screen.findByRole('button', { name: '启动动作生成服务' }));
+    expect(restart.mock.calls).toEqual([['tts']]);
+    expect(start.mock.calls).toEqual([['motion']]);
+  });
+
   it('stops a running service, and says so when it did not stop', async () => {
     voice('gsv_remote');
     await bridge().services.save('tts', { ...OFF, mode: 'ssh', url: 'http://127.0.0.1:9880', ssh_host: 'gpu-box' });

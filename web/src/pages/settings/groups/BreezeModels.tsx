@@ -20,6 +20,7 @@ import { SetRow } from '../SetRow';
 import { defaultModel, jobFailure, jobRuns, writeFailure } from './breezeLibrary';
 import { Progress } from './Components';
 import styles from './Services.module.css';
+import { useKeptError } from '../../../data/keptError';
 
 const POLL_MS = 1000;
 /** BreezeBlue's non-commercial licence the weights come under. */
@@ -72,13 +73,13 @@ export function useVoiceBase(on: boolean) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, reload } = useSettings();
   const qc = useQueryClient();
-  const q = useQuery({
+  const q = useKeptError(useQuery({
     queryKey: BASE_KEY,
     queryFn: readVoiceBase,
     enabled: on,
     gcTime: 0,
     refetchInterval: (query) => (query.state.data && BASE_RUNS.has(query.state.data.state) ? POLL_MS : false),
-  });
+  }));
   const took = (b: WireVoiceBaseModel) => {
     qc.setQueryData(BASE_KEY, b);
     reload('diag');

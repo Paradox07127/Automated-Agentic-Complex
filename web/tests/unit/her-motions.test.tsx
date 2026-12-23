@@ -108,7 +108,24 @@ describe('角色的动作', () => {
     library = library.filter((r) => r.id !== 'gm-000000000000000c');
     await click(within(item('gm-000000000000000b')).getByRole('button', { name: '收藏' }));
     await waitFor(() => expect(picked).toHaveBeenLastCalledWith(null));
-  });});
+  });
+
+  it('keeps the row picked while a delete of another one was out', async () => {
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const request = bridge.agentd.request.bind(bridge.agentd);
+    vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body) => (method === 'DELETE' && (await held), request(method, path, body)));
+    render(<Her />);
+    await list();
+    await click(within(item('gm-000000000000000c')).getByRole('button', { name: /A girl waves/ }));
+    await click(within(item('gm-000000000000000c')).getByRole('button', { name: '删除' }));
+    await click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除' }));
+    await click(within(item('gm-000000000000000b')).getByRole('button', { name: /A girl spins/ }));
+    await act(async () => release());
+    await waitFor(() => expect(items()).toHaveLength(1));
+    expect(picked).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'gm-000000000000000b' }));
+  });
+});
 
 const record = (mode: ServiceRecord['mode']): ServiceRecord => ({ mode, url: 'http://127.0.0.1:48830', ssh_host: '', start_script: '', command: [], cwd: '' });
 const motionOn = () => vi.spyOn(bridge.services, 'read').mockResolvedValue({ tts: record('off'), tts_api: record('off'), tts_openai: record('off'), tts_breeze: record('off'), motion: record('url'), mocap: record('off'), llm: record('off') });

@@ -127,6 +127,17 @@ it('claims a screenshot only when the screen was read', () => {
   expect(ctx('failed')).toBe('没有读到屏幕');
 });
 
+it('日志: Windows lists no 动作 source, which nothing writes there', async () => {
+  for (const platform of ['mac', 'windows'] as const) {
+    window.agenticComplex = { ...createFakeBridge({ surface: 'main', still: true }), platform };
+    mount('&tab=logs');
+    const rail = await screen.findByRole('complementary', { name: '来源' });
+    await waitFor(() => expect(rail.textContent).toContain('avatar.log'));
+    expect(rail.textContent!.includes('motion.jsonl')).toBe(platform === 'mac');
+    cleanup();
+  }
+});
+
 it('日志 picks every line a folded row holds, so a copy leaves none out', () => {
   const line = (seq: number, text: string): Seq => ({ source: 'agentd', off: seq, at: Date.UTC(2026, 10, 23, 4, 0, seq), level: 'info', text, more: [], turn: null, seq, key: `k${seq}` });
   const logs = { status: 'ok' as const, error: null, sources: [{ id: 'agentd' as const, file: 'agentd.log', bytes: 100, mtime: null, exists: true }], dirs: null, lines: [line(1, 'boom'), line(2, 'same'), line(3, 'same')],

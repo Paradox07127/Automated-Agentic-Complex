@@ -101,3 +101,54 @@ it('keeps a draft made while 应用 runs and a row edited since it was sent', as
   });
   expect(Object.keys(m.draft).sort()).toEqual(['chatModel', 'svc_motion']);
 });
+
+/** Applies `draft` from the page's own model. */
+async function applied(draft: ModelInit['draft']) {
+  let m!: SettingsModel;
+  function Grab() {
+    m = useSettings().model;
+    return null;
+  }
+  draw(<Grab />, { draft });
+  await act(async () => void (await m.applyAll()));
+  return m;
+}
+
+it('says the key saved for the old address was cleared when a new address took it away', async () => {
+  const m = await applied({ apiBase: 'https://gateway.example' });
+  expect(m.toast).toMatchObject({ message: '模型服务地址已更改，原来的 API Key 已清除，请在「API Key」一行重新填写', severity: 'warning' });
+});
+
+it('leaves the plug-in drafted with a kernel unsaved when agentd refuses the kernel', async () => {
+  const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+  const agentd = window.agenticComplex!.agentd;
+  const real = agentd.request.bind(agentd);
+  vi.spyOn(agentd, 'request').mockImplementation(async (method, path, body) =>
+    method === 'PUT' && path === '/character/runtime' ? ({ status: 409, body: { error: 'character_busy' }, error: { code: 'character_busy' } } as never) : real(method, path, body));
+  const m = await applied({ kernel: 'codex', 'plugins.harness_bridge': true });
+  expect(save).not.toHaveBeenCalled();
+  expect(m.draft).toEqual({ kernel: 'codex', 'plugins.harness_bridge': true });
+});
+
+it('locks the workspace and the approval of Pi while tasks are off', () => {
+  pluginsOn('light_ai');
+  draw(<KernelGroup />);
+  openSteps();
+  for (const id of ['workspace', 'piApproval']) expect(document.querySelector(`[data-row="${id}"] [inert]`), id).not.toBeNull();
+});
+
+it('drops a 测试 reply that comes back after another service was saved', async () => {
+  const agentd = window.agenticComplex!.agentd;
+  const real = agentd.request.bind(agentd);
+  let reply = () => {};
+  const held = new Promise<void>((r) => (reply = r));
+  vi.spyOn(agentd, 'request').mockImplementation(async (method, path, body) => (path === '/model/test' && (await held), real(method, path, body)));
+  const page = () => <SettingsHost native={native} runtime={runtimeView(PI)} models={models}><PiSections /></SettingsHost>;
+  const test = () => document.querySelector('[data-row="mtest"]')!.textContent;
+  const ui = render(page());
+  await click(screen.getByRole('button', { name: '测试' }));
+  models = { ...models, provider: 'xai' };
+  ui.rerender(page());
+  await act(async () => reply());
+  expect(test()).not.toContain('已连通');
+});

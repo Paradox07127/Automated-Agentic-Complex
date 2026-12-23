@@ -107,7 +107,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: agentd queries shared across pages, and the React Query setup. It reads failed queries again when agentd comes back, reads again after a character switch, and resets when access changes.
 - Entry: library. `main.tsx` calls `createQueryClient`, `refetchFailedWhenAgentdUp`, `rereadOnCharacterSwitch` and `resetOnAccessChange`.
 - Data: agentd `/feed`, `/blacklist`, `/conversations`, `/diag/state`, `/episodes`, `/memory`, `/release-mail`, `/codex/updates`, `/agent/tasks` and others; bridge `agentd.connection`, `app.info`, `app.onRuntime`, `character.list`, `feed.subscribe`.
-- Tests: unit `agentd-up-refetch`, `agentd-connection`, `query-client-offline`, `character-switch-reread`, `runtime-query`, `runTools`, `release-mail-data`, `shared-reads-fresh`.
+- Tests: unit `agentd-up-refetch`, `agentd-connection`, `query-client-offline`, `character-switch-reread`, `runtime-query`, `runTools`, `release-mail-data`, `shared-reads-fresh`, `kept-error`.
 
 ### `design/`
 
@@ -125,7 +125,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `features/approval/`
 
-- Does: approval and question cards: `ApprovalCard`, `DecisionBar`, `DecisionReceipt`, `DiffPreview`, `QuestionBox`, `WaitMeter` and the text of the danger rules.
+- Does: approval and question cards: `ApprovalCard`, `DiffPreview`, `QuestionBox` and the text of the danger rules.
 - Entry: library, imported from `features/approval/index.ts`. `decide.ts` sends the requests; it is not in `index.ts`, so import it on its own; `pages/tasks/actions.ts` and `pages/overview/useOverviewActions.ts` import it. The desktop card stack, the bubble, the Tasks page, the Daily brief and `Disc.tsx` of Home use this block.
 - Data: `decide.ts` sends `POST /approvals/:id/decision` and `POST /agent/interactions/:id/answer`. When an answer must continue, it reads `GET /agent/interactions` and then sends `POST /agent/interactions/:id/continue`.
 - Tests: unit `approval-view`, `approval-session`, `dangerous-approve`, `question-one-tap`, `features-decision`; e2e `feature-composites` (`ApprovalCard` in the catalog), `today`, `task-detail`.
@@ -195,9 +195,9 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `features/task/`
 
-- Does: task composites `RejectBox`, `StopConfirm`, the task action type `TaskAction` (`actions.ts`) and the decision failure codes (`decideFail.ts`).
+- Does: task composites `RejectBox` and `StopConfirm`.
 - Entry: library, imported from `features/task/index.ts`.
-- Data: calls neither agentd nor the bridge. The pages carry out each `TaskAction`.
+- Data: calls neither agentd nor the bridge.
 - Tests: `RejectBox` and `StopConfirm` in the catalog.
 
 ### `features/trace/`
@@ -294,7 +294,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 ### `pages/observe/`
 
 - Does: observation parts: the list, one item, hide and generate of observation briefs; episode detail and evidence; brief health. It has no page of its own.
-- Entry: no `route.ts`. `pages/overview` (`DayView.tsx`, `DayTimeline.tsx`, `useEpisodeSheet.ts`) and `pages/pipeline` import it.
+- Entry: no `route.ts`. `pages/overview` (`DayView.tsx`, `DayTimeline.tsx`) and `pages/pipeline` import it.
 - Data: agentd `/task-understanding`, `POST /task-understanding/:id/correct`, `/blacklist`, `/context/activity`, `DELETE /context/items/:type`, `/observation/briefs`, `GET`/`DELETE /observation/briefs/:id`, `GET /episodes/:id/evidence`, `DELETE /episodes/:id`; bridge `feed.subscribe`; `data/accessReset`, `data/blacklist`, `data/diag`, `data/memory`.
 - Tests: unit `observe-actions`, `observe-briefs-feed`, `briefs`; no direct e2e.
 
@@ -310,7 +310,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: a stats page like Screen Time, for one day, 7 days or 30 days. The URL holds `range=` and `date=`. The page shows observation briefs and the episode timeline.
 - Entry: `main.html#/overview`; `order` 10, hotkey `⌘1`. `plugin` is `daily_brief`; `OverviewGate` in `Gate.tsx` opens it.
 - Data: agentd `/brief/day`, `/brief/range`, `/memory/sessions`, `/agent/snapshot`, `/agent/runs`, `/sessions`, `/diag/state`, `/attention/summary`, `/conversations/:id/turns` (`loadBrief.ts`); bridge `feed.subscribe`, `supervisor.restart`, `agentd.connection`, `character.list`; `data/conversations`, `data/diag`, `data/episodes`, `data/memory`, `data/roster`, `data/runTools`, `data/runtime`.
-- Tests: unit `overview-wiring`, `episode-sheet`, `today`; e2e `overview`, `today`, `command-palette`, `computer-use-banner`, `nav`, `shell-appearance`, `narrow-shared-ui`; `e2e:smoke`.
+- Tests: unit `overview-page`, `overview-wiring`, `episode-sheet`, `today`; e2e `overview`, `today`, `command-palette`, `computer-use-banner`, `nav`, `shell-appearance`, `narrow-shared-ui`; `e2e:smoke`.
 
 ### `pages/pipeline/`
 
@@ -324,13 +324,13 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: grouped settings rows; each group is one file in `groups/` (such as `General`, `Model`, `Kernel`, `Speak`, `Services`, `Keys`, `Components`, `Data`, `About`). The page has search, an apply bar, a leave guard and a game-style arrow-key cursor.
 - Entry: `main.html#/settings`; `order` 80, hotkey `⌘,`.
 - Data: most agentd requests go through `pages/settings/api.ts`, such as `/character/runtime`, `/live/*`, `/model/settings`, `/model/catalog`, `/motion/settings`, `/mocap/settings`; `groups/Components.tsx`, `groups/BreezeModels.tsx`, `groups/WebAccess.tsx`, `groups/SpeakService.tsx` and `useSettingsData.ts` send the rest themselves; the load readings come through `features/usage` (bridge `supervisor.usage`); bridge `services.read`, `services.save`, `components.list`, `files.pickFile`, `files.pickFolder`, `desktop.action`, `capabilities.*`; localStorage `ef.settings.pendingRestart` (`pendingRestart.ts`) and `ef.settings.voiceRunMode` (`groups/Services.tsx`); `data/accessReset`, `data/agentdConnection`, `data/blacklist`, `data/diag`, `data/runtime`, `data/runtimeSnapshot`.
-- Tests: unit `settings-*` (except `settings-controls`, which tests `ui/`, and , which tests the Character page), `char-settings-*`, `speak-when`, `companion-proactive`, `process-readings`, `kernel-routes`, `kernel-steps`, `pi-settings`, `load-readouts`, `readouts-devmode`, `model-hooks`, `feature-state`; e2e `settings`, `settings-foot-tone`, `shortcuts`, `narrow-shared-ui`; `e2e:smoke`.
+- Tests: unit `settings-*` (except `settings-controls`, which tests `ui/`), `char-settings-*`, `speak-when`, `process-readings`, `kernel-routes`, `kernel-steps`, `pi-settings`, `load-readouts`, `readouts-devmode`, `model-hooks`; e2e `settings`, `settings-foot-tone`, `shortcuts`, `narrow-shared-ui`; `e2e:smoke`.
 
 ### `pages/tasks/` (Tasks)
 
 - Does: the tabs 进行中 (Running), 定时 (Scheduled) and 已完成 (Done). The list is on the left, the detail on the right, and the actions in the bottom bar. The URL holds `tab=`, `sel=` and `create=`.
 - Entry: `main.html#/tasks`; `order` 40, hotkey `⌘5`. `pluginsAny` is `personal_agent`, `coding_sessions`; `TasksGate` in `Gate.tsx` opens it.
-- Data: agentd `/sessions`, `/sessions/:id/lines`, `/desktop/sessions/seen`, `/agent/artifacts/revert`, `/agent/jobs`, `/commitments`, `/agent/scopes`, `/schedules`, `/feed`; per task it reads `/agent/tasks/:id/steps`, `/agent/tasks/:id/files`, `/agent/runs`, `/agent/runs/:id/items` (`useTasksData.ts`); the actions send `/tasks/:id/cancel|continue|accept|reject`, `/agent/tasks/:id/accept|reject`, `/agent/runs/:id/cancel`, `/agent/interactions/:id/dismiss` (`actions.ts`) and `/agent/deliveries/:id/presented|viewed|opened` (`deliveryCalls.ts`); `/character/runtime` through `data/runtime`; bridge `feed.subscribe`, `files.pickFolder`, `clipboard.writeText`, `open.artifact`, `open.jumpToSession`, `open.revealInFinder`, `capabilities.nativeFilePicker`, `capabilities.revealInFinder`; `data/conversations`, `data/runTools`, `data/runtime`, `data/tasksBase`.
+- Data: agentd `/sessions`, `/sessions/:id/lines`, `/desktop/sessions/seen`, `/agent/artifacts/revert`, `/agent/jobs`, `/commitments`, `/agent/scopes`, `/schedules`, `/feed`; per task it reads `/agent/tasks/:id/steps`, `/agent/runs`, `/agent/runs/:id/items` (`useTasksData.ts`); the actions send `/tasks/:id/cancel|continue|accept|reject`, `/agent/tasks/:id/accept|reject`, `/agent/runs/:id/cancel`, `/agent/interactions/:id/dismiss`, `/agent/deliveries/:id/opened` (`actions.ts`) and `/agent/deliveries/:id/presented|viewed` (`live.ts`); `/character/runtime` through `data/runtime`; bridge `feed.subscribe`, `files.pickFolder`, `clipboard.writeText`, `open.artifact`, `open.jumpToSession`, `open.revealInFinder`, `capabilities.nativeFilePicker`, `capabilities.revealInFinder`; `data/conversations`, `data/runTools`, `data/runtime`, `data/tasksBase`.
 - Tests: unit `tasks-drafts`, `tasks-load`, `tasks-model`, `tasks-wiring`, `task-detail`, `schedules`, `plugin-off`, `plugin-prerequisites`; e2e `task-detail`, `coding-task-review`, `window-dismiss`, `narrow-shared-ui`; `e2e:smoke`.
 
 ### `pages/trace/`
@@ -363,21 +363,21 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 - Does: the bubble beside her head: the approval paper card, her line or thought, and the notice strip (reminder, failure, result, usage, voice hint). It shows one notice at a time, by rank. Quick input opens as the 通讯窗 (comm window). The bubble also draws the stack cards `AvatarLoading` and `VoiceHint`.
 - Entry: `stack.html#/bubble`, `BubbleRoot.tsx`; subdirectory `bubble/`.
 - Data: agentd `/desktop/inbox/unread`, `/feed`, `/turn/cancel`, `/feedback`, `/say`, `/agent/scopes`, `/character/runtime`, `POST /commitments/:id/seen` (when a reminder card closes); native pushes `/desktop/presence` through bridge `desktop.onPresence` (`hooks/usePresence`); bridge `desktop.onCommand`, `desktop.say`, `desktop.action`, `feed.subscribe`, `stack.collapse`, `window.releaseKey`, `window.openMain`, `avatar.stopSpeech`, `character.list`; localStorage `ef.bubble.shownThoughts` (`bubble/shownThoughts.ts`); `data/reminders`.
-- Tests: unit `bubble-*`, `comm-reducer`, `quick-input-voice`, `selection-actions`, `desktop-power`; e2e `bubble`, `bubble-cards`, `bubble-speech`, `command-ring`, `shell-appearance`, `desktop-panels`.
+- Tests: unit `bubble-*`, `comm-reducer`, `quick-input-voice`, `selection-actions`; e2e `bubble`, `bubble-cards`, `bubble-speech`, `command-ring`, `shell-appearance`, `desktop-panels`.
 
 #### `camera`
 
 - Does: camera adjustment. Drag, scroll or pinch over her; the panel has a view cube, presets, angle, pitch, distance, and 取消 (Cancel) and 完成 (Done).
 - Entry: `stack.html#/camera`, `CameraRoot.tsx`.
 - Data: bridge `camera.*`, `camera.onState`. It does not call agentd.
-- Tests: unit `camera-overlay`, `camera-overlay-schema`.
+- Tests: unit `camera-overlay`.
 
 #### `cards`
 
 - Does: cards with the character. A blackjack HUD over her table: hand fan, seats, settlement, shop and relic reports. Its parts are in `surfaces/desktop/cards/` and `GameCard.tsx`.
 - Entry: `stack.html#/cards`, `CardsRoot.tsx`.
 - Data: agentd `/play/blackjack`, `/play/blackjack/start`, `/play/blackjack/act`, `/play/blackjack/leave`, `/play/blackjack/shop` (`cards/api.ts`); the step announcements come on `/feed`; bridge `cards.onSeat`, `feed.subscribe`, `character.list` (her name, head and portrait); `data/runtimeSnapshot`.
-- Tests: unit `cards-overlay`, `card-rainbow`; e2e `cards-dialogs`, `cards-panels`, `cards-rainbow`.
+- Tests: unit `cards-overlay`; e2e `cards-dialogs`, `cards-panels`, `cards-rainbow`.
 
 #### `chip`
 
@@ -398,7 +398,7 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 - Does: the 控制台 (console) under the menu bar item, in its own panel. Native commands open and close it. Its body is in `cmd/console` (`ConsoleSlot`, `Tiles`, `Parts`, `model`).
 - Entry: `stack.html#/console`, `ConsoleRoot.tsx`.
 - Data: agentd `/desktop/inbox/read`, `/desktop/inbox`; native pushes `/desktop/presence` through bridge `desktop.onPresence` (`hooks/usePresence`); bridge `feed.subscribe`, `character.list`, `desktop.action`, `window.close`, `window.onVisibility`, `window.openMain`; `data/runtimeSnapshot`.
-- Tests: unit `console-nav`, `console-status-cells`; e2e `menu-bar`.
+- Tests: unit `console-nav`; e2e `menu-bar`.
 
 #### `dock`
 
@@ -412,7 +412,7 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 - Does: drag into System Settings. A card below the System Settings window holds the app icon; the user drags the icon into the privacy list.
 - Entry: `stack.html#/grant`, `GrantRoot.tsx`.
 - Data: bridge `grant.onState`, `grant.drag`, `grant.close`.
-- Tests: unit `grant-guide`.
+- Tests: no direct unit test; the shell side is in `app/electron/test/grant-guide.test.ts`.
 
 #### `photo`
 
@@ -437,10 +437,10 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 #### Shared code
 
-- Does: code that the desktop panels share: `hooks/` (such as `useAnchor`, `useDesktopState`, `usePresence`, `useRegions`, `useContentSize`), `tags/`, `comm/` (`commReducer`, `useComm` and `Subtitle` of the comm window), `DeskPanel`, `TaskTrack`, `inkBrush.ts`, `resizeLayout.ts`, `types.ts`.
+- Does: code that the desktop panels share: `hooks/` (such as `useAnchor`, `useDesktopState`, `usePresence`, `useRegions`, `useContentSize`), `tags/`, `comm/` (`commReducer`, `useComm` and `Subtitle` of the comm window), `DeskPanel`, `TaskTrack`, `inkBrush.ts`, `resizeLayout.ts`, `reason.ts`.
 - Entry: none; each `*Root.tsx` imports it.
 - Data: it does not call agentd directly. `hooks/usePresence.ts` takes the `/desktop/presence` that native forwards (bridge `desktop.onPresence`), and `TaskTrack.tsx` and `comm/useComm.ts` take `/feed` (bridge `feed.subscribe`); bridge `window.onAnchor`, `window.setInteractiveRegions`, `window.setContentSize`, `window.openMain`, `desktop.onState`, `desktop.onPresence`, `desktop.onCommand`, `feed.subscribe`; `data/runtimeSnapshot`.
-- Tests: unit `use-regions`, `desktop-runtime`, `ink-brush`; e2e `desktop-panels` checks the interactive regions and the content size.
+- Tests: unit `use-regions`, `ink-brush`; e2e `desktop-panels` checks the interactive regions and the content size.
 
 ### `surfaces/stack/`
 

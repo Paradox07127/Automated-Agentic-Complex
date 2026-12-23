@@ -202,6 +202,27 @@ describe('BreezeVoice clips', () => {
   });
 });
 
+it('keeps the clip chosen last as current when an earlier 使用 answers after it', async () => {
+  clips = [...PACKAGE, MINE];
+  draw();
+  const answers: Array<() => void> = [];
+  const agentd = window.agenticComplex!.agentd;
+  const real = agentd.request.bind(agentd);
+  vi.spyOn(agentd, 'request').mockImplementation(async (method, path, body) => {
+    const reply = await real(method, path, body);
+    if (method === 'PUT') await new Promise<void>((go) => answers.push(go));
+    return reply as never;
+  });
+  for (const id of ['reference-2', MINE.id]) await click(within(await row(id)).getByRole('button', { name: '使用' }));
+  await waitFor(() => expect(answers).toHaveLength(2));
+  await act(async () => answers[1]!());
+  await act(async () => {
+    answers[0]!();
+    await new Promise((go) => setTimeout(go, 50));
+  });
+  expect(within(await row(MINE.id)).getByText('当前')).toBeTruthy();
+});
+
 describe('BreezeVoice parameters', () => {
   it('the one 恢复默认 of 高级参数 sends null for all its parameters in one save, the emotion strength kept', async () => {
     tuning = { ...EMPTY, emotion_strength: 2.2, temperature: 0.8, top_k: 20, seed: 7, instructions: { zh: { happy: '笑着说' } } };

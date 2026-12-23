@@ -20,7 +20,17 @@ afterEach(() => {
 describe('the action-switch save', () => {
   const nod = MOTIONS.find((a) => a.id === 'nod')!;
   const stretch = MOTIONS.find((a) => a.id === 'stretch')!;
-  const hook = () => renderHook(() => useMotions({ character: 'si', actions: MOTIONS, toast: () => {} }));
+  const hook = () => renderHook(({ actions }) => useMotions({ character: 'si', actions, toast: () => {} }), { initialProps: { actions: MOTIONS } });
+
+  it('does not send a draft switch of an action that is gone', async () => {
+    const set = vi.spyOn(bridge.avatar, 'setActionSwitches').mockResolvedValue({ switches: {}, adjusted: [] });
+    const { result, rerender } = hook();
+    act(() => result.current.toggle(nod, false));
+    act(() => result.current.toggle(stretch, false));
+    rerender({ actions: MOTIONS.filter((a) => a.id !== 'nod') });
+    await act(async () => result.current.save());
+    expect(set).toHaveBeenCalledWith('si', { stretch: false });
+  });
 
   it('keeps the switches changed or flipped back while an earlier save is in flight', async () => {
     let answer!: (r: { switches: Record<string, boolean>; adjusted: [] }) => void;
