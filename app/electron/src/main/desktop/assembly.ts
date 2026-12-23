@@ -86,6 +86,7 @@ const PRESENCE_MS = 10_000;
 const PRESENCE_OFFLINE_MS = 3000;
 const TEST_COMMAND = /^--open-desktop-command=(ring|input|console)(?:@(\d+))?$/;
 const OFFSETS_FILE = 'desktop-offsets.json';
+const VOICE_CHANGED_ID = 'voice-changed';
 /** Points. */
 const COMPACT_HEIGHT = 200;
 const SHARED = new Set<PanelKind>(['bubble', 'chip', 'dock']);
@@ -220,7 +221,7 @@ export class DesktopAssembly {
   /** A saved 口型同步接口, which is gone, is written as the built-in Breeze, so its card shows once. */
   private tellRemovedVoice(): void {
     if (configStore.peek(this.o.configPath)?.voice_provider !== 'gsv_remote') return;
-    this.source.addNotice('voice-changed', 'brief', i18n.t('appCommon:stack.voiceChanged'));
+    this.source.addNotice(VOICE_CHANGED_ID, 'brief', i18n.t('appCommon:stack.voiceChanged'));
     try {
       configStore.update(this.o.configPath, (saved) => ({ ...saved, voice_provider: 'breeze_cpp' }));
     } catch (e) {
@@ -437,10 +438,10 @@ export class DesktopAssembly {
     this.panels[kind].start();
   }
 
-  /** A reminder, and what the talk key has to say, show in a bubble not loaded yet too. */
+  /** A reminder, what the talk key has to say and a voice that is gone show in a bubble not loaded yet too. */
   private wakeForNotice(): void {
     if (!this.panels.bubble.loaded && !this.o.avatarHidden()
-      && this.source.snapshot().cards.some((c) => (c.variant === 'reminder' || c.id === VOICE_HINT_ID) && c.collapsed !== true)) this.wakeBubble();
+      && this.source.snapshot().cards.some((c) => (c.variant === 'reminder' || c.id === VOICE_HINT_ID || c.id === VOICE_CHANGED_ID) && c.collapsed !== true)) this.wakeBubble();
   }
 
   private wakeForLine(): void {

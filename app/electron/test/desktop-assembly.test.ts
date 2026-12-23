@@ -280,8 +280,7 @@ test('the page of a showing bubble hears when the user goes away and comes back'
 test('a saved voice interface that is gone becomes the built-in Breeze, told on one card', () => {
   const h = setup({ config: { voice_provider: 'gsv_remote', services: { tts: { url: 'http://gpu-box:9888' } } } });
   h.desktop.start();
-  const pushes: { cards: { title: string }[] }[] = [];
-  h.desktop.source.subscribe((e) => pushes.push(JSON.parse(e.data)))();
+  const pushes = h.watch('/bubble', 'stack.onCards') as { cards: { title: string }[] }[];  // her bubble opened for it
   assert.deepEqual(pushes.at(-1)!.cards.map((c) => c.title), ['口型同步接口已移除，语音已改用应用内置的 Breeze']);
   assert.deepEqual(JSON.parse(readFileSync(h.configPath, 'utf8')),
     { voice_provider: 'breeze_cpp', services: { tts: { url: 'http://gpu-box:9888' } } }, 'nothing else she saved is touched');
