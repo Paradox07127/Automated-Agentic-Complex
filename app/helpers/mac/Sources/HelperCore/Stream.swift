@@ -2,27 +2,29 @@ import CoreGraphics
 import CoreMedia
 import Foundation
 import ScreenCaptureKit
-import VideoToolbox
 
-/// One complete picture of a capture, with the windows a display's leaves out.
-struct WindowSample {
+/// One complete picture of a display, with the windows it leaves out.
+struct DisplaySample {
     let pixels: CVPixelBuffer
     var excluded: [Int] = []
 }
 
-/// One stream target's pacing, only touched on `queue`: the first picture goes, then at most one per `interval`; the
+/// One display's pacing, only touched on `queue`: the first picture goes, then at most one per `interval`; the
 /// newest is held back while the interval or an encode keeps it.
 final class FramePacer: @unchecked Sendable {
     struct Frame: @unchecked Sendable {
-        let sample: WindowSample
+        let sample: DisplaySample
         let wall = Date().timeIntervalSince1970
         let captured = ProcessInfo.processInfo.systemUptime
 
-        /// What stream.frame and desktop.video tell of it.
+        /// What desktop.video tells of it.
         var json: [String: Any] {
             ["captured_at": wall, "capture_ms": (ProcessInfo.processInfo.systemUptime - captured) * 1000]
         }
     }
+
+    /// The most H.264 bytes whose base64 leaves 64 KiB of max_line_bytes for the rest of the event.
+    private static let maxBytes = (C12Ops.maxLineBytes - 65536) / 4 * 3
 
     private let interval: TimeInterval
     private let queue: DispatchQueue
@@ -41,7 +43,7 @@ final class FramePacer: @unchecked Sendable {
         self.queue = queue
     }
 
-    func offer(_ sample: WindowSample) {
+    func offer(_ sample: DisplaySample) {
         guard running() else { return }
         decide(Frame(sample: sample))
     }
@@ -81,7 +83,7 @@ final class FramePacer: @unchecked Sendable {
                 guard let self, self.running() else { return }
                 self.encoding = false
                 switch outcome {
-                case let .encoded(bytes) where bytes.count <= FrameEncoding.maxBytes:
+                case let .encoded(bytes) where bytes.count <= Self.maxBytes:
                     deliver(frame.json.merging(["width": width, "height": height, "avc": bytes.base64EncodedString()]) { $1 })
                 case .dropped:
                     self.last = nil
@@ -95,29 +97,7 @@ final class FramePacer: @unchecked Sendable {
     }
 }
 
-enum FrameEncoding {
-    /// The most JPEG or H.264 bytes whose base64 leaves 64 KiB of max_line_bytes for the rest of the event.
-    static let maxBytes = (C12Ops.maxLineBytes - 65536) / 4 * 3
-
-    /// `image` as a JPEG within `maxSide` at `quality`; while over `maxBytes` encoded again at quality 0.5 and 0.3, then
-    /// at half the size each time. Nil when it cannot be encoded or no long side of 160 fits.
-    static func jpeg(_ image: CGImage, maxSide: Int, quality: Double, maxBytes: Int = maxBytes) -> Capture.Encoded? {
-        var steps = [(side: maxSide, quality: quality)]
-        for lower in [0.5, 0.3] where lower < quality { steps.append((maxSide, lower)) }
-        var side = min(maxSide, max(image.width, image.height)) / 2
-        while side >= 160 {
-            steps.append((side, min(quality, 0.3)))
-            side /= 2
-        }
-        for step in steps {
-            guard let encoded = Capture.encode(image, jpeg: true, maxLongSide: step.side, quality: step.quality) else { return nil }
-            if encoded.data.count <= maxBytes { return encoded }
-        }
-        return nil
-    }
-}
-
-/// stream.start's and desktop.start's max_fps, as the least time between frames, max_side and quality within the op's limits.
+/// desktop.start's max_fps, as the least time between frames, max_side and quality within the op's limits.
 struct StreamOptions {
     let interval: TimeInterval
     let maxSide: Int
@@ -136,9 +116,10 @@ struct StreamOptions {
 }
 
 struct CaptureTarget {
-    /// A window's id, or a display's when `exclude` names the windows to leave out.
+    /// A display's id.
     let id: Int
-    var exclude: [Int]?
+    /// The windows to leave out.
+    let exclude: [Int]
     let options: StreamOptions
 }
 
@@ -149,7 +130,7 @@ protocol StreamCapture: AnyObject {
     /// Captures `target` from now on, starting the capture or moving the running one onto it, and returns the windows its
     /// frames leave out; frames go to `frame` on `queue`, and `stopped` comes when the capture stops by itself. Throws
     /// `TargetGone`.
-    func capture(_ target: CaptureTarget, queue: DispatchQueue, frame: @escaping (WindowSample) -> Void,
+    func capture(_ target: CaptureTarget, queue: DispatchQueue, frame: @escaping (DisplaySample) -> Void,
                  stopped: @escaping () -> Void) async throws -> [Int]
     /// Stops the capture; nothing is handed on after it.
     func stop() async
@@ -178,192 +159,15 @@ func startFailure(_ got: Result<some Any, Error>?, limit: TimeInterval, gone: Ou
     }
 }
 
-/// `stream.start` and `stream.stop`: one capture per helper, its frames going out as stream.frame.
-final class WindowStream: @unchecked Sendable {
-    struct Window {
-        let pid: Int
-        let bounds: CGRect
-    }
-
-    static let shared = WindowStream(make: { ScreenStream() }, lookup: WindowStream.window, granted: { ScreenGrant.granted })
-
-    /// The streams' generations: a stream.start opens one, whose events follow its answer.
-    let state = WatchState()
-    private let make: () -> StreamCapture
-    private let lookup: (Int) -> Window?
-    private let granted: () -> Bool
-    private let startLimit: TimeInterval
-    private let tick: TimeInterval
-    private let queue = DispatchQueue(label: "ac-helper.stream")
-    private let starting = NSLock()  // one start or stop at a time
-    private let lock = NSLock()      // the fields below
-    private var capture: StreamCapture?
-    private var running: Target?     // set exactly while `capture` is
-    private var timer: DispatchSourceTimer?
-    private var seq = 0
-
-    /// One window of the stream. Its bounds and pacer are only touched on `queue`.
-    private final class Target: @unchecked Sendable {
-        let windowId: Int
-        let pid: Int
-        let options: StreamOptions
-        let generation: Int
-        let pacer: FramePacer
-        var bounds: CGRect
-
-        init(windowId: Int, window: Window, options: StreamOptions, generation: Int, queue: DispatchQueue) {
-            self.windowId = windowId
-            self.options = options
-            self.generation = generation
-            (pid, bounds) = (window.pid, window.bounds)
-            pacer = FramePacer(interval: options.interval, queue: queue)
-        }
-
-        var capture: CaptureTarget { CaptureTarget(id: windowId, options: options) }
-    }
-
-    /// `tick`: how often the window is looked for, and its size checked.
-    init(make: @escaping () -> StreamCapture, lookup: @escaping (Int) -> Window?,
-         granted: @escaping () -> Bool, startLimit: TimeInterval = Double(C12Ops.Limits.streamStartStartMs) / 1000, tick: TimeInterval = 1) {
-        self.make = make
-        self.lookup = lookup
-        self.granted = granted
-        self.startLimit = startLimit
-        self.tick = tick
-    }
-
-    /// The window's owner and bounds as windows.list gives them; nil once it is gone.
-    static func window(_ id: Int) -> Window? {
-        guard id <= Int(UInt32.max),
-              let info = CGWindowListCopyWindowInfo([.optionIncludingWindow], CGWindowID(id)) as? [[String: Any]],
-              let found = info.first.flatMap({ Windows.window($0, titles: false) }), found.id == id else { return nil }
-        return Window(pid: Int(found.pid), bounds: found.bounds)
-    }
-
-    func start(_ params: [String: Any], _ request: Request) throws(Outcome) -> Outcome {
-        let options = try StreamOptions(params, maxFps: C12Ops.Limits.streamStartMaxFps, maxSide: C12Ops.Limits.streamStartMaxSide,
-                                        qualityPercent: C12Ops.Limits.streamStartQualityPercent)
-        let id = JSON.int(params["window_id"])!, pid = JSON.int(params["pid"])!
-        guard granted() else { throw ScreenGrant.denied }
-        // CGWindowList also opens the window-server connection SCContentFilter needs.
-        guard let window = lookup(id), window.pid == pid else {
-            throw .failure(code: "window_gone", message: "window \(id) is not a window of process \(pid)")
-        }
-        starting.lock()
-        defer { starting.unlock() }
-        guard request.commit() else { throw .cancelled }
-        let target = Target(windowId: id, window: window, options: options, generation: state.start(), queue: queue)
-        target.pacer.running = { [weak self, weak target] in self?.running(target) ?? false }
-        target.pacer.end = { [weak self, weak target] in target.map { self?.end($0) } }
-        target.pacer.send = { [weak self, weak target] frame, now in target.map { self?.send(frame, at: now, $0) } }
-        let (capture, replaced) = lock.withLock { () -> (StreamCapture, Bool) in
-            let capture = self.capture ?? make()
-            defer { (self.capture, running) = (capture, target) }
-            return (capture, running != nil)
-        }
-        let begun = waitFor(startLimit) { [queue] in try await capture.begin(target.capture, queue: queue, target.pacer) }
-        if let failure = startFailure(begun, limit: startLimit, gone: .failure(code: "window_gone", message: "window \(id) is not on screen")) {
-            stopInBackground(takeDown())
-            throw failure
-        }
-        lock.withLock {
-            guard timer == nil, running != nil else { return }
-            let made = DispatchSource.makeTimerSource(queue: queue)
-            made.schedule(deadline: .now() + tick, repeating: tick)
-            made.setEventHandler { [weak self] in self?.check() }
-            made.resume()
-            timer = made
-        }
-        return .success(["window_id": id, "replaced": replaced])
-    }
-
-    func stop(_ params: [String: Any]) -> Outcome {
-        starting.lock()
-        defer { starting.unlock() }
-        let capture = takeDown()
-        if let capture { _ = waitFor(3) { await capture.stop() } }
-        return .success(["stopped": capture != nil])
-    }
-
-    /// Shutdown and stdin closing: the capture stops, waited for a second at most.
-    func shutdown() {
-        if let capture = takeDown() { _ = waitFor(1) { await capture.stop() } }
-    }
-
-    /// Ends the stream without an event and hands back its capture, which the caller stops.
-    private func takeDown() -> StreamCapture? {
-        defer { state.stop() }
-        return release()
-    }
-
-    /// Clears the stream, while `only` is the one running when given, and hands back its capture.
-    private func release(only target: Target? = nil) -> StreamCapture? {
-        lock.withLock {
-            if let target, running !== target { return nil }
-            defer {
-                timer?.cancel()
-                (capture, running, timer) = (nil, nil, nil)
-            }
-            return capture
-        }
-    }
-
-    private func stopInBackground(_ capture: StreamCapture?) {
-        if let capture { Task.detached { await capture.stop() } }
-    }
-
-    private func running(_ target: Target?) -> Bool { lock.withLock { target != nil && running === target } }
-
-    /// On `queue`: the window went, or its size changed, which the capture's frame size follows.
-    private func check() {
-        guard let target = lock.withLock({ running }) else { return }
-        guard let window = lookup(target.windowId), window.pid == target.pid else { return end(target) }
-        let resized = window.bounds.size != target.bounds.size
-        target.bounds = window.bounds
-        guard resized else { return }
-        // Like a start: a stop or a start on another window waits for it, and one that cannot follow ends the stream.
-        DispatchQueue.global().async { [self] in
-            starting.lock()
-            defer { starting.unlock() }
-            guard let capture = lock.withLock({ running === target ? self.capture : nil }) else { return }
-            guard case .success? = waitFor(startLimit, { [queue] in try await capture.begin(target.capture, queue: queue, target.pacer) }) else {
-                return queue.async { [self] in end(target) }
-            }
-        }
-    }
-
-    /// The window's bounds are the ones check() last saw: a frame does not look the window up again.
-    private func send(_ frame: FramePacer.Frame, at now: TimeInterval, _ target: Target) {
-        var image: CGImage?
-        guard VTCreateCGImageFromCVPixelBuffer(frame.sample.pixels, options: nil, imageOut: &image) == noErr, let image,
-              let jpeg = FrameEncoding.jpeg(image, maxSide: target.options.maxSide, quality: target.options.quality) else {
-            return logError("dropped a stream frame that no JPEG fits a line for")
-        }
-        target.pacer.last = now
-        let seq = lock.withLock { self.seq += 1; return self.seq }
-        state.send("stream.frame", frame.json.merging(["seq": seq, "window_id": target.windowId, "bounds": rectJSON(target.bounds),
-                                                       "width": jpeg.width, "height": jpeg.height, "jpeg": jpeg.data.base64EncodedString()]) { $1 },
-                   target.generation, key: target.windowId)
-    }
-
-    /// On `queue`: the window went or the capture stopped by itself; stream.ended goes and the capture stops.
-    private func end(_ target: Target) {
-        guard let capture = release(only: target) else { return }
-        let reason = lookup(target.windowId)?.pid == target.pid ? "failed" : "window_gone"
-        state.send("stream.ended", ["window_id": target.windowId, "reason": reason], target.generation)
-        stopInBackground(capture)
-    }
-}
-
-/// A resident ScreenCaptureKit stream, moved to another window or exclusion with updateContentFilter, so that the helper
+/// A resident ScreenCaptureKit stream, moved to another exclusion with updateContentFilter, so that the helper
 /// never starts a second recorder while one runs.
 final class ScreenStream: NSObject, StreamCapture, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
     private let lock = NSLock()
     private var stream: SCStream?
-    private var frame: ((WindowSample) -> Void)?
+    private var frame: ((DisplaySample) -> Void)?
     private var excluded: [Int] = []
     private var stopped: (() -> Void)?
-    private var since: UInt64 = 0  // mach time the last filter change ended: frames shown before it are the old target's
+    private var since: UInt64 = 0  // mach time the last filter change ended: frames shown before it may show a window now left out
     private var closed = false     // stop() came: a capture still under way stops what it made
 
     /// Throws once stop() came or the start's wait gave up.
@@ -371,37 +175,28 @@ final class ScreenStream: NSObject, StreamCapture, SCStreamOutput, SCStreamDeleg
         if lock.withLock({ closed }) || Task.isCancelled { throw CancellationError() }
     }
 
-    func capture(_ target: CaptureTarget, queue: DispatchQueue, frame: @escaping (WindowSample) -> Void,
+    func capture(_ target: CaptureTarget, queue: DispatchQueue, frame: @escaping (DisplaySample) -> Void,
                  stopped: @escaping () -> Void) async throws -> [Int] {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         try checkOpen()
         _ = Capture.connected
-        let left = content.windows.filter { target.exclude?.contains(Int($0.windowID)) == true }, ids = left.map { Int($0.windowID) }
-        let filter: SCContentFilter, points: CGSize
-        if target.exclude != nil {
-            guard let display = content.displays.first(where: { Int($0.displayID) == target.id }) else { throw TargetGone() }
-            filter = SCContentFilter(display: display, excludingWindows: left)
-            points = CGSize(width: display.width, height: display.height)
-        } else {
-            guard let window = content.windows.first(where: { Int($0.windowID) == target.id }) else { throw TargetGone() }
-            filter = SCContentFilter(desktopIndependentWindow: window)
-            points = window.frame.size
-        }
+        let left = content.windows.filter { target.exclude.contains(Int($0.windowID)) }, ids = left.map { Int($0.windowID) }
+        guard let display = content.displays.first(where: { Int($0.displayID) == target.id }) else { throw TargetGone() }
+        let filter = SCContentFilter(display: display, excludingWindows: left)
         let scale = CGFloat(filter.pointPixelScale)
-        let size = Capture.scaledSize(width: Int((points.width * scale).rounded()), height: Int((points.height * scale).rounded()),
+        let size = Capture.scaledSize(width: Int((CGFloat(display.width) * scale).rounded()), height: Int((CGFloat(display.height) * scale).rounded()),
                                       maxLongSide: target.options.maxSide)
         let configuration = SCStreamConfiguration()
-        // H.264, which only a display's frames become, takes even sides.
-        configuration.width = target.exclude != nil ? max(2, size.width & ~1) : size.width
-        configuration.height = target.exclude != nil ? max(2, size.height & ~1) : size.height
-        configuration.showsCursor = target.exclude != nil
+        // H.264 takes even sides.
+        configuration.width = max(2, size.width & ~1)
+        configuration.height = max(2, size.height & ~1)
+        configuration.showsCursor = true
         configuration.minimumFrameInterval = CMTime(seconds: target.options.interval, preferredTimescale: 600)
         configuration.queueDepth = 3
         configuration.pixelFormat = kCVPixelFormatType_32BGRA
         let running = lock.withLock { () -> SCStream? in
             self.stopped = stopped
-            // Neither an in-flight surface from the old window, one that shows a window now left out, nor a resize during
-            // the switch may be delivered through the new callback.
+            // An in-flight surface that shows a window now left out may not be delivered through the new callback.
             self.frame = stream == nil ? frame : nil
             excluded = ids
             return stream
@@ -452,7 +247,7 @@ final class ScreenStream: NSObject, StreamCapture, SCStreamOutput, SCStreamDeleg
               let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
               let info = attachments.first, let raw = info[.status] as? Int, SCFrameStatus(rawValue: raw) == .complete,
               since == 0 || ((info[.displayTime] as? NSNumber)?.uint64Value ?? 0) >= since else { return }
-        frame(WindowSample(pixels: pixels, excluded: excluded))
+        frame(DisplaySample(pixels: pixels, excluded: excluded))
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {

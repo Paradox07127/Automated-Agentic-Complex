@@ -90,7 +90,7 @@ SETTINGS = [{'key': 'mute', 'kind': 'toggle', 'default': False, 'restart': 'none
   'restart': 'none'},
  {'key': 'live_scope',
   'kind': 'choice',
-  'options': ['display', 'window', 'desktop'],
+  'options': ['display', 'window'],
   'default': 'display',
   'restart': 'none'},
  {'key': 'voice_provider',

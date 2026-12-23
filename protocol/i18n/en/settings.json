@@ -552,7 +552,7 @@
   "keywords": {
     "liveAppearance": "desktop notes labels font size game match page",
     "liveModel": "Realtime 2.1 Mini desktop collaboration voice cost",
-    "liveScope": "collaboration scope screen window display all screens pointer",
+    "liveScope": "collaboration scope screen window display monitor pointer",
     "plugins": {
       "voice": "voice plug-in read replies aloud speak hold to talk microphone TTS",
       "computer_use": "computer use computer control click",
@@ -783,7 +783,7 @@
     },
     "screen_reading": {
       "desc": "Press the shortcut or the hover key “Let the character see the screen”, and the Operator reads the front window once and answers. Selected text and the clipboard work too.",
-      "tip": "Reads the front window, selected text or clipboard only when you press the shortcut or a button, or hold to talk; nothing is collected continuously. Each read uses the model at least once, and once more to look at a screenshot when one is attached. On macOS, reading text and buttons needs Accessibility permission; without it, window text can’t be read. With “Attach Screenshots” on, a window without readable text is sent as a screenshot: that needs Screen Recording permission and uses 1 of the daily screenshots. Takes effect after the background service restarts."
+      "tip": "Reads the front window, selected text or clipboard only when you press the shortcut or a button, or ask about the screen while holding to talk; nothing is collected continuously. Each read uses the model at least once, and once more to look at a screenshot when one is attached. On macOS, reading text and buttons needs Accessibility permission; without it, window text can’t be read. With “Attach Screenshots” on, a window without readable text is sent as a screenshot: that needs Screen Recording permission and uses 1 of the daily screenshots. Takes effect after the background service restarts."
     },
     "coding_sessions": {
       "desc": "Reads local Claude Code and Codex sessions so you can track progress on Tasks and approve requests on the desktop. Installing Claude Code Desktop Approvals adds one rule to Claude Code’s user settings; uninstalling it or turning this off removes only that rule.",

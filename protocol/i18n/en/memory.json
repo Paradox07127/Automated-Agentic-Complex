@@ -14,6 +14,8 @@
     "resume": "Resume recording",
     "cappedTitle": "Adjust it in Settings › AI Engine › Usage Limit",
     "capped": "Paused by usage limit",
+    "dayCappedTitle": "Goes on tomorrow",
+    "dayCapped": "No memory runs left today",
     "lastRun": "Last processed {{time}}",
     "neverRun": "Not processed yet",
     "lastRunFailed": "Couldn’t read when memories were last processed: {{reason}}",

@@ -46,7 +46,7 @@ struct Handler {
 enum Ops {
     /// The ops this helper implements. `hello` lists exactly these; the other ops of ops.json answer `unsupported`.
     private static let handlers: [String: Handler] = {
-        let windowStream = DispatchQueue(label: "ac-helper.stream-ops"), desktop = DispatchQueue(label: "ac-helper.desktop-ops")
+        let desktop = DispatchQueue(label: "ac-helper.desktop-ops")
         let axWatch = DispatchQueue(label: "ac-helper.ax-watch-ops"), listen = DispatchQueue(label: "ac-helper.listen-ops")
         var table: [String: Handler] = [
             "screens.list": Handler(onMain: true, run: Screens.list),
@@ -72,9 +72,6 @@ enum Ops {
                                 undelivered: { _ in AXWatch.stop() }, queue: axWatch),
             "capture.window": Handler(cancellable: Capture.window),
             "ocr.recognize": Handler(cancellable: OCR.recognize),
-            "stream.start": Handler(committing: WindowStream.shared.start,
-                                    answered: WindowStream.shared.state.answered, queue: windowStream),
-            "stream.stop": Handler(run: WindowStream.shared.stop, queue: windowStream),
             "desktop.start": Handler(committing: DesktopStream.shared.start,
                                      answered: DesktopStream.shared.state.answered, queue: desktop),
             "desktop.stop": Handler(run: DesktopStream.shared.stop, queue: desktop),

@@ -7,14 +7,13 @@
     "connection": "Connection",
     "start": "Start collaborating",
     "stop": "Stop collaborating",
-    "idle": "All visible displays go to OpenAI when needed. API charges apply.",
     "starting": "Connecting. You can stop at any time.",
     "watching": "Connected. Type or speak in the floating panel.",
     "stopping": "Ending the collaboration.",
     "waiting": "Connected. Ask in the panel. The screen is read only when needed.",
     "capture": "Can’t capture the screen. A shared window may be closed or minimized, or the graphics card hit an error. Start again; on macOS, also check screen recording permission.",
     "off": "Enable live desktop collaboration and apply changes.",
-    "paused": "Show the character and end Do Not Disturb first.",
+    "paused": "Show the character first.",
     "ended": "Session ended. Start again when needed.",
     "key": "Check the OpenAI API Key for collaboration.",
     "needKey": "Save a separate OpenAI API Key here first.",
@@ -32,8 +31,8 @@
     "limit": "Check your usage or try again later.",
     "denied": "This key cannot access the model.",
     "failed": "Check your connection and key, then retry.",
-    "windowCost": "The front window goes to OpenAI when needed. API charges apply.",
-    "displayCost": "The display under the pointer goes to OpenAI when needed. API charges apply.",
+    "windowCost": "The current window goes to OpenAI when needed, with the rest of the screen blacked out. API charges apply.",
+    "displayCost": "The screen goes to OpenAI when needed; with several displays, mainly the one under the pointer. API charges apply.",
     "scopeDesc": "Applies from the next start. A display layout change ends collaboration."
   },
   "shared": {
@@ -633,6 +632,7 @@
     "tasksOff": "Available once Tasks & Schedules is on"
   },
   "background": {
+    "withheld": "{{names}} cannot turn off their own tools, so they take no background work",
     "desc": "Used for background tasks, deciding when to speak, reading the screen, memory and briefs; chat and computer control use the AI engine above",
     "followMain": "Same as AI Engine",
     "model": "Name of the model for background work"

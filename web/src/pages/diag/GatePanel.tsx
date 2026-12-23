@@ -18,20 +18,9 @@ const STATS_REFRESH_MS = 60_000;
 /** The row that turns proactive speech back on. */
 export const SPEAK_WHEN: NavTarget = { page: 'features', item: 'speakWhen' };
 
-/** What currently holds proactive speech back (gate switches); empty when nothing does. */
+/** What currently holds proactive speech back; empty when nothing does. */
 export function gateHolds(g: WireDiagGate): string[] {
-  const out: string[] = [];
-  const hold = (id: 'off' | 'meeting' | 'offstage' | 'busy' | 'focus' | 'speaking' | 'typing' | 'fullscreen' | 'dnd') => out.push(i18next.t(`diag:gate.hold.${id}`));
-  if (!g.enabled) hold('off');
-  if (g.dnd) hold('dnd');
-  if (g.meeting) hold('meeting');
-  if (g.stage === 'offstage') hold('offstage');
-  if (g.stage === 'quiet') hold('busy');
-  if (g.focus) hold('focus');
-  if (g.user_speaking) hold('speaking');
-  if (g.typing) hold('typing');
-  if (g.fullscreen) hold('fullscreen');
-  return out;
+  return [...(g.enabled ? [] : ['off' as const]), ...g.why].map((id) => i18next.t(`diag:gate.hold.${id}`));
 }
 
 const pct = (n: number, total: number): string => (total > 0 ? `${Math.round((n / total) * 100)}%` : '—');
@@ -75,7 +64,7 @@ export function GatePanel({ waiting, gate }: GatePanelProps) {
             </span>
           </span>
         </div>
-        {!gate.dnd && (
+        {!gate.why.includes('dnd') && (
           <div className={styles.gr}>
             <span className={styles.k}>{t('gate.quiet.name')}</span>
             <span className={styles.v}>{gate.quiet_hours.length > 0 ? t('gate.quiet.set') : t('gate.quiet.unset')}</span>

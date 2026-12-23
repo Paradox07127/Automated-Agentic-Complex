@@ -16,39 +16,34 @@ PRICES = {
     "claude-haiku-5-5": {"short": (0.10, 0.125, 0.20, 0.01, 0.50), "long": (0.50, 0.625, 1.0, 0.05, 2.50)},
     "claude-sonnet-5-5": {"short": (2, 2.5, 4, 0.10, 10), "long": (2, 2.5, 4, 0.10, 10)},
 }
-HOUR_CAP = 12  # calls an hour of the background purposes without an hour cap of their own, together
+CAPS = frozenset(("usage_cap", "day_cap"))  # the user's own daily limit; the purpose's runs for one day
 ATTEMPT_DAYS = 8
 
 
 class Purpose(NamedTuple):
     effort: str
-    seconds: int = 120
-    calls: int | None = 8  # tool calls; None: no limit
-    output: int | None = 16_000  # characters; None: no limit
+    seconds: int | None = None  # None: the run lasts until its result
     tools: tuple[str, ...] = ()
     shown: bool = True  # its text reaches the user, so it follows the reply language
     priority: int = 4  # lower runs first
     day: int | None = None  # calls a day; None: the user asked for it, so no cap holds it
-    hour: int | None = None  # calls an hour; None: HOUR_CAP, shared
-    day_tokens: int | None = None  # reported tokens a day, cache included, past which no further call starts
 
 
 PURPOSES = {
-    "proactive_decide": Purpose("low", seconds=30, calls=4, shown=False, priority=1, day=10),
-    "thought": Purpose("low", seconds=30, calls=4, priority=1, day=120, hour=30),
-    "look": Purpose("low", seconds=30, calls=4, priority=0),
-    "repeat": Purpose("low", seconds=30, calls=4, day=1, hour=1),
-    "observation_interpret": Purpose("low", calls=16, output=64_000,
-                                     tools=("observation_read", "observation_changes", "observation_image"), day=240, hour=30),
-    "observation_vision": Purpose("low", calls=None, output=None, day=20),
-    "user_vision": Purpose("low", calls=None, output=None, priority=0),
-    "observation_summary": Purpose("low", calls=4, shown=False, day=144, hour=12),
-    "memory_extract": Purpose("medium", output=64_000, priority=2, day=40),
-    "worklog_fast": Purpose("low", day=120, hour=30),
+    "proactive_decide": Purpose("low", seconds=30, shown=False, priority=1, day=10),
+    "thought": Purpose("low", seconds=30, priority=1, day=120),
+    "look": Purpose("low", seconds=30, priority=0),
+    "repeat": Purpose("low", seconds=30, day=1),
+    "observation_interpret": Purpose("low",
+                                     tools=("observation_read", "observation_changes", "observation_image"), day=240),
+    "observation_vision": Purpose("low", day=20),
+    "user_vision": Purpose("low", priority=0),
+    "observation_summary": Purpose("low", shown=False, day=144),
+    "memory_extract": Purpose("medium", priority=2, day=40),
+    "worklog_fast": Purpose("low", day=120),
     "worklog_deep": Purpose("medium", day=41),
 }
 BACKGROUND = frozenset(name for name, row in PURPOSES.items() if row.day is not None)
-SHARED_HOUR = tuple(name for name in PURPOSES if name in BACKGROUND and PURPOSES[name].hour is None)
 # USD per million tokens for a call without a price: Sonnet-class list prices, above most compatible APIs.
 UNPRICED_USD_PER_MTOK = {"input": 3.0, "output": 15.0}
 NO_LIMITS = {"daily_budget_usd": None, "daily_token_cap": None}
@@ -202,32 +197,26 @@ class UsageMeter:
         values = dict(used=f"${spent[1]:.2f}", cap=f"${budget:.2f}") if name == "cost" else dict(used=_tokens(used[1]), cap=_tokens(tokens))
         return localized(NEAR_CAP, self.language())[name].format(**values, percent=math.floor(ratio * 100))
 
-    def _admit(self, call):
+    def _refusal(self, call):
         if call not in BACKGROUND:
-            return True
+            return None
         if self._over(self._total()[0]):
-            return False
-        row = PURPOSES[call]
-        if row.day_tokens is not None:
-            spent = self.db.execute('SELECT COALESCE(SUM(input_tokens+cache_creation_input_tokens+cache_read_input_tokens+output_tokens),0) FROM model_usage WHERE day=? AND call=?', (self._day(),call)).fetchone()[0]
-            if spent >= row.day_tokens: return False
-        pool, cap = (SHARED_HOUR, HOUR_CAP) if row.hour is None else ((call,), row.hour)
-        hour = self.db.execute(f"SELECT COUNT(*) FROM semantic_attempts WHERE at>? AND counted=1 AND purpose IN ({','.join('?' * len(pool))})",
-                               (self.clock() - 3600, *pool)).fetchone()[0]
+            return "usage_cap"
         day = self.db.execute("SELECT COUNT(*) FROM semantic_attempts WHERE day=? AND counted=1 AND purpose=?",
                               (self._day(), call)).fetchone()[0]
-        return hour < cap and day < row.day
+        return "day_cap" if day >= PURPOSES[call].day else None
 
-    def admit(self, call):
+    def refusal(self, call):
+        """The one of CAPS that holds call back now, or None."""
         with self.lock:
-            return self._admit(call)
+            return self._refusal(call)
 
     def attempt(self, call, outcome, *, conversation=False):
         with self.lock:
             self.db.execute("BEGIN IMMEDIATE")
             try:
-                if outcome == "admitted" and not self._admit(call):
-                    outcome = "usage_cap"
+                if outcome == "admitted":
+                    outcome = self._refusal(call) or outcome
                 counted = int(outcome == "admitted" and call in BACKGROUND)
                 self._prune(self._day())
                 ident = self.db.execute("INSERT INTO semantic_attempts(purpose,outcome,at,day,counted,conversation)"
@@ -251,12 +240,11 @@ class UsageMeter:
             self.db.commit()
 
     def capped(self, call):
-        """"usage_cap" while call's latest attempt today was refused and a daily cap is still over, else None."""
+        """The limit call's latest attempt today was refused for, while one still holds it back; else None."""
         with self.lock:
             row = self.db.execute("SELECT outcome FROM semantic_attempts WHERE day=? AND purpose=? ORDER BY id DESC LIMIT 1",
                                   (self._day(), call)).fetchone()
-            over = self._over(self._total()[0])
-        return "usage_cap" if row and row[0] == "usage_cap" and over else None
+            return self._refusal(call) if row and row[0] in CAPS else None
 
     def today(self):
         with self.lock:

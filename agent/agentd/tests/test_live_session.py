@@ -17,9 +17,14 @@ from character.guide import Guide  # noqa: E402
 from live import provider  # noqa: E402
 from live.commands import Command, Lines  # noqa: E402
 from live.provider import Ended, Interrupted, Say  # noqa: E402
-from live.session import IDLE_SECONDS, LiveSessions, QUEUE  # noqa: E402
+from live.session import IDLE_SECONDS, LiveSessions  # noqa: E402
 
 BOUNDS = {"x": 10, "y": 20, "width": 1280, "height": 800}  # points; the frames are 640 by 400 pixels: 2 points a pixel
+
+
+def window_view(bounds, width, height):
+    """How a frame shows the window at bounds alone, on a display of its size."""
+    return dict(screens=[dict(bounds)], views=[dict(x=0, y=0, width=width, height=height)], focus=dict(bounds))
 
 
 class ScriptedSession:
@@ -31,7 +36,7 @@ class ScriptedSession:
         self.closed = threading.Event()
         self._queue = queue.Queue()
 
-    def frame(self, seq, jpeg, width, height, window_id, captured_at, views):
+    def frame(self, seq, jpeg, width, height, captured_at, views):
         if not self.closed.is_set():
             self.frames.append(seq)
 
@@ -184,7 +189,7 @@ class LiveSessionTest(unittest.TestCase):
         return session
 
     def frame(self, seq, window_id=7):
-        status, body = self.live.frame(seq, "anBlZw==", 640, 400, window_id, BOUNDS, 1765800000.0 + seq)
+        status, body = self.live.frame(seq, "anBlZw==", 640, 400, window_id, 1765800000.0 + seq, **window_view(BOUNDS, 640, 400))
         self.assertEqual(status, 200)
         return body["reason"]
 
@@ -252,10 +257,22 @@ class LiveSessionTest(unittest.TestCase):
         self.assertEqual(self.session.texts, [text])
         self.assertIsNone(self.live.review_offer(text))
 
+    def test_an_act_with_the_front_window_on_another_display_starts_when_that_display_is_shown(self):
+        far, window = dict(BOUNDS, x=5000), dict(BOUNDS, x=5000)
+        self.live.frame(2, "anBlZw==", 640, 400, 7, 1.0, pid=42, screens=[BOUNDS], focus=window,
+                        views=[dict(x=0, y=0, width=640, height=400)])
+        with patch.dict(plugins.resolved, computer_use=True):
+            with self.assertRaisesRegex(provider.ProviderError, "no_live_window"):
+                self.ask("点击保存", "act")
+            self.live.frame(3, "anBlZw==", 1280, 400, 7, 1.0, pid=42, screens=[BOUNDS, far], focus=window,
+                            views=[dict(x=x, y=0, width=640, height=400) for x in (0, 640)])
+            self.ask("点击保存", "act")
+            self.assertEqual(self.live._live.turn.mode, "act")
+
     def test_input_is_pinned_and_late_replies_never_reach_a_new_window(self):
         with self.assertRaisesRegex(provider.ProviderError, "no_live_window"):
             self.ask("保存", "act")
-        self.live.frame(2, "anBlZw==", 640, 400, 7, BOUNDS, 1.0, pid=42)
+        self.live.frame(2, "anBlZw==", 640, 400, 7, 1.0, pid=42, **window_view(BOUNDS, 640, 400))
         self.assertEqual(self.live.input({"session_id": "old"}, None)[0], 409)
         self.ask("点击保存", "guide")
         self.assertEqual(self.session.mode, "guide")
@@ -265,11 +282,11 @@ class LiveSessionTest(unittest.TestCase):
 
     def test_desktop_marks_map_back_to_the_correct_window_or_negative_global_display(self):
         self.live.stop()
-        self.live.start("desktop", 60)
+        self.live.start("display")
         screen = self.opened[-1]
         places = []
         self.guide.on_change(places.append)
-        self.live.frame(1, "anBlZw==", 1600, 540, 7, dict(x=-1280, y=0, width=3200, height=1080), 1, pid=20,
+        self.live.frame(1, "anBlZw==", 1600, 540, 7, 1, pid=20,
                         screens=[dict(x=-1280, y=100, width=1280, height=800), dict(x=0, y=0, width=1920, height=1080)],
                         views=[dict(x=0, y=50, width=640, height=400), dict(x=640, y=0, width=960, height=540)],
                         focus=dict(x=100, y=40, width=700, height=500))
@@ -280,6 +297,30 @@ class LiveSessionTest(unittest.TestCase):
         self.assertEqual(len(self.shown()), 1)
         self.assertEqual(self.shown()[0]["rect"], dict(x=-1240, y=120, width=20, height=20))
         self.assertIsNone(self.shown()[0].get("window_id"))
+
+    def test_the_model_turns_to_another_display_until_the_request_ends(self):
+        near, far = dict(x=0, y=0, width=1920, height=1080), dict(x=-1280, y=100, width=1280, height=800)
+
+        def frame(seq, screens, **extra):
+            return self.live.frame(seq, "anBlZw==", 1600, 540, 7, 1, pid=20, screens=screens, focus=dict(screens[0]),
+                                   views=[dict(x=0, y=0, width=960, height=540), dict(x=960, y=0, width=640, height=400)], **extra)[1]
+        self.frame(1)
+        frame(2, [near, far])
+        self.ask("那边的表格写了什么")
+        self.session.emit(Command("display", (2,), 2, self.session.revision))
+        self.session.emit(Say("", True, 2, self.session.revision))
+        self.assertTrue(support.wait_for(lambda: self.live.state().get("display") == far))
+        self.assertEqual(self.session.texts, ["那边的表格写了什么"])
+        self.assertEqual(frame(3, [near, far])["reason"], "stale_capture")
+        self.assertTrue(frame(4, [far, near], chosen=True)["taken"])
+        self.assertTrue(support.wait_for(lambda: len(self.session.texts) == 2))
+        self.assertEqual(self.session.texts[1], "那边的表格写了什么")
+        self.session.emit(Command("say", ("三行数字。",), 4, self.session.revision))
+        self.session.emit(Say("", True, 4, self.session.revision))
+        self.assertTrue(support.wait_for(lambda: self.live._live.turn is None))
+        self.assertNotIn("display", self.live.state())
+        self.assertEqual(frame(5, [far, near], chosen=True)["reason"], "stale_capture")
+        self.assertTrue(frame(6, [near, far])["taken"])
 
     @patch.dict(plugins.resolved, computer_use=True)
     @patch("live.turn.launch")
@@ -360,7 +401,7 @@ class LiveSessionTest(unittest.TestCase):
         self.assertTrue(self.lines()[-1]["final"] and self.lines()[-1]["cancelled"])
         self.assertTrue(self.session.closed.is_set())
         self.assertFalse(self.live.state()["on"])
-        self.assertEqual(self.live.frame(2, "anBlZw==", 640, 400, 7, BOUNDS, 0.0), (409, {"error": "no_session"}))
+        self.assertEqual(self.live.frame(2, "anBlZw==", 640, 400, 7, 0.0, **window_view(BOUNDS, 640, 400)), (409, {"error": "no_session"}))
 
     def test_an_idle_session_goes_dormant_sends_nothing_and_wakes_on_presence(self):
         self.frame(1)
@@ -372,7 +413,7 @@ class LiveSessionTest(unittest.TestCase):
         self.assertEqual((state["on"], state["phase"], state["dormant"], state["receiving"]), (True, "dormant", True, False))
         self.assertNotIn("capture_id", state)
         self.assertEqual(self.session.frames, [])
-        self.assertEqual(self.live.frame(2, "anBlZw==", 640, 400, 7, BOUNDS, 1.0)[1]["taken"], False)
+        self.assertEqual(self.live.frame(2, "anBlZw==", 640, 400, 7, 1.0, **window_view(BOUNDS, 640, 400))[1]["taken"], False)
         self.later(IDLE_SECONDS * 10)
         self.live.expire()
         self.assertEqual((self.session.frames, self.session.texts, self.live.state()["on"]), ([], [], True))
@@ -384,6 +425,82 @@ class LiveSessionTest(unittest.TestCase):
         self.assertEqual(len(self.opened), 1)
         self.assertIsNone(self.frame(3))
         self.assertEqual(self.session.frames, [3])
+
+    def test_the_capture_stays_on_between_questions_and_an_idle_minute_a_pause_or_the_end_stops_it(self):
+        self.router.always = ASK
+        capture = self.live.state()["capture_id"]
+        self.frame(1)
+        for n, text in enumerate(("这一页讲了什么", "再说一遍"), 1):
+            self.ask(text, "auto")
+            self.assertTrue(support.wait_for(lambda: len(self.session.texts) == n))
+            self.session.emit(Say("好。", True, 1, self.session.revision))
+            self.session.emit(Say("", True, 1, self.session.revision))
+            self.assertTrue(support.wait_for(lambda: self.live._live.turn is None))
+            self.assertEqual((self.live.state()["capture_id"], self.live.state()["receiving"]), (capture, True))
+            self.later(10)
+        self.assertNotIn("readingView", [d.get("code") for _, d in self.events])
+        self.live._live.jobs["running"] = None  # a background task of hers needs no picture
+        self.live.expire()
+        self.later(IDLE_SECONDS)
+        self.live.expire()
+        self.assertNotIn("capture_id", self.live.state())
+        self.ask("还在吗", "auto")
+        self.assertNotIn(self.live.state()["capture_id"], (None, capture))
+        self.paused = True
+        self.assertNotIn("capture_id", self.live.state())
+        self.live.stop()
+        self.assertNotIn("capture_id", self.live.state())
+
+    def test_another_window_leaves_an_answer_that_saw_no_picture_and_what_is_already_answered(self):
+        self.frame(1)
+        self.draw(self.session, "保存在哪", '["ring","save",100,50,40,20]\n', 1)
+        self.assertTrue(support.wait_for(lambda: self.live._live.turn is None))
+        self.frame(2, window_id=8)
+        self.assertTrue(self.shown())
+        self.router.always = {"route": "ask", "view": False}
+        self.ask("讲个笑话", "auto")
+        self.assertTrue(support.wait_for(lambda: self.session.texts[-1:] == ["讲个笑话"]))
+        self.assertEqual(self.session.mode, "plain")
+        self.frame(3, window_id=9)
+        self.assertIsNotNone(self.live._live.turn)
+        self.assertNotIn("interrupted", [d.get("code") for _, d in self.events])
+
+    def test_a_window_that_changes_while_the_router_decides_stops_only_a_request_about_the_screen(self):
+        for view in (True, False):
+            with self.subTest(view=view):
+                router = self.routed({"route": "ask", "view": view})
+                router.go.clear()
+                self.frame(1)
+                self.ask("这是什么" if view else "讲个笑话", "auto")
+                self.assertTrue(support.wait_for(lambda: router.calls))
+                self.frame(2, window_id=8)
+                router.go.set()
+                support.settle(self, "live-route")
+                self.assertEqual(self.session.texts, [] if view else ["讲个笑话"])
+
+    def test_a_model_that_needs_the_screen_after_all_is_asked_once_more_with_the_picture(self):
+        self.routed({"route": "ask", "view": False})
+        self.frame(1)
+        self.ask("这个怎么样", "auto")
+        self.assertTrue(support.wait_for(lambda: self.session.texts == ["这个怎么样"]))
+        for again in (True, False):
+            for item in Lines(-1, self.session.revision, 0, 0).feed('["look"]\n'):
+                self.session.emit(item)
+            self.session.emit(Say("", True, -1, self.session.revision))
+            if again:
+                self.assertTrue(support.wait_for(lambda: self.session.mode == "ask"))
+            else:
+                self.assertTrue(support.wait_for(lambda: self.live._live.turn is None))
+            self.assertEqual(self.session.texts, ["这个怎么样"] * 2)
+
+    def test_a_request_that_forbids_looking_never_gets_a_picture_whatever_the_model_says(self):
+        self.frame(1)
+        self.ask("不要看屏幕，讲个笑话", "auto")
+        self.assertTrue(support.wait_for(lambda: self.session.texts))
+        self.session.emit(Command("look", (), -1, self.session.revision))
+        self.session.emit(Say("", True, -1, self.session.revision))
+        self.assertTrue(support.wait_for(lambda: self.live._live.turn is None))
+        self.assertEqual((self.session.mode, len(self.session.texts)), ("blind", 1))
 
     def test_a_spoken_request_gets_one_short_answer_before_the_reply_and_nothing_else_does(self):
         voice = self.relay
@@ -632,7 +749,7 @@ class QueuedRequestTest(unittest.TestCase):
                 self.assertLessEqual({d["code"] for name, d in s.events if name == "live.notice"}, {"ready", "acting"})
                 other = dict(pid=88, window_id=456, bounds=BOUNDS)
                 self.assertEqual(self.draft(s, "text", text="点击审核", request_id="spoken", target=other), 200)
-                s.live.frame(9, "dGVzdA==", 1600, 1040, 123, dict(x=-800, y=45, width=800, height=520), time.time(), pid=88)
+                s.live.frame(9, "dGVzdA==", 1600, 1040, 123, time.time(), pid=88, **window_view(dict(x=-800, y=45, width=800, height=520), 1600, 1040))
                 self.assertTrue(support.wait_for(lambda: s.provider.texts[-1] == "点击审核"), s.events)
                 s.provider.emit(Command("click", ("审核",), 9, s.live._live.revision))
                 self.assertTrue(support.wait_for(lambda: s.dispatches == ["1", "3"]))
@@ -678,7 +795,7 @@ class QueuedRequestTest(unittest.TestCase):
                     def show():
                         now["window_id"] = 456
                         seq[0] += 1
-                        s.live.frame(seq[0], "dGVzdA==", 1600, 1040, 456, s_bounds, time.time(), pid=88)
+                        s.live.frame(seq[0], "dGVzdA==", 1600, 1040, 456, time.time(), pid=88, **window_view(s_bounds, 1600, 1040))
                     s_bounds = dict(x=-800, y=45, width=800, height=520)
                     steps = work(s, show)
                     next(steps)
@@ -722,7 +839,7 @@ class QueuedRequestTest(unittest.TestCase):
                 bounds = dict(x=-800, y=45, width=800, height=520)
                 target = dict(pid=88, window_id=window, bounds=bounds, focus_id="a")
                 self.assertEqual(self.draft(s, "text", text="点击审核", request_id="spoken", target=target), 200)
-                s.live.frame(9, "dGVzdA==", 1600, 1040, 123, bounds, time.time(), pid=88)
+                s.live.frame(9, "dGVzdA==", 1600, 1040, 123, time.time(), pid=88, **window_view(bounds, 1600, 1040))
                 self.assertTrue(support.wait_for(lambda: results or s.live._live.turn and s.live._live.turn.yields))
                 s.provider.emit(Command("click", ("审核",), 9, s.live._live.revision))
                 s.provider.emit(Say("", True, 9, s.live._live.revision))
@@ -881,7 +998,7 @@ class ReconnectTest(unittest.TestCase):
         self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
         self.assertEqual(s.dispatches, ["1"])
 
-    def test_a_pause_at_the_loss_or_a_pause_or_new_capture_meanwhile_ends_the_session(self):
+    def test_a_pause_at_the_loss_or_meanwhile_ends_the_session(self):
         s = self.stream()
         self.acting(s)
         s.live._paused = lambda: True
@@ -889,45 +1006,32 @@ class ReconnectTest(unittest.TestCase):
         self.assertTrue(support.wait_for(lambda: not s.live.state()["on"]))
         self.assertEqual(s.live.state()["ended"], "connection_lost")
 
-        def pause(live):
-            s.live._paused = lambda: True
+        s = self.stream()
+        gate = threading.Event()
+        opened = self.connections(s, gate)
+        self.acting(s)
+        s.provider.emit(Ended("connection_lost"), wait=False)
+        self.assertTrue(support.wait_for(lambda: s.live.state()["phase"] == "reconnecting"))
+        s.live._paused = lambda: True
+        gate.set()
+        self.assertTrue(support.wait_for(lambda: not s.live.state()["on"]))
+        self.assertEqual((s.live.state()["ended"], len(opened)), ("connection_lost", 1))
+        self.assertEqual(opened[0].texts, [])
+        self.assertTrue(opened[0].closed.is_set())
 
-        def capture(live):
-            live.capture_id = "another"
-
-        for change in (pause, capture):
-            with self.subTest(change=change.__name__):
-                s = self.stream()
-                gate = threading.Event()
-                opened = self.connections(s, gate)
-                self.acting(s)
-                s.provider.emit(Ended("connection_lost"), wait=False)
-                self.assertTrue(support.wait_for(lambda: s.live.state()["phase"] == "reconnecting"))
-                with s.live._lock:
-                    change(s.live._live)
-                gate.set()
-                self.assertTrue(support.wait_for(lambda: not s.live.state()["on"]))
-                self.assertEqual((s.live.state()["ended"], len(opened)), ("connection_lost", 1))
-                self.assertEqual(opened[0].texts, [])
-                self.assertTrue(opened[0].closed.is_set())
-
-    def reconnected_after(self, s, texts, asked=True, goal=GOAL, capture=False):
-        """The new connection and the notices since the loss, once texts typed while it reconnects were replayed;
-        capture: the cut turn holds a host capture at the loss."""
+    def reconnected_after(self, s, texts, asked=True, goal=GOAL):
+        """The new connection and the notices since the loss, once it is open; texts were typed while it reconnected."""
         gate = threading.Event()
         opened = self.connections(s, gate)
         turn = self.acting(s, goal)
         turn.asked = asked
-        if capture:
-            with s.live._lock:
-                s.live._acquire_view(s.live._live)
         s.provider.emit(Ended("connection_lost"), wait=False)
         self.assertTrue(support.wait_for(lambda: s.live.state()["phase"] == "reconnecting"))
         since = len(s.events)
         for text in texts:
             self.assertEqual(s.live.input(dict(phase="text", session_id=s.session, mode="auto", text=text), None)[0], 200)
         gate.set()
-        self.assertTrue(support.wait_for(lambda: opened and (s.live._live is None or s.live._live.backlog is None)))
+        self.assertTrue(support.wait_for(lambda: opened and (s.live._live is None or not s.live._live.reopening)))
         with s.live._lock:
             pass
         return opened[0], [d["code"] for e, d in s.events[since:] if e == "live.notice"]
@@ -938,6 +1042,33 @@ class ReconnectTest(unittest.TestCase):
         support.settle(self, "live-reconnect", "live-wake", "live-commands")
         self.assertEqual(fresh.texts, [])
         self.assertEqual((notices, s.live._live.turn), (["interrupted"], None))
+
+    def test_a_stop_while_a_sleeping_session_reconnects_drops_the_waiting_request_and_ends_it_only_without_one(self):
+        for asked, stop, on in ((True, dict(phase="text", text="停"), True), (True, dict(phase="interrupt", token="t"), True),
+                                (False, dict(phase="text", text="停"), False)):
+            with self.subTest(asked=asked, stop=stop["phase"]):
+                s, gate = self.stream(), threading.Event()
+                s.router.always = ASK
+                opened = self.connections(s, gate)
+                s.live._live.active -= IDLE_SECONDS
+                s.live.expire()
+                s.provider.emit(Ended("connection_lost"), wait=False)
+                self.assertTrue(support.wait_for(lambda: s.live._live.offline))
+                sent = [dict(phase="text", text="讲个笑话")] if asked else [dict(phase="presence")]
+                for data in (*sent, stop):
+                    self.assertEqual(s.live.input(dict(data, session_id=s.session, mode="auto"), None)[0], 200)
+                gate.set()
+                self.assertTrue(support.wait_for(lambda: opened and (opened[0].closed.is_set() or s.live._live and not s.live._live.reopening)))
+                support.settle(self, "live-wake", "live-route")
+                self.assertEqual((s.live.state()["on"], opened[0].texts), (on, []))
+                self.assertEqual([d["code"] for e, d in s.events if e == "live.notice"][-1:] == ["interrupted"], on)
+
+    def test_only_the_last_text_typed_while_it_reconnects_runs_and_never_the_request_a_stop_cut(self):
+        s = self.stream()
+        s.router.always = ASK
+        fresh, _ = self.reconnected_after(s, ["标题一是什么", "停下", "标题二是什么", "标题三是什么"])
+        self.assertTrue(support.wait_for(lambda: fresh.texts))
+        self.assertEqual(fresh.texts, ["标题三是什么"])
 
     def test_a_text_refused_after_the_reconnect_is_told(self):
         for draft, told in (({"draft_id": "gone"}, True), ({}, False)):
@@ -951,26 +1082,32 @@ class ReconnectTest(unittest.TestCase):
                 since = len(s.events)
                 s.live.input(dict(phase="text", session_id=s.session, mode="auto", text="点击审核", request_id="r", **draft), None)
                 gate.set()
-                self.assertTrue(support.wait_for(lambda: opened and s.live._live.backlog is None))
+                self.assertTrue(support.wait_for(lambda: opened and not s.live._live.reopening))
                 with s.live._lock:
                     codes = [d["code"] for e, d in s.events[since:] if e == "live.notice"]
                 self.assertEqual("stale_draft" in codes, told)
 
     def test_a_message_refused_after_the_reconnect_leaves_the_users_takeover_watched(self):
         s = self.stream()
-        self.reconnected_after(s, [f"标题{n}是什么" for n in range(QUEUE + 1)])
+        gate = threading.Event()
+        self.connections(s, gate)
+        self.acting(s).asked = True
+        s.provider.emit(Ended("connection_lost"), wait=False)
+        self.assertTrue(support.wait_for(lambda: s.live.state()["phase"] == "reconnecting"))
+        s.live.input(dict(phase="text", session_id=s.session, mode="auto", text="点击审核", request_id="r", draft_id="gone"), None)
+        gate.set()
+        self.assertTrue(support.wait_for(lambda: not s.live._live.reopening))
         notices = [d for e, d in s.events if e == "live.notice"]
-        self.assertIn("queue_full", [d["code"] for d in notices])
+        self.assertIn("stale_draft", [d["code"] for d in notices])
         # The shell watches the user's mouse and keyboard only while the last notice is an acting one with this token.
         self.assertEqual((notices[-1]["code"], notices[-1].get("token")), ("acting", s.live._live.turn.input_id))
         self.assertEqual(s.live.state()["phase"], "acting")
 
-    def test_an_act_cut_before_it_was_asked_is_not_sent_again_and_its_capture_ends(self):
+    def test_an_act_cut_before_it_was_asked_is_not_sent_again(self):
         s = self.stream()
-        fresh, notices = self.reconnected_after(s, [], asked=False, goal=self.GOAL, capture=True)
+        fresh, notices = self.reconnected_after(s, [], asked=False)
         self.assertFalse(support.wait_for(lambda: fresh.texts, timeout=.5))
         self.assertEqual((notices, s.live._live.turn), (["interrupted"], None))
-        self.assertNotIn("capture_id", s.live.state())
 
 
 if __name__ == "__main__":

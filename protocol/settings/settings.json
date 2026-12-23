@@ -37,7 +37,7 @@
   {"key": "dev_mode", "id": "dev", "page": "about/troubleshooting", "kind": "toggle", "default": false, "restart": "none", "keep": true},
   {"key": "live_appearance", "id": "liveAppearance", "page": "features/act", "kind": "choice", "options": ["game", "page"], "default": "page", "restart": "none"},
   {"key": "live_provider", "id": "liveModel", "page": "features/act", "kind": "choice", "options": ["gpt-realtime-2.1-mini", "gpt-realtime-2.1"], "default": "gpt-realtime-2.1", "restart": "none"},
-  {"key": "live_scope", "id": "liveScope", "page": "features/act", "kind": "choice", "options": ["display", "window", "desktop"], "default": "display", "restart": "none"},
+  {"key": "live_scope", "id": "liveScope", "page": "features/act", "kind": "choice", "options": ["display", "window"], "default": "display", "restart": "none"},
   {"key": "voice_provider", "id": "voiceProvider", "page": "features/chat", "title": "settings:feature.rows.voiceProvider", "kind": "choice", "options": ["gsv_cpp", "breeze_cpp", "breeze_api", "gsv_api", "openai_speech"], "default": "breeze_cpp", "restart": "backend"},
   {"key": "voice_model_source", "id": "voiceModelSource", "page": "features/chat", "kind": "choice", "options": ["auto", "huggingface", "hf_mirror"], "default": "auto", "restart": "none"},
   {"key": "voice_unload_after", "id": "voiceUnload", "page": "features/chat", "kind": "dropdown", "options": ["1", "5", "15", "60", "never"], "default": "5", "restart": "none"},

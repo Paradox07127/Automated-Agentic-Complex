@@ -799,7 +799,7 @@ class SessionManager:
             return
         if status == "completed":
             if dispatched and self.move_task(session.origin, "succeeded"):
-                self._tell(session, "P2", "dispatch_done", "dispatch_done", text)
+                self._tell(session, "P1", "dispatch_done", "dispatch_done", text)
             if session.target == "codex":  # a Claude turn's end arrives through its hooks
                 self.on_codex_done(session.session_id)
             return

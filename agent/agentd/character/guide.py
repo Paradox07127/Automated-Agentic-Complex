@@ -18,10 +18,7 @@ ON_WAY_HOLD = 15.0  # seconds from setting out a place she has not got to stays 
 # seconds: a step may wait WAIT_MAX for the user, then LINGER
 UNSETTLED_HOLD = WAIT_MAX + LINGER
 MAX_TEXT = 80  # characters of a box's text the shell takes
-ACT_WAIT = 1.5  # seconds an act waits for her to get to its place
-ACT_ON_WAY = 6.0  # once she set out for its place (stands up, walks), an act waits this long, then goes as if she were there
-ACT_POLL = 0.05  # seconds between looks at whether the turn still runs while an act waits
-ACT_LINGER = 0.6  # seconds an act's place stays up after the act
+ACT_LINGER = 0.6  # seconds an act's place stays up after the act, and she at it once she got there
 ACT_SPOT = 24  # points of the box around an act's x, y
 MARKS = 8
 
@@ -29,15 +26,11 @@ MARKS = 8
 class Guide:
     """client: a ComputerControlClient on SESSION, None without a desktop endpoint."""
 
-    def __init__(self, publish, timer=threading.Timer, clock=time.monotonic, wait=threading.Event.wait):
+    def __init__(self, publish, timer=threading.Timer, clock=time.monotonic, sleep=time.sleep):
         self.client = None
         self._publish, self._timer_factory = publish, timer
-        self._clock, self._wait = clock, wait
-        self._present = None  # attend's; None: no one tells her arrival
+        self._clock, self._sleep = clock, sleep
         self._style = lambda: None
-        self._arrival = None
-        self._here = None
-        self._on_way = None
         self._unit_at = None
         self._held = None
         self._acting = None
@@ -220,9 +213,6 @@ class Guide:
         self._tell()
         return True
 
-    def attend(self, present):
-        self._present = present
-
     def dress(self, style):
         """style() -> the current character's annotate style or None."""
         self._style = style
@@ -232,27 +222,39 @@ class Guide:
             if why is not None:
                 back = self._unit_at == (place["window_id"], place["rect"])
                 LOG.info("guide act: her unit %s: %s", "is called back from there" if back else "does not get there", why)
-            arrival = self._arrival
-            there = arrival is not None and (arrival["window_id"], arrival["rect"]) == (place["window_id"], place["rect"])
             if on_way:
-                self._on_way = (place["window_id"], place["rect"])
                 self._held = (place["window_id"], place["rect"], self._clock())
                 self._unit_at = None
-                if there:
-                    arrival["seconds"] = ACT_ON_WAY
                 return
-            if self._held is not None and self._held[:2] == (place["window_id"], place["rect"]):
+            if self._on_way_to(place):
                 self._held = None
+                if self._points_at_place() and not self._places:
+                    self._leave(ACT_LINGER)
                 if self._settled:
                     self._arm()
-            if not unit:
-                self._here, self._on_way = place["window_id"], None
-            elif why is None:
+            if unit and why is None:
                 self._unit_at = (place["window_id"], place["rect"])
-            if there:
-                arrival["event"].set()
 
-    def before_act(self, snapshot_id, element_id=None, client=None, point=None, is_current=lambda: True):
+    def _on_way_to(self, place):
+        return self._held is not None and self._held[:2] == (place["window_id"], place["rect"])
+
+    def _points_at_place(self):
+        """Whether what is pointed at is a place, up or taken down, and no mark or glance."""
+        return self._target is not None and self._pointed_mark is None and self._glance_owner is None
+
+    def _leave(self, seconds):
+        """Under _lock: the pointed place ends then, unless another is pointed at first."""
+        changes = self._changes
+
+        def leave():
+            with self._lock:
+                if self._changes != changes:
+                    return
+                self._change(None)
+            self._tell()
+        self._after(seconds, leave)
+
+    def before_act(self, snapshot_id, element_id=None, client=None, point=None):
         client = client or self.client
         if client is None:
             found = None
@@ -262,25 +264,8 @@ class Guide:
             snapshot = client.snapshot(snapshot_id)
             found = ({"x": point[0] - ACT_SPOT / 2, "y": point[1] - ACT_SPOT / 2, "width": ACT_SPOT,
                       "height": ACT_SPOT}, snapshot["target"]) if snapshot else None
-        arrival = {"event": threading.Event()}
-        place = self._frame(found, None, snapshot_id, element_id, arrival)
-        if place is None:
-            return False
-        try:
-            start = self._clock()
-            while not arrival["event"].is_set() and is_current():
-                left = start + arrival["seconds"] - self._clock()
-                if left <= 0:
-                    break
-                self._wait(arrival["event"], min(left, ACT_POLL))
-        finally:
-            with self._lock:
-                awaited = self._arrival is arrival
-                if awaited:
-                    self._arrival = None
-        if awaited and not arrival["event"].is_set() and is_current():
-            LOG.info("guide act: no arrival in %.1f s", arrival["seconds"])
-        return True
+        if self._frame(found, None, snapshot_id, element_id, act=True) is not None:
+            self._sleep(DRAW_MS / 1000)
 
     def after_act(self, ran=True):
         with self._lock:
@@ -293,7 +278,7 @@ class Guide:
             self._tell()
         self._after(ACT_LINGER, lambda: self._unframe(n))
 
-    def _frame(self, found, text, snapshot_id, element_id, arrival=None, generation=None):
+    def _frame(self, found, text, snapshot_id, element_id, act=False, generation=None):
         """The place framed for found, (window-local rect, target); None without one or once generation is over."""
         if found is None or not (found[0]["width"] > 0 and found[0]["height"] > 0):
             return None
@@ -301,16 +286,11 @@ class Guide:
         place = {"n": next(self._ids), "window_id": target["window_id"], "rect": rect, "target": target,
                  "text": text[:MAX_TEXT] if text else None, "pointer": True, "snapshot_id": snapshot_id,
                  "element_id": element_id}
-        present = arrival is not None and self._present is not None and self._present()
         with self._lock:
             if generation is not None and generation != self._generation:
                 return None
-            if arrival is not None:
+            if act:
                 self._acting = place["n"]
-                arrival.update(window_id=place["window_id"], rect=dict(rect), seconds=DRAW_MS / 1000)
-                if present and self._here != place["window_id"]:
-                    arrival["seconds"] = ACT_ON_WAY if self._on_way == (place["window_id"], rect) else ACT_WAIT
-                    self._arrival = arrival
             for older in self._places:
                 older["pointer"] = False
             self._places = (self._places + [place])[-PLACES:]
@@ -320,7 +300,7 @@ class Guide:
                 self._arm(UNSETTLED_HOLD)
             self._send()
             self._change({"window_id": place["window_id"], "rect": dict(rect), "target": target,
-                          **({"act": True} if arrival is not None else {})})
+                          **({"act": True} if act else {})})
         self._tell()
         return place
 
@@ -331,7 +311,9 @@ class Guide:
                 return
             self._places.remove(place)
             self._send()
-            if place["pointer"]:
+            if place["pointer"] and self._on_way_to(place):
+                self._leave(ON_WAY_HOLD)
+            elif place["pointer"]:
                 self._change(None)
         self._tell()
 
@@ -379,20 +361,18 @@ class Guide:
             self._cues.clear()
             self._generation += 1
             self._settled = False
-            self._here = self._on_way = self._held = None
+            self._held = None
             if self._timer is not None:
                 self._timer.cancel()
                 self._timer = None
-            pointed = any(p["pointer"] for p in self._places)
             places, self._places = self._places, []
             if places:
                 self._send()
-            if pointed:
+            if self._points_at_place():
                 self._change(None)
         self._release()
-        if not places:
-            return
-        LOG.info("guide cleared: %s", reason)
+        if places:
+            LOG.info("guide cleared: %s", reason)
         self._tell()
 
     def gone(self, annotation_id, reason):

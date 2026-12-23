@@ -68,11 +68,10 @@
   "health": {
     "error": {
       "invalid_brief_shape": "出力の構造が要件を満たしていません",
-      "usage_cap": "利用上限に達しました",
+      "usage_cap": "本日の利用量が設定した上限に達しました",
+      "day_cap": "本日の回数を使い切りました。明日再開します",
       "timeout": "作成がタイムアウトしました",
-      "invalid_semantic_json": "モデルの応答を解釈できませんでした",
-      "semantic_repair_budget": "構造の修復が今回の上限に達しました",
-      "semantic_output_limit": "出力が長さの上限を超えました"
+      "invalid_semantic_json": "モデルの応答を解釈できませんでした"
     },
     "errorOther": "原因不明",
     "label": "簡易レポートの作成状況",

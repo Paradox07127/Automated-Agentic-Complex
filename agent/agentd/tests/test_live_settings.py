@@ -82,10 +82,10 @@ class LiveSettingsTest(unittest.TestCase):
         start = time.time()
         at = itertools.count(start)
         coarse = lambda **beat: now.coarse({"ts": next(at), "idle_s": 0, **beat})  # noqa: E731
-        typing = {"input": {"keys_10s": 20, "key_idle_s": 0}}
-        for beat, reason in (({}, None), (typing, "typing"), ({}, None), ({"mic_active": True}, "meeting"), ({}, None),
+        speaking = {"user_speaking": True}
+        for beat, reason in (({}, None), ({"mic_active": True}, "meeting"), ({}, None),
                              ({"screen_captured": True}, "meeting"), ({}, None), ({"fullscreen": True}, "fullscreen"),
-                             ({}, None), ({"user_speaking": True}, "user_speaking"), ({}, None)):
+                             ({}, None), (speaking, "user_speaking"), ({}, None)):
             with self.subTest(beat=beat):
                 coarse(**beat)
                 self.assertEqual(gate.check("comment"), reason)
@@ -95,15 +95,15 @@ class LiveSettingsTest(unittest.TestCase):
         for end in (lambda: coarse(), lambda: now.tick(next(at) + 6)):
             with self.subTest(end=end):
                 woken = []
-                coarse(**typing)
-                self.assertEqual(gate.admit("comment", "P2", subject="s", retry=lambda: woken.append(1)), (False, "typing"))
+                coarse(**speaking)
+                self.assertEqual(gate.admit("comment", "P2", subject="s", retry=lambda: woken.append(1)), (False, "user_speaking"))
                 end()
                 self.assertEqual(woken, [1])
 
     def test_do_not_disturb_holds_her_lines_and_leaves_her_where_she_is(self):
         gate, now = self.server.gate, self.server.user_now
         self.server.set_quiet_until(self.server.clock() + 600)
-        self.assertEqual((gate.check("comment"), gate.check("comment", level="P1"), gate.user_reason(body=True)),
+        self.assertEqual((gate.check("comment"), gate.check("comment", "P1"), gate.moment().still),
                          ("dnd", "dnd", None))
         self.assertTrue(self.server.observation_paused())
         self.assertEqual(now.snapshot()["stage"], "normal")

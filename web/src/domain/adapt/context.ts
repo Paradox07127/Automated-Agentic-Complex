@@ -48,7 +48,7 @@ export function turnsToMessages(turns: readonly WireTurn[]): Message[] {
     const empty = t.state === 'completed' && his && !t.guide_actions?.length;
     // Deleting a memory blanks the words of the turns that used it, his too (history.py retract); any other end keeps his.
     const removed = t.state === 'cancelled' && his && !t.user_text && !t.reply;
-    if (t.reply || (t.turn_id && (empty || ['failed', 'cancelled', 'interrupted'].includes(t.state))))
+    if (t.reply || t.guide_actions?.length || (t.turn_id && (empty || ['failed', 'cancelled', 'interrupted'].includes(t.state))))
       out.push({
         kind: 'ai',
         at: end ?? start,

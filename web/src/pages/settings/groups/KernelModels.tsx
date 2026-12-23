@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import i18next from '../../../i18n';
 import type { WireKernelModel } from '../../../domain/wire';
 import { failure, readKernelModels, type AcpAgent } from '../api';
 import { StatusTag } from '../../../ui';
@@ -53,6 +54,9 @@ export function useKernelModels(keys: readonly string[], stamp: string): KernelM
   };
 }
 
+/** An agent whose own tools cannot be turned off takes no work nobody watches. */
+const UNLOCKABLE = 'acp_agent_unlockable';
+
 /** 后台用的模型: the engine and model of everything but the conversation with her and what she does in it. */
 export function BackgroundRow({ agents, models }: { agents: AcpAgent[]; models: KernelModels }) {
   const { t } = useTranslation('settingsGroups');
@@ -64,16 +68,19 @@ export function BackgroundRow({ agents, models }: { agents: AcpAgent[]; models: 
   const { using, ready, error, backend } = rt.wire.routes.background;
   const cur = rt.runtimes.find((r) => r.id === backend);
   // The steps above tell of a switched-off AI 对话 and of the main engine.
-  const stuck = saved && !ready && error !== 'plugin_off' ? (breakLabel(cur ? kernelBreak(cur) : -1) ?? runtimeProblem(error ?? '', model.vals).label) : null;
+  const stuck = error === UNLOCKABLE ? runtimeProblem(error, model.vals).label
+    : saved && !ready && error !== 'plugin_off' ? (breakLabel(cur ? kernelBreak(cur) : -1) ?? runtimeProblem(error ?? '', model.vals).label) : null;
   const moved = saved && ready && using ? usingText(rt, saved, using) : null;
-  const chain = useChainFix(stuck ? cur : undefined);
+  const chain = useChainFix(stuck && error !== UNLOCKABLE ? cur : undefined);
   const kernel = String(model.value('background') ?? '');
   const picked = String(model.value('backgroundModel') ?? '');
   // ACP agents with their own kernel are offered as that kernel.
+  const local = agents.filter((a) => a.source === 'local' && !a.native_backend);
+  const withheld = local.filter((a) => !a.lockable).map((a) => a.name);
   const kernels: Opt[] = [
     { value: '', label: t('background.followMain') },
     ...rt.runtimes.filter((r) => r.id !== 'acp' && usable(r)).map((r) => ({ value: r.id, label: KERNEL_LABEL[r.id] ?? r.name })),
-    ...agents.filter((a) => a.source === 'local' && !a.native_backend).map((a) => ({ value: `acp:${a.id}`, label: a.name })),
+    ...local.filter((a) => a.lockable).map((a) => ({ value: `acp:${a.id}`, label: a.name })),
   ];
   // A saved kernel that is no longer offered still shows as itself.
   if (!kernels.some((o) => o.value === kernel)) kernels.push({ value: kernel, label: kernel.startsWith('acp:') ? kernel.slice(4) : (KERNEL_LABEL[kernel] ?? kernel) });
@@ -101,6 +108,7 @@ export function BackgroundRow({ agents, models }: { agents: AcpAgent[]; models: 
           {chain && <div className={steps.acts}>{chain.acts}</div>}
         </div>
       )}
+      {withheld.length > 0 && <div className={styles.note}>{t('background.withheld', { names: withheld.join(i18next.t('settings:listSep')) })}</div>}
     </SetRow>
   );
 }

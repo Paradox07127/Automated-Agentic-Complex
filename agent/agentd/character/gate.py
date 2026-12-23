@@ -5,17 +5,18 @@ import secrets
 import threading
 
 from character.interactions import PRESETS
+from character.moment import OWN, moment
 
 WAITS_FOR = {"disabled": "proactive_on", "muted": "unmuted", "dnd": "dnd_ends", "meeting": "meeting_ends", "offstage": "stage_normal", "quiet": "stage_normal", "focus": "focus_ends",
-             "user_speaking": "user_speech_ends", "typing": "typing_stops", "fullscreen": "fullscreen_ends",
-             "said": "user_turn", "dismissed": "subject_changes",
-             "low_value": "subject_changes", "busy": "speech_ends", "cannot_interrupt": "scene_changes"}
+             "user_speaking": "user_speech_ends", "fullscreen": "fullscreen_ends", "away": "user_returns", "unreadable": "screen_readable",
+             "said": "user_turn", "dismissed": "subject_changes", "low_value": "subject_changes", "busy": "speech_ends"}
 NOT_RETRIED = ("said", "dismissed", "low_value", "offstage")
 LESS_STEP = 0.15
 KEPT = 256
 # (on, [[start, end], ...]): local minutes of the day 0-1439; a range may cross midnight
 NO_QUIET = (False, [[22 * 60, 8 * 60]])
-UNSEEN = {"typing": False, "doing": "idle", "stage": "normal", "flags": {"fullscreen": False, "user_speaking": False}}
+UNSEEN = {"presence": "unknown", "typing": False, "doing": "idle", "stage": "normal",
+          "flags": {"fullscreen": False, "user_speaking": False}, "overrides": {"hidden": False}}
 
 
 class _Fact:
@@ -92,25 +93,8 @@ class Gate:
     def _set(self, **settings):
         self._store(("INSERT OR REPLACE INTO proactive_settings (key, value) VALUES (?, ?)", list(settings.items())))
 
-    @property
-    def typing(self):
-        return self.user()["typing"]
-
-    @property
-    def fullscreen(self):
-        return self.user()["flags"]["fullscreen"]
-
-    @property
-    def user_speaking(self):
-        return self.user()["flags"]["user_speaking"]
-
-    @property
-    def meeting(self):
-        return self.user()["doing"] in ("meeting", "sharing")
-
-    @property
-    def stage(self):
-        return self.user()["stage"]
+    def moment(self, level=OWN):
+        return moment(level, self.user(), self.dnd, self.focus)
 
     def set_quiet(self, on, ranges):
         with self._settings_lock:
@@ -150,11 +134,11 @@ class Gate:
         now = now or datetime.datetime.now()
         key = key or secrets.token_hex(8)
         with self._settings_lock:
-            reason = None if level == "P0" else self.check(category, now, level, subject, value)
+            reason = self.check(category, level, subject, value)
             if reason is not None:
                 self._hold(category, subject, reason, retry)
                 self._blocked = now.date(), self._blocked_on(now) + 1
-            elif level != "P0":
+            else:
                 _put(self._lines, key, (category, subject))
                 self._waiting.pop((category, subject), None)
         self.report(category, level, reason, key)
@@ -231,9 +215,7 @@ class Gate:
             for (category, _), (event, _) in self._waiting.items():
                 waiting.setdefault(category, []).append(event)
         on, ranges = self.quiet_settings
-        return {"enabled": self.enabled, "quiet_hours": ranges if on else [], "dnd": self.dnd,
-                "meeting": self.meeting, "focus": self.focus, "typing": self.typing,
-                "stage": self.stage, "fullscreen": self.fullscreen, "user_speaking": self.user_speaking,
+        return {"enabled": self.enabled, "quiet_hours": ranges if on else [], "why": list(self.moment().why),
                 "threshold": self.interaction.threshold, "waiting": waiting,
                 "blocked_today": blocked}
 
@@ -245,45 +227,22 @@ class Gate:
         day, count = self._blocked
         return count if day == now.date() else 0
 
-    def check(self, category, now=None, level=None, subject=None, value=1.0):
-        """The reason a non-P0 admit would give now, or None; changes nothing."""
+    def check(self, category, level=OWN, subject=None, value=1.0):
+        """The reason an admit would give now, or None; changes nothing."""
         with self._settings_lock:
-            if not self.enabled:
+            if level == OWN and not self.enabled:
                 return "disabled"
-            if category in self.muted and level != "P1":
+            if level == OWN and category in self.muted:
                 return "muted"
-            reason = self.user_reason(level)
-            if reason is not None and (category, reason) != ("thought", "typing"):
-                return reason
-            return self.own_reason(category, level, subject, value)
+            why = self.moment(level).why
+            return why[0] if why else self.own_reason(category, subject, value) if level == OWN else None
 
-    def user_reason(self, level=None, body=False):
-        """The reason for what the user is doing or where she stands, or None. body: a motion, which do-not-disturb allows."""
-        if self.dnd and not body:
-            return "dnd"
-        if self.meeting:
-            return "meeting"
-        if self.stage == "offstage" or self.stage == "quiet" and level != "P1":
-            return self.stage
-        if self.focus and level != "P1":
-            return "focus"
-        if self.user_speaking:
-            return "user_speaking"
-        if self.fullscreen and level != "P1":
-            return "fullscreen"
-        if self.typing and level != "P1":
-            return "typing"
-        return None
-
-    def own_reason(self, category, level=None, subject=None, value=1.0):
+    def own_reason(self, category, subject=None, value=1.0):
         """The reason for what the candidate is (dismissed, said, low_value), or None."""
         if (category, subject) in self._dismissed:
             return "dismissed"
         if (category, subject) in self._said:
             return "said"
-        if level != "P1":
-            if category == "comment" and self.state_scale is not None:
-                value /= max(1, self.state_scale())
-            if value < self.bar(category):
-                return "low_value"
-        return None
+        if category == "comment" and self.state_scale is not None:
+            value /= max(1, self.state_scale())
+        return "low_value" if value < self.bar(category) else None

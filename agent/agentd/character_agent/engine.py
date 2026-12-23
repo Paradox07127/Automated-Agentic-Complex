@@ -123,12 +123,22 @@ class Engine:
         return min(rows, key=lambda row: (not row["entry_supported"], not row["authenticated"]), default=None)
 
     def config(self, *, background=False, wait=False):
-        return self.effective(self.settings.snapshot(), background=background, wait=wait)
+        return (self.background if background else self.effective)(self.settings.snapshot(), wait=wait)
 
-    def effective(self, config, *, background=False, wait=False):
+    def background(self, config, *, wait=False):
+        """The engine of work nobody watches, which takes no ACP agent whose own tools stay on. When the main one is such an agent
+        the built-in Pi takes its place, and without a connection there this raises."""
+        value = self.effective({**config, **(config["background"] or {})}, wait=wait)
+        if value["backend"] != "acp" or value["acp_agent"] is None or acp_agents.lockable(value["acp_agent"]):
+            return value
+        if config["background"] is None:
+            own = {**value, **engine_defaults("pi"), "backend": "pi"}
+            if self.route_error(own) is None:
+                return own
+        raise ValueError("acp_agent_unlockable")
+
+    def effective(self, config, *, wait=False):
         """The saved config on the engine that runs it: while its way to an account is signed out, on the first that is signed in."""
-        if background:
-            config = {**config, **(config["background"] or {})}
         backend = config["backend"]
         way = (backend, "existing_login" if backend == "pi" else config["auth_source"])
         ways = next((group for group in WAYS if way in group), ())
@@ -229,9 +239,15 @@ class Engine:
         error, selected = self._readiness(config, available, pending, wait, self.settings.error)
         routes = {"chat": self._route(saved, config, error)}
         routes["background"] = routes["chat"]
-        if saved["background"] is not None:
+        try:
             work = self.config(background=True, wait=wait)
-            routes["background"] = self._route(saved["background"], work, self._readiness(work, available, pending, wait)[0])
+            if saved["background"] is not None:
+                routes["background"] = self._route(saved["background"], work, self._readiness(work, available, pending, wait)[0])
+            elif work["backend"] != config["backend"]:
+                routes["background"] = self._route(work, work, None)
+        except ValueError as refused:
+            own = saved["background"] or config
+            routes["background"] = self._route(own, own, str(refused))
         if error is None and self._broken:
             self.mended_at = time.time()
         # A probe still running says nothing yet.
@@ -418,7 +434,8 @@ class Engine:
                          "source": agent["source"], "command": agent["command"],
                          "probe": {key: probe[key] for key in ("ok", "auth_methods", "error")}
                          if probe else None,
-                         "native_backend": acp_agents.NATIVE_BACKENDS.get(agent["id"])})
+                         "native_backend": acp_agents.NATIVE_BACKENDS.get(agent["id"]),
+                         "lockable": acp_agents.lockable(agent["id"])})
         path = acp_agents.search_path()
         return {"agents": rows, "npx": bool(shutil.which("npx", path=path)), "uvx": bool(shutil.which("uvx", path=path))}
 

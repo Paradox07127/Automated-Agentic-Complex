@@ -1,5 +1,5 @@
 // `guide.*`: the page tours the user finished or skipped, stored as `guide_seen` in config.json (with the shell's
-// `live_consent`, the accepted first-start notice of 协作).
+// `live_consent_displays`, the accepted first-start notice of 协作).
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { PageOps, OpsContext } from './context.ts';
 import { configStore } from '../config-store.ts';

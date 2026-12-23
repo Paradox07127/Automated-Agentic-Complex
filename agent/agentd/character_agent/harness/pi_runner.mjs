@@ -399,8 +399,10 @@ async function init(message) {
     observe.description = "Read the window's controls as text, including element IDs. Images are unavailable.";
   }
   const names = definitions.map(tool => tool.name);
+  // Loaded through Pi's tool_search, which a session without Pi's own tools does not have.
+  const later = config.native_tools ? definitions.filter(tool => tool.deferred).map(tool => tool.name) : [];
   const customTools = definitions.map(tool => ({ name: tool.name, label: tool.name,
-    description: tool.description, parameters: tool.input_schema,
+    description: tool.description, parameters: tool.input_schema, ...(later.includes(tool.name) ? { exposure: "deferred" } : {}),
     executionMode: READS.test(tool.name) ? "parallel" : "sequential", execute: (id, args, signal) => callTool(tool.name, id, args, signal) }));
   const builtin = config.native_tools ? builtinTools(sdk)
     : { names: [], shell: { bash: null, powershell: null }, unavailable: {} };
@@ -437,15 +439,16 @@ async function init(message) {
     // Without a network a call is retried until it is back or the user stops; retryScheduled ends the others.
     retry: config.retry === false ? { enabled: false } : { maxRetries: Number.MAX_SAFE_INTEGER, maxAgentDelayMs: 10_000 } });
   const expected = [...builtin.names, ...names];
+  const systemPrompt = message.system_prompt
+    + (observe ? "\nThis model accepts text only. Use desktop_observe and control IDs. If the control tree lacks the target, stop and explain." : "")
+    + (later.length ? `\nMore tools of this app, not loaded yet; load one with tool_search before you call it: ${later.join(", ")}.` : "");
   ({ session } = await sdk.createAgentSession({ cwd,
     agentDir: path.join(config.state_dir, "agent"), modelRuntime, model,
     thinkingLevel: config.thinking_level, ...(config.native_tools ? { tools: [...expected, ...MCP_TOOLS] } : { noTools: "builtin", tools: expected }),
     customTools, settingsManager, sessionManager: sdk.SessionManager.inMemory(path.join(config.state_dir, "workspace")),
-    resourceLoader: ownResources(observe
-      ? message.system_prompt + "\nThis model accepts text only. Use desktop_observe and control IDs. If the control tree lacks the target, stop and explain."
-      : message.system_prompt, own, extensionRuntime, skills) }));
+    resourceLoader: ownResources(systemPrompt, own, extensionRuntime, skills) }));
   // The allowlist lets codemode, tool_search and MCP tools register; the MCP extension activates them as servers connect.
-  if (config.native_tools) session.setActiveToolsByName(expected);
+  if (config.native_tools) session.setActiveToolsByName([...expected.filter(name => !later.includes(name)), ...(later.length ? ["tool_search"] : [])]);
   const actual = session.getActiveToolNames().sort();
   if (config.native_tools) await session.bindExtensions({});
   const maxBudget = config.max_budget_usd, rate = config.unpriced_usd_per_mtok;

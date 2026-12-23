@@ -20,6 +20,22 @@ KEYWORDS = frozenset(("type", "properties", "required", "additionalProperties", 
                       "dependentRequired", "x-capability", "contentEncoding", "description", "default"))
 
 
+TEXT = {"type": "string"}
+
+
+def closed(**properties):
+    """An object with exactly these keys: a provider's strict output takes no optional key, so one is `nullable`."""
+    return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
+
+
+def array_of(item):
+    return {"type": "array", "items": item}
+
+
+def nullable(schema):
+    return {"anyOf": [schema, {"type": "null"}]}
+
+
 def load(path):
     path = Path(path).resolve()
     return _resolve(json.loads(path.read_text(encoding="utf-8")), path.parent, (path,))

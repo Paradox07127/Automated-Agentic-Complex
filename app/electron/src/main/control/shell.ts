@@ -12,6 +12,7 @@ import { ControlHost, type ControlPorts } from './host.ts';
 export interface ShellControlOptions {
   helper: ControlPorts['helper'];
   sharedCrop?: ControlPorts['sharedCrop'];
+  behind?: ControlPorts['behind'];
   /** Shared blacklist file. */
   blacklist: BlacklistFile;
   supportDir: string;
@@ -50,7 +51,7 @@ export function savedPlugins(path: string, saved: ShellControlOptions['saved']):
 /** Idle until the helper's first hello, which asks for the endpoint. */
 export function shellControl(o: ShellControlOptions): ControlHost {
   return new ControlHost({
-    helper: o.helper, sharedCrop: o.sharedCrop, endpoint: controlEndpoint(o.supportDir, shellPlatform(), process.getuid?.() ?? 0), enabled: savedPlugins(o.configPath, o.saved),
+    helper: o.helper, sharedCrop: o.sharedCrop, behind: o.behind, endpoint: controlEndpoint(o.supportDir, shellPlatform(), process.getuid?.() ?? 0), enabled: savedPlugins(o.configPath, o.saved),
     blacklist: () => o.blacklist.rules(), ownPids: o.ownPids, panelFocused: o.panelFocused, now: Date.now,
     sleep: (ms, signal) => delay(ms, undefined, { signal }).catch(() => {}), newId: randomUUID, log: o.log, onState: o.onState,
   });

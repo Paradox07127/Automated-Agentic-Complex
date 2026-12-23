@@ -357,20 +357,32 @@ class SemanticRouteTests(unittest.TestCase):
         self.assertEqual(self.db.execute('SELECT purpose,outcome FROM semantic_attempts ORDER BY rowid').fetchall(),
                          [('memory_extract', 'succeeded')])
 
-    def test_semantic_run_following_a_main_acp_agent_without_vendor_lock_runs_locked(self):
+    def test_background_work_keeps_off_an_acp_agent_whose_own_tools_stay_on(self):
         agents = [{'id': agent, 'name': agent, 'source': 'local', 'command': ['/synthetic/' + agent, 'acp']}
-                  for agent in ('goose', 'opencode')]
+                  for agent in ('goose', 'opencode', 'deepseek-harness')]
         main = {'backend': 'acp', 'acp_agent': 'goose', 'runtime_source': 'local', 'auth_source': 'existing_login'}
         self.c.settings.save(main)
         self.c.engine.session_factory_override = None
         self.c.engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': [], 'scanned_at': 0})
         configs, factory = self.recorded()
-        with patch('character_agent.harness.acp_agents.find_local', return_value=agents), factory:
-            self.assertIsNone(self.c.engine.public()['routes']['background']['error'])
-            self.assertEqual(self.c.semantic.run('memory_extract', '返回JSON', {'sources': []})['backend'], 'acp')
-            self.c.settings.save({**main, 'acp_agent': 'opencode'})
-            self.assertEqual(self.c.semantic.run('memory_extract', '返回JSON', {'sources': []})['backend'], 'acp')
-        self.assertEqual([c['acp_agent'] for c in configs], ['goose', 'opencode'])
-        self.assertEqual([c['native_tools'] for c in configs], [False, False])
-        self.assertEqual(self.db.execute('SELECT purpose,outcome FROM semantic_attempts ORDER BY rowid').fetchall(),
-                         [('memory_extract', 'succeeded'), ('memory_extract', 'succeeded')])
+        unlockable = 'acp_agent_unlockable'
+        routes = lambda: self.c.engine.public()['routes']  # noqa: E731
+        with patch('character_agent.harness.acp_agents.find_local', return_value=agents), \
+                patch.object(self.c.engine, '_acp_error', return_value=None), factory:
+            with patch.object(self.c.engine, 'route_error', return_value='pi_connection_missing'):
+                self.assertEqual({p: r['error'] for p, r in routes().items()}, {'chat': None, 'background': unlockable})
+                with self.assertRaisesRegex(ValueError, unlockable):
+                    self.c.semantic.run('memory_extract', '返回JSON', {'sources': []})
+            with patch.object(self.c.engine, 'route_error', return_value=None):  # the built-in Pi has a connection
+                self.assertEqual({p: (r['backend'], r['ready']) for p, r in routes().items()}, {'chat': ('acp', True), 'background': ('pi', True)})
+                self.assertEqual(self.c.semantic.run('memory_extract', '返回JSON', {'sources': []})['backend'], 'pi')
+                # Picked for the background itself, it is refused and nothing else takes over.
+                self.c.settings.save({**main, 'background': engine_on([], 'acp', 'goose')})
+                self.assertEqual(routes()['background']['error'], unlockable)
+                with self.assertRaisesRegex(ValueError, unlockable):
+                    self.c.semantic.run('memory_extract', '返回JSON', {'sources': []})
+                for agent in ('opencode', 'deepseek-harness'):
+                    self.c.settings.save({**main, 'acp_agent': agent})
+                    self.assertEqual(self.c.semantic.run('memory_extract', '返回JSON', {'sources': []})['backend'], 'acp')
+        self.assertEqual([(c['backend'], c['acp_agent']) for c in configs][1:], [('acp', 'opencode'), ('acp', 'deepseek-harness')])
+        self.assertEqual({c['native_tools'] for c in configs}, {False})

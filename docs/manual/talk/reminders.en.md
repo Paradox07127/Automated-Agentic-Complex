@@ -41,9 +41,13 @@ To put off a reminder that is due, click “Snooze 15 Min” in the bubble, or s
 | --- | --- |
 | Normally | The reminder appears in a bubble with a sound; with voice on, she also says it |
 | DND is on, also during Do Not Disturb hours | Bubble only |
-| She is hidden, or an app is full screen | A system notification; [Use System Notifications](app:settings/general/sysnotify) must be on |
+| You are in a meeting or sharing the screen | Bubble with a sound; she does not say it |
+| You watch a video or play a game in full screen | A system notification with a sound; she does not say it. [Use System Notifications](app:settings/general/sysnotify) must be on |
+| Another app is full screen | A system notification; she says it as usual |
+| She is hidden | A system notification |
 | The screen is locked | She does not say it. The sound follows your “Notifications” settings. The bubble and “Messages” in the Mailbox show it as usual, and you see it after you unlock |
 | She is dancing | She reminds you when the dance ends |
+| You are talking to her by voice | Bubble with a sound; she says it when you have finished |
 | The computer is asleep | Less than 10 minutes late: it wakes and reminds you at once. More than 10 minutes: it counts as missed, and after waking the bubble shows “Missed reminder” and the time it was set for |
 
 > [!WARNING]

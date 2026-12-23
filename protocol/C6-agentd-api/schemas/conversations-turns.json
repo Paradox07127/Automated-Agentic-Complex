@@ -86,7 +86,8 @@
                     "open_page",
                     "start_tour",
                     "open_codex",
-                    "ask_followup"
+                    "ask_followup",
+                    "undo_settings"
                   ]
                 },
                 "label": {
@@ -109,6 +110,9 @@
                 },
                 "prompt": {
                   "type": "string"
+                },
+                "changes": {
+                  "type": "object"
                 }
               },
               "required": [

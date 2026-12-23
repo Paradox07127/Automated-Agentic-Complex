@@ -116,14 +116,14 @@ class WorkResultTest(unittest.TestCase):
     setUp, claim, voice = ProactiveTest.setUp, ProactiveTest.claim, ProactiveTest.voice
 
     def test_a_result_comment_held_before_a_reset_is_not_said_after_it(self):
-        self.backend.on_ask = lambda: setattr(self.gate, "user", lambda: user(typing=True))
+        self.backend.on_ask = lambda: setattr(self.gate, "user", lambda: user(user_speaking=True))
         self.p.interpreted(analysis(self.now, "waiting"))
         self.p.interpreted(analysis(self.now, "result_observed", [{"title": "T", "summary": "secret summary", "task_key": "render",
                                                                    "state": "result_observed", "evidence": []}]))
         self.assertEqual(len(self.backend.states), 1)
         self.p.reset()
         self.gate.user = user
-        self.gate.wake("typing_stops")
+        self.gate.wake("user_speech_ends")
         self.assertEqual((self.lines, self.materials), ([], []))
 
 
@@ -162,7 +162,7 @@ class ProactiveServerTest(test_server.FeedServerCase):
 
     def test_the_judge_state_carries_no_raw_sensing_value(self):
         backend = WantBackend(want=False)
-        self.proactive(judge=Judge(backend), activity=lambda: {**self.server.activity(), "can_interrupt": True})
+        self.proactive(judge=Judge(backend), activity=self.server.activity)
         now = time.time()
         for i in range(DWELL + 2):
             self.assertEqual(self.post(beat(now - DWELL - 1 + i, CODE, **test_server.RAW_SENSING))[0], 200)
@@ -170,6 +170,22 @@ class ProactiveServerTest(test_server.FeedServerCase):
         sent = json.dumps(state, ensure_ascii=False)
         for raw in test_server.RAW_SENSING_VALUES:
             self.assertNotIn(raw, sent)
+
+    def test_in_front_of_a_password_field_no_judge_is_asked_and_she_says_nothing_until_it_is_gone(self):
+        backend = WantBackend()
+        ended = {"display_session": "claude:C", "source": "claude", "project": "garden-notes", "cwd": "/w/garden-notes", "title": None,
+                 "kind": "done", "ts": time.time()}
+        self.proactive(judge=Judge(backend), activity=self.server.activity, sessions=lambda: {"sessions": [], "outcomes": [ended]})
+        self.server.gate.spawn = lambda f: f()
+        now = time.time()
+        for i in range(DWELL + 2):
+            self.assertEqual(self.post(beat(now - DWELL - 1 + i, CODE, idle_s=10.0, secure_input=True))[0], 200)
+        self.server.proactive.back(1200.0)
+        self.assertEqual((backend.states, [i for i in self.server.feed.since(0) if i["event"] == "line"]), ([], []))
+        self.assertEqual(self.server.gate.diag()["waiting"], {"back": ["screen_readable"]})
+        self.post(beat(now + 2, CODE, idle_s=10.0))
+        self.assertTrue(test_turn.wait_for(lambda: not self.server._live_lines))
+        self.assertTrue([i for i in self.server.feed.since(0) if i["event"] == "line"], "the welcome held meanwhile")
 
     def test_do_not_disturb_silences_comments_until_it_is_off(self):
         self.proactive(judge=Judge(WantBackend()))
@@ -186,6 +202,22 @@ class ProactiveServerTest(test_server.FeedServerCase):
             self.post(beat(now + 1 + i, SAFARI))
         self.assertEqual(comments(), [(True, None)])
         self.assertTrue(test_turn.wait_for(lambda: not self.server._live_lines))
+
+    def test_while_the_user_types_her_own_words_show_unsaid_and_a_result_is_said(self):
+        self.server.speech = test_server.FakeRelay()
+        for typing in (True, False):
+            self.server.gate.user = lambda typing=typing: user(typing=typing)
+            thought = {"id": f"t-{typing}", "text": "快好了。", "reason": "started", "session_id": None, "offer": None, "reply": None,
+                       "at": datetime.datetime.now().astimezone().isoformat()}
+            self.server._proactive_publish("thought", thought)
+            for line_id, own in ((f"own-{typing}", True), (f"report-{typing}", False)):
+                self.assertTrue(self.server.claim_line(line_id, "（主动搭话）", own=own))
+                self.assertTrue(test_turn.wait_for(lambda: not self.server._live_lines))
+        lines = [i["data"] for i in self.server.feed.since(0) if i["event"] == "line"]
+        self.assertEqual({line["line_id"]: ("".join(part["text_delta"] for part in lines if part["line_id"] == line["line_id"]), line["speak"])
+                          for line in lines},
+                         {"t-True": ("快好了。", False), "own-True": ("好久没动了。", False), "report-True": ("好久没动了。", True),
+                          "t-False": ("快好了。", True), "own-False": ("好久没动了。", True), "report-False": ("好久没动了。", True)})
 
     def test_two_claims_at_once_start_one_line(self):
         self.server.mouth = test_server.FakeMouth(["好久", "没动了。"], delay=0.05)

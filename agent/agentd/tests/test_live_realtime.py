@@ -10,13 +10,16 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support
+from brain.egress import EgressPolicy
 from infra import plugins
 from live import provider, realtime
 from live.desktop import Refused, View
 from live.session import LiveSessions
-from test_live_session import FakeRouter, arm, opens
+from test_live_session import FakeRouter, arm, opens, window_view
 from character.guide import Guide
 from websockets.sync.server import serve
+
+BOUNDS = dict(x=0, y=20, width=1280, height=720)
 
 
 class LiveWireTest(unittest.TestCase):
@@ -75,7 +78,7 @@ class LiveWireTest(unittest.TestCase):
 
     def frame(self, seq):
         self.assertTrue(self.live.frame(seq, base64.b64encode(b"image" + bytes([seq])).decode(), 640, 360, 17,
-            dict(x=0, y=20, width=1280, height=720), 1.0)[1]["taken"])
+            1.0, **window_view(BOUNDS, 640, 360))[1]["taken"])
 
     def images(self, request):
         images = [item for item in request["input"] if item["type"] == "message"]
@@ -92,8 +95,15 @@ class LiveWireTest(unittest.TestCase):
         from live.lookup import requested
         for text in ("What's the weather today? no internet", "今天天气怎么样，别联网", "weather now, no web search",
                      "Don’t look it up online, what is the weather in Paris?", "How do I check the weather?", "What is a weather station?", "What is the weather on this page?"):
-            self.assertFalse(requested(text), text)
-        self.assertTrue(requested("What's the weather in Paris today?"))
+            self.assertFalse(requested(text, EgressPolicy()), text)
+        self.assertTrue(requested("What's the weather in Paris today?", EgressPolicy()))
+
+    def test_the_masking_switch_rules_whether_a_request_with_a_secret_is_looked_up(self):
+        from live.lookup import requested
+        text = "What's the weather today? sk-ABCDEFGHIJKLMNOPQRSTUV"
+        masks, passes = EgressPolicy(), EgressPolicy(redact=False)
+        self.assertEqual((requested(text, masks), requested(text, passes)), (False, True))
+        self.assertEqual((sum(masks.redactions.values()), sum(passes.redactions.values())), (1, 0))
 
     def choose(self, ident, line):
         request = self.receive("response.create")["response"]
@@ -161,7 +171,22 @@ class LiveWireTest(unittest.TestCase):
         self.assertEqual(mark["rect"], dict(x=38, y=80, width=48, height=36))
         self.live.invalidate()
         self.assertFalse(self.live.state()["receiving"])
-        self.assertEqual([e["annotations"] for name, e in self.events if name == "annotations"][-1], [])
+
+    def test_a_request_the_router_says_needs_no_screen_sends_no_picture_until_the_model_asks_to_look(self):
+        self.router.always = {"route": "ask", "view": False}
+        self.begin()
+        self.frame(1)
+        self.request("text", "auto", text="讲个笑话")
+        req = self.receive("response.create")["response"]
+        self.assertEqual(self.images(req), [])
+        self.assertIn('["look"]', req["instructions"])
+        self.reply("response.created", response={"id": "joke", "metadata": req["metadata"]})
+        self.reply("response.output_text.delta", response_id="joke", delta='["look"]\n')
+        self.reply("response.done", response={"id": "joke", "status": "completed"})
+        again = self.response(1, "seen")
+        self.assertIn("Active mode: ask", again)
+        self.assertNotIn("Prior context", again)
+        self.assertEqual((self.live.state()["usage"]["requests"], self.live.state()["usage"]["images_sent"]), (2, 1))
 
     def interrupted(self, reason):
         self.assertTrue(support.wait_for(lambda: any(name == "live.notice" and d["code"] == reason
@@ -172,7 +197,7 @@ class LiveWireTest(unittest.TestCase):
     @patch.dict(plugins.resolved, computer_use=True)
     def test_generation_timeout_after_native_dispatch_reports_uncertainty_without_replaying(self):
         self.begin()
-        self.live.frame(1, base64.b64encode(b"image\x01").decode(), 640, 360, 17, dict(x=0, y=20, width=1280, height=720), 1., pid=44)
+        self.live.frame(1, base64.b64encode(b"image\x01").decode(), 640, 360, 17, 1., pid=44, **window_view(BOUNDS, 640, 360))
 
         def acquire(lease):
             lease.view = View(target=lease.target, tree="1 button Review", elements=[
@@ -284,7 +309,7 @@ class LiveWireTest(unittest.TestCase):
             raise Refused("unavailable")
         with patch("live.turn.Desktop.acquire", refuse):
             self.live.frame(1, base64.b64encode(b"image").decode(), 640, 360, 17,
-                            dict(x=0, y=20, width=1280, height=720), 1.0, pid=44)
+                            1.0, pid=44, **window_view(BOUNDS, 640, 360))
             self.assertIn("明天请假。", self.ask("输入「小明」", "act1", "act"))
             tried.set()
             self.assertTrue(support.wait_for(lambda: self.live._live.turn is None))

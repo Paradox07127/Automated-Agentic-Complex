@@ -81,6 +81,11 @@ LOCKS = {
 }
 
 
+def lockable(agent_id):
+    """Whether its own tools can be kept off, which work nobody watches needs."""
+    return agent_id in LOCKS or agent_id == deepseek.AGENT_ID
+
+
 def launch(agent, native_tools):
     env = {**(profile_env() if agent["id"] == "claude-acp" else {}), **agent.get("env", {})}
     if native_tools:

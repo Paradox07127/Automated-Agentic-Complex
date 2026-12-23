@@ -312,9 +312,9 @@ class C6SchemaTest(unittest.TestCase):
         server.history.record(turn_id="tr1", source="text", character_id=server.character, persona_revision="1",
                               user_text="你好", reply="在呢", state="completed", started_at=time.time())
         jobs = controller.jobs.store
-        # The payload keys CharacterAgentController.submit_job stores.
+        # The payload CharacterAgentController.submit_job stores.
         jobs.submit("整理本周提交", {"user_request": "整理本周提交", "instruction": "整理本周提交", "scope_id": None,
-                                 "config": None, "character_id": server.character, "consent_epoch": None,
+                                 "config": controller.settings.snapshot(), "character_id": server.character, "consent_epoch": None,
                                  "source_run_id": None, "expected_outputs": None},
                     conversation_id=conversation)
         server.tasks.create("a" * 32, "character", self.tmp.name, "整理周报", "workspace_write")

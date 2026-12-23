@@ -28,7 +28,7 @@ The three options:
 | Option | Effect |
 | --- | --- |
 | Card and Sound | A card appears next to her, with a sound |
-| Card Only | Only the card, no sound |
+| Card Only | Only the card, no sound. While you are in a meeting, share the screen, or watch a video or play a game in full screen, she does not say Completed, Error and Reminder; they sound once instead |
 | No Alert | Completed, Error and Usage Alerts show no card and make no sound. Awaiting Approval makes no sound, but its card still shows, so nothing gets stuck |
 
 When she finishes a task by herself in the background, she mentions it in the chat and leaves a card: whether it makes a sound follows the "Completed" row, and with "No Alert" the card still shows. A failed one follows the "Error" row. All results are on the [Tasks](app:tasks/done) page, so nothing is lost. Reminders have their own delivery rules; see [Reminders](../talk/reminders.md).
@@ -68,8 +68,7 @@ To stop her watching the screen while she still talks, turn off [Screen Awarenes
 
 Do Not Disturb only covers her coming to you. When you ask her something, she answers as usual.
 
-> [!NOTE]
-> When a task you gave to Claude Code or Codex is done, she tells you out loud, even during Do Not Disturb. If you never want to hear her voice, turn off [Operator Voice Output](app:features/mute).
+Reminders you set, and tasks you gave to Claude Code or Codex that are done or failed, also show only as cards during Do Not Disturb; she does not say them.
 
 ## Turn Do Not Disturb on by itself every day
 
@@ -88,12 +87,15 @@ How often she starts a conversation is set in [AI Chat](../talk/ai-chat.md).
 
 With the default settings:
 
-| Situation | Completed, Error | Awaiting Approval | She starts a chat with you |
-| --- | --- | --- | --- |
-| Normal | Card; sound on Error | Card, with sound | Yes |
-| Do Not Disturb | Card, no sound | Card, no sound | No |
-| A full-screen app is in front | System notification | Card at the top of the screen | Only for important things, such as a failed task |
-| She is hidden | System notification | Card at the top of the screen | No |
+| Situation | Completed, Error | She says Completed, Error and Reminder | Awaiting Approval | She starts a chat with you |
+| --- | --- | --- | --- | --- |
+| Normal | Card; sound on Error | Yes | Card, with sound | Yes |
+| You are typing | Card; sound on Error | Yes | Card, with sound | As text only, without her voice |
+| In a meeting, sharing the screen | Card, all with sound | No | Card, with sound | No |
+| A full-screen video or game | System notification, all with sound | No | Card at the top of the screen | No |
+| Another full-screen app is in front | System notification | Yes | Card at the top of the screen | No |
+| Do Not Disturb | Card, no sound | No | Card, no sound | No |
+| She is hidden | System notification | No | Card at the top of the screen | No |
 
 ## Common problems
 

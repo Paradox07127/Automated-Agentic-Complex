@@ -222,6 +222,20 @@ it('a follow-up card pressed again after a lost connection keeps its key too', a
   expect(key(second!)).toBe(key(first!));
 });
 
+it('undoing what she changed sends the old values once, and stays possible when it fails', async () => {
+  let failing = true;
+  const spy = serve((m, p) => (m === 'POST' && p === '/settings/undo' ? (failing ? { status: 409, body: { error: 'setting_not_saved' } } : { status: 204, body: null }) : null));
+  render(<GuideActions actions={[{ kind: 'undo_settings', label: '撤销', changes: { mute: false } }]} />);
+  const press = () => act(async () => fireEvent.click(screen.getByRole('button', { name: /撤销/ })));
+  await press();
+  expect(lastToast()?.[0]).toContain('没能撤销');
+  failing = false;
+  await press();
+  expect(lastToast()?.[0]).toBe('已撤销');
+  await press();
+  expect(posts(spy, '/settings/undo').map((c) => c[2])).toEqual([{ changes: { mute: false } }, { changes: { mute: false } }]);
+});
+
 it('a task sent again after a lost connection keeps its key, and takes a new one once agentd has it', async () => {
   let lost = false;
   const spy = serve((m, p) => (m === 'POST' && p === '/agent/jobs' && !lost ? ((lost = true), { status: 0, body: null, error: { code: 'offline' } }) : null));

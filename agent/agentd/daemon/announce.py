@@ -6,6 +6,7 @@ from infra.loop_failures import LoopFailures
 from infra.store import truncate_owed
 from brain.language import localized
 from character import dispatch_report
+from character.moment import OWN, RESULT, TIMED
 from daemon.error_record import WINDOW_S
 from daemon.turns import TEXT_HOLD_MAX_MS, TEXT_HOLD_MS
 from observation.privacy import saved_value
@@ -18,8 +19,8 @@ from voice.speech import TEXT_LANGUAGES
 LOG = logging.getLogger(__name__)
 # a step's failure must not stop the loop or the announcement that ran it
 FAILURES = LoopFailures(LOG)
-ANNOUNCE_TTL = 15.0  # seconds an announcement waits in its slot for speech to end
-COUNTED = ("said",)
+ANNOUNCE_TTL = 15.0  # seconds what she wants to say waits in its slot for speech to end; a result waits on
+CARD_TELLS = ("dnd", "meeting", "fullscreen")  # the user is there and sees the card
 TERMINAL = frozenset({"dispatch_done", "dispatch_failed", "dispatch_closed",
                       "session_failed", "task_expired", "task_interrupted", "reminder_set", "reminder_due",
                       "reminder_missed"})
@@ -151,7 +152,7 @@ class AnnounceMixin:
         commitments = self.commitments
         return commitments is not None and (bool(self.broker.pending())
                                             or commitments.next_due() <= commitments.clock()
-                                            or bool(self._danced) and not self.spatial.dancing())
+                                            or bool(self._later) and not self.spatial.dancing())
 
     def _schedules_waiting(self):
         """None when _schedules_due has nothing to do, else the marker to pass it."""
@@ -160,11 +161,11 @@ class AnnounceMixin:
             return None
         marker = (controller, controller.jobs.store, controller.jobs.store.revision, store,
                   store.revision)
-        offstage = self.gate.stage == "offstage"
-        if offstage and self._reports_retry_at != float("inf"):
+        refused = self.gate.check("job_report", RESULT) is not None
+        if refused and self._reports_retry_at != float("inf"):
             self._reports_retry_at = 0.0
         if store.next_due() <= store.clock() or marker != self._reports_marker \
-                or not offstage and time.monotonic() >= self._reports_retry_at:
+                or not refused and time.monotonic() >= self._reports_retry_at:
             return marker
         return None
 
@@ -305,9 +306,8 @@ class AnnounceMixin:
         def recheck():
             _, current_epoch = self.sync_privacy()
             return current_epoch == epoch and character == self.character \
-                and not self.closing and not self._text_only('announce') \
-                and self.character_agent is controller \
-                and self.gate.check('job_report', level='P1') in (None, *COUNTED) and valid()
+                and not self.closing and not self._text_only('announce') and self.character_agent is controller \
+                and self.gate.check('job_report', RESULT) is None and valid()
 
         report = build(delivery) if recheck() else ()
         if not report:
@@ -334,42 +334,51 @@ class AnnounceMixin:
     def _occupied(self):
         return self.switch is not None or self.live.active() or self.busy() or bool(self._live_lines)
 
+    def _announces_aloud(self, level=RESULT):
+        return self.speech is not None and not self._text_only("announce") and not self.closing \
+            and self.gate.moment(level).voice
+
     def _announce_due(self):
         with self._announce_lock:
             now = self.clock()
-            for key in [key for key, (at, *_) in self._announce_slots.items() if now - at >= ANNOUNCE_TTL]:
+            for key in [key for key, (at, *_, level) in self._announce_slots.items() if level == OWN and now - at >= ANNOUNCE_TTL]:
                 del self._announce_slots[key]
             for key in [key for key, at in self._ended.items() if now - at >= ANNOUNCE_TTL]:
                 del self._ended[key]
-            if not self._announce_slots or self.speech is None or self._text_only("announce") or self.closing \
-                    or self.switch is not None or self.speech.busy() \
+            if not self._announces_aloud():
+                self._announce_slots.clear()  # their cards tell them
+                return
+            if not self._announce_slots or self.switch is not None or self.speech.busy() \
                     or self.spatial.dancing() or self.live.active():
                 return
-            _, seq, headline, kind, level, danced = self._announce_slots.pop(next(iter(self._announce_slots)))
-            if not self._absent() if level == "P0" else self.gate.check(kind, level=level) in (None, *COUNTED):
-                if danced:
-                    self.gate.admit(kind, "P0")
+            key, (_, seq, headline, kind, level) = next(iter(self._announce_slots.items()))
+            refused = self.gate.check(kind, level)
+            if refused == "user_speaking":
+                return
+            del self._announce_slots[key]
+            if refused is None and self._announces_aloud(level):
                 self._voice_announcement(seq, headline, kind)
 
-    def _absent(self):
-        return self.user_now.snapshot()["presence"] in ("locked", "asleep")
+    def _user_took_over(self):
+        """The user speaks or writes to her: what she wanted to say goes, a result is said after her answer."""
+        with self._announce_lock:
+            self._announce_slots = {key: slot for key, slot in self._announce_slots.items() if slot[-1] != OWN}
 
-    def announce(self, announcement, held=None):
-        danced = announcement["level"] == "P0" and self.spatial.dancing() and self.speech is not None \
-            and not self._text_only("announce") and not self.closing
+    def announce(self, announcement):
+        """True when it is said, now or when she is free, or its card alone tells it."""
+        kind, level = announcement["kind"], announcement["level"]
+        later = None  # why a due reminder waits for _say_later
+        if level == TIMED and not announcement.get("silent") and self._announces_aloud():
+            refused = self.gate.check(kind, level)
+            if refused in (None, "user_speaking"):
+                later = "dancing" if self.spatial.dancing() else refused
         if announcement.get("silent"):
             speak, reason = False, None
-        elif announcement["level"] == "P0" and self._absent():
-            speak, reason = False, "offstage"
-            self.gate.refuse(announcement["kind"], "P0", reason)
-        elif held is not None:
-            speak, reason = False, held
-            self.gate.report(announcement["kind"], announcement["level"], held)
-        elif danced:
-            speak, reason = True, None
-            self.gate.report(announcement["kind"], "P0", "dancing")
+        elif later is not None:
+            speak, reason = False, later
+            self.gate.report(kind, level, reason)
         else:
-            speak, reason = self.gate.admit(announcement["kind"], announcement["level"])
+            speak, reason = self.gate.admit(kind, level)
         terminal = announcement["kind"] in TERMINAL
         origin = self._origin(announcement)
         with self._decision_lock:
@@ -392,33 +401,33 @@ class AnnounceMixin:
                         and self.start_line(f"announce-{item['seq']}", "The focus session ended; she told its recap.",
                                             source="announce", scripted=("focus_done", announcement["headline"])) is not False:
                     return True
-        if not speak or self.speech is None or self._text_only("announce") or self.closing:
+        waits = reason == "user_speaking" and level == RESULT
+        if not (speak or waits) or not self._announces_aloud(level):
             if speak and not self.closing:
-                self._text_announcement(item["seq"], announcement["headline"], announcement["kind"])
-            if held is not None:
-                self._danced = (*self._danced, (item["seq"], announcement.get("commitment_revisions") or {}))
-            return
-        if announcement['kind'] in dispatch_report.REPORTED and self.character_agent is not None \
+                self._text_announcement(item["seq"], announcement["headline"], kind)
+            if later is not None:
+                self._later = (*self._later, (item["seq"], announcement["commitment_revisions"]))
+            return announcement.get("silent", False) or reason in CARD_TELLS
+        if speak and announcement['kind'] in dispatch_report.REPORTED and self.character_agent is not None \
                 and self._report_dispatch(announcement):
             return True
         session_id = announcement.get("session_id")
         if session_id and self.sessions is not None:
             session_id = self.sessions.own_id(session_id)
-        key = session_id or announcement.get("project") or announcement["kind"]
+        key = session_id or announcement.get("project") or kind
         with self._announce_lock:
             now = self.clock()
             ended = self._ended.get(key)
-            if announcement["level"] != "P0" and not terminal and ended is not None and now - ended < ANNOUNCE_TTL:
+            if not terminal and ended is not None and now - ended < ANNOUNCE_TTL:
                 return
             if terminal:
                 self._ended[key] = now
             self._announce_slots.pop(key, None)
-            if danced or self.spatial.dancing() or self.switch is not None \
-                    or announcement["level"] != "P0" and (self.speech.busy() or self.live.active()):
-                self._announce_slots[key] = (now, item["seq"], announcement["headline"], announcement["kind"],
-                                             announcement["level"], danced)
+            if waits or self.spatial.dancing() or self.switch is not None \
+                    or level != TIMED and (self.speech.busy() or self.live.active()):
+                self._announce_slots[key] = (now, item["seq"], announcement["headline"], kind, level)
             else:
-                self._voice_announcement(item["seq"], announcement["headline"], announcement["kind"])
+                self._voice_announcement(item["seq"], announcement["headline"], kind)
         return True
 
     def _report_dispatch(self, announcement):
@@ -441,9 +450,8 @@ class AnnounceMixin:
         def recheck():
             permissions, current_epoch = self.sync_privacy()
             return permissions['agent_sessions'] and current_epoch == epoch and eligible(self.tasks.get(task_id)) \
-                and not self.closing and not self.gate.dnd \
-                and not self._text_only('announce') and (not self._absent() if announcement['level'] == 'P0' else
-                    self.gate.check(announcement['kind'], level=announcement['level']) in (None, *COUNTED))
+                and self._announces_aloud() \
+                and self.gate.check(announcement['kind'], announcement['level']) is None
 
         instruction, material, reason = dispatch_report.build(task, announcement, self.user_title())
         if not recheck():
@@ -491,26 +499,24 @@ class AnnounceMixin:
     def recover_tasks(self):
         for task_id, state in self.tasks.recover():
             task = self.tasks.get(task_id)
-            kind, level = {"expired": ("task_expired", "P2"), "interrupted": ("task_interrupted", "P1")}[state]
+            kind, level = {"expired": ("task_expired", OWN), "interrupted": ("task_interrupted", RESULT)}[state]
             headline = self._headlines()[kind].format(title=task['title'])
             self.announce({"ts": time.time(), "level": level, "kind": kind, "headline": headline,
                            "project": task["cwd"], "session_id": task["session_id"], "detail": None,
                            "origin": task_id})
 
-    _danced = ()
+    _later = ()  # (seq, {commitment id: revision}) of due reminders to say once the dance, or the user's words and her answer, end
 
     def _commitments_due(self):
-        dancing = self.spatial.dancing()
-        if self._danced and not dancing:
-            self._say_danced()
+        if self._later and not self.spatial.dancing():
+            self._say_later()
         off = self._reminders_off()
-        silent = off or self.gate.dnd
         waits = [a["window_s"] - a["seconds_left"] for a in self.broker.pending()]
         if waits:
             self.commitments.fire("approval_waiting", {"minutes": max(waits) / 60})
         for item in self.commitments.expire():
             self.feed.publish("commitment", {"action": "missed", "commitment": item})
-            self._announce_commitment("reminder_missed", "P1", self._headlines()["missed_wait"].format(
+            self._announce_commitment("reminder_missed", RESULT, self._headlines()["missed_wait"].format(
                 text=item['text'], awaited=awaited(item['trigger'], self.word_language())), item["id"], silent=off)
         self._announce_missed(self.commitments.miss_late())
         items = self.commitments.due()
@@ -518,21 +524,18 @@ class AnnounceMixin:
             return
         words = self._headlines()
         headline = words["due"].format(items=words["separator"].join(i["text"] for i in items))
-        held = "dancing" if dancing and not silent and not self._absent() and self.speech is not None \
-            and not self._text_only("announce") and not self.closing else None
         # outside commitments.lock, the store's: the announcement takes _decision_lock and _write_lock
-        delivered = self._announce_commitment("reminder_due", "P0", headline,
-                                              items[0]["id"], silent=silent,
-                                              commitment_revisions={i["id"]: i["revision"] for i in items}, held=held)
-        if delivered or silent:
+        delivered = self._announce_commitment("reminder_due", TIMED, headline, items[0]["id"], silent=off,
+                                              commitment_revisions={i["id"]: i["revision"] for i in items})
+        if delivered:
             self.focus.count("reminders", len(items))
         with self.commitments.lock:
             current = {i["id"]: i["revision"] for i in self.commitments.list(("triggered",))}
             for item in items:
                 if current.get(item["id"]) != item["revision"]:
                     continue
-                if delivered or silent or item["repeat"] is not None:
-                    done = self.commitments.fulfill(item["id"], "silent_card" if silent else None)
+                if delivered or item["repeat"] is not None:
+                    done = self.commitments.fulfill(item["id"], None)
                     action = "rescheduled" if done["state"] == "armed" else "fulfilled"
                     self.feed.publish("commitment", {"action": action, "commitment": done})
 
@@ -544,7 +547,7 @@ class AnnounceMixin:
 
     def _announce_missed(self, missed):
         for item in missed:
-            self._announce_commitment("reminder_missed", "P1", self._headlines()["missed_time"].format(
+            self._announce_commitment("reminder_missed", RESULT, self._headlines()["missed_time"].format(
                 text=item['text'], time=time.strftime('%H:%M', time.localtime(item['due_at']))), item["id"],
                 silent=self._reminders_off())
 
@@ -566,30 +569,30 @@ class AnnounceMixin:
 
     def _focus_ended(self, session):
         self.gate.focus = False
-        self.announce({"ts": time.time(), "level": "P1", "kind": "focus_done", "headline": self.focus.recap(session),
+        self.announce({"ts": time.time(), "level": RESULT, "kind": "focus_done", "headline": self.focus.recap(session),
                        "project": None, "session_id": None, "detail": None, "origin": None})
 
     def _reminders_off(self):
         return saved_value(self.privacy_config, "notify_reminder") == "silent"
 
-    def _announce_commitment(self, kind, level, headline, origin, silent=False, commitment_revisions=None, held=None):
+    def _announce_commitment(self, kind, level, headline, origin, silent=False, commitment_revisions=None):
         return self.announce({"ts": time.time(), "level": level, "kind": kind, "headline": headline, "project": None,
                               "session_id": None, "detail": None, "origin": origin,
                               **({"silent": True} if silent else {}),
-                              **({"commitment_revisions": commitment_revisions} if commitment_revisions is not None else {})},
-                             held=held)
+                              **({"commitment_revisions": commitment_revisions} if commitment_revisions is not None else {})})
 
-    def _say_danced(self):
-        danced, self._danced = self._danced, ()
-        revisions = {c: revision for _, due in danced for c, revision in due.items()}
+    def _say_later(self):
+        if self.gate.check("reminder_due", TIMED) == "user_speaking" or self.speech is not None and self.speech.busy():
+            return
+        later, self._later = self._later, ()
+        revisions = {c: revision for _, due in later for c, revision in due.items()}
         items = [c for c in self.commitments.list() if c["id"] in revisions and c["handled_at"] is None
                  and (c["state"], c["revision"] - revisions[c["id"]]) in (("triggered", 0), ("fulfilled", 1), ("armed", 1))]
-        if not items or self._reminders_off() or self.gate.dnd or self._absent() or self.speech is None \
-                or self._text_only("announce") or self.closing:
+        if not items or self._reminders_off() or not self._announces_aloud() \
+                or not self.gate.admit("reminder_due", TIMED)[0]:
             return
         words = self._headlines()
-        self.gate.admit("reminder_due", "P0")
-        self._voice_announcement(danced[-1][0], words["due"].format(items=words["separator"].join(c["text"] for c in items)),
+        self._voice_announcement(later[-1][0], words["due"].format(items=words["separator"].join(c["text"] for c in items)),
                                  "reminder_due")
         self.focus.count("reminders", len(items))
         with self.commitments.lock:

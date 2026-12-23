@@ -5,7 +5,6 @@ from infra.secrets import ModelError
 from live.commands import input_text
 from live.tables import valid_lines
 from live.provider import ProviderError
-from live.session import FRAME_SIDE
 from observation.capture import image_size
 
 def _key(server, method, body):
@@ -29,7 +28,7 @@ def route(h, method, path):
                 result = _key(h.server, method, h.body() if method == "POST" else None)
             elif path == "/live/test":
                 result = live.test_connection()
-            elif h.server.screen_paused():
+            elif h.server.hidden():
                 result = 409, {"error": "paused"}
             else:
                 result = live.start(**h.body())
@@ -90,15 +89,9 @@ def _input(body):
 
 def _frame(body):
     """The keyword arguments of LiveSessions.frame; None for what the request schema cannot refuse."""
-    desktop, seq = "screens" in body, body["seq"]
-    if any((key in body) != desktop for key in ("focus", "views")) or \
-            "gap" in body and "regions" in body:
-        return None
-    if desktop:
-        if len(body["views"]) != len(body["screens"]) or \
-                (body["pid"] > 0, body["window_id"] > 0) != (body["focus"] is not None,) * 2:
-            return None
-    elif body["pid"] <= 0 or body["window_id"] <= 0 or max(body["width"], body["height"]) > FRAME_SIDE:
+    seq = body["seq"]
+    if "gap" in body and "regions" in body or len(body["views"]) != len(body["screens"]) or \
+            (body["pid"] > 0, body["window_id"] > 0) != (body["focus"] is not None,) * 2:
         return None
     regions = None
     try:
@@ -115,4 +108,4 @@ def _frame(body):
     return {key: body.get(key) for key in (
         "session_id", "capture_id", "pid", "seq", "width", "height", "window_id", "captured_at",
         "screens", "focus", "views")} | {
-        "jpeg": body["jpeg_base64"], "bounds": body["window"], "regions": regions, "gap": "gap" in body}
+        "jpeg": body["jpeg_base64"], "regions": regions, "gap": "gap" in body, "chosen": "chosen" in body}

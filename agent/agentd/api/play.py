@@ -113,7 +113,7 @@ def _bought(server, relic):
 
 
 def _may_say(server):
-    return server.avatar["visible"] and not server.muted and not server.gate.dnd
+    return server.avatar["visible"] and not server.muted and server.gate.moment().touched
 
 
 class _CapChanges:

@@ -35,7 +35,7 @@ export interface LocalKernel {
 /** PUT /character/runtime preserves omitted settings (bodies.runtimeSettings). */
 export const saveRuntime = (body: Partial<WireRuntimeSettings>) => put<WireRuntimePublic>('/character/runtime', body);
 
-export type LiveScope = 'display' | 'window' | 'desktop';
+export type LiveScope = 'display' | 'window';
 export type LiveState = { phase?: string; scope?: LiveScope; fps?: number; video?: boolean; on: boolean; receiving: boolean; ended: string | null; capture_error?: string };
 export const liveKey = () => get<LiveKeyResponse>('/live/key');
 export const saveLiveKey = (body: { api_key: string } | { clear_key: true }) => post<LiveKeyResponse>('/live/key', body);
@@ -101,6 +101,8 @@ export interface AcpAgent {
   probe: { ok: boolean; auth_methods: Array<{ id?: string; name?: string; _meta?: Record<string, unknown> }> | null; error: string | null } | null;
   /** The kernel that runs this harness directly; settings offer it instead of the bridge. */
   native_backend: 'claude' | 'codex' | null;
+  /** Its own tools can be kept off, which agentd asks of every purpose but chat and computer. */
+  lockable: boolean;
 }
 export interface AcpAgents {
   agents: AcpAgent[];

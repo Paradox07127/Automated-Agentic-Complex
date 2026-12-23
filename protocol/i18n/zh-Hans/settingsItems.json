@@ -127,9 +127,8 @@
       "gpt-realtime-2.1": "Realtime 2.1"
     },
     "live_scope": {
-      "display": "鼠标所在的屏幕",
-      "window": "当前窗口",
-      "desktop": "所有屏幕"
+      "display": "整个屏幕",
+      "window": "当前窗口"
     },
     "stay_mode": {
       "stay": "原地停驻",

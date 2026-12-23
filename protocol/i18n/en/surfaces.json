@@ -280,7 +280,6 @@
     "collaborate": "Collaborate",
     "stopShare": "Stop collaborating",
     "shareHint": "Uses saved scope │ Billed separately",
-    "sharePaused": "End Do Not Disturb first",
     "shareHidden": "Show the desktop Operator first",
     "actionsUnread": "Couldn't read the Operator's motion list, so gifts are off for now. Close the wheel and open it again to read it again"
   },
@@ -418,8 +417,7 @@
   },
   "live": {
     "window": "Current window",
-    "desktop": "All displays",
-    "display": "Pointer display",
+    "display": "Whole screen",
     "waiting": "Connected, view on demand",
     "sharing": "Collaborating",
     "dormant": "Standing by",

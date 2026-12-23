@@ -8,7 +8,9 @@ import { ACP_AGENTS } from '../../src/mock/fixtures/acpAgents';
 import { demoNative } from '../../src/mock/settings';
 import { runtimeView, useSettings } from '../../src/pages/settings/ctx';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
+import { BackgroundRow } from '../../src/pages/settings/groups/KernelModels';
 import { PiSections } from '../../src/pages/settings/groups/Model';
+import type { AcpAgent } from '../../src/pages/settings/api';
 import type { SettingsModel } from '../../src/pages/settings/model';
 import type { Native } from '../../src/pages/settings/native';
 import type { WireModelSettings } from '../../src/pages/settings/wire';
@@ -138,6 +140,16 @@ it('a key replaced takes down the red answer of the model step, which tested the
   fireEvent.change(document.querySelector('[data-row="apikey"] input')!, { target: { value: 'right-0123456789' } });
   await click(inRow('apikey').getByRole('button', { name: '保存' }));
   expect(document.querySelector('[data-row="mtest"]')!.textContent).not.toContain('未能连通');
+});
+
+it('offers the background work no agent whose own tools stay on, and says why', async () => {
+  draw(<BackgroundRow agents={ACP_AGENTS.agents as AcpAgent[]} models={{ lists: {}, failed: {}, refreshing: null, refresh: () => {} }} />,
+    { ...PI, routes: { ...PI.routes, background: { ...PI.routes.background, ready: false, error: 'acp_agent_unlockable' } } } as WireRuntimePublic);
+  const row = document.querySelector<HTMLElement>('[data-row="background"]')!;
+  await click(within(row).getAllByRole('button')[0]!);
+  expect(screen.getAllByRole('option').map((o) => o.textContent)).not.toContain('Goose');
+  expect(row.textContent).toContain('后台工作不会交给它');
+  expect(row.textContent).toContain('Goose 关不掉自带的工具，不能用于后台');
 });
 
 it('keeps both of two changes to 后台用的模型 made before agentd answers the first', async () => {

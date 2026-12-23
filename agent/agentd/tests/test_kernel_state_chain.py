@@ -46,8 +46,10 @@ class Chain:
         self.addCleanup(self.runtime.close)
 
     def run_turn(self):
+        knowledge = self.knowledge()
         return self.runtime.run(run_id='run-1', text='Read my notes', system_prompt='Synthetic assistant.', history=[],
-                                character_id='one', generation=1, knowledge=self.knowledge())
+                                character_id='one', generation=1, knowledge=knowledge,
+                                offer=self.runtime.offer('actions', knowledge))
 
     def assert_answered(self, answer):
         self.start_runtime()

@@ -7,7 +7,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 | 模块 | 内容 |
 |---|---|
 | [policy.py](../../agent/agentd/tool_gateway/policy.py) | `ApprovalPolicy`（单例 `POLICY`）、`Verdict`、`WINDOWS`；唯一调用 `danger.classify` 的模块 |
-| [registry.py](../../agent/agentd/tool_gateway/registry.py) | `ToolSpec`、`BUILTIN`（每个内置工具的族与模式）、`EFFECT_TOOLS`、`offer()` |
+| [registry.py](../../agent/agentd/tool_gateway/registry.py) | `ToolSpec`、`BUILTIN`（每个内置工具的族与模式）、`STARTS`、`EFFECT_TOOLS`、`ToolSource`、`check()`、`Offer` |
 | [ledger.py](../../agent/agentd/tool_gateway/ledger.py) | `EffectLedger`：`runs.sqlite`（`infra.paths.runs_db()`）里 `character_effects` 表的记账入口：效果只经它准备和结清 |
 | [desktop.py](../../agent/agentd/tool_gateway/desktop.py) | `DesktopLeases`（角色 run 的桌面租约）；own 会话用的 `release_session` / `status`；唯一构造 `ComputerControlClient` 的地方 |
 | [computer_toolset.py](../../agent/agentd/tool_gateway/computer_toolset.py) | `available()`、`run_desktop_task()`：`desktop_task` 在 `computer` 路由内核上开的一次受限子运行，动作经过同一租约；不使用 CLI 自带 computer-use |
@@ -25,11 +25,11 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 | Codex 的 `desktop_act` 审批表单（own 会话） | `own.py` 的 `mcpServer/elicitation/request` | `POLICY.desktop_elicitation` | `native_panel`, `card` | Companion 报告电脑操作已开启时直接接受、由 Companion 把关；否则 broker 卡片 | `tool.verdict` |
 | 角色的 `desktop_*` | `integration.py` 的原生处理 → `tools.desktop.call` | — | `none`, `native_panel` | Companion 执行端 | `desktop.lease_*`；`desktop_act` / `desktop_task` 进账本 |
 | 角色的 `schedule_update`（启用、停用、修改、删除、立即运行计划任务） | `orchestration.py` `OrchestrationTurn._schedule_update` → `interactions.approve` | 无；每次调用都发卡 | `card` | 逐次审批收件箱 | 收件箱条目 |
-| 角色的 `settings_update`（主动发言与免打扰时段、静音的主动类型、开关免打扰、回复语言；凭据、内核、隐私黑名单和文件夹范围不在其中） | `orchestration.py` `OrchestrationTurn._settings_update` | 无；直接生效，不发卡 | `none` | 无 | 无 |
+| 角色的 `app_config_change`（插件开关、主动发言、静音的主动类型、免打扰和时段、她的声音开关、语音引擎、回复语言；密钥、密码和其他设置不在其中） | `product_guide.py` `ProductGuideTurn._change` | 无；只在用户自己的一轮里能用，直接生效，不发卡，回复下面给一个「撤销」（`POST /settings/undo`） | `none` | 无 | 无 |
 | 内核自带工具（含用户自己的 MCP 服务）的审批 | 内核 runner 的权限请求 → `integration.py` `_harness_permission` → `interactions.approve` | 无；Pi 自带工具只在「派发任务与定时任务」（`personal_agent`）开着时进对话，此时开审批则 `bash`、`powershell`、`write`、`edit` 和每个 `mcp__*` 调用都发请求，codex、claude、acp 按各自 CLI 的请求 | `exact_call` | 逐次审批收件箱 | 收件箱条目 |
 | own 会话的 `desktop_*`（MCP facade） | `tools/computer_use_mcp.py` | 无；Companion 决定 | `native_panel` | Companion 执行端 | — |
 | 角色的其它内置工具 | `runtime.py` → `registry.offer(mode, ...)` | 无；传入的定义都提供，调用时按模式拒绝（`tool_not_allowed_in_mode`）；记忆、编排、提问工具只在有对应会话的 run 里传入 | `none`, `run_actions`, `scope` | 无 | 无 |
-| 角色的 `web_search`、`web_fetch` | `runtime.py` → `tool_gateway/web.py` `WebTurn.call` → `interactions.approved` | 搜索不发卡，抓取在一次 run 里每个新主机发一次卡，不跟往别的主机的跳转 | `none`, `card` | 逐次审批收件箱 | 收件箱条目 |
+| 角色的 `web_search`、`web_fetch` | `runtime.py` → `tool_gateway/web.py` `WebTurn.call` → `interactions.approved` | 搜索不发卡。抓取用户自己发的链接、搜索结果里的网页不发卡，其他网页在一次 run 里每个新主机发一次卡；不跟往别的主机的跳转 | `none`, `card` | 逐次审批收件箱 | 收件箱条目 |
 
 `tool.verdict` 字段为 `tool, method, dangerous, rule, reason`，经 `ApprovalBroker.report` 进决策 trace（格式见 [trace_format.py](../../agent/agentd/traces/trace_format.py)）；own 会话以 session id 为键。
 
@@ -111,7 +111,9 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 
 ## 注册表
 
-`BUILTIN` 给每个内置工具一条 `ToolSpec`；schema 仍在各自模块里。`offer(mode, definitions)` 保留所有已注册的定义，不随模式变化；未注册的名字被丢弃（默认拒绝）。该模式不允许的工具在 `runtime.py` 的 `call()` 里返回 `tool_not_allowed_in_mode`。own 会话的 MCP facade 列出 `computer_use.TOOLS`。
+`BUILTIN` 给每个内置工具一条 `ToolSpec`；schema 仍在各自模块里。一次 run 的工具来自一列 `ToolSource`（每个有 `open`、`tool_definitions`、`call`），由 `runtime.offer(mode, knowledge, …)` 按固定顺序合成一个 `Offer`；未注册的名字被丢弃（默认拒绝）。模型的每次调用都先过 `Offer.admit`：该模式不允许的工具返回 `tool_not_allowed_in_mode`；参数按工具的 schema 用 `check` 查一次，不合的返回 `invalid_arguments` 和原因，不进到工具里。桌面工具除外，它们在每条路径上都由 `computer_use.validate` 检查。后台整理用的 `semantic.py` 也调用同一个 `check`。
+
+对话（`actions`）和后台任务（`background`）开始时只带 `STARTS` 里的常用工具，其余标成 `deferred`，由内核自己的搜索在用到时载入：Claude Code 用它的工具搜索（常用的标 `anthropic/alwaysLoad`），Codex 用命名空间里的 `deferLoading`（只在它的模型目录里有这个模型时），Pi 用 `tool_search`。ACP 智能体、不在 Codex 目录里的模型和其他模式一开始就带全部。own 会话的 MCP facade 列出 `computer_use.TOOLS`。
 
 | 族 | 工具 | 方法 | 调用者 | 模式 |
 |---|---|---|---|---|
@@ -122,7 +124,7 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 | `workspace` | `artifact_write`, `artifact_read`, `document_read` | `scope` | `character`, `character_background` | `actions`, `background` |
 | `task` | `task_plan`, `artifact_read_previous` | `run_actions`, `scope` | `character`, `character_background` | `actions`, `background` |
 | `memory` | `memory_propose` | `run_actions` | `character` | `actions` |
-| `orchestration` | `dispatch_session`, `dispatch_status`, `reminders_list`, `reminder_create`, `reminder_update`, `focus_start`, `focus_status`, `focus_stop`, `background_start`, `background_status`, `background_cancel`, `task_continue`, `schedule_propose`, `schedules_list`, `schedule_update`, `settings_read`, `settings_update` | `none`, `card`, `run_actions` | `character` | `actions` |
+| `orchestration` | `dispatch_session`, `dispatch_status`, `reminders_list`, `reminder_create`, `reminder_update`, `focus_start`, `focus_status`, `focus_stop`, `background_start`, `background_status`, `background_cancel`, `task_continue`, `schedule_propose`, `schedules_list`, `schedule_update` | `none`, `card`, `run_actions` | `character` | `actions` |
 | `interaction` | `ask_user` | `none` | `character`, `character_background` | `actions`, `background` |
 | `web` | `web_search`, `web_fetch` | `none`, `card` | `character`, `character_background` | `actions`, `read_only`, `background` |
 

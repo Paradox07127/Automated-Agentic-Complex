@@ -5,6 +5,7 @@ import uuid
 from urllib.parse import parse_qs, urlparse
 
 from api.views import _query_date
+from brain.product_guide import apply_config_changes
 from character.gate import NO_QUIET
 from infra import proxies
 from infra.secrets import ModelError
@@ -166,6 +167,13 @@ class SettingsMixin:
             answer.set_result(body.get("error"))
         self._no_content()
 
+    def _settings_undo_post(self, body):
+        """Puts back what one reply of hers changed (the undo_settings action below it)."""
+        result = apply_config_changes(self.server, body["changes"])
+        if "error" in result:
+            return self.json(409, {"error": result["error"]["code"]})
+        self._no_content()
+
     def _proactive_settings_get(self):
         on, ranges = self.server.gate.quiet_settings
         self.json(200, {"quiet_enabled": on, "quiet_ranges": ranges})
@@ -191,17 +199,12 @@ class SettingsMixin:
                                  *changed_settings(self.server.memory)]})
 
     def _settings_reset_post(self, body):
-        from character_agent.services.settings import change_stored
         from character_agent.services.worklog import reset_settings
         self.server.set_quiet_hours(*NO_QUIET)
         self.server.gate.reset_settings()
-        if changed := self._plain_settings():
-            agent = self.server.character_agent
-            defaults = dict(changed.values())
-            if agent is not None:
-                agent.configure(defaults)
-            else:
-                change_stored(self.server.state_dir, defaults)
+        changed = self._plain_settings()
+        if changed:
+            self.server.save_runtime(dict(changed.values()))
         reset_settings(self.server.memory)
         self._settings_reset_get()
 

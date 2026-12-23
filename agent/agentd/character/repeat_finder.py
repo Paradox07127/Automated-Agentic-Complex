@@ -2,6 +2,7 @@ import datetime
 import json
 
 from character_agent.services.semantic import room
+from infra.schema import TEXT, array_of, closed, nullable
 
 GOAL = 200  # characters of each summary's goal the run sees
 
@@ -10,8 +11,10 @@ The same work means the same goal and the same object, such as checking the same
 It must appear on at least three different days; several items on one day count as one. evidence lists the ids of those summaries, only ids from the material.
 what is a verb phrase naming only the action and its object, no process details, at most 20 characters in Chinese or Japanese or 4 words in English (over {most} characters is dropped); it is shown after "This week, on 3 days, you were", e.g. "checking the vendor sheet".
 cadence: daily when it happens every day, else null.
-When unsure it is the same work, or when there are fewer than three different days, return only {"found":false}.
+When unsure it is the same work, or when there are fewer than three different days, found is false and the other fields are null.
 Return only JSON: {"found":true,"what":"...","cadence":"daily" or null,"evidence":["summary id"]}'''
+SCHEMA = closed(found={'type': 'boolean'}, what=nullable(TEXT), cadence=nullable({'type': 'string', 'enum': ['daily']}),
+                evidence=nullable(array_of(TEXT)))
 
 
 def find(summaries, semantic, *, egress, reply=None, valid=lambda: True):
@@ -33,7 +36,7 @@ def find(summaries, semantic, *, egress, reply=None, valid=lambda: True):
                 or any(ident not in dates for ident in evidence) or len({dates[ident] for ident in evidence}) < 3:
             raise ValueError('invalid_repeat')
     try:
-        value = semantic.run('repeat', ASK.replace('{most}', str(most)), {'material': material}, valid=valid,
+        value = semantic.run('repeat', ASK.replace('{most}', str(most)), {'material': material}, schema=SCHEMA, valid=valid,
                              validate_output=checked)['value']
     except ValueError:
         return None

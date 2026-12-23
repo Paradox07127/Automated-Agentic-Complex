@@ -252,10 +252,9 @@
       "off": "Proactive speech off",
       "meeting": "In a meeting",
       "offstage": "User away or Operator hidden",
-      "busy": "User busy",
+      "quiet": "User busy",
       "focus": "Focus mode on, important notices only",
-      "speaking": "User speaking",
-      "typing": "User typing, important notices only",
+      "user_speaking": "User speaking",
       "fullscreen": "Full-screen app in front, important notices only",
       "dnd": "Do Not Disturb is on"
     },

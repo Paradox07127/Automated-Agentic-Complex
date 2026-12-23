@@ -19,9 +19,10 @@ export function captureBlockReason(w: CaptureWindow, rules: BlacklistRules, ownP
 
 /** What a read is judged by. Its `purpose` is who reads a window's text: `perception` (ax.window_text) and `timeline`
  *  (ax.window_tree) read in the background on their own; `control` (control.observe) reads for the guide and computer
- *  operation; `live` (stream.start) streams the front window's pictures to the live session. A background read needs share_window_text and observation not paused. Control needs the
- *  screen_reading or computer_use plug-in, whose turning on is the consent, and agentd decides whether a pause holds it.
- *  The live stream runs only while the screen_live plug-in is on, its consent, and needs observation not paused. */
+ *  operation; `live` shows a window in the pictures of a collaboration. A background read needs share_window_text and
+ *  observation not paused. Control needs the screen_reading or computer_use plug-in, whose turning on is the consent, and
+ *  agentd decides whether a pause holds it. A collaboration runs only while the screen_live plug-in is on, its consent, and
+ *  she is not hidden. */
 export type ReadState = {
   rules: BlacklistRules;
   ownPids: readonly number[];

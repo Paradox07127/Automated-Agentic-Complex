@@ -1,16 +1,15 @@
-// User-initiated collaboration only. Full desktop uses the shared media reader; a user explicitly
-// sharing a single front window uses the helper's isolated per-window stream.
+// User-initiated collaboration only: the shared pictures of the displays, or of the front window alone.
 import { createHash } from 'node:crypto';
 import type { CollaborationState } from '../../../../../protocol/ui-bridge/desktop.mts';
 import { collaborationState } from './summary.ts';
 import { FrameReader } from './frame-reader.ts';
 import { FrameChanges, type DecodePixels } from './changes.ts';
 import type { PageAnchor, PageFit, PageSurface } from './page-surface.ts';
-import { barFocusSafe, focusClear, type FrameHub, type DesktopFrame } from './frames.ts';
-import { type AttentionSample, type BlacklistRules, browserState, decodeRect, mayBePrivate, type Rect } from '../../common/attention.ts';
+import { barFocusSafe, focusClear, type FrameHub, type DesktopFrame, type OnlyWindow, type Share } from './frames.ts';
+import { type AttentionSample, type BlacklistRules, decodeRect, mayBePrivate, type Rect } from '../../common/attention.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import { type PanelRequest, RESPONDING_PHASES, sameBounds } from '../../common/capture.ts';
-import { captureBlockReason, readGate } from '../../common/capture-rules.ts';
+import { readGate } from '../../common/capture-rules.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
 import { type AgentdReply, OwnCapture } from '../../common/screen-context.ts';
 import { finite, parseJson } from '../../common/json.ts';
@@ -21,7 +20,7 @@ export interface LiveStreamPorts {
   pixels: DecodePixels;
   measurePage(at: PageAnchor, surface: PageSurface): PageFit | undefined;
   frames?: Pick<FrameHub, 'share'>;
-  panel(id: string | null, desktop: boolean, standby?: boolean): void;
+  panel(id: string | null, scope: CollaborationState['scope'], standby?: boolean): void;
   panelFocused(): boolean;
   allowText(): boolean;
   notice(code: string, request?: PanelRequest): void;
@@ -33,7 +32,7 @@ export interface LiveStreamPorts {
   blacklist(): BlacklistRules;
   /** This shell's processes (main and helper), never streamed. */
   ownPids(): readonly number[];
-  /** agentd's screen intake is paused, or not yet confirmed on. */
+  /** She is hidden. */
   paused(): boolean;
   /** Unix milliseconds. */
   now(): number;
@@ -42,58 +41,31 @@ export interface LiveStreamPorts {
 
 /** Two Escape presses this close (seconds) stop her. */
 const ESCAPE_TWICE_S = 1;
-/** Pictures a second at most, and only when the screen changed. */
-const CAPTURE_FPS = 30;
-
-interface Frame { windowId: number; width: number; height: number; bounds: Rect; capturedAt: number; data: string }
-
-function streamFrame(data: Record<string, unknown>): Frame | null {
-  const bounds = decodeRect(data.bounds);
-  const { window_id: windowId, width, height, captured_at: capturedAt, jpeg } = data;
-  if (bounds === null || typeof windowId !== 'number' || typeof width !== 'number' || typeof height !== 'number'
-    || typeof capturedAt !== 'number' || typeof jpeg !== 'string' || !jpeg) return null;
-  return { windowId, width, height, bounds, capturedAt, data: jpeg };
-}
-
-type PendingFrame = Frame & { gap: boolean };
-
-/** The window streamed; `stopped` once its start failed or it ended, which leaves it the target until the front window
- *  changes. */
-interface Target { pid: number; windowId: number; stopped: boolean }
-
 export class LiveStream {
   private readonly ports: LiveStreamPorts;
   private summary = collaborationState({});
   private readonly own = new OwnCapture();
   private readonly reader = new FrameReader();
   private readonly changes: FrameChanges;
-  /** The target's last picture agentd took. */
-  private taken: { bounds: Rect; data: string } | null = null;
   private active = false;
-  private desktop = false;
-  /** The desktop track holds only the display under the pointer. */
-  private oneDisplay = false;
+  private scope: CollaborationState['scope'] = 'display';
+  /** The display the model chose as the large view. */
+  private display: Rect | null = null;
   private pageText = false;
   private surface: PageSurface | null = null;
   private readonly layouts = new Map<string, PageFit>();
-  private release: (() => void) | null = null;
+  private share: Share | null = null;
   private failed: 'connection_failed' | 'permission_denied' | 'capture_failed' | null = null;
-  private windowGap = false;
   private helperUp = false;
   private grant: BlacklistRules | null = null;
   private frameSide: number | null = null;
   private sample: AttentionSample | null = null;
-  private target: Target | null = null;
-  /** Bumped whenever the stream is started, stopped or lost, so an older start's answer is dropped. */
-  private generation = 0;
-  /** The target's stream may be started once more after a `stream.ended`. */
-  private retryLeft = false;
-  private latest: PendingFrame | null = null;
-  private sending = false;
   /** agentd's live session; null while none is on. */
   private sessionId: string | null = null;
   private captureId: string | null = null;
   private captureSource: string | null = null;
+  /** The capture failed under this id: agentd gives another one when it wants the next. */
+  private brokenCapture: string | null = null;
   private awaitingFirstFrame = false;
   private seq = 0;
   private monitor: Promise<boolean> | null = null;
@@ -105,11 +77,9 @@ export class LiveStream {
   private escapeAt: { at: number; token: string } | null = null;
   private noticeVersion = 0;
   private panelPhase: string | null = null;
-  private owning = false;
   /** Bumped by each read of `/live/state` and each feed `live` event, so an answer a newer state overtook is dropped. */
   private states = 0;
   private unsubscribe: (() => void) | null = null;
-  private loggedRefusal: string | null = null;
   /** This session's start, counters and withdrawal cause for its `collaboration ended` line. */
   private started = 0;
   private framesSent = 0;
@@ -172,11 +142,8 @@ export class LiveStream {
     const ready = await monitor;
     if (this.sessionId !== id || this.inputToken !== token || monitor !== this.monitor) return;
     const panel = this.ports.panelFocused();
-    if (ready && (this.target || this.release) && (!await this.focusSafe(panel) || panel !== this.ports.panelFocused())) {
-      if (this.sessionId === id && this.inputToken === token) {
-        if (this.desktop) this.invalidateDesktop();
-        else this.stopStream();
-      }
+    if (ready && this.share && (!await this.focusSafe(panel) || panel !== this.ports.panelFocused())) {
+      if (this.sessionId === id && this.inputToken === token) this.dropView();
       return;
     }
     if (this.sessionId !== id || this.inputToken !== token || monitor !== this.monitor ||
@@ -192,10 +159,9 @@ export class LiveStream {
     this.failed = error ?? 'connection_failed';
     this.withdrawn = cause;
     this.logEnded(cause);
-    this.ports.panel(null, false);
+    this.ports.panel(null, this.scope);
     this.watch(false);
-    this.stopDesktop(error);
-    if (this.target) this.stopStream(error);
+    this.stopShare(error);
     this.inputToken = null;
     this.noticeVersion++;
     this.report({ ended: this.failed });
@@ -213,7 +179,7 @@ export class LiveStream {
 
   private allowed(): boolean {
     return this.policy() && this.helperUp && !this.ports.paused() && !!this.sample && !this.sample.locked &&
-      !this.sample.asleep && !this.sample.secureInput && (this.desktop ? !!this.release : !!this.front());
+      !this.sample.asleep && !this.sample.secureInput && !!this.share;
   }
 
   /** `panel`: whether the panel has the focus. */
@@ -221,32 +187,10 @@ export class LiveStream {
     return panel ? barFocusSafe(this.ports.helper, this.ports.ownPids()) : focusClear(this.ports.helper);
   }
 
-  /** `t` is the front window, and may be streamed. */
+  /** `t` is the front window, and may be shared. */
   private inFront(t: { pid: number; windowId: number }) {
     const front = this.front();
     return front?.pid === t.pid && front.windowId === t.windowId;
-  }
-
-  private async safeWindow(target: Target) {
-    const front = this.sample?.front;
-    const browser = front && mayBePrivate(front.bundleId);
-    const panel = this.ports.panelFocused();
-    const [clear, tab] = await Promise.all([this.focusSafe(panel), browser
-      ? this.ports.helper.request('browser.front_tab', { app_id: front.bundleId }).catch(() => null) : null]);
-    if (target !== this.target || target.stopped || !this.policy()) return false;
-    const page = browser && browserState(front.bundleId, tab, target.windowId);
-    // A focus check answers only for the panel focus it was taken under. The sample of a browser is frozen while the
-    // panel has the focus, so a page change on the same host could not be seen: no frame of a browser then.
-    if (panel !== this.ports.panelFocused() || (panel && (!clear || browser))) {
-      this.windowGap = true;
-      return false;
-    }
-    if (!clear || !this.inFront(target) ||
-        (page && (page.incognito !== false || page.host !== front?.urlHost))) {
-      this.stopStream();
-      return false;
-    }
-    return true;
   }
 
   /** agentd runs (true) or stopped (false); the stream works only while the plug-in is on too. */
@@ -265,49 +209,27 @@ export class LiveStream {
     this.states += 1;
     this.captureSource = this.captureId = this.sessionId = this.inputToken = this.panelPhase = null;
     this.watch(false);
-    this.ports.panel(null, false);
-    this.stopDesktop();
+    this.ports.panel(null, this.scope);
+    this.stopShare();
     this.layouts.clear();
     this.report({});
     this.sample = null;
     this.sync();
   }
 
-  /** Window-local marks cannot follow the system window list ahead of frame revalidation. */
-  mayPlace(id: number, pid: number, bounds: Rect): boolean {
-    if (!this.sessionId || this.desktop || this.target?.windowId !== id) return true;
-    return this.target.pid === pid && !!this.taken && sameBounds(this.taken.bounds, bounds);
-  }
-
-  /** The helper said hello (true) or went (false); a new helper runs no stream, and one that went took its stream along. */
+  /** The helper said hello (true) or went (false); one that went took its captures along. */
   helper(running: boolean): void {
     this.helperUp = running;
     if (!running) this.withdraw('helper_down');
-    this.forget();
     if (this.active) this.sync();
   }
 
   sampled(sample: AttentionSample): void {
     if (!this.active) return;
     const old = this.sample?.front;
-    const typing = !this.desktop && this.ports.panelFocused() && this.sample?.front && this.target;
-    this.sample = typing ? { ...sample, front: this.sample!.front, frontIncognito: this.sample!.frontIncognito } : sample;
-    const front = this.sample.front;
-    const { taken } = this, box = this.sample.frontBounds;
-    if (!typing && taken && box && this.target && !this.target.stopped &&
-        this.target.pid === front?.pid && this.target.windowId === front.windowId && !sameBounds(taken.bounds, box) &&
-        this.front() && this.policy()) {
-      // A motionless document need not trigger a native pixel-change callback. Ask for a first frame
-      // at the new position. All input and OCR grants are revoked before starting it.
-      void this.startStream({ pid: this.target.pid, windowId: this.target.windowId });
-      return;
-    }
-    if (!this.desktop && this.target && old && front && front.pid === old.pid && front.windowId === old.windowId &&
-        mayBePrivate(front.bundleId) && (front.urlHost !== old.urlHost || front.title !== old.title)) {
-      // A navigation can replace all visible content without changing the native window identity.
-      this.stopStream();
-    }
+    this.sample = sample;
     this.sync();
+    if (old?.windowId !== sample.front?.windowId || old?.title !== sample.front?.title) this.share?.refresh();
   }
 
   /** Bind a potential edit to the window at dictation start, without taking a screenshot. */
@@ -337,8 +259,6 @@ export class LiveStream {
 
   event(name: string, data: Record<string, unknown>): void {
     if (name === 'input.activity') this.activity(data);
-    else if (name === 'stream.frame') this.frame(data);
-    else if (name === 'stream.ended') this.ended(data);
   }
 
   private activity({ own, kind, key, motion, at }: Record<string, unknown>): void {
@@ -412,10 +332,17 @@ export class LiveStream {
     if (typeof phase !== 'string' || !this.policy()) return;
     if (this.waitingForHost(phase) && snapshot.wanted === true) {
       if (this.panelPhase !== phase) {
-        this.panelPhase = phase;
+        this.busy(phase);
         void this.refreshPanel();
       }
     } else if (this.panelPhase) this.notice({ code: 'ready' }, false);
+  }
+
+  /** A request runs: pictures come faster, from now. */
+  private busy(phase: string | null) {
+    const was = this.panelPhase !== null;
+    this.panelPhase = phase;
+    if (!was && phase !== null) this.share?.refresh();
   }
 
   private waitingForHost(code: string) {
@@ -426,7 +353,7 @@ export class LiveStream {
     const { code, token, hint, label, proposal } = data;
     if (typeof code !== 'string') return;
     this.noticeVersion++;
-    this.panelPhase = this.waitingForHost(code) ? code : null;
+    this.busy(this.waitingForHost(code) ? code : null);
     this.changes.track(code === 'acting' || code === 'yielding' || code === 'transcribing' || code === 'review');
     const physical = code === 'acting' || code === 'yielding' || code === 'transcribing' ||
       (code === 'readingView' && data.monitor === true);
@@ -435,7 +362,6 @@ export class LiveStream {
     if (code === 'frame_timeout') {
       this.reader.reset();
       this.changes.reset();
-      this.taken = null;
       this.surface = null;
       this.seq++; // A late HTTP acknowledgement must not repopulate the local page sampler.
     }
@@ -464,14 +390,9 @@ export class LiveStream {
     const id = this.sessionId;
     const safe = () => this.sessionId === id && this.allowed() && this.ports.allowText();
     if (safe()) {
-      if (this.desktop) {
-        const release = this.release;
-        if (!await focusClear(this.ports.helper)) {
-          if (release === this.release) this.stopDesktop();
-          return;
-        }
-        if (release !== this.release) return;
-      } else if (!this.target || !await this.safeWindow(this.target)) return;
+      const share = this.share, clear = await focusClear(this.ports.helper);
+      if (share !== this.share) return;
+      if (!clear) return this.dropView();
     }
     const started = performance.now();
     const lines = await this.reader.read(this.ports.helper, seq, token, safe);
@@ -498,7 +419,7 @@ export class LiveStream {
       // If the shutdown request was lost, only end the same grant. Never re-open its sources.
       void this.input('end', 'ask');
     } else if (r.body.panel_pending === true && r.body.wanted === true) {
-      if (typeof r.body.phase === 'string') this.panelPhase = r.body.phase;
+      if (typeof r.body.phase === 'string') this.busy(r.body.phase);
       void this.refreshPanel();
     } else if (r.body.panel_answer === true && r.body.wanted === true) {
       void this.refreshPanel();
@@ -522,15 +443,14 @@ export class LiveStream {
     if (this.captureId !== capture) {
       // A response or cancellation closes the local track. Do not invalidate a newer request.
       this.captureId = null;
-      if (this.target) this.stopStream();
-      this.stopDesktop();
+      this.stopShare();
       if (capture) this.layouts.clear();
       this.captureId = capture;
       this.captureSource = capture && typeof s.capture_source === 'string' ? s.capture_source : null;
     }
-    // A reviewed lookup is always one isolated window, even under an all-display grant.
-    this.desktop = (s.scope === 'desktop' || s.scope === 'display') && this.captureSource === null;
-    this.oneDisplay = s.scope === 'display';
+    if (s.scope === 'display' || s.scope === 'window') this.scope = s.scope;
+    const display = decodeRect(s.display), turned = JSON.stringify(display) !== JSON.stringify(this.display);
+    this.display = display;
     if (replaced || !s.wanted) this.layouts.clear();
     if (replaced) {
       if (this.sessionId) this.logEnded(this.withdrawn ?? (id ? 'replaced' : 'agentd_ended'));
@@ -543,8 +463,7 @@ export class LiveStream {
       this.reader.reset();
       this.changes.reset();
       this.changes.track(false);
-      if (this.target !== null) this.stopStream();
-      this.stopDesktop();
+      this.stopShare();
       this.failed = null;
       this.surface = null;
       this.pageText = s.page_text === true;
@@ -554,41 +473,71 @@ export class LiveStream {
       this.inputToken = null;
       // Release the grant normally. Only the visible entry survives a lost connection.
       const standby = !id && ['connection_failed', 'connection_lost', 'response_failed', 'provider_error'].includes(s.ended as string);
-      this.ports.panel(id, s.scope === 'desktop' || s.scope === 'display', standby);
+      this.ports.panel(id, this.scope, standby);
     }
     if (typeof s.frame_side === 'number') this.frameSide = s.frame_side;
     if (on !== was) {
-      this.loggedRefusal = null;
       this.ports.log(on ? 'LIVE session on' : `LIVE session off ended=${typeof s.ended === 'string' ? s.ended : 'none'}`);
     }
     this.sync();
+    if (turned) this.share?.refresh();
     if (!this.failed || !on) this.report(s, replaced);
   }
 
-  private invalidateDesktop(error?: string) {
+  /** What was seen no longer stands. Overtakes an outstanding frame POST: agentd rejects frames below this sequence. */
+  private dropView(error?: string) {
     if (this.captureId) this.layouts.clear();
     this.reader.reset();
     this.changes.reset();
     this.surface = null;
-    this.invalidate(error);
-  }
-
-  /** Overtakes an outstanding frame POST: agentd rejects frames below this sequence. */
-  private invalidate(error?: string) {
     if (this.sessionId && this.captureId) {
       void this.call('POST', '/live/invalidate', { session_id: this.sessionId, capture_id: this.captureId, seq: ++this.seq, ...(error && { error }) });
     }
   }
 
-  private stopDesktop(error?: string) {
-    if (!this.release) return;
-    this.release();
-    this.release = null;
-    this.holdCapture(false);
-    this.invalidateDesktop(error);
+  private stopShare(error?: string) {
+    if (!this.share) return;
+    this.share.stop();
+    this.share = null;
+    this.own.note(-1, this.ports.now());
+    this.ports.log('LIVE share off');
+    this.dropView(error);
   }
 
-  private async desktopFrame({ picture, screens, bounds, target, gap }: DesktopFrame) {
+  private startShare(frames: Pick<FrameHub, 'share'>) {
+    const capture = this.captureId!;
+    // The system shows our capture as recording from its start.
+    this.own.note(1, this.ports.now());
+    this.ports.log('LIVE share on scope=' + (this.captureSource === null ? this.scope : 'lookup'));
+    this.share = frames.share({ side: this.frameSide ?? 2560, only: this.only(capture), chosen: () => this.display,
+      busy: () => this.panelPhase !== null },
+    async frame => { if (capture === this.captureId) await this.send(frame); }, reason => {
+      if (capture === this.captureId) this.lost(reason);
+    });
+  }
+
+  /** The front window alone in the window scope; a reviewed lookup shows its app or site and nothing else, whatever the scope. */
+  private only(capture: string): OnlyWindow | null {
+    const source = this.captureSource;
+    if (source === null) return this.scope === 'window' ? () => true : null;
+    return ({ bundleId, urlHost }) => [bundleId && 'app:' + bundleId.toLowerCase(), urlHost && 'host:' + urlHost.toLowerCase()]
+      .some(key => key && createHash('sha256').update(capture + key).digest('hex') === source);
+  }
+
+  private lost(reason: string) {
+    if (reason === 'view_changed' || reason === 'paused') return this.dropView();
+    if (reason === 'permission_denied') return this.withdraw('permission_denied', reason);
+    if (reason.startsWith('blocked:')) {
+      this.ports.log('LIVE not_shared reason=' + reason.slice('blocked:'.length));
+      // The one asking now need not wait out the first picture's time limit.
+      return this.dropView(this.awaitingFirstFrame && !this.ports.panelFocused() ? 'blocked' : undefined);
+    }
+    if (this.panelPhase !== null) return this.withdraw('capture_failed', 'capture_failed');
+    this.brokenCapture = this.captureId;
+    this.stopShare('capture_failed');
+  }
+
+  private async send({ picture, screens, target, gap, chosen }: DesktopFrame) {
     const id = this.sessionId, capture = this.captureId;
     const current = () => this.sessionId === id && this.captureId === capture;
     if (!this.allowed() || (this.ports.panelFocused() &&
@@ -599,12 +548,12 @@ export class LiveStream {
     this.framesSent++;
     const r = await this.call('POST', '/live/frame', {
       session_id: id, capture_id: capture, seq, jpeg_base64: picture.data, ...regions,
-      width: picture.width, height: picture.height, captured_at: picture.at / 1000,
-      window: bounds, screens, views: picture.views, focus: target?.bounds ?? null, pid: target?.pid ?? 0, window_id: target?.windowId ?? 0,
+      width: picture.width, height: picture.height, captured_at: picture.at / 1000, ...(chosen && { chosen }),
+      screens, views: picture.views, focus: target?.bounds ?? null, pid: target?.pid ?? 0, window_id: target?.windowId ?? 0,
     });
     if (this.seq !== seq || !current() || r.body?.reason === 'stale_capture') return;
     if (r.status !== 200 || r.body?.taken !== true) {
-      this.withdraw('desktop_frame_refused');
+      this.withdraw('frame_refused');
       return;
     }
     if (this.pageText && this.seq === seq && this.allowed()) this.surface = { picture, screens, target };
@@ -614,221 +563,31 @@ export class LiveStream {
     this.watch(!!this.sessionId && this.helperUp && this.needsMonitor && !!this.inputToken);
   }
 
-  /** Aims the stream at the front window readGate allows, or stops it. `retry`: the start after a `stream.ended`. */
-  private sync(retry = false): void {
+  private sync(): void {
     if (this.sessionId && !this.policy()) return;
     this.syncWatch();
-    if (!this.captureId) {
-      if (this.target) this.stopStream();
-      this.stopDesktop();
-      return;
-    }
-    // Don't wait out the camera startup timeout on a known privacy refusal. Never switch
-    // to a later, unrelated window. Ignore transient focus on our own panel during handoff.
-    const sample = this.sample;
-    if (this.awaitingFirstFrame && !this.target && !this.release && sample && !this.ports.panelFocused()) {
-      const w = sample.front, own = this.ports.ownPids();
-      const blocked = !this.desktop && w?.pid && !own.includes(w.pid) &&
-        captureBlockReason({ window: w, incognito: sample.frontIncognito, secureInput: sample.secureInput }, this.ports.blacklist(), own);
-      if (sample.secureInput || blocked === 'blacklisted' || blocked === 'incognito' || blocked === 'browser_unknown') {
-        this.invalidate('blocked');
-        this.captureId = null;
-        return;
+    if (!this.captureId) return this.stopShare();
+    const s = this.sample;
+    if (!s || this.failed || !this.helperUp || s.locked || s.asleep || s.secureInput || this.ports.paused()) {
+      // Don't wait out the time limit of the first picture on a known privacy refusal.
+      if (s?.secureInput && this.awaitingFirstFrame && !this.share && !this.ports.panelFocused()) {
+        this.awaitingFirstFrame = false;
+        this.dropView('blocked');
       }
-    }
-    if (this.desktop) {
-      const s = this.sample;
-      if (!this.sessionId || !this.helperUp || !s || s.locked || s.asleep || s.secureInput || this.ports.paused()) {
-        this.stopDesktop();
-      } else if (!this.release && !this.failed && this.ports.frames) {
-        this.holdCapture(true);
-        const current = this.captureId;
-        this.release = this.ports.frames.share(CAPTURE_FPS, this.frameSide ?? 2560,
-          async frame => { if (current === this.captureId) await this.desktopFrame(frame); }, reason => {
-            if (current !== this.captureId) return;
-            if (reason === 'view_changed') return this.invalidateDesktop();
-            if (reason === 'paused') return this.stopDesktop();
-            if (reason === 'permission_denied') return this.withdraw('desktop_permission_denied', reason);
-            this.withdraw('desktop_capture_failed', 'capture_failed');
-          }, this.oneDisplay);
-      }
-      return;
-    }
-    const want = this.sessionId && this.helperUp ? this.front() : null;
-    const t = this.target;
-    if (want === null) {
-      if (t !== null) this.stopStream();
-      return;
-    }
-    if (t !== null && t.pid === want.pid && t.windowId === want.windowId) return;
-    if (!retry) this.retryLeft = true;
-    void this.startStream(want);
+      this.stopShare();
+    } else if (!this.share && this.ports.frames && this.brokenCapture !== this.captureId) this.startShare(this.ports.frames);
   }
 
-  /** The front window when readGate lets it be streamed; a refusal is logged once per window and reason. */
+  /** The front window when readGate lets it be shared. */
   private front(): { pid: number; windowId: number } | null {
     const s = this.sample, front = s?.front ?? null;
     if (s === null) return null;
-    if (this.captureSource !== null) {
-      if (!front?.bundleId || !this.captureId) return null;
-      const candidates = ['app:' + front.bundleId.toLowerCase()];
-      if (mayBePrivate(front.bundleId) && front.urlHost && s.frontIncognito === false) {
-        candidates.push('host:' + front.urlHost.toLowerCase());
-      }
-      if (!candidates.some(key => createHash('sha256').update(this.captureId + key).digest('hex') === this.captureSource)) return null;
-    }
     const refusal = front === null || front.pid === null || front.windowId === null ? 'no_window'
       : readGate({ window: front, incognito: s.frontIncognito, secureInput: s.secureInput }, { purpose: 'live',
         rules: this.ports.blacklist(), ownPids: this.ports.ownPids(), screenOff: s.locked || s.asleep, paused: this.ports.paused(),
         // A picture has no text to redact.
         redact: false }).refusal;
-    const key = refusal === null ? null : `${front?.windowId ?? 0}:${refusal}`;
-    if (key !== this.loggedRefusal) {
-      this.loggedRefusal = key;
-      if (refusal !== null) this.ports.log(`LIVE not_streamed window=${front?.windowId ?? 0} reason=${refusal}`);
-    }
     return refusal === null ? { pid: front!.pid!, windowId: front!.windowId! } : null;
-  }
-
-  private async startStream(want: { pid: number; windowId: number }): Promise<void> {
-    const target: Target = { ...want, stopped: false };
-    this.dropFrames();
-    this.target = target;
-    const generation = ++this.generation;
-    // The system shows our capture as recording from its start.
-    this.holdCapture(true);
-    const r = await this.ports.helper.request('stream.start', {
-      pid: target.pid, window_id: target.windowId, max_fps: CAPTURE_FPS, ...(this.frameSide !== null && { max_side: this.frameSide }),
-    });
-    if (generation !== this.generation) return;
-    if (r.ok) {
-      this.ports.log(`LIVE stream window=${target.windowId} replaced=${r.result.replaced === true}`);
-      return;
-    }
-    this.ports.log(`LIVE stream.start failed window=${target.windowId} code=${r.error.code}`);
-    target.stopped = true;
-    if (r.error.code === 'permission_denied') return this.withdraw('stream_permission_denied', 'permission_denied');
-    this.dropFrames('capture_failed');
-    this.holdCapture(false);
-    // A failed move can leave the last window's stream running.
-    void this.ports.helper.request('stream.stop', {});
-  }
-
-  private stopStream(error?: 'permission_denied' | 'capture_failed'): void {
-    const t = this.target;
-    this.forget(error);
-    if (t === null) return;
-    this.ports.log(`LIVE stream stopped window=${t.windowId}`);
-    void this.ports.helper.request('stream.stop', {});
-  }
-
-  private forget(error?: 'permission_denied' | 'capture_failed'): void {
-    this.generation += 1;
-    this.dropFrames(error);
-    this.target = null;
-    this.holdCapture(false);
-  }
-
-  private dropFrames(error?: 'permission_denied' | 'capture_failed'): void {
-    this.taken = null;
-    this.windowGap = false;
-    this.reader.reset();
-    this.changes.reset();
-    this.surface = null;
-    this.latest = null;
-    this.sending = false;
-    if (this.target && this.captureId) {
-      this.layouts.clear();
-      this.invalidate(error);
-    }
-  }
-
-  private holdCapture(on: boolean): void {
-    if (on === this.owning) return;
-    this.owning = on;
-    this.own.note(on ? 1 : -1, this.ports.now());
-  }
-
-  private frame(data: Record<string, unknown>): void {
-    const t = this.target;
-    // The first frames can come before stream.start's answer.
-    if (!this.sessionId || t === null || t.stopped) return;
-    const frame = streamFrame(data);
-    if (frame === null || frame.windowId !== t.windowId) return;
-    this.latest = { ...frame, gap: this.latest !== null };
-    if (!this.sending) void this.send(t);
-  }
-
-  /** One in-flight request per source. A slow transport never queues intermediate images. */
-  private async send(target: Target): Promise<void> {
-    const frame = this.latest;
-    if (!frame || this.target !== target || !this.sessionId || target.stopped) return;
-    if (!this.inFront(target)) {
-      this.sync();
-      return;
-    }
-    this.latest = null;
-    this.sending = true;
-    try {
-      await this.upload(target, frame);
-    } finally {
-      // Release this sender, never the next window's.
-      if (target === this.target && !target.stopped) {
-        this.sending = false;
-        if (this.latest && this.allowed()) void this.send(target);
-      }
-    }
-  }
-
-  private async upload(target: Target, frame: PendingFrame): Promise<void> {
-    const jpeg = frame.data;
-    if (!await this.safeWindow(target) || target !== this.target || target.stopped || !this.allowed()) return;
-    const gap = frame.gap || this.windowGap;
-    if (this.taken?.data === jpeg && sameBounds(this.taken.bounds, frame.bounds)) {
-      // The window drew the same again; what may have come between breaks continuity for the next picture.
-      this.windowGap = gap;
-      return;
-    }
-    const seq = ++this.seq;
-    this.windowGap = false;
-    const picture = { data: jpeg, width: frame.width, height: frame.height };
-    const regions = this.changes.offer(seq, picture, gap);
-    this.reader.offer(seq, picture);
-    this.framesSent++;
-    const r = await this.call('POST', '/live/frame', {
-      session_id: this.sessionId, capture_id: this.captureId, pid: target.pid, seq, jpeg_base64: jpeg, ...regions,
-      width: frame.width, height: frame.height, window_id: frame.windowId,
-      window: frame.bounds, captured_at: frame.capturedAt,
-    });
-    if (target !== this.target || target.stopped) return;
-    if (r.body?.reason === 'stale_capture') return;
-    if (r.status !== 200 || (r.body?.taken !== true && this.seq === seq)) {
-      this.withdraw('frame_refused');
-      return;
-    }
-    if (this.seq !== seq || !this.allowed()) return;
-    this.taken = { bounds: frame.bounds, data: jpeg };
-    if (this.pageText) {
-      this.surface = {
-        picture: { data: jpeg, width: frame.width, height: frame.height },
-        screens: [frame.bounds], target: { windowId: target.windowId, bounds: frame.bounds },
-      };
-    }
-  }
-
-  private ended(data: Record<string, unknown>): void {
-    const t = this.target;
-    if (t === null || t.stopped || data.window_id !== t.windowId) return;
-    this.generation += 1;
-    t.stopped = true;
-    this.dropFrames(!this.retryLeft && data.reason !== 'window_gone' ? 'capture_failed' : undefined);
-    this.holdCapture(false);
-    this.ports.log(`LIVE stream ended window=${t.windowId} reason=${String(data.reason)}`);
-    if (!this.retryLeft) return;
-    // Once, on the window in front now; a target left failed waits for the front window to change.
-    this.retryLeft = false;
-    this.target = null;
-    this.sync(true);
   }
 
   private input(phase: string, mode: string, fields: Record<string, unknown> = {}): Promise<AgentdReply> {

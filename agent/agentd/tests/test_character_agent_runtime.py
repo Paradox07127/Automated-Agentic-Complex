@@ -22,6 +22,7 @@ from personal.memory import Memory
 from infra.store import open_store
 from sessions.tasks import TaskLedger
 from tool_gateway.gateway import ToolGateway
+from tool_gateway.registry import ToolSource
 
 
 class FakeSession:
@@ -73,19 +74,17 @@ def chat(session, prompt, options):
            'usage': {'input_tokens': 2, 'output_tokens': 1}}
 
 
-class Questions:
+class Questions(ToolSource):
     """A question session offering ask_user, answered through service."""
     def __init__(self, service, run_id):
-        self.service, self.run_id, self.valid = service, run_id, None
-
-    def open(self, valid): self.valid = valid
+        self.service, self.run_id = service, run_id
 
     def tool_definitions(self):
         from character_agent.services.interactions import ASK_TOOL
         return [ASK_TOOL]
 
     def call(self, name, args, call_id=None):
-        return self.service.ask(self.run_id, args['questions'], valid=self.valid, character_id='one')
+        return self.service.ask(self.run_id, args['questions'], valid=self.current, character_id='one')
 
 
 class RuntimeTests(unittest.TestCase):
@@ -121,9 +120,11 @@ class RuntimeTests(unittest.TestCase):
                                     tasks=self.tasks, backend='test-adapter', model='test-model',
                                     event_sink=self.events.append)
 
-    def run_agent(self, run='run-1', **kwargs):
+    def run_agent(self, run='run-1', sources=(), mode='actions', **kwargs):
+        knowledge = self.knowledge()
         values = dict(run_id=run, text='Please help with the report', system_prompt='You are a personal companion.',
-                      history=[], character_id='one', generation=1, scope_id=self.scope, knowledge=self.knowledge())
+                      history=[], character_id='one', generation=1, scope_id=self.scope, knowledge=knowledge,
+                      offer=self.runtime.offer(mode, knowledge, *sources))
         values.update(kwargs)
         return self.runtime.run(**values)
 
@@ -142,7 +143,7 @@ class RuntimeTests(unittest.TestCase):
             options['tool_handler']('desktop_status', {})
             yield from chat(session, prompt, options)
         self.script = ask
-        self.run_agent(scope_id=None, question_session=Questions(service, 'run-1'))
+        self.run_agent(scope_id=None, sources=[Questions(service, 'run-1')])
         self.assertEqual(effects, [])
         self.assertEqual(self.runtime.store.get('run-1')['state'], 'waiting_user')
 
@@ -158,7 +159,7 @@ class RuntimeTests(unittest.TestCase):
             self.fail('a question must end the model turn')
             yield
         self.script = ask
-        reply = self.run_agent(scope_id=None, question_session=Questions(service, 'run-1'))
+        reply = self.run_agent(scope_id=None, sources=[Questions(service, 'run-1')])
         self.assertEqual(self.runtime.store.get('run-1')['state'], 'waiting_user')
         self.assertFalse(self.runtime.busy())
         checkpoint = self.runtime.store.load_checkpoint(run_id='run-1')

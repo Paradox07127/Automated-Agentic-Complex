@@ -27,7 +27,7 @@ For example, when Claude Code finishes a long task, it can have her come over an
 
 They cannot read your chats with her, control your computer, or change settings.
 
-When she is in DND, muted, or hidden by you, messages passed on are not spoken. They become a card instead.
+When she is in DND, muted, or hidden by you, and while you type, are in a meeting or use an app in full screen, messages passed on are not spoken. They become a card instead.
 
 > [!WARNING]
 > Once it is on, connected programs can look up two things **directly**, without asking you again:

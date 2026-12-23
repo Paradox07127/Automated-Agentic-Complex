@@ -14,6 +14,8 @@
     "resume": "继续记录",
     "cappedTitle": "可在「设置 › AI 引擎 › 用量上限」中调整",
     "capped": "因用量上限暂停",
+    "dayCappedTitle": "明天继续整理",
+    "dayCapped": "今天的整理次数已用完",
     "lastRun": "上次整理 {{time}}",
     "neverRun": "尚未整理",
     "lastRunFailed": "未能读取上次整理时间：{{reason}}",

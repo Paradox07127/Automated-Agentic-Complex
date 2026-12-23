@@ -124,13 +124,13 @@ class Reactor:
         self._fed = 0
         self._said = ""
 
-    def target(self, frame, rect, title=None, *, pointing=True):
+    def target(self, frame, rect, *, pointing=True):
         if self._journal:
             self._journal.elapsed("submit_to_point")
         for key in ("press", "motion", "confirmed"):
             self._guide.unmark(self, ("action", key))
         revision = self._revision()
-        self._guide.mark(self, ("action", "target"), "box", frame["window_id"], rect, None if frame.get("screens") else title,
+        self._guide.mark(self, ("action", "target"), "box", frame["window_id"], rect,
                          target=_window(frame), closed=lambda: self._dismissed(revision), duration=420,
                          gesture="live" if pointing else "look")
         self._guide.mark(self, ("action", "pointer"), "pointer", frame["window_id"], rect, duration=140)
@@ -146,7 +146,7 @@ class Reactor:
 
     def confirmed(self, frame, rect):
         edge = rect["x"] + rect["width"]
-        width = (frame.get("focus") or frame["bounds"])["width"]
+        width = frame["focus"]["width"]
         badge = dict(x=max(0, min(width - 20, edge + 4)), y=max(0, rect["y"]), width=18, height=14)
         self._guide.mark(self, ("action", "confirmed"), "ink", frame["window_id"], badge,
                          points=[dict(x=0, y=.5), dict(x=.35, y=1), dict(x=1, y=0)], duration=160)
@@ -273,19 +273,9 @@ class Reactor:
         left, top = ox + r["x"] * sx, oy + r["y"] * sy
         right, bottom = left + r["width"] * sx, top + r["height"] * sy
         window_id = frame["window_id"]
-        bounds = frame["bounds"]
-        if frame.get("screens"):
-            focus = frame.get("focus")
-            if contains(focus, left, top, right - left, bottom - top):
-                bounds = focus
-            else:
-                window_id = None
-        else:
-            left, top = max(bounds["x"], left), max(bounds["y"], top)
-            right = min(bounds["x"] + bounds["width"], right)
-            bottom = min(bounds["y"] + bounds["height"], bottom)
-        if right <= left or bottom <= top:
-            return None
+        bounds = frame["focus"]
+        if not contains(bounds, left, top, right - left, bottom - top):
+            window_id = None
         dx, dy = (bounds["x"], bounds["y"]) if window_id else (0, 0)
         rect = {"x": left - dx, "y": top - dy, "width": right - left, "height": bottom - top}
         return window_id, bounds, rect, (ox - dx, oy - dy, sx, sy)
@@ -343,12 +333,11 @@ class Reactor:
 
 
 def _window(frame):
-    return {"pid": frame["pid"], "window_id": frame["window_id"], "bounds": frame.get("focus") or frame["bounds"]}
+    return {"pid": frame["pid"], "window_id": frame["window_id"], "bounds": frame["focus"]}
 
 
 def _around(frame, x, y, side):
-    views = frame["views"] if frame.get("screens") else [{"x": 0, "y": 0, "width": frame["width"], "height": frame["height"]}]
-    view = next((v for v in views if contains(v, x, y)), None)
+    view = next((v for v in frame["views"] if contains(v, x, y)), None)
     if view is None:
         return {"x": max(0, x - side // 2), "y": max(0, y - side // 2), "width": side, "height": side}
     left = max(view["x"], min(x - side // 2, view["x"] + view["width"] - side))
