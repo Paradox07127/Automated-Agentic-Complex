@@ -128,7 +128,6 @@ class AttentionTest(unittest.TestCase):
         self.feed(T0 + 2, 0, SAFARI, asleep=True)
         self.assertIsNone(self.store.current_page())
         self.assertIsNone(self.store.latest_selection())
-        self.assertFalse(self.store.browser_summary(T0, self.now)["focused"])
         before = len(attention_context(self.store))
         self.browse(T0 + 3, "page", text="inflight while asleep")
         self.browse(T0 + 3, "selection", text="inflight while asleep selection")
@@ -337,9 +336,9 @@ LISTS_STEPS = 16
 INTEGRATION = "integration-token"
 RECALL_LINE = "刚才那个网页说了什么"  # asks for the page read before too
 # What the app, her model and an outside agent read of what was observed; the blacklist page itself lists the entries.
-LISTS_READS = ("/attention/browser", "/context/timeline/summaries", "/day/segments", "/observation/state",
+LISTS_READS = ("/day/segments", "/observation/state",
                "/observation/sources", "/observation/briefs", "/task-understanding", "/episodes", "/brief/day",
-               "/history", "/trace/export", "/memory/export", "/memory/tasks", "/memory/sessions")
+               "/history", "/trace/events", "/memory/export", "/memory/tasks", "/memory/sessions")
 
 
 class Watched(World):
@@ -632,8 +631,7 @@ class ListsRun:
         knowledge = world.controller.knowledge()
         remembered = ["episodes", "tasks", "days"]
         for mark in sorted({MARK.search(mark)[0] for mark in hidden}):
-            places[f"search {mark}"] = dump([world.request("GET", f"/context/timeline/summaries?q={mark}")[1],
-                                             timeline.search_summaries(mark),
+            places[f"search {mark}"] = dump([timeline.search_summaries(mark),
                                              knowledge.call("knowledge_search", {"query": mark, "sources": remembered}),
                                              server.episodes.search(mark, k=50)])
         today, now = datetime.fromtimestamp(time.time()).date(), time.time()

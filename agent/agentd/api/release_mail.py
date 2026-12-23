@@ -1,4 +1,3 @@
-"""GET /release-mail, POST /release-mail/sync and POST /release-mail/read over brain.release_mail."""
 from brain.release_mail import get_release_mail
 
 
@@ -15,4 +14,3 @@ def route(h, method, path):
             h.json(409, {"error": "settings_unreadable"})
         else:
             h.json(200, {"read": read})
-    return True

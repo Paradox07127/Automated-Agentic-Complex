@@ -44,18 +44,19 @@ class CharacterSwitchMixin:
         """Seconds trace events and her state log are kept; None keeps them all."""
         return None if self.character_agent is None else self.character_agent.retention()
 
-    def forget_character_state(self, cid, *, uninstalled=False):
+    def forget_character_state(self, cid):
+        """Delete the state rows of cid, which is uninstalled."""
         with self._switch_lock:
             state = self.state
-            if state is None and uninstalled and self.no_character and self.trace is not None:
-                # an empty library boots without a live state; trace still owns the shared store connection
+            if state is None and self.no_character and self.trace is not None:
+                # An empty library boots without a live state; trace still owns the shared store connection.
                 from character.character_state import CharacterState
                 state = CharacterState(self.trace.db, None)
             if state is None:
                 return 503, {"error": "no_state"}
             if self.switch is not None:
                 return 409, {"error": "switching"}
-            return 200, {"deleted": state.forget(cid, uninstalled=uninstalled)}
+            return 200, {"deleted": state.forget(cid)}
 
     def reset_character_state(self, expected):
         """Identity check, clear and reply share the lock of both character switch paths."""

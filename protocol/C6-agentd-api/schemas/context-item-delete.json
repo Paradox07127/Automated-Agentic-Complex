@@ -11,22 +11,17 @@
     },
     "cleared": {
       "type": "boolean"
-    },
-    "cancelled_line": {
-      "type": "boolean"
     }
   },
   "required": [
     "type",
-    "cleared",
-    "cancelled_line"
+    "cleared"
   ],
   "additionalProperties": false,
   "examples": [
     {
       "type": "view",
-      "cleared": false,
-      "cancelled_line": false
+      "cleared": false
     }
   ]
 }

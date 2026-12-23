@@ -1,4 +1,3 @@
-"""The desktop stack routes over daemon.stack_view, and the agentd records and settings the view reads."""
 from urllib.parse import parse_qs, unquote, urlparse
 
 from api.sessions import commitment_seen
@@ -9,7 +8,6 @@ from infra import plugins
 from observation.privacy import saved_settings, setting
 from route_registry import STACK_COLLAPSE_PATH
 
-# The announcement kinds' config.json keys.
 NOTIFY_KEYS = {"done": "notify_done", "waiting": "notify_approval", "error": "notify_error", "brief": "notify_brief",
                "reminder": "notify_reminder"}
 
@@ -17,20 +15,16 @@ NOTIFY_KEYS = {"done": "notify_done", "waiting": "notify_approval", "error": "no
 def route(h, method, path):
     view = h.server.stack_view
     if method == "GET":
-        h.json(200, view.view(watched=parse_qs(urlparse(h.path).query).get("watched") == ["1"]))
-        return True
+        return h.json(200, view.view(watched=parse_qs(urlparse(h.path).query).get("watched") == ["1"]))
     ident = unquote(path.split("/")[3])
     done = view.collapse(ident) if STACK_COLLAPSE_PATH.fullmatch(path) else view.presented(ident, h.body()["posted"])
     if done:
         h.json(200, {"ok": True})
     else:
         h.json(404, {"error": "unknown_card"})
-    return True
 
 
 def notify(server):
-    """config.json's notify_* (a sound only shows while quiet) and system_notifications, their defaults when it is
-    unreadable, and whether she is hidden."""
     keys = (*NOTIFY_KEYS.values(), "system_notifications")
     try:
         saved = saved_settings(server.privacy_config, keys)
@@ -42,7 +36,7 @@ def notify(server):
 
 
 class ServerSources:
-    """StackView's sources over the server's own stores: None for one agentd runs without, or whose plug-in is off."""
+    """StackView's sources; None for a store agentd runs without, or whose plug-in is off."""
 
     def __init__(self, server):
         self.server = server
@@ -66,7 +60,6 @@ class ServerSources:
         return body["requests"]
 
     def tasks(self):
-        """Every page of the canonical tasks."""
         if not plugins.on("personal_agent"):
             return None
         controller = self.server.character_agent

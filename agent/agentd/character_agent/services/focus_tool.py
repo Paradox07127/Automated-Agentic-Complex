@@ -1,4 +1,4 @@
-"""Focus-session tools of one run, over the session /focus serves."""
+"""Run-scoped focus-session tools over the daemon's Focus."""
 from datetime import datetime
 import math
 

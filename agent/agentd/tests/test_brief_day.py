@@ -100,10 +100,10 @@ class BriefDayTest(unittest.TestCase):
         self.at = self.clock(8)
         egress.observed('mail a@example.com or b@example.com, key sk-ant-abcdefabcdef')
         egress.observed('nothing here')
-        [checked] = [e for e in self.trace.export() if e['kind'] == 'egress.checked']
+        [checked] = [e for e in self.trace.events()[0] if e['kind'] == 'egress.checked']
         self.assertEqual(checked['attrs'], {'result': 'pass', 'category': 'email', 'redactions': 3,
                                             'kinds': {'key': 1, 'email': 2}})
-        self.assertNotIn('example', json.dumps(self.trace.export(with_text=True)))
+        self.assertNotIn('example', json.dumps(self.trace.turn(checked['trace_id'], with_text=True)))
         body = self.brief()
         self.assertEqual(body['items']['mask']['today'], 3)
         self.assertEqual(body['masked'], [{'key': 'email', 'count': 2}, {'key': 'key', 'count': 1}])

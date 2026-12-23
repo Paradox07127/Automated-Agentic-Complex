@@ -94,11 +94,9 @@ class CharacterState:
         self._written, self._dirty, self._cause = None, False, None
         self._advance(now)
 
-    def forget(self, character, *, uninstalled=False):
-        """Deletes character's rows; a still installed current character starts afresh."""
+    def forget(self, character):
+        """Delete the rows of character, which is uninstalled."""
         with self._lock, self.db:
-            if character == self.character and not uninstalled:
-                return self.clear()
             deleted = self.db.execute("DELETE FROM character_state WHERE character_id = ?", (character,)).rowcount
             self.db.execute("DELETE FROM character_state_log WHERE character_id = ?", (character,))
             self.db.commit()

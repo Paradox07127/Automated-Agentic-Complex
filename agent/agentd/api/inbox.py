@@ -1,4 +1,3 @@
-"""The desktop inbox routes over daemon.inbox: 未读 and 最近消息."""
 
 
 def route(h, method, path):
@@ -21,4 +20,3 @@ def route(h, method, path):
             h.json(200, {"session_id": None})
         else:
             h.json(200, {"session_id": inbox.read(body["id"])})
-    return True

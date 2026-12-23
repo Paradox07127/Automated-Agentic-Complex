@@ -28,10 +28,10 @@ def render_routes_json():
             "class": r.ui_class,
             "surfaces": list(r.surfaces),
         }
-        if r.plugin:
-            entry["plugin"] = r.plugin
-        elif r.shared_plugins:
-            entry["plugins"] = list(r.shared_plugins)
+        if len(r.plugins) == 1:
+            entry["plugin"] = r.plugins[0]
+        elif r.plugins:
+            entry["plugins"] = list(r.plugins)
         lines.append("  " + json.dumps(entry, ensure_ascii=False))
     return "[\n" + ",\n".join(lines) + "\n]\n"
 
@@ -99,11 +99,11 @@ def render_ts_routes():
         templates = r.templates or (path,)
         out.append(f"  {{ method: {ts_str(r.method)}, path: {ts_str(path)}, templates: [{', '.join(map(ts_str, templates))}],"
                    f" class: {ts_str(r.ui_class)}, surfaces: [{', '.join(map(ts_str, r.surfaces))}]"
-                   + (f", plugin: {ts_str(r.plugin)}" if r.plugin
-                      else f", plugins: [{', '.join(map(ts_str, r.shared_plugins))}]" if r.shared_plugins else "")
+                   + (f", plugin: {ts_str(r.plugins[0])}" if len(r.plugins) == 1
+                      else f", plugins: [{', '.join(map(ts_str, r.plugins))}]" if r.plugins else "")
                    + (f", request: {ts_str(r.request)}" if r.request else "")
                    + (f", response: {ts_str(r.response)}" if r.response else "")
-                   + (f", noBody: [{', '.join(map(ts_str, r.no_body))}]" if r.no_body else "") + " },")
+                   + (f", noBody: [{', '.join(map(ts_str, templates))}]" if r.no_body else "") + " },")
     out.append("];")
     return "\n".join(out + _ts_schemas("response", "Response", "/** The response type of each route with a response schema. */")
                      + _ts_schemas("request", "Request", "/** The body type of each route with a request schema. */") + [""])

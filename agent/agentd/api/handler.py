@@ -1,7 +1,5 @@
-"""The HTTP Handler: the guard every request passes, the dispatch to each route's owner, replies and SSE."""
 from contextlib import ExitStack
 import datetime
-import functools
 import hashlib
 import hmac
 from http.server import BaseHTTPRequestHandler
@@ -20,7 +18,7 @@ from api.context import IMAGE_FIELDS, ContextInputMixin
 from api.diag import DiagMixin
 from api.episodes import EpisodesMixin
 from api.hooks import HooksMixin
-from api.memory import MemoryMixin
+from api.memory import NO_MEMORY, MemoryMixin
 from api.observation import ObservationMixin
 from api.plugins import PluginsMixin
 from api.sessions import SessionsMixin
@@ -34,12 +32,13 @@ from models import capabilities
 from observation.blacklist import ALLOW_FIELDS
 from observation.privacy import forget_rescoped
 from personal.commitments import TRANSITIONS
+from personal.memory import VersionConflict
 from daemon.constants import VIEW_FRESH, RECEIPTS_KEPT, SEEN
 from daemon.rituals_glue import TAP_REGION_TEXT
 from sessions.events import normalize_claude
-from route_registry import COMMITMENT_PATH, REGISTRY, SERVER, SESSION_PATH, reads_no_body
+from route_registry import REGISTRY, SERVER
 from infra import plugins
-from infra.localtime import midnight, wall
+from infra.localtime import wall
 from infra.numbers import finite_number
 from infra.request_schemas_generated import REQUEST_SCHEMAS
 from infra.schema import first_problem
@@ -52,7 +51,7 @@ from daemon.error_record import SLUG
 NORMALIZERS = {"/hook/claude": normalize_claude}
 MAX_BODY = 32 * 1024 * 1024
 DRAIN_TIMEOUT = 2  # seconds finish waits for the rest of a body no handler read
-C6_CONTRACT = "v1"  # /health and C9 --describe report it
+C6_CONTRACT = "v1"
 IDEMPOTENCY_KEY_MAX = 128  # bytes of an Idempotency-Key header
 # Hook disconnect error details by reply language code; "harness" (None) takes the Chinese ones.
 HOOK_DETAILS = {
@@ -83,7 +82,7 @@ def _find(method, path):
     """The first registry route for method and path, with the pattern's match (None for a literal path)."""
     at, route = _LITERAL.get((method, path), (len(REGISTRY), None))
     for before, pattern in _PATTERNS.get(method, ()):
-        if before > at:  # the literal route comes first in the registry
+        if before > at:
             break
         if match := pattern.path.fullmatch(path):
             return pattern, match
@@ -91,58 +90,23 @@ def _find(method, path):
 
 
 def _plugin_off(route):
-    if route.user_data:
-        return None
-    return route.plugin if route.plugin and not plugins.on(route.plugin) else route.shared_plugins[0] \
-        if route.shared_plugins and not any(map(plugins.on, route.shared_plugins)) else None
+    """The plug-in whose switch keeps route from answering, or None."""
+    return None if route.user_data or not route.plugins or any(map(plugins.on, route.plugins)) else route.plugins[0]
 
 
 class RequestReadTimeout(TimeoutError):
     """The client's request body has stopped arriving."""
 
 
-def _answers_500(method):
-    """An uncaught exception before any status line is sent answers 500 instead of dropping the connection."""
-    @functools.wraps(method)
-    def handle(self):
-        self._replied = False
-        stage = self.server.startup_stage
-        if stage != "ready" and self.command == "GET" and urlparse(self.path).path == "/health":
-            return self.json(200, {"status": "starting", "stage": stage, "degraded": self.server.degraded,
-                                    "c6_contract": C6_CONTRACT})
-        # File-based clients can connect during publication; health waits for both runtime files.
-        if stage not in ("publishing", "ready"):
-            self._error_recorded = True  # waiting for startup is no error
-            return self.json(503, {"error": "starting"})
-        try:
-            return method(self)
-        except RequestReadTimeout:
-            raise  # BaseHTTPRequestHandler closes the timed-out connection.
-        except Exception as error:
-            if self._replied:
-                raise
-            if isinstance(error, sqlite3.ProgrammingError) and self.server.closing:
-                self._error_recorded = True  # shutdown closed a store this in-flight request still used
-                return self.json(503, {"error": "shutting_down"})
-            self.server.handle_error(self.request, self.client_address)
-            route = self._route_name()
-            from brain.egress import redact
-            first = str(error).splitlines()[0] if str(error) else ""
-            if first:
-                first = redact(first)[0]
-            self.server.errors.record("internal_error", f"{route}: {type(error).__name__}: {first}", req=route)
-            self._error_recorded = True
-            self.json(500, {"error": "internal_error", "route": f"{self.command} {urlparse(self.path).path}"})
-    return handle
-
-
-class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, EpisodesMixin, ObservationMixin, ContextInputMixin, SpeechMixin, VoiceModelsMixin, VoiceRefsMixin, DiagMixin, CharacterMixin, SettingsMixin, PluginsMixin):
+class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, EpisodesMixin, ObservationMixin,
+              ContextInputMixin, SpeechMixin, VoiceModelsMixin, VoiceRefsMixin, DiagMixin, CharacterMixin, SettingsMixin,
+              PluginsMixin):
     protocol_version = "HTTP/1.1"
     # True while the request carries a body that no handler has read yet; set per request in parse_request.
     _unread_body = False
     _checked_body = ()  # (body,) once parse_request has read and checked the body against the route's request schema
     _replied = False
-    _error_recorded = False  # _answers_500 recorded this request's error itself
+    _error_recorded = False  # this request's error is recorded already, or is a state and not a failure
 
     def log_message(self, *_args):
         pass  # Hook bodies carry prompts and tool input; never log them.
@@ -176,7 +140,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             if self.route is None:
                 code, error = 404, "not_found"
             elif self.route.tokens and self.server.startup_stage not in ("publishing", "ready"):
-                # Before the check: a client may still hold the previous run's token until publishing.
                 code, error = 503, "starting"
                 self._error_recorded = True
             elif self.route.tokens and not any(getattr(self.server, name) and self._auth(getattr(self.server, name))
@@ -190,7 +153,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return False
 
     def _check_body(self):
-        """Reads the body of a route with a request schema; a body that does not fit answers 400 with its first path."""
         try:
             body = self.body()
         except ValueError as error:
@@ -204,7 +166,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return True
 
     def _route_name(self):
-        """`<method> <registry path>`, a pattern's ":param" form; `-` for no route: never a query or an id."""
+        """`<method> <registry path>`, `-` for no route: never a query or an id."""
         route = getattr(self, "route", None)
         path = "-" if route is None else route.path if isinstance(route.path, str) \
             else route.templates[0] if route.templates else "-"
@@ -212,8 +174,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
 
     def json(self, code, data):
         reply = data.get("error") if isinstance(data, dict) else None
-        # A request made for a character no longer current is an expected race, not an agentd error; a plug-in switched
-        # off or no character chosen is a state.
+        # A request made for a character no longer current is an expected race; the others are states.
         if code >= 400 and not self._error_recorded and reply not in ("character_changed", "plugin_off", "no_character"):
             route = self._route_name()
             error = reply if isinstance(reply, str) and SLUG.fullmatch(reply) else f"http_{code // 100}xx"
@@ -232,8 +193,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             self.end_headers()
             self.wfile.write(raw)
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
-            # Closing a panel or cancelling a fetch is an expected disconnect.
-            # Do not turn it into duplicate handler tracebacks or retry a reply.
             self.close_connection = True
 
     def send_bytes(self, data, content_type):
@@ -292,18 +251,41 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             raise ValueError("invalid_payload") from None
 
     def body_or_none(self):
-        """The JSON body, or None for a missing, oversized or malformed one: routes that answer both alike."""
+        """The JSON body, or None for a missing, oversized or malformed one."""
         try:
             return self.body()
         except ValueError:
             return None
 
-    @_answers_500
     def do_GET(self):
+        self._replied = False
+        stage = self.server.startup_stage
+        if stage != "ready" and self.command == "GET" and urlparse(self.path).path == "/health":
+            return self.json(200, {"status": "starting", "stage": stage, "degraded": self.server.degraded,
+                                    "c6_contract": C6_CONTRACT})
+        # File-based clients can connect during publication; health waits for both runtime files.
+        if stage not in ("publishing", "ready"):
+            self._error_recorded = True
+            return self.json(503, {"error": "starting"})
         try:
             self._dispatch()
+        except RequestReadTimeout:
+            raise
         except ModelError as error:
             self.json(503, {"error": str(error)})
+        except Exception as error:
+            if self._replied:
+                raise
+            if isinstance(error, sqlite3.ProgrammingError) and self.server.closing:
+                self._error_recorded = True  # shutdown closed a store this in-flight request still used
+                return self.json(503, {"error": "shutting_down"})
+            self.server.handle_error(self.request, self.client_address)
+            route = self._route_name()
+            from brain.egress import redact
+            first = redact(str(error).splitlines()[0])[0] if str(error) else ""
+            self.server.errors.record("internal_error", f"{route}: {type(error).__name__}: {first}", req=route)
+            self._error_recorded = True
+            self.json(500, {"error": "internal_error", "route": f"{self.command} {urlparse(self.path).path}"})
         finally:
             # Settings, sign-ins, keys and the character all change through writes; the notice compares the snapshot.
             if self.command != "GET" and self.server.runtime_notice is not None \
@@ -313,7 +295,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
     do_POST = do_PUT = do_PATCH = do_DELETE = do_GET
 
     def _dispatch(self):
-        """Hands the request to the owner of the route parse_request matched."""
+        """Hands the request to the owner of the route parse_request matched; a POST action also gets the body."""
         route, path = self.route, urlparse(self.path).path
         off = _plugin_off(route)
         if off is not None:
@@ -328,39 +310,23 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                 self.server.sync_privacy()
             if confirm_gate.refused(self, path):
                 return
-        if route.owner != SERVER and import_module(route.owner).route(self, self.command, path):
-            return
-        if route.owner != SERVER:  # the owner's route() declined a path the registry matched
-            return self.json(404, {"error": "not_found"})
-        groups = self.route_match.groups() if self.route_match else ()
-        if self.command == "POST" and path not in ("/integrations/hooks/disconnect", "/context/privacy/sync"):
-            return self._post(route.action, groups)
-        getattr(self, route.action)(*groups)
-
-    def _post(self, action, groups):
-        """A handler-owned POST's steps before its action: the shutdown guard, then the body."""
-        path = urlparse(self.path).path
-        session_match = SESSION_PATH.match(path)
-        commitment_match = COMMITMENT_PATH.match(path)
-        if self.server.closing and (path in ("/sessions", "/say") or session_match):
+        if route.owner != SERVER:
+            return import_module(route.owner).route(self, self.command, path)
+        action, groups = getattr(self, route.action), self.route_match.groups() if self.route_match else ()
+        if self.command != "POST":
+            return action(*groups)
+        if self.server.closing and route.action in ("_sessions_post", "_say_post"):
             return self.json(503, {"error": "shutting_down"})
-        if path == "/reset":
-            return getattr(self, action)()
         try:
-            body = None if reads_no_body(self.route, path) else self.body()
+            body = None if route.no_body else self.body()
         except ValueError as e:
-            if path == "/interaction/gift":
-                return self.json(400, {"error": "invalid_payload"})
-            if commitment_match and commitment_match.group(2) == "snooze":
-                return self.json(400, {"error": "invalid_payload", "field": "minutes"})
             return self.json(400, {"error": str(e)})
         # A failure report stores nothing and closes its request, which would otherwise hold its budget until it expires.
-        failure = path == "/context/image" and isinstance(body, dict) and not any(f in body for f in IMAGE_FIELDS)
-        if self.route.observes and self.server.screen_paused() and not failure:
+        failure = path == "/context/image" and not any(f in body for f in IMAGE_FIELDS)
+        if route.observes and self.server.screen_paused() and not failure:
             return self.json(200, {"paused": True})
-        getattr(self, action)(*groups, body=body)
+        action(*groups, body=body)
 
-    # GET actions
 
     def _health(self):
         return self.json(200, {"status": "ok", "degraded": self.server.degraded, "c6_contract": C6_CONTRACT})
@@ -400,7 +366,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         read_part("tasks", "/tasks", self._tasks_read)
         read_part("task_understanding", "/task-understanding", lambda: task_understanding_http.snapshot(self.server))
         read_part("commitments", "/commitments", lambda: self._commitments_read(["armed", "triggered"]))
-        read_part("approvals", "/approvals", self._approvals_read)
+        read_part("approvals", "/approvals", lambda: (200, {"approvals": self.server.broker.pending()}))
         return self.json(200, snapshot)
 
     def _diag_observation(self, request_id):
@@ -422,7 +388,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
     def _model_settings(self):
         if self.server.models is None:
             return self.json(503, {"error": "models_unavailable"})
-        return self.json(200, {**self.server.models.public(), "mouth_ready": self.server.mouth is not None})
+        return self.json(200, self.server.models.public())
 
     def _tasks_read(self):
         if self.server.tasks is None:
@@ -433,7 +399,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self.json(*self._tasks_read())
 
     def _commitments_read(self, states):
-        """(code, body) of GET /commitments of states, None for all."""
+        """states: None for all."""
         if self.server.commitments is None:
             return 503, {"error": "no_commitments"}
         if states is not None and any(state not in TRANSITIONS for state in states):
@@ -444,12 +410,11 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self.json(*self._commitments_read(parse_qs(urlparse(self.path).query).get("state")))
 
     def _capabilities(self):
-        """?voice_speed=1 lists gsv_server's devices for voice_slow if no ask did yet, which can take seconds."""
+        """?voice_speed=1 lists the devices for voice_slow if no ask did yet, which can take seconds."""
         query = parse_qs(urlparse(self.path).query)
         return self.json(200, capabilities.collect(self.server, list_devices=query.get("voice_speed") == ["1"]))
 
     def _day_get(self):
-        """GET /day/segments, /episodes and /summary/runs of ?date=, today by default."""
         path = urlparse(self.path).path
         day = parse_qs(urlparse(self.path).query).get("date", [datetime.date.today().isoformat()])[0]
         if _query_date(day) is None:
@@ -459,9 +424,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         if path == "/summary/runs":
             return self._summary_runs(day)
         return self.json(200, {"date": day, "projects": self.server.day_segments(day)})
-
-    def _focus_get(self):
-        return self.json(200, {"focus": self.server.focus.public()})
 
     def _desktop_presence(self):
         if self.server.resetting or self.server.closing:
@@ -509,19 +471,8 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self.json(200, {**blacklist.data, "mode": blacklist.mode,
                                 "allow": {f: allow.get(f, []) for f in ALLOW_FIELDS}})
 
-    def _approvals_read(self):
-        return 200, {"approvals": self.server.broker.pending()}
-
     def _approvals(self):
-        return self.json(*self._approvals_read())
-
-    def _attention_browser(self):
-        if self.server.attention is None:
-            return self.json(503, {"error": "no_attention"})
-        summary = self.server.attention.browser_summary(midnight(), self.server.attention.clock())
-        if self.server.observation_paused():
-            summary.update(current=None, focused=False)
-        return self.json(200, summary)
+        return self.json(200, {"approvals": self.server.broker.pending()})
 
     def _diag_state(self):
         with_text = parse_qs(urlparse(self.path).query).get("with_text", ["0"])[0] == "1"
@@ -546,10 +497,9 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         until = lambda: self.server.speech is not relay
         self._sse(intents, lambda seq, timeout: registry.wait_for_intent(seq, timeout, until), snapshot=current, until=until)
 
-    # POST actions; all but the two below get the body _post read
 
-    def _hooks_disconnect(self):
-        target = self.body()["target"]
+    def _hooks_disconnect(self, body):
+        target = body["target"]
         hook_file = self.server.hook_files.get(target)
         if hook_file is None:
             return self.json(503, {"error": "hook_file_unavailable", "detail": self._hook_detail("hook_file_unavailable")})
@@ -567,8 +517,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
     def _hook_detail(self, error):
         return localized(HOOK_DETAILS, self.server.reply_language_code())[error]
 
-    def _privacy_sync(self):
-        body = self.body()
+    def _privacy_sync(self, body):
         if body.get("dry_run"):
             return self.json(200, {"dry_run": True, "counts": self.server.privacy_preview(body.get("revoke", []))})
         permissions, epoch = self.server.sync_privacy(body.get("revoke", []))
@@ -594,7 +543,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self.json(*look.ask(self.server.character_agent.semantic, self.server.egress, body))
 
     def _context_capture(self, body):
-        """POST /context/text and /context/image."""
         path = urlparse(self.path).path
         if self.server.capture is None:
             return self.json(503, {"error": "no_attention"})
@@ -615,32 +563,21 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
     def _gift(self, body):
         return self.json(*self.server.gift(body))
 
-    def _focus_post(self, body):
-        try:
-            return self.json(200, {"focus": self.server.focus_start(body["minutes"])})
-        except ValueError as error:
-            return self.json(400 if str(error) == "invalid_minutes" else 409, {"error": str(error)})
-
-    # PUT, PATCH and DELETE actions
 
     def _memory_paused_put(self):
-        found = self._memory_body()
-        if found is None:
-            return
-        memory, body = found
-        paused = body["paused"]
+        memory, paused = self.server.memory, self.body()["paused"]
+        if memory is None:
+            return self.json(503, NO_MEMORY)
         memory.set_paused(paused)
         self.json(200, {"paused": paused})
 
     def _fact_patch(self, fact_id):
-        found = self._memory_body()
-        if found is None:
-            return
-        memory, body = found
+        memory, body = self.server.memory, self.body()
+        if memory is None:
+            return self.json(503, NO_MEMORY)
         text = _fact_text(body)
         if text is None:
             return self.json(400, {"error": "invalid_text"})
-        from personal.memory import VersionConflict
         try:
             version = memory.correct(fact_id, text, expected_version=body['expected_version'])
         except VersionConflict as error:
@@ -650,9 +587,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         self.server._memories_changed([fact_id])
         self.json(200, {"version": version})
 
-    def _character_state_forget(self, cid):
-        return self.json(*self.server.forget_character_state(cid))
-
     def _character_state_delete(self):
         expected = self.body()["character_id"]
         if not expected:
@@ -660,17 +594,12 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         status, reply = self.server.reset_character_state(expected)
         return self.json(status, reply)
 
-    def _focus_delete(self):
-        if not self.server.focus_stop():
-            return self.json(409, {"error": "no_focus"})
-        return self.json(200, {"focus": None})
-
     def _attention_delete(self):
         with ExitStack() as dormant:
             attention, timeline = self._observed_stores(dormant)
             if self.server.capture is not None:
                 self.server.capture.clear()
-            trace = self.server.trace  # T1: trace events are cleared with the attention records
+            trace = self.server.trace
             deleted = sum(attention.clear_tables().values()) if attention is not None else 0
             if timeline is not None:
                 timeline.clear()
@@ -700,8 +629,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             self._deleted({"deleted": deleted, "trace_deleted": trace_deleted}, attention, timeline, trace)
 
     def _idempotent(self, run, body):
-        """With an Idempotency-Key, a repeat of the same request gets the first answer and runs nothing.
-        run() gives the (code, body) answer."""
+        """With an Idempotency-Key, a repeat of the request gets the first (code, body) and runs nothing."""
         key = self.headers.get("Idempotency-Key")
         if key is None:
             return self.json(*run())
@@ -712,13 +640,11 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         server = self.server
         with server._receipts_lock:
             receipt = server._receipts.get(key)
-            if receipt is None:
+            first = receipt is None
+            if first:
                 receipt = server._receipts[key] = {"request": request, "done": threading.Event(), "answer": None}
                 while len(server._receipts) > RECEIPTS_KEPT:
                     server._receipts.popitem(last=False)
-                first = True
-            else:
-                first = False
         if receipt["request"] != request:
             return self.json(409, {"error": "idempotency_conflict"})
         if first:
@@ -745,9 +671,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         self.json(*(receipt["answer"] or (500, {"error": "internal"})))
 
     def _sse(self, since, wait, snapshot=None, stream=None, until=None):
-        """Stream since(seq) items as `id: seq / event: <event>`; resume via Last-Event-ID.
-        stream: the buffer (/feed) whose ids are `<stream_epoch>-<seq>`, sent after a `stream` item and any
-        `reset` / `gap`. until() True ends the stream; None: only the client or a stream reset does."""
+        """stream: the /feed buffer, whose ids are `<stream_epoch>-<seq>`; until() True ends the stream."""
         try:
             raw = self.headers.get("Last-Event-ID") or parse_qs(urlparse(self.path).query).get("after", [None])[0]
             if stream is None:
@@ -760,7 +684,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         current = snapshot() if seq is None else None
         if current is not None:
             seq = current["seq"]
-        self._sse_head()
+        self._stream_head("text/event-stream; charset=utf-8")
         try:
             if current is not None:
                 self.wfile.write(("event: snapshot\ndata: " + json.dumps(current) + "\n\n").encode())
@@ -771,17 +695,14 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         except OSError:
             pass
 
-    def _sse_head(self):
+    def _stream_head(self, content_type):
         self.close_connection = True
         self.send_response(200)
-        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Content-Type", content_type)
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
 
     def _pump(self, since, wait, seq, stream, until=None):
-        """Write since(seq) items and a heartbeat every wait, until the client goes, stream resets or until() holds; ids
-        are `<stream_epoch>-<seq>`, or the bare seq when stream is None. A client reconnecting after a reset is told of
-        it."""
         epoch = None if stream is None else stream.stream_epoch
         while (stream is None or stream.stream_epoch == epoch) and not (until is not None and until()):
             for item in since(seq):

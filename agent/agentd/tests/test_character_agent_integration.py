@@ -89,7 +89,7 @@ class IntegrationTests(IntegrationFixture):
 
     def test_control_panel_switch_preserves_role_and_goals_but_isolates_native_context(self):
         first = self.server.history.conversations.list()[0]
-        goal = self.request('POST', '/agent/goals', {'title': '持续目标', 'objective': '核对资料'})[1]
+        goal = self.controller.jobs.store.create_goal('持续目标', '核对资料')
         one, _ = self.line('first native conversation')
         self.assertEqual(self.controller.store.get(one['run_id'])['conversation_id'], first['id'])
         code, second = self.request('POST', '/conversations', {})
@@ -755,7 +755,7 @@ class ScopedCancelTests(unittest.TestCase):
         h = SimpleNamespace(server=self.server, path=path, body=lambda: body,
                             json=lambda status, value: result.append((status, value)))
         result = []
-        if not import_module(owner).route(h, method, path): return 404, {'error': 'not_found'}
+        import_module(owner).route(h, method, path)
         return result[0]
 
     def job(self, conversation, running=True, scope_id=None):

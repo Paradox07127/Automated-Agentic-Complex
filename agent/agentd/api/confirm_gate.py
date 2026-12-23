@@ -1,7 +1,4 @@
-"""The native confirmation a decision sent from a surface other than the main window needs before agentd takes it.
-
-The shell names the surface in X-Surface; a request without it (agentd's own clients, the shell's native ones) is not gated.
-After the user confirmed natively the shell sends the same request again with X-Native-Confirmed: 1."""
+"""The native confirmation a dangerous decision needs when X-Surface names a surface other than the main window."""
 import json
 
 from character_agent.services.interactions import APPROVAL_LABELS
@@ -9,19 +6,19 @@ from route_registry import DECISION_PATH, INTERACTION_PATH
 
 
 def _approval(row, body):
-    """approvals: anything but a deny of a dangerous call, or a dispatch let write its workspace (body mode, else the card's)."""
+    """Anything but a deny of a dangerous call, or a dispatch that may write its workspace."""
     if body.get("decision") == "deny":
         return None
     if row["dangerous"]:
         return {"kind": "dangerous", "summary": row["tool_summary"] or row["tool_name"] or ""}
-    mode = body.get("mode") if isinstance(body.get("mode"), str) else (row["dispatch"] or {}).get("mode")
+    mode = body.get("mode") or (row["dispatch"] or {}).get("mode")
     if row["kind"] == "dispatch" and mode == "workspace_write":
         return {"kind": "workspace_write", "summary": (row["dispatch"] or {}).get("prompt") or ""}
     return None
 
 
 def _answer(row, body):
-    """Interactions: anything but a refusal of a dangerous exact-call approval."""
+    """Anything but a refusal of a dangerous exact-call approval."""
     data, answers = row["data"] or {}, body.get("answers")
     if row["kind"] != "approval" or data.get("dangerous") is not True or not isinstance(answers, dict):
         return None
@@ -36,8 +33,7 @@ def _answer(row, body):
 
 
 def confirm(server, path, body):
-    """{"kind": "dangerous" | "workspace_write", "summary"} the user must confirm before this POST, else None. A row that is
-    not pending any more is left to the route, which answers it."""
+    """What the user must confirm before this POST, else None; a row no longer pending is left to the route."""
     if (decision := DECISION_PATH.fullmatch(path)) is not None:
         row = next((a for a in server.broker.pending() if a["request_id"] == decision[1]), None)
         return None if row is None else _approval(row, body)
@@ -49,7 +45,7 @@ def confirm(server, path, body):
 
 
 def refused(handler, path):
-    """Answers 428 confirm_required and returns True when this request needs a native confirmation it lacks."""
+    """Answers 428 confirm_required and returns True when the request lacks a confirmation it needs."""
     if handler.command != "POST" or handler.headers.get("X-Surface", "main") == "main" \
             or handler.headers.get("X-Native-Confirmed") == "1":
         return False

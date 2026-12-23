@@ -20,6 +20,5 @@ def route(h, method, path):
         ident,view=source[3],source[4] if len(source)>4 else None
         if view=='image': return reply(200,service.image(ident))
         args={'offset':int(query.get('offset',['0'])[0]),'max_chars':int(query.get('max_chars',['16000'])[0])}
-        return reply(200,service.changes(ident,**args) if view=='changes' else service.read(
-            ident,**args,query=query.get('query',[None])[0],part=query.get('part',['text'])[0]))
+        return reply(200,service.read(ident,**args,query=query.get('query',[None])[0],part=query.get('part',['text'])[0]))
     except (ValueError,TypeError): return reply(400,{'error':'invalid_observation_request'})

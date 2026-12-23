@@ -1,6 +1,7 @@
-"""pi's provider credentials and default connection; every model call runs as a character kernel session."""
+"""pi's provider credentials and default connection."""
 import copy
 from pathlib import Path
+import re
 import threading
 import time
 from urllib.parse import urlparse
@@ -11,7 +12,7 @@ from fsutil import atomic_write_json
 from models.model_auth import ChatGPTAuth, RESOURCE, read_json
 import re
 
-from character_agent.harness.transport import EFFORT_LEVELS, classify_failure, failure_detail
+from character_agent.harness.transport import classify_failure, failure_detail
 from character_agent.services.providers import DEEPSEEK_BASE_URL, XAI_BASE_URL
 from infra import service_ensure
 from infra.secrets import ModelError, setting_secret
@@ -26,22 +27,18 @@ DEFAULTS = {
     "deepseek": {"model": "deepseek-flash", "base_url": DEEPSEEK_BASE_URL, **_BUDGET},
     "xai": {"model": "", "base_url": XAI_BASE_URL, **_BUDGET},
     "openai": {"model": "", "base_url": RESOURCE, **_BUDGET},
-    # Its address is agentd's --llm-url. supports_images, context_window, reasoning: Pi's defaults for a model
-    # without a catalog entry.
+    # Its address is agentd's --llm-url. The last three: Pi's defaults for a model without a catalog entry.
     "compatible": {"model": "", **_BUDGET,
                    "supports_images": False, "context_window": 128000, "reasoning": False},
-    # Another provider of Pi's catalog, named by `pi_provider`.
     "pi_catalog": {"model": "", "base_url": "", "pi_provider": "", **_BUDGET},
     "chatgpt": {"model": "", "base_url": RESOURCE, **_BUDGET},
 }
-# Services that list their own /models; Pi's offline catalog lists the others.
 LISTS_OWN_MODELS = ("compatible", "chatgpt")
 LIMITS = {"subscription_sharing_usage_limit_exceeded", "subscription_sharing_usage_unavailable"}
 
 
 def check_response(response, key, signed_in):
-    """A failed model list as a ModelError: a rejected key (signed_in: an expired account sign-in), a spent quota,
-    a rate or load limit, else model_list_unavailable; its detail is the request, the HTTP status and the service's own text."""
+    """signed_in: a rejected key is an expired account sign-in."""
     if response.is_success:
         return
     detail = failure_detail(f"GET {response.request.url} -> HTTP {response.status_code}: {response.text}", (key,))
@@ -61,8 +58,7 @@ def check_response(response, key, signed_in):
 
 
 def served_window(base_url, model):
-    """The context window an Ollama-style server at the compatible API base_url (its /v1 optional) holds model loaded
-    with, from GET /api/ps; None when that cannot be read: no such route, the model not loaded, no positive count."""
+    """The context window an Ollama-style server holds model loaded with (GET /api/ps); None when it cannot be read."""
     root = base_url.rstrip("/")
     url = (root[:-3] if root.endswith("/v1") else root) + "/api/ps"
     try:
@@ -90,8 +86,7 @@ def _read(path):
 
 class ModelSettings:
     def __init__(self, directory, secrets, llm_url=None, llm_ensurer=None):
-        """llm_url: --llm-url, the compatible API's address, None when it is off; llm_ensurer: the ServiceEnsurer that
-        starts that API before each use, or None."""
+        """llm_url: the compatible API's address, None when off; llm_ensurer: starts that API, or None."""
         self.secrets = secrets
         self.llm_url, self.llm_ensurer = llm_url, llm_ensurer
         self.directory = Path(directory)
@@ -104,13 +99,11 @@ class ModelSettings:
         self.auth = ChatGPTAuth(directory, secrets)
 
     def _load(self, start=False):
-        """(data, error, broken): error is the file's own, broken each provider whose own entry did not read, with that entry.
-        start: the read at agentd's start, before a moved --llm-url clears the compatible key."""
+        """(data, the file's own error, {provider: its entry that did not read}); start: agentd's first read."""
         error, stored, broken = None, None, {}
         try:
             stored = _read(self.path)
         except (ModelError, ValueError) as failure:
-            # Run on defaults with model calls disabled until the file reads again or save() rewrites it.
             error = str(failure) if isinstance(failure, ModelError) else "settings_unreadable"
         defaults = {"provider": "chatgpt", "backends": copy.deepcopy(DEFAULTS)}
         data = copy.deepcopy(defaults)
@@ -124,16 +117,13 @@ class ModelSettings:
                     if not isinstance(saved, dict) or not isinstance(saved.get("key_refs", {}), dict) or any(
                             field in saved and type(saved[field]) is not type(config[field]) for field in config) or not isinstance(
                             saved.get("key_url"), (str, type(None))):
-                        # This entry stays at its defaults and only its provider is off; the others load and stay usable.
                         broken[provider] = saved
                         continue
                     config.update({field: saved[field] for field in fields if field in saved})
                     if "key_refs" in config:
-                        # Keys live in the secret store under names save() made.
                         config["key_refs"] = {slot: ref for slot, ref in config["key_refs"].items()
                                               if isinstance(ref, str) and ref.startswith("provider-")}
                         if provider == "compatible" and start:
-                            # A key saved without its address: the start's own, as the move check right after sees it.
                             config.setdefault("key_url", self.llm_url)
             if not isinstance(data["provider"], str) or data["provider"] not in DEFAULTS:
                 data["provider"], error = defaults["provider"], error or "settings_unreadable"
@@ -155,7 +145,6 @@ class ModelSettings:
         return {**data, "backends": {**data["backends"], **copy.deepcopy(broken)}}
 
     def _unreadable(self):
-        """The code that keeps the saved provider from use: the file's own error, or its entry not reading."""
         return self.error or ("settings_unreadable" if self.data["provider"] in self.broken else None)
 
     def _key(self, provider, config):
@@ -179,8 +168,7 @@ class ModelSettings:
             return data
 
     def public(self):
-        """key_cleared, only while true: a moved address removed the key saved for the old one (clear_key), or
-        withholds it this run, and no key was saved for that provider since."""
+        """key_cleared, only while true: a moved address dropped or withholds the key saved for the old one."""
         self._recover()
         data = self.snapshot()
         for config in data["backends"].values():
@@ -191,12 +179,7 @@ class ModelSettings:
                 **({"key_cleared": True} if cleared else {})}
 
     def save(self, body):
-        """A body with `api_key` or `clear_key` and none of the connection's fields (`pi_provider` picks Pi's catalog slot; unknown
-        keys are ignored) writes that one key slot,
-        leaving the active provider and Pi's catalog choice as they are; any other body also makes its provider the active one.
-        Answers public() with key_cleared: a new address dropped the key saved for the old one."""
-        if not isinstance(body, dict) or body.get("provider") not in DEFAULTS:
-            raise ModelError("invalid_provider")
+        """A body with only a key writes that key slot; any other also makes its provider the active one."""
         provider = body["provider"]
         key_only = ("api_key" in body or body.get("clear_key") is True) and not any(key in body for key in (
             "model", "base_url", "max_output_tokens", "reasoning_effort", "supports_images", "context_window", "reasoning"))
@@ -207,10 +190,8 @@ class ModelSettings:
                 try:
                     _read(self.path)
                 except ModelError:
-                    # It cannot be opened: a save would write defaults over every provider in it.
                     raise ModelError(self.error) from None
                 except ValueError:
-                    # Past reading: kept aside below, and the file then holds this save on the defaults.
                     damaged = True
             updated = copy.deepcopy(self.data)
             config = updated["backends"][provider]
@@ -222,14 +203,13 @@ class ModelSettings:
                     raise ModelError("invalid_pi_provider")
                 slot = name
                 if name != config["pi_provider"] and not key_only:
-                    # Model ids belong to one provider.
                     config.update(pi_provider=name, model="")
             key_value, moved = None, False
             if provider == "compatible" and "base_url" in body:
                 raise ModelError("invalid_base_url")
             for key in ("model", "base_url", "api_key"):
                 if key in body:
-                    if not isinstance(body[key], str) or len(body[key]) > (8192 if key == "api_key" else 1024):
+                    if len(body[key]) > (8192 if key == "api_key" else 1024):
                         raise ModelError("invalid_" + key)
                     if key == "api_key":
                         key_value = body[key].strip()
@@ -237,12 +217,10 @@ class ModelSettings:
                         config[key] = body[key].strip()
             if "max_output_tokens" in body:
                 budget = body["max_output_tokens"]
-                if type(budget) is not int or not 128 <= budget <= 32768:
+                if not 128 <= budget <= 32768:
                     raise ModelError("invalid_output_budget")
                 config["max_output_tokens"] = budget
             if "reasoning_effort" in body:
-                if body["reasoning_effort"] not in ("", *EFFORT_LEVELS):
-                    raise ModelError("invalid_reasoning_effort")
                 config["reasoning_effort"] = body["reasoning_effort"]
             if provider == "compatible" and "supports_images" in body:
                 if type(body["supports_images"]) is not bool:
@@ -264,7 +242,6 @@ class ModelSettings:
             if provider == "deepseek":
                 config["base_url"] = DEEPSEEK_BASE_URL
             if provider == "pi_catalog":
-                # Pi's catalog has each provider's address; a key goes to the chosen provider's own slot.
                 if key_value is not None and not slot:
                     raise ModelError("invalid_pi_provider")
                 config["base_url"] = ""
@@ -297,14 +274,13 @@ class ModelSettings:
             if key_value is not None:
                 self._cleared.discard(provider)
             if key_value is not None and provider in self._moved:
-                self._moved.discard(provider)  # a key saved now is for this run's address
+                self._moved.discard(provider)
                 if provider == "compatible" and self.key_saved:
                     self.key_saved()
         return {**self.public(), "key_cleared": moved and bool(old_ref)}
 
     def clear_key(self, slot):
-        """Remove the key saved in slot, a provider id of DEFAULTS; False, removing nothing, while the file or slot's
-        entry does not read: then the key saved there is not used this run, and the next start decides."""
+        """False, removing nothing, while slot's entry does not read: its key is then not used this run."""
         with self.lock:
             if self.error or slot in self.broken:
                 self._moved.add(slot)
@@ -336,8 +312,7 @@ class ModelSettings:
         return provider, config, key
 
     def llm_ready(self, cancelled=lambda: False, timeout=None):
-        """Whether the compatible API can take a request: True without an ensurer, else once its ensure answered
-        ready within timeout seconds (None: the ensure's own limit). False soon after cancelled() turns true."""
+        """timeout: seconds, None for the ensure's own limit. False soon after cancelled() turns true."""
         if self.llm_ensurer is None:
             return True
         self.llm_ensurer.request()
@@ -347,15 +322,13 @@ class ModelSettings:
             waited = time.monotonic()
             if self.llm_ensurer.wait_ready(step):
                 return True
-            # wait_ready answers False before its timeout only once the ensure ended without ready; half a step
-            # leaves room for timer slack.
+            # wait_ready answers False before its timeout only once the ensure ended without ready.
             if time.monotonic() >= deadline or time.monotonic() - waited < step / 2:
                 return False
         return False
 
     def catalog(self, pi_models):
-        """{providers, models} of the saved service. Pi's providers: `pi_models(Pi provider id or None)`, the SDK's
-        offline catalog. A compatible API or ChatGPT: its own /models, without Pi's providers or model capabilities."""
+        """pi_models(Pi provider id or None): the SDK's offline catalog."""
         self._recover()
         with self.lock:
             if self._unreadable():

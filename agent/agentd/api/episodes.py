@@ -1,4 +1,3 @@
-"""/episodes and /summary/runs."""
 import datetime
 import json
 import re
@@ -11,12 +10,11 @@ from sessions import threads
 from infra.localtime import wall
 
 EPISODE_ID = re.compile(r"[0-9]{1,18}")
-DAY_THREADS = 6  # threads GET /episodes?date= lists at most
+DAY_THREADS = 6
 RUN_KINDS = ("memory_extract", "observation_interpret", "observation_vision", "user_vision", "proactive_decide", "facing_decide", "observation_brief", "review", "conversation")
 
 
 def _episode_json(episode):
-    """An episode of Episodes.day() or get() as GET /episodes lists it."""
     number = {}
     for thread in episode['threads']:
         for ref in thread.get('evidence', []):
@@ -33,26 +31,20 @@ def _episode_json(episode):
 
 
 def _thread_json(thread):
-    """A thread of threads.merge() as GET /episodes?date= lists it: status only when threads.STATES names it, progress
-    only while it is not done."""
     status = thread["status"] if thread["status"] in threads.STATES else None
-    return {"session": thread["session"], "yours_minutes": round(thread["yours_time"] / 60),
-            "agent_minutes": round(thread["agent_time"] / 60), "status": status,
+    return {"session": thread["session"], "status": status,
             "progress": thread["progress"] if status not in (None, "done") else None}
 
 
 class EpisodesMixin:
     def _stored_episodes(self, read=False):
-        """The open episodes; with chat and the daily brief off, the store's for this request alone, read through the
-        lists with read; None without one."""
+        """With chat and the daily brief off, the store's, for this request alone; read: through the lists."""
         server = self.server
         if server.episodes is not None or server.memory is None:
             return server.episodes
         return Episodes(server.memory.db, lock=server.memory.lock, blacklist=server.stored_blacklist() if read else None)
 
     def _episodes_day(self, day):
-        """GET /episodes?date=:the episodes that start on day, only with page text consent, and the threads of
-        the day's permitted session summaries."""
         episodes = self._stored_episodes(read=True)
         if episodes is None:
             return self.json(503, {"error": "no_episodes"})
@@ -69,8 +61,6 @@ class EpisodesMixin:
         self.json(200, {"date": day, "enabled": True, "episodes": rows, "threads": [_thread_json(t) for t in merged]})
 
     def _episode_evidence(self, raw_id):
-        """GET /episodes/<id>/evidence:the evidence the episode's memory run was given, while the run's
-        detail is kept, and the run's receipt."""
         server = self.server
         if server.episodes is None:
             return self.json(503, {"error": "no_episodes"})
@@ -97,8 +87,6 @@ class EpisodesMixin:
         self.json(410, {"error": "evidence_expired"})
 
     def _summary_runs(self, day):
-        """GET /summary/runs?date=&kinds=:the receipts of the runs that started on day, newest first, without
-        any input or output text."""
         kinds = parse_qs(urlparse(self.path).query).get("kinds", ["memory_extract"])[0].split(",")
         if any(kind not in RUN_KINDS for kind in kinds):
             return self.json(400, {"error": "invalid_kinds"})
@@ -112,7 +100,6 @@ class EpisodesMixin:
                                                for run in runs]})
 
     def _episode_delete(self, episode_id):
-        """DELETE /episodes/<id>:one episode, and the consolidated facts it is evidence of."""
         episode_id = int(episode_id)
         server = self.server
         episodes = self._stored_episodes()
@@ -120,8 +107,7 @@ class EpisodesMixin:
             return self.json(503, {"error": "no_episodes"})
         if not episodes.delete([episode_id]):
             return self.json(404, {"error": "unknown_episode"})
-        facts = server._forget_derived([episode_id])  # publishes memory deleted for each
-        # The reports that read it or an episode of the batch the facts took with it.
+        facts = server._forget_derived([episode_id])
         briefs = getattr(server.character_agent, "observation_briefs", None)
         if briefs is not None:
             briefs.forget_gone_episodes()

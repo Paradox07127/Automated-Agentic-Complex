@@ -1,4 +1,3 @@
-"""POST /hook/claude, POST /approvals/<id>/decision, and the session scope of an approval rule."""
 import os
 from pathlib import Path
 import re
@@ -12,8 +11,8 @@ from tool_gateway.policy import POLICY
 
 DENY_MESSAGE = "Denied on the desktop character approval card."
 # decide() refusals that a different request body could fix: 400 rather than 409
-BAD_DECISIONS = {"invalid_decision", "invalid_mode", "unsupported_mode", "scope_unavailable"}
-MESSAGE_MAX = 500  # characters of the reason a deny may carry
+BAD_DECISIONS = {"unsupported_mode", "scope_unavailable"}
+MESSAGE_MAX = 500
 
 
 def _broad_rule(content):
@@ -29,7 +28,7 @@ def _broad_directory(directory):
 
 
 def session_scope(suggestions):
-    """A card's session scope from an event's session-only permission updates; None when there are none."""
+    """A card's session scope from an event's session-only permission updates; None when there is none to offer."""
     if not suggestions:
         return None
     if any(not r["toolName"].strip() or _broad_rule(r.get("ruleContent", ""))
@@ -40,7 +39,6 @@ def session_scope(suggestions):
     directories = [d for s in suggestions if s["type"] == "addDirectories" for d in s["directories"]]
     if any(_broad_directory(d) for d in directories):
         return None
-    # detail names every rule and directory the updates grant, beside acceptEdits too
     detail = "; ".join(rules + directories) or None
     kind = "all_edits" if any(s["type"] == "setMode" for s in suggestions) else "rule"
     return {"kind": kind, "detail": detail, "updates": suggestions}
@@ -50,7 +48,7 @@ class HooksMixin:
     def _hook(self, path, event, body):
         registry, broker = self.server.registry, self.server.broker
         if not plugins.on("coding_sessions") and not self.server.own_session(event):
-            return self.json(200, {})  # only coding sessions watches the user's own sessions
+            return self.json(200, {})
         self.server.hook_seen[path.rsplit("/", 1)[1]] = time.time()
         if registry.is_replay(event):
             return self.json(200, {})
@@ -67,8 +65,7 @@ class HooksMixin:
             return self.json(200, {})
         own = self.server.sessions.native_ids().get(event.session_id) if self.server.sessions else None
         if own and "agentd_origin" in body:
-            # The user's approval hook (the forwarder adds agentd_origin) fires beside the session's own http hook,
-            # which brings this request too; no decision here leaves it to that one card.
+            # The user's own approval hook fired beside the session's http hook, which brings the same request.
             return self.json(200, {})
         self.server.record_agent_event(event, body)
         if self.server.closing:
@@ -95,19 +92,15 @@ class HooksMixin:
             request.status, "allow" if decision == "allow_session" else decision)
         registry.approval_resolved(event.key, request.request_id, outcome)
         self.server.presence_feed.poke()
-        message = None
-        if decision == "deny":
-            message = DENY_MESSAGE + (f" Reason from the user: {request.message}" if request.message else "")
         if decision is None:
             # No decision: Claude shows its native permission dialog.
             return self.json(200, {})
         verdict = {"behavior": decision}
         if decision == "allow_session":
             verdict = {"behavior": "allow", "updatedPermissions": request.session_scope["updates"]}
-        if message:
-            verdict["message"] = message
-        self.json(200, {"hookSpecificOutput": {"hookEventName": "PermissionRequest",
-                                                "decision": verdict}})
+        elif decision == "deny":
+            verdict["message"] = DENY_MESSAGE + (f" Reason from the user: {request.message}" if request.message else "")
+        self.json(200, {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": verdict}})
 
     def _peer_closed(self):
         # A non-blocking peek, not select(): select() raises on a descriptor past FD_SETSIZE (1024).
@@ -124,7 +117,7 @@ class HooksMixin:
 
     def _decision(self, request_id, body):
         message = (body.get("message") or "").strip()[:MESSAGE_MAX] or None
-        ok, reason = self.server.broker.decide(request_id, body.get("generation"), body.get("decision"),
+        ok, reason = self.server.broker.decide(request_id, body["generation"], body["decision"],
                                                body.get("mode"), message)
         if ok:
             return self.json(200, {"ok": True})

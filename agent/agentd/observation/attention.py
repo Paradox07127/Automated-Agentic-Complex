@@ -79,8 +79,6 @@ class AttentionStore:
         self._input_at = None  # time of the latest input a heartbeat read
         self._ring = collections.deque()  # {"ts", SENSED fields, "category"}, oldest first
         self._last_inputs = collections.deque()  # (beat ts, time of that beat's latest input), oldest first
-        self._browser_metrics = None  # for the UI only, never persisted or sent to the model
-        self._browser_samples = 0
         self._front = (None, None)  # (timestamp, bundle_id) of the latest scrubbed front app
         self._hidden_front_wid = None
         self.typed_generation = 0  # +1 at each clear: a batch checked before it keeps no typed text
@@ -223,7 +221,6 @@ class AttentionStore:
             if was_allowed != allowed:
                 self._browser_after = ts
             if not allowed:
-                self._browser_metrics = None
                 if was_allowed and (last := self._last("browser")) is not None:
                     # End even an audible interval at the OS boundary, without waiting for Chrome.
                     self._heartbeat("browser", ts, {**last[3], "window_focused": False,
@@ -393,18 +390,6 @@ class AttentionStore:
                     {"url_host": host, "title": title, "audible": audible, **ids,
                      "window_focused": message.get("window_focused", True), "visible": message.get("visible", True)}
                 self._heartbeat("browser", ts, data, WEB_PULSE)
-                if not data["window_focused"] or hidden:
-                    self._browser_metrics = None
-            elif kind == "metrics":
-                current = self._last("browser")
-                if (not hidden and current is not None
-                        and 0 <= ts - (current[1] + current[2]) <= WEB_PULSE
-                        and current[3]["window_focused"] and current[3]["visible"]
-                        and all(ids[k] is not None and ids[k] == current[3].get(k) for k in IDENTITY)
-                        and host == current[3].get("url_host")
-                        and (self._browser_metrics is None or ts >= self._browser_metrics["ts"])):
-                    self._browser_metrics = {"ts": ts, "url_host": host, "title": title, **ids, "metrics": message["metrics"]}
-                    self._browser_samples += 1
             elif not hidden and generation in (None, self.context_generation) \
                     and (kind == "selection_cleared" or not self._secure):
                 text = "" if kind == "selection_cleared" else message["text"][:TEXT_MAX]
@@ -617,30 +602,6 @@ class AttentionStore:
             rows = self._range("afk", since, until)
         return [(a, b, data["status"]) for a, b, data in rows]
 
-    def browser_summary(self, since, until):
-        summary = self.summary(since, until, "domain")
-        with self.lock:
-            latest = self._last("browser")
-            metrics = self._browser_metrics
-            connected = latest is not None and 0 <= until - (latest[1] + latest[2]) <= WEB_PULSE
-            focused = bool(connected and latest[3]["window_focused"] and latest[3]["visible"])
-            current = None
-            if (focused and self.browser_capture_allowed() and metrics is not None and 0 <= until - metrics["ts"] <= 15
-                    and all(metrics.get(k) == latest[3].get(k) for k in IDENTITY)
-                    and not self.blacklist.hides(metrics)):
-                current = {"at": metrics["ts"], "url_host": metrics["url_host"], **metrics["metrics"]}
-            rows = self._range("browser", since, until)
-            runs = []
-            for _, _, data in rows:
-                if (not data["window_focused"] or not data["visible"]
-                        or not data.get("url_host") or data.get("url_host") == HIDDEN["app"] or self.blacklist.hides(data)):
-                    continue
-                key = tuple(data.get(k) for k in ("browser_session", "tab_id", "document_id", "url_host"))
-                if not runs or runs[-1] != key:
-                    runs.append(key)
-            return {**summary, "connected": connected, "focused": focused, "current": current,
-                    "page_switches": max(0, len(runs) - 1), "samples_received": self._browser_samples}
-
     def presence(self):
         """("active" | "afk", seconds in it up to the latest beat); None when beats stopped."""
         with self.lock:
@@ -717,8 +678,6 @@ class AttentionStore:
             self._open_flush_ts = float("-inf")
             self._ring = collections.deque(e for e in self._ring if e["ts"] < cutoff)
             self._last_inputs = collections.deque(e for e in self._last_inputs if e[0] < cutoff)
-            self._browser_metrics = None
-            self._browser_samples = 0
         return events, context
 
     def delete_hidden(self, hides):
@@ -726,8 +685,6 @@ class AttentionStore:
         with self.lock:
             self._flush_open()
             self.context_generation += 1
-            if self._browser_metrics is not None and hides(self._browser_metrics):
-                self._browser_metrics = None
             rows = self.db.execute("SELECT id, data FROM events WHERE bucket IN ('window', 'focus', 'browser')")
             events = [(rowid,) for rowid, data in rows.fetchall() if hides(json.loads(data))]
             rows = self.db.execute("SELECT id, url_host, title FROM context")
@@ -765,8 +722,6 @@ class AttentionStore:
             self._has_pending_raw_near = False
             self._ring.clear()
             self._last_inputs.clear()
-            self._browser_metrics = None
-            self._browser_samples = 0
         return deleted
 
     def clear_browser_text(self, dry=False):
@@ -820,23 +775,3 @@ def _raw_window(event):
     """Its window title is judged as the title."""
     return {"app": event.get("app"), "bundle_id": event.get("bundle_id"), "url_host": event.get("url_host"),
             "title": event.get("window")}
-
-
-# UI-only numbers: no page strings or media URLs are accepted
-def number(value, maximum, nullable=True):
-    return (nullable and value is None) or ((type(value) is int or type(value) is float and math.isfinite(value))
-                                            and 0 <= value <= maximum)
-
-
-def valid_metrics(value):
-    if not isinstance(value, dict) or set(value) != {"scroll_percent", "max_scroll_percent", "media", "tab_count", "audible_tab_count"}:
-        return False
-    if not all(number(value[k], 100) for k in ("scroll_percent", "max_scroll_percent")):
-        return False
-    if not all(type(value[k]) is int and 0 <= value[k] <= 100000 for k in ("tab_count", "audible_tab_count")):
-        return False
-    m = value["media"]
-    return m is None or (isinstance(m, dict) and set(m) == {"kind", "state", "position_s", "duration_s", "playback_rate", "muted"}
-        and m["kind"] in ("video", "audio") and m["state"] in ("playing", "paused", "ended", "buffering")
-        and number(m["position_s"], 31536000) and number(m["duration_s"], 31536000)
-        and number(m["playback_rate"], 16, nullable=False) and type(m["muted"]) is bool)

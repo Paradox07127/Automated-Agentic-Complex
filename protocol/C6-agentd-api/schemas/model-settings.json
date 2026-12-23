@@ -277,9 +277,6 @@
       "additionalProperties": false
     },
     "error": {},
-    "mouth_ready": {
-      "type": "boolean"
-    },
     "key_cleared": {
       "type": "boolean"
     }
@@ -288,8 +285,7 @@
     "provider",
     "backends",
     "chatgpt",
-    "error",
-    "mouth_ready"
+    "error"
   ],
   "additionalProperties": false,
   "examples": [
@@ -362,8 +358,7 @@
           }
         ]
       },
-      "error": null,
-      "mouth_ready": true
+      "error": null
     }
   ]
 }

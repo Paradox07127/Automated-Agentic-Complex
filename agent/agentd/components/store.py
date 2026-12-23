@@ -1,6 +1,4 @@
-"""Installed components under the store dir: <store>/<id>/<version>/ is a C11 component directory (component.json and
-payload/), <store>/installed.json maps each installed id to its version, and an install downloads and unpacks under
-<store>/.staging/<id>-<version>/ before it is renamed into place."""
+"""<store>/<id>/<version>/ is a C11 component directory, <store>/installed.json maps each id to its version."""
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 import json
@@ -21,10 +19,10 @@ LOG = logging.getLogger(__name__)
 INSTALLED = "installed.json"
 LOCK = ".lock"  # held around each read-modify-write of installed.json and each move into the store
 STAGING = ".staging"
-ASIDE = ".replaced-"  # prefix of a copy set aside under the lock, deleted after it
+ASIDE = ".replaced-"
 ARCHIVE = "component.tar.gz"
 UNPACKED = "component"
-POLL_S = 0.1  # how often a job reads its download's state
+POLL_S = 0.1
 
 
 @dataclass
@@ -44,13 +42,12 @@ class Job:
 
 
 def _download_reason(reason):
-    """A job reason for a BaseModel failure reason."""
     kind = reason.partition(":")[0]
     return {"sha256": "sha256", "download": "download", "unpack": "archive", "disk_space": "disk_space"}.get(kind, reason)
 
 
 def _remove(path):
-    """Removes the directory or file at path; a link is removed itself. What another process holds open stays."""
+    """A link is removed itself; what another process holds open stays."""
     if path.is_symlink() or path.is_file():
         path.unlink(missing_ok=True)
     else:
@@ -58,8 +55,6 @@ def _remove(path):
 
 
 class Store:
-    """root: the store dir; opener and free_space go to the BaseModel downloader."""
-
     def __init__(self, root, opener=None, free_space=None):
         self.root = Path(root)
         self._opener = opener
@@ -88,8 +83,7 @@ class Store:
         sync_directory(self.root)
 
     def clean(self):
-        """At startup: removes the staging dir, the store's set-aside copies and every component directory
-        installed.json does not name; nothing in a directory without installed.json, which may not be a store."""
+        """At startup; nothing in a directory without installed.json, which may not be a store."""
         if not (self.root / INSTALLED).is_file():
             return
         with self._locked():
@@ -109,8 +103,7 @@ class Store:
                         _remove(version)
 
     def installed(self):
-        """[{id, version, bytes, files, platform, broken}] of installed.json; broken: None, or why the directory does
-        not hold that component ("missing", "manifest", "manifest:<field>"), in which case the other fields are None."""
+        """broken: None, or why the directory does not hold that component; the other fields are then None."""
         out = []
         for id, version in sorted(self._read().items()):
             item = {"id": id, "version": version, "bytes": None, "files": None, "platform": None, "broken": None}
@@ -137,7 +130,6 @@ class Store:
         return path if path is not None and path.is_dir() else None
 
     def versions(self):
-        """{id: version} of installed.json."""
         return dict(self._read())
 
     def jobs(self):
@@ -145,7 +137,7 @@ class Store:
             return [job.wire() for job in self._jobs.values() if not job.cancelled]
 
     def install(self, entry):
-        """Starts installing an index entry on a thread; False while an install of its id runs."""
+        """False while an install of its id runs."""
         with self._lock:
             running = self._jobs.get(entry["id"])
             if running is not None and running.thread.is_alive():
@@ -158,9 +150,7 @@ class Store:
         return True
 
     def cancel(self, id):
-        """Stops a running install of id: its download stops at the next block (a check or unpack under way finishes
-        first), its staging is deleted and it installs nothing unless it had already moved into place; it is no longer
-        listed, and a new install of id is busy until it has stopped. False when none runs."""
+        """False when none runs. It installs nothing unless it had already moved into place."""
         with self._lock:
             job = self._jobs.get(id)
             if job is None or job.cancelled or not job.thread.is_alive():
@@ -169,9 +159,7 @@ class Store:
         return True
 
     def remove(self, id, release=None):
-        """Cancels a running install of id, drops id from installed.json and sets its directory aside, then deletes
-        that; False when it is not installed. release(): called once installed.json no longer names id and before its
-        directory moves, for the processes that hold its files to stop."""
+        """release(): stops the processes that hold its files, once installed.json no longer names id."""
         with self._locked():
             installed = self._read()
             if id not in installed:
@@ -187,9 +175,8 @@ class Store:
             left = Path(tempfile.mkdtemp(prefix=ASIDE, dir=self.root))
             try:
                 (self.root / id).rename(left / id)
-            except OSError:  # gone, or a file in it held open where that blocks a rename: deleted in place
+            except OSError:
                 _remove(self.root / id)
-        # What a running process still holds open stays until clean() at the next start.
         _remove(left)
         return True
 
@@ -221,7 +208,7 @@ class Store:
             self._set(job, "failed", reason=reason)
 
     def _download(self, job, entry, staging):
-        """Downloads and unpacks entry's archive into staging/component; None, or why it failed."""
+        """None, or why it failed."""
         manifest = load_manifest({"version": entry["version"], "files": [
             {"name": ARCHIVE, "url": entry["url"], "sha256": entry["sha256"], "bytes": entry["bytes"],
              "unpack": UNPACKED}]})
@@ -238,7 +225,7 @@ class Store:
         return _download_reason(state.reason) if state.name == "failed" else None
 
     def _place(self, job, entry, unpacked):
-        """Checks the unpacked component is one and moves it to <store>/<id>/<version>; None, or why not."""
+        """None, or why not."""
         self._set(job, "verifying")
         try:
             json.loads((unpacked / "component.json").read_bytes())
@@ -278,8 +265,7 @@ class Store:
 
 
 def _manifest_problem(doc):
-    """None when doc is a component.json whose platform, files and bytes installed() can list, else "manifest" or
-    "manifest:<field>"."""
+    """Why installed() cannot list doc, or None."""
     if not isinstance(doc, dict):
         return "manifest"
     if doc.get("platform") not in PLATFORMS:

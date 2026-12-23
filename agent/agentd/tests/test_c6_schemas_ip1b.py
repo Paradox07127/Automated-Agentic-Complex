@@ -127,8 +127,6 @@ class IP1bSchemaTest(unittest.TestCase):
         triggered = commitments._move(due, "triggered", time.time())
         self.answer("commitment.json", "POST", f"/commitments/{due}/seen", {"revision": triggered["revision"]})
         self.answer("commitment.json", "POST", f"/commitments/{first['id']}/cancel")
-        self.answer("focus.json", "POST", "/focus", {"minutes": 25})
-        self.answer("focus.json", "DELETE", "/focus")
         self.server._proactive_lines.append("line-1")
         self.answer("feedback.json", "POST", "/feedback", {"line_id": "line-1", "value": "useful"})
 
@@ -154,7 +152,6 @@ class IP1bSchemaTest(unittest.TestCase):
     def test_trace_routes(self):
         self.server.trace.emit("gate.decided", TRACE, turn_id="tr1", turn_generation=1, attrs={"decision": "speak"})
         self.answer("trace-events-page.json", "GET", "/trace/decisions", nonempty=("events",))
-        self.answer("trace-events-page.json", "GET", "/trace/export", nonempty=("events",))
         self.answer("trace-turn.json", "GET", f"/trace/turns/{TRACE}", nonempty=("events",))
 
     def test_episode_routes(self):
@@ -189,7 +186,6 @@ class IP1bSchemaTest(unittest.TestCase):
         delivery = deliveries.list(cursor=None, limit=50)["deliveries"][0]
         # The delivered task, not the first row: the seeded job and task may share a created_at clock tick.
         task = delivery["canonical_task_id"]
-        self.answer("agent-task.json", "GET", f"/agent/tasks/{task}")
         self.answer("agent-task.json", "GET", f"/agent/tasks/{task}/steps")
         self.answer("agent-task-files.json", "GET", f"/agent/tasks/{task}/files")
         self.answer("agent-deliveries.json", "GET", "/agent/deliveries", nonempty=("deliveries",))
@@ -202,11 +198,7 @@ class IP1bSchemaTest(unittest.TestCase):
                     {"expected_revision": delivery["revision"], "generation": delivery["generation"],
                      "delivery_id": delivery["delivery_id"]})
 
-    def test_agent_goal_job_and_interaction_routes(self):
-        goal = self.answer("agent-goal.json", "POST", "/agent/goals", {"title": "月报", "objective": "每月整理"},
-                           status=201)
-        self.answer("agent-goal.json", "POST", f"/agent/goals/{goal['goal_id']}",
-                    {"expected_version": goal["revision"], "state": "paused"})
+    def test_agent_job_and_interaction_routes(self):
         job = self.agent.jobs.store.list()[0]
         self.answer("agent-job.json", "GET", f"/agent/jobs/{job['job_id']}")
         # Its run holds a character task, so cancelling the task cancels the job.

@@ -1,5 +1,3 @@
-"""Capability snapshot: what agentd's existing state says each feature can do, probing nothing but the one device listing
-an ask with list_devices runs (VoiceSpeed)."""
 from infra import plugins
 from infra.localtime import wall
 
@@ -34,26 +32,24 @@ def voice(server):
     state = server.voice.state()
     reason = state.reason
     if server.speech is None:
-        return item("unavailable", reason or "no_tts")  # NoVoice's reason: not configured, plug-in off, unsupported
+        return item("unavailable", reason or "no_tts")
     if reason is not None and reason.startswith(("base_absent", "base_downloading", "base_failed:", "probe:base_not_ready")):
-        return item("unavailable", reason)  # her engine's base model is not on disk yet
+        return item("unavailable", reason)
     if server.muted:
         return item("configured", "muted")
     if reason is not None and reason.startswith(("engine_failed:", "probe:engine_failed")):
-        return item("degraded", reason)  # the local engine's processes failed; the next clause starts them again
+        return item("degraded", reason)
     failed, last = server._speech_failed, server._tts_last
     # _speech_failed stays set; only a failure that is still the latest speech outcome counts.
     if failed and failed["reason"] and last and last["at"] == failed["at"]:
         return item("degraded", failed["reason"])
-    if state.state == "unreachable":  # the service could not be started or reached; the next speech tries again
+    if state.state == "unreachable":
         return item("degraded", reason)
     return item("ready")
 
 
 def collect(server, list_devices=False):
-    """GET /capabilities body: {"items": {name: {"state", "reason"}}, "plugins", "voice_slow", "at"}; voice_slow is
-    whether the local voice engine would be slow here, None while unknown or without one. Reads only server's existing
-    state; list_devices lets voice_slow list the devices once if no ask did yet."""
+    """voice_slow: None while unknown or without a local engine; list_devices lets it list the devices once."""
     models = server.models
     items = {
         "generation": item("unknown", "not_running") if models is None else generation(models),

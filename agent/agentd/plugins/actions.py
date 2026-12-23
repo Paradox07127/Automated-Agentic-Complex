@@ -1,5 +1,4 @@
-"""A user plug-in's action run as one line of hers: its prompt with the plug-in's settings filled in, plus what the user
-handed over. The turn offers no tool and writes no memory (character_agent.integration turn_mode)."""
+"""A user plug-in's action as one line of hers; the turn offers no tool and writes no memory."""
 import re
 
 from plugins.manifest import text as pick
@@ -17,7 +16,6 @@ def _quote(value):
 
 
 def run(server, plugin_id, action_id, typed=None, quote=None, look_window=None):
-    """(status, body): what server.say answers, or the refusal of a plug-in that cannot run or an input not handed over."""
     store = server.user_plugins
     found = store.installed(plugin_id)
     if found is None:

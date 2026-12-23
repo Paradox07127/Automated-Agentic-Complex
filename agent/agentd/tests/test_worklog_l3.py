@@ -142,9 +142,9 @@ class ReadersTest(ServerFixture):
         status, body = self.request("GET", f"/episodes?date={DAY}")
         self.assertEqual(status, 200)
         self.assertEqual(body["threads"], [
-            {"session": "修 HostLink 断线", "yours_minutes": 30, "agent_minutes": 30, "status": "needs_you",
+            {"session": "修 HostLink 断线", "status": "needs_you",
              "progress": "等你批准权限"},
-            {"session": "换 agentd 端口", "yours_minutes": 0, "agent_minutes": 30, "status": "ongoing",
+            {"session": "换 agentd 端口", "status": "ongoing",
              "progress": "重跑测试"}])
 
 

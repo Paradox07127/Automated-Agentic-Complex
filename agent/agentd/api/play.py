@@ -1,10 +1,4 @@
-"""GET /play/blackjack, POST /play/blackjack/start, /act, /shop and /leave, and the shell's POST /play/blackjack/receipts:
-the game of twenty-one in server.card_table. Each step, a route's or one the table takes by itself (a choice timed out,
-her lone turn, her shop step, the shop's end), goes out as a /feed `blackjack` event {cause, game} carrying the new
-snapshot, and its events go to the card table's director (play/director.py): her face, her gaze, her table actions and
-the cards; starting a game opens the table room, whose receipt starts its first round, and leaving or ending it closes
-the room (play/seat.py). When she buys
-a relic that raises her cap she says one line about it, written as her other lines are."""
+"""The card table's routes; each step goes out as a /feed `blackjack` event and to her table director."""
 import secrets
 import threading
 
@@ -38,30 +32,20 @@ def route(h, method, path):
             h.json(400, {"error": "invalid_receipt"})
         else:
             h.json(200, {"applied": seat(h.server).receipt(payload)})
-    elif path == "/play/blackjack/shop":
-        payload = h.body()
-        try:
-            body, rev = table.shop(payload["action"], payload.get("slot"), payload.get("choice"))
-            h.json(200, body)
-            _stepped(h.server, body, "shop", rev)
-        except NoGame:
-            h.json(409, {"error": "no_game"})
-        except IllegalAction:
-            h.json(409, {"error": "illegal_action"})
     else:
+        payload, cause = h.body(), path.rpartition("/")[2]
         try:
-            body, rev = table.act(h.body()["action"])
-            h.json(200, body)
-            _stepped(h.server, body, "act", rev)
+            body, rev = table.act(payload["action"]) if cause == "act" \
+                else table.shop(payload["action"], payload.get("slot"), payload.get("choice"))
         except NoGame:
-            h.json(409, {"error": "no_game"})
+            return h.json(409, {"error": "no_game"})
         except IllegalAction:
-            h.json(409, {"error": "illegal_action"})
-    return True
+            return h.json(409, {"error": "illegal_action"})
+        h.json(200, body)
+        _stepped(h.server, body, cause, rev)
 
 
 def director(server, timer=threading.Timer):
-    """The server's card table director, made at its first use."""
     if getattr(server, "card_director", None) is None:
         server.card_director = Director(server.registry.publish_event, server._trace, lambda action, trace_id: _perform(server, action, trace_id),
                                         lambda: server.turn_generation, new_trace_id, server.spatial.dancing, timer)
@@ -69,8 +53,7 @@ def director(server, timer=threading.Timer):
 
 
 def seat(server, timer=threading.Timer):
-    """The server's seat at the card table, made at its first use; while it holds her body her Spatial lets only the
-    table's own actions on it."""
+    """While it holds her body her Spatial lets only the table's own actions on it."""
     if getattr(server, "card_seat", None) is None:
         server.card_seat = Seat(lambda data: server.feed.publish("room", data),
                                 lambda attrs: server._trace("cardtable.room", new_trace_id(), attrs=attrs),
@@ -83,8 +66,7 @@ _published = threading.Lock()  # a step's check against server.card_rev and its 
 
 
 def _stepped(server, body, cause, rev):
-    """One step of the game, cause start, act, timeout or turn: the feed's event, then the step to her; the game's end
-    closes the room. Nothing when a later step (rev, Table's) was published first."""
+    """Nothing goes out when a later step (rev) was published first; the end of the game closes the room."""
     with _published:
         if rev <= getattr(server, "card_rev", 0):
             return
@@ -96,9 +78,7 @@ def _stepped(server, body, cause, rev):
 
 
 def leave_table(server, reason, game=None):
-    """Leaves the current game, or only game when given: its leave goes out unless a later step went out first, so a
-    step a table timer took before the leave is dropped; then her table's beats end and the room closes for reason
-    (Seat.close_table's). Nothing more when another game holds the table. The table's body."""
+    """Leaves the current game, or only game when given; nothing when another game holds the table."""
     body, rev = server.card_table.leave(game)
     if body["game"] is not None:
         return body
@@ -114,8 +94,7 @@ def leave_table(server, reason, game=None):
 
 
 def _opened(server, game, ok):
-    """The open of game's table was answered: she sits, so its first round starts; else, as the desktop table is the only
-    place to play, game is left. Nothing when another game replaced it or it was left."""
+    """The desktop table is the only place to play, so a table that did not open leaves the game."""
     if ok:
         begun = server.card_table.begin(game)
         if begun is not None:
@@ -125,8 +104,6 @@ def _opened(server, game, ok):
 
 
 def _bought(server, relic):
-    """Her one line about a relic she bought that raises her cap, when there is a character, shown, not muted or quiet,
-    and idle; until the line is first said, so long as she is still shown, not muted or quiet and at a game."""
     if not _raises_cap(relic) or server.character is None or not _may_say(server):
         return
     user = server.user_title()
@@ -155,7 +132,6 @@ class _CapChanges:
 
 
 def _raises_cap(relic):
-    """A relic of the cap family whose gain raises its owner's cap (relics.HANDLERS)."""
     gain = relics.HANDLERS.get(relic, {}).get("gain")
     if shop.relic_pool(relic) != "BigCardRelic" or gain is None:
         return False
@@ -165,18 +141,15 @@ def _raises_cap(relic):
 
 
 def _direct(server, game):
-    """The step's face, gaze, actions and cards while she is shown; a hidden character gets none."""
     if server.avatar["visible"]:
         director(server).step(game, lambda: _seated(server))
 
 
 def _seated(server):
-    """She is shown and sits at the card table the renderer opened."""
     return server.avatar["visible"] and seat(server).seated()
 
 
 def _perform(server, action_id, trace_id):
-    """Her package's action row action_id, only when her package has it."""
     motion = getattr(server, "motion", None)
     if motion is not None and any(row["id"] == action_id for row in motion.motions()):
         motion.play_action(action_id, generation=server.turn_generation, trace_id=trace_id, group="card_game")

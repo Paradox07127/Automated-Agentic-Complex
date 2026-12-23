@@ -1,15 +1,13 @@
-"""POST /context/attention, /context/events, /context/timeline, /context/browser, /context/text and /context/image, and GET /attention/summary."""
 import base64
 import binascii
 import datetime
 import logging
-import math
 import time
 from urllib.parse import parse_qs, urlparse
 
 from infra import plugins
 from character.behavior import category
-from observation.attention import BUCKETS, valid_metrics
+from observation.attention import BUCKETS
 from observation.blacklist import HIDDEN, bare_host
 from observation.capture import TEXT_FAILURES, image_size
 from observation.privacy import saved_switch
@@ -18,17 +16,15 @@ from daemon.constants import RAW_KINDS, RAW_PAST, RAW_TEXT
 from infra.localtime import midnight
 from infra.numbers import finite_number
 from api.views import _window_id
-RAW_AHEAD = 5.0  # seconds past now a raw event's ts may be
 
+RAW_AHEAD = 5.0  # seconds past now a raw event's ts may be
 LOG = logging.getLogger(__name__)
 MAX_WINDOW_TEXT = 2_000_000
 MAX_IMAGE_EDGE = 16384
 IMAGE_FIELDS = ("png_base64", "jpeg_base64")  # POST /context/image: a body with none reports a failed capture
-# POST /context/events: batch size, the kinds the Companion sends, string caps, counts, accepted ts window
 EVENTS_MAX = 200
-RECORDS_MAX = 200  # POST /context/timeline batch size
+RECORDS_MAX = 200
 RAW_COUNTS = ("value_len", "shrink", "edits")
-# POST /context/timeline: the record kinds, and the cap of each string field
 TIMELINE_KINDS = ("window", "click", "context_menu", "shortcut", "submit", "text_input", "selection")
 TIMELINE_TEXT = {"app": None, "bundle_id": None, "window_title": 500, "keys": 64, "text": 2000}
 TARGET_TEXT = {"role": 200, "subrole": 200, "title": 200, "description": 200, "identifier": 200, "value": 2000}
@@ -51,28 +47,21 @@ def _host_only(value):
 
 
 def _in_window(ts, now):
-    """ts is a time within the /context/events window around now."""
     return isinstance(ts, (int, float)) and not isinstance(ts, bool) and now - RAW_PAST <= ts <= now + RAW_AHEAD
 
 
 def _raw_event(event, now):
-    """One POST /context/events entry as an events_raw row (long strings cut, pid left out), or None when it is
-    malformed, a kind the Companion may not send, or outside the ts window."""
-    if not isinstance(event, dict) or event.get("kind") not in RAW_KINDS or not isinstance(event.get("app"), str):
-        return None
-    ts = event.get("ts")
-    if not _in_window(ts, now):
-        return None
-    if event.get("pid") is not None and not _window_id(event["pid"]) \
+    """One POST /context/events entry as an events_raw row, or None for one that is dropped."""
+    if not isinstance(event, dict) or event.get("kind") not in RAW_KINDS or not isinstance(event.get("app"), str) \
+            or not _in_window(event.get("ts"), now) or event.get("pid") is not None and not _window_id(event["pid"]) \
             or not isinstance(event.get("url_host"), (str, type(None))):
         return None
-    row = {"ts": float(ts), "kind": event["kind"]}
+    row = {"ts": float(event["ts"]), "kind": event["kind"]}
     for field, limit in RAW_TEXT.items():
         value = event.get(field)
-        if not isinstance(value, (str, type(None))):
+        if not isinstance(value, (str, type(None))) or field == "value" and value is not None and len(value) > limit:
             return None
-        row[field] = value if value is None or field == "value" else value[:limit]
-        if field == "value" and value is not None and len(value)>limit: return None
+        row[field] = value and value[:limit]
     for field in RAW_COUNTS:
         value = event.get(field)
         if value is not None and not (_window_id(value) and value >= 0):
@@ -83,10 +72,9 @@ def _raw_event(event, now):
 
 
 def _timeline_record(record, now):
-    """One POST /context/timeline record with long strings cut, or None when a field has the wrong type, the kind is
-    unknown or ts is outside the /context/events window."""
+    """One POST /context/timeline record with long strings cut, or None for one that is dropped."""
     optional_int = lambda v: v is None or (_window_id(v)  # noqa: E731
-                                           and -2 ** 63 <= v < 2 ** 63)  # what a SQLite INTEGER holds
+                                           and -2 ** 63 <= v < 2 ** 63)
     optional_str = lambda v: v is None or isinstance(v, str)  # noqa: E731
     cut = lambda v, limit: v if v is None or limit is None else v[:limit]  # noqa: E731
     if not isinstance(record, dict) or record.get("kind") not in TIMELINE_KINDS:
@@ -110,7 +98,6 @@ def _timeline_record(record, now):
 
 
 def _without_input(server, body):
-    """body without its input counts while the saved settings switch sense_input_counts off."""
     config = server.privacy_config  # None: no saved settings, the startup flags alone decide
     if "input" in body and not saved_switch(config, "sense_input_counts"):
         return {k: v for k, v in body.items() if k != "input"}
@@ -128,7 +115,7 @@ class ContextInputMixin:
         user_now.coarse(body)
         now, gate = user_now.snapshot(), self.server.gate
         logged = (now["presence"], now["stage"], now["doing"])
-        if logged != self.server.coarse_logged:  # a line per change of what it prints, not per beat or revision
+        if logged != self.server.coarse_logged:
             self.server.coarse_logged = logged
             LOG.info("/user/coarse idle_s=%s presence=%s stage=%s doing=%s", body["idle_s"], now["presence"],
                      now["stage"], now["doing"])
@@ -161,7 +148,7 @@ class ContextInputMixin:
         self.json(200, {})
 
     def _attention_events(self, body):
-        """POST /context/events: each event is checked on its own; a bad one is dropped, not the batch."""
+        """Each event is checked on its own; a bad one is dropped, not the batch."""
         store = self.server.attention
         if store is None:
             return self.json(503, {"error": "no_attention"})
@@ -183,7 +170,7 @@ class ContextInputMixin:
         self.json(200, {"stored": stored, "dropped": len(body["events"]) - stored})
 
     def _timeline_post(self, body):
-        """POST /context/timeline: each record is checked on its own; a bad one is dropped, not the batch."""
+        """Each record is checked on its own; a bad one is dropped, not the batch."""
         timeline = self.server.timeline
         if timeline is None:
             return self.json(503, {"error": "no_timeline"})
@@ -207,46 +194,17 @@ class ContextInputMixin:
         secure = self.server.attention is not None and self.server.attention.secure_input()
         for row in kept:
             if secure or not consent["window_text"] or level != "window":
-                row["tree"] = None  # a tree is the window's text
+                row["tree"] = None
                 if row["target"] is not None and row["target"]["role"] == "AXStaticText":
                     row["target"]["title"] = None  # a static text's title is its visible text
             if secure or not typed:
                 row["text"] = None
                 if row["target"] is not None:
                     row["target"]["value"] = None
-        if off():  # turned off or paused while the batch was checked
+        if off():
             return self.json(200, {"paused": True})
         stored = timeline.ingest(kept, typed_generation=generation, tree_generation=tree_generation)
         self.json(200, {"stored": stored, "dropped": len(body["records"]) - stored})
-
-    def _timeline_summaries_get(self):
-        """GET /context/timeline/summaries: stored 10-minute timeline summaries, or FTS matches for ?q=."""
-        timeline = self.server.timeline
-        if timeline is None:
-            return self.json(503, {"error": "no_timeline"})
-        params = parse_qs(urlparse(self.path).query)
-        raw_limit = (params.get("limit") or ["50"])[0]
-        try:
-            limit = int(raw_limit)
-        except ValueError:
-            return self.json(400, {"error": "invalid_limit"})
-        if not 1 <= limit <= 100:
-            return self.json(400, {"error": "invalid_limit"})
-        query = (params.get("q") or [""])[0].strip()
-        if query:
-            items = timeline.search_summaries(query, limit=limit)
-        else:
-            raw_since = (params.get("since") or [None])[0]
-            since = None
-            if raw_since is not None:
-                try:
-                    since = float(raw_since)
-                except ValueError:
-                    return self.json(400, {"error": "invalid_since"})
-                if not math.isfinite(since):
-                    return self.json(400, {"error": "invalid_since"})
-            items = timeline.summaries(since=since, limit=limit)
-        self.json(200, {"summaries": items})
 
     def _context_text(self, body):
         if not (len(body["text"]) <= MAX_WINDOW_TEXT and _url_host(body.get("url_host"))):
@@ -269,7 +227,7 @@ class ContextInputMixin:
         if not _url_host(body.get("url_host")):
             return self.json(400, {"error": "invalid_payload"})
         fields = [field for field in IMAGE_FIELDS if field in body]
-        if not fields:  # the Companion could not take the image
+        if not fields:
             if body.get("error") not in TEXT_FAILURES:
                 return self.json(400, {"error": "invalid_payload"})
             if body["error"] == "permission_denied":
@@ -295,7 +253,9 @@ class ContextInputMixin:
         store = self.server.attention
         if store is None:
             return self.json(503, {"error": "no_attention"})
-        if isinstance(body, dict) and body.get("type") == "live":
+        if body["type"] == "metrics":  # the extension still sends them; nothing reads them
+            return self.json(200, {})
+        if body["type"] == "live":
             # The extension can only collect a locally requested navigation for its current document.
             identity = tuple(body.get(k) for k in ("browser_session", "tab_id", "document_id", "revision", "url_host"))
             if not (all(isinstance(identity[i], str) and 0 < len(identity[i]) <= 255 for i in (0, 2, 4))
@@ -311,16 +271,13 @@ class ContextInputMixin:
                 loaded=body.get("loaded") is True, root=body.get("root") is True, links=links))
         optional_str = lambda v: v is None or isinstance(v, str)
         optional_id = lambda v: v is None or isinstance(v, str) and len(v) <= 64
-        # The upper bound is SQLite's INTEGER range.
         optional_int = lambda v, low: v is None or isinstance(v, int) and not isinstance(v, bool) and low <= v < 2**63
-        if not (isinstance(body, dict) and body.get("type") in ("heartbeat", "page", "selection", "selection_cleared", "metrics")
-                and finite_number(body.get("ts"))
+        if not (finite_number(body.get("ts"))
                 and all(k not in body or type(body[k]) is bool for k in ("window_focused", "visible", "audible"))
                 and (body.get("url_host") == HIDDEN["app"] or _url_host(body.get("url_host"))) and optional_str(body.get("title"))
                 and optional_id(body.get("browser_session")) and optional_id(body.get("document_id"))
                 and optional_int(body.get("tab_id"), -2**63) and optional_int(body.get("revision"), 1)
                 and (body["type"] in ("heartbeat", "selection_cleared")
-                     or body["type"] == "metrics" and valid_metrics(body.get("metrics"))
                      or body["type"] == "page" and isinstance(body.get("text"), str)
                      or body["type"] == "selection" and isinstance(body.get("text"), str) and body["text"].strip())):
             return self.json(400, {"error": "invalid_browser"})

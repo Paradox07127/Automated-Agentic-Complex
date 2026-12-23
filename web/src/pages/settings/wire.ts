@@ -30,13 +30,12 @@ export interface WireChatgpt {
   profiles: Array<{ id: string; email: string; connected: boolean; sharing: boolean }>;
 }
 
-/** GET and POST /model/settings (model_backends.py public(), server.py adds mouth_ready on GET): pi's credentials; `provider` and its `model` are pi's default connection. */
+/** GET and POST /model/settings (model_backends.py public()): pi's credentials; `provider` and its `model` are pi's default connection. */
 export interface WireModelSettings {
   provider: ModelProvider;
   backends: Record<ModelProvider, WireBackendConfig>;
   chatgpt: WireChatgpt;
   error: string | null;
-  mouth_ready?: boolean;
   /** `provider`'s new address dropped the key saved for the old one; an older agentd sends it on POST only. */
   key_cleared?: boolean;
 }

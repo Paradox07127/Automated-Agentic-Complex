@@ -1,5 +1,5 @@
 // Memory, episodes, attention and history as agentd sends them.
-import type { WireAttention, WireBrowser, WireEpisode, WireFact, WireTurn } from '../../../domain/wire';
+import type { WireAttention, WireEpisode, WireFact, WireTurn } from '../../../domain/wire';
 import { at, atS, DAY, isoAt, NOW, TODAY } from '../clock';
 import { CHARACTER, E1, E2, E3, E4, E5, F1, F2, F3, F4, F5, F6, F7, F8 } from '../ids';
 import { wireTurn } from './chat';
@@ -191,24 +191,6 @@ export const WIRE_ATTENTION_DOMAIN: WireAttention = {
     { key: 'github.com', seconds: 9 * 60 },
     { key: 'docs.swift.org', seconds: 4 * 60 },
   ],
-};
-
-/** `GET /attention/browser`: the domain summary plus the extension reading a video page in the front window. */
-export const WIRE_BROWSER: WireBrowser = {
-  ...WIRE_ATTENTION_DOMAIN,
-  connected: true,
-  focused: true,
-  current: {
-    at: until - 4,
-    url_host: 'developer.apple.com',
-    scroll_percent: 42,
-    max_scroll_percent: 68,
-    tab_count: 9,
-    audible_tab_count: 1,
-    media: { kind: 'video', state: 'playing', position_s: 754, duration_s: 2310, playback_rate: 1.25, muted: false },
-  },
-  page_switches: 37,
-  samples_received: 1204,
 };
 
 const hist = (n: number, source: string, user_text: string, reply: string, started_at: number, character_id = CHARACTER): WireTurn => ({

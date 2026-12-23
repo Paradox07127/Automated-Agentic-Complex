@@ -185,18 +185,20 @@ class TraceStoreTest(unittest.TestCase):
         self.input()
         self.assertEqual(self.archived(), [])
 
-    def test_export_drops_text_and_heads_unless_asked(self):
+    def test_a_turn_read_drops_text_and_heads_unless_asked(self):
         self.input()
         nested = {"text": {"len": 3, "head": "秘密的"}, "inner": [{"len": 2, "head": "密码"}]}
         self.trace.emit("dispatch.proposed", new_trace_id(), attrs={"request_id": "r1", "detail": nested})
-        plain = json.dumps(self.trace.export(), ensure_ascii=False)
+        ids = [i for i, in self.trace.db.execute("SELECT trace_id FROM trace_events ORDER BY id")]
+        read = lambda with_text: [e for i in ids for e in self.trace.turn(i, with_text)["events"]]  # noqa: E731
+        plain = json.dumps(read(False), ensure_ascii=False)
         self.assertNotIn('"head"', plain)
         self.assertNotIn('"text": {"text"', plain)
         self.assertNotIn("你看", plain)
-        exported = self.trace.export()
+        exported = read(False)
         self.assertEqual(exported[0]["attrs"]["text"], {"len": 12})
         self.assertEqual(exported[1]["attrs"]["detail"], {"text": {"len": 3}, "inner": [{"len": 2}]})
-        full = self.trace.export(with_text=True)
+        full = read(True)
         self.assertEqual(full[0]["attrs"]["text"]["head"], "你看我这段代码哪")
         self.assertEqual(full[0]["text"], {"text": "你看我这段代码哪里有问题"})
 

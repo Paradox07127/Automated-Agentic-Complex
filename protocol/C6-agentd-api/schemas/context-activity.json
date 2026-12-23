@@ -18,24 +18,19 @@
         "string",
         "null"
       ]
-    },
-    "cancelled_line": {
-      "type": "boolean"
     }
   },
   "required": [
     "activity",
     "until",
-    "focus_id",
-    "cancelled_line"
+    "focus_id"
   ],
   "additionalProperties": false,
   "examples": [
     {
       "activity": "editing_code",
       "until": "2026-12-20T17:20:00.000-05:00",
-      "focus_id": null,
-      "cancelled_line": false
+      "focus_id": null
     }
   ]
 }

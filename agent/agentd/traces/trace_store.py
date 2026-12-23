@@ -592,13 +592,3 @@ class TraceStore:
         page = [json.loads(raw) for _, raw in rows[:limit]]
         return page, str(rows[limit - 1][0]) if len(rows) > limit else None
 
-    def export(self, with_text=False):
-        """Every event still in trace_events (archived days are not included), oldest first; without text the attrs
-        keep only the len of each text value."""
-        with self.lock:
-            rows = self.db.execute("SELECT event, text FROM trace_events ORDER BY id").fetchall()
-        events = [_event(row, with_text) for row in rows]
-        if not with_text:
-            for event in events:
-                event["attrs"] = _without_heads(event["attrs"])
-        return events

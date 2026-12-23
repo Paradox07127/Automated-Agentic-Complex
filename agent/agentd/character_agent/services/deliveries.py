@@ -213,11 +213,6 @@ class DeliveryService:
             self._sources(values)
         return {'tasks': values, 'next_cursor': next_cursor}
 
-    def task(self, canonical_task_id):
-        with self.runs.lock, self.lock:
-            row = next((row for row in self._canonical()[0] if row['canonical_task_id'] == canonical_task_id), None)
-            return self._sources([row])[0] if row else None
-
     def produce(self, run_id, *, remember=True, summary=''):
         if remember is not True: return None
         with self.runs.lock, self.scope_lock, self.lock:

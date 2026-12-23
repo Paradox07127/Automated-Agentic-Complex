@@ -10,9 +10,9 @@ from character_agent.integration import KernelNotReady
 from brain.language import localized
 from infra import plugins
 from infra.secrets import ModelError
-from route_registry import (CANONICAL_TASK_DECISION_PATH, CANONICAL_TASK_FILES_PATH, CANONICAL_TASK_PATH,
-                            CHARACTER_TASK_PATH, DELIVERY_OPENED_PATH, DELIVERY_RECEIPT_PATH, GOAL_PATH,
-                            INTERACTION_PATH, JOB_ACTION_PATH, JOB_PATH, MEMORY_RUN_PATH, RUN_CANCEL_PATH,
+from route_registry import (CANONICAL_TASK_DECISION_PATH, CANONICAL_TASK_FILES_PATH, CANONICAL_TASK_STEPS_PATH,
+                            CHARACTER_TASK_PATH, DELIVERY_OPENED_PATH, DELIVERY_RECEIPT_PATH, INTERACTION_PATH,
+                            JOB_ACTION_PATH, JOB_PATH, MEMORY_RUN_PATH, RUN_CANCEL_PATH,
                             RUN_ITEMS_PATH, SCOPE_REVOKE_PATH)
 
 # The user's line of a task continued without text, by reply language.
@@ -69,15 +69,14 @@ def snapshot_part(server, part):
 def route(handler, method, path):
     task, scope = CHARACTER_TASK_PATH.fullmatch(path), SCOPE_REVOKE_PATH.fullmatch(path)
     memory_run = MEMORY_RUN_PATH.fullmatch(path)
-    goal = GOAL_PATH.fullmatch(path)
     interaction = INTERACTION_PATH.fullmatch(path)
     job_action = JOB_ACTION_PATH.fullmatch(path)
     job = JOB_PATH.fullmatch(path) or job_action
     run = RUN_CANCEL_PATH.fullmatch(path)
     run_items = RUN_ITEMS_PATH.fullmatch(path)
-    # ['tasks', task id, 'steps'|'files'|'accept'|'reject'|None]
-    canonical = path.split('/')[2:] + [None] if any(p.fullmatch(path) for p in (
-        CANONICAL_TASK_PATH, CANONICAL_TASK_FILES_PATH, CANONICAL_TASK_DECISION_PATH)) else None
+    # ['tasks', task id, 'steps'|'files'|'accept'|'reject']
+    canonical = path.split('/')[2:] if any(p.fullmatch(path) for p in (
+        CANONICAL_TASK_STEPS_PATH, CANONICAL_TASK_FILES_PATH, CANONICAL_TASK_DECISION_PATH)) else None
     # ['deliveries', delivery id, receipt]
     delivery = path.split('/')[2:] if DELIVERY_RECEIPT_PATH.fullmatch(path) or DELIVERY_OPENED_PATH.fullmatch(path) else None
     h, server = handler, handler.server
@@ -111,8 +110,6 @@ def route(handler, method, path):
                     for run_id in run_ids:
                         for item in controller.workspace.run_files(run_id): files[item['path']] = {**item, 'run_id': run_id}
                     return reply(200, {'files': sorted(files.values(), key=lambda item: item['path'])})
-                value = service.task(ident)
-                return reply(200, {'task': value}) if value else reply(404, {'error': 'unknown_task'})
             body = h.body()
             if delivery and delivery[2] == 'opened':
                 return reply(200, {'delivery': service.opened(delivery[1], body['artifact_id'])})
@@ -205,13 +202,8 @@ def route(handler, method, path):
             if card['kind'] == 'question' and run and run['state'] == 'waiting_user':
                 controller.cancel_run(run['run_id'], run['generation'])
             return reply(200, {'dismissed': True})
-        if path in ('/agent/goals', '/agent/jobs') or goal or job:
+        if method == 'POST' and (path == '/agent/jobs' or job):
             _jobs(controller)  # 503 without a job store
-            if path == '/agent/goals':
-                h._idempotent(lambda: (201, controller.jobs.store.create_goal(body['title'], body['objective'])), body)
-                return True
-            if goal:
-                return reply(200, controller.update_goal(goal[1], body['expected_version'], body['state']))
             if path == '/agent/jobs':
                 def submit():
                     validate_say(body)
@@ -294,7 +286,7 @@ def route(handler, method, path):
     except (ValueError, WorkspaceError) as error:
         code = getattr(error, "code", str(error))
         code = code if code and all(c.isalnum() or c == "_" for c in code) else "invalid_payload"
-        status = 409 if code in ("interaction_version_changed", "interaction_cancelled", "interaction_character_changed", "conversation_not_active", "character_busy", "goal_version_changed") else 400
+        status = 409 if code in ("interaction_version_changed", "interaction_cancelled", "interaction_character_changed", "conversation_not_active", "character_busy") else 400
         return reply(status, {"error": code})
     except OSError:
         return reply(503, {"error": "runtime_storage_unavailable"})

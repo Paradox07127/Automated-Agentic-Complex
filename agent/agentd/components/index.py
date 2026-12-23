@@ -1,5 +1,3 @@
-"""The component catalog: components-index.json, fetched over HTTPS on refresh(); the last good index is kept in
-memory only."""
 from datetime import datetime, timezone
 import http.client
 import json
@@ -25,7 +23,6 @@ class BadIndex(ValueError):
 
 
 def _entry(doc, at):
-    """The entry with every field, "revoked" None when absent; BadIndex when a field is missing or malformed."""
     label = doc.get("id") if isinstance(doc, dict) and isinstance(doc.get("id"), str) and doc["id"] else str(at)
     bad = BadIndex(f"entry:{label}")
     if not isinstance(doc, dict):
@@ -49,7 +46,6 @@ def _entry(doc, at):
 
 
 def parse(raw):
-    """The entries of the index bytes raw; BadIndex when the document or an entry is malformed."""
     try:
         doc = json.loads(raw)
     except ValueError:
@@ -72,8 +68,7 @@ def _now():
 
 
 class Index:
-    """url: --component-index, None when absent; platform: this machine's C11 platform (None: nothing is installable);
-    opener: a urllib opener."""
+    """url: None when absent; platform: this machine's C11 platform, None when nothing is installable."""
 
     def __init__(self, url, platform=None, opener=None):
         self.url = url
@@ -82,10 +77,10 @@ class Index:
         self._lock = threading.Lock()  # one fetch at a time
         self._state_lock = threading.Lock()
         self._state, self._reason = "absent", None
-        self._entries, self._at = [], None  # the last good index and when it was fetched
+        self._entries, self._at = [], None
 
     def status(self):
-        """GET /components "index": "at" is when the entries listed were fetched, None before any good fetch."""
+        """"at": when the listed entries were fetched, None before any good fetch."""
         with self._state_lock:
             return {"state": self._state, "reason": self._reason, "at": self._at, "url_set": self.url is not None}
 
@@ -94,7 +89,7 @@ class Index:
             return list(self._entries)
 
     def entry(self, id, version):
-        """The entry of id and version, this machine's platform first; None when the index has none."""
+        """This machine's platform first; None when the index has none."""
         found = [e for e in self.entries() if (e["id"], e["version"]) == (id, version)]
         return next((e for e in found if e["platform"] == self.platform), found[0] if found else None)
 
@@ -102,7 +97,7 @@ class Index:
         return entry["platform"] == self.platform and entry["revoked"] is None
 
     def refresh(self):
-        """Fetches and checks the index; a failure keeps the last good entries."""
+        """A failure keeps the last good entries."""
         if self.url is None:
             return
         with self._lock:
@@ -111,7 +106,7 @@ class Index:
                 raw = self._get(self.url)
             except urllib.error.HTTPError as error:
                 return self._set("failed", "unpublished" if error.code == 404 else "fetch")
-            except (OSError, http.client.HTTPException):  # urllib.error.URLError is an OSError
+            except (OSError, http.client.HTTPException):
                 return self._set("failed", "fetch")
             try:
                 entries = parse(raw)

@@ -1,6 +1,3 @@
-"""GET /plugins, POST /plugins/install and /plugins/install/<token>, PUT and DELETE /plugins/<id> and
-POST /plugins/<id>/actions/<action>: the one table of built-in and user plug-ins, and the user's own plug-ins' import,
-switch, settings, removal and actions. Built-ins keep their config.json switch, which takes effect at agentd's restart."""
 import os
 
 from infra import plugins
@@ -18,7 +15,6 @@ REFUSED = {"invalid_package: archive": "plugin_not_archive", "invalid_package: k
 
 
 def table(server):
-    """GET /plugins body: {"plugins": built-ins in plugins.json order, then user plug-ins by name, "usage", "at"}."""
     state = plugin_state.collect(server)
     builtins = [{**{key: entry[key] for key in BUILTIN_FIELDS}, "kind": "builtin", "on": plugins.switched(entry["id"]),
                  **state["plugins"][entry["id"]]} for entry in PLUGINS]
@@ -28,7 +24,7 @@ def table(server):
 
 
 def refused(error):
-    """The 400 body of a PluginError: its code, and the manifest field or setting key as `detail`."""
+    """The 400 body of a PluginError."""
     reason = str(error)
     if reason in REFUSED:
         return {"error": REFUSED[reason]}
@@ -69,7 +65,7 @@ class PluginsMixin:
         if store.installed(plugin_id) is None:
             return self.json(404, {"error": "unknown_plugin"})
         body = self.body()
-        if not body:  # the schema names both keys optional; one of them must come
+        if not body:
             return self.json(400, {"error": "invalid_payload"})
         try:
             return self.json(200, store.set(plugin_id, on=body.get("on"), settings=body.get("settings")))

@@ -10,7 +10,6 @@ import {
   NOW,
   WIRE_ATTENTION_APP,
   WIRE_ATTENTION_DOMAIN,
-  WIRE_BROWSER,
   WIRE_CONVERSATIONS,
   WIRE_EPISODES,
   WIRE_FACTS,
@@ -105,9 +104,9 @@ function evidenceOf(e: WireEpisode) {
 
 /** `GET /episodes?date=` threads for the fixture day. */
 const THREADS = [
-  { session: 'HostLink 断线重连', yours_minutes: 95, agent_minutes: 40, status: 'ongoing', progress: '定位到心跳超时' },
-  { session: '周报', yours_minutes: 30, agent_minutes: 12, status: 'needs_you', progress: '待确认分组' },
-  { session: 'Metal 帧率', yours_minutes: 45, agent_minutes: 0, status: 'done', progress: null },
+  { session: 'HostLink 断线重连', status: 'ongoing', progress: '定位到心跳超时' },
+  { session: '周报', status: 'needs_you', progress: '待确认分组' },
+  { session: 'Metal 帧率', status: 'done', progress: null },
 ];
 
 /** Two of the history rows belong to the first conversation, so「打开所属对话」has somewhere to go. */
@@ -332,7 +331,6 @@ export const routes: MockRoute[] = [
       return ok(by === 'domain' ? WIRE_ATTENTION_DOMAIN : WIRE_ATTENTION_APP);
     },
   },
-  { method: 'GET', path: '/attention/browser', handler: () => ok(WIRE_BROWSER) },
   {
     method: 'GET',
     path: '/task-understanding',
@@ -357,15 +355,15 @@ export const routes: MockRoute[] = [
     path: '/context/activity',
     handler: ({ body }) => {
       const b = obj(body);
-      if ('activity' in b && b.activity === null) return ok({ activity: null, until: null, focus_id: null, cancelled_line: null });
+      if ('activity' in b && b.activity === null) return ok({ activity: null, until: null, focus_id: null });
       const minutes = b.minutes;
       if (typeof b.activity !== 'string' || !CORRECTABLE_ACTIVITIES.includes(b.activity) || !isInt(minutes) || minutes < 1 || minutes > 240) return bad('invalid_payload');
-      return ok({ activity: b.activity, until: isoWithOffset(NOW + minutes * MINUTE), focus_id: null, cancelled_line: null });
+      return ok({ activity: b.activity, until: isoWithOffset(NOW + minutes * MINUTE), focus_id: null });
     },
   },
   {
     method: 'DELETE',
     path: '/context/items/:type',
-    handler: ({ params }) => (CLEARABLE.has(params.type ?? '') ? ok({ type: params.type, cleared: true, cancelled_line: null }) : bad('invalid_type')),
+    handler: ({ params }) => (CLEARABLE.has(params.type ?? '') ? ok({ type: params.type, cleared: true }) : bad('invalid_type')),
   },
 ];

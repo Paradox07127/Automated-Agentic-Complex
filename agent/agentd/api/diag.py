@@ -1,4 +1,3 @@
-"""GET /trace/*, POST /trace/events and GET /diag/stream."""
 import json
 import time
 from urllib.parse import parse_qs, urlparse
@@ -19,8 +18,6 @@ class DiagMixin:
             if not found["events"]:
                 return self.json(404, {"error": "unknown_trace"})
             return self.json(200, found)
-        if path == "/trace/export":
-            return self.json(200, {"events": store.export(with_text)})
         one = lambda key: query[key][0] if key in query else None  # noqa: E731
         try:
             raw = parse_qs(url.query, keep_blank_values=True)
@@ -61,15 +58,12 @@ class DiagMixin:
         for i, e in enumerate(events):
             if i not in rejected:
                 self.server.stage_times.event(e["kind"], e["status"], e["turn_id"], e.get("duration_ms"), e["attrs"])
-        if turn is not None:  # the host's receipts for the current turn move its phase in /diag/state
+        if turn is not None:
             turn["marks"] += [(e["kind"], time.monotonic()) for i, e in enumerate(events)
                               if i not in rejected and e["trace_id"] == turn["trace_id"]]
         self.json(200, result)
 
     def _diag_stream(self):
-        """GET /diag/stream: a full `state` first, then `state` on change, `trace` and `decision` items.
-        Last-Event-ID resumes after that item; one pushed out of the buffer or from another process gets
-        `reset` and a full `state`."""
         server, diag = self.server, self.server.diag
         raw, reset = self.headers.get("Last-Event-ID"), None
         try:
@@ -78,7 +72,7 @@ class DiagMixin:
                 reset = "other_process" if problem[0] == "reset" else "cursor_expired"
         except ValueError:
             seq, reset = diag.seq, "other_process"
-        self._sse_head()
+        self._stream_head("text/event-stream; charset=utf-8")
         with server._diag_lock:
             server._diag_clients += 1
         try:
@@ -96,8 +90,7 @@ class DiagMixin:
                 server._diag_clients -= 1
 
     def _stream_cursor(self, buffer, raw):
-        """(seq to resume after, buffer.stream_state(), None or ("reset" | "gap", data)) for a
-        `<stream_epoch>-<seq>` cursor. ValueError when malformed."""
+        """(seq to resume after, stream_state(), None or ("reset" | "gap", data)); ValueError when malformed."""
         state = buffer.stream_state()
         if raw is None:
             return state["latest_seq"], state, None

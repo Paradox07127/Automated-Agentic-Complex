@@ -1,5 +1,4 @@
-"""/integration/*, the routes integration_token reaches: an outside agent passes on a notice, has her say a line word
-for word or play a gesture, proposes a reminder or a memory candidate, and reads memory and the activity timeline. Whatever it proposes waits for the user on a card."""
+"""What an outside agent may ask with integration_token; whatever it proposes waits for the user on a card."""
 from collections import OrderedDict
 import math
 import re
@@ -17,20 +16,20 @@ from personal.memory import RELEVANT, overlap
 from route_registry import INTEGRATION_REMINDER_PATH
 from traces.trace_store import new_trace_id
 
-KIND = "integration_notice"  # gate category and announcement kind of a notice
-SAY_KIND = "integration_say"  # gate category, announcement kind and scripted event of a line said word for word
+KIND = "integration_notice"
+SAY_KIND = "integration_say"
 SOURCE = re.compile(r"[A-Za-z0-9._-]{1,40}")
-NOTICE_MAX = 2000  # characters of a notice
-SAY_MAX = 200  # characters of a line said word for word
-PHRASE_MAX = 160  # characters of a gesture phrase, as a [motion:...] marker's text
+NOTICE_MAX = 2000
+SAY_MAX = 200
+PHRASE_MAX = 160
 GESTURE_SECONDS = 3  # the gesture member closest to this length plays when a call names none
-REMINDER_MAX = 200  # characters of a reminder's text
-REMINDER_AHEAD = 366 * 86400  # seconds: the latest due_at a proposal may name
+REMINDER_MAX = 200
+REMINDER_AHEAD = 366 * 86400
 REMINDER_WINDOW = 600  # seconds a reminder card waits for the user; agentd's hook cards wait about a minute
-PROPOSALS = 256  # reminder proposals whose outcome GET /integration/reminders/<id> still knows
+PROPOSALS = 256
 TIMELINE_SPAN = 86400  # seconds: the raw timeline keeps one day
 TIMELINE_DEFAULT = 3600
-TITLES = 3  # distinct window titles and hosts per app per segment
+TITLES = 3
 TITLE_MAX = 120
 MEMORY_LIMIT = 10
 _lock = threading.Lock()
@@ -39,30 +38,25 @@ _lock = threading.Lock()
 def route(h, method, path):
     match = INTEGRATION_REMINDER_PATH.fullmatch(path)
     if match:
-        _reminder_state(h, match[1])
-        return True
+        return _reminder_state(h, match[1])
     if method == "GET":
         query = parse_qs(urlparse(h.path).query, keep_blank_values=path == "/integration/memory")
-        {"/integration/memory": _memory_search, "/integration/timeline": _timeline,
-         "/integration/motions": _motions}[path](h, query)
-        return True
-    body = h.body_or_none()
+        return {"/integration/memory": _memory_search, "/integration/timeline": _timeline,
+                "/integration/motions": _motions}[path](h, query)
     {"/integration/notify": _notify, "/integration/say": _say, "/integration/motion": _motion,
-     "/integration/reminders": _propose_reminder, "/integration/memory": _propose_fact}[path](h, body)
-    return True
+     "/integration/reminders": _propose_reminder, "/integration/memory": _propose_fact}[path](h, h.body())
 
 
 def _source(body):
-    """Whether body's source, if any, is a name SOURCE allows; its route's schema checks the other keys."""
     return SOURCE.fullmatch(body.get("source", "external")) is not None
 
 
 def _text(value, limit):
-    return value if isinstance(value, str) and value.strip() and len(value) <= limit else None
+    return value if value.strip() and len(value) <= limit else None
 
 
 def _speakable(server, kind):
-    """(speak, reason): the gate's uncommitted P2 admit of kind, then quiet (DND), her being hidden, muted or voiceless."""
+    """Whether she may voice a line of kind now, and why not."""
     speak, reason = server.gate.admit(kind, "P2", commit=False)
     if speak and server.quiet_until is not None:
         speak, reason = False, "quiet"
@@ -247,9 +241,7 @@ def _timeline(h, query):
 
 
 def _segments(timeline, since, until):
-    """Each app's focus seconds in the 10-minute segments of [since, until): a window record holds focus until the next
-    one or until, across segments; the last one before since holds it from since. Typed text, targets, keys and window
-    trees stay out."""
+    """A window record holds focus until the next one; typed text, targets, keys and trees stay out."""
     first = int(since // SEGMENT_S) * SEGMENT_S
     starts = range(first, math.ceil(until / SEGMENT_S) * SEGMENT_S, SEGMENT_S)
     windows = [r for start in starts for r in timeline.records(start) if r["kind"] == "window"]

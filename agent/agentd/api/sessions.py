@@ -1,8 +1,7 @@
-"""GET and POST /sessions, session lines, POST /tasks/<id> and /commitments/<id>."""
+import os
 from urllib.parse import parse_qs, urlparse
 
 from daemon.constants import MAX_SAY
-from api.views import _is_dir
 
 UNKNOWN_ORIGIN = {"kind": "unknown", "term_program": None, "tty": None, "tmux_pane": None,
                   "tmux_socket": None, "pid": None, "entrypoint": None, "bundle_id": None,
@@ -10,8 +9,7 @@ UNKNOWN_ORIGIN = {"kind": "unknown", "term_program": None, "tty": None, "tmux_pa
 
 
 def commitment_seen(server, commitment_id, revision):
-    """(status, body): the reminder's card or system notification was on screen, which delivers a due one-off
-    reminder; a repeating one its tick already re-armed only records it."""
+    """A due one-off reminder shown is delivered; a repeating one its tick already re-armed only records it."""
     if revision < 2:
         return 400, {"error": "invalid_payload"}
     commitments = server.commitments
@@ -50,7 +48,7 @@ class SessionsMixin:
             external.append({"session_id": s["display_session"], "own": False, "target": s["source"],
                              "cwd": s["cwd"], "title": None, "state": s["effective_state"], "last_line": None,
                              "started_at": None, "updated_at": s["since"], "observed_at": s["observed_at"],
-                             "origin": s["origin"] or {**UNKNOWN_ORIGIN}, "capabilities": s["capabilities"]})
+                             "origin": s["origin"] or UNKNOWN_ORIGIN, "capabilities": s["capabilities"]})
         mine = []
         for session in list(manager.sessions.values()):
             item = session.to_dict()
@@ -64,16 +62,16 @@ class SessionsMixin:
         self._idempotent(lambda: self._session_command(self.route_match, body), body)
 
     def _session_command(self, match, body):
-        """(code, body) of one session command; an accepted one is only started, not done."""
+        """An accepted command is only started, not done."""
         manager = self.server.sessions
         if manager is None:
             return 503, {"error": "no_sessions"}
         if match is None:
-            for field, ok in (("cwd", _is_dir(body["cwd"])), ("prompt", body["prompt"].strip())):
+            for field, ok in (("cwd", os.path.isdir(body["cwd"])), ("prompt", body["prompt"].strip())):
                 if not ok:
                     return 400, {"error": "invalid_session", "field": field}
             session = manager.create(body["target"], body["cwd"], body["prompt"], mode=body.get("mode", "read_only"))
-            if session.state == "error":  # its CLI did not start
+            if session.state == "error":
                 return 502, {"error": "start_failed"}
             return 201, {"session_id": session.session_id, "state": "accepted"}
         session_id, action = match.groups()
@@ -111,13 +109,11 @@ class SessionsMixin:
             status, _ = self._not_own_or_unknown(session_id)
             if status == 404:
                 return self.json(404, {"error": "unknown_session"})
-            # External sessions keep no transcript here.
             return self.json(200, {"lines": [], "next": max(after, 0)})
         lines, cursor = found
         self.json(200, {"lines": lines, "next": cursor})
 
     def _task_review(self, task_id, verdict, body):
-        """POST /tasks/<id>/accept|reject: the user settles a task that needs review."""
         tasks = self.server.tasks
         if tasks is None:
             return self.json(503, {"error": "no_tasks"})
@@ -133,7 +129,6 @@ class SessionsMixin:
                                                          source="user", delivery_id=delivery)})
 
     def _commitment_action(self, commitment_id, action, body):
-        """POST /commitments/<id>/cancel|snooze|complete: the user settles a reminder."""
         if action == "snooze" and (not isinstance(body, dict) or set(body) != {"minutes"}
                                    or type(body["minutes"]) is not int or not (1 <= body["minutes"] <= 1440)):
             return self.json(400, {"error": "invalid_payload", "field": "minutes"})
@@ -156,7 +151,6 @@ class SessionsMixin:
         return self.json(200, {"commitment": item})
 
     def _commitment_seen(self, commitment_id, body):
-        """POST /commitments/<id>/seen."""
         return self.json(*commitment_seen(self.server, commitment_id, body["revision"]))
 
     def _schedules_get(self):
@@ -169,7 +163,6 @@ class SessionsMixin:
         self._idempotent(lambda: self._schedule_create(body), body)
 
     def _schedule_create(self, body):
-        """(code, body) of one POST /schedules."""
         store = self.server.schedules_store()
         if store is None:
             return 503, {'error': 'no_schedules'}
@@ -195,12 +188,11 @@ class SessionsMixin:
             item = store.get(schedule_id)
             if item is None:
                 raise ValueError('unknown_schedule')
-            if isinstance(changes, dict):
-                if changes.get('enabled') is True:
-                    self.server.schedule_context(changes.get('conversation_id', item['conversation_id']),
-                                                 changes.get('scope_id', item['scope_id']))
-                elif 'conversation_id' in changes or 'scope_id' in changes:
-                    self.server.schedule_context(changes.get('conversation_id'), changes.get('scope_id'))
+            if changes.get('enabled') is True:
+                self.server.schedule_context(changes.get('conversation_id', item['conversation_id']),
+                                             changes.get('scope_id', item['scope_id']))
+            elif 'conversation_id' in changes or 'scope_id' in changes:
+                self.server.schedule_context(changes.get('conversation_id'), changes.get('scope_id'))
             item = store.update(schedule_id, changes)
         except ValueError as exc:
             error = getattr(exc, 'code', str(exc))

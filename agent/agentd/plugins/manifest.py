@@ -1,5 +1,4 @@
-"""A declarative user plug-in's plugin.json, checked once where it enters agentd: at install and at the startup scan.
-A plug-in runs no code; it declares settings rows and actions, each a prompt she answers in one turn."""
+"""A user plug-in's plugin.json. It runs no code: it declares settings and prompts she answers in one turn."""
 from dataclasses import dataclass
 import json
 import os
@@ -13,7 +12,6 @@ KEY = re.compile(r"[a-z0-9_]{1,32}")
 ACTION_ID = re.compile(r"[a-z0-9-]{1,32}")
 INPUTS = ("screenshot", "selection", "typed")
 KINDS = ("switch", "select", "slider", "text")
-# For one package, unpacked or as found in a folder.
 MAX_FILES = 64
 MAX_BYTES = 16 * 1024 ** 2
 MAX_ICON = 256 * 1024
@@ -25,7 +23,7 @@ KERNEL = "light_ai|harness_bridge"
 
 
 class PluginError(Exception):
-    """A package or manifest agentd refuses; str() is its code, `invalid_manifest: <field>` or `invalid_package: <what>`."""
+    """str() is its code: `invalid_manifest: <field>` or `invalid_package: <what>`."""
 
 
 def _need(ok, code):
@@ -40,8 +38,8 @@ class Manifest:
     description: str | dict | None
     author: str | None
     version: str | None
-    icon: str | None  # path inside the package
-    requires: list  # the plug-in's own, then what agentd derives
+    icon: str | None
+    requires: list
     outbound: list
     cost: str
     permissions: list
@@ -74,7 +72,6 @@ def _number(value):
 
 
 def valid(row, value):
-    """Whether value fits the settings row."""
     kind = row["kind"]
     if kind == "switch":
         return isinstance(value, bool)
@@ -133,7 +130,7 @@ def _icon(folder, value):
 
 
 def files(folder):
-    """The files below folder; invalid_package when a link is among them or they pass the bounds."""
+    """invalid_package when a link is among them or they pass the bounds."""
     found, total = [], 0
     for top, dirs, names in os.walk(folder):
         for name in dirs + names:
@@ -149,7 +146,6 @@ def files(folder):
 
 
 def load(folder):
-    """The checked Manifest of the package in folder, with what agentd derives from its actions."""
     folder = Path(folder)
     files(folder)
     try:

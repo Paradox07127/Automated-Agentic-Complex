@@ -75,17 +75,16 @@ class TraceEndpointTest(TraceServerCase):
     def test_reads_need_the_ui_token_and_a_store(self):
         self.line("你好")
         trace_id = self.only_turn()["trace_id"]
-        for path in ("/trace/turns", f"/trace/turns/{trace_id}", "/trace/decisions", "/trace/export"):
+        for path in ("/trace/turns", f"/trace/turns/{trace_id}", "/trace/decisions", "/trace/events"):
             self.assertEqual(self.request("GET", path, token=EVENTS)[0], 401, path)
         self.assertEqual(self.request("GET", "/trace/turns?limit=0"), (400, {"error": "invalid_query"}))
         self.assertEqual(self.request("GET", f"/trace/turns/{uuid.uuid4()}"), (404, {"error": "unknown_trace"}))
         self.assertEqual(self.request("GET", "/trace/decisions?kind=gate.decided"), (200, {"events": []}))
-        exported = self.request("GET", "/trace/export")[1]["events"]
-        received = [e for e in exported if e["kind"] == "input.received"][0]
+        [received] = self.of(self.events(trace_id), "input.received")
         self.assertEqual(received["attrs"]["text"], {"len": 2})
         self.assertNotIn("text", received)
-        exported = self.request("GET", "/trace/export?with_text=1")[1]["events"]
-        self.assertEqual([e for e in exported if e["kind"] == "input.received"][0]["text"], {"text": "你好"})
+        [received] = self.of(self.events(trace_id, with_text=True), "input.received")
+        self.assertEqual(received["text"], {"text": "你好"})
         self.server.trace = None
         self.assertEqual(self.request("GET", "/trace/turns"), (503, {"error": "no_trace"}))
         self.assertEqual(self.request("POST", "/trace/events", {"events": []}), (503, {"error": "no_trace"}))

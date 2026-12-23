@@ -1,4 +1,3 @@
-"""GET /history, and GET, POST, PUT, PATCH and DELETE /memory."""
 import os
 import shutil
 from contextlib import ExitStack
@@ -10,10 +9,10 @@ from character_library import CURRENT_CATALOG, ID, UNINSTALL_INTENT, Library, re
 from daemon.constants import NO_HISTORY
 from infra import platform
 from infra.platform import lock_file
-from personal.memory import CHARACTER_OWNER_PREFIX, SOURCES
+from personal.memory import CHARACTER_OWNER_PREFIX, SOURCES, CascadeChanged, VersionConflict
 from infra.store import checkpoint
 from motion.performer import TRIED_DIR
-from api.views import _fact_text
+from api.views import _add_guide_actions, _fact_text
 
 NO_MEMORY = {"error": "no_memory", "detail": "记忆没有开启"}
 
@@ -33,13 +32,7 @@ class MemoryMixin:
             turns, after = history.page(before, int(query.get("limit", ["50"])[0]))
         except ValueError:
             return self.json(400, {"error": "invalid_cursor"})
-        agent = getattr(self.server, "character_agent", None)
-        agent_store = getattr(agent, "store", None)
-        if agent_store is not None and turns:
-            actions_by_turn = agent_store.guide_actions_for_runs(t.get("turn_id") for t in turns)
-            for turn in turns:
-                if actions := actions_by_turn.get(turn.get("turn_id")):
-                    turn["guide_actions"] = actions
+        _add_guide_actions(self.server, turns)
         self.json(200, {"turns": turns, "next": after})
 
     def _memory_read(self):
@@ -61,19 +54,19 @@ class MemoryMixin:
                          "counts": {source: sum(f["source"] == source for f in facts) for source in SOURCES}})
 
     def _memory_post(self, *_groups, body):
-        confirm_match = self.route_match
+        settled = self.route_match
         memory = self.server.memory
         if memory is None:
             return self.json(503, NO_MEMORY)
-        if confirm_match:
-            from personal.memory import VersionConflict
+        if settled:
+            fact_id, version = settled.group(1), body['expected_version']
             try:
                 if urlparse(self.path).path.endswith('/reject'):
-                    memory.reject(confirm_match.group(1), expected_version=body['expected_version'])
+                    memory.reject(fact_id, expected_version=version)
                     result, action = {'rejected':True}, 'rejected'
                 else:
-                    result, action = {"version": memory.confirm(confirm_match.group(1), expected_version=body['expected_version'])}, 'confirmed'
-                self.server.feed.publish('memory', {'action':action, 'fact_id':confirm_match.group(1)})
+                    result, action = {"version": memory.confirm(fact_id, expected_version=version)}, 'confirmed'
+                self.server.feed.publish('memory', {'action':action, 'fact_id':fact_id})
                 return self.json(200, result)
             except VersionConflict as error:
                 return self.json(409, {'error':'version_conflict', 'current_version':error.current_version})
@@ -87,23 +80,20 @@ class MemoryMixin:
         owner = body.get("owner")
         with ExitStack() as held:
             if owner is not None:
-                if not (isinstance(owner, str) and owner.startswith(CHARACTER_OWNER_PREFIX)
-                        and _character_id(owner := owner.removeprefix(CHARACTER_OWNER_PREFIX))):
-                    return self.json(400, {"error": "invalid_owner"})
-                # Uninstalling publishes the catalog under the library lock, so a fact written under it is refused or
-                # reaches the cleanup. A library without the file was never written by an installer or remover.
+                owner = owner.removeprefix(CHARACTER_OWNER_PREFIX)
+                # Uninstalling publishes the catalog under the library lock: a fact written later is refused.
                 catalog = self.server.characters.catalog
                 if catalog is not None and (lock := catalog.parent / ".lock").exists():
                     lock_file(held.enter_context(lock.open("a", encoding="utf-8")))
                 if not self.server.characters.registered(owner):
                     return self.json(400, {"error": "unknown_character"})
-                if kind in ("name", "birthday"):  # the user's own profile is one shared row
+                if kind in ("name", "birthday"):
                     return self.json(400, {"error": "invalid_kind"})
             if body.get('expected_absent') is True:
                 if kind not in ('name', 'birthday'): return self.json(400, {'error':'invalid_kind'})
-                from personal.memory import VersionConflict
                 try:
-                    return self.json(201, {'fact_id':memory.add(text, source, kind=kind, manual=True, expected_absent=True)})
+                    return self.json(201, {'fact_id': memory.add(text, source, kind=kind, manual=True,
+                                                                 expected_absent=True)})
                 except VersionConflict as error:
                     return self.json(409, {'error':'version_conflict', 'current_version':error.current_version})
             fact_id = memory.reinforce(text, kind, source, manual=True, owner=owner)
@@ -130,11 +120,9 @@ class MemoryMixin:
             return self.json(404, {"error": "unknown_fact"})
 
     def _fact_mark_put(self, fact_id, mark):
-        found = self._memory_body()
-        if found is None:
-            return
-        memory, body = found
-        on = body.get(mark)
+        memory, on = self.server.memory, self.body().get(mark)
+        if memory is None:
+            return self.json(503, NO_MEMORY)
         if not isinstance(on, bool):  # the route's own mark: the schema takes either
             return self.json(400, {"error": "invalid_payload"})
         try:
@@ -143,13 +131,6 @@ class MemoryMixin:
             return self.json(404, {"error": "unknown_fact"})
         self.server.feed.publish("memory", {"action": mark, "fact_id": fact_id, mark: on})
         self.json(200, {mark: on})
-
-    def _memory_body(self):
-        """(memory, body) for a PUT or PATCH; None once an error is answered."""
-        if self.server.memory is None:
-            self.json(503, NO_MEMORY)
-            return None
-        return self.server.memory, self.body()
 
     def _memory_delete(self, _fact_id=None):
         fact_match = self.route_match
@@ -160,15 +141,13 @@ class MemoryMixin:
         if memory is None:
             return self.json(503, NO_MEMORY)
         if fact_match:
-            fact_query = query
             try:
-                version = int(fact_query.get('expected_version', [''])[0])
+                version = int(query.get('expected_version', [''])[0])
             except ValueError:
                 return self.json(400, {'error':'expected_version_required'})
-            if 'cascade' not in fact_query:  # the ids GET /memory/facts/<id>/cascade showed, comma-separated
+            if 'cascade' not in query:
                 return self.json(400, {'error':'cascade_required'})
-            cascade = [ident for ident in fact_query['cascade'][0].split(',') if ident]
-            from personal.memory import CascadeChanged, VersionConflict
+            cascade = [ident for ident in query['cascade'][0].split(',') if ident]
             try:
                 memory.delete(fact_match.group(1), expected_version=version, cascade=cascade)
             except VersionConflict as error:
@@ -233,8 +212,7 @@ class MemoryMixin:
 
     def _finish_uninstall(self, library, state_dir, character, intent=None):
         path = library.uninstall_path(character)
-        # The installer and the remover take the same lock. A new generation cannot become visible between
-        # checking the authorization and changing the user store, even after the original client disconnects.
+        # The installer and the remover take the same lock.
         with (library.root / ".lock").open("a", encoding="utf-8") as lock:
             lock_file(lock)
             record = read_json(path) if path.exists() else {}
@@ -283,8 +261,7 @@ class MemoryMixin:
                     return 503, {**result, **NO_MEMORY}
 
                 owner = CHARACTER_OWNER_PREFIX + character
-                # A restart after SQLite commits must still withdraw the existing replies and deliveries, so their IDs
-                # are durable first. The write runs outside the memory lock; clear refuses what was not recorded.
+                # Durable before the clear, so a restart still withdraws the replies and deliveries that used them.
                 while True:
                     facts, lines = memory.references(owner=owner)
                     recorded = set(record.get("facts", [])), set(record.get("lines", []))
@@ -300,7 +277,7 @@ class MemoryMixin:
                 record = {"state_dir": state_dir, "intent": record["intent"], "stage": "state"}
                 write_json(path, record)
                 result["stage"] = "state"
-            status, reply = self.server.forget_character_state(character, uninstalled=True)
+            status, reply = self.server.forget_character_state(character)
             if status != 200:
                 return status, {**result, **reply}
             tried = Path(state_dir) / TRIED_DIR / character

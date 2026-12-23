@@ -302,12 +302,6 @@
           "session": {
             "type": "string"
           },
-          "yours_minutes": {
-            "type": "number"
-          },
-          "agent_minutes": {
-            "type": "number"
-          },
           "status": {
             "type": [
               "string",
@@ -323,8 +317,6 @@
         },
         "required": [
           "session",
-          "yours_minutes",
-          "agent_minutes",
           "status",
           "progress"
         ],
@@ -429,8 +421,6 @@
       "threads": [
         {
           "session": "周报",
-          "yours_minutes": 10,
-          "agent_minutes": 10,
           "status": "needs_you",
           "progress": "待确认分组"
         }

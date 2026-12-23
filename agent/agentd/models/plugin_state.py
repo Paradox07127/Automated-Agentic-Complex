@@ -1,5 +1,3 @@
-"""Plug-in state snapshot: each plug-in's switch and whether it can be used now, read from agentd's existing state
-without probing a service or starting work."""
 from character.binding import motion_service_available
 from infra import plugins
 from infra.localtime import wall
@@ -14,7 +12,6 @@ CAPS = ("daily_budget_usd", "daily_token_cap")
 
 
 def account(server):
-    """The kernel's readiness as character_agent last reported it."""
     if server.character_agent is None:
         return {"ready": False, "error": "character_runtime_unavailable"}
     found = server.character_agent.capability()
@@ -30,7 +27,7 @@ def _live_account(server):
 
 
 def _voice(server, service):
-    if server.voice_kind is None:  # no provider built: the plug-in is off, there is no character or the build failed
+    if server.voice_kind is None:
         return capabilities.item("off", server.voice.state().reason)
     return capabilities.voice(server) if SERVICES.get(server.voice_kind) == service else capabilities.item("unused")
 
@@ -69,7 +66,6 @@ def plugin(server, entry):
     if entry["id"] == "screen_live":
         kernel = _live_account(server) if running else None
     elif entry["id"] == "computer_use":
-        # Either enabled caller can provide the model. Live control never borrows a chat subscription.
         live = running and plugins.on("screen_live")
         kernel = account(server) if not live or plugins.on("light_ai") or plugins.on("harness_bridge") else None
         if live and (not kernel or not kernel["ready"]):
@@ -93,8 +89,6 @@ def plugin(server, entry):
 
 
 def collect(server):
-    """The built-ins' part of GET /plugins: {"plugins": {id: {"running", "state", "requires_unmet", "account",
-    "services"}}, "usage": today's usage with the kernel settings' daily caps, "at"}."""
     limits = server.usage.limits()
     usage = {**server.usage.today(), **{key: limits[key] for key in CAPS}}
     return {"plugins": {entry["id"]: plugin(server, entry) for entry in PLUGINS}, "usage": usage, "at": wall()}

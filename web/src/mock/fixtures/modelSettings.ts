@@ -14,7 +14,6 @@ export const MODELS: WireModelSettings = {
   },
   error: null,
   chatgpt: { active: null, pending: false, error: null, profiles: [] },
-  mouth_ready: true,
 };
 
 /** `POST /model/catalog` for the saved Anthropic service: Pi's offline catalog rows and the providers a key reaches. */

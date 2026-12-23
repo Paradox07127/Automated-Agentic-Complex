@@ -26,6 +26,6 @@ export type WireGoal = AgentGoalsResponse['goals'][number];
 
 export type WireRun = AgentRunsResponse['runs'][number];
 
-export type WireStep = Extract<AgentTaskResponse, { steps: unknown }>['steps'][number];
+export type WireStep = AgentTaskResponse['steps'][number];
 
 export type WireRunItem = AgentRunItemsResponse['items'][number];

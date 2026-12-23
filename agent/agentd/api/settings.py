@@ -1,14 +1,16 @@
-"""POST /model/*, PUT /behavior/capabilities and /behavior/switches, POST /settings/changed, /proactive/*, and POST /reset."""
 from datetime import date
+import time
+from types import SimpleNamespace
+import uuid
 from urllib.parse import parse_qs, urlparse
 
 from api.views import _query_date
+from infra.secrets import ModelError
 from personal.brief_day import RANGE_DAYS, brief_day, brief_range
 
 
 def _backends_read(agent, saved):
-    """The 「AI 账号」 backends the character agent's kernels read: the saved provider, the main config's provider and
-    the provider of each routed kernel; an ACP kernel may run dsh on the DeepSeek key."""
+    """The providers whose change must end the kernels' runs; an ACP kernel may run dsh on the DeepSeek key."""
     from character_agent.harness.registry import HARNESSES
     config = agent.settings.snapshot()
     kernels = [config["backend"], *(entry["backend"] for entry in config["routes"].values() if entry)]
@@ -18,7 +20,6 @@ def _backends_read(agent, saved):
 
 class SettingsMixin:
     def _models_post(self, body):
-        from infra.secrets import ModelError
         from character_agent.harness.transport import failure_detail
         import httpx
         models = self.server.models
@@ -58,19 +59,13 @@ class SettingsMixin:
             detail = getattr(error, "detail", None)
             return self.json(400, {"error": str(error), **({"detail": detail} if detail else {})})
         except Exception as error:
-            # Its class and first line, credentials removed: these requests carry no prompt.
             detail = failure_detail(f"{type(error).__name__}: {str(error).splitlines()[0] if str(error) else ''}")
             return self.json(502, {"error": "provider_unreachable" if isinstance(error, httpx.HTTPError) else "provider_request_failed",
                                     "detail": detail})
 
     def _model_test(self):
-        """One call on the main kernel with its model and effort, the ones the settings page shows; it needs no character."""
-        import time
-        import uuid
-        from types import SimpleNamespace
         from character_agent.harness.transport import HarnessError, failure_detail
         from character_agent.services.semantic import failure_code
-        from infra.secrets import ModelError
         from character_agent.services.settings import RuntimeSettings
         from models.model_backends import served_window
         agent = self.server.character_agent
@@ -105,7 +100,6 @@ class SettingsMixin:
         model = result.get("model") or agent._model(config)
         meter = self.server.usage
         if meter and result:
-            # Not a background call: the user's own test spends the daily caps, not the background hourly pool.
             meter.record(model, "model_test", SimpleNamespace(**(result.get("usage") or {})),
                          status="completed" if result.get("success") else "failed",
                          provider=provider or {"codex": "openai", "claude": "anthropic"}.get(kernel, config["acp_agent"]),
@@ -132,14 +126,12 @@ class SettingsMixin:
         return self.json(200, {"character_id": character, "capabilities": caps})
 
     def _switches_put(self):
-        """PUT /behavior/switches:the whole switch object each time; kept in memory only."""
-        with self.server._switch_lock:  # a switch prepares and installs her reactions for one framing
+        with self.server._switch_lock:
             switches = self.server.spatial.set_switches(self.body())
         self.json(200, switches)
 
     def _settings_changed_post(self, body):
-        """POST /settings/changed {"ui_language"}: the shell saved config.json; what agentd takes from it is in effect
-        when it answers 200. ui_language is the display language the shell resolved its saved value to."""
+        """What agentd takes from config.json is in effect when it answers 200."""
         try:
             self.server.apply_saved_settings(body["ui_language"])
         except (OSError, ValueError):
@@ -151,8 +143,6 @@ class SettingsMixin:
         self.json(200, {"companion_mode": self.server.gate.companion, "quiet_enabled": on, "quiet_ranges": ranges})
 
     def _proactive_settings_put(self):
-        """Any non-empty part of {companion_mode, quiet_enabled, quiet_ranges}; quiet_ranges is 0 to 8 [start, end]
-        pairs of local minutes of the day 0-1439, start != end."""
         body = self.body()
         minute = lambda v: 0 <= v <= 1439  # noqa: E731
         if not body or "quiet_ranges" in body and not (
@@ -189,7 +179,6 @@ class SettingsMixin:
         return self.json(200, brief_day(self.server, day, now))
 
     def _brief_range_get(self):
-        """GET /brief/range?from=&to=: up to RANGE_DAYS local days, none after today or over 90 days ago."""
         query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
         first, last = (_query_date(query.get(key, [""])[0]) for key in ("from", "to"))
         if first is None or last is None:
@@ -204,6 +193,5 @@ class SettingsMixin:
             return self.json(400, {"error": "date_out_of_range"})
         return self.json(200, brief_range(self.server, first, last, now))
 
-    def _reset(self):
-        """POST /reset: only the exact confirmation the user typed (reset-request.json) starts it."""
+    def _reset(self, body):
         self.json(*self.server.reset())

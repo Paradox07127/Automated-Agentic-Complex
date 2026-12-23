@@ -1,4 +1,3 @@
-"""PUT and DELETE /observation, PUT /context/activity, DELETE /context/items and /blacklist."""
 from contextlib import ExitStack
 from pathlib import Path
 import re
@@ -17,7 +16,7 @@ from infra.localtime import midnight, wall
 from infra.platform import start_menu_programs
 
 RANGES = {"15m": 900, "1h": 3600}  # DELETE /observation; "today" is since local midnight
-OBSERVED_SOURCES = ("observed_context", "inferred_hypothesis")  # facts DELETE /observation takes with it
+OBSERVED_SOURCES = ("observed_context", "inferred_hypothesis")
 # The completed reports with a source d one of the conditions finds gone, invalidated as ObservationBriefs does.
 GONE_BRIEFS = ("UPDATE observation_briefs SET state='invalidated',body=NULL,dependencies=NULL WHERE state='completed' AND EXISTS ("
                "SELECT 1 FROM json_each(observation_briefs.dependencies) d WHERE {})")
@@ -28,13 +27,11 @@ GONE_WORK_EVENT = ("json_extract(d.value,'$.kind')='work_event' AND NOT EXISTS (
 # The timeline is another file, which a query here cannot read: a summary of a segment that starts after the argument.
 GONE_SUMMARY = "json_extract(d.value,'$.kind')='timeline_summary' AND CAST(json_extract(d.value,'$.id') AS INTEGER) > ?"
 BLACKLIST_VALUE_MAX = 200
-CORRECTION_MAX = 240  # minutes PUT /context/activity may hold for
+CORRECTION_MAX = 240
 
 
 def _entry(field, value):
-    """value as the list `field` holds it: a domain as the lower-case IDNA A-label browsers report (UTS 46), without its
-    root dot, or, when IDNA refuses a host blacklist.HOST takes (a bracketed IPv6 address, an underscore), its
-    normal_host(); None when a domain is no host name. A Windows program name is lower case, as the helper reports it."""
+    """value as the list `field` holds it; None when a domain is no host name."""
     if field == "bundle_ids" and value.lower().endswith(".exe"):
         return value.lower()
     if field != "domains":
@@ -52,7 +49,6 @@ def _stored(values, field, value):
 
 class ObservationMixin:
     def _observation_put(self):
-        """PUT /observation/paused {minutes}, /observation/meeting {on}, /observation/quiet {until}."""
         path = urlparse(self.path).path
         body = self.body()
         if path == "/observation/quiet":
@@ -73,24 +69,22 @@ class ObservationMixin:
         self.json(200, {"paused_until": self.server.observation_state()["paused_until"]})
 
     def _activity_put(self):
-        """PUT /context/activity:the user's correction of the activity, or {"activity": null} to remove it."""
         body = self.body()
         server = self.server
         if body["activity"] is None:
             server.correction = None
-            return self.json(200, {"activity": None, "until": None, "focus_id": None,
-                                    "cancelled_line": server._context_changed("activity")})
+            server._context_changed("activity")
+            return self.json(200, {"activity": None, "until": None, "focus_id": None})
         chosen, minutes = body["activity"], body["minutes"]
         if not 1 <= minutes <= CORRECTION_MAX:
             return self.json(400, {"error": "invalid_payload"})
         scene = server.activity()
         until, focus_id = server.clock() + minutes * 60, scene and scene["focus_id"]
         server.correction = {"activity": chosen, "until": until, "focus_id": focus_id}
-        self.json(200, {"activity": chosen, "until": wall(until), "focus_id": focus_id,
-                         "cancelled_line": server._context_changed("activity")})
+        server._context_changed("activity")
+        self.json(200, {"activity": chosen, "until": wall(until), "focus_id": focus_id})
 
     def _observation_delete(self):
-        """DELETE /observation?range=:what was seen since the cutoff, and the facts inferred from it."""
         span = parse_qs(urlparse(self.path).query).get("range", [None])[0]
         if span not in (*RANGES, "today"):
             return self.json(400, {"error": "invalid_range"})
@@ -120,7 +114,6 @@ class ObservationMixin:
             server._memories_changed(facts, deleted=True, reason="observations_deleted")
             derived = server._forget_derived(ids, reason="observations_deleted")
             if getattr(controller, "observation_briefs", None) is None and server.memory is not None:
-                # The summaries timeline.clear took: those of the segments that end after the cutoff.
                 self._forget_stored_briefs((GONE_EPISODE, GONE_WORK_EVENT, GONE_SUMMARY), (cutoff - SEGMENT_S,))
             for kind in SEEN:
                 server._context_changed(kind, reason="observations_deleted", since=cutoff)
@@ -128,13 +121,11 @@ class ObservationMixin:
                 server.forget_observed_runs(cutoff, "observations_deleted")
             body = {"events": events, "context": context, "observations": observations,
                     "facts": len(set(facts) | set(derived))}
-            # The trace is one file with the episodes' in main().
             self._deleted(body if server.episodes is None else {**body, "episodes": len(ids)},
                           attention, timeline, server.trace)
 
     def _forget_stored_briefs(self, gone=(), args=()):
-        """With the daily brief off, the reports it stored go; gone: only the completed ones that read a source one of
-        those conditions (with args) finds gone, as its service's forget_changed takes them."""
+        """What the brief service's forget_changed does while it is off; gone: conditions on the reports that go."""
         memory = self.server.memory
         with memory.lock, memory.db:
             if gone:
@@ -144,8 +135,7 @@ class ObservationMixin:
                 memory.db.execute("DELETE FROM observation_brief_failures")
 
     def _forget_judged(self, cutoff=None):
-        """What the capture and proactive judges logged, window titles among it, from cutoff on (None: all of it):
-        through a judge that runs, else in its file."""
+        """cutoff: None for all; what a judge that is off logged goes from its file."""
         server = self.server
         for judge, name in ((server.capture and server.capture.judge, paths.CAPTURE_JUDGE_LOG),
                             (server.proactive and server.proactive.judge, paths.PROACTIVE_JUDGE_LOG)):
@@ -158,22 +148,19 @@ class ObservationMixin:
                 judge.forget_since(cutoff)
 
     def _observed_stores(self, dormant):
-        """(attention, timeline) a delete takes from: the open ones; with screen awareness off, the files it left, opened
-        into dormant for this delete alone, None without a file."""
+        """With screen awareness off, the files it left are opened into dormant for this delete alone."""
         server = self.server
         if server.state_dir is None:
             return server.tally, server.timeline
         return derived_stores(dormant, server.state_dir, server.errors, server.tally, server.timeline)
 
     def _deleted(self, body, *stores):
-        """200 with body; 500 delete_incomplete when a reader kept the WAL of a store, which holds copies of the deleted
-        rows, from being emptied."""
+        """500 delete_incomplete when a reader kept a WAL, which holds copies of the deleted rows, from emptying."""
         if [store for store in stores if store is not None and not checkpoint(store)]:
             return self.json(500, {"error": "delete_incomplete"})
         self.json(200, body)
 
     def _context_item_delete(self, kind):
-        """DELETE /context/items/<type>:the item she sees now goes; the live line that used it ends."""
         if kind not in CLEARABLE:
             return self.json(400, {"error": "invalid_type"})
         server = self.server
@@ -183,10 +170,10 @@ class ObservationMixin:
             cleared = False
         else:
             cleared = server.capture.forget_view() if kind == "view" else server.capture.forget_window_text()
-        self.json(200, {"type": kind, "cleared": cleared, "cancelled_line": server._context_changed(kind)})
+        server._context_changed(kind)
+        self.json(200, {"type": kind, "cleared": cleared})
 
     def _blacklist_remove(self):
-        """DELETE /blacklist {field, value, list}: one entry out; records it hid stay deleted."""
         body = self.body_or_none()
         field, value = (body.get("field"), body.get("value")) if isinstance(body, dict) else (None, None)
         allow = isinstance(body, dict) and body.get("list") == "allow"
@@ -206,9 +193,7 @@ class ObservationMixin:
         self.json(200, {"removed": removed})
 
     def _forget_hidden(self, hides, field=None, delete_existing=False, summaries=()):
-        """Stops capture and the judge using what hides matches; with delete_existing its records go too, and what the
-        interpreter made from summaries (the "tl-" ids of timeline summaries already dropped). Returns capture
-        requests dropped."""
+        """summaries: the "tl-" ids of timeline summaries already dropped. Returns the capture requests dropped."""
         dropped = 0
         if self.server.capture is not None:
             dropped = self.server.capture.forget_hidden(hides, field, delete_existing)
@@ -219,7 +204,6 @@ class ObservationMixin:
         return dropped
 
     def _blacklist_add(self, body):
-        """POST /blacklist:one entry; with delete_existing, the records it hides go too."""
         attention = self.server.attention
         if attention is None:
             return self.json(503, {"error": "no_attention"})
@@ -255,12 +239,11 @@ class ObservationMixin:
                 worklog.delete_matching(hides)
             if self.server.episodes is not None:
                 self.server._forget_derived(self.server.episodes.delete_matching(hides))
-            if self.server.episodes is not None or worklog is not None:  # one store: one checkpoint covers both
+            if self.server.episodes is not None or worklog is not None:
                 checkpoint(self.server.episodes if self.server.episodes is not None else worklog)
         self.json(200, {"added": added, "deleted": deleted})
 
     def _blacklist_defaults(self, body):
-        """POST /blacklist/defaults:the default entries the user removed come back; records stay as they are."""
         if self.server.attention is None:
             return self.json(503, {"error": "no_attention"})
         added = self.server.attention.blacklist.restore_defaults()
@@ -269,7 +252,6 @@ class ObservationMixin:
         self.json(200, {"added": len(added)})
 
     def _blacklist_mode(self, body):
-        """POST /blacklist/mode {mode}: reads only the allow list or everything but the blacklist; records stay."""
         mode = body["mode"]
         if self.server.attention is None:
             return self.json(503, {"error": "no_attention"})

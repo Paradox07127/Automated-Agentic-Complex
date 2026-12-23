@@ -17,7 +17,7 @@ TITLE = "某个私密的页面标题"
 
 class DiagStateTest(TraceServerCase):
     def tearDown(self):
-        self.assertEqual(validate_stream(self.request("GET", "/trace/export?with_text=1")[1]["events"]), [])
+        self.assertEqual(validate_stream(self.request("GET", "/trace/events")[1]["events"]), [])
         self.assertEqual(self.server.trace_errors, 0)
         super().tearDown()
 

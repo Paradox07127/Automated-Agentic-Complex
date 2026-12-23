@@ -51,7 +51,7 @@ class ChatGPTAuth:
         try:
             self.data = fresh
             with self._storage():
-                self._save()  # persist the host before first authorization
+                self._save()
         except (ModelError, ValueError) as error:
             # Stay signed out; agentd keeps running and later sign-in calls raise per request.
             self.data = fresh
@@ -215,7 +215,7 @@ class ChatGPTAuth:
                 previous = self.data["profiles"].get(attempt["id"], {})
                 profile = {**previous, "client_id": client_id}
                 self.data["profiles"][attempt["id"]] = profile
-                self._save()  # retain issued registration even if code exchange fails
+                self._save()
                 code = query.get("code", [""])[0]
                 if not code:
                     raise ModelError("invalid_registration")
