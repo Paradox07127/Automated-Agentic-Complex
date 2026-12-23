@@ -85,7 +85,8 @@ class SettingsMixin:
         # A chat offers tools, so the test offers one too: a model or API without tool calls fails here, not in chat.
         tool = {"name": "connection_check", "description": "Returns {\"ok\": true}. Reads, writes and fetches nothing. No arguments.",
                 "input_schema": {"type": "object", "properties": {}, "additionalProperties": False}}
-        session = agent._session_factory([tool], config, actor_id="test-" + uuid.uuid4().hex, native_tools=False)
+        session = agent._session_factory([tool], config, actor_id="test-" + uuid.uuid4().hex, native_tools=False,
+                                         retry=False)  # the user waits: the first failure is the answer
         result = {}
         try:
             for event in session.stream(prompt, system_prompt="只返回一个 JSON 对象。", timeout=120,

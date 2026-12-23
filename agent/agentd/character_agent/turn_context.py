@@ -54,10 +54,11 @@ MOTION_RISE_NOTE = ("You are seated. Write a [motion:...|seconds] marker only if
 
 # Her last replies whose catchphrases the turn's tail names; with 8 to 11 phrases a card, about three stay barred at a time.
 CATCHPHRASE_REPLIES = 3
-CATCHPHRASE_NOTE = "Catchphrases in your last {} replies: {}. Leave them out of this reply."
+CATCHPHRASE_NOTE = ("Catchphrases in your last {} replies: {}. Word this reply another way from its first word; never "
+                    "mention this note, those phrases or that you are avoiding them.")
 # The openings of her last lines on an <event>, named in the tail of a line she starts herself (proactive, ritual).
 OPENING_REPLIES = 3
-OPENING_NOTE = "Your last lines on an event opened with: {}. Open this one another way."
+OPENING_NOTE = "Your last lines on an event opened with: {}. Open this one another way, without mentioning this note."
 _OPENING = re.compile(r"[^，。！？、；：…,.!?;:~\s]{1,8}")  # up to the first punctuation or space
 
 CONTROLS_NOTE = "\nThe user's window, just read as its controls (the number that starts a line is that line's number):\n"
@@ -151,7 +152,7 @@ def foreground_instructions(offered):
          "first by yourself. What you are to do once there still goes in the marker, without the walk and without turning to the "
          "user, whom you face when you arrive.\n"
          if "avatar_move" in offered else "") +
-        "- Verify by receipt" + (" (" + receipts + ")" if receipts else "") + "; fix and recheck, or say it failed.\n"
+        "- Verify by the tool's result" + (" (" + receipts + ")" if receipts else "") + "; fix and recheck, or say it failed.\n"
         "- No folder scope but files needed: ask the user to pick folders in settings.\n" +
         ("- Before reminder_create, confirm the date, time zone and item. A reminder that played was not necessarily heard or done.\n"
          if "reminder_create" in offered else "") +
@@ -169,7 +170,7 @@ def foreground_instructions(offered):
         ("- For live drawing or a changing shared view, use desktop_live before any desktop action. "
          "It requests user confirmation in the collaboration panel. Stop there and report that it is pending.\n"
          if "desktop_live" in offered else "") +
-        "- Report the result first (done and where, or where stuck), citing only receipts; never state or guess a background result before it "
+        "- Report the result first (done and where, or where stuck), citing only tool results; never state or guess a background result before it "
         "ends; name failed or unchecked parts and the next step.\n"
         "</main_session>")
 

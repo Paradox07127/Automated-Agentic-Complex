@@ -238,6 +238,18 @@ class Schedules:
             self._next = None
             return [run for run in runs if run and now - run['due_at'] <= GRACE]
 
+    def skip_missed(self, since):
+        """Records each enabled schedule's occurrence that came due from since until now as missed, unrun, and plans its
+        next one."""
+        now = self.clock()
+        with self.lock, self.db:
+            self.db.execute('BEGIN IMMEDIATE')
+            for item in [_row(r) for r in self.db.execute(
+                    SELECT + ' WHERE enabled=1 AND next_run_at BETWEEN ? AND ?', (since, now)).fetchall()]:
+                if self._claim(item, item['next_run_at'], now, run_id=_occurrence(item, item['next_run_at']), missed=True) is None:
+                    self._changed()
+                    self._advance(item, now)
+
     def fire(self, target, project, event_key):
         now = self.clock()
         with self.lock, self.db:

@@ -731,7 +731,7 @@ class ModelEndpointsTest(unittest.TestCase):
                 [(definitions, config, options)] = used
                 # One tool the chat's tool calls need too; it reads, writes and fetches nothing.
                 [tool] = definitions
-                self.assertEqual((tool["input_schema"]["properties"], options["native_tools"]), ({}, False))
+                self.assertEqual((tool["input_schema"]["properties"], options["native_tools"], options["retry"]), ({}, False, False))
                 self.assertEqual(handlers[0](tool["name"], {}), {"ok": True})
                 self.assertEqual({key: config[key] for key in ("backend", "model", "_turn_effort")},
                                  {"backend": "codex", "model": "kernel-model", "_turn_effort": "high"})
@@ -788,7 +788,7 @@ class ModelEndpointsTest(unittest.TestCase):
             server.character_agent = NS(
                 settings=NS(snapshot=lambda: main), route_error=lambda config: None,
                 _pi_connection=lambda config: {"provider": "deepseek", "auth_source": "api_key"},
-                _session_factory=lambda definitions, config, actor_id, native_tools: Session(),
+                _session_factory=lambda definitions, config, actor_id, native_tools, retry: Session(),
                 cancel=lambda reason: None, close=lambda: None)
             serve_in_thread(server)
             try:
@@ -819,7 +819,7 @@ class ModelEndpointsTest(unittest.TestCase):
             handler.server = NS(usage=meter, character_agent=NS(
                 settings=NS(snapshot=lambda: main), route_error=lambda config: None,
                 _pi_connection=lambda config: {"provider": "deepseek", "auth_source": "api_key"},
-                _session_factory=lambda definitions, config, actor_id, native_tools: Session()))
+                _session_factory=lambda definitions, config, actor_id, native_tools, retry: Session()))
             for _ in range(HOUR_CAP):
                 self.assertTrue(handler._model_test()["ok"])
             self.assertTrue(meter.admit("review"))
@@ -848,7 +848,7 @@ class ModelEndpointsTest(unittest.TestCase):
             handler.server = NS(usage=None, character_agent=NS(
                 settings=NS(snapshot=lambda: main), route_error=lambda config: None,
                 _pi_connection=lambda config, p=provider, b=base: {"provider": p, "auth_source": "none", "base_url": b},
-                _session_factory=lambda definitions, config, actor_id, native_tools: Session()))
+                _session_factory=lambda definitions, config, actor_id, native_tools, retry: Session()))
             with self.subTest(provider=provider, base=base):
                 result = handler._model_test()
                 self.assertEqual((result["ok"], result["served_context_window"]), (True, window))

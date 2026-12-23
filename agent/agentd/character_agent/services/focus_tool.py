@@ -32,8 +32,8 @@ class FocusTurn:
             tool('focus_status', 'Read the running focus session: its length, start, end and remaining_minutes, or focus null when none runs. '
                  'Use it when the user asks how much focus time is left or whether a session is running.', {}),
             tool('focus_stop', 'End the running focus session now, with its recap. If the user says they are done, want to stop, or '
-                 'want to leave it there (e.g. "我做完了", "不做了", "就到这吧", "I\'m done", "終わった"), call it right away: do not ask '
-                 'whether they are sure or whether to end it. Do not call it otherwise. Fails with no_focus when none runs.', {}),
+                 'want to leave it there (e.g. "我做完了", "不做了", "就到这吧", "I\'m done", "終わった"), call it right away, however much time is '
+                 'left: do not ask whether they are sure or whether to end it early, and do not offer to let it run on. Do not call it otherwise. Fails with no_focus when none runs.', {}),
         ]
 
     def call(self, name, args, _tool_call_id=None):

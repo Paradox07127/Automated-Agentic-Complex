@@ -21,7 +21,7 @@ from infra.canonical_json import dump
 
 DETAIL_KEEP = 48 * 3600
 RUN_KEEP = 30 * 86400
-# The single-use approval card for her correcting or forgetting a fact, by reply language code: its title, then the name of
+# The single-use approval card for her correcting or forgetting a fact, by display language code: its title, then the name of
 # each text `_card` gives.
 CHANGE_CARD = {'zh-Hans': {'correct': ('更正记忆', '原来', '改为'), 'forget': ('忘记记忆', '内容')},
                'en': {'correct': ('Correct memory', 'Now', 'New'), 'forget': ('Forget memory', 'Memory')},
@@ -31,7 +31,7 @@ CHANGE_CARD = {'zh-Hans': {'correct': ('更正记忆', '原来', '改为'), 'for
 class MemoryJournal:
     def __init__(self, memory, clock=time.time, *, interactions, language=lambda: None):
         """interactions: the approval cards correct and forget wait for; None asks no one.
-        language: the reply language code for those cards."""
+        language: the display language code for those cards, which are part of the app."""
         self.memory, self.clock = memory, clock
         self.interactions, self.language = interactions, language
         with self.memory.lock:
@@ -168,7 +168,7 @@ class MemoryTurn:
             "For correct and forget, first find the fact (personal_profile or knowledge_read), then pass its fact_id and current version "
             "as expected_version; an explicit user-quoted correction (evidence_quote, a verbatim excerpt of the current user message that contains the new text) applies directly, "
             "while an inferred correction or forget shows a confirmation card and changes nothing until allowed (otherwise error user_declined, approval_expired when the card went unanswered, or user_dismissed). "
-            "Read the receipt's outcome (stored, candidate, unchanged, corrected, forgotten) before telling the user what happened.",
+            "Read the outcome it returns (stored, candidate, unchanged, corrected, forgotten) before telling the user what happened.",
             "input_schema": {"type": "object", "properties": {
                 "operation": {"type": "string", "enum": ["add", "correct", "forget"], "description": "add a new fact, correct an existing one, or forget one."},
                 "text": {"type": "string", "maxLength": 2000, "description": "The fact as stored (required for add and correct)."},

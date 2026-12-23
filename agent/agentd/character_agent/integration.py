@@ -179,7 +179,7 @@ class CharacterAgentController:
         self._acp_logins = {}
         from character_agent.services.kernel_login import KernelLogin
         self.logins = KernelLogin(self.state_dir, on_acp_login=self._acp_signed_in, on_change=self._runtime_changed)
-        self.memory_journal = (MemoryJournal(server.memory, interactions=self.interactions, language=lambda: self.semantic.reply())
+        self.memory_journal = (MemoryJournal(server.memory, interactions=self.interactions, language=lambda: server.ui_language)
                                if server.memory is not None else None)
         from character_agent.services.semantic import SemanticService
         from character_agent.services.memory_pipeline import MemoryPipeline
@@ -224,8 +224,15 @@ class CharacterAgentController:
             server.memory.set_setting('personal_agent_started_at', repr(self.jobs.store.clock()))
             self._recover_jobs()
             self._recover_deliveries()
+            off = server.memory.setting('personal_agent_off_at')
+            if off is not None:
+                # What came due while the feature was off is skipped, not run late now.
+                server.schedules_store().skip_missed(float(off))
+                server.memory.set_setting('personal_agent_off_at', None)
         elif server.memory is not None:
             store = JobStore(server.memory)
+            if server.memory.setting('personal_agent_off_at') is None:
+                server.memory.set_setting('personal_agent_off_at', repr(server.clock()))
             # Only the user's own switch stops jobs as plugin_off: switching it takes a restart, which stopped the jobs then
             # running. Off for want of another plug-in, they were stopped as by any restart.
             reason = 'process_restarted' if plugins.switched('personal_agent') else 'plugin_off'
@@ -1520,9 +1527,10 @@ class CharacterAgentController:
         return value
 
     def _session_factory(self, definitions, config, actor_id=None, native_tools=True, max_turns=None, private_workspace=False,
-                         spoken=False):
+                         spoken=False, retry=True):
         """native_tools False: the harness's own tools stay off (semantic work, read-only role turns).
-        max_turns: a semantic purpose's turn ceiling; None keeps the harness default."""
+        max_turns: a semantic purpose's turn ceiling; None keeps the harness default.
+        retry False: Pi does not retry a failed model call; the other kernels keep their own."""
         if not plugins.on("light_ai" if config["backend"] == "pi" else "harness_bridge"):
             raise ValueError("plugin_off")
         if self.session_factory_override:
@@ -1540,6 +1548,8 @@ class CharacterAgentController:
         # Only Pi's config has a turn ceiling; the semantic service counts tool calls for every harness.
         if max_turns is not None and config["backend"] == "pi":
             common["max_turns"] = max_turns
+        if not retry and config["backend"] == "pi":
+            common["retry"] = False
         # Pi has no web tool of its own.
         if config["backend"] != "pi":
             common["web_access"] = config["web_access"]

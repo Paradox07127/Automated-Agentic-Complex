@@ -64,6 +64,8 @@ class PiConfig:
     # With native_tools: the user's own Pi agent directory (its mcp.json) and the Skill directories Pi reads.
     user_agent_dir: str | Path | None = None
     skill_dirs: tuple = ()
+    # False: a failed model call is not retried (the connection test reports the first failure).
+    retry: bool = True
 
     def validate(self, require_key=True):
         if self.auth_source not in ("api_key", "existing_login", "none"):
@@ -97,7 +99,7 @@ class PiConfig:
                 "native_tools": self.native_tools, "tool_approval": self.tool_approval,
                 "permission_timeout": self.permission_timeout,
                 "user_agent_dir": str(self.user_agent_dir) if self.user_agent_dir else None,
-                "skill_dirs": [str(path) for path in self.skill_dirs]}
+                "skill_dirs": [str(path) for path in self.skill_dirs], "retry": self.retry}
 
 
 def user_pi_dirs():

@@ -74,5 +74,23 @@ class FocusToolTests(integration.IntegrationFixture):
         self.assertFalse(self.server.focus.running())
 
 
+class FocusWordingTests(unittest.TestCase):
+    """The model's wording only: whether a real model follows it is checked in the app."""
+
+    def test_focus_stop_says_to_end_at_once_with_time_left(self):
+        from character_agent.services.focus_tool import FocusTurn
+        stop = next(t['description'] for t in FocusTurn.tool_definitions() if t['name'] == 'focus_stop')
+        self.assertIn('however much time is left', stop)
+        self.assertIn('do not offer to let it run', stop)
+
+    def test_her_rules_and_result_hints_name_no_receipt(self):
+        from character_agent.services.memory_service import MemoryTurn
+        from character_agent.services.personal import PERSONAL_INSTRUCTIONS
+        [memory] = MemoryTurn.tool_definitions()
+        for text in (PERSONAL_INSTRUCTIONS, memory['description']):
+            self.assertNotIn('receipt', text.lower())
+        self.assertIn('tool results', PERSONAL_INSTRUCTIONS)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -442,10 +442,12 @@ async function init(message) {
     }
     ({ skills } = sdk.loadSkills({ cwd, agentDir: config.user_agent_dir, skillPaths: config.skill_dirs, includeDefaults: false }));
   }
-  // Retries keep the SDK defaults, except that the subscriber below stops one retryCannotHelp names.
+  // Retries keep the SDK defaults, except that the subscriber below stops one retryCannotHelp names; config.retry
+  // false (a connection test the user waits on) turns them off.
   const settingsManager = sdk.SettingsManager.inMemory({ cacheWarming: "off", enableAnalytics: false,
     // Product history is rebuilt on invalidation; no automatic hidden model work.
-    compaction: { enabled: false }, defaultThinkingLevel: config.thinking_level });
+    compaction: { enabled: false }, defaultThinkingLevel: config.thinking_level,
+    ...(config.retry === false ? { retry: { enabled: false } } : {}) });
   const expected = [...builtin.names, ...names];
   ({ session } = await sdk.createAgentSession({ cwd,
     agentDir: path.join(config.state_dir, "agent"), modelRuntime, model,
