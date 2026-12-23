@@ -868,9 +868,10 @@ class Turn:
                 raise Refused("unverified")
         if visible(self._initial, expected) or visible(self._before_dispatch, expected):
             raise Refused("unverified")
-        if not self.receipts[-1]["verified"]:
-            self._settle(self._writes.get(id(self.receipts[-1])), VERIFIED)
-        self._record(self.receipts[-1], verified=True, reason="target_readback")
+        if self.receipts[-1].get("reason") != "no_effect":  # that write was read back undone, whatever the page shows now
+            if not self.receipts[-1]["verified"]:
+                self._settle(self._writes.get(id(self.receipts[-1])), VERIFIED)
+            self._record(self.receipts[-1], verified=True, reason="target_readback")
         self.result = "verified"
         self.expected = expected
         if self._last_rect:

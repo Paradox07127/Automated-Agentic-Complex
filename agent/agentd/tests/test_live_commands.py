@@ -603,6 +603,29 @@ class StepLoop(unittest.TestCase):
         self.assertIn("没有重复", reply)
         self.assertEqual(sum(d["code"] == "review" for e, d in s.events if e == "live.notice"), 1)
 
+    def test_a_fill_the_user_cut_short_stays_undone_when_a_later_check_of_the_page_passes(self):
+        stream, state = self.s, "wait"
+
+        def read(method, args, **_):
+            cut = {"action_id": "local", "verified": False, "user_acted": True} if method == "desktop_act" else {}
+            return dict(mode="full", target=TARGET, snapshot_id="view", user_inputs=0, **cut,
+                        elements=[control("1", "AXTextField", 10), control("4", "AXStaticText", 160)],
+                        tree=f"1 text field Name, Value: \n4 static text, Value: {state}")
+        stream.client.call = read
+        with patch.dict(turns.STILL, dict.fromkeys(turns.STILL, .3)):
+            stream.request('Fill Name with "Bob". Check the page shows "Ready".')
+            stream.emit("fill", "Bob")
+            self.assertTrue(support.wait_for(lambda: any(data.get("code") == "yielding" for _, data in stream.events)))
+            self.picture()
+            self.assertTrue(support.wait_for(lambda: self.asked))
+            state = "Ready"
+            self.picture()
+            stream.provider.emit(Command("check", ("Ready",), self.seq, stream.revision))
+            turn = stream.live._live.turn
+            self.assertTrue(support.wait_for(lambda: turn.result == "verified"))
+        [receipt] = turn.receipts
+        self.assertEqual((receipt["verified"], receipt["reason"]), (False, "no_effect"))
+
     def test_the_loop_ends_at_its_cap_with_its_own_message(self):
         s = self.s
         self.wizard(60)
