@@ -14,13 +14,13 @@ from infra import config_file, plugins
 from infra.platform import OS_NAME
 from infra.plugins_generated import PLUGINS
 from models import capabilities, plugin_state
+from observation.privacy import SPECS
 from personal.history import terms
 from tool_gateway.registry import tool, tool_error
 
 VALID_PAGES = ("character", "chat", "diag", "features", "home", "inbox", "memory", "overview", "settings", "tasks")
 TARGET_KEYS = ("group", "pane", "item", "tab", "view", "focus")
 VALID_CODEX_TABS = ("notice", "manual", "trouble")
-VALID_VOICE_PROVIDERS = ("breeze_cpp", "breeze_api", "gsv_cpp", "gsv_api", "openai_speech", "gsv_remote")
 SWITCH_SETTINGS = ("companion_mode", "quiet_enabled", "mute")
 MAX_ACTIONS_PER_TURN = 4
 MAX_ERROR_RECORDS = 15
@@ -395,7 +395,7 @@ def validate_config_changes(changes):
         elif key in SWITCH_SETTINGS:
             valid = type(value) is bool
         elif key in ("voice_provider", "reply_language"):
-            valid = value in (VALID_VOICE_PROVIDERS if key == "voice_provider" else REPLY_LANGUAGES)
+            valid = value in (SPECS["voice_provider"]["options"] if key == "voice_provider" else REPLY_LANGUAGES)
         else:
             return None, _forbidden(f"Setting '{key}' cannot be modified via chat. "
                                     "Use app_guide_action with kind='open_page' to open the relevant settings page "

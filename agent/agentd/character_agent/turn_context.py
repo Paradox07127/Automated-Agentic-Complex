@@ -172,6 +172,17 @@ LORE_LABELS = {
     "fanon": f"Lore (your desktop life on {USER_MACHINE}, apart from the game story)",
 }
 
+RECENT_TASKS = 3
+WORK_SHOWN = 10
+HERE = " (this conversation)"
+TASK_STATES = {"proposed": "awaiting approval, not started", "approved": "running", "running": "running",
+               "waiting_user": "waiting for an answer", "returned": "to verify", "verifying": "to verify", "succeeded": "done",
+               "failed": "failed", "needs_review": "awaiting the user's review", "expired": "expired", "denied": "cancelled",
+               "cancelled": "cancelled", "interrupted": "interrupted", "accepted": "accepted by the user",
+               "rejected": "sent back by the user", "queued": "queued"}
+JOB_STATES = ("queued", "running", "needs_review", "failed", "interrupted", "waiting_user")
+WAITING_STATES = ("proposed", "waiting_user", "needs_review")
+RUNNING_STATES = ("approved", "running", "queued", "returned", "verifying", "active")
 PROFILE_LIMIT = 12
 PROFILE_CHARS = 2000
 PROFILE_NOTE = "What you know about the user (their own stated preferences and agreements; follow the agreements):"
@@ -236,6 +247,48 @@ def _egressed(history, egress):
     return history
 
 
+def work_lines(server, controller, now, side, remember):
+    """At most WORK_SHOWN lines, a task, job or goal in one line each: what waits for the user, what runs, then what ended."""
+    active = server.history.conversations.active if server.history else None
+    week = now - 7 * 86400
+    rows, tasks, waits = [], {}, {}  # rows: (state, here, updated_at, line)
+    if remember and not side:
+        waits = {'character-' + card['run_id']: f'"{card["title"]}" waits for the user to approve ({card["waited_s"] // 60} min)'
+                 for card in controller.interactions.pending_approvals(server.character)}
+    if remember and controller.jobs:
+        for goal in controller.jobs.store.goals():
+            if goal['state'] in ('active', 'paused'):
+                rows.append((goal['state'], False, goal['updated_at'], f"- {goal['title'][:60]} (goal, {goal['state']})"))
+        jobs = {job['job_id']: job for job in controller.jobs.store.list() if job['state'] in JOB_STATES and
+                job['updated_at'] >= (now - 86400 if job['state'] in ('failed', 'interrupted') else week)}
+        owned = controller._job_tasks()
+        for run in controller.store.tasks_since(server.character, week):
+            if run['task_id'] not in owned:
+                tasks[run['task_id']] = run['conversation_id'] == active
+        for job in jobs.values():
+            wait = waits.pop('character-' + (job['run_id'] or ''), None)
+            here = job['conversation_id'] == active
+            rows.append(('proposed' if wait else job['state'], here, job['updated_at'],
+                         f"- {job['title'][:60]} ({wait or TASK_STATES[job['state']]})" + (HERE if here else '')))
+    else:
+        owned, jobs = {}, {}
+    if server.tasks:
+        found = {ident: server.tasks.get(ident) for ident in tasks}
+        dispatched = server.tasks.agent_dispatches(server.character, since=week, limit=-1) if remember else []
+        found.update((task['task_id'], task) for task in (*dispatched, *server.tasks.list(limit=RECENT_TASKS)))
+        for ident, task in found.items():
+            if task is None or ident in owned and owned[ident]['job_id'] in jobs:
+                continue
+            wait, here = waits.pop(ident, None), tasks.get(ident, False)
+            rows.append(('proposed' if wait else task['state'], here, task['updated_at'],
+                         f"- {task['title'][:60]}" + ('' if task['target'] == 'character' else f" → {task['target']}") +
+                         f" ({wait or TASK_STATES[task['state']]})" + (HERE if here else '')))
+    rows += [('proposed', False, now, f"- {wait}") for wait in waits.values()]
+    rank = lambda state: 0 if state in WAITING_STATES else 1 if state in RUNNING_STATES else 2  # noqa: E731
+    rows.sort(key=lambda row: (rank(row[0]), not row[1], -row[2]))
+    return [line for *_, line in rows[:WORK_SHOWN]]
+
+
 def assemble_turn_context(controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
                           source, side, resume_run_id, lore, egress, card, offered, knowledge, profile):
     used = []
@@ -273,11 +326,6 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
             context += '\nYour open questions to the user: ' + '; '.join('"' + q + '"' for q in asked)
             directives.append('Your open questions listed in the material are not answered by this message; their cards stay open: '
                               'reply to this message, and ask again only if it relates.')
-    if not side and trace.get('remember', True):
-        waiting = controller.interactions.pending_approvals(server.character)
-        if waiting:
-            context += '\nYour work waits for the user to approve: ' + '; '.join(
-                f'"{card["title"]}" ({card["waited_s"] // 60} min)' for card in waiting)
     if trace.get('surface'):
         context += '\nSent from: ' + (f"the user's plug-in action {trace['plugin']}" if trace.get('plugin')
                                       else SURFACE_NAMES[trace['surface']])
@@ -308,36 +356,10 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
         entries = [f"\n- {entry['text']}" for entry in lore if entry["tier"] == tier]
         if entries:
             lore_parts.append(header + ":" + "".join(entries))
-    if controller.jobs and trace.get('remember', True):
-        goals = [f"- {goal['title']} ({goal['state']})" for goal in controller.jobs.store.goals()
-                 if goal['state'] in ('active', 'paused')][:10]
-        active = server.history.conversations.active if server.history else None
-        now = turn_started.timestamp()
-        jobs = sorted((job for job in controller.jobs.store.list()
-                       if job['state'] in ('queued', 'running', 'needs_review', 'failed', 'interrupted', 'waiting_user') and
-                       job['updated_at'] >= now - (86400 if job['state'] in ('failed', 'interrupted') else 7 * 86400)),
-                      key=lambda job: (job['conversation_id'] != active, -job['updated_at']))[:10]
-        jobs = [f"- {job['title'][:60]} ({job['state']})" + (" (this conversation)" if job['conversation_id'] == active else "")
-                for job in jobs]
-        owned = controller._job_tasks()
-        tasks = [f"- {task['title'][:60]} ({task['state']})" + (" (this conversation)" if run['conversation_id'] == active else "")
-                 for run in controller.store.tasks_since(server.character, now - 7 * 86400)
-                 if run['task_id'] not in owned
-                 for task in [server.tasks.get(run['task_id'])] if task][:5]
-        work = [line for label, items in (('Goals:', goals), ('Background jobs:', jobs), ('Tasks:', tasks)) if items
-                for line in [label] + items]
-        if work:
-            context += ('\nGoals and background work (state at query time; failed and interrupted are past states; use the tools '
-                        'for details or changes):\n' + "\n".join(work))
-    if server.tasks and trace.get('remember', True):
-        recent = server.tasks.agent_dispatches(server.character, since=turn_started.timestamp() - 7 * 86400, limit=-1)
-        terminal = {'succeeded', 'needs_review', 'failed', 'accepted', 'rejected', 'cancelled',
-                    'interrupted', 'denied', 'expired'}
-        recent = [task for task in recent if task['state'] in terminal] + [task for task in recent if task['state'] not in terminal]
-        dispatched = [f"- {task['title']} → {task['target']} ({task['state']})" for task in recent[:5]]
-        if dispatched:
-            context += ('\nTasks you dispatched recently (finished first; state at query time, awaiting confirmation means not '
-                        'started; details via dispatch_status):\n' + "\n".join(dispatched))
+    work = work_lines(server, controller, turn_started.timestamp(), side, trace.get('remember', True))
+    if work:
+        context += ('\nYour goals and work, and the tasks you dispatched (state at query time; failed and interrupted are past states; '
+                    'use the tools for details or changes):\n' + "\n".join(work))
     if side:
         context += controller._foreground_brief()
     if not side and trace.get('remember', True):

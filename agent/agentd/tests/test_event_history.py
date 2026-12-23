@@ -19,19 +19,19 @@ class NoticedLines(test_server.KernelLines):
     def prepare(self, line_id, text, cancel, *args, **options):
         for index, part in enumerate(PARTS):
             cancel.answer.delta(part, f"item-{index}")
-        return PreparedReply(self.server.mouth, NOTICE + "\n\n" + "".join(PARTS), "test")
+        return PreparedReply(NOTICE + "\n\n" + "".join(PARTS), "test")
 
 
 class NoticedAnswerTest(test_playback_server.PlaybackCase):
     def test_a_failed_check_notice_adds_only_itself_after_a_two_part_answer(self):
         self.server.character_agent = NoticedLines(self.server)
         _body, events = self.line("写份报告")
-        self.assertTrue(wait_for(lambda: not self.server._live_lines and self.server.mouth.history))
+        self.assertTrue(wait_for(lambda: not self.server._live_lines and self.server.window()))
         [utterance] = self.relay._utterances.values()
         self.assertTrue(utterance.finished.wait(5))  # every clause synthesized
         shown = "".join(e["text_delta"] for e in events)
         spoken = "".join(b["text"] for _, b in self.tts.bodies)
-        for text in (shown, spoken, self.server.mouth.history[-1][1]["content"]):
+        for text in (shown, spoken, self.server.window()[-1][1][1]["content"]):
             for part in (*PARTS, NOTICE):
                 self.assertEqual(text.count(part), 1, repr(text))
 

@@ -90,6 +90,7 @@ class IntegrationTests(IntegrationFixture):
         goal = self.controller.jobs.store.create_goal('持续目标', '核对资料')
         one, _ = self.line('first native conversation')
         self.assertEqual(self.controller.store.get(one['run_id'])['conversation_id'], first['id'])
+        until(self, lambda: not self.server._live_lines)
         code, second = self.request('POST', '/conversations', {})
         self.assertEqual(code, 201)
         two, _ = self.line('second native conversation')
@@ -98,6 +99,7 @@ class IntegrationTests(IntegrationFixture):
         self.assertIn('示例甲', self.sessions[-1].calls[-1]['system_prompt'])
         self.assertEqual(self.request('GET', '/agent/goals')[1]['goals'][0]['goal_id'], goal['goal_id'])
         first = self.server.history.conversations.get(first['id'])
+        until(self, lambda: not self.server._live_lines)
         code, _ = self.request('POST', '/conversations/' + first['id'] + '/activate', {'expected_version': first['revision']})
         self.assertEqual(code, 200)
         self.line('continue first')
@@ -153,8 +155,7 @@ class IntegrationTests(IntegrationFixture):
     def test_after_history_clear_her_next_turn_starts_a_session_without_the_cleared_lines(self):
         self.line('第一句清掉的话')
         self.server.clear_history()
-        with self.server._mouth_lock:  # a line of hers that added nothing to the emptied window, as a scripted one
-            self.controller.delivered(self.server.mouth.history, 'her-line')
+        self.controller.delivered('her-line')  # a line of hers that added nothing to the emptied window
         self.line('清空之后的话')
         self.assertEqual(len(self.sessions), 2)
         self.assertNotIn('第一句清掉的话', str(self.sessions[-1].calls))
@@ -285,17 +286,13 @@ class IntegrationTests(IntegrationFixture):
                        'coding': json.dumps(ServerSources(self.server).coding(), ensure_ascii=False),
                        'desktop presence': json.dumps(snapshot(self.server)['pending']['tasks'], ensure_ascii=False),
                        'work memory': json.dumps(work.tasks(), ensure_ascii=False)}
-        self.assertIn('Recent tasks:', prompt)
-        self.assertIn('Background jobs:', prompt)
         for reader, text in readers.items():
             with self.subTest(reader=reader):
                 for private in ('PRIVATE TASK TEXT', 'PRIVATE JOB TEXT', 'PRIVATE DISPATCHED TEXT'):
                     self.assertNotIn(private, text)
                 self.assertIn('Visible job' if reader == 'desktop presence' else 'Visible task', text)
-        # Both model readers: the daemon's recent tasks and the turn's own task list name the kept task.
-        self.assertIn('"Visible task" awaiting approval', prompt)
-        self.assertIn('- Visible task (proposed)', prompt)
-        self.assertIn('- Visible job (needs_review)', prompt)
+        # Each kept one is named once.
+        self.assertEqual((prompt.count('Visible task'), prompt.count('Visible job')), (1, 1))
 
     def test_taken_back_words_keep_a_work_card_title_the_user_wrote(self):
         fact, used = self.read_fact()
@@ -560,7 +557,7 @@ class IntegrationTests(IntegrationFixture):
         self.gates['TASK'].set()
         until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=HANG)
         self.assertEqual(len(history_rows(self.server.history)), 2)
-        self.assertEqual(len(self.server.mouth.history), 2)
+        self.assertEqual(len(self.server.window()), 2)
 
     def test_a_key_in_input_steered_into_the_foreground_is_masked(self):
         from character_agent.integration import STEER_NOTE

@@ -4,14 +4,9 @@ from character_agent.harness.transport import HarnessError
 
 
 class PreparedReply:
-    history_text = None
-    history_lock = None  # guards mouth.history; the turn sets it before stream()
-    turn = None
-
-    def __init__(self, mouth, text, model, usage=None, facts=None, error=None, *, failure=None, final_item_id=None,
-                 remember=True, guide_actions=None):
-        self.history, self.max_turns = mouth.history, mouth.max_turns
-        self.model, self.usage, self.remember = model, None, remember
+    def __init__(self, text, model, usage=None, facts=None, error=None, *, failure=None, final_item_id=None,
+                 guide_actions=None):
+        self.model, self.usage = model, None
         self._take(text, error, failure, usage, facts, final_item_id, guide_actions)
         self.dispatch_allowed = lambda: True
 
@@ -30,17 +25,11 @@ class PreparedReply:
         if self.error:
             raise HarnessError(self.error, failure=self.run_failure)
         yield self.text
-        self._keep(text, self.text)
+        self._keep()
 
-    def _keep(self, text, reply):
+    def _keep(self):
         if self.dispatch_allowed():
             self.usage = self.result_usage
-            if self.remember:
-                self.turn = [{"role": "user", "content": text if self.history_text is None else self.history_text},
-                             {"role": "assistant", "content": reply}]
-                with self.history_lock:
-                    self.history.append(self.turn)
-                    del self.history[:-self.max_turns]
 
 
 def _rest(said, final, leads=()):
@@ -56,12 +45,8 @@ def _rest(said, final, leads=()):
 class StreamedReply(PreparedReply):
     """The run calls delta() and ended(); the thread running prepare calls prepared()."""
 
-    history = property(lambda self: self._mouth.history)
-    max_turns = property(lambda self: self._mouth.max_turns)
-
-    def __init__(self, mouth):
-        self._mouth, self.model, self.usage = mouth, None, None
-        self.remember = True
+    def __init__(self):
+        self.model, self.usage = None, None
         self._take("", None, None, None, None, None, None)
         self.dispatch_allowed = lambda: True
         self.settled = lambda: None
@@ -90,7 +75,7 @@ class StreamedReply(PreparedReply):
                 if not self._ended:
                     self._take(reply.text, reply.error, reply.run_failure, vars(reply.result_usage), reply.facts,
                                reply.final_item_id, reply.guide_actions)
-                self.model, self.remember = reply.model, reply.remember
+                self.model = reply.model
             self.reply, self.failure, self._done = reply, failure, True
             self._cv.notify_all()
 
@@ -147,4 +132,4 @@ class StreamedReply(PreparedReply):
         if rest:
             said.append(rest)
             yield rest
-        self._keep(text, "".join(said))
+        self._keep()

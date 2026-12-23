@@ -6,6 +6,7 @@ import { i18n } from './i18n.ts';
 import { isObject, oneOf } from './json.ts';
 import { DEFAULT_PLUGINS, isPluginId, type Plugins } from './plugins.ts';
 import { current, unsafeSshHost } from './settings.ts';
+import { type SettingOption, SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
 import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 
 /** Paths under the home directory. */
@@ -219,16 +220,14 @@ const indexUrl: Check<string> = (v, path) => {
   if (url.protocol === 'http:' && !isLoopback(url)) throw new ConfigError(i18n.t('appCommon:config.notHttps', { path }));
   return text;
 };
-/** One of `list`; `key` is the error text's. */
-const choice = <T extends string>(list: readonly T[], key: 'voiceProvider' | 'gsvVariant'): Check<T> => (v, path) => {
-  const text = str(v, path);
-  if (!oneOf(list, text)) throw new ConfigError(i18n.t(`appCommon:config.${key}`, { path }));
-  return text;
+/** One of the options of the setting `key`; `error` is the error text's. */
+const choice = <K extends 'voice_provider' | 'gsv_variant'>(key: K, error: 'voiceProvider' | 'gsvVariant'): Check<SettingOption<K>> => (v, path) => {
+  const text = str(v, path), row = SETTINGS.find((s) => s.key === key)!;
+  if (!('options' in row && oneOf(row.options, text))) throw new ConfigError(i18n.t(`appCommon:config.${error}`, { path }));
+  return text as SettingOption<K>;
 };
-const VOICE_PROVIDERS = ['gsv_cpp', 'breeze_cpp', 'breeze_api', 'gsv_api', 'openai_speech', 'gsv_remote'] as const;
-type VoiceProvider = typeof VOICE_PROVIDERS[number];
-const GSV_VARIANTS = ['v5turbo', 'v5dev'] as const;
-type GsvVariant = typeof GSV_VARIANTS[number];
+type VoiceProvider = SettingOption<'voice_provider'>;
+type GsvVariant = SettingOption<'gsv_variant'>;
 const plugins: Check<Plugins> = (v, path) => {
   if (!isObject(v)) throw typeError(path);
   return {
@@ -324,8 +323,8 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
     plugins: optional(o, 'plugins', plugins, warnings) ?? DEFAULT_PLUGINS,
     shareActions: optional(o, 'share_actions', bool, warnings) ?? defaults.share_actions as boolean,
     shareScreenshots: optional(o, 'share_screenshots', bool, warnings) ?? defaults.share_screenshots as boolean,
-    voiceProvider: optional(o, 'voice_provider', choice(VOICE_PROVIDERS, 'voiceProvider'), warnings) ?? defaults.voice_provider as VoiceProvider,
-    gsvVariant: optional(o, 'gsv_variant', choice(GSV_VARIANTS, 'gsvVariant'), warnings) ?? defaults.gsv_variant as GsvVariant,
+    voiceProvider: optional(o, 'voice_provider', choice('voice_provider', 'voiceProvider'), warnings) ?? defaults.voice_provider as VoiceProvider,
+    gsvVariant: optional(o, 'gsv_variant', choice('gsv_variant', 'gsvVariant'), warnings) ?? defaults.gsv_variant as GsvVariant,
     agentdStateDir: optional(o, 'agentd_state_dir', str, warnings) ?? ctx.agentdStateDir,
     services: optional(o, 'services', services(warnings), warnings) ?? SERVICE_DEFAULTS,
     devResources: optional(o, 'dev_resources', str, warnings) ?? null,

@@ -12,7 +12,6 @@ class Mouth:
         self.refresh_system()
         self.lore = Lorebook(lore) if lore else None
         self.max_turns = max_turns
-        self.history = []  # finished turns: [user, assistant]; live context never enters it
 
     def refresh_system(self, binding=None, *, service_available=True):
         render_persona(*bound(self.card, binding, service_available=service_available), self.motion_phrases)

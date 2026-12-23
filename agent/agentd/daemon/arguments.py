@@ -12,7 +12,7 @@ from daemon.lifecycle import reset_local_data
 from daemon.switches import SAVED_LIVE
 from infra import paths, plugins
 from infra.urls import api_url_problem
-from observation.privacy import saved_settings
+from observation.privacy import SPECS, saved_settings
 from voice.voice_provider import SERVICES
 
 DESCRIBE = {"component": "agentd", "c1_contract": "v2.6", "c6_contract": C6_CONTRACT, "c8_protocol": C8_PROTOCOL,
@@ -60,8 +60,7 @@ def parse_args(argv=None):
                             default=os.environ.get("AAC_TTS_TOKEN_FILE") if service == "tts" else None,
                             help=f"credential reference basename; default {service}-token in the app support directory")
     parser.add_argument("--voice-provider",
-                        choices=("gsv_cpp", "breeze_cpp", "breeze_api", "gsv_api", "openai_speech", "gsv_remote"),
-                        default="breeze_cpp",
+                        choices=SPECS["voice_provider"]["options"], default=SPECS["voice_provider"]["default"],
                         help="the TTS engine every character speaks through: breeze_cpp (default), the local Breeze "
                         "engine at --breeze-server on the current Breeze model; breeze_api, the Breeze server at "
                         "--tts_breeze-url; gsv_cpp, the local gsv.cpp engine; gsv_api, the GPT-SoVITS /tts service at --tts_api-url; openai_speech, the OpenAI-compatible "
@@ -71,7 +70,8 @@ def parse_args(argv=None):
     parser.add_argument("--breeze-server", help="Breeze-TTS-2.cpp's breeze-server program, the local Breeze engine")
     parser.add_argument("--gsv-sidecar-python", help="the Python that runs gsv.cpp's text sidecar")
     parser.add_argument("--gsv-sidecar-script", help="gsv.cpp's tools/text_sidecar.py")
-    parser.add_argument("--gsv-variant", choices=("v5turbo", "v5dev"), default="v5turbo",
+    parser.add_argument("--gsv-variant", choices=SPECS["gsv_variant"]["options"],
+                        default=SPECS["gsv_variant"]["default"],
                         help="the base model every gsv_cpp voice runs on: v5turbo, 4 steps; v5dev, 32 steps with cfg")
     parser.add_argument("--mocap-app", action="store_true",
                         help="use the mocap service installed as the component service.mocap, in place of --mocap-url")

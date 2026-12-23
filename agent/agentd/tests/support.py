@@ -215,7 +215,8 @@ def history_double(rows):
         return len(rows) - 1
 
     return SimpleNamespace(record=record, progress=lambda index, reply, raw_reply: None,
-                           finish=lambda index, **row: rows[index].update(row), conversations=SimpleNamespace(active=None))
+                           finish=lambda index, **row: rows[index].update(row), window=lambda *_: [],
+                           conversations=SimpleNamespace(active=None))
 
 
 def local(day, hour, minute=0):

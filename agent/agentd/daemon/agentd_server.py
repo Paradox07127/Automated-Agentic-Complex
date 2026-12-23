@@ -208,7 +208,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.broker = broker or ApprovalBroker()
         self.feed = Feed()
         self.inbox = Inbox(self.feed.publish)
-        self.stack_view = StackView(self.feed.publish, ServerSources(self), lambda: stack_notify(self))
+        self.stack_view = StackView(self.feed.publish, ServerSources(self), lambda: stack_notify(self), self.inbox)
         self.guide = Guide(self.feed.publish)
         self.presence_feed = PresenceFeed(self)
         self._announce_slots = {}
@@ -338,13 +338,10 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.ledger_root = LEDGER_ROOT
         self.memory = None
         self._turn_facts = None
-        self._line_entries = OrderedDict()
         self._heard = OrderedDict()
         self._cut_lines = OrderedDict()
         # line_id -> whether its words went too, of each line a memory change took back; under _write_lock
         self._erased = OrderedDict()
-        # (op, turn, earlier user messages) a holder of _mouth_lock applies to mouth.history; under _write_lock
-        self._window_ops = []
         self._voiced = None
         # _begin_utterance's read and write of _voiced; not _turn_lock, which _cut holds while it takes _announce_lock
         self._voiced_lock = threading.Lock()
@@ -389,7 +386,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self._turn_lock = threading.RLock()
         self._look = None  # request_id the current turn waits for
         self._looks = set()  # request_ids of implicit looks asked for under _turn_lock, which a stop withdraws
-        # Guards short mouth.history reads/mutations and character swaps; not held during streaming.
+        # Guards a turn's read of the window and character swaps; not held during streaming.
         self._mouth_lock = threading.Lock()
         self._mouth_cv = threading.Condition()
         self._streaming_lines = 0

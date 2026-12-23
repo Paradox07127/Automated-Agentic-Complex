@@ -148,16 +148,16 @@ def _is_finite_number(v):
 
 
 class MocapService:
-    def __init__(self, settings, package, cache_dir, *, service_url=None, ensurer=None, installed=None,
+    def __init__(self, settings, package, clips_dir, fit_dir, *, service_url=None, ensurer=None, installed=None,
                  retarget=default_retarget):
         self.settings = settings
         self.package = package
-        self.cache_dir = Path(cache_dir)
+        self.fit_dir = fit_dir
         self.service_url = service_url
         self.ensurer = ensurer
         self.installed = installed
         self.client = MocapClient()
-        self.store = MocapStore(self.cache_dir / "clips")
+        self.store = MocapStore(clips_dir)
         self._retarget_factory = retarget
         self._retargets = {}
         self._fit_lock = threading.Lock()
@@ -188,7 +188,7 @@ class MocapService:
     def _retarget_for(self, package):
         with self._fit_lock:
             if package.key not in self._retargets:
-                self._retargets = {package.key: self._retarget_factory(package, self.cache_dir)}
+                self._retargets = {package.key: self._retarget_factory(package, self.fit_dir)}
             return self._retargets[package.key]
 
     def health(self):

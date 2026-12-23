@@ -80,7 +80,7 @@ class MemoryServerCase(test_server.FeedServerCase):
         return row
 
     def in_window(self, text):
-        return any(user["content"] == text for user, _ in self.server.mouth.history)
+        return any(user["content"] == text for _, (user, _) in self.server.window())
 
     def use_trace(self):
         self.server.trace = TraceStore(open_store(self.db), producer_epoch=self.server.registry.epoch)
@@ -155,7 +155,6 @@ class RememberTest(MemoryServerCase):
         stored = json.dumps([[json.loads(event), text] for _, event, text in rows], ensure_ascii=False)
         for words in ("nomem", "今天好累", "管理员"):
             self.assertNotIn(words, stored)
-        self.assertTrue(self.in_window(said))  # the live window keeps it; nothing on disk does
         self.line("再说一句")
         self.assertEqual([t["user_text"] for t in self.server.history.page()[0]], ["再说一句"])
 

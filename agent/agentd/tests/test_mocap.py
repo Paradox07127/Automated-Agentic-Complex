@@ -60,7 +60,7 @@ class MocapRoutesTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         root = Path(self.tmp.name)
         self.pkg = mocap_package(root / "pkg")
-        seed_secondary(self.pkg, root / "cache")
+        seed_secondary(self.pkg, root / "fits")
         self.state = root / "state"
         self.state.mkdir()
 
@@ -99,7 +99,8 @@ class MocapRoutesTests(unittest.TestCase):
         server.mocap = MocapService(
             self.settings,
             lambda: self.pkg,
-            root / "cache",
+            root / "clips",
+            root / "fits",
             service_url=f"http://127.0.0.1:{self.mport}",
             retarget=MocapRetarget,
         )
@@ -254,7 +255,7 @@ class CaptureCharacterTests(unittest.TestCase):
             fit = lambda npz, clip_id, anime_style, include_hands: ({"length": 1.0}, b"keys", None, made)  # noqa: E731
             retarget = lambda package, cache_dir: type("Fit", (), {"rig_package": "a@1.0.0", "retarget_npz": staticmethod(fit)})()  # noqa: E731
             service = MocapService(MocapSettings(root, MemorySecrets()), lambda: SimpleNamespace(id="a", key=("a",)),
-                                   root / "cache", service_url="http://127.0.0.1:1", retarget=retarget)
+                                   root / "clips", root / "fits", service_url="http://127.0.0.1:1", retarget=retarget)
             with patch.object(service.client, "analyze", lambda *a, **k: (b"npz", {})):
                 kept = service.capture_video(root / "sample.mp4")["id"]
             self.assertIsNotNone(service.store.get(kept))
@@ -264,7 +265,7 @@ class CaptureCharacterTests(unittest.TestCase):
                 return b"npz", {}
             with patch.object(service.client, "analyze", analyze), self.assertRaises(ServiceError):
                 service.capture_video(root / "sample.mp4")
-            self.assertEqual(list((root / "cache" / "clips").iterdir()), [])
+            self.assertEqual(list((root / "clips").iterdir()), [])
 
             read = Path.read_bytes
 
@@ -274,7 +275,7 @@ class CaptureCharacterTests(unittest.TestCase):
             with patch.object(service.client, "analyze", lambda *a, **k: (b"npz", {})):
                 with patch.object(Path, "read_bytes", reset_while_read), self.assertRaises(ServiceError) as caught:
                     service.capture_video(root / "sample.mp4")
-                self.assertEqual((caught.exception.reason, list((root / "cache" / "clips").iterdir())), ("reset", []))
+                self.assertEqual((caught.exception.reason, list((root / "clips").iterdir())), ("reset", []))
                 self.assertIsNotNone(service.store.get(service.capture_video(root / "sample.mp4")["id"]))
 
 

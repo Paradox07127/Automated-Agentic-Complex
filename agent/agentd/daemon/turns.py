@@ -439,8 +439,7 @@ class TurnsMixin:
                 if worker is not None:
                     worker.join()
             if not side and not self._stale(cancel, generation):
-                with self._mouth_lock:
-                    self.character_agent.delivered(self.mouth.history, line_id)
+                self.character_agent.delivered(line_id)
         except Exception as error:
             code, trace["line_message"] = failure(error)
             trace["line_state"], trace["line_error"] = "failed", code
@@ -488,7 +487,7 @@ class TurnsMixin:
     def _prepare_streamed(self, prepare, text, cancel, source, trace, reason):
         """(its reply, None) when prepare ends before its final answer begins, else (a StreamedReply, the thread)."""
         from character_agent.presentation import StreamedReply
-        streamed = cancel.answer = StreamedReply(self.mouth)
+        streamed = cancel.answer = StreamedReply()
 
         def settled():
             trace['final_item_id'] = streamed.final_item_id
@@ -560,7 +559,6 @@ class TurnsMixin:
             self._streaming_lines += 1
         try:
             with self._mouth_lock:
-                self._apply_window_ops()
                 if scripted is not None and recheck is not None and not recheck():
                     cancel.set()
                 if self._stale(cancel, generation):  # stopped while waiting: no paid model call
@@ -569,8 +567,6 @@ class TurnsMixin:
                     self._line(trace, "", [], [], cancel, generation, source, final=True, reason=reason)
                     self._cancel_acked(trace)
                     return
-                mouth = prepared
-                earlier = [turn[0] for turn in getattr(mouth, "history", [])]
             markers, error, spoken, raw, intents = MarkerStream(), None, [], [], []
             said, utterance = [], None
             relay = None
@@ -688,9 +684,7 @@ class TurnsMixin:
             self._line_consent[cancel] = consent_epoch
             if scripted is None:
                 self._line_material.pop(cancel, None)
-                mouth.dispatch_allowed = lambda: not self._stale(cancel, generation)
-                mouth.history_text = _kept(source, text)
-                mouth.history_lock = self._mouth_lock
+                prepared.dispatch_allowed = lambda: not self._stale(cancel, generation)
             with self._write_lock:
                 prepared_line, prepared_kinds = self._line_context.get(cancel, (None, set()))
                 if cancel not in self._side_lines:
@@ -702,12 +696,12 @@ class TurnsMixin:
                 self.tts_ensurer.request()
             if scripted is None:
                 from character_agent.presentation import StreamedReply
-                if isinstance(mouth, StreamedReply):
+                if isinstance(prepared, StreamedReply):
                     with self._write_lock:
                         self._turn_facts = None
                 else:
-                    self._use_facts(trace, cancel, mouth, self._fact_query(text, source, reason), source)
-                stream = mouth.stream(text, "")
+                    self._use_facts(trace, cancel, prepared, self._fact_query(text, source, reason), source)
+                stream = prepared.stream(text, "")
             else:
                 stream = (scripted,)
             progressed = self.clock()
@@ -767,15 +761,6 @@ class TurnsMixin:
                     state = "cancelled"
                     if changed:
                         error = "memory_changed"
-            with self._mouth_lock:
-                past = getattr(mouth, "history", [])
-                reply_turn = getattr(mouth, "turn", None)
-                added = reply_turn if any(t is reply_turn for t in past) else None
-                if added is not None and (not self._current(trace) or state == "cancelled" or line_id in self._erased):
-                    past[:] = [t for t in past if t is not added]
-                    added = None
-                elif turn is not None and state == "completed" and added is not None:
-                    turn["entry"] = added
             if utterance is not None:
                 relay.end_utterance(utterance)
                 if error == "memory_changed":
@@ -836,28 +821,18 @@ class TurnsMixin:
                 if cut or kept:
                     with self._write_lock:
                         if self._current(trace) and line_id not in self._erased:
-                            user = {"role": "user", "content": _kept(source, text)}
                             if kept:
-                                self._keep_turn(line_id, user, earlier, kept)
                                 if self.history is not None and trace["remember"]:
                                     try:
                                         self.history.interrupt(line_id, kept, cut=True)
                                     except sqlite3.Error:
                                         LOG.exception("history_write_failed")
                             else:
-                                remember(self._cut_lines, line_id,
-                                         (user, earlier, self._line_facts(line_id), trace.get("conversation_id")),
-                                         LINE_ENTRIES)
+                                remember(self._cut_lines, line_id, self._line_facts(line_id), LINE_ENTRIES)
                     if not kept:
                         self._dropped((line_id, utterance, None))
-            elif not error and added is not None:
-                with self._write_lock:
-                    if self._current(trace):
-                        remember(self._line_entries, line_id, added, LINE_ENTRIES)
-            with self._mouth_lock:
-                if line_id in self._heard:
-                    self._settle(line_id, self._heard[line_id])
-                self._apply_window_ops()
+            if line_id in self._heard:
+                self._settle(line_id, self._heard[line_id])
         finally:
             try:
                 try:
@@ -866,7 +841,6 @@ class TurnsMixin:
                         self._settle_line_trace(trace, state, started, error)
                     if shown is not None:
                         self._text_line(line_id, generation, trace["trace_id"], shown)
-                    self._window_changed()
                 finally:
                     with self._mouth_cv:
                         self._streaming_lines -= 1

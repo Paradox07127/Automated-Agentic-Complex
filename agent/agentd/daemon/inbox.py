@@ -86,11 +86,13 @@ class Inbox:
             return self._view()
 
     def announced(self, data):
+        """The ids of the progress rows it replaced; None for one from before the last reset."""
         ident = f"announce-{data['seq']}"
         slot = data.get("session_id") or data.get("project") or data["kind"]
         with self._lock:
             if data["seq"] <= self._cleared:
-                return
+                return None
+            gone = []
             if data["state"] == "terminal":
                 gone = self._progress.pop(slot, [])
                 self._recent = [x for x in self._recent if x["id"] not in gone]
@@ -102,6 +104,7 @@ class Inbox:
             kept = {x["id"] for x in self._recent}
             self._progress = {k: ids for k, v in self._progress.items() if (ids := [i for i in v if i in kept])}
             self._changed()
+            return gone
 
     def add_unread(self, item):
         with self._lock:
@@ -156,15 +159,6 @@ class Inbox:
             left = forget_set_aside(self._path)
             self._publish("inbox", self._view())
             return left
-
-    def follow(self, feed, stopped):
-        seq = feed.seq
-        while not stopped.is_set():
-            feed.wait(seq, None)
-            for item in feed.since(seq):
-                seq = item["seq"]
-                if item.get("event") == "announce":
-                    self.announced(item["data"])
 
     def _view(self):
         newest = self._unread[0] if self._unread else None

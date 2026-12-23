@@ -28,7 +28,7 @@ class MemorySyncMixin:
         with self._write_lock:
             if trace["reset"] != self.reset_generation:
                 return
-            self._turn_facts = {"line_id": trace["turn_id"], "cancel": cancel, "facts": set(used), "entry": None,
+            self._turn_facts = {"line_id": trace["turn_id"], "cancel": cancel, "facts": set(used),
                                 "texts": {}}
             if self.memory is not None and used:
                 self._turn_facts["texts"] = {fact_id: self.memory.text(fact_id) for fact_id, _ in used}
@@ -89,13 +89,10 @@ class MemorySyncMixin:
                 self.cancel_turn("memory_changed")
         history = self.stored_history()
         with self._mouth_lock:
-            self._apply_window_ops()  # first: a turn a receipt just kept is in the window to take back
-            entries = []
             line_ids = list(dict.fromkeys(said + ([turn["line_id"]] if turn is not None else [])))
             for line_id in line_ids:
                 with self._write_lock:  # before the retract: a receipt after it keeps nothing of the line
                     self._cut_lines.pop(line_id, None)
-                    entries.append(self._line_entries.pop(line_id, None))
                     remember(self._erased, line_id, deleted or self._erased.get(line_id, False), LINE_ENTRIES)
                 if history is not None:
                     try:
@@ -107,12 +104,6 @@ class MemorySyncMixin:
                     self.trace.forget(line_ids)
                 except sqlite3.Error:
                     LOG.exception("trace_forget_failed")
-            if turn is not None:
-                entries.append(turn["entry"])
-            entries = [entry for entry in entries if entry is not None]
-            self._apply_window_ops()
-            if entries and self.mouth is not None:
-                self.mouth.history[:] = [t for t in self.mouth.history if not any(t[0] is e[0] for e in entries)]
 
     def _context_changed(self, kind, *, reason="context_changed", since=None):
         if self.character_agent is not None:

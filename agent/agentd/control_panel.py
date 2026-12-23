@@ -108,7 +108,6 @@ def route(h, method, path):
                 if present and _busy(server): raise ValueError('busy')
                 with server._write_lock:
                     value = store.create(body.get('title', '新对话'), character)
-                    if present: server.fence_conversation()
                 if present:
                     server.cancel_turn('client_cancel')
                     server.reload_conversation()
@@ -141,8 +140,6 @@ def route(h, method, path):
                                 if item.get('event') == 'line' and data.get('final') else None
                         server.feed.redact(scrub)
                         server.feed.publish('conversation', {'action': 'deleted', 'conversation_id': ident})
-                    if reload:
-                        server.fence_conversation()
                 if started:
                     server.stack_view.forget_runs(set(intent['run_ids']), server.feed)
                 if reload:
@@ -158,7 +155,6 @@ def route(h, method, path):
                 if present and _busy(server) and (activate or item['active'] and body.get('archived')): raise ValueError('busy')
                 value = store.update(ident, body, activate=activate)
                 reload = present and item['active'] != value['active']
-                if reload: server.fence_conversation()
             if reload:
                 server.cancel_turn('client_cancel')
                 server.reload_conversation()

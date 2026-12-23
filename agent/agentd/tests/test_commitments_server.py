@@ -184,7 +184,6 @@ class CommitmentServerTest(unittest.TestCase):
                 self.server.stack_view.announce(said)
                 self.server.stack_view.refresh()
                 self.assertEqual(self.server.stack_view.view()["cards"], [])
-                self.server.inbox.announced(said)
                 self.assertIn(mode, self.server.inbox.view()["recent"][0]["text"])
                 [kept] = [c for c in self.server.commitments.list() if c["id"] == item["id"]]
                 self.assertEqual(kept["state"], "missed" if mode == "missed" else "fulfilled")

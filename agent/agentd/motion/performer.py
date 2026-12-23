@@ -124,7 +124,7 @@ class Performer:
         self._warmed = None
         self._cleared = 0
         self._lock = threading.Lock()
-        self._fit_lock = threading.Lock()  # the worker and prewarm both build LiveRetargets; a fit takes ~10 s
+        self._fit_lock = threading.Lock()  # the worker and prewarm both build LiveRetargets
         self._sending = 0
         self._background = False
         self._service = threading.Condition(self._lock)

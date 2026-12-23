@@ -299,7 +299,7 @@ class ResetTest(unittest.TestCase):
 
     def test_reset_deletes_the_mocap_clips_and_her_motion_library(self):
         self.server.mocap = MocapService(MocapSettings(self.state, MemorySecrets()), lambda: None,
-                                         self.state / "mocap-cache")
+                                         self.state / "mocap-cache", self.state / "motion-cache")
         clip = "mc-0000000000000000"
         self.server.mocap.store.put(clip, b"{}", b"keys", generation=self.server.mocap.store.generation)
         performer = self.server.motion = Performer(
@@ -406,7 +406,7 @@ class ResetTest(unittest.TestCase):
         entered, release = threading.Event(), threading.Event()
 
         class SlowMouth:
-            history = []
+            max_turns = 8
 
             def pick_facts(self, *_args, **_kwargs):
                 return {"trusted": [], "low_trust": []}

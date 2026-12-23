@@ -248,9 +248,7 @@ class LifecycleMixin:
         self.cancel_turn("client_cancel")
         with self._write_lock:
             self.history_generation += 1
-            self._line_entries.clear()
             self._cut_lines.clear()
-            self._window_ops.clear()
         history = self.stored_history()
         with ExitStack() as dormant:
             runs = getattr(self.character_agent, 'store', None)
@@ -285,8 +283,6 @@ class LifecycleMixin:
                 return item
             return {**item, "data": line_end(data)} if item.get("event") == "line" and data["final"] else None
         self.feed.redact(scrub)
-        if self.mouth is not None:
-            self.mouth.history.clear()
         if self.character_agent is not None:
             for runtime in (self.character_agent.runtime, self.character_agent._embodied):
                 if runtime is not None:
@@ -336,7 +332,6 @@ class LifecycleMixin:
             with self._write_lock:  # a line still running past the deadline stores nothing from here
                 self.reset_generation += 1
                 self._cut_lines.clear()
-                self._window_ops.clear()
             connections = [owner.db for owner in (self.history, self.memory, self.trace, self.state, self.rituals,
                                                   self.proactive_log, self.capture and self.capture.budget)
                            if owner is not None]
@@ -386,9 +381,6 @@ class LifecycleMixin:
                 shutil.rmtree(Path(self.state_dir) / "mocap-cache", ignore_errors=True)
             if self.motion is not None:
                 self.motion.clear_library()
-            if self.mouth is not None:
-                self.mouth.history.clear()
-            self._line_entries.clear()
             self._heard.clear()
             self._turn_facts = self._assembled = self._refused = self.correction = None
             with self._receipts_lock:
@@ -406,16 +398,14 @@ class LifecycleMixin:
                 self.proactive.reset()
             self.gate.reset()
             # until the reset is numbered: a headline placed before would follow it in the replay
-            self.stack_view.clear(math.inf)
             try:
-                self.inbox.clear(math.inf)
+                self.stack_view.clear(math.inf)
             finally:  # an inbox file that stays still leaves the replay emptied and no infinite cutoff behind
                 for buffer in (self.feed, self.diag, self.speech and self.speech.lines):
                     if buffer is not None:
                         buffer.reset()
                 seq = self.feed.publish("reset", {"at": wall(time.time())})["seq"]
-                self.stack_view.clear(seq)
-                kept += self.inbox.clear(seq) + forget_set_aside(self.focus.path)
+                kept += self.stack_view.clear(seq) + forget_set_aside(self.focus.path)
             rows = {table: count_rows(path, table) for table, path in files.items()}
             rows.update(lifecycle.counts())
             if self.mocap is not None and self.mocap.store.left:

@@ -171,7 +171,7 @@ class World:
             places[f"GET {route}"] = CLOCK.sub("", json.dumps(self.request("GET", route)[1], ensure_ascii=False))
         places["feed"] = json.dumps(self.server.feed.since(0), ensure_ascii=False, default=str)
         places["diag"] = json.dumps(self.server.diag.since(0), ensure_ascii=False, default=str)
-        places["mouth window"] = json.dumps(self.server.mouth.history, ensure_ascii=False, default=str)
+        places["mouth window"] = json.dumps(self.server.window(), ensure_ascii=False, default=str)
         return places
 
 

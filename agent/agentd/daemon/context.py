@@ -8,7 +8,7 @@ from character.behavior import category
 from character.thoughts import session_names
 from infra.localtime import local_time, midnight
 from daemon.constants import VIEW_FRESH, RAW_KINDS
-from daemon.named_sessions import named_sessions, session_judge
+from daemon.named_sessions import session_judge
 from observation import user_state
 from observation.privacy import saved_value
 from api.views import _window_id
@@ -21,11 +21,6 @@ APPROVAL_RESULTS = {"allow": "approved", "allow_session": "approved (and the sam
                     "native": "answered in the agent's own dialog", "expired": "expired unanswered",
                     "tool_event": "handled on the agent's side", "agent_stopped": "withdrawn, the session stopped",
                     "session_ended": "withdrawn, the session ended"}
-TASKS_SHOWN = 3
-TASK_STATES = {"proposed": "awaiting approval", "approved": "running", "running": "running", "waiting_user": "waiting for an answer",
-               "returned": "to verify", "verifying": "to verify", "succeeded": "done", "failed": "failed",
-               "needs_review": "awaiting the user's review", "expired": "expired", "denied": "cancelled", "cancelled": "cancelled",
-               "interrupted": "interrupted", "accepted": "accepted by the user", "rejected": "sent back by the user"}
 SOURCES = {"prompt": "a prompt to an AI", "search": "a search box", "field": "an input field"}
 FRONT_WINDOW_CHARS = 3000
 INTERRUPTED = "The user cut off your last line: answer what they say now, without repeating the cut-off line."
@@ -96,12 +91,11 @@ class ContextMixin:
             used.append(("sessions", None))
         now = now or datetime.datetime.now().astimezone()
         shared = self.external_session_activity_allowed()
-        judged = session_judge(self) if shared else None
-        snapshot = named_sessions(self, judged) if shared else self.registry.snapshot()
+        snapshot, shows = session_judge(self) if shared else (self.registry.snapshot(), None)
         titles = self.registry.titles() if shared and self.consent.snapshot()[0]["typed_text"] else None
         names = session_names(snapshot["sessions"], titles) if shared else {}
         sessions = "; ".join(f"{names[s['display_session']]} {s['effective_state']}"
-                             for s in snapshot["sessions"][:8]) or "none" \
+                             for s in snapshot["sessions"][:8]) \
             if shared else str(len(snapshot["sessions"]))
         shown = snapshot['focus']['display_session']
         focus = f"{names.get(shown, 'her own work' if str(shown).startswith('role:') else 'none')} " if shared else ""
@@ -109,10 +103,11 @@ class ContextMixin:
         if directives is not None and interrupted:
             directives.append(interrupted)
             interrupted = ""
-        lines = (f"Local time: {local_time(now)}",
-                 f"Sessions: {sessions}", f"Focus: {focus}{snapshot['focus']['state']}",
-                 self._approvals_context(snapshot, titles, judged[1]) if shared else f"Pending approvals: {len(self.broker.pending())}",
-                 self._tasks_context(), interrupted,
+        waiting = len(self.broker.pending())
+        lines = (f"Local time: {local_time(now)}", snapshot["sessions"] and f"Sessions: {sessions}",
+                 snapshot["focus"]["state"] != "idle" and f"Focus: {focus}{snapshot['focus']['state']}",
+                 self._approvals_context(snapshot, titles, shows) if shared else waiting and f"Pending approvals: {waiting}",
+                 interrupted,
                  self._attention_context(said, look, refused, used, window, directives=directives))
         return "\n".join(line for line in lines if line)
 
@@ -129,8 +124,7 @@ class ContextMixin:
         ended = [r for r in self.broker.recent(APPROVAL_RECENT) if r["kind"] == "dispatch" or shown(r)][-APPROVAL_SHOWN:]
         names = session_names(snapshot["sessions"] + pending + ended, titles)
         text = "Pending approvals ({}): {}".format(len(pending), "; ".join(
-            card(r, 200) + (" (dangerous)" if r["dangerous"] else "") for r in pending)) \
-            if pending else "Pending approvals: none"
+            card(r, 200) + (" (dangerous)" if r["dangerous"] else "") for r in pending)) if pending else ""
         if ended:
             now = time.time()
             failures = [o for o in snapshot["outcomes"] if o["kind"] == "tool_failure"]
@@ -144,12 +138,8 @@ class ContextMixin:
                 lines.append(f"{card(r, 80)}: {result}{', then failed to run' if failed else ''}, "
                              f"{round(r['ago_s'] / 60)} min ago")
             text += f"\nRecent approvals: {'; '.join(lines)}"
-        return text
+        return text.lstrip("\n")
 
-    def _tasks_context(self):
-        latest = self.tasks.list(limit=TASKS_SHOWN) if self.tasks is not None else []
-        tasks = "; ".join(f"\"{t['title']}\" {TASK_STATES[t['state']]}" for t in latest)
-        return tasks and f"Recent tasks: {tasks}"
     def activity(self):
         if self.attention is None:
             return None
@@ -226,16 +216,19 @@ class ContextMixin:
                 note(("view", view["request_id"]))
         window = self.capture.window_text() if window and self.capture is not None else None
         if window:
-            content=window['text']
-            text += f"\nText in the user's front window ({window['app']} \"{window['title'] or ''}\"; a preview, observation_read has all of it): {content[:FRONT_WINDOW_CHARS]}"
+            where = window["app"] + (f' "{window["title"]}"' if window["title"] else "")
+            where = "the foreground window (" if f"The foreground window is {where}" in text else f"the user's front window ({where}; "
+            text += f"\nText in {where}a preview, observation_read has all of it): {window['text'][:FRONT_WINDOW_CHARS]}"
             note(("window_text", None))
         return text
 
     def _screen_context(self, said, note, directives=None):
         scene = self.activity()
         text = f"Scene: {scene['activity']}"
+        named = lambda name: name in text  # noqa: E731
         if self.page_text_allowed():  # subject and facts carry window titles
-            text += f", subject: {scene['subject'] or 'none'}; {'; '.join(scene['facts'])}"
+            text += "".join(f"; {fact}" for fact in scene["facts"])
+            text += "" if named(scene["subject"] or "") else f"; subject: {scene['subject']}"
         note(("activity", None))
         text += f"\nInferred state: {scene['mode']}"
         text += f", {scene['state']}" if scene["state"] != "unknown" else ""
@@ -255,13 +248,15 @@ class ContextMixin:
         if current is not None and current["basis"]:
             def clock(ts):
                 return datetime.datetime.fromtimestamp(ts).strftime("%H:%M")
-            where = current["app"] and (current["app"] + (f' "{current["artifact"]}"' if current["artifact"] else "")
+            where = current["app"] and not (named(f"The foreground window is {current['app']}") and named(current["artifact"] or "")) \
+                and (current["app"] + (f' "{current["artifact"]}"' if current["artifact"] else "")
                                         + f" since {clock(current['since'])}")
             actions = "; ".join(
                 clock(a["ts"]) + f" {a['kind']}" + (f" {a['keys']}" if a["keys"] else "")
                 + (f" on {a['target']}" if a["target"] else "") + (f" in {a['app']}" if a["app"] != current["app"] else "")
                 + (f': "{a["text"]}"' if a["text"] else "") for a in current["actions"])
-            text += "\nNow: " + "; ".join(p for p in (where, actions and f"latest actions: {actions}") if p)
+            now = "; ".join(p for p in (where, actions and f"latest actions: {actions}") if p)
+            text += now and f"\nNow: {now}"
         today, clock_now = midnight(), datetime.datetime.now().timestamp()
         summary = self.attention.summary(today, clock_now, "app")
         top = ", ".join(f"{i['key']} {round(i['seconds'] / 60)} min" for i in summary["items"][:5])
@@ -280,8 +275,8 @@ class ContextMixin:
         if self.page_text_allowed():
             page = self.attention.current_page()
             if page:
-                text += (f"\nWeb page the user is reading ({page['url_host'] or 'browser'} \"{page['title'] or ''}\"): "
-                         f"{page['text'][:1500]}")
+                text += (f"\nWeb page the user is reading ({page['url_host'] or 'browser'}"
+                         + ("" if named(page["title"] or "") else f' "{page["title"]}"') + f"): {page['text'][:1500]}")
                 note(("page", None))
             page = self.attention.recent_page() if said and RECALL.search(said) else None
             if page:

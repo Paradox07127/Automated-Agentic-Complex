@@ -61,29 +61,35 @@ class IngestMixin:
             self.thoughts.notice(turned, {"session_id": after.display_id, "state": after.state})
 
     def _signals_allowed(self, row):
+        return self._signals_open() and not self._session_hidden(row)
+
+    def _signals_open(self):
         if self.observation_paused() or self.resetting or not self.consent.snapshot()[0]["agent_sessions"]:
             return False
-        if self.attention is not None and self.attention.secure_input():
-            return False
-        return not self._session_hidden(row)
+        return self.attention is None or not self.attention.secure_input()
 
     def _session_hidden(self, row):
-        """Every session is hidden while no lists can be read."""
-        source, session_id, cwd = row["source"], row["session_id"], row.get("cwd")
-        logs = self.session_logs
-        if logs is not None and logs.hidden(source, session_id):
-            return True
-        lists = self.stored_blacklist()
-        rules = lists.rules() if lists is not None else None
-        if rules is None:
-            return True
-        with self.registry.cv:
-            session = self.registry.sessions.get((source, session_id))
-            kept = session and session.title
-        named = clean_title(logs.title(source, session_id)) if logs is not None else None
-        windows = [_session_window({**row, "title": title}) for title in {row.get("title"), named, kept}]
-        return any(lists.hides({"app": w["app"], "bundle_id": w["bundle_id"], "url_host": None, "title": w["window"]}, rules)
-                   for w in windows) or any(lists.hides_text(text, rules) for text in (cwd, cwd and project(cwd)) if text)
+        return self._session_rules()(row)
+
+    def _session_rules(self):
+        """Whether a session's row is hidden, by the lists as they are now; every one is while none can be read."""
+        logs, lists = self.session_logs, self.stored_blacklist()
+        if lists is None:
+            return lambda row: True
+        rules = lists.rules()
+
+        def hidden(row):
+            source, session_id, cwd = row["source"], row["session_id"], row.get("cwd")
+            if logs is not None and logs.hidden(source, session_id):
+                return True
+            with self.registry.cv:
+                session = self.registry.sessions.get((source, session_id))
+                kept = session and session.title
+            named = clean_title(logs.title(source, session_id)) if logs is not None else None
+            windows = [_session_window({**row, "title": title}) for title in {row.get("title"), named, kept}]
+            return any(lists.hides({"app": w["app"], "bundle_id": w["bundle_id"], "url_host": None, "title": w["window"]}, rules)
+                       for w in windows) or any(lists.hides_text(text, rules) for text in (cwd, cwd and project(cwd)) if text)
+        return hidden
 
     def observe_agent_event(self, event, body, logged=False):
         if logged and (self.resetting or self.closing or self.own_session(event)):

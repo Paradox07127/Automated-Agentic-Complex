@@ -1,4 +1,3 @@
-import copy
 from collections import deque
 from datetime import datetime
 import json
@@ -85,17 +84,15 @@ def harness_danger(request):
 
 class HeardTurns:
     def __init__(self):
-        self.line_id, self.turns, self.seen, self.replies = None, [], [], []
+        self.line_id, self.turn_ids, self.seen = None, set(), set()
 
-    def start(self, line_id, history, cancel):
-        answer = getattr(cancel, 'answer', None)
-        self.line_id, self.seen, self.replies = line_id, list(history), [answer] if answer else []
-        return {i for i, turn in enumerate(history) if not any(turn is t for t in self.turns)}
+    def start(self, line_id, turn_ids):
+        self.line_id, self.seen = line_id, set(turn_ids)
+        return {i for i, turn_id in enumerate(turn_ids) if turn_id not in self.turn_ids}
 
-    def delivered(self, line_id, history):
+    def delivered(self, line_id):
         if line_id == self.line_id:
-            known = [*self.seen, *(reply.turn for reply in self.replies)]
-            self.turns = [turn for turn in history if any(turn is t for t in known)]
+            self.turn_ids = {*self.seen, line_id}
 
 
 class CharacterAgentController:
@@ -365,14 +362,14 @@ class CharacterAgentController:
                                      for card in self.interactions.pending_approvals() if card['run_id'] == active['run_id']]},
             ensure_ascii=False)
 
-    def delivered(self, history, line_id):
-        projected = _egressed(copy.deepcopy(history), self.server.egress)
+    def delivered(self, line_id):
+        projected = _egressed([turn for _, turn in self.server.window()], self.server.egress)
         # Each read once: configure and shutdown replace them without the mouth lock.
         for runtime in (self.runtime, self._embodied):
             if runtime:
                 runtime.delivered(projected)
-        self._main_heard.delivered(line_id, history)
-        self._embodied_heard.delivered(line_id, history)
+        self._main_heard.delivered(line_id)
+        self._embodied_heard.delivered(line_id)
 
     def configure(self, data):
         with self._configure_lock:
@@ -1351,27 +1348,29 @@ class CharacterAgentController:
         resident = not main and runtime is self._embodied
         runtime = runtime or self._ensure_runtime(current)
         if runtime is None:
-            return PreparedReply(server.mouth, "", "", error="cancelled")
+            return PreparedReply("", "", error="cancelled")
         waited = time.monotonic()
         with server._mouth_lock:
             lock_wait_ms = round((time.monotonic() - waited) * 1000)
-            server._apply_window_ops()
             mouth = server.mouth
             if not current():
-                return PreparedReply(mouth, "", runtime.model, error="cancelled")
+                return PreparedReply("", runtime.model, error="cancelled")
             if source in ("text", "voice"):
                 self.reply_language.observe(setting, text)
-            history = copy.deepcopy(mouth.history)
+            turn_ids, history = [], []
+            for turn_id, turn in server.window():
+                turn_ids.append(turn_id)
+                history.append(turn)
             # The heard turns of a line's session that outlives it; None: a session of its own.
             heard = self._main_heard if main else self._embodied_heard if resident else None
-            unheard = heard.start(line_id, mouth.history, cancel) if heard else set()
+            unheard = heard.start(line_id, turn_ids) if heard else set()
             card, motion = bound(server.characters.load_card(server.character), effective(server),
                                  service_available=motion_service_available(server))
             package = server.characters.package(server.character)
             lore = mouth.pick_lore(text)
         building = time.monotonic()
         if not current():
-            return PreparedReply(mouth, "", runtime.model, error="cancelled")
+            return PreparedReply("", runtime.model, error="cancelled")
         egress = server.egress
         card = called(localized(card, self.reply_language.current(setting)), server.memory.title())
         main_session = not side
@@ -1456,9 +1455,7 @@ class CharacterAgentController:
         status = "completed" if not answer.error else "cancelled" if not current() else "failed"
         server._step(trace, "model.usage", span, attrs=self._metered("character_agent", route_config, answer.model, status,
                                                                      answer.usage, answer.cost_usd, duration_ms))
-        reply = PreparedReply(mouth, answer.text, answer.model, answer.usage, answer.facts, answer.error,
-                              failure=answer.failure, final_item_id=answer.final_item_id, remember=trace.get("remember", True),
+        reply = PreparedReply(answer.text, answer.model, answer.usage, answer.facts, answer.error,
+                              failure=answer.failure, final_item_id=answer.final_item_id,
                               guide_actions=answer.guide_actions)
-        if heard and heard.line_id == line_id:
-            heard.replies.append(reply)
         return reply

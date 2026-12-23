@@ -102,7 +102,7 @@ class GatedMouth(test_server.ScriptedMouth):
         if not self.gated:
             yield from super().stream(text, context)
             return
-        allowed, reply = self.dispatch_allowed, []
+        allowed = self.dispatch_allowed
         for chunk in [*self.script.chunks, None]:
             self.idle.set()
             while not self.steps.acquire(timeout=0.005):
@@ -112,12 +112,8 @@ class GatedMouth(test_server.ScriptedMouth):
                 return
             if chunk is None:
                 break
-            reply.append(chunk)
             yield chunk
         self.usage = self.script.usage
-        self.turn = [{"role": "user", "content": text}, {"role": "assistant", "content": "".join(reply)}]
-        self.history.append(self.turn)
-        del self.history[:-self.max_turns]
 
 
 FOREGROUND = "把这周的资料整理成一份报告"
@@ -520,9 +516,12 @@ class TurnTest(test_server.FeedServerCase):
         self.assertEqual([method for method in shell.log if method != "desktop_cancel"], ["desktop_act"])
 
     def test_a_line_whose_cleanup_fails_still_frees_the_mouth(self):
-        def failing():
-            raise RuntimeError("window")
-        self.server._window_changed = failing
+        self.server.speech = None
+
+        def failing(line_id, generation, trace_id, shown=None):
+            if shown is not None:
+                raise RuntimeError("window")
+        self.server._text_line = failing
         self.assertEqual(self.say("你好")[0], 202)
         self.assertTrue(wait_for(lambda: not self.server._live_lines))
         self.assertEqual(self.server._streaming_lines, 0)

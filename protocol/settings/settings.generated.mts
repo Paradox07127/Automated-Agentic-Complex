@@ -26,7 +26,7 @@ export type Setting = {
   | { kind: 'slider'; min: number; max: number; step: number; /** `percent` is ×100 with %, `points` as is with %. */ format: 'percent' | 'points' | 'degrees'; default: number }
   | { kind: 'hotkey' | 'text'; default: string });
 
-export const SETTINGS: readonly Setting[] = [
+const TABLE = [
   {
     "key": "mute",
     "id": "mute",
@@ -1353,4 +1353,8 @@ export const SETTINGS: readonly Setting[] = [
     "default": "high",
     "restart": "none"
   }
-];
+] as const satisfies readonly Setting[];
+
+export const SETTINGS: readonly Setting[] = TABLE;
+/** The options of the setting `K`. */
+export type SettingOption<K extends string> = Extract<typeof TABLE[number], { key: K; options: readonly string[] }>['options'][number];

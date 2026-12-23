@@ -126,13 +126,16 @@ class TurnContextTests(unittest.TestCase):
     def test_another_conversation_ends_the_resident_session(self):
         def switch():
             self.server.history.conversations.create()
-            self.c.delivered(self.server.mouth.history, 'turn-in-b')
+            self.c.delivered('turn-in-b')
         self.assert_a_new_resident_session_after(switch)
+
+    def said(self, user, reply):
+        self.server.history.record(turn_id='earlier', source='text', character_id=self.server.character, persona_revision='1',
+                                   user_text=user, reply=reply, state='completed', started_at=0)
 
     def test_the_openings_of_her_event_lines_pass_egress(self):
         from brain.persona import cue
-        self.server.mouth.history = [[{'role': 'user', 'content': cue('back', '管理员 came back.', 'Welcome them back.')},
-                                      {'role': 'assistant', 'content': 'token=42，测试还开着。'}]]
+        self.said(cue('back', '管理员 came back.', 'Welcome them back.'), 'token=42，测试还开着。')
         answer = self.c.prepare('opening-1', cue('back', '管理员 came back.', 'Welcome them back.'), threading.Event(),
                                 self.server.turn_generation, 'proactive', {'remember': True, 'reset': -1})
         self.assertIsNone(answer.error)
@@ -141,9 +144,7 @@ class TurnContextTests(unittest.TestCase):
         self.assertIn('Your last lines on an event opened with: "token=[已', tail)
 
     def test_history_keeps_the_users_own_phone_and_masks_her_retelling(self):
-        self.server.mouth.history = [
-            [{'role': 'user', 'content': '我的电话是 13812345678'},
-             {'role': 'assistant', 'content': '屏幕上那个号码是 13987654321'}]]
+        self.said('我的电话是 13812345678', '屏幕上那个号码是 13987654321')
         self.prepare('记住了吗')
         [[user, assistant]] = self.sessions[-1].calls[-1]['history']
         self.assertEqual(user['content'], '我的电话是 13812345678')

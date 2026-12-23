@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 import tempfile
 import threading
-from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -395,7 +394,7 @@ class RuntimeTests(unittest.TestCase):
         for summary in [row['summary'], *published]:
             self.assertIn('[已遮蔽:密钥]', summary); self.assertNotIn('sk-test-1234567890', summary)
 
-    def test_directive_lines_stay_out_of_the_answer_its_history_and_speech(self):
+    def test_directive_lines_stay_out_of_the_answer_and_its_speech(self):
         from character_agent.presentation import StreamedReply
         final = 'Saved it.\n::browser-complete{title="Q3"}\nUse `std::vector`.\n::before{content:""}'
         def script(session, prompt, options):
@@ -403,14 +402,13 @@ class RuntimeTests(unittest.TestCase):
                 yield {'type': 'text_delta', 'item_id': 'i1', 'kind': 'assistant_text', 'phase': 'final', 'status': 'delta', 'text': part}
             yield {'type': 'result', 'success': True, 'final_text': final, 'text': final}
         self.script = script
-        mouth = SimpleNamespace(history=[], max_turns=2)
-        streamed = StreamedReply(mouth); streamed.history_lock = threading.Lock()
+        streamed = StreamedReply()
         cancel = threading.Event(); cancel.answer = streamed
         reply = self.run_agent(scope_id=None, cancelled=cancel)
-        streamed.prepared(PreparedReply(mouth, reply.text, 'test'))
+        streamed.prepared(PreparedReply(reply.text, 'test'))
         spoken = ''.join(streamed.stream('Question', ''))
         clean = 'Saved it.\nUse `std::vector`.\n::before{content:""}'
-        self.assertEqual((reply.text, spoken, mouth.history[-1][1]['content']), (clean, clean, clean))
+        self.assertEqual((reply.text, spoken), (clean, clean))
         self.assertNotIn('browser-complete', json.dumps(self.events))
 
     def test_required_outputs_are_checked_even_without_any_tool_call(self):

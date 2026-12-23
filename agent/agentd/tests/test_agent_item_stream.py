@@ -121,7 +121,7 @@ class AgentItemStreamTests(unittest.TestCase):
         self.assertEqual(lines[-1]['final_item_id'], 'answer')
         self.assertIsNone(lines[-1]['error'])
         self.assertEqual(spoken(), [('speak', 'run', '我先说第一句。'), ('speak', 'run', '然后再说第二句。')])
-        self.assertEqual([turn[1]['content'] for turn in self.server.mouth.history], ['我先说第一句。然后再说第二句。'])
+        self.assertEqual([turn[1]['content'] for _, turn in self.server.window()], ['我先说第一句。然后再说第二句。'])
         self.assertEqual(history_rows(self.server.history)[0]['reply'], '我先说第一句。然后再说第二句。')
 
     def test_temporary_interrupted_run_publishes_items_without_persisting_edges_or_flush(self):

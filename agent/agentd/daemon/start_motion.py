@@ -67,6 +67,7 @@ def start(server, args, motion_settings, mocap_settings):
     server.component_store = ComponentStore(args.component_store or paths.local_support_dir(state_dir) / "components")
     server.mocap = MocapService(mocap_settings,
                                 lambda: server.characters.package(server.character), state_dir / "mocap-cache",
+                                state_dir / "motion-cache",
                                 service_url=args.mocap_url,
                                 ensurer=ensurer(args, "mocap"),
                                 installed=InstalledMocap(state_dir / "mocap-run", lambda: server.component_store.payload(COMPONENT))

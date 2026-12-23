@@ -146,8 +146,10 @@ class History:
         return rows[:limit], (rows[limit - 1]["id"] if len(rows) > limit else None)
 
     def retract(self, turn_id, blank=False):
+        """Whether a turn she remembered was taken back."""
         words = ", user_text = '', reply = '', raw_reply = NULL" if blank else ""
         with self.lock, self.db:
+            remembered = self.db.execute(f"SELECT 1 FROM history_turns WHERE turn_id = ? AND {HEARD}", (turn_id,)).fetchone()
             if blank:
                 said = self.db.execute("SELECT t.conversation_id, h.user_text FROM history_turns h JOIN conversation_turns t"
                                        " USING (event_id) WHERE h.turn_id = ? AND h.source IN ('text', 'voice')",
@@ -157,6 +159,7 @@ class History:
             self.db.execute(f"UPDATE history_turns SET state = 'cancelled'{words} WHERE turn_id = ?", (turn_id,))
             self.db.execute("DELETE FROM history_fts WHERE rowid IN (SELECT id FROM history_turns WHERE turn_id = ?)",
                             (turn_id,))
+        return remembered is not None
 
     def interrupt(self, turn_id, heard, cut=False):
         with self.lock, self.db:

@@ -17,7 +17,6 @@ class CatalogSwitchTest(helpers.FeedServerCase):
     def setUp(self):
         super().setUp()
         self.server.mouth = helpers.FakeMouth(["[intent:greet]嗯。"])
-        self.server.mouth.history = [["u", "live", "a"]]
         self.server.speech = helpers.FakeRelay()
         self.server.speech.character, self.server.speech.language = "voice_a", "zh"
         self.server.mouth_factory = lambda cid: helpers.FakeMouth(["[intent:greet]哼。"])
@@ -34,7 +33,6 @@ class CatalogSwitchTest(helpers.FeedServerCase):
         self.assertEqual(self.server.character, "third")
         self.assertTrue(self.server._text_only("text"))
         self.assertFalse(self.server.character_voice_enabled)
-        self.assertEqual(self.server.mouth.history, [])
         self.server.set_character("aster")
         self.assertTrue(self.server.character_voice_enabled)
         self.assertFalse(self.server._text_only("text"))

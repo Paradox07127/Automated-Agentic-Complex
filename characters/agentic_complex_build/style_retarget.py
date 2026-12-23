@@ -25,7 +25,6 @@ REFERENCE_STANCE = (1.0, 2.0)  # a reference clip's median ankle spread over hip
 DIALOG_IDLE = re.compile(r'_dialog_state_idle(_loop)?$')
 # Its first frame only: it starts in the dialog idle's pose (within 4.5 deg) and gestures after.
 TALKHANDS_IDLE = re.compile(r'_dialog_virtual_single_idle_talkhands$')
-REFERENCE_CACHE = '.reference-v2.json'  # a new rule of rig_reference takes a new suffix, so an older rule's null is not read
 SIT_KNEE = 0.6  # seated knee gap over hip width: the authored seated clips' medians are 0.51-0.62
 NECK_PITCH_MAX_DEG = 14.0  # of a neck over an upright torso
 UPRIGHT_TORSO_DEG = (12.0, 25.0)  # torso pitch over which the neck guard fades out, so a bow keeps its head tilt
@@ -168,19 +167,6 @@ def rig_reference(package):
         H = yaw_to(lat, lat_rest); R = rig.rotations(world)
         return dict(clip=name, rotations={rig.nodes[j]['name']: mean_rot(H@R[:, j]).tolist() for j in nodes})
     return None
-
-
-def load_reference(package, cache_dir):
-    """rig_reference of package, cached in cache_dir; writing it removes the character's other reference caches."""
-    cache = Path(cache_dir)
-    path = cache/(secondary_fit.cache_stem(package)+REFERENCE_CACHE)
-    if not path.exists():
-        cache.mkdir(parents=True, exist_ok=True)
-        write_json(path, rig_reference(package))
-        for old in cache.glob(package.id+'@*'+REFERENCE_CACHE):
-            if old != path:
-                old.unlink(missing_ok=True)
-    return read_json(path)
 
 
 def calibrate(convert, stand, reference):

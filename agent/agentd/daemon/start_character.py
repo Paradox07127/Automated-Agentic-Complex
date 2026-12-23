@@ -26,5 +26,3 @@ def start(server, args, store_db, mouth):
     server.spatial.stage = lambda: server.user_now.snapshot()["stage"]
     server.spatial.avatar_visible = lambda: server.avatar["visible"]
     server.spatial.keep(paths.spatial(state_dir))
-    if mouth is not None:
-        server.load_window()

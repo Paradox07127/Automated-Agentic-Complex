@@ -367,7 +367,7 @@ class FakeMouth:
     def __init__(self, chunks, delay=0.0, error=None):
         self.chunks, self.delay, self.error, self.calls = chunks, delay, error, []
         self.refreshed, self.binding = 0, None
-        self.history = []
+        self.max_turns = 8
 
     def refresh_system(self, binding=None, *, service_available=True):
         self.refreshed, self.binding = self.refreshed + 1, binding
@@ -399,7 +399,6 @@ class MouthReply:
         setattr(self._mouth, name, value)
 
     def stream(self, text, _context):
-        self._mouth.turn = None  # as each PreparedReply: a stream that adds no turn to the window names none
         return self._mouth.stream(text, self._material)
 
 
@@ -437,11 +436,12 @@ class KernelLines:
         context used are recorded as the controller records them."""
         used = []
         context = self.server.context(text, wait, refused, used)
+        self.server.mouth.window = [turn for _, turn in self.server.window()]
         material = self.server._line_material.pop(cancel, None)
         self.server._line_context[cancel] = (line_id, {kind for kind, _ in used})
         return MouthReply(self.server.mouth, material or context)
 
-    def delivered(self, history, line_id):
+    def delivered(self, line_id):
         pass
 
     def cancel(self, reason="turn_cancelled", *args, **kwargs):
@@ -495,7 +495,7 @@ def picked_facts(memory, query, derived=False, character_id=None):
 
 
 class ScriptedMouth(Mouth):
-    """A Mouth (persona, lore, window) whose stream plays a Script; a finished stream adds its turn to the window.
+    """A Mouth (persona, lore) whose stream plays a Script; window: the turns the line was prepared with.
     memory: a memory.Memory whose facts the line picks (picked_facts), as the character agent's reply carries them."""
     model = "scripted-model"
 
@@ -506,7 +506,7 @@ class ScriptedMouth(Mouth):
             picked_facts(memory, query, derived, character_id) if memory is not None else {"trusted": [], "low_trust": []}
 
     def stream(self, text, context):
-        self.script.calls.append((text, context, json.loads(json.dumps(self.history))))
+        self.script.calls.append((text, context, self.window))
         reply = []
         for chunk in list(self.script.chunks):
             time.sleep(self.script.delay)
@@ -520,9 +520,6 @@ class ScriptedMouth(Mouth):
         if self.script.stop_reason != "end_turn":
             raise RuntimeError(f"stop_reason={self.script.stop_reason}")
         self.usage = self.script.usage
-        self.turn = [{"role": "user", "content": text}, {"role": "assistant", "content": "".join(reply)}]
-        self.history.append(self.turn)
-        del self.history[:-self.max_turns]
 
 
 class FakeRelay:
@@ -884,7 +881,6 @@ class CharacterSwitchTest(FeedServerCase):
     def setUp(self):
         super().setUp()
         self.server.mouth = FakeMouth(["[intent:greet]嗯。"])
-        self.server.mouth.history = [["u", "live", "a"]]
         self.server.speech = FakeRelay()
         self.server.speech.character, self.server.speech.language = "voice_a", "zh"
         self.server.mouth_factory = lambda cid: FakeMouth(["[intent:greet]哼。"])
@@ -911,7 +907,6 @@ class CharacterSwitchTest(FeedServerCase):
         self.assertEqual((state["character"], self.server.character_generation, state["switching"]),
                          ("birch", 1, None))
         self.assertEqual((self.server.speech.character, self.server.speech.language), ("voice_b", "zh"))
-        self.assertEqual(self.server.mouth.history, [])
         self.assertEqual(self.say("静音"), (200, {"command": "mute"}))
         conn, response = self.open_feed()
         self.start_line("你好")

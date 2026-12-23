@@ -68,15 +68,13 @@ class RestartTest(HistoryServerCase):
         self.server.shutdown()
         self.server.server_close()
         self.thread.join(2)
-        # As main() does: a fresh History on the same file loads the new mouth's window.
+        # As main() does: a fresh History on the same file.
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
         self.server.character = "aster"  # main() restarts with the --character Companion passes
         self.server.character_agent = test_server.KernelLines(self.server)
         self.thread = serve_in_thread(self.server)
         self.server.history = History(self.store(), character_id=self.server.character)
-        mouth = ScriptedMouth(self.fake, character="aster")
-        mouth.history = [turn for _, turn in self.server.history.window("aster", mouth.max_turns, NAMES)]
-        self.server.mouth = mouth
+        self.server.mouth = ScriptedMouth(self.fake, character="aster")
         self.line("第三句")
         # The reloaded window is what the live one was: replies with their markers.
         self.assertEqual(self.past(), ["第一句", "".join(REPLY), "第二句", "".join(REPLY), "第三句"])
@@ -297,8 +295,6 @@ class ClearTest(HistoryServerCase):
         self.assertTrue(wait_for(lambda: not self.server._live_lines))
         self.assertEqual(self.rows(), [])
         self.assertEqual(self.server.history.unfinished, set())  # a line the clear outlived keeps nothing hidden
-        self.assertEqual(self.server.mouth.history, [])
-        self.assertEqual(dict(self.server._line_entries), {})
         self.server.trace.flush()
         self.assertEqual(self.store().execute("SELECT COUNT(*) FROM trace_events").fetchone()[0], 0)
 

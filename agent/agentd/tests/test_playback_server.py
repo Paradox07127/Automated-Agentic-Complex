@@ -71,7 +71,7 @@ class CutLineFactTest(PlaybackCase):
         self.assertEqual(self.request("DELETE", f"/memory/facts/{self.fact_id}?expected_version=1&cascade="), (200, {"deleted": True}))
         [row] = [r for r in self.rows() if r["turn_id"] == line_id]
         self.assertEqual(row["state"], "cancelled")
-        self.assertEqual([turn[0]["content"] for turn in self.server.mouth.history], ["再说一句"])
+        self.assertEqual([turn[0]["content"] for _, turn in self.server.window()], ["再说一句"])
 
     def test_a_line_kept_by_a_late_end_receipt_leaves_with_the_fact(self):
         line_id, first = self.streaming()
@@ -127,7 +127,7 @@ class PlayerGoneTest(PlaybackCase):
         whole = "".join(self.CLAUSES)
         for case in ("renderer_gone", "renderer_gone_late_end", "tts_failed"):
             with self.subTest(case=case):
-                self.server.mouth.history.clear()
+                self.server.history.clear()
                 now = [100.0]
                 self.relay.clock = lambda: now[0]
                 self.requested()
@@ -153,7 +153,7 @@ class PlayerGoneTest(PlaybackCase):
                     self.assertEqual(self.receipt(third, "ended", 2 * HALF)[1]["applied"], True)
                 [row] = [r for r in self.rows() if r["turn_id"] == body["line_id"]]
                 self.assertEqual((row["reply"], row["raw_reply"], row["state"]), (whole, whole, "completed"))
-                self.assertEqual([turn[1]["content"] for turn in self.server.mouth.history
+                self.assertEqual([turn[1]["content"] for _, turn in self.server.window()
                                   if turn[0]["content"] == "你好"], [whole])
 
 
@@ -172,7 +172,7 @@ class TakenOverTest(PlaybackCase):
 
     def spoken(self):
         """The line 你好 in three clauses, synthesized, its first clause played: its line_id and clause speech_ids."""
-        self.server.mouth.history.clear()
+        self.server.history.clear()
         self.requested()
         self.fake.chunks, before = self.CLAUSES, len(self.tts.bodies)
         ended = sum(line["event"] in ("complete", "cancelled") for line in self.collect(self.relay, 0))
@@ -190,15 +190,10 @@ class TakenOverTest(PlaybackCase):
         self.assertTrue(wait_for(lambda: not self.server._live_lines))
 
     def kept(self, line_id):
-        """(the reply her next turn reads, state) of the line's row and its replies in the mouth's window, also as a
-        restart reads it back; the page keeps the whole written line in each."""
+        """(the reply her next turn reads, state) of the line's row and its replies in the window; the page keeps the whole written line in each."""
         [row] = [r for r in self.rows() if r["turn_id"] == line_id]
         self.assertEqual(row["reply"], "".join(self.CLAUSES))
-        live = [turn[1]["content"] for turn in self.server.mouth.history if turn[0]["content"] == "你好"]
-        reloaded = [turn[1]["content"] for turn_id, turn in self.server._read_window(self.server.character,
-                                                                                     self.server.mouth)
-                    if turn_id == line_id]
-        self.assertEqual(reloaded, live)
+        live = [turn[1]["content"] for turn_id, turn in self.server.window() if turn_id == line_id]
         return row["raw_reply"], row["state"], live
 
     def test_each_cut_of_the_user_keeps_what_was_heard(self):

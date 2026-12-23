@@ -174,7 +174,6 @@ def main(secret_store=None):
     server.errors = errors
     threading.Thread(target=flush_errors, args=(server,), daemon=True).start()
     server.inbox.keep(state_dir / "inbox.json", os.environ.get("AGENTD_SHELL_LAUNCH"))
-    threading.Thread(target=server.inbox.follow, args=(server.feed, server._stopped), name="inbox", daemon=True).start()
     threading.Thread(target=server.stack_view.follow, args=(server.feed, server._stopped), name="stack", daemon=True).start()
     enter("init")
     # a previous run's files would hand clients its tokens

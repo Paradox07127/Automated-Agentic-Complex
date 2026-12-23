@@ -119,7 +119,6 @@ class BindingRoutesTest(BindingCase):
         self.server.speech = helpers.FakeRelay()
         self.server.speech.character, self.server.speech.language = "voice_a", "zh"
         self.server.mouth = helpers.FakeMouth([])
-        self.server.mouth.history = [["user", "context", "reply"]]
 
     def test_put_saves_motion_and_persona_overrides_and_answers_the_effective_binding(self):
         path = "/characters/aster/binding"
