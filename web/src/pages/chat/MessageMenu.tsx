@@ -5,7 +5,7 @@ import { navigate } from '../../shell/nav';
 import { toast } from '../../shell/toast';
 import { ContextMenu, type MenuItem } from '../../ui';
 import { reasonOf } from './reasons';
-import type { TiMem } from './turnTrace';
+import type { TiMem } from './useTurnData';
 
 /** What a message's right-click menu can do besides 复制; an absent callback leaves its item out. */
 export interface MessageMenuProps {
@@ -15,10 +15,10 @@ export interface MessageMenuProps {
 }
 
 /** The right-click menu of one message: 复制, 引用回复, 查看引用的 n 条记忆 (her reply that used some), 在诊断里看这一轮 (with a turn). */
-export function useMessageMenu(text: string, turn: string | undefined, p: MessageMenuProps, used: TiMem[] = []) {
+export function useMessageMenu(text: string, turn: string | undefined, p: MessageMenuProps, used: readonly TiMem[] = []) {
   const { t } = useTranslation(['chat', 'common']);
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
-  const head: MenuItem[] = [
+  const items: MenuItem[] = [
     ...(text !== '' ? [{
       kind: 'item' as const,
       label: t('common:actions.copy'),
@@ -31,9 +31,10 @@ export function useMessageMenu(text: string, turn: string | undefined, p: Messag
           ),
     }] : []),
     ...(p.onQuote && text !== '' ? [{ kind: 'item' as const, label: t('menu.quote'), onSelect: () => p.onQuote?.(text) }] : []),
-    ...(used.length > 0 ? [{ kind: 'item' as const, label: t('menu.used', { count: used.length }), onSelect: () => navigate({ page: 'memory', view: 'about', sel: used[0]?.id ?? '' }) }] : []),
+    ...(used.length > 0 ? [{ kind: 'item' as const, label: t('menu.used', { count: used.length }), onSelect: () => navigate({ page: 'memory', view: 'about', sel: used[0]?.id }) }] : []),
   ];
-  const items: MenuItem[] = [...head, ...(p.onOpenTrace && turn ? [...(head.length > 0 ? [{ kind: 'sep' as const }] : []), { kind: 'item' as const, label: t('menu.trace'), onSelect: () => p.onOpenTrace?.(turn) }] : [])];
+  const { onOpenTrace } = p;
+  if (onOpenTrace && turn) items.push(...(items.length > 0 ? [{ kind: 'sep' as const }] : []), { kind: 'item', label: t('menu.trace'), onSelect: () => onOpenTrace(turn) });
   const onContextMenu = (e: MouseEvent) => {
     if (items.length === 0) return;
     e.preventDefault();

@@ -28,15 +28,12 @@ export interface LiveReply {
   final: boolean;
   error: string | null;
   /** Its run's failed `agent_run` (classify_failure() in harness/transport.py); the line itself carries only `error`. */
-  failure?: { code: string | null; public_message: string | null; retryable: boolean; detail: string | null };
+  failure?: { code: string | null; public_message: string | null; detail: string | null };
   /** The line's failure as the model service reported it, credentials removed; null when agentd sent none. */
   detail?: string | null;
-  provider?: string | null;
-  account_label?: string | null;
   cancelled: boolean;
   /** Its run stopped to ask the user a question (`agent_run` waiting_user): the line then ends with no words. */
   asking?: boolean;
-  /** Interactive guide action cards emitted on the final line event. */
   guide_actions?: readonly WireGuideAction[];
   /** A deterministic command's local confirmation in place of a reply; such an entry is final from the start. */
   note?: string;
@@ -65,17 +62,14 @@ const EVENTS = new Set(['line', 'agent_item', 'agent_run', 'agent_interaction', 
 type Data = Record<string, unknown>;
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
-type LineUpdate = Pick<LiveReply, 'text' | 'final' | 'error' | 'cancelled' | 'provider' | 'account_label' | 'guide_actions'>;
-const EARLY_LINES = 12;
-/** The newest auto allowance rows the conversation shows. */
-const ALLOWED_ROWS = 100;
+type LineUpdate = Pick<LiveReply, 'text' | 'final' | 'error' | 'detail' | 'cancelled' | 'guide_actions'>;
 /** The error of a line that was open when agentd restarted; the desktop bubble's `LOST`. */
 const LOST = 'feed_lost';
 /** The error of a line that was open when the shell found agentd stopped (backoff or failed). */
 const STOPPED = 'backend_stopped';
 
 /** Ends an open line as failed with `code`, which 重试 may send again. */
-const endWith = (code: string) => (r: LiveReply): LiveReply => (r.final ? r : { ...r, final: true, error: code, failure: { code, public_message: null, retryable: true, detail: null } });
+const endWith = (code: string) => (r: LiveReply): LiveReply => (r.final ? r : { ...r, final: true, error: code, failure: { code, public_message: null, detail: null } });
 
 /** `/feed` for one conversation: live replies, the latest run end, and whether live text has gaps. `down`: agentd is not
  *  running, so no open line will end on its own. */
@@ -88,6 +82,7 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers, down = 
   const convRef = useRef(conv);
   const on = useRef(handlers);
   const live = useRef(replies);
+  /** Lines agentd began before the 202 that names them. */
   const early = useRef(new Map<string, LineUpdate>());
   const pendingSends = useRef(new Set<string>());
   useEffect(() => {
@@ -115,13 +110,11 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers, down = 
         case 'line': {
           const id = str(d.line_id);
           const delta = str(d.text_delta) ?? '';
-          const actions = Array.isArray(d.guide_actions) ? (d.guide_actions as WireGuideAction[]) : undefined;
-          const finish = d.final === true ? { final: true, error: str(d.error), detail: str(d.detail), provider: str(d.provider), account_label: str(d.account_label), cancelled: d.cancelled === true, ...(actions?.length ? { guide_actions: actions } : {}) } : {};
+          const finish = d.final === true ? { final: true, error: str(d.error), detail: str(d.detail), cancelled: d.cancelled === true, guide_actions: d.guide_actions as WireGuideAction[] | undefined } : {};
           if (id) {
             if (pendingSends.current.size > 0) {
               const previous = early.current.get(id) ?? { text: '', final: false, error: null, cancelled: false };
               early.current.set(id, { ...previous, text: previous.text + delta, ...finish });
-              if (early.current.size > EARLY_LINES) early.current.delete(early.current.keys().next().value!);
             }
             setReplies((rs) => (rs.some((r) => r.line_id === id) ? rs.map((r) => r.line_id === id ? { ...r, text: r.text + delta, ...finish } : r) : rs));
           }
@@ -139,7 +132,7 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers, down = 
           const phase = str(d.phase);
           const run = str(d.run_id);
           if (phase === 'failed' && run) {
-            const failure = { code: str(d.code), public_message: str(d.public_message), retryable: d.retryable === true, detail: str(d.detail) };
+            const failure = { code: str(d.code), public_message: str(d.public_message), detail: str(d.detail) };
             setReplies((rs) => rs.map((r) => (r.run_id === run ? { ...r, failure } : r)));
           }
           if (phase === 'waiting_user' && run) setReplies((rs) => rs.map((r) => (r.run_id === run ? { ...r, asking: true } : r)));
@@ -151,8 +144,8 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers, down = 
         }
         case 'agent_interaction':
           if (mine && d.state === 'allowed_session' && d.session_allowed === true && typeof d.tool === 'string') {
-            setAllowedTools((rows) => [...rows, { kind: 'tool' as const, at: Number(d.at) * 1000,
-              label: [str(d.server), d.tool].filter(Boolean).join('/'), ms: 0, summary: '', sessionAllowed: true }].slice(-ALLOWED_ROWS));
+            const label = [str(d.server), d.tool].filter(Boolean).join('/');
+            setAllowedTools((rows) => [...rows, { kind: 'tool' as const, at: Number(d.at) * 1000, label }].slice(-100));
           }
           on.current.tasks();
           return;
@@ -191,11 +184,10 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers, down = 
   const settle = useCallback((id: string, r: Partial<LiveReply> | null) => {
     if (r == null || r.line_id || r.note != null) pendingSends.current.delete(id);
     const beforeAck = r?.line_id ? early.current.get(r.line_id) : undefined;
-    if (r?.line_id) early.current.delete(r.line_id);
+    if (pendingSends.current.size === 0) early.current.clear();
     setReplies((rs) => (r ? rs.map((x) => (x.line_id === id ? { ...x, ...r, ...beforeAck, key: id, final: x.final || r.note != null || beforeAck?.final === true } : x)) : rs.filter((x) => x.line_id !== id)));
   }, []);
 
-  /** Lets go of the entries with these line ids, which the page shows no more. */
   const drop = useCallback((ids: ReadonlySet<string>) => setReplies((rs) => rs.filter((r) => !ids.has(r.line_id))), []);
 
   const incomplete = replies.some((r) => !r.final && gapped.has(r.key ?? r.line_id));

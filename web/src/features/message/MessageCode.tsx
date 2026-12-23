@@ -3,7 +3,6 @@ import { IconBtn } from '../../ui';
 import { useCopy } from '../trace/CodeBlock';
 import styles from './Message.module.css';
 
-/** A fenced code block of a reply, with a copy button over its top right. */
 export function MessageCode({ code }: { code: string }) {
   const { t } = useTranslation('chat');
   const { copied, copy } = useCopy(code);

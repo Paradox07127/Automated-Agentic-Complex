@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { secToMs, type WireTurn } from '../../domain';
 import type { Failed } from './actions';
 import { DEMO_FAILED_LINE } from './demo';
 import type { Quote } from './Composer';
-import type { QuoteFrom } from './MessageList';
+import type { QuoteFrom } from './TextMessage';
 import type { LiveReply } from './useChatFeed';
 
 /** Lines that failed to send, by topic (`newTopic` for none yet), for the life of the page; an entry goes only when its resend went or the user dropped it. */
@@ -66,10 +66,10 @@ export function useSendState(q: URLSearchParams, demo: string | null, conv: stri
     shownSlot.current = slot;
   }, [slot]);
   /** 引用回复 on a line in the stream: it goes by its turn, so a line with none cannot be quoted. */
-  const quoteLine = (text: string, from: QuoteFrom) => {
+  const quoteLine = useCallback((text: string, from: QuoteFrom) => {
     const turn_id = from.kind === 'ai' ? from.turn_id : wire.find((t) => (t.source === 'text' || t.source === 'voice') && t.user_text === text && secToMs(t.started_at) === from.at)?.turn_id;
     if (turn_id) setQuote({ text, turn_id, part: from.kind === 'ai' ? 'reply' : 'user' });
-  };
+  }, [wire]);
   /** The same on the live tail, for the user's half or her reply of line `r` (LiveTail offers only lines whose turn is kept). */
   const quoteLive = (r: LiveReply, part: Quote['part'], text: string) => setQuote({ text, turn_id: r.line_id, part });
   return { failed, setFailed, dropFailed, notice, setNotice, sending, setSending, draft, setDraft, quote, setQuote, dropped, setDropped, quoteLine, quoteLive };

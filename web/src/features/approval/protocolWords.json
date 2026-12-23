@@ -1,12 +1,3 @@
 {
-  "answers": { "allow": "允许", "allow_session": "本对话都允许", "deny": "拒绝" },
-  "receipts": {
-    "已批准": "approved",
-    "已批准（本会话同类操作）": "approved",
-    "已允许（本对话）": "approved",
-    "已拒绝": "denied",
-    "已取消这个请求": "denied",
-    "已过期": "expired",
-    "已在别处处理": "elsewhere"
-  }
+  "answers": { "allow": "允许", "allow_session": "本对话都允许", "deny": "拒绝" }
 }

@@ -22,7 +22,6 @@ import type { ChatRuntime } from './useChatData';
 import type { LiveReply } from './useChatFeed';
 import { forgetFailures } from './useSendState';
 
-
 /** A line that failed to send, with where it was going: 「重新发送」 goes there, and only that topic shows it. */
 export interface Failed {
   /** The send it came from; a resend that fails again keeps it. */
@@ -65,13 +64,10 @@ export interface ChatDeps {
   busy: boolean;
   /** Keeps a failed line in its topic, in place of the one with its id. */
   setFailed: (f: Failed) => void;
-  /** Takes back the failed line with this id. */
   dropFailed: (id: string) => void;
-  /** Marks `topic` ('' for none yet) as sending or done. */
   setSending: (topic: string, on: boolean) => void;
   setNotice: (n: string | null) => void;
   select: (id: string | null) => void;
-  /** Opens the row's title box. */
   editTitle: (id: string) => void;
   addReply: (r: Omit<LiveReply, 'text' | 'items' | 'final' | 'error' | 'cancelled'>) => void;
   /** Puts the 202's fields on the entry added under a local id; `null` takes it back out. */
@@ -95,6 +91,13 @@ export function createChatActions(d: ChatDeps) {
       }
     }
   };
+
+  const patch = (c: Conversation, change: Parameters<typeof conversationPatch>[1], failed: 'pinFailed' | 'unpinFailed' | 'renameFailed' | 'restoreFailed' | 'undoFailed', done: 'pinned' | 'unpinned' | 'renamed' | 'restored', title = c.title) =>
+    attempt(i18next.t(`chat:actions.${failed}`), async () => {
+      await put(`/conversations/${seg(c.id)}`, conversationPatch(c, change));
+      d.reload.list();
+      d.push(i18next.t(`chat:actions.${done}`, { title }));
+    });
 
   const deliver = createDeliver(d);
 
@@ -140,37 +143,16 @@ export function createChatActions(d: ChatDeps) {
     },
 
     pin: (c: Conversation) =>
-      attempt(c.pinned ? i18next.t('chat:actions.unpinFailed') : i18next.t('chat:actions.pinFailed'), async () => {
-        await put(`/conversations/${seg(c.id)}`, conversationPatch(c, { pinned: !c.pinned }));
-        d.reload.list();
-        d.push(i18next.t(c.pinned ? 'chat:actions.unpinned' : 'chat:actions.pinned', { title: c.title }));
-      }),
-
-    rename: (c: Conversation, title: string) =>
-      attempt(i18next.t('chat:actions.renameFailed'), async () => {
-        await put(`/conversations/${seg(c.id)}`, conversationPatch(c, { title }));
-        d.reload.list();
-        d.push(i18next.t('chat:actions.renamed', { title }));
-      }),
-
-    restore: (c: Conversation) =>
-      attempt(i18next.t('chat:actions.restoreFailed'), async () => {
-        await put(`/conversations/${seg(c.id)}`, conversationPatch(c, { archived: false }));
-        d.reload.list();
-        d.push(i18next.t('chat:actions.restored', { title: c.title }));
-      }),
+      patch(c, { pinned: !c.pinned }, c.pinned ? 'unpinFailed' : 'pinFailed', c.pinned ? 'unpinned' : 'pinned'),
+    rename: (c: Conversation, title: string) => patch(c, { title }, 'renameFailed', 'renamed', title),
+    restore: (c: Conversation) => patch(c, { archived: false }, 'restoreFailed', 'restored'),
 
     archive: (c: Conversation) =>
       attempt(i18next.t('chat:actions.archiveFailed'), async () => {
         const row = await put<WireConversation>(`/conversations/${seg(c.id)}`, conversationPatch(c, { archived: true }));
         if (d.shown() === c.id) d.select(null);
         d.reload.list();
-        const undo = () =>
-          void attempt(i18next.t('chat:actions.undoFailed'), async () => {
-            await put(`/conversations/${seg(c.id)}`, conversationPatch(fromConversation(row, appNow()), { archived: false }));
-            d.reload.list();
-            d.push(i18next.t('chat:actions.restored', { title: c.title }));
-          });
+        const undo = () => void patch(fromConversation(row, appNow()), { archived: false }, 'undoFailed', 'restored', c.title);
         d.push(i18next.t('chat:actions.archived', { title: c.title }), { action: { label: i18next.t('common:actions.undo'), onClick: undo } });
       }),
 
@@ -184,7 +166,6 @@ export function createChatActions(d: ChatDeps) {
         d.push(i18next.t('chat:actions.deleted', { title: c.title }));
       }),
 
-    /** 换她出来 from her tab. */
     swap: (id: string, name: string) =>
       attempt(i18next.t('chat:actions.swapFailed'), async () => {
         d.push(i18next.t('chat:actions.swapping', { name }));
@@ -194,7 +175,6 @@ export function createChatActions(d: ChatDeps) {
         d.push(i18next.t('chat:actions.swapped', { name }));
       }),
 
-    /** Opening a topic: make it its character's active one. */
     activate: (c: Conversation) =>
       attempt(i18next.t('chat:actions.activateFailed'), async () => {
         await postActivate(c);

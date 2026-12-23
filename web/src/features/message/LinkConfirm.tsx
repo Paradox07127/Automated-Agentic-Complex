@@ -8,15 +8,9 @@ import styles from './Message.module.css';
 /** The address when it is http or https; null for anything else (javascript:, file:, relative paths). */
 export function webUrl(href: string): URL | null {
   if (!/^https?:\/\//i.test(href)) return null;
-  try {
-    return new URL(href);
-  } catch {
-    // Not a parseable address: it stays text.
-    return null;
-  }
+  return URL.parse(href);
 }
 
-/** The dialog before an address leaves the app: the full address with its host marked, 取消 / 复制地址 / 打开. */
 export function LinkConfirm({ url, onClose }: { url: URL; onClose: () => void }) {
   const { t } = useTranslation(['chat', 'common']);
   const [why, setWhy] = useState<string | null>(null);
@@ -51,31 +45,27 @@ export function LinkConfirm({ url, onClose }: { url: URL; onClose: () => void })
 /** Opens the confirm card of the message around a link; the message holds the card, so a link redrawn while a reply streams keeps it open. */
 export const ConfirmCtx = createContext<(url: URL) => void>(() => undefined);
 
-/** An address the confirm card guards, as `webUrl` parsed it. */
+/** An address that opens only through the confirm card. */
 function useConfirm(url: URL) {
   const confirm = useContext(ConfirmCtx);
   const onClick = (e: { preventDefault: () => void }) => {
     e.preventDefault();
     confirm(url);
   };
-  // A middle click would otherwise open the address without the card.
   const onAuxClick = (e: { button: number; preventDefault: () => void }) => {
     if (e.button === 1) onClick(e);
   };
-  return { onClick, onAuxClick };
+  return { href: url.href, onClick, onAuxClick };
 }
 
-/** An inline link in a message. */
 export function MessageLink({ url, children }: { url: URL; children: ReactNode }) {
-  const { onClick, onAuxClick } = useConfirm(url);
-  return <a href={url.href} className={styles.link} onClick={onClick} onAuxClick={onAuxClick}>{children}</a>;
+  return <a {...useConfirm(url)} className={styles.link}>{children}</a>;
 }
 
-/** A bare address on its own line: host and path only, no fetched title. */
+/** A bare address on its own line. */
 export function LinkCard({ url }: { url: URL }) {
-  const { onClick, onAuxClick } = useConfirm(url);
   return (
-    <a href={url.href} className={styles.lnk} onClick={onClick} onAuxClick={onAuxClick}>
+    <a {...useConfirm(url)} className={styles.lnk}>
       <span className={styles.fav} aria-hidden="true">{url.hostname.charAt(0).toUpperCase()}</span>
       <span className={styles.lnkText}>
         <b>{url.host}</b>
@@ -86,7 +76,6 @@ export function LinkCard({ url }: { url: URL }) {
   );
 }
 
-/** A data:, blob: or app-scheme picture; a click opens it large, a failed load leaves a line saying so. */
 export function MessageImage({ src, alt }: { src: string; alt: string }) {
   const { t } = useTranslation('chat');
   // The address that failed or is open large: another picture in the same place starts fresh.
@@ -107,7 +96,6 @@ export function MessageImage({ src, alt }: { src: string; alt: string }) {
   );
 }
 
-/** The picture large over the window; any click or Esc closes it. */
 function LightboxBody({ src, alt, onClose }: { src: string; alt: string; onClose: () => void }) {
   const { t } = useTranslation('chat');
   const panel = useRef<HTMLDivElement>(null);

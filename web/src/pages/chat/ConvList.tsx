@@ -16,7 +16,6 @@ import styles from './ConvList.module.css';
 export const MAX_TITLE = 80;
 
 export interface ConvListProps {
-  /** Her name: the topics' group label. */
   who: string;
   /** Her contact line atop the column; none while she is not in the roster. */
   contact: ChatCharacter | null;
@@ -30,20 +29,16 @@ export interface ConvListProps {
   onSelect: (c: Conversation) => void;
   onNew: () => void;
   manageItems: (c: Conversation) => MenuItem[];
-  /** The row whose title box is open. */
   renaming: string | null;
   onRenaming: (id: string | null) => void;
   onRename: (c: Conversation, title: string) => void;
-  /** Delete or ⌫ on a row. */
   onDelete: (c: Conversation) => void;
 }
 
-const sameDay = (at: number, now: number) => new Date(at).toDateString() === new Date(now).toDateString();
-
 /** 「14:02」 today; another day 「11-02」. */
 function whenOf(at: number, now: number): string {
-  if (sameDay(at, now)) return formatClock(at);
   const d = new Date(at);
+  if (d.toDateString() === new Date(now).toDateString()) return formatClock(at);
   return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
@@ -162,7 +157,6 @@ function Contact({ c, topics, unread }: { c: ChatCharacter; topics: Conversation
 /** Her topics: her contact line, the search, the topic open now as 默认, the others under 话题 n, then 已归档 n, and 新话题 at the foot; right click manages a row. */
 export function ConvList(p: ConvListProps) {
   const { t } = useTranslation('chat');
-  const busyNew = t('topics.busyNew');
   const { conversations, archived, selected, busy, now } = p;
   const [q, setQ] = useState('');
   const [openArch, setOpenArch] = useState(false);
@@ -176,7 +170,7 @@ export function ConvList(p: ConvListProps) {
   const scroll = useRef<HTMLDivElement>(null);
   const needle = q.trim();
   const low = needle.toLocaleLowerCase();
-  const hit = (c: Conversation) => needle === '' || c.title.toLocaleLowerCase().includes(low) || c.preview.toLocaleLowerCase().includes(low);
+  const hit = (c: Conversation) => c.title.toLocaleLowerCase().includes(low) || c.preview.toLocaleLowerCase().includes(low);
   // The topic open now is the one her desktop lines go to: agentd's active topic.
   const home = conversations.find((c) => c.active && hit(c)) ?? null;
   const live = conversations.filter((c) => c !== home && hit(c));
@@ -187,7 +181,7 @@ export function ConvList(p: ConvListProps) {
   // The row whose title box opens must be on screen: a search that hides it is cleared.
   const editing = all.find((c) => c.id === p.renaming);
   if (editing && q !== '' && !hit(editing)) setQ('');
-  const listed = home || live.length > 0 || arch.length > 0 || needle === '';
+  const listed = needle === '' || home || live.length > 0 || arch.length > 0;
   // data-after fades the list's foot while topics lie below it: macOS shows no scroll bar at rest.
   useLayoutEffect(() => {
     const el = scroll.current!;
@@ -254,24 +248,21 @@ export function ConvList(p: ConvListProps) {
             {home && row(home)}
             {live.length > 0 && <TopicGroup icon={<Icon name="g-chat" size={14} />} title={t('topics.label')} count={live.length} />}
             {live.map(row)}
-            {arch.length > 0 && needle !== '' && arch.map(row)}
             {arch.length > 0 && needle === '' && (
-              <>
-                <span className={styles.archRow}>
-                  <button type="button" aria-label={t('topics.archived', { n: arch.length })} aria-expanded={openArch} onClick={() => setOpenArch(!openArch)}>
-                    {openArch ? '▾' : '▸'} {t('topics.archived', { n: arch.length })}
-                  </button>
-                </span>
-                {openArch && arch.map(row)}
-              </>
+              <span className={styles.archRow}>
+                <button type="button" aria-label={t('topics.archived', { n: arch.length })} aria-expanded={openArch} onClick={() => setOpenArch(!openArch)}>
+                  {openArch ? '▾' : '▸'} {t('topics.archived', { n: arch.length })}
+                </button>
+              </span>
             )}
+            {(openArch || needle !== '') && arch.map(row)}
           </div>
         ) : (
           <p className={styles.none}>{t('topics.noMatch', { name: p.who, query: needle })}</p>
         )}
         {(home || live.length > 0) && <Play clip={gameClips.snsCellIn} root={root} />}
       </div>
-      <FieldKey icon="g-plus" disabled={busy} disabledReason={busyNew} onClick={p.onNew}>
+      <FieldKey icon="g-plus" disabled={busy} disabledReason={t('topics.busyNew')} onClick={p.onNew}>
         {t('topics.new')}
       </FieldKey>
       <ContextMenu label={menuRow ? t('topics.manage', { title: menuRow.title }) : ''} items={menuRow ? p.manageItems(menuRow) : []} at={menuRow ? (ctx?.at ?? null) : null} onClose={() => setCtx(null)} />

@@ -1,12 +1,47 @@
 import { useEffect, useMemo, type RefObject } from 'react';
 import { turnsToMessages, type WireTurn } from '../../domain';
-import { useBottomPin } from './useBottomPin';
 
-/** The stream rests at the bottom, or, when a link names a turn (`aim`) of the pages read so far, on that turn's reply (the one marked `data-sel`). */
+/**
+ * The stream rests at the bottom and stays there while turn tags, tool rows and the composer's hint line arrive, until the
+ * user scrolls up; or, when a link names a turn (`aim`) of the pages read so far, on that turn's reply (marked `data-sel`).
+ */
 export function useStreamScroll(scroller: RefObject<HTMLDivElement | null>, aim: string | null, wire: WireTurn[], conv: string | null) {
   // A turn with no reply row (completed with an empty reply) has nothing to rest on.
   const aimed = useMemo(() => aim != null && turnsToMessages(wire).some((m) => m.kind === 'ai' && m.turn_id === aim), [aim, wire]);
-  useBottomPin(scroller, !aimed, [conv]);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || aimed) return;
+    const place = () => {
+      el.scrollTop = el.scrollHeight;
+    };
+    place();
+    let pinned = true;
+    // Our own scroll's event lands a frame later, after growth; only a position we did not set can unpin. The bottom always pins.
+    let lastSet = el.scrollTop;
+    let frame = 0;
+    const onScroll = () => {
+      const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 2;
+      if (bottom || el.scrollTop !== lastSet) pinned = bottom;
+    };
+    const ro = new ResizeObserver(() => {
+      if (!pinned || frame) return;
+      // Scrolling can move a sticky child and change overflow in WebKit. Write outside observer delivery.
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (!pinned) return;
+        place();
+        lastSet = el.scrollTop;
+      });
+    });
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    el.addEventListener('scroll', onScroll);
+    return () => {
+      ro.disconnect();
+      cancelAnimationFrame(frame);
+      el.removeEventListener('scroll', onScroll);
+    };
+  }, [aimed, conv]);
   useEffect(() => {
     const box = scroller.current;
     const mark = box?.querySelector<HTMLElement>('[data-kind="ai"][data-sel]');

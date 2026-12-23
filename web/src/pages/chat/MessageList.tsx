@@ -1,15 +1,13 @@
-import { Fragment, memo, useCallback, useEffect, useMemo, useRef, type KeyboardEvent, type RefObject } from 'react';
+import { Fragment, memo, useEffect, type KeyboardEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Message, Question } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import i18next, { intlLocale } from '../../i18n';
 import { Btn } from '../../ui';
 import { TimeMark } from '../../ui/game';
-import type { MessageMenuProps } from './MessageMenu';
 import { navigate } from '../../shell/nav';
 import { TextMessage, type TextMessageProps } from './TextMessage';
 import { ToolRow } from './ToolRow';
-import type { TiMem } from './turnTrace';
 import styles from './Chat.module.css';
 import msg from './Messages.module.css';
 
@@ -23,135 +21,9 @@ export function timeLine(at: number, nowDay: string) {
   return `${d.toLocaleDateString(intlLocale(), { month: 'short', day: '2-digit' })} ${formatClock(at)}`;
 }
 
-function sameTiMems(a: readonly TiMem[], b: readonly TiMem[]): boolean {
-  if (a === b) return true;
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i += 1) {
-    if (a[i]!.id !== b[i]!.id || a[i]!.text !== b[i]!.text) return false;
-  }
-  return true;
-}
-
-function sameShallowRecord(a: object, b: object): boolean {
-  if (a === b) return true;
-  const ka = Object.keys(a) as Array<keyof typeof a>;
-  const kb = Object.keys(b);
-  if (ka.length !== kb.length) return false;
-  for (const k of ka) {
-    if (!Object.prototype.hasOwnProperty.call(b, k) || a[k] !== b[k]) return false;
-  }
-  return true;
-}
-
-function sameFailure(a: TextMessageProps['failure'], b: TextMessageProps['failure']): boolean {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  if (a.reason !== b.reason || a.detail !== b.detail || !a.retry !== !b.retry || !a.trouble !== !b.trouble) return false;
-  if (a.next === b.next) return true;
-  if (!a.next || !b.next) return false;
-  return a.next.label === b.next.label && sameShallowRecord(a.next.to, b.next.to);
-}
-
 const TimeLine = memo(function TimeLine({ at, nowDay }: { at: number; nowDay: string; lang: string }) {
   return <TimeMark>{timeLine(at, nowDay)}</TimeMark>;
 });
-
-interface MeRowProps {
-  at: number;
-  text: string;
-  roleName: string;
-  first: boolean;
-  onOpenTrace?: (turnId: string) => void;
-  onQuote?: (text: string, from: QuoteFrom) => void;
-}
-
-const MeRow = memo(function MeRow({ at, text, roleName, first, onOpenTrace, onQuote }: MeRowProps) {
-  const quote = useMemo(() => (onQuote ? (t: string) => onQuote(t, { kind: 'me', at }) : undefined), [onQuote, at]);
-  return (
-    <TextMessage
-      mine
-      at={at}
-      text={text}
-      roleName={roleName}
-      first={first}
-      {...(onOpenTrace ? { onOpenTrace } : {})}
-      {...(quote ? { onQuote: quote } : {})}
-    />
-  );
-});
-
-interface AiRowProps {
-  at: number;
-  text: string;
-  roleName: string;
-  headUrl?: string | undefined;
-  first: boolean;
-  latest: boolean;
-  textOnly: boolean;
-  state?: string | undefined;
-  failure: TextMessageProps['failure'];
-  source?: string | undefined;
-  mems: TiMem[];
-  learned: TiMem[];
-  guideActions?: TextMessageProps['guideActions'];
-  turnId?: string | undefined;
-  selected: boolean;
-  onOpenTrace?: (turnId: string) => void;
-  onQuote?: (text: string, from: QuoteFrom) => void;
-}
-
-function sameAiRowProps(a: AiRowProps, b: AiRowProps): boolean {
-  return (
-    a.at === b.at &&
-    a.text === b.text &&
-    a.roleName === b.roleName &&
-    a.headUrl === b.headUrl &&
-    a.first === b.first &&
-    a.latest === b.latest &&
-    a.textOnly === b.textOnly &&
-    a.state === b.state &&
-    a.source === b.source &&
-    a.turnId === b.turnId &&
-    a.selected === b.selected &&
-    a.onOpenTrace === b.onOpenTrace &&
-    a.onQuote === b.onQuote &&
-    sameFailure(a.failure, b.failure) &&
-    sameTiMems(a.mems, b.mems) &&
-    sameTiMems(a.learned, b.learned) &&
-    a.guideActions === b.guideActions
-  );
-}
-
-const AiRow = memo(function AiRow({ at, text, roleName, headUrl, first, latest, textOnly, state, failure, source, mems, learned, guideActions, turnId, selected, onOpenTrace, onQuote }: AiRowProps) {
-  const quote = useMemo(
-    () => (onQuote ? (t: string) => onQuote(t, { kind: 'ai', at, ...(turnId ? { turn_id: turnId } : {}) }) : undefined),
-    [onQuote, at, turnId],
-  );
-  return (
-    <TextMessage
-      mine={false}
-      at={at}
-      text={text}
-      roleName={roleName}
-      headUrl={headUrl}
-      first={first}
-      latest={latest}
-      textOnly={textOnly}
-      state={state}
-      failure={failure}
-      source={source}
-      mems={mems}
-      learned={learned}
-      guideActions={guideActions}
-      turnId={turnId}
-      selected={selected}
-      {...(onOpenTrace ? { onOpenTrace } : {})}
-      {...(quote ? { onQuote: quote } : {})}
-    />
-  );
-}, sameAiRowProps);
-
-const ToolItemRow = memo(ToolRow);
 
 const EXAMPLES = ['morning', 'tired', 'dinner'] as const;
 
@@ -212,139 +84,83 @@ function keysOf(messages: Message[]): string[] {
   });
 }
 
-/** Where a quoted line sits in the stream; `turn_id` is her reply's turn, absent on the user's line. */
-export interface QuoteFrom {
-  kind: 'me' | 'ai';
-  at: number;
-  turn_id?: string;
-}
-
-export interface MessageListProps extends Omit<MessageMenuProps, 'onQuote'> {
+export interface MessageListProps extends Pick<TextMessageProps, 'roleName' | 'headUrl' | 'textOnly' | 'onQuote' | 'onOpenTrace'> {
   messages: Message[];
-  roleName: string;
   /** This topic's waiting requests: one line at the first leads to them on the tasks page. */
-  requests?: Question[];
+  requests: Question[];
   /** Active character id and the names of all; a reply by another character is signed with its name. */
-  roleId?: string | null;
-  names?: Record<string, string>;
-  /** Her head picture (the active character's); other speakers and a missing picture show a grey square. */
-  headUrl?: string;
+  roleId: string | null;
+  names: Record<string, string>;
   now: number;
-  /** Per reply turn_id: the facts it used and the facts it added. */
-  memsOf: (turnId: string | undefined) => { mems: TiMem[]; learned: TiMem[] };
-  /** Why a stored failed turn failed, when agentd's error log still has it. */
-  failureOf?: (turnId: string) => TextMessageProps['failure'];
-  /** 引用回复 on the user's line or her reply; absent offers none. */
-  onQuote?: (text: string, from: QuoteFrom) => void;
+  /** Per reply turn_id: the facts it used and the facts it added; the same arrays every time, or its row is drawn again. */
+  memsOf: (turnId: string | undefined) => Pick<TextMessageProps, 'mems' | 'learned'>;
+  /** Why a stored failed turn failed. */
+  failureOf: (turnId: string) => TextMessageProps['failure'];
   /** The turn a link points at: its reply is marked. */
-  selectedTurn?: string | null;
-  /** An empty conversation offers example questions; a click puts one in the composer. Absent offers none. */
+  selectedTurn: string | null;
+  /** Offers example lines in an empty conversation. */
   onExample?: (text: string) => void;
-  /** 语音 is on without a voice model: her latest reply here says it came as text only. */
-  textOnly?: boolean;
 }
 
-/** The conversation stream; every entry kind of `Message` maps to one component, with a time line after a long quiet. */
+/** The conversation stream, with a time line after a long quiet. */
 export function MessageList(p: MessageListProps) {
   const { t, i18n } = useTranslation(['chat', 'common']);
-  const { messages, roleName, requests = [], roleId, names = {}, headUrl, now, onQuote, onOpenTrace } = p;
-
-  const handlersRef = useRef({ onQuote, onOpenTrace });
-  handlersRef.current = { onQuote, onOpenTrace };
-
-  const dispatchQuote = useCallback((text: string, from: QuoteFrom) => handlersRef.current.onQuote?.(text, from), []);
-  const dispatchOpenTrace = useCallback((turnId: string) => handlersRef.current.onOpenTrace?.(turnId), []);
-
-  const requestById = useMemo(() => {
-    if (requests.length === 0) return null;
-    const map = new Map<string, Question>();
-    for (const r of requests) map.set(r.id, r);
-    return map;
-  }, [requests]);
-
+  const { messages, roleName, requests, roleId, headUrl, onQuote, onOpenTrace } = p;
   if (messages.length === 0 && p.onExample) return <Examples onPick={p.onExample} />;
 
-  const stableQuote = onQuote ? dispatchQuote : undefined;
-  const stableOpenTrace = onOpenTrace ? dispatchOpenTrace : undefined;
-  const nowDay = new Date(now).toDateString();
-
-  let lastReply = -1;
-  let toolMax = 1;
+  const nowDay = new Date(p.now).toDateString();
+  const lastReply = messages.findLastIndex((m) => m.kind === 'ai');
+  const firstAsk = messages.find((m) => m.kind === 'question')?.question_id;
+  const gap: Array<number | null> = [];
+  const first: boolean[] = [];
   let prevAt: number | null = null;
   let lastSpeaker: string | null = null;
-  let firstAsk: string | undefined;
-  const gap: Array<number | null> = new Array(messages.length);
-  const first: boolean[] = new Array(messages.length);
-
-  for (let i = 0; i < messages.length; i += 1) {
-    const m = messages[i]!;
-    if (m.kind === 'ai') lastReply = i;
-    if (m.kind === 'tool' && m.ms > toolMax) toolMax = m.ms;
-    if (firstAsk === undefined && m.kind === 'question') firstAsk = m.question_id;
-
-    if (!('at' in m) || m.at == null) {
-      gap[i] = null;
-    } else {
-      const show = prevAt != null && m.at - prevAt >= GAP_MS;
-      prevAt = m.at;
-      gap[i] = show ? m.at : null;
-    }
-
+  for (const m of messages) {
+    const at = ('at' in m ? m.at : null) ?? null;
+    const quiet = at != null && prevAt != null && at - prevAt >= GAP_MS;
+    prevAt = at ?? prevAt;
+    gap.push(quiet ? at : null);
     // A head on the first line of each speaker's run only. Tool rows and the requests line do not break a run; another
     // speaker, another character's reply and a time line do.
-    if (gap[i] != null) lastSpeaker = null;
-    const s = m.kind === 'me' ? 'me' : m.kind === 'ai' ? `ai:${m.character_id ?? roleId ?? ''}` : null;
-    if (s == null) {
-      first[i] = false;
-    } else {
-      first[i] = s !== lastSpeaker;
-      lastSpeaker = s;
-    }
+    if (quiet) lastSpeaker = null;
+    const speaker = m.kind === 'me' ? 'me' : m.kind === 'ai' ? `ai:${m.character_id ?? roleId ?? ''}` : null;
+    first.push(speaker != null && speaker !== lastSpeaker);
+    lastSpeaker = speaker ?? lastSpeaker;
   }
   const row = (m: Message, i: number) => {
     switch (m.kind) {
       case 'me':
-        return (
-          <MeRow
-            at={m.at}
-            text={m.text}
-            roleName={roleName}
-            first={first[i]!}
-            onOpenTrace={stableOpenTrace}
-            onQuote={stableQuote}
-          />
-        );
+        return <TextMessage mine at={m.at} text={m.text} roleName={roleName} first={first[i]!} onQuote={onQuote} />;
       case 'ai': {
         const other = m.character_id != null && roleId != null && m.character_id !== roleId;
-        const { mems, learned } = p.memsOf(m.turn_id);
         return (
-          <AiRow
+          <TextMessage
+            mine={false}
             at={m.at}
             text={m.text}
-            roleName={other ? (names[m.character_id!] ?? t('common:nav.operator')) : roleName}
+            roleName={other ? (p.names[m.character_id!] ?? t('common:nav.operator')) : roleName}
             headUrl={other ? undefined : headUrl}
             first={first[i]!}
             latest={i === lastReply}
             textOnly={!!p.textOnly && i === lastReply && m.text.trim() !== ''}
             state={m.state}
-            failure={m.state === 'failed' && m.turn_id ? p.failureOf?.(m.turn_id) : null}
+            failure={m.state === 'failed' && m.turn_id ? p.failureOf(m.turn_id) : null}
             source={m.source}
-            mems={mems}
-            learned={learned}
-            guideActions={m.guide_actions as TextMessageProps['guideActions']}
+            {...p.memsOf(m.turn_id)}
+            guideActions={m.guide_actions}
             turnId={m.turn_id}
             selected={m.turn_id != null && m.turn_id === p.selectedTurn}
-            onOpenTrace={stableOpenTrace}
-            onQuote={stableQuote}
+            onOpenTrace={onOpenTrace}
+            onQuote={onQuote}
           />
         );
       }
       case 'tool':
-        return <ToolItemRow label={m.label} ms={m.ms} summary={m.summary} code={m.code} sessionAllowed={m.sessionAllowed} maxMs={toolMax} />;
+        return <ToolRow label={m.label} />;
       case 'question': {
         // The first waiting request carries the line for all of them.
-        const r = requestById?.get(m.question_id);
-        if (!r || m.question_id !== firstAsk) return null;
+        const r = m.question_id === firstAsk && requests.find((x) => x.id === firstAsk);
+        if (!r) return null;
         return (
           <div className={msg.msg} data-kind="asks">
             <span className={msg.foot}>

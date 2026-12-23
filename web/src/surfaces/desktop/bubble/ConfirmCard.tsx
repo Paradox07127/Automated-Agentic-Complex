@@ -82,9 +82,9 @@ export function ConfirmCard({ card, more, tail, act, note }: ConfirmCardProps) {
           </>
         }
       >
-        {who && where ? (v.cmd ? t('confirm.runIn', { who, where }) : `${who} │ ${where}`) : v.origin}
+        {who && where ? (v.cmd ? t('confirm.runIn', { who, where }) : `${who} │ ${where}`) : v.source}
         {shown && <q className={styles.cmd}>{shown}</q>}
-        {v.dangerous && <span className={styles.risk} data-risk="">{dangerRuleText(v.dangerRule ?? '')}</span>}
+        {v.dangerous && <span className={styles.risk} data-risk="">{dangerRuleText(v.danger_rule ?? '')}</span>}
         {note && <span className={styles.note} role="alert">{note}</span>}
       </PopWin>
     </div>

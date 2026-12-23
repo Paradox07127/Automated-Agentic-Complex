@@ -10,8 +10,6 @@
     "titleFallback": "This action needs approval",
     "harnessOrigin": "{{agent}} │ Asks for approval",
     "notRun": "This call did not run",
-    "later": "Later",
-    "cancelRequest": "Cancel This Request",
     "callKindLine": "Type: {{kind}}",
     "callKind": {
       "read": "Read",

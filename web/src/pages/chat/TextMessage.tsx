@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { navigate, type NavTarget } from '../../shell/nav';
@@ -6,14 +6,22 @@ import { Btn } from '../../ui';
 import { ChatLine } from '../../ui/game';
 import { TroubleLink } from '../../features/help';
 import { MessageText } from '../../features/message';
-import { GuideActions, type GuideActionItem } from '../../features/message/GuideActions';
+import type { WireGuideAction } from '../../domain/wire/context';
+import { GuideActions } from '../../features/message/GuideActions';
 import { useMessageMenu, type MessageMenuProps } from './MessageMenu';
 import { useRowIn } from './motion';
 import { turnSource, turnState } from './stream';
-import type { TiMem } from './turnTrace';
+import type { TiMem } from './useTurnData';
 import styles from './Messages.module.css';
 
-export interface TextMessageProps extends MessageMenuProps {
+/** Where a quoted line sits in the stream; `turn_id` is her reply's turn, absent on the user's line. */
+export interface QuoteFrom {
+  kind: 'me' | 'ai';
+  at: number;
+  turn_id?: string;
+}
+
+export interface TextMessageProps extends Omit<MessageMenuProps, 'onQuote'> {
   mine: boolean;
   at: number;
   text: string;
@@ -25,30 +33,28 @@ export interface TextMessageProps extends MessageMenuProps {
   failure?: { reason: string; detail: string | null; next: { label: string; to: NavTarget } | null; retry?: () => void; trouble?: boolean } | null;
   /** Turn source; anything but typed text is read out with the time. */
   source?: string;
-  /** Live reply still coming in. */
   streaming?: boolean;
   /** Its turn is open in 轮次详情. */
   selected?: boolean;
   /** The memories the reply used: its menu opens them. */
-  mems?: TiMem[];
+  mems?: readonly TiMem[];
   /** The memories it added: 「新增记忆 n 条」 below it. */
-  learned?: TiMem[];
+  learned?: readonly TiMem[];
   /** Her head picture; without it a grey square. */
-  headUrl?: string | undefined;
+  headUrl?: string;
   /** First of consecutive messages by this speaker: the head and the bubble's turned-out corner. */
   first?: boolean;
   /** Came in while the page was open: plays the cell entrance. */
   fresh?: boolean;
-  /** Interactive guide action cards emitted by the character (jump, start tour, open codex, follow-up). */
-  guideActions?: readonly GuideActionItem[];
-  /** The turn's turn_id, for the right-click menu. */
-  turnId?: string | undefined;
+  guideActions?: readonly WireGuideAction[];
+  turnId?: string;
   /** Her latest reply while 语音 is on without a voice model: a line under it says so and leads to 功能 › 语音. */
   textOnly?: boolean;
+  onQuote?: (text: string, from: QuoteFrom) => void;
 }
 
 /** Who and when, for screen readers; the page shows time only as lines between messages. */
-export function Who({ name, at, via }: { name: string; at: number; via?: string | undefined }) {
+export function Who({ name, at, via }: { name: string; at: number; via?: string }) {
   return (
     <span className={styles.sr}>
       <span>{name}</span> {`${formatClock(at)}${via ? ` │ ${via}` : ''}`}
@@ -56,12 +62,19 @@ export function Who({ name, at, via }: { name: string; at: number; via?: string 
   );
 }
 
+// `failure` is made anew each render: two that read the same are the same, their `retry` functions too.
+const failureKey = (p: TextMessageProps) => JSON.stringify(p.failure, (_, v: unknown) => typeof v === 'function' || v);
+const sameRow = (a: TextMessageProps, b: TextMessageProps) => {
+  const keys = Object.keys(b) as Array<keyof TextMessageProps>;
+  return Object.keys(a).length === keys.length && keys.every((k) => a[k] === b[k] || (k === 'failure' && failureKey(a) === failureKey(b)));
+};
+
 /** User line (his bubble on the right) or her reply (her bubble beside her head on the left), with 「新增记忆 n 条」 below; the memories it used open from its menu. */
-export function TextMessage({ mine, at, text, roleName, latest, state, failure, source, streaming, selected, mems, learned = [], guideActions = [], headUrl, first = true, fresh, turnId, textOnly, ...menuProps }: TextMessageProps) {
+export const TextMessage = memo(function TextMessage({ mine, at, text, roleName, latest, state, failure, source, streaming, selected, mems, learned = [], guideActions = [], headUrl, first = true, fresh, turnId, textOnly, onQuote, onOpenTrace }: TextMessageProps) {
   const { t } = useTranslation(['chat', 'common', 'domain']);
   const via = source ? turnSource(source) : undefined;
   const ended = (state ? turnState(state) : undefined) ?? (!mine && state === 'completed' && !text.trim() && !guideActions.length ? t('domain:reply.empty') : undefined);
-  const { onContextMenu, onKeyDown, menu } = useMessageMenu(text, turnId, menuProps, mine ? [] : mems);
+  const { onContextMenu, onKeyDown, menu } = useMessageMenu(text, turnId, { onQuote: onQuote && ((q) => onQuote(q, { kind: mine ? 'me' : 'ai', at, turn_id: turnId })), onOpenTrace }, mems);
   const row = useRowIn<HTMLDivElement>(!!fresh, mine);
   const [raw, setRaw] = useState(false);
   return (
@@ -96,7 +109,7 @@ export function TextMessage({ mine, at, text, roleName, latest, state, failure, 
       {!mine && (learned.length > 0 || textOnly) && (
         <span className={styles.foot}>
           {learned.length > 0 && (
-            <Btn variant="ghost" size="sm" go onClick={() => navigate({ page: 'memory', view: 'about', sel: learned[0]?.id ?? '' })}>
+            <Btn variant="ghost" size="sm" go onClick={() => navigate({ page: 'memory', view: 'about', sel: learned[0]?.id })}>
               {t('memTags.learned', { count: learned.length })}
             </Btn>
           )}
@@ -110,4 +123,4 @@ export function TextMessage({ mine, at, text, roleName, latest, state, failure, 
       {menu}
     </div>
   );
-}
+}, sameRow);

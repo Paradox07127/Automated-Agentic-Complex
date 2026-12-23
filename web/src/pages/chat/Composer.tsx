@@ -76,8 +76,8 @@ export interface ComposerProps {
   /** Files dropped on the dialog for `topic`; used once, then `onDroppedUsed`. */
   dropped?: { files: File[]; topic: string | null } | null;
   onDroppedUsed?: () => void;
-  /** The topic the input writes to; each keeps its own draft. Null: one draft for all. */
-  topicId?: string | null;
+  /** The topic the input writes to; each keeps its own draft. */
+  topicId: string;
   quote?: Quote | null;
   onClearQuote?: () => void;
 }
@@ -97,9 +97,10 @@ const EMPTY: Draft = { text: '', files: [], look: false };
 const drafts = new Map<string, Draft>();
 /** Keys whose draft went on to another key: a character's no-topic-yet key to the topic her first line opened. */
 const moved = new Map<string, string>();
-const at = (k: string | null) => (k == null ? null : (moved.get(k) ?? k));
-/** Keeps `d` under `a`; an empty draft is the same as none. */
-const keep = (a: string, d: Draft) => (d.text === '' && d.files.length === 0 && !d.look && d.scope == null ? drafts.delete(a) : drafts.set(a, d));
+const at = (k: string) => moved.get(k) ?? k;
+const kept = (k: string) => drafts.get(at(k)) ?? EMPTY;
+/** An empty draft is the same as none. */
+const keep = (k: string, d: Draft) => (d.text === '' && d.files.length === 0 && !d.look && d.scope == null ? drafts.delete(at(k)) : drafts.set(at(k), d));
 
 /** A deleted topic's draft goes, and the files picked for it are let go. */
 export function dropDraft(topic: string) {
@@ -123,7 +124,7 @@ const IMAGE = new RegExp(`\\.(${IMAGE_FILE_TYPES.join('|')})$`, 'i');
 /** A typing pause this long warms the quick session before 发送. */
 const PREWARM_PAUSE_MS = 600;
 
-/** What one line may carry: agentd's text limit (invalid_text), its scope's file count and its image size. */
+/** agentd's text limit (invalid_text). */
 export const MAX_TEXT = 8000;
 
 /** The draft's files other than those the line took. */
@@ -215,7 +216,7 @@ function MicKey() {
         e.preventDefault();
         stop();
       }}>
-      <IconBtn icon="mic" label={held ? t('dock.talkHold') : t('shared.voiceInput')} pressed={held} disabled={off != null} {...(off ? { disabledReason: off } : {})} />
+      <IconBtn icon="mic" label={held ? t('dock.talkHold') : t('shared.voiceInput')} pressed={held} disabled={off != null} disabledReason={off ?? undefined} />
     </span>
   );
 }
@@ -224,13 +225,9 @@ function MicKey() {
 export function Composer(p: ComposerProps) {
   const { t, i18n } = useTranslation(['chat', 'common', 'plugins']);
   const noAttach = t('composer.noAttach', { reason: offReason('personal_agent') });
-  const key = p.topicId ?? null;
-  const kept = (k: string | null) => {
-    const a = at(k);
-    return (a != null && drafts.get(a)) || EMPTY;
-  };
+  const key = p.topicId;
   const [shown, setShown] = useState(key);
-  const [d, setD] = useState<Draft>(() => kept(key));
+  const [d, setD] = useState(() => kept(key));
   if (shown !== key) {
     setShown(key);
     setD(kept(key));
@@ -244,28 +241,23 @@ export function Composer(p: ComposerProps) {
   const quoteNow = useRef(p.quote);
   quoteNow.current = p.quote;
   /** Topics whose send is in flight. */
-  const inflight = useRef(new Set<string | null>());
+  const inflight = useRef(new Set<string>());
   const [turnSeq, setTurnSeq] = useState(0);
   /** The topic and turn last warmed up for. */
   const prewarmed = useRef<string | null>(null);
-  const warmKey = `${key ?? ''}:${turnSeq}`;
+  const warmKey = `${key}:${turnSeq}`;
+  const onScreen = (k: string) => at(k) === at(now.current.key);
   /** Changes the draft of topic `k`, on screen or not; with the composer gone it stays in `drafts`. */
-  const onScreen = (k: string | null) => at(k) === at(now.current.key);
-  const update = (k: string | null, change: (cur: Draft) => Draft) => {
+  const update = (k: string, change: (cur: Draft) => Draft) => {
     const next = change(onScreen(k) ? now.current.d : kept(k));
-    const a = at(k);
-    if (a != null) keep(a, next);
+    keep(k, next);
     if (onScreen(k)) {
       now.current.d = next;
       setD(next);
     }
   };
-  const tell = (k: string | null, text: string | null) => onScreen(k) && setNote(text);
+  const tell = (k: string, text: string | null) => onScreen(k) && setNote(text);
   const edit = (next: Partial<Draft>) => update(key, (cur) => ({ ...cur, ...next }));
-  useEffect(() => {
-    const a = at(key);
-    if (a != null) keep(a, d);
-  }, [key, d]);
   useEffect(() => {
     if (p.history || d.text.trim() === '' || prewarmed.current === warmKey) return;
     // A failed warm-up changes nothing: the send that follows reports the same error.
@@ -329,7 +321,7 @@ export function Composer(p: ComposerProps) {
         if (onScreen(k)) {
           setNote(withheld ? noAttach : waiting > 0 ? t('composer.filesWait', { count: waiting }) : null);
           const q = quoteNow.current;
-          if (quoted && q && q.turn_id === quoted.turn_id && q.part === quoted.part) p.onClearQuote?.();
+          if (quoted && q?.turn_id === quoted.turn_id && q.part === quoted.part) p.onClearQuote?.();
         }
       }
     } finally {
@@ -338,7 +330,7 @@ export function Composer(p: ComposerProps) {
   };
   /** Files picked, dropped or pasted join the draft of `k`; those the tray filled meanwhile has no room for are given back and
    *  counted with the `left` not attached before. */
-  const take = (k: string | null, got: PickedHandle[], left: number, reason: string | null) =>
+  const take = (k: string, got: PickedHandle[], left: number, reason: string | null) =>
     update(k, (cur) => {
       const all = [...cur.files, ...got];
       const over = all.slice(MAX_SCOPE_FILES);
@@ -379,8 +371,8 @@ export function Composer(p: ComposerProps) {
     take(k, got, left, left > 0 ? reason : null);
   };
   const plus: MenuItem[] = [
-    { kind: 'item', label: t('composer.addFile'), disabled: !canAttach || d.files.length >= MAX_SCOPE_FILES, ...(!canAttach ? { reason: noAttach } : d.files.length >= MAX_SCOPE_FILES ? { reason: t('composer.maxFiles', { max: MAX_SCOPE_FILES }) } : {}), onSelect: () => void addFile() },
-    { kind: 'item', label: t('composer.attachLook'), checked: look, disabled: p.lookOff != null, ...(p.lookOff ? { reason: p.lookOff } : {}), onSelect: () => edit({ look: !d.look }) },
+    { kind: 'item', label: t('composer.addFile'), disabled: !canAttach || d.files.length >= MAX_SCOPE_FILES, reason: canAttach ? t('composer.maxFiles', { max: MAX_SCOPE_FILES }) : noAttach, onSelect: () => void addFile() },
+    { kind: 'item', label: t('composer.attachLook'), checked: look, disabled: p.lookOff != null, reason: p.lookOff ?? undefined, onSelect: () => edit({ look: !d.look }) },
   ];
   const scopeNames = d.scope ? new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(d.scope.names) : '';
   const tray: TrayItem[] = [

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import type { ActiveRun, Conversation, Question, Task, WireTurn } from '../../domain';
+import type { ActiveRun, Conversation, Question, Task } from '../../domain';
 import { resumeOf, StopConfirm } from '../../features/task';
 import { getBridge } from '../../bridge';
 import { appNow } from '../../bridge/clock';
@@ -16,7 +16,7 @@ import { useDevMode } from '../../shell/devMode';
 import { usePageParams } from '../../shell/feedback';
 import { usePlugins } from '../../shell/plugins';
 import { pluginBlock } from '../../shell/switches';
-import { Btn, ErrBar, Skel } from '../../ui';
+import { Btn, ErrBar, Skel, type MenuItem } from '../../ui';
 import { MoreMenu, SnsHead, TimeMark } from '../../ui/game';
 import { navigate } from '../../shell/nav';
 import { createChatActions, type StopTarget } from './actions';
@@ -25,32 +25,29 @@ import { ChatApproval } from './ChatApproval';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { ChatReadBanner } from './ChatReadBanner';
 import { Composer } from './Composer';
-import { DeleteCard, SwapCard } from './ConvDialogs';
+import { DeleteCard, SwapCard, type SwapAsk } from './ConvDialogs';
 import { ConvList } from './ConvList';
 import { LiveTail, nextOf } from './LiveTail';
-import { manageItems } from './manage';
 import { Examples, MessageList, timeLine, useOneTabStop, walkLines } from './MessageList';
 import { ChatEmpty, useChatMotion } from './motion';
 import { RosterEnd } from './RosterEnd';
 import { chatStream, runEndLabel } from './stream';
-import { tabMenu } from './tabMenu';
 import { demoQuery, kernelState, useCharacters, useChatTasks, useConversations, useConvOwner, usePiKeyMissing, usePresent, useRuntime, useTurns, type ChatCharacter, type ChatTasks } from './useChatData';
 import { useChatFeed } from './useChatFeed';
 import { demoSource, learnedOf, useTraceRows, useTurnFacts } from './useTurnData';
 import styles from './Chat.module.css';
-import { useSwapAsk } from './useFrame';
 import { newTopic, useSendState } from './useSendState';
 import { useStreamScroll } from './useStreamScroll';
 import { useTopicOpen } from './useTopicOpen';
 
 /** The topic's role task whose run goes now, a foreground one first: 停止 asks before it stops that run, and a side reply names it. */
 function frontTask(data: ChatTasks | undefined, conv: string | null): { task: Task | null; run: ActiveRun | null } {
-  const base = data?.base;
-  if (!base) return { task: null, run: null };
-  const mine = base.tasks.filter((t) => t.conversation_id != null && t.conversation_id === conv && t.source === 'role' && base.activeRuns[t.id]);
+  const mine = conv == null || !data ? [] : data.tasks.filter((t) => t.conversation_id === conv && t.source === 'role' && data.activeRuns[t.id]);
   const task = mine.find((t) => !t.run_id?.startsWith('bg-')) ?? mine[0] ?? null;
-  return { task, run: task ? (base.activeRuns[task.id] ?? null) : null };
+  return { task, run: (task && data?.activeRuns[task.id]) ?? null };
 }
+
+const openTrace = (turn: string) => navigate({ page: 'diag', tab: 'turns', turn });
 
 const ENGINE_CHECKED: ReadonlySet<string> = new Set(['pi_connection_missing', 'native_login_required', 'local_runtime_missing']);
 
@@ -103,7 +100,10 @@ export function ChatPage() {
   const [stopAsk, setStopAsk] = useState<{ target: StopTarget; task: Task | null; title: string } | null>(null);
   const [deleting, setDeleting] = useState<Conversation | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const { swapAsk, ask, answer } = useSwapAsk(charList, present);
+  const [swapAsk, setSwapAsk] = useState<(SwapAsk & { settle: (yes: boolean) => void }) | null>(null);
+  /** Shows the swap card for `who`; settles with the user's answer. */
+  const ask = (who: ChatCharacter, text: string) =>
+    new Promise<boolean>((settle) => setSwapAsk({ who, from: charList.find((c) => c.id === present) ?? null, text, settle }));
   const push = useToast();
   const scroller = useRef<HTMLDivElement>(null);
   const motion = useChatMotion(conv, still);
@@ -137,11 +137,10 @@ export function ChatPage() {
   const { task: defaultTask, run: headerRun } = frontTask(tasksQ.data, conv);
   const activeTurn = tasksQ.data?.activeTurn;
   const topBusy = convs.data?.busy ?? false;
-  const owner = tasksQ.data?.runConversation ?? {};
   // Requests of this topic still waiting: the stream shows one line that leads to them on the tasks page.
-  const waits: Question[] = useMemo(() => (tasksQ.data?.base.questions ?? []).filter((r) => r.state === 'pending' && (r.conversation_id ?? owner[r.run_id ?? '']) === conv), [tasksQ.data, conv]);
+  const waits: Question[] = useMemo(() => (tasksQ.data?.questions ?? []).filter((r) => r.state === 'pending' && r.conversation_id === conv), [tasksQ.data, conv]);
   // A role approval is decided at the stream's end, under the reply that waits for it.
-  const asks = waits.filter((r): r is Question & { interaction_kind: 'approval' } => r.interaction_kind === 'approval');
+  const asks = waits.filter((r) => r.interaction_kind === 'approval');
   const requests = useMemo(() => waits.filter((r) => r.interaction_kind !== 'approval'), [waits]);
   // A line whose run stopped to ask the user a question is stored as a completed turn with no words too: only a trace
   // that settled completed makes such a turn an empty reply.
@@ -165,8 +164,7 @@ export function ChatPage() {
   const stopTask = stopRun?.run_id === headerRun?.run_id ? defaultTask : null;
   const { selected, kernel } = kernelState(runtime.data);
 
-  const wire: WireTurn[] = useMemo(() => [...(turns.query.data?.pages ?? [])].reverse().flatMap((p) => p.turns), [turns.query.data]);
-  const rowOf = (turnId: string | null | undefined) => (turnId ? (traceRows.data?.get(turnId) ?? null) : null);
+  const { wire } = turns;
   // A stored failed turn keeps only its state; its reason and the service's text come from agentd's error log.
   const failedTurns = turns.messages.flatMap((m) => (m.kind === 'ai' && m.state === 'failed' && m.turn_id ? [m.turn_id] : []));
   const errorLog = useQuery({ queryKey: ['diag', 'errors'], queryFn: () => getBridge().logs.errors(), enabled: failedTurns.length > 0, placeholderData: (p) => p });
@@ -198,7 +196,7 @@ export function ChatPage() {
     const retry = said && !answered ? { retry: () => void resend.current(said) } : {};
     return f ? { reason: f.reason, detail: dev ? f.detail : null, next: nextOf(f.code, dev) ?? null, trouble: modelTrouble(f.code), ...retry } : { reason: t('turn.failedUnknown'), detail: null, next: null, ...retry };
   };
-  const memsOf = (turnId: string | undefined) => ({ mems: (turnId && facts.data?.get(turnId)) || [], learned: turnId ? learnedOf(src, turnId) : [] });
+  const memsOf = (turnId: string | undefined) => ({ mems: facts.data?.get(turnId ?? ''), learned: src && turnId ? learnedOf(src, turnId) : undefined });
 
   const { failed, setFailed, dropFailed, notice, setNotice, sending, setSending, draft, setDraft, quote, setQuote, dropped, setDropped, quoteLine, quoteLive } = useSendState(q, demo, conv, character, wire);
   // The refused send the user's last 重新检测 was made for.
@@ -239,12 +237,22 @@ export function ChatPage() {
     push,
     failSend: demo === 'sendfail',
   });
-  // A stored reply's retry keeps the closure of the render it first showed in (sameFailure): it sends with this render's.
+  // A stored reply's retry keeps the closure of the render it first showed in (TextMessage sameRow): it sends with this render's.
   const resend = useRef(actions.resend);
   resend.current = actions.resend;
 
-  const manage = (c: Conversation) =>
-    manageItems(c, topBusy, { restore: () => void actions.restore(c), pin: () => void actions.pin(c), archive: () => void actions.archive(c), rename: () => setRenaming(c.id), remove: () => setDeleting(c) });
+  /** A topic's menu; deleting, or archiving the active one, waits for the role. */
+  const manageItems = (c: Conversation): MenuItem[] => {
+    const remove: MenuItem = { kind: 'item', label: t('manage.delete'), hint: c.archived ? undefined : '⌫', danger: true, disabled: topBusy, reason: t('manage.busyDelete'), onSelect: () => setDeleting(c) };
+    if (c.archived) return [{ kind: 'item', label: t('manage.restore'), onSelect: () => void actions.restore(c) }, { kind: 'sep' }, remove];
+    return [
+      { kind: 'item', label: c.pinned ? t('manage.unpin') : t('manage.pin'), onSelect: () => void actions.pin(c) },
+      { kind: 'item', label: t('manage.rename'), hint: 'F2', onSelect: () => setRenaming(c.id) },
+      { kind: 'item', label: t('manage.archive'), disabled: topBusy && c.active, reason: t('manage.busyArchive'), onSelect: () => void actions.archive(c) },
+      { kind: 'sep' },
+      remove,
+    ];
+  };
 
   // Topics and tabs the user opened: a tab menu's new topic is opened only while none came after it.
   const moves = useRef(0);
@@ -258,12 +266,19 @@ export function ChatPage() {
   const working = topBusy || (tasksQ.data?.frontRunning ?? false);
   // agentd makes no topic active while she works, and a line needs its topic active.
   const waiting = topBusy && current != null && !current.active;
-  const tabMenuFor = (c: ChatCharacter) =>
-    tabMenu(c, present, working, () => {
-      pickChar(c.id);
-      const at = moves.current;
-      void actions.newConversation({ id: c.id, stays: () => moves.current === at });
-    }, () => void ask(c, '').then((yes) => { if (yes) void actions.swap(c.id, c.name); }));
+  const newTopicFor = (id: string) => {
+    pickChar(id);
+    const at = moves.current;
+    void actions.newConversation({ id, stays: () => moves.current === at });
+  };
+  const swapTo = async (c: ChatCharacter) => {
+    if (await ask(c, '')) void actions.swap(c.id, c.name);
+  };
+  const tabMenuFor = (c: ChatCharacter): MenuItem[] => [
+    { kind: 'item', label: t('topics.new'), disabled: c.id === present && working, reason: t('topics.busyNew'), onSelect: () => newTopicFor(c.id) },
+    { kind: 'item', label: t('tabMenu.switch', { name: c.name }), disabled: c.id === present, reason: t('tabMenu.onDesk', { name: c.name }), onSelect: () => void swapTo(c) },
+    { kind: 'item', label: t('tabMenu.memory', { name: c.name }), onSelect: () => navigate({ page: 'memory', view: 'about', owner: c.id }) },
+  ];
   const openTopic = useTopicOpen(topBusy, actions.activate, (c) => {
     moves.current += 1;
     setPicked(c.id);
@@ -289,12 +304,11 @@ export function ChatPage() {
   const chatReady = runtime.data?.info.ready === true && runtime.data.wire.routes.chat.ready;
   // agentd's ready reading checks the engine reasons itself, so for those it is enough.
   const sendError = chatReady && (rechecked === failed || (failed?.code != null && ENGINE_CHECKED.has(failed.code))) ? null : failed?.code;
-  const lineError = sendError ?? (chatReady ? null : (failed?.code ?? replies.at(-1)?.error ?? rowOf(wire.at(-1)?.turn_id)?.error_code));
+  const lineError = sendError ?? (chatReady ? null : (failed?.code ?? replies.at(-1)?.error ?? traceRows.data?.get(wire.at(-1)?.turn_id ?? '')?.error_code));
   const modelError = (demo === 'nomodel' ? 'no_llm' : null) ?? lineError ?? (selected?.id === 'pi' && runtime.data?.info.error === 'pi_connection_missing' ? 'pi_connection_missing' : null);
   const piKey = usePiKeyMissing(modelError === 'pi_connection_missing' && selected?.id === 'pi', runtime.data?.info.runtimes);
 
   const roleName = who?.name ?? t('common:nav.operator');
-  const headUrl = who?.head ? { headUrl: who.head } : {};
   const runEnd = feed.runEnd ? runEndLabel(feed.runEnd.phase, feed.runEnd.outcome) : null;
   const first = messages.find((m) => 'at' in m);
   const firstAt = first && 'at' in first ? first.at : null;
@@ -307,10 +321,10 @@ export function ChatPage() {
   const writable = (current != null && state == null && !empty) || fresh || listFailed;
   // Only a thread that shows a writable input takes files; elsewhere a drop is left alone.
   const takesFiles = writable && !history;
-  const traceProps = dev ? { onOpenTrace: (turn: string) => navigate({ page: 'diag', tab: 'turns', turn }) } : {};
+  const onOpenTrace = dev ? openTrace : undefined;
   const tail = (
     <>
-      <LiveTail replies={replies} roleName={roleName} {...headUrl} frontTitle={headerRun ? (defaultTask?.title ?? null) : null} incomplete={feed.incomplete && replies.some((r) => !r.final)} runEnd={runEnd} onFront={openTask} onQueue={(t) => void actions.queueSide(t)} queueOff={queueOff} onRetry={(r) => actions.resend(r.said, r.options)} sending={sending} textOnly={textOnly} {...(history ? {} : { onQuote: quoteLive })} {...traceProps} />
+      <LiveTail replies={replies} roleName={roleName} headUrl={who?.head} frontTitle={headerRun ? (defaultTask?.title ?? null) : null} incomplete={feed.incomplete && replies.some((r) => !r.final)} runEnd={runEnd} onFront={openTask} onQueue={(t) => void actions.queueSide(t)} queueOff={queueOff} onRetry={(r) => actions.resend(r.said, r.options)} sending={sending} textOnly={textOnly} onQuote={history ? undefined : quoteLive} onOpenTrace={onOpenTrace} />
       {asks.map((q) => <ChatApproval key={q.id} item={q} onDone={refetchTasks} />)}
     </>
   );
@@ -347,15 +361,15 @@ export function ChatPage() {
           requests={requests}
           roleId={character}
           names={chars.data?.names ?? {}}
-          {...headUrl}
+          headUrl={who?.head}
           now={now}
           memsOf={memsOf}
           failureOf={failureOf}
           selectedTurn={aim}
           textOnly={textOnly && replies.length === 0}
-          {...(history ? {} : { onQuote: quoteLine })}
-          {...traceProps}
-          {...(!history && state == null && replies.length === 0 && turns.query.data != null ? { onExample: (text: string) => setDraft({ text, topic: slot }) } : {})}
+          onQuote={history ? undefined : quoteLine}
+          onOpenTrace={onOpenTrace}
+          onExample={!history && state == null && replies.length === 0 && turns.query.data != null ? (text) => setDraft({ text, topic: slot }) : undefined}
         />
         {tail}
       </>
@@ -379,7 +393,7 @@ export function ChatPage() {
             now={now}
             onSelect={openTopic}
             onNew={() => void actions.newConversation()}
-            manageItems={manage}
+            manageItems={manageItems}
             renaming={renaming}
             onRenaming={setRenaming}
             onRename={(c, t) => void actions.rename(c, t)}
@@ -393,7 +407,7 @@ export function ChatPage() {
           e.preventDefault();
           setDropped({ files: [...e.dataTransfer.files], topic: slot });
         }}>{motion.node}
-        {current && !empty && state == null && <SnsHead title={current.title} meta={t('head.meta', { name: roleName, count: current.turn_count })} menu={<MoreMenu label={t('topics.manage', { title: current.title })} items={[...(stopsRun || stopsSpeech ? [{ kind: 'item', label: t('common:actions.stop'), onSelect: onStop } as const, { kind: 'sep' } as const] : []), ...manage(current)]} />} />}
+        {current && !empty && state == null && <SnsHead title={current.title} meta={t('head.meta', { name: roleName, count: current.turn_count })} menu={<MoreMenu label={t('topics.manage', { title: current.title })} items={[...(stopsRun || stopsSpeech ? [{ kind: 'item', label: t('common:actions.stop'), onSelect: onStop } as const, { kind: 'sep' } as const] : []), ...manageItems(current)]} />} />}
         {convs.data && state !== 'empty' && <ChatReadBanner errors={[convs.error, turns.query.error, tasksQ.error]} disconnected={convs.data.offline} agentd={agentdDown} readAt={convs.dataUpdatedAt} onRetry={reloadAll} />}
         {fresh && replies.length === 0 ? (
           <ChatEmpty still={still}>
@@ -446,7 +460,13 @@ export function ChatPage() {
         }}
       />
       <DeleteCard conv={deleting} onClose={() => setDeleting(null)} onArchive={(c) => void actions.archive(c)} onDelete={(c) => void actions.remove(c)} />
-      <SwapCard ask={swapAsk} onPick={answer} />
+      <SwapCard
+        ask={swapAsk}
+        onPick={(yes) => {
+          setSwapAsk(null);
+          swapAsk?.settle(yes);
+        }}
+      />
     </div>
   );
 }

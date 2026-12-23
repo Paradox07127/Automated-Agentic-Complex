@@ -3,16 +3,8 @@ import { Trans, useTranslation } from 'react-i18next';
 import { MoreLines } from '../../ui/MoreLines';
 import styles from './CmdBlock.module.css';
 
-/** 审批卡里的命令：收起时两行，放不下时「全部 N 行」在卡内展开成最多 12 行的滚动代码块。后台截断过的命令只收到前一段：整段直接给出并写明原长，不给「展开全部」。 */
-export interface CmdBlockProps {
-  cmd: string;
-  /** 后台截断过，cmd 只是前一段 */
-  truncated?: boolean;
-  /** 截断前的字符数 */
-  origLen?: number;
-}
-
-export function CmdBlock({ cmd, truncated, origLen }: CmdBlockProps) {
+/** A command in two lines, 全部 N 行 when it takes more; `truncated`: agentd sent only the head of `origLen` characters, shown whole. */
+export function CmdBlock({ cmd, truncated, origLen }: { cmd: string; truncated?: boolean; origLen?: number }) {
   const { t } = useTranslation('features');
   const ref = useRef<HTMLPreElement>(null);
   const [open, setOpen] = useState(false);
@@ -21,10 +13,9 @@ export function CmdBlock({ cmd, truncated, origLen }: CmdBlockProps) {
   const preId = useId();
   const full = open || !!truncated;
 
-  // Measured only while clamped; a resize can push a command past two lines.
   useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el || full) return;
+    const el = ref.current!;
+    if (full) return;
     const measure = () => {
       if (el.scrollHeight <= el.clientHeight) return setLines(0);
       const cs = getComputedStyle(el);

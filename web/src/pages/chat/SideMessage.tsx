@@ -19,18 +19,16 @@ interface SideMessageProps extends MessageMenuProps {
   /** Why 派发任务 is off (her character is not on the desktop), else null. */
   queueOff?: string | null;
   /** Her head picture; without it a grey square. */
-  headUrl?: string | undefined;
-  /** Came in while the page was open. */
-  fresh?: boolean;
+  headUrl?: string;
 }
 
 /** Side answer while the foreground runs: the 「旁路」 tag, 只读 and a link up to the task over her bubble, 「派发任务」 under it. */
-export function SideMessage({ at, text, streaming, roleName, frontTitle, onFront, onQueue, queueOff, headUrl, fresh, ...menuProps }: SideMessageProps) {
+export function SideMessage({ at, text, streaming, roleName, frontTitle, onFront, onQueue, queueOff, headUrl, ...menuProps }: SideMessageProps) {
   const { t } = useTranslation(['chat', 'common']);
   const { onContextMenu, onKeyDown, menu } = useMessageMenu(text, undefined, menuProps);
-  const row = useRowIn<HTMLDivElement>(!!fresh);
+  const row = useRowIn<HTMLDivElement>(true);
   return (
-    <div ref={row} className={styles.msg} data-g="cell" data-kind="side" data-first data-new={fresh || undefined} aria-label={t('side.label')}>
+    <div ref={row} className={styles.msg} data-g="cell" data-kind="side" data-first data-new aria-label={t('side.label')}>
       <Who name={roleName} at={at} />
       <span className={`${styles.foot} ${styles.sideHead}`}>
         <span className={styles.tag}>{t('side.tag')}</span>

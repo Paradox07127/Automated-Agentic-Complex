@@ -3,7 +3,7 @@
 import { useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatDuration, isCodingReview, isReviewableDelivery, type Approval, type Delivery, type PendingItem, type Question, type Task } from '../../domain';
-import { ApprovalCard, approvalView, QuestionBox } from '../../features/approval';
+import { ApprovalCard, QuestionBox, roleView } from '../../features/approval';
 import PROTOCOL from '../../features/approval/protocolWords.json';
 import { DECIDE_FAIL, RejectBox, type DecideFailCode, type TaskAction } from '../../features/task';
 import i18next from '../../i18n';
@@ -69,8 +69,7 @@ export function AskPaper({ item, position, onDecide, onOpenSession, sessionReaso
       {item.kind === 'approval' ? (
         <ApprovalCard approval={item} position={position} busy={busy} onDecide={send} {...links} />
       ) : (
-        // A role call's preview and danger rule; its ⋯ actions belong to the desktop stack.
-        <ApprovalCard view={{ ...approvalView({ id: item.id, kind: 'question', at: item.since, item }), extra: [] }} position={position} busy={busy} onDecide={(v) => send(v)} />
+        <ApprovalCard view={roleView(item)} position={position} busy={busy} onDecide={(v) => send(v)} />
       )}
     </div>
   );

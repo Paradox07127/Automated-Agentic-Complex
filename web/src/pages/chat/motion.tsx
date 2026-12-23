@@ -22,7 +22,6 @@ export function useRowIn<T extends Element>(fresh: boolean, mine = false): RefOb
   return ref;
 }
 
-/** Plays a clip under root once, on mount; unmounting drops it. */
 export function Play({ clip, root }: { clip: GameClip; root: RefObject<Element | null> }) {
   useGameClip(clip, root, { autoplay: true });
   return null;

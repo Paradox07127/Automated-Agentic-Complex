@@ -1,30 +1,27 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { type Question } from '../../domain';
+import { formatDuration, type Question } from '../../domain';
+import { MINUTE } from '../../domain/units';
 import { Btn, OptionRow, Receipt, TextArea } from '../../ui';
-import { WaitMeter } from './WaitMeter';
 import styles from './QuestionBox.module.css';
+import wait from './WaitMeter.module.css';
 
 /** Seconds an answer can still be undone before it is sent. */
 const UNDO_S = 5;
 
 type Answers = Record<string, string[]>;
 
-/** 提问卡：每道题一组选项行 + 自由文本，1–3 题；问题不会过期，只写已等待多久。一道题的卡点选项就回答，文字用回车提交，多道题选完点「提交回答」；答案先留 5 秒可撤销再发出。 */
 export interface QuestionBoxProps {
-  /** 提问数据 */
   question: Question;
-  /** 当前时间，算已等待时长 */
   now: number;
-  /** 提交：每个题目 id 对应 1–2 条回答（选项、文字）；`unmounted` 为真时卡片已不在屏上，只该把答案送出。返回 Promise 时卡片等它结束，期间不再收回答 */
-  onAnswer?: (answers: Answers, unmounted: boolean) => void | Promise<unknown>;
-  /** 取消请求 */
+  /** Per question id its option, its text or both. `unmounted`: the card is off the screen. The card takes no other answer until the promise settles. */
+  onAnswer: (answers: Answers, unmounted: boolean) => void | Promise<unknown>;
   onCancel?: () => void;
 }
 
 type Draft = { selected: string | null; text: string };
 
-const answerOf = (d: Draft | undefined): string[] => [d?.selected ?? '', d?.text.trim() ?? ''].filter((x) => x.length > 0);
+const answerOf = (d: Draft | undefined): string[] => [d?.selected, d?.text.trim()].filter((x): x is string => !!x);
 
 /** ↑↓←→ step through the options, 1–9 jump to one; ⏎ or a click answers with it. */
 function onOptionKey(e: KeyboardEvent<HTMLDivElement>) {
@@ -39,20 +36,22 @@ function onOptionKey(e: KeyboardEvent<HTMLDivElement>) {
   opts[to]?.focus();
 }
 
+/** 提问卡，1–3 题：一道题点选项就回答，文字用回车提交；多道题选完点「提交回答」。答案先留 5 秒可撤销再发出。 */
 export function QuestionBox({ question, now, onAnswer, onCancel }: QuestionBoxProps) {
   const { t } = useTranslation(['features', 'common']);
   const items = question.questions;
-  const firstId = items[0]?.id ?? '';
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const canSubmit = items.every((q) => answerOf(drafts[q.id]).length > 0);
   const oneTap = items.length === 1;
-  const typed = (drafts[firstId]?.text.trim() ?? '') !== '';
+  const typed = !!drafts[items[0]?.id ?? '']?.text.trim();
+  const waited = Math.max(0, now - question.since);
+  const level = waited < 5 * MINUTE ? 1 : waited <= 30 * MINUTE ? 2 : 3;
+  const duration = formatDuration(waited);
 
   // An answer is held here for UNDO_S, then sent; leaving the page or the card going away sends it at once.
   const [held, setHeld] = useState<{ text: string; sending: boolean } | null>(null);
   const unsent = useRef<Answers | null>(null);
   const send = useRef(onAnswer);
-  const alive = useRef(true);
   const root = useRef<HTMLFormElement>(null);
   const undoBtn = useRef<HTMLButtonElement>(null);
   const refocus = useRef<number | null>(null);
@@ -64,17 +63,9 @@ export function QuestionBox({ question, now, onAnswer, onCancel }: QuestionBoxPr
     if (!a) return;
     unsent.current = null;
     setHeld((h) => h && { ...h, sending: true });
-    void Promise.resolve(send.current?.(a, unmounted)).finally(() => {
-      if (alive.current) setHeld(null);
-    });
+    void Promise.resolve(send.current(a, unmounted)).finally(() => setHeld(null));
   };
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-      go(true);
-    };
-  }, []);
+  useEffect(() => () => go(true), []);
   useEffect(() => {
     if (!held || held.sending) return;
     undoBtn.current?.focus();
@@ -123,7 +114,14 @@ export function QuestionBox({ question, now, onAnswer, onCancel }: QuestionBoxPr
       <div className={styles.head}>
         <h3 className={styles.title}>{question.title}</h3>
         <span className={styles.time}>
-          <WaitMeter since={question.since} now={now} />
+          <span data-stub="WaitMeter" className={wait.root} role="img" aria-label={t('approval.wait.label', { duration, level })}>
+            <span className={wait.cells} aria-hidden="true">
+              {[1, 2, 3].map((i) => (
+                <i key={i} className={i <= level ? wait.on : undefined} />
+              ))}
+            </span>
+            <span className={wait.text}>{t('approval.wait.text', { duration })}</span>
+          </span>
         </span>
       </div>
       {question.resolved ? (

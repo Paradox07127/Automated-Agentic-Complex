@@ -19,7 +19,6 @@ export function Face({ c }: { c: ChatCharacter | undefined }) {
 interface CharTabsProps {
   chars: ChatCharacter[];
   selected: string | null;
-  /** The character on the desktop (`/state`). */
   present: string | null;
   onPick: (id: string) => void;
   menuFor: (c: ChatCharacter) => MenuItem[];
@@ -47,7 +46,7 @@ export function CharTabs({ chars, selected, present, onPick, menuFor }: CharTabs
         onMenu={(id, at) => setCtx({ id, at })}
         heads={chars.map((c) => ({ id: c.id, name: c.name, head: c.head, ariaLabel: c.id === present ? t('charTabs.onDesk', { name: c.name }) : c.name }))}
       />
-      <ContextMenu label={open?.name ?? ''} items={open ? menuFor(open) : []} at={open ? (ctx?.at ?? null) : null} onClose={() => setCtx(null)} />
+      <ContextMenu label={open?.name ?? ''} items={open ? menuFor(open) : []} at={open ? (ctx!.at) : null} onClose={() => setCtx(null)} />
     </>
   );
 }

@@ -7,18 +7,19 @@ import type { ConversationsResponse } from '../../bridge/agentd-routes.generated
 import { appNow } from '../../bridge/clock';
 import { ROSTER_KEY, readRoster } from '../../data/roster';
 import { refreshRuntime, runtimeQuery, useRuntimePublic } from '../../data/runtime';
-import { TasksLoadError, type TasksBase } from '../../data/tasksBase';
+import { TasksLoadError } from '../../data/tasksBase';
 import { usePlugins } from '../../shell/plugins';
 import {
   fromConversation,
-  fromDelivery,
   fromInteraction,
   fromRuntimePublic,
   fromTaskRow,
   indexActiveRuns,
   turnsToMessages,
+  type ActiveRun,
   type Conversation,
-  type Message,
+  type Question,
+  type Task,
   type WireInteraction,
   type WireLedgerTask,
   type WireRun,
@@ -54,7 +55,7 @@ interface ConvIndex {
   offline: boolean;
 }
 
-/** `GET /conversations?character=`: her conversations; `demo` is a fake-bridge query for a demo list (`&demo=sparse`), empty otherwise. */
+/** Her conversations; `demo` is a fake-bridge query for a demo list (`&demo=sparse`), empty otherwise. */
 export function useConversations(character: string | null, fail: boolean, enabled: boolean, demo = '') {
   return useQuery({
     queryKey: ['chat-convs', character, fail, demo],
@@ -100,10 +101,9 @@ export function useTurns(id: string | null) {
     staleTime: 5_000,
     refetchOnMount: 'always',
   });
-  const { messages, turnIds } = useMemo(() => {
-    const turns = [...(q.data?.pages ?? [])].reverse().flatMap((p) => p.turns);
-    const messages: Message[] = turnsToMessages(turns);
-    return { messages, turnIds: new Set(turns.flatMap((t) => (t.turn_id ? [t.turn_id] : []))) };
+  const read = useMemo(() => {
+    const wire = [...(q.data?.pages ?? [])].reverse().flatMap((p) => p.turns);
+    return { wire, messages: turnsToMessages(wire), turnIds: new Set(wire.map((t) => t.turn_id)) };
   }, [q.data]);
   // A query's own refetch reads even while disabled; with no topic there is nothing to read.
   const refetch = () => void (id != null && q.refetch());
@@ -125,13 +125,13 @@ export function useTurns(id: string | null) {
       qc.setQueryData(['chat-turns', id], { ...old, pages: [{ turns: [...head.turns.filter((t) => t.id < first.id), ...fresh.turns], before: head.before }, ...old.pages.slice(1)] });
     }, refetch);
   };
-  return { query: q, messages, turnIds, refetch, refetchNewest };
+  return { query: q, ...read, refetch, refetchNewest };
 }
 
 export interface ChatTasks {
-  base: TasksBase;
-  /** Conversation of every listed run, for requests that name only their run. */
-  runConversation: Record<string, string>;
+  tasks: Task[];
+  questions: Question[];
+  activeRuns: Record<string, ActiveRun>;
   /** A foreground run (not `bg-`) is running anywhere: agentd answers a new line in a side session. */
   frontRunning: boolean;
   /** The selected conversation's current model run, even when it has no task card. */
@@ -151,9 +151,8 @@ async function conversationTasks(conv: string): Promise<WireTaskRow[]> {
   return rows;
 }
 
-/** A foreground line is running; `bg-` jobs and the observation `semantic-` runs (services/semantic.py) have their own sessions. */
-export const frontRunning = (runs: ReadonlyArray<{ run_id: string; state: string }>): boolean =>
-  runs.some((r) => r.state === 'running' && !r.run_id.startsWith('bg-') && !r.run_id.startsWith('semantic-'));
+/** A foreground run is going; `bg-` jobs and the observation `semantic-` runs (services/semantic.py) have their own sessions. */
+const inFront = (r: WireRun) => r.state === 'running' && !r.run_id.startsWith('bg-') && !r.run_id.startsWith('semantic-');
 
 /**
  * The three reads behind the inline task, its panel and the conversation's requests (`/agent/runs` gives the live run).
@@ -175,23 +174,15 @@ export function useChatTasks(conv: string | null, enabled: boolean) {
         throw loadError(e, conn, i18next.t('chat:load.tasks'));
       });
       const now = appNow();
-      const rows = tasks.map((r) => fromTaskRow(r, ledger.tasks.find((t) => t.task_id === r.task_id), runs.runs.find((x) => x.run_id === r.run_id)));
-      const activeTurn = runs.runs.find((r) => r.conversation_id === conv && frontRunning([r]));
+      const ledgerOf = new Map(ledger.tasks.map((l) => [l.task_id, l]));
+      const runOf = new Map(runs.runs.map((r) => [r.run_id, r]));
+      const rows = tasks.map((r) => fromTaskRow(r, ledgerOf.get(r.task_id ?? ''), runOf.get(r.run_id ?? '')));
       return {
-        base: {
-          tasks: rows,
-          deliveries: tasks.flatMap((r) => (r.delivery ? [fromDelivery(r.delivery)] : [])),
-          sessions: [],
-          approvals: [],
-          questions: interactions.requests.map((w) => fromInteraction(w, now)),
-          goals: [],
-          activeRuns: indexActiveRuns(runs.runs, rows),
-          roleMissing: false,
-          offline: conn === 'offline',
-        },
-        runConversation: Object.fromEntries(runs.runs.map((r) => [r.run_id, r.conversation_id])),
-        frontRunning: frontRunning(runs.runs),
-        ...(activeTurn ? { activeTurn } : {}),
+        tasks: rows,
+        questions: interactions.requests.map((w) => fromInteraction(w, now)),
+        activeRuns: indexActiveRuns(runs.runs, rows),
+        frontRunning: runs.runs.some(inFront),
+        activeTurn: runs.runs.find((r) => r.conversation_id === conv && inFront(r)),
       };
     },
     enabled: enabled && conv != null,
@@ -199,7 +190,7 @@ export function useChatTasks(conv: string | null, enabled: boolean) {
     refetchOnMount: 'always',
     // A run waiting for the user moves on only through feed events (agent_run, agent_interaction), which read these again.
     refetchInterval: (query) => (document.hidden ? false
-      : query.state.data?.frontRunning || Object.values(query.state.data?.base.activeRuns ?? {}).some((r) => r.state === 'running') ? 30_000 : false),
+      : query.state.data?.frontRunning || Object.values(query.state.data?.activeRuns ?? {}).some((r) => r.state === 'running') ? 30_000 : false),
   });
   return { query, refetch: () => void (enabled && conv != null && query.refetch()) };
 }
@@ -209,7 +200,7 @@ export interface ChatRuntime {
   info: ReturnType<typeof fromRuntimePublic>;
 }
 
-/** Bounded backoff intervals for an unready runtime (stops after the final step until focus or manual recheck). */
+/** Rereads of an unready runtime, in ms; after the last none until focus or 重新检测. */
 const UNREADY_BACKOFF_MS = [3000, 6000, 15_000, 30_000] as const;
 
 const chatRuntime = (wire: WireRuntimePublic): ChatRuntime => ({ wire, info: fromRuntimePublic(wire) });
@@ -235,8 +226,7 @@ export function useRuntime(loggedOutDemo: boolean, enabled: boolean) {
         unreadyTries.current = q.state.data.ready ? 0 : unreadyTries.current + 1;
       }
       if (q.state.data.ready) return false;
-      const idx = Math.max(0, unreadyTries.current - 1);
-      return idx < UNREADY_BACKOFF_MS.length ? UNREADY_BACKOFF_MS[idx]! : false;
+      return UNREADY_BACKOFF_MS[Math.max(0, unreadyTries.current - 1)] ?? false;
     },
   });
   /** 重新检测: the rescanning read, which replaces the shared entry. */
@@ -249,10 +239,8 @@ export function useRuntime(loggedOutDemo: boolean, enabled: boolean) {
 
 /** Composer inputs from the runtime: the selected kernel, and it again only when not ready. */
 export function kernelState(r: ChatRuntime | undefined) {
-  const info = r?.info ?? null;
-  const selected = info?.runtimes.find((x) => x.id === info.selected) ?? null;
-  const kernel = info && !info.ready ? selected : null;
-  return { selected, kernel };
+  const selected = r?.info.runtimes.find((x) => x.id === r.info.selected) ?? null;
+  return { selected, kernel: r?.info.ready ? null : selected };
 }
 
 /** For Pi without a connection (`on`): its saved provider when that provider's key is what is missing (`/model/settings`),
@@ -266,13 +254,8 @@ export function usePiKeyMissing(on: boolean, runtimes: readonly RuntimeInfo[] | 
   return { provider: providerName(m), other: other?.name ?? null };
 }
 
-export interface ChatCharacter {
-  id: string;
-  name: string;
-  /** Head art URL; absent when her package has none. */
-  head?: string;
-  gender?: CharacterEntry['gender'];
-}
+/** `head`: her head art's URL; absent when her package has none. */
+export type ChatCharacter = Pick<CharacterEntry, 'id' | 'name' | 'head' | 'gender'>;
 
 /** The shell's characters, one tab each; `shown` is the one the shell runs (replies by another are signed with theirs). The character page reads the same entry, so an import shows up here. */
 export function useCharacters() {
@@ -280,9 +263,9 @@ export function useCharacters() {
     queryKey: ROSTER_KEY,
     queryFn: readRoster,
     select: (list) => ({
-      list: list.map((c): ChatCharacter => ({ id: c.id, name: c.name, ...(c.head ? { head: c.head } : {}), ...(c.gender ? { gender: c.gender } : {}) })),
+      list: list as ChatCharacter[],
       shown: list.find((c) => c.active)?.id ?? null,
-      names: Object.fromEntries(list.map((c) => [c.id, c.name])) as Record<string, string>,
+      names: Object.fromEntries(list.map((c) => [c.id, c.name])),
     }),
   });
 }

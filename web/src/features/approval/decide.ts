@@ -1,4 +1,3 @@
-// The requests behind an approval decision and a question's answer; the pages keep their own words and follow-up.
 // Not in index.ts: the stack window reaches all of index, and GET /agent/interactions is a main-window route.
 import { get, post, seg } from '../../bridge/agentd';
 import { approvalDecision, interactionAnswer, type Approval, type Question, type WireInteraction } from '../../domain';

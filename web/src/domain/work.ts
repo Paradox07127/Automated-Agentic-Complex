@@ -195,7 +195,7 @@ export interface ApprovalDispatch {
 }
 
 /** One question of an interaction card (interactions.py ASK_TOOL). */
-export interface QuestionItem {
+interface QuestionItem {
   id: string;
   question: string;
   options: Array<{ label: string; description?: string }>;

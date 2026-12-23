@@ -197,7 +197,6 @@
     "note": "Side replies are read-only and don’t change files"
   },
   "tool": {
-    "duration": "Took {{time}}",
     "allowed": "Allowed by this chat’s setting"
   },
   "taskCard": {

@@ -3,7 +3,7 @@
 import { formatMs, isoToMs, secToMs } from '../../domain';
 import type { WireRunItem, WireTraceTurn } from '../../domain/wire';
 import i18next, { intlLocale } from '../../i18n';
-import type { TiMem } from '../chat/turnTrace';
+import type { TiMem } from '../chat/useTurnData';
 import { KERNEL_LABEL } from '../settings/fields';
 import { SRC_WORD, type TextEvent } from './data';
 import { isIn } from './lanes';

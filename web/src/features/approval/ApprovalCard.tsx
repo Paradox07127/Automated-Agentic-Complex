@@ -1,40 +1,28 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AGENT_NAME, formatRemaining, isUrgent, type Approval, type ApprovalOutcome } from '../../domain';
+import { AGENT_NAME, formatRemaining, isUrgent, type Approval, type ApprovalDispatch } from '../../domain';
 import i18next from '../../i18n';
-import { Btn, Fraction, useCountdown } from '../../ui';
-import { labelTable } from '../labelTable';
-import { agentName, approvalOrigin, cwdFrom, expiredNote, scopeLine, type ApprovalView, type Fields } from './approvalView';
+import { Btn, Fraction, StatusTag, useCountdown } from '../../ui';
+import { agentName, type ApprovalView, type Verdict } from './approvalView';
 import { CmdBlock } from './CmdBlock';
 import { dangerRuleText } from './dangerRule';
-import { DecisionBar } from './DecisionBar';
-import { DecisionReceipt } from './DecisionReceipt';
 import { DiffPreview } from './DiffPreview';
 import styles from './ApprovalCard.module.css';
+import bar from './DecisionBar.module.css';
+import receipt from './DecisionReceipt.module.css';
 
-/** 「命中危险规则：强制推送 Git 分支」; an unknown rule keeps only the head, its code in the tooltip. */
-function ruleLine(rule: string): string {
-  const text = dangerRuleText(rule);
-  return text === dangerRuleText('') ? text : i18next.t('features:approval.ruleLine', { rule: text });
-}
-
-/** 审批卡（主窗口，放在白纸上）：直角面板，按钮在卡内的 DecisionBar（sm 胶囊），依次「详情 │ 拒绝 │ 批准」；危险时批准只能鼠标点，且要点两次。 */
+/** `approval`: a broker card; without one, `view`: a role approval, which has no links, dispatch or deny reason. */
 export interface ApprovalCardProps {
-  /** 审批数据；没有时从 view 读（桌面栈的角色审批） */
   approval?: Approval;
-  /** 桌面栈的审批视图：预览块、超时后果；links 为假时不显示会话 / 时间线 / 去终端 */
   view?: ApprovalView;
-  /** 叠放计数「1/3」 */
   position?: { index: number; total: number };
-  /** 「会话 ↗」不能跳时的原因；给了就禁用，没有 onOpenSession 时默认「没有会话关联」 */
+  /** Why 会话 ↗ is off. */
   sessionReason?: string;
-  /** 决定；派活卡附带选中的模式；主窗口的工具卡拒绝时可附一句理由 */
-  onDecide?: (decision: 'allow' | 'deny' | 'allow_session', mode?: string, reason?: string) => void;
-  /** 会话 ↗ */
+  /** `mode` only for a dispatch, `reason` only for a deny. */
+  onDecide?: (decision: Verdict, mode?: string, reason?: string) => void;
   onOpenSession?: () => void;
-  /** 时间线 ↗：在诊断的对话轮次里打开这张卡所在的那一轮 */
   onOpenTimeline?: () => void;
-  /** 决定已发出、还没回复：批准、拒绝和本对话都允许都不再响应 */
+  /** A decision is on its way: the card takes no other. */
   busy?: boolean;
 }
 
@@ -44,11 +32,11 @@ export const CONFIRM_MS = 4000;
 /** A second press sooner than this after the first is the rest of a double click, not a confirmation. */
 export const DOUBLE_CLICK_MS = 400;
 
-/** 「（n 秒）」 after 确认批准: whole seconds left of CONFIRM_MS since it mounted; hidden from the button's name. */
+/** 「（n 秒）」 after 确认批准, left out of the button's name. */
 function ConfirmLeft() {
-  const { t } = useTranslation(['features', 'common']);
+  const { t } = useTranslation('features');
   const left = useCountdown(CONFIRM_MS / 1000);
-  return <span aria-hidden="true">{t('approval.confirmLeft', { seconds: Math.max(1, Math.ceil(left ?? 0)) })}</span>;
+  return <span aria-hidden="true">{t('approval.confirmLeft', { seconds: Math.max(1, left!) })}</span>;
 }
 
 /** 批准 on every approval surface: a dangerous one first turns into 确认批准（n 秒）, and only a second press within CONFIRM_MS decides. */
@@ -60,191 +48,70 @@ export function useApprove(dangerous: boolean, decide: () => void) {
   useEffect(() => () => clearTimeout(timer.current), []);
   const press = () => {
     if (!dangerous) return decide();
-    if (confirming && performance.now() - armedAt.current < DOUBLE_CLICK_MS) return;
-    clearTimeout(timer.current);
     if (!confirming) {
       armedAt.current = performance.now();
       setConfirming(true);
       timer.current = setTimeout(() => setConfirming(false), CONFIRM_MS);
-      return;
+    } else if (performance.now() - armedAt.current >= DOUBLE_CLICK_MS) {
+      clearTimeout(timer.current);
+      setConfirming(false);
+      decide();
     }
-    setConfirming(false);
-    decide();
   };
   return { press, name: confirming ? t('approval.confirmApprove') : t('common:actions.approve'), tail: confirming ? <ConfirmLeft /> : null };
 }
 
-/** 「剩余 41 秒」 on every approval surface: text only, orange for its last 10 s. */
-export function TimeLeft({ secondsLeft }: { secondsLeft: number | null }) {
-  return (
-    <span role="timer" className={styles.left} data-urgent={isUrgent(secondsLeft) || undefined}>
-      {formatRemaining(secondsLeft)}
-    </span>
-  );
+/** What 本对话都允许 lets through without asking again (api/hooks.py session_scope, sessions/own.py); `detail` null: no rule beside the edits. */
+function scopeLine(scope: { kind: string; detail: string | null }): string | null {
+  const { kind, detail } = scope;
+  if (kind === 'all_edits') return detail ? i18next.t('features:approval.scope.allEditsAnd', { detail }) : i18next.t('features:approval.scope.allEdits');
+  if (!detail) return null;
+  if (kind === 'same_files') return i18next.t('features:approval.scope.sameFiles', { files: detail.replaceAll('\n', i18next.t('features:shared.listSep')) });
+  return i18next.t('features:approval.scope.other', { detail });
 }
 
-export function ApprovalCard({ approval: given, view, position, sessionReason, onDecide, onOpenSession, onOpenTimeline, busy = false }: ApprovalCardProps) {
+/** Where a dispatch's directory came from (dispatch_tool.py _resolve_cwd). */
+function cwdFrom(f: NonNullable<ApprovalDispatch['cwd_from']>): string {
+  if (f.source === 'explicit') return i18next.t('features:approval.cwdFrom.explicit');
+  if (f.source === 'focus') return i18next.t('features:approval.cwdFrom.focusSession', { session: f.display_session, state: f.state });
+  return f.matched === 'project' ? i18next.t('features:approval.cwdFrom.project', { project: f.project ?? '' }) : i18next.t(`features:approval.cwdFrom.${f.matched}`);
+}
+
+/** 审批卡（主窗口，放在白纸上）：依次「详情 │ 拒绝 │ 批准」；危险时批准只能鼠标点，且要点两次。 */
+export function ApprovalCard({ approval, view, position, sessionReason, onDecide, onOpenSession, onOpenTimeline, busy = false }: ApprovalCardProps) {
   const { t } = useTranslation(['features', 'common']);
-  const approval: Fields = given ?? {
-    id: view!.id,
-    title: view!.title,
-    tool: view!.tool,
-    source: view!.origin,
-    cmd: view!.cmd ?? undefined,
-    content_preview: view!.diff ?? undefined,
-    content_truncated: view!.diffTruncated,
-    content_len: view!.diffLen ?? undefined,
-    summary_truncated: view!.truncated,
-    orig_len: view!.origLen ?? undefined,
-    cwd: view!.cwd,
-    dangerous: view!.dangerous,
-    danger_rule: view!.dangerRule ?? undefined,
-    dispatch: view!.dispatch,
-    scope_ok: view!.allowSession,
-    session_scope: view!.sessionScope,
-    since: view!.since,
-    agent: '',
-    display_session: null,
-    window_s: view!.windowS,
-    seconds_left: view!.secondsLeft,
-  };
-  const left = useCountdown(approval.seconds_left);
+  const card = approval ?? view!;
+  const left = useCountdown(card.seconds_left);
   const [scope, setScope] = useState(false);
   const [hint, setHint] = useState(false);
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const detailsId = useId();
-  const dispatch = approval.dispatch;
+  const modeName = useId();
+  const dispatch = approval?.dispatch;
   const [mode, setMode] = useState(dispatch?.mode);
-  const danger = approval.dangerous;
-  // The command box shows the command the title repeats: the tool name takes the title's place and leaves the meta line.
-  const boxed = !!approval.cmd;
-  const expired = left != null && left <= 0;
-  const shown: (ApprovalOutcome & { kind: 'expired' }) | null = expired ? { kind: 'expired', at: approval.since + (approval.window_s ?? 0) * 1000 } : null;
-  const live = shown == null;
-  const sourceTip = [approval.source, approval.display_session].filter(Boolean).join(' │ ');
-  const decide = (session: boolean) => {
-    onDecide?.(!danger && approval.scope_ok && session ? 'allow_session' : 'allow', dispatch ? mode : undefined);
-  };
-  const approve = useApprove(danger, () => decide(scope));
+  const danger = card.dangerous;
+  const live = left == null || left > 0;
+  const scopeOk = !danger && !!card.scope_ok;
+  const grants = scopeOk && approval?.session_scope ? scopeLine(approval.session_scope) : null;
+  const approve = useApprove(danger, () => onDecide?.(scopeOk && scope ? 'allow_session' : 'allow', mode));
   const allow = () => {
     if (!busy) approve.press();
   };
-  const said = reason.trim();
   const deny = () => {
-    if (busy) return;
-    if (said) onDecide?.('deny', undefined, said);
-    else onDecide?.('deny');
+    if (!busy) onDecide?.('deny', undefined, reason);
   };
-  const grants = !danger && approval.scope_ok ? scopeLine(approval.session_scope) : null;
-  const covers = live && grants && <p className={styles.meta}>{grants}</p>;
-  const timelineOff = !onOpenTimeline;
-  const sessionOff = !onOpenSession || !!sessionReason;
 
-  // Esc denies from anywhere in the card; ⏎ approves only when the card itself has focus; DecisionBar guards its own buttons.
+  // Esc denies from anywhere in the card; ⏎ approves only when the card itself has focus.
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (!live || e.nativeEvent.isComposing) return;
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      deny();
-    } else if (e.key === 'Enter' && e.target === e.currentTarget) {
-      e.preventDefault();
-      e.stopPropagation();
-      if (danger) setHint(true);
-      else allow();
-    }
+    if (e.key === 'Escape') deny();
+    else if (e.key !== 'Enter' || e.target !== e.currentTarget) return;
+    else if (danger) setHint(true);
+    else allow();
+    e.preventDefault();
+    e.stopPropagation();
   };
-
-  const links = (!view || view.links) && (
-    <p className={styles.meta}>
-      {approval.cwd && (
-        <span>
-          {t('approval.dir')} <code>{approval.cwd}</code>
-        </span>
-      )}
-      <Btn variant="link" disabled={sessionOff} disabledReason={sessionReason ?? t('approval.noSession')} tip={t('approval.openSessionTip')} onClick={onOpenSession}>
-        {t('approval.sessionLink')}
-      </Btn>
-      <Btn variant="link" disabled={timelineOff} disabledReason={t('approval.noTurn')} tip={t('approval.openTurnTip')} onClick={onOpenTimeline}>
-        {t('approval.timelineLink')}
-      </Btn>
-    </p>
-  );
-  const scopeBox = live && !danger && approval.scope_ok && (
-    <label className={styles.chk}>
-      <input type="checkbox" checked={scope} onChange={(e) => setScope(e.target.checked)} />
-      {t('approval.scopeCheck')}
-    </label>
-  );
-  const from = dispatch && cwdFrom(dispatch);
-  const dispatchMeta = (
-    <>
-      {dispatch && (
-        <p className={styles.meta}>
-          <span>{t('approval.dispatchTo')}</span>
-          <code>{AGENT_NAME[dispatch.target] ?? dispatch.target}</code>
-        </p>
-      )}
-      {dispatch && (
-        <p className={styles.meta}>
-          {t('approval.dir')} <code>{dispatch.cwd}</code>
-          {from && <span>{from}</span>}
-        </p>
-      )}
-      {dispatch?.source === 'voice' && dispatch.utterance && (
-        <p className={styles.meta}>
-          <span>{t('approval.utterance')}</span>
-          <span>{dispatch.utterance}</span>
-        </p>
-      )}
-      {live && dispatch && dispatch.modes.length > 1 && (
-        <p className={styles.meta} role="radiogroup" aria-label={t('approval.runMode')}>
-          {dispatch.modes.map((m) => (
-            <label key={m} className={styles.chk}>
-              <input type="radio" name={`mode-${approval.id}`} checked={mode === m} onChange={() => setMode(m)} />
-              {MODE_LABEL[m] ?? m}
-            </label>
-          ))}
-        </p>
-      )}
-    </>
-  );
-  const body = (
-    <>
-      {approval.cmd && <CmdBlock cmd={approval.cmd} truncated={approval.summary_truncated} origLen={approval.orig_len} />}
-      {approval.content_preview && <DiffPreview preview={approval.content_preview} truncated={approval.content_truncated} origLen={approval.content_len} />}
-      {dispatchMeta}
-    </>
-  );
-  const preview = view?.previewText && <pre className={styles.preview}>{view.previewText}</pre>;
-  const note = view ? view.expiredNote : expiredNote(approvalOrigin(approval), agentName(approval.agent));
-  // Without links the timeout says what happened to the call, with no 去终端.
-  const receipt =
-    shown &&
-    (view && !view.links ? (
-      <DecisionReceipt outcome={shown} origin="own" note={note} />
-    ) : (
-      <DecisionReceipt outcome={shown} origin={approvalOrigin(approval)} note={note} onGoTerminal={onOpenSession} />
-    ));
-  const title = (
-    <>
-      {danger && (
-        <span className={styles.dsq} aria-hidden="true">
-          ■{' '}
-        </span>
-      )}
-      {boxed ? approval.tool || approval.title : approval.title}
-      {danger && <span className={styles.vh}>{t('approval.dangerSuffix')}</span>}
-    </>
-  );
-  const rule = danger && approval.danger_rule && (
-    <p className={styles.rule} title={approval.danger_rule}>
-      {ruleLine(approval.danger_rule)}
-    </p>
-  );
-
-  // Only a broker tool card's deny carries a reason; a role approval's answer has no field for one.
   const onReasonKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.nativeEvent.isComposing || (e.key !== 'Enter' && e.key !== 'Escape')) return;
     e.preventDefault();
@@ -252,25 +119,12 @@ export function ApprovalCard({ approval: given, view, position, sessionReason, o
     if (e.key === 'Enter') deny();
     else setOpen(false);
   };
-  const reasonField = live && given && !dispatch && (
-    <input
-      className={styles.reason}
-      type="text"
-      aria-label={t('approval.bar.reasonLabel', { action: t('common:actions.deny') })}
-      placeholder={t('approval.bar.reasonPlaceholder')}
-      maxLength={500}
-      value={reason}
-      onChange={(e) => setReason(e.target.value)}
-      onKeyDown={onReasonKey}
-    />
-  );
-  // 详情 opens what the card does not show at once: the directory and links, and the reason a deny may carry.
-  const details = (links || reasonField) && (
-    <div id={detailsId} className={styles.details}>
-      {links}
-      {reasonField}
-    </div>
-  );
+
+  // Who the timed-out call came back to: a coding tool's own hook, a session agentd runs, a dispatch not started, or a role.
+  const hook = approval != null && !dispatch && !approval.display_session?.startsWith('own:');
+  const note = () =>
+    !approval ? t('approval.notRun') : dispatch ? t('approval.expired.dispatch') : hook ? t('approval.expired.hook', { agent: agentName(approval.agent) }) : t('approval.expired.own');
+  const rule = danger && card.danger_rule;
 
   return (
     <div className={styles.wrap}>
@@ -278,41 +132,150 @@ export function ApprovalCard({ approval: given, view, position, sessionReason, o
         data-stub="ApprovalCard"
         className={styles.card}
         data-dangerous={danger || undefined}
-        data-outcome={shown?.kind}
+        data-outcome={live ? undefined : 'expired'}
         tabIndex={0}
-        aria-label={t('approval.cardLabel', { title: approval.title })}
+        aria-label={t('approval.cardLabel', { title: card.title })}
         onKeyDown={onKeyDown}
       >
         <header className={styles.head}>
-          <h3 className={styles.title}>{title}</h3>
+          <h3 className={styles.title}>
+            {danger && <span className={styles.dsq} aria-hidden="true">■{' '}</span>}
+            {/* The command box shows the command the title repeats. */}
+            {(card.cmd && approval?.tool) || card.title}
+            {danger && <span className={styles.vh}>{t('approval.dangerSuffix')}</span>}
+          </h3>
           {position && <Fraction value={position.index} total={position.total} />}
         </header>
         <p className={styles.src}>
-          {!boxed && <code>{approval.tool}</code>}
-          <span className={styles.source} title={sourceTip}>{approval.source}</span>
+          {!card.cmd && <code>{approval?.tool}</code>}
+          <span className={styles.source} title={[card.source, approval?.display_session].filter(Boolean).join(' │ ')}>{card.source}</span>
         </p>
-        {rule}
-        {body}
-        {preview}
-        {open && details}
-        {scopeBox}
-        {covers}
-        {receipt}
-        {live && (
-          <DecisionBar
-            dangerous={danger}
-            meta={<TimeLeft secondsLeft={left} />}
-            primary={{ label: approve.name, tail: approve.tail, kbd: '⏎', loading: busy, onClick: allow }}
-            // 本对话都允许 is the scope box above, ticked before 批准.
-            secondary={[...(details ? [{ label: t('common:actions.details'), expanded: open, controls: detailsId, onClick: () => setOpen(!open) }] : []), { label: t('common:actions.deny'), kbd: 'esc', disabled: busy, onClick: deny }]}
-            onEscape={deny}
-            hint={hint}
-          />
+        {rule && (
+          <p className={styles.rule} title={rule}>
+            {dangerRuleText(rule) === dangerRuleText('') ? dangerRuleText('') : t('approval.ruleLine', { rule: dangerRuleText(rule) })}
+          </p>
+        )}
+        {card.cmd && <CmdBlock cmd={card.cmd} truncated={approval?.summary_truncated} origLen={approval?.orig_len} />}
+        {approval?.content_preview && <DiffPreview preview={approval.content_preview} truncated={approval.content_truncated} origLen={approval.content_len} />}
+        {dispatch && (
+          <>
+            <p className={styles.meta}>
+              <span>{t('approval.dispatchTo')}</span>
+              <code>{AGENT_NAME[dispatch.target] ?? dispatch.target}</code>
+            </p>
+            <p className={styles.meta}>
+              {t('approval.dir')} <code>{dispatch.cwd}</code>
+              {dispatch.cwd_from && <span>{cwdFrom(dispatch.cwd_from)}</span>}
+            </p>
+            {dispatch.source === 'voice' && dispatch.utterance && (
+              <p className={styles.meta}>
+                <span>{t('approval.utterance')}</span>
+                <span>{dispatch.utterance}</span>
+              </p>
+            )}
+            {live && dispatch.modes.length > 1 && (
+              <p className={styles.meta} role="radiogroup" aria-label={t('approval.runMode')}>
+                {dispatch.modes.map((m) => (
+                  <label key={m} className={styles.chk}>
+                    <input type="radio" name={modeName} checked={mode === m} onChange={() => setMode(m)} />
+                    {/* sessions/own.py MODES */}
+                    {t(`approval.mode.${m as 'read_only' | 'workspace_write'}`)}
+                  </label>
+                ))}
+              </p>
+            )}
+          </>
+        )}
+        {view?.previewText && <pre className={styles.preview}>{view.previewText}</pre>}
+        {approval && open && (
+          <div id={detailsId} className={styles.details}>
+            <p className={styles.meta}>
+              {approval.cwd && (
+                <span>
+                  {t('approval.dir')} <code>{approval.cwd}</code>
+                </span>
+              )}
+              <Btn variant="link" disabled={!onOpenSession || !!sessionReason} disabledReason={sessionReason ?? t('approval.noSession')} tip={t('approval.openSessionTip')} onClick={onOpenSession}>
+                {t('approval.sessionLink')}
+              </Btn>
+              <Btn variant="link" disabled={!onOpenTimeline} disabledReason={t('approval.noTurn')} tip={t('approval.openTurnTip')} onClick={onOpenTimeline}>
+                {t('approval.timelineLink')}
+              </Btn>
+            </p>
+            {live && !dispatch && (
+              <input
+                className={styles.reason}
+                type="text"
+                aria-label={t('approval.bar.reasonLabel', { action: t('common:actions.deny') })}
+                placeholder={t('approval.bar.reasonPlaceholder')}
+                maxLength={500}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                onKeyDown={onReasonKey}
+              />
+            )}
+          </div>
+        )}
+        {live && scopeOk && (
+          <label className={styles.chk}>
+            <input type="checkbox" checked={scope} onChange={(e) => setScope(e.target.checked)} />
+            {t('approval.scopeCheck')}
+          </label>
+        )}
+        {live && grants && <p className={styles.meta}>{grants}</p>}
+        {live ? (
+          <div data-stub="DecisionBar" className={bar.bar} data-dangerous={danger || undefined}>
+            <div className={bar.what}>
+              <StatusTag state="awaiting_approval" />
+              <span className={bar.meta}>
+                <span role="timer" className={styles.left} data-urgent={isUrgent(left) || undefined}>
+                  {formatRemaining(left)}
+                </span>
+              </span>
+            </div>
+            <div className={bar.acts}>
+              {approval && (
+                <Btn variant="secondary" size="sm" aria-expanded={open} aria-controls={open ? detailsId : undefined} onClick={() => setOpen(!open)}>
+                  {t('common:actions.details')}
+                </Btn>
+              )}
+              <Btn variant="secondary" size="sm" kbd="esc" disabled={busy} onClick={deny}>
+                {t('common:actions.deny')}
+              </Btn>
+              <span data-approve="" className={bar.approve}>
+                <Btn variant={danger ? 'danger' : 'primary'} size="sm" kbd={danger ? undefined : '⏎'} mouseOnly={danger} loading={busy} onClick={allow}>
+                  {approve.name}
+                  {approve.tail}
+                </Btn>
+              </span>
+            </div>
+            {hint && (
+              <p className={bar.hint} role="alert">
+                {t('approval.mouseOnly', { action: approve.name })}
+              </p>
+            )}
+          </div>
+        ) : (
+          <div data-stub="DecisionReceipt" className={receipt.root} data-kind="expired" role="status">
+            <div className={receipt.line}>
+              <span className={receipt.mark} aria-hidden="true" />
+              <span>{hook ? t('approval.receipt.expiredHook') : t('approval.receipt.expired')}</span>
+            </div>
+            <p className={receipt.note}>
+              {t('approval.receipt.consequence', { note: note() })}
+              {hook && <> <span className={receipt.unverified}>{t('shared.unverified')}</span></>}
+            </p>
+            {hook && (
+              // Wrapped so the grid does not stretch the link across the card.
+              <span>
+                <Btn variant="link" disabled={!onOpenSession} disabledReason={t('approval.noSession')} onClick={onOpenSession}>
+                  {t('approval.receipt.goTerminal')}
+                </Btn>
+              </span>
+            )}
+          </div>
         )}
       </article>
     </div>
   );
 }
-
-/** sessions/own.py MODES. */
-const MODE_LABEL: Readonly<Record<string, string>> = labelTable(['read_only', 'workspace_write'] as const, (id) => i18next.t(`features:approval.mode.${id}`));

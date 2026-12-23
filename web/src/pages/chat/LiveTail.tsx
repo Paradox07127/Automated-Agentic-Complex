@@ -13,7 +13,7 @@ import type { SendResult } from './Composer';
 import type { MessageMenuProps } from './MessageMenu';
 import { useRowIn } from './motion';
 import { SideMessage } from './SideMessage';
-import { TextMessage, type TextMessageProps } from './TextMessage';
+import { TextMessage } from './TextMessage';
 import type { LiveReply } from './useChatFeed';
 import styles from './Messages.module.css';
 
@@ -23,14 +23,14 @@ export function nextOf(code: string, dev: boolean) {
   return next && (next.to.page !== 'diag' || dev) ? next : undefined;
 }
 
-interface LiveTailProps extends Omit<MessageMenuProps, 'onQuote'> {
+interface LiveTailProps extends Pick<MessageMenuProps, 'onOpenTrace'> {
   /** 引用回复 on the user's half (`user`) or her reply (`reply`) of line `r`. */
   onQuote?: (r: LiveReply, part: 'user' | 'reply', text: string) => void;
   /** Lines sent from here whose turn is not in `/turns` yet. */
   replies: LiveReply[];
   roleName: string;
   /** Her head picture beside her live replies; without it a grey square. */
-  headUrl?: string | undefined;
+  headUrl?: string;
   frontTitle: string | null;
   /** The feed lost events while a reply was coming in. */
   incomplete: boolean;
@@ -80,7 +80,7 @@ function Thinking({ headUrl, roleName, since }: { headUrl: string | undefined; r
 }
 
 /** The end of the stream: each line sent here with its live reply, then the run end (end line) and a gap note (system band). */
-export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, runEnd, onFront, onQueue, queueOff, onRetry, sending, onQuote, textOnly, ...menu }: LiveTailProps) {
+export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, runEnd, onFront, onQueue, queueOff, onRetry, sending, onQuote, textOnly, onOpenTrace }: LiveTailProps) {
   const { t } = useTranslation(['chat', 'common', 'domain']);
   const dev = useDevMode();
   // Lines whose 重试 is going ('going') or went ('sent'): each is sent again once; a retry the user called off ('kept') may be asked again.
@@ -103,13 +103,13 @@ export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, r
         const quote = (part: 'user' | 'reply') => (onQuote && r.final && !r.line_id.startsWith('local-') ? { onQuote: (q: string) => onQuote(r, part, q) } : {});
         return (
           <div key={r.key ?? r.line_id} data-live={r.line_id}>
-            <TextMessage mine fresh at={r.at} text={r.said} roleName={roleName} {...menu} {...quote('user')} />
+            <TextMessage mine fresh at={r.at} text={r.said} roleName={roleName} onOpenTrace={onOpenTrace} {...quote('user')} />
             {r.note != null ? (
               <p className={styles.note}>{r.note}</p>
             ) : r.side ? (
-              <SideMessage fresh at={r.at} text={text} streaming={!r.final} roleName={roleName} headUrl={headUrl} frontTitle={frontTitle} onFront={onFront} onQueue={() => onQueue(r.said)} queueOff={queueOff} {...menu} {...quote('reply')} />
+              <SideMessage at={r.at} text={text} streaming={!r.final} roleName={roleName} headUrl={headUrl} frontTitle={frontTitle} onFront={onFront} onQueue={() => onQueue(r.said)} queueOff={queueOff} onOpenTrace={onOpenTrace} {...quote('reply')} />
             ) : (
-              !thinking && (text || !r.final) && <TextMessage mine={false} fresh at={r.at} text={text} roleName={roleName} headUrl={headUrl} streaming={!r.final} turnId={r.line_id} textOnly={!!textOnly && i === replies.length - 1 && r.final && !r.error && !r.cancelled && text.trim() !== ''} guideActions={r.guide_actions as TextMessageProps['guideActions']} {...menu} {...quote('reply')} />
+              !thinking && (text || !r.final) && <TextMessage mine={false} fresh at={r.at} text={text} roleName={roleName} headUrl={headUrl} streaming={!r.final} turnId={r.line_id} textOnly={!!textOnly && i === replies.length - 1 && r.final && !r.error && !r.cancelled && text.trim() !== ''} guideActions={r.guide_actions} onOpenTrace={onOpenTrace} {...quote('reply')} />
             )}
             {thinking && <Thinking headUrl={headUrl} roleName={roleName} since={r.at} />}
             {r.cancelled && <p className={styles.note}>■ {t('common:status.canceled')}</p>}

@@ -1991,7 +1991,6 @@ export interface Resources {
       "note": "旁路只读，不修改文件"
     },
     "tool": {
-      "duration": "耗时 {{time}}",
       "allowed": "已按本对话设置允许"
     },
     "taskCard": {
@@ -3673,8 +3672,6 @@ export interface Resources {
       "titleFallback": "这一次操作需要审批",
       "harnessOrigin": "{{agent}} │ 请求批准",
       "notRun": "这次调用没有执行",
-      "later": "稍后",
-      "cancelRequest": "取消这个请求",
       "callKindLine": "类型：{{kind}}",
       "callKind": {
         "read": "读取",

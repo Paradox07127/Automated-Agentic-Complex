@@ -91,7 +91,6 @@ function inline(text: string, live: boolean, key = 'i'): ReactNode[] {
   return out;
 }
 
-/** Inline text as it reads, without its marks. */
 function plain(text: string): string {
   return text.replace(INLINE, (whole, code?: string, alt?: string, _src?: string, label?: string, _href?: string, ...marked: Array<string | undefined>) => {
     const inner = label ?? marked.slice(0, 4).find((part) => part != null);
@@ -108,7 +107,6 @@ function isTableHead(header: string[], divider: string[]) {
   return header.length >= 2 && divider.length === header.length && divider.every((cell) => /^:?-+:?$/.test(cell));
 }
 
-/** A table group as paragraph() cuts it: a table head, then rows as wide as it. */
 function markdownTable(lines: string[], key: string, live: boolean) {
   const [header = [], , ...rows] = lines.map(tableCells);
   return (
@@ -121,7 +119,6 @@ function markdownTable(lines: string[], key: string, live: boolean) {
   );
 }
 
-/** Which block a line belongs to. */
 function kindOf(line: string, live: boolean): 'heading' | 'list' | 'quote' | 'rule' | 'url' | 'text' {
   if (HEADING.test(line)) return 'heading';
   if (RULE.test(line)) return 'rule';
@@ -224,17 +221,10 @@ function arriving(text: string, live: boolean, cut: number) {
   return out;
 }
 
-/** Whether a ``` block is still open at the end. */
-function fenceOpen(text: string) {
-  let open = false;
-  for (const line of text.split('\n')) if (fenceFlips(line, open)) open = !open;
-  return open;
-}
-
 /** Where a reply still arriving settles: its last blank line, or -1 when it has none or a fence before it is still open. */
 function settledAt(text: string) {
   const cut = text.lastIndexOf('\n\n');
-  return cut < 0 || fenceOpen(text.slice(0, cut)) ? -1 : cut;
+  return text.slice(0, Math.max(cut, 0)).split('\n').reduce((open, line) => open !== fenceFlips(line, open), false) ? -1 : cut;
 }
 
 type Settled = { head: string; live: boolean; nodes: ReturnType<typeof blocks> };
@@ -263,9 +253,8 @@ export function messageBlocks(text: string, streaming?: boolean, live = true, la
   return streaming ? streamed(text, live, last) : blocks(text, live, true);
 }
 
-/** Structured text and code; raw HTML stays text, and only http(s) addresses become links. */
 export const MessageText = memo(function MessageText({ text, streaming }: { text: string; streaming?: boolean }) {
-  // Only the arriving part is drawn anew while it streams; redaction markers read in the display language.
+  // unmasked() reads in the display language.
   const last = useRef<Settled | null>(null);
   const nodes = useMemo(() => messageBlocks(text, streaming, true, last), [text, streaming, i18next.language]);
   const [confirm, setConfirm] = useState<URL | null>(null);

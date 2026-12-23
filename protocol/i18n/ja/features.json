@@ -10,8 +10,6 @@
     "titleFallback": "この操作には承認が必要です",
     "harnessOrigin": "{{agent}} │ 承認リクエスト",
     "notRun": "この呼び出しは実行されませんでした",
-    "later": "後で",
-    "cancelRequest": "このリクエストをキャンセル",
     "callKindLine": "種類：{{kind}}",
     "callKind": {
       "read": "読み取り",

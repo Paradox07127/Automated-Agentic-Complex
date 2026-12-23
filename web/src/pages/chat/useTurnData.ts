@@ -1,6 +1,4 @@
-// Turn reads behind the turn tags, memory tags and 轮次详情: `/trace/turns` paired by turn_id (front-end
-// version), one turn's events, and the facts whose recent uses name the turn. Demos `full` and `sparse` read the
-// prototype data on the fake bridge instead.
+// Demos `full` and `sparse` read the prototype data on the fake bridge instead of agentd.
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { get } from '../../bridge/agentd';
@@ -10,7 +8,6 @@ import { DAY } from '../../domain/units';
 import type { WireTraceTurn } from '../../domain/wire';
 import { demo as slot } from './demoSlot';
 import type { ChatDemoSource } from './demoTypes';
-import type { TiMem } from './turnTrace';
 import { appNow } from '../../bridge/clock';
 
 /** trace_store.py PAGE_MAX. */
@@ -19,7 +16,7 @@ const ROW_LIMIT = 200;
 /** The prototype data of `full` / `sparse`, only on the fake bridge. */
 export function demoSource(demo: string | null): ChatDemoSource | null {
   if (window.agenticComplex) return null;
-  return demo === 'full' ? (slot.sources?.full ?? null) : demo === 'sparse' ? (slot.sources?.sparse ?? null) : null;
+  return demo === 'full' || demo === 'sparse' ? (slot.sources?.[demo] ?? null) : null;
 }
 
 /** `/trace/turns` of the last 24 h by turn_id. */
@@ -35,14 +32,15 @@ export function useTraceRows(enabled: boolean, src: ChatDemoSource | null) {
   });
 }
 
-type TurnFact = Pick<Fact, 'id' | 'text'> & { uses: ReadonlyArray<Pick<FactUse, 'line_id' | 'how'>> };
+export type TiMem = Pick<Fact, 'id' | 'text'>;
 
-function byTurn(facts: ReadonlyArray<TurnFact>): Map<string, TiMem[]> {
-  const by = new Map<string, TiMem[]>();
+type TurnFact = TiMem & { uses: ReadonlyArray<Pick<FactUse, 'line_id' | 'how'>> };
+
+function byTurn(facts: readonly TurnFact[]): Map<string, TiMem[]> {
+  const by = new Map<string, Set<TiMem>>();
   for (const f of facts)
-    for (const u of f.uses)
-      if (u.how === 'injected' && !(by.get(u.line_id) ?? []).some((m) => m.id === f.id)) by.set(u.line_id, [...(by.get(u.line_id) ?? []), { id: f.id, text: f.text }]);
-  return by;
+    for (const u of f.uses) if (u.how === 'injected') by.set(u.line_id, (by.get(u.line_id) ?? new Set()).add(f));
+  return new Map([...by].map(([turn, mems]) => [turn, [...mems]]));
 }
 
 // Module-level, so the shared read keeps its selection between renders.
@@ -59,10 +57,5 @@ export function useTurnFacts(enabled: boolean, src: ChatDemoSource | null): { da
 }
 
 /** Facts a turn added: only the demo source knows them (`/memory/runs` does not name the turn). */
-export function learnedOf(src: ChatDemoSource | null, turnId: string): TiMem[] {
-  if (!src) return [];
-  return (src.learned[turnId] ?? []).flatMap((id) => {
-    const f = src.facts.find((x) => x.fact_id === id);
-    return f ? [{ id: f.fact_id, text: f.text }] : [];
-  });
-}
+export const learnedOf = (src: ChatDemoSource | null, turnId: string): TiMem[] =>
+  (src?.learned[turnId] ?? []).flatMap((id) => src!.facts.filter((f) => f.fact_id === id).map((f) => ({ id, text: f.text })));

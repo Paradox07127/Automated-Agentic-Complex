@@ -52,7 +52,7 @@
   font: 400 12px/18px var(--ef-font-sans);
 }
 
-/* Tool call: a slim plate with the mission edge; the output unfolds below the row. */
+/* Tool call: a slim plate with the mission edge. */
 .msg[data-kind='tool'] {
   padding-top: 8px;
 }
@@ -76,53 +76,10 @@
   font-weight: 600;
 }
 
-.tsum {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--ef-text-2);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .tnote {
   margin: 0 12px 8px;
   color: var(--ef-text-2);
   font: 400 12px/18px var(--ef-font-sans);
-}
-
-.f09 {
-  position: relative;
-  display: block;
-  flex: none;
-  width: 40px;
-  height: 4px;
-  background: var(--ef-rowplate);
-}
-
-.f09 i {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  background: var(--ef-text-2);
-}
-
-.f09Val {
-  min-width: 40px;
-  font: 500 12px/1 var(--ef-font-ui);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-.code {
-  margin: 0;
-  padding: 8px 12px;
-  overflow: auto;
-  background: var(--ef-rowplate);
-  color: var(--ef-text-1);
-  font: 400 12px/1.6 var(--ef-font-mono);
-  white-space: pre;
 }
 
 /* System band: centred 12 px text between two flexible lines. */
