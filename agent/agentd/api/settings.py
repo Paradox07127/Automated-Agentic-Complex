@@ -5,6 +5,7 @@ import uuid
 from urllib.parse import parse_qs, urlparse
 
 from api.views import _query_date
+from character.gate import NO_QUIET
 from infra.secrets import ModelError
 from personal.brief_day import RANGE_DAYS, brief_day, brief_range
 
@@ -167,6 +168,7 @@ class SettingsMixin:
 
     def _settings_reset_post(self, body):
         from character_agent.services.observation_briefs import reset_settings
+        self.server.set_quiet_hours(*NO_QUIET)
         self.server.gate.reset_settings()
         settings, changed = self._plain_settings()
         if changed:
