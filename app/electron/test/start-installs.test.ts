@@ -23,7 +23,7 @@ function app(available: WireComponentEntry[], poll: () => void) {
     wait: async () => poll(), changed: (list) => { state.shown = list; }, restart: (id) => { sent.push(`restart ${id}`); },
   });
   return { ...state, state, run: () => installs.run(() => state.live), told: installs.told,
-    ended: (id: string, changed: boolean, running: boolean) => installs.ended(JSON.stringify({ seq: 1, id, changed, running })) };
+    ended: (id: string, changed: boolean) => installs.ended(JSON.stringify({ seq: 1, id, changed })) };
 }
 
 test('what is on and not in the app is downloaded', async () => {
@@ -39,15 +39,12 @@ test('what is on and not in the app is downloaded', async () => {
   assert.deepEqual([t.state.shown, t.sent.length], [{}, 2]);
 });
 
-test('with no window open the backend starts again once with what was installed or removed, after the last download, and not for the mocap service', () => {
+test('with no window open the backend starts again for what was installed or removed, and not for the mocap service', () => {
   const t = app([], () => {});
-  t.ended('service.mocap', true, false);
-  t.ended('voice.gsv', false, false);
+  t.ended('service.mocap', true);
+  t.ended('voice.gsv', false);
   assert.deepEqual(t.sent, []);
-  t.ended('voice.gsv', true, true);
-  t.ended('props.cardtable', true, true);
-  assert.deepEqual(t.sent, []);
-  t.ended('harness.pi', false, false);
+  t.ended('props.cardtable', true);
   assert.deepEqual(t.sent, ['restart props.cardtable']);
 });
 

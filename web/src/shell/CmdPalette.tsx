@@ -17,7 +17,7 @@ import { SAVED_QUERY, useSavedSettings } from '../data/settings';
 import { useHotkeyLabels } from './hotkeys';
 import { canContinue, notStopped, StopConfirm } from '../features/task';
 import { errText } from '../features/error';
-import { Empty, Icon, Kbd, pickTracks, Spinner, useExitFade, useGameClip, useOverlayFocus } from '../ui';
+import { Empty, Icon, Kbd, Spinner, useExitFade, useGameClip, useOverlayFocus } from '../ui';
 import { FeatureIcon, FootBar, isKitGlyph, KitGlyph, PalRow } from '../ui/game';
 import { paletteItems, type PaletteItem, type PaletteRun, type PluginFlipRequest } from './CmdPalette.data';
 import { PLUGIN_TABLE_KEY, pluginActions, readPluginTable } from './pluginTable';
@@ -109,17 +109,13 @@ async function runPluginAction(r: Extract<PaletteRun, { kind: 'pluginAction' }>)
 
 const optionId = (i: number) => `ef-cmd-opt-${i}`;
 
-/** popupIn: the veil darkens, then the panel shows; popupOut fades the whole popup. */
-const PALETTE_IN = pickTracks(gameClips.popupIn, ['blur', 'body']);
-const PALETTE_OUT = pickTracks(gameClips.popupOut, ['popup']);
-
 /** Light paper panel over a darkened, blurred veil; a press on the veil closes it. Focus starts on its input, Esc closes it from
  *  anywhere inside, and closing gives focus back to where it was. */
 function Popup({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  useGameClip(PALETTE_IN, root, { autoplay: true });
-  useExitFade(root, PALETTE_OUT);
+  useGameClip(gameClips.popupIn, root, { autoplay: true });
+  useExitFade(root, gameClips.popupOut);
   useOverlayFocus(panel, onClose);
   // The input is its one tab stop: the arrows pick the rows, and its keys work only while it has focus.
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {

@@ -239,7 +239,7 @@ const REAL_MAC_HELPER = process.platform !== 'darwin' ? 'the macOS helper runs o
   : !existsSync(REAL) ? `no ac-helper at ${REAL}; the helper-mac gate suite (Tests/gate.sh) builds it` : false;
 test('the real macOS helper: hello, screens.list, shutdown', { skip: REAL_MAC_HELPER }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'h-')), support = join(dir, 's');
-  const helper = new HelperSupervisor({ executable: helperExecutable(resolve(import.meta.dirname, '../..'), 'darwin'), supportDir: support,
+  const helper = new HelperSupervisor({ executable: helperExecutable(resolve(import.meta.dirname, '../..'), 'mac'), supportDir: support,
     clientVersion: 'test' });
   try {
     helper.start();

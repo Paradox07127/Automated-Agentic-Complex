@@ -1,0 +1,29 @@
+{
+  "type": "object",
+  "properties": {
+    "running": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "reply",
+          "live",
+          "task",
+          "coding",
+          "download"
+        ]
+      }
+    }
+  },
+  "required": [
+    "running"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "running": [
+        "task",
+        "download"
+      ]
+    }
+  ]
+}

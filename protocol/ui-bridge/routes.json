@@ -249,6 +249,8 @@
   {"method": "GET", "path": "/settings/reset", "surfaces": ["main"], "response": "settings-reset.json"},
   {"method": "POST", "path": "/settings/reset", "surfaces": ["main"], "response": "settings-reset.json"},
   {"method": "POST", "path": "/settings/changed", "surfaces": [], "response": "settings-changed.json"},
+  {"method": "GET", "path": "/running", "surfaces": [], "response": "running.json"},
+  {"method": "POST", "path": "/settings/saved", "surfaces": []},
   {"method": "PUT", "path": "/network/proxies", "surfaces": []},
   {"method": "PUT", "path": "/avatar/visibility", "surfaces": [], "response": "avatar-visibility.json"},
   {"method": "PUT", "path": "/character/state/switch", "surfaces": [], "response": "character-state-switch.json"},

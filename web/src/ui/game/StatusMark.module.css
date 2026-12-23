@@ -156,11 +156,5 @@ button.mark {
 
 .mark [data-spin] {
   transform-origin: center;
-  animation: sm-spin var(--ef-dur-g-spin) linear infinite;
-}
-
-@keyframes sm-spin {
-  to {
-    transform: rotate(360deg);
-  }
+  animation: var(--spin) var(--ef-dur-g-spin) linear infinite;
 }

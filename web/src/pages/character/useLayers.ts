@@ -24,8 +24,6 @@ export function useLayers(ch: CharacterEntry | undefined, current: string, toast
   const [asked, setAsked] = useState<{ character: string; shown: Shown }>();
   const seen = useRef<Layers>(undefined);
   seen.current = ch?.layers;
-  // The host refuses a `setLayers` while one is open: one goes at a time, and the clicks meanwhile go together, one call per character, when it answers.
-  const req = useRef<{ busy: boolean; next: { character: string; shown: Shown; done: string }[] }>({ busy: false, next: [] }).current;
   const tookNow = took && took.character === ch?.id && took.of === ch?.layers ? took.shown : undefined;
   const askedNow = asked && asked.character === ch?.id ? asked.shown : undefined;
   const layers = (ch?.layers ?? []).map((l) => ({ ...l, visible: askedNow?.[l.id] ?? tookNow?.[l.id] ?? l.visible }));
@@ -33,13 +31,9 @@ export function useLayers(ch: CharacterEntry | undefined, current: string, toast
   /** Drops the asked entries `shown` answered, unless a later click asked otherwise. */
   const answered = (character: string, shown: Shown) =>
     setAsked((a) => (a?.character !== character ? a : { character, shown: Object.fromEntries(Object.entries(a.shown).filter(([id, v]) => shown[id] !== v)) }));
-  const run = (character: string, shown: Shown, done: string) => {
-    req.busy = true;
-    const settle = () => {
-      req.busy = false;
-      const next = req.next.shift();
-      if (next) run(next.character, next.shown, next.done);
-    };
+  const send = (shown: Shown, done: string) => {
+    const character = current;
+    setAsked((a) => ({ character, shown: { ...(a?.character === character ? a.shown : {}), ...shown } }));
     getBridge()
       .avatar.setLayers(character, change(shown))
       .then(
@@ -49,21 +43,12 @@ export function useLayers(ch: CharacterEntry | undefined, current: string, toast
           void qc.invalidateQueries({ queryKey: ROSTER_KEY });
           previewLookChanged();
           toast(done);
-          settle();
         },
         (e: unknown) => {
           answered(character, shown);
           toast(i18next.t('character:layers.failed', { reason: shellReason(e) }), { severity: 'danger' });
-          settle();
         },
       );
-  };
-  const send = (shown: Shown, done: string) => {
-    setAsked((a) => ({ character: current, shown: { ...(a?.character === current ? a.shown : {}), ...shown } }));
-    if (!req.busy) return run(current, shown, done);
-    const last = req.next.at(-1);
-    if (last?.character === current) req.next[req.next.length - 1] = { character: current, shown: { ...last.shown, ...shown }, done };
-    else req.next.push({ character: current, shown, done });
   };
   return {
     layers,

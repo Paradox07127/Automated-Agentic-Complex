@@ -60,7 +60,7 @@ const ACT_SEND_MS = 4500;
 /** The phases of `computerUse.active` while no task that acted is going on. */
 const WORKING_PHASES: readonly ComputerUsePhase[] = ['observing', 'executing', 'verifying'];
 /** agentd's `agent_run` phases after which the run does nothing more: `waiting_user` goes on as another run. */
-const RUN_ENDS: readonly unknown[] = ['completed', 'failed', 'cancelled', 'interrupted', 'waiting_user'];
+export const RUN_ENDS: readonly unknown[] = ['completed', 'failed', 'cancelled', 'interrupted', 'waiting_user'];
 
 /** An interrupted request ends with its interruption's refusal. */
 function throwIfAborted(signal: AbortSignal | undefined): void {

@@ -1,32 +1,21 @@
-import { useDemo } from '../../shell/demo';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { get } from '../../bridge/agentd';
 import { useMemory, type MemoryView } from '../../data/memory';
-import { isoWithOffset, type Fact, type FactUse } from '../../domain';
-import { DAY } from '../../domain/units';
+import type { Fact, FactUse } from '../../domain';
 import type { WireTraceTurn } from '../../domain/wire';
-import { appNow } from '../../bridge/clock';
 
-/** trace_store.py PAGE_MAX. */
-const ROW_LIMIT = 200;
-
-/** The preview state of a page that shows turns: `off` reads nothing. */
-export function useTurnDemo() {
-  const { state, still } = useDemo();
-  const off = state === 'loading' || state === 'empty';
-  return { state, still, off, live: !off && state !== 'error' };
-}
-
-/** `/trace/turns` of the last 24 h by turn_id. */
-export function useTraceRows(enabled: boolean) {
+/** The turns of `ids` whose trace settled completed. */
+export function useSettledTurns(ids: readonly string[]) {
   return useQuery({
-    queryKey: ['chat-trace-rows'],
-    queryFn: async (): Promise<Map<string, WireTraceTurn>> => {
-      const { turns } = await get<{ turns: WireTraceTurn[] }>(`/trace/turns?since=${encodeURIComponent(isoWithOffset(appNow() - DAY))}&limit=${ROW_LIMIT}`);
-      return new Map(turns.map((r) => [r.turn_id, r]));
+    queryKey: ['chat-settled', ids],
+    queryFn: async () => {
+      const reads = await Promise.all(ids.map((id) => get<{ turns: WireTraceTurn[] }>(`/trace/turns?turn_id=${encodeURIComponent(id)}`)));
+      return new Set(reads.flatMap((r) => r.turns).filter((r) => r.turn_state === 'completed').map((r) => r.turn_id));
     },
-    enabled,
+    enabled: ids.length > 0,
     staleTime: 30_000,
+    // A new empty reply leaves the ones already shown on screen while it is read.
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -45,4 +34,4 @@ function byTurn(facts: readonly TurnFact[]): Map<string, TiMem[]> {
 const liveByTurn = (v: MemoryView) => byTurn(v.facts);
 
 /** Facts injected into each turn (memory.py `uses`: recent_uses line_id is the turn_id). */
-export const useTurnFacts = (enabled: boolean) => useMemory({ enabled, staleTime: 30_000, refetchOnMount: 'always', select: liveByTurn });
+export const useTurnFacts = (enabled = true) => useMemory({ enabled, staleTime: 30_000, refetchOnMount: 'always', select: liveByTurn });

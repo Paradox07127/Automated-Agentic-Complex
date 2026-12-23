@@ -24,7 +24,7 @@ function failedCheck(error: unknown): GuideBackendStatus {
 
 /** The onboarding surface has no feed connection; it polls diagnostics, again at each change of agentd's process the shell reports
  *  (the first imported character restarts it). */
-export function useGuideBackend(onReachable: (refreshAccount: boolean) => void) {
+export function useGuideBackend() {
   const [status, setStatus] = useState<GuideBackendStatus>('checking');
   const [diag, setDiag] = useState<WireDiagState | null>(null);
   const statusNow = useRef<GuideBackendStatus>('checking');
@@ -38,7 +38,7 @@ export function useGuideBackend(onReachable: (refreshAccount: boolean) => void) 
   }, []);
 
   /** With `before`, agentd's start time, waits for one started since. */
-  const run = useCallback((before?: number | null, refreshAccount = false) => {
+  const run = useCallback((before?: number | null) => {
     cancel();
     const current = generation.current;
     const restarting = before !== undefined;
@@ -67,11 +67,9 @@ export function useGuideBackend(onReachable: (refreshAccount: boolean) => void) 
         restartFrom.current = undefined;
       }
 
-      const wasReachable = backendReachable(statusNow.current);
       // The same diagnostics keep their object, so nothing built on them draws again.
       if (result.diag) setDiag((was) => (was && JSON.stringify(was) === JSON.stringify(result.diag) ? was : result.diag));
       publish(result.status);
-      if (backendReachable(result.status)) onReachable(refreshAccount || !wasReachable);
       if (result.status === 'offline' && Date.now() < ends) timer.current = window.setTimeout(poll, POLL_MS);
     };
 
@@ -79,7 +77,7 @@ export function useGuideBackend(onReachable: (refreshAccount: boolean) => void) 
       publish('restarting');
       timer.current = window.setTimeout(poll, POLL_MS);
     } else void poll();
-  }, [cancel, onReachable]);
+  }, [cancel]);
 
   useEffect(() => {
     run();
@@ -90,7 +88,7 @@ export function useGuideBackend(onReachable: (refreshAccount: boolean) => void) 
     if (restartFrom.current === undefined) run();
   }, [run]);
   const retry = useCallback(() => {
-    if (statusNow.current !== 'restarting') run(restartFrom.current, true);
+    if (statusNow.current !== 'restarting') run(restartFrom.current);
   }, [run]);
 
   const agentd = useRef<string | null>(null);

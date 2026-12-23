@@ -6,7 +6,7 @@ import type { MemorySessionsResponse } from '../../bridge/agentd-routes.generate
 import { appNow } from '../../bridge/clock';
 import { useEpisodes } from '../../data/episodes';
 import { useMemory } from '../../data/memory';
-import { dayKey, fromAttention, fromEpisode, secToMs, type WireAttention } from '../../domain';
+import { dayKey, fromAttention, fromEpisode, secToMs, type AppTime, type WireAttention } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { navigate as go } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
@@ -15,10 +15,11 @@ import { ErrBar, Region, Sheet } from '../../ui';
 import { errorText } from '../observe/data';
 import { EpisodeDetail } from '../observe/EpisodeDetail';
 import { EpisodeEvidence } from '../observe/EpisodeEvidence';
-import { topApps } from '../observe/model';
 import { useActions } from '../observe/useActions';
 import s from './DayTimeline.module.css';
 
+/** The three apps used longest today, which get category colours 1–3; 其他 is agentd's own rest bucket. */
+const topApps = (apps: AppTime[]) => apps.filter((a) => a.app !== '其他').sort((a, b) => b.seconds - a.seconds).slice(0, 3).map((a) => a.app);
 
 export function SummarySheet({ row, error, onRetry, onClose }: { row: MemorySessionsResponse['sessions'][number] | null; error: string | null; onRetry: () => void; onClose: () => void }) {
   const { t } = useTranslation(['overview', 'common', 'plugins']);

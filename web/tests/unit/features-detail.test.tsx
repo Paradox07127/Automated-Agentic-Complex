@@ -2,7 +2,9 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { createFakeBridge } from '../../src/bridge/fake';
+import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import i18n from '../../src/i18n';
 import { FeaturesPage } from '../../src/pages/features/Page';
@@ -98,4 +100,76 @@ describe('what a feature sends out', () => {
     expect(sendsOf('screen_awareness', (k) => (k === 'actions' ? true : off(k))))
       .toEqual([i18n.t('settings:feature.outbound.activity'), i18n.t('settings:feature.outbound.actions')]);
   });
+});
+
+describe('功能 canvas', () => {
+  it('lets 附带截图 be set from 电脑操作 while 屏幕识读 is off', async () => {
+    pluginsOn('light_ai', 'computer_use');
+    await mount('&item=plugins.computer_use');
+    const panel = await screen.findByRole('complementary');
+    const toggle = await within(panel).findByRole('switch', { name: '附带截图' });
+    expect(toggle.getAttribute('aria-disabled')).not.toBe('true');
+    expect((await window.agenticComplex!.settings.read()).saved.shot).toBe(true);
+    await act(async () => void fireEvent.click(toggle));
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '关闭并删除' })));
+    expect((await window.agenticComplex!.settings.read()).saved.shot).toBe(false);
+  });
+
+  it('keeps a moved block where it was put after the page is left, until 整理', async () => {
+    const at = () => document.querySelector<HTMLElement>('[data-node="voice"]')!.style.cssText;
+    await mount('&item=plugins.voice');
+    await screen.findByRole('complementary');
+    const home = at();
+    fireEvent.keyDown(document.querySelector('[data-node="voice"]')!, { key: 'ArrowRight' });
+    const moved = at();
+    expect(moved).not.toBe(home);
+    cleanup();
+    await mount('&item=plugins.voice');
+    await screen.findByRole('complementary');
+    expect(at()).toBe(moved);
+    fireEvent.click(screen.getByRole('button', { name: '整理' }));
+    expect(at()).toBe(home);
+    cleanup();
+    await mount('&item=plugins.voice');
+    await screen.findByRole('complementary');
+    expect(at()).toBe(home);
+  });
+
+  it('says which macOS voice input needs on the rows for it where the system cannot take it, and leaves her own voice', async () => {
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true, capabilities: { voiceInput: false } });
+    pluginsOn('voice');
+    await mount('&item=plugins.voice');
+    const panel = await screen.findByRole('complementary');
+    await within(panel).findAllByText('语音输入需要 macOS 26 或更新');
+    const told = Array.from(panel.querySelectorAll('[data-row]')).filter((r) => r.textContent?.includes('macOS 26')).map((r) => r.getAttribute('data-row'));
+    expect(told).toEqual(['micDevice', 'hk_ptt', 'hk_talk']);
+  });
+
+  it('turns a locked feature on together with its prerequisite', async () => {
+    setPlugins(Object.fromEntries(PLUGINS.map((p) => [pluginKey(p.id), false])));
+    await mount('&item=plugins.external_access');
+    const panel = await screen.findByRole('complementary');
+    await act(async () => void fireEvent.click(within(panel).getByRole('button', { name: /^连同.*AI 对话.*一起开启/ })));
+    const saved = (await window.agenticComplex!.settings.read()).saved;
+    expect([saved[pluginKey('light_ai')], saved[pluginKey('external_access')]]).toEqual([true, true]);
+  });
+});
+
+// Who pays for a model-billed plug-in: the user's own account and quota on an existing sign-in, usage under an API key.
+it.each([['native', '用你自己的账号和额度', '按模型用量计费'], ['api_key', '按模型用量计费', '用你自己的账号和额度']])('signed in with %s it says %s', async (auth, says, not) => {
+  pluginsOn();
+  const fake = createFakeBridge({ surface: 'main', still: true });
+  const request = (async (method, path, body) => {
+    const r = await fake.agentd.request(method, path, body);
+    return auth === 'api_key' && path.startsWith('/character/runtime') ? { ...r, body: { ...(r.body as object), auth_source: auth } } : r;
+  }) as AgenticComplexBridge['agentd']['request'];
+  window.agenticComplex = { ...fake, agentd: { ...fake.agentd, request } };
+  for (const id of ['light_ai', 'screen_reading']) {
+    await mount(`&item=plugins.${id}`);
+    await waitFor(() => expect(screen.getByRole('complementary').textContent).toContain(says));
+    expect(screen.getByRole('complementary').textContent).not.toContain(not);
+    cleanup();
+  }
+  await mount('&item=plugins.computer_use');
+  expect((await screen.findByRole('complementary')).textContent).not.toContain(says);
 });

@@ -6,9 +6,6 @@ import { errorText as recordErrorText } from '../memory/errors';
 
 export const TASK_KEY = ['observe', 'task'] as const;
 
-/** Runtime backends (integration.py available_backends). */
-export const BACKEND: Readonly<Record<string, string>> = { claude_agent_sdk: 'Claude Agent SDK', codex: 'Codex', pi: 'Pi', get acp() { return i18next.t('settings:rows.acpAgent'); }, claude: 'Claude Code' };
-
 export const isOne = <T extends string>(list: readonly T[], v: string): v is T => (list as readonly string[]).includes(v);
 
 /** agentd daemon/constants.py CLEARABLE plus `lore`, which only the turn itself drops. */

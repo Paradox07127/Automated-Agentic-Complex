@@ -1,11 +1,12 @@
 // One settings group's context for tests: nothing loaded, agentd up, every row writable; a test overrides only what differs.
-import { useState, type ReactNode } from 'react';
-import { QueryClientProvider } from '@tanstack/react-query';
+import { useMemo, useState, type ReactNode } from 'react';
+import { QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import type { PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 import { createQueryClient } from '../../src/data/queryClient';
+import { SAVED_QUERY } from '../../src/data/settings';
 import { fireEvent } from '@testing-library/react';
-import { PERMISSIONS } from '../../src/mock/fixtures';
+import type { PermissionRow } from '../../src/domain';
 import type { WireRuntimePublic } from '../../src/domain/wire';
 import { runtimeView, SettingsCtx, useSettings, type SettingsCtxValue } from '../../src/pages/settings/ctx';
 import { diagView } from '../../src/pages/settings/diag';
@@ -18,6 +19,14 @@ import type { WireModelSettings } from '../../src/pages/settings/wire';
 import { useRowShown } from '../../src/pages/settings/registry';
 import { pluginKey, usePlugins } from '../../src/shell/plugins';
 import { SRowCompactScope } from '../../src/ui';
+
+export const PERMISSIONS: PermissionRow[] = [
+  { kind: 'screenRecording', label: '屏幕录制', state: 'granted', features: ['屏幕识读', '附上截图', '今日截图额度'] },
+  { kind: 'accessibility', label: '辅助功能', state: 'granted', features: ['读窗口文字', '操作电脑'] },
+  { kind: 'microphone', label: '麦克风与语音识别', state: 'granted', features: ['按住说话'] },
+  { kind: 'automation', label: '自动化', state: 'denied', features: ['读浏览器网址', '在终端运行命令'] },
+  { kind: 'notifications', label: '通知', state: 'granted', features: ['系统通知'] },
+];
 
 const DIAG = diagView(null);
 
@@ -61,7 +70,11 @@ export function FeatureRows() {
 
 /** The model starts from the context's native, runtime and models; its confirm card and toast are drawn after `children`. */
 export function SettingsHost(props: SettingsHostProps) {
-  const [client] = useState(createQueryClient);
+  const [client] = useState(() => {
+    const made = createQueryClient();
+    if (props.native) made.setQueryData(SAVED_QUERY.queryKey, props.native);
+    return made;
+  });
   return <QueryClientProvider client={client}><Host {...props} /></QueryClientProvider>;
 }
 
@@ -70,8 +83,11 @@ function Host({ children, ...over }: SettingsHostProps) {
   const [replies, setReplies] = useState<{ runtime?: WireRuntimePublic; models?: WireModelSettings }>({});
   const runtime = replies.runtime ? runtimeView(replies.runtime) : (over.runtime ?? null);
   const models = replies.models ?? over.models ?? null;
+  // The test's values, then what a save put over them.
+  const { data: read } = useQuery({ ...SAVED_QUERY, enabled: false });
+  const native = useMemo(() => (over.native ? { ...over.native, ...read } : null), [over.native, read]);
   const model = useSettingsModel({
-    native: over.native ?? null, runtime: runtime?.wire ?? null, models,
+    native, runtime: runtime?.wire ?? null, models,
     merge: (target, reply) => setReplies((r) => ({ ...r, [target]: reply })),
   });
   const ctx: SettingsCtxValue = {

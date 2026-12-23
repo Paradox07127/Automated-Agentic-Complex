@@ -111,7 +111,7 @@ async function stack(o: { state?: Record<string, unknown>; config?: Record<strin
   link.on((e) => { if (e.kind === 'character') switcher.avatar(e.event); });
   await link.start();
   link.rendererStarted();
-  const ctx = { surface: 'main', routes, config: { path: configPath, supportDir: support, devResources: null }, agentd: null,
+  const ctx = { surface: 'main', routes, config: { path: configPath, supportDir: support }, agentd: null,
     supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restart: () => {}, avatar: () => ({ kind: 'running' }) },
     avatar: link, looks, switcher, library: { launched: 'aster', catalog: null }, log } as unknown as OpsContext;
   const ops = new Map([...Object.entries(avatarOps(ctx)), ...Object.entries(characterOps(ctx))]), page = new PageSession(() => {});
@@ -159,6 +159,19 @@ test('an appearance or layer change the renderer does not answer fails, and what
     assert.equal((await s.call('avatar.setLayers', 'aster', { hide: [], show: ['coat'] })).ok, false);
     const { last_appearance: appearance, hidden_layers: hidden } = readState(s.support);
     assert.deepEqual([appearance, hidden], [{ aster: 'summer' }, { aster: ['coat'] }]);
+  } finally {
+    s.done();
+  }
+});
+
+test('layer switches clicked faster than the renderer answers are all applied', async () => {
+  const s = await stack({ state: { hidden_layers: { aster: ['coat'] } } });
+  try {
+    const a = await s.avatar();
+    const replies = await Promise.all([{ hide: [], show: ['coat'] }, { hide: ['coat'], show: [] }, { hide: [], show: ['coat'] }]
+      .map((change) => s.call('avatar.setLayers', 'aster', change)));
+    assert.deepEqual(replies.map((r) => r.ok), [true, true, true]);
+    assert.deepEqual(a.hidden, []);
   } finally {
     s.done();
   }

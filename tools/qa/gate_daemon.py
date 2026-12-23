@@ -1,22 +1,19 @@
 #!/usr/bin/env python3
-"""The one gate runner: verifies each new main commit in its own checkout and keeps refs/endfield/green.
+"""The one gate runner: the nightly full check, the GPU and Windows checks, and packaging, each in a checkout of its own.
 
-Usage: gate_daemon.py ensure | serve | status [--json] | wait <base>..<tip> | link <worktree> |
-       pack [--profile FILE] [--local] [--beta] | release [--profile FILE]
-ensure  starts serve in the background, from the runner checkout.
+Usage: gate_daemon.py ensure | serve | status [--json] | link <worktree> | pack [--profile FILE] [--local] [--beta]
+ensure  starts serve in the background, from the runner checkout; land.py runs it after each landing.
 serve   runs three tiers on three threads, each in a worktree and under a lock of its own; a FAIL reruns once:
-        commit  each new main, then --no-cache on green once a day. PASS moves refs/endfield/green; a red event names the
-                suites' logs and the commits since green, and reverts nothing.
-        mac     once this Mac has been idle IDLE_S, the mac profile on a green, --changed since refs/endfield/green-mac.
+        commit  once a night after 01:00, the commit profile on main without the result cache. land.py moves
+                refs/endfield/green; a red night takes it away until the next landing.
+        mac     once a night after that, while this Mac has had no input for IDLE_S: the mac profile on green, --changed since
+                refs/endfield/green-mac. Input stops it; the suites that passed stay in the cache and it goes on that night.
         win     while the Windows host's GPU is free, the win-ci profile on a green; PASS moves refs/endfield/green-win.
-        When the runner checkout's gate_daemon.py changes, serve lets the running tiers finish and runs the new one.
-wait    blocks until the commit profile has judged <base>..<tip> (a lone sha is sha^..sha). Exit 0 PASS, 1 RED (a suite
-        turned red with them), 2 BLOCKED (every red suite was red before), 3 the runner stopped, 4 no such commits on main.
+        When main's gate_daemon.py changes, serve stops the mac tier, lets the Windows one finish and runs the new one.
 link    gives a worktree the main checkout's ignored inputs and a cloned agent/.venv, synced to the hashed Python locks.
-pack    builds main in .claude/worktrees/pk, which needs a PASS commit or release receipt for that commit. --local signs
-        without notarizing; --beta packs on the beta update channel; --profile builds with that release profile and runs
-        the commit profile first when it has no receipt.
-release runs the release profile on main; only to publish or close a phase.
+pack    builds main in .claude/worktrees/pk. For publishing, the commit must be in refs/endfield/green-win; pack runs the
+        commit profile and, when refs/endfield/green-mac lacks the commit, the mac profile first. --local signs without
+        notarizing and checks nothing; --beta packs on the beta update channel; --profile builds with that release profile.
 State lives in <main checkout>/.local/gate-daemon/: status.json, events.jsonl, landed.jsonl, flaky.jsonl, daemon.log, logs/.
 """
 import argparse
@@ -38,25 +35,20 @@ import time
 import traceback
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/release'))
-import gate_receipt  # noqa: E402
-from release import PROFILE_ENV, default_profile  # noqa: E402
-import source_fingerprint  # noqa: E402
+from release import GREEN, GREEN_MAC, GREEN_WIN, PROFILE_ENV, default_profile  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/platform'))
 import fifo_lock  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gate  # noqa: E402
 
 POLL_S = 30
-WAKE_S = 1
-WAIT_S = 2
-FULL_EVERY = datetime.timedelta(hours=24)
 KEEP_LOGS = 10
-GREEN = 'refs/endfield/green'
-GREEN_MAC = 'refs/endfield/green-mac'
-GREEN_WIN = 'refs/endfield/green-win'
 MAIN = 'refs/heads/main'
-# Seconds without keyboard or mouse input before the mac profile, which takes the GPU and opens windows, may run.
+# Local hours in which the mac profile, which takes the GPU and opens windows, may start.
+NIGHT = range(1, 8)
+# Seconds without keyboard or mouse input before it starts; input stops it within STOP_S.
 IDLE_S = 300
+STOP_S = 2
 LOCKS = ['runner', 'runner-mac', 'runner-win', 'gate', 'gpu', 'private-build', 'pack']
 WINHOST = 'private/remote/winhost.py'
 WIN_HOST_CONFIG = 'private/windows/host.json'
@@ -87,9 +79,14 @@ def utc(moment=None):
     return (moment or datetime.datetime.now(datetime.timezone.utc)).strftime('%Y-%m-%dT%H:%M:%SZ')
 
 
-def parse_utc(text):
-    return datetime.datetime.strptime(text, '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=datetime.timezone.utc)
+def now():
+    return datetime.datetime.now().astimezone()
 
+
+def night_start():
+    """The latest start of NIGHT up to now(), as utc() writes it."""
+    start = now().replace(hour=NIGHT.start, minute=0, second=0, microsecond=0)
+    return utc((start if start <= now() else start - datetime.timedelta(days=1)).astimezone(datetime.timezone.utc))
 
 def git(cwd, *args):
     return subprocess.run(['git', '-C', str(cwd), *args], check=True, capture_output=True, text=True,
@@ -157,8 +154,7 @@ def prune(logs, busy=()):
 
 
 class Stopped(Exception):
-    """A gate.py run stop_waiting_mac stopped."""
-
+    """A gate.py run its stop() ended."""
 
 class Daemon:
     def __init__(self, root):
@@ -171,15 +167,12 @@ class Daemon:
         self.pk = self.root / '.claude/worktrees/pk'
         self.locks = self.root / '.local/cache'
         self.daemon_lock = self.locks / 'gate-daemon.flock'
-        self.self_hash = gate.sha256(__file__)
-        # land.py appends to it after each landing, which wakes the runner.
-        self.landed = self.state / 'landed.jsonl'
+        # What git show main:<this file> has while this is the current one.
+        self.source = git(self.root, 'hash-object', str(Path(__file__).resolve()))
         # The tiers' threads share status.json, events.jsonl and the log directory.
         self.mutex = threading.RLock()
         self.busy = set()
         self.children = set()
-        self.mac_gate = None
-        self.stopped = set()
         self.win_online = True
         # time.monotonic() before which the win tier starts no run: a sync failed.
         self.win_retry_at = 0.0
@@ -206,7 +199,7 @@ class Daemon:
     def update(self, **fields):
         with self.mutex:
             self.state.mkdir(parents=True, exist_ok=True)
-            # Other processes (pack, release, a test) update status.json too.
+            # Other processes (pack, a test) update status.json too.
             with open(self.state / 'status.lock', 'a', encoding='utf-8') as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
                 status = self.load()
@@ -223,18 +216,6 @@ class Daemon:
             with open(self.state / 'events.jsonl', 'a', encoding='utf-8') as f:
                 f.write(line + '\n')
             print(line, flush=True)
-
-    def moved(self):
-        try:
-            return self.landed.stat().st_mtime_ns
-        except FileNotFoundError:
-            return None
-
-    def sleep(self, seconds, seen, wake=None):
-        """Sleeps seconds, or until land.py moves main after moved() returned seen, or until wake() is true."""
-        end = time.monotonic() + seconds
-        while (left := end - time.monotonic()) > 0 and self.moved() == seen and not (wake and wake()):
-            time.sleep(min(WAKE_S, left))
 
     def prepare(self, checkout):
         if not checkout.exists():
@@ -305,8 +286,8 @@ class Daemon:
         if not link.exists():
             link.symlink_to(store)
 
-    def run_gate(self, checkout, logs_name, *extra, profile='commit'):
-        """Runs gate.py in a runner checkout; returns (passed, red suite ids, receipt path)."""
+    def run_gate(self, checkout, logs_name, *extra, profile='commit', stop=None):
+        """Runs gate.py in a runner checkout; returns (passed, red suite ids, receipt path). A true stop() raises Stopped."""
         command = [sys.executable, '-I', str(checkout / 'tools/qa/gate.py'), '--profile', profile,
                    '--checkout', str(checkout), '--logs', str(self.logs / logs_name), *extra]
         env = dict(os.environ, **{fifo_lock.FIRST_ENV: 'gate'})
@@ -316,26 +297,28 @@ class Daemon:
         print(' '.join(command), flush=True)
         self.logs.mkdir(parents=True, exist_ok=True)
         self.busy.add(logs_name)
-        child = None
+        child, stopped = None, False
         try:
             child = subprocess.Popen(command, cwd=checkout, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                      encoding='utf-8', errors='replace', env=env, start_new_session=True)
             self.children.add(child.pid)
-            if profile == 'mac':
-                self.mac_gate = child.pid
-            output, _ = child.communicate()
+            while True:
+                try:
+                    output, _ = child.communicate(timeout=STOP_S)
+                    break
+                except subprocess.TimeoutExpired:
+                    if stop and not stopped and stop():
+                        stopped = True
+                        with contextlib.suppress(ProcessLookupError, PermissionError):
+                            os.killpg(child.pid, signal.SIGTERM)
         finally:
             self.busy.discard(logs_name)
             if child:
                 self.children.discard(child.pid)
-                if profile == 'mac':
-                    self.mac_gate = None
         print(output, end='', flush=True)
-        if child.pid in self.stopped:
-            self.stopped.discard(child.pid)
-            # gate.py's SIGTERM exit.
-            if child.returncode == 143:
-                raise Stopped(f'gate.py --profile {profile} stopped while it waited for a gate slot')
+        # gate.py's SIGTERM exit.
+        if stopped and child.returncode == 143:
+            raise Stopped
         lines = output.splitlines()
         receipt = gate.receipt_path(lines)
         red = []
@@ -344,71 +327,30 @@ class Daemon:
         prune(self.logs, set(self.busy))
         return child.returncode == 0 and lines[-1:] == ['GATE PASS'], red, receipt
 
-    def stop_waiting_mac(self):
-        """Stops the mac tier's gate.py while it waits for a `gate` slot; one that holds a slot runs on."""
-        pid = self.mac_gate
-        if pid and any(t['pid'] == pid and not t['holding'] for t in fifo_lock.queue('gate', self.locks)):
-            self.stopped.add(pid)
-            with contextlib.suppress(ProcessLookupError, PermissionError):
-                os.killpg(pid, signal.SIGTERM)
-
-    def suspects(self, since, sha):
-        landed = read_jsonl(self.landed)
-        commits = []
-        for line in git(self.root, 'log', '--format=%H%x00%s', f'{since}..{sha}' if since else sha).splitlines()[:20]:
-            commit, subject = line.split('\0', 1)
-            record = next((r for r in reversed(landed) if commit in r['commits']), None)
-            commits.append(dict(sha=commit, subject=subject, landed_by=record and dict(session=record['session'])))
-        return commits
-
-    def red(self, kind, sha, red, receipt, since):
+    def finish(self, tier, sha, passed, red, receipt):
+        """Records tier's verdict on sha in status.json; a red one notifies."""
         suites = json.loads(Path(receipt).read_text(encoding='utf-8'))['suites'] if receipt else []
-        logs = {s['id']: str(Path(receipt).parent / s['log']) for s in suites if s['id'] in red}
-        commits = self.suspects(since, sha)
-        count = int(git(self.root, 'rev-list', '--count', f'{since}..{sha}' if since else sha))
-        fields = dict(sha=sha, suites=red, receipt=receipt, logs=logs, commits=commits, commit_count=count)
-        if kind == 'red' and since:
-            fields['private_changed'] = self.private_changed(since)[:20]
-        self.update(**{'last_red' if kind == 'red' else 'last_mac_red': dict(fields, at=utc())})
-        self.event(kind, **fields)
-        private = f'，private 自 green 起改了 {len(fields["private_changed"])} 个文件' if fields.get('private_changed') else ''
-        notify('Agentic Complex GPU 门禁红' if kind == 'red-mac' else 'Agentic Complex 门禁红',
-               f'{sha[:8]} 红: {", ".join(red) or "见日志"}，自 green 起 {count} 个提交{private}')
+        done = dict(sha=sha, result='PASS' if passed else 'FAIL', red=red, receipt=receipt, at=utc(),
+                    logs={s['id']: str(Path(receipt).parent / s['log']) for s in suites if s['id'] in red},
+                    passed=sha if passed else (self.load().get(tier) or {}).get('passed'))
+        self.update(**{tier: done})
+        self.event(tier, sha=sha, result=done['result'], suites=red, receipt=receipt)
+        if not passed:
+            name = {'daily': '每日完整检查', 'mac': '显卡和窗口检查'}[tier]
+            notify(f'Agentic Complex {name}红', f'{sha[:8]} 红: {", ".join(red) or "见日志"}')
 
-    def private_changed(self, green):
-        return sorted(gate.private_changes(self.gr, gate.load_suites(), green))
-
-    def mac_unchanged(self, green):
-        """Why mac need not run on green: the files changed since its red verdict reach none of the red suites; else None."""
-        last = self.load().get('last_mac') or {}
-        red = set(last.get('red') or [])
-        if last.get('result') != 'FAIL' or not red:
-            return None
-        doc = gate.load_suites()
-        changed = sorted(set(git(self.root, 'diff', '--name-only', last['sha'], green).splitlines())
-                         | gate.private_changes(self.root, doc, last['sha']))
-        picked, _ = gate.select(doc, changed) if changed else (set(), None)
-        # doc is this checkout's suite table, not the candidate's: a changed table always runs.
-        if picked is None or picked & red or not red <= set(doc['suites']) or any(
-                f.endswith('suites.json') for f in changed):
-            return None
-        return f'{", ".join(sorted(red))} red on {last["sha"][:12]}; none of their paths changed in {len(changed)} files since'
-
-    def judge(self, sha, kind, profile, extra, before):
-        """(passed, red, receipt) of profile on sha; a FAIL reruns once unless its red suites were all red before."""
+    def judge(self, sha, kind, profile, *extra, stop=None):
+        """(passed, red, receipt) of profile on sha; a FAIL reruns once, with the results the first run stored."""
         checkout, lock = (self.gm, 'runner-mac') if kind == 'mac' else (self.gr, 'runner')
-        def attempt(again=''):
+        def attempt(again, *extra):
             with fifo_lock.held(lock, f'gate-daemon {kind}{again} {sha[:12]}', self.locks):
                 self.checkout(checkout, sha)
-                return self.run_gate(checkout, sha[:12] + ('' if kind == 'verify' else f'-{kind}') + again, *extra,
-                                     profile=profile)
-        passed, red, receipt = attempt()
-        known = before.get('result') == 'FAIL' and red and set(red) <= set(before.get('red') or [])
-        if passed or known:
-            return passed, red, receipt
-        self.event('rerun', sha=sha, suites=red, **({} if profile == 'commit' else dict(profile=profile)))
-        first = receipt
-        passed, red2, receipt = attempt('-rerun')
+                return self.run_gate(checkout, f'{sha[:12]}-{kind}{again}', *extra, profile=profile, stop=stop)
+        passed, red, first = attempt('', *extra)
+        if passed:
+            return passed, red, first
+        self.event('rerun', sha=sha, suites=red, profile=profile)
+        passed, red2, receipt = attempt('-rerun', *(arg for arg in extra if arg != '--no-cache'))
         if passed:
             with self.mutex:
                 self.record_flaky(sha, red)
@@ -430,95 +372,63 @@ class Daemon:
                                            if (test := failed_test(line))))
                 f.write(json.dumps(dict(at=utc(), sha=sha, suite=suite, tests=tests or [suite], log=log and str(log))) + '\n')
 
-    def verify(self, sha):
-        before = self.load().get('last') or {}
-        self.update(current=dict(sha=sha, kind='verify', started_at=utc()))
+    def daily_run(self, sha):
+        self.update(current=dict(sha=sha, kind='daily', started_at=utc()))
         try:
-            passed, red, receipt = self.judge(sha, 'verify', 'commit', [], before)
+            passed, red, receipt = self.judge(sha, 'daily', 'commit', '--no-cache')
             if passed:
-                git(self.root, 'update-ref', GREEN, sha)
-                self.event('green', sha=sha, receipt=receipt)
-                if before.get('result') == 'FAIL':
-                    notify('Agentic Complex 门禁转绿', f'{sha[:8]} 通过 commit 档')
-            else:
-                self.red('red', sha, red, receipt, rev(self.root, GREEN))
-            self.update(verified=sha, last=dict(sha=sha, result='PASS' if passed else 'FAIL', red=red,
-                                                receipt=receipt, finished_at=utc()))
+                self.greened(sha)
+            elif rev(self.root, GREEN):
+                git(self.root, 'update-ref', '-d', GREEN)
+            self.finish('daily', sha, passed, red, receipt)
         finally:
             self.update(current=None)
 
-    def mac_run(self, sha):
+    def greened(self, sha):
+        green = rev(self.root, GREEN)
+        # A landing during the run already moved it on.
+        if not green or not ancestor(self.root, sha, green):
+            git(self.root, 'update-ref', GREEN, sha)
+
+    def mac_run(self, sha, stop=None):
         base = rev(self.root, GREEN_MAC)
         self.update(current_mac=dict(sha=sha, kind='mac', started_at=utc()))
         try:
-            try:
-                passed, red, receipt = self.judge(sha, 'mac', 'mac', ['--changed', base] if base else [],
-                                                  self.load().get('last_mac') or {})
-            except Stopped:
-                # Not run: the next serve runs it on its own code.
-                self.event('mac-stopped', sha=sha)
-                return
-            if not passed:
-                self.red('red-mac', sha, red, receipt, base)
+            passed, red, receipt = self.judge(sha, 'mac', 'mac', *(['--changed', base] if base else []), stop=stop)
             # Without private/suites.json the mac profile has no suite: it verified nothing a later run may diff from.
-            elif (done := json.loads(Path(receipt).read_text(encoding='utf-8')))['suites'] or done['skipped_suites']:
+            if passed and ((done := json.loads(Path(receipt).read_text(encoding='utf-8')))['suites'] or done['skipped_suites']):
                 git(self.root, 'update-ref', GREEN_MAC, sha)
-                self.event('green-mac', sha=sha, receipt=receipt)
-            self.update(mac_verified=sha, last_mac=dict(sha=sha, result='PASS' if passed else 'FAIL', red=red,
-                                                        finished_at=utc()))
+            self.finish('mac', sha, passed, red, receipt)
+        except Stopped:
+            self.event('mac-stopped', sha=sha)
         finally:
             self.update(current_mac=None)
 
-    def full_run(self, sha):
-        with fifo_lock.held('runner', f'gate-daemon no-cache {sha[:12]}', self.locks):
-            self.update(current=dict(sha=sha, kind='no-cache', started_at=utc()))
-            try:
-                self.checkout(self.gr, sha)
-                passed, red, receipt = self.run_gate(self.gr, f'{sha[:12]}-full', '--no-cache')
-                self.update(last_full=dict(sha=sha, result='PASS' if passed else 'FAIL', red=red, receipt=receipt,
-                                           at=utc()))
-                self.event('no-cache', sha=sha, result='PASS' if passed else 'FAIL', suites=red)
-                if not passed:
-                    notify('Agentic Complex 门禁红', f'{sha[:8]} 无缓存全量红: {", ".join(red) or "见日志"}')
-            finally:
-                self.update(current=None)
-
     def tick(self):
-        """One poll of the commit tier; returns True when the checked-out gate_daemon.py differs from the running one."""
-        status = self.load()
+        """One poll of the commit tier; returns True when main's gate_daemon.py differs from the running one."""
         main = rev(self.root, MAIN)
-        new = main and main != status.get('verified')
-        if new:
-            self.verify(main)
-        mine = self.gr / 'tools/qa/gate_daemon.py'
-        # A reload waiting for the mac tier execs gr's gate_daemon.py: a no-cache run would check out an older one.
-        if mine.is_file() and gate.sha256(mine) != self.self_hash:
+        if git(self.root, 'rev-parse', f'{main}:tools/qa/gate_daemon.py') != self.source:
+            with fifo_lock.held('runner', f'gate-daemon reload {main[:12]}', self.locks):
+                self.checkout(self.gr, main)
             return True
-        if new:
-            return False
-        green = rev(self.root, GREEN)
-        last_full = status.get('last_full')
-        if green and (not last_full or
-                      datetime.datetime.now(datetime.timezone.utc) - parse_utc(last_full['at']) > FULL_EVERY):
-            if not fifo_lock.queue('land', self.locks) and not fifo_lock.queue('gate', self.locks):
-                self.full_run(green)
+        daily = self.load().get('daily')
+        if (not daily or daily['at'] < night_start()) and not fifo_lock.queue('land', self.locks) \
+                and not fifo_lock.queue('gate', self.locks):
+            self.daily_run(main)
         return False
 
     def mac_tick(self, reloading):
-        green = rev(self.root, GREEN)
-        if not green or green == rev(self.root, GREEN_MAC) or self.load().get('mac_verified') == green:
+        start, status, green = night_start(), self.load(), rev(self.root, GREEN)
+        at = lambda tier: (status.get(tier) or {}).get('at', '')
+        # After the daily run, which would slow its windows down; at most one verdict a night.
+        if now().hour not in NIGHT or at('daily') < start or at('mac') >= start or not green:
             return
-        idle = idle_seconds()
-        if idle is None or idle < IDLE_S:
+        if (last := rev(self.root, GREEN_MAC)) and ancestor(self.root, green, last):
             return
-        reason = self.mac_unchanged(green)
-        if reason:
-            self.event('mac-skip', sha=green, reason=reason)
-            self.update(mac_verified=green)
-            return
-        if reloading.is_set():
-            return
-        self.mac_run(green)
+        # None: ioreg does not say.
+        used = lambda: (idle := idle_seconds()) is None or idle < IDLE_S
+        if not used() and not reloading.is_set():
+            self.mac_run(green, stop=lambda: reloading.is_set() or used())
 
     def winhost(self, log, timeout, *args):
         """Runs gw's winhost.py; its exit code, 124 when killed after timeout s."""
@@ -627,13 +537,12 @@ class Daemon:
 
 def tier_serve(daemon, reloading, tick, tier):
     while not reloading.is_set():
-        seen = daemon.moved()
         try:
             tick(reloading)
         except Exception:
             traceback.print_exc()
             daemon.event('error', tier=tier, error=traceback.format_exc().splitlines()[-1])
-        daemon.sleep(POLL_S, seen, reloading.is_set)
+        reloading.wait(POLL_S)
 
 
 def serve(daemon):
@@ -667,30 +576,23 @@ def serve(daemon):
         win = threading.Thread(target=tier_serve, args=(daemon, reloading, daemon.win_tick, 'win'), name='win-tier',
                                daemon=True)
         win.start()
-        tiers_done = lambda: not mac.is_alive() and not win.is_alive()
         while True:
-            seen = daemon.moved()
             try:
-                if daemon.tick() and not reloading.is_set():
-                    reloading.set()
-                    status = daemon.load()
-                    running = {tier: status[f'current_{tier}'] for tier in ('mac', 'win') if status.get(f'current_{tier}')}
-                    if running:
-                        daemon.event('restart-wait', **running)
-                if reloading.is_set():
-                    # Its wait for a slot can take hours; the new serve runs it.
-                    daemon.stop_waiting_mac()
+                if daemon.tick():
+                    break
             except Exception:
                 traceback.print_exc()
                 daemon.event('error', error=traceback.format_exc().splitlines()[-1])
-            if reloading.is_set() and tiers_done():
-                daemon.event('restart')
-                script = str(daemon.gr / 'tools/qa/gate_daemon.py')
-                # Keep ownership while the new interpreter starts.
-                os.set_inheritable(lock.fileno(), True)
-                os.execve(sys.executable, [sys.executable, '-I', script, 'serve'],
-                          dict(os.environ, _GATE_DAEMON_LOCK_FD=str(lock.fileno())))
-            daemon.sleep(POLL_S, seen, lambda: reloading.is_set() and tiers_done())
+            time.sleep(POLL_S)
+        reloading.set()
+        while mac.is_alive() or win.is_alive():
+            time.sleep(1)
+        daemon.event('restart')
+        script = str(daemon.gr / 'tools/qa/gate_daemon.py')
+        # Keep ownership while the new interpreter starts.
+        os.set_inheritable(lock.fileno(), True)
+        os.execve(sys.executable, [sys.executable, '-I', script, 'serve'],
+                  dict(os.environ, _GATE_DAEMON_LOCK_FD=str(lock.fileno())))
 
 
 def stop_orphans(gr):
@@ -745,9 +647,8 @@ def status(daemon, as_json):
     ahead = int(git(daemon.root, 'rev-list', '--count', f'{green}..{main}')) if green and main else None
     doc = dict(running=running, pid=pid,
                **{k: st.get(k) if running else None for k in ('current', 'current_mac', 'current_win')},
-               main=main, green=green, ahead=ahead, last=st.get('last'), last_red=st.get('last_red'),
-               flaky=st.get('flaky', []), last_full=st.get('last_full'), green_mac=rev(daemon.root, GREEN_MAC),
-               last_mac=st.get('last_mac'), last_mac_red=st.get('last_mac_red'), green_win=rev(daemon.root, GREEN_WIN),
+               main=main, green=green, ahead=ahead, daily=st.get('daily'), flaky=st.get('flaky', []),
+               green_mac=rev(daemon.root, GREEN_MAC), mac=st.get('mac'), green_win=rev(daemon.root, GREEN_WIN),
                last_win=st.get('last_win'), locks={name: fifo_lock.queue(name, daemon.locks) for name in LOCKS})
     if as_json:
         print(json.dumps(doc, indent=1))
@@ -758,16 +659,12 @@ def status(daemon, as_json):
             print(f'checking: {current["sha"][:12]} ({current["kind"]}) since {current["started_at"]}')
     print(f'main:  {main}')
     print(f'green: {green or "none"}' + (f' (main is {ahead} ahead)' if ahead is not None else ''))
-    if doc['last']:
-        print(f'last:  {doc["last"]["sha"][:12]} {doc["last"]["result"]} at {doc["last"]["finished_at"]}')
-    def print_red(name, red):
-        print(f'{name}: {red["sha"][:12]} at {red["at"]}: {", ".join(red["suites"]) or "see logs"}')
-        for suite, log in red.get('logs', {}).items():
-            print(f'  {suite}: {log}')
-    if doc['last_red']:
-        print_red('last red', doc['last_red'])
-        for commit in doc['last_red'].get('commits', []):
-            print(f'  since green: {commit["sha"][:12]} {commit["subject"]} ({landed_by(commit)})')
+    for tier in ('daily', 'mac'):
+        if done := doc[tier]:
+            print(f'{tier}: {done["sha"][:12]} {done["result"]} at {done["at"]}'
+                  + ('' if done['result'] == 'PASS' else f': {", ".join(done["red"]) or "see logs"}; last PASS {done["passed"]}'))
+            for suite, log in done['logs'].items():
+                print(f'  {suite}: {log}')
     since = utc(datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=14))
     tests = read_jsonl(daemon.state / 'flaky.jsonl')
     counts = {}
@@ -781,16 +678,8 @@ def status(daemon, as_json):
     named = {record['sha'] for record in tests}
     for flaky in [f for f in doc['flaky'] if f['sha'] not in named][-5:]:
         print(f'flaky: {flaky["sha"][:12]} {", ".join(flaky["suites"])} at {flaky["at"]}')
-    if doc['last_full']:
-        full = doc['last_full']
-        print(f'no-cache: {full["sha"][:12]} {full["result"]} at {full["at"]}')
     if doc['green_mac']:
         print(f'green-mac: {doc["green_mac"]}')
-    if doc['last_mac']:
-        mac = doc['last_mac']
-        print(f'last mac: {mac["sha"][:12]} {mac["result"]} at {mac["finished_at"]}')
-    if doc['last_mac_red']:
-        print_red('last mac red', doc['last_mac_red'])
     if doc['green_win']:
         print(f'green-win: {doc["green_win"]}')
     if doc['last_win']:
@@ -814,88 +703,27 @@ def status(daemon, as_json):
     return 0
 
 
-def landed_by(commit):
-    by = commit.get('landed_by')
-    return f'landed by Claude session {by["session"]}' if by and by['session'] else 'landed by unknown'
-
-
-def verdict(daemon, tip, mine):
-    """(exit code, report) once the commit profile has judged a main commit with tip in it, else None."""
-    green = rev(daemon.root, GREEN)
-    if green and ancestor(daemon.root, tip, green):
-        return 0, f'RUNNER PASS {tip[:12]}: green is {green[:12]}.'
-    events = read_jsonl(daemon.state / 'events.jsonl')
-    after = set(git(daemon.root, 'rev-list', '--ancestry-path', f'{tip}..{MAIN}').split()) | {tip}
-    reds = [e for e in events if e['event'] == 'red' and e['sha'] in after]
-    if not reds:
-        return None
-    red = reds[-1]
-    # Suites red on the last verdict before these commits landed; a suite that passed since then and fails now is new.
-    before = [e for e in events if e['event'] in ('green', 'red') and e['sha'] not in after and e['sha'] not in mine
-              and ancestor(daemon.root, e['sha'], tip)]
-    earlier = set(before[-1]['suites']) if before and before[-1]['event'] == 'red' else set()
-    new = [suite for suite in red['suites'] if suite not in earlier]
-    lines = [f'  {suite}: {red.get("logs", {}).get(suite, "see gate_daemon.py status")}' for suite in red['suites']]
-    lines += [f'  {c["sha"][:12]} {c["subject"]} ({"yours, " if c["sha"] in mine else ""}{landed_by(c)})'
-              for c in red.get('commits', [])]
-    if red['suites'] and not new:
-        return 2, '\n'.join([f'RUNNER BLOCKED {red["sha"][:12]}: {", ".join(red["suites"])} were red on main before '
-                              f'these commits landed; the commits are not judged yet. Logs, then the commits since green:',
-                              *lines])
-    return 1, '\n'.join([f'RUNNER RED {red["sha"][:12]}: {", ".join(new) or "no suite named"} red with these commits in '
-                          f'main. Read the logs and fix main now. Logs, then the commits since green:', *lines])
-
-
-def mac_note(daemon):
-    last = daemon.load().get('last_mac') or {}
-    if last.get('result') != 'FAIL':
-        return None
-    green = rev(daemon.root, GREEN_MAC)
-    since = f'{green[:12]}, {git(daemon.root, "rev-list", "--count", f"{green}..{MAIN}")} main commits ago' if green else 'never green'
-    return (f'MAC RED {last["sha"][:12]}: {", ".join(last.get("red") or []) or "see gate_daemon.py status"} '
-            f'(last mac PASS {since}); logs {daemon.logs / (last["sha"][:12] + "-mac")}')
-
-
-def wait(daemon, commits):
-    base, tip = commits.split('..', 1) if '..' in commits else (f'{commits}^', commits)
-    tip = rev(daemon.root, tip)
-    if not tip:
-        print(f'gate-daemon wait: {commits} names no commit', file=sys.stderr)
-        return 4
-    if not ancestor(daemon.root, base, tip):
-        print(f'gate-daemon wait: {base} is not an ancestor of {tip[:12]}', file=sys.stderr)
-        return 4
-    mine = git(daemon.root, 'rev-list', '--reverse', f'{base}..{tip}').split()
-    if not mine or not ancestor(daemon.root, tip, MAIN):
-        print(f'gate-daemon wait: {commits} names no commit on main', file=sys.stderr)
-        return 4
-    while True:
-        found = verdict(daemon, tip, mine)
-        if found:
-            print(found[1])
-            if note := mac_note(daemon):
-                print(note)
-            return found[0]
-        if daemon.running_pid() is None:
-            print(f'RUNNER STOPPED before judging {tip[:12]}: run gate_daemon.py ensure, then wait again.')
-            return 3
-        time.sleep(WAIT_S)
-
-
 def pack(daemon, profile=None, local=False, beta=False):
     sha = rev(daemon.root, MAIN)
     if profile:
         os.environ[PROFILE_ENV] = str(Path(profile).resolve())
+    if not local:
+        contains = lambda ref: (tip := rev(daemon.root, ref)) and ancestor(daemon.root, sha, tip)
+        if not contains(GREEN_WIN):
+            print(f'pack {sha[:12]}: {GREEN_WIN} lacks this commit. The runner checks it while the Windows host is on and '
+                  'its GPU is free: see gate_daemon.py status; --local builds for this Mac without the checks')
+            return 1
+        passed, red, receipt = daemon.judge(sha, 'pack', 'commit')
+        if passed:
+            daemon.greened(sha)
+            if not contains(GREEN_MAC):
+                daemon.mac_run(sha)
+                passed, red, receipt = contains(GREEN_MAC), *map(daemon.load()['mac'].get, ('red', 'receipt'))
+        if not passed:
+            print(f'pack {sha[:12]}: {", ".join(red) or "the gate"} failed; receipt {receipt}')
+            return 1
     with fifo_lock.held('pack', f'gate-daemon pack {sha[:12]}', daemon.locks):
         daemon.checkout(daemon.pk, sha)
-        if profile:
-            try:
-                gate_receipt.require(daemon.pk, source_fingerprint.compute(daemon.pk)[1])
-            except ValueError:
-                if not daemon.judge(sha, 'commit', 'commit', [], {})[0]:
-                    print(f'pack {sha[:12]}: gate.py --profile commit under {os.environ[PROFILE_ENV]} failed, '
-                          f'logs in {daemon.logs}')
-                    return 1
         for package in ('web', 'app/electron'):
             subprocess.run(['npm', '--prefix', package, 'ci', '--ignore-scripts', '--prefer-offline'], cwd=daemon.pk,
                            check=True, stdout=subprocess.DEVNULL)
@@ -916,12 +744,6 @@ def pack(daemon, profile=None, local=False, beta=False):
     return built.returncode
 
 
-def release(daemon, profile=None):
-    if profile:
-        os.environ[PROFILE_ENV] = str(Path(profile).resolve())
-    return 0 if daemon.judge(rev(daemon.root, MAIN), 'release', 'release', [], {})[0] else 1
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest='command', required=True)
@@ -929,12 +751,10 @@ def main(argv=None):
     sub.add_parser('serve')
     sub.add_parser('link').add_argument('checkout', type=Path)
     sub.add_parser('status').add_argument('--json', action='store_true')
-    sub.add_parser('wait').add_argument('commits', help='<base>..<tip>, or one sha')
     packed = sub.add_parser('pack')
     packed.add_argument('--profile', type=Path)
-    packed.add_argument('--local', action='store_true', help='skip notarization: for an app run on this Mac only')
+    packed.add_argument('--local', action='store_true', help='for an app run on this Mac only: no checks, not notarized')
     packed.add_argument('--beta', action='store_true', help='pack on the beta update channel: it updates from beta and regular releases')
-    sub.add_parser('release').add_argument('--profile', type=Path)
     args = parser.parse_args(argv)
     daemon = Daemon(gate.main_checkout(Path(__file__).resolve().parent))
     if args.command == 'ensure':
@@ -952,11 +772,7 @@ def main(argv=None):
         return serve(daemon)
     if args.command == 'status':
         return status(daemon, args.json)
-    if args.command == 'wait':
-        return wait(daemon, args.commits)
-    if args.command == 'pack':
-        return pack(daemon, args.profile, args.local, args.beta)
-    return release(daemon, args.profile)
+    return pack(daemon, args.profile, args.local, args.beta)
 
 
 if __name__ == '__main__':

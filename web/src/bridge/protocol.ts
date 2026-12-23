@@ -5,42 +5,30 @@ import type { AppActionName, DragGrantKind, PermissionKind, ServiceId, ShellPlat
 import type { FileAdopt } from './adopt';
 import type { AppInfo } from './appInfo';
 import type { AvatarOps } from './avatar';
-import type { CameraOps } from './camera';
 import type { CardsOps } from './cards';
 import type { CharacterOps, MocapOps, MotionOps } from './character';
 import type { ComponentsOps } from './components';
-import type { ComputerUseOps } from './computerUse';
 import type { AnnotateOps, DesktopOps, DesktopWindowOps, GlassRect, Region } from './desktop';
-import type { GuideOps } from './guide';
 import type { LogsOps } from './logs';
 import type { MmdOps } from './mmd';
-import type { OnboardingOps } from './onboarding';
-import type { PermissionState, SystemSettingsPane } from './permissions';
-import type { PhotoOps } from './photo';
-import type { GrantOps } from './grant';
-import type { ResizeOps } from './resize';
 import type { ServicesOps } from './services';
 import type { SettingsOps } from './settings';
 import type { StackPayload } from './stackCards';
+import type { CameraOps, GrantOps, PhotoOps, ResizeOps } from './overlays';
 import type { RuntimeSnapshot } from './runtimeSnapshot';
 
 export type { AppInfo };
 export type * from './avatar';
 export type * from './avatarDetails';
 export type * from './mmd';
-export type * from './camera';
 export type * from './cards';
 export type * from './character';
 export type * from './components';
-export type * from './computerUse';
 export type * from './desktop';
-export type * from './grant';
-export type * from './guide';
 export type * from './modSettings';
 export type * from './motionChain';
 export type * from './motionOverrides';
-export type * from './onboarding';
-export type * from './permissions';
+export type * from './overlays';
 export type * from './runtimeSnapshot';
 export type * from './services';
 export type * from './settings';
@@ -61,6 +49,37 @@ export interface Capabilities {
   voiceInput: boolean;
   /** This launch manages the Windows desktop shortcut icon (false on macOS, portable builds and `--config` launches). */
   desktopShortcut: boolean;
+}
+
+export type PermissionState = 'granted' | 'denied' | 'notDetermined' | 'unsupported';
+
+/** System settings panes the UI can open: every permission plus login items. */
+type SystemSettingsPane = PermissionKind | 'loginItems';
+
+interface ComputerUseOps {
+  state(): Promise<ComputerUseState>;
+  stop(): Promise<void>;
+  onState(cb: (s: ComputerUseState) => void): Unsubscribe;
+}
+
+/** The page tours the user finished or skipped, by tour id; config.json's `guide_seen`. */
+interface GuideState {
+  seen: string[];
+}
+
+export interface GuideOps {
+  state(): Promise<GuideState>;
+  /** Adds the tour to `seen`. */
+  mark(id: string): Promise<GuideState>;
+}
+
+/** 1 角色, 2 对话, 3 声音, 4 完成. */
+export type OnboardingStep = 1 | 2 | 3 | 4;
+
+interface OnboardingOps {
+  /** Marks onboarding_done and closes the guide; `completed` (完成, not 跳过引导) opens 主页 and has her greet. Rejects when
+   *  config.json cannot be written. */
+  finish(completed: boolean): Promise<null>;
 }
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';

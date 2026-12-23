@@ -1,5 +1,6 @@
 """gate_daemon.py on a temporary git repo whose tools/qa/gate.py is a stub driven by $GATE_STUB_CTL."""
 import contextlib
+import datetime
 import io
 import json
 import os
@@ -16,19 +17,24 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gate_daemon  # noqa: E402
 import source_fingerprint  # noqa: E402
 
+real_utc = gate_daemon.utc
 DAEMON = Path(__file__).resolve().parent / 'gate_daemon.py'
 RELEASE = Path(__file__).resolve().parents[1] / 'release'
 FIFO = Path(__file__).resolve().parents[1] / 'platform/fifo_lock.py'
 
 # Fails every suite named in <checkout>/broken.
-STUB = '''import json, os, subprocess, sys
+STUB = '''import json, os, signal, subprocess, sys, time
 from pathlib import Path
 a = sys.argv[1:]
+signal.signal(signal.SIGTERM, lambda *_: os._exit(143))
 opt = lambda k: a[a.index(k) + 1] if k in a else None
 checkout, logs = Path(opt('--checkout')), Path(opt('--logs'))
 head = subprocess.run(['git', '-C', str(checkout), 'rev-parse', 'HEAD'], capture_output=True, text=True).stdout.strip()
 with open(Path(os.environ['GATE_STUB_CTL'], 'calls.jsonl'), 'a') as f:
     f.write(json.dumps(dict(argv=a, head=head)) + '\\n')
+end = time.monotonic() + 20
+while Path(os.environ['GATE_STUB_CTL'], 'hold').exists() and time.monotonic() < end:
+    time.sleep(0.05)
 red = (checkout / 'broken').read_text().split() if (checkout / 'broken').exists() else []
 logs.mkdir(parents=True, exist_ok=True)
 (logs / 'gate-receipt.json').write_text(json.dumps(dict(profile=opt('--profile'), skipped_suites=[], suites=[
@@ -97,6 +103,7 @@ class GateDaemonTest(unittest.TestCase):
         self.addCleanup(path.stop)
         self.c0 = self.commit('base')
         self.daemon = gate_daemon.Daemon(self.repo)
+        self.at(2)
 
     def git(self, *args):
         return subprocess.run(['git', '-C', str(self.repo), *args], check=True, capture_output=True,
@@ -116,25 +123,79 @@ class GateDaemonTest(unittest.TestCase):
         path = self.ctl / 'calls.jsonl'
         return [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines()] if path.exists() else []
 
-    def green(self):
-        return self.git('rev-parse', '--verify', '-q', 'refs/endfield/green')
+    def profiles(self):
+        return [call['argv'][1] for call in self.calls()]
 
-    def test_green_moves_to_a_passing_main_and_stays_there_when_a_later_main_is_red(self):
+    def ref(self, name):
+        return gate_daemon.rev(self.repo, name)
+
+    def at(self, hour, days=0):
+        """Sets the runner's clock to hour of today, or days later."""
+        moment = datetime.datetime.now().astimezone().replace(hour=int(hour), minute=int(hour % 1 * 60)) + datetime.timedelta(days=days)
+        for name, value in (('now', lambda: moment), ('utc', lambda m=None: real_utc((m or moment).astimezone(datetime.timezone.utc)))):
+            patch = mock.patch.object(gate_daemon, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def idle(self, seconds):
+        patch = mock.patch.object(gate_daemon, 'idle_seconds', seconds if callable(seconds) else lambda: seconds)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_the_whole_commit_profile_runs_once_a_night_and_a_red_one_shows_in_status_and_takes_green_away(self):
         self.daemon.tick()
-        self.assertEqual((self.calls()[0]['head'], self.green()), (self.c0, self.c0))
+        self.assertEqual((self.calls()[0]['head'], self.ref(gate_daemon.GREEN)), (self.c0, self.c0))
+        self.assertIn('--no-cache', self.calls()[0]['argv'])
         c1 = self.commit_file('broken', 'agentd', 'Break agentd')
+        self.at(23)
         self.daemon.tick()
-        self.assertEqual((self.git('rev-parse', 'main'), self.green()), (c1, self.c0))
-        self.assertEqual(gate_daemon.verdict(self.daemon, c1, [c1])[0], 1)
+        self.assertEqual(len(self.calls()), 1)
+        self.at(1.5, days=1)
+        self.daemon.tick()
+        self.daemon.tick()
+        # Once with the rerun, which reuses what passed.
+        self.assertEqual([(call['head'], '--no-cache' in call['argv']) for call in self.calls()[1:]], [(c1, True), (c1, False)])
+        self.assertIsNone(self.ref(gate_daemon.GREEN))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            gate_daemon.status(self.daemon, False)
+        self.assertRegex(out.getvalue(), f'(?m)^daily: {c1[:12]} FAIL .*: agentd; last PASS {self.c0}$')
 
-    def test_the_mac_profile_waits_for_an_idle_mac(self):
-        for idle in (10, None):
-            with self.subTest(idle=idle), mock.patch.object(gate_daemon, 'idle_seconds', lambda: idle):
-                self.commit_file('one', str(idle), f'idle {idle}')
-                self.daemon.tick()
+    def test_the_mac_profile_starts_once_a_night_while_nobody_uses_the_mac(self):
+        self.daemon.tick()
+        for hour, idle in ((0.5, 9999), (12, 9999), (23, 9999), (2, 10), (2, None)):
+            with self.subTest(hour=hour, idle=idle):
+                self.at(hour)
+                self.idle(idle)
                 self.daemon.mac_tick(threading.Event())
-                self.assertNotIn('mac', [c['argv'][1] for c in self.calls()])
-                self.assertIsNone(self.daemon.load().get('mac_verified'))
+                self.assertNotIn('mac', self.profiles())
+        self.idle(9999)
+        self.at(2)
+        self.daemon.mac_tick(threading.Event())
+        self.assertEqual((self.profiles().count('mac'), self.ref(gate_daemon.GREEN_MAC)), (1, self.c0))
+        c1 = self.commit_file('one', '1', 'one')
+        self.git('update-ref', gate_daemon.GREEN, c1)
+        self.at(4)
+        self.daemon.mac_tick(threading.Event())
+        self.assertEqual(self.profiles().count('mac'), 1)
+        self.at(2, days=1)
+        self.daemon.mac_tick(threading.Event())  # before that night's commit profile
+        self.assertEqual(self.profiles().count('mac'), 1)
+        self.daemon.tick()
+        self.daemon.mac_tick(threading.Event())
+        self.assertEqual((self.profiles().count('mac'), self.ref(gate_daemon.GREEN_MAC)), (2, c1))
+
+    def test_input_stops_a_mac_run_which_goes_on_when_the_mac_is_idle_again(self):
+        self.daemon.tick()
+        (self.ctl / 'hold').touch()
+        # Somebody touches the mouse once the run has started.
+        self.idle(lambda: 0 if 'mac' in self.profiles() else 9999)
+        self.daemon.mac_tick(threading.Event())
+        self.assertEqual((self.profiles().count('mac'), self.daemon.load().get('mac'), self.ref(gate_daemon.GREEN_MAC)), (1, None, None))
+        (self.ctl / 'hold').unlink()
+        self.idle(9999)
+        self.daemon.mac_tick(threading.Event())
+        self.assertEqual((self.profiles().count('mac'), self.ref(gate_daemon.GREEN_MAC)), (2, self.c0))
 
     WIN_DOC = {'suites': {}, 'profiles': {'win-ci': {'phases': [
         {'lanes': [['win-sync', 'protocol-win'], ['helper-win']]}, {'lanes': [[{'suites': ['electron-e2e-win']}]]}]}}}
@@ -189,20 +250,29 @@ class GateDaemonTest(unittest.TestCase):
         path.start()
         self.addCleanup(path.stop)
 
-    def test_pack_with_a_profile_whose_gate_fails_builds_nothing(self):
+    def test_a_pack_for_publishing_needs_every_check_and_a_local_one_none(self):
         self.write('broken', 'web')
         self.electron_pack()
-        profile = self.tmp / 'electron.json'
-        profile.write_text(json.dumps(dict(character_catalog='characters/library/current.json', ui_art=None)), encoding='utf-8')
-        self.assertEqual(gate_daemon.pack(self.daemon, profile), 1)
+        self.assertEqual(gate_daemon.pack(self.daemon), 1)
+        self.assertEqual(self.calls(), [])  # the Windows checks are missing, and only the runner makes them
+        self.git('update-ref', gate_daemon.GREEN_WIN, 'main')
+        self.assertEqual(gate_daemon.pack(self.daemon), 1)
+        self.assertEqual(set(self.profiles()), {'commit'})
         self.assertFalse((self.ctl / 'built').exists())
+        self.assertEqual(gate_daemon.pack(self.daemon, local=True), 0)
+        self.assertTrue((self.ctl / 'built').exists())
+        (self.repo / 'broken').unlink()
+        tip = self.commit('Repair web')
+        self.git('update-ref', gate_daemon.GREEN_WIN, tip)
+        self.assertEqual(gate_daemon.pack(self.daemon), 0)
+        self.assertEqual((self.ref(gate_daemon.GREEN), self.ref(gate_daemon.GREEN_MAC)), (tip, tip))
 
     def test_pack_prunes_only_beside_the_release_it_kept(self):
         self.electron_pack()
         self.write('app/' + 'build_app.sh', 'mkdir -p app/build/releases/old out/old "out/new/Agentic Complex.app"\n'
                                             'echo "{\\"release_ready\\": true, \\"app\\": \\"$PWD/out/new/Agentic Complex.app\\"}"\n')
         self.commit('Build into out')
-        self.assertEqual(gate_daemon.pack(self.daemon), 0)
+        self.assertEqual(gate_daemon.pack(self.daemon, local=True), 0)
         self.assertEqual(sorted(p.name for p in (self.daemon.pk / 'out').iterdir()), ['new'])
         self.assertTrue((self.daemon.pk / 'app/build/releases/old').is_dir())
 

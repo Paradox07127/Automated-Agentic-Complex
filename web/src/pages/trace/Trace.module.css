@@ -30,7 +30,7 @@
   gap: var(--ef-sec-gap);
   height: 100%;
   padding: var(--ef-sp-16) var(--ef-page-pad);
-  animation: view-in var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
+  animation: var(--rise-in) var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
 }
 
 .turns > *,
@@ -45,13 +45,6 @@
 
 .logs {
   grid-template-columns: clamp(196px, 17vw, 244px) minmax(0, 1fr);
-}
-
-@keyframes view-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
 }
 
 .num {

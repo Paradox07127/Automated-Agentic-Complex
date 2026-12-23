@@ -54,7 +54,8 @@ export function optionLabel(key: string, value: string): string {
 const CHARACTER = SETTINGS.findIndex((s) => s.id === 'beh.sit');
 export const ROWS: readonly Setting[] = [
   ...SETTINGS.slice(0, CHARACTER),
-  ...PLUGINS.map((p): Setting => ({ key: `plugins.${p.id}`, id: `plugins.${p.id}`, kind: 'toggle', default: p.default, restart: 'backend' })),
+  ...PLUGINS.map((p): Setting => ({ key: `plugins.${p.id}`, id: `plugins.${p.id}`, kind: 'toggle', default: p.default,
+    ...(p.id === 'dance' ? { restart: 'none', live: 'agentd' } : { restart: 'backend' }) })),
   ...SETTINGS.slice(CHARACTER),
 ];
 

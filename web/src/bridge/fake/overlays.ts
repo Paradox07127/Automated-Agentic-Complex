@@ -1,10 +1,7 @@
 // What the fake bridge shows on the 调整镜头, 调整大小, 拍照, annotation, 拖进系统设置 and 桌面打牌 pages, which native fills with its own state.
-import type { CameraOps, CameraOverlayState, CameraValue } from '../camera';
+import type { CameraOps, CameraOverlayState, CameraValue, GrantOps, PhotoOverlayState, ResizeOps, ResizeOverlayState } from '../overlays';
 import type { CardsOps, CardsSeat } from '../cards';
-import type { GrantOps } from '../grant';
-import type { PhotoOverlayState } from '../photo';
 import type { AnnotateOps, AnnotateOverlayState, Region } from '../desktop';
-import type { ResizeOps, ResizeOverlayState } from '../resize';
 import type { GrantGuideState } from '../../../../protocol/ui-bridge/shell.mts';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 

@@ -3,7 +3,9 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider, typ
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { readRunningTasks } from '../../src/pages/character/api';
 import { ChatGate } from '../../src/pages/chat/Gate';
+import { ChatPage } from '../../src/pages/chat/Page';
 import { MemoryPage } from '../../src/pages/memory/Page';
 import { OverviewGate } from '../../src/pages/overview/Gate';
 import { TasksGate } from '../../src/pages/tasks/Gate';
@@ -21,16 +23,16 @@ afterEach(() => {
   window.location.hash = '';
 });
 
-/** The page's agentd requests and feed subscriptions once it has settled, and its 已关闭 board. */
-async function open(Page: RouteComponent, board: string) {
+/** The page's agentd requests and feed subscriptions once it has settled, and the part named `name`: its 已关闭 board unless `role` says another. */
+async function open(Page: RouteComponent, name: string | RegExp, role = 'status') {
   const { agentd, feed } = window.agenticComplex!;
   const requests = vi.spyOn(agentd, 'request');
   const feeds = vi.spyOn(feed, 'subscribe');
   const router = createRouter({ routeTree: createRootRoute({ component: Page }), history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
   render(<RouterProvider router={router} />, { wrapper: WithQuery });
-  const status = await screen.findByRole('status', { name: board });
+  const part = await screen.findByRole(role, { name });
   await act(async () => new Promise((r) => setTimeout(r, 50)));
-  return { status, reads: requests.mock.calls.map(([m, p]) => `${m} ${p}`), feeds: feeds.mock.calls.length };
+  return { part, reads: requests.mock.calls.map(([m, p]) => `${m} ${p}`), feeds: feeds.mock.calls.length };
 }
 
 it.each([
@@ -39,11 +41,11 @@ it.each([
   ['对话', ChatGate, 'AI 对话', 'plugins.light_ai'],
 ])('%s', async (_, Gate, board, item) => {
   setPlugins({ 'plugins.light_ai': false, 'plugins.harness_bridge': false });
-  const { status, reads, feeds } = await open(Gate, board);
-  expect(status.textContent).toContain('已关闭');
+  const { part, reads, feeds } = await open(Gate, board);
+  expect(part.textContent).toContain('已关闭');
   expect(reads).toEqual([]);
   expect(feeds).toBe(0);
-  fireEvent.click(within(status).getByRole('button', { name: /前往开启/ }));
+  fireEvent.click(within(part).getByRole('button', { name: /前往开启/ }));
   expect(new URLSearchParams(window.location.hash.split('?')[1]).get('item')).toBe(item);
 });
 
@@ -51,4 +53,32 @@ it('记忆 with AI 对话 off still reads the facts already stored, and no conso
   setPlugins({ 'plugins.light_ai': false });
   const { reads } = await open(MemoryPage, 'AI 对话');
   expect(reads.filter((r) => /\/memory|\/summary\/runs/.test(r))).toEqual(['GET /memory']);
+});
+
+// `/agent/interactions` is AI 对话's (PendingReads): a reply may wait for an approval with 派发任务 off.
+const OFF_READS = /^\w+ \/(agent\/(tasks|runs)|tasks|schedules|observation|memory\/tasks)(\/|\?|$)/;
+
+it('对话 with the plug-ins at their defaults reads nothing of 派发任务与定时任务, 屏幕感知 or 日报与简报', async () => {
+  const { reads } = await open(ChatPage, '消息', 'region');
+  expect(reads.length).toBeGreaterThan(0);
+  expect(reads.filter((r) => OFF_READS.test(r))).toEqual([]);
+});
+
+it('记忆 with the plug-ins at their defaults reads nothing of them either, and opens on 档案 with 项目 and 回顾 已关闭', async () => {
+  const { reads } = await open(MemoryPage, /^档案/, 'button');
+  expect(reads.length).toBeGreaterThan(0);
+  expect(reads.filter((r) => OFF_READS.test(r))).toEqual([]);
+  expect(screen.getByRole('tab', { name: /^档案/ }).getAttribute('aria-selected')).toBe('true');
+  for (const [name, off] of [['项目', '每日简报'], ['回顾', '屏幕感知']] as const) {
+    fireEvent.click(screen.getByRole('tab', { name }));
+    expect(within(await screen.findByRole('status', { name: off })).getByText('已关闭')).toBeTruthy();
+  }
+  const { calls } = vi.mocked(window.agenticComplex!.agentd.request).mock;
+  expect(calls.filter(([m, p]) => OFF_READS.test(`${m} ${p}`))).toEqual([]);
+});
+
+it('a character switch asks 派发任务与定时任务 for no running tasks while it is off', async () => {
+  const requests = vi.spyOn(window.agenticComplex!.agentd, 'request');
+  expect(await readRunningTasks()).toEqual([]);
+  expect(requests).not.toHaveBeenCalled();
 });

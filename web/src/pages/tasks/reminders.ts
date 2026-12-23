@@ -5,7 +5,6 @@ import { AgentdCallError, get, post, seg } from '../../bridge/agentd';
 import { failureText } from '../../domain/errorText';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import i18next from '../../i18n';
-import type { DemoState } from '../../shell/demo';
 import { toast } from '../../shell/toast';
 import type { WireCommitment } from '../overview/wire';
 import { dayText, toolLabel, triggerText } from './schedules';
@@ -13,12 +12,11 @@ import { dayText, toolLabel, triggerText } from './schedules';
 /** One sentence for a failed call; a rejection that never reached agentd reads as not sent. */
 const failText = (e: unknown) => failureText(e instanceof AgentdCallError ? e : { status: 0 }).text;
 
-export function useReminders(state: DemoState | null, enabled: boolean) {
+export function useReminders(enabled: boolean) {
   return useQuery<WireCommitment[], Error>({
-    queryKey: ['reminders', state],
-    enabled: enabled && state !== 'loading',
+    queryKey: ['reminders'],
+    enabled,
     queryFn: async () => {
-      if (state === 'empty') return [];
       const res = await get<{ commitments: WireCommitment[] }>('/commitments?state=armed').catch((e: unknown) => {
         throw new Error(failText(e), { cause: e });
       });
@@ -40,14 +38,14 @@ export function reminderWhen(c: WireCommitment, now: number): string {
 }
 
 /** 取消: POST /commitments/{id}/cancel, then the row leaves the list; each outcome is a toast. */
-export function useReminderCancel(state: DemoState | null) {
+export function useReminderCancel() {
   const client = useQueryClient();
   const [busy, setBusy] = useState<readonly string[]>([]);
   const cancel = async (c: WireCommitment) => {
     setBusy((b) => [...b, c.id]);
     try {
       await post(`/commitments/${seg(c.id)}/cancel`);
-      client.setQueryData<WireCommitment[]>(['reminders', state], (l) => l?.filter((x) => x.id !== c.id));
+      client.setQueryData<WireCommitment[]>(['reminders'], (l) => l?.filter((x) => x.id !== c.id));
       toast(i18next.t('tasks:reminders.cancelled', { text: c.text }));
     } catch (e) {
       // 409: it went off or was settled meanwhile; 404: it was deleted. Either way the list on screen is stale.

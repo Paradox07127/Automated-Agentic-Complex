@@ -5,7 +5,7 @@ import type { SettingValue } from '../../bridge';
 import { getBridge } from '../../bridge';
 import i18next from '../../i18n';
 import type { Toast } from '../../shell/feedback';
-import { Btn, DevMark, EffectTag, Fold, OrbitPad, Pill, Select, SRow, Switch, type OrbitAxis } from '../../ui';
+import { Btn, DevMark, Fold, OrbitPad, Pill, Select, SRow, Switch, type OrbitAxis } from '../../ui';
 import type { Native, SchemaRow } from '../settings/native';
 import { SettingsCtx } from '../settings/ctx';
 import { DEV_ROWS, rowOf, useRowShown } from '../settings/registry';
@@ -85,7 +85,11 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
             <>
               {waits && (
                 <span className={styles.marks}>
-                  <EffectTag />
+                  <span className={styles.waits} data-stub="EffectTag" title={i18next.t('ui:effectTag.character.pendingTitle')}>
+                    <span aria-hidden="true">⟳</span>
+                    {i18next.t('ui:effectTag.character.name')}
+                    <span className={styles.waitsNote}>│ {i18next.t('ui:effectTag.pending')}</span>
+                  </span>
                 </span>
               )}
               {DEV_ROWS.has(id) && <DevMark />}

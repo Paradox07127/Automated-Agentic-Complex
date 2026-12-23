@@ -17,8 +17,6 @@ export function startInstalls(o: {
   changed(installs: StartInstalls): void;
   restart(id: string): void;
 }): { run(live: () => boolean): Promise<void>; told(): void; ended(data: string): void } {
-  /** Installed or removed since agentd started. */
-  let due: string | null = null;
   /** Not begun again in this launch: why, null once canceled or told. */
   const ended = new Map<string, StartInstalls[string] | null>();
   const tell = (under: StartInstalls = {}) =>
@@ -27,7 +25,6 @@ export function startInstalls(o: {
   return {
     /** Once an agentd runs; `live` is false when that one has ended, whose downloads the next run begins again. */
     async run(live) {
-      due = null;
       const used = o.used(), saved = o.saved();
       if (used === null) return;
       for (const { id } of used) ended.delete(id);
@@ -57,14 +54,10 @@ export function startInstalls(o: {
         await o.wait(POLL_MS);
       }
     },
-    /** agentd's `components_changed`. A restart ends every download, so it waits for the last; the mocap service is started when used. */
+    /** agentd's `components_changed`; the mocap service is started when used. */
     ended(data) {
       const e = parseJson(data);
-      if (!isObject(e)) return;
-      if (e.changed === true && e.id !== MOCAP_SERVICE) due = String(e.id);
-      if (due === null || e.running === true) return;
-      o.restart(due);
-      due = null;
+      if (isObject(e) && e.changed === true && e.id !== MOCAP_SERVICE) o.restart(String(e.id));
     },
     /** The window that showed the failures is gone. */
     told() {

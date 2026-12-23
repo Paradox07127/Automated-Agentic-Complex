@@ -38,6 +38,12 @@ const VOICE_SERVICES = Object.values(VOICE_SERVICE).filter((id) => id !== null);
 /** Whether service `id` is in use: of the voice records only the one `provider` speaks through is. */
 export const serviceInUse = (id: ServiceId, provider: VoiceProvider): boolean => !VOICE_SERVICES.includes(id) || VOICE_SERVICE[provider] === id;
 
+/** Whether an agentd that runs with `running` sends to a service that `saved` turned off, moved or left for another. */
+export const leavesService = (running: Config, saved: Config): boolean => SERVICE_IDS.some((id) => {
+  const [had, has] = [running, saved].map((c) => (serviceInUse(id, c.voiceProvider) && c.services[id].mode !== 'off' ? c.services[id].url : null));
+  return had !== null && had !== has;
+});
+
 /** The port written in `url`; null when there is none or it does not parse. */
 export function servicePort(url: string): number | null {
   const port = URL.parse(url)?.port ?? '';
@@ -167,7 +173,6 @@ export interface Config extends ConfigPaths {
   agentdStateDir: string;
   /** `services`, each id it leaves out at its default. */
   services: Record<ServiceId, ServiceRecord>;
-  devResources: string | null;
   /** agentd's `--component-index`; null leaves the launch's default. */
   componentsIndex: string | null;
   /** The keys read at their defaults because their values did not hold, and a library that could not be read. */
@@ -304,15 +309,9 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
     voiceProvider: optional(o, 'voice_provider', voiceProvider, warnings) ?? defaults.voice_provider as VoiceProvider,
     agentdStateDir: optional(o, 'agentd_state_dir', str, warnings) ?? ctx.agentdStateDir,
     services: optional(o, 'services', services(warnings), warnings) ?? SERVICE_DEFAULTS,
-    devResources: optional(o, 'dev_resources', str, warnings) ?? null,
     componentsIndex: optional(o, 'components_index', indexUrl, warnings) ?? null,
     warnings,
   };
-}
-
-/** The agentd the supervisor starts: the dev directory's with `dev_resources`, else `agentd_dir`. */
-export function launchAgentdDir(config: Config): string {
-  return config.devResources === null ? config.agentdDir : `${config.devResources}/runtime/agentd`;
 }
 
 /**

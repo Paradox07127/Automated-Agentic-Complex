@@ -1,5 +1,52 @@
-/* 动作库 on the training room: the tools (or the 多选 bar), then one dark row per motion, 5 px apart. 动作开关 (MotionSwitches) in MotionTable.tools.css. */
-@import './MotionTable.tools.css';
+/* 动作库 on the training room: the tools (or the 多选 bar), then one dark row per motion, 5 px apart. */
+
+/* 动作库 tools over the rows: the search capsule taking the free width, the source filter, 多选 and 导入…; the 多选 bar in their place. */
+.bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ef-sp-8);
+}
+
+/* In a narrow panel the search takes a line of its own and the rest wraps under it. */
+.q {
+  flex: 1 1 132px;
+  min-width: 0;
+}
+
+.multi {
+  flex: none;
+}
+
+/* 动作开关: the section chips, the rows scrolling under them, the foot line at the bottom of the pane. */
+.sw {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ef-sp-8);
+  min-height: 0;
+}
+
+.chips {
+  flex: none;
+}
+
+/* Positioned: a section's offsetTop, which the chips jump to, counts from here. */
+.rules {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  margin-bottom: var(--ef-sp-8);
+  overflow-y: auto;
+}
+
+.grp {
+  display: flex;
+  flex-direction: column;
+}
 
 .mt {
   display: flex;
@@ -45,4 +92,19 @@
   .r {
     contain-intrinsic-height: 34px;
   }
+}
+
+/* 必需 in a switch row (.cr-req): a 110 × 25 capsule, white at 10 % with white ink at 70 %. */
+.req {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 110px;
+  height: 25px;
+  border-radius: var(--ef-r-seg);
+  background: var(--ef-k-w10);
+  color: var(--ef-k-w70);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 1 var(--ef-font-sans);
+  white-space: nowrap;
 }

@@ -330,7 +330,9 @@ class OrchestrationTurn:
         server = c.server
         gate = server.gate
         if 'proactive_speech' in args:
-            apply_config_changes(c, {'proactive_speech': args['proactive_speech']})
+            result = apply_config_changes(c, {'proactive_speech': args['proactive_speech']})
+            if 'error' in result:
+                return result
         if 'quiet_enabled' in args or 'quiet_ranges' in args:
             on, ranges = gate.quiet_settings
             server.set_quiet_hours(args.get('quiet_enabled', on), args.get('quiet_ranges', ranges))

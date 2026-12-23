@@ -6,7 +6,7 @@ import type { Go } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import { Btn } from '../../ui';
-import { KIND_LABEL, requestKey } from '../overview/pending';
+import { KIND_LABEL, requestKey } from '../../features/approval';
 import styles from './Disc.module.css';
 
 type Approval = PendingItem & { kind: 'approval' };

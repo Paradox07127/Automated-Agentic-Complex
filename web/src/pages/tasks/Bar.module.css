@@ -38,3 +38,43 @@
 :global([data-theme='light']) .tip {
   color: var(--ef-k-b60);
 }
+
+/* Key hint (.a-hint): the key cap, then what it does in 12 px at 60 % white (55 % black on a light page); no plate. */
+.hint {
+  composes: hit from '../../ui/Parts.module.css';
+  all: unset;
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ef-sp-6);
+  padding: 0 var(--ef-sp-10);
+  color: var(--ef-k-w60);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 18px var(--ef-font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.hint:focus-visible {
+  outline: 3px double var(--ef-focus);
+  outline-offset: 2px;
+}
+
+/* Chinese and Japanese glyphs draw high in their line: the cap and the words a pixel lower put their ink in the middle. */
+.hint:is(:lang(zh), :lang(ja)) {
+  box-sizing: border-box;
+  height: 18px;
+  padding-top: var(--ef-sp-2);
+}
+
+:global([data-theme='light']) .hint {
+  color: var(--ef-k-b60);
+}
+
+.hint:hover {
+  color: var(--ef-hud-ink);
+}
+
+:global([data-theme='light']) .hint:hover {
+  color: var(--ef-text-1);
+}

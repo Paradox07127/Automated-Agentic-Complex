@@ -20,7 +20,7 @@ import i18next from '../../i18n';
 import type { ToastOptions } from '../../shell/toast';
 import type { SettingsModel } from './model';
 import type { AppActionName } from '../../../../protocol/ui-bridge/shell.mts';
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 
 
 export interface LocalKernel {
@@ -42,7 +42,8 @@ export const saveLiveKey = (body: { api_key: string } | { clear_key: true }) => 
 export const testLiveConnection = () => post<LiveTestResponse>('/live/test');
 export const liveState = () => get<LiveStateResponse>('/live/state');
 
-export const readModels = () => get<WireModelSettings>('/model/settings');
+/** The one cache entry for `GET /model/settings`. */
+export const MODELS_QUERY = queryOptions({ queryKey: ['settings', 'models'], queryFn: () => get<WireModelSettings>('/model/settings') });
 export const saveModels = (body: Record<string, unknown>) => post<WireModelSettings>('/model/settings', body);
 export const testModels = () => post<WireModelTest>('/model/test', {});
 

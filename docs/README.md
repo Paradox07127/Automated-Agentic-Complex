@@ -28,5 +28,5 @@
 ## 源码开发
 
 - [给编码智能体的开发手册](agent-guide.md)：给编码智能体和新贡献者的目录：进程地图、各组件的构建与测试命令、开发控制台、硬规则和排障入口。
-- [开发](development.md)：从公开源码搭建环境、本机开发控制台（Dev Console）、单组件构建与测试、Windows 开发、macOS 开发热部署（`dev_deploy.py`）和公开门禁校验。
+- [开发](development.md)：从公开源码搭建环境、本机开发控制台（Dev Console）、单组件构建与测试、Windows 开发和公开门禁校验。
 - [内核运行时打包](../tools/release/README.md#内核运行时)：随应用打包的 Pi 运行时与依赖锁说明（Codex、Claude Code 与 ACP 使用本机安装的版本）。

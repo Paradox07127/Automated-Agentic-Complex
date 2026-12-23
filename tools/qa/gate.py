@@ -4,7 +4,8 @@
 Usage: gate.py --profile <name> [--checkout <dir>] [--logs <dir>] [--only a,b | --changed <base>] [--no-cache]
 --only also runs the suites those require. --changed runs the suites whose paths hold a file changed since <base>, or
 modified after it where git ignores the path; a changed file that no suite and no_suite lists runs the full profile, and
-so does no change unless the profile sets "empty_changes": "none". --no-cache reads no stored result.
+so does no change unless the profile sets "empty_changes": "none". A text file ("text", and an i18n table with the keys it
+had) reaches only the suite text. --no-cache reads no stored result.
 Prints each suite's result lines in profile order, `receipt: <path>` and GATE PASS or GATE FAIL; exits 1 on failure.
 
 suites.json: a profile with "from" takes that profile's phases, "swap" replacing suites. private/suites.json, when there,
@@ -318,7 +319,24 @@ def reads(suite, path):
 IMAGES = ('.png', '.jpg', '.jpeg', '.gif', '.webp')
 
 
-def select(doc, changed, profile=None):
+def reworded(repo, base, changed):
+    """The changed i18n tables that have the keys they had at base, and their generated types when all of them do."""
+    def keys(node):
+        return {key: keys(value) for key, value in node.items()} if isinstance(node, dict) else None
+
+    def table(text):
+        try:
+            return keys(json.loads(text))
+        except ValueError:
+            return None
+    tables = [path for path in changed if re.fullmatch(r'protocol/i18n/[^/]+/[^/]+\.json', path)]
+    base = git(repo, 'merge-base', base, 'HEAD')
+    same = {path for path in tables if (old := table(git(repo, 'show', f'{base}:{path}'))) is not None
+            and Path(repo, path).is_file() and table(Path(repo, path).read_text(encoding='utf-8')) == old}
+    return same | ({'protocol/i18n/resources.d.ts'} if tables and len(same) == len(tables) else set())
+
+
+def select(doc, changed, profile=None, reworded=()):
     """(ids of the suites the changed files reach and require, None) or (None, why the full profile runs)."""
     if not changed:
         return None, 'no changed files'
@@ -328,6 +346,9 @@ def select(doc, changed, profile=None):
     suites = doc['suites']
     picked = {sid for sid, suite in suites.items() if 'paths' not in suite or '.' in suite['paths']}
     for path in changed:
+        if path in reworded or _under(path, doc.get('text', [])) or Path(path).name.startswith('README'):
+            picked.add('text')
+            continue
         hit = {sid for sid, suite in suites.items() if reads(suite, path)}
         # An image outside every suite's paths is a screenshot a session left, not an input.
         if not hit and not _under(path, doc.get('no_suite', [])) and not path.lower().endswith(IMAGES):
@@ -647,11 +668,6 @@ def evaluate(suite, output, code, modules=None):
     return SuiteResult(suite['id'], lines, 'PASS' if passed else 'FAIL', code, tests, parsed.get('failures'), skipped)
 
 
-def run_block(block, suites, ctx):
-    with fifo_lock.held(block['lock'], fill(block['label'], ctx), cache_dir(Path(ctx['repo'])).parent):
-        return [dataclasses.replace(run_suite(suite, ctx), lock=block['lock']) for suite in suites]
-
-
 def plan(doc, profile_name, only, only_reason='not in --only'):
     """The profile's phases of lanes of items: ('suite', suite), ('block', block, [suite]) or ('skip', suite, reason, [id])."""
     resolve = lambda sid: delegated(doc['suites'][sid])
@@ -714,13 +730,25 @@ def schedule(phases):
 
 
 def run_profile(phases, ctx, hits=None, finished=None):
-    """(lines, results, skipped suites, passed, seconds per phase); finished gets the results of each item."""
+    """(lines, results, skipped suites, passed, seconds per phase); finished gets each suite's result as it ends."""
     hits, nodes = hits or {}, schedule(phases)
     width = max([1, *map(len, phases)])
     done, running, spans, failed, stopped, abort = {}, {}, {}, set(), {}, None
 
+    def run_one_of(suite, lock=None):
+        if suite['id'] in hits:
+            return hits[suite['id']]
+        result = dataclasses.replace(run_suite(suite, ctx), lock=lock)
+        if finished:
+            finished(result)
+        return result
+
     def run(entry):
-        return [run_suite(entry[1], ctx)] if entry[0] == 'suite' else run_block(entry[1], entry[2], ctx)
+        if entry[0] == 'suite':
+            return [run_one_of(entry[1])]
+        block = entry[1]
+        with fifo_lock.held(block['lock'], fill(block['label'], ctx), cache_dir(Path(ctx['repo'])).parent):
+            return [run_one_of(suite, block['lock']) for suite in entry[2]]
     with ThreadPoolExecutor(width) as pool:
         while len(done) < len(nodes):
             for n, node in enumerate(nodes):
@@ -746,8 +774,9 @@ def run_profile(phases, ctx, hits=None, finished=None):
                 if not left:
                     done[n] = skips
                     failed.update(unmet)
-                elif entry[0] == 'suite' and entry[1]['id'] in hits:
-                    done[n] = [(entry, [hits[entry[1]['id']]])]
+                elif all(suite['id'] in hits for suite in left):
+                    done[n] = skips + [(entry, [hits[suite['id']] for suite in left])]
+                    failed.update(unmet)
                 elif len(running) < width:
                     failed.update(unmet)
                     node['skips'], node['began'] = skips, time.monotonic()
@@ -759,8 +788,6 @@ def run_profile(phases, ctx, hits=None, finished=None):
                     node, results = nodes[n], future.result()
                     spans[n] = (node['began'], time.monotonic())
                     done[n] = node['skips'] + [(node['ran'], results)]
-                    if finished:
-                        finished(results)
                     failed.update(result.id for result in results if result.status == 'FAIL')
                     entry = node['entry']
                     if entry[0] == 'suite' and results[0].status == 'FAIL' and entry[1].get('fatal'):
@@ -955,8 +982,8 @@ def private_test_files(repo):
 
 def cache_keys(doc, phases, repo, ctx, tools, *, inputs=None, index=None, digests=None, host=False):
     """{suite id: key} of the suites whose PASS may be reused; host: the Windows host sees none of the environment."""
-    suites = [e[1] for lanes in phases for items in lanes for e in items
-              if e[0] == 'suite' and e[1].get('paths') and not e[1].get('fatal') and (host or not e[1].get('host'))]
+    suites = [suite for suite in planned(phases)
+              if suite.get('paths') and not suite.get('fatal') and (host or not suite.get('host'))]
     if not suites:
         return {}
     resolved = {s['id']: s for lanes in phases for items in lanes for e in items
@@ -1074,7 +1101,7 @@ def main(argv=None):
                                                         listing('ls-files', '--others', '--exclude-standard'))
                                     for path in output.splitlines() if path}
                                    | private_changes(repo, doc, args.changed))
-            only, full = select(doc, changed_files, args.profile)
+            only, full = select(doc, changed_files, args.profile, reworded(repo, args.changed, changed_files))
             if not changed_files and doc['profiles'][args.profile].get('empty_changes') == 'none':
                 only, full = set(), None
             selection = dict(base=args.changed, changed=changed_files[:200], full=full)
@@ -1116,14 +1143,14 @@ def main(argv=None):
         ended = []
 
         def stopped_keeping(signum, frame):
-            # A mac run gives its slot away so: what passed before is not run again when it holds one again.
+            # The runner stops a mac run when somebody uses this Mac: what passed is not run again when it goes on.
             kill_running()
             if source_fingerprint.compute(repo)[1] == f0:
                 now = cache_keys(doc, phases, repo, ctx, tools, index=clean_index(repo))
                 store_results(ended, keys, folder, origin, {sid for sid, key in keys.items() if now.get(sid) == key})
             os._exit(128 + signum)
         on_stop(stopped_keeping)
-        lines, results, skipped, passed, phases_s = run_profile(phases, ctx, hits, ended.extend)
+        lines, results, skipped, passed, phases_s = run_profile(phases, ctx, hits, ended.append)
         on_stop(stopped)
         ended = time.monotonic()
         lines = head + lines

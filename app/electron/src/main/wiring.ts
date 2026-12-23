@@ -1,6 +1,4 @@
 // The pieces index.ts wires between the renderer link, agentd and the system.
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { type Annotation, type FeedAnnotations, readAnnotations } from '../common/annotations.ts';
 import type { HelperY } from '../common/attention.ts';
 import type { Box } from '../common/c3.ts';
@@ -50,7 +48,7 @@ export function handleAnnotations(e: StreamEvent, overlay: { set(list: Annotatio
   point([...new Set(annotations.flatMap((a) => (a.window_id === undefined ? [] : [a.window_id])).reverse())]);
 }
 
-/** For a `/feed` event: `settings_changed` notifies open pages and shell listeners that agentd updated config.json. */
+/** For a `/feed` event: `settings_changed` tells open pages and shell listeners which settings agentd keeps itself changed. */
 export function handleSettingsChanged(e: StreamEvent, changed: (keys: string[]) => void): void {
   if (e.event !== 'settings_changed') return;
   const { keys } = JSON.parse(e.data) as { keys: string[] };
@@ -64,14 +62,9 @@ export function currentCharacterOf(switcher: { readonly current: string | null }
 }
 
 /** The directory agentic-complex-ui://app/ serves and the UI art beside it (null: inside it): the vite dev server's
- *  checkout, else `<dev_resources>/ui` once a deployment has it, else the packaged web-ui
- *  component's pages, else web/dist with the release profile's art. A packaged app passes a null webDist: root is then null
- *  without its web-ui. */
-export function pagesRoot(o: { devWeb: string | null; webSrc: string; packaged: string | null; webDist: string | null; uiArt: string | null;
-  devResources: string | null; }): { root: string | null; art: string | null } {
+ *  checkout, else the packaged web-ui component's pages, else web/dist with the release profile's art. A packaged app passes a
+ *  null webDist: root is then null without its web-ui. */
+export function pagesRoot(o: { devWeb: string | null; webSrc: string; packaged: string | null; webDist: string | null; uiArt: string | null; }): { root: string | null; art: string | null } {
   if (o.devWeb !== null) return { root: o.webSrc, art: o.packaged === null ? o.uiArt : null };
-  const dev = o.devResources === null ? null : join(o.devResources, 'ui');
-  // dev_deploy.py stages the art into ui/.
-  if (dev !== null && existsSync(dev)) return { root: dev, art: null };
   return { root: o.packaged ?? o.webDist, art: o.packaged === null ? o.uiArt : null };
 }

@@ -214,11 +214,5 @@
 
 /* A new thought, line, reminder or 正在做 phrase fades in instead of swapping in place. */
 .fade {
-  animation: fade-in var(--ef-dur-g-cell-in) var(--ef-ease-g-fade);
-}
-
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
+  animation: var(--fade-in) var(--ef-dur-g-cell-in) var(--ef-ease-g-fade);
 }

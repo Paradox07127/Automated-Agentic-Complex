@@ -17,7 +17,7 @@ from personal.commitments import Commitments
 from daemon import (start_agent, start_behavior, start_character, start_motion, start_observation, start_sessions,
                     start_storage, start_voice)
 from daemon.agentd_server import AgentdServer
-from daemon.arguments import carry_over_silence, parse_args
+from daemon.arguments import carried_silence, carry_over_silence, parse_args
 from daemon.error_record import FILE as ERROR_FILE, ErrorLog, appender
 from daemon.optional import start_optional
 from daemon.remote_services import clear_moved_credentials, ensurer, record_endpoint, service_endpoint
@@ -133,7 +133,7 @@ def main(secret_store=None):
     except NewerStoreError as error:
         refuse(error.code, error)
     store_lock = store_db.lock
-    carry_over_silence(args, store_db)
+    silenced = carried_silence(store_db)
     memory = Memory(store_db, lock=store_lock)
     from models.model_backends import ModelSettings
     from brain.provider import Mouth
@@ -175,7 +175,7 @@ def main(secret_store=None):
         if awareness else None
     server = AgentdServer(("127.0.0.1", args.port), hook_token, ui_token,
                           broker=ApprovalBroker(),
-                          gate=Gate(enabled=args.proactive, interaction=interaction,
+                          gate=Gate(enabled=args.proactive and not silenced, interaction=interaction,
                                     state_scale=lambda: server.state_view.comment_scale(), db=store_db,
                                     db_lock=store_lock),
                           mouth=mouth, events_token=events_token, integration_token=integration_token,
@@ -256,6 +256,8 @@ def main(secret_store=None):
           flush=True)
     derived = [path_of(store.db) for store in (server.tally, server.timeline) if store is not None]
     threading.Thread(target=check_derived, args=(derived,), name="derived-check", daemon=True).start()
+    if silenced and args.privacy_config is not None:
+        threading.Thread(target=carry_over_silence, args=(server, store_db, store_lock), name="carry-silence", daemon=True).start()
     if args.character_catalog is not None:
         threading.Thread(target=Library.prune, args=(args.character_catalog, LOG.info), name="library-prune", daemon=True).start()
     try:

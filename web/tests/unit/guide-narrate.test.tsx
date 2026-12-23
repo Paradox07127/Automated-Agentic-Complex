@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import * as agentd from '../../src/bridge/agentd';
+import { createQueryClient } from '../../src/data/queryClient';
 import { narrator } from '../../src/guide/narrate';
 import { FakeAudio, played } from './fakeAudio';
 
@@ -30,13 +31,13 @@ it.each([['muted', { state: 'configured' }], ['off', { state: 'unavailable' }], 
   'she stays silent while %s',
   async (_, over) => {
     setUp(over);
-    expect(await narrator('a', 1)).toBeNull();
+    expect(await narrator(createQueryClient(), 'a', 1)).toBeNull();
   },
 );
 
 it('plays her line, but not one stopped before its audio came, nor one asked after she is hidden or muted', async () => {
   setUp();
-  const n = (await narrator('a', 1))!;
+  const n = (await narrator(createQueryClient(), 'a', 1))!;
   n.say('一');
   await vi.waitFor(() => expect(played).toHaveLength(1));
   n.say('二');

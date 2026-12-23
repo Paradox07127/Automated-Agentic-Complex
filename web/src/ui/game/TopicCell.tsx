@@ -10,12 +10,29 @@ export interface TopicCellProps extends Omit<HTMLAttributes<HTMLDivElement>, 'ti
   mark?: ReactNode;
   lead?: boolean;
   selected?: boolean;
+  onOpen: () => void;
   ref?: Ref<HTMLDivElement>;
 }
 
-export function TopicCell({ title, sub, tag, time, mark, lead, selected, ...rest }: TopicCellProps) {
+export function TopicCell({ title, sub, tag, time, mark, lead, selected, onOpen, ...rest }: TopicCellProps) {
   return (
-    <div className={styles.card} data-stub="TopicCell" data-selected={selected || undefined} data-lead={lead || undefined} data-theme={selected ? undefined : 'dark'} {...rest}>
+    <div
+      role="button"
+      tabIndex={0}
+      className={styles.card}
+      data-stub="TopicCell"
+      data-selected={selected || undefined}
+      data-lead={lead || undefined}
+      data-theme={selected ? undefined : 'dark'}
+      onClick={onOpen}
+      onKeyDown={(e) => {
+        // Not a key typed in the card's title box.
+        if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+        e.preventDefault();
+        onOpen();
+      }}
+      {...rest}
+    >
       {selected && (
         <>
           <span className={styles.rim} data-g="sel" aria-hidden="true" />

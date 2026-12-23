@@ -81,13 +81,13 @@ test('a config.json that is no JSON is replaced only by a launch that works, whi
   assert.equal(readJSON(configPath).character_catalog, library);
 });
 
-test('an update keeps the user\'s settings and folders, and drops the paths of parts an earlier version wrote', async (t) => {
+test('an update keeps the user\'s settings and folders, and carries over what an earlier version wrote', async (t) => {
   const root = temp(t), app = packagedApp(root);
   const { configPath } = (await preparePackaged(app.options, NO_TOOL))!, { settings_defaulted: _, ...first } = readJSON(configPath);
   const own = { mute: true, share_page_text: true, model_preference: { custom: true }, support_dir: join(root, 'own-support'), agentd_state_dir: join(root, 'own-state') };
-  writeFileSync(configPath, JSON.stringify({ ...first, ...own, python: '/old/python', avatar_app: '/Old.app', missing_components: { renderer: 'componentMissing' }, character_catalog: join(root, 'Deleted.app/current.json') }));
+  writeFileSync(configPath, JSON.stringify({ ...first, ...own, interaction_preset: 'quiet', python: '/old/python', avatar_app: '/Old.app', missing_components: { renderer: 'componentMissing' }, character_catalog: join(root, 'Deleted.app/current.json') }));
   await preparePackaged(app.options, NO_TOOL);
-  assert.deepEqual(readJSON(configPath), { ...first, ...own });
+  assert.deepEqual(readJSON(configPath), { ...first, ...own, interaction_preset: 'balanced', proactive_speech: false });
 });
 
 test('a library tool that hangs past its limit is ended, so the launch goes on', { timeout: 10_000 }, async () => {

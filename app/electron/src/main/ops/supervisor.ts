@@ -5,25 +5,39 @@ import { type ChildState, stateText } from '../../common/agentd.ts';
 import { sleep } from '../../common/sleep.ts';
 import type { PageOps, OpsContext } from './context.ts';
 import type { HelperResults } from '../../common/ops.generated.ts';
-import { SERVICE_IDS, type ServiceId } from '../../../../../protocol/ui-bridge/shell.mts';
+import { type RestartWait, SERVICE_IDS, type ServiceId } from '../../../../../protocol/ui-bridge/shell.mts';
 
-/** `restart` runs at once; `restartSoon` runs it once calls to `restartSoon` pause for `ms`. A `restart` drops a pending
- *  `restartSoon`, so a page's saves and a restart of its own restart agentd once. One per app: every window's saves share it.
- *  `full` is false for a settings save's restart (`restartSoon`, `restart(false)`), which leaves unchanged services running.
- *  `shown` gets what `restartSoon` was asked for, the saved rows or a component, until `over`: agentd runs again or cannot. */
-export function coalescedRestart(run: (full: boolean) => void, shown: (what: string[]) => void, ms = 300):
-{ restart(full?: boolean): void; restartSoon(what: string[]): void; over(kind: string): void } {
-  let timer: ReturnType<typeof setTimeout> | undefined, asked: string[] = [];
-  const restart = (full = true) => { clearTimeout(timer); timer = undefined; run(full); };
-  return { restart,
-    restartSoon: (what) => {
+/** `restart` runs at once; `restartSoon` runs it once calls to `restartSoon` pause for 0.3 s and, unless `now`, nothing in agentd
+ *  is left that it would cut off (`running`, asked again each second). A `restart` takes a pending `restartSoon` with it. One per
+ *  app: every window's saves share it. `full` is false for a restart `restartSoon` runs, which leaves unchanged services
+ *  running. `shown` gets what it was asked for, the saved rows or a component, until `over` (agentd runs again or cannot), and
+ *  what it waits for. */
+export function coalescedRestart(run: (full: boolean) => void, running: () => Promise<RestartWait[]>, shown: (what: string[], waits: RestartWait[]) => void):
+{ restart(): void; restartSoon(what: string[], now?: boolean): void; over(kind: string): void } {
+  let timer: ReturnType<typeof setTimeout> | undefined, asked: string[] = [], waits: RestartWait[] = [];
+  const restart = (full: boolean) => {
+    clearTimeout(timer);
+    timer = undefined;
+    shown(asked, waits = []);
+    run(full);
+  };
+  const due = async () => {
+    const mine = timer, found = await running();
+    // Asked again or restarted meanwhile.
+    if (mine !== timer) return;
+    if (found.length === 0) return restart(false);
+    shown(asked, waits = found);
+    timer = setTimeout(due, 1000);
+  };
+  return { restart: () => restart(true),
+    restartSoon: (what, now = false) => {
       asked = [...new Set([...asked, ...what])];
-      shown(asked);
+      shown(asked, waits);
       clearTimeout(timer);
-      timer = setTimeout(() => restart(false), ms);
+      timer = setTimeout(now ? () => restart(false) : due, 300);
     },
     over: (kind) => {
-      if (timer === undefined && ['running', 'failed', 'portInUse'].includes(kind)) shown(asked = []);
+      if (timer === undefined && ['running', 'failed', 'portInUse'].includes(kind)) shown(asked = [], waits);
     },
   };
 }

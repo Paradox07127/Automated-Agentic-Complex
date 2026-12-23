@@ -99,3 +99,22 @@ it('a reply that ends with no words says the model returned nothing', async () =
   b.emit('line', { line_id: 'line-1', text_delta: '', final: true, conversation_id: C1, error: null, cancelled: false });
   expect(await within(row).findByText(/模型这次没有返回任何内容/)).toBeTruthy();
 });
+
+it('a stored reply with no words shows only once its trace settled as completed, not while it asks the user', async () => {
+  const at = NOW / 1000 - 60;
+  const turn = { event_id: 'e', character_id: 'aster', persona_revision: null, source: 'text', started_at: at, ended_at: at + 2, conversation_id: C1, state: 'completed' };
+  const states: Record<string, string> = { 'line-empty': 'completed', 'line-asks': 'waiting_user' };
+  const stored: MockRoute = { method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 200, body: { before: null, turns: [
+    { ...turn, id: 1, turn_id: 'line-empty', user_text: '第一句', reply: '' },
+    { ...turn, id: 2, turn_id: 'line-asks', user_text: '第二句', reply: '' },
+  ] } }) };
+  const traces: MockRoute = { method: 'GET', path: '/trace/turns', handler: ({ query }) => ({ status: 200, body: {
+    turns: Object.entries(states).filter(([id]) => (query.get('turn_id') ?? id) === id).map(([turn_id, turn_state]) => ({ turn_id, turn_state })),
+  } }) };
+  const b = chatBridge([stored, traces]);
+  const thread = await mountChat('', '第二句');
+  await waitFor(() => expect(within(thread).getAllByText(/模型这次没有返回任何内容/)).toHaveLength(1));
+  states['line-asks'] = 'completed';
+  b.emit('line', { line_id: 'line-asks', text_delta: '', final: true, conversation_id: C1 });
+  await waitFor(() => expect(within(thread).getAllByText(/模型这次没有返回任何内容/)).toHaveLength(2));
+});
