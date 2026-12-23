@@ -521,6 +521,7 @@
       "too_many_files": "There are too many files. Keep only the model and its textures",
       "missing_file": "“{{file}}” is missing. Put it back where it was, then select the whole folder",
       "proportions": "This model’s proportions are too far from a person’s for it to move",
+      "clip_not_finite": "This model’s legs can’t be posed (the numbers came out invalid). Try another model or another base Operator",
       "unreadable": "This file can’t be read"
     },
     "importStage": {

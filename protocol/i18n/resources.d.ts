@@ -4193,6 +4193,7 @@ export interface Resources {
         "too_many_files": "文件太多。请只留下模型和它的贴图",
         "missing_file": "缺少「{{file}}」。请把它放回原来的位置，再选整个文件夹",
         "proportions": "这个模型的身材比例和人差得太远，没法做动作",
+        "clip_not_finite": "这个模型的腿算不出动作（数值出错），请换一个模型或换一个提供动作的角色",
         "unreadable": "这个文件读不了"
       },
       "importStage": {

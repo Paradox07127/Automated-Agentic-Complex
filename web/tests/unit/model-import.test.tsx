@@ -291,6 +291,20 @@ it('names the cause it knows, and keeps the tool\'s words for one it does not', 
   }
 });
 
+it('says a model whose legs cannot be posed needs another model or base, in every language', async () => {
+  const failure = { code: 'unsupported_model:clip_not_finite', detail: 'leftUpperLeg: nan' };
+  expect(importReason(failure)).toEqual({ text: '这个模型的腿算不出动作（数值出错），请换一个模型或换一个提供动作的角色' });
+  try {
+    for (const language of ['en', 'ja']) {
+      await act(() => i18n.changeLanguage(language));
+      expect(importReason(failure)).toEqual({ text: i18n.t('features:character.modelImport.clip_not_finite') });
+      expect(i18n.exists('features:character.modelImport.clip_not_finite', { lng: language, fallbackLng: false })).toBe(true);
+    }
+  } finally {
+    await act(() => i18n.changeLanguage('zh-Hans'));
+  }
+});
+
 function show(url: string, strict = false) {
   window.location.hash = `#${url}`;
   const router = createRouter({ routeTree: createRootRoute({ component: CharacterPage }), history: createMemoryHistory({ initialEntries: [url] }) });
