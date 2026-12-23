@@ -21,7 +21,7 @@ import sys
 
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
-from character_library import LAST, Library, PackageError, read_json, write_json
+from character_library import LAST, Library, PackageError, carry_chains, read_json, write_json
 from infra.platform import lock_file, plain_path
 from motion.zip_import import AUDIO, Failure, classify, extract, fail, placed, walk
 
@@ -405,6 +405,7 @@ def mmd_sync(args):
                     if entry is not None: entry["failures"].pop(package.id, None)
                     result[operation].append(action)
                 bar.counts["done"] = n; bar.show(bar.printed["stage"] if "baked" in operations else "write", SYNC_ENTRIES * n / total)
+            if result["baked"]: carry_chains(current, library.kept_chain_edits(package.id))
             if current is not package:
                 bar.show("publish", SYNC_ENTRIES)
                 published = library.publish_overlay(package.id, current.overlay, built_from=built_from, undo=LAST)
@@ -642,6 +643,12 @@ def chain(args):
             except chain_edit.Refused as error:
                 reason = error.problems[0]["reason"]
                 fail(reason if reason in ("stale", "bad_proposal") else "chain_refused", json.dumps(error.problems, ensure_ascii=False))
+        before, now = package.chain_edits(), library.package(package.id).chain_edits()
+        waiting = {} if proposal["edits"] == [dict(op="restore")] else \
+            {key: value for key, value in library.kept_chain_edits(package.id).items() if key not in before}
+        imports = library.read_imports(package.id, "motion", motion_import(".take").INDEX_SCHEMA)
+        write_json(library.import_index(package.id, "motion"),
+                   dict(imports, chain_edits=[[*key, value] for key, value in (waiting | now).items()]))
     return dict(ok=True, character=package.id, version=package.version)
 
 

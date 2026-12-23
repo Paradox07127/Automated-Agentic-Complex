@@ -417,12 +417,13 @@ class Package:
         """The JSON document name without the overlay's."""
         return read_json(PackagePath(self.root._archive, None) / name)
 
-    def chain_edits(self):
-        """[(clip, field, value)] of the CHAIN_LINKS the user's edits changed; an import adds its clips without any."""
-        if not (self.root / MOTION_MAP)._file(): return []
-        rows, shipped = read_json(self.root / MOTION_MAP)["clips"], self.shipped(MOTION_MAP)["clips"]
-        return [(clip, field, row.get(field)) for clip, row in rows.items() for field in CHAIN_LINKS
-                if row.get(field) != shipped.get(clip, {}).get(field)]
+    def chain_edits(self, shipped=None):
+        """{(clip, field): value} of the CHAIN_LINKS the user's edits changed; an import adds its clips without any. shipped: the
+        MOTION_MAP the edits were made on, when it is not this package file's."""
+        if not (self.root / MOTION_MAP)._file(): return {}
+        rows, shipped = read_json(self.root / MOTION_MAP)["clips"], (shipped or self.shipped(MOTION_MAP))["clips"]
+        return {(clip, field): row.get(field) for clip, row in rows.items() for field in CHAIN_LINKS
+                if row.get(field) != shipped.get(clip, {}).get(field)}
 
     def has_overlay(self): return self.overlay is not None and self.overlay.is_dir()
 
@@ -920,11 +921,12 @@ class Library:
             if undo is not None and damaged is None: self._remember_change(before, package.id, package.name, undo)
             same_overlay = target is not None and target["version"] == package.version
             previous = current
+            chained = current.chain_edits() if current is not None else {}
             if damaged is not None:
                 # The user's overlay may be whole where the package file under it is not.
                 with suppress(ValueError, OSError, LookupError, TypeError, AttributeError):
                     previous = Package(destination, self.overlay_dir(package.id, target["version"]))
-            chained = previous.chain_edits() if previous is not None and (damaged is None or same_overlay) else []
+                    chained = self._damaged_chain_edits(previous, damaged, same_overlay)
             left, chains_left, settle = carry(self, Package(destination, built), previous, chained,
                                               lambda fraction: progress("write", 0.6 + 0.35 * fraction))
             progress("publish", 0.95)
@@ -941,6 +943,19 @@ class Library:
             except OSError as error: print(f"{package.id}: import records not written: {plain_text(str(error))}", file=sys.stderr)
             self._prune_locked(lambda line: None)
         return snapshot, left, chains_left
+
+    def _damaged_chain_edits(self, previous, damaged, same_version):
+        """chain_edits of the overlay of the package file damaged, read as previous: against that file's own map where it can still
+        be read, else those recorded. With neither, what differs from another version's map, which may not be the user's, under a
+        clip of no name: counted, not carried."""
+        try: return previous.chain_edits(json.loads(container.Package(damaged).read(MOTION_MAP)))
+        except (ValueError, OSError, LookupError, TypeError, AttributeError): pass
+        if (kept := self.kept_chain_edits(previous.id)) or same_version: return kept or previous.chain_edits()
+        return {("", key): value for key, value in previous.chain_edits().items()}
+
+    def kept_chain_edits(self, character):
+        """chain_edits as the import records keep them: the ones in the package, and those that wait for a clip it lacks."""
+        return {(clip, field): value for clip, field, value in self.read_imports(character, "motion").get("chain_edits", [])}
 
     @contextmanager
     def _undone(self):
@@ -1162,13 +1177,15 @@ class Library:
 def carry(library, base, previous, chained, progress):
     """Write the user's outfits, motions and chain edits into base's overlay, a directory Library.install puts beside the
     installed one: outfits from previous, the package base replaces, or from what the library keeps of them, motions from their
-    kept files, and chained, previous's chain_edits. MMD motions are left to mmd-sync, which bakes them again later. An error
-    of outfit_tool.IMPORT_ERRORS leaves one import out, which stays in the import records for the next package; any other
-    (disk full) aborts the install. Returns the names of those previous had and base lacks, the number of chain edits left
-    out, and a function that writes the records once base is installed."""
+    kept files, and chained, previous's chain_edits, with those that waited. MMD motions are left to mmd-sync, which bakes them
+    again later, with the chain edits on them. An error of outfit_tool.IMPORT_ERRORS leaves one import out, which stays in the
+    import records for the next package, as a chain edit does; any other (disk full) aborts the install. Returns the names of
+    those previous had and base lacks, the number of its chain edits left out but for the dances', and a function that writes
+    the records once base is installed."""
     records = {kind: library.read_imports(base.id, kind) for kind in ("outfit", "motion")}
     live = {kind: [e for e in doc["imports"] if e["removed_at"] is None] for kind, doc in records.items()}
-    if not any(live.values()) and (previous is None or not previous.has_overlay()): return [], 0, lambda: None
+    wanted = {**library.kept_chain_edits(base.id), **{key: value for key, value in chained.items() if key[0]}}
+    if not any(live.values()) and not wanted and (previous is None or not previous.has_overlay()): return [], 0, lambda: None
     # Imported only here: a library without imports needs none of the importers.
     import motion_tool
     import outfit_tool
@@ -1202,36 +1219,42 @@ def carry(library, base, previous, chained, progress):
             leave(entry["title"], "motion " + entry["title"], error, entry["action"] is not None)
             entry["action"] = entry["clip"] = None
         else: entry["action"], entry["clip"] = action["id"], action["clip"]
-    chains_left = carry_chains(base, chained) if chained else 0
+    out = carry_chains(base, wanted)
+    dances = {entry["id"] for entry in motion_tool.load_mmd(library)["entries"] if entry["removed_at"] is None} if out else ()
+    clips = {report["action"]["clip"] for id, report in motion_tool.vmd_reports(previous).items() if id in dances} if out and previous else ()
+    out = [key for key in chained if not key[0] or key in out and not {key[0], wanted[key]} & {*clips}]
+    if out: print("%s: %d chain edits not carried over" % (base.id, len(out)), file=sys.stderr)
+    if wanted: records["motion"]["chain_edits"] = [[*key, value] for key, value in wanted.items()]
     made_again = outfit_tool.imported(base)
 
     def settle():
         for kind, doc in records.items():
-            if doc["imports"]: write_json(library.import_index(base.id, kind), doc)
+            if doc["imports"] or doc.get("chain_edits"): write_json(library.import_index(base.id, kind), doc)
         for appearance in made_again: shutil.rmtree(outfit_tool.made_dir(library, base.id, appearance), ignore_errors=True)
-    return left, chains_left, settle
+    return left, len(out), settle
 
 
-def carry_chains(package, changed):
-    """Set the chain_edits changed of another version again in package's overlay. An edit the package refuses by itself (a
-    clip it lacks) is left out; a refusal of their chains leaves them all out. Returns how many edits were left out."""
+def carry_chains(package, wanted):
+    """Set the chain edits wanted, as chain_edits gives them, in package's overlay, as many as it takes: together, else those of
+    one clip, else one by one. Returns the keys of those it refuses."""
     import motion_tool
     chain_edit = motion_tool.motion_import(".chain_edit")
     names = {field: key for key, field in chain_edit.SET_FIELDS.items()}
-    edits = [{"op": "set", "clip": clip, names[field]: value} for clip, field, value in changed]
-    proposal = dict(schema=chain_edit.SCHEMA, character=package.id, package_key=package.key_text)
-    carried = edits
-    try: chain_edit.chain_package(package, package.overlay, dict(proposal, edits=carried))
-    except chain_edit.Refused as error:
-        refused = {problem["edit"] for problem in error.problems}
-        carried = [] if None in refused else [edit for n, edit in enumerate(edits) if n not in refused]
-        try:
-            if carried: chain_edit.chain_package(package, package.overlay, dict(proposal, edits=carried))
-        except (ValueError, LookupError, TypeError): carried = []
-    except (ValueError, LookupError, TypeError): carried = []
-    left = sorted({edit["clip"] for edit in edits if edit not in carried})
-    if left: print("%s: chain edits of %s not carried over" % (package.id, ", ".join(left)), file=sys.stderr)
-    return len(edits) - len(carried)
+    now = read_json(package.root / MOTION_MAP)["clips"] if wanted and package.render_enabled else {}
+
+    def refused(keys):
+        if not keys: return []
+        edits = [{"op": "set", "clip": key[0], names[key[1]]: wanted[key]} for key in keys]
+        try: chain_edit.chain_package(package, package.overlay, dict(schema=chain_edit.SCHEMA, character=package.id, package_key=package.key_text, edits=edits))
+        except chain_edit.Refused as error: bad = {problem["edit"] for problem in error.problems}
+        except (ValueError, LookupError, TypeError): bad = {None}
+        else: return []
+        if None not in bad: return [key for n, key in enumerate(keys) if n in bad] + refused([key for n, key in enumerate(keys) if n not in bad])
+        if len(keys) == 1: return keys
+        clips = list(dict.fromkeys(key[0] for key in keys))
+        parts = [[key for key in keys if key[0] == clip] for clip in clips] if len(clips) > 1 else [[key] for key in keys]
+        return [key for part in parts for key in refused(part)]
+    return refused([key for key in wanted if now.get(key[0], {}).get(key[1]) != wanted[key]])
 
 
 def export_package(package, output):

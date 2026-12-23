@@ -119,7 +119,7 @@ class MotionToolTests(unittest.TestCase):
     def newer(self, **options):
         """The package file of fixture's version 9.0.0."""
         from support import pack
-        newer = self.root / "newer"
+        newer = self.root / ("newer-%d" % len(list(self.root.iterdir())))
         motion_fixture(newer, **options)
         definition = json.loads((newer / "character.json").read_bytes())
         (newer / "character.json").write_text(json.dumps(dict(definition, version="9.0.0")), encoding="utf-8")
@@ -274,14 +274,41 @@ class MotionToolTests(unittest.TestCase):
                     if row["id"] == dance)
         edits = self.proposal(library, dict(op="set", clip="idle", hold=2.5, exit=clip))
         self.assertEqual(self.main(library, "chain", "--proposal", edits)[0], 0)
-        # The dance is the shared library's, which mmd-sync bakes into the new version later: the exit to it stays behind.
-        with self.no_graph(), contextlib.redirect_stderr(io.StringIO()) as errors:
+        with self.no_graph():
             _, _, chains_left = library.install(self.newer(rig=authored_rig()), replace=True)
-        package = library.package("fixture")
-        self.assertEqual(package.version, "9.0.0")
-        self.assertEqual(errors.getvalue(), "fixture: chain edits of idle not carried over\n")
-        self.assertEqual(chains_left, 1, "the exit to the dance is left out, the hold is carried")
-        self.assertEqual(read_json(package.root / MOTION_MAP)["clips"]["idle"], {"hold_seconds": 2.5})
+        links = lambda: read_json(library.package("fixture").root / MOTION_MAP)["clips"]["idle"]  # noqa: E731
+        self.assertEqual((library.package("fixture").version, chains_left, links()), ("9.0.0", 0, {"hold_seconds": 2.5}))
+        # The dance is the shared library's, which mmd-sync bakes into the new version later.
+        self.assertEqual(self.main(library, "mmd-sync"), (0, ""))
+        self.assertEqual(links(), {"exit": clip, "hold_seconds": 2.5})
+
+    @needs_numpy
+    def test_chain_edits_on_a_motion_that_waits_come_back_with_it_unless_the_user_restores_the_chains(self):
+        from character_library import MOTION_MAP, read_json
+        from test_bvh_import import cmu_bvh_text
+        from test_vmd_import import authored_rig
+        library, motion = self.installed()
+        (self.root / "wave.bvh").write_text(cmu_bvh_text(), encoding="utf-8")
+        clip = motion("import", "--source", self.root / "wave.bvh")["action"]["clip"]
+        links = lambda: read_json(library.package("fixture").root / MOTION_MAP)["clips"]["idle"]  # noqa: E731
+        def replaced(rig):
+            with self.no_graph(), contextlib.redirect_stderr(io.StringIO()): return library.install(self.newer(rig=rig), replace=True)[1:]
+        self.assertEqual(self.main(library, "chain", "--proposal", self.proposal(library, dict(op="set", clip="idle", hold=2.5, exit=clip)))[0], 0)
+        self.assertEqual((replaced(None), links()), ((["wave"], 1), {"hold_seconds": 2.5}))
+        self.assertEqual((replaced(authored_rig()), links()), (([], 0), {"exit": clip, "hold_seconds": 2.5}))
+        self.assertEqual((replaced(None), links()), ((["wave"], 1), {"hold_seconds": 2.5}))
+        self.assertEqual(self.main(library, "chain", "--proposal", self.proposal(library, dict(op="restore")))[0], 0)
+        self.assertEqual((replaced(authored_rig()), links()), (([], 0), {}))
+
+    @needs_numpy
+    def test_another_version_in_place_of_a_damaged_package_takes_its_chain_edits(self):
+        from character_library import MOTION_MAP, read_json
+        from test_vmd_import import authored_rig
+        library, _ = self.installed()
+        self.assertEqual(self.main(library, "chain", "--proposal", self.proposal(library, dict(op="set", clip="idle", hold=2.5)))[0], 0)
+        library.package("fixture").path.write_bytes(b"damaged")
+        with self.no_graph(): self.assertEqual(library.install(self.newer(rig=authored_rig()), replace=True)[1:], ([], 0))
+        self.assertEqual(read_json(library.package("fixture").root / MOTION_MAP)["clips"]["idle"], {"hold_seconds": 2.5})
 
     def test_restore_takes_back_the_structure_edits_and_keeps_the_imports(self):
         import motion_tool
