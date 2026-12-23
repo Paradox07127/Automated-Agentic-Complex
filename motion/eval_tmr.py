@@ -11,7 +11,8 @@ usage: eval_tmr.py --tmr TMR_DIR MODELS_DIR --out DIR --motions TEXT_DIR
          (a bench.py text dir: meta.json + joints.npz)
        eval_tmr.py --tmr TMR_DIR MODELS_DIR --out DIR --prompts PROMPTS.json --steps N [N ...] --seeds S [S ...]
          (JSON list of prompts; ARDY generates each in-process on mps, bench.py's 4 s and start constraint, into
-          <out>/ardy-steps<N>/ as text dirs; run with PYTORCH_ENABLE_MPS_FALLBACK=1 HF_HUB_OFFLINE=1)
+          <out>/ardy-steps<N>/ as text dirs; run with
+          CHECKPOINTS_DIR=MODELS_DIR PYTORCH_ENABLE_MPS_FALLBACK=1 HF_HUB_OFFLINE=1)
 Writes <out>/tmr.json and prints it without the per-sample rows.
 """
 import argparse
@@ -109,11 +110,12 @@ class Tmr:
         """[P, 256] unit embeddings; the text encoder loads for the call and is closed after it."""
         from kimodo.sanitize import sanitize_text
         from text_encoder_adapter import AdapterEncoder
-        from text_encoder_mlx import embed_prompt
+        from text_encoder_mlx import CJK
         encoder = AdapterEncoder(*text_paths(self.models_dir), 'cpu')
         try:
             # kimodo's TMR sanitizes a prompt before its text encoder
-            feats = np.stack([embed_prompt(encoder, sanitize_text(p)) for p in prompts])
+            texts = [sanitize_text(p) for p in prompts]
+            feats = np.stack([encoder.embed(encoder.translate(t) if CJK.search(t) else t) for t in texts])
         finally:
             encoder.close()
         x = self.torch.from_numpy(feats.astype(np.float32))[:, None]
@@ -138,7 +140,7 @@ def generate(tmr, models_dir, prompts, steps_list, seeds, out):
     text_emb = tmr.texts(texts)
     text_model, text_projection, translate_model = text_paths(models_dir)
     backend = ArdyBackend('mps', text_encoder='adapter', text_model=text_model, text_projection=text_projection,
-                          translate_model=translate_model, checkpoints_dir=str(models_dir))
+                          translate_model=translate_model)
     root = [{'frame': round(k['t']*FPS), 'x': k['x'], 'z': k['z'], 'yaw': k['yaw']} for k in START]
     results = {}
     for steps in steps_list:

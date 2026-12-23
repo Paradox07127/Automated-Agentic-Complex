@@ -2,11 +2,11 @@
 """Deploys the mocap service on a Windows PC with an NVIDIA GPU, for run_windows.bat.
 
 usage: python setup_windows.py DIR [--yes]
-Lists what it downloads and asks first (not with --yes), then makes DIR\\venv (this Python 3.12's venv with requirements-windows.lock: CUDA torch from the PyTorch index and the
-packages of the instant and gemx_fah backends), DIR\\InstantHMR and DIR\\weights with what the instant backend needs, then
-loads its models once. What is already in place is kept, so a failed run can be repeated. Prints the command
-run_windows.bat is started with. The GEM-X and FAH code and weights are not fetched; that command looks for them in DIR.
-Needs an NVIDIA driver of 580 or newer for torch's CUDA 13.2.
+Lists what it downloads and asks first (not with --yes), then makes DIR\\venv (this Python 3.12's venv with
+requirements-windows.lock: CUDA torch and the packages of the instant and gemx_fah backends), DIR\\InstantHMR and
+DIR\\weights with what the instant backend needs, then loads its models once. What is already in place is kept, so a
+failed run can be repeated. Prints the command run_windows.bat is started with. The GEM-X and FAH code and weights are not
+fetched; that command looks for them in DIR.
 """
 import argparse
 import shutil
@@ -17,10 +17,9 @@ from pathlib import Path
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPOSITORY))
-from motion.setup_windows import fail, fetch, fetch_hf, run  # noqa: E402
+from motion.setup_windows import MIN_DRIVER, check_driver, fail, fetch, fetch_hf, make_venv, run  # noqa: E402
 
 TORCH_INDEX = 'https://download.pytorch.org/whl/cu132'
-MIN_DRIVER = 580
 PORT = 48840
 INSTANTHMR_CODE = 'https://github.com/Naturalpad-studio/InstantHMR/archive/6b187eada5cf1deac6a2eaa1a85edcad7bfba660.zip'
 INSTANTHMR_MODEL = ('momolesang/InstantHMR', 'fcde80ffe1181c946ef99251484c80083e8faede')
@@ -92,20 +91,6 @@ def confirm(disk, needs, root, yes):
         fail('cancelled; nothing was changed')
 
 
-def check_driver():
-    try:
-        out = subprocess.run(['nvidia-smi', '--query-gpu=name,driver_version', '--format=csv,noheader'],
-                             capture_output=True, text=True, timeout=30).stdout.strip()
-    except OSError:
-        fail('nvidia-smi not found: the mocap service needs an NVIDIA GPU and its driver')
-    if not out:
-        fail('nvidia-smi lists no GPU: the mocap service needs an NVIDIA GPU and its driver')
-    name, driver = [s.strip() for s in out.splitlines()[0].split(',')]
-    if int(driver.split('.')[0]) < MIN_DRIVER:
-        fail(f'{name} has driver {driver}; update the NVIDIA driver to {MIN_DRIVER} or newer')
-    print(f'GPU {name}, driver {driver}', flush=True)
-
-
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('dir')
@@ -119,21 +104,14 @@ def main():
     here = REPOSITORY / 'mocap'
     root = Path(args.dir).resolve()
     confirm('4.5 GB', f'an NVIDIA GPU with driver {MIN_DRIVER} or newer', root, args.yes)
-    venv = root / 'venv'
-    python = venv / 'Scripts' / 'python.exe'
-    weights = root / 'weights'
-
-    # venv over an interrupted venv runs ensurepip again.
-    if not python.exists() or subprocess.run([str(python), '-m', 'pip', '--version'],
-                                             capture_output=True).returncode != 0:
-        run('venv', [sys.executable, '-m', 'venv', str(venv)])
+    python = make_venv(root / 'venv')
     run('packages', [str(python), '-m', 'pip', 'install', '--disable-pip-version-check', '--require-hashes', '--no-deps',
                      '--extra-index-url', TORCH_INDEX, '-r', str(here / 'requirements-windows.lock')])
     fetch_instant(root)
     load_instant(python, root)
 
     print('\nready. Local command for the mocap service:')
-    print(f'"{here / "run_windows.bat"}" "{python}" "{weights}" {PORT} --instanthmr-dir "{root / "InstantHMR"}" '
+    print(f'"{here / "run_windows.bat"}" "{python}" "{root / "weights"}" {PORT} --instanthmr-dir "{root / "InstantHMR"}" '
           f'--gemx-repo "{root / "GEM-X"}" --fah-repo "{root / "FAH"}"')
 
 

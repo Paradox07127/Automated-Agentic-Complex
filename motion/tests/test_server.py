@@ -34,9 +34,9 @@ class FakeBackend:
     def __init__(self):
         self.requests = []
 
-    def generate(self, segments, seed, steps, weights, root, effectors, keyframes=(), style=None):
+    def generate(self, segments, seed, steps, weights, root, effectors, keyframes):
         self.requests.append(dict(segments=segments, seed=seed, steps=steps, weights=weights, root=root, effectors=effectors,
-                                  keyframes=keyframes, style=style))
+                                  keyframes=keyframes))
         frames = sum(n for _, n in segments)
         motion = {'posed_joints': np.zeros((1, frames, J, 3), 'f4'), 'global_rot_mats': np.tile(np.eye(3, dtype='f4'), (1, frames, J, 1, 1)),
                   'foot_contacts': np.zeros((1, frames, 4), 'f4')}
@@ -46,7 +46,7 @@ class FakeBackend:
 class ServerTest(unittest.TestCase):
     def setUp(self):
         self.backend = FakeBackend()
-        self.httpd = server.serve(self.backend, TOKEN, '127.0.0.1', 0, server.TIMEOUT_S)
+        self.httpd = server.serve(self.backend, TOKEN, '127.0.0.1', 0, self.backend.default_steps)
         threading.Thread(target=self.httpd.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True).start()
         self.addCleanup(self.httpd.server_close)
         self.addCleanup(self.httpd.shutdown)
@@ -106,7 +106,7 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(z['foot_contacts'].shape, (1, 120, 4))
         self.assertEqual(self.backend.requests, [{'segments': [('a person waves their right hand', 120)], 'seed': 7, 'steps': 6, 'weights': (2.0, 2.0),
             'root': [{'frame': 0, 'x': 0.0, 'z': 0.0, 'yaw': 0.0}, {'frame': 119, 'x': 0.5, 'z': 1.0, 'yaw': None}],
-            'effectors': [{'joint': 'RightHand', 'frame': 60, 'pos': [0.2, 1.3, 0.4]}], 'keyframes': [], 'style': None}])
+            'effectors': [{'joint': 'RightHand', 'frame': 60, 'pos': [0.2, 1.3, 0.4]}], 'keyframes': []}])
 
 
 class TextEncoderTest(unittest.TestCase):

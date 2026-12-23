@@ -1,52 +1,32 @@
-"""CUDA high-precision GEM-X (Body + Contact) + FAH (3D Hands) + FaceTracker backend."""
+"""High-precision CUDA backend: NVlabs/GEM-X body and contacts, noahcao/FAH 3D hands and the head-ROI face tracker."""
 import sys
-import time
 from contextlib import closing
 from pathlib import Path
 
 import numpy as np
 
-from .backend_instant import DEFAULT_FPS, _decode_video_frames
+from .backend_instant import FPS, _decode_video_frames
 from .face_mapper import HeadRoiFaceTracker
 from .fah_hands import fah_ready, load_fah, stack_hands, wrist_local_hands
 from .sequence import pack_sequence
 
 
 class GemxFahBackend:
-    """High-precision CUDA backend combining NVlabs/GEM-X body motion + noahcao/FAH 3D hands."""
-
     name = 'gemx_fah'
 
-    def __init__(self, *, weights_dir, gemx_repo=None, fah_repo=None, face_task=None, device='cuda'):
-        self.weights_dir = Path(weights_dir)
-        self.gemx_repo = Path(gemx_repo) if gemx_repo else None
-        self.fah_repo = Path(fah_repo) if fah_repo else None
-        self.sam3d_dir = self.weights_dir / 'sam-3d-body-dinov3'
-        self.face_task_path = Path(face_task) if face_task else (self.weights_dir / 'face_landmarker.task')
-        self.device_pref = device
-        self._device = device
-        self._face_tracker = HeadRoiFaceTracker(self.face_task_path)
-        self._loaded = False
+    def __init__(self, *, weights_dir, gemx_repo=None, fah_repo=None, device='cuda'):
+        weights_dir = Path(weights_dir)
+        self.gemx_repo = gemx_repo
+        self.fah_repo = fah_repo
+        self.body_ckpt = weights_dir / 'gemx/body_s240000.ckpt'
+        self.det_model = weights_dir / 'gemx/yolox_humanart.onnx'
+        self.soma_dir = weights_dir / 'soma'
+        self.fah_dir = weights_dir / 'fah'
+        self.sam3d_dir = weights_dir / 'sam-3d-body-dinov3'
+        self.device_pref = self.device = device
+        self._face_tracker = HeadRoiFaceTracker(weights_dir / 'face_landmarker.task')
         self._predictor = None
-        self._detector = None
         self._fah_model = None
-        self._torch = None
-
-    @property
-    def body_ckpt(self):
-        return self.weights_dir / 'gemx/body_s240000.ckpt'
-
-    @property
-    def det_model(self):
-        return self.weights_dir / 'gemx/yolox_humanart.onnx'
-
-    @property
-    def soma_dir(self):
-        return self.weights_dir / 'soma'
-
-    @property
-    def fah_dir(self):
-        return self.weights_dir / 'fah'
 
     @property
     def weights_ready(self):
@@ -57,38 +37,31 @@ class GemxFahBackend:
         return fah_ready(self.fah_dir, self.sam3d_dir)
 
     @property
-    def device(self):
-        return self._device
-
-    @property
     def face_ready(self):
         return self._face_tracker.ready
 
     def _ensure_loaded(self):
-        if self._loaded:
+        if self._predictor is not None:
             return
         if not self.weights_ready:
             raise RuntimeError('gemx_fah_weights_missing')
         import torch
 
-        if self.gemx_repo is not None and str(self.gemx_repo) not in sys.path:
+        if self.gemx_repo is not None:
             sys.path.insert(0, str(self.gemx_repo))
 
         from gem.common.detectors import YOLOXONNX
         from gem.pose.api import body_config, load_pose_predictor
 
-        dev = 'cuda' if self._device != 'cpu' and torch.cuda.is_available() else 'cpu'
-
+        self.device = 'cuda' if self.device_pref != 'cpu' and torch.cuda.is_available() else 'cpu'
         self._detector = YOLOXONNX(str(self.det_model), device='cpu')
         self._predictor = load_pose_predictor(
             self.body_ckpt,
             body_config(),
             soma_assets=self.soma_dir,
-            device=dev,
+            device=self.device,
         )
         self._torch = torch
-        self._device = dev
-        self._loaded = True
 
     @staticmethod
     def _detect_box_xys(detector, bgr):
@@ -103,21 +76,20 @@ class GemxFahBackend:
         x0, y0, x1, y1 = boxes[best]
         return [float(x0 + x1) * 0.5, float(y0 + y1) * 0.5, max(float(max(x1 - x0, y1 - y0)) * 1.2, 16.0)]
 
-    def analyze(self, video_path, *, include_hands=True, include_face=True, max_seconds=15.0, fps=DEFAULT_FPS):
+    def analyze(self, video_path, *, include_hands, include_face, max_seconds):
         use_hands = include_hands and self.hands_ready
         self._ensure_loaded()
         if use_hands and self._fah_model is None:
             # GEM-X stays on CUDA or the CPU; FAH alone also runs on Core ML / MPS.
-            self._fah_model, _ = load_fah(self.fah_dir, self.sam3d_dir, self.fah_repo, self.device_pref)
-        t0 = time.perf_counter()
-        dt = 1.0 / max(1, fps)
+            self._fah_model = load_fah(self.fah_dir, self.sam3d_dir, self.fah_repo, self.device_pref)
+        fps, dt = FPS, 1.0 / FPS
         self._face_tracker.reset()
 
         seq_joints = []
         hand_frames = []
         face_frames = []
 
-        with closing(_decode_video_frames(video_path, target_fps=fps, max_seconds=max_seconds)) as frames:
+        with closing(_decode_video_frames(video_path, max_seconds)) as frames:
             for f_idx, bgr in enumerate(frames):
                 box_xys = self._detect_box_xys(self._detector, bgr)
                 rgb = np.ascontiguousarray(bgr[..., ::-1])
@@ -143,5 +115,5 @@ class GemxFahBackend:
         cr = ((vr < 0.30) & (joints3d[:, 74, 1] <= min_y + 0.14)).astype(np.float32)
         contacts = np.column_stack([cl, cl, cr, cr])
 
-        return pack_sequence('soma77', joints3d, contacts, fps, 'gemx_fah', t0, hands=stack_hands(hand_frames) if use_hands else None,
+        return pack_sequence('soma77', joints3d, contacts, fps, hands=stack_hands(hand_frames) if use_hands else None,
                              face_frames=face_frames if include_face else None)

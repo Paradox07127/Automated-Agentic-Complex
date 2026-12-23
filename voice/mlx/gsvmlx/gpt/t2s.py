@@ -97,9 +97,8 @@ class T2SBlock:
         out = self._linear(out, "out_w", "out_b")
         return out, k, v
 
-    def run(self, x: mx.array, emb_cond, mask: mx.array, k_cache, v_cache, prefill: bool):
-        """The prefill pass over the whole prompt: (x, keys, values) of this block. emb_cond, k_cache, v_cache and
-        prefill are unused."""
+    def run(self, x: mx.array, mask: mx.array):
+        """The prefill pass over the whole prompt: (x, keys, values) of this block."""
         attn, k, v = self._attn(x, mask)
         # post-norm
         x = mx.fast.layer_norm(x + attn, self.norm1_g, self.norm1_b, self.norm_eps)

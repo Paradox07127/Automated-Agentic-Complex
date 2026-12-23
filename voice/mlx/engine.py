@@ -20,10 +20,7 @@ from ar_fast import FastAR
 from ar_gguf import load_ar
 from audio import load_audio
 import base_gguf
-from gsvmlx.pipeline import build_sovits_v3, build_vocoder_v4, denorm_spec, norm_spec
-from gsvmlx.sovits.cfm import synthesize_v5_mel
-from gsvmlx.text.bert import BertModel
-from gsvmlx.text.hubert import HubertModel
+from gsvmlx.sovits.cfm import denorm_spec, norm_spec, synthesize_v5_mel
 from gsvmlx.text.mel_frontend import mel_spectrogram, spectrogram
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tts-service"))
@@ -152,9 +149,9 @@ class Engine:
         if self.loaded:
             return
         t = time.perf_counter()
-        self.bert = BertModel(*base_gguf.load_bert(self._base("bert")))
-        self.sov = build_sovits_v3(*base_gguf.load_sovits(self._base("cond"), self._base("dit"), self._base("refcode")))
-        self.voc = build_vocoder_v4(*base_gguf.load_vocoder(self._base("vocoder")))
+        self.bert = base_gguf.load_bert(self._base("bert"))
+        self.sov = base_gguf.load_sovits(self._base("cond"), self._base("dit"), self._base("refcode"))
+        self.voc = base_gguf.load_vocoder(self._base("vocoder"))
         self.loaded = True
         self.log(f"base loaded in {time.perf_counter() - t:.2f} s")
         t = time.perf_counter()
@@ -165,7 +162,7 @@ class Engine:
         """Runs BERT, the reference path, decode_encp, the DiT and the vocoder once on synthetic input, so the first
         request does not pay for MLX's graph tracing and Metal pipeline builds."""
         rng = np.random.default_rng(0)
-        mx.eval(self.bert.get_bert_feature(mx.array([[101] + [100] * 8 + [102]], mx.int32), mx.ones((1, 10)), [2] * 8))
+        mx.eval(self.bert.get_bert_feature(mx.array([[101] + [100] * 8 + [102]], mx.int32), [2] * 8))
         noise = lambda n: (rng.standard_normal(n) * 0.05).astype(np.float32)
         ref = self._ref(noise(16000 * 5), noise(32000 * 5), [int(i) for i in rng.integers(1, 300, 30)],
                         np.zeros((1024, 30), np.float32))
@@ -235,8 +232,7 @@ class Engine:
         feats = np.zeros((1024, len(g["phones"])), np.float32)
         segs = g["bert_segs"] or ([{"ids": g["bert_ids"], "w2p": g["word2ph"], "start": 0}] if g["bert_ids"] else [])
         for s in segs:
-            x = np.array(self.bert.get_bert_feature(mx.array([s["ids"]], mx.int32),
-                                                    mx.ones((1, len(s["ids"])), mx.float32), s["w2p"]), np.float32)
+            x = np.array(self.bert.get_bert_feature(mx.array([s["ids"]], mx.int32), s["w2p"]), np.float32)
             feats[:, s["start"]:s["start"] + x.shape[1]] = x
         return feats
 
@@ -255,13 +251,12 @@ class Engine:
     def _ref(self, w16, w32, p_ids, p_bert):
         """The reference's prompt codes, mel and features; w16, w32: its audio at 16 and 32 kHz."""
         w16 = np.concatenate([w16, np.zeros(9600, np.float32)])  # + 0.3 s, as upstream
-        hubert = HubertModel(*base_gguf.load_hubert(self._base("hubert")))
+        hubert = base_gguf.load_hubert(self._base("hubert"))
         prompt_sem = self.sov.extract_latent(mx.transpose(hubert(mx.array(w16[None])), (0, 2, 1)))
-        refer = spectrogram(mx.array(w32[None]), 2048, 640, 2048)[:, :704, :]
-        mask = mx.ones((1, 1, refer.shape[2]), dtype=refer.dtype)
-        ge = self.sov.ref_enc(refer * mask, mask)
-        fea_ref, ge = self.sov.decode_encp(prompt_sem[None], mx.array([p_ids], mx.int32), ge=ge)
-        mel2 = norm_spec(mel_spectrogram(mx.array(w32[None]), 1280, 100, 32000, 320, 1280, 0, None))
+        refer = spectrogram(mx.array(w32[None]), 2048, 640)[:, :704, :]
+        ge = self.sov.ref_enc(refer)
+        fea_ref = self.sov.decode_encp(prompt_sem, mx.array([p_ids], mx.int32), ge)
+        mel2 = norm_spec(mel_spectrogram(mx.array(w32[None]), 1280, 100, 32000, 320))
         mx.eval(prompt_sem, fea_ref, ge, mel2)
         return dict(prompt_sem=prompt_sem, ge=ge, fea_ref=fea_ref, mel2=mel2, p_ids=p_ids, p_bert=p_bert)
 
@@ -285,9 +280,8 @@ class Engine:
 
     def _synth(self, ref, codes, ids, speed, steps, cfg, key):
         """48 kHz float32 PCM for semantic codes [1, T] and the segment's phone ids."""
-        fea, _ = self.sov.decode_encp(codes[:, None, :], mx.array([ids], mx.int32), ge=ref["ge"], speed=speed)
-        mel = synthesize_v5_mel(self.sov, ref["fea_ref"], fea, ref["mel2"], sample_steps=steps, cfg_rate=cfg, key=key)
-        # Generator.infer would keep a compiled graph for every mel length it ever saw; self.vocs keeps the newest.
+        fea = self.sov.decode_encp(codes, mx.array([ids], mx.int32), ref["ge"], speed)
+        mel = synthesize_v5_mel(self.sov.dit, ref["fea_ref"], fea, ref["mel2"], steps, cfg, key)
         mel = denorm_spec(mel).astype(self.voc.conv_pre.weight.dtype)
         audio = self.vocs.get_or(mel.shape[-1], lambda: mx.compile(self.voc.__call__))(mel).astype(mx.float32)
         mx.eval(audio)

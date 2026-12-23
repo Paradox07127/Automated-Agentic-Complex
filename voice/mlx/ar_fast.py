@@ -156,7 +156,7 @@ class FastAR:
         cap = -(-(src + early_stop_num + 2) // CAP_STEP) * CAP_STEP
         kvs = []
         for blk in self.blocks:
-            out, k, v = blk.run(out, None, mask, None, None, prefill=True)
+            out, k, v = blk.run(out, mask)
             kv = mx.stack([k[0], v[0]]).reshape(2, src, self.h, self.hd).transpose(0, 2, 1, 3).astype(mx.float32)
             kvs.append(mx.slice_update(mx.zeros((2, self.h, cap, self.hd), mx.float32), kv, mx.array(0), axes=(2,)))
         seen = mx.zeros((g.vocab_size,), mx.float32)

@@ -1,96 +1,33 @@
-"""MLX BERT encoder (chinese-roberta-wwm-ext-large) for GPT-SoVITS bert features.
-
-Only the encoder path is needed: embeddings -> layers -> last hidden state. base_gguf.load_bert keeps only the
-layers up to the one GPT-SoVITS reads (its hidden_states[-3] of 24), so the last layer here is that one.
-
-Weights loaded from converted safetensors (keys prefixed "bert.").
-"""
-
-from __future__ import annotations
-
-import math
+"""chinese-roberta-wwm-ext-large up to the layer GPT-SoVITS reads, over the arrays of gsv.cpp's gsv-bert-*.gguf."""
 
 import mlx.core as mx
 import mlx.nn as nn
+import numpy as np
 
-
-class BertSelfAttention:
-    def __init__(self, dim: int, heads: int):
-        self.heads = heads
-        self.head_dim = dim // heads
-
-    def __call__(self, q_w, q_b, k_w, k_b, v_w, v_b, x, ext_mask):
-        b, t, d = x.shape
-        q = (x @ q_w.T + q_b).reshape(b, t, self.heads, self.head_dim).transpose(0, 2, 1, 3)
-        k = (x @ k_w.T + k_b).reshape(b, t, self.heads, self.head_dim).transpose(0, 2, 1, 3)
-        v = (x @ v_w.T + v_b).reshape(b, t, self.heads, self.head_dim).transpose(0, 2, 1, 3)
-        out = mx.fast.scaled_dot_product_attention(
-            q, k, v, scale=1.0 / math.sqrt(self.head_dim), mask=ext_mask)
-        return out.transpose(0, 2, 1, 3).reshape(b, t, d)
-
-
-class BertLayer:
-    def __init__(self, arrays, i: int, dim: int, heads: int, eps: float):
-        g = arrays.get
-        p = f"bert.encoder.layer.{i}."
-        self.attention = BertSelfAttention(dim, heads)
-        self.q_w, self.q_b = g(p + "attention.self.query.weight"), g(p + "attention.self.query.bias")
-        self.k_w, self.k_b = g(p + "attention.self.key.weight"), g(p + "attention.self.key.bias")
-        self.v_w, self.v_b = g(p + "attention.self.value.weight"), g(p + "attention.self.value.bias")
-        self.o_w, self.o_b = g(p + "attention.output.dense.weight"), g(p + "attention.output.dense.bias")
-        self.a_ln_w = g(p + "attention.output.LayerNorm.weight")
-        self.a_ln_b = g(p + "attention.output.LayerNorm.bias")
-        self.i_w, self.i_b = g(p + "intermediate.dense.weight"), g(p + "intermediate.dense.bias")
-        self.o2_w, self.o2_b = g(p + "output.dense.weight"), g(p + "output.dense.bias")
-        self.o_ln_w = g(p + "output.LayerNorm.weight")
-        self.o_ln_b = g(p + "output.LayerNorm.bias")
-        self.eps = eps
-
-    def __call__(self, x: mx.array, ext_mask) -> mx.array:
-        a = self.attention(self.q_w, self.q_b, self.k_w, self.k_b, self.v_w, self.v_b,
-                           x, ext_mask)
-        x = mx.fast.layer_norm(a @ self.o_w.T + self.o_b + x, self.a_ln_w, self.a_ln_b, self.eps)
-        h = nn.gelu(x @ self.i_w.T + self.i_b)
-        x = mx.fast.layer_norm(h @ self.o2_w.T + self.o2_b + x, self.o_ln_w, self.o_ln_b, self.eps)
-        return x
+from .hubert import attention
 
 
 class BertModel:
-    def __init__(self, arrays: dict, config: dict):
-        g = arrays.get
-        self.eps = config.get("layer_norm_eps", 1e-12)
-        self.layers = [
-            BertLayer(arrays, i, config["hidden_size"], config["num_attention_heads"], self.eps)
-            for i in range(config["num_hidden_layers"])
-        ]
-        self.word_emb = g("bert.embeddings.word_embeddings.weight")
-        self.pos_emb = g("bert.embeddings.position_embeddings.weight")
-        self.tok_type_emb = g("bert.embeddings.token_type_embeddings.weight")
-        self.ln_w = g("bert.embeddings.LayerNorm.weight")
-        self.ln_b = g("bert.embeddings.LayerNorm.bias")
+    def __init__(self, arrays, meta):
+        self.heads, self.eps = meta["bert.head"], meta["bert.ln_eps"]
+        self.w = arrays
+        self.layers = []
+        for i in range(meta["bert.layers_used"]):
+            w = {k.removeprefix(f"bert.l{i}."): a for k, a in arrays.items() if k.startswith(f"bert.l{i}.")}
+            for kind in "wb":
+                w["q_" + kind], w["k_" + kind], w["v_" + kind] = mx.split(w["qkv_" + kind], 3)
+            self.layers.append(w)
 
-    def embed(self, input_ids: mx.array) -> mx.array:
-        t = input_ids.shape[1]
-        x = self.word_emb[input_ids] + self.pos_emb[:t][None] + self.tok_type_emb[0]
-        return mx.fast.layer_norm(x, self.ln_w, self.ln_b, self.eps)
+    def _norm(self, x, w, name):
+        return mx.fast.layer_norm(x, w[name + "_w"], w[name + "_b"], self.eps)
 
-    def get_bert_feature(self, input_ids: mx.array, attention_mask: mx.array,
-                         word2ph: list[int]) -> mx.array:
-        """TextPreprocessor.get_bert_feature: the last hidden state (skip CLS/SEP), repeat by word2ph.
-
-        Returns (1024, sum(word2ph)) phone-level feature.
-        """
-        x = self.embed(input_ids)
-        # additive mask: 0 keep, masked pad. fp16-safe: (1-am)*-1e9 overflows
-        # fp16 (0*inf=NaN); clamp at -65504 (fp16 min) — softmax exp() yields
-        # exact 0 either way, numerically equivalent to the fp32 -1e9 mask.
-        neg = mx.array(-65504.0 if x.dtype == mx.float16 else -1e9, x.dtype)
-        m = (1.0 - attention_mask[:, None, None, :].astype(x.dtype)) * neg
-        for layer in self.layers:
-            x = layer(x, m)
-        res = x[0][1:-1]  # drop [CLS], [SEP]
-        feats = []
-        for i, n in enumerate(word2ph):
-            if n > 0:
-                feats.append(mx.repeat(res[i][None], n, axis=0))
-        return mx.transpose(mx.concatenate(feats, axis=0), (1, 0))
+    def get_bert_feature(self, input_ids, word2ph):
+        """[1024, phones]: the last layer's state of each token of input_ids (1, T) but [CLS] and [SEP], for its word2ph phones."""
+        w = self.w
+        x = w["bert.word_emb"][input_ids] + w["bert.pos_emb"][:input_ids.shape[1]][None] + w["bert.type_emb"][0]
+        x = self._norm(x, w, "bert.emb_ln")
+        for w in self.layers:
+            x = self._norm(attention(x, w, self.heads) @ w["attn_out_w"].T + w["attn_out_b"] + x, w, "attn_ln")
+            h = nn.gelu(x @ w["ff1_w"].T + w["ff1_b"])
+            x = self._norm(h @ w["ff2_w"].T + w["ff2_b"] + x, w, "out_ln")
+        return x[0][1:-1][mx.array(np.repeat(np.arange(len(word2ph)), word2ph))].T

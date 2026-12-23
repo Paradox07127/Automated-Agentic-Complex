@@ -245,7 +245,7 @@ def save_replace(obj, path):
 
 def text_encoder_id():
     qwen, projection = bk.qwen_paths()
-    return f'{qwen.name} mean-pooled through {projection.name} sha256 {bk.file_sha256(projection)}'
+    return f'{qwen.name} mean-pooled through {projection.name} sha256 {hashlib.sha256(projection.read_bytes()).hexdigest()}'
 
 
 def manifest_texts(dirs):
@@ -295,8 +295,7 @@ def service(model, vecs):
     """KimodoBackend over an already loaded model whose prompts come from vecs (prompt: [4096]) instead of Qwen."""
     b = object.__new__(bk.KimodoBackend)
     b.model, b.device, b.sk = model, DEV, model.skeleton
-    b.cache = {p: v[None] for p, v in vecs.items()}
-    b._encode = lambda prompt: b.cache[prompt]
+    b._encode = lambda prompt: vecs[prompt][None]
     b._reference()
     return b
 

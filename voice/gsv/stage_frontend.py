@@ -7,13 +7,13 @@ Usage: python3 -I voice/gsv/stage_frontend.py <out_dir>   (out_dir must be absen
 
 The upstream source archive and the nltk zips are cached in .local/cache/gsv-frontend/. Every input is checked against the
 lock (the selected upstream files by the sha256 of their path-sorted list of path and sha256, each patch and zip by its
-sha256), so the same lock gives the same files. Python standard library only.
+sha256), so the same lock gives the same files. Needs git.
 """
 import hashlib
-import io
 import json
+import os
 from pathlib import Path
-import shutil
+import subprocess
 import sys
 import tarfile
 import urllib.request
@@ -84,43 +84,6 @@ def upstream_files(lock):
     return files
 
 
-def apply_patch(files, text, name):
-    """Apply the unified diff text to {path: bytes} in place; every hunk must match exactly where it says."""
-    lines = text.splitlines(keepends=True)
-    i = 0
-    while i < len(lines):
-        if not lines[i].startswith('--- '):
-            i += 1
-            continue
-        path = lines[i + 1][len('+++ b/'):].rstrip('\n')
-        if not lines[i + 1].startswith('+++ b/') or path not in files:
-            raise ValueError(f'{name}: no staged file for {lines[i + 1].rstrip()}')
-        old = files[path].decode('utf-8').splitlines(keepends=True)
-        new, at = [], 0
-        i += 2
-        while i < len(lines) and lines[i].startswith('@@ '):
-            ranges = [(r[1:].split(',') + ['1'])[:2] for r in lines[i].split()[1:3]]
-            (start, old_count), (_, new_count) = [(int(a), int(b)) for a, b in ranges]
-            i += 1
-            hunk = []  # [kind, text]; a '\ No newline at end of file' line ends the text before it
-            while old_count + new_count > 0 or i < len(lines) and lines[i].startswith('\\'):
-                kind = lines[i][0]
-                if kind == '\\':
-                    hunk[-1][1] = hunk[-1][1].rstrip('\n')
-                else:
-                    hunk.append([kind, lines[i][1:]])
-                    old_count -= kind in ' -'
-                    new_count -= kind in ' +'
-                i += 1
-            before = [t for k, t in hunk if k in ' -']
-            pos = start - 1 if before else start
-            if pos < at or old[pos:pos + len(before)] != before:
-                raise ValueError(f'{name}: {path} does not match at line {start}')
-            new += old[at:pos] + [t for k, t in hunk if k in ' +']
-            at = pos + len(before)
-        files[path] = ''.join(new + old[at:]).encode('utf-8')
-
-
 def stage(out_dir):
     """Write the sidecar tree into out_dir (absent or empty)."""
     lock = json.loads(LOCK.read_text(encoding='utf-8'))
@@ -128,11 +91,6 @@ def stage(out_dir):
     if out.exists() and any(out.iterdir()):
         raise ValueError(f'{out} is not empty')
     files = upstream_files(lock)
-    for name, want in sorted(lock['patches'].items()):
-        data = (PATCHES / name).read_bytes()
-        if sha256(data) != want:
-            raise ValueError(f'{name}: sha256 {sha256(data)}, the lock pins {want}')
-        apply_patch(files, data.decode('utf-8'), name)
     for entry in lock['nltk_data']:
         files['nltk_data/' + entry['path']] = fetch(entry['url'], CACHE / 'nltk' / entry['sha256'], entry['sha256'])
     for source, target in LICENSES.items():
@@ -141,6 +99,13 @@ def stage(out_dir):
         dest = out / path
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(files[path])
+    # As outside any repository, whose settings could change line ends or skip the files.
+    env = {**os.environ, 'GIT_CEILING_DIRECTORIES': str(out.resolve().parent)}
+    for name, want in sorted(lock['patches'].items()):
+        data = (PATCHES / name).read_bytes()
+        if sha256(data) != want:
+            raise ValueError(f'{name}: sha256 {sha256(data)}, the lock pins {want}')
+        subprocess.run(['git', '-c', 'core.autocrlf=false', 'apply', '-'], input=data, cwd=out, env=env, check=True)
     return out
 
 

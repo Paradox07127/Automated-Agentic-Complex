@@ -95,14 +95,22 @@ def run(step, command, **kwargs):
         fail(f'{step} failed (see the output above)')
 
 
+def make_venv(venv):
+    """venv's python, the venv made of this Python; one whose setup was cut off is made again."""
+    python = venv / ('Scripts/python.exe' if sys.platform == 'win32' else 'bin/python3')
+    if not python.exists() or subprocess.run([str(python), '-m', 'pip', '--version'], capture_output=True).returncode != 0:
+        run('venv', [sys.executable, '-m', 'venv', str(venv)])
+    return python
+
+
 def check_driver():
     try:
         out = subprocess.run(['nvidia-smi', '--query-gpu=name,driver_version', '--format=csv,noheader'],
                              capture_output=True, text=True, timeout=30).stdout.strip()
     except OSError:
-        fail('nvidia-smi not found: the motion service needs an NVIDIA GPU and its driver')
+        fail('nvidia-smi not found: the service needs an NVIDIA GPU and its driver')
     if not out:
-        fail('nvidia-smi lists no GPU: the motion service needs an NVIDIA GPU and its driver')
+        fail('nvidia-smi lists no GPU: the service needs an NVIDIA GPU and its driver')
     name, driver = [s.strip() for s in out.splitlines()[0].split(',')]
     if int(driver.split('.')[0]) < MIN_DRIVER:
         fail(f'{name} has driver {driver}; update the NVIDIA driver to {MIN_DRIVER} or newer')
@@ -119,11 +127,7 @@ def main():
     check_driver()
     root = Path(args.dir).resolve()
     models = root / 'models'
-    venv = root / 'venv'
-    python = venv / 'Scripts' / 'python.exe'
-
-    if not python.exists():
-        run('venv', [sys.executable, '-m', 'venv', str(venv)])
+    python = make_venv(root / 'venv')
     run('torch', [str(python), '-m', 'pip', 'install', '--disable-pip-version-check', TORCH[0], '--index-url', TORCH[1]])
     # ARDY's C++ motion correction is only for its own post-processing, which server.py does not use.
     run('ardy', [str(python), '-m', 'pip', 'install', '--disable-pip-version-check', ARDY_CODE],

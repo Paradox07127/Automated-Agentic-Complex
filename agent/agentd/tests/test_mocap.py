@@ -1,4 +1,4 @@
-"""Tests for the agentd mocap domain package and live HTTP roundtrip against mocap/server.py mock backend."""
+"""Tests for the agentd mocap domain package and live HTTP roundtrip against mocap/server.py with a mock backend."""
 import contextlib
 import io
 import json
@@ -74,8 +74,7 @@ class MocapRoutesTests(unittest.TestCase):
         self.proc = subprocess.Popen(
             [
                 sys.executable,
-                str(REPO / "mocap/server.py"),
-                "--backend", "mock",
+                str(REPO / "mocap/tests/mock_service.py"),
                 "--port", "0",
                 "--token-file", str(tok_file),
             ],

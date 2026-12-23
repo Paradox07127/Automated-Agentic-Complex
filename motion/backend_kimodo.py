@@ -1,28 +1,24 @@
 """Kimodo-SOMA-RP-v1.2 and its Qwen3-8B text path, loaded once on a cuda, mps or cpu device.
 
-Text: Qwen3-8B mean-pooled last hidden state through the community projection, one prompt per call (p7/ws_p7_encode.py),
-injected as one text token with cfg_weight [2, 2] (gen_text.py). An empty prompt takes the constraints-only branch,
-zero text and cfg_weight [0, 2] (gen_geom.py). Output is the native SOMA-30 motion_rep.inverse, without post-processing.
+Text: Qwen3-8B mean-pooled last hidden state through the community projection, injected as one text token. An empty prompt
+takes the constraints-only branch. Output is the native SOMA-30 motion_rep.inverse, without post-processing.
 Needs CHECKPOINT_DIR, CHECKPOINTS_DIR, MOTION_QWEN (the Qwen3-8B directory), MOTION_QWEN_PROJECTION (the projection
 safetensors) and HF_HUB_OFFLINE=1.
-Encoded prompts are cached by string. Options: both transformer stages in fp16, a sampler loop without host syncs
-(same output), Qwen's vocabulary rows read from the mmap'd safetensors instead of a table on the device, and a LoRA
-(lora/train.py) merged into the attention in_proj weights (and out_proj, feed-forward weights when trained on them).
 """
 import functools
-import hashlib
 import io
 import math
-import time
+import os
 from pathlib import Path
 
 import torch
-import kimodo
-from kimodo import load_model
-from kimodo import constraints as cs
-from kimodo.model.backbone import TransformerEncoderBlock, pad_x_and_mask_to_fixed_size
-from backend_common import (TEXT_DIM, NoText, cached_encode, effector_pose, keyframe_tensors, load_on, load_qwen, make_parts,  # noqa: F401
-                            qwen_paths, skeleton_doc, sync, to_numpy)
+
+from backend_common import TEXT_DIM, NoText, SomaBackend, load_on, skip_llm2vec
+
+skip_llm2vec('kimodo')
+import kimodo  # noqa: E402
+from kimodo import constraints as cs, load_model  # noqa: E402
+from kimodo.model.backbone import TransformerEncoderBlock, pad_x_and_mask_to_fixed_size  # noqa: E402
 
 MODEL = 'Kimodo-SOMA-RP-v1.2'
 # kimodo is an editable install of its checkout, so the demo assets sit next to the package.
@@ -53,17 +49,16 @@ def _half_forward(block, forward, x, x_pad_mask, text_feat, text_feat_pad_mask, 
 
 
 def _generate_fast(self, schedules, texts, max_frames, num_denoising_steps, pad_mask, first_heading_angle, motion_mask, observed_motion,
-                   cfg_weight=2.0, text_feat=None, text_pad_mask=None, guide_masks=None, cfg_type=None, progress_bar=None):
+                   cfg_weight, text_feat, text_pad_mask, cfg_type, progress_bar):
     """Kimodo._generate (kimodo_model.py:562-634) with denoising_step, separated CFG (cfg.py:94-129) and DDIMSampler
     (diffusion.py:118-132) inlined: the same tensor ops in the same order, but the schedule is built once per step count
     and the CFG inputs once per request, instead of every step."""
-    assert text_feat is not None and cfg_type == 'separated' and guide_masks is None
     dev = self.device
     if motion_mask is not None and motion_mask.dtype == torch.bool:
         motion_mask = 1*motion_mask
     B = text_feat.shape[0]
     cur = torch.randn((B, max_frames, self.motion_rep.motion_rep_dim), device=dev)
-    n = int(num_denoising_steps)
+    n = num_denoising_steps
     if n not in schedules:
         use_t, map_t = self.diffusion.space_timesteps(torch.tensor([n], device=dev)[0])
         self.diffusion.calc_diffusion_vars(use_t); d = self.diffusion
@@ -90,13 +85,9 @@ def _generate_fast(self, schedules, texts, max_frames, num_denoising_steps, pad_
 
 
 def patch_denoiser(model, half, fast_sampler):
-    """half 'fp16' casts both transformer stages; fast_sampler replaces model._generate with _generate_fast and drops
-    the stages' all-False padding mask."""
     net = model.denoiser.model
     forward = _forward_unmasked if fast_sampler else TransformerEncoderBlock.forward
     for block in (net.root_model, net.body_model):
-        if fast_sampler:
-            assert not block.use_text_mask, 'the unmasked forward needs use_text_mask off'
         if half == 'fp16':
             for part in HALF_PARTS:
                 getattr(block, part).to(torch.float16)
@@ -107,23 +98,9 @@ def patch_denoiser(model, half, fast_sampler):
         model._generate = functools.partial(_generate_fast, model, {})
 
 
-def file_sha256(path):
-    h = hashlib.sha256()
-    with open(path, 'rb') as f:
-        for chunk in iter(lambda: f.read(1 << 24), b''):
-            h.update(chunk)
-    return h.hexdigest()
-
-
 def lora_delta(A, B, scale):
     """scale·[B_q A_q; B_k A_k; B_v A_v] for an in_proj_weight [3d, d]; A [3, r, d], B [3, d, r]."""
     return scale*torch.bmm(B, A).reshape(-1, A.shape[-1])
-
-
-def read_lora(path):
-    """(config, tensors '<layer>.A'/'<layer>.B') of a lora.pt."""
-    lora = torch.load(io.BytesIO(Path(path).read_bytes()), map_location='cpu', weights_only=True)
-    return lora['config'], lora['tensors']
 
 
 def lora_key(entry):
@@ -134,9 +111,8 @@ def lora_key(entry):
 def merge_lora(net, config, tensors):
     """W + (alpha/rank)·B·A into each entry's weight of net."""
     scale = config['alpha']/config['rank']
-    entries = config['entries']
     with torch.no_grad():
-        for e in entries:
+        for e in config['entries']:
             w, key = getattr(net.get_submodule(e['module']), e['param']), lora_key(e)
             A, B = tensors[key+'.A'].to(w), tensors[key+'.B'].to(w)
             w.add_(lora_delta(A, B, scale) if e['kind'] == 'qkv' else scale*(B@A))
@@ -149,99 +125,61 @@ def to_device(c, device):
     return c
 
 
-class KimodoBackend:
-    backend_name = 'kimodo'
+def qwen_paths():
+    """(Qwen3-8B directory, projection safetensors)"""
+    return Path(os.environ['MOTION_QWEN']), Path(os.environ['MOTION_QWEN_PROJECTION'])
+
+
+def qwen_encoder(device):
+    """encode(prompt) -> [1, 4096] Qwen3-8B mean-pooled last hidden state of prompt through the projection."""
+    from safetensors.torch import load_file
+    from transformers import AutoModel, AutoTokenizer
+    qwen_dir, projection = qwen_paths()
+    tok = AutoTokenizer.from_pretrained(qwen_dir)
+    qwen = AutoModel.from_pretrained(qwen_dir, dtype=torch.bfloat16, use_safetensors=True).to(device).eval()
+    sd = load_file(str(projection)); proj = torch.nn.Linear(sd['weight'].shape[1], sd['weight'].shape[0]).to(device).eval()
+    proj.load_state_dict(sd)
+
+    @functools.lru_cache(256)
+    def encode(prompt):
+        h = qwen(**tok([prompt], return_tensors='pt', truncation=True, max_length=512).to(device)).last_hidden_state
+        return proj((h.sum(1)/h.shape[1]).float())
+    return encode
+
+
+class KimodoBackend(SomaBackend):
+    cs = cs
     model_name = MODEL
-    supports_keyframes = True
     min_steps = 10
     max_steps = 100
     default_steps = 50
-    default_weights = (2.0, 2.0)  # text, path
-    max_segments = 4
 
-    @property
-    def styles(self):
-        return [self.lora['name']] if self.lora else []
-
-    def __init__(self, device='cuda', half='none', fast_sampler=False, mmap_vocab=False, warm_prompts=(), lora=None, encode=None,
-                 english=None):
+    def __init__(self, device, half='none', fast_sampler=False, warm_prompts=(), lora=None, encode=None, english=lambda prompt: prompt):
         """encode(prompt) -> its text vector [1, TEXT_DIM] on device, and english(prompt) -> the English it embeds, in place
-        of the Qwen3-8B text path; given together."""
+        of the Qwen3-8B text path."""
         self.device = device
-        self.half, self.fast_sampler = half, fast_sampler
-        self.cache = {}
         self.model = load_on(device, lambda d: load_model(MODEL, device=d, text_encoder=NoText()))
-        self.lora = None  # {'name'} of the merged LoRA
         if lora is not None:
-            config, tensors = read_lora(lora)
-            merge_lora(self.model.denoiser.model, config, tensors)  # before patch_denoiser casts to fp16
-            self.lora = {'name': config['name']}
+            lora = torch.load(io.BytesIO(Path(lora).read_bytes()), map_location='cpu', weights_only=True)
+            merge_lora(self.model.denoiser.model, lora['config'], lora['tensors'])  # before patch_denoiser casts to fp16
+            self.lora = {'name': lora['config']['name']}
         patch_denoiser(self.model, half, fast_sampler)
         self.sk = self.model.skeleton
-        if encode is not None:
-            self._encode, self.english = encode, english
-        else:
-            self.tok, self.qwen, self.vocab, self.proj = load_qwen(device, mmap_vocab)
+        self._encode, self.english = encode or qwen_encoder(device), english
         self._reference()
         with torch.inference_mode():
             for prompt in warm_prompts:
                 self._encode(prompt)
-        self.warm_prompts = len(warm_prompts)
 
     def _reference(self):
-        """Effector reference pose and the skeleton document, from self.model on self.device."""
-        sk, device = self.sk, self.device
-        # Effector reference pose: the public right-hand example's first frame with its root over the origin (gen_geom.py).
-        ref = next(c for c in cs.load_constraints_lst(str(EXAMPLE), sk) if c.name == 'right-hand')
-        pos = ref.global_joints_positions[:1].to(device).float().clone(); rot = ref.global_joints_rots[:1].to(device).float().clone()
-        shift = pos[:, sk.root_idx].clone(); shift[:, 1] = 0
-        self.ref_pos, self.ref_rot = pos-shift[:, None], rot
-        hv = cs.compute_global_heading(self.ref_pos, sk)[0]; self.ref_heading = float(torch.atan2(hv[1], hv[0]))
-        self.skeleton = skeleton_doc(sk)
+        """Effectors are reached from the public right-hand example's first frame."""
+        ref = next(c for c in cs.load_constraints_lst(str(EXAMPLE), self.sk) if c.name == 'right-hand')
+        self._set_reference(ref.global_joints_positions[:1].to(self.device).float(), ref.global_joints_rots[:1].to(self.device).float())
 
-    def _encode(self, prompt):
-        return cached_encode(self.cache, self.tok, self.qwen, self.vocab, self.proj, prompt, self.device)
-
-    def english(self, prompt):
-        """The English prompt is embedded as: prompt itself on the Qwen3-8B path."""
-        return prompt
-
-    def _root(self, root):
-        sets = []
-        for keys in ([k for k in root if k['yaw'] is not None], [k for k in root if k['yaw'] is None]):
-            if not keys: continue
-            heading = torch.tensor([[math.cos(k['yaw']), math.sin(k['yaw'])] for k in keys], device=self.device) if keys[0]['yaw'] is not None else None
-            sets.append(to_device(cs.Root2DConstraintSet(self.sk, torch.tensor([k['frame'] for k in keys], device=self.device),
-                torch.tensor([[k['x'], k['z']] for k in keys], dtype=torch.float32, device=self.device), global_root_heading=heading), self.device))
-        return sets
-
-    def _effector(self, effector, root):
-        """End-effector constraint from the reference pose placed at the root and bent to reach the target (gen_geom.py)."""
-        pos, rot = effector_pose(self.sk, self.ref_pos, self.ref_rot, self.ref_heading, effector, root, self.device)
-        return to_device(cs.EndEffectorConstraintSet(self.sk, torch.tensor([effector['frame']], device=self.device), pos, rot, None,
-                                                      joint_names=[effector['joint']]), self.device)
-
-    def _keyframes(self, keyframes):
-        return [to_device(cs.FullBodyConstraintSet(self.sk, *keyframe_tensors(keyframes, self.device, self.device)), self.device)] if keyframes else []
-
-    def generate(self, segments, seed, steps, weights, root, effectors, keyframes=(), style=None):
-        """(native SOMA-30 arrays with B=1, encode ms, generate ms) of the segments (prompt, frames) as one motion.
-        Constraint frames count from the first segment's start."""
-        if style is not None and style not in self.styles:
-            raise ValueError(f'unknown style: {style}')
-        dev = self.device
-        with torch.inference_mode():
-            sync(dev); t0 = time.perf_counter()
-            feats = [self._encode(text)[:, None] if text else None for text in (prompt.strip() for prompt, _ in segments)]
-            sync(dev); t1 = time.perf_counter()
-            torch.manual_seed(seed)
-            out = self.model.motion_rep.inverse(make_parts(self, cs, segments, feats, steps, weights, root, effectors, keyframes),
-                                                is_normalized=False, return_numpy=False)
-            sync(dev); t2 = time.perf_counter()
-        return to_numpy(out), (t1-t0)*1e3, (t2-t1)*1e3
+    def _headings(self, yaws):
+        return [[math.cos(yaw), math.sin(yaw)] for yaw in yaws]
 
     def _placed(self, constraint):
-        """constraint with its tensors where the model reads them."""
         return to_device(constraint, self.device)
 
     def _part(self, feat, frames, steps, weights, heading, obs, mask):

@@ -11,7 +11,7 @@ from .face_mapper import HeadRoiFaceTracker
 from .fah_hands import fah_ready, load_fah, stack_hands, wrist_local_hands
 from .sequence import pack_sequence
 
-DEFAULT_FPS = 30
+FPS = 30  # of every analyzed video
 PERSON_SCORE = 0.30  # detector score that starts following somebody
 FOLLOWED_SCORE = 0.05  # enough for the person already followed: upside down or blurred people score this low
 FOLLOWED_IOU = 0.20
@@ -28,8 +28,8 @@ MOTION_SIDE = 480  # longer side, in pixels, of the pictures kept to find the vi
 WHOLE = (0.0, 0.0, 1.0, 1.0)  # left, top, right and bottom, as fractions of the whole picture
 
 
-def _decode_video_frames(video_path, target_fps=DEFAULT_FPS, max_seconds=15.0):
-    """Yields the resized BGR frames one at a time; close it to release the capture early."""
+def _decode_video_frames(video_path, max_seconds):
+    """Yields the resized BGR frames one at a time, FPS a second; close it to release the capture early."""
     import cv2
 
     cap = cv2.VideoCapture(str(video_path))
@@ -37,12 +37,12 @@ def _decode_video_frames(video_path, target_fps=DEFAULT_FPS, max_seconds=15.0):
         raise ValueError('unreadable_video')
     src_fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
     if src_fps <= 1e-3 or not np.isfinite(src_fps):
-        src_fps = float(target_fps)
-    max_frames = max(2, int(round(max_seconds * target_fps)))
+        src_fps = float(FPS)
+    max_frames = int(round(max_seconds * FPS))
     count = 0
     next_target_t = 0.0
     frame_idx = 0
-    step_s = 1.0 / max(1, target_fps)
+    step_s = 1.0 / FPS
     try:
         while count < max_frames:
             ok, bgr = cap.read()
@@ -72,69 +72,26 @@ class InstantHmrBackend:
 
     name = 'instant'
 
-    def __init__(self, *, weights_dir, aux_weights_dir=None, instanthmr_dir=None, fah_repo=None, face_task=None,
-                 device='auto'):
+    def __init__(self, *, weights_dir, instanthmr_dir=None, fah_repo=None, device='auto'):
         self.weights_dir = Path(weights_dir)
-        self.aux_weights_dir = Path(aux_weights_dir) if aux_weights_dir else None
-        self.device_pref = device
-        dirs = (self.weights_dir, self.aux_weights_dir)
-        self.onnx_path = self._find_first(
-            *[p for d in dirs if d is not None for p in (
-                d / 'instanthmr-medium-fit1.onnx',
-                d / 'instanthmr/instanthmr-medium-fit1.onnx',
-                d / 'instanthmr-small-fit1.onnx',
-            )]
-        )
-        self.mhr_body_path = self._find_first(
-            *[p for d in dirs if d is not None for p in (
-                d / 'mhr-body.onnx',
-                d / 'instanthmr/mhr-body.onnx',
-            )]
-        )
-        self.yolox_path = self._find_first(
-            *[p for d in dirs if d is not None for p in (
-                d / 'yolox_tiny.onnx',
-                d / 'instanthmr/yolox_tiny.onnx',
-            )]
-        )
-        self.face_task_path = self._find_first(
-            Path(face_task) if face_task else None,
-            *[d / 'face_landmarker.task' for d in dirs if d is not None],
-        )
-        self.instanthmr_dir = Path(instanthmr_dir) if instanthmr_dir else None
+        self.device_pref = self.device = device
+        self.onnx_path = self.weights_dir / 'instanthmr-medium-fit1.onnx'
+        self.mhr_body_path = self.weights_dir / 'mhr-body.onnx'
+        self.yolox_path = self.weights_dir / 'yolox_tiny.onnx'
+        self.face_task_path = self.weights_dir / 'face_landmarker.task'
         self.fah_dir = self.weights_dir / 'fah'
-        self.fah_repo = Path(fah_repo) if fah_repo else None
         self.sam3d_dir = self.weights_dir / 'sam-3d-body-dinov3'
+        self.instanthmr_dir = instanthmr_dir
+        self.fah_repo = fah_repo
         self._loaded = False
-        self._device = device
         self._face_tracker = HeadRoiFaceTracker(self.face_task_path)
-        self._det = None
-        self._hmr = None
-        self._joints_only = None
-        self._grid = None
-        self._strides = None
-        self._det_size = 416
-        self._cv2 = None
-        self._pose_filter_cls = None
-        self._gt_box = None
         self._fah_model = None
         self._face_pool = ThreadPoolExecutor(1, 'mocap-face')
         self._streams = {}
 
-    @staticmethod
-    def _find_first(*candidates):
-        for p in candidates:
-            if p is not None and Path(p).is_file():
-                return Path(p)
-        return None
-
     @property
     def weights_ready(self):
-        return self.onnx_path is not None and self.mhr_body_path is not None and self.yolox_path is not None
-
-    @property
-    def device(self):
-        return self._device
+        return self.onnx_path.is_file() and self.mhr_body_path.is_file() and self.yolox_path.is_file()
 
     @property
     def face_ready(self):
@@ -152,18 +109,19 @@ class InstantHmrBackend:
         import cv2
         import onnxruntime as ort
 
-        if self.instanthmr_dir is not None and self.instanthmr_dir.is_dir():
-            if str(self.instanthmr_dir) not in sys.path:
-                sys.path.insert(0, str(self.instanthmr_dir))
+        if self.instanthmr_dir is not None:
+            sys.path.insert(0, str(self.instanthmr_dir))
         from instanthmr import InstantHMR
         from instanthmr.inference import DETECTOR_TO_GT_BOX
         from instanthmr.smoothing import PoseFilter
 
-        opts = ort.SessionOptions()
-        opts.intra_op_num_threads = 2
-        opts.inter_op_num_threads = 1
-        opts.log_severity_level = 3
-        opts.add_session_config_entry('session.intra_op.allow_spinning', '0')
+        def options(threads):
+            opts = ort.SessionOptions()
+            opts.intra_op_num_threads = threads
+            opts.inter_op_num_threads = 1
+            opts.log_severity_level = 3
+            opts.add_session_config_entry('session.intra_op.allow_spinning', '0')
+            return opts
 
         avail = ort.get_available_providers()
         if self.device_pref in ('auto', 'coreml') and 'CoreMLExecutionProvider' in avail:
@@ -173,15 +131,15 @@ class InstantHmrBackend:
                 ('CoreMLExecutionProvider', {'ModelFormat': 'MLProgram', 'MLComputeUnits': 'ALL', 'ModelCacheDirectory': str(cache_dir)}),
                 'CPUExecutionProvider',
             ]
-            self._device = 'coreml'
+            self.device = 'coreml'
         elif self.device_pref in ('auto', 'cuda') and 'CUDAExecutionProvider' in avail:
             providers = ['CUDAExecutionProvider', 'CPUExecutionProvider']
-            self._device = 'cuda'
+            self.device = 'cuda'
         else:
             providers = ['CPUExecutionProvider']
-            self._device = 'cpu'
+            self.device = 'cpu'
 
-        self._det = ort.InferenceSession(str(self.yolox_path), sess_options=opts, providers=providers)
+        self._det = ort.InferenceSession(str(self.yolox_path), options(2), providers=providers)
         self._det_size = int(self._det.get_inputs()[0].shape[-1])
         grid, strides = [], []
         for s in (8, 16, 32):
@@ -193,7 +151,7 @@ class InstantHmrBackend:
 
         hmr = object.__new__(InstantHMR)
         # The worker thread alone runs the models: a captured CUDA graph may not be run from several threads.
-        hmr.network = ort.InferenceSession(str(self.onnx_path), opts, providers=providers if self._device != 'cuda' else [
+        hmr.network = ort.InferenceSession(str(self.onnx_path), options(2), providers=providers if self.device != 'cuda' else [
             ('CUDAExecutionProvider', {'enable_cuda_graph': '1'}), 'CPUExecutionProvider'])
         meta = hmr.network.get_modelmeta().custom_metadata_map
         hmr.input_size = int(meta['image_size'])
@@ -206,17 +164,10 @@ class InstantHmrBackend:
         if hmr.provider == 'CUDAExecutionProvider':
             hmr._bind_cuda_graph(ort)
 
-        body_opts = ort.SessionOptions()
-        body_opts.intra_op_num_threads = 4
-        body_opts.inter_op_num_threads = 1
-        body_opts.log_severity_level = 3
-        body_opts.add_session_config_entry('session.intra_op.allow_spinning', '0')
-        hmr.body = ort.InferenceSession(str(self.mhr_body_path), body_opts, providers=['CPUExecutionProvider'])
-        joints_only = ort.RunOptions()
-        joints_only.only_execute_path_to_fetches = True
-
+        hmr.body = ort.InferenceSession(str(self.mhr_body_path), options(4), providers=['CPUExecutionProvider'])
+        self._joints_only = ort.RunOptions()
+        self._joints_only.only_execute_path_to_fetches = True
         self._hmr = hmr
-        self._joints_only = joints_only
         self._cv2 = cv2
         self._pose_filter_cls = PoseFilter
         self._gt_box = DETECTOR_TO_GT_BOX
@@ -266,12 +217,11 @@ class InstantHmrBackend:
         return inter / np.maximum(area, 1e-12)
 
     @staticmethod
-    def _gaussian_smooth_2d(arr, passes=2):
-        out = np.asarray(arr, dtype=np.float32).copy()
+    def _gaussian_smooth_2d(out):
         if len(out) < 3:
             return out
         w = np.array([0.10, 0.22, 0.36, 0.22, 0.10], dtype=np.float32)
-        for _ in range(passes):
+        for _ in range(2):
             pad = np.pad(out, ((2, 2), (0, 0)), mode='edge')
             out = (
                 w[0] * pad[:-4]
@@ -283,21 +233,20 @@ class InstantHmrBackend:
         return out
 
     @staticmethod
-    def _hysteresis_contacts(speeds, ys, floor_y, v_enter=0.26, v_exit=0.45, y_enter=0.12, y_exit=0.18, min_on=4, min_off=3):
+    def _hysteresis_contacts(speeds, ys, floor_y):
+        """1 per frame while a foot stands: it starts below 0.26 m/s within 0.12 m of the floor and ends above 0.45 m/s or 0.18 m."""
         F = len(speeds)
         mask = np.zeros(F, dtype=bool)
         active = False
         for i in range(F):
             if active:
-                if float(speeds[i]) > v_exit or float(ys[i]) > floor_y + y_exit:
-                    active = False
+                active = speeds[i] <= 0.45 and ys[i] <= floor_y + 0.18
             else:
-                if float(speeds[i]) < v_enter and float(ys[i]) <= floor_y + y_enter:
-                    active = True
+                active = speeds[i] < 0.26 and ys[i] <= floor_y + 0.12
             mask[i] = active
-        # Morphological fill of brief swing dropouts (< min_off) then drop brief spikes (< min_on)
+        # Swings shorter than 3 frames are filled, then contacts shorter than 4 dropped.
         out = mask.copy()
-        for val, min_len in ((False, min_off), (True, min_on)):
+        for val, min_len in ((False, 3), (True, 4)):
             i = 0
             while i < F:
                 if out[i] == val:
@@ -431,13 +380,12 @@ class InstantHmrBackend:
         fits = (region[:2] <= close[:2]).all() and (region[2:] >= close[2:]).all()
         return region if fits and np.ptp(region.reshape(2, 2), axis=0).prod() < 1.6 * np.ptp(wide.reshape(2, 2), axis=0).prod() else wide
 
-    def analyze(self, video_path, *, include_hands=True, include_face=True, max_seconds=15.0, fps=DEFAULT_FPS):
+    def analyze(self, video_path, *, include_hands, include_face, max_seconds):
         # Without FAH the MHR-70 finger keypoints stand in for the hands
         use_hands = include_hands and self.hands_ready
         self._ensure_loaded()
         if use_hands and self._fah_model is None:
-            self._fah_model, _ = load_fah(self.fah_dir, self.sam3d_dir, self.fah_repo, self.device_pref)
-        t0 = time.perf_counter()
+            self._fah_model = load_fah(self.fah_dir, self.sam3d_dir, self.fah_repo, self.device_pref)
         pose_filter = self._pose_filter_cls('one-euro')
         self._face_tracker.reset()
 
@@ -447,9 +395,9 @@ class InstantHmrBackend:
         face_frames = []
         st = {'person': {}, 'change': None}
         box = np.array(WHOLE)
-        dt = 1.0 / max(1, fps)
+        fps, dt = FPS, 1.0 / FPS
 
-        with closing(_decode_video_frames(video_path, target_fps=fps, max_seconds=max_seconds)) as frames:
+        with closing(_decode_video_frames(video_path, max_seconds)) as frames:
             for i, bgr in enumerate(frames):
                 if not self._find_person(bgr, st, i * dt) and st['person']:
                     kept = dict(st['person'])
@@ -467,25 +415,17 @@ class InstantHmrBackend:
                 if include_face:
                     face_frames.append(self._face_tracker.step_bgr(bgr, person_bbox=box * self._scale(bgr, WHOLE)[0], dt=dt, t=i * dt))
 
-        F = len(seq_xyz)
-        trans_smooth = self._gaussian_smooth_2d(np.asarray(cam_trans_xy, dtype=np.float32), passes=2)
+        trans_smooth = self._gaussian_smooth_2d(np.asarray(cam_trans_xy, dtype=np.float32))
         joints3d = np.stack(seq_xyz, axis=0)
         joints3d[:, :, 0] += trans_smooth[:, 0:1]
         joints3d[:, :, 1] += trans_smooth[:, 1:2]
-        # Estimate L/R stance contact with hysteresis + morphological de-glitching
-        contacts = np.zeros((F, 4), dtype=np.float32)
         min_foot_y = float(np.percentile(np.minimum(joints3d[:, 13, 1], joints3d[:, 14, 1]), 15))
         vl = np.linalg.norm(np.diff(joints3d[:, 13], axis=0, prepend=joints3d[:1, 13]), axis=-1) * fps
         vr = np.linalg.norm(np.diff(joints3d[:, 14], axis=0, prepend=joints3d[:1, 14]), axis=-1) * fps
         hips_y = joints3d[:, [9, 10], 1].mean(axis=1)  # feet above them are upside down
         cl = self._hysteresis_contacts(vl, joints3d[:, 13, 1], min_foot_y) * (joints3d[:, 13, 1] <= hips_y)
         cr = self._hysteresis_contacts(vr, joints3d[:, 14, 1], min_foot_y) * (joints3d[:, 14, 1] <= hips_y)
-        contacts[:, 0] = cl
-        contacts[:, 1] = cl
-        contacts[:, 2] = cr
-        contacts[:, 3] = cr
-
-        return pack_sequence('mhr70', joints3d, contacts, fps, 'instant', t0, hands=stack_hands(hand_frames) if use_hands else None,
+        return pack_sequence('mhr70', joints3d, np.column_stack([cl, cl, cr, cr]).astype(np.float32), fps, hands=stack_hands(hand_frames) if use_hands else None,
                              face_frames=face_frames if include_face else None)
 
     def _get_stream(self, stream_id, now_mono):
@@ -512,7 +452,7 @@ class InstantHmrBackend:
         st['last_mono'] = now_mono
         return st
 
-    def reset_stream(self, stream_id='default'):
+    def reset_stream(self, stream_id):
         self._streams.pop(stream_id, None)
 
     def _look_for_video(self, st, bgr):
@@ -547,12 +487,12 @@ class InstantHmrBackend:
                         person.clear()
         st['whole'] = st['t_sim'], luma
 
-    def step_frame(self, bgr, *, stream_id='default', include_hands=True, include_face=True, dt=1.0 / 24.0, region=WHOLE):
-        """`bgr` is the part `region` of the window's whole picture, and the answer's `region` the part to send next."""
-        del include_hands  # live frames stay without FAH: it would cost more than the body model per frame
+    def step_frame(self, bgr, *, stream_id='default', include_face, dt, region=WHOLE):
+        """`bgr` is the part `region` of the window's whole picture, and the answer's `region` the part to send next. Live frames get no FAH
+        hands, which would cost more than the body model."""
         self._ensure_loaded()
         t0 = time.perf_counter()
-        st = self._get_stream(stream_id or 'default', t0)
+        st = self._get_stream(stream_id, t0)
         st['t_sim'] += dt
         t, person = st['t_sim'], st['person']
         if tuple(region) == WHOLE:

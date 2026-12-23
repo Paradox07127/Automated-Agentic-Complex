@@ -1,4 +1,4 @@
-"""Unit tests for mocap HTTP service (mocap/server.py & backend_mock.py)."""
+"""Unit tests for the mocap HTTP service (mocap/server.py)."""
 import contextlib
 import json
 import os
@@ -24,10 +24,10 @@ from websockets.sync.client import connect
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / 'mocap/tests'))
 
 from mocap import server  # noqa: E402
-from mocap.backend_mock import MockMocapBackend  # noqa: E402
-from mocap.server import BackendRouter, Worker, make_handler  # noqa: E402
+from mock_service import MockBackend  # noqa: E402
 
 FRAME = struct.pack('<5d', 0.04, 0, 0, 1, 1) + b'\xff\xd8\xff\xe0fake-jpeg'
 
@@ -35,9 +35,10 @@ FRAME = struct.pack('<5d', 0.04, 0, 0, 1, 1) + b'\xff\xd8\xff\xe0fake-jpeg'
 class MocapServerTests(unittest.TestCase):
     def setUp(self):
         self.token = 'test-mocap-token'
-        self.router = BackendRouter(mode='mock')
-        self.worker = Worker(self.router)
-        self.srv = ThreadingHTTPServer(('127.0.0.1', 0), make_handler(self.worker, self.token))
+        backends = {'mock': MockBackend()}
+        self.enterContext(mock.patch.object(server, 'load_backends', lambda *args: backends))
+        self.enterContext(mock.patch.object(server, '_decode', bytes))
+        self.srv = ThreadingHTTPServer(('127.0.0.1', 0), server.make_handler(backends, self.token))
         self.port = self.srv.server_address[1]
         self.thread = threading.Thread(target=self.srv.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True)
         self.thread.start()
@@ -75,7 +76,7 @@ class MocapServerTests(unittest.TestCase):
 
             serve_forever = serve
         with mock.patch.object(server, 'Server', Started), mock.patch('builtins.print'):
-            self.assertEqual(server.main(['--backend', 'mock', '--port', '0', *argv]), 0)
+            self.assertEqual(server.main(['--port', '0', *argv]), 0)
 
     def test_service_started_with_a_token_file_checks_authorization(self):
         def requests():
@@ -160,11 +161,11 @@ class MocapServerTests(unittest.TestCase):
         previous = signal.signal(signal.SIGTERM, lambda signum, frame: None)
         self.addCleanup(signal.signal, signal.SIGTERM, previous)
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(tempfile, 'tempdir', tmp), \
-                mock.patch.object(server, 'Server', Started), mock.patch.object(MockMocapBackend, 'analyze', analyze), \
+                mock.patch.object(server, 'Server', Started), mock.patch.object(MockBackend, 'analyze', analyze), \
                 mock.patch('builtins.print'):
             client.start()
             give_up.start()
-            self.assertEqual(server.main(['--backend', 'mock', '--port', '0']), 0)
+            self.assertEqual(server.main(['--port', '0']), 0)
             give_up.cancel()
             self.assertEqual(gave_up, [])
             self.assertEqual(len(seen), 1)
@@ -243,7 +244,7 @@ class DecodeVideoTests(unittest.TestCase):
         cap.read.side_effect = [(True, np.full((4, 4, 3), i, np.uint8)) for i in range(count)] + [(False, None)]
         cv2 = types.SimpleNamespace(VideoCapture=mock.Mock(return_value=cap), CAP_PROP_FPS=5)
         with mock.patch.dict(sys.modules, {'cv2': cv2}):
-            return [int(bgr[0, 0, 0]) for bgr in backend_instant._decode_video_frames('clip.mp4', target_fps=30)]
+            return [int(bgr[0, 0, 0]) for bgr in backend_instant._decode_video_frames('clip.mp4', 15.0)]
 
     def test_a_slower_source_is_resampled_to_the_target_fps(self):
         shown = self._decode(24.0, 48)
@@ -252,14 +253,16 @@ class DecodeVideoTests(unittest.TestCase):
 
 
 class NoWeightsTests(unittest.TestCase):
-    def test_auto_without_weights_reports_them_missing_and_never_serves_mock_motion(self):
+    def test_auto_without_weights_reports_them_missing(self):
         with tempfile.TemporaryDirectory() as empty:
-            router = BackendRouter(mode='auto', weights_dir=empty, aux_weights_dir=empty, instanthmr_dir=empty,
-                                   gemx_repo=empty, fah_repo=empty, device='cpu')
-        self.assertNotIn('mock', router.backends)
-        doc = router.health()
-        self.assertFalse(doc['ok'])
-        self.assertEqual(doc['reason'], 'weights_missing')
+            backends = server.load_backends('auto', Path(empty))
+        srv = ThreadingHTTPServer(('127.0.0.1', 0), server.make_handler(backends, None))
+        self.addCleanup(srv.server_close)
+        threading.Thread(target=srv.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True).start()
+        self.addCleanup(srv.shutdown)
+        with urllib.request.urlopen(f'http://127.0.0.1:{srv.server_address[1]}/v1/health', timeout=10) as resp:
+            doc = json.load(resp)
+        self.assertEqual((doc['ok'], doc['reason'], doc['backend']), (False, 'weights_missing', 'instant'))
 
 
 if __name__ == '__main__':

@@ -1,243 +1,104 @@
-"""Basic layers / helpers shared by all modules. Pure MLX.
-
-Conventions:
-- MLX conv1d/conv_transpose1d operate on channels-LAST input (N, L, C) with weights
-  (out, k, in)/(out, k, in). Our layers accept (B, C, T) tensors (matching the torch
-  reference) and internally transpose: x -> (B, T, C) for conv, then back.
-- Linear weights use torch layout (out, in); matmul: x @ W.T on last-axis features.
-- Weight-norm convs from checkpoints are pre-fused at conversion time.
-"""
-
-from __future__ import annotations
-
-import math
+"""Layers of the SoVITS modules, named as in its checkpoint. They take (B, C, T) as torch does; MLX convolves (B, T, C) with
+weights (out, kernel, in). Linear weights are (out, in)."""
 
 import mlx.core as mx
 import mlx.nn as nn
 
 
-# ---------------------------------------------------------------------------
-# functional helpers
-# ---------------------------------------------------------------------------
+def mish(x):
+    return x * mx.tanh(mx.log1p(mx.exp(mx.minimum(x, mx.array(30.0, x.dtype)))))
 
-def sequence_mask(length: mx.array, max_length: int | None = None) -> mx.array:
-    """length: int array [B] (or scalar tensor) -> float mask [B, 1, T]."""
-    if max_length is None:
-        max_length = int(length.max().item())
-    ids = mx.arange(max_length)
-    mask = (ids[None, :] < length[:, None]).astype(mx.float32)
-    return mask[:, None, :]
-
-
-def get_padding(kernel_size: int, dilation: int = 1) -> int:
-    return (kernel_size - 1) * dilation // 2
-
-
-def fused_add_tanh_sigmoid_multiply(input_a: mx.array, input_b: mx.array, n_channels: int) -> mx.array:
-    """torch commons.fused_add_tanh_sigmoid_multiply: SUM inputs, then tanh/sigmoid halves."""
-    in_act = input_a + input_b
-    t_act = mx.tanh(in_act[:, :n_channels, :])
-    s_act = mx.sigmoid(in_act[:, n_channels:, :])
-    return t_act * s_act
-
-
-def convert_pad_shape(pad_shape) -> list[tuple[int, int]]:
-    """torch-style per-axis pad widths, passed through in the SAME axis order.
-
-    (torch's commons.convert_pad_shape reverses the list because F.pad wants
-    reversed order; mx.pad wants natural order.)
-    """
-    return [(int(a), int(b)) for a, b in pad_shape]
-
-
-# ---------------------------------------------------------------------------
-# layers
-# ---------------------------------------------------------------------------
 
 class LayerNormChannels(nn.Module):
-    """LayerNorm over channel dim for (B, C, T) I/O (module.modules.LayerNorm)."""
+    """LayerNorm over the channels of (B, C, T)."""
 
-    def __init__(self, channels: int, eps: float = 1e-5):
+    def __init__(self, channels):
         super().__init__()
-        self.eps = eps
         self.gamma = mx.ones((channels,))
         self.beta = mx.zeros((channels,))
 
-    def __call__(self, x: mx.array) -> mx.array:
-        x = mx.transpose(x, (0, 2, 1))
-        x = mx.fast.layer_norm(x, self.gamma, self.beta, self.eps)
-        return mx.transpose(x, (0, 2, 1))
+    def __call__(self, x):
+        return mx.fast.layer_norm(x.transpose(0, 2, 1), self.gamma, self.beta, 1e-5).transpose(0, 2, 1)
 
 
-class LinearNorm(nn.Module):
-    """modules.LinearNorm (nn.Linear wrapper, bias=True). Accepts (B, T, C)."""
+class Linear(nn.Module):
+    """nn.Linear without its fused multiply-add, which rounds differently."""
 
-    def __init__(self, in_dim: int, out_dim: int, bias: bool = True):
+    def __init__(self, in_dim, out_dim):
         super().__init__()
-        limit = 1.0 / math.sqrt(in_dim)
-        self.weight = mx.random.uniform(-limit, limit, (out_dim, in_dim))
-        self.bias = mx.zeros((out_dim,)) if bias else None
+        self.weight = mx.zeros((out_dim, in_dim))
+        self.bias = mx.zeros((out_dim,))
 
-    def __call__(self, x: mx.array) -> mx.array:
-        out = x @ self.weight.T
-        if self.bias is not None:
-            out = out + self.bias
-        return out
-
-
-class Mish(nn.Module):
-    def __call__(self, x: mx.array) -> mx.array:
-        return x * mx.tanh(mx.log1p(mx.exp(mx.minimum(x, mx.array(30.0, x.dtype)))))
+    def __call__(self, x):
+        return x @ self.weight.T + self.bias
 
 
 class Conv1d(nn.Module):
-    """Conv1d, torch weight layout (out, in, k), applied to (B, C, T).
-
-    MLX conv is channels-last, so we transpose input/output (zero-copy views in MLX).
-    """
-
-    def __init__(self, in_ch: int, out_ch: int, k: int, stride: int = 1, padding: int = 0,
-                 dilation: int = 1, groups: int = 1, bias: bool = True):
+    def __init__(self, in_ch, out_ch, k, stride=1, padding=0, dilation=1):
         super().__init__()
-        assert in_ch % groups == 0 and out_ch % groups == 0
-        limit = 1.0 / math.sqrt(in_ch * k / groups)
-        self.weight = mx.random.uniform(-limit, limit, (out_ch, k, in_ch // groups))
-        self.bias = mx.zeros((out_ch,)) if bias else None
-        self.stride = stride
-        self.padding = padding
-        self.dilation = dilation
-        self.groups = groups
+        self.weight = mx.zeros((out_ch, k, in_ch))
+        self.bias = mx.zeros((out_ch,))
+        self.stride, self.padding, self.dilation = stride, padding, dilation
 
-    def __call__(self, x: mx.array) -> mx.array:
-        x = mx.transpose(x, (0, 2, 1))  # B C T -> B T C
-        if self.padding:
-            x = mx.pad(x, [(0, 0), (self.padding, self.padding), (0, 0)])
-        out = mx.conv1d(x, self.weight.astype(x.dtype), stride=self.stride, padding=0,
-                        dilation=self.dilation, groups=self.groups)
-        out = mx.transpose(out, (0, 2, 1))
-        if self.bias is not None:
-            out = out + self.bias[None, :, None].astype(out.dtype)
-        return out
+    def __call__(self, x):
+        x = mx.pad(x.transpose(0, 2, 1), [(0, 0), (self.padding, self.padding), (0, 0)])
+        out = mx.conv1d(x, self.weight.astype(x.dtype), stride=self.stride, dilation=self.dilation)
+        return out.transpose(0, 2, 1) + self.bias[None, :, None].astype(out.dtype)
 
 
 class ConvTranspose1d(nn.Module):
-    """ConvTranspose1d, torch weight layout (in, out, k), applied to (B, C, T)."""
-
-    def __init__(self, in_ch: int, out_ch: int, k: int, stride: int = 1, padding: int = 0, bias: bool = True):
+    def __init__(self, in_ch, out_ch, k, stride, padding):
         super().__init__()
-        limit = 1.0 / math.sqrt(in_ch * k)
-        self.weight = mx.random.uniform(-limit, limit, (out_ch, k, in_ch))
-        self.bias = mx.zeros((out_ch,)) if bias else None
-        self.stride = stride
-        self.padding = padding
+        self.weight = mx.zeros((out_ch, k, in_ch))
+        self.bias = mx.zeros((out_ch,))
+        self.stride, self.padding = stride, padding
 
-    def __call__(self, x: mx.array) -> mx.array:
-        w = self.weight.astype(x.dtype)  # (out, k, in) == mx kernel layout
-        x = mx.transpose(x, (0, 2, 1))
-        out = mx.conv_transpose1d(x, w, stride=self.stride, padding=self.padding)
-        out = mx.transpose(out, (0, 2, 1))
-        if self.bias is not None:
-            out = out + self.bias[None, :, None].astype(out.dtype)
-        return out
+    def __call__(self, x):
+        out = mx.conv_transpose1d(x.transpose(0, 2, 1), self.weight.astype(x.dtype), stride=self.stride, padding=self.padding)
+        return out.transpose(0, 2, 1) + self.bias[None, :, None].astype(out.dtype)
 
 
 class Conv1dGLU(nn.Module):
-    """modules.Conv1dGLU: conv1d + GLU + residual, I/O (B, C, T), channels-first.
+    """Convolution, GLU and residual."""
 
-    Checkpoint param path: conv1.conv.weight (2C, C, k) / conv1.conv.bias.
-    Converted to MLX layout (2C, k, C).
-    """
-
-    def __init__(self, in_channels: int, out_channels: int, kernel_size: int):
+    def __init__(self, channels, kernel_size):
         super().__init__()
-        self.out_channels = out_channels
-        self.kernel_size = kernel_size
-        self.w_1 = mx.zeros((out_channels * 2, kernel_size, in_channels))
-        self.b_1 = mx.zeros((out_channels * 2,))
+        self.conv1 = Conv1d(channels, channels * 2, kernel_size, padding=kernel_size // 2)
 
-    def __call__(self, x: mx.array) -> mx.array:
-        # x: (B, C, T) -> channels-last for MLX conv
-        residual = x
-        xc = mx.transpose(x, (0, 2, 1))
-        pad = self.kernel_size // 2
-        xc = mx.pad(xc, [(0, 0), (pad, pad), (0, 0)])
-        h = mx.conv1d(xc, self.w_1)  # stored MLX layout (2C, k, C)
-        h = mx.transpose(h, (0, 2, 1)) + self.b_1[None, :, None]
-        a, b = h[:, : self.out_channels], h[:, self.out_channels :]
-        h = a * mx.sigmoid(b)
-        return residual + h
+    def __call__(self, x):
+        a, b = mx.split(self.conv1(x), 2, axis=1)
+        return x + a * mx.sigmoid(b)
 
 
 class ResBlock1(nn.Module):
-    """HiFi-GAN ResBlock1 (weight-norm convs; weights pre-fused at convert time)."""
-
-    def __init__(self, channels: int, kernel_size: int = 3, dilation=(1, 3, 5)):
+    def __init__(self, channels, kernel_size, dilation=(1, 3, 5)):
         super().__init__()
-        self.convs1 = [Conv1d(channels, channels, kernel_size, 1,
-                              dilation=d, padding=get_padding(kernel_size, d)) for d in dilation]
-        self.convs2 = [Conv1d(channels, channels, kernel_size, 1,
-                              dilation=1, padding=get_padding(kernel_size, 1)) for _ in dilation]
+        self.convs1 = [Conv1d(channels, channels, kernel_size, dilation=d, padding=(kernel_size - 1) * d // 2) for d in dilation]
+        self.convs2 = [Conv1d(channels, channels, kernel_size, padding=(kernel_size - 1) // 2) for _ in dilation]
 
-    def __call__(self, x: mx.array) -> mx.array:
+    def __call__(self, x):
         for c1, c2 in zip(self.convs1, self.convs2):
-            xt = c1(nn.leaky_relu(x, 0.1))
-            xt = c2(nn.leaky_relu(xt, 0.1))
-            x = xt + x
-        return x
-
-
-class ResBlock2(nn.Module):
-    def __init__(self, channels: int, kernel_size: int = 3, dilation=(1, 3)):
-        super().__init__()
-        self.convs = [Conv1d(channels, channels, kernel_size, 1,
-                             dilation=d, padding=get_padding(kernel_size, d)) for d in dilation]
-
-    def __call__(self, x: mx.array) -> mx.array:
-        for c in self.convs:
-            x = c(nn.leaky_relu(x, 0.1)) + x
+            x = c2(nn.leaky_relu(c1(nn.leaky_relu(x, 0.1)), 0.1)) + x
         return x
 
 
 class WN(nn.Module):
-    """modules.WN (non-conv, no gin) and mrte_model.WN share this layout when gin_channels=0.
+    """WaveNet stack conditioned on g through cond_layer."""
 
-    Supports gin conditioning via cond_layer (weight-norm 1x1 conv, pre-fused).
-    """
-
-    def __init__(self, hidden_channels: int, kernel_size: int, dilation_rate: int, n_layers: int,
-                 gin_channels: int = 0):
+    def __init__(self, hidden, kernel_size, n_layers, gin_channels):
         super().__init__()
-        assert kernel_size % 2 == 1
-        self.hidden_channels = hidden_channels
-        self.n_layers = n_layers
-        if gin_channels != 0:
-            self.cond_layer = Conv1d(gin_channels, 2 * hidden_channels * n_layers, 1)
-        self.in_layers = []
-        self.res_skip_layers = []
-        for i in range(n_layers):
-            dilation = dilation_rate**i
-            padding = int((kernel_size * dilation - dilation) / 2)
-            self.in_layers.append(
-                Conv1d(hidden_channels, 2 * hidden_channels, kernel_size, dilation=dilation, padding=padding))
-            res_skip = 2 * hidden_channels if i < n_layers - 1 else hidden_channels
-            self.res_skip_layers.append(Conv1d(hidden_channels, res_skip, 1))
+        self.hidden = hidden
+        self.cond_layer = Conv1d(gin_channels, 2 * hidden * n_layers, 1)
+        self.in_layers = [Conv1d(hidden, 2 * hidden, kernel_size, padding=kernel_size // 2) for _ in range(n_layers)]
+        self.res_skip_layers = [Conv1d(hidden, 2 * hidden if i < n_layers - 1 else hidden, 1) for i in range(n_layers)]
 
-    def __call__(self, x: mx.array, x_mask: mx.array, g: mx.array | None = None) -> mx.array:
+    def __call__(self, x, x_mask, g):
         output = mx.zeros_like(x)
-        if g is not None:
-            g = self.cond_layer(g)
-        for i in range(self.n_layers):
-            x_in = self.in_layers[i](x)
-            if g is not None:
-                g_l = g[:, i * 2 * self.hidden_channels : (i + 1) * 2 * self.hidden_channels, :]
-            else:
-                g_l = mx.zeros_like(x_in)
-            acts = fused_add_tanh_sigmoid_multiply(x_in, g_l, self.hidden_channels)
-            res_skip_acts = self.res_skip_layers[i](acts)
-            if i < self.n_layers - 1:
-                res_acts = res_skip_acts[:, : self.hidden_channels, :]
-                x = (x + res_acts) * x_mask
-                output = output + res_skip_acts[:, self.hidden_channels :, :]
-            else:
-                output = output + res_skip_acts
+        for x_in, skip, g_l in zip(self.in_layers, self.res_skip_layers, mx.split(self.cond_layer(g), len(self.in_layers), axis=1)):
+            act = x_in(x) + g_l
+            out = skip(mx.tanh(act[:, :self.hidden]) * mx.sigmoid(act[:, self.hidden:]))
+            if skip is not self.res_skip_layers[-1]:
+                x = (x + out[:, :self.hidden]) * x_mask
+                out = out[:, self.hidden:]
+            output = output + out
         return output * x_mask

@@ -36,7 +36,7 @@ python3 packaging/native_bundle.py verify NEW_DIRECTORY --deny-external-reads
 | 文件 | 内容 |
 |---|---|
 | `server.py` | HTTP 服务：`GET /v1/health`、`GET /v1/skeleton`、`POST /v1/generate`，每个请求都要带 `Authorization: Bearer <token>`；默认 `--backend ardy`（4 步自回归扩散），也支持 `--backend kimodo` 和 `--backend both` |
-| `backend_ardy.py` | ARDY 与文本编码（`--text-encoder torch`、`llama` 或 `adapter`；前两种用 Qwen3-8B）的加载和生成 |
+| `backend_ardy.py` | ARDY 与文本编码（`--text-encoder adapter` 或 `llama`；后者用 Qwen3-8B）的加载和生成 |
 | `backend_both.py` | `--backend both`：ARDY 与 Kimodo 在同一服务里共用 ARDY 的文本编码，原地动作和连续几个动作由 Kimodo 生成，走向某处的单个动作和路线由 ARDY 生成 |
 | `text_encoder_llama.py` | 跑在 llama.cpp `llama-server` 上的 Qwen3-8B GGUF 文本编码（Windows 用 Vulkan，macOS 用 Metal），由 `server.py --text-encoder llama` 使用 |
 | `text_encoder_adapter.py` | Qwen3-Embedding-0.6B + kimodo-qwen3-0.6b 适配层文本编码器（torch），由 `server.py --text-encoder adapter` 在进程内运行 |
@@ -46,14 +46,14 @@ python3 packaging/native_bundle.py verify NEW_DIRECTORY --deny-external-reads
 | `bench.py` | 验收基准 |
 | `lora/train.py` | Kimodo LoRA 微调，结果由 `server.py --backend kimodo --lora` 合入 |
 
-起服务：
+起服务（Kimodo；ARDY 用 `motion/run_mac.sh` 或 `motion/run_windows.bat`）：
 
 ```sh
-python3 -I -u motion/server.py --token-file <token> --host 127.0.0.1 --port 48830 --device mps \
+python3 -I -u motion/server.py --backend kimodo --token-file <token> --host 127.0.0.1 --port 48830 --device mps \
   --warm-prompts motion/geometry-prompts.json
 ```
 
-后端需要环境变量 `CHECKPOINTS_DIR`（或 `CHECKPOINT_DIR`）、`MOTION_QWEN`、`MOTION_QWEN_PROJECTION` 和 `HF_HUB_OFFLINE=1`，含义见 `motion/backend_ardy.py` / `motion/backend_kimodo.py` 开头；`server.py` 的参数见它开头的 usage。
+Kimodo 需要的环境变量见 `motion/backend_kimodo.py` 开头；`server.py` 的参数见 `--help`。
 
 Apple Silicon Mac 上用 Python 3.12 运行一次 `motion/setup_mac.py <部署目录>`：它建 `<部署目录>/venv`，装带 hash 的 `motion/requirements-mac.lock` 和 ARDY（与 `setup_windows.py` 同一提交），把 ARDY 权重、Qwen3-Embedding-0.6B、kimodo-qwen3-0.6b 适配层和转成 MLX 的 Qwen3.5-2B 放到 `<部署目录>/models`，最后打印 `motion/run_mac.sh` 的本机命令。Windows 用 `motion/setup_windows.py`，见[外接动作生成接口](motion-provider.md)。
 

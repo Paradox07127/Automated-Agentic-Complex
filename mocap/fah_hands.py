@@ -17,13 +17,11 @@ def fah_ready(fah_dir, sam3d_dir):
     return fah_model_name(fah_dir) is not None and (Path(sam3d_dir) / 'model_config.yaml').is_file()
 
 
-def load_fah(fah_dir, sam3d_dir, fah_repo=None, device_pref='auto'):
-    """FAH model for one image per call -> (model, where it runs: cuda | coreml | mps | cpu).
-
-    Core ML runs when fah-build-coreml has written its exports to <fah_dir>/coreml/."""
+def load_fah(fah_dir, sam3d_dir, fah_repo, device_pref):
+    """FAH model for one image per call. Core ML runs when fah-build-coreml has written its exports to <fah_dir>/coreml/."""
     import torch
 
-    if fah_repo is not None and str(fah_repo) not in sys.path:
+    if fah_repo is not None:
         sys.path.insert(0, str(fah_repo))
     import fah
     from fah.api import coreml_paths
@@ -53,9 +51,8 @@ def load_fah(fah_dir, sam3d_dir, fah_repo=None, device_pref='auto'):
     )
     # Skip gated MANO_RIGHT.pkl spectral upsample while keeping full 21-joint 3D hands
     m.method.est.model.keypoint_head.dense_vidx = None
-    where = 'coreml' if 'pose_coreml' in m.args else device
-    print(f'mocap: FAH {name} hands on {where}', file=sys.stderr, flush=True)
-    return m, where
+    print(f'mocap: FAH {name} hands on {"coreml" if "pose_coreml" in m.args else device}', file=sys.stderr, flush=True)
+    return m
 
 
 def wrist_local_hands(hand_out):

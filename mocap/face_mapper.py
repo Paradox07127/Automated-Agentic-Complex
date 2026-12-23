@@ -1,7 +1,6 @@
 """Head-ROI cropper, MediaPipe FaceLandmarker tracker, and Real-to-Anime facial mapper."""
 import math
 import sys
-from pathlib import Path
 
 import numpy as np
 
@@ -38,15 +37,13 @@ class RealToAnimeFacialMapper:
             }
             return self._smooth_semantic(semantic, alpha * 0.5)
 
-        gx, gy = gaze_xy if gaze_xy is not None else (0.0, 0.0)
-        gaze_vec = np.array([gx, gy], dtype=float)
+        gaze_vec = np.array(gaze_xy, dtype=float)
         if np.linalg.norm(gaze_vec - self.prev_gaze) < 0.06:
             gaze_vec = self.prev_gaze
         else:
             self.prev_gaze = self.prev_gaze + (gaze_vec - self.prev_gaze) * min(1.0, alpha * 1.2)
             gaze_vec = self.prev_gaze
-        gx = float(np.clip(gaze_vec[0], -1.0, 1.0))
-        gy = float(np.clip(gaze_vec[1], -1.0, 1.0))
+        gx, gy = map(float, gaze_vec)
 
         blink_l = float(np.clip((bs.get('eyeBlinkLeft', 0.0) - 0.15) / 0.65, 0.0, 1.0))
         blink_r = float(np.clip((bs.get('eyeBlinkRight', 0.0) - 0.15) / 0.65, 0.0, 1.0))
@@ -82,11 +79,7 @@ class RealToAnimeFacialMapper:
         semantic = {
             'gaze_x': gx, 'gaze_y': gy,
             'blink_l': blink_l, 'blink_r': blink_r,
-            'vowel_a': float(np.clip(vowel_scores['a'], 0.0, 1.0)),
-            'vowel_o': float(np.clip(vowel_scores['o'], 0.0, 1.0)),
-            'vowel_u': float(np.clip(vowel_scores['u'], 0.0, 1.0)),
-            'vowel_i': float(np.clip(vowel_scores['i'], 0.0, 1.0)),
-            'vowel_e': float(np.clip(vowel_scores['e'], 0.0, 1.0)),
+            **{f'vowel_{k}': float(np.clip(v, 0.0, 1.0)) for k, v in vowel_scores.items()},
             'happy': happy_w, 'surprised': surprised_w, 'angry': angry_w, 'sad': sad_w, 'relax': 0.0,
         }
         return self._smooth_semantic(semantic, alpha)
@@ -95,9 +88,7 @@ class RealToAnimeFacialMapper:
         smoothed = {}
         for k, v in target.items():
             prev = self.prev_semantic.get(k, 0.0)
-            val = prev * (1.0 - alpha) + v * alpha
-            lo = -1.0 if k.startswith('gaze_') else 0.0
-            smoothed[k] = round(float(np.clip(val, lo, 1.0)), 4)
+            smoothed[k] = round(prev * (1.0 - alpha) + v * alpha, 4)
         self.prev_semantic = smoothed
         return smoothed
 
@@ -105,13 +96,13 @@ class RealToAnimeFacialMapper:
 class HeadRoiFaceTracker:
     """Crop head ROI from person bbox and run MediaPipe FaceLandmarker if available."""
 
-    def __init__(self, face_task_path=None):
+    def __init__(self, face_task_path):
         self.landmarker = None
         self.mp = None
         self.cv2 = None
         self.mapper = RealToAnimeFacialMapper()
         self.last_box = None
-        self._task = Path(face_task_path) if face_task_path is not None and Path(face_task_path).is_file() else None
+        self._task = face_task_path if face_task_path.is_file() else None
 
     def _load(self):
         task, self._task = self._task, None
@@ -146,7 +137,7 @@ class HeadRoiFaceTracker:
         """Track one BGR frame -> {t, detected, semantic}."""
         if self._task is not None:
             self._load()
-        res =self._detect(bgr, person_bbox) if self.landmarker is not None else None
+        res = self._detect(bgr, person_bbox) if self.landmarker is not None else None
         if res is not None and res.face_blendshapes:
             bs = {b.category_name: b.score for b in res.face_blendshapes[0]}
             sem = self.mapper.step(bs, look_direction(bs), dt)

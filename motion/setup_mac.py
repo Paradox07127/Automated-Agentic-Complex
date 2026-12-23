@@ -4,14 +4,13 @@
 usage: python3 setup_mac.py DIR [--kimodo]
 Makes DIR/venv (this Python 3.12's venv with requirements-mac.lock and ARDY) and DIR/models:
 ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60, Qwen3-Embedding-0.6B with the kimodo-qwen3-0.6b adapter (the text encoder) and
-Qwen3.5-2B converted to MLX 8-bit (the translator for Chinese prompts). ARDY's code and weights are the commits
-setup_windows.py pins. --kimodo adds Kimodo-SOMA-RP-v1.2 (1.1 GB), for run_mac.sh with --backend both. Files already in place are kept, so a failed run can be repeated. Prints the command run_mac.sh
-is started with.
+Qwen3.5-2B converted to MLX 8-bit (the translator for Chinese prompts). --kimodo adds Kimodo-SOMA-RP-v1.2 (1.1 GB), for
+run_mac.sh with --backend both. Files already in place are kept, so a failed run can be repeated. Prints the command
+run_mac.sh is started with.
 """
 import argparse
 import os
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 
@@ -24,13 +23,6 @@ TRANSLATOR = ('Qwen/Qwen3.5-2B', '15852e8c16360a2fea060d615a32b45270f8a8fc')
 DOWNLOADED = '.downloaded-by-setup'
 
 
-def pip_works(python):
-    try:
-        return subprocess.run([str(python), '-m', 'pip', '--version'], capture_output=True).returncode == 0
-    except OSError:
-        return False
-
-
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('dir')
@@ -38,19 +30,14 @@ def main():
     args = p.parse_args()
     here = Path(__file__).resolve().parent
     sys.path.insert(0, str(here))
-    from setup_windows import ARDY_CODE, ARDY_MODEL, fail, fetch_hf, fetch_hf_repo, run
+    from setup_windows import ARDY_CODE, ARDY_MODEL, fail, fetch_hf, fetch_hf_repo, make_venv, run
     if sys.platform != 'darwin' or os.uname().machine != 'arm64':
         fail('this sets up an Apple Silicon Mac; on Windows use setup_windows.py')
     if sys.version_info[:2] != (3, 12):
         fail(f'requirements-mac.lock is for Python 3.12; this is {sys.version.split()[0]}')
     root = Path(args.dir).resolve()
     models = root / 'models'
-    venv = root / 'venv'
-    python = venv / 'bin' / 'python3'
-
-    # venv over an interrupted venv runs ensurepip again.
-    if not python.exists() or not pip_works(python):
-        run('venv', [sys.executable, '-m', 'venv', str(venv)])
+    python = make_venv(root / 'venv')
     run('packages', [str(python), '-m', 'pip', 'install', '--disable-pip-version-check', '--require-hashes',
                      '-r', str(here / 'requirements-mac.lock')])
     # requirements-mac.lock holds ARDY's dependencies; ARDY's own pins would take numpy back below 2.

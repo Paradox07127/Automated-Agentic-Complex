@@ -10,16 +10,13 @@ KIMODO_STEPS = 25 / 8  # Kimodo's steps for each of ARDY's: at 25 it follows the
 
 
 class BothBackend(ArdyBackend):
-    backend_name = 'both'
-
     def __init__(self, device, **options):
         super().__init__(device, **options)
         self.kimodo = KimodoBackend(device, half='none' if device == 'cpu' else 'fp16', fast_sampler=True, encode=self._encode,
                                     english=self.english)
-        self.fast_sampler = self.kimodo.fast_sampler  # ARDY has no sampler option; Kimodo's is the one in use
         self.model_name = f'{self.model_name} + {self.kimodo.model_name}'
 
-    def generate(self, segments, seed, steps, weights, root, effectors, keyframes=(), style=None):
+    def generate(self, segments, seed, steps, weights, root, effectors, keyframes=()):
         texts = [text.strip() for text, _ in segments]
         t0 = time.perf_counter()
         # english loads the text encoder, translates and embeds a prompt not yet cached: encode time, as in the models.
@@ -28,7 +25,6 @@ class BothBackend(ArdyBackend):
         english_ms = (time.perf_counter() - t0) * 1000
         if spot:
             steps = min(max(round(steps * KIMODO_STEPS), self.kimodo.min_steps), self.kimodo.max_steps)
-            motion, encode_ms, generate_ms = self.kimodo.generate(segments, seed, steps, weights, root, effectors, keyframes, style)
-        else:
-            motion, encode_ms, generate_ms = super().generate(segments, seed, steps, weights, root, effectors, keyframes, style)
+        motion, encode_ms, generate_ms = (self.kimodo.generate if spot else super().generate)(
+            segments, seed, steps, weights, root, effectors, keyframes)
         return motion, english_ms + encode_ms, generate_ms
