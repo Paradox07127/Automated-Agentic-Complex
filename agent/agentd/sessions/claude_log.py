@@ -1,5 +1,4 @@
-"""Claude Code transcript lines as the hook payloads Claude Code would have sent for them. The format has no public
-spec: only the record and block types below are read."""
+"""The format has no public spec: only the record and block types below are read."""
 from collections import OrderedDict
 from datetime import datetime
 from pathlib import PurePath
@@ -9,7 +8,6 @@ from sessions.events import _text
 from sessions.registry import remember
 from sessions.titles import INTERRUPTED
 
-# Per file: tool_use ids and emitted payload keys remembered.
 MEMORY = 256
 
 
@@ -44,7 +42,7 @@ class ClaudeLog:
 
     def __init__(self, agent_id=None):
         self.agent_id = agent_id
-        self._tools = OrderedDict()  # tool_use id -> (name, input)
+        self._tools = OrderedDict()
         self._seen = OrderedDict()
 
     def payloads(self, record):

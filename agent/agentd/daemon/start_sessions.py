@@ -1,4 +1,3 @@
-"""Starts her own coding sessions and reads the user's, and takes agentd out of the clients a switch turned off."""
 import logging
 from pathlib import Path
 import threading
@@ -11,15 +10,14 @@ from sessions.own import SessionManager, installed_argv, real_argv
 from tool_gateway.computer_use import ComputerControlClient, ComputerControlConfig, endpoint_path
 from tools import agentic_complex, install_hooks
 
-LOG = logging.getLogger("daemon.main")  # one name for every start-up line of the log
+LOG = logging.getLogger("daemon.main")
 
 
 def start(server, args, store_db, hook_token):
     control = args.computer_control_socket and ComputerControlConfig(endpoint_path(args.computer_control_socket))
-    # with either plug-in on; desktop_act and desktop_verify come with computer_use (integration)
     if control and (plugins.on("screen_reading") or plugins.on("computer_use")):
         server.computer_control = control
-    if control:  # reading and pointing need screen_reading only, which each turn checks
+    if control:
         server.guide.client = ComputerControlClient(control, GUIDE_SESSION)
     if plugins.on("coding_sessions") or plugins.on("personal_agent"):
         server.sessions = server.dispatcher.sessions = SessionManager(
@@ -41,9 +39,8 @@ def follow_clients(server, args):
             if server.observe_agent_event(event, body, logged=True):
                 server.presence_feed.poke()
         server.session_logs = SessionLogs(logged, hides=server.title_hidden)
-        server.sync_session_logs()  # runs only while sharing coding sessions is on and nothing pauses observation
+        server.sync_session_logs()
     else:
-        # with the plug-in off its settings row is disabled, so nothing else can disconnect this hook
         settings, url = Path(paths.CLAUDE_SETTINGS).expanduser(), f"http://127.0.0.1:{server.server_port}"
         try:
             with server._hook_edit_lock:

@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""How a runner's Agentic Complex tools reach an agent CLI: a stdio MCP server the CLI launches (this file as a script)
-calls back into the runner (BridgeServer) over infra.platform's private IPC endpoint.
-
-A connection's first line must carry the per-process token; the right one gets the tool list. After that each
-{"id", "name", "arguments"} line gets its {"id", "result"}, in any order."""
+"""A connection's first line must carry the per-process token."""
 import argparse
 import asyncio
 import hmac
@@ -28,8 +24,6 @@ def error_result(text):
 
 
 class BridgeServer:
-    """Serves tools (MCP definitions) to the bridge process; call(name, arguments) is awaited for each tools/call."""
-
     def __init__(self, tools, call):
         self.tools, self.call = tools, call
         self.token = secrets.token_hex(32)

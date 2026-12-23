@@ -1,14 +1,11 @@
-"""What the chosen kernel can do in the app."""
 from infra import plugins
 
 
 def own_tools_in_chat(backend):
-    """Whether the main chat gets the kernel's own tools: Pi's only while 「派发任务与定时任务」 is on."""
     return backend != "pi" or plugins.on("personal_agent")
 
 
 def describe(config, selected=None, *, computer_use_ready=False, kernel_web=frozenset(), search_ready=False):
-    """kernel_web: the chat kernel's own web tools ("search", "fetch"); search_ready: agentd's search backend is set."""
     backend = config["backend"]
     mode = config["web_access"]
     search_via = None if mode == "off" else "kernel" if "search" in kernel_web else "agentd"
@@ -19,7 +16,6 @@ def describe(config, selected=None, *, computer_use_ready=False, kernel_web=froz
         "entry_supported": bool(selected and selected.get("entry_supported")),
         "task_verified": None,
         "features": {
-            # backend_required: agentd must search and has no backend.
             "web_access": {"implemented": True, "enabled": mode != "off", "mode": mode, "reason": None,
                 "search_via": search_via, "fetch_via": fetch_via,
                 "backend_required": search_via == "agentd" and not search_ready},

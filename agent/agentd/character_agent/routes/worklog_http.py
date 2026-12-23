@@ -37,7 +37,6 @@ def route(handler, method, path):
         handler.json(code, body)
         return True
 
-    # With the daily brief off, the work memory over the store for this request alone.
     refused, work = service_or_refusal(server, server.worklog or WorkLog(
         server.memory.db, lambda: server.character, lock=server.memory.lock, blacklist=server.stored_blacklist()),
         'worklog_unavailable')

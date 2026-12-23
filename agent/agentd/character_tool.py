@@ -12,21 +12,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I leaves the script
 from character import pack_rows
 from character_library import SUFFIX, Library, Package, export_package, need, package_failure, read_json, version_key
 
-# What a malformed package or archive raises.
 BAD_PACKAGE = (OSError, ValueError, zipfile.BadZipFile, zlib.error, KeyError, TypeError, AttributeError)
-WORK = "character-import-"  # the prefix of the import tools' directories in the scratch directory
+WORK = "character-import-"
 MAX_PICTURE = 8 * 1024**2  # bytes of a picture the import window shows; a larger one counts as none
 
 
 def reason(error, where):
-    """`<code>: <detail>` on one line; where, the path the command read, is the detail of a bare code."""
     code, detail = package_failure(error)
     return f"{code}: {detail or where}"
 
 
 def contents(package, scratch):
-    """What the import window shows of package beside Library.check's row. Its pictures are written into a new directory
-    in scratch, which model_tool clean deletes; one that is missing or too large is null."""
     components, root = package.components, package.root
     pack = read_json(package.resolve(package.native_entry["presentation"])) if package.render_enabled else {}
     def rows(section, name, key):
@@ -51,14 +47,12 @@ def contents(package, scratch):
 
 
 def package_files(path):
-    """path itself; for a folder each .acchar directly in it, by name."""
     if not path.is_dir(): return [path]
     return [child for child in sorted(path.iterdir(), key=lambda child: child.name)
             if child.suffix.lower() == SUFFIX and child.is_file() and not child.is_symlink()]
 
 
 def compose(sources, default, output):
-    """A new library at output holding the package files sources, default its default character."""
     output = Path(output)
     need(not output.is_symlink(), "output_already_exists")
     if output.exists():
@@ -138,7 +132,6 @@ def main():
                     seen.add(source)
                     try: result.append(dict(source=str(source), **library.check(source), **(contents(Package(source), args.scratch) if args.scratch else {})))
                     except BAD_PACKAGE as error: result.append(dict(source=str(source), error=reason(error, source)))
-            # One install per character: of the versions picked, the highest, a copy of the installed one last.
             highest = {}
             rank = lambda row: (version_key(row["incoming_version"]), row["relation"] != "same")
             for row in result:

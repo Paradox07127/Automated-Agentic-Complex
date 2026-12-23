@@ -1,27 +1,19 @@
-"""The relics of twenty-one's shop, by the game's ids only: what each one does at which trigger, as the game's own
-descriptions say. A handler gets the firing's Effects; a relic absent from HANDLERS never shows on a shelf.
-
-A seat's 牌库 in the descriptions is every card it owns (draw pile, hand and discards); "未抽出" is the draw pile. A card
-with the colorful enhancement counts as every suit. "所有玩家" and "所有其他玩家" are both seats and the other one."""
 from play import shop
 
-CHOOSES_SUIT = frozenset({"R71", "R72", "R74", "R76"})  # relics that ask their owner for a suit when gained
-PEEK = "R63"  # looks at the top PEEK_CARDS of a deck of at least PEEK_DECK and draws the one its owner picks
+CHOOSES_SUIT = frozenset({"R71", "R72", "R74", "R76"})
+PEEK = "R63"
 PEEK_DECK, PEEK_CARDS = 12, 3
-SMALL_HAND = 3  # R95's hand cap: its owner's fourth card pushes out the first
+SMALL_HAND = 3
 FACES = (11, 12, 13)
-RANDOM = "random"  # Effects.gain's enhancement: one of shop.ENHANCES at random
+RANDOM = "random"
 
 
 class Effects:
-    """What one firing of one relic does to its seat in game (blackjack.Game); effects lists each change for its
-    event."""
-
     def __init__(self, game, name, relic):
         self.game, self.name, self.relic = game, name, relic
         self.seat, self.rng = game._seats[name], game._rng
         self.hand, self.deck = self.seat.hand, self.seat.deck
-        self.effects, self.saved = [], False  # saved: the bust this firing answers does not happen
+        self.effects, self.saved = [], False
 
     @property
     def owned(self):
@@ -29,7 +21,6 @@ class Effects:
 
     @property
     def unheld(self):
-        """Cards out of the hand: those a relic changes at random, so that no change moves this round's points."""
         return self.deck + self.seat.discards
 
     @property
@@ -46,7 +37,6 @@ class Effects:
         return self.seat.state[self.relic]["suit"]
 
     def limited(self, n=1):
-        """True for the first n firings of this relic's limited part in a round."""
         state = self.seat.state[self.relic]
         if state["used"] != self.game.round:
             state["used"], state["times"] = self.game.round, 0
@@ -54,7 +44,6 @@ class Effects:
         return state["times"] <= n
 
     def pick(self, cards, n=1):
-        """n different cards of cards at random (fewer when there are fewer)."""
         return self.rng.sample(cards, min(n, len(cards)))
 
     def _log(self, kind, value):
@@ -79,7 +68,6 @@ class Effects:
         self._log("points", n)
 
     def set_points(self, n):
-        """The points become n, whatever the hand's aces count."""
         before = self.seat.points
         while self.seat.points != n:
             self.seat.bonus += n - self.seat.points
@@ -106,7 +94,6 @@ class Effects:
         self.game._gain_card(self.name, new, self.rng.randrange(len(self.deck) + 1) if shuffle else None)
 
     def copy(self, c):
-        """A copy of c into every other seat's deck."""
         self._log("copy", shop.shown(c))
         for other in self.game._order():
             if other != self.name:
@@ -125,7 +112,6 @@ class Effects:
         self._log("suit", shop.shown(c))
 
     def delete(self, c):
-        """c leaves the seat's cards; one in hand stays there, counted, until the round's end."""
         self._log("delete", shop.shown(c))
         self.game._delete(self.name, c)
 
@@ -135,7 +121,6 @@ class Effects:
 
 
 def number_card(card):
-    """2 to 10: the game's number cards (an ace and J/Q/K are not)."""
     return 2 <= card["rank"] <= 10
 
 
@@ -152,7 +137,6 @@ def one_suit(cards):
 
 
 def suits_in(cards):
-    """How many suits cards can show at once, a colorful card taking one no other card has."""
     plain = {card["suit"] for card in cards if card["enh"] != "colorful"}
     return min(len(shop.SUITS), len(plain) + sum(card["enh"] == "colorful" for card in cards))
 
@@ -162,7 +146,6 @@ def _cap(n):
 
 
 def _plain(fx, enh):
-    """A random card of the seat without an enhancement gets enh."""
     for card in fx.pick([card for card in fx.unheld if card["enh"] is None]):
         fx.enhance(card, enh)
 
@@ -340,9 +323,9 @@ def _r56_settle(fx):
 def _r61_card_gained(fx, card):
     state = fx.seat.state[fx.relic]
     if state.get("cloning"):
-        return  # the copy is no card to copy again
+        return
     state["cloning"] = True
-    fx._log("copy", shop.shown(card))  # a copy into its own deck
+    fx._log("copy", shop.shown(card))
     fx.game._gain_card(fx.name, shop.card(card["rank"], card["suit"], card["enh"], card["temp"]))
     state["cloning"] = False
 
@@ -452,7 +435,7 @@ def _r95_draw(fx, card):
 
 def _r96_bust(fx):
     if fx.over > 0 and fx.limited():
-        fx.set_points(fx.over)  # the points over the cap become the points
+        fx.set_points(fx.over)
         fx.saved = True
 
 
@@ -463,7 +446,7 @@ def _r98_purchase(fx):
 
 def _r99(fx):
     fx.cap(6)
-    fx.extra(6)  # and its owner gains no gold from now on (blackjack.Game._gold)
+    fx.extra(6)
 
 
 HANDLERS = {
@@ -496,7 +479,7 @@ HANDLERS = {
     "R56": {"settle": _r56_settle},
     "R61": {"gain": lambda fx: fx.gain(1, "rewind"), "card_gained": _r61_card_gained},
     "R62": {"gain": _cap(-4), "card_gained": _r62_card_gained},
-    PEEK: {},  # blackjack's draw does the look and the pick
+    PEEK: {},
     "R64": {"gain": _r64_gain},
     "R65": {"round_start": _r65_round_start},
     "R66": {"settle": _r66_settle},
@@ -525,4 +508,4 @@ HANDLERS = {
     "R98": {"purchase": _r98_purchase},
     "R99": {"gain": _r99},
 }
-POOL = tuple(HANDLERS)  # the relics a shelf offers: only those built here
+POOL = tuple(HANDLERS)

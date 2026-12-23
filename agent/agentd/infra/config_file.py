@@ -35,7 +35,7 @@ def locked(path):
                 raise
         try:
             stale = time.time() - lock.stat().st_mtime > LOCK_STALE_S
-        except OSError:  # gone, or not to be looked at this moment
+        except OSError:
             stale = False
         if stale:
             try:

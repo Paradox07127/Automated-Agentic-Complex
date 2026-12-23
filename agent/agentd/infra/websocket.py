@@ -2,7 +2,6 @@ import socket
 
 
 def accept(handler, max_size):
-    """handler has read the request off its socket, so it is given again. InvalidHandshake: a bad one, answered."""
     from websockets.server import ServerProtocol
     from websockets.sync.server import ServerConnection
     handler.close_connection = True

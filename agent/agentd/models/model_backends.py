@@ -1,4 +1,3 @@
-"""pi's provider credentials and default connection."""
 import copy
 from pathlib import Path
 import re
@@ -25,7 +24,6 @@ DEFAULTS = {
     "deepseek": {"model": "deepseek-flash", "base_url": DEEPSEEK_BASE_URL, **_BUDGET},
     "xai": {"model": "", "base_url": XAI_BASE_URL, **_BUDGET},
     "openai": {"model": "", "base_url": RESOURCE, **_BUDGET},
-    # Its address is agentd's --llm-url. The last three: Pi's defaults for a model without a catalog entry.
     "compatible": {"model": "", **_BUDGET,
                    "supports_images": False, "context_window": 128000, "reasoning": False},
     "pi_catalog": {"model": "", "base_url": "", "pi_provider": "", **_BUDGET},
@@ -36,7 +34,6 @@ LIMITS = {"subscription_sharing_usage_limit_exceeded", "subscription_sharing_usa
 
 
 def check_response(response, key, signed_in):
-    """signed_in: a rejected key is an expired account sign-in."""
     if response.is_success:
         return
     detail = failure_detail(f"GET {response.request.url} -> HTTP {response.status_code}: {response.text}", (key,))
@@ -92,12 +89,11 @@ class ModelSettings:
         self.lock = threading.RLock()
         self.data, self.error, self.broken = self._load(start=True)
         self._moved = set()  # providers clear_key could not clear: their saved key goes nowhere this run
-        self._cleared = set()  # providers whose saved key clear_key removed, until a key is saved for them
-        self.key_saved = None  # () once the user saves the compatible key clear_key could not clear, for this run's address
+        self._cleared = set()
+        self.key_saved = None
         self.auth = ChatGPTAuth(directory, secrets)
 
     def _load(self, start=False):
-        """(data, the file's own error, {provider: its entry that did not read}); start: agentd's first read."""
         error, stored, broken = None, None, {}
         try:
             stored = _read(self.path)
@@ -139,7 +135,6 @@ class ModelSettings:
 
     @staticmethod
     def _with_broken(data, broken):
-        """data to write, each entry that did not read put back as it was in the file."""
         return {**data, "backends": {**data["backends"], **copy.deepcopy(broken)}}
 
     def _unreadable(self):
@@ -166,7 +161,6 @@ class ModelSettings:
             return data
 
     def public(self):
-        """key_cleared, only while true: a moved address dropped or withholds the key saved for the old one."""
         self._recover()
         data = self.snapshot()
         for config in data["backends"].values():
@@ -177,7 +171,6 @@ class ModelSettings:
                 **({"key_cleared": True} if cleared else {})}
 
     def save(self, body):
-        """A body with only a key writes that key slot; any other also makes its provider the active one."""
         provider = body["provider"]
         key_only = ("api_key" in body or body.get("clear_key") is True) and not any(key in body for key in (
             "model", "base_url", "max_output_tokens", "reasoning_effort", "supports_images", "context_window", "reasoning"))
@@ -278,7 +271,6 @@ class ModelSettings:
         return {**self.public(), "key_cleared": moved and bool(old_ref)}
 
     def clear_key(self, slot):
-        """False, removing nothing, while slot's entry does not read: its key is then not used this run."""
         with self.lock:
             if self.error or slot in self.broken:
                 self._moved.add(slot)
@@ -293,7 +285,6 @@ class ModelSettings:
             return True
 
     def connection(self):
-        """(provider, config, key) of the saved provider."""
         self._recover()
         with self.lock:
             if self._unreadable():
@@ -320,7 +311,6 @@ class ModelSettings:
             waited = time.monotonic()
             if self.llm_ensurer.wait_ready(step):
                 return True
-            # wait_ready answers False before its timeout only once the ensure ended without ready.
             if time.monotonic() >= deadline or time.monotonic() - waited < step / 2:
                 return False
         return False
@@ -360,7 +350,6 @@ class ModelSettings:
         except httpx.HTTPError as error:
             raise ModelError("provider_unreachable", failure_detail(f"GET {url}: {type(error).__name__}: {error}", (key,))) from None
         check_response(response, key, provider == "chatgpt")
-        # An OpenAI-style {"data": [{"id"}]}, ChatGPT's {"models": [{"slug"}]}, or a bare list; rows without an id are left out.
         try:
             body = response.json()
         except ValueError:

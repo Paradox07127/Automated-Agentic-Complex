@@ -4,10 +4,10 @@ from pathlib import Path
 
 from infra.platform import user_app_dir
 
-STATE_DIR_DEFAULT = "agentd-state"  # relative to the working directory
+STATE_DIR_DEFAULT = "agentd-state"
 APP_STATE_DIR = "~/Library/Application Support/AgenticComplex/agentd"
 COMPANION_BUNDLE = "local.agenticcomplex.companion"
-COMPANION_WINDOWS_APP_ID = "agentic complex.exe"  # the Windows helper's app_id of the packaged exe
+COMPANION_WINDOWS_APP_ID = "agentic complex.exe"
 AGENTD_PORT = 48800
 COMPANION_SUPPORT_DIR = Path.home() / "Library/Application Support" / COMPANION_BUNDLE
 
@@ -47,7 +47,6 @@ def character_files(state_dir): return character_agent(state_dir) / "files"
 
 
 def local_support_dir(state_dir):
-    """The folder of state_dir, so an agentd on its own state dir downloads nothing into the app's."""
     return Path(state_dir).absolute().parent
 
 

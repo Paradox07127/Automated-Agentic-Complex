@@ -104,7 +104,6 @@ class Router:
             ws.close()
 
     def route(self, text, state, timeout=BUDGET):
-        """The parsed call; None on timeout, a connection error or anything but exactly one valid call."""
         deadline = time.monotonic() + timeout
         if not self._calls.acquire(timeout=timeout):
             return None
@@ -119,7 +118,6 @@ class Router:
             try:
                 return self._ask(ws, text, state, deadline)
             except Exception:
-                # The connection may still carry this response: the next call opens a new one.
                 with self._state:
                     if self._ws is ws:
                         self._ws = None

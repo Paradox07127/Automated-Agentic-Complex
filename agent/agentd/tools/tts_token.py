@@ -27,7 +27,6 @@ def ensure(credential):
 
 
 def push(token, host, remote, run=subprocess.run):
-    """Write the token to remote on host over stdin."""
     target = shlex.quote(remote)
     script = (f"umask 077 && mkdir -p \"$(dirname {target})\" && cat > {target}.new && chmod 600 {target}.new"
               f" && mv {target}.new {target}")

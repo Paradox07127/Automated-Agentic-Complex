@@ -1,4 +1,3 @@
-"""Structured results of test commands received through live session hooks."""
 import re
 
 from sessions.events import command_text, tool_category
@@ -6,7 +5,6 @@ from sessions.events import command_text, tool_category
 TEST_CMD = re.compile(r"unittest|pytest|swift test|xcodebuild\b.*\btest|_gate\.sh|\bgate\.sh|npm (run )?test|cargo test"
                       r"|go test")
 COUNT = re.compile(r"Ran \d+ tests?|\d+ passed|\d+ failed|\d+ errors?\b|GATE PASS|GATE FAIL|\bFAILED\b|Executed \d+ tests?|^OK\b")
-# A runner's summary line holds only its counts: pytest's, Jest's and Vitest's "Tests", cargo's "test result: ...".
 SUMMARY = re.compile(r"^[\s=]*(?:Tests:?|test result: \w+\.)?\s*\d+ [a-z]+(?:\s*[,;|]\s*\d+ [a-z ]+?)*"
                      r"(?:\s*\(\d+\))?(?:[,;]?\s*(?:finished )?in [\d.]+\s*(?:m?s|seconds)(?:\s*\(\d+:\d\d:\d\d(?:\.\d+)?\))?)?[\s=]*$")
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
@@ -67,7 +65,6 @@ def parse(tool_name, tool_input, body):
         if executed:
             total = int(executed[1])
         failures = re.search(r'with (\d+) failures?', line)
-        # A later count line never lowers the failures an earlier one reported.
         if failures:
             failed = max(failed or 0, int(failures[1]))
         unit = re.search(r'FAILED \(([^)]+)\)', line)

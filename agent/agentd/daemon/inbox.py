@@ -1,4 +1,3 @@
-"""未读 and 最近消息, kept in a file under the shell's launch id: an agentd restart keeps them, a new launch does not."""
 import logging
 import os
 import re
@@ -11,11 +10,10 @@ from fsutil import atomic_write_json, read_json
 LOG = logging.getLogger(__name__)
 UNREAD_LIMIT = 5
 RECENT_LIMIT = 20
-FEED_ID = re.compile(r"announce-\d+")  # an id this run's feed seq names
+FEED_ID = re.compile(r"announce-\d+")
 
 
 def forget_set_aside(path):
-    """The copies of path set aside as unreadable go; returns those that stayed, or a folder that cannot be listed."""
     if path is None:
         return []
     try:
@@ -43,10 +41,10 @@ class Inbox:
         self._held = False  # the file did not open and stays: it is not written over this run
         self._launch = None
         self._run = secrets.token_hex(4)
-        self._unread = []  # {kind, id, text}, newest first
+        self._unread = []
         self._recent = []  # {id, text, at, session_id, unread}, newest first; at in epoch seconds
-        self._progress = {}  # announce slot -> ids of its entries since its last terminal
-        self._cleared = 0  # the feed seq of the last clear: the follower may still hold announcements up to it
+        self._progress = {}
+        self._cleared = 0
 
     def keep(self, path, launch):
         """launch: None for an agentd the shell did not start."""
@@ -88,7 +86,6 @@ class Inbox:
             return self._view()
 
     def announced(self, data):
-        """A terminal one takes back the entries its slot posted since the last one."""
         ident = f"announce-{data['seq']}"
         slot = data.get("session_id") or data.get("project") or data["kind"]
         with self._lock:
@@ -151,7 +148,6 @@ class Inbox:
             self._changed()
 
     def clear(self, seq):
-        """Returns the set-aside files that stayed."""
         with self._lock:
             self._cleared = seq
             self._unread, self._recent, self._progress = [], [], {}
@@ -162,7 +158,6 @@ class Inbox:
             return left
 
     def follow(self, feed, stopped):
-        """main runs it on its own thread."""
         seq = feed.seq
         while not stopped.is_set():
             feed.wait(seq, None)
@@ -182,7 +177,6 @@ class Inbox:
         return saved
 
     def _save(self):
-        """False when a kept file was not written over."""
         if self._path is None:
             return True
         if self._held:

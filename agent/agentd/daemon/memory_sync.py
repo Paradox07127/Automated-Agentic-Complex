@@ -1,4 +1,3 @@
-"""Facts a line uses and what follows a memory change."""
 import logging
 import sqlite3
 import threading
@@ -32,7 +31,6 @@ class MemorySyncMixin:
             self._turn_facts = {"line_id": trace["turn_id"], "cancel": cancel, "facts": set(used), "entry": None,
                                 "texts": {}}
             if self.memory is not None and used:
-                # text, not version: confirming bumps the version but keeps the words the reply was made from
                 self._turn_facts["texts"] = {fact_id: self.memory.text(fact_id) for fact_id, _ in used}
                 self.memory.touch(fact_id for fact_id, _ in used)
                 self.memory.record_uses(used, trace["turn_id"], "injected")
@@ -73,14 +71,12 @@ class MemorySyncMixin:
                 if said is not None:
                     said = list(said) + [line for fact_id in extra for line in self.memory.lines(fact_id)]
             else:
-                # a corrected fact remains valid user evidence; revoked siblings lose their text entirely
                 self._memories_changed(extra, deleted=True, reason=reason)
         if self.character_agent is not None:
             self.character_agent.cancel(reason, fact_ids=fact_ids)
         turn = self._turn_facts
         if turn is not None and not fact_ids & {used for used, _ in turn["facts"]}:
             turn = None
-        # residents are injected into every turn, so an older turn goes only if it said the fact
         if said is None:
             said = [line_id for fact_id in fact_ids for line_id in self.memory.lines(fact_id)] \
                 if self.memory is not None else []
@@ -100,7 +96,6 @@ class MemorySyncMixin:
                 with self._write_lock:  # before the retract: a receipt after it keeps nothing of the line
                     self._cut_lines.pop(line_id, None)
                     entries.append(self._line_entries.pop(line_id, None))
-                    # a line still settling takes back its row, trace words and window turn as it writes them
                     remember(self._erased, line_id, deleted or self._erased.get(line_id, False), LINE_ENTRIES)
                 if history is not None:
                     try:
@@ -115,13 +110,11 @@ class MemorySyncMixin:
             if turn is not None:
                 entries.append(turn["entry"])
             entries = [entry for entry in entries if entry is not None]
-            self._apply_window_ops()  # a turn a receipt kept since the first apply goes with the rest
+            self._apply_window_ops()
             if entries and self.mouth is not None:
-                # each request rebuilds the window's turn lists but keeps their messages
                 self.mouth.history[:] = [t for t in self.mouth.history if not any(t[0] is e[0] for e in entries)]
 
     def _context_changed(self, kind, *, reason="context_changed", since=None):
-        """since: what was seen from then on (0: all of it) was deleted too. True when a line was cut."""
         if self.character_agent is not None:
             self.character_agent.cancel(reason, context_kind=kind, since=since)
         line = self._line_cancel

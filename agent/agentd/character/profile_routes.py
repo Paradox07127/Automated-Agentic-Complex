@@ -1,14 +1,11 @@
-"""GET /characters/<id>/profile, from the package's game-data/profile.json."""
 from character_library import PackageError
 from route_registry import CHARACTER_PROFILE_PATH
 
 
 def read(package):
-    """{fields, records}, both empty without game data; PackageError when the file cannot be read."""
     if package.game_ref is None:
         return dict(fields=[], records=[])
     game = package.game_data()
-    # A record without its text is left out.
     records = game.get("records", [])
     return dict(fields=[{k: x.get(k) for k in ("key", "label", "value")} for x in game["fields"]],
                 records=[r["text"] for r in records if isinstance(r, dict) and isinstance(r.get("text"), str)]

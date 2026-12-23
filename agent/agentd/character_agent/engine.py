@@ -1,4 +1,3 @@
-"""The AI Engine she runs on: which one is chosen, whether it can start, its sign-in, its models and its sessions."""
 import os
 from pathlib import Path
 import shutil
@@ -49,13 +48,13 @@ class KernelNotReady(ValueError):
 
 
 class NoPiConnection(ValueError):
-    """The saved model connection gives pi none; the code says why."""
+    pass
 
 
 class Engine:
     def __init__(self, server, state_dir, settings, web_search, lock, *, harness_sites, session_factory, permission,
                  busy):
-        """lock: the controller's own, so no lock order is added. permission: answers a harness's approval request."""
+        """lock: the controller's own, so no lock order is added."""
         self.server, self.state_dir, self.settings, self.web_search = server, state_dir, settings, web_search
         self._lock, self._harness_permission, self.busy = lock, permission, busy
         self.harness_sites = harness_sites or {}
@@ -65,13 +64,13 @@ class Engine:
         self.discovery = (DiscoveryService(path=self.state_dir / "runtime-discovery.json", on_change=self._runtime_changed)
                           if plugins.on("harness_bridge") else None)
         self._last_public = None
-        self._pi_facts = None  # what the last Pi session with Pi's own tools reported (_pi_ready)
+        self._pi_facts = None
         # Pi provider -> (monotonic time read, {model id: whether Pi's offline catalog prices it}, None when the read failed).
         self._pi_prices = {}
-        self._pi_pricing = set()  # Pi providers whose catalog a background thread is reading
-        self._acp_probes = {}  # ACP registry id -> initialize probe of its local command
-        self._kernel_models = {}  # kernel_models' key -> (monotonic time, its value)
-        self._acp_logins = {}  # ACP registry id -> whether its last session start got past the agent's authentication
+        self._pi_pricing = set()
+        self._acp_probes = {}
+        self._kernel_models = {}
+        self._acp_logins = {}
         self.logins = KernelLogin(self.state_dir, on_acp_login=self._acp_signed_in, on_change=self._runtime_changed)
 
     def _credential(self, config):
@@ -141,7 +140,6 @@ class Engine:
         acp = self.discovery is not None and (bool(acp_agents.find_local()) or any(
             shutil.which(runner, path=acp_agents.search_path()) for runner in ("npx", "uvx")))
         found = {row["backend"] for row in rows if row["entry_supported"]}
-        # An executable the user picked outside PATH and the known install folders is one discovery never scans.
         config = self.settings.snapshot()
         backend = config["backend"]
         if config["executable"] and HARNESSES[backend].discovery_name and backend not in found and \
@@ -242,7 +240,6 @@ class Engine:
                     self._pi_connection(config)
                 except ValueError as failure:
                     error = str(failure)
-            # pi's existing_login is the credential Agentic Complex holds, not a native login. DeepSeek Harness's key: _acp_error.
             if (config["auth_source"] == "api_key" and config["backend"] != "acp" or
                     h.provider is None and config["auth_source"] == "existing_login") and error is None:
                 try:
@@ -274,7 +271,6 @@ class Engine:
         self._acp_probes.pop(agent_id, None)
 
     def login(self, action, body):
-        """POST /character/login/<action> for the saved kernel, in the app's own profile (product_login) or the ACP agent's."""
         if action == "cancel":
             return self.logins.cancel()
         config = self.settings.snapshot()
@@ -287,7 +283,6 @@ class Engine:
             if action == "logout":
                 return self.logins.logout("acp", agent=agent)
             methods = acp_agents.probe(agent["command"], agent.get("env"))["auth_methods"]
-            # Without a pick, the first method that needs no API key or gateway, input the page does not collect.
             method = next((m for m in methods if m.get("id") == body["method_id"]) if "method_id" in body else
                           (m for m in methods if not {"api-key", "gateway"} & set(m.get("_meta") or {})), None)
             if method is None:
@@ -303,7 +298,6 @@ class Engine:
         return self.logins.start(config["backend"], selected["path"])
 
     def local_kernels(self):
-        """Codex, Claude Code and DeepSeek Harness for the first-run guide, probed once even with harness_bridge off."""
         discovery = self.discovery or DiscoveryService(path=self.state_dir / "runtime-discovery.json")
         rows = {backend: {"backend": backend, "acp_agent": None, "name": HARNESSES[backend].title, "version": None,
                           "state": "missing"} for backend in ("codex", "claude")}
@@ -317,7 +311,6 @@ class Engine:
         return {"kernels": [*rows.values(), dsh]}
 
     def acp_agents(self, refresh=False):
-        """Local ACP agents (initialize-probed on refresh) and the registry's npx/uvx ones, which are never run here."""
         from concurrent.futures import ThreadPoolExecutor
         local, launchable = acp_agents.find_local(), acp_agents.launchable()
         if refresh and local:
@@ -344,7 +337,6 @@ class Engine:
         return {"agents": rows, "npx": bool(shutil.which("npx", path=path)), "uvx": bool(shutil.which("uvx", path=path))}
 
     def kernel_models(self, kernel, acp_agent=None, refresh=False):
-        """The models and efforts `kernel` lists with the saved settings; ValueError as model_list.ERRORS."""
         from character_agent.harness import model_list
         config = model_list.kernel_config(self.settings.snapshot(), kernel, acp_agent)
         key = (kernel, acp_agent, config["auth_source"], config["executable"])
@@ -389,13 +381,11 @@ class Engine:
         return model
 
     def _pi_route(self, config):
-        """(pi connection, key, model) of the provider saved in 「pi 账号与凭据」, for pi without a runtime provider."""
         try:
             provider, backend, key = self.server.models.connection()
         except ModelError as error:
             if str(error) == "secret_store_unavailable":
                 raise ValueError(str(error)) from error
-            # A missing key is no connection; the other codes say why the saved one is no use.
             raise NoPiConnection("pi_connection_missing" if str(error) == "missing_api_key" else str(error)) from None
         auth = config["auth_source"]
         if auth == "local_no_auth" and provider != "compatible":
@@ -452,7 +442,6 @@ class Engine:
                                                        "tool_approval", "workspace_dir")}
 
     def _catalog_priced(self, config, wait=True):
-        """Whether Pi's offline catalog prices the model, so that Pi stops at max_budget_usd. wait False: no subprocess."""
         provider = self._pi_connection(config)["provider"]
         with self._lock:
             known = self._pi_prices.get(provider)
@@ -470,7 +459,6 @@ class Engine:
         try:
             prices = {m["id"]: m["priced"] for m in pi_catalog(self, provider)["models"]}
         except (ValueError, OSError):
-            # A runtime that cannot list its catalog runs no session either; /character/runtime still answers.
             prices = None
         value = (time.monotonic(), prices)
         with self._lock:
@@ -482,7 +470,6 @@ class Engine:
 
     def _session_factory(self, definitions, config, actor_id=None, native_tools=True, max_turns=None, private_workspace=False,
                          retry=True):
-        """native_tools False: the harness's own tools stay off. max_turns and retry reach only Pi."""
         if not plugins.on("light_ai" if config["backend"] == "pi" else "harness_bridge"):
             raise ValueError("plugin_off")
         if self.session_factory_override:

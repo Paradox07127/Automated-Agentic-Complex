@@ -1,4 +1,3 @@
-"""Starts motion: the performer, the services that make and capture motions, and their share of the graphics card."""
 import time
 
 from character.binding import effective
@@ -13,8 +12,6 @@ from voice.voice_provider import VramHandoff
 
 
 class HandedOff:
-    """A motion client whose generate holds the graphics card through a VramHandoff, for at most its timeout."""
-
     def __init__(self, client, handoff):
         self.client, self.handoff = client, handoff
 
@@ -30,7 +27,6 @@ class HandedOff:
             release()
 
     def warm(self, *args, **kwargs):
-        """Nothing: its text encoder loads inside generate's hold, not beside a resident Breeze."""
         return None
 
     def __getattr__(self, name):
@@ -53,7 +49,6 @@ def start(server, args, motion_settings, mocap_settings):
     state_dir = server.state_dir
     generation = plugins.on("motion_generation")
     server.vram_handoff = vram_handoff(args, server, generation)
-    # off, the performer plays the game's motions only
     server.motion = Performer(motion_settings, server.registry.publish_event,
                               lambda: server.characters.package(server.character), state_dir / "motion-cache",
                               offer=server.spatial.offer, stage=lambda: server.spatial.motion_stage(), trace=server._trace,

@@ -1,5 +1,4 @@
-"""<state-dir>/blacklist.json (C10): windows, domains and titles that never leave the collector.
-In "allow" mode only what is on the allow lists is read, and a deny entry still hides."""
+"""<state-dir>/blacklist.json (C10). In "allow" mode a deny entry still hides."""
 import json
 import os
 import re
@@ -9,13 +8,12 @@ from fsutil import atomic_write_json
 from infra.paths import COMPANION_BUNDLE, COMPANION_WINDOWS_APP_ID
 
 HIDDEN = {"app": "<hidden>"}
-FIELDS = ("bundle_ids", "app_names", "domains", "title_patterns")  # the lists POST /blacklist may add to
-ALLOW_FIELDS = FIELDS[:3]  # the lists of "allow", and those with defaults
+FIELDS = ("bundle_ids", "app_names", "domains", "title_patterns")
+ALLOW_FIELDS = FIELDS[:3]
 MODES = ("allow", "deny")
 WINDOW_KEYS = ("app", "bundle_id", "pid", "window_id", "title", "url_host", "category")
 TITLE_MAX = 256
-ANY_TITLE = re.compile(r"[\s\S]")  # matches every non-empty title
-# A host name alone, in any case and with its root dot, or a bracketed IPv6 address; normal_host() is its normal form.
+ANY_TITLE = re.compile(r"[\s\S]")
 HOST = re.compile(r"[\w-]+(?:\.[\w-]+)*\.?|\[[0-9A-Fa-f:.]+\]")
 # the control panel is never observed; other local.agenticcomplex.* bundles are not implicitly hidden
 CONTROL_PANEL_BUNDLES = frozenset((COMPANION_BUNDLE, COMPANION_WINDOWS_APP_ID))
@@ -29,7 +27,6 @@ DEFAULTS = {
                    "com.apple.SecurityAgent", "com.apple.LocalAuthentication.UIAgent", "com.apple.CoreAuthUI",
                    "com.tencent.xinWeChat", "com.tencent.qq", "ru.keepcoder.Telegram",
                    "net.whatsapp.WhatsApp", "com.apple.MobileSMS", "jp.naver.line.mac",
-                   # Windows: the helper's app_id, a lower-case exe name or a packaged app's AUMID.
                    "1password.exe", "bitwarden.exe", "keepass.exe", "keepassxc.exe",
                    "dashlane.exe", "lastpass.exe", "proton pass.exe", "protonpass.exe",
                    "enpass.exe", "nordpass.exe",
@@ -37,7 +34,6 @@ DEFAULTS = {
                    "wechat.exe", "weixin.exe", "qq.exe", "telegram.exe", "whatsapp.exe",
                    "5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App", "line.exe",
                    "Microsoft.YourPhone_8wekyb3d8bbwe!App", "phoneexperiencehost.exe"],
-    # The names of the apps above that Windows also has as packages, whose app_id is an AUMID.
     "app_names": ["1Password", "Bitwarden", "KeePass", "KeePassXC", "Dashlane", "LastPass", "Proton Pass", "Enpass",
                   "NordPass", "WeChat", "Weixin", "微信", "QQ", "Telegram Desktop", "WhatsApp", "LINE"],
     "domains": ["1password.com", "bitwarden.com", "dashlane.com", "lastpass.com", "pass.proton.me", "nordpass.com",
@@ -49,14 +45,12 @@ DEFAULTS = {
     "mode": "deny",
     "allow": {"bundle_ids": [], "app_names": [], "domains": []},
 }
-# The rules of a blacklist.json that cannot be read.
 HIDE_ALL = {"mode": "allow", "all": True, "bundles": set(), "names": set(), "domains": [], "titles": [],
             "allow_bundles": set(), "allow_names": set(), "allow_domains": []}
 
 
 class Blacklist:
     def __init__(self, path, errors=None, read_only=False):
-        """errors: None records nothing. read_only: the file is never written, and reads as DEFAULTS while absent."""
         self.path = path
         self.errors = errors
         self.read_only = read_only
@@ -71,7 +65,6 @@ class Blacklist:
             self._offer_new_defaults()
 
     def _offer_new_defaults(self):
-        """A default in the file's defaults_offered but not in its lists was removed by the user and stays removed."""
         with self._lock:
             if self._rules is HIDE_ALL:
                 return
@@ -85,7 +78,6 @@ class Blacklist:
                          "defaults_offered": {field: DEFAULTS[field] for field in ALLOW_FIELDS}})
 
     def rules(self):
-        """The current lists, read again when the file changed; a caller judges a window by one result."""
         with self._lock:
             try:
                 stat = self.path.stat()
@@ -140,11 +132,9 @@ class Blacklist:
             return rules
 
     def add(self, field, value, allow=False):
-        """allow: to the allow list's field. True when added."""
         return self._edit(field, allow, lambda values: values if value in values else values + [value])
 
     def remove(self, field, value, allow=False):
-        """allow: from the allow list's field. True when it was there."""
         return self._edit(field, allow, lambda values: [v for v in values if v != value])
 
     def _edit(self, field, allow, change):
@@ -160,7 +150,6 @@ class Blacklist:
             return True
 
     def restore_defaults(self):
-        """The (field, value) pairs put back."""
         with self._lock:
             self.rules()
             missing = {field: [v for v in DEFAULTS[field] if v not in self.data.get(field, [])]
@@ -186,7 +175,6 @@ class Blacklist:
     def hides(self, window, rules=None):
         rules = self.rules() if rules is None else rules
         app = window.get("app")
-        # The deny entries win in both modes.
         if rules.get("all") or window.get("bundle_id") in CONTROL_PANEL_BUNDLES or window.get("bundle_id") in rules["bundles"] \
                 or isinstance(app, str) and app and app.casefold() in rules["names"]:
             return True
@@ -200,7 +188,6 @@ class Blacklist:
             and not (isinstance(app, str) and app and app.casefold() in rules["allow_names"])
 
     def hides_text(self, text, rules=None):
-        """A text of no window: the allow lists name windows, so they leave it read."""
         rules = self.rules() if rules is None else rules
         return bool(rules.get("all")) or any(p.search(text or "") for p in rules["titles"])
 
@@ -208,7 +195,6 @@ class Blacklist:
         return _hides_host(self.rules(), host)
 
     def scrub(self, window):
-        """Only the known keys; HIDDEN when it is blacklisted; None stays None."""
         if window is None:
             return None
         if "url_host" in window:  # a host only, never a URL, in its normal form before it is judged
@@ -222,7 +208,6 @@ class Blacklist:
 
 
 def entry_hides(field, value, window):
-    """By the rule hides() applies to that field."""
     if field == "bundle_ids":
         return window.get("bundle_id") == value
     if field == "app_names":
@@ -246,10 +231,8 @@ def _hides_host(rules, name):
 
 
 def bare_host(value):
-    """Whether value is a host name alone: no scheme, path, port or whitespace."""
     return isinstance(value, str) and HOST.fullmatch(value) is not None
 
 
 def normal_host(value):
-    """As the lists match it: lower case, without its root dot."""
     return value.casefold().removesuffix(".")

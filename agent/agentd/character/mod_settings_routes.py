@@ -1,4 +1,3 @@
-"""GET /characters/<id>/mod-settings, from the installed pack's interaction/mod-settings.json."""
 from character import pack_rows
 from character_library import PackageError, read_json
 from route_registry import CHARACTER_MOD_SETTINGS_PATH
@@ -19,7 +18,6 @@ def read(package):
         data = read_json(package.named("interaction", "mod-settings.json"))
         data = data if isinstance(data, dict) else {}
         appearances = data.get("appearances", {})
-        # what is no object is skipped
         table.update(schema=data.get("schema", SCHEMA), appearances={
             appearance: {"settings": [{k: s[k] for k in FIELDS if k in s} for s in settings if isinstance(s, dict)]}
             for appearance, entry in (appearances.items() if isinstance(appearances, dict) else ())

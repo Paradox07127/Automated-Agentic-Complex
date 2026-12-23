@@ -1,10 +1,8 @@
-"""Behavior: her mood, the results she reacts to, and the label of what her body does (C1 `activity`, `mood`)."""
 import secrets
 import threading
 import time
 
 ACTIVITIES = ("idle", "relax", "fidget", "think", "wait", "react", "yawn", "sleep", "fly", "guard")
-# how a pack's clip name ends when it starts a chain that points with the arm held out forward
 POINTS = ("_state_pointfront_start", "_state_point3_start", "_state_pointsword_start")
 RECORD_AGAIN = 1800.0  # seconds after which an unchanged behavior.ticked is recorded again
 EVENT_FRESH = 60.0  # seconds a result may still cause a react
@@ -99,11 +97,9 @@ APPS = (
 )
 CATEGORIES = {bundle: kind for kind, bundles, _ in APPS for bundle in bundles}
 WINDOWS_CATEGORIES = {app_id: kind for kind, _, app_ids in APPS for app_id in app_ids}
-# system popups that take the front without the user choosing them
 OVERLAYS = {"com.apple.notificationcenterui", "com.apple.UserNotificationCenter", "com.apple.universalcontrol",
             "com.apple.controlcenter", "shellexperiencehost.exe", "microsoft.windows.shellexperiencehost",
             "shellhost.exe"}
-# last part of LSApplicationCategoryType -> category, for bundles CATEGORIES lacks
 APP_CATEGORIES = {"developer-tools": "coding", "video": "media", "entertainment": "media", "music": "media",
                   "graphics-design": "canvas", "photography": "canvas", "social-networking": "chat",
                   "utilities": "system", "reference": "reading", "books": "reading", "news": "reading"}
@@ -130,21 +126,18 @@ def category(window):
 
 
 def overlay(window):
-    """Whether window belongs to a system popup of OVERLAYS."""
     bundle = (window or {}).get("bundle_id") or ""
     return bundle in OVERLAYS or _windows_id(bundle) in OVERLAYS
 
 
 class Behavior:
     def __init__(self, emit, on_decision, *, state, routine, clock=time.time):
-        """emit(activity, mood) publishes the label; on_decision(kind, attrs, key) records behavior.ticked."""
         self.emit, self.on_decision, self.clock, self.state, self.routine = emit, on_decision, clock, state, routine
-        self._events = []  # (kind, ts) of each result not yet reacted to, oldest first
+        self._events = []
         self._recorded, self._recorded_at = None, None
         self._lock = threading.Lock()
 
     def event(self, kind):
-        """kind: (dispatch|job)_(done|failed) or session_(done|failed|error)."""
         with self._lock:
             now = self.clock()
             self._events.append((kind, now))

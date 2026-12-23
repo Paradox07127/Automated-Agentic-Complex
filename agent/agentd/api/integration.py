@@ -1,4 +1,3 @@
-"""What an outside agent may ask with integration_token; whatever it proposes waits for the user on a card."""
 from collections import OrderedDict
 import math
 import re
@@ -22,7 +21,7 @@ SOURCE = re.compile(r"[A-Za-z0-9._-]{1,40}")
 NOTICE_MAX = 2000
 SAY_MAX = 200
 PHRASE_MAX = 160
-GESTURE_SECONDS = 3  # the gesture member closest to this length plays when a call names none
+GESTURE_SECONDS = 3
 REMINDER_MAX = 200
 REMINDER_AHEAD = 366 * 86400
 REMINDER_WINDOW = 600  # seconds a reminder card waits for the user; agentd's hook cards wait about a minute
@@ -56,13 +55,11 @@ def _text(value, limit):
 
 
 def _speakable(server, kind):
-    """Whether she may voice a line of kind now, and why not."""
     speak, reason = server.gate.admit(kind, "P2", commit=False)
     if speak and server.quiet_until is not None:
         speak, reason = False, "quiet"
     if speak and not server.avatar["visible"]:
         speak, reason = False, "hidden"
-    # A line she cannot voice would only show as text, so it goes to a card as the tools promise.
     if speak and server.muted:
         speak, reason = False, "muted"
     if speak and (server.speech is None or not server.character_voice_enabled or not server.voice.voiced()):

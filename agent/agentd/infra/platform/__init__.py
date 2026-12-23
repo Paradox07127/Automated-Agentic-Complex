@@ -1,18 +1,13 @@
-r"""Operating-system specific operations: posix.py and windows.py each implement what is imported below.
+r"""What a caller must know of the functions posix.py and windows.py each implement:
 
-make_private_dir     for the current user only; refuses a symlink; PermissionError when it is not the user's.
+make_private_dir     refuses a symlink; PermissionError when it is not the user's.
 open_private_file    follows no symlink; mode 0600 when created; never inherited.
 lock_file            BlockingIOError, without blocking, when another open file holds it; closing the file releases it.
-track_group          right after starting a child with new_group_options(); signal_group then ends its whole tree.
-serve_ipc            (server, address) for the current user only; needs the ProactorEventLoop on Windows.
-interrupt_socket     makes a recv waiting in another thread return, or raise OSError.
+track_group          call right after starting a child with new_group_options(); signal_group then ends its whole tree.
+serve_ipc            for the current user only; needs the ProactorEventLoop on Windows.
 connect_ipc          one thread may wait in readline while others write.
 connect_ipc_until    recv returns b"" once the other end closes; socket.timeout at time.monotonic() == deadline.
-lock_dir             (lock fd, os.stat of directory, dir fds); BlockingIOError when held; closing the fds releases it.
-clone_file           False when the file system cannot clone.
-user_app_dir         mac_dir on macOS; windows_name under %APPDATA% on Windows, or with local under %LOCALAPPDATA%.
-watch_parent         stop() once pid exits; on Windows also when stdin reaches EOF, its parent's stop request.
-start_menu_programs  the .exe names of the programs the Start menu calls name while their file calls itself otherwise.
+lock_dir             BlockingIOError when held; closing the fds releases it.
 own_memory           in bytes, with what the system compressed or moved to disk.
 """
 from contextlib import suppress
@@ -60,11 +55,9 @@ def windows_plain_path(path):
     return text[4:] if text.startswith("\\\\?\\") else text
 
 
-# The \\?\ (or \\?\UNC\) prefix written with single backslashes, or doubled as repr() writes them.
 LONG_PREFIX = re.compile(r"(\\\\?)\1\?\1(UNC\1)?")
 
 
-# A \\?\ or \\.\ prefix with its drive or share, a \\server\share, or a drive; the slashes of a prefix may be joined.
 _WINDOWS_ROOT = re.compile(r"[\\/]{1,2}[?.][\\/](?:unc[\\/][^\\/:]*[\\/][^\\/:]*|[a-z]:)?|[\\/]{2}[^\\/:]+[\\/][^\\/:]*|[a-z]:",
                            re.IGNORECASE)
 
@@ -123,7 +116,6 @@ if sys.platform == "win32":
                 and len(path) <= 256)
 
     def agent_cli_dirs():
-        """The installers' own folders: a CLI installed while agentd runs is on PATH only after a restart."""
         appdata, local = Path(os.environ["APPDATA"]), Path(os.environ["LOCALAPPDATA"])
         scoop = Path(os.environ["SCOOP"]) if os.environ.get("SCOOP") else Path.home() / "scoop"
         return ([(Path.home() / ".local/bin", ".exe"), (local / "Programs/OpenAI/Codex/bin", ".exe"),
@@ -168,7 +160,7 @@ def run_tree(argv, timeout, **options):
     return subprocess.CompletedProcess(argv, proc.returncode, out, err)
 
 
-_ac_power = [None, -AC_POWER_TTL]  # the last answer and when it was read
+_ac_power = [None, -AC_POWER_TTL]
 
 
 def on_ac_power():

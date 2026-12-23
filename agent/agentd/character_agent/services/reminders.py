@@ -1,4 +1,3 @@
-"""Run-scoped reminder tools backed by the product's persistent reminder store."""
 from datetime import datetime
 import hashlib
 
@@ -109,7 +108,6 @@ class ReminderTurn:
                     due = None if trigger else now + relative if relative is not None else self._time(args['due_at'], now)
                     if args.get('repeat'):
                         due = occurrence(due, args['repeat'], now)
-                    # A retry of a relative request names the same reminder though the clock has moved on.
                     identity = [self.run_id, name, args['text'], due if relative is None else {'in': relative},
                                 args.get('repeat'), trigger]
                     key = hashlib.sha256(repr(identity).encode()).hexdigest()
@@ -134,7 +132,6 @@ class ReminderTurn:
                         now = store.clock()
                         due = now + args['due_in_seconds'] if 'due_in_seconds' in args else self._time(args.get('due_at'), now)
                         current = store._get(ident)
-                        # A snooze is one occurrence and may land on any day; a reschedule moves the series.
                         if args['action'] == 'reschedule' and current and current['repeat']:
                             due = occurrence(due, current['repeat'], now)
                         item = store.snooze(ident, due, expected_revision=args['expected_revision'], request_key=key,

@@ -23,7 +23,6 @@ class Timings:
         self._lock = threading.Lock()
         self._turn = self._frame = self._begun = None
         self._durations, self._counts = {}, {}
-        # Speech is counted before its turn begins. Only the newest revision not yet begun is kept.
         self._early = (None, {})
         self._usage = {"launches": 0, "frames_received": 0, "images_sent": 0, "image_pixels": 0, "audio_samples": 0,
                        "requests": 0, "responses": 0, "missing_usage": 0, "input_tokens": 0,
@@ -106,7 +105,6 @@ class Timings:
             return self._usage.copy()
 
     def final_usage_reader(self):
-        """Keeps only the counters and their lock: a socket write may still count after the session ends."""
         model, totals, lock = self.model, self._usage, self._lock
 
         def snapshot():

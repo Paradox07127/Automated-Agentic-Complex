@@ -1,5 +1,4 @@
-"""Dangerous approvals, judged from the tool and its command or path. Text inside quotes is an argument, except the
-string a shell runs with -c or that eval runs, which is judged as a command."""
+"""Text inside quotes is an argument, except a string a shell runs with -c or eval, which is judged as a command."""
 import os
 import posixpath
 import re
@@ -10,7 +9,7 @@ from infra.platform import name_alias
 COMMAND_TOOLS = {"Bash", "command", "commandExecution", "shell"}
 FILE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit", "fileChange"}
 PUNCTUATION = "();<>|&\n"
-SEPARATING = set(";|&()\n")  # a run of punctuation with one of these ends the command before it
+SEPARATING = set(";|&()\n")
 WRAPPERS = {"command", "env", "nohup", "time", "exec", "xargs", "caffeinate", "timeout", "nice"}
 WRAPPER_VALUED = {"env": {"-u", "--unset", "-C", "--chdir", "-P", "-S", "--split-string"},
                   "timeout": {"-s", "--signal", "-k", "--kill-after"}, "nice": {"-n", "--adjustment"},
@@ -18,8 +17,8 @@ WRAPPER_VALUED = {"env": {"-u", "--unset", "-C", "--chdir", "-P", "-S", "--split
                   "xargs": {"-a", "--arg-file", "-d", "--delimiter", "-E", "-I", "-J", "-L", "--max-lines", "-n",
                             "--max-args", "-P", "--max-procs", "-R", "-S", "-s", "--max-chars"}}
 FIND_EXEC = {"-exec", "-execdir", "-ok", "-okdir"}
-CHECKOUT_BRANCH = {"-b", "-B", "--orphan"}  # checkout options that create a branch rather than overwrite paths
-SHELL_VALUED = {"-o", "+o", "-O", "+O"}  # shell options that take the next word as their value
+CHECKOUT_BRANCH = {"-b", "-B", "--orphan"}
+SHELL_VALUED = {"-o", "+o", "-O", "+O"}
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 SHELLS = {"sh", "bash", "zsh", "dash", "fish"}
 FETCHERS = {"curl", "wget"}
@@ -27,12 +26,11 @@ GIT_VALUED = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-e
 SYSTEM_DIRS = ("/etc/", "/system/", "/usr/", "/bin/", "/sbin/", "/library/", "/private/etc/")  # casefolded
 # a path without a drive is on the drive of the cwd, which may be the system one
 _WIN_SYSTEM_DIRS_RE = re.compile(r"^(?:[a-z]:)?/(?:windows|program files|program files \(x86\)|programdata)/")
-# cmd's del/erase/rd/rmdir and PowerShell's Remove-Item with its aliases, which delete a tree with /s or -Recurse
 WIN_DELETERS = {"del", "erase", "rd", "rmdir", "remove-item", "ri", "rm"}
-OPAQUE = "opaque"  # a command string that cannot be read, such as PowerShell's -EncodedCommand
+OPAQUE = "opaque"
 WIN_DISK = {"format-volume", "clear-disk"}
 RC_FILES = {".zshrc", ".zprofile", ".zshenv", ".bashrc", ".bash_profile", ".profile"}
-HEREDOC = "\x00"  # stands for a heredoc in the stripped command; its body is kept apart
+HEREDOC = "\x00"
 _HOME_SECRETS = (".ssh", ".gnupg", ".aws", ".kube", ".azure", ".docker", ".config/gcloud",
                  "library/keychains", "library/launchagents", "library/launchdaemons",
                  "appdata/roaming/gcloud", "appdata/roaming/gnupg")
@@ -48,8 +46,6 @@ def _norm(path):
 
 
 def secret_path(path):
-    """Whether a path names or lies under a home or system secret directory, in any case, or names an NTFS stream or
-    attribute."""
     alias = name_alias(path)
     if alias is None:
         return True
@@ -62,7 +58,6 @@ def secret_path(path):
 
 
 def classify(tool_name, summary, cwd=None):
-    """{"dangerous", "rule"}; rule names the first rule that matched. cwd: a relative file path is judged there."""
     rule = None
     if isinstance(summary, str) and summary:
         if tool_name in COMMAND_TOOLS:
@@ -110,8 +105,7 @@ def _parse_heredoc_delim(command, pos):
 
 
 def _strip_comments_and_heredocs(command):
-    """(command without shell comments (# at word start), each heredoc outside quotes as HEREDOC; the heredoc bodies
-    in order); None on an unclosed heredoc or a NUL."""
+    """None on an unclosed heredoc or a NUL."""
     if HEREDOC in command:
         return None
     out, bodies, heredocs = [], [], []
@@ -183,12 +177,12 @@ def _segments(command):
         lexer.whitespace_split = True
         lexer.commenters = ""
         tokens = list(lexer)
-    except ValueError:  # unbalanced quotes
+    except ValueError:
         return None
     segments, words, stdin, before = [], [], [], None
     for token in tokens:
         if set(token) <= set(PUNCTUATION) and set(token) & SEPARATING:
-            if before is not None and not words:  # `| \n` is one separator, as bash reads it
+            if before is not None and not words:
                 before += token
                 continue
             segments.append((before, words, stdin))
@@ -208,7 +202,7 @@ def _command(command):
     segments = _segments(command)
     if segments is None:
         return "unparsable"
-    fetched = False  # a fetcher ran earlier in this pipeline
+    fetched = False
     for separator, words, stdin in segments:
         piped = separator is not None and separator.replace("\n", "") in ("|", "|&")
         fetched = fetched and piped
@@ -218,7 +212,7 @@ def _command(command):
         program = os.path.basename(words[0])
         inner = _inner(program, words[1:])
         if inner is None and program in SHELLS and stdin:
-            inner = ["\n".join(stdin)]  # a shell without -c runs what it reads
+            inner = ["\n".join(stdin)]
         rule = "sudo" if program in ("sudo", "doas") else "unparsable" if inner is OPAQUE \
             else next(filter(None, map(_command, inner)), None) if inner is not None \
             else _program(program, words[1:])
@@ -237,13 +231,12 @@ def _unwrap(words):
             while words and words[0].startswith("-"):
                 words = words[2:] if words[0] in WRAPPER_VALUED.get(wrapper, ()) else words[1:]
             if wrapper == "timeout":
-                words = words[1:]  # the duration
+                words = words[1:]
     return words
 
 
 def _inner(program, args):
-    """The command strings a shell, eval, cmd or PowerShell runs; any of them dangerous makes the command dangerous.
-    OPAQUE when they cannot be read, None when there is none."""
+    """OPAQUE when they cannot be read, None when there is none."""
     if program == "eval":
         return [" ".join(args)]
     if program in SHELLS:
@@ -264,8 +257,7 @@ def _inner(program, args):
             if not arg.startswith("/"):
                 break
     elif name in ("powershell", "pwsh"):
-        # without -Command the script is a positional word, which is hard to tell from an option's value,
-        # so each word on is judged as the start of the script
+        # The script may be a positional word, hard to tell from an option's value: judge each word on as its start.
         candidates = []
         for i, arg in enumerate(args):
             option = re.sub(r"^(?:--?|/)", "", arg.casefold()) if arg[:1] in "-/" else None

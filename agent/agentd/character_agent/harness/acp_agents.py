@@ -1,4 +1,3 @@
-"""Local ACP agents: the registry snapshot, what is installed here, an initialize-only probe and sign-in."""
 import asyncio
 import contextlib
 import functools
@@ -19,7 +18,6 @@ _native, _managers = agent_cli_dirs()
 SEARCH_DIRS = (*(str(directory) for directory, _ in _managers + _native), "~/.npm-global/bin", "~/.bun/bin", "~/.cargo/bin",
                "~/.opencode/bin", deepseek.SEARCH_DIR)
 
-# Registry id -> (command name after a global install, ACP arguments), from the registry's entry.
 LOCAL_COMMANDS = {
     "amp-acp": ("amp-acp", []),
     # Local only: the registry entry is a binary archive, which is never launched from here.
@@ -36,7 +34,6 @@ LOCAL_COMMANDS = {
     "crow-cli": ("crow-cli", ["acp"]),
     "cursor": ("cursor-agent", ["acp"]),
     "deepagents": ("deepagents-acp", []),
-    # Local only: the registry entry has no distribution, so it is never launched through npx.
     "deepseek-harness": ("dsh", ["--profile", "acp", "--patch", str(deepseek.DSH_PATCH)]),
     "devin": ("devin", ["acp"]),
     "dimcode": ("dimcode", ["acp"]),
@@ -60,7 +57,6 @@ LOCAL_COMMANDS = {
     "mistral-vibe": ("vibe-acp", []),
     "muse-code": ("muse", ["acp"]),
     "nova": ("nova", ["acp"]),
-    # Also covers registry id opencode-v2: the same binary and arguments.
     "opencode": ("opencode", ["acp"]),
     "pi-acp": ("pi-acp", []),
     "qoder": ("qodercli", ["--acp"]),
@@ -70,13 +66,10 @@ LOCAL_COMMANDS = {
     "vtcode": ("vtcode", ["acp"]),
 }
 
-# Bridges of harnesses that have their own kernel; settings offer that kernel instead.
 NATIVE_BACKENDS = {"claude-acp": "claude", "codex-acp": "codex"}
 
-# Agents whose own web tools are known; every other agent gets agentd's web_search and web_fetch.
 NATIVE_WEB = {"claude-acp": frozenset({"search", "fetch"})}
 
-# Registry source -> (installer, arguments before the package spec) of a global install.
 INSTALLERS = {"npx": ("npm", ["install", "-g"]), "uvx": ("uv", ["tool", "install"])}
 
 # What keeps a background semantic task from the agent's own tools and the user's own configuration.
@@ -89,9 +82,6 @@ LOCKS = {
 
 
 def launch(agent, native_tools):
-    """(command, env, session_meta, mode) of an agent row: with native_tools the agent's own tools and the user's own
-    configuration, else only Agentic Complex's tools (ACP permission denial + disabled fs/terminal + isolated temp workspace,
-    plus vendor LOCKS hardening when present)."""
     env = {**(profile_env() if agent["id"] == "claude-acp" else {}), **agent.get("env", {})}
     if native_tools:
         return agent["command"], env, None, None
@@ -116,19 +106,16 @@ def _which(name, path):
 
 
 def profile_env():
-    """The claude CLI that claude-agent-acp runs, looked up now: it may be installed while agentd runs."""
     claude = _which("claude", search_path())
     return {"CLAUDE_CODE_EXECUTABLE": claude} if claude else {}
 
 
 def acp_child_env(extra=None):
-    """The environment of an agent or installer this process starts: agentd's own AGENTD_* and AAC_* stay out, and
-    `#!/usr/bin/env node` scripts find their interpreter on the search path."""
+    """agentd's own AGENTD_* and AAC_* variables stay out."""
     return {**without_own_env(), "PATH": search_path(), **profile_env(), **(extra or {})}
 
 
 def registry_env(distribution):
-    """The env a registry distribution sets; binary entries use darwin-aarch64's, as LOCAL_COMMANDS does."""
     for spec in (distribution.get("npx"), distribution.get("uvx"), (distribution.get("binary") or {}).get("darwin-aarch64")):
         if spec and spec.get("env"):
             return dict(spec["env"])
@@ -165,7 +152,6 @@ def launchable():
 
 
 def install(agent_id):
-    """The exit code and output end of the agent's global install; ValueError without a package or its installer."""
     agent = next((a for a in registry()["agents"] if a["id"] == agent_id), None)
     if agent is None:
         raise ValueError("invalid_acp_agent")
@@ -189,8 +175,6 @@ def install(agent_id):
 
 @contextlib.asynccontextmanager
 async def initialized_agent(command, env, timeout, prefix):
-    """(agent, its initialize reply): `command` started with acp_child_env(env) in a new temporary directory named with
-    prefix, which the block ends with the agent. The agent's own requests are refused."""
     with tempfile.TemporaryDirectory(prefix=prefix, ignore_cleanup_errors=True) as cwd:
         agent = AcpAgent(command, acp_child_env(env), cwd, refuse, lambda *_: None, lambda _code: None)
         try:
@@ -241,5 +225,4 @@ def authenticate(command, env, method_id, timeout, cancel):
 
 
 def logout(command, env):
-    """ACP logout; False when the agent does not offer it or refuses."""
     return asyncio.run(_auth_call(command, env, "logout", {}, 30, None)) is None

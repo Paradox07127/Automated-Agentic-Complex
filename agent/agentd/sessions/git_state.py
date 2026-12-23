@@ -1,5 +1,4 @@
-"""Read-only git state of a work segment's checkout, and whether a commit of it reached the main tree's branch. Never
-fetches and never reads file contents."""
+"""Never fetches and never reads file contents."""
 import functools
 import os
 import shutil
@@ -23,7 +22,7 @@ def _available():
 
 
 def run(cwd, args, timeout, **options):
-    """The finished hardened git call in cwd, None when git is unavailable; raises what subprocess.run raises."""
+    """None when git is unavailable."""
     if not _available():
         return None
     env = {key: value for key, value in os.environ.items() if not key.upper().startswith("GIT_")}
@@ -53,7 +52,7 @@ def snapshot(cwd):
         return None
     lines = status[1].splitlines()
     heads = dict(line[2:].split(" ", 1) for line in lines if line.startswith("# branch."))
-    if heads["branch.oid"] == "(initial)":  # no commit yet
+    if heads["branch.oid"] == "(initial)":
         return None
     committed = _git(cwd, "log", "-1", "--format=%ct", heads["branch.oid"])
     if committed is None or committed[0] != 0:
@@ -65,7 +64,7 @@ def snapshot(cwd):
 
 
 def _landed(root, sha, head):
-    """Whether sha is in the commit head, as an ancestor or as patches applied by a rebase; None when git fails."""
+    """None when git fails."""
     ancestor = _git(root, "merge-base", "--is-ancestor", sha, head)
     if ancestor is None or ancestor[0] not in (0, 1):
         return None
@@ -79,12 +78,9 @@ def _landed(root, sha, head):
 
 
 class Landed:
-    """_landed() on the current branch of the main tree at root, each answer kept while its HEAD stays the same commit;
-    False when git fails, which is not kept."""
-
     def __init__(self):
         self.lock = threading.Lock()
-        self.known = {}  # root -> (the main tree's HEAD, {sha: landed})
+        self.known = {}
 
     def __call__(self, root, sha):
         head = _git(root, "rev-parse", "--verify", "HEAD")

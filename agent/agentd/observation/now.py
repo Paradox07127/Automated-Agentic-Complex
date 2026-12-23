@@ -1,7 +1,6 @@
-"""The user's "now", set by rules from each batch of stored timeline records."""
 import re
 
-RECENT = 10  # actions kept
+RECENT = 10
 TEXT = 200  # characters of a typed value or a selection an action shows
 ACTIONS = ("click", "context_menu", "shortcut", "submit", "text_input", "selection")
 CLICKS = ("click", "context_menu")
@@ -18,7 +17,6 @@ def artifact(title, app, url_host):
 
 
 def target_label(t, kind):
-    """A click on text is labelled by the text."""
     if t is None:
         return ""
     role = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", (t.get("role") or "").removeprefix("AX")).lower()
@@ -31,7 +29,7 @@ def _field(a):
 
 
 def advance(state, records, at, latest):
-    """records: stored rows with their ids; at: clock time; latest: the newest ts stored before them, or None."""
+    """at: clock time; latest: the newest ts stored before records, or None."""
     state = {**state, "actions": list(state["actions"])}
     for r in sorted(records, key=lambda r: (r["ts"], r["id"])):
         if latest is None or r["ts"] >= latest:
@@ -58,7 +56,6 @@ def advance(state, records, at, latest):
 
 
 def shown(state, live):
-    """live: {record id: record} of those that still exist and are not hidden; what came from another drops out."""
     actions = [{"id": a["id"], "ts": a["ts"], "kind": a["kind"], "app": a["app"], "keys": a["keys"],
                 "target": target_label(live[a["id"]]["target"], a["kind"]) or None, "text": _text(live[a["id"]])}
                for a in state["actions"] if a["id"] in live]

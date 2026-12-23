@@ -1,5 +1,3 @@
-"""The motion service's settings, test, generate and try routes, and her motion library; server.motion is the
-Performer."""
 from character.binding import effective, motion_service_available
 from motion import performer
 from route_registry import MOTION_FILE_PATH, MOTION_LIBRARY_PATH, MOTION_LIBRARY_PLAY_PATH, MOTION_LIBRARY_TABLE_PATH, \
@@ -102,7 +100,6 @@ def route(h, method, path):
         was = motion.settings.backend
         status, reply = motion.settings.update(body, motion.ranges())
         if status == 200 and motion.settings.backend != was and h.server.mouth is not None:
-            # the motion marker rule is in or out of the prompt from the next turn
             h.server.mouth.refresh_system(effective(h.server), service_available=motion_service_available(h.server))
         if status == 200:
             motion.prewarm(effective(h.server)["motion"]["driver"])

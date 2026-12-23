@@ -1,4 +1,3 @@
-"""One "repeat" semantic run to find repeated work with evidence on three distinct days."""
 import datetime
 import json
 

@@ -1,4 +1,3 @@
-"""Session and work signals rendered as quiet thoughts with their own delivery budget."""
 import collections
 import datetime
 import re
@@ -22,11 +21,9 @@ TASK_EVERY = 60
 REPEAT_RECHECK = 300  # seconds between evidence counts once a day is short of the three days a repeat needs
 HOLD = 120  # seconds a signal held for typing waits for the pause; then it is dropped
 RUNNING = ('running_tool', 'thinking', 'compacting', 'subagent')
-CATEGORIES = {'task_stalled': 'task', 'repeat': 'repeat'}  # reason -> its once-a-day category
-# against Gate.bar
+CATEGORIES = {'task_stalled': 'task', 'repeat': 'repeat'}
 VALUES = {'approval_wait': .8, 'own_approval': .8, 'check_failed': .7, 'session_error': .7, 'run_quiet': .6, 'turn_done': .5,
           'task_stalled': .55, 'repeat': .5}
-# by reply language code; "harness" (None) takes the Chinese ones, here and below
 ERRORS = {'zh-Hans': {'rate_limit': '请求被限流', 'rate_limit_error': '请求被限流',
                       'authentication_failed': '认证失败', 'authentication_error': '认证失败',
                       'api_error': '接口出错', 'api': '接口出错', 'server_error': '服务出错',
@@ -91,9 +88,9 @@ LINES = {'zh-Hans': {'check_exit': '{agent} 的 {label} 未通过（退出码 {e
                 'stalled': '「{title}」が一日止まっている。前回は：{step}', 'stalled_bare': '「{title}」が一日止まっている'}}
 REPEAT = {'zh-Hans': '这周你有 {days} 天都在{what}', 'en': 'This week, on {days} days, you were {what}',
           'ja': '今週は {days} 日、「{what}」をしていたね'}
-MARKDOWN = re.compile(r'^#+\s*|\*+|`+|__')  # heading, emphasis and code markers of an assistant message
-HEADING = re.compile(r'^#+\s.*$', re.M)  # a heading line, which is no sentence of the message
-STRUCTURED = re.compile(r'\{|\[\s*[\[{"\]\d-]')  # a JSON object or array; a masked secret's "[…:…]" is text
+MARKDOWN = re.compile(r'^#+\s*|\*+|`+|__')
+HEADING = re.compile(r'^#+\s.*$', re.M)
+STRUCTURED = re.compile(r'\{|\[\s*[\[{"\]\d-]')
 
 
 class Signals:
@@ -101,7 +98,6 @@ class Signals:
                  allowed=lambda row: True, pending=lambda: [], clock=time.time, worklog=None,
                  semantic, report_time=REPORT_TIME, egress, spawn=_thread,
                  work_allowed=lambda row: True, absent=lambda: False, look=lambda app: None):
-        """absent(): user_now has an absence open. look(app): her glance at app, which a computer-use call acts on."""
         self.gate, self.thoughts, self.registry = gate, thoughts, registry
         self.sessions, self.presence, self.allowed, self.pending, self.clock = sessions, presence, allowed, pending, clock
         self.absent, self.look = absent, look
@@ -118,17 +114,15 @@ class Signals:
         self._repeat_checked = None  # clock time
         self._category_days = {}
         self._repeat_running = False
-        self._generation = 0  # each reset() adds 1, so a repeat found before it is dropped
+        self._generation = 0
         self._seed()
 
     def _seed(self):
-        """The once-a-day categories come back from the kept signal thoughts."""
         for trigger, _, _, at in self.thoughts.log.thoughts_from('signal.'):
             reason = trigger.removeprefix('signal.')
             self._category_days[CATEGORIES.get(reason, reason)] = datetime.date.fromtimestamp(at)
 
     def reset(self):
-        """POST /reset."""
         with self._lock:
             self._generation += 1
             self._turns.clear()
@@ -145,7 +139,6 @@ class Signals:
                                                  'work': None, 'ended': False, 'message': '', 'error': ''})
 
     def on_hook(self, event, body):
-        # registry.quiet holds on the quiet and offstage stages and under do-not-disturb
         if event.kind == 'tool_start' and not self._own(event.session_id) and not self.registry.quiet:
             app = computer_use_app(event.tool_name, body.get('tool_input'))
             if app is not None:
@@ -213,7 +206,6 @@ class Signals:
             if event.kind == 'stop' and not handled and not turn['sent'].intersection(('check_failed', 'session_error')) \
                     and event.ts - turn['start'] >= 600 and turn['message']:
                 message = turn['message'].strip()
-                # Structured output reads as code: the line says only that the turn finished.
                 sentence = '' if STRUCTURED.match(message) else \
                     re.split(r'(?<=[。！？.!?])\s*|\n', MARKDOWN.sub('', HEADING.sub('', message)).strip(), maxsplit=1)[0]
                 done = lines['done'].format(agent=agent, project=self._session_name(row, event.ts), sentence=sentence)
@@ -266,7 +258,6 @@ class Signals:
                 self._repeat(now)
 
     def returned(self):
-        """user_now's return: the signal held for the absence goes out."""
         with self._lock:
             if self._held is None or self._held_at is not None:
                 return
@@ -291,7 +282,7 @@ class Signals:
             valid = current is not None and current['effective_state'] == 'awaiting_approval' \
                 and now - current['since'] >= 90 \
                 and not pending.intersection(current['pending_approvals'])
-            if valid:  # the approval waiting now, which may not be the one held, for as long as it has
+            if valid:
                 args = (reason, current, self._approval_text(current, now)) + args[3:]
         elif reason == 'run_quiet':
             valid = current is not None and current['effective_state'] == 'stale' \
@@ -345,7 +336,6 @@ class Signals:
             {'source': summary.get('agent') or 'worklog', 'session_id': sid, 'cwd': summary.get('cwd')})
 
     def _task_eligible(self, card, now, rows):
-        """Whether card is a stalled task: untouched for a day while the user has been present."""
         if card['status'] != 'active' or not self.work_allowed(card):
             return False
         linked = self.worklog.sessions_for_task(card['id'])
@@ -402,7 +392,7 @@ class Signals:
                 and all(self._summary_allowed(s) for s in summaries)
         try:
             language = self.semantic.reply()
-            for _ in range(2):  # a finding clearly in another language than the reply's is generated once more
+            for _ in range(2):
                 if not valid():
                     return
                 found = find_repeat(summaries, self.semantic, egress=self.egress, reply=language, valid=valid)
@@ -417,7 +407,6 @@ class Signals:
             now = self.clock()
             row = {'category': 'repeat', 'source': 'repeat', 'session_id': what,
                    'display_session': f'repeat:{what}', 'observed_at': now, 'version': version, 'evidence': evidence}
-            # Reminders repeat only daily: a weekday or unclear routine gets no reminder chip.
             offer, reply = found['cadence'] == 'daily' and reminder_offer(what, '', now, daily=True,
                                                                           language=language) or (None, None)
             text = localized(REPEAT, language).format(days=days, what=what)
@@ -429,7 +418,6 @@ class Signals:
                 self._repeat_running = False
 
     def _emit(self, reason, row, text, offer=None, reply=None, subject=None, *, now=None):
-        """Whether a signal went out or is held; subject: what it is about, by default its session and reason."""
         now = self.clock() if now is None else now
         category = row.get('category', 'session')
         if not self.allowed(row) or (self._own(row['session_id']) if category == 'session'
@@ -445,10 +433,9 @@ class Signals:
         moment = datetime.datetime.fromtimestamp(now)
         away = self.absent()
         typing = not away and self.gate.typing
-        # an absence or typing holds the signal; its release rechecks
         held = ('offstage',) if away else ('typing', 'quiet') if typing else ()
         refused = self._refused(category, reason, candidate, moment)
-        if refused in held:  # the gate names a hold before dismissed, said or low_value: such a signal is not held
+        if refused in held:
             refused = self.gate.own_reason(category, 'P2', candidate, VALUES[reason])
         if refused is not None:
             self.gate.refuse(category, 'P2', refused, subject=candidate)

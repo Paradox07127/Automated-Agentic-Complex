@@ -1,4 +1,3 @@
-"""Session registry: per-session state machines, TTL cleanup and focus arbitration."""
 from collections import OrderedDict, deque
 import hashlib
 import json
@@ -15,7 +14,6 @@ PRIORITY = {state: index for index, state in enumerate(STATES)}
 TTL = {"error": 30.0, "awaiting_approval": 120.0, "awaiting_input": 600.0,
        "running_tool": 180.0, "thinking": 600.0, "compacting": 600.0,
        "subagent": 1800.0, "done": 4.0, "background": 1800.0, "stale": None, "idle": None}
-# Work states whose expiry means agentd lost sight of the session: they become stale, the rest idle.
 LOST_WHEN_EXPIRED = {"awaiting_approval", "running_tool", "thinking", "compacting"}
 
 INTENTS = {"error": "apologize", "awaiting_approval": "offer", "awaiting_input": "listen",
@@ -28,20 +26,18 @@ EMOTIONS = {"error": (-0.5, 0.6, -0.2), "awaiting_approval": (0.0, 0.6, -0.1),
             "stale": (0.1, 0.1, 0.0), "idle": (0.1, 0.1, 0.0)}
 
 TOOL_KINDS = {"tool_start", "tool_end", "tool_failure"}
-# Sub-agent events that need the user's attention are raised on the parent session.
 BUBBLE_KINDS = {"permission_request", "awaiting_input", "stop_failure"}
 TURN_END_KINDS = {"stop", "stop_failure", "interrupt"}
-HISTORY = 1024  # ended turns and replay digests remembered
+HISTORY = 1024
 COALESCE = 0.3  # seconds a session's tool events are merged into one
-FAILURE_LIMIT = 3  # tool failures in a row that count as an error
+FAILURE_LIMIT = 3
 SESSION_TTL = SUBAGENT_TTL = 1800.0  # seconds without an event
 DESKTOP_DONE_SECONDS = 30 * 60
-APPS = {"claude": "Claude Code", "codex": "Codex"}  # the app an external session asks its own questions in
-TERMINAL = ("done", "error")  # states whose showing has an occurrence id
+APPS = {"claude": "Claude Code", "codex": "Codex"}
+TERMINAL = ("done", "error")
 
 
 def remember(memory, key, value, cap):
-    """Set key as the OrderedDict memory's latest entry, dropping the oldest beyond cap."""
     memory[key] = value
     memory.move_to_end(key)
     while len(memory) > cap:
@@ -67,7 +63,7 @@ class Session:
         self.cwd = None
         self.state = "idle"
         self.since = now
-        self.started_at = None  # when its current turn began
+        self.started_at = None
         self.completed_at = None
         self.failed_at = None
         self.expires_at = None
@@ -85,7 +81,7 @@ class Session:
         self.tool_window_until = 0.0
         self.coalesced = 0
         self.compact_return = None
-        self.origin = None  # last origin a command hook sent
+        self.origin = None
         self.title = None  # its /rename name or first prompt, kept with typed_text; not in to_dict: not in /state
 
     @property
@@ -125,26 +121,25 @@ class Registry:
         self.clock = clock
         self.cv = threading.Condition(threading.RLock())
         self.sessions = {}
-        self.desktop_retired = {}  # finished or failed hook rows whose CLI has exited, until the receipt expires
-        self.desktop_seen = {}  # display id -> completion or failure timestamp acknowledged by the user
+        self.desktop_retired = {}
+        self.desktop_seen = {}
         self.outcomes = deque(maxlen=256)
         self.intents = deque(maxlen=256)
         self.current_intent = None
         self.intent_seq = 0
         self.activity = self.mood = None  # behavior tick; None until it first picks
-        self.role_focus = None  # Product-owned work; never masquerades as a coding session.
+        self.role_focus = None
         self.quiet = False
-        self.consumed = None  # Spatial's Consumed; None consumes nothing
-        # callable(intent, withheld) under cv after each intent, and each change of the session her body follows
+        self.consumed = None
+        # called under cv
         self.on_intent = None
         self.session_focus = SessionFocus()
-        self._fed = None  # (display_session, state) of the last intent on_intent got
-        self.on_session = None  # callable({session_id, kind: 'state', state}) under cv when a hook session's state changes
+        self._fed = None
+        self.on_session = None  # called under cv
         self.turn_generation = 0
-        self.title_generation = 0  # forget_titles() count
+        self.title_generation = 0
         self._focus_key = None
         self._signature = None
-        # Kept across session removal: replays and late events can outlive the session.
         self._ended_turns = OrderedDict()
         self._digests = OrderedDict()
         self._removed_sessions = OrderedDict()
@@ -154,20 +149,18 @@ class Registry:
         return session is not None and event.ts < session.last_event
 
     def ingest(self, event):
-        """Every public call runs TTL expiry and focus arbitration first."""
         with self.cv:
             if self.superseded(event):
                 return
             if event.key in self._removed_sessions:
                 if event.kind != "prompt_submit":
-                    return  # a retiring owned process cannot reappear as an external session
+                    return
                 self._removed_sessions.pop(event.key)
             self._tick(event.ts)
             self._apply(event)
             self._refocus(event.ts)
 
     def forget_session(self, source, session_id):
-        """Remove a deleted owned session's hook alias until a new explicit turn begins."""
         with self.cv:
             key = (source, session_id)
             self.sessions.pop(key, None)
@@ -182,8 +175,6 @@ class Registry:
             self._refocus(now)
 
     def set_title(self, key, title, named=False, generation=None):
-        """named: the name the user gave it, which replaces a title. generation: title_generation when the title was
-        read; a forget_titles() since drops it."""
         with self.cv:
             session = self.sessions.get(key)
             if generation is not None and generation != self.title_generation:
@@ -209,19 +200,16 @@ class Registry:
             if session is not None:
                 session.approvals.discard(request_id)
                 if not session.approvals and session.state == "awaiting_approval":
-                    # Without a decision the native dialog takes over; keep the state.
                     if decision == "allow":
                         self._set(session, "running_tool", now, session.tool_name, session.tool_category,
                                   session.tool_target)
                     elif decision in ("deny", "retired"):
                         self._set(session, "thinking", now)
                     elif decision == "abandoned":
-                        # Claude drops the hook on a native deny and then waits for the user.
                         self._set(session, "awaiting_input", now)
             self._refocus(now)
 
     def is_replay(self, event):
-        """True for a Stop seen before, or a PermissionRequest seen before in an ended turn."""
         if event.kind not in ("stop", "permission_request"):
             return False
         with self.cv:
@@ -268,7 +256,7 @@ class Registry:
                              session.completed_at if session.state == "done" else session.failed_at)
 
     def withheld(self, occurrence):
-        """Under cv: whether the stage has consumed this terminal."""
+        """Under cv."""
         return self.consumed is not None and self.consumed.take(occurrence)
 
     def intents_since(self, seq):
@@ -310,12 +298,10 @@ class Registry:
         if event.agent_id and event.kind not in BUBBLE_KINDS:
             return self._apply_subagent(session, event)
         if event.kind in ("tool_end", "tool_failure") and self._turn_ended(event):
-            # A tool result after its turn ended, e.g. a background Bash.
             return
         if event.kind in TOOL_KINDS:
             return self._apply_tool_event(session, event)
         if event.kind == "notification" and session.state == "awaiting_approval":
-            # Claude Code repeats it while its own permission dialog is open: still waiting, not lost.
             session.expires_at = now + TTL["awaiting_approval"]
         if event.kind in ("message", "notification", "other", "subagent_stop"):
             return
@@ -350,7 +336,6 @@ class Registry:
         elif kind == "compact_end":
             back, session.compact_return = session.compact_return, None
             if back is None:
-                # The session logs report only the end of a compaction, often mid-turn: the work state stays.
                 ttl = TTL[session.state]
                 session.expires_at = None if ttl is None else now + ttl
             else:
@@ -475,7 +460,6 @@ class Registry:
             self._feed(self.current_intent)
 
     def feed_again(self):
-        """on_intent has a new consumer, which gets the session her body follows now."""
         with self.cv:
             if self.current_intent is not None:
                 self._feed(self.current_intent)
@@ -507,13 +491,11 @@ class Registry:
         if focus["state"] not in TERMINAL:
             return None
         if focus["display_session"].startswith('role:'):
-            # a role row holds a fixed time past the run's end, so its expiry names when the terminal began
             return occurrence_id(focus["display_session"], focus.get('run_id'), focus["state"], focus["expires_at"])
         return self.occurrence_of(self.sessions[self._focus_key])
 
     def _emit(self, focus):
         occurrence = self._occurrence(focus)
-        # a consumed terminal still sets the face and bubble; outcome is the body cue it loses
         withheld = occurrence is not None and self.withheld(occurrence)
         self.intent_seq += 1
         v, a, d = EMOTIONS[focus["state"]]
@@ -536,7 +518,6 @@ class Registry:
         self.cv.notify_all()
 
     def _feed(self, intent):
-        """on_intent with the session her body follows; withheld when that one's terminal is consumed."""
         body = self.session_focus.view
         self._fed = (body["session"], body["state"])
         occurrence = intent.get("occurrence_id")
@@ -557,9 +538,6 @@ FAILED_FRESH = 120.0  # seconds an error keeps the state failed
 
 
 def agent_state(registry_snapshot, pending, recent_terminals, now):
-    """The one agent state for her body and the status tag. registry_snapshot: {"sessions": [{effective_state, since}]};
-    pending: the since of each open approval or question; recent_terminals: (state "done" | "error", ts) of ended ones.
-    -> {state, since, count}: waiting_you > failed > working > done > idle, since the earliest of its causes."""
     sessions = registry_snapshot["sessions"]
     causes = (
         ("waiting_you", list(pending) + [s["since"] for s in sessions if s["effective_state"] == "awaiting_input"]),

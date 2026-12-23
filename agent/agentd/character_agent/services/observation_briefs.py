@@ -1,4 +1,3 @@
-"""The character's daily and weekly briefs of the user's activity; a read checks the sources and consent again."""
 import datetime as dt
 import json
 import logging
@@ -20,7 +19,6 @@ DEFAULTS = {'enabled': True, 'daily': True, 'weekly': True, 'minute': 9 * 60, 't
 RETENTION = 30 * 86400
 AUTO_RETRY_DELAY = 3600
 QUOTA_RETRY_WINDOW = 7 * 86400
-# Expected outcomes: one log line each, no traceback.
 HANDLED = {'semantic_cancelled', 'semantic_tool_limit', 'usage_cap', 'brief_sources_changed', 'no_character', 'brief_busy'}
 INSTRUCTIONS = '''Write the character's observation brief of the user's activity. A daily brief covers the day period falls on, a weekly one that week; the user reads it the next morning, and the character uses it to answer what was done that day and what comes next. The reader wants the results first, so summarize by task and project what was done, how far it got and where it is stuck: finished work first, then work in progress and stuck work.
 Each observed_details item is one task or project: the result or progress first, then the step it stopped at; several observations of one task become one item. segment sources hold only document names and edit and error counts, so they only back up which object got the effort and never make an item alone. Order by importance, items with real results first. Style reference only, do not copy:
@@ -61,7 +59,6 @@ class BriefValidationError(ValueError):
 
 
 def local_timezone():
-    """The system timezone's zoneinfo key: TZ's, else the one /etc/localtime links to, else today's whole-hour UTC offset."""
     for key in (os.environ.get('TZ', '').lstrip(':'), Path('/etc/localtime').resolve().as_posix().partition('zoneinfo/')[2]):
         try:
             ZoneInfo(key)
@@ -108,7 +105,7 @@ class ObservationBriefs:
         self.stopped = threading.Event()
         self.epoch = 0
         self.last_tick = 0
-        self.unverified = set()  # the briefs a start that could not read the switches holds back
+        self.unverified = set()
         with self.lock, self.db:
             self.db.execute("UPDATE observation_briefs SET state='interrupted' WHERE state IN ('queued','running')")
         self._restore_consents()
@@ -125,7 +122,7 @@ class ObservationBriefs:
             stored, written = json.loads(raw)
             if type(written) is not int: raise ValueError(written)
         except (ValueError, TypeError):
-            stored = written = None  # a damaged record vouches for no scope
+            stored = written = None
         with self.server.consent.lock:
             signature, epoch = self._scope()
             known = self.server.consent.known()
@@ -165,14 +162,12 @@ class ObservationBriefs:
             and not self.server.observation_paused_now()
 
     def _source(self, kind, ident, service=None):
-        """service: the observation scope a work event is read as; the current character's by default."""
         with self.lock: before = self._stored_hash(kind,ident)
         if kind=='work_event':
             service=service or self.controller.observations
             row=service.get(ident) if service else None
             if row is None: return None
             body=json.loads(row['text'])
-            # The decoded strings too: a quote is checked without JSON escapes.
             text='\n'.join([body.get('title',''),body.get('summary',''),*[e.get('quote','') for e in body.get('evidence',[])]])+ '\n'+row['text'];start=end=row['at']
             units=[service.evidence_unit(e['observation_id']) for e in body.get('evidence',[])]
         elif kind == 'episode':
@@ -215,7 +210,6 @@ class ObservationBriefs:
         return digest(raw) if raw is not None else None
 
     def sources(self, start, end, timezone):
-        """(the sources the model gets; their coverage; every work event in the window, which the brief is checked against)."""
         result, eligible = [], 0
         timeline = self.server.timeline
         day = dt.datetime.fromtimestamp(start, ZoneInfo(timezone)).date()
@@ -235,7 +229,6 @@ class ObservationBriefs:
                 if source: result.append(source)
             day += dt.timedelta(days=1)
         budget, selected = 22000 if end-start>90000 else 12000, []
-        # Round-robin over the days, so a busy one does not take the week's whole input.
         buckets = {}
         for row in result:
             key = dt.datetime.fromtimestamp(row['start'],ZoneInfo(timezone)).date().isoformat()
@@ -283,8 +276,6 @@ class ObservationBriefs:
         return value
 
     def _sources_now(self, deps, memo=None):
-        """'valid' when every source reads as it was, 'hidden' when one whose stored row is unchanged reads as nothing now,
-        else 'changed'. memo: (kind, id) -> the source, read once for all the briefs of a listing."""
         hidden = False
         memo = {} if memo is None else memo
         for dep in deps:
@@ -323,7 +314,7 @@ class ObservationBriefs:
         for row in rows:
             item = dict(zip(keys,row))
             if item['state']=='completed' and self.get(item['id'], memo) is None:
-                item['state'] = 'disabled'  # as _run_once answers
+                item['state'] = 'disabled'
             can_retry = enabled and item['state'] in ('failed','interrupted','cancelled','invalidated')
             retry = None
             earliest = item['updated_at'] + AUTO_RETRY_DELAY
@@ -347,7 +338,6 @@ class ObservationBriefs:
             else self._sources_now(json.loads(raw[1]), memo)
         if sources == 'hidden': return None
         if sources == 'changed':
-            # Not dismissed by the user: a retry makes it again.
             self._settle(ident,'invalidated',states=('completed',))
             self.server.feed.publish('observation_brief',{'id':ident,'state':'invalidated'})
             return None
@@ -368,7 +358,6 @@ class ObservationBriefs:
             self.db.commit()
 
     def forget_episodes(self, episode_ids):
-        """Invalidate the completed briefs that read any of episode_ids."""
         wanted = [str(ident) for ident in episode_ids]
         with self.lock:
             ids = [r[0] for r in self.db.execute(
@@ -378,7 +367,6 @@ class ObservationBriefs:
         self._invalidate(ids)
 
     def forget_gone_episodes(self):
-        """Invalidate the completed briefs that read an episode no longer stored."""
         with self.lock:
             ids = [r[0] for r in self.db.execute(
                 "SELECT id FROM observation_briefs b WHERE state='completed' AND EXISTS (SELECT 1 FROM json_each(b.dependencies) d"
@@ -387,7 +375,6 @@ class ObservationBriefs:
         self._invalidate(ids)
 
     def forget_changed(self):
-        """Invalidate the completed briefs any of whose sources is gone or changed, and drop a brief being written."""
         self.epoch += 1
         with self.lock:
             rows = self.db.execute("SELECT id,dependencies FROM observation_briefs WHERE state='completed'").fetchall()
@@ -419,7 +406,7 @@ class ObservationBriefs:
         finally: self.worker_lock.release()
 
     def _target(self, period, date, config, character):
-        """(date, start, end, brief id) of character's period brief on date; date None is the last complete period."""
+        """date None: the last complete period."""
         now = self.clock()
         if date is None:
             today = dt.datetime.fromtimestamp(now,ZoneInfo(config['timezone'])).date()
@@ -434,7 +421,6 @@ class ObservationBriefs:
         character = self.server.character
         date,start,end,ident = self._target(period,date,config,character)
         if not self.allowed() or self.memory.paused() or not config['enabled']: raise ValueError('brief_disabled')
-        # A brief row belongs to a character; with an empty library none is current.
         if character is None: raise ValueError('no_character')
         if self.get(ident) is None:
             with self.lock:
@@ -485,12 +471,11 @@ class ObservationBriefs:
         validation_sources=list({s['source_id']:s for s in [*sources,*event_sources]}.values())
         deps = [{'kind':s['kind'],'id':s['id'],'hash':digest(s),'stored_hash':s['stored_hash']} for s in validation_sources]
         def valid():
-            # A scheduled brief stops when she is hidden or observation pauses; one the user asked for does not.
             return self.allowed() and self.server.character==character and self.server.consent.snapshot()[1]==consent \
                 and self.epoch==epoch and self.memory.content_epoch==memory_epoch \
                 and not (automatic and self.server.screen_paused())
         with self.lock:
-            if self.epoch != epoch: return {'id':ident,'state':'cancelled'}  # cleared since this run read its inputs
+            if self.epoch != epoch: return {'id':ident,'state':'cancelled'}
             old = self.db.execute('SELECT state,attempts,updated_at FROM observation_briefs WHERE id=?',(ident,)).fetchone()
             if old and old[0]=='dismissed': return {'id':ident,'state':'dismissed'}
             # get() gave none: a source is hidden now, and the brief stays stored for when it is not.
@@ -524,7 +509,6 @@ class ObservationBriefs:
         except Exception as exc:
             code = str(exc) if isinstance(exc,ValueError) and re.fullmatch(r'[a-z][a-z0-9_]{0,63}',str(exc)) else 'brief_failed'
             path = getattr(exc,'validation_path',None)
-            # A scheduled brief cut by hiding her or a pause gets its attempt back and waits to run again.
             held = automatic and self.server.screen_paused()
             with self.lock:
                 if held:

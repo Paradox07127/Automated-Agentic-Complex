@@ -1,4 +1,3 @@
-"""Deterministic commands checked before the LLM; anything else returns None."""
 import functools
 import re
 
@@ -17,7 +16,6 @@ _EXACT = {"停下": "stop", "停": "stop", "停一下": "stop", "别说了": "st
 @functools.lru_cache(maxsize=32)
 def _prefix(names):
     names = sorted(names, key=len, reverse=True)  # a longer name wins over a name it starts with
-    # A name ending in a Latin letter is not one when a Latin letter follows: `Un` does not open `unmute`.
     name = rf"(?:{'|'.join(map(re.escape, names))})(?!(?<=[A-Za-z])[A-Za-z])"
     return re.compile(rf"^(?:{name}[，,\s]*)?(?:请|\bplease\b)?[，,\s]*", re.IGNORECASE)
 
@@ -34,7 +32,6 @@ def _strip_end(text):
 
 
 def parse_command(text, names):
-    """names: the character names that may open a command, whoever is on screen."""
     core = _prefix(tuple(names)).sub("", text.strip(), count=1)
     core = _strip_end(_COURTESY.sub("", _strip_end(core), count=1))
     if core.lower() in _EXACT:

@@ -1,4 +1,3 @@
-"""What of a task's results reached the UI and what the user accepted; the task and job stores keep the execution."""
 import base64
 from contextlib import nullcontext
 import hashlib
@@ -13,7 +12,6 @@ from character_agent.services.jobs import job_record
 TERMINAL_RESULTS = frozenset(('succeeded', 'needs_review', 'failed', 'accepted', 'rejected'))
 ARTIFACT_FIELDS = ('artifact_id', 'path', 'absolute_path', 'version', 'self_checked', 'sha256', 'validation')
 SAFE_CODE = re.compile(r'^[A-Za-z0-9_.:-]{1,160}$')
-# Step summaries on the task card, by reply language code; None takes the Chinese ones.
 STEP_SUMMARIES = {'zh-Hans': {'job': '任务状态更新', 'event': '状态更新', 'tool_call': '调用工具', 'tool_result': '工具已返回',
                               'assistant_text': '回复已生成', 'reasoning_summary': '整理思路', 'plan': '计划已更新', 'other': '步骤更新'},
                   'en': {'job': 'Task state changed', 'event': 'State changed', 'tool_call': 'Calling a tool', 'tool_result': 'Tool returned',
@@ -37,7 +35,7 @@ def _code(value):
 
 
 def forget_index(db, run_ids=(), *, conversation_id=None):
-    """Delete delivery receipts and job-run links in the caller's transaction."""
+    """Runs in the caller's transaction."""
     if conversation_id is not None:
         db.execute('DELETE FROM personal_delivery_events WHERE delivery_id IN '
                    '(SELECT delivery_id FROM personal_deliveries WHERE conversation_id=?)', (conversation_id,))
@@ -119,7 +117,6 @@ class DeliveryService:
         return {'deliveries': values, 'next_cursor': next_cursor}
 
     def pending(self, *, character_id=None):
-        """The deliveries still waiting on the user's decision, newest first."""
         with self.lock:
             cursor = self.db.execute("SELECT * FROM personal_deliveries WHERE state IN ('produced','presented','viewed') AND redacted=0" +
                 (' AND character_id=?' if character_id is not None else '') + ' ORDER BY produced_at DESC, delivery_id',
@@ -181,7 +178,7 @@ class DeliveryService:
         return values, runs, attempts
 
     def _task_runs(self, canonical_task_id):
-        """(the task, its runs by id), under _canonical's locks; (None, {}) for an unknown task."""
+        """Under _canonical's locks."""
         tasks, runs, attempts = self._canonical()
         task = next((row for row in tasks if row['canonical_task_id'] == canonical_task_id), None)
         if task is None: return None, {}
@@ -189,7 +186,6 @@ class DeliveryService:
         return task, {ident: run for ident, run in runs.items() if run['task_id'] == task['task_id']}
 
     def _continues_taken_back(self, run_id, runs):
-        """Whether run_id, or a run it went on from by its checkpoint, had its words taken back."""
         seen = set()
         while run_id in runs and run_id not in seen:
             if runs[run_id]['delivery_revoked']: return True
@@ -282,7 +278,6 @@ class DeliveryService:
         return value
 
     def opened(self, ident, artifact_id):
-        """The user opened one of its artifacts; the revision stays, so a receipt or decision sent at it still applies."""
         with self.lock:
             value = self._row(ident)
             if value is None: raise DeliveryError('unknown_delivery', 404)
@@ -299,7 +294,6 @@ class DeliveryService:
         return value
 
     def artifact_rewritten(self, run_id, artifact):
-        """A revert gave a delivered artifact a new version: its delivery names it, at the same revision."""
         with self.lock:
             row = self.db.execute('SELECT delivery_id FROM personal_deliveries WHERE run_id=? AND redacted=0', (run_id,)).fetchone()
             value = row and self._row(row[0])
@@ -313,7 +307,6 @@ class DeliveryService:
         self._emit(value)
 
     def told(self, ident):
-        """She said this delivery's result in its conversation; recorded at revision 0, outside the row's own."""
         with self.lock:
             self.db.execute('INSERT OR IGNORE INTO personal_delivery_events VALUES(?,0,?,?,?)',
                             (ident, 'told', self.clock(), 'role'))
@@ -364,7 +357,6 @@ class DeliveryService:
         return result
 
     def steps(self, canonical_task_id, *, cursor=None, limit=50, language=None):
-        """language: the reply language code for the step summaries."""
         summaries = localized(STEP_SUMMARIES, language)
         with self.runs.lock, self.lock:
             task, runs = self._task_runs(canonical_task_id)

@@ -14,12 +14,11 @@ _UNREAD = object()
 
 class TokenSettings:
     def _open(self, state_dir, secrets, name):
-        """Returns the saved dict for the subclass's own fields."""
         self.secrets, self.name = secrets, name
         self.path = Path(state_dir) / f"{name}-settings.json"
         self._lock = threading.RLock()
         self._token = _UNREAD
-        self._refused = False  # the file could not be opened: nothing is written over it this run
+        self._refused = False
         try:
             saved = json.loads(self.path.read_text(encoding="utf-8"))
         except FileNotFoundError:
@@ -68,7 +67,6 @@ class TokenSettings:
             self._token = value.decode("utf-8") or None
 
     def clear_token(self):
-        """_fields(): the subclass's saved fields. False while the file could not be opened."""
         with self._lock:
             if self._refused:
                 LOG.warning("%s endpoint moved while its settings could not be opened; token not cleared", self.name)

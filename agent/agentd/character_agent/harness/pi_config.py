@@ -1,4 +1,4 @@
-"""Pi SDK configuration. Provider credentials only cross the private pipe."""
+"""Provider credentials only cross the private pipe."""
 from dataclasses import dataclass, field
 import os
 from pathlib import Path
@@ -13,8 +13,6 @@ from .transport import STARTUP_TIMEOUT, TOOL_TIMEOUT, HarnessConfig
 
 
 def resolve_pi_runtime(site=None):
-    """(Node executable, npm root): the packaged harness.pi site, else a source checkout's isolated .local tree with the
-    system Node; ("", "") when neither is there."""
     if site is not None:
         root = Path(site).resolve()
         return str(root / "node" / NODE_EXE), str(root / "pi-runtime")
@@ -32,13 +30,11 @@ class PiConfig(HarnessConfig):
     api_key: str = field(default="", repr=False)
     node: str = ""
     runtime_dir: str = ""
-    # existing_login, like api_key: the key of the connection Agentic Complex holds.
     auth_source: str = "api_key"
     base_url: str | None = None
     api: str | None = None
     supports_images: bool = False
     effort: str | None = None
-    # The custom endpoint's model: output budget per call, context window, and whether it thinks.
     max_output_tokens: int = 4096
     context_window: int = 128000
     reasoning: bool = False
@@ -48,16 +44,12 @@ class PiConfig(HarnessConfig):
     unpriced_usd_per_mtok: dict = field(default_factory=lambda: dict(UNPRICED_USD_PER_MTOK))
     startup_timeout: float = STARTUP_TIMEOUT
     tool_timeout: float = TOOL_TIMEOUT
-    # Pi's own tools work in workspace_dir; native_tools False keeps them off (semantic work).
     workspace_dir: str | None = None
     native_tools: bool = False
-    # An approval card before each bash, powershell, write and edit call; a refusal or timeout blocks the call.
     tool_approval: bool = True
     permission_timeout: float = WINDOWS["exact_call"]
-    # With native_tools: the user's own Pi agent directory (its mcp.json) and the Skill directories Pi reads.
     user_agent_dir: str | None = None
     skill_dirs: tuple = ()
-    # False: a failed model call is not retried (the connection test reports the first failure).
     retry: bool = True
 
     def __post_init__(self):
@@ -71,7 +63,6 @@ class PiConfig(HarnessConfig):
 
 
 def user_pi_dirs():
-    """The user's own Pi agent directory, found as Pi finds it, and the Skill directories Pi reads for that user."""
     agent = Path(os.environ.get("PI_CODING_AGENT_DIR") or Path.home() / ".pi" / "agent").expanduser().resolve()
     return str(agent), (str(agent / "skills"), str(Path.home() / ".agents" / "skills"))
 

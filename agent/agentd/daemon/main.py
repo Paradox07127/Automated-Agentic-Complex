@@ -1,4 +1,3 @@
-"""The agentd bootstrap: arguments, tokens, optional services and the serve loop."""
 import json
 import logging
 import os
@@ -37,7 +36,6 @@ LOG = logging.getLogger(__name__)
 
 
 def flush_errors(server):
-    """Writes the error counts whose minute is over, until agentd stops."""
     while not server._stopped.wait(WINDOW_S):
         server.errors.flush()
 
@@ -52,7 +50,6 @@ class TimestampedStderr:
             for part in text.splitlines(keepends=True):
                 if self.start:
                     self.stream.write(f"{wall()} pid={os.getpid()} ")
-                    # a traceback's indented lines continue the line above and stay untagged
                     self.turn = None if part[:1].isspace() else TURN_TRACE.get()
                 self.start = part.endswith("\n")
                 if self.start and self.turn is not None:
@@ -140,7 +137,6 @@ def main(secret_store=None):
     if models is not None:
         models.key_saved = lambda: record_endpoint(state_dir, "llm", service_endpoint(args, "llm"))
     from brain.egress import EgressPolicy
-    # one policy for every model call, so the diagnostics see one set of mask counts
     egress = EgressPolicy(redact=args.redact)
     from models.usage import UsageMeter
     usage = UsageMeter(store_db, lock=store_lock)
@@ -154,7 +150,6 @@ def main(secret_store=None):
         return catalog.phrases(catalog.playable(root))
     factory = lambda cid: Mouth(persona=repository.card_file(cid), lore=repository.lore_file(cid),
                                 motion_phrases=motion_phrases(cid))  # noqa: E731
-    # No character: no mouth, and the needs_character routes answer 409 no_character.
     chat = light or plugins.on("harness_bridge")
     mouth = factory(args.character) if chat and args.character is not None else None
     mouth_off = "no_character" if args.character is None else "plugin_off"
@@ -234,7 +229,7 @@ def main(secret_store=None):
     base_url = f"http://127.0.0.1:{server.server_port}"
     for path, key, token in ((runtime, "ui_token", ui_token), (paths.events_runtime(state_dir), "events_token", events_token),
                              (paths.integration_runtime(state_dir), "integration_token", integration_token)):
-        if token:  # no integration token while external access is off
+        if token:
             write_secret(path, json.dumps({"schema": 1, "base_url": base_url, key: token}, indent=2))
         else:
             path.unlink(missing_ok=True)

@@ -1,4 +1,3 @@
-"""Carries out what a live session's model says and draws, in her voice, the bubble and the guide."""
 import logging
 import math
 import secrets
@@ -17,8 +16,6 @@ LOG = logging.getLogger(__name__)
 
 
 class Reactor:
-    """voice(): None shows lines only. dismissed(revision): the user closed a mark of that revision."""
-
     def __init__(self, voice, guide, publish, language, dismissed, revision, page_text, measure):
         self.page_text = page_text
         self._measure = measure
@@ -27,12 +24,12 @@ class Reactor:
         self._language = language if language in MIN_CLAUSE else "zh"
         self._line = None
         self._relay = self._utterance = self._splitter = self._shown = None
-        self._fed = 0  # characters of that reply fed to its splitter
+        self._fed = 0
         self._said = ""
         self._journal = self._first_clause = None
-        self._spoken = None  # (relay, utterance_id) of the last reply voiced
-        self._pending = {}  # pen marks awaiting their spoken clause: id -> (mark, frame, characters fed before it)
-        self._cued = {}  # speech_id -> marks, released on the renderer's playback receipt
+        self._spoken = None
+        self._pending = {}
+        self._cued = {}
         self._listening = self._prepared = None
 
     def bind(self, journal):
@@ -80,7 +77,6 @@ class Reactor:
     def _begin(self, relay):
         self._line = f"live-{secrets.token_hex(6)}"
         self._relay = relay
-        # Its model is told of no inline sound: one it writes anyway is neither voiced nor shown.
         self._splitter = ClauseSplitter(self._language, bool(relay) and ENGINE_INFO[relay.engine.provider].breeze)
         self._shown = Unsounded()
         if relay is not None:
@@ -123,7 +119,6 @@ class Reactor:
             self._journal.elapsed("submit_to_point")
         for key in ("press", "motion", "confirmed"):
             self._guide.unmark(self, ("action", key))
-        # On the shared desktop the label is already on the control. Keep its local text off the drawing canvas.
         revision = self._revision()
         self._guide.mark(self, ("action", "target"), "box", frame["window_id"], rect, None if frame.get("screens") else title,
                          target=_window(frame), closed=lambda: self._dismissed(revision), duration=420,
@@ -197,12 +192,10 @@ class Reactor:
         if with_speech and mark.shape in SHAPES and self._voice() is not None:
             if self._place(mark, frame) is None:
                 return False
-            # Playback can be much later than the capture: measure the blank area now.
             if self.page_text and mark.typography and mark.typography[-1] == "inline":
                 self.mark(mark, frame, measure=True)
             self._pending[mark.id] = (mark, frame, self._fed)
             return True
-        # A flight to that spot would be recalled by the next button: lead with her gaze.
         gesture = op if op in ("look", "walk", "unit") else "look" if before_click else None
         return self.mark(mark, frame, gesture=gesture)
 
@@ -223,7 +216,6 @@ class Reactor:
             marks.pop(key, None)
 
     def mark(self, mark, frame, gesture=None, *, measure=False):
-        """False when the mark falls outside the window."""
         placed = self._place(mark, frame)
         if placed is None:
             return False
@@ -242,7 +234,6 @@ class Reactor:
             duration = min(2000, max(1, round(1000 * length / mark.speed)))
         elif mark.speed:
             duration = min(2000, max(1, round(100000 / mark.speed)))
-        # A model cannot opt into page formatting in game mode.
         typography = None
         if self.page_text and mark.shape in ("note", "label"):
             family, size, weight, ink, paper, layout = mark.typography or (
@@ -306,7 +297,6 @@ class Reactor:
         return heard
 
     def close(self, *, keep_notes=False):
-        """Returns as interrupt()."""
         self.bind(None)
         self.rest()
         heard = self.interrupt()

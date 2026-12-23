@@ -1,4 +1,3 @@
-"""Per-character voice, motion and persona overrides; absent keys use package or global defaults."""
 from copy import deepcopy
 import json
 import logging
@@ -11,17 +10,15 @@ from brain.persona import BASE_LANGUAGE, LOCALIZED
 from fsutil import atomic_write_json
 from infra import plugins
 
-DEFAULT_PROVIDER = "gsv_remote"  # the remote TTS service's provider
+DEFAULT_PROVIDER = "gsv_remote"
 LOG = logging.getLogger(__name__)
 MAX_FIELD = 1024  # characters in one field of an interface voice
-# str takes any string up to MAX_FIELD, a tuple only its values
 INTERFACE_FIELDS = {"gsv_api": {"gpt_weights": str, "sovits_weights": str, "ref_audio_path": str, "prompt_text": str,
                                 "prompt_lang": ("zh", "ja")},
                     "openai_speech": {"model": str, "voice": str}}
 
 
 def effective(server, cid=None):
-    """cid's effective binding, the current character's by default; the defaults before server.bindings exists."""
     cid = server.character if cid is None else cid
     bindings = getattr(server, "bindings", None)
     if bindings is not None:
@@ -36,7 +33,6 @@ def motion_service_available(server):
 
 
 def bound(card, binding, *, service_available=True):
-    """(card with binding's persona overrides, render_persona's motion)."""
     if binding is None:
         return card, False
     overrides = binding["persona"]["overrides"]
@@ -48,7 +44,6 @@ def bound(card, binding, *, service_available=True):
 
 
 def readable(record):
-    """True for a saved character record effective() can read."""
     if not isinstance(record, dict):
         return False
     voice, motion, persona = record.get("voice"), record.get("motion"), record.get("persona")
@@ -126,7 +121,6 @@ class Bindings:
             if not self.repository.available(cid):
                 raise ValueError("unknown_character")
             record = self._characters.get(cid, {})
-            # The user's voice is a voice pack, which only the remote TTS service installs.
             voice = record.get("voice") if self.voice_provider == DEFAULT_PROVIDER else None
             if voice is not None:
                 voice = {**voice, "provider": self.voice_provider, "source": "user"}
@@ -136,7 +130,6 @@ class Bindings:
                     voice = {"provider": self.voice_provider, "voice_id": package[0], "language": package[1],
                              "source": "package", "package": cid}
                 elif self.voice_provider in INTERFACE_FIELDS and self.voice_provider in record:
-                    # no package voice: the user's interface voice, in its clip's language or zh
                     voice = {"provider": self.voice_provider, "voice_id": cid,
                              "language": record[self.voice_provider].get("prompt_lang", "zh"), "source": "user"}
             motion = record.get("motion")

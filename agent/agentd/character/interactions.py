@@ -1,4 +1,3 @@
-"""Interaction presets: background model cadence, speech gate and autonomous motion only."""
 from dataclasses import asdict, dataclass
 from types import MappingProxyType
 
@@ -8,8 +7,8 @@ class InteractionPreset:
     name: str
     model_every: float
     proactive_speech: bool
-    threshold: float  # the value a proactive line must reach (Gate.bar)
-    need_rate: float  # how fast her boredom and social needs grow, as a multiple of routine.py's base rates
+    threshold: float
+    need_rate: float
     focus_walk_probability: float
 
     def describe(self):

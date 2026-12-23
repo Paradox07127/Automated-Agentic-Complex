@@ -1,17 +1,15 @@
-"""Feed a verified SDK reply through existing playback/history delivery, without another model."""
 import threading
 from types import SimpleNamespace
 from character_agent.harness.transport import HarnessError
 
 
 class PreparedReply:
-    history_text = None  # what the mouth's history keeps of the turn's text, when not the text stream gets
+    history_text = None
     history_lock = None  # guards mouth.history; the turn sets it before stream()
-    turn = None  # the turn stream() put in the mouth's history, once it did
+    turn = None
 
     def __init__(self, mouth, text, model, usage=None, facts=None, error=None, *, failure=None, final_item_id=None,
                  remember=True, guide_actions=None):
-        """remember False: the line is delivered but its turn stays out of the mouth's history."""
         self.history, self.max_turns = mouth.history, mouth.max_turns
         self.model, self.usage, self.remember = model, None, remember
         self._take(text, error, failure, usage, facts, final_item_id, guide_actions)
@@ -46,7 +44,6 @@ class PreparedReply:
 
 
 def _rest(said, final, leads=()):
-    """What final adds to the text already said. leads: the whole items said before the last one."""
     if final.startswith(said):
         return final[len(said):]
     if said and final.endswith(said):
@@ -57,20 +54,19 @@ def _rest(said, final, leads=()):
 
 
 class StreamedReply(PreparedReply):
-    """A PreparedReply whose run is still writing it: the run calls delta() with its top-level commentary and final answer
-    and ended() as it returns; the thread running prepare calls prepared()."""
+    """The run calls delta() and ended(); the thread running prepare calls prepared()."""
 
-    history = property(lambda self: self._mouth.history)  # read only once an answer streams
+    history = property(lambda self: self._mouth.history)
     max_turns = property(lambda self: self._mouth.max_turns)
 
     def __init__(self, mouth):
         self._mouth, self.model, self.usage = mouth, None, None
-        self.remember = True  # prepare's reply sets it
+        self.remember = True
         self._take("", None, None, None, None, None, None)
         self.dispatch_allowed = lambda: True
-        self.settled = lambda: None  # run in stream() once the final text is known
+        self.settled = lambda: None
         self.memory_changed = False  # the run changed memory: prepare needs the mouth lock its line holds
-        self.reply = self.failure = None  # what prepare returned or raised
+        self.reply = self.failure = None
         self._parts = []
         self._ended = self._done = False
         self._cv = threading.Condition()
@@ -90,7 +86,7 @@ class StreamedReply(PreparedReply):
 
     def prepared(self, reply=None, failure=None):
         with self._cv:
-            if reply is not None and self._parts:  # with no delta yet, the line gets reply itself as before
+            if reply is not None and self._parts:
                 if not self._ended:
                     self._take(reply.text, reply.error, reply.run_failure, vars(reply.result_usage), reply.facts,
                                reply.final_item_id, reply.guide_actions)
@@ -99,7 +95,6 @@ class StreamedReply(PreparedReply):
             self._cv.notify_all()
 
     def begun(self):
-        """Waits for the first delta or prepare's end; whether there is a delta."""
         with self._cv:
             self._cv.wait_for(lambda: self._parts or self._done)
             return bool(self._parts)
@@ -122,7 +117,6 @@ class StreamedReply(PreparedReply):
                 if final and final_said and part_item != item:
                     leads += ["".join(final_said), "".join(final_parts)]
                 if said and part_item != item:
-                    # One blank line between items, counting the newlines either side already has.
                     told = "".join(said)
                     gap = "\n" * max(0, 2 - (len(told) - len(told.rstrip("\n"))) - (len(part) - len(part.lstrip("\n"))))
                     if gap:
@@ -146,10 +140,10 @@ class StreamedReply(PreparedReply):
         told, gapless = "".join(final_said), "".join(final_parts)
         if not (self.text.startswith(told) or self.text.endswith(told)) and (
                 self.text.startswith(gapless) or self.text.endswith(gapless)):
-            told = gapless  # the Claude and ACP runners and pi join the final items without the gap; a notice may lead
+            told = gapless
         rest = _rest(told, self.text, leads)
         if rest and said and not final_said and not rest.startswith("\n\n"):
-            rest = "\n\n" + rest  # the final answer is a new paragraph after the commentary
+            rest = "\n\n" + rest
         if rest:
             said.append(rest)
             yield rest

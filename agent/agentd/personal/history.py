@@ -12,25 +12,20 @@ from traces.trace_store import forget_text
 
 COLUMNS = ("id", "event_id", "turn_id", "source", "character_id", "persona_revision", "user_text", "reply",
            "state", "started_at", "ended_at", "raw_reply")
-# a resumed row's user_text was shown on the row it resumes
 SHOWN = ", ".join("CASE WHEN h.resume_run_id IS NULL THEN h.user_text ELSE '' END" if c == "user_text" else "h." + c
                   for c in COLUMNS)
 SOURCES = ("text", "voice", "proactive", "announce", "ritual", "gift", "tap")
-# An interrupted row's raw_reply is what the user heard of it.
 MODEL_REPLY = "CASE WHEN state = 'interrupted' THEN COALESCE(raw_reply, reply) ELSE reply END"
 MODEL_COLUMNS = ", ".join(MODEL_REPLY if c == "reply" else "h." + c for c in COLUMNS)
 SELECT = f"SELECT {MODEL_COLUMNS} FROM history_turns h"
 PAGE_MAX = 200
 HEARD = "state IN ('completed', 'interrupted')"
-# Leaves out the rows still running; its argument is History._running().
 FINISHED = "event_id NOT IN (SELECT value FROM json_each(?))"
-# conversation_settings key prefix of a row finish() has not ended, by event_id
 RUNNING = "running:"
 TOKEN = re.compile("[\u3040-\u309f\u30a0-\u30ff\u30fc\u3400-\u9fff\uf900-\ufaff]+|[0-9a-z]+")
 
 
 def terms(text):
-    """Lowercased words; a run of CJK characters becomes its adjacent pairs."""
     out = []
     for run in TOKEN.findall(text.lower()):
         if run[0].isascii() or len(run) == 1:
@@ -47,7 +42,6 @@ def match_query(text, among=" OR "):
 
 
 def _title_of(user_text):
-    """retract() undoes a title by the same words."""
     return user_text.strip().splitlines()[0][:80]
 
 
@@ -55,7 +49,6 @@ class History:
     def __init__(self, db, lock=None, clock=time.time, *, character_id):
         self.db, self.clock = db, clock
         self.lock = threading.Lock() if lock is None else lock
-        # event_ids of rows still running: the lists leave them out
         self.unfinished = set()
         self.conversations = Conversations(self, character_id)
 
@@ -64,7 +57,6 @@ class History:
 
     def record(self, *, turn_id, source, character_id, persona_revision, user_text, reply, state, started_at,
                raw_reply=None, conversation_id=None, resume_run_id=None, unfinished=False):
-        """raw_reply: with its markers; resume_run_id: the run this resumes; unfinished: unlisted until finish()."""
         event_id = str(uuid.uuid4())
         with self.lock, self.db:
             row_id = self.db.execute(
@@ -93,13 +85,11 @@ class History:
                             (_title_of(user_text), conversation_id))
 
     def progress(self, event_id, reply, raw_reply):
-        """A row retracted meanwhile keeps what retract left."""
         with self.lock, self.db:
             self.db.execute("UPDATE history_turns SET reply = ?, raw_reply = ?, ended_at = ? WHERE event_id = ?"
                             " AND state = 'failed'", (reply, raw_reply, self.clock(), event_id))
 
     def finish(self, event_id, *, persona_revision, reply, state, raw_reply=None):
-        """A row retracted meanwhile stays cancelled; one whose words were blanked is left as it is."""
         with self.lock, self.db:
             self.unfinished.discard(event_id)
             self.db.execute("DELETE FROM conversation_settings WHERE key = ?", (RUNNING + event_id,))
@@ -120,7 +110,7 @@ class History:
                 self._title(linked[0], source, user_text)
 
     def recover(self):
-        """(turn_id, source) of the rows an earlier process left running. Only before this process begins one."""
+        """Call only before this process begins a row."""
         with self.lock, self.db:
             rows = self.db.execute("SELECT h.turn_id, h.source FROM history_turns h JOIN conversation_settings s"
                                    " ON s.key = ? || h.event_id WHERE h.state = 'failed' ORDER BY h.id",
@@ -129,7 +119,6 @@ class History:
         return rows
 
     def window(self, character_id, max_turns, names):
-        """(turn_id, turn) of the last turns as heard, oldest first; other speakers are labelled."""
         with self.lock:
             # The API refuses an empty assistant turn before the last message.
             rows = self.db.execute("SELECT turn_id, character_id, user_text, COALESCE(raw_reply, reply)"
@@ -146,7 +135,6 @@ class History:
         return turns
 
     def page(self, before=None, limit=50, model=False):
-        """model: as her model reads the rows, else as the page shows them."""
         if not 1 <= limit <= PAGE_MAX:
             raise ValueError(f"limit must be 1-{PAGE_MAX}")
         where, args = ("", ()) if before is None else (" AND h.id < ?", (before,))
@@ -158,10 +146,9 @@ class History:
         return rows[:limit], (rows[limit - 1]["id"] if len(rows) > limit else None)
 
     def retract(self, turn_id, blank=False):
-        """blank: their words go too."""
         words = ", user_text = '', reply = '', raw_reply = NULL" if blank else ""
         with self.lock, self.db:
-            if blank:  # a title record() took from these words goes with them
+            if blank:
                 said = self.db.execute("SELECT t.conversation_id, h.user_text FROM history_turns h JOIN conversation_turns t"
                                        " USING (event_id) WHERE h.turn_id = ? AND h.source IN ('text', 'voice')",
                                        (turn_id,)).fetchall()
@@ -172,7 +159,6 @@ class History:
                             (turn_id,))
 
     def interrupt(self, turn_id, heard, cut=False):
-        """heard: what her model reads of it; cut: the line still streamed, so its cancelled rows change too."""
         with self.lock, self.db:
             for row_id, user_text in self.db.execute(
                     "UPDATE history_turns SET state = 'interrupted', raw_reply = ? WHERE turn_id = ?"
@@ -181,14 +167,12 @@ class History:
                 self._index(row_id, user_text, "interrupted", "", heard)
 
     def clear(self, pending=None):
-        """pending: a conversation_settings key that keeps the run ids for conversation_deletion.recover."""
         with self.lock:
             with self.db:
                 live = "SELECT run_id FROM personal_job_runs WHERE job_id IN (SELECT job_id FROM personal_jobs WHERE state IN ('queued','running'))"
                 run_ids = [row[0] for row in self.db.execute(
                     "SELECT turn_id FROM history_turns UNION SELECT run_id FROM personal_deliveries WHERE conversation_id IS NOT NULL"
                     f" UNION SELECT run_id FROM personal_job_runs WHERE conversation_id IS NOT NULL EXCEPT {live}")]
-                # A tasks-page job waiting on the user outlives the chat, and so does its task.
                 open_jobs = ("SELECT run_id FROM personal_job_runs WHERE job_id IN (SELECT job_id FROM personal_jobs WHERE state IN"
                              " ('queued','running') OR conversation_id IS NULL AND state IN ('waiting_user','needs_review','succeeded'))")
                 settled = f"target='character' AND task_id NOT IN (SELECT 'character-' || run_id FROM ({open_jobs}))"
@@ -199,7 +183,6 @@ class History:
                 self.db.execute("DELETE FROM history_fts")
                 conversations = self.conversations
                 conversations._forget_journal()
-                # A queued or running job stays for its worker to settle.
                 conversations._delete_jobs("conversation_id IS NOT NULL AND state NOT IN ('queued','running')")
                 self.db.execute('DELETE FROM conversation_turns')
                 self.db.execute('DELETE FROM conversations')
@@ -207,7 +190,7 @@ class History:
                                 (conversation_deletion.PENDING + '*',))
                 if conversations.character_id is not None:
                     conversations._create('新对话', conversations.character_id)
-                if pending is not None:  # with those of an earlier clear whose ledger step failed
+                if pending is not None:
                     left = self.db.execute("SELECT value FROM conversation_settings WHERE key=?", (pending,)).fetchone()
                     run_ids = sorted({*run_ids, *(json.loads(left[0])["run_ids"] if left else ())} - {None})
                     self.db.execute("INSERT OR REPLACE INTO conversation_settings VALUES(?,?)",
@@ -228,8 +211,6 @@ class History:
                 for row in rows]
 
     def find(self, query, character_id, limit=20):
-        """The turns of character_id's topics whose words the page shows hold every term of query, newest first; user_text
-        is empty where the user typed none: an event, a resumed turn."""
         match = match_query(query, " AND ")
         if match is None:
             return []
@@ -241,7 +222,7 @@ class History:
                 " JOIN history_turns h ON h.id = history_fts.rowid JOIN conversation_turns t ON t.event_id = h.event_id"
                 f" WHERE history_fts MATCH ? AND h.{FINISHED} AND h.character_id = ? ORDER BY h.id DESC",
                 (match, self._running(), character_id)):
-                if words <= set(terms(f"{row[2]} {row[3]}")):  # the index also holds the words left out above
+                if words <= set(terms(f"{row[2]} {row[3]}")):
                     found.append(dict(zip(columns, row)))
                     if len(found) == limit:
                         break
@@ -319,13 +300,11 @@ class Conversations:
         return next(iter(self._rows('c.id=?', ident)), None)
 
     def accepts_run(self, ident):
-        """A deleted conversation refuses the runs that end late."""
         with self.lock:
             return self.db.execute('SELECT 1 FROM conversation_settings WHERE key IN (?,?)',
                 (f'{conversation_deletion.PENDING}{ident}', f'{conversation_deletion.DONE}{ident}')).fetchone() is None
 
     def owners_of_turns(self, turn_ids):
-        """turn_id -> conversation id; unowned turns are absent."""
         turn_ids = list(turn_ids)
         with self.lock:
             rows = self.db.execute("SELECT h.turn_id, c.id FROM history_turns h JOIN conversation_turns t ON t.event_id=h.event_id "
@@ -358,7 +337,6 @@ class Conversations:
                                (ident,)).fetchone() is not None
 
     def update(self, ident, body, *, activate=False):
-        # The schema of an action takes other bodies too, and that of an update one that changes nothing.
         if set(body) != {'expected_version'} if activate else len(body) < 2:
             raise ValueError('invalid_conversation_update')
         changes = {key: body[key] for key in ('title', 'pinned', 'archived') if key in body}
@@ -382,7 +360,6 @@ class Conversations:
         return self.get(ident)
 
     def begin_delete(self, ident, body, *, runs=None, busy_character=None):
-        """(intent, whether this call deleted it); the replay record commits with the cleanup."""
         if set(body) != {'expected_version'} or type(body['expected_version']) is not int:
             raise ValueError('invalid_conversation_update')
         # RunStore readers and delivery production take its lock before the shared-store lock.

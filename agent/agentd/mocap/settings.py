@@ -1,4 +1,3 @@
-"""The saved options and Bearer token of the video mocap service."""
 from infra.token_settings import TokenSettings
 
 ENGINES = ("auto", "instant", "gemx_fah")

@@ -245,7 +245,6 @@ def track_group(proc):
             if not _kernel32.AssignProcessToJobObject(job, process):
                 error = ctypes.WinError(ctypes.get_last_error())
                 if _kernel32.WaitForSingleObject(process, 0) == WAIT_OBJECT_0:
-                    # Already exited: there is no tree left to track.
                     _kernel32.CloseHandle(job)
                     return
                 raise error
@@ -326,7 +325,6 @@ async def serve_ipc(handle_connection, prefix, limit=2 ** 16):
                 return
             future = loop._proactor.accept_pipe(pipe)
         except BrokenPipeError:
-            # The client left before the connection was accepted.
             if pipe is not None:
                 pipe.close()
             loop.call_soon(accept)
@@ -394,7 +392,6 @@ def interrupt_socket(sock):
 
 
 def _open_pipe(address, deadline):
-    """TimeoutError when every instance stays busy until deadline."""
     while True:
         try:
             return _winapi.CreateFile(address, _winapi.GENERIC_READ | _winapi.GENERIC_WRITE, 0, _winapi.NULL,
@@ -402,7 +399,6 @@ def _open_pipe(address, deadline):
         except OSError as error:
             if error.winerror != _winapi.ERROR_PIPE_BUSY:
                 raise
-        # Every instance is taken until the server makes the next one.
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise TimeoutError(f"every instance of {address} stayed busy")
@@ -421,7 +417,6 @@ class _DeadlinePipe:
         self.handle, self.deadline = handle, deadline
 
     def _finish(self, overlapped):
-        """Finished by deadline, or cancelled and socket.timeout."""
         remaining = self.deadline - time.monotonic()
         if remaining > 0 and _winapi.WaitForMultipleObjects([overlapped.event], False, math.ceil(remaining * 1000)) \
                 == _winapi.WAIT_OBJECT_0:
@@ -524,7 +519,6 @@ def start_menu_programs(name):
         from win32com.client import Dispatch
     pythoncom.CoInitialize()
     try:
-        # shell:AppsFolder is what the Start menu lists.
         paths = [os.path.join(os.environ["SystemRoot"], "explorer.exe") if item.Path == "Microsoft.Windows.Explorer"
                  else item.ExtendedProperty("System.Link.TargetParsingPath") or ""
                  for item in Dispatch("Shell.Application").NameSpace("shell:AppsFolder").Items()

@@ -1,4 +1,3 @@
-"""Pi catalog providers a runtime provider may name; each keeps its key in its own backend."""
 DEEPSEEK_BASE_URL = "https://api.deepseek.com"
 XAI_BASE_URL = "https://api.x.ai/v1"
 

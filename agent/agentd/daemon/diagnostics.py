@@ -1,4 +1,3 @@
-"""GET /diag/state and its blocks."""
 import json
 import os
 import time
@@ -14,7 +13,6 @@ from infra.localtime import ms_between, wall
 from traces.trace_format import HEAD_MAX
 from voice.voice_provider import SERVICES
 
-# trace event kind -> the turn phase it starts; other kinds keep the phase
 PHASES = {"input.received": "received", "observation.requested": "waiting_observation",
           "observation.settled": "assembling", "context.assembled": "calling_model", "model.started": "calling_model",
           "model.first_token": "streaming", "speech.requested": "synthesizing", "speech.first_audio": "playing",
@@ -22,8 +20,7 @@ PHASES = {"input.received": "received", "observation.requested": "waiting_observ
           "cancel.acked": "ended"}
 # seconds a context item stays current
 FRESH = {"view": VIEW_FRESH, "page": PAGE_FRESH, "selection": SELECTION_FRESH, "window_text": WINDOW_TEXT_FRESH}
-REJECTED = ("declined", "unavailable", "expired", "failed")  # observation states that gave nothing
-# fields the clock alone changes: they do not move a block's updated_at
+REJECTED = ("declined", "unavailable", "expired", "failed")
 DIAG_VOLATILE = {"phases_ms", "dwell_s", "waited_ms"}
 NO_PERMISSION = {"secure_input", "blacklisted", "incognito", "permission_denied"}
 
@@ -44,7 +41,6 @@ def _stable(value):
 
 
 def _settled_at(record):
-    """A cancelled observation keeps no time, so its request time stands in."""
     return record["observed_at"] or (record["expires_at"] if record["status"] == "expired" else record["requested_at"])
 
 
@@ -122,7 +118,7 @@ class DiagnosticsMixin:
                 voice = "unknown"
             elif not busy:
                 voice = "idle"
-            elif played is not None:  # the renderer's receipts say it really plays
+            elif played is not None:
                 voice = "buffering" if played == "buffering" else "playing"
             elif self._speaking not in self._audible:
                 voice = "synthesizing"

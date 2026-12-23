@@ -7,7 +7,6 @@ from plugins import actions
 from plugins.manifest import PluginError, text
 
 BUILTIN_FIELDS = ("id", "icon", "section", "entries", "default", "requires", "permissions", "outbound", "cost")
-# A PluginError's own text (kept in logs and the table's `reason`) to the error table code the page words.
 REFUSED = {"invalid_package: archive": "plugin_not_archive", "invalid_package: kind": "plugin_unsupported_kind",
            "invalid_package: bytes": "plugin_too_large", "invalid_package: files": "plugin_too_many_files",
            "invalid_package: link": "plugin_has_link", "invalid_manifest: plugin.json": "plugin_manifest_missing",
@@ -24,7 +23,6 @@ def table(server):
 
 
 def refused(error):
-    """The 400 body of a PluginError."""
     reason = str(error)
     if reason in REFUSED:
         return {"error": REFUSED[reason]}

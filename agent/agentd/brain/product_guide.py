@@ -1,4 +1,3 @@
-"""Product guide tools: what the app can do, its docs, redacted diagnostics, UI action cards and confirmed settings."""
 from collections import Counter
 import json
 from pathlib import Path
@@ -19,7 +18,7 @@ from personal.history import terms
 from tool_gateway.registry import tool, tool_error
 
 VALID_PAGES = ("character", "chat", "diag", "features", "home", "inbox", "memory", "overview", "settings", "tasks")
-TARGET_KEYS = ("group", "pane", "item", "tab", "view", "focus")  # with page, what a target names
+TARGET_KEYS = ("group", "pane", "item", "tab", "view", "focus")
 VALID_CODEX_TABS = ("notice", "manual", "trouble")
 VALID_VOICE_PROVIDERS = ("breeze_cpp", "breeze_api", "gsv_cpp", "gsv_api", "openai_speech", "gsv_remote")
 SWITCH_SETTINGS = ("companion_mode", "quiet_enabled", "mute")
@@ -215,7 +214,6 @@ def _excerpt(body, query_lower, query_terms, width=180):
 
 
 def search_docs(codex_sync, query, category="all", limit=5):
-    """The best matches by CJK bigram and ASCII token scoring."""
     query_lower = query.strip().lower()
     if not query_lower:
         return {"hits": [], "total": 0}
@@ -242,7 +240,6 @@ def search_docs(codex_sync, query, category="all", limit=5):
 
 
 def _extract_section(body, section):
-    """The first section whose heading holds section, up to the next heading of its level; body without one."""
     needle = section.strip().lower()
     headings = list(_HEADING_RE.finditer(body))
     found = next((i for i, match in enumerate(headings) if needle in match.group(2).lower()), None)
@@ -270,7 +267,6 @@ def read_doc(codex_sync, doc_id, section=None, max_chars=3500):
 
 
 def _read_recent_errors(server):
-    # main() writes the log beside the token file, which the app keeps with config.json
     config, state_dir = getattr(server, "privacy_config", None), getattr(server, "state_dir", None)
     roots = (Path(config).parent if config else None, state_dir)
     path = next((path for root in roots if root and (path := Path(root) / "logs" / ERROR_FILE).is_file()), None)
@@ -280,7 +276,7 @@ def _read_recent_errors(server):
     for raw in path.read_text(encoding="utf-8", errors="replace").splitlines()[-MAX_ERROR_RECORDS:]:
         try:
             parsed = json.loads(raw)
-        except ValueError:  # a line cut by a crash
+        except ValueError:
             continue
         if isinstance(parsed, dict):
             records.append({k: parsed[k] for k in ("t", "component", "code", "message", "detail", "req", "count")
@@ -354,7 +350,6 @@ def _plain(text, most):
 
 
 def validate_guide_actions(raw_actions):
-    """The UI action cards as they are shown; ValueError when one is invalid."""
     cards = [_action(item) for item in raw_actions] if isinstance(raw_actions, list) else []
     if not 1 <= len(cards) <= MAX_ACTIONS_PER_TURN or None in cards:
         raise ValueError("invalid_guide_action")
@@ -368,7 +363,6 @@ def _has_forbidden_key(obj):
 
 
 def _expand_plugin_prereqs(changes):
-    """changes with the missing prerequisites of each plug-in it turns on."""
     expanded = dict(changes)
     pending = [key.removeprefix("plugins.") for key, value in changes.items() if key.startswith("plugins.") and value]
     for plugin_id in pending:
@@ -412,7 +406,6 @@ def validate_config_changes(changes):
 
 
 def _write_config_json(path, plugin_updates, scalar_updates):
-    """Merges the settings into config.json; config_file.ConfigUnreadable when it cannot be read."""
     def merged(body):
         if plugin_updates:
             kept = body.get("plugins")
@@ -423,7 +416,6 @@ def _write_config_json(path, plugin_updates, scalar_updates):
 
 
 def apply_config_changes(controller, changes):
-    """Applies the changes the user approved."""
     server = controller.server
     plugin_updates = {key.removeprefix("plugins."): value for key, value in changes.items()
                       if key.startswith("plugins.")}
@@ -444,8 +436,6 @@ def apply_config_changes(controller, changes):
 
 
 class ProductGuideTurn:
-    """The product guide tools of one foreground or read-only character run."""
-
     def __init__(self, controller, run_id, character_id, scope_id=None):
         self.controller = controller
         self.server = controller.server

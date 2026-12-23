@@ -1,4 +1,3 @@
-"""desktop_task: a bounded kernel sub-run whose only executor is the current native lease on one window."""
 import logging
 import threading
 import time
@@ -13,13 +12,12 @@ from tool_gateway.computer_use import (ComputerUseError, ID, KEY_HELP, KEYS, MAX
 log = logging.getLogger(__name__)
 
 MAX_SECONDS = 180
-GUIDE_SECONDS = 600  # mode guide: each step waits for the user's own hand
+GUIDE_SECONDS = 600
 DONE_LINGER = 0.5  # seconds the kernel turn goes on after done, so done's answer reaches the model before the turn is cut
 MAX_RESULT = 2000  # characters of the one-sentence result
 DESKTOP_KERNELS = frozenset({'pi', 'codex', 'claude'})
-# The shell's refusals that end the task for the user's reason.
 USER_CODES = frozenset({'disabled', 'stopped'})
-USER_ACTED_MAX = 3  # actions in a row the user's own input cut short before the run ends
+USER_ACTED_MAX = 3
 USER_ACTED_RESULT = 'The user kept using their own mouse or keyboard, so the task stopped and left the window to them.'
 POINT = {'element_id': {**ID, 'description': 'A control from the latest tree; acts at its center. Give it or x and y.'},
          'x': {'type': 'number', 'description': 'Pixels from the left of the latest screenshot.'},
@@ -145,7 +143,6 @@ Call done, and say why in one sentence, when the goal needs another window, when
 
 
 def available(config, bridge, acp_capabilities=None):
-    """The modes available now. Pi can run from the text tree alone; ACP needs an image-capable probe."""
     prompt = (acp_capabilities or {}).get('promptCapabilities') or {}
     capable = config.get('backend') in DESKTOP_KERNELS or config.get('backend') == 'acp' and prompt.get('image') is True
     if bridge is None:
@@ -161,11 +158,11 @@ def available(config, bridge, acp_capabilities=None):
 class _Stop(Exception):
     def __init__(self, code, reason=''):
         super().__init__(code)
-        self.code, self.reason = code, reason  # reason: the task's result, in words the user can act on
+        self.code, self.reason = code, reason
 
 
 class _ActionError(ComputerUseError):
-    """What the model may correct and try again."""
+    pass
 
 
 class _Window:
@@ -174,10 +171,10 @@ class _Window:
         self.deadline, self.is_current = deadline, is_current
         self.snapshot_id, self.image_size, self.window_size, self.elements, self.pressable = None, None, None, (), ()
         self.allow_images = True
-        self.screenshots_off = False  # the shell gave a screenshot's controls without its picture
+        self.screenshots_off = False
         self.acted = False
-        self.user_acted = 0  # the actions in a row the user's own input cut short
-        self.seen = set()  # snapshot ids of the window this run read: a read after one it did not is the whole tree
+        self.user_acted = 0
+        self.seen = set()
         self.again = ('observe_required', 'The window changed; observe it again.') if guide else \
             ('screenshot_required', 'The window changed; take a new screenshot.')
 
@@ -200,7 +197,7 @@ class _Window:
                 raise _ActionError(*self.again)
             if code == 'action_refused':
                 raise _ActionError(code, result['error'].get('message') or 'The control refused that action.')
-            if code == 'permission_denied':  # a missing system grant: no retry helps until the user allows it
+            if code == 'permission_denied':
                 raise _Stop(code, result['error'].get('message') or '')
             raise _Stop(code if code in USER_CODES else 'bridge_failed')
         return result
@@ -216,7 +213,6 @@ class _Window:
         return pinned, result['snapshot_id']
 
     def read(self, result):
-        """Guide: the model's text of an observation, now the latest snapshot."""
         try:
             pinned, snapshot_id = self._pin(result)
             text = observation_text(result)
@@ -266,7 +262,6 @@ class _Window:
         return self.take(result)
 
     def take(self, result):
-        """The model's view of a read of this window, now the latest snapshot; with its image when it has one."""
         image = result.get('image') if self.allow_images else None
         try:
             pinned, snapshot_id = self._pin(result)
@@ -289,7 +284,7 @@ class _Window:
         self.pressable = frozenset(k for k, c in controls.items()
                                    if 'AXPress' in (c['actions'] or ()) and c['enabled'] is not False)
         if image is None:
-            self.image_size = self.window_size = None  # a point is of the image of this snapshot alone
+            self.image_size = self.window_size = None
             return {'content': [{'type': 'text', 'text': text}]}
         self.image_size, self.window_size = (width, height), window_size
         return {'content': [{'type': 'text', 'text': text},
@@ -354,8 +349,6 @@ class _Window:
 
 
 def run_desktop_task(bridge, args, *, config, session_factory, is_current, report=lambda event: None, clear=lambda: None):
-    """session_factory(definitions, config) opens the kernel session the sub-run streams one turn on; clear() takes her
-    annotations down when a guide run ends."""
     steps, code, answer, window = 0, 'completed', '', None
 
     def progress():
@@ -382,7 +375,7 @@ def run_desktop_task(bridge, args, *, config, session_factory, is_current, repor
     deadline = time.monotonic() + seconds
     window = _Window(bridge, args['target'], deadline=deadline, is_current=is_current, guide=guide)
     pi = config.get('backend') == 'pi'
-    window.allow_images = not pi  # Pi reports the selected model's input types at session startup.
+    window.allow_images = not pi
     lock, stop, done_at = threading.Lock(), None, None
 
     def ended():

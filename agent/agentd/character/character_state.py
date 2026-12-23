@@ -13,18 +13,18 @@ CAUSES_KEPT = 8
 EXERTION = {"short_walk": -0.05, "climb_window_top": -0.08}
 # a running behavior or behavior-tick activity -> energy it gives back per second
 RESTING = {"sit": 0.01 / 60, "idle": 0.01 / 60, "sleep": 0.1 / 600}
-LINE_COST, LINES_PER_HOUR = -0.005, 10  # at most 0.05 an hour
+LINE_COST, LINES_PER_HOUR = -0.005, 10
 VALENCE = {"session_done": 0.1, "dispatch_done": 0.15, "dispatch_failed": -0.1,
            "task_verified": 0.1, "task_failed": -0.1, "user_spoke": 0.05, "feedback_useful": 0.1}
-VALENCE_STEP, VALENCE_SPAN = 0.15, 0.6  # most one change and the whole offset from the baseline may move it
+VALENCE_STEP, VALENCE_SPAN = 0.15, 0.6
 SPOKE_ONCE_PER = 600.0
-NORMAL_END = ("done", "expired")  # any other end of a counted behavior is an interruption
+NORMAL_END = ("done", "expired")
 ONE_SHOT = ("fidget", "react", "yawn")
 ENGAGED = 0.6
 ENGAGEMENT_PER_SECOND = 0.1 / 60
 INTENSITY = (0.4, 0.7)
 TIRED, SLEEPY, LIVELY = 0.35, 0.3, 0.7
-MOOD_OFF = 0.2  # offset from the baseline that reads good / happy above it and low below it
+MOOD_OFF = 0.2
 LABEL_WORDS = {"sleepy": "a bit sleepy", "very_sleepy": "very sleepy", "low": "a bit low"}
 DOING = {"sit": "sitting", "observe": "watching the window", "idle": "staying put", "short_walk": "walking around",
          "hold_window_edge": "holding the window edge", "climb_window_top": "sitting on the window top",
@@ -62,7 +62,6 @@ class CharacterState:
         self._purged = None  # clock time
 
     def use(self, character_id, *, store_write=None):
-        """Saves the outgoing state, with any store_write on the same transaction, before activating the new one."""
         with self._lock:
             now = self.clock()
             with self.db:
@@ -95,7 +94,6 @@ class CharacterState:
         self._advance(now)
 
     def forget(self, character):
-        """Delete the rows of character, which is uninstalled."""
         with self._lock, self.db:
             deleted = self.db.execute("DELETE FROM character_state WHERE character_id = ?", (character,)).rowcount
             self.db.execute("DELETE FROM character_state_log WHERE character_id = ?", (character,))
@@ -105,7 +103,6 @@ class CharacterState:
             return deleted
 
     def clear(self, everyone=False):
-        """Deletes her row (or every row), then starts afresh without replacing the writers' instance."""
         with self._lock:
             character = self.character
             where, args = ("", ()) if everyone else (" WHERE character_id = ?", (character,))
@@ -118,13 +115,12 @@ class CharacterState:
             return deleted
 
     def on_event(self, kind, **attrs):
-        """kind: behavior_sent, behavior_ended, activity, line, or a key of VALENCE."""
         with self._lock:
             now = self.clock()
             self._advance(now)
             if kind == "behavior_sent":
                 self._running[attrs["behavior_id"]] = attrs["type"]
-                if attrs["priority"] == 0:  # only a random tick's behavior counts as her own activity
+                if attrs["priority"] == 0:
                     self._engage(attrs["behavior_id"], attrs["type"])
             elif kind == "behavior_ended":
                 self._running.pop(attrs["behavior_id"], None)
@@ -176,7 +172,6 @@ class CharacterState:
                     for at, energy, valence, cause in reversed(rows)]
 
     def summary(self, user):
-        """Her state for the end of a chat prompt; "" when nothing is notable."""
         with self._lock:
             labels = self.labels()
             doing = f", absorbed in {DOING[self.activity]}" if self.engagement >= ENGAGED and self.activity in DOING else ""
@@ -207,7 +202,6 @@ class CharacterState:
             return (INTENSITY[0], 0.5) if self.energy < TIRED else INTENSITY
 
     def comment_scale(self):
-        """Factor on the proactive comment cooldown, 1-1.5."""
         with self._lock:
             scale = (1.5 if self.energy < SLEEPY else 1.0) * (1.25 if self.engagement >= ENGAGED else 1.0)
             return min(1.5, scale)
@@ -240,7 +234,7 @@ class CharacterState:
                 scale[kind] *= factor
 
     def _engage(self, key, activity):
-        preference = min(1.0, self.profile["activity_weights"].get(activity, 1.0) / 2)  # weight 2 or more: full
+        preference = min(1.0, self.profile["activity_weights"].get(activity, 1.0) / 2)
         self.engagement, self.activity, self._engaged = 0.3 + 0.4 * preference, activity, key
 
     def _advance(self, now):
@@ -251,10 +245,9 @@ class CharacterState:
         rest = max([RESTING.get(kind, 0.0) for kind in (*self._running.values(), self._sustained)])
         k = math.log(2) / ENERGY_HALF_LIFE
         t = self._at
-        while t < now:  # the target changes on the hour
+        while t < now:
             end = min(now, _next_hour(t))
             target = self._target(t)
-            # rest gives back what she spent, never more than the hour's target: a night of sitting stays sleepy
             below = self.energy < target
             settled = target + (rest / k if below else 0.0)
             energy = settled + (self.energy - settled) * math.exp(-k * (end - t))

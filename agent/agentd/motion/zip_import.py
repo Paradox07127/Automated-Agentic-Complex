@@ -1,4 +1,3 @@
-"""Motion import inputs: a ZIP unpacked safely, a dropped folder walked, MMD files sorted by content."""
 import os
 from pathlib import Path
 import re
@@ -8,12 +7,10 @@ import zlib
 from character_library import PackageError, extract_zip
 
 MAX_ZIP_BYTES = 512 * 1024 ** 2
-# For one ZIP or one dropped folder.
 MAX_FILES = 256
 MAX_BYTES = 1024 ** 3
 AUDIO = {".wav", ".mp3", ".m4a", ".aac", ".flac", ".aif", ".aiff"}
 FPS = 30
-# A trailing [fN] places the motion at frame N of the song.
 PLACE = re.compile(r"\[f(-?\d+)\]$")
 SEPARATORS = "_ -."
 
@@ -27,7 +24,6 @@ def fail(reason, detail): raise Failure(reason, detail)
 
 
 def skipped(name):
-    """macOS resource forks and hidden files are never motion inputs."""
     parts = name.split("/")
     return parts[0] == "__MACOSX" or any(part.startswith(".") for part in parts)
 
@@ -44,7 +40,6 @@ def extract(zip_path: Path, dest: Path) -> list[Path]:
 
 
 def walk(folder: Path) -> list[Path]:
-    """The files below folder, sorted, without hidden entries and __MACOSX; bad_source when a link is among them."""
     files, total = [], 0
     for top, dirs, names in os.walk(folder):
         dirs[:] = [d for d in dirs if not (d.startswith(".") or d == "__MACOSX")]
@@ -68,8 +63,6 @@ def placed(path):
 
 
 def labels(stems):
-    """Each stem without the prefix and suffix they all share, cut at a separator; the whole stem when nothing
-    differs."""
     if len(stems) < 2: return list(stems)
     prefix = os.path.commonprefix(stems)
     prefix = prefix[:max(prefix.rfind(c) for c in SEPARATORS) + 1]
@@ -80,8 +73,6 @@ def labels(stems):
 
 
 def classify(paths, read) -> dict:
-    """mmd-scan's bodies, faces, cameras, audio, ignored and suggested for these files. read(path) -> dict(bones,
-    cameras, morphs (distinct names), model, frames (last frame)); ValueError when it does not parse."""
     bodies, faces, cameras, audio, ignored = [], [], [], [], []
     for path in paths:
         suffix = path.suffix.lower()

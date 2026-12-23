@@ -33,7 +33,7 @@ class VoiceRefsMixin:
             entry = references.add(cid, body["path"], body["text"], body["language"])
         except Refused as error:
             return self.json(400, {"error": error.reason})
-        if cid == self.server.character:  # her first clip lets her speak under Breeze
+        if cid == self.server.character:
             self.server._follow_voice()
         self.json(201, entry)
 

@@ -1,5 +1,4 @@
-"""memory_propose and the journal of the runs that read or write memory. An added fact is the user's own only when
-evidence_quote is in the current user message; correcting or forgetting one waits for the user's approval card."""
+"""An added fact is the user's own only when evidence_quote is in the current user message."""
 import hashlib
 import json
 import sqlite3
@@ -17,7 +16,6 @@ from infra.schema import first_problem
 
 DETAIL_KEEP = 48 * 3600
 RUN_KEEP = 30 * 86400
-# The approval card's title, then the name of each text `_card` gives, by display language code.
 CHANGE_CARD = {'zh-Hans': {'correct': ('更正记忆', '原来', '改为'), 'forget': ('忘记记忆', '内容')},
                'en': {'correct': ('Correct memory', 'Now', 'New'), 'forget': ('Forget memory', 'Memory')},
                'ja': {'correct': ('記憶を訂正する', '現在', '変更後'), 'forget': ('記憶を忘れる', '内容')}}
@@ -25,7 +23,6 @@ CHANGE_CARD = {'zh-Hans': {'correct': ('更正记忆', '原来', '改为'), 'for
 
 class MemoryJournal:
     def __init__(self, memory, clock=time.time, *, interactions, language=lambda: None):
-        """interactions: the approval cards correct and forget wait for; None asks no one. language: their language code."""
         self.memory, self.clock = memory, clock
         self.interactions, self.language = interactions, language
         with self.memory.lock:
@@ -45,7 +42,7 @@ class MemoryJournal:
                     journal._purge()
                     journal.memory.db.commit()
             except sqlite3.ProgrammingError:
-                return  # The owner has closed its store.
+                return
             journal._schedule_purge()
         timer = threading.Timer(3600,purge)
         timer.daemon = True
@@ -69,11 +66,9 @@ class MemoryJournal:
         db.execute("DELETE FROM memory_agent_runs WHERE started_at<?", (now - RUN_KEEP,))
 
     def list(self, limit=50, kinds=None):
-        """Newest first; kinds: only the runs of those purposes (prompt_version without its -v2)."""
         versions = [] if kinds is None else [v for kind in kinds for v in (kind, kind + '-v2')]
         where = ' WHERE prompt_version IN (' + ','.join('?' * len(versions)) + ')' if kinds is not None else ''
         with self.memory.lock:
-            # Until the hourly purge runs, an expired detail reads as purged.
             rows = self.memory.db.execute("SELECT run_id,backend,model,character_id,started_at,finished_at,state,prompt_version,"
                 "CASE WHEN started_at<? AND detail IS NOT NULL THEN 'expired' ELSE redacted_reason END"
                 " FROM memory_agent_runs" + where + " ORDER BY started_at DESC,rowid DESC LIMIT ?",
@@ -88,7 +83,6 @@ class MemoryJournal:
                 "WHERE v.run_id=r.run_id AND json_extract(v.metadata,'$.reason') IS NOT NULL ORDER BY v.seq DESC LIMIT 1) "
                 "FROM memory_agent_runs r LEFT JOIN episodes e ON e.run_id=r.run_id "
                 "WHERE r.started_at>=? AND r.started_at<? GROUP BY r.run_id ORDER BY r.started_at DESC,r.rowid DESC",(start,end)).fetchall()
-        # A failed run's error is the last reason its events recorded.
         return [{'run_id':ident,'kind':version.removesuffix('-v2'),'backend':backend,'model':model,'started_at':at,
             'span_start':first,'span_end':last,'episode_id':episode,'outcome':state,
             'error':reason if state in ('failed','cancelled','interrupted','rejected') else None,'attempt':1,
@@ -98,7 +92,6 @@ class MemoryJournal:
     def get(self, run_id):
         expired = self.clock() - DETAIL_KEEP
         with self.memory.lock:
-            # Until the hourly purge runs, an expired detail reads as purged.
             row = self.memory.db.execute("SELECT backend,model,character_id,started_at,finished_at,state,prompt_version,input_sha256,"
                 "CASE WHEN started_at<? THEN NULL ELSE detail END,"
                 "CASE WHEN started_at<? AND detail IS NOT NULL THEN 'expired' ELSE redacted_reason END"
@@ -189,7 +182,6 @@ class MemoryTurn:
             self.opened = True
 
     def assembled(self, *, prompt, system_prompt, history, tools, continuation=None):
-        """Record the request as the adapter gets it, with what was added after open()."""
         request = {'system_prompt':system_prompt, 'prompt':prompt, 'history':history, 'tools':tools,
                    'continuation':continuation or {}}
         raw = dump(request)
@@ -338,7 +330,6 @@ class MemoryTurn:
                 ((args['fact_id'], row[0]), *((ident, version) for ident, (_, version) in zip(cascade, shown))))
 
     def _change(self, args, approved=None):
-        """approved: the card (of _card) the user allowed this correct or forget on."""
         op, text, kind = args["operation"], args.get("text", ""), args.get("kind", "fact")
         if "evidence_quote" in args and len(args["evidence_quote"]) < 2:
             raise ValueError("unsupported_user_evidence")

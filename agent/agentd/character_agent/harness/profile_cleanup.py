@@ -1,5 +1,4 @@
-"""Remove idle runner actors and disposable native-history indexes under the product's runner directory, never the
-user's native profile."""
+"""Touches only the product's runner directory, never the user's native profile."""
 from contextlib import closing
 from dataclasses import dataclass
 import os
@@ -14,7 +13,7 @@ from infra.platform import dir_lock_path, lock_dir
 
 SQLITE_NAME = re.compile(r'state_[0-9]+\.sqlite')
 RUNNER_BACKENDS = ('codex', 'pi', 'claude', 'acp')
-OWNED_RUNNER = (paths.CHARACTER_AGENT, paths.RUNNER)  # the last parts of the product's runner location
+OWNED_RUNNER = (paths.CHARACTER_AGENT, paths.RUNNER)
 
 
 def _inside(path, root):
@@ -35,7 +34,6 @@ class _ActorLease:
 
 
 def lock_runner_actor(actor):
-    """Lock a managed job directory until the runner and cleanup both finish."""
     actor = Path(actor).absolute()
     if '..' in actor.parts or actor.parent.name != 'jobs': return None
     runner = actor.parents[2]
@@ -88,11 +86,9 @@ def purge_idle_runner_actors(runner, *, stopped=lambda: False):
 
 
 def purge_runner_indexes(runner):
-    """Unlinks Codex's thread indexes under runner, disposable copies of the user's own session list."""
     runner = Path(runner).absolute()
     if runner.parts[-2:] != OWNED_RUNNER:
         raise ValueError('unowned_native_cache_root')
-    # isolated-state-v1/sqlite is the runner's Codex sqlite_home (codex_runner.policy_settings).
     for directory in (runner / 'codex/isolated-state-v1/sqlite', *runner.glob('codex/jobs/*/isolated-state-v1/sqlite')):
         if not _inside(directory, runner) or not directory.is_dir(): continue
         lease, actor = None, directory.parents[1]

@@ -1,4 +1,3 @@
-"""Character data by id; the id is also the TTS service's character unless the card's tts block says otherwise."""
 from contextlib import suppress
 import copy
 import hashlib
@@ -29,17 +28,15 @@ def _stamps(paths):
 
 
 class Repository:
-    """The catalog's characters; without a catalog, DEV_CATALOG's, and without that none."""
     def __init__(self, catalog=None):
-        # every library and package path below derives from it
         catalog = catalog or DEV_CATALOG
         self.catalog = None if catalog is None else Path(long_path(Path(catalog).resolve()))
         self._refresh_lock = threading.Lock()
         self._packages = {}
         self._unavailable = {}
         self._checks = {}
-        self._verified = None  # (paths, stamps): the catalog, package files and overlays the last refresh read
-        self._cards = {}  # (Package.key, card entry) -> (parsed card, original bytes)
+        self._verified = None
+        self._cards = {}
         self._default = None
 
     def _current(self, cid):
@@ -89,7 +86,6 @@ class Repository:
                     self._read_package_card(package, preparing=True)
                 except (ValueError, OSError, KeyError, TypeError, AttributeError, IndexError) as caught:
                     if not watch:
-                        # An entry outside the library's own layout has nothing to watch; the catalog changes with it.
                         with suppress(PackageError, OSError):
                             watch = [library.damaged_root(entry)]
                         seen = _stamps(watch)
@@ -128,7 +124,6 @@ class Repository:
         return cid in self._packages or cid in self._unavailable
 
     def startup(self, requested=None):
-        """The exact startup choice; an owned damaged role leaves the runtime without a character."""
         self._refresh()
         cid = self.default() if requested is None else requested or None
         if cid is None or cid in self._unavailable:
@@ -177,11 +172,9 @@ class Repository:
         return cached
 
     def load_card(self, cid):
-        """A copy of the parsed card."""
         return copy.deepcopy(self._read_package_card(self.package(cid))[0])
 
     def named_cards(self):
-        """The cards used for name lookup, without the unavailable ones."""
         cards = {}
         for cid in self.ids():
             if cid in self._unavailable:
@@ -194,12 +187,10 @@ class Repository:
         return cards
 
     def names(self):
-        """All base and i18n character names."""
         return list(dict.fromkeys(name for card in self.named_cards().values() for name in
                                   [card["name"], *(entry["name"] for entry in card.get("i18n", {}).values() if "name" in entry)]))
 
     def revision(self, cid):
-        """Hash of the card bytes, for the history revision."""
         return hashlib.sha256(self._read_package_card(self.package(cid))[1]).hexdigest()[:12]
 
     def voice(self, cid):

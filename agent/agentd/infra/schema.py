@@ -20,7 +20,6 @@ KEYWORDS = frozenset(("type", "properties", "required", "additionalProperties", 
 
 
 def load(path):
-    """The schema at path, each {"$ref": file} replaced; keywords beside a $ref win, properties and required join."""
     path = Path(path).resolve()
     return _resolve(json.loads(path.read_text(encoding="utf-8")), path.parent, (path,))
 
@@ -59,7 +58,6 @@ def _same(a, b):
 
 
 def problems(schema, value, path=""):
-    """Each (path, what) where value breaks schema; of an anyOf no branch fits, the closest branch's."""
     if schema is False:
         yield path, "not allowed"
         return
@@ -148,7 +146,6 @@ def _string_problems(schema, value, path):
 
 
 def needs(schema, value):
-    """The x-capability of each place in schema that value fills."""
     if not isinstance(schema, dict):
         return
     if "x-capability" in schema:
@@ -167,5 +164,4 @@ def needs(schema, value):
 
 
 def first_problem(schema, value):
-    """"$" for the root."""
     return next((path or "$" for path, _ in problems(schema, value)), None)

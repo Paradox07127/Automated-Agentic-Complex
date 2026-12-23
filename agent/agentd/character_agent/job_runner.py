@@ -1,4 +1,3 @@
-"""Runs the controller's background jobs, and settles what they and an earlier process left."""
 from datetime import datetime
 import json
 import time
@@ -17,7 +16,6 @@ from infra import paths, plugins
 from infra.localtime import local_time
 from traces.trace_store import TURN_TRACE, new_span_id
 
-# Failure codes a failed job reports as its readable reason.
 JOB_FAILURE_REASONS = frozenset({'auth_expired', 'credentials_rejected', 'rate_limited', 'quota_exhausted', 'native_login_required'})
 
 
@@ -29,13 +27,10 @@ class JobRunner:
         self._lock = controller._lock
 
     def recover(self):
-        """Once at start, with controller.jobs and deliveries in place; without them the personal agent is off."""
         server, memory = self.server, self.server.memory
         if self.controller.jobs:
-            # The jobs a later shutdown stops are the ones stopped since this start.
             memory.set_setting('personal_agent_started_at', repr(self.controller.jobs.store.clock()))
             self._recover_jobs()
-            # The process may have ended between a task's settlement and its delivery's commit.
             with self.store.lock:
                 runs = [row[0] for row in self.store.db.execute(
                     "SELECT run_id FROM character_runs WHERE task_id IS NOT NULL AND delivery_eligible=1 "
@@ -97,7 +92,6 @@ class JobRunner:
         self.controller.deliveries.produce(run_id)
 
     def _recover_job(self, job, store=None, reason='process_restarted'):
-        """store: the job store while the personal agent is off."""
         store = store or self.controller.jobs.store
         run = self.store.get(job['run_id'])
         task = self.server.tasks.get(run['task_id']) if run and run.get('task_id') and self.server.tasks else None

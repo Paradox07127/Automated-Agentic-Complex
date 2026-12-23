@@ -1,4 +1,3 @@
-"""Start a remote service over ssh: its ensure script answers `ready <s>` or `fail <why>`, and stops it once idle."""
 import logging
 import subprocess
 import threading
@@ -15,16 +14,16 @@ class ServiceEnsurer:
         self.service, self.host, self.script = service, host, script
         self.run, self.clock = run, clock
         self._lock = threading.Lock()
-        self._done = threading.Event()  # set once the latest ensure has ended
+        self._done = threading.Event()
         self._done.set()
         self._ready = False
         self._ready_at = None
         self._failed_at = None
-        self.why = None  # the latest failed ensure's answer
-        self._owners = set()  # who asked for the running ensure
-        self._withdrawn = False  # every owner cancelled the running ensure
-        self._answered = False  # the running ensure has its outcome: a later request() starts the next one
-        self._stopped = threading.Event()  # set once the latest stop has ended
+        self.why = None
+        self._owners = set()
+        self._withdrawn = False
+        self._answered = False
+        self._stopped = threading.Event()
         self._stopped.set()
         # (event, why, retry_after); retry_after: the clock time the negative cache ends
         self.on_change = lambda event, why, retry_after: None
@@ -32,7 +31,7 @@ class ServiceEnsurer:
     def request(self, owner=None):
         with self._lock:
             if not self._done.is_set() and not self._answered:
-                self._owners.add(owner)  # after a withdraw, the ensure runs again once its stop ended
+                self._owners.add(owner)
                 return
             if self._ready_at is not None and self.clock() - self._ready_at < FRESH:
                 return
@@ -46,7 +45,6 @@ class ServiceEnsurer:
         threading.Thread(target=self._ensure, args=(done, stopped), daemon=True).start()
 
     def cancel(self, owner):
-        """Once no owner waits, the service is stopped and its failure is not cached."""
         with self._lock:
             if self._done.is_set() or self._answered or owner not in self._owners:
                 return
@@ -95,7 +93,7 @@ class ServiceEnsurer:
                 except OSError as e:
                     ready, why = False, type(e).__name__
                 with self._lock:
-                    if self._withdrawn and self._owners:  # asked for again after its stop
+                    if self._withdrawn and self._owners:
                         self._withdrawn, stopped = False, self._stopped
                         continue
                     # A stop may have ended before this start landed, so an answer of ready stops it again.

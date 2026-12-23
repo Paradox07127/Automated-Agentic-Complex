@@ -11,7 +11,6 @@ def is_loopback(url):
 
 
 def local_network(host):
-    """As config.ts localNetworkURL."""
     if host in LOOPBACK_HOSTS or host.removesuffix(".").endswith(".local"):
         return True
     m = IPV4.fullmatch(host.removesuffix("."))

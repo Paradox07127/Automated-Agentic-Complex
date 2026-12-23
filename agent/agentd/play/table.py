@@ -1,5 +1,3 @@
-"""The game of twenty-one in progress between the user and the character: one at a time, kept in memory only. The table
-keeps the game's time and takes the steps nobody takes in time."""
 import random
 import threading
 import time
@@ -7,9 +5,8 @@ import time
 from play.blackjack import ADVANCE, CHOICE_S, SETTLE_COUNT_S, SETTLE_IN_S, USER, Game
 from play.shop import SHOP_S
 
-LONE_TURN_S = 3.0  # time for the reveal of her last draw before her next lone turn
+LONE_TURN_S = 3.0
 SETTLE_S = SETTLE_IN_S + SETTLE_COUNT_S
-# What the game waits for: the step taken once its time is over, and that step's cause. her: her next shop step.
 WAITS = {"choice": (Game.time_out, "timeout"), "lone": (Game.advance, "turn"), "settle": (Game.end_summary, "turn"),
          "shop": (Game.shop_timeout, "timeout"), "her": (Game.character_step, "turn")}
 
@@ -19,10 +16,7 @@ class NoGame(LookupError):
 
 
 class Table:
-    """Holds the current Game; each method returns the {"game": snapshot or None} body, most beside the step's rev,
-    which grows with each step. The snapshot adds choice_left_s, settle_left_s and shop_left_s, the seconds left of the
-    user's choice, a settled round's summary and the shop, each None outside it. stepped(body, cause, rev) hears each
-    step the table takes, cause timeout or turn, and bought(relic) each relic she buys."""
+    """choice_left_s, settle_left_s and shop_left_s are None outside their phase."""
 
     def __init__(self, rng=None, timer=threading.Timer, clock=time.monotonic):
         self._rng = rng if rng is not None else random.Random()
@@ -31,19 +25,18 @@ class Table:
         self.game = None
         self.stepped = lambda body, cause, rev: None
         self.bought = lambda relic: None
-        self._timers = []  # the timers of the current step
-        self._deadlines = {}  # what the game waits for, a key of WAITS -> the clock at which its time is over
-        self._armed = 0  # counts the steps timed; a timer of an older one does nothing
+        self._timers = []
+        self._deadlines = {}
+        self._armed = 0
 
     def view(self):
         with self._lock:
             return self._body()
 
     def start(self):
-        """(the body, the new Game), whose time starts at begin(game)."""
         with self._lock:
             self.game = None
-            self._arm()  # drops the timers of the game it replaces
+            self._arm()
             self.game = Game(self._rng)
             return self._body(), self.game
 
@@ -56,8 +49,6 @@ class Table:
             return self._body(), self._armed
 
     def act(self, action):
-        """Raises NoGame without a game, blackjack.IllegalAction for a step the game refuses; either leaves it as it
-        was."""
         with self._lock:
             self._game()
             if action == ADVANCE:
@@ -68,7 +59,6 @@ class Table:
             return self._body(), self._armed
 
     def shop(self, action, slot=None, choice=None):
-        """The user's shop step or pick (blackjack.Game.shop); raises as act does."""
         with self._lock:
             self._game().shop(action, slot, choice)
             bought = self.game.bought
@@ -79,8 +69,6 @@ class Table:
         return body, rev
 
     def leave(self, game=None):
-        """Leaves the current game, or only game when given; beside the body, the rev of the step that left it, or the
-        last rev when nothing was left."""
         with self._lock:
             if self.game is not None and (game is None or self.game is game):
                 self.game = None
@@ -93,7 +81,6 @@ class Table:
         return self.game
 
     def _arm(self):
-        """Times what the game waits for now; a summary, the shop and her next step keep the deadline they have."""
         for timer in self._timers:
             timer.cancel()
         self._armed += 1

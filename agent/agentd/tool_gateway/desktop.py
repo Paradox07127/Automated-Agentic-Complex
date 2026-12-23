@@ -1,4 +1,3 @@
-"""agentd's side of Companion's desktop sessions."""
 import collections
 import contextlib
 import queue
@@ -9,7 +8,6 @@ from tool_gateway.computer_use import (ComputerControlClient, ComputerUseError, 
                                        wait_user)
 from tool_gateway.registry import tool_error
 
-# Ends that revoke without the panel showing 「任务已取消」; every other reason cancels.
 RELEASE_REASONS = frozenset({"run_end", "shutdown", "own_idle", "own_turn_end", "conversation_idle",
                              "conversation_switch"})
 ACQUIRE_WAIT = 3.0  # seconds a new lease waits for releases still in flight
@@ -19,12 +17,11 @@ AX_DENIED = "the helper lacks the Accessibility grant"  # the Mac helper's words
 
 
 def revoke_session(config, session_id, reason, timeout, lift=False):
-    """lift: the shell's Stop refuses the session, which only a release ends."""
     method = "desktop_release" if lift or reason in RELEASE_REASONS else "desktop_cancel"
     try:
         ComputerControlClient(config, session_id, timeout=timeout).call(method, {})
     except ComputerUseError:
-        pass  # an offline native server cannot be cancelled
+        pass
 
 
 def release_session(config, session_id, reason):
@@ -37,8 +34,7 @@ def status(config, session_id, *, switches_only=False):
 
 
 def recent_input(now):
-    """wait_user's active() from user_now's snapshot now: whether the keyboard or mouse was used in about the last two
-    seconds; None when no beat came lately or observation is paused."""
+    """None when no beat came lately or observation is paused."""
     if now["presence"] == "unknown" or now["paused"]:
         return None
     return now["input_active"]
@@ -49,7 +45,6 @@ def _lease(key):
 
 
 def _point_at(guide, client, args, is_current):
-    """guide.before_act on a valid act's control, else its window-local x, y; False for an act with no place."""
     if "element_id" in args:
         guide.before_act(args["snapshot_id"], args["element_id"], client=client, is_current=is_current)
     elif "x" in args and "y" in args:
@@ -60,23 +55,21 @@ def _point_at(guide, client, args, is_current):
 
 
 class DesktopLeases:
-    """Character runs: one lease per conversation (per run_id without one), opened by its first desktop_* call."""
-
     def __init__(self, computer_control, egress, report, timer=threading.Timer, user_input=lambda: None):
         self._config, self._egress, self._report = computer_control, egress, report
         self.user_input = user_input
         self._timer = timer
         self._lock = threading.Lock()
-        self._held = {}  # lease (conversation id, or run id) -> client
-        self._owner = {}  # conversation lease -> run_id that last used it
-        self._runs = {}  # run_id -> SessionKey of the runs open now
-        self._idle = {}  # conversation lease -> its pending idle-release timer
-        self._releasing = set()  # an Event per release still in flight
-        self._task_runs = set()  # runs with a timed call: they release even a conversation lease at run_end
-        self._stopped = set()  # leases the user stopped in Companion: released at run_end, so the next run is not refused
-        self._halted = set()  # run ids stop(), or a release lifting the shell's Stop, took off the desktop, until their run_end
-        self._tasks = collections.Counter()  # run_id -> its task()s going on now
-        self._seen = {}  # run_id -> the snapshot ids its own turn got back, until its run_end
+        self._held = {}
+        self._owner = {}
+        self._runs = {}
+        self._idle = {}
+        self._releasing = set()
+        self._task_runs = set()
+        self._stopped = set()
+        self._halted = set()
+        self._tasks = collections.Counter()
+        self._seen = {}
 
     def enter(self, key):
         with self._lock:
@@ -92,13 +85,10 @@ class DesktopLeases:
             self._revoke(key.run_id, client, "conversation_switch", done)
 
     def stop(self, reason):
-        """The user stopped her turn while its run goes on: each run open now is refused every desktop call with stopped
-        until it ends, and the shell cancels the act at hand (one the helper already performs still completes)."""
         self._stop_runs(self._runs, reason)
 
     @contextlib.contextmanager
     def task(self, run_id):
-        """The run's desktop_task, or its own desktop_wait_user or desktop_act, goes on inside; end_tasks ends it."""
         with self._lock:
             self._tasks[run_id] += 1
         try:
@@ -175,7 +165,7 @@ class DesktopLeases:
                                            active=self.user_input)
                     finally:
                         unlisten()
-                    if result.get("outcome") == "stopped" and live():  # the shell's stop, not this run's
+                    if result.get("outcome") == "stopped" and live():
                         with self._lock:
                             self._stopped.add(_lease(key))
                 elif own:
@@ -209,7 +199,6 @@ class DesktopLeases:
         if name != "desktop_wait_user" and ("tree" in result or result.get("image") is not None):
             try:
                 content = {"content": mcp_result({**cleaned, "image": result.get("image")})["content"]}
-                # an act's effect stays beside the text: the run's ledger reads it (character_agent.runtime)
                 return {**content, "effect": cleaned["effect"]} if "effect" in cleaned else content
             except ComputerUseError as error:
                 return tool_error(error.code)
@@ -218,8 +207,6 @@ class DesktopLeases:
     def _refused(self, key, client, name, error):
         if error.code == "stopped":
             with self._lock:
-                # A run already off the desktop hears of a stop late, maybe after the release that lifted it; while its
-                # client still holds the lease, the shell's Stop still refuses the session.
                 if key.run_id not in self._halted or self._held.get(_lease(key)) is client:
                     self._stopped.add(_lease(key))
             if name == "desktop_act" and key.run_id in self._halted:
@@ -228,19 +215,15 @@ class DesktopLeases:
         if error.code == "unknown_snapshot":
             return tool_error(error.code, message=OBSERVE_AGAIN)
         if error.code == "ax_permission_required":
-            # The shell gives every grant the helper lacks this code and a text that names Accessibility and where to
-            # allow it; only the helper's own words in it tell which grant it was.
             return tool_error("permission_denied", **({"message": error.message} if AX_DENIED in error.message else {}))
         if error.code == "invalid_arguments":
             return tool_error(error.code, message=error.message)
-        # Why the executor would not act, e.g. the helper's "click it first", or which app or window was not found.
         if name == "desktop_act" or error.code == "target_ambiguous":
             return tool_error(error.code, message=error.message,
                               **({"dispatched": False} if error.dispatched is False else {}))
         return tool_error(error.code)
 
     def release(self, run_id, reason):
-        """False when the run holds no lease. run_end leaves a conversation's lease to its idle timer."""
         with self._lock:
             task_run = run_id in self._task_runs
             self._task_runs.discard(run_id)
@@ -257,22 +240,21 @@ class DesktopLeases:
                     self._idle_release(lease, run_id)
                 return True
             lift = lease in self._stopped
-            if lift and reason != "run_end":  # the release lifts the shell's Stop; the run stays stopped to its end
+            if lift and reason != "run_end":
                 self._halted.add(run_id)
             if lift and any(_lease(other) == lease for other in self._runs.values() if other.run_id != run_id):
-                return True  # the shell's Stop refuses the lease's other runs too: the last one's end lifts it
+                return True
             client, done = self._take(lease)
         self._revoke(run_id, client, reason, done, lift)
         return True
 
     def release_all(self, reason):
-        """A cancelled turn leaves the leases no run uses any more to their idle timers."""
         with self._lock:
             self._task_runs.clear()
             held = []
             for lease in [lease for lease in self._held if reason != "turn_cancelled" or lease not in self._idle]:
                 run_id, lift = self._owner.get(lease, lease), lease in self._stopped
-                if lift:  # as in release()
+                if lift:
                     self._halted.add(run_id)
                 held.append((run_id, lift, *self._take(lease)))
         for run_id, lift, client, done in held:

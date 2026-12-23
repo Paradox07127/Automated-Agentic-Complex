@@ -27,7 +27,6 @@ PREVIEW = ("ok", "reason", "first_audio_ms", "total_ms", "audio_ms", "rtf", "sam
 
 
 def started(relay, call, down):
-    """call(), and once more after starting the TTS when down(its result); the ws TTS stops when idle."""
     result = call()
     if down(result) and relay.ensurer is not None:
         relay.ensurer.request()
@@ -37,15 +36,12 @@ def started(relay, call, down):
 
 
 def clause(relay, text, voice, language, tuning, character, package):
-    """A ClauseRequest of text that reaches no renderer."""
     ids = {"session_epoch": relay.epoch, "turn_id": secrets.token_hex(6), "speech_id": secrets.token_hex(6)}
     return ClauseRequest(text, voice, language, ids, None, int(time.time() * 1000) + EXPIRES_MS, tuning,
                          character=character, package=package)
 
 
 class WithToken:
-    """The relay as an engine's endpoint, with another token."""
-
     def __init__(self, relay, token):
         self.relay, self.token = relay, token
 
@@ -120,7 +116,7 @@ class SpeechMixin:
         reason = body.get("reason", "client_cancel")
         barge_in = reason == "barge_in"
         if barge_in:
-            reason = "client_cancel"  # C2 `cancelled` has no barge_in reason
+            reason = "client_cancel"
         if "speech_id" not in body:
             if barge_in:
                 cut = any(self.server.cancel_turn(self.server._keeping("barge_in"))[2].values())
@@ -176,10 +172,9 @@ class SpeechMixin:
         self.json(200, {})
 
     def _speech(self):
-        """C2 NDJSON: `stream.hello`, then lines from now on (or ?after=); a blank line every 10 s."""
         relay = self.server.speech
         if relay is None:
-            self._error_recorded = True  # voice is off: the avatar host asks once per /events connection
+            self._error_recorded = True
             return self.json(503, {"error": "no_tts"})
         after = parse_qs(urlparse(self.path).query).get("after", [None])[0]
         lines = relay.lines
@@ -229,7 +224,6 @@ class SpeechMixin:
         self._base_reply(self.server.gsv_base)
 
     def _voice_base_retry(self, body):
-        """POST /voice/base/retry: download an absent or failed base model again; base_wire after."""
         base = self.server.gsv_base
         if base.state().name in ("absent", "failed"):
             base.start()
@@ -276,7 +270,6 @@ class SpeechMixin:
         url = self.server.tts_urls.get("tts_openai")
         if relay is None and "url" not in body and url is not None and isinstance(voice, NoVoice) \
                 and voice.reason == UNSUPPORTED_NO_OPENAI_VOICE:
-            # No voice of hers there, so no relay: the address and its saved token are still tested.
             if "token" in body:
                 token = body["token"]
             else:
@@ -294,12 +287,12 @@ class SpeechMixin:
             return self.json(200, failed("no_voice"))
         if "url" not in body:
             engine = relay.engine
-            if "token" in body and engine.kind == "remote":  # the token on screen, before it is saved
+            if "token" in body and engine.kind == "remote":
                 if not header_token(body["token"]):  # http.client's refusal would quote the whole header
                     return self.json(200, failed("invalid_token"))
                 engine = copy.copy(engine)
                 engine.endpoint = WithToken(relay, body["token"])
-            if engine.health()[1] == "base_not_ready":  # the processes start with the clause; only a missing base stops it
+            if engine.health()[1] == "base_not_ready":
                 return self.json(200, failed("base_not_ready"))
             return self.json(200, synthesized(engine, clause(
                 relay, hello(relay.language), relay.character, relay.language, relay.tuning(), self.server.character,
@@ -374,7 +367,6 @@ class SpeechMixin:
         self.json(200, {"tuning": self.server.voice_tuning.breeze(cid)})
 
     def _openai_voices(self):
-        """[] without a running relay or a saved address and a readable token."""
         relay = self.server.speech
         if relay is not None:
             return voices(relay)
@@ -424,7 +416,7 @@ class SpeechMixin:
         if voice is None:
             return self.json(200, {**dict.fromkeys(PREVIEW), "ok": False, "reason": "no_voice"})
         fields = request_fields(body["tuning"])
-        if provider == "gsv_remote":  # the lip-sync service previews by its own address
+        if provider == "gsv_remote":
             return self.json(200, started(relay, lambda: preview(relay, *voice, text, fields),
                                            lambda r: r["reason"] in ("unreachable", "timeout")))
         reason = unsupported(bindings, cid)
@@ -473,7 +465,7 @@ class SpeechMixin:
                 if cid == self.server.character:
                     relay.character, relay.language, relay.package = bound["voice_id"], bound["language"], None
                     self.server.character_voice_enabled = True
-            if cid == self.server.character and relay is not self.server.speech:  # she had no voice to retarget
+            if cid == self.server.character and relay is not self.server.speech:
                 self.server._follow_voice()
             result = {"event": "result", "ok": True, "voice_id": voice_id, "version": version, "languages": languages,
                       "bound": bound}

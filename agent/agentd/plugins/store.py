@@ -1,4 +1,3 @@
-"""User plug-ins: <root>/<id>/ holds a package, <root>/state.json each one's switch, settings and install time."""
 import base64
 from dataclasses import dataclass
 import os
@@ -24,14 +23,12 @@ ARCHIVES = (".acplugin", ".zip")
 
 @dataclass(frozen=True)
 class Loaded:
-    """A package's manifest and icon as a data: URL, or why it did not load."""
     manifest: Manifest | None
     icon: str | None
     reason: str | None = None
 
 
 def _skipped(name):
-    """macOS resource forks and hidden files are no part of a package."""
     parts = name.split("/")
     return parts[0] == "__MACOSX" or any(part.startswith(".") for part in parts)
 
@@ -51,7 +48,6 @@ def _unzip(source, stage):
 
 
 def _package(stage):
-    """The folder holding plugin.json: stage, or the one folder a ZIP of a folder unpacks to."""
     if (stage / "plugin.json").exists():
         return stage
     children = [child for child in stage.iterdir() if not child.name.startswith(".")]
@@ -60,7 +56,7 @@ def _package(stage):
 
 def _loaded(folder):
     manifest = load(folder)
-    if manifest.id == STATE:  # its folder would take the state file's place
+    if manifest.id == STATE:
         raise PluginError("invalid_manifest: id")
     if manifest.icon is None:
         return Loaded(manifest, None)
@@ -69,7 +65,6 @@ def _loaded(folder):
 
 
 def _values(rows, saved):
-    """Each row's saved value when it still fits the row, else its default."""
     return {row["key"]: saved[row["key"]] if row["key"] in saved and valid(row, saved[row["key"]]) else row["default"]
             for row in rows}
 
@@ -80,17 +75,15 @@ def _unmet(manifest):
 
 class UserPlugins:
     def __init__(self, root: Path, account):
-        """account() -> the chat kernel's readiness, as models.plugin_state.account reports it."""
         self.root, self.account = Path(root), account
         self._lock = threading.Lock()
         self._installed = {}
-        self._state = {}  # id -> {"on", "settings", "installed_at"}
-        self._staged = {}  # token -> (package folder, Loaded)
+        self._state = {}
+        self._staged = {}
         # None, or why state.json did not read: "refused" (could not be opened) or "damaged".
         self._unreadable = None
 
     def scan(self):
-        """Also puts back a version a reimport moved aside when agentd ended before the new one took its place."""
         shutil.rmtree(self.root / STAGING, ignore_errors=True)
         (self.root / STAGING).mkdir(parents=True)
         for aside in self.root.glob(".*" + REPLACED):
@@ -129,7 +122,6 @@ class UserPlugins:
                        for plugin_id, found in self._installed.items()}
 
     def _writable(self, change=True):
-        """PluginError while state.json cannot be opened; a change to a damaged one first copies it aside."""
         if self._unreadable:
             self._load_state()
         if self._unreadable == "refused":
@@ -146,7 +138,7 @@ class UserPlugins:
         saved = saved if isinstance(saved, dict) else {}
         settings = saved["settings"] if isinstance(saved.get("settings"), dict) else {}
         return {"on": saved["on"] if isinstance(saved.get("on"), bool) else True,
-                "settings": _values(found.manifest.settings, settings) if found.manifest else settings,  # kept until it loads again
+                "settings": _values(found.manifest.settings, settings) if found.manifest else settings,
                 "installed_at": saved["installed_at"] if isinstance(saved.get("installed_at"), str) else None}
 
     def _write(self):
@@ -157,7 +149,6 @@ class UserPlugins:
             raise
 
     def stage(self, path):
-        """The preview is its table entry once installed plus `replaces`."""
         with self._lock:
             self._writable(change=False)
         path = Path(path)
@@ -218,14 +209,12 @@ class UserPlugins:
         return plugin_id
 
     def cancel(self, token):
-        """False for an unknown token."""
         with self._lock:
             staged = self._staged.pop(token, None)
         shutil.rmtree(self.root / STAGING / token, ignore_errors=True)
         return staged is not None
 
     def remove(self, plugin_id):
-        """False when none has that id. A failure on disk keeps it listed."""
         with self._lock:
             if plugin_id not in self._installed:
                 return False
@@ -241,7 +230,6 @@ class UserPlugins:
         return True
 
     def set(self, plugin_id, on=None, settings=None):
-        """KeyError for an unknown id, PluginError for a value that does not fit its row."""
         with self._lock:
             found = self._installed[plugin_id]
             rows = {row["key"]: row for row in (found.manifest.settings if found.manifest else [])}
@@ -264,7 +252,6 @@ class UserPlugins:
             return dict(self._state[plugin_id]["settings"])
 
     def on(self, plugin_id):
-        """It loaded, its switch is on and every `requires` item has a part that runs."""
         with self._lock:
             found, record = self._installed.get(plugin_id), self._state.get(plugin_id)
         return found is not None and found.manifest is not None and record["on"] and not _unmet(found.manifest)

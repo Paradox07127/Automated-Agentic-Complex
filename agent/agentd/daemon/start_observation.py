@@ -1,4 +1,3 @@
-"""Starts what she sees: the shared kinds, the screen capture, and the end of what a switch turned off covered."""
 import logging
 import threading
 
@@ -7,7 +6,7 @@ from infra import paths, plugins
 from observation.blacklist import Blacklist
 from observation.capture import CaptureManager
 
-LOG = logging.getLogger("daemon.main")  # one name for every start-up line of the log
+LOG = logging.getLogger("daemon.main")
 
 
 def build_capture(feed, attention, state_dir, share_window_text, *, budget_db=None, budget_lock=None):
@@ -22,7 +21,6 @@ def build_capture(feed, attention, state_dir, share_window_text, *, budget_db=No
 
 
 def startup_privacy(server):
-    """What a switch that is off covers goes: it may have been turned off while agentd was stopped."""
     with server.consent.lock:
         permissions = server.consent.snapshot()[0]
         known = server.consent.known()

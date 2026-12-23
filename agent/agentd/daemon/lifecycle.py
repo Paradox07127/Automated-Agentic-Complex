@@ -1,4 +1,3 @@
-"""Shutdown, chat clear, POST /reset and server close."""
 from contextlib import closing, ExitStack, nullcontext
 import json
 import logging
@@ -22,7 +21,7 @@ from personal.history import History
 from personal.worklog import WorkLog
 
 LOG = logging.getLogger(__name__)
-CLEARED = "0" * 32  # the conversation id a chat clear's pending deletion goes under: no conversation has it
+CLEARED = "0" * 32
 # what the replay keeps of a cleared line's end, for a stream still showing it: none of what it said
 LINE_END = ("seq", "line_id", "run_id", "conversation_id", "final", "generation", "cancelled", "lane")
 
@@ -32,7 +31,6 @@ def line_end(data):
 
 
 def forget_agent_files(state_dir, ledger=True, workspace=True):
-    """The run ledger and the workspace index emptied; the deliverables beside the index stay."""
     from character_agent.services.store import RunStore
     from character_agent.services.workspace import WorkspaceService
     path = paths.runs_db(state_dir)
@@ -89,7 +87,7 @@ def usable(path):
 
 
 def reset_local_data(state_dir):
-    """With no agentd running; a store that does not open or fails quick_check is deleted with its -wal and -shm."""
+    """Call with no agentd running."""
     state_dir = Path(state_dir)
     stores = (paths.agentd_db(state_dir), paths.runs_db(state_dir), paths.character_files(state_dir) / paths.WORKSPACE_DB,
               paths.attention_db(state_dir), paths.timeline_db(state_dir))
@@ -97,7 +95,6 @@ def reset_local_data(state_dir):
     user_store, lifecycle = paths.agentd_db(state_dir), None
     if user_store.is_file() and user_store not in corrupt:
         with closing(sqlite3.connect(user_store)) as db:
-            # a user store a newer agentd wrote cannot be read or classified, so it goes whole, like a corrupt one
             if db.execute("PRAGMA user_version").fetchone()[0] > USER_VERSION:
                 corrupt.append(user_store)
             else:
@@ -121,7 +118,6 @@ def reset_local_data(state_dir):
     (state_dir / "inbox.json").unlink(missing_ok=True)
     paths.focus(state_dir).unlink(missing_ok=True)
     kept += forget_set_aside(state_dir / "inbox.json") + forget_set_aside(paths.focus(state_dir))
-    # captured clips, her motion library, trace rows archived with their text
     for directory in (state_dir / "mocap-cache", state_dir / TRIED_DIR, state_dir / "trace-archive"):
         if directory.exists():
             shutil.rmtree(directory)
@@ -136,7 +132,6 @@ def reset_local_data(state_dir):
 
 class LifecycleMixin:
     def shutdown_cleanly(self, timeout=5.0):
-        """A later caller returns when the first one has finished."""
         with self._closing_lock:
             first, self.closing = not self.closing, True
         if not first:
@@ -165,7 +160,7 @@ class LifecycleMixin:
             if self.spatial_thread is not None:
                 self.spatial_thread.join(2.0)
             if self.tally is not None:
-                self.tally.close()  # writes the open spans' durations it batches
+                self.tally.close()
             # the tick thread expires the timeline and the summary thread writes it: both end before it closes
             self._ticker.join(2.0)
             if self.summarizer is not None and self.summarizer.thread is not None:
@@ -218,7 +213,6 @@ class LifecycleMixin:
         return ProactiveLog(self.memory.db, lock=self.memory.lock)
 
     def forget_observed_runs(self, since, reason):
-        """With no character agent, what its cancel takes when observation from since on goes (0: all of it)."""
         from character_agent.services.knowledge import DERIVED
         from character_agent.services.store import RunStore
         with ExitStack() as dormant:
@@ -231,7 +225,6 @@ class LifecycleMixin:
                 seen = {run_id for run_id, kinds in tuple(self._line_context.values()) if set(kinds) & set(SEEN)}
                 affected = {(run_id, task_id) for run_id, raw, task_id in rows
                             if run_id in seen or any(d.get("source") in DERIVED for d in json.loads(raw))}
-                # the runs that went on from them by their checkpoints, then the titles those runs named
                 from types import SimpleNamespace
                 from character_agent.integration import CharacterAgentController as Agent
                 dormant_agent = SimpleNamespace(store=runs, jobs=None, server=self)
@@ -252,7 +245,6 @@ class LifecycleMixin:
             self.memory.db.commit()
 
     def clear_history(self):
-        """In /reset's order: the live turn ends, nothing older lands, then the rows, the window and the trace go."""
         self.cancel_turn("client_cancel")
         with self._write_lock:
             self.history_generation += 1
@@ -281,12 +273,10 @@ class LifecycleMixin:
         if self.memory is not None:
             with self.memory.lock:
                 self.memory.content_epoch += 1
-                # the page has no wording for a cleared history yet
                 self.memory.db.execute("UPDATE memory_agent_runs SET detail=NULL,redacted_reason='context_changed'"
                                        " WHERE detail IS NOT NULL")
                 self.memory.db.commit()
         unread_gone = self.inbox.forget_unread()
-        # the cleared lines and unread views go from the replay a reconnecting client gets; a line's end stays
         def scrub(item):
             data = item["data"]
             if item.get("event") == "inbox" and data.get("unread") is not None:
@@ -300,7 +290,7 @@ class LifecycleMixin:
         if self.character_agent is not None:
             for runtime in (self.character_agent.runtime, self.character_agent._embodied):
                 if runtime is not None:
-                    runtime.invalidate("history_cleared")  # her harness session holds the cleared lines
+                    runtime.invalidate("history_cleared")
         if self.trace is not None:
             self.trace.clear()
             checkpoint(self.trace)
@@ -311,7 +301,6 @@ class LifecycleMixin:
             raise OSError("the inbox file still holds her unread lines")
 
     def reset(self, timeout=5.0):
-        """409 while another reset runs."""
         if not self._reset_lock.acquire(blocking=False):
             return 409, {"error": "resetting"}
         try:
@@ -357,7 +346,7 @@ class LifecycleMixin:
             except ValueError:
                 return 500, {"error": "reset_schema_unclassified"}
             before = lifecycle.counts()
-            deleted, files = {}, {}  # table -> rows deleted, table -> its SQLite file
+            deleted, files = {}, {}
             for owner in (self.history, self.sessions, self.trace):
                 if owner is not None:
                     owner.clear()
@@ -365,10 +354,10 @@ class LifecycleMixin:
                 self.memory.clear("all")
             if self.state is not None:
                 self.state.clear(everyone=True)
-            if self.episodes is not None:  # its generation drops an episode still being written
+            if self.episodes is not None:
                 self.episodes.clear()
             self._ritual_kinds = []
-            if self.worklog is not None:  # its generation drops a summary or card still being made
+            if self.worklog is not None:
                 self.worklog.clear()
             if self.desk is not None:
                 self.desk.reset(lifecycle.clear)
@@ -393,7 +382,7 @@ class LifecycleMixin:
                 self.capture.clear()
             if self.mocap is not None:
                 self.mocap.store.clear()
-            elif self.state_dir is not None:  # the clips of the last run with the plug-in on
+            elif self.state_dir is not None:
                 shutil.rmtree(Path(self.state_dir) / "mocap-cache", ignore_errors=True)
             if self.motion is not None:
                 self.motion.clear_library()
@@ -429,7 +418,7 @@ class LifecycleMixin:
                 kept += self.inbox.clear(seq) + forget_set_aside(self.focus.path)
             rows = {table: count_rows(path, table) for table, path in files.items()}
             rows.update(lifecycle.counts())
-            if self.mocap is not None and self.mocap.store.left:  # clip files another process held through every try
+            if self.mocap is not None and self.mocap.store.left:
                 rows["mocap_clips"] = self.mocap.store.left
             if self.character_agent is not None:
                 rows.update(self.character_agent.data_counts())

@@ -1,5 +1,3 @@
-"""Own sessions: Claude (`claude -p` with stream-json, its PermissionRequest hook pointing at agentd) and Codex
-(`codex app-server` JSON-RPC over stdio) conversations agentd drives, their approvals on its cards."""
 import itertools
 import hashlib
 import json
@@ -33,15 +31,12 @@ HOOK_EVENTS = ("UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFail
                "PermissionRequest", "Notification", "SubagentStop", "Stop", "StopFailure", "SessionEnd")
 COLUMNS = ("session_id", "origin", "target", "cwd", "title", "native_id", "state", "last_line", "started_at",
            "updated_at", "mode", "seq")
-# Permission modes a session may start in: the Claude --permission-mode and the Codex sandbox each one means.
 MODES = {"read_only": {"claude": "default", "codex": "read-only"},
          "workspace_write": {"claude": "acceptEdits", "codex": "workspace-write"}}
-# Claude tools each mode always sends to a card: an ask rule outranks the allow rules of the user's and the checkout's
-# settings.
+# An ask rule outranks the allow rules of the user's and the checkout's settings.
 CLAUDE_ASK = {"read_only": ["Bash", "Edit", "Write", "MultiEdit", "NotebookEdit"], "workspace_write": []}
-LIVE_STATES = ("thinking", "running_tool", "awaiting_approval")  # a turn cut off by a restart in these ends as error
+LIVE_STATES = ("thinking", "running_tool", "awaiting_approval")
 CODEX_LOCK = Path(__file__).resolve().parent / "codex-protocol.lock.json"
-# The declining reply to each Codex server request agentd answers; any other request gets an error reply.
 DECLINES = {"item/commandExecution/requestApproval": {"decision": "decline"},
             "item/fileChange/requestApproval": {"decision": "decline"},
             "item/permissions/requestApproval": {"permissions": {}, "scope": "turn"},
@@ -96,13 +91,12 @@ def title_of(prompt):
 
 
 class SessionRun:
-    """One owned turn's lease. SessionManager's lock protects phase and backend; cancellation stays latched even after
-    the session is forgotten, so a late constructor or queued sender cannot revive the turn."""
+    """SessionManager's lock protects phase and backend; cancellation stays latched: no late sender revives the turn."""
 
     def __init__(self):
         self.phase = "starting"
         self.cancelled = threading.Event()
-        self.started = threading.Event()  # constructor/send path has settled
+        self.started = threading.Event()
         self.backend = None
 
     def cancel(self):
@@ -119,15 +113,15 @@ class OwnSession:
         self.session_id = f"own:{secrets.token_hex(6)}"
         self.target, self.cwd, self.mode = target, cwd, mode
         self.title = title_of(prompt)
-        self.seq = 0  # of its newest line
+        self.seq = 0
         self.state, self.last_line, self.text = "idle", None, ""
         self.started_at = self.updated_at = time.time()
         self.busy, self.backend, self.native_id = False, None, None
         self.idle_since = time.monotonic()
-        self.origin = None  # request_id of the dispatch card that started it
-        self.dispatch_turn = False  # the turn that card started is still to end; its end is the dispatch's result
-        self.cancel_requested = False  # interrupt sent, the backend has not ended the turn yet
-        self.run = None  # the current turn's lease
+        self.origin = None
+        self.dispatch_turn = False
+        self.cancel_requested = False
+        self.run = None
         self.pinned, self.archived, self.revision = False, False, 1
 
     def to_dict(self):
@@ -145,19 +139,19 @@ class _Process:
         self.manager, self.session = manager, session
         run = session.run
         self._stderr = bytearray()
-        self._turned = False  # a turn was sent: stderr from before it belongs to an earlier turn, not to starting up
+        self._turned = False
         self.exit_reported = False  # set under the manager lock once exited() reports this process's end
         # Its own process group, so stop() also reaches what the CLI starts.
         try:
             self.proc = subprocess.Popen(cli_command(argv), cwd=session.cwd, env=child_env(), stdin=subprocess.PIPE,
                                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1,
                                          encoding="utf-8", errors="replace", **new_group_options())
-        except FileNotFoundError as error:  # the CLI itself, or on POSIX its cwd, is not there
+        except FileNotFoundError as error:
             error.spawning = True
             raise
         self.write_lock = threading.Lock()
         self.stop_lock = threading.Lock()
-        self.released = False  # the group was stopped and its handle released; stop() has nothing left to do
+        self.released = False
         try:
             track_group(self.proc)
             self._stderr_thread = threading.Thread(target=self._read_stderr, daemon=True)
@@ -183,12 +177,10 @@ class _Process:
                 del self._stderr[:-STDERR_TAIL]
 
     def stderr_tail(self):
-        """stderr since the current turn began, keys and contacts masked."""
         return self.manager.egress.observed(bytes(self._stderr).decode("utf-8", "replace").strip())
 
 
     def _begin_turn(self):
-        # What a process wrote while starting is the first turn's: a CLI that fails at once says why there.
         if self._turned:
             self._stderr.clear()
         self._turned = True
@@ -212,7 +204,7 @@ class _Process:
                     continue
                 try:
                     self.handle(message)
-                except sqlite3.Error:  # the transcript cannot be kept: the finally below stops the process
+                except sqlite3.Error:
                     log.exception("own session %s: transcript not stored", self.session.session_id)
                     break
                 except Exception:
@@ -222,10 +214,10 @@ class _Process:
             with self.write_lock:
                 try:
                     self.proc.stdin.close()
-                except OSError:  # flushing what the gone child never read
+                except OSError:
                     pass
             try:
-                self.stop(0)  # what the CLI started and left running
+                self.stop(0)
             except OSError as error:
                 log.warning("own session %s: process group not stopped: %s", self.session.session_id, error)
             # The error detail is read from the tail; a child the CLI left running can hold stderr open, hence the cap.
@@ -233,7 +225,6 @@ class _Process:
             self.manager.exited(self.session, self)
 
     def stop(self, timeout=5.0):
-        """SIGTERM to the child's process group; SIGKILL to what is left of it after timeout."""
         with self.stop_lock:
             if self.released:
                 return
@@ -255,7 +246,7 @@ class _Process:
                 if self.alive():
                     raise
                 try:
-                    signal_group(self.proc, force=True)  # the rest of the group, now that its leader is reaped
+                    signal_group(self.proc, force=True)
                 except (ProcessLookupError, PermissionError):  # Darwin's EPERM again: only exiting members are left
                     pass
             self.proc.wait()
@@ -305,7 +296,7 @@ class CodexProcess(_Process):
         self.turn_id = None
         self.interrupt_pending = False
         self.turn_lock = threading.Lock()
-        self.changes = {}  # fileChange item id -> its changes, for that item's approval card
+        self.changes = {}
         super().__init__(manager, session, manager.process_argv(session, manager.argv("codex")))
         try:
             self.call("initialize", {"clientInfo": {"name": "agentd", "version": "1"}})
@@ -358,7 +349,7 @@ class CodexProcess(_Process):
                       run=run)
         except SessionCancelled:
             self.manager.turn_ended(self.session, "interrupted", None, backend=self, run=run)
-        except Exception as e:  # rejected or unanswered: no turn/completed will free the session
+        except Exception as e:
             self.manager.error_line(self.session, self.manager.text("turn_failed", error=type(e).__name__))
             self.manager.turn_ended(self.session, "failed", None, backend=self, run=run)
 
@@ -375,7 +366,7 @@ class CodexProcess(_Process):
         try:
             self.call("turn/interrupt", {"threadId": self.session.native_id, "turnId": turn_id})
         except (SessionCancelled, OSError, RuntimeError, TimeoutError):
-            pass  # shutdown may close the transport before the interrupt acknowledgement
+            pass
 
     def handle(self, message):
         method, params = message.get("method"), message.get("params") or {}
@@ -410,14 +401,13 @@ class CodexProcess(_Process):
         elif method == "turn/completed":
             with self.turn_lock:
                 if self.turn_id and params["turn"].get("id") != self.turn_id:
-                    return  # an older turn's late completion
+                    return
                 self.turn_id, self.interrupt_pending = None, False
             self.changes.clear()
             status = params["turn"].get("status")
             self.manager.turn_ended(self.session, status, self.session.text if status == "completed" else None,
                                     backend=self)
-            # Cards still open belong to the finished turn; their waiting replies go back as decline. After the end,
-            # which keeps a later request of that turn from opening one.
+            # After the end, which keeps a later request of that turn from opening a card.
             self.manager.broker.cancel_session(self.session.target, self.session.session_id)
 
     def _approval(self, message, run):
@@ -434,7 +424,7 @@ class CodexProcess(_Process):
                 return self._desktop_form(message, run, params)
             schema, url = params.get("requestedSchema"), params.get("mode") == "url"
             if not url and isinstance(schema, dict) and schema.get("properties"):
-                return self._decline(message)  # a card cannot fill in a form's fields
+                return self._decline(message)
             summary = "\n".join(str(params[key]) for key in ("serverName", "message", "url") if params.get(key))
             return self._card(message, run, "elicitation", summary, lambda decision: {
                 "action": "accept", "content": None if url else {}} if decision == "allow" else DECLINES[method])
@@ -449,7 +439,7 @@ class CodexProcess(_Process):
         if method not in DECLINES:
             return self._decline(message)
         tool = "command" if "commandExecution" in method else "fileChange"
-        command = command_text(params)  # an argv list joined into one string
+        command = command_text(params)
         summary = command or params.get("command") or params.get("reason") or tool
         # The request carries no change set; the item/started before it does.
         changes = self.changes.get(params.get("itemId")) if tool == "fileChange" else None
@@ -462,8 +452,7 @@ class CodexProcess(_Process):
                 raise ValueError("malformed fileChange changes")
             summary = "\n\n".join(f"{c['kind']['type']} {c['path']}\n{c['diff']}" for c in changes)
             targets = [p for c in changes for p in (c["path"], c["kind"].get("move_path")) if isinstance(p, str)]
-            # Codex offers acceptForSession (later changes to the same files) for file changes only; without the
-            # change set the files cannot be judged, so the card stays single approval.
+            # Without the change set the files cannot be judged, so the card stays single approval.
             scope = {"kind": "same_files", "detail": "\n".join(c["path"] for c in changes), "updates": None}
         replies = {"allow": "accept", "allow_session": "acceptForSession"}
         self._card(message, run, tool, summary, lambda decision: {"decision": replies.get(decision, "decline")},
@@ -509,7 +498,7 @@ class CodexProcess(_Process):
     def _reply(self, message, **reply):
         try:
             self.write({"id": message["id"], **reply})
-        except (OSError, ValueError):  # the process is gone; its exit ends the turn
+        except (OSError, ValueError):
             pass
 
     def _decline(self, message):
@@ -527,10 +516,10 @@ class SessionManager:
         self.egress = egress or EgressPolicy()
         self.sessions, self.lock, self.store = {}, threading.RLock(), store
         self.tasks = None  # TaskLedger the dispatched sessions' tasks are in; None keeps no task rows
-        self.on_change = lambda event: None  # called on each line and state transition
+        self.on_change = lambda event: None
         self.codex_checked = False
         self.closed = False
-        self.resetting = False  # stop_all() has begun and not yet forgotten the sessions
+        self.resetting = False
         # Absolute: claude runs with the project as cwd, where a relative --settings would not resolve.
         self.state_dir = state_dir.resolve()
         self.settings_paths = {mode: self.state_dir / f"own-claude-settings-{mode}.json" for mode in MODES}
@@ -546,7 +535,7 @@ class SessionManager:
         for row in store.execute(f"SELECT {', '.join(COLUMNS)} FROM own_sessions").fetchall():
             saved = dict(zip(COLUMNS, row))
             session = OwnSession(saved["target"], saved["cwd"], saved["title"])
-            vars(session).update(saved)  # without a process: its next message resumes it
+            vars(session).update(saved)
             pinned, archived, session.revision = managed.get(session.session_id, (False, False, 1))
             session.pinned, session.archived = bool(pinned), bool(archived)
             session.seq = newest.get(session.session_id, session.seq)
@@ -598,7 +587,6 @@ class SessionManager:
             self.store.commit()
 
     def manage(self, session_id, body, *, delete=False):
-        """A versioned change of title, pinned or archived, or the deletion of the session and its transcript."""
         with self.lock:
             session = self.sessions.get(session_id)
             if session is None: return 404, {"error": "unknown_session"}
@@ -643,7 +631,7 @@ class SessionManager:
 
     def message(self, session_id, text):
         with self.lock:
-            if self.closed or self.resetting:  # shutting down, or a reset forgetting every session: no new process
+            if self.closed or self.resetting:
                 return "closed"
             session = self.sessions.get(session_id)
             if session is None: return "unknown"
@@ -678,7 +666,7 @@ class SessionManager:
                 backend.stop(0)
             self.turn_ended(session, "interrupted", None, run=run)
             return "interrupted"
-        except Exception as e:  # missing CLI, failed handshake: end the turn instead of staying busy
+        except Exception as e:
             tail = ""
             if created:
                 with self.lock:  # its exit is this failure, ended here: exited() leaves a backend no session holds
@@ -694,7 +682,7 @@ class SessionManager:
             with self.lock:
                 if not self.run_current(session, run):
                     if session.run is run and not session.busy:
-                        return "failed"  # exited() ended it first, with the CLI's own error
+                        return "failed"
                     self.turn_ended(session, "interrupted", None, run=run)
                     return "interrupted"
                 session.backend = None
@@ -713,7 +701,6 @@ class SessionManager:
             session.run is run and run.phase in ("starting", "running") and not run.cancelled.is_set()
 
     def check_codex_version(self):
-        """Warn once when the installed codex is not the version the protocol lock was made from."""
         with self.lock:
             if self.codex_checked:
                 return
@@ -766,7 +753,6 @@ class SessionManager:
     def add_line(self, session, role, text):
         with self.lock:
             session.seq += 1
-            # As save(): a session stop_all forgot keeps no rows.
             if self.sessions.get(session.session_id) is session:
                 with self.store._idle_lock:
                     self.store.execute("INSERT INTO own_session_lines (session_id, seq, role, text, ts)"
@@ -808,7 +794,6 @@ class SessionManager:
         return changed
 
     def own_id(self, session_id):
-        """The own:… id of the own session whose CLI calls itself session_id (a ledger line's id); else session_id."""
         with self.lock:
             return next((own.session_id for own in self.sessions.values() if own.native_id == session_id),
                         session_id)
@@ -835,8 +820,8 @@ class SessionManager:
             try:
                 if not self.progress(session, {"completed": "done", "interrupted": "idle"}.get(status, "error"), text,
                                      final=True):
-                    self.save(session)  # same state, newer last_line and updated_at
-            except sqlite3.Error:  # the turn still ends below: desktop released, task settled, failure announced
+                    self.save(session)
+            except sqlite3.Error:
                 log.exception("own session %s: end of turn not stored", session.session_id)
         self.cancel_computer(session, "own_turn_end")
         if dispatched and status == "interrupted":
@@ -864,12 +849,11 @@ class SessionManager:
         return localized(TEXT, self.reply_language())[key].format(**fields)
 
     def move_task(self, task_id, state, **attrs):
-        """The task's transition; False without a ledger or when the task is unknown or already past it."""
         if self.tasks is None:
             return False
         try:
             self.tasks.transition(task_id, state, **attrs)
-        except ValueError:  # e.g. 「停止任务」 cancelled it before its interrupted turn ended
+        except ValueError:
             return False
         return True
 
@@ -883,11 +867,10 @@ class SessionManager:
         rc = backend.proc.returncode
         with self.lock:  # message() cannot put a successor in between
             if self.closed or session.backend is not backend:
-                return  # a replaced process; the cards open now are its successor's
+                return
             backend.exit_reported = True
-            # Read only once this end is reported here: each read masks and counts the tail again.
             tail = backend.stderr_tail()
-            self.cancel_cards(session)  # they can no longer be answered
+            self.cancel_cards(session)
             if session.busy and tail:
                 log.warning("own session %s exited (code=%s): %s", session.session_id, rc, tail)
                 self.error_line(session, tail)
@@ -915,13 +898,11 @@ class SessionManager:
             return {s.native_id: s for s in self.sessions.values() if s.target == "claude" and s.native_id}
 
     def close(self, timeout=5.0):
-        """Interrupt busy sessions, then stop every backend; all within one timeout."""
         with self.lock:
             self.closed = True
         self._stop(timeout)
 
     def stop_all(self, timeout=5.0):
-        """POST /reset: as close(), and every session is forgotten; sessions start again once they are."""
         with self.lock:
             self.resetting = True
         try:
@@ -950,7 +931,7 @@ class SessionManager:
             if session.busy:
                 try:
                     self.interrupt(session.session_id)
-                except (OSError, ValueError):  # its stdin is already closed; the stop below still runs
+                except (OSError, ValueError):
                     pass
         for session in sessions:
             backend = session.run.backend if session.run is not None and session.run.backend is not None else session.backend

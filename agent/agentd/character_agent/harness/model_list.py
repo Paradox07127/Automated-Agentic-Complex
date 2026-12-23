@@ -1,5 +1,3 @@
-"""The models and reasoning efforts a kernel lists for the login its sessions use (GET /character/models), without a
-model call. Each lister raises ValueError runtime_unavailable, auth_required or models_unavailable."""
 import asyncio
 import json
 import subprocess
@@ -18,7 +16,6 @@ from .transport import NATIVE_HOME_VAR, runner_environment
 # Seconds a listing is reused unless refreshed.
 CACHE_SECONDS = 600
 ERRORS = ("runtime_unavailable", "auth_required", "models_unavailable")
-# RunnerFailure -> its error here; any other is models_unavailable.
 FAILED = {AppServer.UNAVAILABLE: "runtime_unavailable", ClaudeCli.UNAVAILABLE: "runtime_unavailable",
           AcpAgent.UNAVAILABLE: "runtime_unavailable", "acp_auth_required": "auth_required"}
 
@@ -30,7 +27,6 @@ def row(ident, name, efforts, default_effort, default):
 
 
 def codex(cli, env, cwd, settings):
-    """model/list rows a non-native session accepts: those `debug models --bundled` lists."""
     try:
         out = subprocess.run([cli, "debug", "models", "--bundled"], env=env, cwd=cwd, stdin=subprocess.DEVNULL,
                              capture_output=True, timeout=30, check=True).stdout
@@ -71,7 +67,6 @@ def codex(cli, env, cwd, settings):
 
 
 def claude(cli, env, cwd):
-    """The models of the CLI's initialize reply; its "default" row marks the first row that resolves to the same model."""
     async def listed():
         client = ClaudeCli([cli, *STREAM_ARGS, *ISOLATED_ARGS], env, cwd, lambda _message: None, lambda _failure: None)
         try:
@@ -110,7 +105,6 @@ def acp(command, env, session_meta):
 
 
 def kernel_config(snapshot, kernel, acp_agent=None):
-    """The saved config a session on `kernel` runs with: the main one on the main kernel, else a routed one's."""
     return RuntimeSettings.route({**snapshot, "routes": {"chat": {
         "backend": kernel, "acp_agent": acp_agent, "model": None, "effort": None}}}, "chat")
 
@@ -118,7 +112,7 @@ def kernel_config(snapshot, kernel, acp_agent=None):
 def listing(integration, config):
     try:
         return _listing(integration, config)
-    except (KeyError, TypeError, AttributeError):  # the kernel answered in another form
+    except (KeyError, TypeError, AttributeError):
         raise ValueError("models_unavailable") from None
 
 

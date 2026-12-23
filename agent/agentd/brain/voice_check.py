@@ -1,4 +1,3 @@
-"""Spot assistant-voice replies (AI self-reference) and strip leaks for history replay."""
 import re
 
 _AI = re.compile("|".join((
@@ -9,7 +8,6 @@ _AI = re.compile("|".join((
     r"(?<![a-z0-9])ai\s*として", r"人工知能として", r"(?:大規模)?言語モデルとして",
     r"(?:私|わたし|僕|ぼく)は\s*(?:ai|人工知能|(?:大規模)?言語モデル)(?:です|だ|な|で)",
 )), re.IGNORECASE)
-# Inline markers (brain/markers.py) lead a reply's first line.
 _MARKERS = re.compile(r"(?:\[(?:intent|emotion|point|motion):[^\]\n]*\][ \t]*)*")
 _HEADING = re.compile(r" {0,3}#{1,6}[ \t]+(?=\S)")
 _LIST = re.compile(r"[ \t]*(?:[-*•][ \t]+|\d+\.[ \t]+|\d+、[ \t]*)(?=\S)")
@@ -17,7 +15,6 @@ _SENTENCE = re.compile(r".*?(?:[。！？!?…]+[」』）)\"']*|\.+(?=\s|$)|$)[
 
 
 def _prose(text):
-    """(line, inside code) for each line; fence lines count as code."""
     fenced = False
     for line in text.split("\n"):
         bare = line.lstrip()
@@ -35,7 +32,6 @@ def out_of_voice(text):
 
 
 def for_replay(text):
-    """text without the AI self-reference sentences of its non-code lines."""
     out = []
     for line, code in _prose(text):
         if code:

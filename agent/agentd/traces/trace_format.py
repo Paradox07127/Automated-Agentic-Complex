@@ -1,4 +1,3 @@
-"""T1 trace event format v1: validate one event."""
 import re
 from datetime import datetime
 
@@ -99,7 +98,6 @@ _strs = _each(_str)
 OBSERVED_BY = ("poll", "step", "receipt", "offer", "facing", "panel", "typing")
 SPEECH = {"speech_id": _str, "clause_id": _opt_str}
 SPEECH = {"speech_id": _str, "clause_id": _opt_str}
-# kind -> required attrs; the value checks each one.
 KINDS = {
     "input.received": {"source": _enum("text", "voice", "proactive", "announce", "ritual", "gift", "tap", "background"), "text": _opt_text},
     "context.assembled": {"items": _each(lambda i: _dict(i) and {"type", "observation_id", "at"} <= set(i))},
@@ -151,13 +149,11 @@ KINDS = {
     "behavior.refused_repeats": {"behavior_type": _str, "trigger_event": _opt_str, "reason": _str,
                                  "count": lambda v: _int(v) and v >= 1},
     "behavior.cancelled": {"behavior_id": _str, "behavior_type": _str, "reason": _str, "source": _str},
-    # why: unknown_behavior, after_terminal
     "behavior.unit_state": {"behavior_id": _str, "phase": _str, "applied": _bool, "why": _opt_str},
     "signal.changed": {"source": _enum(*SIGNAL_SOURCES), "key": _str, "value": _signal_value,
                        "revision": _opt_int},
     "stage.changed": {"from": _enum(*STAGES), "to": _enum(*STAGES), "revision": _int},
     "director.level": {"from": _opt_str, "to": _str, "reason": _str},
-    # yaw: her body's
     "glance": {"phase": _enum("start", "over", "skipped"), "window_id": _opt_int,
                "yaw": _opt_number, "reason": _str},
     "pause.changed": {"until": _opt(valid_wall)},
@@ -168,7 +164,6 @@ KINDS = {
                       "behavior_id": _opt_str, "t_s": lambda v: finite_number(v) and v >= 0},
     "motion.blend": {"from": _opt_str, "to": _opt_str, "from_clip": _str, "to_clip": _str, "gap_cm": _opt_number,
                      "blend_s": _opt_number, "skipped": _bool},
-    # attrs.repeats, when present: the identical cycle ends left out before it (traces/motion_lane.py)
     "motion.state": {"origin": _enum("agent", "local", "user"),
                      "phase": _enum("started", "cycle_end", "ended", "expired", "rejected"), "clip": _str,
                      "behavior_id": _opt_str},
@@ -184,7 +179,6 @@ KINDS = {
     "motion.input": {"item": lambda v: _dict(v) and _str(v.get("kind"))},
     "motion.prefs": {"action_switches": _table(_bool), "motion_overrides": _table(_dict)},
     "motion.return": {"row": _opt_str, "away_s": finite_number, "ended": _int, "why": _opt_str},
-    # why: why no look of her own side was asked for
     "motion.panel": {"panel": _str, "open": _bool, "side": _enum("left", "right"), "facing_yaw": _opt_number,
                      "look": _opt_str, "why": _opt_str},
     "user.typing": {},
@@ -211,7 +205,6 @@ KINDS = {
     "motion.published": {"motion_id": _str, "behavior_id": _str, "total_ms": _int},
     "motion.fallback": {"reason": _str},
     "motion.matched": {"action_id": _str, "group": _str, "length_s": _positive, "seconds": _positive, "prompt": _opt_text},
-    # event: the card table game event the look answers
     "face.expression": {"tag": _str, "hold_s": _positive, "fade_s": _positive, "event": _str},
     "gaze.target": {"kind": _enum("user", "own_hand", "room_point"), "duration_s": _positive, "event": _str,
                     "point": _opt(lambda v: _list(v) and len(v) == 3 and all(map(finite_number, v)))},
@@ -246,7 +239,6 @@ FIELDS = {
     "attrs": _dict,
 }
 OPTIONAL_FIELDS = {"t_recv_wall", "duration_ms", "text"}
-# kind -> attrs checked only when present
 OPTIONAL = {
     "judge.decided": {"failure_reason": _enum(*TRACE_FAILURE_REASONS, "decision_failed")},
     "speech.first_audio": {"relay_wait_ms": _int, "relay_prepare_ms": _int, "provider_first_audio_ms": _int},

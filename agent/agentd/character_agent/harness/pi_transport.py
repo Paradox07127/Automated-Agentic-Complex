@@ -1,4 +1,3 @@
-"""Pi's Node SDK behind Agentic Complex's existing private stream/tool IPC contract."""
 import json
 from pathlib import Path
 import queue
@@ -15,18 +14,13 @@ from .transport import (FAILURE_TEXT, LOCAL_REFUSED, HarnessError, ManagedRunner
                         classify_failure, failure_detail, local_refused_port)
 
 RUNNER = Path(__file__).with_name("pi_runner.mjs")
-# pi_runner's result subtype when a run stops at config max_budget_usd or max_turns -> its failure code.
 PI_LIMITS = {"max_budget": "budget_limit", "max_turns": "turn_limit"}
-# classify_failure's own rules, sent with init: pi_runner stops Pi's automatic retry of a failure they give one of `codes`.
-# init adds "local_port", the session's local_refused_port.
 NO_RETRY = {"local": ["local_model_offline", LOCAL_REFUSED.pattern],
             "classes": [[code, list(parts)] for code, parts in FAILURE_TEXT],
             "codes": ["local_model_offline", "model_tools_unsupported"]}
 
 
 def list_models(node, runtime_dir, state_dir, provider):
-    """Pi's offline catalog from a runner of its own: {providers, models of `provider`}; no key, no network.
-    `provider` None lists only the providers."""
     env = pi_runner_environment(state_dir)
     try:
         proc = subprocess.Popen([node, str(RUNNER)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -69,14 +63,11 @@ def list_models(node, runtime_dir, state_dir, provider):
 
 class ManagedPiSession(ManagedRunnerSession):
     UNAVAILABLE = "pi_runtime_unavailable"
-    # It loads Pi's SDK meanwhile; the first query's init builds the session.
     PREWARM_FRAME = False
     RUNNER = RUNNER
-    # () -> the connection's current key, sent with every query.
     credential = None
     # The key the last query carried: the provider may echo it in its error text.
     _sent_key = None
-    # (cancelled=, timeout=) -> whether the compatible API, which it may start, can take the next query.
     service_ready = None
 
     def _queue(self, event, events, proc):
@@ -85,10 +76,8 @@ class ManagedPiSession(ManagedRunnerSession):
             event = dict(event)
             text = event.pop("error_message")
             if event.get("stop_reason") == "length":
-                # A retry hits the same output limit.
                 event.update(error="output_truncated", failure={"code": "output_truncated", "retryable": False})
             elif event.get("subtype") in PI_LIMITS:
-                # The run reached the user's own limit, not the provider's quota.
                 event.update(error=event["subtype"], failure={"code": PI_LIMITS[event["subtype"]], "retryable": False})
             elif event.get("subtype") != "cancelled":
                 # pi-ai writes "<status>: <body>" or "<provider> API error (<status>): <body>"; Anthropic's SDK "<status> <body>".
@@ -100,7 +89,6 @@ class ManagedPiSession(ManagedRunnerSession):
                 failure = classify_failure(event.get("subtype"), errors=[text],
                                            status=int(status.group(1)) if status else None,
                                            auth_source=self.config.auth_source, endpoint=self.config.base_url)
-                # Which service answered: the gateway's address tells its own error from the model's.
                 where = self.config.base_url or "Pi catalog"
                 failure["detail"] = failure_detail(f"{self.config.provider}/{self.config.model} via {where}: {text}", keys)
                 event.update(error=event.get("subtype"), failure=failure)
@@ -133,7 +121,6 @@ class ManagedPiSession(ManagedRunnerSession):
         super()._write(message, proc)
 
     def _command(self):
-        # The runtime directory lets the runner import the SDK before its init arrives.
         return [self.config.node, str(self.RUNNER), self.config.runtime_dir]
 
     def _environment(self):

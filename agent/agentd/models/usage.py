@@ -7,7 +7,7 @@ import time
 from brain.language import localized
 
 TOKENS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
-UNFINISHED = ("incomplete", "failed", "cancelled")  # statuses counted beside calls; "completed" only adds a call
+UNFINISHED = ("incomplete", "failed", "cancelled")
 LONG_PROMPT = 100_000  # prompt tokens (input + cache writes + cache reads) above which the long-prompt rates apply
 # USD per million tokens: https://platform.claude.com/docs/en/about-claude/pricing (read 2026-10-19).
 # (input, 5-minute cache write, 1-hour cache write, cache read, output) for short and long prompts.
@@ -18,12 +18,11 @@ PRICES = {
 BACKGROUND = ("judge", "behavior", "capture_judge", "memory_extract", "observation_interpret", "observation_vision", "proactive_decide", "review", "facing_decide", "observation_brief", "worklog_fast", "worklog_deep", "repeat", "thought", "observation_summary")
 HOUR_CAP = 12
 DAY_CAP = 48
-ATTEMPT_DAYS = 8  # local days of semantic_attempts kept; admission reads only the last hour and today
+ATTEMPT_DAYS = 8
 PURPOSE_CAPS = {"proactive_decide": 10, "memory_extract": 40,
                 "observation_interpret": 240, "observation_vision": 20, "observation_brief": 3,
                 "worklog_fast": 120, "worklog_deep": 38, "repeat": 1, "thought": 120,
                 "observation_summary": 144}
-# Hourly caps of purposes outside the shared HOUR_CAP pool; workers ending together would otherwise spend it.
 OWN_HOUR_CAPS = {"observation_interpret": 30, "worklog_fast": 30, "repeat": 1, "thought": 30, "observation_summary": 12}
 BACKGROUND_DAY_CAP = max(DAY_CAP, sum(PURPOSE_CAPS.get(purpose, DAY_CAP) for purpose in BACKGROUND))
 # Daily reported tokens, cache included, past which no further call starts; about seven briefs.
@@ -76,7 +75,6 @@ def cost(model, usage, at=None):
             + _count(usage, "output_tokens") * out) / 1e6
 
 
-# The near-cap headline by reply language code; "harness" (None) takes the Chinese one.
 NEAR_CAP = {'zh-Hans': {'cost': '今日费用 {used} / {cap}，已到上限的 {percent}%', 'tokens': '今日 Token {used} / {cap}，已到上限的 {percent}%'},
             'en': {'cost': 'Spent today: {used} / {cap}, {percent}% of the daily limit',
                    'tokens': 'Tokens today: {used} / {cap}, {percent}% of the daily limit'},
@@ -86,12 +84,11 @@ NEAR_CAP = {'zh-Hans': {'cost': '今日费用 {used} / {cap}，已到上限的 {
 
 class UsageMeter:
     def __init__(self, db, lock=None, clock=time.time, limits=lambda: NO_LIMITS):
-        """limits() -> the daily caps and the unpriced rate, as in NO_LIMITS."""
         self.db, self.clock, self.limits = db, clock, limits
         self.lock = threading.Lock() if lock is None else lock
-        self.on_near_cap = None  # (headline) once a day, when a call takes the cost or the tokens past 80% of its cap first
-        self._caps = None  # the caps the last recorded call saw: a call after a change warns even when already past 80%
-        self.language = lambda: None  # the reply language code of that headline; None takes the Chinese one
+        self.on_near_cap = None
+        self._caps = None
+        self.language = lambda: None
         self._pruned = None
 
     def record(self, model, call, usage, status="completed", local=False, *, provider=None, channel=None, attempt_id=None,
@@ -166,7 +163,6 @@ class UsageMeter:
             except BaseException:
                 self.db.rollback()
                 raise
-            # Only a recorded call has seen the caps: a refused one leaves the change for the next.
             self._caps = caps
         if watch:
             headline = self._near_cap(before, after, changed)
@@ -249,7 +245,6 @@ class UsageMeter:
         return "usage_cap" if row and row[0] == "usage_cap" and over else None
 
     def today(self):
-        """over_daily_cap: background calls are refused while the foreground still runs."""
         with self.lock:
             total, by_call, by_channel = self._total()
         return {**total, "by_call": by_call, "by_channel": by_channel, "over_daily_cap": self._over(total)}

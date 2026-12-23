@@ -1,4 +1,4 @@
-"""Synchronous facade over a runner process: one caller owns a stream; a separate reader serves its requests."""
+"""One caller owns a stream; a separate reader serves its requests."""
 import contextvars
 from dataclasses import asdict
 import io
@@ -25,15 +25,11 @@ from .profile_cleanup import lock_runner_actor, release_runner_actor, remove_run
 PROTOCOL_VERSION = 1
 # Bytes of one frame: a native image reply must fit the 32 MiB authorized capture payload plus IPC framing.
 MAX_FRAME = 40 * 1024 * 1024
-# Development only: tools/dev/dev_console.py sets it to a JSONL file that gets every frame to and from the runners, with
-# credentials redacted. Unset (the installed app), nothing is recorded.
+# Development only, with credentials redacted; unset, as in the installed app, nothing is recorded.
 FRAME_LOG = os.environ.get("AGENTD_FRAME_LOG")
-# A recorded string longer than this keeps its start and its length: image replies run to megabytes.
 FRAME_LOG_CHARS = 262144
-# A frame log past this many bytes becomes FRAME_LOG + ".1", replacing the one before, and a new file starts.
 FRAME_LOG_BYTES = 64 * 1024 * 1024
 _frame_log_lock = threading.Lock()
-# The thread reaping a closed runner -> its job actor directory, whose next runner waits for it; None outside jobs.
 _reapers = {}
 _reaping_lock = threading.Lock()
 # Seconds; every harness Config's defaults.
@@ -74,8 +70,7 @@ def _cut(text, room):
 
 
 def preview_input(raw):
-    """A runner's tool input as the approval card shows it: over PREVIEW_CHARS, {"truncated": True} with the
-    PREVIEW_KEYS first and whole where they fit, the rest cut to what is left. The call itself still runs with raw."""
+    """Only the card's view is cut: the call itself still runs with raw."""
     if not isinstance(raw, dict) or _size(raw) <= PREVIEW_CHARS:
         return raw
     out = {"truncated": True}
@@ -94,12 +89,10 @@ def join_reapers():
         reaper.join()
 
 
-# The variable that points a kernel at its profile directory: the user's own, or Agentic Complex's with product_login.
 NATIVE_HOME_VAR = {"codex": "CODEX_HOME", "claude": "CLAUDE_CONFIG_DIR"}
 
 
 def without_own_env():
-    """os.environ without agentd's own AGENTD_* and AAC_* variables (AGENTD_HOOK_TOKEN, AAC_CODEX_API_KEY, AAC_TTS_*)."""
     return {key: value for key, value in os.environ.items() if not key.startswith(("AGENTD_", "AAC_"))}
 
 
@@ -120,8 +113,7 @@ def runner_environment(state_dir, *, auth_mode="api_key"):
     return env
 
 
-# Lowercase fragments of each class's error text, in the order they are tried. The text decides before the HTTP status:
-# OpenAI, Kimi and Zhipu send balance, rate limit and overload all as 429.
+# Tried in order, before the HTTP status: OpenAI, Kimi and Zhipu send balance, rate limit and overload all as 429.
 FAILURE_TEXT = (
     ('quota_exhausted', ('insufficient balance', 'insufficient_balance', 'balance is insufficient', 'insufficient credits',
                          'insufficient_quota', 'exceeded_current_quota', 'credit_balance', 'credit balance', 'billing',
@@ -157,7 +149,6 @@ FAILURE_TEXT = (
     ('request_rejected', ('invalid_request', 'invalid request', 'invalid_argument', 'invalid parameter',
                           'invalidparameter', 'invalid format', '参数有误')),
 )
-# Codex app-server codexErrorInfo variants; the connection variants with an HTTP status go by that status.
 CODEX_INFO = {
     'usageLimitExceeded': 'quota_exhausted', 'sessionBudgetExceeded': 'quota_exhausted',
     'apiKeySpendLimitExceeded': 'quota_exhausted', 'projectSpendLimitExceeded': 'quota_exhausted',
@@ -186,7 +177,6 @@ FAILURE_MESSAGES = {
     'timeout': '请求超时，请重试。', 'refusal': '模型拒绝了这次请求，请调整请求内容。',
     'tool_failed': '工具执行失败，请检查操作后重试。', 'unknown': '本次请求失败，请稍后再试。'}
 RETRYABLE = frozenset({'rate_limited', 'provider_overloaded', 'provider_error', 'network', 'timeout'})
-# A refused connect to this machine, with its port, in Node's words.
 LOCAL_REFUSED = re.compile(r"(?:econnrefused|connection refused)\W+(?:127\.\d{1,3}\.\d{1,3}\.\d{1,3}|\[?::1\]?|localhost):(\d{1,5})(?!\d)")
 # Node fetch's whole message for a body the connection cut; "terminated" inside other text is no network word.
 STREAM_TERMINATED = re.compile(r"(?:\w*error: )?terminated")
@@ -211,7 +201,6 @@ def failure_detail(text, secrets=()):
 
 
 def local_refused_port(endpoint):
-    """The port of `endpoint`, a model API URL, as text when it is on this machine; None otherwise."""
     if not endpoint or not is_loopback(endpoint):
         return None
     parts = urlsplit(endpoint)
@@ -219,9 +208,6 @@ def local_refused_port(endpoint):
 
 
 def classify_failure(reason=None, errors=None, status=None, codex_info=None, auth_source=None, endpoint=None):
-    """{code, retryable, public_message, detail?}: detail is `errors` as failure_detail gives it. A rejected
-    credential is auth_expired on a sign-in and credentials_rejected on an API key (auth_source "api_key").
-    endpoint: the model API URL the run called; local_model_offline needs a refused connect to it on this machine."""
     info = codex_info
     if isinstance(info, dict):
         info, details = next(iter(info.items()), (None, {}))
@@ -284,7 +270,6 @@ def cancelled_now(value):
 
 class ManagedRunnerSession:
     CLOSE_WAIT = 1
-    # How long steer() waits for the runner's steer_result.
     STEER_WAIT = 5
     # Seconds without a stdout frame during an active stream while no tool/permission call is running.
     STREAM_IDLE_TIMEOUT = 120.0
@@ -311,9 +296,7 @@ class ManagedRunnerSession:
         self._first_query = True
         self._ready = None
         self._idle_timer = None
-        # (frame type, run id, request id) of this runner's tool and permission requests: one asked twice acts once.
         self._seen = set()
-        # steer_id -> [event set when the runner answers, its steer_result frame].
         self._steers = {}
         self.session_id = None
 
@@ -345,7 +328,6 @@ class ManagedRunnerSession:
         return writer
 
     def _queue(self, event, events, proc):
-        """events: the queue of proc, the runner the event came from, which a full queue ends."""
         try:
             events.put(event, timeout=0.2)
         except queue.Full:
@@ -389,7 +371,6 @@ class ManagedRunnerSession:
         finally:
             self._queue({"type": "eof"}, events, proc)
             with self._state_lock:
-                # A runner that ended between turns; while it starts or runs a turn, its caller closes it.
                 if self._proc is proc and self._active is None and self._ready is not None:
                     self.close()
 
@@ -478,7 +459,6 @@ class ManagedRunnerSession:
                     option_id = self.permission_handler(request)
                 except Exception as error:
                     logging.getLogger(__name__).warning("approval card failed: %s", type(error).__name__)
-            # (None, message): a deny agentd decided itself, with the reason the model reads.
             if isinstance(option_id, tuple):
                 option_id, message = option_id
             if not self._current(active, generation) or cancelled_now(active["cancel_signal"]) \
@@ -498,7 +478,6 @@ class ManagedRunnerSession:
         return env
 
     def _spawn(self, system_prompt):
-        """A new runner for this session; system_prompt None marks one prewarm started, which awaits its init."""
         state_dir = Path(self.config.state_dir).absolute()
         with _reaping_lock:
             pending = [reaper for reaper, actor in _reapers.items() if actor == state_dir]
@@ -547,7 +526,6 @@ class ManagedRunnerSession:
         if proc is None:
             self.close()
             proc = self._spawn(system_prompt)
-        # Until its ready frame is published the runner is provisional: any failure closes it.
         try:
             self._write({"type": "init", "config": self.config.wire(), "system_prompt": system_prompt,
                          "tools": self.tool_definitions}, proc)
@@ -561,7 +539,6 @@ class ManagedRunnerSession:
                     continue
                 if event["type"] == "ready":
                     with self._state_lock:
-                        # A close() during the wait has already let this runner go.
                         if self._proc is not proc:
                             raise HarnessError("runner_not_running")
                         self._ready = event
@@ -578,12 +555,10 @@ class ManagedRunnerSession:
 
     @property
     def running(self):
-        """Whether its runner still holds the conversation: one that ended (idle, or its CLI did) starts anew."""
         with self._state_lock:
             return self._ready is not None and self._proc is not None and self._proc.poll() is None
 
     def prewarm(self):
-        """Start the runner and, with PREWARM_FRAME, its CLI; the first query's init does the rest."""
         if not self._stream_lock.acquire(blocking=False):
             return
         try:
@@ -634,7 +609,6 @@ class ManagedRunnerSession:
             started = True
             with self._state_lock:
                 active["last_frame_at"] = time.monotonic()
-                # An interrupt() before the query was written reached a runner with no run to stop.
                 late, proc = active["cancelled"] and self._active is active, self._proc
             if late and proc is not None:
                 self._send_control({"type": "interrupt", "run_id": run_id}, proc)
@@ -793,7 +767,6 @@ class ManagedRunnerSession:
                 del _reapers[threading.current_thread()]
 
     def close(self):
-        """Send the runner its close frame and reap it on a separate thread; the caller does not wait."""
         with self._state_lock:
             self._cancel_idle()
             proc, self._proc = self._proc, None

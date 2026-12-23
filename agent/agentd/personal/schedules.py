@@ -70,7 +70,6 @@ def next_run(trigger, after):
 
 
 def _occurrence(item, due_at):
-    """The run id of a calendar schedule's local day: one claim per schedule, local date and time."""
     return hashlib.sha256(json.dumps([item['schedule_id'], time.strftime('%Y-%m-%d', time.localtime(due_at)),
                                       item['trigger']['at']]).encode()).hexdigest()
 
@@ -83,7 +82,6 @@ def _row(row):
 
 
 def _checked(title, instruction, trigger):
-    """The trigger as validate_trigger returns it."""
     if not 1 <= len(title.strip()) <= 200 or not 1 <= len(instruction.strip()) <= 8000:
         raise ValueError('invalid_schedule')
     return validate_trigger(trigger)
@@ -93,18 +91,17 @@ class Schedules:
     def __init__(self, db, lock=None, clock=time.time):
         self.db, self.clock = db, clock
         self.lock = threading.RLock() if lock is None else lock
-        self.revision = 0  # counts this store's writes
+        self.revision = 0
         self._next = None  # next_due()'s answer until a write; None: not known
         self._offset = None  # the UTC offset the plans were made in; None: not checked since start
         self._zoned = None  # when the time zone was last reread; None: not since start
-        self.settled = set()  # run_ids whose result was told or redacted
+        self.settled = set()
 
     def _changed(self):
         self.revision += 1
         self._next = None
 
     def _plan(self, item, after):
-        """next_run after after, past the local occurrences claimed already."""
         while True:
             at = next_run(item['trigger'], after)
             if at is None or self.db.execute('SELECT 1 FROM schedule_runs WHERE run_id=?',
@@ -113,7 +110,6 @@ class Schedules:
             after = at
 
     def _rezone(self, now):
-        """Plans each schedule in the current zone at the first check and when the UTC offset changed."""
         if self._zoned is None or abs(now - self._zoned) >= ZONE_CHECK:
             self._zoned = now
             reread_timezone()
@@ -123,7 +119,7 @@ class Schedules:
         self._offset = offset
         for item in self._items(' WHERE enabled=1 AND next_run_at IS NOT NULL'):
             if item['next_run_at'] <= now and next_run(item['trigger'], item['next_run_at'] - 1) == item['next_run_at']:
-                continue  # an occurrence here still: it runs late or is recorded missed
+                continue
             due = self._plan(item, now)
             if due != item['next_run_at']:
                 self._changed()
@@ -163,7 +159,6 @@ class Schedules:
         return self.get(ident)
 
     def update(self, ident, changes, *, expected=None):
-        """expected: field -> value the caller last saw; schedule_changed when any differs now."""
         if not changes:
             raise ValueError('invalid_schedule')
         with self.lock, self.db:
@@ -179,7 +174,6 @@ class Schedules:
             due = self._plan({**item, 'trigger': trigger}, now) if item['enabled'] else None
             if trigger == saved['trigger'] and item['enabled'] == saved['enabled']:
                 due = item['next_run_at']
-            # The first enable accepts it for good: a paused accepted proposal is no proposal any more.
             accepted = saved['accepted_at'] if saved['accepted_at'] is not None or not item['enabled'] else now
             self.db.execute('UPDATE schedules SET title=?,instruction=?,trigger_kind=?,trigger_json=?,enabled=?,next_run_at=?,'
                             'updated_at=?,conversation_id=?,scope_id=?,accepted_at=? WHERE schedule_id=?',
@@ -208,7 +202,7 @@ class Schedules:
     def _claim_due(self, item, now, missed):
         due_at = item['next_run_at']
         run = self._claim(item, due_at, now, run_id=_occurrence(item, due_at), missed=missed)
-        if run is None:  # its local occurrence was claimed already
+        if run is None:
             self._changed()
             self._advance(item, now)
         return run
@@ -227,7 +221,6 @@ class Schedules:
             return [run for run in runs if run and now - run['due_at'] <= GRACE]
 
     def skip_missed(self, since):
-        """Records what came due from since until now as missed, unrun, and plans the next one."""
         now = self.clock()
         with self.lock, self.db:
             for item in self._items(' WHERE enabled=1 AND next_run_at BETWEEN ? AND ?', since, now):

@@ -1,6 +1,4 @@
-"""Which session her body follows and the state it shows of it; the registry keeps its own raw focus for her face."""
-
-ACCOMPANY = ("thinking", "running_tool", "compacting", "subagent", "background")  # one pose: a change within it is none
+ACCOMPANY = ("thinking", "running_tool", "compacting", "subagent", "background")
 ATTEND = ("awaiting_approval", "awaiting_input", "error", "done")
 NEEDS_USER = ("awaiting_approval", "awaiting_input", "error")
 FAMILIES = {**{state: "accompany" for state in ACCOMPANY}, **{state: "attend" for state in ATTEND}}
@@ -13,15 +11,13 @@ class SessionFocus:
     """Called under the registry's lock."""
 
     def __init__(self):
-        self._key = None  # display_session of the hook session she follows
-        self._busy = {}  # display_session -> clock time its run in ACCOMPANY began
-        self._tool = {}  # display_session -> clock time its run of running_tool began
-        # {session, pose, state, since}: what her body shows, and what waits to replace it
+        self._key = None
+        self._busy = {}
+        self._tool = {}
         self._shown = self._pending = None
         self.view = self._facts(None, "idle", "idle")
 
     def update(self, rows, role, now):
-        """rows: display_session -> (state, priority, since); role: the registry's focus while her own run holds it."""
         states = {name: row[0] for name, row in rows.items()}
         if role is not None:
             states[role["display_session"]] = role["state"]
@@ -37,7 +33,6 @@ class SessionFocus:
         return self.view
 
     def _choose(self, rows, now):
-        """The current one while busy or needing the user, else one needing the user, else the longest busy."""
         def rank(name):
             return rows[name][1], -rows[name][2]
 
@@ -55,7 +50,6 @@ class SessionFocus:
         return min(ready, key=self._busy.get) if ready else current
 
     def _settle(self, session, state, now):
-        """What needs the user shows at once; another state once it held SETTLE and the shown one MIN_HOLD."""
         if session is None or state == "idle":
             self._shown = self._pending = None
             return "idle"

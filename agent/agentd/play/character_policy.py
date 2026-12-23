@@ -1,49 +1,41 @@
-"""Her choices at the table of twenty-one. The game's own AI players decide on its server and publish no rules; these
-follow what their play shows (a stand once the next draw busts about half the time, a draw while a relic still saves a
-bust) and, in the shop, the players' own advice (raise the cap first, then build on one family of relics).
-
-view: blackjack.Game._view."""
 from play.relics import number_card
 from play.shop import HIT, KINGDOM_CAP, PACKS, STAND, SUITS, card_points, full
 
 STAND_BUST_P = 0.5
-SAVERS = ("R96", "R55")  # relics that save one bust a round: she draws while one is unused and can save the draw
+SAVERS = ("R96", "R55")
 STEP_S = (0.8, 1.5)  # seconds before each shop step
 READY_S = (2.0, 6.0)  # seconds from the shop's opening to her being ready
-TIER_A = ("R35", "R32", "R99", "R96", "R91", "R92", "R31", "R36")  # cap and extra points first
+TIER_A = ("R35", "R32", "R99", "R96", "R91", "R92", "R31", "R36")
 FAMILIES = {"seven": ("R51", "R52", "R53", "R54", "R55", "R56"),
             "portrait": ("R41", "R42", "R43", "R44", "R45", "R46", "R47"),
             "suit": ("R71", "R72", "R73", "R74", "R75", "R76", "R77"),
             "color": ("R81", "R82", "R83", "R84", "R85", "R86", "R87"),
             "deck": ("R61", "R62", "R63", "R64", "R65", "R66"),
-            "hand": ("R23", "R25", "R24", "R27", "R21", "R26")}  # the game's genres, each by her liking
-FAMILY_FROM = 2  # relics of one family she owns before she prefers it
+            "hand": ("R23", "R25", "R24", "R27", "R21", "R26")}
+FAMILY_FROM = 2
 TIER_B = ("R25", "R23")
 TIER_C = ("R93", "R94", "R98", "R81")
-NEVER = ("R22", "R34")  # in two seats they help the other side
-CHANGE_GOLD = 4  # gold she needs before a card change
-CHANGE_PICKS = ("rewind", "colorful")  # the enhancements she gives with a card change
-SUIT_FAMILIES = ("suit", "color")  # the families a colorful card counts in: hers give colorful first
+NEVER = ("R22", "R34")
+CHANGE_GOLD = 4
+CHANGE_PICKS = ("rewind", "colorful")
+SUIT_FAMILIES = ("suit", "color")
 PACK_GAP = 7  # the gap to the cap at which she judges a pack card: the gap the game's AI players stood at
 
 
 def drawn(card, side):
-    """(points, cap raise) the card brings side when drawn: R32 adds 10 to a number card, R36 raises the cap by 4 at a
-    number card of 8 or more, a kingdom card by KINGDOM_CAP."""
+    """R32 adds 10 to a number card; R36 raises the cap by 4 at 8 or more, a kingdom card by KINGDOM_CAP."""
     number, owned = number_card(card), side["relics"]
     return (card_points(card["rank"]) + 10 * (number and "R32" in owned),
             4 * (number and card["rank"] >= 8 and "R36" in owned) + KINGDOM_CAP * (card["enh"] == "kingdom"))
 
 
 def bust_p(now, cap_after, pile, side):
-    """The chance that the next draw from pile takes now points over cap_after, as drawn() counts each card for side."""
     if not pile:
         return 1.0
     return sum(now + gain > cap_after + raised for gain, raised in (drawn(card, side) for card in pile)) / len(pile)
 
 
 def next_cap(cap, owned):
-    """Her cap once she has drawn: R35 lowers it and R22 raises it at each of her draws."""
     return cap - 5 * ("R35" in owned) + 2 * ("R22" in owned)
 
 
@@ -93,9 +85,6 @@ def _packs_for(mine, deck):
 
 
 def shop_steps(view, rng):
-    """Her steps on this shelf, each {"action", "slot"?, "after_s"}: relics by rank while gold allows, a free refresh
-    when the shelf has nothing of tier A or B (then she plans again), a pack of her family, an enhancement change; then
-    finish."""
     side, shop = view["side"], view["shop"]
     gold, owned, slots = side["gold"], list(side["relics"]), shop["slots"]
     discount = any(slot["kind"] == "relic" and slot["price"] < slot["full_price"] for slot in slots)
@@ -143,7 +132,6 @@ def _timed(steps, rng):
 
 
 def answer(view, pending):
-    """Her answer to the choice waiting, in the shape POST /play/blackjack/shop's pick takes."""
     side, kind = view["side"], pending["kind"]
     if kind == "peek":
         brought = [drawn(card, side) for card in pending["offer"]]

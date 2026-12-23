@@ -1,4 +1,3 @@
-"""Companion feed: numbered announce / line / request events for the shell."""
 from collections import deque
 import secrets
 import threading
@@ -9,7 +8,7 @@ class Feed:
         self.cv = threading.Condition()
         self.items = deque(maxlen=size)
         self.seq = 0
-        self.stream_epoch = secrets.token_hex(4)  # names this buffer in `<stream_epoch>-<seq>` cursors
+        self.stream_epoch = secrets.token_hex(4)
 
     def publish(self, event, data):
         """event None: the item is {seq, data} with data kept as given (C2 speech lines carry their own seq)."""
@@ -22,7 +21,6 @@ class Feed:
             return item
 
     def reset(self):
-        """Drops every item under a new stream_epoch; seq keeps counting for the streams still open."""
         with self.cv:
             self.items.clear()
             self.stream_epoch = secrets.token_hex(4)
@@ -44,7 +42,6 @@ class Feed:
             return [item for item in self.items if item["seq"] > seq]
 
     def wait(self, seq, timeout):
-        """Until an item after seq is held, at most timeout."""
         with self.cv:
             if not self.items or self.items[-1]["seq"] <= seq:
                 self.cv.wait(timeout)

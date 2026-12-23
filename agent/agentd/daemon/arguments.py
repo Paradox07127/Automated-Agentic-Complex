@@ -15,11 +15,9 @@ from infra.urls import api_url_problem
 from observation.privacy import saved_settings
 from voice.voice_provider import SERVICES
 
-# C9 `--describe`: the contract versions this agentd implements
 DESCRIBE = {"component": "agentd", "c1_contract": "v2.6", "c6_contract": C6_CONTRACT, "c8_protocol": C8_PROTOCOL,
             "c9_contract": "v1"}
 
-# --<id>-url, --<id>-ssh-host, --<id>-ensure-host and --<id>-ensure-script of each service that can run elsewhere.
 REMOTE = {"tts": "remote TTS service", "tts_api": "GPT-SoVITS /tts service",
           "tts_openai": "OpenAI-compatible speech service", "tts_breeze": "Breeze server",
           "motion": "motion generation service", "mocap": "video mocap service",

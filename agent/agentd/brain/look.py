@@ -1,4 +1,3 @@
-"""「让她看看」: the error context the user chooses to share, masked, and her one call that explains it."""
 import ipaddress
 from pathlib import Path
 import re
@@ -15,7 +14,6 @@ ADDRESS = "[已遮蔽:地址]"
 _HOME = re.compile(r"(?<![A-Za-z0-9_.~-])/(?:Users|home)/[^/\\\s\"'<>:]+|(?i:\b[A-Z]:[\\/]+Users[\\/]+)[^/\\\s\"'<>:]+")
 _IPV4 = re.compile(r"(?<![0-9.])(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}"
                    r"(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(?!\.?[0-9])")
-# A candidate must stand alone: `Foo::bar` and `12:30:45` are no addresses.
 _IPV6 = re.compile(r"(?<![\w:.])(?=[0-9A-Fa-f:]*[0-9A-Fa-f])[0-9A-Fa-f:]*:[0-9A-Fa-f:]*(?![\w:])")
 INSTRUCTIONS = (
     "<look>\nThe app reported an error, and the user chose to show it to you together with the context in "
@@ -34,7 +32,6 @@ def _address(match):
 
 
 def redact_look(egress, text):
-    """text with egress.observed's masks, the home directory as `~` and IP addresses masked."""
     text = egress.observed(text)
     home = str(Path.home())
     if len(home) > 1:
@@ -45,12 +42,10 @@ def redact_look(egress, text):
 
 
 def entry(code):
-    """The error table's row for code; a row ending in `_` stands for every code that starts with it."""
     return ERRORS.get(code) or next((row for key, row in ERRORS.items() if key.endswith("_") and code.startswith(key)), None)
 
 
 def preview(server, body):
-    """(status, reply) of POST /say/look/preview; no model call."""
     if not body["code"] or len(body["records"]) > RECORDS_MAX:
         return 400, {"error": "invalid_request"}
     code, row = body["code"], entry(body["code"])
@@ -84,7 +79,6 @@ def check(value):
 
 
 def ask(semantic, egress, body):
-    """(status, reply) of POST /say/look: what the user kept is masked again here."""
     items = body["items"]
     if not body["code"] or len({i["id"] for i in items}) != len(items):
         return 400, {"error": "invalid_request"}

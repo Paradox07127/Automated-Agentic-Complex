@@ -90,7 +90,6 @@ def grid(lines, frame, *, anchors=None):
     for i, headers in ((i, part) for i, row in enumerate(rows[:-2]) for part in _sections(row)):
         if not 2 <= len(headers) <= 18:
             continue
-        # Ignore only bands completely outside the header span: holes inside stay significant.
         start, stop = headers[0].x, headers[-1].x + headers[-1].w
         area = [(j, band) for j, band in enumerate(rows[i+1:], i+1)
                 if any(c.x < stop and c.x + c.w > start for c in band)]
@@ -212,7 +211,6 @@ def corroborate(data, positions, controls, frame):
 
 
 def reconcile(data, text):
-    """A focused field can corroborate visible OCR cells, never add off-screen rows."""
     if len(data[0]) < 3 or not text or len(text) > 24000:
         return data
     lines = [row.split() for row in text.replace("\\n", "\n").replace("\\t", " ").splitlines()]
@@ -261,7 +259,6 @@ def focus_rows(data, goal):
             if not value or value.casefold() in names:
                 continue
             if value.isascii():
-                # Do not treat a number inside an identifier, an article or a single-digit count as a filter.
                 if len(value) == 1 and headers[col].casefold() not in goal.casefold():
                     continue
                 sign = r"(?<![\-−.])" if _numeric(value) else ""
@@ -270,7 +267,6 @@ def focus_rows(data, goal):
                 literal = (len(value) > 1 or len({r[col] for r in body}) == len(body)) and value in rest
             if literal:
                 matches.add((col, value.casefold()))
-    # "for North", "North 的": a qualifier that names no header and no value cannot be dropped.
     words = re.findall(r"\b(?:for|of)\s+(?:the\s+)?([^\s,，.。?？!！]+)", goal, re.I) + \
         re.findall(r"(?<![^\s\d,，.。?？!！的の])([^\s\d,，.。?？!！的の]+)\s*(?:的|(?<![こそあど])の)", goal)
     known = names | {value for _, value in matches}
@@ -360,7 +356,6 @@ def resolve(data, args, goal):
     if explicit and columns != [explicit[1]]:
         return None
     if expected and op != expected[0]:
-        # Complete an explicit summary of one column. Never switch one computation to another.
         if op != "select" or len(columns) != 1 or expected[0] not in ("sum", "average"):
             return None
         op = expected[0]

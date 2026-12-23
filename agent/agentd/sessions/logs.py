@@ -1,5 +1,4 @@
-"""The Claude Code transcripts and Codex rollouts tailed as hook-shaped events, and the names /rename gave the sessions.
-Offsets, per-file state and the names live in memory only and go with stop()."""
+"""Offsets, per-file state and the names live in memory only and go with stop()."""
 from collections import OrderedDict
 import json
 import logging
@@ -18,9 +17,9 @@ from sessions.tail import TICK_S, Tailer
 log = logging.getLogger(__name__)
 
 ACTIVE_S = 300.0  # a file unchanged this long is stat'ed only by the directory scan again
-MAPPERS = 64  # transcripts whose mapper state is kept, the latest used; an older one read again starts afresh
+MAPPERS = 64
 META_MAX = 1 << 20  # bytes of a rollout's first line read for its session_meta
-INDEX = "session_index.jsonl"  # Codex's thread names, in its home
+INDEX = "session_index.jsonl"
 
 
 def codex_home():
@@ -28,13 +27,11 @@ def codex_home():
 
 
 class _FileTailer(Tailer):
-    """A Tailer of the one file named pattern right in each root."""
-
     def _scan(self, directory, fresh, found, listed, failed):
         path = os.path.join(directory, self._pattern)
         try:
             mode = os.lstat(path).st_mode
-        except FileNotFoundError:  # a missing directory too: listed and empty
+        except FileNotFoundError:
             listed.add(directory)
             return
         except OSError:
@@ -52,23 +49,20 @@ def _thread(target):
 
 
 class SessionLogs:
-    """Calls on_event(event, payload) for each event the session logs gain while started. start() reads every file
-    present then from its end, and the /rename names in it once its first new line comes."""
-
     def __init__(self, on_event, clock=time.monotonic, stat=os.stat, spawn=_thread, hides=lambda source, name: False):
         self._on_event = on_event
-        self._hides = hides  # (source, name) -> whether the blacklist hides a session /rename gave that name
+        self._hides = hides
         self._clock, self._stat, self._spawn = clock, stat, spawn
         self._lock = threading.Lock()
         self._tailers = []
-        self._claude, self._codex = OrderedDict(), OrderedDict()  # path -> ClaudeLog / CodexLog, latest used last
-        self._titles = {}  # (source, session id) -> the name /rename gave it, kept only while titles_allowed()
+        self._claude, self._codex = OrderedDict(), OrderedDict()
+        self._titles = {}
         self._titles_allowed = lambda: False
-        self._hidden = set()  # (source, session id) of the sessions hide() was called for
+        self._hidden = set()
         self._found = []
         self._generation = 0
         self._threaded = False
-        self._thread = None  # the polling thread
+        self._thread = None
         self._stopped = threading.Event()
 
     @property
@@ -80,7 +74,6 @@ class SessionLogs:
             return self._titles.get((source, session_id))
 
     def forget_titles(self):
-        """Forgets the /rename names; a session the blacklist hides by its name stays hidden."""
         with self._lock:
             for (source, session_id), name in self._titles.items():
                 if self._hides(source, name):
@@ -158,7 +151,7 @@ class SessionLogs:
         if mapper is None:
             mapper = ClaudeLog(agent_id_of(path))
             remember(self._claude, path, mapper, MAPPERS)
-            if mapper.agent_id is None:  # a file first seen part way through: the names written before
+            if mapper.agent_id is None:
                 for earlier in _names(path, b'"custom-title"', custom_title):
                     self._named("claude", *earlier)
         named = custom_title(record)
@@ -176,10 +169,9 @@ class SessionLogs:
             mapper = CodexLog()
             remember(self._codex, path, mapper, MAPPERS)
             if record.get("type") != "session_meta":
-                # A file first seen part way through: its session_meta is its first line.
                 mapper.feed(_first_line(path))
         found = mapper.feed(record)
-        if first and mapper.session_id is not None:  # the name the index gave its thread before the file was read
+        if first and mapper.session_id is not None:
             for earlier in _names(os.path.join(os.path.expanduser(codex_home()), INDEX), b'"thread_name"', thread_name):
                 if earlier[0] == mapper.session_id:
                     self._named("codex", *earlier)

@@ -1,4 +1,3 @@
-"""AgentEvent v2 and hook payload normalizers for Claude Code and Codex."""
 from dataclasses import asdict, dataclass
 import hashlib
 import itertools
@@ -40,7 +39,6 @@ _CODEX_KINDS = {
 
 _INPUT_NOTIFICATIONS = ("idle_prompt", "elicitation", "agent_needs_input")
 
-# Card summary caps: a command stays readable up to a long one-liner; other input is a glance.
 TEXT_MAX = 2000
 JSON_MAX = 200
 TARGET_MAX = 40
@@ -66,9 +64,9 @@ class AgentEvent:
     tool_fp: str | None = None
     digest: str | None = None
     tool_summary: str | None = None
-    tool_target: str | None = None  # the session card's short action object, see tool_target()
-    origin: dict | None = None  # where the session runs, from the command hook forwarder
-    suggestions: list | None = None  # Claude's offered permission updates, rebuilt as session-only allows
+    tool_target: str | None = None
+    origin: dict | None = None
+    suggestions: list | None = None
     summary_truncated: bool = False
     summary_length: int = 0
     content_preview: str | None = None
@@ -143,7 +141,7 @@ def _program(command, posix):
     try:
         # PowerShell and cmd keep a backslash, which a POSIX shell reads as an escape
         words = shlex.split(command, posix=posix)
-    except ValueError:  # an unclosed quote
+    except ValueError:
         words = command.split()
     for word in words:
         if not ASSIGNMENT.match(word):
@@ -166,8 +164,7 @@ def tool_target(tool_name, tool_input):
         if description:
             return _clip(description, TARGET_MAX)
         command = _command_field(tool_input) if command_text(tool_input) else None
-        # An argv list runs its first item as is; a string goes through a shell first, Claude Code's Bash a POSIX
-        # one (Git Bash on Windows).
+        # An argv list runs its first item as is; a string goes through a shell, Claude Code's Bash a POSIX one.
         posix = lowered == "bash" or CODEX_SHELL_POSIX
         program = (PurePath(command[0]).name if isinstance(command, list)
                    else _program(command, posix=posix) if command else None)
@@ -187,12 +184,10 @@ def tool_target(tool_name, tool_input):
     return None
 
 
-COMPUTER_USE_TOOLS = "mcp__computer-use__"  # Claude Code's built-in computer-use MCP server
+COMPUTER_USE_TOOLS = "mcp__computer-use__"
 
 
 def computer_use_app(tool_name, tool_input):
-    """The app a Claude Code computer-use call acts on, a display name or a bundle id. Codex's names its app only inside
-    the JavaScript it runs, so it has none."""
     if not tool_name or not tool_name.startswith(COMPUTER_USE_TOOLS) or not isinstance(tool_input, dict):
         return None
     app = _text(tool_input, "app")
@@ -255,7 +250,6 @@ def _build(source, payload, kind, now):
 
 
 def _suggestion(raw):
-    """One PermissionUpdate with only its known fields and destination "session"; None to drop it."""
     if not isinstance(raw, dict):
         return None
     kind = raw.get("type")

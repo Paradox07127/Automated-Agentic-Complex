@@ -16,12 +16,10 @@ def _window_id(value):
 
 
 def _incomplete(error):
-    """The error body of a delete that left a file behind."""
     return {"error": "delete_incomplete", "detail": f"{type(error).__name__}: {error}"[:DETAIL_MAX]}
 
 
 def _add_guide_actions(server, turns):
-    """Gives each of turns that ran guide actions its `guide_actions`."""
     store = getattr(getattr(server, "character_agent", None), "store", None)
     if store is None or not turns:
         return

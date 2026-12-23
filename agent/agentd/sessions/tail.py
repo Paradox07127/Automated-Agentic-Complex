@@ -1,7 +1,3 @@
-"""Poll-based incremental reader of the JSONL files under a set of roots.
-
-A file present at the first scan, or put in place of one, is read from its end; one that appears later is read from its
-start. A directory that cannot be listed keeps what was known under it."""
 import fnmatch
 import os
 import time
@@ -25,11 +21,7 @@ class _File:
 
 
 class Tailer:
-    """Calls on_line(path, line) for every complete line (bytes, without its b"\\n") appended to a file under roots.
-
-    pattern is matched against file names at any depth; no symlink below a root is followed. Every tick stats the files
-    changed within active_window_s; the others only the scan every DISCOVER_S. A file is open only while it is read (an
-    open handle on Windows keeps the CLI from renaming or deleting its log). One that shrinks is read again from 0."""
+    """A file is open only while it is read: an open handle on Windows keeps the CLI from renaming or deleting its log."""
 
     def __init__(self, roots, pattern, active_window_s, on_line, clock=time.monotonic, stat=os.stat):
         self._roots = list(roots)
@@ -39,8 +31,8 @@ class Tailer:
         self._clock = clock
         self._stat = stat
         self._files = {}
-        self._listed = set()  # directories listed at the last scan, or kept from an earlier one
-        self._known = set()  # paths seen under them
+        self._listed = set()
+        self._known = set()
         self._discover_at = None
 
     def stop(self):
@@ -59,7 +51,7 @@ class Tailer:
                 self._check(path, entry, now)
 
     def _discover(self, now, seen):
-        found, listed, failed = {}, set(), set()  # found: path -> whether it appeared after an earlier scan
+        found, listed, failed = {}, set(), set()
         for root in self._roots:
             self._scan(os.path.realpath(os.path.expanduser(root)), False, found, listed, failed)
         kept = lambda path: any(path == d or path.startswith(d + os.sep) for d in failed)  # noqa: E731
@@ -88,7 +80,7 @@ class Tailer:
     def _scan(self, directory, fresh, found, listed, failed):
         try:
             entries = list(os.scandir(directory))
-        except FileNotFoundError:  # listed and empty: what appears there later is new
+        except FileNotFoundError:
             listed.add(directory)
             return
         except OSError:

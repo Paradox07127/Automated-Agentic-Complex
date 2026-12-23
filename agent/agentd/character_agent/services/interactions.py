@@ -1,4 +1,3 @@
-"""The app's own question and approval cards."""
 import json
 import threading
 import time
@@ -21,14 +20,12 @@ ASK_TOOL = {'name':'ask_user','description':'Show the user a question card and e
                 'items':{'type':'object','properties':{'label':{'type':'string','maxLength':200,'description':'Short answer text.'},
                     'description':{'type':'string','maxLength':500,'description':'Optional one-line explanation of this option.'}},'required':['label'],'additionalProperties':False}}},
             'required':['id','question'],'additionalProperties':False}}},'required':['questions'],'additionalProperties':False}}
-# The approval card's question and option labels by reply language code; None takes the Chinese ones.
 APPROVAL_QUESTION = {'zh-Hans': '是否允许这一次操作？', 'en': 'Allow this operation this time?', 'ja': '今回のこの操作を許可しますか？'}
 APPROVAL_OPTIONS = {
     'zh-Hans': {'allow': '允许', 'allow_session': '本对话都允许', 'deny': '拒绝'},
     'en': {'allow': 'Allow', 'allow_session': 'Allow for this conversation', 'deny': 'Deny'},
     'ja': {'allow': '許可', 'allow_session': 'この会話では常に許可', 'deny': '拒否'},
 }
-# The approval decision each option label answers with.
 APPROVAL_LABELS = {label: decision for labels in APPROVAL_OPTIONS.values() for decision, label in labels.items()}
 
 
@@ -38,7 +35,7 @@ class InteractionService:
         self.wait_seconds=wait_seconds
         self.resume,self.waiting=resume,waiting
         self.live={};self.stopped=threading.Event()
-        self.session_grants={}  # process-local: (conversation/turn owner, server, tool) -> catalog, configuration and approval
+        self.session_grants={}
         with self.lock:
             self.db.execute("UPDATE character_interactions SET state='expired',data=NULL WHERE kind='approval' AND state='pending'")
             self.db.execute("UPDATE character_interactions SET state='answered',revision=revision+1,generation=generation+1 WHERE state='resuming'")
@@ -79,7 +76,6 @@ class InteractionService:
         return [q['question'] for row in rows for q in json.loads(row[0])['questions']]
 
     def pending_approvals(self, character_id=None):
-        """The approval cards waiting for the user, oldest first: run_id, title and waited_s."""
         with self.lock:
             now=self.clock()
             rows=self.db.execute("SELECT run_id,data,created_at FROM character_interactions WHERE kind='approval' "
@@ -141,18 +137,15 @@ class InteractionService:
             if expired:self.emit({'request_id':ident,'kind':'approval','state':'expired'})
 
     def catalog_changed(self,server,catalog):
-        """The grants given under another catalog of server end."""
         with self.lock:
             self.session_grants={key:value for key,value in self.session_grants.items()
                                  if key[1]!=server or value['catalog']==catalog}
 
     def _grant_owner(self,run_id):
-        """Whose session grants a run shares: its conversation's, else its own."""
         run=self.store.get(run_id)
         return ('conversation',run['conversation_id']) if run and run['conversation_id'] else ('run',run_id)
 
     def approve(self,run_id,preview,*,language=None,**context):
-        """language: the reply language code for the card's question."""
         preview_digest=digest(preview)
         single_only=context.pop('single_only',False)
         question=localized(APPROVAL_QUESTION, language)
@@ -221,7 +214,6 @@ class InteractionService:
         except ValueError as error:
             if str(error) != 'character_busy':
                 raise
-            # The answer is committed; the page's Continue sends it once the other turn is over.
             busy = {'resume_required':True, 'resume_reason':'character_busy'}
         result = self.get(ident) or receipt
         return {**result, 'answer':receipt['answer'], 'resume_required':result['state']=='answered', **busy}
@@ -251,8 +243,6 @@ class InteractionService:
         self.emit({'request_id':ident,'kind':row['kind'],'state':'dismissed'})
 
     def retire_questions(self, job_id, *, keep_run=None):
-        """Closes the job's questions still waiting: it went on without them, or ended. keep_run: the run it went on in,
-        whose questions stay."""
         with self.lock:
             ids=[r[0] for r in self.db.execute("SELECT request_id FROM character_interactions WHERE kind='question' "
                 "AND state IN ('pending','answered') AND json_extract(data,'$.job_id')=? AND run_id IS NOT ?",(job_id,keep_run))]
@@ -286,12 +276,10 @@ class InteractionService:
         for event in events:event.set()
 
 
-# The tool error code a caller answers the model with for each outcome of approved() but 'allowed'.
 REFUSED = {'denied': 'user_declined', 'expired': 'approval_expired', 'dismissed': 'user_dismissed'}
 
 
 def approved(interactions, run_id, title, raw_input, **context):
-    """A single-use approval card: 'allowed', 'denied', 'expired' unanswered, or 'dismissed' when the user closed it."""
     try:
         interactions.approve(run_id, {'source': 'agentd', 'title': title, 'kind': 'other', 'raw_input': raw_input},
                              single_only=True, **context)
@@ -305,7 +293,6 @@ def approved(interactions, run_id, title, raw_input, **context):
 
 
 class QuestionTurn:
-    """ask_user for one run, answered through the interaction inbox."""
     def __init__(self, interactions, interactive, run_id, character_id, text, scope_id, job_id=None):
         self.interactions, self.interactive, self.run_id = interactions, interactive, run_id
         self.context = dict(character_id=character_id, user_text=text, scope_id=scope_id, job_id=job_id)
@@ -326,7 +313,6 @@ class QuestionTurn:
 
 
 def native_questions(questions):
-    """A kernel's question card as ask()'s questions, keeping its ids."""
     if not isinstance(questions, list) or not 1 <= len(questions) <= 3:
         raise ValueError('invalid_questions')
     normalized = []

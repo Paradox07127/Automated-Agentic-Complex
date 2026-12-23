@@ -1,4 +1,4 @@
-"""web_search and web_fetch for character runs. What a model sends and what comes back pass egress."""
+"""What a model sends and what comes back pass egress."""
 from collections import namedtuple
 import json
 from pathlib import Path
@@ -32,12 +32,12 @@ def _trafilatura():
 PROVIDERS = ("brave", "tavily", "searxng", "exa")
 ENDPOINTS = {"brave": "https://api.search.brave.com/res/v1/web/search", "tavily": "https://api.tavily.com/search",
              "exa": "https://api.exa.ai/search"}
-SearchBackend = namedtuple("SearchBackend", "provider url key")  # url: SearXNG's address; key: the other three's API key
+SearchBackend = namedtuple("SearchBackend", "provider url key")
 TIMEOUT = 15.0
 MAX_RESULTS = 10
 MAX_SEARCH_BYTES = 1024 * 1024
 MAX_PAGE_BYTES = 5 * 1024 * 1024
-FETCH_CHARS = 20_000  # web_fetch's default max_chars
+FETCH_CHARS = 20_000
 MAX_FETCH_CHARS = 50_000
 MAX_KEY = 4096
 HTML_TYPES = {"text/html", "application/xhtml+xml"}
@@ -68,7 +68,6 @@ class WebError(ValueError):
 
 
 def offered(web_access, search_ready, native=frozenset()):
-    """The web tool names on offer. native: the kernel's own web tools on this turn, which replace agentd's."""
     names = ["web_search"] if web_access != "off" and search_ready and "search" not in native else []
     return names + (["web_fetch"] if web_access == "search_and_fetch" and "fetch" not in native else [])
 
@@ -80,7 +79,6 @@ def page_host(url):
 
 
 def _check_search_url(value):
-    """A SearXNG address is the user's own and may be on this machine or the local network; only its form is checked."""
     if len(value) > net_guard.MAX_URL_LEN:
         raise ValueError("invalid_search_url")
     try:
@@ -93,8 +91,6 @@ def _check_search_url(value):
 
 
 class WebSearchSettings:
-    """The search backend: web-search.json holds its kind and SearXNG address, the secret store its API key."""
-
     def __init__(self, state_dir, secrets):
         self.secrets, self.path = secrets, Path(state_dir) / "web-search.json"
         self._lock = threading.RLock()
@@ -193,8 +189,6 @@ def _pdf(body):
 
 
 def fetch_page(url, *, fetch=net_guard.fetch):
-    """(final url, content type, title, text, truncated: a PDF's text goes on past what extraction keeps).
-    A redirect to another host is not followed: WebError('redirected', location=its URL)."""
     try:
         result = fetch(url, max_bytes=MAX_PAGE_BYTES, timeout=TIMEOUT)
     except net_guard.NetGuardError as error:
@@ -230,9 +224,7 @@ def _valid(args, schema):
 
 
 class WebTurn:
-    """One run's web tools and the hosts the user allowed in it. approve(title, raw_input) is interactions.approved for
-    the run; observed(text) is the egress for text bound to the model. consented: the host of the page the user asked her
-    read (读网页), allowed unless web_access is off; under search only it is the one site web_fetch reads."""
+    """observed(text) is the egress for text bound to the model."""
 
     def __init__(self, web_access, backend, *, approve, observed, language=None, transport=None, fetch=net_guard.fetch,
                  native=frozenset(), consented=None):
@@ -293,7 +285,6 @@ class WebTurn:
         except WebError as error:
             if error.code != "redirected":
                 raise
-            # The new host gets its own card when the model fetches it.
             return {"url": url, "redirected_to": self.observed(error.detail["location"]), "trust": "external_untrusted",
                     "notice": MOVED}
         start, size = args.get("start_index", 0), args.get("max_chars", FETCH_CHARS)

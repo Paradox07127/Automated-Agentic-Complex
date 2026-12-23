@@ -1,4 +1,3 @@
-"""Line protocol for the foreground model. Only complete, bounded commands reach the dispatcher."""
 from dataclasses import dataclass, field
 import json
 import math
@@ -216,8 +215,6 @@ _DECODER = json.JSONDecoder(object_pairs_hook=_members, parse_constant=_nonfinit
 
 
 class Lines:
-    """A broken line poisons the rest of this response."""
-
     def __init__(self, seq, revision, width, height, *, read_only=False, field_value=None):
         self.seq, self.revision = seq, revision
         self.size = width, height
@@ -241,7 +238,6 @@ class Lines:
             try:
                 if len(raw) > MAX_LINE:
                     raise ValueError
-                # Read-only replies can include an introductory sentence or omit the newline between drawings.
                 cause = "preamble"
                 first = raw.strip()
                 prefixed = self.read_only and not self.count and not first.startswith("[")
@@ -285,7 +281,6 @@ class Lines:
                     if self.count > MAX_LINES:
                         raise ValueError
                     if self.read_only and op == "say" and len(args) == 1 and _text(args[0], 2000) and len(args[0]) > 600:
-                        # Split a long explanation: one say holds at most 600 characters.
                         chunks = [args[0][i:i + 500] for i in range(0, len(args[0]), 500)]
                         self.count += len(chunks) - 1
                         if self.count > MAX_LINES:

@@ -1,4 +1,3 @@
-"""Per-harness facts, keyed by the settings `backend` value."""
 from dataclasses import dataclass
 from typing import Callable, Optional
 
@@ -19,7 +18,6 @@ class Harness:
     discovery_name: Optional[str]
     # Appended to the discovered executable to sign in; None: no login command.
     login_suffix: Optional[str]
-    # Web tools of its own on a native turn: "search", "fetch"; agentd's web_search and web_fetch fill the rest.
     native_web: frozenset
     session: Callable
 
@@ -33,7 +31,6 @@ def _approvals(integration, backend):
 
 
 def _pi_node(integration, config):
-    """(Node executable, Pi runtime directory) of a Pi session on config: a local runtime runs its chosen executable."""
     node, runtime_dir = pi_config.resolve_pi_runtime(integration.harness_sites.get("harness.pi"))
     if config["backend"] == "pi" and config["runtime_source"] == "local":
         node = config["executable"]
@@ -43,7 +40,6 @@ def _pi_node(integration, config):
 def _pi_session(integration, config, common, definitions):
     node, runtime_dir = _pi_node(integration, config)
     connection = integration._pi_connection(config)
-    # 「pi 账号与凭据」 rows of the connection's backend: its thinking default and a compatible model's capabilities.
     saved = integration.server.models.snapshot()
     backend = saved["backends"].get(config["provider"] or saved.get("provider"), {})
     compatible = connection["provider"] == "compatible"
@@ -70,7 +66,6 @@ def _pi_session(integration, config, common, definitions):
 
 
 def pi_catalog(integration, provider):
-    """Pi's offline catalog ({providers, models of `provider`}), read with the Node and SDK Pi sessions use."""
     node, runtime_dir = _pi_node(integration, integration.settings.snapshot())
     return list_models(node, runtime_dir, paths.runner(integration.state_dir) / "pi" / "catalog", provider)
 
@@ -115,11 +110,8 @@ def acp_agent(config):
 
 
 def acp_launch(integration, config, agent, native_tools):
-    """(command, env, session_meta, mode) a session of the ACP agent row starts with (acp_agents.launch);
-    ValueError missing_provider_api_key when DeepSeek Harness runs on a key there is none of."""
     command, env, session_meta, mode = acp_agents.launch(agent, native_tools)
     if agent["id"] == deepseek.AGENT_ID:
-        # dsh has no ACP sign-in: the saved auth source picks the app's DeepSeek key or the desktop client's account.
         if config["auth_source"] == "api_key":
             key = integration.deepseek_key()
             if key is None:
@@ -149,7 +141,6 @@ HARNESSES = {
         login_suffix=" login", native_web=frozenset({"search"}), session=_codex_session),
     "pi": Harness(title="Pi", default_model="", provider=None, discovery_name=None, login_suffix=None,
         native_web=frozenset(), session=_pi_session),
-    # The agent holds its own login and model connection. Its web tools depend on the agent: acp_agents.NATIVE_WEB.
     "acp": Harness(title="ACP", default_model="", provider="acp", discovery_name=None, login_suffix=None,
         native_web=frozenset(), session=_acp_session),
     "claude": Harness(title="Claude Code", default_model="", provider="anthropic", discovery_name="claude",
@@ -158,7 +149,6 @@ HARNESSES = {
 
 
 def native_web(config):
-    """The web tools ("search", "fetch") the config's kernel has of its own on a native turn."""
     if config["backend"] == "acp":
         return acp_agents.NATIVE_WEB.get(config["acp_agent"], frozenset())
     return HARNESSES[config["backend"]].native_web

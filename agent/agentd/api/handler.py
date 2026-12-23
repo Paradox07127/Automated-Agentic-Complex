@@ -69,7 +69,6 @@ HOOK_DETAILS = {
            "hook_settings_write_failed": "設定ファイルを読み書きできません。ファイルの権限を確認してからもう一度お試しください"}}
 
 
-# (method, literal path) -> (registry index, first such route); method -> [(registry index, pattern route)].
 _LITERAL, _PATTERNS = {}, {}
 for _at, _route in enumerate(REGISTRY):
     if isinstance(_route.path, str):
@@ -95,18 +94,17 @@ def _plugin_off(route):
 
 
 class RequestReadTimeout(TimeoutError):
-    """The client's request body has stopped arriving."""
+    pass
 
 
 class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, EpisodesMixin, ObservationMixin,
               ContextInputMixin, SpeechMixin, VoiceModelsMixin, VoiceRefsMixin, DiagMixin, CharacterMixin, SettingsMixin,
               PluginsMixin):
     protocol_version = "HTTP/1.1"
-    # True while the request carries a body that no handler has read yet; set per request in parse_request.
     _unread_body = False
-    _checked_body = ()  # (body,) once parse_request has read and checked the body against the route's request schema
+    _checked_body = ()
     _replied = False
-    _error_recorded = False  # this request's error is recorded already, or is a state and not a failure
+    _error_recorded = False
 
     def log_message(self, *_args):
         pass  # Hook bodies carry prompts and tool input; never log them.
@@ -146,7 +144,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                                                for name in self.route.tokens):
                 code, error = 401, "unauthorized"
             else:
-                # A route of a plug-in that is off answers plugin_off in _dispatch whatever its body.
                 return self.route.request is None or _plugin_off(self.route) is not None or self._check_body()
         self.close_connection = True
         self.json(code, {"error": error})
@@ -174,7 +171,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
 
     def json(self, code, data):
         reply = data.get("error") if isinstance(data, dict) else None
-        # A request made for a character no longer current is an expected race; the others are states.
         if code >= 400 and not self._error_recorded and reply not in ("character_changed", "plugin_off", "no_character"):
             route = self._route_name()
             error = reply if isinstance(reply, str) and SLUG.fullmatch(reply) else f"http_{code // 100}xx"
@@ -226,7 +222,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return value.startswith("Bearer ") and hmac.compare_digest(value[7:].encode(), token.encode())
 
     def _resetting(self):
-        """True once a 503 resetting is sent: no write lands while POST /reset runs."""
         if not self.server.resetting:
             return False
         self.json(503, {"error": "resetting"})
@@ -263,7 +258,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         if stage != "ready" and self.command == "GET" and urlparse(self.path).path == "/health":
             return self.json(200, {"status": "starting", "stage": stage, "degraded": self.server.degraded,
                                     "c6_contract": C6_CONTRACT})
-        # File-based clients can connect during publication; health waits for both runtime files.
         if stage not in ("publishing", "ready"):
             self._error_recorded = True
             return self.json(503, {"error": "starting"})
@@ -277,7 +271,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             if self._replied:
                 raise
             if isinstance(error, sqlite3.ProgrammingError) and self.server.closing:
-                self._error_recorded = True  # shutdown closed a store this in-flight request still used
+                self._error_recorded = True
                 return self.json(503, {"error": "shutting_down"})
             self.server.handle_error(self.request, self.client_address)
             route = self._route_name()
@@ -287,7 +281,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             self._error_recorded = True
             self.json(500, {"error": "internal_error", "route": f"{self.command} {urlparse(self.path).path}"})
         finally:
-            # Settings, sign-ins, keys and the character all change through writes; the notice compares the snapshot.
             if self.command != "GET" and self.server.runtime_notice is not None \
                     and not (self.route.neutral or self.route.observes):
                 self.server.runtime_notice.poke()
@@ -295,11 +288,10 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
     do_POST = do_PUT = do_PATCH = do_DELETE = do_GET
 
     def _dispatch(self):
-        """Hands the request to the owner of the route parse_request matched; a POST action also gets the body."""
         route, path = self.route, urlparse(self.path).path
         off = _plugin_off(route)
         if off is not None:
-            self._error_recorded = True  # pages read plugin_off as a state (isPluginOff), not a failure
+            self._error_recorded = True
             return self.json(409, {"error": "plugin_off", "plugin": off})
         if self.server.no_character and route.needs_character:
             return self.json(409, {"error": "no_character"})
@@ -321,7 +313,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             body = None if route.no_body else self.body()
         except ValueError as e:
             return self.json(400, {"error": str(e)})
-        # A failure report stores nothing and closes its request, which would otherwise hold its budget until it expires.
         failure = path == "/context/image" and not any(f in body for f in IMAGE_FIELDS)
         if route.observes and self.server.screen_paused() and not failure:
             return self.json(200, {"paused": True})
@@ -359,7 +350,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
 
         read_part("conversations", "/conversations", lambda: control_panel.conversations_snapshot(self.server))
         for part, route_path in (("interactions", "/agent/interactions"),
-                                 ("jobs", "/agent/tasks"),  # no route lists the jobs alone
+                                 ("jobs", "/agent/tasks"),
                                  ("personal_tasks", "/agent/tasks"),
                                  ("deliveries", "/agent/deliveries")):
             read_part(part, route_path, lambda p=part: agent_http.snapshot_part(self.server, p))
@@ -478,7 +469,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
 
     def _events(self):
         registry = self.server.registry
-        # Fresh subscribers get the current intent only, not history, with the turn_generation.
         intents = lambda seq: [{"seq": i["seq"], "event": i.get("event", "intent"),
                                 "data": {k: v for k, v in i.items() if k != "event"}}
                                for i in registry.intents_since(seq)]
@@ -486,7 +476,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         def current():
             return self.server.spatial.snapshot(registry)
 
-        # The avatar host asks for /speech once per /events connection: a voice that changes later ends this one.
         relay = self.server.speech
         until = lambda: self.server.speech is not relay
         self._sse(intents, lambda seq, timeout: registry.wait_for_intent(seq, timeout, until), snapshot=current, until=until)
@@ -607,7 +596,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             if getattr(controller, "observations", None) is not None:
                 controller.observations.clear()
             elif self.server.memory is not None:
-                forget_rescoped(self.server.memory, None)  # screen awareness off: what its service's clear takes from the store
+                forget_rescoped(self.server.memory, None)
             if getattr(controller, "observation_briefs", None) is not None:
                 controller.observation_briefs.clear()
             elif self.server.memory is not None:
@@ -623,7 +612,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             self._deleted({"deleted": deleted, "trace_deleted": trace_deleted}, attention, timeline, trace)
 
     def _idempotent(self, run, body):
-        """With an Idempotency-Key, a repeat of the request gets the first (code, body) and runs nothing."""
         key = self.headers.get("Idempotency-Key")
         if key is None:
             return self.json(*run())
@@ -646,7 +634,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                 receipt["answer"] = run()
             finally:
                 receipt["done"].set()
-                # A request that failed (5xx or raised) may succeed later, so a resend with its key runs it again.
                 if not (receipt["answer"] and receipt["answer"][0] < 500):
                     with server._receipts_lock:
                         if server._receipts.get(key) is receipt:
@@ -665,7 +652,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         self.json(*(receipt["answer"] or (500, {"error": "internal"})))
 
     def _sse(self, since, wait, snapshot=None, stream=None, until=None):
-        """stream: the /feed buffer, whose ids are `<stream_epoch>-<seq>`; until() True ends the stream."""
         try:
             raw = self.headers.get("Last-Event-ID") or parse_qs(urlparse(self.path).query).get("after", [None])[0]
             if stream is None:

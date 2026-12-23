@@ -46,14 +46,13 @@ class ChatGPTAuth:
         self.pending = None
         self.error = None
         self.listener = None
-        self.on_change = None  # () after a sign-in ends: finished, expired or cancelled
+        self.on_change = None
         fresh ={"host_id": "urn:uuid:" + str(uuid.uuid4()), "active": None, "profiles": {}}
         try:
             self.data = fresh
             with self._storage():
                 self._save()
         except (ModelError, ValueError) as error:
-            # Stay signed out; agentd keeps running and later sign-in calls raise per request.
             self.data = fresh
             self.error = str(error) if isinstance(error, ModelError) else "settings_unreadable"
 

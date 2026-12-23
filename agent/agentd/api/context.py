@@ -21,7 +21,7 @@ RAW_AHEAD = 5.0  # seconds past now a raw event's ts may be
 LOG = logging.getLogger(__name__)
 MAX_WINDOW_TEXT = 2_000_000
 MAX_IMAGE_EDGE = 16384
-IMAGE_FIELDS = ("png_base64", "jpeg_base64")  # POST /context/image: a body with none reports a failed capture
+IMAGE_FIELDS = ("png_base64", "jpeg_base64")
 EVENTS_MAX = 200
 RECORDS_MAX = 200
 RAW_COUNTS = ("value_len", "shrink", "edits")
@@ -148,7 +148,6 @@ class ContextInputMixin:
         self.json(200, {})
 
     def _attention_events(self, body):
-        """Each event is checked on its own; a bad one is dropped, not the batch."""
         store = self.server.attention
         if store is None:
             return self.json(503, {"error": "no_attention"})
@@ -170,7 +169,6 @@ class ContextInputMixin:
         self.json(200, {"stored": stored, "dropped": len(body["events"]) - stored})
 
     def _timeline_post(self, body):
-        """Each record is checked on its own; a bad one is dropped, not the batch."""
         timeline = self.server.timeline
         if timeline is None:
             return self.json(503, {"error": "no_timeline"})
@@ -196,7 +194,7 @@ class ContextInputMixin:
             if secure or not consent["window_text"] or level != "window":
                 row["tree"] = None
                 if row["target"] is not None and row["target"]["role"] == "AXStaticText":
-                    row["target"]["title"] = None  # a static text's title is its visible text
+                    row["target"]["title"] = None
             if secure or not typed:
                 row["text"] = None
                 if row["target"] is not None:
@@ -209,7 +207,6 @@ class ContextInputMixin:
     def _context_text(self, body):
         if not (len(body["text"]) <= MAX_WINDOW_TEXT and _url_host(body.get("url_host"))):
             return self.json(400, {"error": "invalid_payload"})
-        # The share of the window's area its text nodes cover, sent with the window's area, or neither.
         if ("text_area_ratio" in body) != ("window_area" in body) or "text_area_ratio" in body and not (
                 finite_number(body["text_area_ratio"]) and 0 <= body["text_area_ratio"] <= 1
                 and finite_number(body["window_area"]) and body["window_area"] > 0):

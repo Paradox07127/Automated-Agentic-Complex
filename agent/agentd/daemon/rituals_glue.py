@@ -1,4 +1,3 @@
-"""Taps, gifts, rituals, proactive feedback and the gates they share."""
 import datetime
 import secrets
 
@@ -12,7 +11,6 @@ from sessions import day_summary, threads
 from voice.speech import TEXT_LANGUAGES
 from infra.localtime import wall
 
-# the renderer's touch regions; left and right are hers
 TAP_REGION_TEXT = {
     "head_top": "the top of your head",
     "head": "your head",
@@ -30,7 +28,6 @@ TAP_REGION_TEXT = {
     "skirt": "your skirt hem",
     "body": "your body",
 }
-# by reply language code: one gift, several; the model hears it and the chat shows it as the user's turn
 GIFT_TEXT = {"zh-Hans": ("（送了你一份礼物）", "（送了你 {count} 份礼物）"), "en": ("(gave you a gift)", "(gave you {count} gifts)"),
              "ja": ("（プレゼントを贈った）", "（プレゼントを {count} 個贈った）")}
 
@@ -45,7 +42,6 @@ class RitualsGlueMixin:
         title = None if self.memory is None else self.memory.title()
         own = persona.localized(card, language).get("user_title", "")
         if title is not None and len(own) >= 2:
-            # the card's lines spell its own title; they call the user by the name in memory instead
             card = {**card, "lines": {event: [{code: text.replace(own, title) for code, text in entry.items()}
                                               for entry in card.get("lines", {}).get(event, [])]}}
         text = pick_line(card, event, language, self._last_scripted.get((self.character, event)))
@@ -68,13 +64,13 @@ class RitualsGlueMixin:
                     event = "greeting_morning" if picked[0] == "morning" else picked[0]
                     scripted = self._scripted_line(event)
                     if scripted is None:
-                        picked = None  # the ritual waits for a model; this click gets a tap line
+                        picked = None
                 if not picked and region in ("cheek_l", "cheek_r"):
                     scripted = self._scripted_line("cheek_pinch") or self._scripted_line("tap")
                 elif not picked:
                     event = "head_pat" if region in ("head", "head_top", "hair") else "tap"
                     scripted = self._scripted_line(event)
-                if scripted is None:  # no line: she reacts to the click without speaking
+                if scripted is None:
                     return 200, {"kind": None}
             if self.resetting or self.busy() or self._live_lines:
                 speaking = self._mouth_lock.locked() or self._streaming_lines > 0 or (self.speech is not None and self.speech.busy())
@@ -99,7 +95,7 @@ class RitualsGlueMixin:
             if self.start_line(line_id, cue(kind, facts.format(**data, user_title=self.user_title()), aim),
                                reason={"code": "ritual", "kind": kind}, source="ritual", scripted=scripted,
                                material=f"Today so far: {data['arc']}" if kind == "report" else None) is False:
-                self.rituals.settled(line_id, "cancelled")  # left pending for the next tap
+                self.rituals.settled(line_id, "cancelled")
                 return 409, {"error": "busy", "while": "dancing"}
         return 202, {"line_id": line_id, "kind": kind}
 
@@ -136,7 +132,7 @@ class RitualsGlueMixin:
         return 202, {"gift_id": gift_id}
 
     def _gift_due(self):
-        if self._gift_pending is None:  # _line_lane stats every local backend's path
+        if self._gift_pending is None:
             return
         lane = self._line_lane()
         with self._slot_lock:
@@ -161,7 +157,7 @@ class RitualsGlueMixin:
             return
         with self._ritual_lock:
             if not self.avatar["visible"]:
-                self._ritual_kinds = None  # the shell may hold any cue, so the next check sends one
+                self._ritual_kinds = None
                 return
             kinds = self.rituals.pending()
             if kinds == self._ritual_kinds:
@@ -181,7 +177,6 @@ class RitualsGlueMixin:
         return read(None)
 
     def day_arc(self, day):
-        """What the user worked on: the permitted day summary, else the episodes, whose text needs page_text."""
         summary = self.worklog.day(day) if self.worklog is not None and self.character_agent else None
         if summary is not None and summary["state"] == "completed" \
                 and self.character_agent._permitted("days", summary):
@@ -206,7 +201,6 @@ class RitualsGlueMixin:
         item = self.feed.publish(event, data)
         if event != "thought":
             return item
-        # a thought she cannot say now stays text; it is not queued
         with self._announce_lock:
             if self.speech is not None and not self._text_only("proactive") and not self.closing \
                     and not self.spatial.dancing() and not self._occupied():
@@ -223,14 +217,12 @@ class RitualsGlueMixin:
                                      text, None, None, self.clock())
 
     def _proactive_voiced(self, line_id, text, reason):
-        """The gate counts a proactive line only once it is voiced or all shown."""
         self._log_proactive_line(line_id, text, reason)
         if self.proactive is not None:
             self.proactive.voiced(line_id)
         self.gate.commit()
 
     def feedback(self, line_id, value):
-        """The first explicit vote wins; retries cannot relabel or reward twice."""
         with self._feedback_lock:
             if self.resetting or value not in FEEDBACK:
                 return False
@@ -257,12 +249,10 @@ class RitualsGlueMixin:
             return True
 
     def polls_paused(self):
-        """Quiet mutes only her speech: her body goes on, and it settles here once it is over."""
         self._quiet_due()
         return self.resetting or self.switch is not None
 
     def _text_only(self, source):
-        """A line or announcement of source is shown, not voiced."""
         self._quiet_due()
         return not self.character_voice_enabled or self.muted or not self.avatar["visible"] and source not in ("text", "voice", "gift") \
             or source in ("ritual", "tap") and (self.gate.meeting or self.gate.meeting_manual)

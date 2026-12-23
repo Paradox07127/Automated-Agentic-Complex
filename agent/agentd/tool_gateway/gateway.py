@@ -1,4 +1,3 @@
-"""ToolGateway: one per CharacterAgentController; its policy, effect ledger, desktop leases and decision reporter."""
 from contextlib import contextmanager
 from dataclasses import dataclass
 
@@ -20,7 +19,6 @@ class SessionKey:
 class ToolGateway:
     def __init__(self, run_store, *, computer_control=lambda: None, egress=lambda: None,
                  report=lambda kind, attrs, key: None, user_input=lambda: None):
-        """computer_control() and egress() are read at call time."""
         self.policy, self.ledger, self.report = POLICY, EffectLedger(run_store), report
         self.desktop = DesktopLeases(computer_control, egress, report, user_input=user_input)
 

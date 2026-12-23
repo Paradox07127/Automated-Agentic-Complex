@@ -1,4 +1,3 @@
-"""One Codex rollout file's lines (~/.codex/sessions/.../rollout-*.jsonl) as the hook payloads Codex would have sent."""
 import json
 
 from character_agent.harness.codex_runner import CLIENT_INFO
@@ -6,7 +5,6 @@ from character_agent.services.observation import clip
 from sessions.claude_log import epoch
 from sessions.events import normalize_codex
 
-# The clientInfo names this app's own app-server clients initialize with; Codex records them as the originator.
 OWN_ORIGINATORS = ("agentd", CLIENT_INFO["name"])
 
 # Codex adds these user-role messages itself; they are not what the user typed.
@@ -15,7 +13,6 @@ _CONTEXT_PREFIXES = ("<environment_context>", "<user_instructions>", "# AGENTS.m
 
 
 def thread_name(record):
-    """(thread id, name) of a session_index.jsonl line, the name /rename gave the thread; None otherwise."""
     if isinstance(record, dict) and all(isinstance(record.get(k), str) and record[k] for k in ("id", "thread_name")):
         return record["id"], record["thread_name"]
     return None
@@ -42,8 +39,8 @@ class CodexLog:
         self.source = None
         self.originator = None
         self.turn_id = None
-        self.awaiting_prompt = False  # task_started seen, its user message not yet
-        self.calls = {}  # call_id -> (tool_name, tool_input)
+        self.awaiting_prompt = False
+        self.calls = {}
 
     @property
     def own(self):
@@ -71,7 +68,7 @@ class CodexLog:
             return []
         if kind == "response_item" and item == "message" and payload.get("role") == "user":
             prompt = _prompt(payload.get("content")) if self.awaiting_prompt else None
-            if prompt is None:  # a prompt of only an image has no text: the turn starts without one
+            if prompt is None:
                 return self._start(base) if self.awaiting_prompt and _image(payload.get("content")) else []
             self.awaiting_prompt = False
             return [{**base, "hook_event_name": "UserPromptSubmit", "turn_id": self.turn_id, "prompt": prompt}]
@@ -102,7 +99,6 @@ class CodexLog:
         return []
 
     def _start(self, base):
-        """The turn's prompt_submit without its prompt when the turn moves on before a user message shows."""
         if not self.awaiting_prompt:
             return []
         self.awaiting_prompt = False

@@ -19,10 +19,8 @@ import tempfile
 PRUNED_SCOPES = ('@aws-sdk', '@smithy', '@google')
 PI = 'node_modules/@earendil-works/pi-coding-agent'
 AI = 'node_modules/@earendil-works/pi-ai'
-# What Pi reads from its package directory, which its dist/config.js finds by the package.json above dist/: the
-# version, README.md, CHANGELOG.md and docs/, and the examples/ its system prompt points the model to.
+# What Pi reads from its package directory; its system prompt points the model to examples/.
 PI_OWN = ('package.json', 'README.md', 'CHANGELOG.md', 'docs', 'examples')
-# What pi_runner.mjs imports, by bundle entry name.
 ENTRIES = {'index': PI + '/dist/index.js', 'auth-storage': PI + '/dist/core/auth-storage.js',
            'tools-manager': PI + '/dist/utils/tools-manager.js', 'extension-loader': PI + '/dist/core/extensions/loader.js',
            'mcp-config': PI + '/dist/extensions/mcp/config.js', 'pi-ai': AI + '/dist/index.js'}
@@ -32,9 +30,7 @@ RELATIVE = {**{name: AI + '/dist/auth/oauth/' + name + '.js' for name in ('anthr
             'image-resize-worker': PI + '/dist/utils/image-resize-worker.js'}
 # Pi's config.js runs this worker from a data: URL, so it is built alone, with no imports of other chunks.
 CODEMODE_WORKER = PI + '/dist/extensions/codemode/worker.js'
-# Packages that stay files Node resolves by name: Pi finds quickjs-wasi's wasm by package name (its config.js
-# getQuickJSWasmPath), and photon-node reads its wasm by __dirname and needs Node's named exports of CommonJS in
-# Pi's import() of it, which a bundled import() does not give.
+# These stay files: Pi finds quickjs-wasi's wasm by package name, and photon-node reads its wasm by __dirname.
 PHOTON = 'node_modules/@silvia-odwyer/photon-node'
 KEPT = ('node_modules/quickjs-wasi/package.json', 'node_modules/quickjs-wasi/quickjs.wasm',
         *(PHOTON + '/' + name for name in ('package.json', 'photon_rs.js', 'photon_rs_bg.wasm')))
@@ -45,7 +41,6 @@ LICENSES = 'THIRD-PARTY-LICENSES.txt'
 
 
 def install_runtime(destination, npm, *, platform, source=None, node=None):
-    # platform: 'darwin-arm64' or 'win32-x64', the host the caller builds on (a key of ESBUILD).
     source = Path(source or Path(__file__).parent.parent / 'pi-runtime').resolve()
     destination = Path(destination).resolve()
     npm = Path(npm)
@@ -74,14 +69,12 @@ def install_runtime(destination, npm, *, platform, source=None, node=None):
     packages, notices = [], []
     for relative, info in lock['packages'].items():
         if not relative: continue
-        # Bedrock and Gemini/Vertex SDKs; pi_config only accepts OpenAI and Anthropic APIs.
         if relative.startswith(tuple('node_modules/' + scope + '/' for scope in PRUNED_SCOPES)): continue
         directory = destination / relative
         if not directory.exists() and info.get('optional'): continue
         actual = json.loads((directory / 'package.json').read_text(encoding='utf-8'))
         if actual['version'] != info['version']:
             raise ValueError('installed_dependency_version_mismatch')
-        # The bundler does not ship.
         if info.get('dev'): continue
         # The original notice files, byte for byte, under each package's name and version; the inventory keeps their hashes.
         licenses = []
@@ -104,7 +97,6 @@ def install_runtime(destination, npm, *, platform, source=None, node=None):
 
 
 def bundle_runtime(destination, platform):
-    """Bundle the installed tree into Pi's package directory's dist/ and remove the rest of node_modules."""
     modules = destination / 'node_modules'
     out, kept = destination / '.bundle', destination / '.kept'
     # What an interrupted run left: esbuild adds to an existing outdir, and copytree refuses one.
@@ -113,14 +105,12 @@ def bundle_runtime(destination, platform):
             shutil.rmtree(scratch)
     esbuild = str(destination / ESBUILD[platform])
     common = ['--bundle', '--format=esm', '--platform=node', '--target=node22', '--log-level=warning', '--outdir=' + str(out),
-              # The pruned SDKs fail on import, as they do unbundled.
               *('--external:' + scope + '/*' for scope in PRUNED_SCOPES), '--external:' + PHOTON[len('node_modules/'):]]
     entries = [name + '=' + relative for name, relative in {**ENTRIES, **RELATIVE}.items()]
     # PI_BUNDLED_NODE is Pi's own bundled-Node build: the codemode worker beside config.js, embedded extension modules.
     subprocess.run([esbuild, *entries, *common, '--splitting', '--entry-names=[name]', '--chunk-names=chunk-[hash]',
                     '--define:PI_BUNDLED_NODE=true', '--banner:js=' + BANNER], cwd=destination, check=True, timeout=180)
     subprocess.run([esbuild, 'codemode-worker=' + CODEMODE_WORKER, *common], cwd=destination, check=True, timeout=180)
-    # pi-tui's native helpers, where its native-module-path.js looks beside the bundle.
     tui = modules / '@earendil-works/pi-tui'
     for prebuilt in tui.glob('native/*/prebuilds/' + platform):
         shutil.copytree(prebuilt, out / prebuilt.relative_to(tui))

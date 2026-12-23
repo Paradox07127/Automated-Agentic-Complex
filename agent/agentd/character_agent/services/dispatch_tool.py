@@ -1,4 +1,3 @@
-"""Run-scoped delegation tools: proposals wait for the existing dispatch card."""
 from pathlib import Path
 
 from character_agent.services.workspace import _validate_arguments

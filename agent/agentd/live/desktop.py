@@ -49,11 +49,9 @@ _HEAVY_TEXT = re.compile(
     r"signed out|logged out|uninstall(?:s|ed|ing|ation)|emptie[sd]|emptying|trash(?:es|ed|ing)|wip(?:es|ed|ing)|"
     r"destroy(?:s|ed|ing)|purg(?:es|ed|ing)|allow(?:s|ed|ing)|approv(?:es|ed|ing|al)|grant(?:s|ed|ing)|(?:un)?subscrib(?:es|ed|ing)|"
     r"subscriptions?|charge[sd]?|permanently|can(?:not|'t|’t) be undone)(?![a-z])", re.I)
-# Words that close a dialog; a wizard's Next is not one. A CJK one starts the label, whatever follows (not 已完成).
 _ACK = re.compile(r"^\W*(?:是|好|はい|确认|确定|继续|確認|続行|完成|完了|同意|接受|実行|执行|了解|承諾)|"
                   r"(?<![a-z])(?:ok|okay|confirm|yes|continue|proceed|finish|done|accept|agree)(?![a-z])", re.I)
 _ACCESS_KEY = re.compile(r"\s*[(（]&?[a-z][)）]|&&|&(?=\S)", re.I)
-# What Electron's redactText and the egress policy write: the text under one may have been cut.
 _REDACTED = re.compile(r"\[已遮蔽:[^\[\]\n]{0,8}\]")
 _PRESSED = _PRESS | {"AXTab", "AXDisclosureTriangle", "AXIncrementor"}
 _ROWS = {"AXRow", "AXCell", "AXOutlineRow"}
@@ -169,14 +167,12 @@ def canonical(s):
 
 
 def readings(text):
-    """Its line breaks (`\n` from the helpers) as spaces, with and without those between CJK, access keys and `&`."""
     spaced = re.sub(r"(?:\\n|\s)+", " ", text)
     return [t for s in (spaced, re.sub(r"(?<=[\u3040-\u9fff]) (?=[\u3040-\u9fff])", "", spaced))
             for t in (_ACCESS_KEY.sub(lambda m: " " if m[0] == "&&" else "", s), re.sub("&&?", " ", s))]
 
 
 def heavy(pattern, text):
-    """The raw text or its width fold, which can glue a symbol onto a word (`Sendⓘ` is `Sendi`)."""
     return any(pattern.search(t) for t in {t for s in (text, unicodedata.normalize("NFKC", text)) for t in readings(s)})
 
 
@@ -192,7 +188,6 @@ def quoted_values(goal):
         if bound and re.search(r"\b(?:into|in)\s+(?:the\s+)?$", gap, re.I):
             field = True
             continue
-        # A joined quote the request expects to see ("Save" should appear) is a result, not a value.
         bound = bool(re.search(r"(?:改成|改为|替换(?:为|成)|输入|填入|填写|写入|插入|置換|入力|\b(?:type|enter|write|insert|with))\s*$",
                                gap, re.I) or bound and re.fullmatch(r"[^。.!?！？;；\n]*?(?:,|、|\band|和|以及|及|と)\s*", gap, re.I)
                      and (not field or re.match(r"\s*(?:into|in)\b", goal[at:], re.I)) and not _SHOWN.match(goal[at:]))
@@ -226,7 +221,7 @@ class Control:
     description: str = ""
 
 
-_PARSED = {}  # id(view) -> (view, its tree, its elements, its controls) of the views parsed last
+_PARSED = {}
 
 
 def controls(view):
@@ -273,7 +268,6 @@ def says(c):
 
 @dataclass(frozen=True)
 class Family:
-    """The numbered rows in order; a row's subtree is `order[start:end]`."""
     order: list
     parent: dict
     start: dict
@@ -282,11 +276,10 @@ class Family:
     entries: dict
     cut: list
     roles: dict  # None for a row whose first words name no role
-    said: list  # what every row says, joined in row order with a space and with nothing
+    said: list
 
 
 def family(view):
-    """Rows split on `\\n` only, as the helpers write them; a row's parent is the nearest earlier row with fewer tabs."""
     entries = {e["element_id"]: e for e in view["elements"]}
     tree, stack = Family([], {}, {}, {}, {}, entries, [], {}, []), []
     for line in view["tree"].split("\n"):
@@ -343,7 +336,6 @@ def kin(tree, a, b):
 
 
 def decides(tree, c, names=()):
-    """What a click on c may be about: its rows, those of its button-like ancestors, also joined, and names."""
     rows = lineage(tree, c.id)
     tops = [c.id, *(key for key in rows[1:] if button_like(tree, key))]
     joined = []
@@ -366,7 +358,6 @@ _WHOLE_NAME = r"[」』”’\"'\x60]?(?=\s*(?:$|[^\w\s]|(?:button|and|then|for|
 
 
 def clicks_other(label, request):
-    """The request clicks a name this label is not: Cancel is not Cancel Meeting, 取消 not 取消会议."""
     label = re.sub(r"[\W_]+$", "", _ACCESS_KEY.sub(lambda m: " " if m[0] == "&&" else "", label)).strip()
 
     def clicked(name, end=None):
@@ -379,7 +370,6 @@ def clicks_other(label, request):
         return not clicked(label) and not any(clicked(name, _WHOLE_NAME) for name in same if name != label.casefold())
     if canonical(label) in canonical(request):
         return False
-    # Ends of words, and between CJK characters after the second; a Japanese verb ending (承諾する) is the same name.
     return any(clicked(label[:cut.start()]) for cut in re.finditer(
         r"(?<=[^\W_])(?=[\W_])|(?<=[\u3040-\u9fff]{2})(?=[\u3040-\u9fff])", label)
         if not re.fullmatch(r"(?:する|します)", label[cut.start():]))
@@ -412,7 +402,6 @@ def peak_target(view, frame, goal, bars):
 
 
 def mentioned(view, goal, lines=False):
-    """May correct a loose explanation, never break a tie. lines: one line of a label is enough."""
     query = canonical(goal or "")
     return [c for c in controls(view) if c.role in _PRESSED | _ROWS and
             any(name and name in query for name in map(canonical, [c.label, c.label.replace("\\n", " "), *(
@@ -426,7 +415,6 @@ def visible(view, expected):
 
 
 def shows(view, text):
-    """A static text or heading shows `text` as whole words, not next to a negation (完了していません, 完成不了)."""
     words = r"\s+".join(map(re.escape, text.split()))
     found = re.compile(words if re.search(r"[\u3040-\u9fff]", text) else r"(?<!\w)" + words + r"(?!\w)", re.I)
     negated = re.compile(r"(?:(?<!\w)(?:not|no|never)|n['’]t)(?:\W+\w+){0,2}\W*$|[未不没].{0,3}$", re.I)
@@ -496,7 +484,6 @@ _OFF = re.compile(r"取消|关闭|关掉|去掉|停用|禁用|解除|移除|去�
 
 
 def desired_state(kind, goal):
-    """On unless the clause naming the style, else the request, asks it off."""
     clauses = re.split(r",|，|;|；|、|\band\b|并|然后", _CONDITION.sub(" ", outside(goal)), flags=re.I)
     named = [s for s in clauses if any(format_at(name, s) is not None for name in FORMATS.get(kind, ()))]
     return not any(_OFF.search(s) for s in named or clauses)
@@ -504,7 +491,6 @@ def desired_state(kind, goal):
 
 _ON = re.compile(r"打开|开启|启用|勾选|オン|\b(?:turn on|switch on|enabled?|check|on)\b", re.I)
 _CLICK_WORDS = re.compile(r"点|按|クリック|押|\b(?:click|press|tap)\b", re.I)
-# The state a condition tests (if it is off, 如果开着, 关闭的话, オフなら) and its subject.
 _CONDITION = re.compile(
     r"\b(?:if|when|whenever)\b(?P<who>[^,，;；.。]{0,40}?)(?:\s+(?:is|are|was)(?P<neg>\s+not|n['’]t)?|['’]s)\s+"
     r"(?P<adv>(?:(?:not|already|currently|still|now)\s+)*)(?P<en>off|on|disabled|enabled)\b|"
@@ -540,18 +526,15 @@ def _subjects(words):
 
 
 def switch_wanted(label, state, goal, role=None, others=()):
-    """The state the request asks of this switch. Refused("read_only") when its words cannot be judged."""
     words = _LITERAL.sub(lambda m: " \x00 " if canonical(m[0][1:-1]) == canonical(label) else " … ", goal or "")
     # Longest name first, so this switch's name inside another's (Wi-Fi in Wi-Fi Calling) is that other switch.
     names = [(label, " \x00 ")] + [(o, " … ") for o in others if canonical(o) != canonical(label)]
     for other, mark in sorted(names, key=lambda n: len(n[0].strip()), reverse=True):
         o = re.escape(other.strip())
-        # An ASCII name ends at an ASCII letter or digit, so one written next to CJK text (点Basic, Wi-Fiをオフ) is found.
         if o:
             words = re.sub(r"(?<![A-Za-z0-9_])" + o + r"(?![A-Za-z0-9_])" if other.isascii() else o, mark, words,
                            flags=re.I)
     matched = _subjects(words)
-    # Named only as a condition's subject, this switch is asked nothing (If Wi-Fi is off, turn on Bluetooth).
     bare, end = [], 0
     for m, start in matched:
         bare += [words[end:max(start, end)], " "]
@@ -567,7 +550,6 @@ def switch_wanted(label, state, goal, role=None, others=()):
         parts += [words[end:m.start()], f" {who} \x01{i}\x01 "]
         end = m.end()
     words = "".join(parts) + words[end:]
-    # A condition this cannot read judges nothing here (Turn on Wi-Fi if off).
     left = re.sub(r"\x01\d+\x01", " ", words)
     if "…" in words and _IF.search(left) or _IF_STATE.search(left):
         raise Refused("read_only")
@@ -583,7 +565,6 @@ def switch_wanted(label, state, goal, role=None, others=()):
     for i, (who, wanted) in enumerate(conditions):
         at = at_of[i]
         alone = len(marks[at]) == 1 and not clauses[at].replace(f"\x01{i}\x01", "").replace(who, "").strip()
-        # A condition on anything but this switch is one this cannot judge (打开蓝牙，如果 Wi-Fi 关着的话).
         subject = subjects[i].strip()
         before, _, after = clauses[at].partition(f"\x01{i}\x01")
         lone = len(marks[at]) == 1 and not after.strip() and "\x00" not in before and "…" not in before.replace(who, "")
@@ -596,11 +577,9 @@ def switch_wanted(label, state, goal, role=None, others=()):
 
     def asked(s):
         s = re.sub(r"\b(?:click|press|tap) on\b", "click", s, flags=re.I)
-        # Asked to stay in a state (让 Wi-Fi 开着, 把 Wi-Fi 关着), the switch is asked that state.
         keep = re.fullmatch(r"\s*(?:请|帮我)?\s*(?:让|保持|把)\s*\x00\s*(?:一直|继续)?\s*([开关])着\s*(?:吧|就好|就行)?[。！!]?\s*", s)
         if keep:
             return keep[1] == "开"
-        # 無効にして said to the switch turns it off; 無効 in a negation, a question or beside an on is no direction.
         if re.search(r"無効", s) and not re.search(r"(?:没有?|未)\s*(?:打开|开启|启用|开|关闭|关掉|关上|关|禁用)|[开关]着", s) and \
                 re.fullmatch(r"(?:\s*(?:と|、|,)\s*…)*\s*(?:を|は)?\s*無効\s*(?:化|に)\s*(?:して(?:ください|下さい|ね|よ)?|する|しろ)?[。！!]?\s*",
                              s.partition("\x00")[2]) and "\x00" in s and not re.search(r"有効|オン|[?？]", s) and \
@@ -655,7 +634,6 @@ def format_action(view, kind, desired, goal):
     if not view.get("selected_text"):
         raise Refused("focus")
     remove = not desired_state(kind, goal)
-    # desired_state does not read 無効 as off: a request saying it turns no style on.
     if desired == remove or not desired and kind in ("left", "right", "center") or not remove and "無効" in outside(goal):
         raise Refused("read_only")
     matches = format_controls(view, kind)
@@ -666,7 +644,6 @@ def format_action(view, kind, desired, goal):
     target = matches[0]
     if not target.enabled or not target.rect or not target.pressable or toggled(target) is None:
         raise Refused("disabled")
-    # A condition is read only on this style's own state, with the style still named outside it.
     words, held = outside(goal), True
     matched = _subjects(words)
     if matched and not format_requested(kind, _CONDITION.sub(" ", words)):
@@ -715,7 +692,6 @@ def area(c):
 
 
 def complete(view, tree):
-    """No row left out, by the walk or by a list showing some of its items, cut or shortened by redaction."""
     return not view.get("truncated") and not re.search(r"^\t*… ", view["tree"], re.M) and \
         not _REDACTED.search(view["tree"]) and not tree.cut and \
         not any(int(last) - int(first) + 1 < int(total) for first, last, total in _SHOWING.findall(view["tree"]))
@@ -787,7 +763,6 @@ _CLOCK = re.compile(r"(?:[01]?\d|2[0-3]):[0-5]\d:[0-5]\d(?:[.,]\d{1,6})?(?: [AP]
 
 
 def same_review(before, after, action):
-    """A distant ticking clock is not a new canvas."""
     return same_edit(before, after) and _same_controls(before, after, action)
 
 
@@ -821,7 +796,6 @@ def _same_controls(before, after, action):
 
 
 def same_page_after_press(before, after, now, pressed, action):
-    """A button that disables itself can return focus to its page just after readback."""
     # Never accept a new editor, selection, user input or a change to the field's value.
     if after.get("focused") == pressed.params["element_id"]:
         if edit_changes(after, now) != ["focus"]:
@@ -880,7 +854,6 @@ _CODE_EDITORS = VSCODE_APPS | {"com.todesktop.230313mzl4w4u92", "cursor.exe"}
 
 
 def projected_editor(view, text):
-    """Code editors auto-pair delimiters and indent even a single multi-character keyboard event."""
     application = view["target"].get("bundle_id", "").casefold()
     return application in _CODE_EDITORS and \
         any(c in text for c in "\n\r\t{}[]()\"'" + chr(96))

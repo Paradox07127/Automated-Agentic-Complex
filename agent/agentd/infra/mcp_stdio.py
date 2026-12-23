@@ -12,7 +12,6 @@ class RpcError(Exception):
 
 
 class Later:
-    """What handle returns to answer a request from a thread of its own, while further requests are read."""
     def __init__(self, answer):
         self.answer = answer
 
@@ -64,7 +63,7 @@ def serve_stdio(source, output, handle, max_request):
             method = message.get("method")
             params = message.get("params") or {}
             if request_id is None:
-                continue  # notifications get no reply
+                continue
             if not isinstance(params, dict):
                 raise ValueError("params is not an object")
         except ValueError:

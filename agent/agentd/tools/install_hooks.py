@@ -27,7 +27,7 @@ HOOK_TIMEOUT = 65  # seconds Claude Code gives the hook, above HTTP_TIMEOUT
 
 
 class Refused(Exception):
-    """A file this tool will not change; then it writes nothing at all."""
+    pass
 
 
 def powershell_quote(s):
@@ -35,8 +35,7 @@ def powershell_quote(s):
 
 
 def hook_entry(args):
-    """The approval hook in the shell Claude Code runs it with. On Windows that is Git Bash when it is there, so the
-    entry pins PowerShell, where no MSYS path conversion rewrites /hook/claude."""
+    """On Windows the entry pins PowerShell: in Git Bash, MSYS path conversion rewrites /hook/claude."""
     quote = powershell_quote if approval_hooks.WINDOWS else shlex.quote
     program = [args.hook_script] if args.hook_script else [args.python, args.forwarder]
     words = [*map(quote, program), "--endpoint", "/hook/claude", "--timeout", HTTP_TIMEOUT,
@@ -73,15 +72,12 @@ def install(data, hook, url, path):
 
 
 def owned(data, url):
-    """{event: our groups} of the settings."""
     hooks = (data or {}).get("hooks") or {}
     return {event: mine for event, groups in hooks.items() if isinstance(groups, list)
             and (mine := [g for g in groups if approval_hooks.is_approval(event, g, url)])}
 
 
 def report(path, before, after, url):
-    """Unified diff of only our groups, then `+ <event>` for each group of ours added, `- <event>` for each removed,
-    and their counts."""
     old, new = owned(before, url), owned(after, url)
     lines = list(difflib.unified_diff(json.dumps(old, indent=2).splitlines(), json.dumps(new, indent=2).splitlines(),
                                       str(path), str(path), lineterm=""))
@@ -95,13 +91,11 @@ def report(path, before, after, url):
 
 
 def write(path, data):
-    """Replace path at once (temp file + rename) keeping its mode; a missing file is created 0600."""
     mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else 0o600
     atomic_write_json(path, data, mode, newline=True, indent=2)
 
 
 def disconnect(path, url):
-    """Remove this service's approval hook; a symlink stays a symlink."""
     path = Path(path).expanduser().resolve()
     original = path.read_bytes() if path.exists() else None
     before = load(path)

@@ -1,4 +1,4 @@
-"""Shown proactive messages and their user responses; times are epoch seconds."""
+"""Times are epoch seconds."""
 import threading
 import time
 
@@ -9,19 +9,16 @@ class ProactiveLog:
         self._lock = threading.RLock() if lock is None else lock
 
     def shown(self, id, channel, trigger, subject, text, offer, reply, at):
-        """A new thought replaces the one shown before it: earlier unanswered thoughts are ignored."""
         self.prune(at)
         with self._lock, self.db:
             if channel == "thought":
                 self.db.execute("UPDATE proactive_log SET outcome = 'ignored', outcome_at = ?"
                                 " WHERE channel = 'thought' AND outcome IS NULL AND id != ?", (at, id))
-            # Streaming completes the text without moving its response window or losing an outcome.
             self.db.execute("INSERT INTO proactive_log (id, channel, trigger, subject, text, offer, reply, shown_at)"
                             " VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET text = excluded.text",
                             (id, channel, trigger, subject, text, offer, reply, at))
 
     def said(self, text, reply_to=None, now=None):
-        """reply_to {kind, id}: the only line or thought it marks."""
         if reply_to is None:
             return
         now = time.time() if now is None else now
@@ -47,18 +44,15 @@ class ProactiveLog:
                             (now, id))
 
     def thoughts_from(self, prefix):
-        """(trigger, subject, text, shown_at) of the thoughts whose trigger starts with prefix, oldest first."""
         with self._lock:
             return self.db.execute("SELECT trigger, subject, text, shown_at FROM proactive_log WHERE channel = 'thought'"
                                    " AND trigger LIKE ? ORDER BY shown_at", (prefix + '%',)).fetchall()
 
     def forget_texts(self, channel):
-        """The words of channel's entries go; when, why and the outcome stay."""
         with self._lock, self.db:
             self.db.execute("UPDATE proactive_log SET text = '', offer = NULL, reply = NULL WHERE channel = ?", (channel,))
 
     def recent(self, channel, count):
-        """(shown_at, text) of the newest entries of channel, newest first."""
         with self._lock:
             return self.db.execute("SELECT shown_at, text FROM proactive_log WHERE channel = ? AND text IS NOT NULL AND text != ''"
                                    " ORDER BY shown_at DESC LIMIT ?", (channel, count)).fetchall()

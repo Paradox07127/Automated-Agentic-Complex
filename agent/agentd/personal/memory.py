@@ -33,12 +33,10 @@ _LATIN_STOP = frozenset({
     "she", "should", "that", "the", "their", "they", "this", "to", "us", "was", "we", "were",
     "will", "with", "would", "you", "your",
 })
-# A CJK bigram holding one of these names nothing: Chinese, then Japanese kana.
 _CJK_FUNCTION_CHARS = frozenset(
     "我你您她它们咱的得了着在是也就还要会能想去来到很太不没有和跟与及把被给对从这那哪每一个些"
     "吗呢吧啊么嘛呀哦哈啦才又再更最只而但或如若于之其此以所为让"
     "のはがをにでともへやかねよなてただすまし")
-# CJK bigrams that unrelated lines share all the time.
 _CJK_STOP_BIGRAMS = frozenset((
     "今天", "明天", "昨天", "前天", "后天", "今晚", "明早", "周末", "晚上", "早上", "早晨", "上午", "下午", "中午",
     "傍晚", "凌晨", "半夜", "夜里", "现在", "最近", "刚才", "刚刚", "今年", "去年", "明年", "平时", "以前", "之前",
@@ -98,7 +96,6 @@ def mentions(reply, text):
 
 
 def _cited(evidence):
-    """The episode ids of a fact's evidence, "episode:<id>@<YYYY-MM-DD>"."""
     return [ref[len("episode:"):].split("@", 1)[0] for ref in json.loads(evidence) if ref.startswith("episode:")]
 
 
@@ -122,8 +119,8 @@ class Memory:
         self.lock = threading.Lock() if lock is None else lock
         # None: no lists, nothing is hidden
         self.blacklist = None
-        self.revision = 0  # bumped on every write; callers compare it before committing a reply
-        self.content_epoch = 0  # bumped when content is erased: diagnostics in flight drop theirs
+        self.revision = 0
+        self.content_epoch = 0
         with self.lock:
             missing = self.db.execute("SELECT id, text FROM facts WHERE state IN ('active', 'candidate')"
                                       " AND text IS NOT NULL AND id NOT IN (SELECT rowid FROM facts_fts)").fetchall()
@@ -133,12 +130,10 @@ class Memory:
                 self.db.commit()
 
     def _redact_agent_journal(self):
-        """Any run's context may hold a copy of the changed fact."""
         self.content_epoch += 1
         self.db.execute("UPDATE memory_agent_runs SET detail=NULL,redacted_reason='memory_changed'")
 
     def _forget_words(self, fact_id):
-        """Suppresses every kept text of fact_id and the turns it came from."""
         for text,evidence in self.db.execute('SELECT text,evidence FROM facts WHERE fact_id=? AND text IS NOT NULL',(fact_id,)).fetchall():
             self.db.execute('INSERT OR REPLACE INTO memory_tombstones VALUES(?,?)', (_digest(text), self.clock()))
             sources = {'history:'+str(turn or ident) for ident,turn in self.db.execute(
@@ -159,7 +154,6 @@ class Memory:
                         (fact_id,))
 
     def _tombstone(self, fact_ids, within=None):
-        """The caller retires fact_ids. within: from clear(), the facts being cleared; an episode others cite stays."""
         by_episode = self._by_episode()
         gone = () if within is None else {episode for episode, ids in by_episode.items() if not ids <= within}
         affected, removed_episodes = self._walk(fact_ids, by_episode, gone)
@@ -178,7 +172,6 @@ class Memory:
         return affected
 
     def tombstoned(self, fact_id):
-        """The other fact_ids that deleting fact_id retires."""
         with self.lock:
             if not self._live(fact_id):
                 raise KeyError(fact_id)
@@ -188,14 +181,12 @@ class Memory:
         return sorted(self._walk([fact_id], self._by_episode())[0] - {fact_id})
 
     def _by_episode(self):
-        """Episode id -> the live fact_ids citing it."""
         by_episode = {}
         for ident, evidence in self.db.execute("SELECT fact_id,evidence FROM facts WHERE state IN ('active','candidate')"):
             for episode in _cited(evidence): by_episode.setdefault(episode, set()).add(ident)
         return by_episode
 
     def _walk(self, fact_ids, by_episode, gone=()):
-        """(fact_ids, v3 episode ids) that retiring fact_ids retires, transitively, past the episodes in gone."""
         pending, affected, episodes = list(fact_ids), set(), set()
         while pending:
             current = pending.pop()
@@ -211,7 +202,6 @@ class Memory:
         return affected, episodes
 
     def revoked_with(self, fact_ids):
-        """The retired facts sharing evidence with fact_ids, for withdrawing the speech and history that used them."""
         with self.lock:
             refs, live, citing = {}, set(), {}
             for ident, state, evidence in self.db.execute('SELECT fact_id,state,evidence FROM facts'):
@@ -280,7 +270,6 @@ class Memory:
             self.db.execute("UPDATE facts SET state='active' WHERE fact_id=? AND state='candidate'", (fact_id,))
 
     def delete(self, fact_id, *, expected_version=None, cascade=None):
-        """cascade: the other fact_ids the user was shown; CascadeChanged when they differ now."""
         with self.lock:
             row = self.db.execute("SELECT version FROM facts WHERE fact_id=? AND state IN ('active','candidate')", (fact_id,)).fetchone()
             if row is None: raise KeyError(fact_id)
@@ -307,7 +296,7 @@ class Memory:
         return fact_ids
 
     def delete_derived(self, episode_ids=None, revoked=()):
-        """episode_ids None: any episode; revoked: the observation kinds whose facts go too."""
+        """episode_ids None: any episode."""
         with self.lock:
             return self._retire_all(self._derived(episode_ids, revoked))
 
@@ -321,12 +310,10 @@ class Memory:
                 or not marks.isdisjoint(json.loads(evidence))]
 
     def derived_preview(self, episode_ids, gone=(), revoked=()):
-        """What delete_derived(episode_ids, revoked) would retire once the episodes in gone are deleted."""
         with self.lock:
             return self._walk(self._derived(episode_ids, revoked), self._by_episode(), {str(ident) for ident in gone})
 
     def _judge(self, facts):
-        """hidden(source, evidence): whether the lists now hide an episode that an observed fact cites."""
         if self.blacklist is None:
             return lambda source, evidence: False
 
@@ -336,7 +323,6 @@ class Memory:
             hides, hides_text = judges(self.blacklist)
         except OSError:  # unreadable lists hide every observed fact
             hides, hides_text = (lambda window: True), (lambda text: True)
-        # j.value is text and compares as `e.id = ?` does: "07" names episode 7.
         hidden = {row[0] for row in self.db.execute(f"SELECT j.value, d.* FROM json_each(?) j JOIN ({SELECT_EPISODE}) d"
                                                     " ON d.id = j.value", (json.dumps(wanted),))
                   if episode_hidden(hides, row[1:], hides_text) is not False}
@@ -346,7 +332,6 @@ class Memory:
         return self._records('active', owner)
 
     def title(self):
-        """The latest shared trusted name not marked quiet: how every character calls the user."""
         with self.lock:
             row = self.db.execute(f"SELECT text FROM facts f LEFT JOIN fact_marks m ON m.fact_id = f.fact_id"
                                   f" WHERE kind = 'name' AND state = 'active' AND owner IS NULL AND COALESCE(m.quiet, 0) = 0"
@@ -373,7 +358,6 @@ class Memory:
                 f" WHERE facts_fts MATCH ? AND f.state IN ({marks}) {owner_sql}"
                 f" ORDER BY bm25(facts_fts), f.recorded_at DESC, f.id DESC", args)
             rows = []
-            # By k at a time, so the lists judge about as many as are returned.
             while len(rows) < k and (more := cursor.fetchmany(k)):
                 hidden = self._judge([(source, evidence) for _, _, source, evidence in more])
                 rows += [(fact_id, score) for fact_id, score, source, evidence in more if not hidden(source, evidence)]
@@ -424,7 +408,6 @@ class Memory:
         return None if row is None else row[0]
 
     def record_uses(self, uses, line_id, mode):
-        """uses: (fact_id, version) pairs; mode: "injected" or "mentioned"."""
         at = self.clock()
         with self.lock:
             self.db.executemany("INSERT INTO fact_uses (fact_id, version, line_id, used_at, mode)"
@@ -493,13 +476,12 @@ class Memory:
                 f" WHERE mode = 'mentioned' AND fact_id IN (SELECT fact_id FROM facts{where})", args)}
 
     def references(self, scope="facts", owner=None):
-        """The fact_ids clear(scope, owner) deletes and the line_ids that mentioned them."""
         where, args = _clears(scope, owner)
         with self.lock:
             return self._cleared(where, args), self._said(where, args)
 
     def clear(self, scope="facts", owner=None, *, recorded=None):
-        """recorded: references() as the caller persisted it; None, deleting nothing, when it no longer covers all."""
+        """None, deleting nothing, when recorded no longer covers all."""
         where, args = _clears(scope, owner)
         with self.lock, self.db:
             deleted = self.db.execute(f"SELECT COUNT(DISTINCT fact_id) FROM facts{where}"
@@ -518,7 +500,6 @@ class Memory:
         return deleted
 
     def versions(self, fact_id):
-        """Oldest first; KeyError when the fact is not live or the lists hide its current version."""
         with self.lock:
             if not self._live(fact_id):
                 raise KeyError(fact_id)
@@ -531,7 +512,6 @@ class Memory:
         return [dict(zip(("version", "text", "source", "by", "at"), row[:5])) for row in rows]
 
     def set_mark(self, fact_id, mark, on):
-        """"locked": consolidation and her memory tool leave the fact alone; "quiet": no turn carries it unasked."""
         with self.lock:
             if not self._live(fact_id):
                 raise KeyError(fact_id)
@@ -553,7 +533,6 @@ class Memory:
 
     def _insert(self, fact_id, version, kind, text, source, evidence, occurred_at, reinforcement=0, reinforced_at=None,
                 state="active", owner=None, *, by):
-        """by: "user", "character", "pipeline" or "integration"."""
         row_id = self.db.execute("INSERT INTO facts (fact_id, version, kind, text, source, evidence, occurred_at, recorded_at,"
                         " state, reinforcement, reinforced_at, owner, changed_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (fact_id, version, kind, text, source, evidence, occurred_at, self.clock(), state,
@@ -579,7 +558,6 @@ class Memory:
             else:
                 self._forget_words(fact_id)
                 self._redact_agent_journal()
-                # The user's own words do not rest on an episode, and are a new claim no signal supports yet.
                 evidence = json.dumps([ref for ref in json.loads(evidence) if not ref.startswith("episode:")])
                 reinforcement, reinforced_at = 0, None
             self._supersede(fact_id)

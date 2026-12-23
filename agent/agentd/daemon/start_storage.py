@@ -1,4 +1,3 @@
-"""Opens what she keeps: history, episodes, work, tasks, memory, traces and the pause."""
 from character.desk_log import DeskLog
 from character.focus import Focus
 from character.proactive_log import ProactiveLog

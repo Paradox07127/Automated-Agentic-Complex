@@ -1,4 +1,3 @@
-"""Connect Agentic Complex's personal services to interchangeable, private harness sessions."""
 import copy
 from collections import deque
 from datetime import datetime
@@ -64,7 +63,6 @@ def run_trace(server, run_id):
 
 
 def turn_mode(trace, source, main_session, native):
-    """The tool mode of one line; 'plugin', a user plug-in action's, is in no tool's modes, so it gets none."""
     if trace.get('plugin'):
         return 'plugin'
     return 'embodied_only' if main_session and trace.get('remember', True) and source in ('gift', 'ritual', 'tap', 'proactive') \
@@ -86,7 +84,6 @@ def harness_danger(request):
 
 
 class HeardTurns:
-    """The turns of the mouth's history the last delivered line of one session left it with."""
     def __init__(self):
         self.line_id, self.turns, self.seen, self.replies = None, [], [], []
 
@@ -97,14 +94,13 @@ class HeardTurns:
 
     def delivered(self, line_id, history):
         if line_id == self.line_id:
-            # What the line saw and its own turn; a side line's turn added meanwhile stays unheard.
             known = [*self.seen, *(reply.turn for reply in self.replies)]
             self.turns = [turn for turn in history if any(turn is t for t in known)]
 
 
 class CharacterAgentController:
     def __init__(self, server, state_dir, *, session_factory=None, harness_sites=None, secrets=None):
-        """secrets: the store that keeps the web search key; None keeps it in memory."""
+        """secrets None keeps the web search key in memory."""
         self.server, self.state_dir = server, Path(state_dir)
         from character_agent.harness.profile_cleanup import purge_runner_indexes, purge_idle_runner_actors
         runner_root = paths.runner(self.state_dir)
@@ -155,13 +151,12 @@ class CharacterAgentController:
         from character_agent.services.worklog import WorkLogService
         self.worklog = WorkLogService(self) if plugins.on("daily_brief") else None
         self._background_runtimes = {}
-        self._side_runtimes = {}  # line_id of a side line or one she starts herself -> (cancel event, the runtime it runs on)
-        self._side_spare = None  # (route config, character, runtime) started ahead of the next side line; else None
-        self.on_configured = None  # called once a settings change or a character switch closed the chat runtime
-        # The runtime her own lines share, and the route config and conversation it was built for.
+        self._side_runtimes = {}
+        self._side_spare = None
+        self.on_configured = None
         self._embodied, self._embodied_config, self._embodied_conversation = None, None, None
         self._embodied_heard, self._main_heard = HeardTurns(), HeardTurns()
-        self._foreground_request = ''  # the start of the latest foreground input, for a side line's brief
+        self._foreground_request = ''
         self.jobs = self.deliveries = None
         self.job_runner = JobRunner(self)
         if plugins.on("personal_agent"):
@@ -172,7 +167,6 @@ class CharacterAgentController:
                 scope_lock=self.workspace.lock)
         self.job_runner.recover()
         self._runner_cleanup_stop = threading.Event()
-        # Apart, so that removing whole trees does not hold up readiness.
         self._runner_cleanup = threading.Thread(target=purge_idle_runner_actors, args=(runner_root,),
             kwargs={'stopped': self._runner_cleanup_stop.is_set}, name='idle-runner-cleanup', daemon=True)
         if plugins.on("light_ai") or plugins.on("harness_bridge"):
@@ -247,7 +241,7 @@ class CharacterAgentController:
                     result={'error': reason})
                 if run['task_id']: self.server.tasks.transition(run['task_id'], job['state'])
         if run:
-            self.interactions.invalidate(run_ids={run['run_id']})  # a card can be up before its run is suspended
+            self.interactions.invalidate(run_ids={run['run_id']})
         elif (job['payload'] or {}).get('resume_run_id'):
             original = self.store.get(job['payload']['resume_run_id'])
             if original and original['state'] == 'waiting_user' and original['task_id']:
@@ -257,7 +251,6 @@ class CharacterAgentController:
         for runtime in runtimes: runtime.cancel(reason, interrupted=interrupted)
 
     def _web_turn(self, web_access, native, run_id, character_id, scope_id, current, egress, job_id=None, read_url=None):
-        """The run's web tools, less the kernel's own (native). read_url: the /say page whose site it reads unasked."""
         language = self.semantic.reply()
         return WebTurn(web_access, self.web_search.backend(), observed=egress.observed, language=language, native=native,
                        consented=read_url and page_host(read_url),
@@ -290,7 +283,6 @@ class CharacterAgentController:
                                                    for r in scope.get("roots", [])):
                 answer = {"decision": "allow", "by": "drop_scope"}
             elif os.path.dirname(real) in {os.path.dirname(p) for p in dropped}:
-                # The model retypes a path it was given; naming the right one keeps it from listing the folder.
                 answer = {"decision": "deny", "by": "drop_scope"}
             if answer:
                 trace = run_trace(self.server, run_id)
@@ -358,7 +350,6 @@ class CharacterAgentController:
                   else 'done' if item['item_id'] in results or item['status'] == 'completed' else 'running'}
                  for item in items if item['kind'] == 'tool_call']
         if not steps:
-            # Pi and Claude record no tool items.
             started = {}
             for event in self.store.tool_events(active['run_id']):
                 if event['kind'] == 'tool_started':
@@ -375,7 +366,6 @@ class CharacterAgentController:
             ensure_ascii=False)
 
     def delivered(self, history, line_id):
-        # A run compares the history as the harness gets it.
         projected = _egressed(copy.deepcopy(history), self.server.egress)
         # Each read once: configure and shutdown replace them without the mouth lock.
         for runtime in (self.runtime, self._embodied):
@@ -391,7 +381,6 @@ class CharacterAgentController:
 
     def _configure(self, data):
         def merged(base):
-            # The executable and model belong to the kernel they were picked for; models_by_backend keeps the model.
             backend = data.get("backend", base["backend"])
             carried = {"executable": None, "model": base["models_by_backend"].get(backend, ""),
                        "models_by_backend": {**base["models_by_backend"], base["backend"]: base["model"]}} \
@@ -404,11 +393,9 @@ class CharacterAgentController:
                 try:
                     self.workspace.validate_scope(config["scope_id"])
                 except WorkspaceError as error:
-                    # A saved default that can never validate again does not block saving other settings.
                     if "scope_id" in data or error.code not in ("scope_expired", "scope_revoked", "unknown_scope"):
                         raise
                     config = {**config, "scope_id": None}
-            # The running runtime reads these itself, so a change of nothing else keeps it going.
             kept = ("history_retention", "reply_language")
             keep = {**old, **{key: config[key] for key in kept}} == config
             if keep:
@@ -519,7 +506,7 @@ class CharacterAgentController:
             return False
         if source in ("history", "commitments"):
             return True
-        if source in ('sessions', 'tasks', 'days'):  # without a row: whether the source is open at all
+        if source in ('sessions', 'tasks', 'days'):
             return work_row_allowed(server, row or {'requires': []})
         if source == "memory":
             if row and row.get("source") not in ("asserted_by_user", "confirmed_by_user"):
@@ -700,7 +687,6 @@ class CharacterAgentController:
         self._fill_side_spare()
 
     def _fill_side_spare(self):
-        """One that cannot start leaves the next side line to start its own."""
         config, character = RuntimeSettings.route(self.settings.snapshot(), 'chat'), self.server.character
         with self._lock:
             if self._closing or self._side_spare is not None:
@@ -727,7 +713,6 @@ class CharacterAgentController:
             spare[2].close()
 
     def restart_lines(self):
-        """Once the chat runtime is retired: close her own lines' runtime and the side spare, and prewarm the next ones."""
         self._drop_embodied()
         self._drop_side_spare()
         if self.on_configured:
@@ -839,7 +824,7 @@ class CharacterAgentController:
                 before = identity()
                 focus = None if any(before[2:]) else project(self.store, before[0])
                 if before != identity():
-                    return  # A changed character/turn will publish its own authoritative view.
+                    return
                 self.server.registry.set_role_focus(focus, generation=before[1])
             except Exception:
                 # A read model: its failure cannot fail a tool or a turn. The exception's text may hold private content.
@@ -847,7 +832,6 @@ class CharacterAgentController:
                 self.server.registry.set_role_focus(None, generation=self.server.turn_generation)
 
     def _user_stop(self, runtime, **identity):
-        """Before the user's stop of runtime's active run: the line it answers keeps what was shown of it (see _run_line)."""
         with runtime._lock:
             active = runtime._active
             if active and all(active[key] == value for key, value in identity.items()) and \
@@ -855,7 +839,6 @@ class CharacterAgentController:
                 self.server._user_cut.add(active['cancel'])
 
     def cancel_conversation(self, conversation_id, run_id, generation):
-        """Stop the foreground or side run; the conversation's background jobs stop only through their own cancel."""
         with self.server._turn_lock:
             root = self.store.get(run_id)
             if root and root['conversation_id'] == conversation_id and root['generation'] == generation and \
@@ -892,7 +875,7 @@ class CharacterAgentController:
                     self._cancel_waiting_run(run)
             if cancelled: self.tools.desktop.release(cancelled, 'turn_cancelled')
             voiced = self.server._voiced
-            if voiced and voiced[0] == run_id:  # a side reply of the same conversation still speaking goes on
+            if voiced and voiced[0] == run_id:
                 self.server.cancel_run_speech(run_id)
             return 202, {'run_id': run_id, 'cancellation_requested': True}
 
@@ -930,7 +913,6 @@ class CharacterAgentController:
             job = None
             if continuation.get('job_id'):
                 job = self.jobs.store.get(continuation['job_id'], private=True) if self.jobs else None
-                # A job of no conversation runs under the run ledger's own conversation, as the runtime records it.
                 owner = None if job is None else self.store.conversation_id if job['conversation_id'] is None else job['conversation_id']
                 if job is None or owner != root['conversation_id'] or \
                         (job['payload'] or {}).get('character_id') != root['character_id']:
@@ -981,7 +963,6 @@ class CharacterAgentController:
             return self._cancel(reason, fact_ids=fact_ids, context_kind=context_kind, scope_id=scope_id, since=since)
 
     def _continued_runs(self, run_ids):
-        """Follows continuation receipts, at most 64 from each root."""
         pending, found = [(ident, 0) for ident in run_ids], {}
         visited = set()
         while pending:
@@ -1019,7 +1000,6 @@ class CharacterAgentController:
         return found
 
     def _blank_titles(self, run_ids, reason, *, interrupted=False):
-        """Blanks what the words of run_ids named; the runs of the jobs they dispatched."""
         run_ids, jobs, dispatched = set(run_ids) - {None}, [], set()
         memory, tasks = self.server.memory, self.server.tasks
         store = self.jobs.store if self.jobs else JobStore(memory)
@@ -1052,7 +1032,6 @@ class CharacterAgentController:
         task_ids.update((job['result'] or {}).get('task_id') for job, _, _ in jobs)
         task_ids.discard(None)
         with memory.lock:
-            # The title each card was given, which _role_worklog takes from the task; '' or no row: not known.
             generated = {}
             for task_id in task_ids:
                 row = memory.db.execute('SELECT title FROM tasks WHERE task_id=?', (task_id,)).fetchone()
@@ -1081,7 +1060,6 @@ class CharacterAgentController:
         return dispatched
 
     def _cancel(self, reason="cancelled", *, fact_ids=None, context_kind=None, scope_id=None, since=None):
-        """since: stored observations from then on went, and the runs that ran since and read one go with them."""
         if reason == 'context_changed' and context_kind is None and self.observations:
             self.observations.clear()
         if self.observation_briefs:
@@ -1105,13 +1083,11 @@ class CharacterAgentController:
                 for fact_id in fact_ids:
                     try: current[fact_id] = self.server.memory.versions(fact_id)[-1]['version']
                     except KeyError: current[fact_id] = None
-                # A run that read the version the change made, as the correcting run itself does, still holds.
                 stale = lambda d: d.get('source') == 'memory' and d.get('id') in fact_ids and d.get('version') != current[d['id']]
                 with self.store.lock:
                     rows = self.store.db.execute('SELECT run_id,dependencies FROM character_runs').fetchall()
                 affected.update(run_id for run_id, raw in rows if any(stale(d) for d in json.loads(raw)))
             if context_kind is not None:
-                # A line that ended before since was made from what was seen before it.
                 affected.update(run_id for run_id, kinds in tuple(self.server._line_context.values()) if context_kind in kinds
                                 and (ran is None or run_id in ran or self.store.get(run_id) is None))
             affected.discard(None)
@@ -1137,7 +1113,6 @@ class CharacterAgentController:
                                       for d in active['knowledge'].dependencies()):
                         affected.add(active['run_id'])
                     if runtime is foreground or runtime in sides:
-                        # An ended run's words stay in its session, which invalidate ends too.
                         for run_id in affected:
                             runtime.invalidate(reason, run_id=run_id, interrupted=scope_id is None)
             if self.jobs:
@@ -1147,7 +1122,6 @@ class CharacterAgentController:
                     if job['run_id'] in affected or job['previous_run_id'] in affected or sent or \
                             scope_id is not None and (job['payload'] or {}).get('scope_id') == scope_id:
                         affected.add(job['run_id'])
-                        # jobs.cancel settles an interrupted job only when no run is named.
                         self.jobs.cancel(job['job_id'], reason, interrupted=scope_id is None,
                             run_id=None if job['state'] == 'interrupted' else job['run_id'], generation=job['generation'])
             if scope_id is None:
@@ -1279,7 +1253,6 @@ class CharacterAgentController:
         join_reapers()
 
     def prepare(self, line_id, text, cancel, generation, source, trace, *, side=False, **options):
-        """side: answer in a new read-only session while the foreground run keeps working."""
         one_off = source not in ('text', 'voice') and not side
         if not side and not one_off:
             self._foreground_request = text[:300] if trace.get('remember', True) else ''
@@ -1338,7 +1311,6 @@ class CharacterAgentController:
             self.workspace, tasks=self.server.tasks, backend=config['backend'], model=self.engine._model(config),
             event_sink=self._event, run_store=self.store, tools=self.tools, effort=config['_turn_effort'],
             egress=self.server.egress,
-            # The main session (no actor of its own) keeps its words; Pi drops an earlier turn's material itself.
             fresh_turns=actor_id is not None and config['backend'] != 'pi',
             served_window=lambda: self.engine._served_window(config), **native)
 
@@ -1432,7 +1404,7 @@ class CharacterAgentController:
 
         def first_token():
             server._step(trace, "model.first_token", span)
-            over = trace.pop("glance_over", None)  # a proactive line's glance at the screen (TurnsMixin._glance)
+            over = trace.pop("glance_over", None)
             if over is not None:
                 over("first_token")
         try:

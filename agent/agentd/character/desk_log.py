@@ -1,4 +1,4 @@
-"""Her touches, greetings and desk spans for the daily brief; times are epoch seconds."""
+"""Times are epoch seconds."""
 import threading
 import time
 
@@ -15,11 +15,10 @@ class DeskLog:
         """retention() -> seconds a row is kept, None to keep every row."""
         self.db, self.clock, self.retention = db, clock, retention
         self.lock = threading.Lock() if lock is None else lock
-        self._running = {}  # span kind -> id of its row; a span of an earlier process ends at its last until
+        self._running = {}
         self._ticked = self._purged = None
 
     def count(self, kind):
-        """kind: one of COUNTED."""
         if not plugins.on("daily_brief"):
             return
         with self.lock:
@@ -29,7 +28,6 @@ class DeskLog:
             self.db.commit()
 
     def span(self, kind, on):
-        """Starts or ends the span of kind, one of SPANS."""
         on = on and plugins.on("daily_brief")
         with self.lock:
             now, running = self.clock(), kind in self._running
@@ -43,7 +41,6 @@ class DeskLog:
             self.db.commit()
 
     def tick(self):
-        """Moves each running span's until to now; one whose row a reset deleted starts again."""
         if not plugins.on("daily_brief"):
             return
         with self.lock:
@@ -64,7 +61,6 @@ class DeskLog:
             self._ticked = self.clock()
 
     def running(self):
-        """The row ids of the spans that run now."""
         with self.lock:
             return {row for row in self._running.values() if row is not None}
 

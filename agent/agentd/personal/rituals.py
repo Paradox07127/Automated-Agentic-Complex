@@ -1,4 +1,3 @@
-"""What a tap on her says. A daily kind counts once said or cut off; a line that failed is offered on the next tap."""
 import calendar
 import datetime
 import random
@@ -26,7 +25,6 @@ BIRTHDAY = (
     re.compile(r"(?<!\d)(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]"),
     re.compile(r"(?<!\d)(?:\d{4}[-/.])?(\d{1,2})[-/.](\d{1,2})(?!\d)"),
 )
-# Each is the (facts, aim) of an events.cue.
 TEMPLATES = {
     "birthday": ("{user_title} touched you, and today is their birthday.",
                  "Wish them a happy birthday in one line: sincere, not too grand."),
@@ -124,7 +122,7 @@ class Rituals:
             summary = self.summary(day) if self.summary is not None else None
             arc_text = self.arc(day) if self.arc is not None else None
             counted = bool(summary) and any(summary.values())
-            if counted or arc_text:  # only a day with some session event or episode has a report
+            if counted or arc_text:
                 if not counted:
                     summary = {**dict.fromkeys(COUNTS, 0), "waiting": []}
                 waiting = "; ".join(f"{w['name']} {w.get('word') or WAITING[w['state']]}" for w in summary["waiting"]) or "none"

@@ -20,7 +20,6 @@ from infra.platform import lock_file, plain_path
 from motion.zip_import import Failure, fail
 from motion_tool import Progress, content_module, now, on_stage
 
-# Each stage's share of the import's progress bar.
 STAGES = (("read", .2), ("compose", .25), ("write", .25), ("publish", .3))
 
 
@@ -31,27 +30,23 @@ def find(library, character):
 
 
 def imported(package):
-    """The ids of package's kind=imported appearances, in pack order."""
     if not package.render_enabled: return []
     pack = read_json(package.resolve(package.native_entry["presentation"]))
     return [a["id"] for a in pack["appearances"] if a.get("kind") == "imported"]
 
 
 def named_files(value):
-    """Every "file" string anywhere in a JSON document."""
     if isinstance(value, list): return set().union(*map(named_files, value))
     if not isinstance(value, dict): return set()
     return set().union({value["file"]} if isinstance(value.get("file"), str) else set(), *map(named_files, value.values()))
 
 
 def inside(folder, name):
-    """folder / name for a name a package document gives: one that could leave folder fails as unsupported_mod."""
     try: return folder / relative(name)
     except PackageError as error: fail("unsupported_mod", "%s: %r" % (error, name))
 
 
 def documents(package):
-    """The documents package's appearances live in, with their entry names."""
     root = package.root
     d = SimpleNamespace(entry=package.native_entry)
     d.source_name, d.graph_name, d.pack_name = (d.entry[k]["file"] for k in ("source", "graph", "presentation"))
@@ -60,15 +55,11 @@ def documents(package):
     d.palette = read_json(pack_rows.resolve(root, d.palette_name))
     d.settings_name = "interaction/mod-settings.json"
     d.settings = read_json(root / d.settings_name) if pack_rows.listed(d.pack, "interaction", "mod-settings.json") else None
-    # (appearance, manifest draw indices removed, each pass id's geometry meshes before) of each appearance strip removed, in order.
     d.dropped = []
     return d
 
 
 def extend_frame(d, package):
-    """Carry the appearances d's documents gained and lost into package's Windows frame table, writing it into package's
-    overlay stage, where the entries under vulkan/ the table no longer names are deleted. Without imported appearances
-    left the package's own table holds: the stage keeps no table and nothing under vulkan/."""
     import vulkan_outfit
     root, stage, name = package.root, package.overlay, d.entry["vulkan_frame"]["file"]
     named = set()
@@ -87,15 +78,12 @@ def extend_frame(d, package):
 
 
 def finish(d, package):
-    """Write the changed documents d of package and its Windows frame table into package's overlay stage."""
     for name, document in ((d.source_name, d.source), (d.graph_name, d.graph), (d.palette_name, d.palette), (d.pack_name, d.pack)):
         write_json(inside(package.overlay, name), document)
     if "vulkan_frame" in d.entry: extend_frame(d, package)
 
 
 def unimport(package, appearances):
-    """Write package's documents without the imported appearances into its overlay stage, and delete there what only
-    they used."""
     compose = content_module("outfit_compose")
     d, stage = documents(package), package.overlay
     before = named_files([d.source, d.graph])
@@ -112,16 +100,12 @@ def unimport(package, appearances):
 
 
 def strip(package, output, appearances):
-    """package read with the NEW directory output as its overlay: a copy of package's without the imported
-    appearances."""
     staged = content_module("package_copy").overlay_stage(package, output)
     unimport(staged, appearances)
     return staged
 
 
 def graft(package, donor, overlay, appearances):
-    """Write into overlay, the overlay stage package reads, the imported appearances of donor, a package of the same
-    character built from another base, with what they name that package lacks."""
     compose = content_module("outfit_compose")
     d, old = documents(package), documents(donor)
     before = named_files([d.source, d.graph])
@@ -140,8 +124,7 @@ def graft(package, donor, overlay, appearances):
 
 
 def locked(library, package, build, progress=lambda stage, fraction: None, record=lambda published: None):
-    """Under the library's outfit lock: build(staged) writes into the overlay stage of staged, a copy of package's
-    overlay; the stage is published, and record(published) writes the import records. Returns the published package."""
+    """build(staged) runs under the library's outfit lock."""
     stages = library.root / ".outfit-stage"; stages.mkdir(exist_ok=True)
     with (stages / ".lock").open("a", encoding="utf-8") as lock:
         try: lock_file(lock, blocking=False)

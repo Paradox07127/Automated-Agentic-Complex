@@ -1,6 +1,3 @@
-"""A frame maps a window or a strip of fully disjoint views onto native coordinates, including negative origins."""
-
-
 def contains(rect, x, y, width=0, height=0):
     return rect and rect["x"] <= x < rect["x"] + rect["width"] and rect["y"] <= y < rect["y"] + rect["height"] \
         and x + width <= rect["x"] + rect["width"] and y + height <= rect["y"] + rect["height"]
@@ -11,7 +8,6 @@ def overlaps(a, b):
 
 
 def projection(frame, x, y, width=0, height=0, *, input_point=False):
-    """(origin x, y, scale x, y) for the whole shape; None outside every view."""
     if not frame.get("screens"):
         b = frame["bounds"]
         return b["x"], b["y"], b["width"] / frame["width"], b["height"] / frame["height"]

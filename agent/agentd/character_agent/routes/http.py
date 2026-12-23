@@ -1,4 +1,4 @@
-"""Authenticated product endpoints; harnesses never receive the UI token."""
+"""Harnesses never receive the UI token."""
 import re
 from urllib.parse import parse_qs, unquote, urlparse
 
@@ -14,7 +14,6 @@ from route_registry import (CANONICAL_TASK_DECISION_PATH, CANONICAL_TASK_STEPS_P
                             DELIVERY_OPENED_PATH, DELIVERY_RECEIPT_PATH, INTERACTION_PATH, JOB_ACTION_PATH, JOB_PATH,
                             MEMORY_RUN_PATH, RUN_CANCEL_PATH, RUN_ITEMS_PATH, SCOPE_REVOKE_PATH)
 
-# The user's line of a task continued without text, by reply language.
 CONTINUE_TEXT = {"zh-Hans": "请继续这项任务，并检查结果。",
                  "en": "Please continue this task and check the result.",
                  "ja": "このタスクを続けて、結果を確認してください。"}
@@ -42,14 +41,12 @@ def _deliveries(controller):
 
 
 def snapshot_part(server, part):
-    """(status, body) for one of the agent snapshot's GET parts, which route() answers with it too."""
     refused = _guard(server)
     if refused:
         return refused
     controller = server.character_agent
     try:
         if part == 'interactions':
-            # Only the tasks page, which is personal_agent's, takes the answer to a question.
             return 200, {'requests': [row for row in controller.interactions.list()
                                       if row['kind'] == 'approval' or plugins.on('personal_agent')]}
         if part == 'jobs':
@@ -73,10 +70,8 @@ def route(handler, method, path):
     job = JOB_PATH.fullmatch(path) or job_action
     run = RUN_CANCEL_PATH.fullmatch(path)
     run_items = RUN_ITEMS_PATH.fullmatch(path)
-    # ['tasks', task id, 'steps'|'accept'|'reject']
     canonical = path.split('/')[2:] if any(p.fullmatch(path) for p in (
         CANONICAL_TASK_STEPS_PATH, CANONICAL_TASK_DECISION_PATH)) else None
-    # ['deliveries', delivery id, receipt]
     delivery = path.split('/')[2:] if DELIVERY_RECEIPT_PATH.fullmatch(path) or DELIVERY_OPENED_PATH.fullmatch(path) else None
     h, server = handler, handler.server
     def reply(status, data):
@@ -149,7 +144,6 @@ def route(handler, method, path):
                     raise ValueError("invalid_limit") from None
                 if not 1 <= limit <= 100: raise ValueError('invalid_limit')
                 kinds = query["kinds"][0].split(",") if "kinds" in query else None
-                # paused: "usage_cap" while a daily usage cap holds back the background memory consolidation.
                 return reply(200, {"runs": controller.memory_journal.list(limit, kinds),
                                    "paused": server.usage.capped('memory_extract')})
             if path == "/character/runtime":
@@ -178,7 +172,6 @@ def route(handler, method, path):
             return reply(200, acp_agents.install(body["agent_id"]))
         if interaction:
             ident, action = interaction.groups()
-            # The schema cannot tie answers to the path's action.
             if ('answers' in body) != (action == 'answer'): raise ValueError('invalid_interaction')
             if action == 'answer':
                 answered = controller.interactions.record_answer(ident, body['expected_version'], body['answers'])
@@ -196,7 +189,7 @@ def route(handler, method, path):
                 controller.cancel_run(run['run_id'], run['generation'])
             return reply(200, {'dismissed': True})
         if method == 'POST' and (path == '/agent/jobs' or job):
-            _jobs(controller)  # 503 without a job store
+            _jobs(controller)
             if path == '/agent/jobs':
                 def submit():
                     validate_say(body)
@@ -206,7 +199,6 @@ def route(handler, method, path):
                             expected_outputs=body.get('expected_outputs'), conversation_id=None)
                     except KernelNotReady as error:
                         return 503, {'error': error.code, 'runtime': error.runtime}
-                # A resend after the connection dropped gets the job already taken, not a second one.
                 h._idempotent(submit, body)
                 return True
             if job_action[2] == 'cancel':
@@ -266,7 +258,6 @@ def route(handler, method, path):
         for background in controller.jobs.store.list(limit=None):
             run = controller.store.get(background['run_id'])
             if run and run.get('task_id') == task[1]:
-                # The owning job goes on; the foreground would leave its status stale.
                 return reply(202, controller.job_runner.resume_job(background['job_id'], text=body.get('text', '')))
         if controller.busy():
             return reply(409, {"error": "character_busy"})

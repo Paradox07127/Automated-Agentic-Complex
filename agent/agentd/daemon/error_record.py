@@ -1,26 +1,4 @@
-"""`<support>/logs/agentd-error.jsonl`: one JSON line per error agentd sees, in the shell's error.jsonl envelope
-`{t, component, code, message, detail?, turn_id?, trace_id?, req?, count}` with component "agentd"; repeats of a
-(component, code, message) within a minute fold into one line with their count, except records carrying a non-empty
-turn_id which are always written at once so each turn's failure stays diagnosable. A file of its own: two processes
-appending to one file is unsafe on Windows. An exception's first line is kept and may carry user content.
-
-Codes (every `code` a record carries):
-- `http_4xx`, `http_5xx`: a route answered an error without a code of its own; else the reply's own `error` code.
-  `message` `<route> <status>`, `req` the route.
-- `internal_error`: an uncaught exception in a route; `message` `<route>: <exception class>: <first line>`.
-- a failed turn's code, the same as its `turn.settled` `error_code`: an exception becomes `timeout`, `auth_expired`,
-  `rate_limited`, `network`, `cli_exit_<n>` or `unknown`; a code agentd or the harness already names (a lowercase
-  slug such as `select_model`) stays. `message` `<source> turn failed: <exception class or code>`.
-- `restarted_mid_reply`: at startup, for each turn an earlier agentd ended before finishing (History.recover);
-  `message` `<source> turn failed: restarted_mid_reply`.
-- `context_window_too_small`: a completed turn whose prompt the model's server cut to its context window, once per
-  session; `message` `<model> served window <n>: prompt <tokens> tokens`.
-- `speech_failed`: the TTS gave a turn's speech no audio, once per turn; `message` `<reason> from <host>`.
-- `tts_token_missing`: agentd starts with a TTS URL but no saved token.
-- `permission_denied`: the shell reports a missing system grant; `message` names the grant.
-- `blacklist_pattern_invalid`, `blacklist_unreadable`: blacklist.json has a bad title pattern (every titled window is
-  hidden until it is fixed), or cannot be read.
-"""
+"""A file apart from the shell's: two processes appending to one file is unsafe on Windows. May carry user content."""
 from datetime import datetime, timezone
 import json
 import os
@@ -30,7 +8,7 @@ import threading
 import time
 import traceback
 
-WINDOW_S = 60  # repeats within it fold into one count line
+WINDOW_S = 60
 MESSAGE_MAX, DETAIL_MAX = 300, 500
 FILE = "agentd-error.jsonl"
 SLUG = re.compile(r"[a-z][a-z0-9_]{0,99}")
@@ -69,7 +47,6 @@ def failure(error):
 
 
 def exception_detail(error):
-    """`<class>: <first line> at <file>:<line> <function> < ...`, the innermost frame first."""
     from brain.egress import redact
     first = str(error).splitlines()[0] if str(error) else ""
     if first:
@@ -80,7 +57,6 @@ def exception_detail(error):
 
 
 def appender(path):
-    """A write for ErrorLog that appends to path (0600); a failed write is dropped."""
     path = Path(path)
 
     def write(line):
@@ -97,12 +73,10 @@ def appender(path):
 
 
 class ErrorLog:
-    """The first record is written at once, its repeats as one count a minute; one with a turn_id is never folded."""
-
     def __init__(self, write, clock=time.time):
         self.write, self.clock = write, clock
         self.lock = threading.Lock()
-        self.open = {}  # (component, code, message) -> {start, repeats, last, last_at}
+        self.open = {}
 
     def record(self, code, message, detail=None, turn_id=None, trace_id=None, req=None, component="agentd"):
         record = {"component": component, "code": code, "message": message[:MESSAGE_MAX]}

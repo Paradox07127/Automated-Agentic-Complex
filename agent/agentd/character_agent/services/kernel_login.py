@@ -1,5 +1,4 @@
-"""Sign-in started from the app. Codex and Claude Code sign in to the app's own profile of each, an ACP agent to its own
-login, DeepSeek Harness through the DeepSeek desktop client. The kernels store the credentials: nothing here reads them."""
+"""The kernels store the credentials: nothing here reads them."""
 import json
 from pathlib import Path
 import queue
@@ -17,7 +16,7 @@ from infra.platform import make_private_dir, new_group_options, release_group, s
 
 TIMEOUT = 300  # seconds a sign-in waits for the browser
 EXIT_WAIT = 5  # seconds a sign-in CLI has to exit by itself once its output ends
-STATUS_SECONDS = 60  # how long a probed sign-in state holds
+STATUS_SECONDS = 60
 # Codex otherwise writes its tokens to CODEX_HOME/auth.json; "keyring" fails instead of falling back to the file.
 CODEX_CONFIG = 'cli_auth_credentials_store = "keyring"\n'
 
@@ -26,17 +25,16 @@ class KernelLogin:
     def __init__(self, state_dir, *, open_url=webbrowser.open, on_acp_login=None, on_change=None):
         self.root = Path(state_dir) / "kernel-login"
         self.open_url = open_url
-        self.on_acp_login = on_acp_login  # (agent id, signed in) after an ACP sign-in or sign-out
-        self.on_change = on_change  # () after a sign-in ends or a probe answers, both off any request
+        self.on_acp_login = on_acp_login
+        self.on_change = on_change
         self.lock = threading.Lock()
-        self.attempt = None  # {"backend", "acp_agent", "cancel"[, "proc"]} while a sign-in runs
-        self.error = None  # the code the last sign-in failed with
-        self.detail = None  # the kernel's own words for that failure, when it gave some
-        self.status = {}  # backend -> {"signed_in", "email", "plan", "at"}
+        self.attempt = None
+        self.error = None
+        self.detail = None
+        self.status = {}
         self.probing = set()
 
     def home(self, backend):
-        """The app's own profile directory of backend: codex, claude or deepseek."""
         path = self.root / backend
         make_private_dir(self.root)
         make_private_dir(path)
@@ -45,7 +43,6 @@ class KernelLogin:
         return path
 
     def deepseek_patch(self):
-        """A dsh patch to the app's own empty credential file: a key in ~/.dsh would outrank the DEEPSEEK_API_KEY passed."""
         return deepseek.credentials_patch(self.home("deepseek"))
 
     def _env(self, backend):
@@ -102,8 +99,6 @@ class KernelLogin:
             return {"signed_in": False, "email": None, "plan": None}
 
     def start(self, backend, cli=None, *, agent=None, method=None):
-        """Starts one sign-in: Codex or Claude Code with executable `cli`, "deepseek" with dsh argv `cli`, or ACP `agent`
-        ({id, command[, env]}) with one of its `authMethods` entries `method`."""
         with self.lock:
             if self.attempt:
                 raise ValueError("login_pending")
@@ -177,17 +172,14 @@ class KernelLogin:
             _stop({"proc": proc})
 
     def _claude(self, cli):
-        # The unmodified CLI opens the browser and stores what it receives; it exits 0 once signed in.
         proc = self._spawn([cli, "auth", "login", "--claudeai"], self._env("claude"))
         self._wait(proc)
 
     def _deepseek(self, command):
-        # The desktop client signs in to the ~/.dsh it shares with dsh; this waits until dsh sees that account.
         deepseek.wait_for_desktop_login(command, self._cancel(), LoginFailed, TIMEOUT)
 
     def _acp(self, agent, method):
         if method.get("type") == "terminal":
-            # The agent's own login: the user's profile directories stay.
             env = {**runner_environment(self.root / "run", auth_mode="existing_login"), **agent.get("env", {}), **method.get("env", {})}
             self._wait(self._spawn([*agent["command"], *method.get("args", [])], env))
         else:
@@ -265,7 +257,6 @@ def _stop(attempt):
 
 
 def _lines(proc):
-    """A queue of `proc`'s output lines, then None at its end."""
     lines = queue.Queue()
     def read():
         for raw in proc.stdout:

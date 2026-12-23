@@ -1,11 +1,10 @@
-"""Services that can run on another host: what starts one, and the credential that goes only to its endpoint."""
 import json
 import logging
 from pathlib import Path
 
 from fsutil import atomic_write_json
 
-LOG = logging.getLogger("daemon.main")  # one name for every start-up line of the log
+LOG = logging.getLogger("daemon.main")
 
 
 def ensurer(args, service):
@@ -16,12 +15,10 @@ def ensurer(args, service):
 
 
 def service_endpoint(args, service):
-    """The endpoint a service's credential belongs to, "" when absent."""
     return {"url": getattr(args, f"{service}_url") or "", "ssh_host": getattr(args, f"{service}_ssh_host") or ""}
 
 
 def clear_moved_credentials(state_dir, services):
-    """services: {id: (endpoint, clear)}; clear gives False while its settings do not read."""
     path = Path(state_dir) / "service-endpoints.json"
     try:
         recorded = json.loads(path.read_text(encoding="utf-8"))
@@ -43,7 +40,6 @@ def clear_moved_credentials(state_dir, services):
 
 
 def record_endpoint(state_dir, service, endpoint):
-    """A credential the user saved this run belongs to endpoint; a record that does not read stays as it is."""
     path = Path(state_dir) / "service-endpoints.json"
     try:
         recorded = json.loads(path.read_text(encoding="utf-8"))

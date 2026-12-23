@@ -20,12 +20,12 @@ DAY_COLUMNS = ("id", "character_id", "period", "date", "timezone", "headline", "
 JSON_COLUMNS = frozenset(("body", "requires", "sources", "blockers"))
 TASK_FIELDS = ("project", "title", "goal", "goal_authority", "status", "status_authority", "progress", "next_step",
                "blockers", "first_at", "last_at", "requires")
-KEPT_WHEN_EDITED = ("title", "goal", "goal_authority", "status", "status_authority")  # the user's, not the model's
+KEPT_WHEN_EDITED = ("title", "goal", "goal_authority", "status", "status_authority")
 SELECT_TASK = (f"SELECT {', '.join('t.' + c for c in TASK_COLUMNS)},"
                " (SELECT COUNT(*) FROM session_summaries s WHERE s.task_id = t.id) FROM task_cards t")
 INJECT_TASKS = 10
 INJECT_CHARS = 2000
-ACTIVE_TASKS = 10  # active cards beyond these are parked
+ACTIVE_TASKS = 10
 IDLE = 72 * 3600  # seconds without a session after which an active card is parked
 DONE_SHOWN = 24 * 3600  # seconds a done card stays in the chat text
 RECENT = 24 * 3600  # seconds; a card used within them ranks first in the chat text
@@ -69,7 +69,6 @@ def _strings(value):
 
 
 def _session_judged(row):
-    """(sources, texts) the lists judge; the model may have copied a window title into any text."""
     kind, key, agent, *texts, body = row
     app = key.split("|")[0] if kind == "foreground" else agent
     return [{**NO_WINDOW, "app": app, "bundle_id": app}] if app else [], [key, *texts, *_strings(json.loads(body))]
@@ -85,10 +84,9 @@ class WorkLog:
     def __init__(self, db, character, lock=None, clock=time.time, blacklist=None):
         self.db, self.character, self.clock, self.blacklist = db, character, clock, blacklist
         self.lock = threading.Lock() if lock is None else lock
-        self.generation = 0  # each delete adds 1, so a result asked for before it is not stored
+        self.generation = 0
 
     def _judged(self, table, ident):
-        """(sources, texts) of a row and of those it was made of; TypeError or ValueError when one cannot be read."""
         if table == "session_summaries":
             row = self.db.execute(f"{SESSION_JUDGED} WHERE id = ?", (ident,)).fetchone()
             return ([], []) if row is None else _session_judged(row)
@@ -119,7 +117,6 @@ class WorkLog:
         return hides_any(hides, sources, texts, hides_text)
 
     def _shown(self, table, rows, limit=None):
-        """The rows (id first) the lists hide nothing of; one that cannot be judged is left out."""
         if self.blacklist is not None:
             hides, hides_text = judges(self.blacklist)
             rows = (row for row in rows if self._hidden(hides, table, row[0], hides_text) is False)
@@ -161,7 +158,6 @@ class WorkLog:
             return bool(rows) and not self._shown("session_summaries", rows)
 
     def stored_session(self, ident):
-        """Read past the lists, for the summarizer's own bookkeeping."""
         with self.lock:
             row = self.db.execute(f"{SELECT_SESSION} AND id = ?", (self.character(), ident)).fetchone()
         return None if row is None else _row(SESSION_COLUMNS, row)
@@ -190,7 +186,6 @@ class WorkLog:
         return [_row(SESSION_COLUMNS, row) for row in rows]
 
     def pending_sessions(self, limit=None):
-        """Completed summaries no task card holds yet, oldest first."""
         return self._sessions("state = 'completed' AND task_id IS NULL", limit=limit)
 
     def assign(self, session_id, task_id, generation=None):
@@ -214,7 +209,7 @@ class WorkLog:
         return True
 
     def upsert_task(self, task, run_id=None, generation=None):
-        """An edited card keeps the user's fields. None when a delete has passed generation."""
+        """None when a delete has passed generation."""
         now = self.clock()
         row = {field: task[field] for field in TASK_FIELDS}
         with self.lock:
@@ -268,7 +263,6 @@ class WorkLog:
         return parked
 
     def finish_landed(self, landed):
-        """landed(root, head): whether the main tree has the commit."""
         with self.lock:
             rows = self.db.execute("SELECT t.id, s.body, s.start FROM task_cards t JOIN session_summaries s ON s.task_id = t.id"
                                    " WHERE t.character_id = ? AND t.status = 'active' AND t.edited = 0"
@@ -276,7 +270,6 @@ class WorkLog:
                                    (self.character(),)).fetchall()
         latest = {ident: (json.loads(body)["git"], start) for ident, body, start in rows}
         # git runs outside the lock; the update checks the card again.
-        # A HEAD from before the session, such as a worker's base, is in the main tree already.
         done = [ident for ident, (git, start) in latest.items() if git["dirty"] == 0 and git.get("linked")
                 and git.get("committed_at", 0) >= start and landed(git["root"], git["head"])]
         with self.lock:
@@ -354,18 +347,15 @@ class WorkLog:
         return _day_row(rows[0]) if rows else None
 
     def day_exists(self, date, period="day"):
-        """Also one the lists hide."""
         with self.lock:
             return self.db.execute("SELECT 1 FROM day_summaries WHERE character_id = ? AND period = ? AND date = ?",
                                    (self.character(), period, date)).fetchone() is not None
 
     def inject(self, now, projects=()):
-        """Whole lines only: one that does not fit INJECT_CHARS is left out."""
         date = datetime.date.fromtimestamp(now)
         today = self.day(date.isoformat())
         yesterday = self.day((date - datetime.timedelta(days=1)).isoformat())
         projects = list(projects)
-        # The query picks and orders the cards, so the lists judge no more of them than the text can hold.
         with self.lock:
             cards = [_task_row(row) for row in self._shown("task_cards", self.db.execute(
                 f"{SELECT_TASK} WHERE t.character_id = ? AND (t.status = 'active' OR t.status = 'done' AND t.last_at >= ?)"
@@ -394,7 +384,6 @@ class WorkLog:
                                   for table in TABLES))
 
     def delete_matching(self, hides):
-        """A row that cannot be read stays."""
         with self.lock:
             return self._delete(*([ident for ident, in self.db.execute(f"SELECT id FROM {table}").fetchall()
                                    if self._hidden(hides, table, ident) is True] for table in TABLES))

@@ -17,14 +17,12 @@ from infra.platform import start_menu_programs
 
 RANGES = {"15m": 900, "1h": 3600}  # DELETE /observation; "today" is since local midnight
 OBSERVED_SOURCES = ("observed_context", "inferred_hypothesis")
-# The completed reports with a source d one of the conditions finds gone, invalidated as ObservationBriefs does.
 GONE_BRIEFS = ("UPDATE observation_briefs SET state='invalidated',body=NULL,dependencies=NULL WHERE state='completed' AND EXISTS ("
                "SELECT 1 FROM json_each(observation_briefs.dependencies) d WHERE {})")
 GONE_EPISODE = ("json_extract(d.value,'$.kind')='episode' AND NOT EXISTS ("
                 "SELECT 1 FROM episodes e WHERE CAST(e.id AS TEXT)=CAST(json_extract(d.value,'$.id') AS TEXT))")
 GONE_WORK_EVENT = ("json_extract(d.value,'$.kind')='work_event' AND NOT EXISTS ("
                    "SELECT 1 FROM observation_work_events w WHERE w.id=json_extract(d.value,'$.id'))")
-# The timeline is another file, which a query here cannot read: a summary of a segment that starts after the argument.
 GONE_SUMMARY = "json_extract(d.value,'$.kind')='timeline_summary' AND CAST(json_extract(d.value,'$.id') AS INTEGER) > ?"
 BLACKLIST_VALUE_MAX = 200
 CORRECTION_MAX = 240
@@ -43,7 +41,6 @@ def _entry(field, value):
 
 
 def _stored(values, field, value):
-    """The entries of values that are value in the form _entry gives, however they were spelled when saved."""
     return [v for v in values if isinstance(v, str) and _entry(field, v) == value]
 
 
@@ -100,7 +97,7 @@ class ObservationMixin:
             continuous = getattr(controller, "observations", None)
             if continuous:
                 continuous.delete_since(cutoff)
-            elif server.memory is not None:  # screen awareness off: no service, the frames it stored go all the same
+            elif server.memory is not None:
                 with server.memory.lock, server.memory.db:
                     delete_stored_since(server.memory.db, cutoff)
             server.forget_user_state()
@@ -125,7 +122,6 @@ class ObservationMixin:
                           attention, timeline, server.trace)
 
     def _forget_stored_briefs(self, gone=(), args=()):
-        """What the brief service's forget_changed does while it is off; gone: conditions on the reports that go."""
         memory = self.server.memory
         with memory.lock, memory.db:
             if gone:
@@ -148,7 +144,6 @@ class ObservationMixin:
                 judge.forget_since(cutoff)
 
     def _observed_stores(self, dormant):
-        """With screen awareness off, the files it left are opened into dormant for this delete alone."""
         server = self.server
         if server.state_dir is None:
             return server.tally, server.timeline
@@ -193,7 +188,6 @@ class ObservationMixin:
         self.json(200, {"removed": removed})
 
     def _forget_hidden(self, hides, field=None, delete_existing=False, summaries=()):
-        """summaries: the "tl-" ids of timeline summaries already dropped. Returns the capture requests dropped."""
         dropped = 0
         if self.server.capture is not None:
             dropped = self.server.capture.forget_hidden(hides, field, delete_existing)

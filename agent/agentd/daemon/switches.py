@@ -1,4 +1,3 @@
-"""Privacy, pause, quiet and meeting switches, the observation state, and the saved settings."""
 import contextlib
 import math
 import threading
@@ -10,13 +9,12 @@ from observation.privacy import forget_rescoped, read_consent, saved_settings, s
 from infra.localtime import wall
 from traces.trace_store import TURN_TRACE, new_trace_id
 
-# what apply_saved_settings takes from config.json: every live setting but the display language
 SAVED_LIVE = ("mute", "proactive_speech", "interaction_preset", "redact_sensitive", "share_page_text", "share_window_text",
               "share_typed_text", "share_agent_sessions", "share_screenshots", "share_background_screenshots", "voice_volume")
 
 
 class SwitchesMixin:
-    _user_paused_until = None  # PUT /observation/paused's end; paused_until also covers quiet
+    _user_paused_until = None
     _pause_lock = threading.RLock()  # the pause, quiet and meeting changes, one at a time
 
     def page_text_allowed(self):
@@ -35,15 +33,13 @@ class SwitchesMixin:
             logs.stop()
 
     def forget_rescoped_observations(self, revoked=()):
-        """ObservationService's clear at a changed scope, for Screen Awareness off."""
         if self.memory is None or plugins.on("screen_awareness"):
             return
         capabilities = {**dict.fromkeys(self.consent.capabilities(), True), "agent_sessions": plugins.on("coding_sessions")}
         try:
-            # a run that started without the user's own switches compares nothing
             scope = self._stored_scope if self.consent.unread_at_start else read_consent(self.privacy_config, capabilities)
         except (OSError, ValueError, TypeError):
-            scope = self._stored_scope  # an unreadable config.json changes no scope
+            scope = self._stored_scope
         if revoked or scope != self._stored_scope:
             forget_rescoped(self.memory, None if revoked else scope)
             self._stored_scope = scope
@@ -61,12 +57,10 @@ class SwitchesMixin:
         return {kind for kind in granted if not now.get(kind)} | ({"window_text"} if kept_level == "window" != level else set())
 
     def forget_switched_off(self, permissions, wait=True):
-        """What startup_privacy deletes once it knows the user's switches; wait as _forget_derived's."""
         self.forget_rescoped_observations()
         self._forget_kinds({kind for kind, on in permissions.items() if not on}, wait)
 
     def _forget_kinds(self, kinds, wait=False):
-        """What is stored of these kinds of observation, and what was derived from it."""
         if self.attention is not None:
             if "page_text" in kinds:
                 self.attention.clear_browser_text()
@@ -83,10 +77,9 @@ class SwitchesMixin:
             worklog.delete_permissions(kinds)
         if kinds and self.episodes is not None:
             self._forget_derived(self.episodes.delete_permissions(kinds), wait)
-            checkpoint(self.episodes)  # also what forget_rescoped_observations deleted from this store
+            checkpoint(self.episodes)
 
     def sync_privacy(self, revoked=()):
-        """Apply saved revocations before reading context, dispatching, or accepting a late result."""
         self.consent.revoke(revoked)
         permissions, epoch = self.consent.snapshot()
         if self.capture is not None:
@@ -103,7 +96,6 @@ class SwitchesMixin:
                 if narrowed is not None:
                     self.consent.startup_owed = False
                     self.forget_switched_off(now, wait=False)
-                    # a switch turned off since the stored scope is revoked as a running agentd does it
                     if narrowed:
                         self.consent.revoke(narrowed)
                         revoked, read = self.consent.pending()
@@ -123,11 +115,9 @@ class SwitchesMixin:
                     self.proactive.reset()
                 if self.thoughts is not None:
                     self.thoughts.forget()
-                # a restart's thoughts would read them back as her recent ones
                 if (proactive_log := self.stored_proactive_log()) is not None:
                     proactive_log.forget_texts("thought")
                 self._forget_kinds(revoked)
-                # the memories extracted from a revoked kind of observation
                 if self.memory is not None and (facts := self.memory.delete_derived((), revoked)):
                     for fact_id in facts:
                         self.feed.publish("memory", {"action": "deleted", "fact_id": fact_id})
@@ -143,12 +133,10 @@ class SwitchesMixin:
         return permissions, epoch
 
     def apply_saved_settings(self, ui_language):
-        """OSError or ValueError, nothing changed, when the file is unreadable."""
         saved = saved_settings(self.privacy_config, SAVED_LIVE)
         self.apply_live_settings({**saved, "ui_language": ui_language})
 
     def apply_live_settings(self, settings):
-        """A sharing switch whose plug-in is off stays off."""
         interaction = preset(settings["interaction_preset"])
         with self._live_lock:
             self.gate.set_interaction(settings["proactive_speech"], interaction)
@@ -180,7 +168,6 @@ class SwitchesMixin:
         self.sync_privacy()
 
     def privacy_preview(self, revoked=()):
-        """What sync_privacy(revoked) would delete now, by category; in-memory caches are not counted."""
         self.consent.snapshot()
         revoked = set(revoked) | self.consent.pending()[0]
         counts = dict.fromkeys(("task_understanding", "browser_text", "typed_values", "episodes", "facts"), 0)
@@ -197,7 +184,6 @@ class SwitchesMixin:
             gone = self.episodes.delete_permissions(revoked, dry=True)
         if self.memory is not None:
             facts, more = self.memory.derived_preview(gone, gone, revoked)
-            # forget_rescoped_observations takes every stored observation, or her observation service's clear
             if not plugins.on("screen_awareness") or getattr(self.character_agent, "observations", None):
                 with self.memory.lock:
                     counts["task_understanding"] = self.memory.db.execute("SELECT COUNT(*) FROM observation_frames").fetchone()[0]
@@ -224,7 +210,7 @@ class SwitchesMixin:
     def set_meeting(self, on):
         with self._pause_lock:
             self._quiet_due()  # a quiet that has run out ends first, so its end does not undo this switch
-            if self.quiet_until is not None:  # quiet keeps the gate's meeting on; its end leaves this switch
+            if self.quiet_until is not None:
                 self._quiet_meeting = on
             self._set_meeting(on or self.quiet_until is not None)
             self._observation_changed()
@@ -237,7 +223,6 @@ class SwitchesMixin:
         self.gate.meeting_manual = on
         if on:
             self._withdraw_screen("meeting")
-        # user_now keeps the user's own switch and shows quiet as dnd_until
         self.user_now.set_overrides(meeting_manual=self._quiet_meeting if self.quiet_until is not None else on,
                                     dnd_until=self.quiet_until)
         self.sync_session_logs()
@@ -248,7 +233,6 @@ class SwitchesMixin:
             self._observation_changed()
 
     def _set_paused_until(self, user):
-        """user is the user's own pause; observation stays paused until the later of it and quiet's end."""
         self._user_paused_until = user
         until = max((end for end in (user, self.quiet_until) if end is not None), default=None)
         if until != self.paused_until:
@@ -257,7 +241,6 @@ class SwitchesMixin:
         self.paused_until = until
         if until is not None and self.clock() < until:
             self._withdraw_screen("paused")
-        # only the user's own pause freezes user_now and is saved as the pause
         self.user_now.pause(user)
         if self.memory is not None:
             self.memory.set_setting("observation_paused_until", None if user is None else repr(user))
@@ -265,7 +248,6 @@ class SwitchesMixin:
         self.sync_session_logs()
 
     def _withdraw_screen(self, reason):
-        """Her places go and no look waits on the shell."""
         self.live.stop(reason)
         self.guide.clear(reason)
         if self.capture is not None:
@@ -306,7 +288,6 @@ class SwitchesMixin:
         self.feed.publish("observation", self.observation_state())
 
     def refresh_quiet(self):
-        """Registry.quiet's only writer."""
         self.registry.set_quiet(self.user_now.snapshot()["stage"] in ("offstage", "quiet") or self.quiet_until is not None)
 
     def user_event(self, event):
@@ -317,7 +298,6 @@ class SwitchesMixin:
         elif event["name"] == "user.typing":
             self.spatial.user_typing()
         elif event["name"] == "user.return":
-            # a welcome takes the body before the first spoken request can point; collaboration keeps her available
             if not self.live.active():
                 self.returning.returned(event, self._greeted)
             if self.proactive is not None:
@@ -326,7 +306,6 @@ class SwitchesMixin:
                 self.signals.returned()
 
     def egress_masked(self, counts):
-        """In the trace of the turn the thread works for, else in one of its own."""
         self._trace("egress.checked", TURN_TRACE.get() or new_trace_id(), attrs={
             "result": "pass", "category": max(counts, key=counts.get), "redactions": sum(counts.values()),
             "kinds": counts})
@@ -336,7 +315,6 @@ class SwitchesMixin:
             self.desk.count("greet")
 
     def load_pause(self):
-        """A saved quiet or pause that has not ended holds again; a meeting is not kept."""
         self._trace("meeting.changed", new_trace_id(), attrs={"on": False})
         if self.memory is None:
             return

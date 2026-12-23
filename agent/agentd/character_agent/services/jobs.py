@@ -1,4 +1,4 @@
-"""Durable background jobs, each run by its own harness. A job's state and its event commit together."""
+"""A job's state and its event commit together."""
 import json
 import logging
 from pathlib import Path
@@ -33,7 +33,7 @@ def job_record(row, private=False):
 class JobStore:
     def __init__(self, memory, clock=time.time):
         self.db, self.lock, self.clock = memory.db, memory.lock, clock
-        self.changed = threading.Condition()  # notified with each revision: a job event, or a goal's new state
+        self.changed = threading.Condition()
         self.revision = 0
 
     def _remember_run(self, job_id, run_id, generation, conversation_id, payload, at):
@@ -159,7 +159,6 @@ class JobStore:
         queued = ("SELECT j.job_id FROM personal_jobs j LEFT JOIN personal_goals g ON g.goal_id=j.goal_id "
                   "WHERE j.state='queued' AND (j.goal_id IS NULL OR g.state='active') ORDER BY j.created_at,j.rowid LIMIT 1")
         with self.lock:
-            # An idle worker's look opens no write transaction.
             if self.db.execute(queued).fetchone() is None:
                 return None
             self.db.execute('BEGIN IMMEDIATE')
@@ -216,7 +215,6 @@ class JobStore:
         return self.get(ident)
 
     def retag_last_shutdown(self, reason, *, since):
-        """Gives reason to the jobs the last shutdown interrupted, after since and after every other job event."""
         with self.lock:
             last = self.db.execute("SELECT COALESCE(MAX(at),0) FROM personal_job_events WHERE state!='interrupted'").fetchone()[0]
             for job_id, result in self.db.execute("SELECT job_id,result FROM personal_jobs WHERE state='interrupted' AND updated_at>=?",
@@ -254,7 +252,6 @@ class JobCoordinator:
     def __init__(self, store, execute, cancel_runner, emit=lambda e: None, concurrency=2, recover=None):
         self.store, self.execute, self.cancel_runner, self.emit = store, execute, cancel_runner, emit
         self.concurrency = concurrency
-        # (job): settles a running job that no worker holds and no lease covers
         self.recover = recover or (lambda job: self.store.settle(job['job_id'], 'interrupted', {'reason': 'process_restarted'},
                                                                  expected_run_id=job['run_id']))
         self.lock = threading.RLock(); self.stopped = threading.Event()

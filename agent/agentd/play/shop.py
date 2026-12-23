@@ -1,40 +1,35 @@
-"""The shop between two rounds of twenty-one, by the game's ids. A shelf's relic slots are typed as the game's goods
-table types them: a recommended slot rolls one of the genre pools (CardGameShopGoodsTable's SmallCardRelic …
-ColorRelic, a relic's genre being its id's decade), a common slot the general and special relics (R9x), a random slot
-any relic. The game publishes neither its weights and odds nor its later refresh costs; ours: GENRE_WEIGHT, every good
-equally likely, DISCOUNT_P, a shelf never offers a relic its seat owns or shows twice, refreshes cost 0, 1, 2 … in a
-visit (the game was seen at 0 then 1), and locks end with the visit."""
+"""The game publishes neither its odds nor its later refresh costs: GENRE_WEIGHT, DISCOUNT_P and the costs are ours."""
 import itertools
 
-SHOP_S = 90  # the shop's time; then everyone still shopping is done
+SHOP_S = 90
 HIT, STAND = "hit", "stand"
 HAND_CAP = 15
 SUITS = ("spades", "hearts", "diamonds", "clubs")
 ENHANCES = ("colorful", "gold", "rewind", "kingdom")
-KINGDOM_CAP = 3  # a drawn kingdom card raises this round's cap by this much
-RELIC_SLOTS = 4  # relics a seat may own besides the slotless ones
-SLOTLESS = frozenset({"R95", "R96", "R98", "R99"})  # the extra relics, which take no relic slot
-RELIC_PRICE, FIRST_RELIC_PRICE = 6, 3  # a visit's first relic bought costs FIRST_RELIC_PRICE
+KINGDOM_CAP = 3
+RELIC_SLOTS = 4
+SLOTLESS = frozenset({"R95", "R96", "R98", "R99"})
+RELIC_PRICE, FIRST_RELIC_PRICE = 6, 3
 PRICES = {"pack": 1, "change": 2}
-RELIC_SLOT_TYPES = ("recommended", "common", "random")  # the shelf's relic slots, in order
+RELIC_SLOT_TYPES = ("recommended", "common", "random")
 SHELF_RELICS = len(RELIC_SLOT_TYPES)
 GENRE_POOLS = {2: "SmallCardRelic", 3: "BigCardRelic", 4: "FaceCardRelic", 5: "SevenRelic", 6: "ManyCardRelic",
-               7: "FlushRelic", 8: "ColorRelic", 9: "GeneralRelic"}  # by a relic's id decade
-SPECIAL_POOL = "SpecialRelic"  # the slotless relics
+               7: "FlushRelic", 8: "ColorRelic", 9: "GeneralRelic"}
+SPECIAL_POOL = "SpecialRelic"
 COMMON_POOLS = ("GeneralRelic", SPECIAL_POOL)
 GENRE_WEIGHT = 3  # a recommended slot's weight of a genre: 1, plus this for each relic of it its seat owns
-DISCOUNT_P, DISCOUNT = 0.2, 1  # a good's chance of the game's "Normal" discount, and its gold off
-GOODS = ("pack", "change", "pack", "change", "pack")  # the goods slots after the first round, two or (relics full) five
+DISCOUNT_P, DISCOUNT = 0.2, 1
+GOODS = ("pack", "change", "pack", "change", "pack")
 PACKS = {
     "SmallCardPack": [(rank, suit) for suit in SUITS for rank in range(2, 7)],
     "LargeCardPack": [(rank, suit) for suit in SUITS for rank in range(7, 11)],
     "FaceCardPack": [(rank, suit) for suit in SUITS for rank in range(11, 14)],
-    "EnhancedCardPack": [(rank, suit) for suit in SUITS for rank in range(1, 14)],  # each shown card with an enhancement
+    "EnhancedCardPack": [(rank, suit) for suit in SUITS for rank in range(1, 14)],
     **{f"{suit.capitalize()}CardPack": [(rank, suit) for rank in range(1, 14)] for suit in SUITS},
 }
 PACK_CARDS = 3
 _ENH_IDS = {"colorful": "Colorful", "gold": "Mining", "rewind": "TransBack", "kingdom": "Royal"}
-OPTIONS = {  # a card change's option: (what it changes, to what)
+OPTIONS = {
     **{f"EnhanceChange_{_ENH_IDS[enh]}": ("enh", enh) for enh in ENHANCES},
     **{f"SuitChange_{suit.capitalize()}": ("suit", suit) for suit in SUITS},
     **{f"FreeChange_{_ENH_IDS[enh]}": ("enh", enh) for enh in ENHANCES},
@@ -44,25 +39,21 @@ OPTIONS = {  # a card change's option: (what it changes, to what)
 CHANGES = {name: [option for option in OPTIONS if option.startswith(prefix)]
            for name, prefix in (("EnhanceCardChange", "EnhanceChange_"), ("SuitCardChange", "SuitChange_"),
                                 ("FreeCardChange", "FreeChange_"))}
-CHANGE_CARDS = 7  # deck cards a change shows
-FREE_OPTIONS = 4  # options of FreeCardChange, drawn from all of its own
+CHANGE_CARDS = 7
+FREE_OPTIONS = 4
 GOODS_IDS = {"pack": tuple(PACKS), "change": tuple(CHANGES)}
-_UIDS = itertools.count()  # each card made gets the next
+_UIDS = itertools.count()
 
 
 def card_points(rank):
-    """Ace 1 (hand_points counts it 11 where that is better), number cards their rank, J/Q/K 10."""
     return min(rank, 10)
 
 
 def card(rank, suit, enh=None, temp=False):
-    """A card of a seat's deck; temp: it leaves at the round's end; uid: no other card has it, and a card made later
-    has a larger one."""
     return {"rank": rank, "suit": suit, "enh": enh, "temp": temp, "uid": next(_UIDS)}
 
 
 def shown(c):
-    """The card as the snapshot shows it."""
     return {"rank": c["rank"], "suit": c["suit"], "face_up": True, "enh": c["enh"], "temp": c["temp"], "uid": c["uid"]}
 
 
@@ -75,15 +66,10 @@ def full(owned, relic):
 
 
 def relic_pool(relic):
-    """The goods table's relic pool the relic is in."""
     return SPECIAL_POOL if relic in SLOTLESS else GENRE_POOLS[int(relic[1])]
 
 
 class Visit:
-    """One seat's shelf in one shop: slots of {kind, slot_type, id, pool, discount, locked, sold}; id None: no relic
-    left. The first shop offers relics only, a seat with every relic slot used goods only. pool: the relics a shelf may
-    offer."""
-
     def __init__(self, rng, first, owned, pool):
         self.pool = pool
         if first:
@@ -99,7 +85,6 @@ class Visit:
         self.roll(rng, owned)
 
     def roll(self, rng, owned):
-        """Every slot but the locked ones again; a relic is one its seat does not own and the shelf does not show."""
         shown = {slot["id"] for slot in self.slots if slot["locked"]}
         pool = [relic for relic in self.pool if relic not in owned and relic not in shown]
         for k, kind in enumerate(self.kinds):
@@ -151,13 +136,11 @@ class Visit:
 
 
 def pack_offer(rng, pack):
-    """The PACK_CARDS different cards the pack shows."""
     picks = rng.sample(PACKS[pack], PACK_CARDS)
     return [card(rank, suit, rng.choice(ENHANCES) if pack == "EnhancedCardPack" else None) for rank, suit in picks]
 
 
 def change_offer(rng, change, deck_size):
-    """(deck indexes of the cards shown, the options) of a card change on a deck of deck_size cards."""
     cards = sorted(rng.sample(range(deck_size), min(CHANGE_CARDS, deck_size)))
     options = CHANGES[change]
     if change == "FreeCardChange":

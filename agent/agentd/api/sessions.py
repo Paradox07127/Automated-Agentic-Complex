@@ -9,7 +9,6 @@ UNKNOWN_ORIGIN = {"kind": "unknown", "term_program": None, "tty": None, "tmux_pa
 
 
 def commitment_seen(server, commitment_id, revision):
-    """A due one-off reminder shown is delivered; a repeating one its tick already re-armed only records it."""
     if revision < 2:
         return 400, {"error": "invalid_payload"}
     commitments = server.commitments
@@ -52,7 +51,6 @@ class SessionsMixin:
         mine = []
         for session in list(manager.sessions.values()):
             item = session.to_dict()
-            # The card is visible only through the hook, so the registry knows this state first.
             if states.get(session.session_id) == "awaiting_approval":
                 item["state"] = "awaiting_approval"
             mine.append(item)

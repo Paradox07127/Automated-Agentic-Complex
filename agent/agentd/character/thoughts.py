@@ -1,4 +1,3 @@
-"""Her short first-person thoughts at task boundaries and activity changes, on /feed as `thought`."""
 import collections
 import datetime
 import functools
@@ -14,33 +13,31 @@ from infra.localtime import wall
 from observation.activity import CONFIDENCE, INTERPRETED_FRESH
 from observation.user_now import ABSENT
 
-CATEGORY = "thought"  # gate category
+CATEGORY = "thought"
 LEVEL = "P2"
 DAILY_CAP = 120  # thoughts per local day
-KEPT = 20  # thoughts latest() looks back over
+KEPT = 20
 FRESH = 600.0  # seconds a thought stays the latest
-# against Gate.bar: a passing musing only at 高频
 VALUES = {"started": .5, "needs_input": .7, "error": .7, "activity": .4, "blocked": .6, "result": .6,
           "studying": .5}
 TIMEOUT = 60  # seconds from asking to the answer, waiting for the semantic slot included; a later one is dropped
 HOLD = 120.0  # seconds a trigger waits for typing to stop or for its gate event; then dropped
 MAX_CHARS = 120  # a thought over twice this is rejected; an English reply gets room(MAX_CHARS)
-OFFER_CHARS = 60  # a longer offer or reply is rejected; room() as MAX_CHARS
-RECENT = 5  # newest shown thoughts a new one is told about and may not repeat
+OFFER_CHARS = 60
+RECENT = 5
 SIMILAR = 0.5  # character-bigram Jaccard over which a thought repeats one of them
 PROMPTED = 60.0  # seconds after a prompt in which a session's start is no trigger: it would echo the prompt
-PASSING = ("unreadable", "with_character", "switching")  # no trigger, and not what the next one is compared with
+PASSING = ("unreadable", "with_character", "switching")
 OBSERVED_CHARS = 1500  # of the observed summary sent; window text can run to 12000
-MIN_CONFIDENCE = min(value for kind, value in CONFIDENCE.items() if kind != "none")  # the least a rule gives
+MIN_CONFIDENCE = min(value for kind, value in CONFIDENCE.items() if kind != "none")
 REASONS = {"started": "a session started working",
            "needs_input": "a session stopped to wait for {user_title}'s reply or approval", "error": "a session stopped on an error",
            "activity": "{user_title} moved on to something else",
            "blocked": "{user_title} looks stuck on something", "result": "something {user_title} was waiting on has a result",
            "studying": "{user_title} has been comparing or tracking down something for a while"}
-STUDYING = ("comparing", "investigating")  # interpreter task states of looking into something
+STUDYING = ("comparing", "investigating")
 STUDY_FOR = 120.0  # seconds a task stays in one of them before it is a trigger
-STARTED_FROM = (None, "idle", "done", "stale", "error")  # states a session begins a new turn from
-# a session that only finished is told by the notification bar and the return greeting
+STARTED_FROM = (None, "idle", "done", "stale", "error")
 ENDS = {"error": "error", "awaiting_approval": "needs_input", "awaiting_input": "needs_input"}
 # _prompt fills {user_title} in HEAD and ASK with user(); left in, the semantic run would fill in the card's Chinese default.
 HEAD = ("evidence.observed is the desktop scene right now, the sessions being tracked, work memory and your own recent "
@@ -68,7 +65,7 @@ ASK = ("This is not a conversation: you are watching {user_title}'s desktop and 
        'Return only one JSON object: {"thought": "...", "offer": "..." or null, "reply": "..." or null}, with no other text '
        'or code fence.')
 WORK_ASK = "\nWhen work memory names a next step, build the offer around that next step."
-AGENTS = {"claude": "Claude", "codex": "Codex"}  # a session's name when it has no title and no cwd
+AGENTS = {"claude": "Claude", "codex": "Codex"}
 
 
 def _thread(fn):
@@ -85,7 +82,6 @@ def transition(was, state):
 
 
 def parse(value, language=None):
-    """{thought, offer, reply} from the semantic run's JSON object; ValueError for any other."""
     parts = [value.get(key) for key in ("thought", "offer", "reply")]
     if not all(part is None or isinstance(part, str) for part in parts):
         raise ValueError("invalid_thought")
@@ -97,21 +93,18 @@ def parse(value, language=None):
 
 
 def _similar(a, b):
-    """Whether over SIMILAR of the character bigrams of a and b are shared."""
     x, y = ({t[i:i + 2] for i in range(len(t) - 1)} or {t} for t in (a, b))
     return len(x & y) > SIMILAR * len(x | y)
 
 
-@functools.lru_cache(maxsize=256)  # one git call per cwd; a session names its project on every turn
+@functools.lru_cache(maxsize=256)
 def project(cwd):
-    """The name a session's cwd is shown by: its git project's root, else its last part."""
     from sessions.day_summary import project_root  # day_summary imports character.proactive, which imports this module
     # PureWindowsPath splits a POSIX and a Windows cwd alike; only a cwd absolute on this machine can be looked up.
     return PureWindowsPath(project_root(cwd) if os.path.isabs(cwd) else cwd).name
 
 
 def session_names(rows, titles=None):
-    """display_session -> the name it is spoken of by: never an id, which the model would read out."""
     names, used = {}, collections.Counter()
     for row in rows:
         key = row["display_session"]
@@ -128,7 +121,7 @@ class Thoughts:
                  sessions=lambda: {"sessions": []}, consent=lambda: False, *, egress, log,
                  clock=time.time, spawn=_thread, work=lambda cwds: "", user=lambda: PROMPT_USER,
                  presence=lambda: "unknown"):
-        """consent() -> titles and text may reach the model. work(cwds) -> work memory for these cwds, or ""."""
+        """consent() -> titles and text may reach the model."""
         self.gate, self.publish, self.semantic, self.user = gate, publish, semantic, user
         self.presence = presence
         self.scene, self.context, self.sessions, self.consent = scene, context, sessions, consent
@@ -136,21 +129,20 @@ class Thoughts:
         self.egress, self.clock, self.spawn = egress, clock, spawn
         self._lock = threading.Lock()
         self._running = False
-        self._pending = None  # the newest trigger that came while a thought ran
+        self._pending = None
         self._deferred = None  # (reason, detail, generation, clock time) of the newest trigger that came while the user typed
         self._unsent = None  # (clock time, feed data, subject, value, newest kept id) of a thought made as typing began
-        self.on_decision = None  # callable(kind, attrs, key): thought.dropped for a made thought that is not shown
+        self.on_decision = None
         self._day, self._count = None, 0
         self._seen = None
         self._kept = collections.deque(maxlen=KEPT)  # (clock time, feed data), oldest first
-        self._recent = collections.deque(maxlen=RECENT)  # texts of the newest thoughts shown, oldest first
-        self._generation = 0  # reset() adds 1: a thought asked for before it is dropped
-        self._tasks = {}  # task_key -> state in the interpreter's last analysis
+        self._recent = collections.deque(maxlen=RECENT)
+        self._generation = 0
+        self._tasks = {}
         self._studying = {}  # task_key -> (state, clock time it began, noticed) of a fresh STUDYING task
         self._recent.extend(text for _, text in reversed(log.recent("thought", RECENT)))
 
     def observe(self, scene):
-        """A new activity with enough confidence is a trigger, but not the first one after away."""
         if scene is not None:
             was = self._seen
             if scene["activity"] not in PASSING:
@@ -184,7 +176,6 @@ class Thoughts:
         self.spawn(lambda: self._think(*run))
 
     def notice(self, reason, detail=None):
-        """reason: a REASONS key; detail: {session_id, state} for a session, else anything."""
         with self._lock:
             generation = self._generation
             if self._running:
@@ -194,7 +185,6 @@ class Thoughts:
         self.spawn(lambda: self._think(reason, detail or {}, generation))
 
     def interpreted(self, body):
-        """A committed analysis of the continuous interpreter; a backlog batch brings no event trigger."""
         now = self.clock()
         tasks = {t["task_key"]: t for t in body["task_updates"]}
         current = now - (body["batch"].get("newest_observed_at") or 0) <= INTERPRETED_FRESH
@@ -223,7 +213,6 @@ class Thoughts:
             self.notice(*found)
 
     def post(self, data):
-        """Publishes a template thought through the same logged feed as musings."""
         with self._lock:
             self._publish(self.clock(), {"id": secrets.token_hex(6), "offer": None, "reply": None, "session_id": None,
                                          **data})
@@ -250,7 +239,6 @@ class Thoughts:
             self._tasks, self._studying = {}, {}
 
     def _think(self, reason, detail, generation):
-        """generation: the one the trigger came in; a reset since drops it."""
         try:
             if self.presence() in ABSENT:
                 return
@@ -270,7 +258,7 @@ class Thoughts:
             if self.gate.waiting(CATEGORY, subject):
                 return
             refused = self.gate.check(CATEGORY, datetime.datetime.fromtimestamp(now), LEVEL, subject=subject, value=value)
-            if refused == "typing":  # held for the pause, as a thought made while they type is
+            if refused == "typing":
                 with self._lock:
                     if generation == self._generation:
                         self._deferred = (reason, detail, generation, now)
@@ -281,7 +269,6 @@ class Thoughts:
                 return
             with self._lock:
                 newest = self._kept and self._kept[-1][1]["id"]
-                # a trigger queued meanwhile runs next on newer facts
                 if self._pending is not None:
                     self._dropped("newer", {"id": secrets.token_hex(6)})
                     return

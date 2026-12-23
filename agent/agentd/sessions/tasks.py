@@ -1,4 +1,3 @@
-"""Task ledger: one row per dispatched task and an event per state change, so a restart can explain it."""
 import hashlib
 import json
 import shlex
@@ -32,7 +31,6 @@ SELECT = f"SELECT {', '.join(COLUMNS)} FROM tasks"
 
 
 def check_verify(mode, cmd):
-    """The verify command as stored; raises ValueError("invalid_verify_cmd")."""
     if not cmd:
         return None
     cmd = cmd.strip()
@@ -50,12 +48,10 @@ def delivery_id(task_id):
 
 
 def run_verify(argv, cwd, timeout):
-    """(exit code, the last TAIL_BYTES of stdout and stderr); raises subprocess.TimeoutExpired carrying that tail. What
-    the verifier starts ends with it, or at the timeout."""
     preset = READ_ONLY_PRESETS.get(argv if isinstance(argv, str) else shlex.join(argv))  # Windows keeps the string
     if preset is not None:
         done = git_state.run(cwd, preset, timeout)
-        if done is None:  # git is unavailable
+        if done is None:
             raise FileNotFoundError("git_unavailable")
         return done.returncode, (done.stdout + done.stderr)[-TAIL_BYTES:]
     proc = subprocess.Popen(argv, cwd=cwd, env=child_env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -147,7 +143,7 @@ class TaskLedger:
             if state not in TRANSITIONS[task["state"]]:
                 raise ValueError("illegal_transition")
             sets, args = ["state = ?", "updated_at = ?"], [state, now]
-            for column in ("session_id", "mode", "verify_cmd"):  # mode and verify_cmd: as the card was allowed
+            for column in ("session_id", "mode", "verify_cmd"):
                 if column in attrs:
                     sets.append(f"{column} = ?")
                     args.append(attrs[column])
@@ -165,7 +161,6 @@ class TaskLedger:
         task = self.transition(task_id, "verifying")
         delivery = {"delivery_id": delivery_id(task_id)}
         if task["verify_cmd"] is None:
-            # verify_rejected when the mode allowed on the card stripped the proposed verifier
             result = {"exit_code": None, "output_tail": None, **delivery,
                       "reason": (task["result"] or {}).get("reason", "no_verify_cmd")}
             return self.transition(task_id, "needs_review", result=result)
@@ -175,7 +170,7 @@ class TaskLedger:
             output = (timeout.stdout or b"") + (timeout.stderr or b"")
             result = {"exit_code": None, "output_tail": _tail(output), "reason": "timeout", **delivery}
             return self.transition(task_id, "failed", result=result)
-        except (OSError, ValueError) as error:  # the program is missing or cannot run in cwd; a row stored unsplittable
+        except (OSError, ValueError) as error:
             result = {"exit_code": None, "output_tail": str(error)[-TAIL_BYTES:], "reason": "not_started", **delivery}
             return self.transition(task_id, "failed", result=result)
         result = {"exit_code": code, "output_tail": _tail(output), "reason": None, **delivery}
@@ -189,7 +184,6 @@ class TaskLedger:
                 for task_id, state in rows]
 
     def resume_character(self, task_id):
-        """An explicit user continuation starts a new character attempt, retaining task identity."""
         now = self.clock()
         with self.lock:
             task = self._get(task_id)

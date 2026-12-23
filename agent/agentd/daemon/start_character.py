@@ -1,4 +1,3 @@
-"""Puts the character on the desktop: what is bound to her, her state, her place and her last window."""
 from character.binding import Bindings, effective, motion_service_available
 from character.character_state import CharacterState
 from components.index import Index as ComponentIndex
@@ -19,7 +18,7 @@ def start(server, args, store_db, mouth):
         mouth.refresh_system(effective(server), service_available=motion_service_available(server))
     if plugins.on("motion_generation"):
         server.motion.prewarm(server.motion.settings.backend if args.character is None else effective(server)["motion"]["driver"])
-    if args.character is not None:  # without a character server.state stays None and records nothing
+    if args.character is not None:
         server.state = CharacterState(store_db, lambda cid: repository.load_card(cid).get("state_profile"))
         server.state.retention = server.history_retention
         server.state.use(args.character)

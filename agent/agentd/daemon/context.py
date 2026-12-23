@@ -1,4 +1,3 @@
-"""What the mouth and the body read: the situation, the live context and the activity."""
 import datetime
 import os
 import re
@@ -14,11 +13,10 @@ from observation import user_state
 from observation.privacy import saved_value
 from api.views import _window_id
 
-RECALL = re.compile(r"刚才(那|的)?(个)?(网)?页|上一页|之前(那|的)(个)?(网)?页")  # asks about an earlier page
-USER_KINDS = RAW_KINDS + ("prompt",)  # events_raw kinds of the user's own doing; "agent" rows stay out of the state
+RECALL = re.compile(r"刚才(那|的)?(个)?(网)?页|上一页|之前(那|的)(个)?(网)?页")
+USER_KINDS = RAW_KINDS + ("prompt",)
 APPROVAL_RECENT = 600.0  # seconds a decided or retired card stays in the mouth's context
 APPROVAL_SHOWN = 3
-# a card's end: its decision, or how it left pending without one
 APPROVAL_RESULTS = {"allow": "approved", "allow_session": "approved (and the same kind for this session)", "deny": "denied",
                     "native": "answered in the agent's own dialog", "expired": "expired unanswered",
                     "tool_event": "handled on the agent's side", "agent_stopped": "withdrawn, the session stopped",
@@ -28,13 +26,13 @@ TASK_STATES = {"proposed": "awaiting approval", "approved": "running", "running"
                "returned": "to verify", "verifying": "to verify", "succeeded": "done", "failed": "failed",
                "needs_review": "awaiting the user's review", "expired": "expired", "denied": "cancelled", "cancelled": "cancelled",
                "interrupted": "interrupted", "accepted": "accepted by the user", "rejected": "sent back by the user"}
-SOURCES = {"prompt": "a prompt to an AI", "search": "a search box", "field": "an input field"}  # where on_mind was typed
+SOURCES = {"prompt": "a prompt to an AI", "search": "a search box", "field": "an input field"}
 FRONT_WINDOW_CHARS = 3000
 INTERRUPTED = "The user cut off your last line: answer what they say now, without repeating the cut-off line."
 
 
 class ContextMixin:
-    _scene = None  # the scene spatial_situation() last read, for situation()
+    _scene = None
     _presence = None  # (presence, clock time) of user_now's presence as situation() first saw it
 
     def situation(self):
@@ -48,7 +46,6 @@ class ContextMixin:
         presence = {"present": "active", "unknown": "unknown"}.get(user["presence"], "afk")
         if self._presence is None or self._presence[0] != presence:
             self._presence = (presence, now)
-        # an absence began at the last input
         since = user["absence"]["since"] if presence == "afk" else self._presence[1]
         jobs = getattr(self.character_agent, "jobs", None)
         return {"hour": datetime.datetime.now().hour, "focus_state": focus["state"],
@@ -89,14 +86,12 @@ class ContextMixin:
             context = {k:situation[k] for k in ('fullscreen','state','user_speaking','speaking','voicing','session')}
             context.update(presence=user["presence"],doing=user["doing"],
                            attending=any(b['type'] in ('listen','attend_session') for b in self.spatial.running()))
-            # a face takes her full body, which the quiet and offstage stages keep from task behaviors
             situation["face_user"] = self.facing_decisions.apply(
                 context, allowed=self.quiet_until is None and self.spatial.facing_available() and facing_mode == 'auto'
                 and user["stage"] in ("normal", "engaged"), valid=valid)
         return situation
 
     def context(self, said=None, look=None, refused=None, used=None, now=None, window=True, directives=None):
-        """used gets (type, observation_id) of each source; window False: the observation context holds it."""
         if used is not None:
             used.append(("sessions", None))
         now = now or datetime.datetime.now().astimezone()
@@ -156,7 +151,6 @@ class ContextMixin:
         tasks = "; ".join(f"\"{t['title']}\" {TASK_STATES[t['state']]}" for t in latest)
         return tasks and f"Recent tasks: {tasks}"
     def activity(self):
-        """A correction that no longer holds is dropped here."""
         if self.attention is None:
             return None
         correction = self.correction
@@ -200,7 +194,6 @@ class ContextMixin:
         return now
 
     def forget_user_state(self):
-        """Observations were deleted or consent revoked: the held state may quote them."""
         with self._state_lock:
             self.user_state.clear()
 
@@ -217,10 +210,9 @@ class ContextMixin:
         if refused is not None:
             text += f"\nCould not see the user's window this time (reason: {refused})"
         elif look is not None:
-            # only this line's own observation answers it; an older view never stands in
             seen = self.capture.observation(look) or {"status": "unknown", "reason": None, "text": None}
             if seen["status"] == "cancelled" and seen["reason"] == "controls_read":
-                pass  # the turn holds the window's controls in place of its view
+                pass
             elif seen["status"] == "ready" and seen["text"]:
                 text += f"\nThe user's window, just looked at: {seen['text']}"
                 note(("view", look))

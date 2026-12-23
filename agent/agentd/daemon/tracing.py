@@ -1,4 +1,3 @@
-"""Turn traces, decision traces and their steps."""
 import logging
 import re
 import sqlite3
@@ -53,7 +52,6 @@ class TracingMixin:
         return event_id
 
     def _decision(self, kind, attrs, key, status="ok", trace_id=None):
-        """The events of one key share a trace. A failure here never reaches the caller."""
         try:
             with self._decision_lock:
                 found = self._decision_traces.get(key) \
@@ -73,7 +71,6 @@ class TracingMixin:
 
     def _open_trace(self, line_id, generation, source, text, trace_id=None, causation=None, remember=True,
                     voice_timing=None, gift=None, detached=False):
-        """trace_id, causation: an existing trace to continue, and its last event."""
         trace = {"trace_id": trace_id or new_trace_id(), "turn_id": line_id, "generation": generation,
                  "span": new_span_id(), "observation": new_span_id(), "last": causation, "cancel": None,
                  "done": False, "source": source, "marks": [], "reset": self.reset_generation,
@@ -87,7 +84,6 @@ class TracingMixin:
         return trace
 
     def _current(self, trace):
-        """No reset and no chat clear has come since the trace opened."""
         if trace["reset"] != self.reset_generation or trace["history"] != self.history_generation:
             return False
         topic = trace.get("conversation_id")
@@ -97,7 +93,6 @@ class TracingMixin:
         return True
 
     def _traced(self, trace):
-        """_current, and no DELETE /attention has come since the trace opened."""
         return self._current(trace) and trace["trace_generation"] == self.trace_generation
 
     def _trace_epoch(self):
@@ -133,7 +128,6 @@ class TracingMixin:
                        attrs={**attrs, "outcome": outcome, "error_code": trace_error(error)})
 
     def _turn_settled(self, trace, state, started, error=None, outcome=None, message=None, detail=None):
-        """error: the exception or code the turn failed with; detail: the provider's own text, without credentials."""
         status = "failed" if state == "failed" else "cancelled" if state in ("cancelled", "interrupted") else "ok"
         code, text = failure(error) if error is not None else (None, None)
         message = message or text

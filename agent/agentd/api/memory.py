@@ -23,7 +23,6 @@ def _character_id(value):
 
 class MemoryMixin:
     def _history(self):
-        """What the user and one character said that holds every word of q."""
         query = parse_qs(urlparse(self.path).query)
         history = self.server.stored_history()
         if history is None:
@@ -119,7 +118,7 @@ class MemoryMixin:
         memory, on = self.server.memory, self.body().get(mark)
         if memory is None:
             return self.json(503, NO_MEMORY)
-        if not isinstance(on, bool):  # the route's own mark: the schema takes either
+        if not isinstance(on, bool):
             return self.json(400, {"error": "invalid_payload"})
         try:
             memory.set_mark(fact_id, mark, on)

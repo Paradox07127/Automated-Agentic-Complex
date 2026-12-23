@@ -1,4 +1,3 @@
-"""The one place that judges the user's presence, activity and input, and the character's stage; memory only."""
 from collections import deque
 from copy import deepcopy
 import threading
@@ -10,9 +9,8 @@ from traces.trace_store import new_trace_id
 
 PRESENCE = ("asleep", "locked", "away", "present", "unknown")  # the first that holds wins
 DOING = ("sharing", "meeting", "gaming", "watching", "typing", "reading", "browsing", "idle")
-# the beat's own; the others are the activity conclusion's
 SENSED_DOING = ("sharing", "meeting", "gaming", "watching")
-CONTENT_KINDS = ("game",)  # the front app's category that is a doing of its own
+CONTENT_KINDS = ("game",)
 ABSENT = ("asleep", "locked", "away")
 # (enter, leave) seconds: a move up PRESENCE or DOING waits the new value's enter, one down the old value's leave
 HOLD = {"default": (3, 5), "sharing": (0, 0), "meeting": (0, 0), "locked": (0, 0), "asleep": (0, 0),
@@ -26,12 +24,12 @@ TYPING_KEYS, TYPING_IDLE, TYPING_REST = 8, 2.0, 5.0
 SUSTAINED = 60.0  # without key counts, a run of input this long is typing
 # seconds a new stage holds before it takes effect, and out of quiet; an immediate one takes effect at once
 STAGE_ENTER, QUIET_LEAVE = 3.0, 5.0
-FOCUS_SWITCHES = 1  # focused: fewer app switches than this in switches_60s
+FOCUS_SWITCHES = 1
 ENGAGED = 60.0  # seconds a return keeps her engaged
 LATE_NIGHT = (23, 6)  # local hours [from, to): the night band of character.character_state.energy_target
 TICK = 1.0
 FLAGS = ("fullscreen", "music", "late_night", "user_speaking", "focused")
-SET = ("meeting_manual", "dnd", "focus_timer", "hidden")  # signal.changed keys of the overrides
+SET = ("meeting_manual", "dnd", "focus_timer", "hidden")
 
 
 def _freeze(state):
@@ -55,22 +53,22 @@ class UserNow:
         self._subscribers = []
         self._boot = int(clock() * 1000)  # absence ids stay unique across restarts
         self._absences = 0
-        self._beat = None  # the last accepted coarse beat
+        self._beat = None
         self._locked = self._asleep = False
-        self._lock_edge = self._sleep_edge = False  # that edge came and still stands
-        self._slept_at = None  # ts of the beat with the last sleep edge, until a wake
-        self._input_at = None  # time of the latest input a beat read
+        self._lock_edge = self._sleep_edge = False
+        self._slept_at = None
+        self._input_at = None
         self._gpu = deque(maxlen=GPU_BEATS)
-        self._content = None  # (ts, kind) of the last content hint
-        self._concluded = None  # (ts, doing) of the activity conclusion
-        self._pending = {}  # name -> (the value it moves to, since)
-        self._input_since = None  # start of the run of input that typing without key counts measures
+        self._content = None
+        self._concluded = None
+        self._pending = {}
+        self._input_since = None
         self._typing = False
-        self._stage_hard = False  # the stage in effect came from an immediate row
+        self._stage_hard = False
         self._focus_doing = None
         self._returned_at = None
         self._turn = None  # [live() of the latest turn the user started, ts it was first seen over or None]
-        self._turned_at = float("-inf")  # the latest ts a turn held the user present; no absence starts before it
+        self._turned_at = float("-inf")
         self._paused_until = None
         self._overrides = {"meeting_manual": False, "dnd_until": None, "focus_timer": False, "hidden": False}
         self._state = {"revision": 0, "presence": "unknown", "doing": "idle", "input_active": False, "typing": False,
@@ -89,27 +87,25 @@ class UserNow:
             self._subscribers.append(fn)
 
     def coarse(self, beat):
-        """While observation is paused only presence is judged from it."""
         with self._lock:
             state = deepcopy(self._state)
             ts = beat["ts"]
             if self._beat is not None and ts - self._beat["ts"] > GAP:
                 self._forget(state)
             idle = beat["idle_s"]
-            if idle is None:  # no reading: no input since the latest one read
+            if idle is None:
                 idle = None if self._input_at is None else ts - self._input_at
             else:
                 self._input_at = ts - idle
             beat = self._beat = {**beat, "idle_s": idle}
             locked, asleep = beat.get("locked", self._lock_edge), beat.get("asleep", self._sleep_edge)
             edge = beat.get("edge")
-            if edge in ("lock", "unlock"):  # the edge wins over the field
+            if edge in ("lock", "unlock"):
                 locked = self._lock_edge = edge == "lock"
             elif edge in ("sleep", "wake"):
                 asleep = self._sleep_edge = edge == "sleep"
                 self._slept_at = ts if asleep else None
             if edge != "sleep" and self._slept_at is not None and idle is not None and ts - idle > self._slept_at:
-                # input since the sleep edge: a sleeping system or display takes none, so a wake was missed
                 asleep, self._slept_at = False, None
             self._locked, self._asleep = locked, asleep
             self._lock_edge &= locked
@@ -119,7 +115,6 @@ class UserNow:
         self._notify(events)
 
     def content(self, ts, kind):
-        """The front window's category; paused with observation and by a manual meeting."""
         with self._lock:
             if self._paused(self.clock()) or self._overrides["meeting_manual"]:
                 return
@@ -128,7 +123,6 @@ class UserNow:
         self._notify(events)
 
     def activity(self, ts, doing):
-        """doing: activity.DOING's value. Paused with the content path."""
         with self._lock:
             if self._paused(self.clock()) or self._overrides["meeting_manual"]:
                 return
@@ -219,7 +213,6 @@ class UserNow:
         return self._hold(name, current, target, ts, delay)
 
     def _judge(self, state, ts, source="coarse"):
-        """source: the signal.changed source of what changed but the overrides and the pause."""
         self._observe(state, ts, self._paused(self.clock()))
         dnd = self._overrides["dnd_until"]
         state["overrides"] = {**self._overrides, "dnd_until": dnd if dnd is not None and ts < dnd else None}
@@ -243,14 +236,13 @@ class UserNow:
                 self._turned_at = ts
             raw = "asleep" if self._asleep else "locked" if self._locked else \
                 "away" if idle is not None and idle >= AWAY_AFTER and not occupied and not turning else "present"
-            if turning and raw == "present":  # the user speaks or writes to her: no hold
+            if turning and raw == "present":
                 self._pending.pop("presence", None)
                 presence = state["presence"] = raw
             else:
                 presence = state["presence"] = self._move("presence", PRESENCE, state["presence"], raw, ts)
             if presence in ABSENT and state["absence"] is None:
                 self._absences += 1
-                # The absence began at the last input, idle_s before the beat that showed it.
                 state["absence"] = {"id": f"{self._boot}-{self._absences}",
                                     "since": max(beat["ts"] - (idle or 0), self._turned_at)}
             elif presence == "present" and state["absence"] is not None:
@@ -278,7 +270,6 @@ class UserNow:
         concluded = self._concluded[1] if self._concluded is not None and ts - self._concluded[0] <= GAP else "idle"
         signals = {"sharing": flag("screen_captured") or mode == "presentation",
                    "meeting": self._overrides["meeting_manual"] or flag("camera_active") or flag("mic_active"),
-                   # video loads the GPU and may take the screen too: front_video, or a browser or player, outweighs
                    "gaming": kind == "game" or (flag("fullscreen") and sum(self._gpu) >= GPU_MIN or mode == "exclusive")
                    and not flag("front_video") and concluded not in ("watching", "browsing", "reading"),
                    "watching": flag("front_video")}
@@ -290,14 +281,13 @@ class UserNow:
             self._focus_doing, state["flags"]["focused"] = None, None
             return
         held = state["flags"]["focused"] is True
-        if not held and doing != self._focus_doing:  # the same activity for the whole enter time
+        if not held and doing != self._focus_doing:
             self._focus_doing = doing
             self._pending.pop("focused", None)
         signal = state["presence"] == "present" and switches < FOCUS_SWITCHES and doing == self._focus_doing
         state["flags"]["focused"] = self._hold("focused", held, signal, ts, HOLD["focused"][0 if signal else 1])
 
     def _stage(self, state, ts):
-        """(stage, immediate) of the first row that holds. Fullscreen work is offstage only through hidden."""
         flags, doing, overrides = state["flags"], state["doing"], state["overrides"]
         if overrides["hidden"] or doing == "sharing" or state["presence"] in ABSENT:
             return "offstage", True
@@ -341,7 +331,6 @@ class UserNow:
         return events
 
     def _trace(self, before, state, revision, source):
-        """Each judged value that changed starts its own trace; the stage change goes on in the last of them."""
         old, last = _signals(before), None
         for key, value in _signals(state).items():
             if value != old[key]:

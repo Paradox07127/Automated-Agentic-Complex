@@ -1,4 +1,3 @@
-"""A user plug-in's action as one line of hers; the turn offers no tool and writes no memory."""
 import re
 
 from plugins.manifest import text as pick
@@ -36,7 +35,6 @@ def run(server, plugin_id, action_id, typed=None, quote=None, look_window=None):
         return 400, {"error": "input_missing", "input": "screenshot"}
     prompt = pick(action["prompt"], server.reply_language_now())
     values = store.values(plugin_id)
-    # One pass: a value holding "{key}" stays as it is.
     prompt = re.sub(r"\{(\w+)\}", lambda m: str(values[m[1]]) if m[1] in values else m[0], prompt)
     if "typed" in inputs:
         prompt += "\n\n" + typed

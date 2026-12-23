@@ -16,11 +16,10 @@ _KINDS = ("intent", "emotion", "motion", "point")
 _MARKER = re.compile(r"^(intent|emotion|motion|point):(.*)$")
 _CUT = re.compile(r"\[(intent|emotion|motion|point):[^\]]*$")
 _XY = re.compile(r"^(-?\d+),(-?\d+)$")
-_ELEMENT = re.compile(r"^#(\d{1,4})$")  # a line number of the window's control tree in this turn's context
+_ELEMENT = re.compile(r"^#(\d{1,4})$")
 _WINDOW = re.compile(r"^[A-Za-z0-9_-]+$")
 _MOTION = re.compile(r"^([ -~]{3,160})\|(\d+(?:\.\d+)?)$")  # printable ASCII text, then seconds
 MOTION_SECONDS = (1, 6)
-# a voice that makes them reads each as that sound; nobody reads them
 SOUNDS = ("[笑]", "[叹气]", "[咳嗽]", "[清嗓子]", "(laugh)", "(sigh)", "(cough)", "(clears throat)")
 SOUND = re.compile("|".join(map(re.escape, SOUNDS)))
 
@@ -42,17 +41,14 @@ def _target_end(after):
 
 
 def unsounded(text):
-    """text without its inline sounds; one inside code stays."""
     shown = Unsounded()
     return shown.feed(text) + shown.close()
 
 
 class Unsounded:
-    """feed(text) / close() -> the text so far without its inline sounds, as the user reads it."""
-
     def __init__(self):
         self._held = ""
-        self._code = ""  # the code the text is in: "" none, "`" inline, "```" a block
+        self._code = ""
 
     def feed(self, text):
         data, self._held, out = self._held + text, "", []
@@ -86,14 +82,12 @@ class Unsounded:
 
 
 class MarkerStream:
-    """feed(chunk) / close() -> (text without markers, intents, points, emotions)."""
-
     def __init__(self):
         self._pending = ""
-        self._returned = 0  # characters of text returned so far
+        self._returned = 0
         self.motions = []  # the [(prompt, seconds)] of each valid motion marker, in order
-        self.dropped = []  # {kind, reason: unknown, invalid or cut_off} of each marker dropped, in order
-        self.elements = []  # (offset in all the text returned, element id) of each [point:#n], in order
+        self.dropped = []
+        self.elements = []
 
     def feed(self, chunk):
         out = self._feed(chunk)
@@ -124,14 +118,14 @@ class MarkerStream:
             if match is None:
                 after = data[end + 1:]
                 close = _target_end(after) if after.startswith("(") else -1
-                linkable = data[:end + 1] not in SOUNDS  # an inline sound is never a link's label or target
+                linkable = data[:end + 1] not in SOUNDS
                 if linkable and (not after or after.startswith("(") and close < 0 and len(after) <= MAX_LINK_TARGET
                                  and not any(c.isspace() for c in after)):
-                    self._pending = data  # a link's "(target)" may still come
+                    self._pending = data
                     break
                 if linkable and close > 1 and not any(c.isspace() for c in after[1:close]) \
                         and after[:close + 1] not in SOUNDS:
-                    text.append(inner)  # a Markdown link: its label only, as it is shown and voiced
+                    text.append(inner)
                     data = after[close + 1:]
                     continue
                 text.append(data[:end + 1])
@@ -143,7 +137,6 @@ class MarkerStream:
 
     def close(self):
         text, self._pending = self._pending, ""
-        # a control marker the stream cut off, in its name too, is never shown or voiced
         cut = _CUT.match(text)
         kind = cut.group(1) if cut else next((k for k in _KINDS if len(text) > 1 and f"[{k}:".startswith(text)), None)
         if kind:

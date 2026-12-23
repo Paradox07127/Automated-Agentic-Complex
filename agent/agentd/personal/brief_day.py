@@ -16,7 +16,7 @@ from voice.speech import SAMPLE_RATE
 NEED = {'done': ('agent', 'code'), 'err': (), 'turn': (), 'line': (), 'fg': ('scr',),
         'say': (), 'motion': (), 'touch': (), 'voice': ('voice',), 'mem': (), 'cost': (),
         'code': ('code',), 'shot': ('shot',), 'mask': ('scr', 'shot'), 'rem': ()}
-STANCES = ('sit', 'sit_window', 'stand', 'walk')  # Spatial.stance
+STANCES = ('sit', 'sit_window', 'stand', 'walk')
 PLACES = 12
 AWAY_LISTED = 30 * 60  # seconds away before a span is listed in focus.away
 CLIPS = 10
@@ -126,7 +126,6 @@ def _focus(server, enabled, sites_allowed, since, start, end, add):
 
 
 def _agent_tools(agent, enabled, since, start, stop, end, failed):
-    """failed: gets run_id -> its `errors` row."""
     tools = {'enabled': enabled, 'by_name': [], 'files_changed': 0, 'run_minutes': 0, 'asked': 0}
     if not enabled or agent is None:
         return tools
@@ -217,7 +216,6 @@ def _coding_sessions(server, rows, since, stop, add, errors):
                     continue
                 activity(source, ident, at)
                 if kind in ('error', 'tool_failure'):
-                    # A tool failure that puts the session in error has two outcomes at the same instant.
                     terminals.add((source, ident, at))
     failed = {(source, ident, date.fromtimestamp(at)) for source, ident, at in terminals}
     for source, ident, at in terminals:
@@ -232,7 +230,6 @@ def _coding_sessions(server, rows, since, stop, add, errors):
 
 
 def _failed_turns(rows, since, stop, runs, errors):
-    """A conversation turn's row replaces its failed run's; a background job's run keeps its row and gets the trace."""
     for turn_id, trace_id, wall, code, source in rows(
             "SELECT s.turn_id,s.trace_id,s.t_wall,json_extract(s.event,'$.attrs.error_code'),"
             "(SELECT json_extract(i.event,'$.attrs.source') FROM trace_events i"
@@ -275,7 +272,7 @@ def _traces(rows, switches, spatial, since, start, stop, now, add):
             phase, ident = attrs['phase'], attrs['behavior_id']
             if phase == 'running' and at < stop and ident not in seated:
                 seated[ident] = at
-                seats += at >= start and not window_seats[ident]  # a renewed sit is the same sit down
+                seats += at >= start and not window_seats[ident]
             elif phase in c1.ENDED and ident in seated:
                 a, b = max(start, seated.pop(ident)), min(stop, at)
                 if b > a:
@@ -308,7 +305,6 @@ def _traces(rows, switches, spatial, since, start, stop, now, add):
             if 'renews' not in attrs:
                 dispatched[attrs['behavior_id']] = (attrs['behavior_type'], attrs.get('target_kind'), attrs.get('variant'))
         elif attrs['phase'] == 'running' and attrs['behavior_id'] in dispatched:
-            # A place counts once the renderer runs it, not when it is sent.
             place = dispatched.pop(attrs['behavior_id'])
             if at >= start:
                 places[place] += 1
@@ -378,7 +374,6 @@ def _rows(server):
 
 
 def _outcomes(server, rows, switches, since, start, stop, end, add):
-    """(the `errors` rows since `since`, her.tools)"""
     errors, runs = [], {}
     if switches['agent']:
         for at, state, task_id, title, reason, run_id in rows(
@@ -410,7 +405,6 @@ def _rollup(server, first, last):
 
 
 def _rolled(rollup, names):
-    """(app categories, stance minutes, stance minutes by local hour, clips) of a rollup."""
     hours, clips = rollup
     minutes = Counter()
     hourly = {}

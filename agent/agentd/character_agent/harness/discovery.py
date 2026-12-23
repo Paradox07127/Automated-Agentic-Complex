@@ -1,4 +1,3 @@
-"""Bounded, read-only discovery of native harness entry points and login state."""
 import copy
 import json
 import logging
@@ -71,8 +70,7 @@ def entry_supported(path, backend):
 
 
 def _parallel(fn, items):
-    """`fn` over `items` at once, in order. Daemon threads: agentd's exit does not wait out probes, which
-    ThreadPoolExecutor's workers would (they are joined at interpreter exit)."""
+    """Daemon threads: agentd's exit would wait for ThreadPoolExecutor's workers."""
     results, errors = [None] * len(items), []
     def run(i, item):
         try:
@@ -90,22 +88,22 @@ def _parallel(fn, items):
     return results
 
 
-AUTH_KEYS = ("authenticated", "auth_mode", "auth_method", "auth_error")  # the fields native_status answers
-SCAN_SECONDS = 600  # how long a scan of unchanged executables holds
-LOGIN_SECONDS = 30  # how long a login state holds, since it can change outside
+AUTH_KEYS = ("authenticated", "auth_mode", "auth_method", "auth_error")
+SCAN_SECONDS = 600
+LOGIN_SECONDS = 30
 
 
 class DiscoveryService:
     def __init__(self, *, path, on_change=lambda: None):
-        self.path = path  # the last completed scan, kept across restarts
-        self.on_change = on_change  # () after a probe run stored what it found
+        self.path = path
+        self.on_change = on_change
         self._lock = threading.Lock()  # guards the cache; held only for bookkeeping, never across probes
         self._scanning = threading.Lock()  # one probe run at a time
         self._cached = None
         self._identities = None
-        self._login_at = None  # when the cached runtimes' login states were probed
+        self._login_at = None
         self._scans = 0  # completed scans; counts instead of timestamps so equal clock ticks cannot coalesce
-        self._background = None  # the thread re-scanning the cache, while it runs
+        self._background = None
         self._inspected = {}
         self._inspecting = set()
         self._load()
@@ -153,7 +151,6 @@ class DiscoveryService:
             if entry:
                 paths.insert(0, Path(entry))
             result.extend((backend, "local_cli", path) for path in paths)
-        # The CLIs inside the apps; never the app's own CFBundleExecutable.
         for directory in (Path("/Applications"), home / "Applications"):
             result.append(("codex", "app_cli", directory / "Codex.app/Contents/Resources/codex"))
             result.append(("codex", "app_cli", directory / "ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"))
@@ -197,7 +194,6 @@ class DiscoveryService:
     def _scan(self, refresh, called):
         with self._scanning:
             with self._lock:
-                # A call that queued behind a scan finishing after it was made reuses that scan.
                 if self._cached is not None and (not refresh or self._scans != called and not self._changed()):
                     return copy.deepcopy(self._cached)
             now = time.time()
@@ -231,7 +227,6 @@ class DiscoveryService:
             self._background = None
 
     def _relogin(self, called):
-        """Probes only the cached runtimes' login states again; a scan that finished first leaves them as it found."""
         try:
             with self._scanning:
                 with self._lock:

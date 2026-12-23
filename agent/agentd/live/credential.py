@@ -1,4 +1,3 @@
-"""The official Realtime API has its own key per state directory, separate from the chat kernels."""
 from pathlib import Path
 import threading
 

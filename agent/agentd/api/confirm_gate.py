@@ -1,4 +1,3 @@
-"""The native confirmation a dangerous decision needs when X-Surface names a surface other than the main window."""
 import json
 
 from character_agent.services.interactions import APPROVAL_LABELS
@@ -6,7 +5,6 @@ from route_registry import DECISION_PATH, INTERACTION_PATH
 
 
 def _approval(row, body):
-    """Anything but a deny of a dangerous call, or a dispatch that may write its workspace."""
     if body.get("decision") == "deny":
         return None
     if row["dangerous"]:
@@ -18,7 +16,6 @@ def _approval(row, body):
 
 
 def _answer(row, body):
-    """Anything but a refusal of a dangerous exact-call approval."""
     data, answers = row["data"] or {}, body.get("answers")
     if row["kind"] != "approval" or data.get("dangerous") is not True or not isinstance(answers, dict):
         return None
@@ -45,7 +42,6 @@ def confirm(server, path, body):
 
 
 def refused(handler, path):
-    """Answers 428 confirm_required and returns True when the request lacks a confirmation it needs."""
     if handler.command != "POST" or handler.headers.get("X-Surface", "main") == "main" \
             or handler.headers.get("X-Native-Confirmed") == "1":
         return False
@@ -54,6 +50,6 @@ def refused(handler, path):
     needed = confirm(handler.server, path, handler.body())
     if needed is None:
         return False
-    handler._error_recorded = True  # a step of the decision, not a failure
+    handler._error_recorded = True
     handler.json(428, {"error": "confirm_required", "confirm": needed})
     return True

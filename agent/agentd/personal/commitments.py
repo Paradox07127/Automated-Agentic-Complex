@@ -33,7 +33,6 @@ UNPARSED_TIME = re.compile(r"早上|上午|中午|下午|晚上|凌晨|傍晚|�
 
 
 def number(text):
-    """Arabic digits, or a Chinese number from 零 to 五十九; None otherwise."""
     if text.isascii():
         return int(text)
     tens, ten, ones = text.partition("十")
@@ -77,7 +76,7 @@ def _due(match, now):
     if part in ("下午", "晚上") and 1 <= hour <= 11 or part == "中午" and 1 <= hour <= 10:
         hour += 12
     elif part in ("晚上", "凌晨") and hour == 12:
-        hour = 24 if part == "晚上" else 0  # 晚上十二点 is the midnight that ends that evening
+        hour = 24 if part == "晚上" else 0
     today = time.localtime(now)
 
     def at(days):
@@ -109,7 +108,6 @@ def parse_reminder(text, now):
     """(due_at, what, repeat); None when the time or what is missing."""
     if ASK not in text:
         return None
-    # A 「…」 span is a name, such as a dropped file's: no repeat or time is read from inside it.
     masked = QUOTED.sub(lambda m: "\0" * len(m.group()), text)
     word = next((w for w in REPEAT if w in masked), None)
     repeat = REPEAT.get(word)
@@ -122,14 +120,12 @@ def parse_reminder(text, now):
     due_at = _due(match, now)
     what = (text[:match.start()] + text[match.end():]).replace(ASK, "", 1).strip().strip("：，").strip()
     before, after = masked[:match.start()].replace(ASK, "").rstrip(), masked[match.end():].replace(ASK, "").lstrip()
-    # A second time expression touching the used one makes the time ambiguous.
     if due_at is None or not what or any(w.match(after) or any(m.end() == len(before) for m in w.finditer(before))
                                          for w in (RELATIVE, CLOCK, DATE, UNPARSED_TIME)):
         return None
     return (due_at if repeat is None else occurrence(due_at, repeat, now)), what, repeat
 
 
-# by reply language code; "harness" (None) takes the Chinese words
 AWAITED = {'zh-Hans': {'approval': '审批等满 {minutes} 分钟', 'agent': '{agent} 做完', 'session': '会话做完'},
            'en': {'approval': 'an approval has waited {minutes} min', 'agent': '{agent} finishes',
                   'session': 'a session finishes'},
@@ -190,7 +186,6 @@ class Commitments:
         if state not in TRANSITIONS[item["state"]]:
             raise ValueError("illegal_transition")
         self._next = None
-        # Each time it comes due its card is unseen and unhandled again.
         self.db.execute("UPDATE commitments SET state = ?, updated_at = ?,"
                         " delivered_line = COALESCE(?, delivered_line),"
                         " due_at = COALESCE(?, due_at), revision = revision + 1,"
@@ -204,7 +199,6 @@ class Commitments:
         return self._get(commitment_id)
 
     def _rearm(self, item, now, delivered_line=None):
-        """At its series' next own time after now; a snoozed re-delivery it held is dropped."""
         series = item["series_at"]
         due_at = occurrence(item["due_at"], item["repeat"], max(now, item["due_at"])) if series is None \
             else occurrence(series, item["repeat"], now)
@@ -213,7 +207,6 @@ class Commitments:
         return {**item, "series_at": None}
 
     def _idempotent(self, request_key, request, write):
-        """A retry under the same request_key replays its receipt."""
         with self.lock, self.db:
             if request_key is None:
                 return write()
@@ -249,7 +242,6 @@ class Commitments:
     def due(self):
         now = self.clock()
         with self.lock, self.db:
-            # Its rows may be gone without a write here (daemon/lifecycle.py clears the tables).
             self._next = None
             return [self._move(commitment_id, "triggered", now) for commitment_id, in self.db.execute(
                 "SELECT id FROM commitments WHERE state = 'armed' AND due_at <= ? ORDER BY due_at", (now,)).fetchall()]
@@ -277,12 +269,10 @@ class Commitments:
             return self._move(commitment_id, "fulfilled", now, delivered_line=line_id)
 
     def complete(self, commitment_id, *, expected_revision=None, request_key=None):
-        """A one-off already delivered, or a repeating one its delivery already re-armed, stays as it is."""
         request = {"operation": "complete", "id": commitment_id, "revision": expected_revision}
 
         def write():
             now, item = self.clock(), self._checked(commitment_id, expected_revision)
-            # updated_at is created_at until a first occurrence re-armed it: before that there is none to keep.
             settled = item["state"] == "fulfilled" or item["repeat"] is not None and item["state"] == "armed" \
                 and item["updated_at"] > item["created_at"] and item["series_at"] is None
             if not settled and item["repeat"] is not None:
@@ -293,7 +283,6 @@ class Commitments:
         return self._idempotent(request_key, request, write)
 
     def seen(self, commitment_id, revision):
-        """Acknowledges this firing only; delivery may already have fulfilled or re-armed it."""
         with self.lock, self.db:
             item = self._get(commitment_id)
             if item is None:
@@ -320,7 +309,6 @@ class Commitments:
         return self._idempotent(request_key, request, write)
 
     def snooze(self, commitment_id, due_at, *, expected_revision=None, request_key=None, due_in=None, once=False):
-        """due_in: as add's; once: a repeating one goes on at its series' own time after it, else the series moves."""
         request = {"operation": "postpone" if once else "reschedule", "id": commitment_id,
                    **({"due_at": due_at} if due_in is None else {"due_in": due_in}), "revision": expected_revision}
 
@@ -335,7 +323,6 @@ class Commitments:
         return self._idempotent(request_key, request, write)
 
     def miss_late(self, restarted=False):
-        """The items the system slept through, a repeating one re-armed; restarted: also those due but not delivered."""
         now, items = self.clock(), []
         with self.lock, self.db:
             for item in map(_row, self.db.execute(

@@ -1,4 +1,3 @@
-"""Prompt, history egression, and live turn-context assembly for CharacterAgentController."""
 import json
 import re
 
@@ -36,31 +35,25 @@ STEER_NOTE = ("The user said this while you were working. A separate reply has a
 
 MOTION_REMINDER = ("A [motion:...|seconds] marker may follow the intent marker when this line carries a clear feeling or "
                    "gesture: a greeting, good news, comfort, embarrassment or a goodbye.")
-# {} is her last replies' prompts; the note after it lists her library's others, which play at once when written again.
 MOTION_RECENT_NOTE = "Motions in your last replies: {}. Pick a different motion this time, or none."
 MOTION_LIBRARY_NOTE = "Motions you have done: {}. When a motion means the same, copy its description exactly."
-# While the motion driver is generated.
 MOTION_ASKED_NOTE = ("The user may ask you to act something out, imitate something or play a game with you. Then your marker is no "
                      "listed act: write it yourself for exactly that thing. Asked for a duck, for example: "
                      "[motion:walks like a duck while swinging her arms|5].")
-# While her posture holds her body, which plays no [motion:].
 MOTION_BUSY_NOTE = "No [motion:] marker this turn."
-# In its place on a turn the user began, while she can stand up from her seat.
 MOTION_RISE_NOTE = ("You are seated. Write a [motion:...|seconds] marker only if this message of the user's asks you to do a motion: "
                     "you will stand up first by yourself, so leave standing up out of it, and going somewhere is not an act.")
 
-CATCHPHRASE_REPLIES = 3  # of 8 to 11 phrases a card, about three stay barred at a time
+CATCHPHRASE_REPLIES = 3
 CATCHPHRASE_NOTE = ("Catchphrases in your last {} replies: {}. Word this reply another way from its first word; never "
                     "mention this note, those phrases or that you are avoiding them.")
-# For a line she starts herself (proactive, ritual).
 OPENING_REPLIES = 3
 OPENING_NOTE = "Your last lines on an event opened with: {}. Open this one another way, without mentioning this note."
-_OPENING = re.compile(r"[^，。！？、；：…,.!?;:~\s]{1,8}")  # up to the first punctuation or space
+_OPENING = re.compile(r"[^，。！？、；：…,.!?;:~\s]{1,8}")
 
 CONTROLS_NOTE = "\nThe user's window, just read as its controls (the number that starts a line is that line's number):\n"
 GUIDE_NOTE = ("\nHow you explain a window and point at it, from your examples (your voice and length only: their windows and "
               "numbers are not this one):\n")
-# Beside a window's control tree while desktop_task is offered; {act} is ACT_WAY or ACT_OFF_WAY.
 WAYS_NOTE = ("The user's window is in the material as controls. Help the way they want it, judged by what they want to happen, "
              "not by single words:\n"
              "- Explain, when they ask where or what something is, or what happened: answer in your reply and point with "
@@ -110,7 +103,6 @@ def controls_material(card, controls):
 
 
 def ways_directive(offered):
-    """The ways to help with a window the turn holds as controls, naming only the offered ones; "" without desktop_task."""
     if "desktop_task" not in offered:
         return ""
     act, example = ACT_WAY if "desktop_act" in offered else ACT_OFF_WAY
@@ -167,7 +159,6 @@ def foreground_instructions(offered):
         "</main_session>")
 
 
-# /say `surface` values as the context names them.
 SURFACE_NAMES = {
     'quick_input': 'desktop quick input',
     'bubble_reply': 'a reply to your bubble',
@@ -181,15 +172,15 @@ LORE_LABELS = {
     "fanon": f"Lore (your desktop life on {USER_MACHINE}, apart from the game story)",
 }
 
-PROFILE_LIMIT = 12  # stated/confirmed preferences & agreements the system prompt carries
+PROFILE_LIMIT = 12
 PROFILE_CHARS = 2000
 PROFILE_NOTE = "What you know about the user (their own stated preferences and agreements; follow the agreements):"
 LORE_TOPICS_NOTE = ("Topics of your own past and world (a topic's note comes in the turn's material when it comes up{}; "
                     "never recite one unasked):")
-RELATED_FACTS = 4  # confirmed facts beside the profile, matched on the user's words
-RELATED_FACTS_CHARS = 1200  # of those facts' JSON
-RECALLED_EPISODE_CHARS = 1500  # of the JSON of the one episode a line that recalls an earlier time brings along
-SOURCE_PREVIEW_CHARS = 600  # of each current window's text in the observation block
+RELATED_FACTS = 4
+RELATED_FACTS_CHARS = 1200
+RECALLED_EPISODE_CHARS = 1500
+SOURCE_PREVIEW_CHARS = 600
 OBSERVATIONS_NOTE = ("Screen observations (inferred, not facts: never state them as fact; look back with observation_read or "
                      "observation_image, which also read changes not yet analyzed):")
 _LOCAL_TIME_SECONDS = re.compile(r"^(Local time: \d{4}-\d{2}-\d{2} \d{2}:\d{2}):\d{2}\b")
@@ -204,8 +195,6 @@ def _extract_local_time(context):
 
 
 def render_observations(observed, offered):
-    """observations.context() as the turn's lines; "" when it holds none. A window carries its id only while
-    observation_read is offered."""
     lines = []
     if observed.get('error'):
         lines.append('Screen reading is not working right now.')
@@ -227,7 +216,7 @@ def render_observations(observed, offered):
     if sources:
         lines.append('Windows now:')
     shown = set()
-    for source in sources:  # newest first; an older capture of a window already listed adds nothing
+    for source in sources:
         meta = source.get('metadata') or {}
         where = " — ".join(part for part in (meta.get('app'), meta.get('title')) if part) or source['origin']
         if where in shown:
@@ -249,8 +238,6 @@ def _egressed(history, egress):
 
 def assemble_turn_context(controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
                           source, side, resume_run_id, lore, egress, card, offered, knowledge, profile):
-    """(the turn's context, its directives). profile: the personal_profile items the system prompt carries, which the
-    related facts leave out."""
     used = []
     directives = []
     if not side and source in ("text", "voice") and trace.get("remember", True) and not resume_run_id:
@@ -259,7 +246,6 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
             directives.append(hint)
     observed = controller.observations.context() if controller.observations and trace.get('remember', True) else None
     front = server.capture.window_text() if server.capture is not None else None
-    # The mouth's copy of the front window's text goes when a current source of the observation context is that text.
     held = False
     if front is not None and observed is not None:
         raw_text = front['text']
@@ -306,7 +292,6 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
     elif trace.get('reply_to'):
         replied = server.proactive_log and server.proactive_log.text(trace['reply_to']['kind'], trace['reply_to']['id'])
         if not replied and trace['reply_to']['kind'] == 'line' and server.history:
-            # Her answers are not in proactive_log.
             conversations = server.history.conversations
             row = conversations.turn(conversations.active, trace['reply_to']['id'], states=('completed', 'interrupted'),
                                      model=True)
@@ -328,7 +313,6 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
                  if goal['state'] in ('active', 'paused')][:10]
         active = server.history.conversations.active if server.history else None
         now = turn_started.timestamp()
-        # A failed or interrupted job a day old is history, not work at hand.
         jobs = sorted((job for job in controller.jobs.store.list()
                        if job['state'] in ('queued', 'running', 'needs_review', 'failed', 'interrupted', 'waiting_user') and
                        job['updated_at'] >= now - (86400 if job['state'] in ('failed', 'interrupted') else 7 * 86400)),
@@ -398,7 +382,6 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
 def build_turn_prompts(controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
                        source, side, resume_run_id, scope_id, setting, card, motion, embodied, own_model, mouth,
                        history, lore, unheard, egress, offered, mode):
-    """Assemble system_prompt, before_input, egressed history, unheard text, context, knowledge, and directives."""
     phrases = mouth.motion_phrases
     server.sync_privacy()  # a consent revoked in the saved config holds for the profile and observation context too
     knowledge = controller.knowledge(temporary=not trace.get("remember", True))
@@ -423,7 +406,7 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
             "".join(f"\n- {entry['keys'][0]}" for entry in mouth.lore.entries)
     if setting != "harness":
         system += "\n" + SYSTEM_RULE
-    mine = server.state_view.summary(prompt_user(card))  # "" with affects_behavior off or no character
+    mine = server.state_view.summary(prompt_user(card))
     used = catchphrases_in(card, [turn[1]["content"] for turn in history[-CATCHPHRASE_REPLIES:]])
     on_event = [turn[0]["content"].startswith("<event ") for turn in history]
     history = _egressed(history, egress)

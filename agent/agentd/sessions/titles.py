@@ -3,11 +3,9 @@ import re
 import unicodedata
 
 TITLE_MAX = 60  # graphemes of a session's title
-# Every paired tag: CLI-injected context, command echoes and the user's own.
 MACHINE_BLOCK = re.compile(r"<(?P<tag>[A-Za-z][\w:.-]*)(?:\s[^<>]*)?>.*?</(?P=tag)\s*>", re.DOTALL)
 TAG = re.compile(r"</?[A-Za-z][\w:.-]*(?:\s[^<>]*)?/?>")
-ESCAPE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|.)?", re.DOTALL)  # terminal sequences
-# What Claude Code writes as a user record when the user interrupts a turn.
+ESCAPE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|.)?", re.DOTALL)
 INTERRUPTED = re.compile(r"\[Request interrupted by user[^\]]*\]")
 BIDI = frozenset("؜‎‏‪‫‬‭‮⁦⁧⁨⁩")
 JOINER = "‍"
@@ -22,7 +20,6 @@ def _regional(char):
 
 
 def _extends(char):
-    """True for a character drawn as part of the one before it."""
     return char == JOINER or unicodedata.category(char) in ("Mn", "Mc", "Me") \
         or "︀" <= char <= "️" or "\U0001f3fb" <= char <= "\U0001f3ff" or "\U000e0020" <= char <= "\U000e007f"
 
@@ -40,8 +37,6 @@ def _graphemes(text):
 
 
 def clean(text):
-    """text without tag blocks, terminal sequences, control characters and runs of whitespace, cut to TITLE_MAX
-    graphemes; None unless a letter, digit or CJK character remains outside a tag."""
     if not isinstance(text, str):
         return None
     text = MACHINE_BLOCK.sub(" ", INTERRUPTED.sub(" ", ESCAPE.sub("", text)))

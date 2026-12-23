@@ -1,4 +1,3 @@
-"""Release mail: the app's GitHub releases, fetched on demand, and the ids of what the user has read."""
 from http.client import HTTPException
 import json
 from pathlib import Path
@@ -17,7 +16,6 @@ MAX_READ = 500
 
 
 def _releases(raw):
-    """The releases of GitHub's answer without the drafts, newest first; ValueError on any other answer."""
     answer = json.loads(raw)
     if not isinstance(answer, list):
         raise ValueError("invalid_releases")
@@ -76,7 +74,6 @@ class ReleaseMail:
             return state["read"]
 
     def sync(self, force=False, timeout=5.0):
-        """Fetches the releases, at most once an hour unless force; a failure keeps the saved ones and never raises."""
         # One sync at a time, so a slower earlier fetch never saves its list over a newer one.
         with self._sync_lock:
             with self._lock:
@@ -92,7 +89,7 @@ class ReleaseMail:
                 releases = _releases(self._fetcher(self._url, RELEASES_MAX_BYTES, timeout))
             except (OSError, HTTPException):
                 return self._answer(ok=False, offline=True)
-            except ValueError:  # not GitHub's releases, or over the size cap (FetchTooLargeError)
+            except ValueError:
                 return self._answer(ok=False)
             with self._lock:
                 try:

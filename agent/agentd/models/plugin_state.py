@@ -31,7 +31,6 @@ def _voice(server, service):
 
 
 def _engine_down(server):
-    """Whether the engine built into the app, which is none of the voice services, cannot speak."""
     return (server.voice_kind is not None and server.voice_kind not in SERVICES
             and capabilities.voice(server)["state"] in ("unavailable", "degraded"))
 

@@ -1,9 +1,6 @@
-"""Whether a generated motion that goes somewhere stays on the desktop stage, and where to send one that would leave
-it. stage, from the renderer's body_state: {x (metres right of the middle of her display), depth (metres behind the
-front line), near, far (the depths she may stand at), width (the ground's width at depth 0, metres), z0 (the camera's
-distance to depth 0), least (her shortest walk)} and, while she is kept in place, within (metres she may go); the
-ground she sees widens with depth as z0 + depth. A path [[x, z], ...] is in metres from where the motion starts, +x her
-right and +z her front as she faces the viewer: her right is screen left."""
+"""stage, in metres: x right of her display's middle, depth behind the front line, width at depth 0, z0 the camera's
+distance to depth 0. A path [[x, z], ...] is in metres from where the motion starts, +x her right (screen left), +z her
+front."""
 import math
 import re
 
@@ -11,7 +8,6 @@ SIDE_MARGIN_M = 0.25  # her torso's half width
 WAY_MARGIN_M = 0.1  # how far inside the stage a way is laid: a motion passes its points by some centimetres
 SHORTEST = 0.3  # the least share of its own way a motion is shortened to
 TURNS = (0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180)  # degrees a way is turned by, the first that fits
-# Words that say which way she goes: such a motion is shortened only, never turned.
 _DIRECTED = re.compile(r"\b(?:left|right|back|backwards?|away|toward|towards|closer|sideways|side)\b", re.IGNORECASE)
 
 
@@ -24,7 +20,6 @@ def inside(stage, x, z):
 
 
 def fits(stage, path):
-    """Whether every point of path is on the stage, or no farther off it than where she stands."""
     return all(inside(stage, x, z) for x, z in path) or not inside(stage, 0, 0) and max(math.hypot(x, z) for x, z in path) < 0.1
 
 

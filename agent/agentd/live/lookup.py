@@ -104,7 +104,6 @@ def _open(turn, tool, name):
                 if remaining <= 0:
                     return None
                 if turn.live.last and turn.live.last[0] > after:
-                    # A browser can show a previous search before navigation: allow the full paint interval there.
                     settled = min(deadline, time.monotonic() + .65)
                     while turn.current() and turn.live.last:
                         latest = turn.live.last[0]
@@ -176,7 +175,6 @@ def checked_answer(answer, evidence):
     def temperatures(text):
         return {(n, _UNIT.get(unit, "".join(unit.split()).upper())) for n, unit in _TEMPERATURE.findall(text.replace("−", "-"))}
 
-    # Empty evidence is a screen readback whose OCR is not in yet: the model read the picture itself.
     if evidence and not temperatures(answer).issubset(temperatures(evidence)):
         return ""
     times = clocks(evidence)

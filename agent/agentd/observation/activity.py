@@ -1,5 +1,4 @@
-"""The one judgment of what the user is doing now; assemble() reads only the plain inputs dict of snapshot().
-Titles, page and window text are low-trust: rules only match them, and facts never claim the user's tastes."""
+"""Titles, page and window text are low-trust: rules only match them."""
 import hashlib
 import json
 import re
@@ -10,39 +9,35 @@ from observation.blacklist import HIDDEN, host_matches
 from observation.user_now import ABSENT
 from infra.paths import COMPANION_BUNDLE, COMPANION_WINDOWS_APP_ID
 
-# -> user_state's mode
 MODE = {"away": "away", "meeting": "meeting", "watching_video": "relaxing", "gaming": "relaxing",
         "editing_code": "coding", "build_failed": "coding", "terminal": "coding", "reading": "reading",
         "comparing_sources": "reading", "writing": "writing", "chatting": "writing", "typing": "writing",
         **dict.fromkeys(("using_assistant", "browsing", "designing", "spreadsheet", "managing_files",
                          "waiting_approval", "with_character", "unreadable", "switching", "unknown"), "other")}
-# -> user_now's doing, else "idle"; meeting and gaming come from user_now, so doing never feeds itself
 DOING = {"watching_video": "watching", "typing": "typing", "reading": "reading", "comparing_sources": "reading",
          "browsing": "browsing"}
-# by the kind of evidence that decided the activity
 CONFIDENCE = {
-    "policy": 0.95,  # secure input or blacklist: the collector itself withholds the window
-    "own": 0.95,  # the shell says the front window is her own
-    "presence": 0.9,  # user_now's away, locked or asleep
-    "user": 0.9,  # user_now's meeting, and its typing
-    "state": 0.9,  # a session's own awaiting_approval state
-    "event": 0.85,  # a failed command of a session the focus window is tied to
-    "player": 0.8,  # the focus app is a video player
-    "assertion": 0.8,  # the front app holds a video playback power assertion
-    "path": 0.8,  # the focus window names a session's project
-    "game": 0.8,  # the focus app declares itself a game (LSApplicationCategoryType)
-    "exclusive": 0.8,  # a full-screen exclusive Direct3D program runs (Windows' notification state)
-    "page": 0.75,  # browser heartbeats: an audible video host, back-and-forth page switches
-    "gpu": 0.7,  # a fullscreen front window keeps the GPU busy
-    "sound": 0.6,  # without a video signal: a media app or fullscreen browser plays sound and no key is pressed
-    "keyword": 0.6,  # a failure keyword in readable window text
-    "interpreted": 0.6,  # the continuous interpreter's task for this window, grounded in quotes of its content
-    "category": 0.5,  # only the focus app's category, at once (reading in a browser after READ_DWELL)
-    "switches": 0.5,  # front app switches the Companion counted
+    "policy": 0.95,
+    "own": 0.95,
+    "presence": 0.9,
+    "user": 0.9,
+    "state": 0.9,
+    "event": 0.85,
+    "player": 0.8,
+    "assertion": 0.8,
+    "path": 0.8,
+    "game": 0.8,
+    "exclusive": 0.8,
+    "page": 0.75,
+    "gpu": 0.7,
+    "sound": 0.6,
+    "keyword": 0.6,
+    "interpreted": 0.6,
+    "category": 0.5,
+    "switches": 0.5,
     "none": 0.0,
 }
 
-# a meeting app is not here: its call is user_now's meeting, by the microphone or camera
 CATEGORY_ACTIVITY = {"coding": "editing_code", "terminal": "terminal", "assistant": "using_assistant",
                      "writing": "writing", "chat": "chatting", "browsing": "browsing",
                      "reading": "reading", "canvas": "designing", "spreadsheet": "spreadsheet", "files": "managing_files",
@@ -54,44 +49,35 @@ FAILURE_FOCUS = {"coding", "terminal"}
 # -> the tool category it must carry (None: any)
 FAILURE_EVENTS = {"tool_failure": "command", "stop_failure": None, "error": None}
 EVENT_FRESH = 600.0  # seconds a failed command still explains what the user looks at
-OBSERVATION_FRESH = 300.0  # seconds; matches server.VIEW_FRESH
+OBSERVATION_FRESH = 300.0  # seconds; matches daemon.constants.VIEW_FRESH
 FAILURE_KEYWORDS = ("error:", "error[", "BUILD FAILED", "FAILED", "Traceback (most recent call last)", "npm ERR!",
                     "fatal:", "编译失败", "构建失败", "ビルドに失敗", "コンパイルエラー")
 VIDEO_HOSTS = ("youtube.com", "bilibili.com", "vimeo.com", "twitch.tv", "netflix.com", "iqiyi.com", "youku.com")
 COMPARE_WINDOW = 300.0  # seconds of page history that may show a comparison
-COMPARE_SWITCHES = 2  # A -> B -> A at least
-# at least SWITCHES front switches over SWITCH_APPS apps in SWITCH_WINDOW s, with under SWITCH_KEYS keys
+COMPARE_SWITCHES = 2
 SWITCHES = 6
 SWITCH_APPS = 3
 SWITCH_KEYS = 20
 SWITCH_WINDOW = 60.0
-# $TERM_PROGRAM -> bundle id, when the origin carries none
 TERM_PROGRAMS = {"Apple_Terminal": "com.apple.Terminal", "iTerm.app": "com.googlecode.iterm2",
                  "WezTerm": "com.github.wez.wezterm", "ghostty": "com.mitchellh.ghostty",
                  "WarpTerminal": "dev.warp.Warp-Stable", "vscode": "com.microsoft.VSCode"}
-# A Windows origin's term_program (the hook forwarder's host exe) -> the focus app ids (_windows_id) of that app.
 WINDOWS_HOSTS = {"code.exe": {"code.exe"}, "code - insiders.exe": {"code - insiders.exe"}, "cursor.exe": {"cursor.exe"},
                  "windowsterminal.exe": {"windowsterminal.exe", "microsoft.windowsterminal",
                                          "microsoft.windowsterminalpreview"}}
-# session source -> hosts of the service it runs on
 SERVICE_HOSTS = {"claude": ("claude.ai", "console.anthropic.com"), "codex": ("chatgpt.com", "platform.openai.com")}
-APPROVAL_SURFACES = {COMPANION_BUNDLE, COMPANION_WINDOWS_APP_ID}  # where agentd's approval cards are shown
-# cwd basenames too common to name a project in a window title.
+APPROVAL_SURFACES = {COMPANION_BUNDLE, COMPANION_WINDOWS_APP_ID}
 GENERIC_DIRS = {"src", "app", "code", "work", "projects", "repos", "tmp", "home", "Desktop", "Documents",
                 "Downloads"}
 TITLE_TOKENS = re.compile(r"[\s/\\|·:\[\]()「」—–]+")
 INTERPRETED_FRESH = 180.0  # seconds after its newest evidence an interpreter task still describes its window
-# task state -> activity, where no rule names one
 INTERPRETED_ACTIVITY = {"reading": "reading", "comparing": "reading", "investigating": "reading"}
 
-# activities during which the character does not speak up unprompted
 NO_INTERRUPT = {"typing", "away", "unreadable", "unknown", "meeting", "gaming", "switching"}
-# user_now's stage offstage or quiet holds it too
 INTERRUPT_HOLDS = ("fullscreen", "approval_elsewhere", "typing")
 
 
 def snapshot(attention, registry, capture, own, user=None, fullscreen=False):
-    """fullscreen: the flag the gate keeps."""
     now = attention.clock()
     focus, dwell_s = None, None
     run = attention.dwell()
@@ -109,14 +95,14 @@ def snapshot(attention, registry, capture, own, user=None, fullscreen=False):
         sensed = attention.inputs()
         counts = [e["input"] for e in sensed if "input" in e]
         apps = None
-        if counts and counts[-1].get("switches_60s", 0) >= SWITCHES:  # the window history only when it can decide
+        if counts and counts[-1].get("switches_60s", 0) >= SWITCHES:
             apps = len({e["data"].get("bundle_id") or e["data"].get("app")
                         for e in attention.events("window", now - SWITCH_WINDOW)})
         presence = {"status": status[0], "seconds": status[1], "idle_s": attention.idle_s(), "inputs": sensed,
                     "apps_60s": apps}
     browser = attention.events("browser", now - COMPARE_WINDOW)
     shown = [e for e in browser if e["data"]["window_focused"] and e["data"]["visible"]
-             and not attention.blacklist.hides(e["data"])]  # a page may be blacklisted since it was stored
+             and not attention.blacklist.hides(e["data"])]
     spans = [{"url_host": e["data"].get("url_host"), "title": e["data"].get("title"),
               "audible": bool(e["data"].get("audible")), "start": e["start"], "duration": e["duration"]} for e in shown]
     page = None
@@ -161,7 +147,7 @@ def _runs_in(origin, bundle):
 
 
 def _project(cwd):
-    base = re.split(r"[\\/]", (cwd or "").rstrip("/\\"))[-1]  # a Windows cwd comes with backslashes
+    base = re.split(r"[\\/]", (cwd or "").rstrip("/\\"))[-1]
     return None if not base or base in GENERIC_DIRS else base
 
 
@@ -174,15 +160,15 @@ class _Scene:
     def __init__(self, inputs):
         self.now = inputs["now"]
         self.focus = inputs["focus"]
-        self.withheld = self.focus is not None and self.focus.get("app") == HIDDEN["app"]  # no content, no app
-        self.own = self.withheld and self.focus.get("own") is True  # her own window, which the shell withholds
-        self.hidden = self.withheld and not self.own  # the blacklist withholds it
+        self.withheld = self.focus is not None and self.focus.get("app") == HIDDEN["app"]
+        self.own = self.withheld and self.focus.get("own") is True
+        self.hidden = self.withheld and not self.own
         self.secure = self.focus is not None and bool(self.focus.get("secure_input"))
         self.kind = None if self.focus is None or self.withheld else category(self.focus)
         self.dwell = inputs["dwell_s"] or 0.0  # None without a focus
         self.presence = inputs["presence"]
         self.user = inputs["user"]  # user_now's, or None
-        self.sensed = (self.presence or {}).get("inputs") or []  # ring entries, oldest first
+        self.sensed = (self.presence or {}).get("inputs") or []
         self.beat = self.sensed[-1] if self.sensed else {}
         self.page = inputs["page"]
         self.pages = inputs["recent_pages"]
@@ -203,7 +189,6 @@ class _Scene:
             if self.kind == "browsing":
                 readable += [r for r in (self.page, inputs["selection"]) if r and r.get("url_host") != HIDDEN["app"]]
             self.readable = [r["text"] for r in readable if r and r.get("text")]
-        # the freshest task whose evidence came from the focus window
         mine = [t for t in inputs.get("interpreted") or [] if window_id is not None and not self.withheld
                 and not self.secure and window_id in t["windows"]]
         self.task = max(mine, key=lambda t: t["observed_at"], default=None)
@@ -244,7 +229,7 @@ def _base_facts(scene):
     if user is not None and user["typing"]:
         scene.flags["typing"] = True
         scene.fact("Keyboard input keeps going")
-    if user is not None and user["doing"] == "sharing":  # user_now's offstage stage holds her then
+    if user is not None and user["doing"] == "sharing":
         scene.fact("Presentation mode is on" if scene.beat.get("screen_mode") == "presentation"
                    else "The screen is being shared or recorded")
     if seen and seen["status"] in ("declined", "unavailable", "failed"):
@@ -257,9 +242,8 @@ def _relate(scene):
         return
     title = focus.get("title") or ""
     tokens = {t.casefold() for t in TITLE_TOKENS.split(title) if t}
-    # 1. Window or page identity.
     terminals = [s for s in scene.sessions if _runs_in(s["origin"], focus.get("bundle_id"))]
-    if len(terminals) > 1:  # several sessions in this terminal app: only the one the title names
+    if len(terminals) > 1:
         terminals = [s for s in terminals if (_project(s["cwd"]) or "").casefold() in tokens]
     for s in terminals:
         scene.identity.add(s["id"])
@@ -270,7 +254,6 @@ def _relate(scene):
             if _host_in(page.get("url_host"), SERVICE_HOSTS.get(s["source"], ())):
                 scene.identity.add(s["id"])
                 scene.relate(s, f"The browser page {page['url_host']} is the service session {s['id']} uses")
-    # 2. Project path: the title names the cwd's last part or holds the whole path; window text only the path.
     for s in scene.sessions:
         project = _project(s["cwd"])
         if project and project.casefold() in tokens or s["cwd"] and s["cwd"] in title:
@@ -278,7 +261,6 @@ def _relate(scene):
                          f"{s['id']}")
         elif s["cwd"] and any(s["cwd"] in text for text in scene.readable):
             scene.relate(s, f"The window text shows the working directory of session {s['id']}")
-    # 3. Same task: a session's command failed, then the focus moved to an editor or a terminal.
     if scene.kind in FAILURE_FOCUS:
         by_id = {s["id"]: s for s in scene.sessions}
         for e in _failures(scene):
@@ -318,7 +300,7 @@ def _gaming(scene):
         scene.fact(f"{subject} is a game")
         return "gaming", "game", subject
     if scene.kind in ("browsing", "media", "video"):
-        return None  # a browser or a player loads the GPU with video as a game does, or takes the screen exclusively
+        return None
     if scene.beat.get("screen_mode") == "exclusive":
         scene.fact("A full-screen exclusive graphics program is running")
         return "gaming", "exclusive", subject
@@ -340,7 +322,6 @@ def _watching_video(scene):
         label = _label(page["url_host"], page.get("title"))
         scene.fact(f"The browser page {label} is playing sound")
         return "watching_video", "page", label
-    # No video signal from the helper (Windows has none): a media app or a fullscreen browser playing sound, no key.
     keys_idle = (last.get("input") or {}).get("key_idle_s")
     if "front_video" not in last and last.get("front_audio_out") is True and keys_idle is not None \
             and keys_idle >= SOUND_KEYS_IDLE \
@@ -402,7 +383,6 @@ def _comparing_sources(scene):
 
 
 def _quiet_keys(scene):
-    """By the ring's key counts, else by user_now's typing."""
     recent = [e["input"] for e in scene.sensed if "input" in e and e["ts"] >= scene.now - READ_DWELL]
     if recent:
         return all(c.get("keys_10s", 0) == 0 for c in recent)
@@ -445,14 +425,12 @@ def _switching(scene):
     return "switching", "switches", None
 
 
-# first match wins: withheld windows before anything is read, sound before AFK, a session's request before the user's
-# own work, switching before the app it happens in, and an app's category before typing
+# First match wins: withheld windows come before anything is read.
 RULES = (_unreadable, _meeting, _gaming, _watching_video, _away, _waiting_approval, _with_character, _build_failed,
          _comparing_sources, _switching, _by_category, _typing)
 
 
 def assemble(inputs, correction=None):
-    """correction: the user's {"activity", "until", "focus_id"}; while it holds the rules do not run."""
     scene = _Scene(inputs)
     _base_facts(scene)
     _relate(scene)

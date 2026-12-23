@@ -9,7 +9,6 @@ from route_registry import CONVERSATION_ACTION_PATH, CONVERSATION_PATH, CONVERSA
 
 
 def conversations_snapshot(server, character=None):
-    """(status, body) for GET /conversations; ValueError for an unknown character."""
     if server.resetting or server.closing:
         return 503, {'error': 'unavailable'}
     if server.history is None:
@@ -61,7 +60,7 @@ def route(h, method, path):
                 _add_guide_actions(server, page['turns'])
                 return reply(200, page)
         body = h.body()
-        if not isinstance(body, dict): raise ValueError('invalid_payload')  # a DELETE has no request schema
+        if not isinstance(body, dict): raise ValueError('invalid_payload')
         if conversation and conversation[2] == 'messages':
             answered = None
             with server._switch_lock:

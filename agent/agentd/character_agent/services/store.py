@@ -1,4 +1,3 @@
-"""The app's own records of the character's runs."""
 import json
 import threading
 import time
@@ -32,7 +31,6 @@ RUN_STORE_SCHEMA = """
       conversation_id TEXT, generation INTEGER NOT NULL DEFAULT 0);
 """
 
-# The tables a run has rows in.
 RUN_TABLES = ("character_run_items", "character_run_events", "character_effects", "character_checkpoints",
               "character_interactions", "character_runs")
 TERMINAL = frozenset(("completed", "failed", "cancelled", "interrupted"))
@@ -49,7 +47,6 @@ def _run(row):
     value = dict(row)
     for key in ("dependencies", "result"):
         value[key] = json.loads(value[key]) if value[key] else None
-    # finish() stamps ended_at on every state it sets, waiting_user included.
     value["state_since"] = value["ended_at"] if value["ended_at"] is not None else value["started_at"]
     return value
 
@@ -138,7 +135,6 @@ class RunStore:
             return rows
 
     def tool_events(self, run_id):
-        """The run's tool_started and tool_finished events, oldest first, as {kind, tool, tool_call_id, failed}."""
         with self.lock:
             if run_id in self._retiring_runs:
                 return []
@@ -229,7 +225,7 @@ class RunStore:
         return [_run(row) for row in rows]
 
     def tasks_since(self, character_id, since):
-        """The latest run of each task this character started at or after since (epoch seconds), newest first."""
+        """since: epoch seconds."""
         with self.lock:
             rows = self.db.execute("SELECT task_id,conversation_id,MAX(started_at) AS started_at FROM character_runs "
                                    "WHERE character_id=? AND task_id IS NOT NULL AND started_at>=? AND NOT run_is_retiring(run_id) "
@@ -237,7 +233,6 @@ class RunStore:
         return [dict(row) for row in rows]
 
     def hide_conversation_deletion(self, conversation_id, run_ids):
-        """Keep an accepted deletion out of every read until forget_runs() clears it."""
         with self.lock:
             self._retiring_conversations.add(conversation_id)
             self._retiring_runs.update(run_ids)
@@ -266,7 +261,6 @@ class RunStore:
             self._redacted_runs.difference_update(run_ids)
 
     def guide_actions_for_runs(self, run_ids):
-        """run_id -> the guide_actions of its result, for the runs with any."""
         ids = list(set(run_ids))
         with self.lock:
             if self._closed:

@@ -1,6 +1,3 @@
-"""The motion backend switch: `game` plays the pack's authored gestures, `generated` asks the motion service for a clip.
-`ambient`: she pre-generates idle motions of her own (motion/ambient.py). `parameters`: how the service generates, by
-provider.PARAMETERS; one absent is the service's own default."""
 import math
 
 from infra.token_settings import TokenSettings
@@ -11,7 +8,6 @@ DEFAULT = {"backend": "game", "ambient": True}
 
 
 def _parameters(value):
-    """Whether value is {name of PARAMETERS: number}, steps a whole one."""
     return isinstance(value, dict) and set(value) <= set(PARAMETERS) and all(
         type(v) is int or k != "steps" and type(v) is float and math.isfinite(v) for k, v in value.items())
 
@@ -31,8 +27,6 @@ class MotionSettings(TokenSettings):
             return {"backend": self.backend, "token_set": self.token() is not None, **self._fields()}
 
     def update(self, body, ranges=None):
-        """PUT /motion/settings: (status, reply). A token "" removes the saved one; ambient or parameters left out stay
-        as saved, parameters given replace all the saved ones. ranges: {name: {min, max}} the service declared."""
         if self._bad_token(body):
             return 400, {"error": "invalid_token"}
         if "parameters" in body and not (_parameters(body["parameters"]) and all(

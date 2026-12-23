@@ -1,5 +1,3 @@
-"""What the character is working on now, for the UI and her body: metadata only. Background runs have no `running` event
-and are left out."""
 from copy import deepcopy
 import json
 import time
@@ -13,7 +11,7 @@ PHASES = {'tool_started': 'running_tool', 'verifying': 'thinking',
 OUTCOMES = {'answered': ('done', 'acknowledge'), 'succeeded': ('done', 'celebrate'),
             'needs_review': ('awaiting_input', 'uncertain'), 'failed': ('error', 'apologize'),
             'background_pending': ('thinking', 'think')}
-RANK = {'awaiting_approval': 0, 'awaiting_input': 1, 'thinking': 2, 'running_tool': 2, 'error': 3, 'background': 5}  # others 4
+RANK = {'awaiting_approval': 0, 'awaiting_input': 1, 'thinking': 2, 'running_tool': 2, 'error': 3, 'background': 5}
 
 
 def project(store, character_id, now=None):
@@ -84,7 +82,6 @@ def _read_projection(store, character_id, now):
         intent = outcome = None
         expires = None
         if row['state'] == 'waiting_user':
-            # Its question, unless expired, is in pending below.
             continue
         if row['state'] not in ACTIVE:
             expires = row['ended_at'] + 8

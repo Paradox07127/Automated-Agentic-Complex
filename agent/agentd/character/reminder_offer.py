@@ -1,16 +1,13 @@
-"""Reminder proposals whose deterministic parse preserves the intended time and work."""
 import time
 
 from personal.commitments import parse_reminder
 from brain.language import localized
 
-# (chip label, reply) for (tomorrow, daily); "harness" (None) takes the Chinese ones, the only ones parse_reminder reads
 TEXTS = {'zh-Hans': (('明天 9 点提醒我', '提醒我明天9点接着做{title}：{step}'), ('每天 9 点提醒我', '提醒我每天9点{title}')),
          'en': (('Remind me tomorrow at 9', 'Remind me tomorrow at 9:00 to continue "{title}": {step}'),
                 ('Remind me daily at 9', 'Remind me every day at 9:00: {title}')),
          'ja': (('明日 9 時にリマインド', '明日 9 時に「{title}」の続きをリマインドして：{step}'),
                 ('毎日 9 時にリマインド', '毎日 9 時にリマインドして：{title}'))}
-# The tomorrow reply of a task without a next step, by reply language code.
 BARE = {'zh-Hans': '提醒我明天9点接着做{title}', 'en': 'Remind me tomorrow at 9:00 to continue "{title}"',
         'ja': '明日 9 時に「{title}」の続きをリマインドして'}
 

@@ -1,4 +1,4 @@
-"""Local feedback on the user's step. Native reads stay here and never enter the provider's history."""
+"""Native reads stay here and never enter the provider's history."""
 from live.desktop import FORMATS, desired_state, format_controls, formatting, same_selection, toggled
 
 
@@ -22,7 +22,6 @@ def _name(kind, language):
 
 _KINDS = {"press": "press", "click": "press", "double_click": "double", "right_click": "right",
           "set_value": "fill", "insert_text": "fill", "key": "key", "drag": "drag"}
-# Every line ends in one full stop; the bar drops it.
 ANNOUNCE = {
     "press": ("我来点「{}」。", "I'll click “{}”.", "「{}」を押します。"),
     "double": ("我来双击「{}」。", "I'll double-click “{}”.", "「{}」をダブルクリックします。"),

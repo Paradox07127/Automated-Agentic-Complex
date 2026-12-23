@@ -9,7 +9,6 @@ COLUMNS = ("id", "start", "end", "title", "description", "threads", "open_questi
            "presence", "user_actions", "agent_actions", "version", "run_id", "edited", "owner", "titles", "typed")
 
 
-# stored as JSON arrays
 LISTS = ("threads", "open_questions", "apps", "hosts", "user_actions", "agent_actions", "titles")
 
 
@@ -30,7 +29,6 @@ NO_WINDOW = {"app": None, "bundle_id": None, "url_host": None}
 
 
 def hides_any(hides, sources, texts, hides_text=None):
-    """hides_text: judges the texts of a row from no window, which the allow lists do not hide."""
     sources = list(sources)
     if not sources:
         judge = hides_text or (lambda text: hides({**NO_WINDOW, "title": text}))
@@ -40,7 +38,6 @@ def hides_any(hides, sources, texts, hides_text=None):
 
 
 def judges(blacklist):
-    """(hides, hides_text) of blacklist by one reading of its lists."""
     rules = blacklist.rules()
     return (lambda window: blacklist.hides(window, rules)), (lambda text: blacklist.hides_text(text, rules))
 
@@ -80,14 +77,12 @@ class Episodes:
         self.lock = threading.Lock() if lock is None else lock
 
     def _shown(self, rows, limit=None):
-        """One whose fields cannot be read is left out."""
         if self.blacklist is not None:
             hides, hides_text = judges(self.blacklist)
             rows = (row for row in rows if _hidden(hides, row, hides_text) is False)
         return list(itertools.islice(rows, limit))
 
     def between(self, start, end, *, character_id=None):
-        """Episodes that overlap [start, end), oldest first."""
         with self.lock:
             rows = self._shown(self.db.execute(f"{SELECT} WHERE e.start < ? AND e.end > ? AND (e.owner IS NULL"
                                                " OR e.owner IS ?) ORDER BY e.start, e.id", (end, start, character_id)))
@@ -128,13 +123,11 @@ class Episodes:
             return self._delete(found)
 
     def delete_matching(self, hides):
-        """The model may have copied a window title into its text. One whose fields cannot be read stays."""
         with self.lock:
             rows = self.db.execute(SELECT).fetchall()
             return self._delete([row[0] for row in rows if _hidden(hides, row) is True])
 
     def delete_permissions(self, revoked, dry=False):
-        """dry: the ids only, deleting nothing."""
         with self.lock:
             ids=[]
             for ident,threads in self.db.execute('SELECT id,threads FROM episodes'):

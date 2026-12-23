@@ -1,4 +1,3 @@
-"""Starts the character agent, and its chat session ahead of the first typed turn."""
 import logging
 import threading
 
@@ -6,16 +5,14 @@ from character_agent.harness.transport import HarnessError
 from infra import paths, plugins
 from personal import conversation_deletion
 
-LOG = logging.getLogger("daemon.main")  # one name for every start-up line of the log
+LOG = logging.getLogger("daemon.main")
 
 
 def warm_chat(agent):
-    """Starts the session ahead of the first typed turn, now and after each settings change that closes it."""
     def warm():
         try:
             agent.prewarm()
         except ValueError as error:
-            # a settings change meanwhile prewarms again; a shutdown needs no session
             if str(error) not in ("runtime_changed", "shutting_down"):
                 LOG.info("chat prewarm: %s", error)
         except HarnessError as error:
@@ -39,7 +36,6 @@ def start(server, args, store_db, secret_store):
         server.usage.limits = server.character_agent.settings.snapshot
         from character_agent.services.runtime_notice import RuntimeNotice
         server.runtime_notice = RuntimeNotice(server.character_agent.engine.runtime_snapshot, server.feed.publish)
-        # a ChatGPT sign-in ends in the browser, on the sign-in's own listener rather than an agentd write
         server.models.auth.on_change = server.runtime_notice.poke
     else:
         conversation_deletion.recover(store_db, store_db._idle_lock, paths.runs_db(server.state_dir))

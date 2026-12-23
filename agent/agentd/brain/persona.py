@@ -1,5 +1,3 @@
-"""Persona formatting shared by package validation and dialogue."""
-
 from brain.language import SUPPORTED
 from brain.markers import EMOTIONS, INTENTS
 from infra.platform import USER_MACHINE
@@ -7,8 +5,8 @@ from motion.catalog import ACTS
 
 HAIKU_RULE = "The rules in this system prompt hold for the whole conversation."
 SECTIONS = ("identity", "personality", "relationship", "knowledge", "tone_rules", "catchphrases", "do_dont", "examples")
-PROMPT_USER = "the user"  # what English prompt text calls the user of a card without user_title
-USER_SLOT = "{user_title}"  # the placeholder a semantic task's instructions hold for it; addressed fills it in
+PROMPT_USER = "the user"
+USER_SLOT = "{user_title}"
 _SPARING = ("Motions give a line weight: give one to a line that carries a clear feeling or gesture, such as a greeting, "
             "good news, comfort, embarrassment or a goodbye, and match it to that feeling; ordinary answers, explanations "
             "and reports get none. ")
@@ -18,7 +16,6 @@ INTENT_RULE = ("Start every reply with one intent marker [intent:name], the name
 EMOTION_RULE = ("A reply may put one emotion marker [emotion:name] right after the intent marker, and another right "
                 "before a clause where the feeling changes, the name one of: " + ", ".join(sorted(EMOTIONS))
                 + "; a neutral line has none.")
-# while her voice makes inline sounds (brain.markers.SOUNDS)
 SOUND_RULES = {"zh-Hans": "台词里偶尔可以写 [笑] [叹气] [咳嗽] [清嗓子]，读出来就是这个声音，别多用。",
                "en": "Now and then a line may hold (laugh), (sigh), (cough) or (clears throat), voiced as that sound; "
                      "use them sparingly."}
@@ -26,7 +23,7 @@ POINT_RULE = ("When this turn's material holds the user's window as its controls
               "user where something is: put [point:#number] at the start of the sentence that talks about it, the number "
               "being the one that starts that control's line. At most 6 per reply, and none when you are not sure which "
               "line it is; without such a window in the material, write no [point:] marker.")
-GUIDE = "guide"  # an example's scene: showing the user around a window
+GUIDE = "guide"
 GUIDE_EXAMPLES = 3
 PRODUCT_GUIDE_RULE = (
     "When the user asks what you or this app can do, how to set up or use a feature, model or service, or why something is not working, "
@@ -34,14 +31,12 @@ PRODUCT_GUIDE_RULE = (
     "Answer briefly in character and use app_guide_action to attach clickable jump, tour or codex cards; "
     "when they explicitly ask you to change a safe setting or switch, use app_config_propose (it asks them to confirm first). "
     "Never ask the user to paste API keys, tokens or passwords into chat; guide them to the settings page instead.")
-# for a character made from the user's own model, whose card may say nothing
 OWN_MODEL_RULE = ("The user made you from a 3D model of their own: chat as {name}, and where your character text is empty, never "
                   "make up an origin, a past or relatives for yourself.")
 EVENT_RULE = ("A message that starts with <event> is something that happened around you, not words from {user}: the tag holds "
               "the facts, the line after it says what this line is for. React to the event itself in your own voice; never "
               "describe what {user} just did back to them, and do not ask every time what they want. Earlier events in the "
               "conversation keep only their tag.")
-# while her effective motion driver is generated; the example is a phrases.json phrase
 MOTION_RULE = ("You also have a body on the desktop: a marker [motion:what you do|seconds] makes your whole body act, "
                "e.g. [motion:thinks with her hand on her chin|3] (this shows the format; pick the act from this "
                "line's feeling). " + _SPARING + "Write what a silent video of you would show, as its caption: one or two simple "
@@ -52,12 +47,10 @@ MOTION_RULE = ("You also have a body on the desktop: a marker [motion:what you d
                "with her right hand|2]. At most one marker per reply, after the intent marker.")
 MOTION_PHRASES = (" Motions you already know: {}. When the one you want means the same as one of these, copy that phrase "
                   "into [motion:] exactly; it plays most naturally. Otherwise describe your own in English.")
-# {}: the acts of motion.catalog.ACTS that come out and are none of her phrases
 MOTION_ACTS = " These also come out well: {}."
 MOTION_OWN = (" Your own act is welcome when the moment asks for something none of them shows: name an everyday action, a sport, "
               "a dance or an imitation that anyone would recognise in a silent video. A nod, a shake or a tilt of the head "
               "alone does not show; give the arms something to do with it.")
-# while the driver is game: {0} the first phrase, {1} all
 GAME_MOTION_RULE = ("You also have a body on the desktop: a marker [motion:phrase|seconds] makes your whole body play one of "
                     "your ready motions. A whole greeting with one reads [intent:greet][emotion:happy][motion:{0}|3] and then "
                     "the words (this shows the format; pick the act from this line's feeling). "
@@ -66,10 +59,8 @@ GAME_MOTION_RULE = ("You also have a body on the desktop: a marker [motion:phras
                     "intent marker.")
 
 
-# the language the cards are written in, and the fields an `i18n` entry may give
 BASE_LANGUAGE = "zh-Hans"
 LOCALIZED = ("name", "user_title", "examples", "catchphrases", "tone_rules", "familiarity_rules", "post_history_instructions")
-# after the card's post_history_instructions, while memory holds the user's name
 CALLED_RULE = ("The user wants to be called \"{title}\": address and refer to them only as \"{title}\", also where your "
                "character text calls them otherwise. A title that names a role in your own story stays as it is.")
 
@@ -91,7 +82,6 @@ def called(card, title):
 
 
 def prompt_user(card):
-    """How English prompt text names the user."""
     return card.get("user_title", PROMPT_USER)
 
 
@@ -100,7 +90,6 @@ def addressed(text, card):
 
 
 def validate_i18n(card):
-    """ValueError when card's i18n table does not hold."""
     i18n = card.get("i18n", {})
     if not isinstance(i18n, dict) or any(code not in SUPPORTED or code == BASE_LANGUAGE or not isinstance(entry, dict)
                                          or set(entry) - set(LOCALIZED) for code, entry in i18n.items()):
@@ -137,7 +126,6 @@ def render_guide_examples(card):
 
 def render_persona(card, motion=False, motion_phrases=None, language=None, embodied=False, sounds=None, own_model=False,
                    spoken_zh=False):
-    """motion: True for the generated driver, "game" for motion_phrases; spoken_zh: her engine reads only Chinese."""
     missing = [key for key in ("name", *SECTIONS, "post_history_instructions") if key not in card]
     if missing:
         raise ValueError(f"persona card lacks {', '.join(missing)}")
@@ -163,7 +151,7 @@ def render_persona(card, motion=False, motion_phrases=None, language=None, embod
                    + (motion_rule if motion else "") + "\n" + POINT_RULE,
         "examples": "\n".join(_example(card, e) for e in card["examples"] if "scene" not in e),
     }
-    for key in ("familiarity_rules", "canon"):  # optional: how she brings up what she remembers; her own past
+    for key in ("familiarity_rules", "canon"):
         if key in card:
             body[key] = card[key]
     if not body["examples"]:
@@ -205,20 +193,17 @@ def render_persona(card, motion=False, motion_phrases=None, language=None, embod
 
 
 def catchphrases_in(card, replies):
-    """The card's catchphrases found in any of replies; trailing punctuation and case are ignored."""
     said = [reply.casefold() for reply in replies]
     stems = [(c["phrase"], (c["phrase"].rstrip("！!？?。.，,…~") or c["phrase"]).casefold()) for c in card["catchphrases"]]
     return [phrase for phrase, stem in stems if any(stem in reply for reply in said)]
 
 
 def render_brief_persona(card):
-    """A background job's persona: her name, how she addresses the user and her voice."""
     return (f"You are {card['name']}, working for {prompt_user(card)} on {USER_MACHINE}. Your voice, for the lines that are yours:\n"
             f"<reply_style>\n{card['post_history_instructions']}\n</reply_style>")
 
 
 def cue(kind, facts, aim, **attrs):
-    """An event in the user's turn that is not the user's words (EVENT_RULE); history keeps only the <event> element."""
     labels = "".join(f' {key}="{value}"' for key, value in attrs.items() if value is not None)
     return f'<event kind="{kind}"{labels}>\n{facts}\n</event>\n{aim}'
 

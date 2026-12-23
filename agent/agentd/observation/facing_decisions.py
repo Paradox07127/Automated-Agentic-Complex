@@ -1,4 +1,3 @@
-"""Agentd facing rules; idle keeps the current pose and foreground tools take priority."""
 import math
 import threading
 import time
@@ -27,12 +26,11 @@ FACING_STATUS_TOOL = {'name':'avatar_facing_status','description':
 
 GLANCE_LEASE = 6.0  # seconds; the renderer ends its eyes and body behaviors then
 GLANCE_OVER = 2.0  # hold_seconds of the face back toward the user that ends a glance
-GLANCE_FACES = ('glance', 'glance_over')  # reasons of the faces a glance sends
+GLANCE_FACES = ('glance', 'glance_over')
 
 
 def glance_yaw(body, frame, walk):
-    """Degrees, + toward screen right: 15, up to 30 for a window three of her widths away; one behind her turns her
-    toward the middle of walk, body_state places' walk."""
+    """Degrees, + toward screen right."""
     here = body['x'] + body['w'] / 2
     dx = frame['x'] + frame['w'] / 2 - here
     if abs(dx) < body['w'] / 2:
@@ -43,18 +41,15 @@ def glance_yaw(body, frame, walk):
 
 
 class FacingDecisions:
-    """Whether she should face the user, or a window she glances at, now; it sends nothing itself."""
-
     def __init__(self, clock=time.monotonic):
         self.clock = clock
         self.lock = threading.RLock()
         self.last = -math.inf  # clock() of the face toward the user she still holds, -inf for none
         self.deferred = -math.inf
-        self.glancing = None  # {yaw, until (clock()), taken} of the glance under way
-        self.over = False  # the face back toward the user that ends a glance is due
+        self.glancing = None
+        self.over = False
 
     def defer(self, seconds):
-        """A foreground agent tool turns her its own way."""
         with self.lock:
             self.deferred = self.clock() + seconds
             self.last = -math.inf

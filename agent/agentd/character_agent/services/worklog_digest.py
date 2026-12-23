@@ -1,6 +1,4 @@
-"""Live hook frames of the coding agents cut into L1 segments and pressed into a bounded model input. A frame is as
-ObservationService.get gives it: metadata's app is the agent, doc the cwd, label the session id, role the hook kind,
-subrole the tool; digest reads its text too, the hook's JSON."""
+"""In a frame's metadata app is the agent, doc the cwd, label the session id, role the hook kind, subrole the tool."""
 import datetime
 import json
 import re
@@ -8,10 +6,10 @@ import re
 from sessions.events import command_text, tool_category
 from sessions.check_result import COUNT, TEST_CMD
 
-IDLE = 15 * 60  # a segment closes after this long without a frame of its session
-LONG = 90 * 60  # and at this length, as a phase the next segment continues from, unless the user is away
-SMALL_SPAN, SMALL_FRAMES = 3 * 60, 10  # a shorter segment with fewer frames and no prompt joins the next one
-WORKER_SPAN = 15 * 60  # a finished session shorter than this with one prompt is a worker
+IDLE = 15 * 60
+LONG = 90 * 60
+SMALL_SPAN, SMALL_FRAMES = 3 * 60, 10
+WORKER_SPAN = 15 * 60
 WORKER = re.compile(r"^(?P<repo>.+)-\d{8}-\d{6}-[0-9a-f]{3,}$")
 WORKTREE = re.compile(r"/\.claude/worktrees/.*$")
 AGENT_WORKTREE = re.compile(r"/\.claude/worktrees/agent-[0-9a-f]+(?:/|$)")
@@ -24,7 +22,7 @@ PREVIOUS_TEXT = 200
 TOOLS_KEPT = 20
 LATEST = {"user": 6, "orchestrator": 6, "agent": 6, "check": 20, "edit": 20, "cmd": 20, "fail": 20}
 DROP_ORDER = ("cmd", "edit", "fail", "check", "agent", "orchestrator", "user")
-PROMPT_TAGS = ("user", "orchestrator")  # a worker batch's prompts are the orchestrating agent's tasks
+PROMPT_TAGS = ("user", "orchestrator")
 EXIT = re.compile(r"(?:Error: )?Exit code:? (\d+)")
 PATCH_FILE = re.compile(r"^\*\*\* (?:Add|Update|Delete) File: (.+)$", re.M)
 
@@ -46,13 +44,11 @@ def _posix(cwd):
 
 
 def _worker(cwd):
-    """cwd without a Claude worktree suffix, and WORKER's match on it."""
     path = WORKTREE.sub("", _posix(cwd).rstrip("/"))
     return path, WORKER.match(path)
 
 
 def _repo(cwd):
-    """cwd without a Claude worktree or worker suffix."""
     path, match = _worker(cwd)
     return match["repo"] if match else path
 
@@ -68,8 +64,6 @@ def _small(frames):
 
 
 def _pieces(rows, now, offstage):
-    """One session's frames cut at idle gaps, its end, local midnight and LONG, which a frame at an offstage time
-    does not cut at; a small piece joins the next one unless midnight cut it, and goes when none follows."""
     pieces, piece = [], []
     for frame in rows:
         if piece:
@@ -110,9 +104,7 @@ def _segment(kind, agent, key, cwd, frames, closed, cut, runs, sessions=1):
 
 
 def segments(frames, attention_runs, now, offstage=lambda at: False):
-    """The agent-session segments and worker batches of frames by start; a closed one is ready for its L1 summary.
-    attention_runs: (start, end, "afk" | "not-afk") of the user's presence. offstage(at): whether the user was away; it
-    must give the same answer for a time on every call, or stored segments are cut anew."""
+    """offstage(at) must give the same answer for a time on every call, or stored segments are cut anew."""
     sessions = {}
     for frame in sorted(frames, key=lambda f: (f["at"], f["id"])):
         sessions.setdefault((frame["metadata"].get("app"), frame["metadata"].get("label")), []).append(frame)
@@ -194,7 +186,6 @@ def _line(role, tool, content):
 
 
 def _kept(lines):
-    """The first prompt and the LATEST lines of each tag, an edited path once at its latest."""
     first = next((line for line in lines if line["tag"] in PROMPT_TAGS), None)
     kept, counts, edited = [], {}, set()
     for line in reversed(lines):
@@ -209,7 +200,6 @@ def _kept(lines):
 
 
 def _fit(made):
-    """made with lines dropped by DROP_ORDER, the first prompt last, until it is at most LIMIT characters as JSON."""
     lines = made["lines"]
     first = next((line for line in lines if line["tag"] in PROMPT_TAGS), None)
     order = [line for tag in DROP_ORDER for line in lines if line["tag"] == tag and line is not first]
@@ -222,12 +212,10 @@ def _fit(made):
 
 
 def _in_worktree(cwd):
-    """A worker's checkout: its prompts are the orchestrating agent's tasks, not the user's words."""
     return bool(cwd) and bool(WORKER.match(_posix(cwd).rstrip("/")) or AGENT_WORKTREE.search(_posix(cwd)))
 
 
 def digest(segment, previous):
-    """The L1 model input of segment. previous: title, status and next_steps of the summary before it in its session."""
     lines, tools, subagents = [], {}, 0
     for frame in segment["frames"]:
         role, tool = _role(frame), frame["metadata"].get("subrole")

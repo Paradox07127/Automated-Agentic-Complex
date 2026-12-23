@@ -1,4 +1,3 @@
-"""Request boundaries shared by the panel router and per-action checks."""
 import re
 
 NAVIGATION = {"next": 1, "nextpage": 1, "下一页": 1, "下一步": 1, "次へ": 1, "次のページ": 1,
@@ -14,12 +13,10 @@ _NO_BOTH = re.compile(
     r"\b(?:do not|don['’]?t|never|without)\s+(?:send(?:ing)?|submit(?:ting)?|sav(?:e|ing))\s+"
     r"(?:and|or|nor)\s+(?:send(?:ing)?|submit(?:ting)?|sav(?:e|ing))\b(?!\s+(?:and|or|nor)\b)|"
     r"(?:送信|保存)(?:も|や)(?:送信|保存)(?:も)?(?:しないで|せず)", re.I)
-# A negation covers a whole list of effects: "don't send, submit or save", "不要发送、提交或保存", "送信も保存もしないで".
-# An English list needs its final or/nor/and; a bare comma ("don't send, save it") ends the negation.
+# An English list needs its final or/nor/and: a bare comma ("don't send, save it") ends the negation.
 _EFFECT = r"(?:send(?:ing)?|submit(?:ting)?|publish(?:ing)?|(?:auto[- ]?)?sav(?:e|ing))"
 _LAST = r"(?:\s*,\s*|\s+)(?:or|nor|and)\s+"
-# A list ending in or/nor is a list whatever its other words ("don't send, save, or share"); after "and" a word outside
-# the effects may start an instruction ("don't send, save and close").
+# After "and" a word outside the effects may start an instruction ("don't send, save and close").
 _OR = r"(?:\s*,\s*|\s+)(?:or|nor)\s+"
 _WORD = r"[a-z]+"
 _JOIN_WORD = re.compile(r"or|nor|and|do|not|don['’]?t|never|without|avoid", re.I)
@@ -31,7 +28,6 @@ _AND_JA = r"(?:も|や|、|と)"
 
 
 def _negated(target, target_zh, target_ja):
-    """The English, Chinese and Japanese lists of negated effects that contain the target."""
     english = (rf"(?:{_WORD}\s*,\s*)*{_WORD}{_OR}{target}|(?:{_WORD}\s*,\s*)*{target}(?:\s*,\s*{_WORD})*{_OR}{_WORD}|"
                rf"(?:{_EFFECT}\s*,\s*)*{_EFFECT}{_LAST}{target}|"
                rf"(?:{_EFFECT}\s*,\s*)*{target}(?:\s*,\s*{_EFFECT})*{_LAST}{_EFFECT}|{target}")
@@ -95,7 +91,6 @@ def click_words(text):
     text = text or ""
 
     def replace(match):
-        # The verb is looked for next to the quote only, so that many quotes are read in one pass.
         left, right = match.start(), match.end()
         while left and text[left - 1].isspace():
             left -= 1
@@ -132,9 +127,7 @@ def wants_help(text):
 
 
 def _joined(s, m, other, other_effect):
-    """Whether the negated list m of s also holds something it is not only a limit on: a word joined after it, an
-    English word outside the effects (edit, automatically) or a first word that is not one (as before lists), a word
-    joined before a Japanese list (編集や送信, 自動保存, 上書き、送信も), or an effect the other prohibition misses."""
+    """Whether the negated list m of s is joined to something it is not only a limit on."""
     if re.match(r"\s*(?:或|和|、|以及|或者|及|并|and\b|or\b|nor\b)", s[m.end():], re.I):
         return True
     words = [w for w in re.findall(r"[a-z]+(?:[-'’][a-z]+)*", re.sub(r"\bauto\s+(?=sav)", "auto", m[0], flags=re.I), re.I)
@@ -144,9 +137,7 @@ def _joined(s, m, other, other_effect):
         return True
     if re.match(_EFFECT_JA, m[0]):
         before = re.sub(r"(?:まだ|絶対に|決して|もう|一切|今は)+\s*$", "", s[:m.start()])
-        # A bare て-form ends its clause too (入力して送信しないで), unless the clause lists a word (編集とPDFにして保存);
-        # the と quoting what is typed (Bobと入力して) lists nothing.
-        # A negation the prohibitions do not read (閉じないで, 消さずに) keeps the clause joined.
+        # A bare て-form ends its clause too (入力して送信しないで), unless it lists a word (編集とPDFにして保存).
         bare = re.search(r"(?:て|んで|ください)\s*$", before) and not re.search(r"ない|ず|ません|禁止|だめ|ダメ|やめ", before) and \
             not re.search(r"[やも]|と(?!\s*(?:入力|書|記入))", re.split(r"[、,，。！!？?]", before)[-1])
         if before.strip() and not bare and not re.search(r"(?:(?:て|で|ください)\s*[、,，]|[。！!？?])\s*$", before):
@@ -183,7 +174,6 @@ _THEN_STOP = re.compile(r"[\s,，、;；]*(?:(?:然后|之后|再)就?|就)\s*�
 
 
 def forbids_action(text):
-    """The user forbids her to act: an explicit negation outside quotes, other than a limit on sending or saving."""
     s = _unlimited(_THEN_STOP.sub("", outside(text)))
     return s is None or bool(_NO.search(s))
 

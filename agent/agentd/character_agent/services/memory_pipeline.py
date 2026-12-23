@@ -1,4 +1,3 @@
-"""Automatic memory: what the model extracts is kept only with verbatim evidence and never becomes the user's word."""
 import datetime as dt
 import json
 import logging
@@ -15,7 +14,6 @@ from personal.history import COLUMNS, SELECT
 
 FAILURES = LoopFailures(logging.getLogger(__name__))
 
-# A turn whose user says not to keep it, or asks to forget, delete or correct a memory, is never extracted.
 # 别 after 特, 分, 区 ... is part of another word (特别记住, 分别记录), not "don't"; 这个别记 still is.
 DENY_WRITE = re.compile(r"(?<![要用必])(?:不要|(?<![特分区性级类识辨告离道送差])(?<!(?<![这那])个)别|不用|不必|无需|不需要)(?:再)?(?:帮我)?(?:记住|记录|记下|保存|记(?![错仇恨]))|"
                         r"(?:^|[,.;:!?，。…—–\n]|\s-|\b(?:please|just|and|but|so|ok|okay|hey)\s)\s*(?:do not|don[\'’]?t)\s+(?:remember|save|store|memori[sz]e)\b|"
@@ -76,7 +74,6 @@ Return JSON: {"memories":[{"scope":"shared|character","kind":"fact|preference|ex
 "evidence":[{"source_id":"source id","quote":"verbatim text"}]}],"no_new_knowledge":false}.
 When the day holds nothing worth remembering, return {"memories":[],"no_new_knowledge":true}.'''
 
-# 不是<称呼>的偏好: the card's user_title is any short word.
 HEDGE = re.compile(r'不是[^，。；、\s]{1,8}?的?(偏好|授权|决定|证据)|不(能|足以)?(代表|证明)|仅为推断|未经(验证|证实)|证据(不足|有限)|not (?:evidence|a preference|a decision|verified|confirmed)', re.I)
 
 
@@ -104,7 +101,6 @@ def unsupported_recurrence(text, quotes):
     for period,negated in recurrence_claims(text):
         if (period,negated) in supported: continue
         if negated:
-            # "Friday, not every Friday" invents no cycle; reversing an explicit one is refused.
             if (period,False) in supported or period=='recurring' and any(not polarity for _,polarity in supported): return True
         elif period!='recurring' or not any(not polarity for _,polarity in supported):
             return True
@@ -112,7 +108,6 @@ def unsupported_recurrence(text, quotes):
 
 
 def text_values(value):
-    """Every string in value, without the keys."""
     if isinstance(value, str):
         yield value
     elif isinstance(value, dict):
@@ -130,19 +125,14 @@ def asserted_user_quote(source, text, quote):
     return bool(norm_quote) and norm_text == norm_quote
 
 
-# The words right before a title the user gives themself: 叫我小林, 我是小林, call me Lin.
 SELF_NAMED = re.compile(r'(?:叫我|我叫|我是|我的?名字(?:叫|是)|称呼我为?|call me|my name is|i[\'’]m|i am)\s*["“「『\']?\s*$', re.I)
-# Japanese puts the verb after the title: リンと呼んで, リンって呼んで.
 CALL_ME_AFTER = re.compile(r'^\s*["”」』\']?\s*(?:と|って)\s*(?:呼んで|よんで)(?!ほしくない|欲しくない)')
-# Right before 叫我 / call me, it turns the request around: 别叫我小林, 不要老是叫我小林, don't ever call me Lin.
 NEGATED = re.compile(r'(?:别|不要|不用|不许|不准|不能|甭|勿|don[\'’]?t|do not|never|not)'
                      r'(?:\s*(?:ever|again|you|再也?|也|还|老是?|总是?|一直))*\s*$', re.I)
 # A letter of a Latin name: a title followed by one is cut from a longer name (Chris of Christopher).
 LATIN = re.compile(r'[0-9A-Za-z\u00C0-\u024F]')
-# 私はリンです: the title sits between these two.
 I_AM_BEFORE = re.compile(r'(?:私|わたし|僕|ぼく|俺|おれ)(?:の名前)?は\s*[「『]?\s*$')
 I_AM_AFTER = re.compile(r'^\s*[」』]?\s*です')
-# A whole message that asks to be called a title (group 1): 以后叫我小林就行, call me Lin, リンと呼んで.
 CALL_ME = (
     re.compile(r'^(?:以后|那|就|你|可以|请|还是|算了[，,]?)*(?:叫我|称呼我为?)\s*["“「『]?([^\s，。！？!?,.、"”」』]{1,12}?)["”」』]?'
                r'\s*(?:就行|就好|就可以|好了|吧|啦|呀|哦|喔|嘛|了)*\s*[。！!.~～]*$'),
@@ -150,7 +140,6 @@ CALL_ME = (
                r'(?:,?\s+(?:please|instead|from\s+now\s+on))*\s*[.!]*$', re.I),
     re.compile(r'^["「『]?([^\s「『」』"]{1,12}?)["」』]?\s*(?:と|って)\s*(?:呼んで|よんで)(?:ください|下さい|ね|よ)?\s*[。！!]*$'),
 )
-# What follows 叫我 / call me when it asks for something else: 叫我起床, 叫我七点, call me later, call me a taxi.
 # Your relation to her is not your name: 我是你爸爸, call me your friend.
 NOT_A_TITLE = re.compile(r'^(?:[去来起做吃回别不0-9一二三四五六七八九十两]|[明今昨][天早晚]|[早晚][上点饭]|[上下中]午)|'
                          r'^(?:later|back|tomorrow|tonight|now|anytime|sometime|soon|when|if|a|an|the|at|in|on|by|after|before|around|maybe|your)\b|'
@@ -158,7 +147,6 @@ NOT_A_TITLE = re.compile(r'^(?:[去来起做吃回别不0-9一二三四五六七
 # 叫我妈 / 叫我老公来 can mean "call my mom / my husband"; a whole kinship title alone (哥哥, 老公) cannot.
 ZH_KIN_START = re.compile(r'[妈爸娘爹爷奶姥哥姐弟妹叔伯舅姨姑婶嫂兄母父]|阿姨|外[公婆]|儿子|女儿|孙[子女]|老[公婆爸妈爹娘]')
 ZH_KIN_TITLE = re.compile(r'([妈爸娘爹爷奶姥哥姐弟妹叔伯舅姨姑婶嫂公婆])\1|阿姨|外[公婆]|儿子|女儿|孙[子女]|老[公婆爸妈爹娘]')
-# What follows a title after 叫我 up to the end of the clause, less closing particles: 来接我 in 叫我老公来接我吧.
 ZH_TITLE_TAIL = re.compile(r'[^\s，。！？!?,.、"”」』~～]*?(?=(?:就行|就好|就可以|好了|吧|啦|呀|哦|喔|嘛|了)*(?:[\s，。！？!?,.、"”」』~～]|$))')
 
 
@@ -175,7 +163,6 @@ def called_as(text):
 
 
 def names_self(quote, title, message=None):
-    """message: the message quote was cut from, whose words around it count as well (不要|叫我哥哥)."""
     if NOT_A_TITLE.match(title): return False
     cut = message.find(quote) if message else -1
     lead, tail = (message[:cut], message[cut + len(quote):]) if cut >= 0 else ('', '')
@@ -198,7 +185,6 @@ def current_name(db):
 
 
 def source_version(item):
-    """The version agent_memory_processed keeps of a sanitized source, without the process-local consent counter."""
     versioned = {k:v for k,v in item.items() if k not in ('at','_history_id')}
     if item['kind'] == 'authorized_observation':
         content = dict(versioned['content'])
@@ -216,7 +202,6 @@ class MemoryPipeline:
     def start(self):
         if self.worker is not None: return
         def loop():
-            # Whether the user has her hidden is known once the shell reports it.
             for _ in range(300):  # in slices, so close() still ends the thread at once
                 if self.server.avatar_reported.wait(.1) or self.stopped.is_set(): break
             while not self.stopped.is_set():
@@ -233,7 +218,6 @@ class MemoryPipeline:
         if self.worker: self.worker.join(timeout=1)
 
     def heard(self, text, line_id):
-        """Before the reply to line_id: a title text asks to be called becomes the name now."""
         title, memory = called_as(text), self.server.memory
         if title is None or memory is None or DENY_WRITE.search(text) or FORGET_REQUEST.search(text): return
         with memory.lock:
@@ -247,13 +231,10 @@ class MemoryPipeline:
             db.commit(); memory.revision += 1
 
     def candidates(self):
-        """(the sanitized sources: unprocessed history lines first, then job results and observed work events; the
-        owners held until their package is repaired)."""
         s, c = self.server, self.controller
         cutoff = float(s.memory.setting('agent_memory_since') or 0)
         result = []
         knowledge = c.knowledge()
-        # An installed owner whose package is unavailable keeps her sources pending until it is repaired.
         held = {cid for cid in s.characters.ids() if not s.characters.available(cid)}
         if s.history:
             cursor = int(s.memory.setting('agent_memory_history_cursor') or 0)
@@ -267,7 +248,7 @@ class MemoryPipeline:
                 after, page = dict(zip(COLUMNS, rows[-1]))['id'], []
                 for raw in rows:
                     row = dict(zip(COLUMNS, raw))
-                    if row['event_id'] in running:  # a turn still running: the cursor waits for its end
+                    if row['event_id'] in running:
                         if held_row is None: held_row = row['id']
                         continue
                     if row['started_at'] < cutoff or row['source'] not in ('text','voice') or row['state'] not in ('completed','interrupted','cancelled') or not row['user_text']: continue
@@ -284,7 +265,6 @@ class MemoryPipeline:
                     if item['character_id'] in held:
                         held_row = row['id'] if held_row is None else min(held_row, row['id'])
                         continue
-                    # A line after a held one is recorded as processed but cannot move the cursor past the held line.
                     if held_row is not None: del item['_history_id']
                     result.append(item)
                     if len(result) >= 12: break
@@ -330,14 +310,12 @@ class MemoryPipeline:
         return selected
 
     def due(self, sources):
-        """Whether a batch is worth a model call yet."""
         now = self.clock()
         if len(sources) >= BATCH_MIN or now - min(item['at'] for item in sources) >= BATCH_WAIT_S: return True
         spoken = [item['at'] for item in sources if item['kind'] == 'conversation']
         return bool(spoken) and now - max(spoken) >= QUIET_S
 
     def _fence(self):
-        """valid(): the memory and the chat still hold what they held now, and a run may go on."""
         s = self.server
         epoch, history = s.memory.content_epoch, s.history_generation
         return lambda: s.memory.content_epoch == epoch and s.history_generation == history and not s.resetting \
@@ -353,7 +331,6 @@ class MemoryPipeline:
         def validate_output(value):
             nonlocal findings
             try: findings = self.validate(value, sources)
-            # Raised below, once the harness has recorded its resolved model.
             except ValueError as exc: findings = exc
         text = '\n'.join(content for source in sources for content in text_values(
             [source.get('user',''), source.get('assistant',''), source.get('content',{})]))
@@ -362,25 +339,22 @@ class MemoryPipeline:
             self._quarantine(sources, 'unknown_character')
             return {'run_id': None, 'state': 'rejected', 'reason': 'unknown_character'}
         if not s.characters.available(character_id):
-            return None  # an installed owner's sources wait for the repair
+            return None
         with s.memory.lock:
             trust = dict(s.memory.db.execute("SELECT fact_id,source FROM facts WHERE state IN ('active','candidate')"))
         existing = [fact for kind in ('fact','preference','experience','agreement') for fact in s.memory.similar(text, kind, character_id=character_id)
                     if c._permitted('memory', {'source':trust.get(fact['fact_id'])})]
-        # The model reads content; version digests and an observation's read dependencies are bookkeeping hashes.
         shown = [{k:({f:x for f,x in v.items() if f!='dependencies'} if k=='content' and source['kind']=='authorized_observation' else v)
                   for k,v in source.items() if k!='version'} for source in sources]
         try:
             run = c.semantic.run('memory_extract', INSTRUCTIONS, {'sources':shown, 'existing':existing},
                                  valid=valid, validate_output=validate_output, character_id=character_id)
         except ValueError as exc:
-            # A reply that could not be read counts toward quarantine; busy, capped or cancelled runs stay pending.
             if str(exc) not in ('invalid_semantic_json', 'semantic_object_required'): raise
             self._quarantine(sources, str(exc))
             return {'run_id':None,'state':'rejected','reason':str(exc)}
         try:
             if isinstance(findings, ValueError): raise findings
-            # Only the batch's own sources are compared: a newer line of another owner may lead the next batch.
             pending, held = self.candidates()
             current = {r['source_id']:source_version(r) for r in pending if r.get('character_id') not in held}
             if not valid() or any(current.get(r['source_id']) != r['version'] for r in sources): raise ValueError('memory_sources_changed')
@@ -395,8 +369,6 @@ class MemoryPipeline:
             raise
 
     def day_sources(self, day):
-        """The sanitized episodes and text/voice turns with the current character that start on the local date day
-        while memory was on and that the user has not forgotten, oldest first, up to 100 within DAY_CHARS."""
         s, c = self.server, self.controller
         since = float(s.memory.setting('agent_memory_since') or 0)
         result = []
@@ -432,12 +404,10 @@ class MemoryPipeline:
         return selected
 
     def run_day(self):
-        """Reads one whole local day not read yet, the oldest within DAY_CATCH_UP first; what it keeps is active at once."""
         s, c, memory = self.server, self.controller, self.server.memory
         valid = self._fence()
         if memory.paused() or not valid(): return None
         last = dt.datetime.fromtimestamp(self.clock() - DAY_DUE_S).date() - dt.timedelta(days=1)
-        # Per character, the last day read, already marked or found empty.
         cursors = json.loads(memory.setting('agent_memory_day_cursor') or '{}')
         day = last - dt.timedelta(days=DAY_CATCH_UP - 1)
         if s.character in cursors:
@@ -475,12 +445,10 @@ class MemoryPipeline:
                 raise ValueError('memory_sources_changed')
             return self.commit(run, sources, findings, valid, day=mark)
         except ValueError as exc:
-            # A run that failed without a reply (cancelled, busy, capped) is tried again on a later beat.
             if run is None and str(exc) not in ('invalid_semantic_json', 'semantic_object_required'): raise
             if run:
                 run['journal'].record('validation', {'outcome':'rejected','code':str(exc)})
                 run['journal'].finish('rejected')
-            # A day the model answered wrongly is not asked again: the next beat would repeat the same day.
             if str(exc) not in ('memory_sources_changed', 'memory_sources_already_processed'):
                 with memory.lock:
                     memory.db.execute('INSERT OR REPLACE INTO agent_memory_processed VALUES(?,?)', (mark_id, 'quarantined:'+mark[1]))
@@ -532,7 +500,6 @@ class MemoryPipeline:
         return {'projects':projects,'accepted':accepted,'rejected':rejected,'noop':False}
 
     def validate_day(self, value, sources):
-        """A daily pass's findings: its memories checked as validate() checks them, every accepted one active."""
         proposed = value.get('memories')
         if type(value.get('no_new_knowledge')) is not bool or not isinstance(proposed, list) or len(proposed) > 24:
             raise ValueError('invalid_memory_shape')
@@ -542,7 +509,6 @@ class MemoryPipeline:
                 'noop':value['no_new_knowledge']}
 
     def _memories(self, proposed, by_id):
-        """(accepted, rejected) of the proposed memories; each needs verbatim evidence from by_id's sources."""
         accepted, rejected = [], []
         for item in proposed:
             reason, supports = None, []
@@ -573,7 +539,7 @@ class MemoryPipeline:
                         reason = 'name_not_from_user'
             if reason:
                 rejected.append({'proposal':item,'reason':reason}); continue
-            named = item['kind'] == 'name'  # the user's own request, checked above
+            named = item['kind'] == 'name'
             user_assertion = named or any(asserted_user_quote(src,item['text'],quote) for src,quote in supports)
             observed = any(src.get('kind') in ('authorized_observation', 'episode') for src,quote in supports)
             source = 'confirmed_by_user' if named else 'asserted_by_user' if user_assertion else 'observed_context' if observed else 'inferred_hypothesis'
@@ -581,7 +547,6 @@ class MemoryPipeline:
             confidence = item.get('confidence')
             confidence = confidence if type(confidence) in (int,float) and 0 <= confidence <= 1 else 0
             accepted.append({**item,'authority':source,'source':source,'state':state,'confidence':confidence})
-        # One name at a time: of different names in one batch, the one said last is kept.
         names = [item for item in accepted if item['kind'] == 'name']
         if names:
             newest = max(names, key=lambda item: max(by_id[ref['source_id']]['at'] for ref in item['evidence']))
@@ -591,7 +556,6 @@ class MemoryPipeline:
         return accepted, rejected
 
     def commit(self, run, sources, findings, valid, day=None):
-        """day: a daily pass's ('day:<date>', version) mark; it writes no episode and marks only the day processed."""
         s, memory = self.server, self.server.memory
         with memory.lock:
             db = memory.db
@@ -603,7 +567,6 @@ class MemoryPipeline:
                     raise ValueError('memory_sources_already_processed')
                 episode = None
                 requirements = sorted({r for item in sources for r in item.get('requires',[])})
-                # A revoked permission finds an episode by its threads, so an observed batch without a project keeps none.
                 if day is None and not findings['noop'] and (findings['projects'] or findings['accepted'] and not requirements):
                     projects = findings['projects']
                     scopes = sorted({item['scope_id'] for item in sources if item.get('scope_id')})
@@ -625,7 +588,7 @@ class MemoryPipeline:
                     if memory._suppressed(text):
                         findings['rejected'].append({'proposal':item,'reason':'previously_forgotten'}); continue
                     owner = sources[0]['character_id'] if item['scope'] == 'character' else None
-                    named = item['kind'] == 'name'  # a name in another spelling is a rename, not the same fact
+                    named = item['kind'] == 'name'
                     same_as = None if named else item.get('same_as')
                     old = db.execute("SELECT fact_id,version FROM facts WHERE fact_id=? AND kind=? AND owner IS ? AND state IN ('active','candidate')",
                                      (same_as,item['kind'],owner)).fetchone() if isinstance(same_as,str) else None
@@ -637,7 +600,6 @@ class MemoryPipeline:
                     sightings = [src for src in sources if src['source_id'] in supported]
                     said = max(src['at'] for src in sightings)
                     if old is None and item['kind'] == 'name':
-                        # One name at a time: a new one is the next version of the current one, unless that was said later.
                         current, occurred = current_name(db), said
                         if current and current[3] > said:
                             findings['rejected'].append({'proposal':item,'reason':'superseded_name'}); continue
@@ -645,20 +607,17 @@ class MemoryPipeline:
                     elif old is None and isinstance(item.get('supersedes'),str):
                         replaced = db.execute("SELECT fact_id,version,source,recorded_at FROM facts WHERE fact_id=? AND kind=? AND owner IS ? AND state IN ('active','candidate')",
                                               (item['supersedes'],item['kind'],owner)).fetchone()
-                        # A day's older words do not replace what was recorded after them.
                         if replaced and day and replaced[3] > said:
                             findings['rejected'].append({'proposal':item,'reason':'stale_supersede'}); continue
                         # An observation or inference never retires what the user said.
                         if replaced and (replaced[2] not in TRUSTED or item['source'] in TRUSTED):
                             old = renamed = replaced[:2]
                     elif old and item['source'] in TRUSTED and db.execute("SELECT source FROM facts WHERE fact_id=? AND state IN ('active','candidate')", (old[0],)).fetchone()[0] not in TRUSTED:
-                        # The user's own words confirm an observed or inferred fact as its next version.
                         renamed = old[:2]
                     if old and memory._locked(old[0]):
                         findings['rejected'].append({'proposal':item,'reason':'memory_locked'}); continue
                     # A daily memory cites the episodes it quotes, so forgetting one of them forgets it too.
                     cited = [f'episode:{src["id"]}@{dt.date.fromtimestamp(src["at"]).isoformat()}' for src in sightings if day and src['kind'] == 'episode']
-                    # What its sources needed, for Memory.delete_derived to find; the run stays last.
                     needed = [f'requires:{kind}' for kind in sorted({kind for src in sightings for kind in src.get('requires', [])})]
                     evidence = cited + ([f'episode:{episode}@{time.strftime("%Y-%m-%d",time.localtime(self.clock()))}'] if episode else []) + needed + ['agent_run:'+run['run_id']]
                     if old and not renamed:
@@ -673,7 +632,6 @@ class MemoryPipeline:
                             db.execute("UPDATE facts SET state='active' WHERE fact_id=? AND state='candidate'", (ident,))
                     else:
                         ident, version = (renamed[0], renamed[1]+1) if renamed else (str(uuid.uuid4()), 1)
-                        # Days the old words were seen do not count toward promoting the new ones.
                         if renamed: memory._supersede(ident)
                         memory._insert(ident,version,item['kind'],text,item['source'],json.dumps(evidence),occurred,state=item['state'],owner=owner,by='pipeline')
                         memory._sight(ident, sightings, item['confidence'])

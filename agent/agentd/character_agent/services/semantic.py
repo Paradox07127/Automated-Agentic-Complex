@@ -1,4 +1,3 @@
-"""One harness entry for the background's model runs: their queue, permissions, usage caps, checks and records."""
 import base64
 import json
 import logging
@@ -25,16 +24,12 @@ POLICIES = {'observation_interpret': (120, 16), 'proactive_decide': (30, 4), 'fa
 EFFORT = {'proactive_decide':'low', 'facing_decide':'low', 'observation_vision':'low', 'user_vision':'low',
           'observation_brief':'medium', 'memory_extract':'medium', 'review':'medium', 'observation_interpret':'low',
           'thought':'low', 'look':'low', 'repeat':'low', 'worklog_fast':'low', 'worklog_deep':'medium', 'observation_summary':'low'}
-# settings.py ROUTES entry each purpose runs on.
 ROUTE = {'proactive_decide': 'judge', 'facing_decide': 'judge', 'review': 'judge', 'repeat': 'judge', 'thought': 'judge', 'look': 'judge',
          'observation_interpret': 'understand', 'observation_vision': 'understand', 'user_vision': 'understand',
          'observation_brief': 'understand', 'observation_summary': 'understand',
          'memory_extract': 'memory', 'worklog_fast': 'memory', 'worklog_deep': 'memory'}
-# The vision purposes get only observation_image, added with their image.
 NO_TOOLS = frozenset(('proactive_decide', 'thought', 'look', 'repeat', 'worklog_fast', 'worklog_deep', 'observation_vision', 'user_vision', 'observation_summary'))
-# The context beside evidence a purpose reads; the others get evidence only.
 CONTEXT = {'memory_extract': ('profile',)}
-# Purposes whose free text a person reads; it is written in the reply language, the others' in English.
 SHOWN = frozenset(('thought', 'look', 'repeat', 'worklog_fast', 'worklog_deep', 'memory_extract',
                    'observation_brief', 'observation_interpret', 'observation_vision', 'user_vision'))
 REPAIR = ('The previous output failed validation: code is the reason and path points at the error. Generate the whole '
@@ -43,17 +38,15 @@ REPAIR = ('The previous output failed validation: code is the reason and path po
           'no such text; drop a conclusion the material does not support or reword it to what the material supports. '
           'Add no new source, permission or content the material does not hold.')
 IMAGE = '\nCall observation_image first to see the screenshot authorized for this run, then answer from what you see.'
-THOUGHT_EXAMPLES = 4  # persona examples a thought's persona carries
-MARKER = re.compile(r'\[(?:intent|emotion|motion|point):[^\]]*\]')  # brain.markers' kinds; a bubble shows none
+THOUGHT_EXAMPLES = 4
+MARKER = re.compile(r'\[(?:intent|emotion|motion|point):[^\]]*\]')
 
 
 def room(limit, reply):
-    """A length limit counted in characters, for a line in the reply language: an English line needs more."""
     return round(limit * 2.5) if reply == 'en' else limit
 
 
 def thought_persona(card):
-    """Who she is and how she talks, for a line shown as her bubble; no canon, markers or motion."""
     tone = "\n".join(f"- {rule}" for rule in card["tone_rules"])
     phrases = "\n".join(f"- {c['phrase']}: {c['when']}" for c in card["catchphrases"])
     rules = "\n".join(f"- Do: {p['do']}\n  Don't: {p['dont']}" for p in card.get("do_dont", ()))
@@ -74,7 +67,6 @@ def thought_persona(card):
 
 
 def usage_attrs(purpose, backend, model, status, usage, cost_usd, duration_ms):
-    """model.usage's attrs for one model request, from a harness's usage dict."""
     usage = usage or {}
     count = lambda name: usage.get(name) if isinstance(usage.get(name), int) else 0
     attrs = {'purpose': purpose, 'backend': backend, 'model': model or '', 'status': status,
@@ -163,15 +155,14 @@ class SemanticService:
     def __init__(self, controller):
         self.controller = controller
         self.scheduler = SemanticScheduler()
-        self.observation_scheduler = SemanticScheduler()  # understanding the screen never queues behind the rest
+        self.observation_scheduler = SemanticScheduler()
         self.usage = controller.server.usage
         self.lock = threading.RLock()
         self.epoch = 0
         self.sessions = {}
-        self.on_usage = None  # (kind, attrs, run_id): a model.usage record of each run that opened a session
+        self.on_usage = None
 
     def reply(self):
-        """The reply language's code now; None under "harness"."""
         return self.controller.reply_language.current(self.controller.settings.snapshot()['reply_language'])
 
     def cancel(self):
@@ -184,8 +175,6 @@ class SemanticService:
 
     def run(self, purpose, instructions, evidence, *, valid=lambda: True, image=None, validate_output=None, knowledge_service=None, character_id=None):
         c, s = self.controller, self.controller.server
-        # A routed kernel, Pi or an ACP agent that cannot run is never asked, and the main kernel never stands in for it.
-        # The main CLI kernels' checks wait on discovery.
         settings = c.settings.snapshot()
         config = RuntimeSettings.route(settings, ROUTE[purpose])
         if ROUTE[purpose] in settings['routes'] or config['backend'] in ('pi', 'acp'):
@@ -197,7 +186,6 @@ class SemanticService:
             source.get('kind') == 'conversation' for source in evidence['sources'])
         with self.lock: epoch = self.epoch
         queued_current = lambda: valid() and epoch == self.epoch and not s.closing and not s.resetting
-        # Makes the Memory page read "paused by usage cap" again.
         paused = lambda: purpose == 'memory_extract' and s.feed.publish('memory',{'action':'paused'})
         if meter and not meter.admit(purpose):
             meter.attempt(purpose,'usage_cap',conversation=conversation)
@@ -271,10 +259,9 @@ class SemanticService:
             context = knowledge.sanitize(context,part='semantic_context',
                 complete=purpose=='observation_interpret')
             prompt = json.dumps(context, ensure_ascii=False, allow_nan=False)
-            # A background run plays no character, so her own background (lore_read) is not offered.
             hidden = ('lore_read', 'task_context') if purpose == 'memory_extract' else ('lore_read',)
             tools = [] if purpose in NO_TOOLS else [tool for tool in knowledge.tool_definitions() if tool['name'] not in hidden]
-            if image is not None:  # a vision purpose, which has no other tool
+            if image is not None:
                 tools = [{'name':'observation_image','description':'Return the screenshot the user explicitly authorized for this run, as an image. '
                     'Call it once with no arguments before you describe or judge the screen; the picture is not in the prompt otherwise. '
                     'It covers only this run and cannot fetch other windows or earlier captures. '
@@ -372,7 +359,7 @@ class SemanticService:
                 flush_text()
                 for key, amount in (sdk_result.get('usage') or {}).items():
                     if isinstance(amount,(int,float)): reported_usage[key] = reported_usage.get(key,0)+amount
-                    elif isinstance(amount,dict):  # cache_creation's 5-minute and 1-hour cache writes
+                    elif isinstance(amount,dict):
                         split = reported_usage.setdefault(key,{})
                         for name, value in amount.items():
                             if isinstance(value,(int,float)): split[name] = split.get(name,0)+value
@@ -491,7 +478,6 @@ class SemanticVision:
             raise ValueError('invalid_observation')
 
     def describe(self, png, user=False):
-        """user: the user asked for this look; it runs as a foreground purpose outside the background caps."""
         value = self.service.run('user_vision' if user else 'observation_vision',
             '<vision>\nLook at the screenshot authorized for this run and write a scene record for later analysis; return '
             '{"description":"..."}. description covers, in order: the foreground app and what its window shows; the key text you can '

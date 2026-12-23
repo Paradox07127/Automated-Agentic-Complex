@@ -2,8 +2,6 @@ import contextlib
 
 
 class LoopFailures:
-    """with failures(site): a site's first failure is logged, its repeats are not until the step succeeds once."""
-
     def __init__(self, log):
         self.log, self.failing = log, set()
 

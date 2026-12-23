@@ -1,4 +1,3 @@
-"""The goal, job, schedule, settings, reminder, focus and dispatch tools of one run."""
 import hashlib
 
 from brain import language as reply_language
@@ -22,13 +21,11 @@ SCHEDULE_ACTIONS = {
     'ja': {'enable': 'スケジュールを有効にする：{}', 'disable': 'スケジュールを無効にする：{}', 'edit': 'スケジュールを編集：{}',
            'delete': 'スケジュールを削除：{}', 'run_now': 'スケジュールを今すぐ実行：{}'},
 }
-# Approval card titles for changes to the user's own work, by reply language code.
 WORK_CARD = {
     'zh-Hans': {'continue': '继续任务：{}（{}）', 'completed': '完成目标：{}', 'cancelled': '取消目标：{}'},
     'en': {'continue': 'Continue task: {} ({})', 'completed': 'Complete goal: {}', 'cancelled': 'Cancel goal: {}'},
     'ja': {'continue': 'タスクを続ける：{}（{}）', 'completed': '目標を完了する：{}', 'cancelled': '目標を取り消す：{}'},
 }
-# Tools that create something: the same call again in one turn returns the first result instead of a second one.
 CREATES = ('background_start', 'goal_create', 'schedule_propose')
 # The schedule fields a card's action relies on; a change to any while it waits voids the approval.
 SCHEDULE_SHOWN = ('title', 'instruction', 'trigger', 'enabled', 'conversation_id', 'scope_id')
@@ -57,7 +54,6 @@ class OrchestrationTurn:
         for part in self.parts: part.open(current)
 
     def tool_definitions(self):
-        """The tools this controller can carry out: job tools need its job store, dispatch the task ledger."""
         c = self.controller
         tools = self.catalog(jobs=c.jobs is not None, dispatch=c.server.tasks is not None)
         if self.live_offer:
@@ -281,7 +277,6 @@ class OrchestrationTurn:
         return self._approved(localized(WORK_CARD, language)[action].format(*names), args, language)
 
     def _schedule_update(self, store, args):
-        """One schedule change behind a single-use approval card."""
         c, ident, action = self.controller, args['schedule_id'], args['action']
         changes = {k: args[k] for k in ('title', 'instruction', 'trigger') if k in args}
         if (action == 'edit') != bool(changes):

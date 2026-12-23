@@ -1,4 +1,3 @@
-"""A user plug-in's plugin.json. It runs no code: it declares settings and prompts she answers in one turn."""
 from dataclasses import dataclass
 import json
 import os
@@ -23,7 +22,7 @@ KERNEL = "light_ai|harness_bridge"
 
 
 class PluginError(Exception):
-    """str() is its code: `invalid_manifest: <field>` or `invalid_package: <what>`."""
+    pass
 
 
 def _need(ok, code):
@@ -43,19 +42,17 @@ class Manifest:
     outbound: list
     cost: str
     permissions: list
-    settings: list  # rows as {key, kind, title, description, default, + options | min, max, step}
-    actions: list  # {id, title, inputs, prompt}
+    settings: list
+    actions: list
 
 
 def text(value, language):
-    """A text field in language, else Chinese, else its first language."""
     if isinstance(value, str):
         return value
     return value.get(language) or value.get("zh-Hans") or next(iter(value.values()))
 
 
 def _text(value, field, limit=None):
-    """A text field: a string, or an object of language code to string."""
     texts = [value] if isinstance(value, str) else list(value.values()) if isinstance(value, dict) and value else None
     _need(texts is not None and all(isinstance(t, str) and t.strip() for t in texts)
           and (isinstance(value, str) or all(isinstance(k, str) and k for k in value))
@@ -130,7 +127,6 @@ def _icon(folder, value):
 
 
 def files(folder):
-    """invalid_package when a link is among them or they pass the bounds."""
     found, total = [], 0
     for top, dirs, names in os.walk(folder):
         for name in dirs + names:
@@ -163,7 +159,6 @@ def load(folder):
     actions = [_action(action) for action in actions]
     _need(len({action["id"] for action in actions}) == len(actions), "invalid_manifest: actions.id")
     inputs = {i for action in actions for i in action["inputs"]}
-    # A look or a quote is refused while screen reading is off (daemon/turns.py say).
     requires = _requires(data.get("requires", [])) + [KERNEL] + (["screen_reading"] if inputs & {"screenshot", "selection"} else [])
     outbound = ["kernel"] + (["shot"] if "screenshot" in inputs else []) + (["wintext"] if "selection" in inputs else [])
     for key in ("author", "version"):

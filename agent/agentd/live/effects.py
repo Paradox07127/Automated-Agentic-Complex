@@ -1,4 +1,3 @@
-"""Constrain a model's streamed actions to the effects explicitly requested in this turn."""
 import re
 
 from infra.platform import SHORTCUT_MODIFIER
@@ -21,7 +20,6 @@ def _formats_after(command):
         command.op == "click" and bool(formatting(command.args[-1]))
 
 
-# These verbs also turn on settings or press keys ("Set Dark Mode on", "Press Enter"): alone they edit nothing.
 _SETTING = re.compile(r"\b(?:set|change|update|enter)\b", re.I)
 _TARGET = re.compile(r"\b((?:click|press|tap|open)\s+(?:on\s+)?(?:the\s+)?)(\w[\w'’ -]*?)"
                      r"(?=\s*(?:$|[,.;:!?，。；！？]|\b(?:and|then|or|to|in|on)\b))", re.I)
@@ -32,7 +30,6 @@ _SWITCH = re.compile(r"\b(?:set|change|update)\b[^.!?。！？]*\b(?:on|off|enab
 
 
 def _edits(text):
-    """Spoken requests carry no quotes, so "Change the title to Hello" stays an edit."""
     plain = outside(text)
     return needs_edit(text) and (bool(quoted_values(text)) or not _SWITCH.search(plain.strip()) or
                                  needs_edit(_SETTING.sub(" ", plain)) or needs_edit(_SWITCH.sub(" ", plain.strip())))

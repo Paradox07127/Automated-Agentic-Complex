@@ -1,26 +1,19 @@
-"""The card table's director: each step of the game of twenty-one to her face, her gaze and her body.
-
-A step's events play one after another, BEAT apart; a newer step drops the beats an older one has still to play. The
-first beat of each of CARD_EVENTS also sends the whole table as a `cards` event, whose deal is always null: the renderer
-flies a drawn card from its seat's own deck itself."""
 import threading
 
 from play.blackjack import CHARACTER, USER
 
 BEAT = 1.0  # seconds between the beats of one step
-HOLD_S, FADE_S = 2.0, 0.2  # an expression's hold and fades
-GAZE_S = {"user": 2.0, "own_hand": 1.5, "room_point": 1.2}  # how long each kind of look lasts
-# Points of the table in her frame, metres from her root along her right, up and ahead. Seated, her root is at room
-# (0, 0, 1.97) facing -z, so her right is room -x; the points are the tops of the decks (the room package's cards.json
-# regions deck_her at room (-0.69, 0.77), deck_user at (0.702, -0.88), each 10 cards high on the felt).
+HOLD_S, FADE_S = 2.0, 0.2
+GAZE_S = {"user": 2.0, "own_hand": 1.5, "room_point": 1.2}
+# Metres from her root along her right, up and ahead: the tops of the decks in the room package's cards.json.
 DECK = [0.69, 0.97, 1.2]
-USER_CARD = [-0.702, 0.97, 2.85]  # the user's deck, which the user's drawn card leaves
+USER_CARD = [-0.702, 0.97, 2.85]
 ASIDE = [0.8, 1.2, 0.6]
 USER_LOOK, OWN_HAND = {"kind": "user"}, {"kind": "own_hand"}
-RAISE_HAND = "playcard_raise_hand"  # her package's action row of the seated raise of a hand
-ACTIONS = (RAISE_HAND,)  # every action row the table plays, the only body clips while she sits at it
-BACKS = 64  # back cards u0..u63, numbered in the order of the cards' uids; the place tells the owner
-CARD_EVENTS = ("round_start", "draw", "discard", "bust", "round_end")  # the events whose first beat sends the table
+RAISE_HAND = "playcard_raise_hand"
+ACTIONS = (RAISE_HAND,)
+BACKS = 64
+CARD_EVENTS = ("round_start", "draw", "discard", "bust", "round_end")
 
 
 def _at(point):
@@ -28,7 +21,6 @@ def _at(point):
 
 
 def _busted(game, n, side):
-    """Whether `side` has busted once events[n] of the step `game` has played: from its bust to the round's end."""
     events = game["events"]
     busted = game["sides"][side]["busted"] and not any(
         e["type"] == "round_start" or e["type"] == "bust" and e.get("side") == side for e in events)
@@ -41,11 +33,6 @@ def _busted(game, n, side):
 
 
 def table(game, n):
-    """The `cards` event's {"cards", "deal", "busted"} once events[n] of the step `game` (its snapshot) has played. A
-    deck holds the back cards not drawn, order 0 its bottom; her hand is face up, the user's face down. Back cards
-    number by the order of the uids on the table, so a card keeps its id through a round and a card gained later takes
-    the next. Once the round has ended each hand and discard lies face down on its own deck. A face her hand already
-    shows once, and any card past u63, stays off the table."""
     events, later = game["events"][:n + 1], game["events"][n + 1:]
     back = any(e["type"] == "round_end" for e in events)
     seats = []
@@ -53,7 +40,7 @@ def table(game, n):
         state = game["sides"][side]
         hand, gone = list(state["hand"]), list(state["discards"])
         pile = [{"uid": uid, "enh": enh} for uid, enh in zip(state["deck_uids"], state["deck_backs"])]
-        for e in reversed(later):  # the hand, the pile and the discards as they were at events[n]
+        for e in reversed(later):
             if e.get("side") != side:
                 continue
             if e["type"] == "draw" and hand:
@@ -97,7 +84,6 @@ def table(game, n):
 
 
 def beats(event, game):
-    """[(expression tag, gaze target, action id)], one per beat, for one event of the step `game` (its snapshot)."""
     kind, side = event["type"], event.get("side")
     mine = side == CHARACTER
     if kind == "game_start":
@@ -113,14 +99,13 @@ def beats(event, game):
     if kind == "bust":
         return [("surprised", None, None), ("sad", OWN_HAND, None)] if mine else [("laugh", USER_LOOK, None)]
     if kind == "discard":
-        return [(None, None, None)]  # the table alone
+        return [(None, None, None)]
     if kind == "twenty_one":
         return [("confident", USER_LOOK, None)]
     if kind == "round_end":
         if event["winner"] == CHARACTER:
             return [("happy", USER_LOOK, None)]
         if event["winner"] == USER:
-            # her own bust saddens her; a hand beaten on points she shrugs off
             return [("sad" if game["sides"][CHARACTER]["busted"] else "smug", _at(ASIDE), None)]
         return [("puzzled", None, None)]
     if kind == "game_end":
@@ -130,9 +115,6 @@ def beats(event, game):
 
 
 class Director:
-    """perform(action_id, trace_id): her package's action row, when it has that row; dancing(): the user's play plays a
-    dance, and a beat sends her no face or gaze; timer(seconds, fn, args): threading.Timer's signature."""
-
     def __init__(self, publish, trace, perform, generation, new_trace, dancing, timer=threading.Timer):
         self._publish, self._trace, self._perform = publish, trace, perform
         self._generation, self._new_trace, self._dancing, self._timer = generation, new_trace, dancing, timer
@@ -141,8 +123,6 @@ class Director:
         self._timers = []
 
     def step(self, game, body):
-        """The beats of the step `game` (a snapshot; None plays nothing) from now on; body() says, at each beat, whether
-        her body may take the table's actions."""
         with self._lock:
             for timer in self._timers:
                 timer.cancel()

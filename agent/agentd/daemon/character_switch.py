@@ -1,4 +1,3 @@
-"""Her state, the character switch (prepare, commit, abort) and avatar visibility."""
 import logging
 import math
 import secrets
@@ -20,12 +19,11 @@ LOG = logging.getLogger(__name__)
 
 class CharacterSwitchMixin:
     rebuild_voice = None  # cid -> makes cid's provider server.voice and server.speech; None keeps the voice
-    voice_kind = None  # the binding provider server.voice was built for
+    voice_kind = None
     _voice_lock = threading.Lock()  # one voice rebuild at a time
-    _motion_key = None  # the Package.key her chooser, or her having none, was last made from
+    _motion_key = None
 
     def character_state(self):
-        """Her real values, whatever affects_behavior says."""
         state = self.state.snapshot() if self.state is not None else \
             {"character_id": None, "energy": None, "valence": None, "engagement": None, "activity": None,
              "labels": None, "causes": []}
@@ -35,7 +33,6 @@ class CharacterSwitchMixin:
                 "affects_behavior": self.state_affects}
 
     def user_title(self):
-        """The name in memory, else her card's user_title, else "the user"."""
         title = None if self.memory is None else self.memory.title()
         card = persona.localized(self.characters.load_card(self.character), self.reply_language_code())
         return persona.prompt_user(persona.called(card, title))
@@ -45,11 +42,9 @@ class CharacterSwitchMixin:
         return None if self.character_agent is None else self.character_agent.retention()
 
     def forget_character_state(self, cid):
-        """Delete the state rows of cid, which is uninstalled."""
         with self._switch_lock:
             state = self.state
             if state is None and self.no_character and self.trace is not None:
-                # An empty library boots without a live state; trace still owns the shared store connection.
                 from character.character_state import CharacterState
                 state = CharacterState(self.trace.db, None)
             if state is None:
@@ -85,9 +80,9 @@ class CharacterSwitchMixin:
             self._mouth_cv.wait_for(lambda: self._streaming_lines == 0)
         with self._mouth_lock:  # the lock order of commit_switch
             with self._switch_lock:
-                if self.switch is not None:  # a character switch opened while the cut line let go of the mouth
+                if self.switch is not None:
                     return None
-                for line in tuple(self._live_lines):  # a line taken in since the cut was made for the old character
+                for line in tuple(self._live_lines):
                     line.set()
                 self._swap_held(cid, mouth)
         if self.thoughts is not None:
@@ -118,7 +113,7 @@ class CharacterSwitchMixin:
         if cid is None:
             return None
         package = self.characters.package(cid)
-        self._motion_key = package.key  # a package whose chooser fails to build is not tried again
+        self._motion_key = package.key
         seeds = {stream: secrets.randbits(32) for stream in SEEDS}
         if not (package.root / "animation" / "intent-motion-map.json").is_file():
             return None
@@ -127,7 +122,6 @@ class CharacterSwitchMixin:
         return chooser
 
     def _motion_package_due(self):
-        """A new version of her package, as a chain edit publishes in place, gets a chooser without a switch."""
         with self._switch_lock:
             cid = self.character
             if self.switch is not None or cid is None:
@@ -135,11 +129,11 @@ class CharacterSwitchMixin:
             try:
                 key = self.characters.package(cid).key
             except (ValueError, OSError):
-                return  # unavailable now: her chooser stays until the library has her again
+                return
             if key == self._motion_key:
                 return
             LOG.info("motion package of %s: %s -> %s", cid, self._motion_key, key)
-            fresh = self.spatial.chooser is None  # a reload keeps the intents queued for the chooser it replaces
+            fresh = self.spatial.chooser is None
             self.spatial.reload_motion(self.motion_chooser(cid))
             if fresh:
                 self.registry.feed_again()
@@ -147,7 +141,6 @@ class CharacterSwitchMixin:
             self.motion.prewarm(effective(self, cid)["motion"]["driver"])
 
     def _swap_held(self, cid, mouth, *, switch_id=None):
-        """Prepare the new role, then publish it and its receipt under the mouth and switch locks."""
         chooser = self.motion_chooser(cid)
         reactions = self.spatial.prepare_motion(chooser)
         bindings = getattr(self, "bindings", None)
@@ -194,15 +187,12 @@ class CharacterSwitchMixin:
                 self.character_generation = done["character_generation"]
                 self._committed = committed
                 self.switch = None
-        # Written: the switch is committed, so a step failing from here is logged and the commit still answers 200.
-        # Ticks stay paused until the new chooser is installed and the old foreground runtime is detached.
-        # The card table: a game started while the switch was open.
+        # The switch is committed: a step failing from here is logged and the commit still answers 200.
         steps = (("leaving the card table", lambda: self._leave_table("leave")),
                  ("retiring foreground", self.retire_foreground),
                  ("character agent switch", lambda: self.character_agent and self.character_agent.restart_lines()),
                  ("motion chooser", lambda: self.spatial.use_motion(chooser, reactions=reactions)),
                  ("feed replay", self.registry.feed_again),
-                 # her first generated motion would otherwise fit her retarget in its budget
                  ("motion prewarm", lambda: motion_service_available(self)
                   and self.motion.prewarm(effective(self, cid)["motion"]["driver"])))
         for name, step in steps:
@@ -228,7 +218,6 @@ class CharacterSwitchMixin:
         return False
 
     def renew_voice(self):
-        """For a change her binding does not show: the current Breeze model."""
         with self._voice_lock:
             self._rebuild_voice_locked()
 
@@ -239,19 +228,18 @@ class CharacterSwitchMixin:
         old.close()
         if relay is not None:
             relay.wake_readers()
-        elif self.speech is not None:  # the /events streams end, so their hosts ask for /speech
+        elif self.speech is not None:
             with self.registry.cv:
                 self.registry.cv.notify_all()
 
     def prepare_switch(self, cid):
-        """Every check passes before anything changes; the new mouth is built now, for commit."""
         try:
             known = self.characters.registered(cid)
             if known:
                 self.characters.load_card(cid)
         except (ValueError, FileNotFoundError) as error:
             code, detail = package_failure(error)
-            if not isinstance(error, PackageError):  # past the library's own checks, a ValueError is the persona card's
+            if not isinstance(error, PackageError):
                 code = "missing_or_escaping_file" if isinstance(error, FileNotFoundError) else "invalid_persona_or_lore"
             LOG.warning("character prepare %s: %s: %s", cid, code, detail)
             return 400, {"error": code, **({"detail": detail} if detail else {})}
@@ -270,7 +258,6 @@ class CharacterSwitchMixin:
         return 200, {"switch_id": switch_id, "turn_generation": generation}
 
     def commit_switch(self, switch_id):
-        """Preparation failure leaves the role and lease in place."""
         with self._switch_lock:
             switch = self.switch
             if switch is None or switch["switch_id"] != switch_id:
@@ -281,7 +268,7 @@ class CharacterSwitchMixin:
             self._mouth_cv.wait_for(lambda: self._streaming_lines == 0)
         with self._mouth_lock:
             with self._switch_lock:
-                if self.switch is not switch:  # aborted, past its lease or reset meanwhile
+                if self.switch is not switch:
                     done = self._commit_of(switch_id)
                     return (404, {"error": "unknown_switch"}) if done is None else (200, dict(done))
                 try:
@@ -297,7 +284,6 @@ class CharacterSwitchMixin:
         return 200, dict(done)
 
     def abort_switch(self, switch_id):
-        """Persona, voice and character_generation stay."""
         with self._switch_lock:
             if self.switch is not None and self.switch["switch_id"] == switch_id:
                 self.switch = None
@@ -316,7 +302,6 @@ class CharacterSwitchMixin:
                 self.switch = None
 
     def set_avatar(self, visible, reason):
-        """A user's line plays on while she hides; a proactive line's or an announcement's speech stops at once."""
         since = self.avatar["since"] if visible == self.avatar["visible"] else wall(self.clock())
         hiding = self.avatar["visible"] and not visible
         showing = visible and not self.avatar["visible"]
@@ -324,7 +309,7 @@ class CharacterSwitchMixin:
             self._hides = self._spans(self._hides, math.inf if hiding else None)
         if showing:
             with self._ritual_lock:
-                self._ritual_kinds = None  # the shell may have dropped her cue while she was hidden
+                self._ritual_kinds = None
         self.avatar = {"visible": visible, "reason": reason, "since": since}
         self.avatar_reported.set()
         self.user_now.set_overrides(hidden=not visible)

@@ -34,7 +34,7 @@ STILL = {"move": 1.0, "key": 1.5, "click": 1.5, "drag": 1.5, "wheel": 1.5}  # s 
 HANDOVER = 20  # s of the user's own input in a row after which the request is theirs
 AFTER_INPUT = ("Earlier commands may already have taken effect. Use this picture to decide what to do next. "
                "Do not repeat those actions blindly.")
-_ASIDE = object()  # queued when the user's own input makes her step aside
+_ASIDE = object()
 # Speak only a local observation: the model may predict the outcome before the app gets any input.
 _MESSAGES = {
     "lookup_disabled": ("没有可用的查询方式。请在设置里开启电脑操作或配置网页搜索。", "Enable computer control or configure web search in Settings.", "設定でパソコン操作かウェブ検索を有効にしてください。"),
@@ -139,7 +139,6 @@ class Turn:
                  handoff=False, many=False):
         self.owner, self.live = owner, live
         self.mode, self.goal = mode, goal
-        # The router said act (granted) or handoff: these stand in for the verbs and the background phrase in goal.
         self.granted, self.handoff = granted, handoff
         self.many = many
         self.journal = journal
@@ -187,10 +186,10 @@ class Turn:
         self.asked = False
         self.aside = None  # monotonic time the user's current run of input began
         self._still = 0  # monotonic time she may look again
-        self._input = (-1, 0.0)  # newest frame sequence and wall time at the user's last input
-        self._fresh = -1  # a line made on a picture before this sequence is dropped
+        self._input = (-1, 0.0)
+        self._fresh = -1
         self._paused = None
-        self._edited = None  # (edit anchor, view) of the last verified fill or insert, the document a save goes to
+        self._edited = None
         self.monitor_ready = False
         self.transcribed = threading.Event()
         self.reviewed = threading.Event()
@@ -214,13 +213,13 @@ class Turn:
         self.manual = None
         self._mouse = self._pen = None
         self._waiting = None
-        self._last_action = (0, 0.0)  # latest accepted sequence and wall time at native dispatch
+        self._last_action = (0, 0.0)
         self._last_rect = self._before_dispatch = None
         self._spoken = self._marked = self._missed_mark = False
         self._progress = 0
         self._continued = 0
-        self._unread = 0  # unreadable replies in a row
-        self._done = []  # (kind, title) of each verified step, for the bar
+        self._unread = 0
+        self._done = []
         self._told = None
         self._told_at = None
 
@@ -228,7 +227,6 @@ class Turn:
         threading.Thread(target=self._run, name="live-commands", daemon=True).start()
 
     def carry(self, turn):
-        """Before start: take up turn, cut on the same request by a lost connection."""
         self.receipts = [dict(r) for r in turn.receipts]
         self.sent, self.clicks, self.effects, self._done = set(turn.sent), turn.clicks, turn.effects, list(turn._done)
         self.voice, self._anchor, self._edited, self._continued = turn.voice, turn._anchor, turn._edited, turn._continued
@@ -285,7 +283,6 @@ class Turn:
             self.aside = now
             self.journal.step("aside", input=kind)
             self.live.session.cut(self.revision)
-            # The worker takes lines without the owner's lock.
             while True:
                 try:
                     self.queue.get_nowait()
@@ -307,7 +304,6 @@ class Turn:
             yield
 
     def only(self, code, *ops, timeout=40):
-        """The one command, of ops when given, that a whole reply holds; Refused(code) for any other reply."""
         command = self.queue.get(timeout=timeout)
         if not isinstance(command, Command) or command.op == "invalid" or ops and command.op not in ops:
             raise Refused(code)
@@ -370,7 +366,6 @@ class Turn:
         before = self.desktop.view
         p = action.params
         if p["action"] in ("click", "double_click", "right_click"):
-            # Name the native control under the point, never the model's own words for it.
             smallest = under(before, family(before), (p["x"], p["y"]), self.goal)[1]
             native = next(filter(None, says(smallest[0])), "") if len(smallest) == 1 else ""
             value = "  ".join(filter(None, (native, f'({p["x"]:.0f}, {p["y"]:.0f})')))
@@ -618,7 +613,6 @@ class Turn:
             self.result = "already"
             return
         if button:
-            # A press without effect, or one that never went out, is not the step before this one.
             prior = next((r for r in reversed(self.receipts[:-1])
                           if r.get("reason") != "no_effect" and r.get("sent") is not False), None)
             self.clicks.check(action, old, prior)
@@ -636,7 +630,6 @@ class Turn:
             return
         # A replay or a late duplicate is never another grant, even if a receipt was lost.
         identity = (op, canonical(action.title) if action.title else command.args)
-        # A scroll writes nothing: the same scroll again moves the view on.
         scroll = action.params["action"] == "scroll"
         if not button and not scroll and identity in self.sent:
             raise Refused("duplicate")
@@ -674,7 +667,6 @@ class Turn:
             after = self._send(action, write)
         except Refused as exc:
             if exc.code != "pointer_moved":
-                # Nothing was typed: the same write may go once it is asked for again.
                 if exc.dispatched is False:
                     self.sent.discard(identity)
                 raise
@@ -715,7 +707,6 @@ class Turn:
         self._settle(write, ACCEPTED)
         receipt.update(sent=True, actor="assistant", reason="dispatched")
         navigation = button and canonical(action.title) in NAVIGATION
-        # A press reads back nothing: in a task of many steps, the window moving on shows it took effect.
         moves_on = self.many and button and not navigation and not action.toggle and action.switch is None
         def matches(view):
             if navigation:
@@ -787,7 +778,6 @@ class Turn:
             return begin(self.live.writes, self.task, action, (target["pid"], target["window_id"]))
 
     def _settle(self, write, state):
-        # Once the turn is cancelled, the cancel has settled its writes.
         with self.owner._lock:
             if write and not self.cancelled.is_set():
                 write.state = state
@@ -868,7 +858,7 @@ class Turn:
                 raise Refused("unverified")
         if visible(self._initial, expected) or visible(self._before_dispatch, expected):
             raise Refused("unverified")
-        if self.receipts[-1].get("reason") != "no_effect":  # that write was read back undone, whatever the page shows now
+        if self.receipts[-1].get("reason") != "no_effect":
             if not self.receipts[-1]["verified"]:
                 self._settle(self._writes.get(id(self.receipts[-1])), VERIFIED)
             self._record(self.receipts[-1], verified=True, reason="target_readback")
@@ -885,7 +875,6 @@ class Turn:
         frame = self.live.frames.get(command.seq)
         if command.seq == -1 and self.context in ("selection", "editor"):
             frame = self.frame
-        # A 60 Hz view can evict a reply's source: only steps with a native check of their own outlive it.
         if frame is None and self.first_seq is not None and self.first_seq <= command.seq <= self.live.high_water and (
                 op in ("say", "format", "insert", "key", "check", "handoff") or
                 op in ("click", "fill") and len(args) == 1):
@@ -917,7 +906,6 @@ class Turn:
                     self._answer = args[0]
         elif op == "check":
             if self.many or self.clicks and self.clicks.until and not self.clicks.done():
-                # An "until" ends by its text and a task of many steps by its last step, never by the model's check.
                 return
             if explicit_result(self.goal) and explicit_result(self.goal) != args[0]:
                 raise Refused("unverified")
@@ -1020,7 +1008,6 @@ class Turn:
             self.desktop.acquire()
             self._initial = self.desktop.view
             if self.voice and isinstance(self._anchor, dict):
-                # The dictation compared focus and caret geometry only: pin the first actual read.
                 target = self._initial["target"]
                 if any(target.get(k) != self._anchor[k] for k in ("pid", "window_id", "bounds")) or \
                         self._initial.get("selected_text") or self._initial.get("selection_length") or \
@@ -1038,7 +1025,6 @@ class Turn:
         choices = sites.lookup(self.owner._controller(), query, self.owner.blacklist)
         opened = choices is None
         if opened:
-            # Without a search service the user's browser searches. Never invent a host.
             page = self._launch("search", search_for(query).value, inspect=self.owner.allow_page())
             choices = sites.candidates(page.rows, self.owner.blacklist) if page and self.owner.allow_page() else {}
         self.journal.step("search", count=len(choices), source="browser" if opened else "service")
@@ -1362,7 +1348,6 @@ class Turn:
             any(r.get("sent") is True and r.get("verified") for r in self.receipts[start:])
 
     def _resume(self):
-        """True when the model was asked again, on a picture newer than the last dispatch and only after progress."""
         waited = self._waiting is not None
         progress = sum(r.get("sent") is True and r.get("verified") for r in self.receipts)
         if progress <= self._progress:
@@ -1439,7 +1424,6 @@ class Turn:
 
     def _yielded(self, exc):
         with self.owner._lock:
-            # The native side saw the input before the shell's report of it arrived.
             if exc.code == "user_paused" and self.aside is None and self.yields and self.current():
                 self.step_aside("click")
         if self.aside is None or exc.code not in ("user_input", "user_paused", "pointer_moved", "target_changed", "stale_snapshot"):
@@ -1449,7 +1433,6 @@ class Turn:
         return True
 
     def _step_aside(self):
-        """Wait until the user is still, then ask again on a new picture. True when the turn ends here instead."""
         self._mouse = self._pen = None
         with self.owner._lock:
             self._release()
@@ -1465,7 +1448,6 @@ class Turn:
                     raise Refused("interrupted")
                 if self._still > time.monotonic():
                     continue
-                # The native stream sends no frame of a window that did not change: then the newest one is current.
                 picture = fresh or (self.live.frames[self.live.last[0]] if self.live.last else None)
                 if picture is None:
                     raise Refused("unverified")
@@ -1518,7 +1500,7 @@ class Turn:
             raise Refused("unverified")
 
     def _replies(self):
-        lines, start, last = 0, len(self.receipts), None  # this reply's lines, receipts before it, its last op
+        lines, start, last = 0, len(self.receipts), None
         while self.current():
             event = self.queue.get(timeout=40)
             if not self.current() or event is None:
@@ -1528,7 +1510,6 @@ class Turn:
             if self.mode == "act" and self.effects is None and self.voice_input:
                 self._bind_voice_goal(event)
             if isinstance(event, Command) and event.op == "invalid" and self.mode == "act":
-                # The session sends no end for an unreadable reply. Ask again; three in a row end the turn.
                 self._mouse = self._pen = None
                 if self._reached():
                     return

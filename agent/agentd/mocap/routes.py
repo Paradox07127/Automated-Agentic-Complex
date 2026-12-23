@@ -1,4 +1,3 @@
-"""The video motion capture routes; server.mocap is the MocapService."""
 from infra.websocket import accept
 from mocap.service import MAX_LIVE_MESSAGE, MAX_SECONDS, MIN_SECONDS, ServiceError
 from mocap.settings import DEFAULT

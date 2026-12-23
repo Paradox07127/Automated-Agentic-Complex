@@ -1,4 +1,3 @@
-"""The focus session the user starts (「陪我专注 25 分钟」); a restart inside its window keeps it."""
 import contextlib
 import os
 import threading
@@ -10,7 +9,6 @@ from fsutil import atomic_write_json, read_json
 
 MINUTES = range(1, 481)
 COUNTS = ("sessions", "approvals", "reminders")
-# by reply language code; "harness" (None) takes the Chinese ones
 RECAP = {"zh-Hans": {"sessions": "完成了 {} 个 agent 会话", "approvals": "处理了 {} 张审批", "reminders": "送达了 {} 条提醒",
                      "app": "{} {} 分钟", "and": "，", "then": "；", "apps": "、", "done": "：{}",
                      "line": "这次专注了 {ran} 分钟{done}。休息 5 分钟？",
@@ -32,7 +30,7 @@ RECAP = {"zh-Hans": {"sessions": "完成了 {} 个 agent 会话", "approvals": "
 BEAT_GAP = 5.0  # seconds; a longer gap between two active heartbeats counts toward no category
 SAVE_BEATS = 60.0  # seconds between saves of the category minutes alone
 CATEGORIES_SHOWN = 3
-UNSHOWN = {"media", "video", "game"}  # the recap names no leisure minutes: no guilt cue
+UNSHOWN = {"media", "video", "game"}
 
 
 class Focus:
@@ -41,13 +39,12 @@ class Focus:
         self.path, self.clock, self.language = path, clock, language
         self.lock = threading.Lock()
         self.session = None  # {start, end, minutes, started_by, counts, categories: {category: seconds}}
-        self._beat = None  # (ts, category) of the last active heartbeat
+        self._beat = None
         self._saved_at = None
-        self._unread = path is not None  # the file is yet to be read: it could not be opened so far
+        self._unread = path is not None
         self._settle()
 
     def _settle(self):
-        """Reads the file until it could be opened; damaged content moves to a free name beside it."""
         if not self._unread:
             return
         with self.lock:
@@ -67,7 +64,7 @@ class Focus:
                 while aside.exists():
                     n += 1
                     aside = self.path.with_name(f"{self.path.name}.unreadable-{n}")
-                with contextlib.suppress(OSError):  # left in place, the next start writes over it
+                with contextlib.suppress(OSError):
                     os.replace(self.path, aside)
             elif self.session is None and isinstance(saved.get("end"), (int, float)) and self.clock() < saved["end"]:
                 self.session = saved
@@ -77,7 +74,6 @@ class Focus:
         return self.session is not None
 
     def start(self, minutes, started_by="user"):
-        """The new session's public(); ValueError invalid_minutes or focus_running."""
         if type(minutes) is not int or minutes not in MINUTES:
             raise ValueError("invalid_minutes")
         self._settle()
@@ -111,7 +107,6 @@ class Focus:
                 self._save()
 
     def beat(self, category, ts, active):
-        """The time since the last active heartbeat goes to that one's category."""
         with self.lock:
             if self.session is None:
                 return
@@ -148,7 +143,7 @@ class Focus:
     def _end(self, end):
         session, self.session, self._beat = self.session, None, None
         if session is None:
-            if self._unread:  # a session the file may hold ends too
+            if self._unread:
                 with contextlib.suppress(OSError):
                     self.path.unlink(missing_ok=True)
                     self._unread = False

@@ -1,4 +1,3 @@
-"""The card table's routes; each step goes out as a /feed `blackjack` event and to her table director."""
 import secrets
 import threading
 
@@ -53,7 +52,6 @@ def director(server, timer=threading.Timer):
 
 
 def seat(server, timer=threading.Timer):
-    """While it holds her body her Spatial lets only the table's own actions on it."""
     if getattr(server, "card_seat", None) is None:
         server.card_seat = Seat(lambda data: server.feed.publish("room", data),
                                 lambda attrs: server._trace("cardtable.room", new_trace_id(), attrs=attrs),
@@ -66,7 +64,6 @@ _published = threading.Lock()  # a step's check against server.card_rev and its 
 
 
 def _stepped(server, body, cause, rev):
-    """Nothing goes out when a later step (rev) was published first; the end of the game closes the room."""
     with _published:
         if rev <= getattr(server, "card_rev", 0):
             return
@@ -78,7 +75,6 @@ def _stepped(server, body, cause, rev):
 
 
 def leave_table(server, reason, game=None):
-    """Leaves the current game, or only game when given; nothing when another game holds the table."""
     body, rev = server.card_table.leave(game)
     if body["game"] is not None:
         return body
@@ -94,7 +90,6 @@ def leave_table(server, reason, game=None):
 
 
 def _opened(server, game, ok):
-    """The desktop table is the only place to play, so a table that did not open leaves the game."""
     if ok:
         begun = server.card_table.begin(game)
         if begun is not None:
@@ -121,7 +116,6 @@ def _may_say(server):
 
 
 class _CapChanges:
-    """A relic handler's Effects that keeps only whether its cap rose for good."""
     raised = False
 
     def cap(self, n, this_round=False):

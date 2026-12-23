@@ -1,4 +1,3 @@
-"""The user's mode, state and what is on their mind, by rules over events_raw and the activity scene."""
 import functools
 import os
 import re
@@ -13,27 +12,27 @@ MODE_NAMES = {"coding": "writing code", "reading": "reading", "writing": "writin
 
 RELAX_HOSTS = ("weibo.com", "xiaohongshu.com", "reddit.com", "x.com", "twitter.com", "douyin.com", "tiktok.com",
                "instagram.com")
-RELAX_MODES = {"reading", "other"}  # modes a relaxing page or music app makes relaxing
-CODE_KINDS = {"coding", "terminal"}  # front categories that are code work
+RELAX_MODES = {"reading", "other"}
+CODE_KINDS = {"coding", "terminal"}
 TYPED_WINDOW = 300.0  # seconds of value events for music, flowing and backspace
 ERROR_WINDOW = 600.0  # seconds of value events and failures for repeat_error and fail_loop
-ERROR_TAIL = 20  # last lines of a value searched for failure keywords
-REPEAT_MIN = 2  # value events holding one error line for repeat_error
-REPEAT_ALONE = 3  # value events holding one error line for stuck on that clue alone
+ERROR_TAIL = 20
+REPEAT_MIN = 2
+REPEAT_ALONE = 3
 STUCK_CLUES = 2
-FAIL_LOOP = 2  # failures without a success between them
+FAIL_LOOP = 2
 BACKSPACE_EVENTS = 3
 BACKSPACE_SHARE = 0.4  # shrink over the positive growth
 FLOW_EVENTS = 3
-FLOW_SWITCHES = 2  # switches_60s at most
+FLOW_SWITCHES = 2
 IDLE_STILL = 120.0  # seconds on one front window
 ON_MIND_WINDOW = 120.0
 ON_MIND_MAX = 60
 BLOCKER_MAX = 80
-THREAD_DEPTH = 8  # directories looked at for .git, the doc's own first
+THREAD_DEPTH = 8
 HOLD = 30.0  # seconds a new mode or state must last before it takes effect
-IMMEDIATE = {"away", "meeting"}  # modes entered and left at once
-SUCCESS = "done"  # the registry outcome of a turn that ended well
+IMMEDIATE = {"away", "meeting"}
+SUCCESS = "done"
 SEARCH_ROLES = {"AXSearchField", "AXComboBox"}
 SEARCH_LABELS = ("搜索", "search", "查找", "検索")
 SENTENCE = re.compile(r"[。！？.!?\n]")
@@ -94,7 +93,6 @@ def _mode(scene, inputs, focus, hidden, kind, typed):
 
 
 def _typed(events):
-    """[(value event, its length's gain over the same field's last event here, else 0)]."""
     lengths, out = {}, []
     for e in events:
         if e["kind"] != "value":
@@ -118,7 +116,6 @@ def _normal(line):
 
 
 def _errors(events, now):
-    """Normalized error line -> [(ts, line as written)] of the value events in ERROR_WINDOW that hold it."""
     seen = {}
     for e in events:
         if e["kind"] == "value" and e.get("value") and now - e["ts"] <= ERROR_WINDOW:
@@ -128,7 +125,6 @@ def _errors(events, now):
 
 
 def _outcomes(inputs, scene, now):
-    """[(ts, failed)], oldest first; a build_failed scene that no session failure explains is one failure now."""
     marks = sorted((e["ts"], e["kind"] in FAILURE_EVENTS) for e in inputs["events"]
                    if (e["kind"] in FAILURE_EVENTS or e["kind"] == SUCCESS) and now - e["ts"] <= ERROR_WINDOW)
     if scene["activity"] == "build_failed" and not any(failed for _, failed in marks):
@@ -137,7 +133,6 @@ def _outcomes(inputs, scene, now):
 
 
 def _settled(marks, since):
-    """No failure from since, or a success after the last one."""
     recent = [failed for ts, failed in marks if ts >= since]
     return not any(recent) or not recent[-1]
 
@@ -213,18 +208,15 @@ def _source(event, focus, kind):
 
 
 class UserState:
-    """derive() results with hysteresis."""
-
     def __init__(self):
         self._lock = threading.Lock()
-        self._current = None  # the derivation in effect
-        self._pending = None  # ((mode, state), since) of a different derivation not yet in effect
-        self._present = None  # the last derivation in effect that was not away, with no absence open, and "ts" it was seen
-        self._before = None  # _present as it stood when the absence began
-        self._absence = None  # id of the absence _before was taken for
+        self._current = None
+        self._pending = None
+        self._present = None
+        self._before = None
+        self._absence = None
 
     def clear(self):
-        """Results may quote text that was deleted or revoked."""
         with self._lock:
             self._current = self._pending = self._present = self._before = self._absence = None
 

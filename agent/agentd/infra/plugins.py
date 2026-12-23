@@ -9,7 +9,6 @@ resolved = DEFAULTS.copy()
 def resolve(enabled, disabled):
     switches.update({key: key not in disabled and (key in enabled or default) for key, default in DEFAULTS.items()})
     resolved.update(switches)
-    # Turning one plug-in off can leave another without its prerequisite, so repeat until nothing changes.
     unmet = True
     while unmet:
         unmet = [key for key, items in REQUIRES.items() if resolved[key]
@@ -18,10 +17,8 @@ def resolve(enabled, disabled):
 
 
 def on(plugin_id: str) -> bool:
-    """Whether its switch is on and every `requires` item has a part that runs."""
     return resolved[plugin_id]
 
 
 def switched(plugin_id: str) -> bool:
-    """Whether or not its prerequisites run."""
     return switches[plugin_id]

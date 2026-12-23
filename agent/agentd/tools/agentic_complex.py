@@ -26,7 +26,6 @@ UNTRUSTED = ("Source material from Agentic Complex (activity records and memory 
 TIME = {"type": "string", "description": "ISO 8601 time; without an offset it is the user's local time"}
 
 
-# name: (description, input schema, read only); the MCP tools and the CLI subcommands of the same name
 TOOLS = {
     "character_notify": (
         "Have the user's desktop character tell them something now, in her own words. When she cannot speak it shows "
@@ -78,13 +77,12 @@ class Client:
         self.runtime = paths.integration_runtime(state_dir)
 
     def call(self, method, path, body=None, query=None):
-        """(status, JSON answer) of one request; AgentdError when agentd cannot be reached."""
         try:
             runtime = json.loads(self.runtime.read_text(encoding="utf-8"))
             url, token = urlparse(runtime["base_url"]), runtime["integration_token"]
         except FileNotFoundError:
             raise AgentdError(f"agentd has not started: {self.runtime} is missing") from None
-        except (ValueError, KeyError):  # agentd is still writing it, or wrote it for another version
+        except (ValueError, KeyError):
             raise AgentdError(f"agentd's {self.runtime} cannot be read") from None
         target = path + ("?" + urlencode(query) if query else "")
         headers = {"Authorization": f"Bearer {token}"}
@@ -118,7 +116,6 @@ def _local(seconds):
 
 
 def invoke(client, name, args, source):
-    """One tool call as (status, answer); times go in and come out as local ISO 8601 strings."""
     if name in ("character_notify", "character_say"):
         return client.call("POST", f"/integration/{name.removeprefix('character_')}",
                            {"text": args["text"], "source": source})
@@ -157,14 +154,13 @@ def _source(name):
 
 
 def run_tool(client, name, arguments, source):
-    """invoke, with agentd out of reach and arguments it cannot send answered as errors."""
     try:
         if not isinstance(arguments, dict) or set(TOOLS[name][1]["required"]) - set(arguments):
             raise ValueError("missing arguments")
         return invoke(client, name, arguments, source)
     except AgentdError as error:
         return 503, {"error": "agentd_unavailable", "detail": str(error)}
-    except (ValueError, TypeError, AttributeError) as error:  # a bad time string or argument type
+    except (ValueError, TypeError, AttributeError) as error:
         return 400, {"error": "invalid_arguments", "detail": str(error)}
 
 
@@ -212,7 +208,6 @@ SCRIPT = str(Path(__file__).resolve().parent / "agentic_complex.py")
 
 
 def server(launcher, state_dir):
-    """{command, args}: the launcher the shell writes (its .cmd through cmd /c), else this Python on this script."""
     if launcher is None:
         return {"command": sys.executable, "args": ["-I", SCRIPT, "--state-dir", str(state_dir), "mcp"]}
     if launcher.lower().endswith(".cmd"):
@@ -229,7 +224,6 @@ def config_path(client):
 
 
 def _others(text):
-    """config.toml parsed, without our server."""
     data = tomllib.loads(text)
     servers = data.get("mcp_servers", {})
     servers.pop(NAME, None)
@@ -254,8 +248,6 @@ def _codex_span(old):
 
 
 def codex_text(old, entry):
-    """config.toml with our [mcp_servers.agentic-complex] table (and its subtables) replaced or appended;
-    ValueError when that would change any other setting."""
     # A JSON string is a TOML basic string.
     block = (f"[mcp_servers.{NAME}]\ncommand = {json.dumps(entry['command'], ensure_ascii=False)}\n"
              f"args = [{', '.join(json.dumps(arg, ensure_ascii=False) for arg in entry['args'])}]\n")
@@ -272,7 +264,6 @@ def codex_text(old, entry):
 
 
 def codex_removed(old):
-    """config.toml without our table and its subtables; ValueError when removing it would change any other setting."""
     span = _codex_span(old)
     if span is None:
         raise ValueError(f"[mcp_servers.{NAME}] is not a table of its own")
@@ -325,8 +316,6 @@ def ours(entry, bin_dir, state_dir):
 
 
 def uninstall(client, bin_dir, state_dir):
-    """Remove this installation's MCP server from one client's user settings; whether it was there. ValueError, the file
-    left as it was, when that cannot be done safely."""
     path = config_path(client).resolve()
     if not path.exists():
         return False
@@ -396,7 +385,7 @@ def run(args):
                 for command in commands:
                     subprocess.run([claude, *command[1:]], check=True, stdout=subprocess.DEVNULL)
             except subprocess.CalledProcessError as error:
-                if current is not None and command is commands[-1]:  # removed, not added again: put it back
+                if current is not None and command is commands[-1]:
                     subprocess.run([claude, "mcp", "add-json", "--scope", "user", NAME, json.dumps(current)],
                                    stdout=subprocess.DEVNULL)
                 print(json.dumps({**summary, "error": "claude_failed", "detail": str(error)}, ensure_ascii=False))

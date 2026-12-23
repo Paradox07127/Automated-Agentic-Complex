@@ -1,4 +1,3 @@
-"""GET /characters/<id>/motion-graph and /motion-groups."""
 from character_library import PackageError, read_json
 from motion.chooser import Pack
 from motion.groups import propose

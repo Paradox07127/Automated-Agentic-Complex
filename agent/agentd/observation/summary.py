@@ -1,4 +1,3 @@
-"""The ten-minute summary of a timeline segment, and the Summarizer the daemon's tick runs."""
 import datetime
 import re
 import threading
@@ -8,11 +7,11 @@ from observation.now import CLICKS, target_label
 from observation.privacy import saved_switch
 from observation.timeline import KEEP_S, SEGMENT_S
 
-MIN_RECORDS = 3  # a segment with fewer records gets no summary
-PREVIOUS = 2  # earlier summaries the model reads for continuity
-SETTLE_S = 60  # how long after a segment ends its late records may still come in
-FAILURES = 2  # failed calls after which a segment is left without a summary
-DEFERRED = frozenset(("semantic_busy", "usage_cap", "semantic_cancelled"))  # semantic.run's codes that are no failure
+MIN_RECORDS = 3
+PREVIOUS = 2
+SETTLE_S = 60
+FAILURES = 2
+DEFERRED = frozenset(("semantic_busy", "usage_cap", "semantic_cancelled"))
 CHECK_EVERY = 30.0  # seconds between looks for a due segment
 INSTRUCTIONS = """You write the ten-minute summary of one user's desktop activity from a compact record of it. Its readers are search when the user asks what they did, the context API the desktop character reads recent activity through, and the daily and weekly observation brief; write what such a reader can use as it is and so saves the user time later.
 <input>
@@ -55,7 +54,6 @@ def summarize(timeline, segment, run, recording=lambda: True):
 
 
 def check(value):
-    """semantic.run's validate_output."""
     def strings(v):
         return isinstance(v, list) and all(isinstance(x, str) for x in v)
     if not (all(isinstance(value.get(k), str) for k in ("title", "summary"))
@@ -66,13 +64,11 @@ def check(value):
 
 
 class Summarizer:
-    """Each closed segment once, oldest first, one model call at a time."""
-
     def __init__(self, server):
         self.server = server
-        self.failures = {}  # segment -> failed calls; FAILURES means it is left alone, as is one summarize skipped
+        self.failures = {}
         self.thread = None
-        self.checked = float("-inf")  # time.monotonic() of the last look
+        self.checked = float("-inf")
 
     def tick(self):
         s = self.server
@@ -84,12 +80,11 @@ class Summarizer:
             return
         meter = s.usage
         if meter is not None and not meter.admit("observation_summary"):
-            return  # at its hourly or daily cap; a backlog after a restart waits its turn
+            return
         now = s.clock()
         done, segments = s.timeline.summarized(), s.timeline.segments()
         kept = {g["segment"] for g in segments}
         self.failures = {segment: n for segment, n in self.failures.items() if segment in kept}
-        # A segment whose start is past KEEP_S has lost records, or loses them at each expiry: no summary.
         due = [g["segment"] for g in segments if g["segment"] + SEGMENT_S + SETTLE_S <= now and g["segment"] >= now - KEEP_S
                and g["records"] >= MIN_RECORDS and g["segment"] not in done and self.failures.get(g["segment"], 0) < FAILURES]
         if due:
@@ -97,7 +92,6 @@ class Summarizer:
             self.thread.start()
 
     def recording(self):
-        """Records kept from before the timeline was turned off stay, unread."""
         config = self.server.privacy_config  # None: no saved settings, the startup flags alone decide
         return config is None or saved_switch(config, "share_actions")
 
@@ -108,9 +102,9 @@ class Summarizer:
             return semantic.run("observation_summary", instructions, evidence, validate_output=check,
                                 valid=lambda: current() and not self.server.screen_paused())["value"]
         try:
-            if summarize(self.server.timeline, segment, run, self.recording) is None:  # False: made again from what is left
+            if summarize(self.server.timeline, segment, run, self.recording) is None:
                 self.failures[segment] = FAILURES
-        except ValueError as exc:  # semantic.run's failure codes
+        except ValueError as exc:
             if str(exc) not in DEFERRED and not self.server.screen_paused():
                 self.failures[segment] = self.failures.get(segment, 0) + 1
 
@@ -124,32 +118,28 @@ def text(value, apps):
     return "\n".join(lines)
 
 
-# one timeline segment as compact text, by rules only
 CAP = 8000  # characters of a digest
 LINE = 300  # characters a tree line keeps
 VALUE = 500  # characters a typed value or a selection keeps
-GAP_S = 120  # the most dwell one record gets; a longer gap is time away
-MIN_DWELL = 30.0  # the least an app weighs when the budget is shared, so a short visit keeps a few lines
+GAP_S = 120
+MIN_DWELL = 30.0  # seconds
 NODE = re.compile(r"([+~-]?)\t*\d+ (.*)")
 SHOWING = re.compile(r" ?\(showing [^)]*\)")
 STATES = re.compile(r" ?\([^)]*\)")
-# A line that is only one of these roles (the helper's names and Codex's) says nothing.
 BARE = frozenset(("container", "group", "unknown", "layout area", "layout item", "split group", "scroll area", "cell",
                   "row", "column", "image", "splitter", "toolbar", "list", "outline", "table", "content", "text",
                   "static text", "menu bar", "tab group", "generic", "section", "standard window", "web area",
                   "content list", "html content", "browser", "landmark", "region"))
-# Roles whose name before a label adds nothing.
 PLAIN = ("container ", "group ", "static text ", "text ")
 
 
 def _tree_lines(tree):
-    """Without ids, depth, showing ranges, bare roles, lines with no letter or digit and labels a text child repeats."""
-    if tree is None or tree["mode"] not in ("full", "diff"):  # no_change adds nothing
+    if tree is None or tree["mode"] not in ("full", "diff"):
         return []
     out, kept = [], False
     for raw in tree["text"].split("\n"):
         node = NODE.match(raw)
-        if node is None:  # Codex leaves a value's line breaks in: the rest of the line above
+        if node is None:
             if kept and raw.strip():
                 out[-1] += " " + raw.strip()
             continue
@@ -169,8 +159,7 @@ def _field(r):
 
 
 def _events(records):
-    """[(ts, app, headline, lines)]: a run of clicks in one window, inputs into one field or selections is one event."""
-    events, seen = [], {}  # seen: app -> tree lines already given
+    events, seen = [], {}
     previous = None
     for r in records:
         kind, app = r["kind"], r["app"] or "?"
@@ -199,13 +188,12 @@ def _events(records):
 
 
 def _typed(r):
-    value = (r["target"] or {}).get("value") or r["text"] or ""  # the field's value is final; text may be a fragment
+    value = (r["target"] or {}).get("value") or r["text"] or ""
     where = target_label(r["target"], "text_input")
     return f'typed{" in " + where if where else ""}: "{value[:VALUE]}"'
 
 
 def _headline(r, changed):
-    """changed: the number of tree lines the record gave."""
     kind, where = r["kind"], target_label(r["target"], r["kind"])
     if kind == "window":
         host = f" ({r['url_host']})" if r["url_host"] else ""
@@ -216,7 +204,7 @@ def _headline(r, changed):
         return _typed(r)
     if kind == "selection":
         return f'selected "{r["text"][:VALUE]}"'
-    return f"{kind} {r['keys'] or ''}{' in ' + where if where else ''}"  # shortcut, submit
+    return f"{kind} {r['keys'] or ''}{' in ' + where if where else ''}"
 
 
 def _dwell(records):
@@ -234,7 +222,6 @@ def _when(ts):
 
 
 def _section(app, minutes, events, budget):
-    """At most budget characters: the headlines first, then each one's tree lines while they fit."""
     head = f"## {app} ({minutes} min)"[:budget]
     heads = [f"{_when(ts)} {headline}" for ts, _, headline, _ in events]
     used, shown = len(head), 0
@@ -262,7 +249,6 @@ def _section(app, minutes, events, budget):
 
 
 def _shares(needs, weights, total):
-    """total split by weight, an app that needs less giving the rest to the others."""
     shares, open_ = {}, set(needs)
     while open_:
         left = total - sum(shares.values())
@@ -277,7 +263,6 @@ def _shares(needs, weights, total):
 
 
 def digest(records, cap=CAP):
-    """At most cap characters: one section per app; over cap they share it by dwell."""
     records = sorted(records, key=lambda r: r["ts"])
     if not records:
         return ""
@@ -292,7 +277,7 @@ def digest(records, cap=CAP):
     text = "\n".join([top, *full.values()])
     if len(text) <= cap:
         return text
-    room = cap - len(top) - len(by_app)  # one newline before each section
+    room = cap - len(top) - len(by_app)
     shares = _shares({app: len(s) for app, s in full.items()}, {app: max(dwell.get(app, 0.0), MIN_DWELL) for app in by_app},
                      room)
     return "\n".join([top, *(_section(app, minutes[app], events, shares[app]) for app, events in by_app.items())])

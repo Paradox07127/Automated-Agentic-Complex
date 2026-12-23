@@ -1,4 +1,3 @@
-"""Starts what she does unasked: rituals, proactive lines, thoughts, signals and her body's routine."""
 import datetime
 import threading
 
@@ -15,7 +14,6 @@ from personal.worklog import work_row_allowed
 
 
 def thought_work(server, allowed, cwds):
-    """allowed(row): the row's consents hold."""
     projects = {project(cwd) for cwd in cwds} - {None}
     cards = [c for c in server.worklog.tasks(("active",)) if c["project"] in projects and allowed(c)][:2]
     lines = [f"- Active task: {c['title']}" + (f"; next step: {c['next_step']}" if c["next_step"] else "") for c in cards]
@@ -79,7 +77,6 @@ def start(server, store_db):
                                      app, server.attention.front_window(app) if server.attention else None))
     server.behavior = Behavior(server.registry.set_activity, server._decision, routine=server.spatial.director.routine,
                                state=server.state_view)
-    # the Director decides her body activity and publishes it through her Behavior
     server.spatial.director.behavior, server.spatial.director.facts = server.behavior, server.situation
     if server.capture is not None:
         server.capture.judge.on_decision = server._decision

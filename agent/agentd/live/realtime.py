@@ -269,11 +269,10 @@ class Realtime:
         epoch = revision = 0
         finished = -1
         question = previous = goal = ""
-        answering = ""  # the request of her last ask or guide reply, until an interrupt says what was heard of it
+        answering = ""
         committing = None
         retired, audio_items = set(), set()
         received = set()
-        # Native actions can still be running when a locally closed reply's bill arrives.
         awaiting_usage = set()
         transcribing = {}
         audio_id = None
@@ -305,13 +304,11 @@ class Realtime:
                 chunks, self._audio = self._audio, []
                 audio_epoch = self._audio_epoch
                 mode, receipts, dismissed = self._mode, self._receipts, self._dismissed
-                # On a new connection the receipts of the request taken up come before the request itself.
                 resume = self._resume and bool(prompt or goal)
                 self._resume = self._resume and not resume
                 cut, self._cut = self._cut, False
 
             if interrupted:
-                # A finished turn's voice can still be playing: only the next interrupt knows what was heard of it.
                 if heard is not None and answering:
                     previous = answering[:400] + "\n" + (heard[:600] + "\n(She was cut off here.)" if heard.strip()
                                                          else "(She was cut off before the user heard her answer.)")
@@ -395,7 +392,6 @@ class Realtime:
                 yield Interrupted("response_timeout", revision)
                 continue
             if question and not active:
-                # Attach only the newest picture, and only to the inference that needs it.
                 with self._lock:
                     if self._closed.is_set() or self._finished == revision or (self._epoch, self._revision) != (epoch, revision):
                         continue
@@ -504,7 +500,6 @@ class Realtime:
             if active:
                 deadlines.append(active.started + RESPONSE_LIMIT)
             try:
-                # Every state change also queues None, so with no deadline pending the loop can block.
                 message = self._inbox.get(timeout=max(0, min(deadlines) - time.monotonic()) if deadlines else None)
             except queue.Empty:
                 continue
@@ -601,6 +596,6 @@ class Realtime:
                     raise ProviderError("response_failed")
                 yield from parsed(active, "", final=True)
                 previous = goal[:400] + "\n" + active.answer[:600] if mode in ("ask", "guide") else ""
-                if not (mode == "act" and active.parser.failed):  # the turn asks again on the line that failed
+                if not (mode == "act" and active.parser.failed):
                     yield Say("", True, seq, revision)
                 active = None

@@ -1,4 +1,3 @@
-"""Starts her voice, and builds it again when its character, model or engine changes."""
 import threading
 
 from daemon.optional import start_optional
@@ -16,7 +15,6 @@ from voice.voice_provider import (ENGINE_INFO, SERVICES, NoVoice, EngineVoice, g
 
 
 def use_voice(server, args, cid):
-    """Makes cid's provider the voice; a failed build leaves the lines text only and "speech" in server.degraded."""
     server.voice_kind = None
 
     def build():
@@ -29,7 +27,7 @@ def use_voice(server, args, cid):
             server.voice = NoVoice(str(error))
             server.degraded.append("speech")
             return
-        if remote and token is None and kind == "gsv_remote":  # the other interfaces may run without a token
+        if remote and token is None and kind == "gsv_remote":
             server.errors.record("tts_token_missing", "no TTS token saved; set it in 设置 or run tools/tts_token.py ensure")
         server.voice = make_provider(args, server.bindings, cid, server.registry.epoch, token,
                                      models=server.breeze_models, tuning=server.voice_tuning, muted=server.muted,
@@ -44,7 +42,7 @@ def use_voice(server, args, cid):
             relay.gain = lambda: speech_gain(server.voice_volume,
                                              server.voice_tuning.get(server.character)["loudness_db"])
     if not start_optional(server, "speech", build):
-        server.voice = NoVoice(START_FAILED)  # text-only, as without --tts-url
+        server.voice = NoVoice(START_FAILED)
     server.speech, server.tts_ensurer = server.voice.relay(), server.voice.ensurer
     if isinstance(server.voice, EngineVoice):
         threading.Thread(target=__import__, args=("voice.postprocess",), name="voice-import", daemon=True).start()
@@ -77,12 +75,10 @@ def start(server, args, secret_store):
     server.tts_credentials = {service: TtsCredential(getattr(args, f"{service}_token_file")
                                                      or paths.TTS_TOKEN_FILE.with_name(f"{service}-token"), secret_store)
                               for service in SERVICES.values()}
-    # also with the plug-in off, so a slow machine can say so before voice is turned on
     server.voice_speed = voice_speed(args, state_dir)
     server.breeze_models = BreezeModels(paths.local_support_dir(state_dir),
                                         lambda: saved_value(args.privacy_config, "voice_model_source"),
                                         on_current=lambda path: follow_breeze_model(server, path))
-    # managed under any engine; the gsv_cpp provider gets this same object
     server.gsv_base = gsv_base(args)
     if not voice_on:
         server.voice = NoVoice(PLUGIN_OFF)

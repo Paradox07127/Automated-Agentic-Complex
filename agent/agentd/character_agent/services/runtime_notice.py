@@ -1,5 +1,3 @@
-"""The `/feed` `runtime` notice: {revision}, published when what GET /character/runtime answers has changed, so pages
-read it again instead of polling it."""
 import hashlib
 import json
 import logging
@@ -10,7 +8,7 @@ LOG = logging.getLogger(__name__)
 
 class RuntimeNotice:
     def __init__(self, snapshot, publish):
-        self.snapshot, self.publish = snapshot, publish  # () -> the route's reply; (event, data) -> feed item
+        self.snapshot, self.publish = snapshot, publish
         self.lock = threading.Lock()
         self.digest = None
         self.revision = 0
@@ -18,7 +16,6 @@ class RuntimeNotice:
         self.worker = None
 
     def check(self):
-        """Publishes the next revision when the snapshot differs from the last one compared."""
         value = self.snapshot()
         digest = hashlib.sha256(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()
         with self.lock:
@@ -30,7 +27,6 @@ class RuntimeNotice:
             self.publish("runtime", {"revision": self.revision})
 
     def poke(self):
-        """Checks on a thread of its own and returns at once; pokes while it checks make it check once more."""
         with self.lock:
             self.dirty = True
             if self.worker is not None:

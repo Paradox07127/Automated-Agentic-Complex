@@ -32,22 +32,18 @@ from infra.platform import lock_file, long_path, machine_memory, own_memory, pla
 from motion.zip_import import AUDIO, Failure, fail
 from motion_tool import Progress, content_module, now
 
-# Each stage's share of the progress bar.
 STAGES = (("read", .15), ("textures", .25), ("motions", .4), ("package", .2))
 SCHEMA = "endfield-model-import/v1"
 SOURCE = "source.zip"
 MODELS = (".pmx", ".vrm", ".glb", ".gltf", ".fbx")
 SINGLE = {SUFFIX: "package", **dict.fromkeys(MODELS, "model"), ".vmd": "dance", **dict.fromkeys(AUDIO, "dance"), ".bvh": "motion", ".vrma": "motion"}
 ARCHIVES = (".rar", ".7z", ".lzh", ".tar", ".gz")
-SECONDS = dict(inspect=300, build=1800, rebuild=1800)  # how long a command may take
+SECONDS = dict(inspect=300, build=1800, rebuild=1800)
 MAX_MEMORY = 12 * 1024**3  # bytes; at most 3/4 of the machine's
 # The model's own text in a report: characters of a name and of a longer text, items of a list.
 NAME, TEXT, ITEMS = 200, 2000, 200
-# The importer's codes about a picture; their detail names it.
 TEXTURE = ("image", "image_format", "external_image", "images_too_large")
-# What a reader raises for a file it cannot make sense of.
 BAD_FILE = (ValueError, LookupError, TypeError, AttributeError, ArithmeticError)
-# Names Windows keeps for devices, which no directory can have.
 DEVICES = re.compile("con|prn|aux|nul|com[0-9]|lpt[0-9]")
 CARD = dict(identity="", personality="", relationship="", knowledge=dict(knows="", does_not_know=""), tone_rules=[], catchphrases=[], do_dont=[], examples=[],
             post_history_instructions="")
@@ -78,7 +74,6 @@ Held = namedtuple("Held", "kind models member also bytes", defaults=([], None, [
 
 
 def inventory(path):
-    """{name: bytes} of the files in a folder or ZIP model_import.source reads: no hidden ones, no links."""
     source = content_module("model_import.source"); found = {}
     if path.is_dir():
         for top, folders, names in os.walk(path):
@@ -93,10 +88,7 @@ def inventory(path):
 
 
 def contained(path, names):
-    """The kinds of import whose tool finds its files among names, those of the folder or ZIP path, the preferred
-    first."""
     suffixes, folder, mod = {PurePosixPath(name).suffix.lower() for name in names}, path.is_dir(), content_module("efmi_mod")
-    # character_tool takes the packages right in a folder, outfit_tool a folder with a mod in it; neither opens a ZIP.
     package = folder and any("/" not in name and name.lower().endswith(SUFFIX) for name in names)
     outfit = folder and any(mod.loaded_ini(PurePosixPath(name).name) and not any(map(mod.excluded, PurePosixPath(name).parts)) for name in names)
     return [kind for kind, found in (("package", package), ("model", suffixes.intersection(MODELS)), ("dance", ".vmd" in suffixes), ("outfit", outfit)) if found]
@@ -117,16 +109,13 @@ def holds(path, member=None):
     motion = False
     for name in files.models if member is None else [member]:
         body, moves = carries(files, name); motion |= moves
-        # motion_tool reads such a file alone, not in a folder or ZIP.
         if body or member is not None: return Held(kind, files.models, name, also + ["motion"] * (moves and single), sum(names.values()) if path.is_dir() else path.stat().st_size)
-        # A Source counts what it read against one import's limit.
         files.sizes.clear()
     if motion and single: return Held("motion")
     fail("unsupported_model:" + ("motion" if motion else "no_mesh"), path.name)
 
 
 def carries(files, member):
-    """(whether a model file has a body, whether it has a motion)."""
     suffix = PurePosixPath(member).suffix.lower()
     if suffix not in (".glb", ".gltf", ".fbx"): return True, False
     try: doc = (content_module("model_import.fbx").document(files.file(member)) if suffix == ".fbx" else content_module("model_import.glb").document(files, member))["json"]
@@ -135,7 +124,6 @@ def carries(files, member):
 
 
 def about(files, member):
-    """(vrm1 or vrm0, the Info) of a VRM file, which may have bad bones, meshes and textures."""
     vrm = content_module("model_import.vrm"); source = content_module("model_import.glb").document(files, member); doc = source["json"]; found = doc.get("extensions", {}); modern = "VRMC_vrm" in found
     bare = dict(source, json=dict({key: doc[key] for key in ("images", "textures", "bufferViews") if key in doc}, nodes=[], extensions={}))
     meta = found["VRMC_vrm" if modern else "VRM"].get("meta", {})
@@ -144,7 +132,6 @@ def about(files, member):
 
 
 def kinds(model):
-    """The kinds of piece (model_import.kit) model has."""
     parts = content_module("model_import.parts")
     return {parts.KINDS[kind] for decision in parts.decide(model) for kind in set(decision.kinds.tolist())}
 
@@ -155,14 +142,11 @@ def lent(package):
     if not package.render_enabled: return "no_body", set(), 0
     source, manifest = (read_json(package.resolve(package.native_entry[key])) for key in ("source", "actor_archive"))
     with merged_entries(package, {row["file"] for row in manifest["clips"]}) as entries:
-        # The storage forms model_import.build.move_clips refuses.
         old = any("base" in document or document.get("curves") for document in (json.loads(bytes(data)) for data in entries.values())); count = len(entries)
     return "clip" if old else None, set(content_module("model_import.kit").borrowed(source)), count
 
 
 def bases(library, wanted, current):
-    """(a row for each installed character as the base of a model with the kinds of piece wanted, the id of the one to
-    start with: current, else the library's default, else the usable one with the most motions, else None)."""
     snapshot = library.snapshot(); rows, motions = [], {}
     for entry in snapshot["characters"]:
         name, lacks = entry["id"], []
@@ -176,14 +160,11 @@ def bases(library, wanted, current):
     return rows, current if current in usable else max(usable, key=motions.get, default=None)
 
 
-# What the run made and a failed one deletes; ENDING is taken by the thread that says how the run ends.
 MADE, ENDING = [], threading.Lock()
 
 
 @contextmanager
 def working(scratch):
-    """A new directory in scratch, which also takes every temporary file of the block; a failed block deletes it. clean
-    leaves it alone while the block runs."""
     scratch = Path(long_path(scratch.resolve())); scratch.mkdir(parents=True, exist_ok=True)
     folder, before = Path(tempfile.mkdtemp(prefix=WORK, dir=scratch)), tempfile.tempdir; MADE.append(folder)
     try:
@@ -211,7 +192,6 @@ def watch(seconds, done):
         else: continue
         with ENDING:
             if done.is_set(): return
-            # The command still runs and may write a file meanwhile.
             for _ in range(5):
                 for folder in MADE: shutil.rmtree(folder, ignore_errors=True)
             told("unsupported_model:" + why[0], why[1])
@@ -246,7 +226,7 @@ def inspected(args, folder):
     model, info, wanted, files = None, None, set(), opened(path)
     if out["format"] == "vrm":
         try: out["format"], info = about(files, member)
-        except BAD_FILE: pass  # load names what is wrong
+        except BAD_FILE: pass
     try:
         model = load(files, member); info = model.info
         content_module("model_import.chains").grow(model)
@@ -272,7 +252,6 @@ def inspected(args, folder):
 
 
 def new_id(library, name):
-    """An id for a character called name that no installed character, alias or directory of the library has."""
     stem = re.sub("[^a-z0-9]+", "", name.lower())[:32]
     if not re.search("[a-z]", stem) or DEVICES.fullmatch(stem): stem = "model_%08x" % zlib.crc32(name.encode())
     used, n, found = taken(library), 1, stem
@@ -281,25 +260,20 @@ def new_id(library, name):
 
 
 def taken(library):
-    """Every id a new character cannot have; the library still keeps the imports of some uninstalled ones."""
     snapshot = library.snapshot(); installed, _ = library._survivors(snapshot, None)
     return {name for package in installed for name in (package.id, *package.aliases)} | {row["id"] for row in snapshot["unread"] if isinstance(row, dict) and isinstance(row.get("id"), str)} | \
         {path.name for top in ("packages", "user") if (library.root / top).is_dir() for path in (library.root / top).iterdir()}
 
 
 def convert(library, args, folder, source, member, name, base, character, version, replaces=None):
-    """Write the package of the model file member of source to args.out, and in the run's directory folder what it was
-    made from with the index install keeps; replaces: the catalog name of the package file this one is to replace."""
     progress = Progress().span(STAGES); progress("read", 0)
     if args.out.exists(): fail("output_already_exists", args.out)
     installed = library.package(base)
     if installed is None: fail("missing_base", base)
-    # The base's own package file: the user's imports on it stay with it.
     package = Package(installed.path); reason, lends, _ = lent(package)
     if reason is not None: fail("unsupported_base:" + reason, base)
     keep = folder / "model"; keep.mkdir()
     files = opened(source); model = load(files, member)
-    # build.write grows them too, which changes nothing in a model that has them.
     content_module("model_import.chains").grow(model); lacks = kinds(model) - lends
     if lacks: fail("unsupported_base:no_material", ",".join(sorted(lacks)))
     # Every file the model took; its names may be none a directory of this system can hold.

@@ -11,7 +11,7 @@ from infra.settings_generated import SETTINGS
 
 SPECS = {entry["key"]: entry for entry in SETTINGS}
 _KINDS = ("window_text", "page_text", "screenshots", "typed_text", "agent_sessions")
-SIGNED_KINDS = (_KINDS, (*_KINDS, "background_screenshots"))  # the kinds earlier versions signed
+SIGNED_KINDS = (_KINDS, (*_KINDS, "background_screenshots"))
 PAUSE_MAX = 1440  # minutes the user's observation pause may last
 SETTLED_NS = 3 * 10**9  # a write this long after the file's last one always moves its mtime, on FAT32 too (2 s)
 _PARSED = {}  # path -> (bytes, body, _stamp or None) of its last good read; callers only read the body
@@ -48,7 +48,6 @@ def _saved(path):
 
 
 def setting(body, key):
-    """config.json body's value of key, the table's default when it lacks the key or holds one its control cannot take."""
     spec, value = SPECS[key], body.get(key)
     # an unknown provider must fail in the registry: the default would send media to, and may bill, another model
     if key == "live_provider" and key in body:
@@ -79,7 +78,6 @@ def saved_switch(path, key):
 
 
 def read_consent(path, capabilities):
-    """The saved (permissions, level) within capabilities; OSError, ValueError or TypeError when the file is unreadable."""
     if path is None:
         return dict(capabilities), "focused"
     body = _saved(path)
@@ -105,13 +103,11 @@ def delete_stored_since(db, cutoff):
 
 
 def scope_signature(permissions, level):
-    """What stored observations are kept under, in memory_settings' `observation_permission_signature`."""
     return digest([sorted(kind for kind, on in permissions.items() if on), level])
 
 
 @functools.cache
 def _signed_scopes():
-    """{signature: (granted kinds, level)}, in today's form and in each earlier version's."""
     scopes = {}
     for level, *on in itertools.product(SPECS["screen_context_level"]["options"], *((False, True),) * len(SIGNED_KINDS[1])):
         granted = frozenset(kind for kind, kept in zip(SIGNED_KINDS[1], on) if kept)
@@ -127,14 +123,13 @@ def stored_grants(stored):
 
 
 def same_scope(stored, permissions, level):
-    """Whether going from the stored scope to these grants revokes nothing, as ConsentPolicy.snapshot counts it."""
     granted, kept_level = stored_grants(stored)
     return granted is not None and all(permissions.get(kind) for kind in granted) \
         and not (kept_level == "window" and level != "window")
 
 
 def forget_rescoped(memory, scope):
-    """scope: (permissions, level); None deletes whatever the stored scope."""
+    """scope None deletes whatever the stored scope."""
     if scope is not None:
         stored = memory.setting("observation_permission_signature")
         if stored is None or same_scope(stored, *scope):
@@ -151,12 +146,12 @@ class ConsentPolicy:
         self.applying = threading.RLock()  # sync_privacy holds it from pending() to applied()
         self.permissions = None
         self.level = None
-        self.readable = True  # whether the last read of the file succeeded
-        self.unread_at_start = False  # set at startup: config.json was absent, unreadable or the shell's defaults for one
-        self.startup_owed = False  # startup_privacy's own read failed: the first sync that reads deletes what it would have
+        self.readable = True
+        self.unread_at_start = False
+        self.startup_owed = False
         self.epoch = 0
         self.revoked = set()
-        self.revoked_at = {}  # kind -> how many times it has been revoked; applied() settles only the revocations pending() read
+        self.revoked_at = {}
 
     def snapshot(self):
         # Read under the lock: a slower old read cannot overwrite a newer revocation.
@@ -165,17 +160,14 @@ class ConsentPolicy:
             try:
                 permissions, level = read_consent(self.path(), capabilities)
             except (OSError, ValueError, TypeError):
-                # nothing is shared while unreadable, and nothing revoked: the next good read compares with the last one
                 if self.readable:
                     self.epoch += 1
                     self.readable = False
                 return dict.fromkeys(capabilities, False), self.epoch
-            # The first read revokes nothing: startup_privacy covers what was turned off while agentd was stopped.
             before = permissions if self.permissions is None else self.permissions
             if permissions != self.permissions or level != self.level or not self.readable:
                 revoked = {k for k in before if before[k] and not permissions[k]} \
                     | ({"window_text"} if self.level == "window" and level != "window" else set())
-                # Sharing more keeps the epoch, so what is stored stays readable; only a narrowing hides it.
                 if revoked or self.permissions is None or not self.readable:
                     self.epoch += 1
                 self._revoke(revoked)
@@ -195,17 +187,14 @@ class ConsentPolicy:
             self.revoked_at[kind] = self.revoked_at.get(kind, 0) + 1
 
     def pending(self):
-        """The kinds and how often each was revoked when read; they stay queued until applied."""
         with self.lock:
             return set(self.revoked), {kind: self.revoked_at[kind] for kind in self.revoked}
 
     def applied(self, kinds, read):
-        """One revoked again since pending read it stays queued."""
         with self.lock:
             self.revoked -= {kind for kind in kinds if self.revoked_at.get(kind) == read.get(kind)}
 
     def revoke(self, kinds):
-        """A save's own revocation: a file poll could miss a quick off/on."""
         with self.lock:
             if kinds:
                 self.epoch += 1

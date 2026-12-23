@@ -1,8 +1,3 @@
-"""C8 runner for an Agent Client Protocol (v1) agent over stdio, and what it shares with the Claude Code runner.
-
-Agentic Complex's tools reach the agent through tool_bridge.py; the agent gets no fs or terminal capability. With
-config native_tools it keeps its own tools and the user's own configuration and works in config workspace_dir, and every
-permission request except those for the bridge's own tools goes to agentd. Without them each one is rejected."""
 import asyncio
 import json
 import os
@@ -18,17 +13,14 @@ from character_agent.harness.tool_bridge import BridgeServer, error_result
 from character_agent.harness.transport import EFFORT_LEVELS, classify_failure, history_prompt
 from infra.platform import stop_own_group
 
-# auth.terminal: agents list their terminal sign-in commands, which KernelLogin runs.
 INITIALIZE = {"protocolVersion": 1, "clientInfo": CLIENT_INFO, "clientCapabilities": {
     "fs": {"readTextFile": False, "writeTextFile": False}, "terminal": False, "auth": {"terminal": True}}}
 SERVER = "agentic_complex"
 TOOL_PREFIX = f"mcp__{SERVER}__"
-# web_access -> Claude Code's own web tools a native turn turns off (claude_runner's CLI flag, claude-agent-acp's _meta).
 WEB_DISALLOWED = {"off": ("WebSearch", "WebFetch"), "search": ("WebFetch",), "search_and_fetch": ()}
 
 
 def full_prompt(message):
-    """The query's prompt after its history. An answered ask_user is restated: no tool result can be replayed."""
     prompt, pending = message["prompt"], message.get("ask_user_result")
     if pending:
         question, answer = (json.dumps(pending[key], ensure_ascii=False).replace("</", "<\\/")
@@ -56,7 +48,6 @@ def result_usage(usage):
 
 
 def selects(options, category):
-    """Each select option of this category as (id, current value, its values with groups flattened)."""
     return [(option["id"], option.get("currentValue"),
              [value for entry in option["options"] for value in (entry["options"] if "group" in entry else [entry])])
             for option in options or [] if option.get("category") == category and option.get("type") == "select"]
@@ -73,7 +64,6 @@ def select_option(options, category, value):
 
 
 def nearest_effort(options, effort):
-    """The offered thought_level value nearest to effort in EFFORT_LEVELS, the higher one on a tie; else effort."""
     offered = {v["value"] for _, _, values in selects(options, "thought_level") for v in values} & set(EFFORT_LEVELS)
     rank = EFFORT_LEVELS.index
     return min(offered, key=lambda level: (abs(rank(level) - rank(effort)), -rank(level)), default=effort)
@@ -101,7 +91,6 @@ class AcpAgent(JsonRpcChild):
 
 
 class BridgedRunner(Runner):
-    """A runner whose native client heads its own tree and reaches the init's tools through a BridgeServer."""
     def __init__(self):
         super().__init__()
         self.session_id = None
@@ -159,8 +148,7 @@ class AcpRunner(BridgedRunner):
         self.init_reply = None
 
     def stdin_closed(self):
-        """Once a session exists the end of stdin is a plain close, so the agent still gets session/close instead of
-        a SIGTERM to the whole process group."""
+        """A plain close, so the agent still gets session/close instead of a SIGTERM to the whole process group."""
         if not self.ready_sent:
             stop_own_group()
 
@@ -180,7 +168,6 @@ class AcpRunner(BridgedRunner):
         capability = session_capabilities.get("systemPrompt")
         params = {"cwd": self.client.cwd, "mcpServers": [{"name": SERVER, "command": command, "args": args, "env": []}]}
         blocked = config.get("native_tools") and WEB_DISALLOWED[config.get("web_access", "off")]
-        # claude-agent-acp takes them as its options; another agent ignores the key.
         meta = {**(config.get("session_meta") or {}),
                 **({"claudeCode": {"options": {"disallowedTools": list(blocked)}}} if blocked else {})}
         if meta:
@@ -251,13 +238,11 @@ class AcpRunner(BridgedRunner):
         if run["cancelled"]:
             return outcome(None)
         kind, title = tool_call.get("kind"), tool_call.get("title") or ""
-        # The bridge's own tools carry their own product approvals; claude-agent-acp names them TOOL_PREFIX + tool with
-        # no kind. The title is the agent's display text, so an execute or edit request is never matched by it.
+        # The title is the agent's display text, so an execute or edit request is never matched by it.
         if allow and kind in (None, "other") and title.startswith(TOOL_PREFIX) and \
                 title.removeprefix(TOOL_PREFIX) in self.allowed_names:
             return outcome(allow)
-        # Without native tools the agent has only Agentic Complex's, so a request for any other tool is refused unasked.
-        # ACP's fetch kind is external data (claude-agent-acp: WebSearch and WebFetch); its search kind is also local Grep and Glob.
+        # ACP's fetch kind is external data; its search kind is also local Grep and Glob.
         if not self.config.get("native_tools") or kind == "fetch" and self.config.get("web_access", "off") == "off":
             return outcome(reject)
         locations, raw_input = tool_call.get("locations"), tool_call.get("rawInput")
@@ -285,7 +270,6 @@ class AcpRunner(BridgedRunner):
         if kind == "agent_message_chunk" and update["content"].get("type") == "text":
             text = update["content"]["text"]
             run["text"].append(text)
-            # The whole reply is final_text, so every message streams as the final answer.
             fields = {"item_id": update.get("messageId") or run["id"] + ":text", "kind": "assistant_text",
                       "phase": "final"}
             if fields["item_id"] not in run["text_items"]:
@@ -296,7 +280,6 @@ class AcpRunner(BridgedRunner):
             call_id, title = update["toolCallId"], update.get("title") or ""
             if kind == "tool_call" and (update.get("name") in self.allowed_names or
                                         title.removeprefix(TOOL_PREFIX) in self.allowed_names):
-                # The bridge's own tools are reported by the transport's tool_request.
                 run["bridge_calls"].add(call_id)
             if call_id in run["bridge_calls"]:
                 return
@@ -316,11 +299,9 @@ class AcpRunner(BridgedRunner):
                 {"text": entry["content"], "status": entry.get("status") or "pending"} for entry in update["entries"]]})
 
     def agent_exited(self, code):
-        # During startup the failed request reports it; during a run, run() does.
         if self.shutdown or self.active:
             return
         if not self.ready_sent:
-            # A prewarmed agent that exits before its first init takes the runner with it, so the next query starts both.
             if self.init_reply is not None and self.bridge is None:
                 self._accept({"type": "close"})
             return

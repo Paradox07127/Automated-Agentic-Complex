@@ -1,4 +1,3 @@
-"""File copies that share storage where the file system can, and file digests."""
 import hashlib
 from pathlib import Path
 import shutil

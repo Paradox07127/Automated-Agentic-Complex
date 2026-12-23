@@ -1,4 +1,3 @@
-"""Fast judge: state text + questions -> answers with probabilities; every call logged."""
 import secrets
 import threading
 import time
@@ -27,7 +26,6 @@ def _valid(q, answer):
 
 
 class RulesBackend:
-    """rules: question id -> fn(state, question) -> (value, prob)."""
     name = "rules"
 
     def __init__(self, rules):
@@ -45,7 +43,7 @@ class Judge:
         self._lock = threading.Lock()
         self._log_epoch = 0
         self.log = PrunedLog(log_path, clock)
-        self.on_decision = None  # callable(kind, attrs, key, status="ok")
+        self.on_decision = None
 
     def ask(self, state, questions, key=None, valid=lambda: True):
         """The answers, or None when the backend fails or answers out of form: the caller skips its decision."""
@@ -58,7 +56,7 @@ class Judge:
             if not (isinstance(answers, list) and len(answers) == len(questions)
                     and all(isinstance(a, dict) and _valid(q, a) for q, a in zip(questions, answers))):
                 raise ValueError("invalid_answers")
-        except Exception as e:  # any backend failure skips the decision
+        except Exception as e:
             failure_reason, answers = trace_failure_reason(e), []
             error = f"{type(e).__name__}: {failure_reason}"
         result = {"judge_id": secrets.token_hex(8),
@@ -80,7 +78,6 @@ class Judge:
         self._write({"ts": self.clock(), "judge_id": judge_id, "feedback": label, "source": "user"})
 
     def truncate_log(self):
-        """False without a log file."""
         with self._lock:
             if not self.log.truncate():
                 return False
@@ -109,7 +106,6 @@ class Judge:
             metadata = list(windows(row))
             key = {"bundle_ids": "bundle_id", "app_names": "app", "domains": "url_host",
                    "title_patterns": "title"}.get(field)
-            # a row naming no window stays
             keep = not any(hides(window) or key is not None and key not in window for window in metadata)
             if not keep:
                 removed.add(row.get("judge_id"))

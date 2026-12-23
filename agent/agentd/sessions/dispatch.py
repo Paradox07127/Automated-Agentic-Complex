@@ -1,4 +1,3 @@
-"""Dispatch card: allowing it starts an own session."""
 import secrets
 import threading
 import time
@@ -18,14 +17,12 @@ HEADLINES = {"zh-Hans": {"dispatch_closed": "派给 {target} 的活过期了，�
 class Dispatcher:
     def __init__(self, broker, sessions=None):
         self.broker = broker
-        self.sessions = sessions  # SessionManager; its turns announce the result
+        self.sessions = sessions
         self.tasks = None  # TaskLedger; None keeps no task rows
         self.window = WINDOWS["dispatch"]
 
     def propose(self, target, cwd, prompt, source="text", utterance=None, cwd_from=None, verify_cmd=None,
                 title=None, requested_by=None):
-        """Open the card; the task runs only after an explicit allow on it. utterance: the recognized speech the command
-        came from. cwd_from: {"source": "explicit"} or {"source": "focus", "display_session", "state"}."""
         verify_cmd = check_verify("workspace_write", verify_cmd)
         dispatch_id = secrets.token_hex(6)
         request = self.broker.open("agentd", dispatch_id, target, tool_summary=prompt, kind="dispatch",
@@ -41,7 +38,7 @@ class Dispatcher:
             try:
                 self.tasks.create(request.request_id, target, cwd, title if title is not None else title_of(prompt),
                                   "read_only", verify_cmd, requested_by=requested_by)
-            except Exception:  # no task and no waiter: an allow on the card would start nothing
+            except Exception:
                 self.broker._cancel(lambda r: r.request_id == request.request_id, "task_not_created")
                 raise
         self.broker.report("dispatch.proposed", {"request_id": request.request_id, "target": target, "source": source},
@@ -60,12 +57,12 @@ class Dispatcher:
                 self._announce("dispatch_closed", "P2", target, cwd, request)
             elif decision == "deny":
                 self._task(request, "denied")
-            elif request.status == "cancelled":  # shutdown or reset retired the card
+            elif request.status == "cancelled":
                 self._task(request, "cancelled", result={"reason": request.ended_by})
             return
         approved = {"mode": mode, "verify_cmd": request.dispatch["verify_cmd"]}
         try:
-            check_verify(mode, approved["verify_cmd"])  # the mode chosen on the card may allow less
+            check_verify(mode, approved["verify_cmd"])
         except ValueError:
             approved.update(verify_cmd=None, result={"reason": "verify_rejected"})
         self._task(request, "approved", **approved)
@@ -74,7 +71,7 @@ class Dispatcher:
         except Exception as error:
             try:
                 self._task(request, "cancelled", result={"reason": "start_failed"})
-            except ValueError:  # create() already cancelled it with the reason it did not start
+            except ValueError:
                 pass
             self.broker.report("dispatch.failed", {"request_id": request.request_id, "error": type(error).__name__},
                                request.request_id)

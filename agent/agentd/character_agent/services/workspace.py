@@ -1,5 +1,4 @@
-"""Scoped text workspaces and checked artifacts of character runs. The UI creates scopes, model tools only take their ids,
-and all text bound for a model goes through egress."""
+"""The UI creates scopes, model tools only take their ids."""
 import csv
 import hashlib
 import io
@@ -47,7 +46,7 @@ WORKSPACE_SCHEMA = '''
 '''
 MAX_BYTES = 1024 * 1024
 MAX_TEXT = 32000
-RUN_ARTIFACTS = 12  # as many as a delivery lists
+RUN_ARTIFACTS = 12
 
 
 class WorkspaceError(ValueError):
@@ -71,7 +70,6 @@ def _is_env_file(path):
 
 
 def _is_text_file(path):
-    """True when a regular file fits within MAX_BYTES and decodes as UTF-8 without null bytes."""
     try:
         if not path.is_file():
             return False
@@ -103,14 +101,12 @@ def _unsupported():
 
 
 def _text_path(value):
-    """_relative of a file the model writes as text."""
     path = _relative(value)
     if PurePosixPath(path).suffix.lower() in BINARY_SUFFIXES: raise _unsupported()
     return path
 
 
 def _resolve(root, relative):
-    """root joined with a POSIX relative path; refuses a location that resolves outside root."""
     base = Path(root).resolve()
     path = base.joinpath(*PurePosixPath(relative).parts).resolve()
     if not path.is_relative_to(base):
@@ -119,7 +115,6 @@ def _resolve(root, relative):
 
 
 def _create(path, data):
-    """Writes data durably to a new file only the user can read; fails if path exists."""
     with open(path, 'xb', opener=lambda name, flags: os.open(name, flags, 0o600)) as stream:
         stream.write(data); stream.flush(); os.fsync(stream.fileno())
 
@@ -269,7 +264,6 @@ class WorkspaceService:
             self.db.close()
 
     def create_scope(self, roots=(), output_root=None, *, files=()):
-        """A grant of the folders roots, or of dropped files and folders, which ends after a day."""
         if len(roots) > 16 or not roots and not files:
             raise WorkspaceError('invalid_roots')
         if len(files) > 16:
@@ -323,13 +317,11 @@ class WorkspaceService:
         return data
 
     def create_output_scope(self):
-        """A scope of only an output directory of the app's own, made by the first write: for work given no folder."""
         scope_id = secrets.token_hex(16)
         # Joined, not resolved: validate_scope refuses it once any part under the state directory is a link.
         return self._add_scope(scope_id, 'output', [], [], self.directory.resolve() / 'job-outputs' / scope_id, None)
 
     def discard_output_scope(self, scope_id):
-        """Removes an output scope no job came to hold."""
         with self.lock:
             self.db.execute("DELETE FROM scopes WHERE id=? AND json_extract(data,'$.kind')='output'", (scope_id,)); self.db.commit()
 
@@ -341,7 +333,6 @@ class WorkspaceService:
             return value
 
     def list_scopes(self):
-        """Every live grant, newest first, then the 50 latest revoked or expired ones."""
         with self.lock:
             scopes = [self.get_scope(r[0]) for r in self.db.execute('SELECT id FROM scopes ORDER BY rowid DESC')]
         now, live, ended = self.clock(), [], []
@@ -362,7 +353,7 @@ class WorkspaceService:
         if scope.get('expires_at') is not None and self.clock() >= scope['expires_at']: raise WorkspaceError('scope_expired')
         output = scope['output']['path']
         directories = [*(root['path'] for root in scope['roots']), *(f['directory'] for f in scope.get('files', []))]
-        if scope.get('kind') == 'output':  # the app's own output directory may not be made yet
+        if scope.get('kind') == 'output':
             if Path(output).resolve() != Path(output):
                 raise WorkspaceError('path_not_allowed', 'The path resolves outside the selected directory')
         else: directories.append(output)
@@ -380,7 +371,6 @@ class WorkspaceService:
             raise WorkspaceError('run_cancelled')
 
     def set_expectations(self, run_id, expected):
-        """The artifacts run_id has to write; the request's checks are validated where it enters (routes validate_say)."""
         for artifact in expected['artifacts']: _text_path(artifact['path'])
         with self.lock:
             old = self.db.execute('SELECT data FROM expectations WHERE run_id=?', (run_id,)).fetchone()
@@ -399,7 +389,6 @@ class WorkspaceService:
         return self._run_folder(run_id) + '/' + _relative(relative)
 
     def output_folder(self, scope_id, run_id):
-        """The absolute directory run_id's artifacts go to."""
         return str(Path(self.get_scope(scope_id)['output']['path']) / self._run_folder(run_id))
 
     def _artifact(self, run_id, path):
@@ -416,8 +405,6 @@ class WorkspaceService:
 
     def write_artifact(self, scope_id, run_id, path, content, *, expected_version=None,
                        is_current=lambda: True, effect_id=None, previous_run_id=None):
-        """previous_run_id: the run this one continues; a first write of a path that run wrote, and nobody changed since,
-        is that artifact's next version."""
         path = _text_path(path)
         data = content.encode(); digest = _hash(data)
         if len(data) > MAX_BYTES: raise WorkspaceError('invalid_content')
@@ -438,7 +425,6 @@ class WorkspaceService:
                     return receipt
                 if previous['state'] != 'failed':
                     raise WorkspaceError('effect_unknown', 'Reconcile the prepared effect before retrying')
-                # A failed effect never wrote the target: try it again, keeping its receipt until the retry prepares.
             old = self._artifact(run_id, path)
             if old and old['scope_id'] != scope_id: raise WorkspaceError('scope_conflict')
             output = scope['output']
@@ -449,7 +435,6 @@ class WorkspaceService:
                 prior_relative = self._run_path(previous_run_id, path)
                 try: prior_hash = _read(output['path'], prior_relative)[1]
                 except WorkspaceError: prior_hash = None
-                # A previous version the user has since changed or removed is no longer one to restore.
                 if prior['scope_id'] != scope_id or prior_hash != prior['sha256']: prior = None
             if old:
                 _, current_hash = _read(output['path'], relative)
@@ -460,7 +445,6 @@ class WorkspaceService:
                     raise WorkspaceError('version_conflict', 'Read the artifact and pass its current expected_version')
             elif expected_version not in (None, 0, *((prior['version'],) if prior else ())): raise WorkspaceError('version_conflict')
             version = old['version'] + 1 if old else prior['version'] + 1 if prior else 1
-            # A continued artifact keeps the assertions registered on the version it continues.
             checks = old['checks'] if old else prior['checks'] if prior else '{}'
             receipt = {'artifact_id': old['id'] if old else secrets.token_hex(16), 'run_id': run_id,
                        'scope_id': scope_id, 'path': path, 'sha256': digest, 'version': version,
@@ -485,7 +469,6 @@ class WorkspaceService:
                 self.validate_scope(scope_id)
                 try:
                     if previous: self.db.execute('DELETE FROM effects WHERE id=?', (effect_id,))
-                    # reconcile() commits a continued artifact's receipt with the checks stored here.
                     self.db.execute('INSERT INTO effects VALUES (?,?,?,?,?)',
                                     (effect_id, run_id, operation, 'prepared', dump({**receipt, 'checks': checks}))); self.db.commit()
                 except BaseException:
@@ -526,7 +509,6 @@ class WorkspaceService:
         self.db.commit()
 
     def record_files(self, scope_id, run_id):
-        """Records what the kernel's own tools left in run_id's folder, up to RUN_ARTIFACTS in all; whether any was."""
         with self.lock:
             output = self.get_scope(scope_id)['output']['path']
             folder = Path(output) / self._run_folder(run_id)
@@ -549,7 +531,6 @@ class WorkspaceService:
             return recorded
 
     def reconcile(self, run_id):
-        """Commit the prepared effects whose file matches; the others stay unknown."""
         outcomes = []
         with self.lock:
             for row in self.db.execute('SELECT * FROM effects WHERE run_id=? AND state=?', (run_id, 'prepared')).fetchall():
@@ -575,7 +556,6 @@ class WorkspaceService:
                     'changed': digest != row['sha256'], 'truncated': len(text) > MAX_TEXT}
 
     def revert_artifact(self, run_id, path, *, scope_id, expected_version):
-        """Writes the kept previous version back as a new version."""
         path = _relative(path)
         with self.lock:
             row = self._artifact(run_id, path)
@@ -595,8 +575,6 @@ class WorkspaceService:
             return self._public(self._artifact(run_id, path))
 
     def _selected_file(self, scope, value):
-        """The scope's file at value: a dropped file by its own path, or a path under a selected folder, absolute or
-        relative to it."""
         if not value or '\x00' in value:
             raise WorkspaceError('invalid_path')
         path = Path(value)
@@ -614,8 +592,7 @@ class WorkspaceService:
         return next((candidate for candidate in candidates if candidate.exists()), candidates[0])
 
     def read_document(self, scope_id, path, first=None, last=None):
-        """Text of a PDF, Word, Excel or PowerPoint file in the scope; first and last pick 1-based pages, sheets or slides,
-        last defaulting to first and first to 1."""
+        """first and last: 1-based pages, sheets or slides."""
         from character_agent.services import documents
         target = self._selected_file(self.validate_scope(scope_id), path)
         pages = None if first is None and last is None else (first or 1, first if last is None else last)
@@ -651,7 +628,6 @@ class WorkspaceService:
                 specs = [assertions, *self._expected(run_id, path)]
                 try: text = _decode(data)
                 except WorkspaceError:
-                    # A file a kernel wrote with its own tools may be no text; then no assertion can hold.
                     if any(specs): raise
                 else:
                     findings.append({'check': 'nonempty', 'ok': bool(text.strip())})
@@ -675,7 +651,6 @@ class WorkspaceService:
             versions = {a['path']: a['version'] for a in artifacts}
             for row in self.db.execute('SELECT receipt FROM effects WHERE run_id=? AND state=?', (run_id, 'failed')):
                 receipt = json.loads(row['receipt'])
-                # A refused write no later write of that path has gone past.
                 if versions.get(receipt['path'], 0) < receipt['version']:
                     checks.append({'check': 'write_committed', 'path': receipt['path'], 'ok': False})
             expected = self.db.execute('SELECT data FROM expectations WHERE run_id=?', (run_id,)).fetchone()

@@ -1,4 +1,3 @@
-"""The local Claude Code CLI, Codex and ACP agents behind the shared product-facing stream contract."""
 from dataclasses import KW_ONLY, dataclass, field
 from pathlib import Path
 import sys
@@ -18,12 +17,9 @@ class LocalConfig(HarnessConfig):
     startup_timeout: float = STARTUP_TIMEOUT
     tool_timeout: float = TOOL_TIMEOUT
     auth_mode: str = "existing_login"
-    # With product_login, Agentic Complex's own profile directory of the CLI.
     native_home: str | None = None
     effort: str | None = None
-    # The runtime setting: which web tools of its own the kernel keeps on a native turn.
     web_access: str = "off"
-    # The directory the harness's own tools work in; native_tools False: the harness offers none of them.
     workspace_dir: str
     native_tools: bool
 
@@ -49,7 +45,6 @@ class CodexConfig(LocalConfig):
 
 
 class ManagedCodexSession(ManagedRunnerSession):
-    # Native threads are ephemeral. Keep the runner warm across normal chat pauses; the next runner receives saved history.
     IDLE_SECONDS = 900
     RUNNER = Path(__file__).with_name("codex_runner.py")
 
@@ -74,7 +69,7 @@ class ManagedAcpSession(ManagedRunnerSession):
     RUNNER = Path(__file__).with_name("acp_runner.py")
 
     def on_auth(self, ok):
-        """Whether the agent's login got a session start or a prompt through; the registry's own takes its place."""
+        pass
 
     def stream(self, *args, **kwargs):
         try:
@@ -83,7 +78,6 @@ class ManagedAcpSession(ManagedRunnerSession):
                     self.on_auth(True)
                 yield event
         except HarnessError as error:
-            # The agent may accept session/new and still reject session/prompt for its login.
             if error.code == "acp_auth_required":
                 self.on_auth(False)
                 self.close()

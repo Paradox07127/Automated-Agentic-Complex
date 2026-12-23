@@ -1,4 +1,3 @@
-"""EffectLedger: prepares and settles the character_effects journal in runs.sqlite; RunStore owns the table."""
 import json
 import time
 

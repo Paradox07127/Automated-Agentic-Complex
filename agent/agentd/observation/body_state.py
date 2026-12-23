@@ -1,9 +1,7 @@
-"""The renderer's latest body_state (POST /behavior/body_state): who holds her body and where she can go now."""
 import threading
 
 
 def settled(places):
-    """Her idle sway and her own way move walk and stage, which is nothing new."""
     return {k: v for k, v in places.items() if k not in ("walk", "stage")}
 
 
@@ -11,10 +9,9 @@ class BodyState:
     def __init__(self):
         self._lock = threading.Lock()
         self._state = None  # None before the first and once the renderer is lost
-        self._changes = 0  # of holder or blocks; a lost renderer counts too
+        self._changes = 0
 
     def update(self, state):
-        """Whether it says something new."""
         with self._lock:
             old, self._state = self._state, state
             moved = old is None or any(state[k] != old[k] for k in ("holder", "blocks"))
@@ -22,7 +19,6 @@ class BodyState:
             return moved or settled(state["places"]) != settled(old["places"])
 
     def lost(self, at_ms=None):
-        """at_ms: when the loss was seen; a body_state the renderer made after it stays."""
         with self._lock:
             if at_ms is not None and self._state is not None and self._state["at_ms"] > at_ms:
                 return

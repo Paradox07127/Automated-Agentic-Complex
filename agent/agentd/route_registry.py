@@ -44,14 +44,12 @@ TASK_UNDERSTANDING_PATH = re.compile(r"^/task-understanding/(?:seg-|hyp-)?[A-Za-
 STACK_COLLAPSE_PATH = re.compile(r"^/stack/cards/([^/]{1,256})/collapse$")
 PLUGIN_PATH = re.compile(r"^/plugins/([^/]{1,96})$")
 
-# server attribute names of the tokens a route accepts
 NONE = ()
 UI = ("ui_token",)
 HOOK = ("hook_token",)
 UI_EVENTS = ("ui_token", "events_token")
 INTEGRATION = ("integration_token",)
 
-# owner: the agentd module whose route() answers the route, or api.handler with the route's action
 SERVER = "api.handler"
 AGENT_HTTP = "character_agent.routes.http"
 OBSERVATION_HTTP = "character_agent.routes.observation_http"
@@ -76,7 +74,7 @@ INBOX = "api.inbox"
 STACK = "api.stack"
 
 
-PLUGIN_PREFIXES = {}  # route prefix -> the plug-ins that own it
+PLUGIN_PREFIXES = {}
 for entry in PLUGINS:
     for prefix in entry["agentd"]["routes"]:
         PLUGIN_PREFIXES.setdefault(prefix, []).append(entry["id"])
@@ -87,20 +85,20 @@ class Route:
     method: str
     path: str | re.Pattern
     tokens: tuple
-    ui_class: str  # protocol/ui-bridge/routes.json "class"
+    ui_class: str
     surfaces: tuple
-    templates: tuple = ()  # ":param" forms of a pattern path, one per alternation
+    templates: tuple = ()
     owner: str = SERVER
-    action: str | None = None  # the Handler method that answers an api.handler route; it gets the pattern's groups
-    request: str | None = None  # the body's schema under protocol/C6-agentd-api/schemas; parse_request checks it
-    response: str | None = None  # the JSON reply's schema under protocol/C6-agentd-api/schemas
+    action: str | None = None
+    request: str | None = None
+    response: str | None = None
     no_body: bool = False
     user_data: bool = False  # only reads, corrects or deletes what the user already stored: answers with its plug-in off
     observes: bool = False  # stores nothing while observation is paused; neutral too
     # Its write changes neither the settings nor the readiness of her runtime, so runtime_notice does not compare them.
     neutral: bool = False
-    needs_character: bool = False  # 409 no_character while the library has none
-    plugins: tuple = field(init=False)  # the owners of its longest listed prefix; it answers while any of them is on
+    needs_character: bool = False
+    plugins: tuple = field(init=False)
 
     def __post_init__(self):
         path = self.templates[0] if self.templates else self.path

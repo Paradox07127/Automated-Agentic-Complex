@@ -20,7 +20,6 @@ def _episode_json(episode):
 
 class EpisodesMixin:
     def _stored_episodes(self, read=False):
-        """With chat and the daily brief off, the store's, for this request alone; read: through the lists."""
         server = self.server
         if server.episodes is not None or server.memory is None:
             return server.episodes

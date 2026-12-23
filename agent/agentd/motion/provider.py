@@ -1,4 +1,3 @@
-"""The external motion generator contract, shared by Kimodo and compatible adapters."""
 import io
 import json
 import math
@@ -22,7 +21,7 @@ SOMA_NAMES = (
 )
 FOOT_NAMES = {"LeftFoot", "LeftToeBase", "RightFoot", "RightToeBase"}
 FPS = 30
-PARAMETERS = ("steps", "text_weight", "path_weight")  # what the user may set of how the service generates
+PARAMETERS = ("steps", "text_weight", "path_weight")
 DOCUMENT_TIMEOUT = 2.0  # s
 
 
@@ -48,17 +47,15 @@ class _MotionRedirect(urllib.request.HTTPRedirectHandler):
 
 class HttpMotionProvider:
     def __init__(self):
-        self._capabilities = {}  # service URL -> the capabilities its latest health declared
-        self._parameters = {}  # service URL -> the parameters its latest health declared
+        self._capabilities = {}
+        self._parameters = {}
         self._lock = threading.Lock()
 
     def capabilities(self, url):
-        """{effectors, max_seconds, segments}, those url's latest /v1/health declared."""
         with self._lock:
             return self._capabilities.get(url, {})
 
     def parameters(self, url):
-        """{steps, text_weight, path_weight: {min, max, default}}, those url's latest /v1/health declared."""
         with self._lock:
             return self._parameters.get(url, {})
 
@@ -94,11 +91,10 @@ class HttpMotionProvider:
         return raw
 
     def warm(self, url, token, timeout):
-        """POST /v1/warm: the service loads what its next generate needs; timeout: s."""
+        """timeout: s."""
         self._call(url, "/v1/warm", token, timeout, b"")
 
     def skeleton(self, url, token):
-        """The service's checked skeleton document."""
         doc = self._document(url, "/v1/skeleton", token)
         names, parents, neutral = (doc.get(key) for key in ("names", "parents", "neutral_joints"))
         feet, root = doc.get("foot_indices"), doc.get("root_idx", 0)

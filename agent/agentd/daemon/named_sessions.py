@@ -1,9 +1,7 @@
-"""The coding sessions she may name: consent, pause, blacklist and hidden ones decide."""
 from sessions.titles import clean as clean_title
 
 
 def session_judge(server):
-    """The registry snapshot and shown(row): whether consent, pause and blacklist let her name the session of row."""
     snapshot, titles, logs = server.registry.snapshot(), server.registry.titles(), server.session_logs
 
     def allowed(row):
@@ -16,7 +14,6 @@ def session_judge(server):
 
 
 def named_sessions(server, judged=None):
-    """judged: a session_judge result."""
     snapshot, shown = judged or session_judge(server)
     return {**snapshot, "sessions": [s for s in snapshot["sessions"] if shown(s)],
             "outcomes": [o for o in snapshot["outcomes"] if shown(o)]}

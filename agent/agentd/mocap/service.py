@@ -1,4 +1,3 @@
-"""Video motion capture through an external service: its client, the clips it made and the live follow."""
 from collections import deque
 from contextlib import contextmanager
 import importlib
@@ -20,7 +19,7 @@ KEPT = 8
 HEALTH_TIMEOUT = 3.0
 ANALYZE_TIMEOUT = 120.0
 LIVE_TIMEOUT = 10.0
-HEALTH_ENSURE = 30.0  # the settings page's test waits this long for a cold start, as the motion service's does
+HEALTH_ENSURE = 30.0
 MAX_CLIP_BYTES = 64 * 1024 * 1024
 MAX_HEALTH_BYTES = 64 * 1024
 MAX_FRAME_BYTES = 1024 * 1024
@@ -29,7 +28,7 @@ MAX_VIDEO_BYTES = 256 * 1024 * 1024
 ALLOWED_VIDEO_EXTS = {".mp4", ".mov", ".webm", ".mkv", ".avi"}
 MIN_SECONDS = 0.5
 MAX_SECONDS = 30.0
-CLEAR_TRIES = 5  # deletions of the clips a reset tries: another process (a scanner on Windows) may hold a file briefly
+CLEAR_TRIES = 5
 CLEAR_WAIT = 0.2  # s between two of them
 
 
@@ -45,20 +44,16 @@ def default_retarget(package, cache_dir):
 
 
 class MocapStore:
-    """The last KEPT clips as files root/<clip id>/{meta.json, keys.bin}: a clip runs to megabytes. A new
-    store removes the clips of the last run."""
-
     def __init__(self, root):
         self.root = Path(root)
-        self._clips = []  # clip ids, oldest first
+        self._clips = []
         self._lock = threading.Lock()
-        self.generation = 0  # bumped by clear(), so a capture begun before a reset keeps nothing
-        self.left = 0  # files the last clear() could not delete
+        self.generation = 0
+        self.left = 0
         shutil.rmtree(self.root, ignore_errors=True)
         self.root.mkdir(parents=True, exist_ok=True)
 
     def put(self, clip_id, meta_bytes, keys_bytes, *, generation):
-        """False, and nothing written, when clear() ran since `generation` was read."""
         with self._lock:
             if generation != self.generation:
                 return False
@@ -72,8 +67,6 @@ class MocapStore:
             return True
 
     def clear(self):
-        """POST /reset; a file still held after CLEAR_TRIES tries counts in left until the next start's store removes
-        it."""
         with self._lock:
             self.generation += 1
             self._clips.clear()
@@ -108,8 +101,6 @@ def _json_object(raw):
 
 
 def _live_answer(raw):
-    """A /v1/stream answer of the service: its error, or what _send_poses reads of a picture. Checked, since the user
-    may set up a service of their own."""
     frame = _json_object(raw)
     if "error" in frame:
         return frame
@@ -150,15 +141,12 @@ class _MocapRedirect(urllib.request.HTTPRedirectHandler):
 
 
 class MocapClient:
-    """Client of the external mocap server, mocap/server.py's contract."""
-
     def __init__(self):
         self._opener = urllib.request.build_opener(_MocapRedirect())
         # A service on this machine never goes through a proxy of the environment.
         self._direct = urllib.request.build_opener(urllib.request.ProxyHandler({}), _MocapRedirect())
 
     def _open(self, req, token, limit, timeout):
-        """(body of at most limit bytes, lower-cased headers) of req sent with the Bearer token."""
         if token:
             req.add_header("Authorization", f"Bearer {token}")
         try:
@@ -179,7 +167,6 @@ class MocapClient:
         return _json_object(self._open(req, token, MAX_HEALTH_BYTES, HEALTH_TIMEOUT)[0])
 
     def analyze(self, url, token, video_bytes, *, timeout=ANALYZE_TIMEOUT, **query):
-        """(the clip's npz bytes, the response's headers); query: engine, hands, face, max_seconds and ext."""
         req = urllib.request.Request(f"{url.rstrip('/')}/v1/analyze?{urlencode(query)}", data=video_bytes,
                                      headers={"Content-Type": "application/octet-stream"}, method="POST")
         return self._open(req, token, MAX_CLIP_BYTES, timeout)
@@ -207,8 +194,6 @@ def _is_finite_number(v):
 class MocapService:
     def __init__(self, settings, package, cache_dir, *, service_url=None, ensurer=None, installed=None,
                  retarget=default_retarget):
-        """package() -> the current character's installed Package; retarget(package, cache_dir) -> a MocapRetarget.
-        installed: the mocap.installed.Server used in place of service_url."""
         self.settings = settings
         self.package = package
         self.cache_dir = Path(cache_dir)
@@ -222,7 +207,6 @@ class MocapService:
         self._fit_lock = threading.Lock()
 
     def available(self):
-        """Whether there is a service to use: one installed here, or an address."""
         return self.service_url is not None if self.installed is None else self.installed.payload() is not None
 
     def close(self):
@@ -231,8 +215,6 @@ class MocapService:
 
     @contextmanager
     def _service(self, timeout=service_ensure.TIMEOUT):
-        """The service's base URL while the block runs, once it is up; ServiceError when there is none or it did not
-        start."""
         if not self.available():
             raise ServiceError("no_service")
         if self.installed is not None:
@@ -250,7 +232,6 @@ class MocapService:
     def _retarget_for(self, package):
         with self._fit_lock:
             if package.key not in self._retargets:
-                # Only the current package's: each switch or overlay change is a new key.
                 self._retargets = {package.key: self._retarget_factory(package, self.cache_dir)}
             return self._retargets[package.key]
 
@@ -275,7 +256,6 @@ class MocapService:
         }
 
     def capture_video(self, video_path, max_seconds=15.0, **given):
-        """The clip of a video, kept in store; given: options over the saved ones."""
         generation = self.store.generation
         path = Path(video_path).expanduser()
         if not path.is_file():
@@ -292,7 +272,7 @@ class MocapService:
 
         t0 = time.perf_counter()
         options = {**self.settings.public(), **given}
-        try:  # the character the capture started on, also after a switch meanwhile
+        try:
             package = self.package()
         except Exception as err:
             raise ServiceError("retarget_failed") from err
@@ -329,11 +309,6 @@ class MocapService:
         }
 
     def live_stream(self, ws):
-        """Follows the pictures of `ws`, a WebSocket of the shell, until either side closes it; the reason of a
-        failure, else None. A binary message is a picture as mocap/server.py's /v1/stream takes it; a text message sets
-        any of include_hands, include_face and anime_style for the pictures after it. Once the service has read a
-        picture, {"next": region} asks for that part of the one after it, which it reads while this one's pose is
-        fitted; then the pose follows, null while no person is found. A failure ends with {"error": reason}."""
         s = self.settings
         try:
             with self._service() as url:
@@ -348,7 +323,7 @@ class MocapService:
         s = self.settings
         live = {"include_hands": s.include_hands, "include_face": s.include_face, "anime_style": s.anime_style}
         reason = []
-        sent = deque()  # (when, options) of each picture the service has not answered
+        sent = deque()
         poses = threading.Thread(target=self._send_poses, args=(ws, upstream, sent, reason), name="mocap-live",
                                  daemon=True)
 
@@ -360,7 +335,7 @@ class MocapService:
             try:
                 options()
                 for message in ws:
-                    if ws.state is not State.OPEN:  # read from its buffer after the shell stopped following
+                    if ws.state is not State.OPEN:
                         break
                     if isinstance(message, str):
                         live.update(json.loads(message))
@@ -369,24 +344,22 @@ class MocapService:
                         sent.append((time.perf_counter(), dict(live)))
                         upstream.send(message)
             except ConnectionClosed:
-                pass  # of the shell, or of the service, which _send_poses reports
+                pass
         poses.join()
         return reason[0] if reason else None
 
     def _send_poses(self, ws, upstream, sent, reason):
-        """Until either side closes: each frame of `upstream` fitted to the current character and sent; a failure goes
-        to `reason` and ends `ws`."""
         from websockets.exceptions import ConnectionClosed
         from websockets.protocol import State
         key = state = None
-        timeout = ANALYZE_TIMEOUT  # of the first answer: the service may have its models to load
+        timeout = ANALYZE_TIMEOUT
         try:
             while True:
                 frame = _live_answer(upstream.recv(timeout=timeout))
                 timeout = LIVE_TIMEOUT
                 if "error" in frame:
                     raise ServiceError(f"http_{frame.get('status')}")
-                if not sent:  # an answer to no picture
+                if not sent:
                     raise ServiceError("invalid_response")
                 (t0, live), t_retarget0 = sent.popleft(), time.perf_counter()
                 ws.send(json.dumps({"next": frame["region"]}))
@@ -398,7 +371,7 @@ class MocapService:
                         if package.key != key or frame["new_person"]:
                             key, state = package.key, importlib.import_module(type(rt).__module__).LiveRetargetState()
                         pose = rt.step_live(frame, state, **live)
-                        if self.package().key != key:  # switched while it was fitted: a pose of the old skeleton
+                        if self.package().key != key:
                             pose = None
                 except Exception as err:
                     raise ServiceError("retarget_failed") from err

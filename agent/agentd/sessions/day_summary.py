@@ -1,4 +1,4 @@
-"""One day of agent work for the evening report: only names and numbers, never a command, a target or a title."""
+"""Only names and numbers, never a command, a target or a title."""
 import datetime
 import functools
 import json
@@ -11,7 +11,6 @@ from character.proactive import WAITING
 from sessions.registry import own_app_wait
 
 
-# Harness event ledger: <root>/<project key>/<local date>/<session>[.<writer>].jsonl.
 def parse(raw):
     try:
         record = json.loads(raw)
@@ -31,7 +30,6 @@ def parse(raw):
 
 @functools.lru_cache(maxsize=64)
 def project_root(cwd):
-    """The directory the harness names cwd's ledger folder after: a git worktree's main tree root, else cwd itself."""
     probe = Path(cwd)
     while not probe.is_dir() and probe != probe.parent:
         probe = probe.parent
@@ -59,7 +57,7 @@ def _entries(ledger_root, day):
 
 
 def summarize(ledger_root, day, registry_snapshot, own_sessions):
-    starts, gates = set(), {}  # (project, session id) started; (project, session id) -> (ts, n, passed) of its last gate
+    starts, gates = set(), {}
     done = failed = blocks = 0
     for project, entry, n in _entries(ledger_root, day):
         name, attrs = entry["event_name"], entry["attributes"]
@@ -70,7 +68,6 @@ def summarize(ledger_root, day, registry_snapshot, own_sessions):
         elif name == "agent.end":
             done, failed = (done + 1, failed) if attrs.get("state") == "done" else (done, failed + 1)
         elif name == "gate.result":
-            # A session may write several files; the latest timestamp wins, then the later line.
             last = (entry["ts"] or 0, n, attrs.get("outcome") != "fail")
             gates[session] = max(gates.get(session, last), last)
         elif name == "guard.block":

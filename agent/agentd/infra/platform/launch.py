@@ -47,7 +47,6 @@ _STRINGS_ENTRY = re.compile(r'^[ \t]*"?(CFBundleDisplayName|CFBundleName)"?[ \t]
 
 
 def _localized_names(resources):
-    """InfoPlist.loctable, else <lang>.lproj/InfoPlist.strings."""
     tables = []
     try:
         loctable = plistlib.loads((resources / "InfoPlist.loctable").read_bytes())

@@ -1,5 +1,4 @@
-"""Session-scoped client for Companion's native desktop executor, which checks the plug-ins and refusals, validates
-targets and snapshots and acts. The client never retries a denied or ambiguous action."""
+"""Never retries a denied or ambiguous action."""
 from collections import OrderedDict
 from contextlib import closing
 from dataclasses import dataclass
@@ -34,14 +33,14 @@ MAX_PID = 2147483647
 MAX_WINDOW_ID = 4294967295
 MAX_SCROLL = 600  # |delta_y|
 MAX_GOAL = 2000  # characters of a desktop_task goal
-MAX_STEPS = 30  # desktop_task max_actions
+MAX_STEPS = 30
 SHOW_TEXT = 40  # characters of desktop_show's text; the rest is cut
 WAIT_DEFAULT, WAIT_MAX = 30, 120  # seconds desktop_wait_user waits
 POLL = 0.7  # seconds between re-reads of the window while desktop_wait_user waits
 SETTLE = 0.4  # seconds from the user's press to the read, for the window to react
 TICK = 0.1  # seconds between checks that the run is still current
 ACTIONS = ("press", "set_value", "type", "click", "scroll", "key", "right_click", "double_click", "drag", "select", "insert_text")
-POINT_ACTIONS = ("click", "scroll", "right_click", "double_click", "drag")  # at an element they act at its center
+POINT_ACTIONS = ("click", "scroll", "right_click", "double_click", "drag")
 # key's names and modifiers: control.act's in protocol/C12-platform-helper/ops.json, whose refused_keys the helpers refuse
 KEYS = (*"abcdefghijklmnopqrstuvwxyz0123456789", "return", "escape", "tab", "space", "delete", "backspace", "up", "down", "left",
         "right", "home", "end", "pageup", "pagedown", *(f"f{n}" for n in range(1, 13)))
@@ -49,10 +48,8 @@ MODIFIERS = ("cmd", "ctrl", "alt", "shift")
 KEY_HELP = ("Modifiers held with key. Shortcuts use cmd on a Mac and ctrl on Windows; on Windows cmd is the Windows key, which is "
             "refused. Combinations that act outside the window (quit or switch apps, system search, task manager) are refused.")
 TOOL_NAMES = ("desktop_status", "desktop_observe", "desktop_act", "desktop_verify", "desktop_cancel")
-ACT_TOOLS = ("desktop_act", "desktop_verify")  # offered only while computer use is on
-GUIDE_TOOL_NAMES = ("desktop_show", "desktop_wait_user")  # agentd's own, on the guide; never sent to the shell
-# agentd's own desktop_observe flags, not in the model's schema: fresh, a whole tree rather than a diff against the last
-# read; watch_input, the shell counts the user's inputs (user_inputs) though the session may only read
+ACT_TOOLS = ("desktop_act", "desktop_verify")
+GUIDE_TOOL_NAMES = ("desktop_show", "desktop_wait_user")
 OWN_OBSERVE_FLAGS = ("fresh", "watch_input", "streaming")
 WINDOW_GONE = frozenset({"target_ambiguous", "target_changed"})
 USER_ACTED = ("The user just used their own mouse or keyboard, so your action may not have run; the tree is the window now. "
@@ -228,13 +225,11 @@ def validate(method, params, *, internal=False):
 
 
 def endpoint_path(value):
-    """--computer-control-socket as the client opens it. A pipe name is left alone: resolving a listening pipe opens it
-    as a client and raises."""
+    """A pipe name is left alone: resolving a listening pipe opens it as a client and raises."""
     return value if value[:len(PIPE_PREFIX)].lower() == PIPE_PREFIX else str(Path(value).expanduser().resolve())
 
 
 def control_token_path(socket_path):
-    r"""The per-launch auth token file: beside a Unix socket, or %LOCALAPPDATA%\Agentic Complex\run\<pipe_name>.token."""
     if socket_path[:len(PIPE_PREFIX)].lower() == PIPE_PREFIX:
         pipe_name = socket_path[len(PIPE_PREFIX):]
         base = user_app_dir("~/Library/Application Support/local.agenticcomplex.companion", "Agentic Complex", local=True)
@@ -270,8 +265,6 @@ def user_inputs(result):
 
 
 def answers(target, names, wanted):
-    """Whether an observed target is the one wanted ({bundle_id?, pid?, window_id?}), a bundle_id matched as the shell's
-    chooseApp finds an app: its app id as given or, in any case, its app id or one of names."""
     folded = {n.lower() for n in (target.get("bundle_id"), *names) if isinstance(n, str)}
     return all(target.get(k) == v or k == "bundle_id" and v.lower() in folded for k, v in wanted.items())
 
@@ -313,11 +306,7 @@ def observation_text(result):
 class ComputerControlClient:
     def __init__(self, config, session_id, allow_control=False, timeout=TIMEOUT):
         self.config, self.session_id, self.allow_control, self.timeout = config, session_id, allow_control, timeout
-        # snapshot_id -> {"target", "names": the app's app_names, "elements": snapshot_elements(...), "flags": the
-        # observe's include_text/include_image, "withheld": the shell kept its picture back, "user_inputs", "tree": only
-        # when it is the whole one, "expires": monotonic}, the newest 16
         self.snapshots = OrderedDict()
-        # (snapshot_id, target, app names) of the last read, the one the shell diffs that window's next read against
         self.last_read = None
         self._token = None
 
@@ -365,7 +354,6 @@ class ComputerControlClient:
             result = {"user_acted": True, **({"dispatched": False} if error.dispatched is False else {})}
         pinned = {k: acted_on["target"][k] for k in ("pid", "window_id")} if acted_on is not None else None
         if method == "desktop_act" and result.get("user_acted"):
-            # The user's own input stopped the act or its wait: the window as it is now, read as it was observed.
             now = self.call("desktop_observe", {"target": pinned, **acted_on["flags"]}, timeout=timeout)
             return {**{k: result[k] for k in ("action_id", "effect", "verified", "dispatched") if k in result}, **now,
                     "user_acted": True}
@@ -382,7 +370,7 @@ class ComputerControlClient:
             if type(lifetime) not in (int, float) or not math.isfinite(lifetime) or lifetime < 0:
                 raise ComputerUseError("bridge_protocol", "Observation did not say how long its snapshot lives")
             now = time.monotonic()
-            for kept in self.snapshots.values():  # the shell diffs and acts on a window's latest read alone
+            for kept in self.snapshots.values():
                 if all(kept["target"][k] == target[k] for k in ("pid", "window_id")):
                     kept["expires"] = min(kept["expires"], now)
             flags = {k: params[k] for k in ("include_text", "include_image") if k in params} if acted_on is None else acted_on["flags"]
@@ -453,7 +441,7 @@ class ComputerControlClient:
         return result
 
 
-DIFF_LINE = re.compile(r"([~+-])\t*(?:(\d+) )?")  # its mark, then its line number unless it is a `… N more` line
+DIFF_LINE = re.compile(r"([~+-])\t*(?:(\d+) )?")
 TREE_LINE = re.compile(r"(\t*)(?:(\d+) )?(.*)", re.S)
 
 
@@ -476,12 +464,10 @@ def _tree_keys(tree):
     return [(m[2], m[1] + m[3]) for m in map(TREE_LINE.fullmatch, tree.split("\n") if tree else ())]
 
 
-STATES = re.compile(r"(?: \((?:selected|disabled|expanded|collapsed|showing \d+-\d+ of \d+ items)\))*$")  # a line's tail
+STATES = re.compile(r"(?: \((?:selected|disabled|expanded|collapsed|showing \d+-\d+ of \d+ items)\))*$")
 
 
 def _without_text(keys, bare):
-    """keys (of a tree with text) as a read without text gives them, bare being those of one: depth, role (the longest
-    of bare's roles the line starts with) and states."""
     roles = {STATES.sub("", key.lstrip("\t")) for _, key in bare}
     out = []
     for n, key in keys:
@@ -493,7 +479,6 @@ def _without_text(keys, bare):
 
 
 def _follow_whole(old, new, element_id):
-    """As _follow_diff, between two whole trees' _tree_keys."""
     at = next((i for i, (n, _) in enumerate(old) if n == element_id), None)
     follow, changed = element_id, False
     for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, [k for _, k in old], [k for _, k in new],
@@ -509,23 +494,19 @@ def _follow_whole(old, new, element_id):
 
 
 def wait_user(client, params, presses, *, is_current, deadline=None, clock=time.monotonic, active=lambda: None):
-    """desktop_wait_user on client's snapshot. presses: a queue.Queue of the presses on her boxes ({"window_id",
-    "snapshot_id", "element_id"}); deadline and clock: monotonic seconds. A change between two reads that count no
-    user_inputs is the window's own; one after a grown count is read again SETTLE seconds later. Without a count,
-    active() tells whether the user used the keyboard or mouse lately (None: nothing tells)."""
+    """deadline and clock: monotonic seconds. active() None: nothing tells whether the user used the keyboard or mouse."""
     validate("desktop_wait_user", params)
     snapshot = client.snapshot(params["snapshot_id"])
     if snapshot is None or params["element_id"] not in snapshot["elements"]:
         raise ComputerUseError("stale_snapshot", "That snapshot or line is gone; observe the window again")
     target = {k: snapshot["target"][k] for k in ("pid", "window_id")}
     element, latest = params["element_id"], None
-    # The last whole tree's lines, and whether they came without text: a read with text is then compared in structure.
     whole = _tree_keys(snapshot["tree"]) if snapshot.get("tree") is not None else None
     bare = whole is not None and not snapshot["flags"].get("include_text")
-    unseen = []  # (mode, tree) of each read since the snapshot that changed the window; a whole tree starts it again
-    skipped = False  # a poll went unread since the last read
-    inputs = snapshot.get("user_inputs")  # the shell's count at the last read
-    settling, found = False, None  # the last read found the count grown, and what changed in it
+    unseen = []
+    skipped = False
+    inputs = snapshot.get("user_inputs")
+    settling, found = False, None
     end = clock() + params.get("timeout_s", WAIT_DEFAULT)
     end = end if deadline is None else min(end, deadline)
     next_read = clock() + POLL
@@ -562,7 +543,7 @@ def wait_user(client, params, presses, *, is_current, deadline=None, clock=time.
             element, change = _follow_diff(result.get("tree") or "", element)
             return change
         keys, change = _tree_keys(result.get("tree") or ""), None
-        if whole is not None:  # a whole tree after a read the shell no longer diffs against, e.g. a truncated window
+        if whole is not None:
             element, change = _follow_whole(whole, _without_text(keys, whole) if bare else keys, element)
         whole, bare = keys, False
         return change
@@ -586,7 +567,7 @@ def wait_user(client, params, presses, *, is_current, deadline=None, clock=time.
         if press is not None and press["window_id"] == target["window_id"]:
             hit = (press["snapshot_id"], press["element_id"]) == (params["snapshot_id"], params["element_id"])
             settled = clock() + SETTLE
-            while clock() < settled:  # presses now are the same step's
+            while clock() < settled:
                 if not is_current():
                     return outcome("stopped")
                 try:
@@ -613,14 +594,13 @@ def wait_user(client, params, presses, *, is_current, deadline=None, clock=time.
                 change = "target" if "target" in (found, change) else found or change
                 if change:
                     return outcome(change, result)
-            elif element is None and not grew:  # its line went while the user did nothing: no step of theirs
+            elif element is None and not grew:
                 return outcome("elsewhere", result)
             settling, found = grew, change if grew else None
             next_read = clock() + (SETTLE if grew else POLL)
 
 
 def png(image):
-    """(bytes, width, height) of a desktop image block, a base64 PNG of at most MAX_IMAGE bytes; else bridge_protocol."""
     try:
         mime, data = image["mime_type"], base64.b64decode(image["data"], validate=True)
     except (KeyError, ValueError, TypeError):
@@ -632,7 +612,6 @@ def png(image):
 
 
 def mcp_result(result):
-    """Images as MCP image blocks, never as base64 in a text prompt; an observation as observation_text."""
     result = dict(result)
     image = result.pop("image", None)
     blocks = []

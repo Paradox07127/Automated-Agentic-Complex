@@ -80,7 +80,6 @@ class ServerSources:
         if self.server.commitments is None:
             return None
         rows = self.server.commitments.list(COMMITMENT_STATES)
-        # 不提示 draws no card, also while the due tick is still delivering one.
         silent = notify(self.server)["modes"]["reminder"] == "silent"
         return [c for c in rows if c["state"] != "triggered"] if silent else rows
 

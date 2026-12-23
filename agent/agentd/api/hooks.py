@@ -9,7 +9,6 @@ from sessions.events import approval_targets
 from sessions.own import CLAUDE_ASK
 
 DENY_MESSAGE = "Denied on the desktop character approval card."
-# decide() refusals that a different request body could fix: 400 rather than 409
 BAD_DECISIONS = {"unsupported_mode", "scope_unavailable"}
 MESSAGE_MAX = 500
 
@@ -20,7 +19,6 @@ def _broad_rule(content):
 
 
 def _broad_directory(directory):
-    """True for a filesystem root, the home directory or one of its ancestors."""
     path = Path(os.path.normcase(os.path.abspath(os.path.expandvars(os.path.expanduser(directory)))))
     home = Path(os.path.normcase(os.path.abspath(os.path.expanduser("~"))))
     return path.anchor == str(path) or home.is_relative_to(path)
@@ -52,11 +50,10 @@ class HooksMixin:
         if registry.is_replay(event):
             return self.json(200, {})
         if event.kind != 'permission_request':
-            # The session logs give the user's own sessions; only a session this app runs reports through its hooks.
             if self.server.own_session(event):
                 self.server.observe_agent_event(event, body)
                 self.server.presence_feed.poke()
-            else:  # a card answered in the terminal goes away whether or not the session's activity is shared
+            else:
                 with registry.cv:
                     if not registry.superseded(event):
                         for request_id in self.server.retire_cards(event):

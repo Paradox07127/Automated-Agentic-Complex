@@ -10,7 +10,6 @@ from personal.brief_day import RANGE_DAYS, brief_day, brief_range
 
 
 def _backends_read(agent, saved):
-    """The providers whose change must end the kernels' runs; an ACP kernel may run dsh on the DeepSeek key."""
     from character_agent.harness.registry import HARNESSES
     config = agent.settings.snapshot()
     kernels = [config["backend"], *(entry["backend"] for entry in config["routes"].values() if entry)]
@@ -82,7 +81,7 @@ class SettingsMixin:
         tool = {"name": "connection_check", "description": "Returns {\"ok\": true}. Reads, writes and fetches nothing. No arguments.",
                 "input_schema": {"type": "object", "properties": {}, "additionalProperties": False}}
         session = agent.engine._session_factory([tool], config, actor_id="test-" + uuid.uuid4().hex, native_tools=False,
-                                                retry=False)  # the user waits: the first failure is the answer
+                                                retry=False)
         result = {}
         try:
             for event in session.stream(prompt, system_prompt="只返回一个 JSON 对象。", timeout=120,
@@ -109,7 +108,6 @@ class SettingsMixin:
             raise ModelError(failure_code(result, result.get("error") or "semantic_incomplete"),
                              (result.get("failure") or {}).get("detail"))
         elapsed_ms = round((time.monotonic() - started) * 1000)
-        # The test request has just made the server load the model with the window its chats get.
         window = served_window(connection["base_url"], model) if provider == "compatible" else None
         return {"ok": True, "kernel": kernel, "provider": provider, "model": model, "elapsed_ms": elapsed_ms,
                 "tokens": result.get("usage"), "cost_usd": result.get("cost_usd"), "served_context_window": window}
@@ -131,7 +129,6 @@ class SettingsMixin:
         self.json(200, switches)
 
     def _settings_changed_post(self, body):
-        """What agentd takes from config.json is in effect when it answers 200."""
         try:
             self.server.apply_saved_settings(body["ui_language"])
         except (OSError, ValueError):

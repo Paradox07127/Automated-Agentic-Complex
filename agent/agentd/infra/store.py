@@ -167,16 +167,13 @@ SCHEMA = (
     " updated_at REAL NOT NULL, revision INTEGER NOT NULL DEFAULT 1, repeat TEXT, trigger TEXT, seen_at REAL,"
     " series_at REAL, handled_at REAL)",
     "CREATE INDEX IF NOT EXISTS commitments_due ON commitments (due_at)",
-    # request: the JSON of [path, body] it answered; answer: the JSON of its (code, body)
     "CREATE TABLE IF NOT EXISTS idempotency_receipts (key TEXT PRIMARY KEY, request TEXT NOT NULL,"
     " answer TEXT NOT NULL, at REAL NOT NULL)",
-    # blocked: non-P0 lines refused that day
     "CREATE TABLE IF NOT EXISTS gate_day (day TEXT PRIMARY KEY, count INTEGER NOT NULL, blocked INTEGER NOT NULL)",
     "CREATE TABLE IF NOT EXISTS gate_mute (kind TEXT PRIMARY KEY)",
     "CREATE TABLE IF NOT EXISTS proactive_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS proactive_log (id TEXT PRIMARY KEY, channel TEXT NOT NULL, trigger TEXT NOT NULL,"
     " subject TEXT, text TEXT NOT NULL, offer TEXT, reply TEXT, shown_at REAL NOT NULL, outcome TEXT, outcome_at REAL)",
-    # titles: the window titles of the span; typed: 1 when it had typed text; edited: 1 once the user edited it
     # AUTOINCREMENT: a deleted id is never given again, so a fact's "episode:<id>@<day>" evidence names one episode
     "CREATE TABLE IF NOT EXISTS episodes (id INTEGER PRIMARY KEY AUTOINCREMENT, start REAL NOT NULL, end REAL NOT NULL,"
     " title TEXT NOT NULL, description TEXT NOT NULL, threads TEXT NOT NULL, open_questions TEXT NOT NULL,"
@@ -199,7 +196,7 @@ SCHEMA = (
 class _Checkpoints:
     def __init__(self):
         self._wake = threading.Condition()
-        self._due = {}  # connection -> time.monotonic() its checkpoint falls due
+        self._due = {}
         self._thread = None
 
     def schedule(self, db, delay):
@@ -243,7 +240,7 @@ class IdleConnection(sqlite3.Connection):
         self._checkpoint_at = None
         self._changes = self.total_changes
         self._closed = False
-        self._wal_owed = False  # a truncate after a delete left something in the WAL, to be retried
+        self._wal_owed = False
 
     def execute(self, *args, **kwargs):
         with self._idle_lock:
@@ -346,7 +343,6 @@ class IdleConnection(sqlite3.Connection):
 PRIVATE_PRAGMAS = ("journal_mode=WAL", "busy_timeout=5000", "journal_size_limit=4194304", "secure_delete=ON")
 
 USER_VERSION = 2
-# version -> what moves a store to it from the one before
 MIGRATIONS = {2: ("ALTER TABLE commitments ADD COLUMN handled_at REAL",
                   *(f"ALTER TABLE model_usage DROP COLUMN {name}" for name in ("incomplete", "failed", "cancelled", "local")))}
 
@@ -437,7 +433,6 @@ def path_of(db):
 
 
 def compact(path):
-    """False when a reader's snapshot kept the WAL from being emptied."""
     with closing(sqlite3.connect(path)) as db:
         db.execute("VACUUM")
         return db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0] == 0
@@ -461,7 +456,6 @@ def open_private_db(path, schema):
 
 
 def checkpoint(owner):
-    """owner: a store with db and lock. False when a reader's snapshot holds the WAL; it is retried."""
     with owner.lock:
         return owner.db.truncate_wal()
 
@@ -530,7 +524,6 @@ USER_DATA = frozenset(("history_turns", "own_sessions", "trace_events", "facts",
                        "observation_content", "observation_frames", "observation_analyses", "observation_work_events", "observation_processed",
                        "observation_input_identity", "observation_aliases", "session_summaries", "task_cards",
                        "day_summaries", "proactive_log"))
-# cleared through the virtual table, never counted
 FTS = frozenset(("history_fts", "episodes_fts", "facts_fts"))
 # Settings and spent budgets survive reset: deletion must not reset a user's opt-out or evade a cap.
 RETAINED = frozenset(("memory_settings", "capture_budget", "model_usage", "gate_day", "gate_mute", "semantic_attempts",
@@ -546,7 +539,7 @@ class DataLifecycle:
             with closing(sqlite3.connect(path)) as db:
                 tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")
                           if not r[0].startswith("sqlite_")
-                          and not any(r[0].startswith(f"{fts}_") for fts in FTS)}  # FTS5 shadow tables
+                          and not any(r[0].startswith(f"{fts}_") for fts in FTS)}
             if tables - USER_DATA - FTS - RETAINED:
                 raise ValueError("unclassified user-data table")
             self.tables[path] = tables & (USER_DATA | FTS)

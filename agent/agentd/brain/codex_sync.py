@@ -1,4 +1,3 @@
-"""The product docs shipped with this build, and the website's notices with a validated cache and on-demand sync."""
 from datetime import date
 from http.client import HTTPException
 import json
@@ -25,7 +24,6 @@ _SCRIPT_PATTERN = re.compile(
 _HEADING_RE = re.compile(r"^#\s+(.+?)\s*$", re.M)
 _FRONTMATTER_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*\n?", re.S)
 _NOTICE_CHOICES = {"level": ("info", "warning", "tip"), "tag": ("RELEASE", "GUIDE", "SYSTEM")}
-# optional text of a notice -> the most characters it may have
 _NOTICE_TEXTS = {"min_version": 128, "max_version": 128, "docId": 128, "guideId": 128, "titleEn": 200, "summary": 500,
                  "summaryEn": 500, "bodyEn": 4000, "banner": 200, "bannerEn": 200}
 _NOTICE_KEYS = frozenset((
@@ -57,7 +55,6 @@ def _calendar_date(value):
 
 
 def validate_bundle(data):
-    """The version and notices of an online bundle, without the keys only a newer app knows; ValueError on any other."""
     if not isinstance(data, dict):
         raise ValueError("invalid_bundle")
     if not _safe_str(data.get("version"), 64):
@@ -105,15 +102,13 @@ def _document(path, category, group, prefix=""):
 
 
 def load_builtin_corpus(docs_dir=None):
-    """The documents of docs/manual/, docs/guides/, docs/product.md and docs/troubleshooting.md."""
     here = Path(__file__).resolve()
-    staged = here.parents[1] / "docs"  # where the packaged app has them
+    staged = here.parents[1] / "docs"
     root = Path(docs_dir or (staged if (staged / "manual" / "index.json").is_file() else here.parents[3] / "docs"))
     docs = []
     for path in sorted((root / "manual").rglob("*.md")):
         if path.name.lower() != "readme.md":
             doc = _document(path, "manual", path.parent.name)
-            # A page's English file carries the Chinese page's head.
             if path.stem.endswith(".en") and not doc["id"].endswith(".en"):
                 doc["id"] += ".en"
             docs.append(doc)
@@ -124,7 +119,6 @@ def load_builtin_corpus(docs_dir=None):
 
 
 def http_fetch(url, max_bytes, timeout):
-    """url's bytes; FetchTooLargeError over max_bytes, OSError or HTTPException when the network fails."""
     req = Request(url, headers={"User-Agent": "AgenticComplex-CodexSync/1.0", "Accept": "application/json"})
     with urlopen(req, timeout=timeout) as resp:
         body = resp.read(max_bytes + 1)
@@ -158,14 +152,12 @@ class CodexSync:
             return None
 
     def all_docs(self):
-        """The documents shipped with this build."""
         with self._lock:
             if self._docs is None:
                 self._docs = load_builtin_corpus(self.docs_dir)
             return self._docs
 
     def status(self):
-        """Never uses the network."""
         with self._lock:
             cached = self._read_cache() or {"version": None, "notices": []}
             return {
@@ -175,7 +167,6 @@ class CodexSync:
             }
 
     def sync(self, force=False, timeout=5.0):
-        """On-demand, at most every COOLDOWN_S unless force; never raises on a network failure."""
         with self._lock:
             if not force and self._checked_at is not None and self._clock() - self._checked_at < COOLDOWN_S:
                 return {"ok": True, "updated": False, "skipped": True, "reason": "cooldown", **self.status()}

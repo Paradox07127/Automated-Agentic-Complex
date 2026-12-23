@@ -1,4 +1,3 @@
-"""AgentdServer, the HTTP server that composes the daemon mixins, and StateView."""
 from collections import OrderedDict, deque
 from http.server import ThreadingHTTPServer
 import json
@@ -54,18 +53,15 @@ DIAG_ITEMS = 512
 
 
 class NoLive:
-    """The live sessions while the screen_live plug-in is off, whose code is then not loaded."""
     active = stop = reached = staticmethod(lambda *_, **__: False)
     browser_step = staticmethod(lambda *_, **__: {})
 
 
 class StateView:
-    """Her state as the others read it; with affects_behavior off or no character it moves nothing."""
-
     def __init__(self, server):
         self.server = server
 
-    def __getattr__(self, name):  # on_event, advance, flush; without server.state (no character) they do nothing
+    def __getattr__(self, name):
         state = self.server.state
         return (lambda *_, **__: None) if state is None else getattr(state, name)
 
@@ -199,7 +195,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
                  events_token=None, attention=None, share_page_text=False,
                  interaction=PRESETS["balanced"], repository=None, integration_token=None, character=_DEFAULT_CHARACTER):
         self.interaction = interaction
-        self.startup_stage = "ready"  # before "publishing" only /health answers
+        self.startup_stage = "ready"
         self.degraded = []
         self.hook_token = hook_token
         self.ui_token = ui_token
@@ -207,7 +203,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.events_token = events_token
         # External agents' MCP server and CLI: the /integration/* routes only, so they propose and never decide.
         self.integration_token = integration_token
-        self.integration_proposals = OrderedDict()  # reminder request_id -> its outcome so far
+        self.integration_proposals = OrderedDict()
         self.registry = Registry()
         self.broker = broker or ApprovalBroker()
         self.feed = Feed()
@@ -215,7 +211,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.stack_view = StackView(self.feed.publish, ServerSources(self), lambda: stack_notify(self))
         self.guide = Guide(self.feed.publish)
         self.presence_feed = PresenceFeed(self)
-        self._announce_slots = {}  # slot key -> (slotted at, feed seq, headline, kind, level, danced), oldest first
+        self._announce_slots = {}
         self._ended = {}  # slot key -> clock time its terminal announcement was slotted or voiced
         self._announce_lock = threading.Lock()
         self._reported_tasks = set()
@@ -257,7 +253,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
                                       and self.capture.vision is not None,
             "typed_text": self.share_typed_text,
             "agent_sessions": self.share_agent_sessions})
-        self._stored_scope = None  # the (permissions, level) forget_rescoped_observations last compared the store with
+        self._stored_scope = None
         self.computer_control = None
         self.sessions = None
         self.capture = None
@@ -269,7 +265,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.quiet_until = None
         self._quiet_meeting = False
         self._pauses = []  # [start, end] of each in the last RAW_PAST seconds, for events sent after it
-        self._meetings = []  # apart, so resuming a pause does not end a meeting
+        self._meetings = []
         self._hides = []
         self.correction = None  # {"activity", "until", "focus_id"}, or None
         self.user_state = UserState()
@@ -279,25 +275,25 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.avatar ={"visible": True, "reason": None, "since": wall(self.clock())}
         self.avatar_reported = threading.Event()
         self.dispatcher = Dispatcher(self.broker)
-        self._decision_traces = OrderedDict()  # decision key -> {"trace_id", "last", "at"}
+        self._decision_traces = OrderedDict()
         self._decision_lock = threading.Lock()
         self.gate.on_decision = self.broker.on_decision = self._decision
         self.diag = Feed(DIAG_ITEMS)
         self._diag_lock = threading.Lock()
-        self._diag_seen = {}  # block -> (its data without DIAG_VOLATILE, updated_at)
+        self._diag_seen = {}
         self.hook_files = {}
         self._hook_installed = {}  # hook file -> ((mtime_ns, size), or None while missing; its installed value)
         self._hook_edit_lock = threading.Lock()
-        self.hook_seen = {}  # "claude" -> time.time() of the last hook request
+        self.hook_seen = {}
         self._diag_sent = None
         self._diag_clients = 0
-        self.speech_readers = 0  # open GET /speech streams, i.e. renderers
+        self.speech_readers = 0
         self._started_at = time.time()
         self._assembled = None
         self._refused = None
         self._speech_failed = None
         self._tts_last = None
-        self._speaking = None  # speech_id
+        self._speaking = None
         self._audible = deque(maxlen=SPEECH_TRACES)
         self._browser_at = None
         self._last_judge = None
@@ -335,26 +331,24 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self._ritual_since = None
         self._ritual_lock = threading.Lock()
         self._gift_pending = None
-        self._last_scripted = {}  # (character, event) -> last authored line started
+        self._last_scripted = {}
         self.history = None
         self.tasks = None
         self.commitments = None
         self.ledger_root = LEDGER_ROOT
         self.memory = None
-        # {line_id, cancel, facts: {(fact_id, version)}, texts: {fact_id: text}, entry: history turn}
         self._turn_facts = None
-        self._line_entries = OrderedDict()  # line_id -> its mouth.history turn, for lines sent to TTS
-        self._heard = OrderedDict()  # line_id -> what was heard of it; a cut can come before its row
-        # line_id -> (user message, earlier ones of the window, facts, conversation) of a line the user cut
+        self._line_entries = OrderedDict()
+        self._heard = OrderedDict()
         self._cut_lines = OrderedDict()
         # line_id -> whether its words went too, of each line a memory change took back; under _write_lock
         self._erased = OrderedDict()
         # (op, turn, earlier user messages) a holder of _mouth_lock applies to mouth.history; under _write_lock
         self._window_ops = []
-        self._voiced = None  # (turn_id, utterance_id, interrupt_policy) of the latest line or announcement voiced
+        self._voiced = None
         # _begin_utterance's read and write of _voiced; not _turn_lock, which _cut holds while it takes _announce_lock
         self._voiced_lock = threading.Lock()
-        self._played_turn = None  # turn_id
+        self._played_turn = None
         self.egress = None
         self.usage = None
         self.breeze_models = None
@@ -363,11 +357,11 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.desk = None
         self.trace_errors = 0
         self.errors = ErrorLog(lambda line: None)
-        self._speech_failed_turns = deque(maxlen=SPEECH_TRACES)  # turn_ids with a speech_failed record
+        self._speech_failed_turns = deque(maxlen=SPEECH_TRACES)
         self.stage_times = StageTimes()
         self._turn_trace = None
-        self._speech_traces = OrderedDict()  # speech_id -> the trace of the line it voices
-        self._early_speech = OrderedDict()  # speech_id -> relay events that came before its line's trace
+        self._speech_traces = OrderedDict()
+        self._early_speech = OrderedDict()
         self._speech_trace_lock = threading.Lock()
         self.muted = False
         self.voice_volume = 1.0  # 0 to 1
@@ -385,22 +379,22 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.session_logs = None
         self.spatial_thread = None
         self._line_cancel = threading.Event()
-        self._live_lines = set()  # cancel events of lines still waiting or streaming
-        self._side_lines = set()  # side lines: input while the foreground run works
-        self._line_context = {}  # cancel event of the last main line and of each side line -> (line_id, types used)
-        self._line_consent = {}  # cancel event -> consent epoch at context assembly
-        self._line_material = {}  # cancel event -> start_line's material, until its context is assembled
-        self._context_cut = set()  # live lines ended by a cleared or corrected context item
-        self._user_cut = set()  # live lines the user cut: a key, 「停下」, new input or a switch
+        self._live_lines = set()
+        self._side_lines = set()
+        self._line_context = {}
+        self._line_consent = {}
+        self._line_material = {}
+        self._context_cut = set()
+        self._user_cut = set()
         self._turn_lock = threading.RLock()
         self._look = None  # request_id the current turn waits for
         self._looks = set()  # request_ids of implicit looks asked for under _turn_lock, which a stop withdraws
         # Guards short mouth.history reads/mutations and character swaps; not held during streaming.
         self._mouth_lock = threading.Lock()
         self._mouth_cv = threading.Condition()
-        self._streaming_lines = 0  # 1 while a line delivers; the next one waits for 0
+        self._streaming_lines = 0
         self._slot_lock = threading.Lock()
-        self._receipts = OrderedDict()  # Idempotency-Key -> {"request", "done", "answer"}
+        self._receipts = OrderedDict()
         self._receipts_lock = threading.Lock()
         self.receipts_db = None
         self._stopped = threading.Event()

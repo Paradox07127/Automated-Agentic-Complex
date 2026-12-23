@@ -1,5 +1,4 @@
-"""Our approval hook group in the Claude Code settings. Standard library and infra.platform only:
-tools/install_hooks.py runs it with the user's Python."""
+"""Standard library and infra.platform only: tools/install_hooks.py runs it with the user's Python."""
 import re
 import shlex
 
@@ -15,7 +14,6 @@ def hook_script_name():
 
 
 def windows_words(command):
-    """The words of a command the installer writes on Windows: "…" for cmd, '…' with doubled quotes for PowerShell."""
     words = []
     for m in re.finditer(f"""[{PS_QUOTES}]((?:[^{PS_QUOTES}]|[{PS_QUOTES}]{{2}})*)[{PS_QUOTES}]|"([^"]*)"|(\\S+)""",
                          command):
@@ -26,8 +24,6 @@ def windows_words(command):
 
 
 def _words(group, url):
-    """The words of the group's single command hook when it runs the forwarder, or the Companion's script that runs it,
-    against this agentd URL. On Windows paths match in either separator and any case."""
     hooks = group.get("hooks") if isinstance(group, dict) else None
     if not isinstance(hooks, list) or len(hooks) != 1 or not isinstance(hooks[0], dict):
         return None
@@ -44,7 +40,6 @@ def _words(group, url):
         except ValueError:
             return None
         paths, program = words, words[:1]
-    # by path, as the installer writes them: a bare name is some other program's argument
     forwards = any(path.endswith("/codex_hook_forward.py") for path in paths) or (
         bool(program) and program[0].endswith("/" + hook_script_name()))
     pairs = [words[i:i + 2] for i in range(len(words) - 1)]
@@ -58,7 +53,6 @@ def is_approval(event, group, url):
 
 
 def remove_groups(data, which):
-    """which(event, group) picks the groups; returns how many."""
     hooks, removed = data.get("hooks") or {}, 0
     for event, groups in list(hooks.items()):
         if not isinstance(groups, list):

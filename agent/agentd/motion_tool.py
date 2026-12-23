@@ -29,30 +29,21 @@ from motion.zip_import import AUDIO, Failure, classify, extract, fail, placed, w
 # The host refuses a character with more action rows, or more motion media tracks, than these.
 HOST_ROWS = 192
 HOST_TRACKS = 128
-# The importer's ValueError messages start with one of these reasons; any other message is a bad source.
 SOURCE_REASONS = ("unsupported_format", "bad_source", "bad_vmd", "no_animation", "unmapped_skeleton", "too_long")
-# A dev checkout's native tool: its .build directory, executable and sources, hashed in this order.
 FBX_BUILD = ("fbx-motion", "fbx-motion", ("build.sh", "fbx_motion.c", "ufbx.c", "ufbx.h"))
 MUSIC_BUILD = ("music-decode", "music-decode.exe", ("build_music.bat", "music_decode.cpp"))
-# The model importer's, named on each platform as the motion importer's are.
 FBX_MODEL_TOOL, IMAGE_LIB = FBX_TOOL.replace("motion", "model"), LZFSE_LIB.replace("lzfse", "image")
-# Each stage's share of the progress bar, in order: roughly its share of a timed dance import.
 VMD_STAGES = (("read", .05), ("sample", .05), ("retarget", .35), ("write", .3), ("publish", .25))
 TAKE_STAGES = (("read", .05), ("retarget", .45), ("write", .3), ("publish", .2))
 MEDIA_STAGES = (("read", .05), ("write", .6), ("publish", .35))
-# mmd-sync: the entries share this much of the bar; publishing takes the rest.
 SYNC_ENTRIES = .85
-# mmd-detail: the dance's lanes cut it into this many equal slices.
 MMD_BINS = 600
 
 
 class Progress:
-    """Prints JSON progress lines, with counts (mmd-sync's total and done) on each; the fraction never decreases, and a
-    step under 0.005 within one stage with unchanged counts is not printed."""
     def __init__(self, **counts): self.counts, self.printed = counts, None
 
     def span(self, stages, start=0.0, end=1.0):
-        """progress(stage, fraction) mapping each stage's own 0–1 onto its share of start..end."""
         at, spans = start, {}
         for name, share in stages: spans[name] = (at, (end - start) * share); at += spans[name][1]
         return lambda stage, fraction: self.show(stage, spans[stage][0] + spans[stage][1] * fraction)
@@ -68,8 +59,6 @@ class Progress:
 
 
 def dev_tool(characters, build):
-    """The dev checkout's tool of build (FBX_BUILD or MUSIC_BUILD), under .build in a folder named after its sources'
-    sha256."""
     directory, executable, sources = build
     sha = hashlib.sha256()
     for name in sources: sha.update((characters / "agentic_complex_build/motion_import/native" / name).read_bytes())
@@ -78,9 +67,6 @@ def dev_tool(characters, build):
 
 @functools.cache
 def importer():
-    """The importer package: the app's runtime/content when it is there, else the dev checkout's agentic_complex_build.
-    Names the native tools the importers run unless the environment does; a checkout's importers build those not named
-    here."""
     content, characters = AGENTD.parent / "content", AGENTD.parents[1] / "characters"
     packaged = (content / "import_vmd.py").is_file()
     if packaged:
@@ -120,7 +106,6 @@ def pack_folder(package):
 
 
 def vmd_reports(package):
-    """action id -> its import report."""
     reports = map(read_json, sorted((package.root / "provenance").glob("vmd-*.json"), key=lambda p: p.name))
     return {report["action"]: report for report in reports}
 
@@ -132,7 +117,6 @@ def now(): return datetime.datetime.now(datetime.timezone.utc).isoformat(timespe
 
 
 def precheck(package, source, fmt, take):
-    """Everything the importer would refuse late, checked against the installed package without writing; the format."""
     runtime, pack = pack_folder(package)
     rows = sum(len(read_json(pack / section / "actions.json")["actions"]) for section in ("animation", "interaction"))
     if rows >= HOST_ROWS: fail("too_many_actions", "%s already has %d action rows; the host loads at most %d" % (package.id, rows, HOST_ROWS))
@@ -152,7 +136,7 @@ def precheck(package, source, fmt, take):
     else:
         try: motion_import(".pipeline").probe_file(source, fmt, take)
         except ValueError as error: source_failure(error)
-    if fmt == "generated": return fmt  # its keys already drive this rig
+    if fmt == "generated": return fmt
     rig = read_json(package.root / read_json(runtime / package.native_entry["actor_archive"]["file"])["rig"]["file"])
     skeleton = content_module("mmd.skeleton")
     source = skeleton.MmdSkeleton(skeleton.add_semi_standard_bones(content_module("mmd.reference").build_pmd()))
@@ -165,15 +149,12 @@ def precheck(package, source, fmt, take):
 
 
 def kept_name(path, folder):
-    """The name keep gives path in folder: its stem made a slug with its suffix lowercased, -2, -3 ... while a file of
-    other bytes has that name."""
     copy, suffix = content_module("package_copy"), path.suffix.lower()
     taken = lambda stem: (folder / (stem + suffix)).exists() and not filecmp.cmp(path, folder / (stem + suffix), shallow=False)
     return copy.unique(copy.slug(path.stem, "source"), taken) + suffix
 
 
 def keep(path, folder):
-    """Copies an import source into folder; its kept_name."""
     name = kept_name(path, folder)
     if not (folder / name).exists():
         shutil.copyfile(path, folder / (name + ".partial")); os.replace(folder / (name + ".partial"), folder / name)
@@ -182,7 +163,6 @@ def keep(path, folder):
 
 @contextlib.contextmanager
 def import_lock(library):
-    """library's import stages directory, locked against other processes; busy while another one holds it."""
     stages = library.root / ".vmd-stage"; stages.mkdir(exist_ok=True)
     with (stages / ".lock").open("a", encoding="utf-8") as lock:
         try: lock_file(lock, blocking=False)
@@ -191,14 +171,12 @@ def import_lock(library):
 
 
 def on_stage(package, stage):
-    """package over a new directory stage, a copy of its overlay for a writer to fill."""
-    shutil.rmtree(stage, ignore_errors=True)  # left by a killed import
+    shutil.rmtree(stage, ignore_errors=True)
     return content_module("package_copy").overlay_stage(package, stage)
 
 
 @contextlib.contextmanager
 def publishing(library, package, stages):
-    """(package on a stage, the stage), published once the block ends without an error."""
     stage, built_from = stages / package.id, package.key_text
     try:
         yield on_stage(package, stage), stage
@@ -223,7 +201,6 @@ def finite(seconds):
 
 
 def vmd_info(path):
-    """zip_import.classify's reading of a VMD; ValueError when it does not parse."""
     io, import_vmd = content_module("mmd.io"), content_module("import_vmd")
     try: motion = import_vmd._read_checked_vmd_raw(path)
     except (struct.error, IndexError, ValueError) as error: raise ValueError(error) from error
@@ -233,8 +210,6 @@ def vmd_info(path):
 
 
 def inputs(args, paths):
-    """The body, face and camera VMDs, audio, music offset and left-out-file warnings of the import; a lone non-ZIP
-    --source is the body, else classify's suggestions fill what no flag names. No music, no offset."""
     if paths == [args.source]: body, morph, camera, bgm, start, warnings = args.source, args.morph, args.camera, args.bgm, args.bgm_start, []
     else:
         found = classify(paths, vmd_info); chosen = found["suggested"]
@@ -254,19 +229,16 @@ def mmd_rows(package):
 
 
 def music_changed(report, entry):
-    """Whether a package's bake, whose import report this is, plays other music than its library entry names: a bake
-    reads the kept copy, whose name tells its bytes; an offset None starts the music with the dance, at 0."""
     baked = (report["bgm"]["source"], report["bgm"]["source_start_seconds"]) if report["bgm"] else None
     named = (entry["bgm"]["file"], 0.0 if entry["bgm"]["offset_s"] is None else entry["bgm"]["offset_s"]) if entry["bgm"] else None
     return baked != named
 
 
-VMD_INPUTS = ("source", "morph", "camera")  # an MMD library entry's kept files
-TAKE_INPUTS = ("format", "source", "camera", "take")  # a motion import record's format, kept files and take
+VMD_INPUTS = ("source", "morph", "camera")
+TAKE_INPUTS = ("format", "source", "camera", "take")
 
 
 def inputs_of(entry, keys):
-    """What an MMD library entry or motion import record was imported from; a kept file by its name."""
     value = lambda key: (entry[key] and entry[key]["file"]) if key in VMD_INPUTS else entry[key]
     return dict({key: value(key) for key in keys},
                 bgm=(entry["bgm"]["file"], entry["bgm"]["offset_s"]) if entry["bgm"] else None, foot_lock=entry["foot_lock"])
@@ -292,7 +264,6 @@ def save_mmd(library, doc):
     live = {entry[key]["file"] for entry in doc["entries"] if entry["removed_at"] is None
             for key in (*VMD_INPUTS, "bgm") if entry[key] is not None}
     for path in sources.iterdir():
-        # The index above no longer names it: one another process holds open goes at a later save.
         if path.name not in live:
             with contextlib.suppress(OSError): path.unlink()
 
@@ -328,7 +299,6 @@ def mmd_list(args):
 
 
 def mouth_lane(face, mids):
-    """Per slice the largest absolute weight of the face clip's mouth controls, clamped to 0–1."""
     import numpy as np
     lane = np.zeros(len(mids))
     for curve in face["curves"]:
@@ -339,15 +309,12 @@ def mouth_lane(face, mids):
 
 
 def loudness_lane(path, duration, bins):
-    """Per slice the music's RMS over that of the loudest slice; a slice past its end is silent. path: a package's
-    16-bit PCM."""
     import numpy as np
     import wave
     with path.open("rb") as stream, wave.open(stream, "rb") as audio:
         rate, channels = audio.getframerate(), audio.getnchannels()
         edges = np.round(np.arange(bins + 1) * duration * rate / bins).astype(int)
         sums, counts, done = np.zeros(bins), np.zeros(bins), 0
-        # A second at a time, up to the dance's end: a song runs to tens of megabytes.
         while done < edges[-1]:
             power = np.square(np.frombuffer(audio.readframes(min(rate, edges[-1] - done)), "<i2").astype(float)).reshape(-1, channels).mean(axis=1)
             if not len(power): break
@@ -358,8 +325,6 @@ def loudness_lane(path, duration, bins):
 
 
 def mmd_detail(args):
-    """One shared dance as the MMD page shows it, read from --character's bake of it, else from the first character that
-    baked it."""
     library = Library(args.library)
     entry = live_entry(load_mmd(library), args.action)
     if entry is None: fail("unknown_action", args.action)
@@ -404,14 +369,12 @@ def mmd_sync(args):
             reports = vmd_reports(package)
             result = dict(ok=True, character=package.id, version=package.version, baked=[], renamed=[], music=[], removed=[], failed=[])
             live = {entry["id"] for entry in doc["entries"] if entry["removed_at"] is None}
-            # Imported MMD rows no library entry names come last, to be removed.
             named = {entry["id"] for entry in doc["entries"]}
             work = [(entry["id"], entry) for entry in doc["entries"]] + [(action, None) for action in rows if action not in named]
             total = len(work)
             bar = Progress(total=total, done=0); bar.show("read", 0)
             for n, (action, entry) in enumerate(work, 1):
                 row = rows.get(action)
-                # A row with another title and other music is renamed, then given the music, on the same chain.
                 operations = []
                 if entry is None or entry["removed_at"] is not None:
                     if row is not None and action not in live: operations = ["removed"]
@@ -422,7 +385,6 @@ def mmd_sync(args):
                     failure = entry["failures"].get(package.id)
                     if failure is None or failure["package_key"] != package.key_text: operations = ["baked"]
                 for operation in operations:
-                    # Each operation writes into a copy of the overlay the one before it wrote.
                     output = stage / ("%d-%s" % (n, operation))
                     try:
                         staged = on_stage(current, output)
@@ -453,12 +415,9 @@ def mmd_sync(args):
                     if entry is not None: entry["failures"].pop(package.id, None)
                     result[operation].append(action)
                 bar.counts["done"] = n; bar.show(bar.printed["stage"] if "baked" in operations else "write", SYNC_ENTRIES * n / total)
-            # Each bake and edit wrote into a copy of the overlay of the one before.
             if current is not package:
                 bar.show("publish", SYNC_ENTRIES)
                 published = library.publish_overlay(package.id, current.overlay, built_from=built_from)
-                # Every failure that held for the package built from, this run's and earlier ones, holds for the new one;
-                # one for a full table but not after a removal made room.
                 for entry in doc["entries"]:
                     failure = entry["failures"].get(package.id)
                     if failure is not None and failure["package_key"] == built_from and \
@@ -495,7 +454,6 @@ def run(args):
                 body, morph, camera, bgm, bgm_start, ignored = inputs(args, [*extract(args.source, unpacked), *args.extra])
                 fmt = precheck(package, body, args.format, args.take)
             if fmt in ("gltf", "vrma"):
-                # The kept source is one file: buffers beside a .gltf (a VRMA too) go into a GLB, which is baked and kept.
                 glb.mkdir()
                 try: body = motion_import(".gltf").packed(body, glb)
                 except ValueError as error: source_failure(error)
@@ -509,7 +467,6 @@ def run(args):
             identity, music_source = None, bgm
             present = {row["id"] for section in ("animation", "interaction")
                        for row in read_json(pack_folder(package)[1] / section / "actions.json")["actions"]}
-            # A re-import: a live import of the same files and settings; this character keeps the one it has.
             if fmt == "vmd":
                 given = dict(source=name(body), morph=name(morph), camera=name(camera),
                              bgm=(name(bgm), bgm_start) if bgm else None, foot_lock=not args.no_foot_lock)
@@ -519,15 +476,12 @@ def run(args):
                 taken_names = content_module("import_vmd").taken_names
                 names = taken_names(package)
                 taken = {e["id"].casefold() for e in shared["entries"]} | names
-                # A character that has not synced the removal yet still has the removed id's row.
                 held = names.union(*(taken_names(p) for p in library.packages() if p.render_enabled))
                 free = lambda s: ("mmd_" + s).casefold() not in held and ("imported_vmd_" + s).casefold() not in held
-                # The same files imported again after their removal take the id back.
                 if same is None: same = next((e for e in shared["entries"] if e["removed_at"] is not None and inputs_of(e, VMD_INPUTS) == given
                                               and free(e["id"][len("mmd_"):])), None)
                 identity = same["id"][len("mmd_"):] if same is not None else copy.unique(copy.slug(body.stem, "vmd"),
                     lambda s: ("mmd_" + s).casefold() in taken or ("imported_vmd_" + s).casefold() in taken)
-                # The bake reads the kept music, whose name mmd-sync compares (music_changed).
                 if bgm:
                     fresh = not (sources / name(bgm)).exists()
                     music_source = sources / keep(bgm, sources)
@@ -573,7 +527,6 @@ def run(args):
             try: library.publish_overlay(package.id, stage, built_from=built_from)
             except Exception:
                 if fmt == "vmd":
-                    # A character removed or unreadable since holds no row of the dance either.
                     try: held = library.package(package.id)
                     except (PackageError, OSError): held = None
                     if held is None or record["id"] not in mmd_rows(held): save_mmd(library, before)
@@ -591,7 +544,6 @@ def run(args):
 
 
 def mmd_scan(args):
-    """The files of a folder, a ZIP (extracted under --unpack-to) or single files, sorted for an MMD import."""
     source, unpack = args.source.resolve(), args.unpack_to.resolve()
     if unpack.exists(): fail("bad_source", "--unpack-to already exists: " + str(unpack))
     files, zips = [], 0
@@ -605,8 +557,6 @@ def mmd_scan(args):
 
 
 def mmd_media(args):
-    """A library entry given other music under its own id, without a new bake: the current character's row gets it at
-    once when it has baked the entry, the others on their next mmd-sync."""
     finite(args.bgm_start)
     bgm = music(args.bgm)
     progress = Progress().span(MEDIA_STAGES); progress("read", 0)
@@ -619,7 +569,6 @@ def mmd_media(args):
         bgm_start = args.bgm_start if bgm else None
         progress("read", 1)
         sources = library.root / "mmd-library/sources"; sources.mkdir(parents=True, exist_ok=True)
-        # The bake reads the kept music, whose name mmd-sync compares (music_changed).
         kept = keep(bgm, sources) if bgm else None
         if args.action in mmd_rows(package):
             progress("write", 0)
@@ -630,7 +579,7 @@ def mmd_media(args):
                     raise
                 progress("publish", 0)
         entry["bgm"] = dict(file=kept, name=bgm.name, offset_s=bgm_start) if bgm else None
-        entry["failures"] = {}  # a bake that failed with the old music is tried again with this one
+        entry["failures"] = {}
         save_mmd(library, shared)
     progress("publish", 1)
     return dict(ok=True, character=package.id, version=package.version,
@@ -638,7 +587,6 @@ def mmd_media(args):
 
 
 def reclaim(sources, imports):
-    """Deletes the kept sources no live index entry names."""
     live = {entry[key]["file"] for entry in imports["imports"] if entry["removed_at"] is None
             for key in ("source", "bgm", "camera", "zip") if entry[key] is not None}
     for path in sources.iterdir():
@@ -646,7 +594,6 @@ def reclaim(sources, imports):
 
 
 def edit(args):
-    """rename and remove: the package rebuilt with one motion's new title or without it."""
     library, remove = Library(args.library), args.command == "remove"
     package = find(library, args.character)
 
@@ -687,7 +634,6 @@ def edit(args):
 
 
 def chain(args):
-    """With --check the proposal's problems and graph changes, else the package rebuilt with it."""
     library = Library(args.library)
     package = find(library, args.character)
     try: proposal = read_json(args.proposal)
@@ -696,7 +642,6 @@ def chain(args):
     if args.check: return chain_edit.check(package, proposal)
     with import_lock(library) as stages:
         with publishing(library, package, stages) as (staged, stage):
-            # The proposal names the installed package's key; the staged copy has its own.
             if isinstance(proposal, dict) and proposal.get("package_key") == package.key_text:
                 proposal = dict(proposal, package_key=staged.key_text)
             try: chain_edit.chain_package(staged, stage, proposal)
@@ -712,7 +657,6 @@ def probe(args):
 
 
 def list_motions(args):
-    """The character's imported motions still in its action menu, in menu order; the index only supplies created_at."""
     library = Library(args.library)
     package = find(library, args.character)
     reports = {}
@@ -746,7 +690,6 @@ def main():
         return sub
 
     def take(sub):
-        # The importer, not argparse, refuses a format it does not know, so that reports unsupported_format.
         sub.add_argument("--format", default="auto"); sub.add_argument("--take", type=int, default=0)
     sub = command("import", "library", "source")
     sub.add_argument("--bgm", type=Path); sub.add_argument("--title"); take(sub)

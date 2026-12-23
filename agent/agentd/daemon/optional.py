@@ -1,11 +1,9 @@
-"""The parts agentd can run without."""
 import logging
 
-LOG = logging.getLogger("daemon.main")  # one name for every start-up line of the log
+LOG = logging.getLogger("daemon.main")
 
 
 def start_optional(server, name, start):
-    """A failure goes to stderr and into server.degraded instead of ending agentd. Whether it started."""
     try:
         start()
     except Exception:

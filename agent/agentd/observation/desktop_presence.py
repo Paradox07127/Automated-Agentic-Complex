@@ -14,7 +14,6 @@ LOG = logging.getLogger(__name__)
 
 ACTIVE = frozenset(('thinking', 'running_tool', 'awaiting_approval', 'awaiting_input', 'compacting', 'subagent',
                     'background'))
-# by reply language code; "harness" (None) takes the Chinese one
 LABELS = {
     'zh-Hans': {'thinking': '思考中', 'running_tool': '工具执行中', 'awaiting_approval': '待批准',
                 'awaiting_input': '待回答', 'compacting': '整理上下文中', 'subagent': '派发子任务中',
@@ -110,14 +109,12 @@ PHRASES = {
     'ja': {'unknown': '状態不明', 'use': '{tool} を使用', 'use_of': '{server} の {name} を使用', 'subtask': '{place} · サブタスク',
            'background': 'バックグラウンドタスク', 'working': 'この依頼に取り組んでいます。', 'review': 'あなたの確認待ち',
            'passed': '結果は確認を通りました。', 'approval': '操作の承認が必要です', 'stale': '{minutes} 分間動きなし'}}
-# in the order the cards sort by
 STATUSES = ('needs_you', 'error', 'done', 'running', 'stale')
 SESSIONS_SHOWN = 8
 REMINDERS_SHOWN = 5
 
 
 def _reminders(commitments, now):
-    """Due on now's local day, and triggered ones overdue from before it."""
     t = time.localtime(now)
     today = time.mktime((t.tm_year, t.tm_mon, t.tm_mday, 0, 0, 0, 0, 0, -1))
     tomorrow = time.mktime((t.tm_year, t.tm_mon, t.tm_mday + 1, 0, 0, 0, 0, 0, -1))
@@ -162,7 +159,6 @@ def _role_doing(state, tool, language):
 
 
 def _place(cwd, language):
-    """The cwd's name; under `<repo>/.claude/worktrees/<name>` the repository's, since the worktree name is a random id."""
     parts = PurePath(cwd).parts
     for i in range(1, len(parts) - 2):
         if parts[i:i + 2] == ('.claude', 'worktrees'):
@@ -190,20 +186,19 @@ def _session_rows(server, language):
         if row['source'] == 'claude' and row['session_id'] in native:
             hooks[native[row['session_id']].session_id] = row
             continue
-        if server._session_hidden(row):  # a session the lists hide is no row here, as in /sessions
+        if server._session_hidden(row):
             continue
         own_app = own_app_wait(row) is not None
         if own_app:
-            observed_waiting += 1  # its own app asks; Agentic Complex cannot answer, so it is no approval here
+            observed_waiting += 1
         tool, target = _action(row)
         state, updated = row['effective_state'], row['since']
-        # the registry turns done and error to idle: keep the receipt
         if state == 'idle' and row.get('completed_at') is not None:
             state, updated = 'done', row['completed_at']
         elif state == 'idle' and row.get('failed_at') is not None:
             state, updated = 'error', row['failed_at']
         elif state == 'stale':
-            updated = row['observed_at']  # its last event, not when the registry noticed the silence
+            updated = row['observed_at']
         sessions.append({'id': row['display_session'], 'backend': row['source'],
                          'title': titles.get(row['display_session']) or
                          (_place(row['cwd'], language) if row.get('cwd') else row['source']),
@@ -223,7 +218,6 @@ def _session_rows(server, language):
 
 
 def acknowledge(server, session_id, updated_at=None):
-    """Only the completion, failure or silence the user opened is seen; an old click cannot hide newer work."""
     with server.registry.cv:
         sessions, _ = _session_rows(server, server.reply_language_code())
         row = next((s for s in sessions if s['id'] == session_id and s['state'] in ('done', 'error', 'stale')), None)
@@ -267,7 +261,6 @@ def snapshot(server, now=None):
                     generation=run['run_generation'], phase=run['phase'], outcome=run['outcome'],
                     additional_runs=run['additional_runs'], background_runs=run['background_runs'], since=run['since'])
         ended_at = controller.store.get(run['run_id'])['ended_at'] if run['state'] in ('done', 'error') else None
-        # A finished run is fresh from its finish, not its start.
         work.append({'effective_state': run['state'], 'since': ended_at or run['since']})
         if run['phase'] == 'tool_started':
             role['intention'] = localized(TOOL_INTENTIONS, language).get(run['tool_name'], intentions['tool_started'])
@@ -348,15 +341,12 @@ def snapshot(server, now=None):
 
 
 class PresenceFeed:
-    """Publishes `presence` on /feed when the snapshot changed; checked on each feed item, poke and interval."""
-
     def __init__(self, server, interval=10.0, min_gap=0.25):
         self.server, self.interval, self.min_gap = server, interval, min_gap
         self._last = None
         self._poked = False
 
     def poke(self):
-        """Something the snapshot reads changed without a feed item: a hook event or a seen card."""
         feed = self.server.feed
         with feed.cv:
             self._poked = True

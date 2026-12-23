@@ -1,6 +1,4 @@
-"""Second-level motion selection, the only place that chooses her clips: which clip she starts, when and why, from the
-presentation tables of her package, on a playhead modelled from the clip lengths. Clip times and lengths are 32-bit
-floats as in the renderers' clip players, so frame-edge decisions fall on the same frames."""
+"""Clip times are 32-bit floats as in the renderers' clip players, so frame-edge decisions fall on the same frames."""
 import copy
 from dataclasses import dataclass, field, fields
 import json
@@ -39,11 +37,9 @@ BUSY_EVENTS = frozenset(["session.thinking", "session.tool"])
 ATTENTION_EVENTS = frozenset(["user.hover", "look.left", "look.right"])
 CLICK_RUN_GAP = f32(4)  # seconds without a repeat click that end a click run: the renderers' repeat window
 ONE_SHOT_ACTIVITIES = ("idle", "relax", "fidget", "think", "wait", "react", "yawn", "sleep")
-# the Director's activity -> the event whose seated pool she sits in
 SEATED_ACTIVITIES = {"think": "session.thinking", "sleep": "rest.sleep"}
 REGION_KEYS = {"cheek_l": ["click.cheek", "click.face"], "cheek_r": ["click.cheek", "click.face"],
                "head_top": ["click.head"], "hand_l": ["click.hand"], "hand_r": ["click.hand"]}
-# Every event key agentd knows -> its play rules, as a pack row without its pool; a pack row keeps its own.
 EVENT_RULES = {
     "character.enter": {"interrupt": "mid"}, "user.greet": {"interrupt": "mid"},
     "user.hover": {"interrupt": "low"},
@@ -64,9 +60,8 @@ EVENT_RULES = {
 # Blend seconds over a pose gap in centimetres: linear between the points, flat outside.
 BLEND_CURVE = [(f32(cm), f32(s)) for cm, s in [(8, 0.25), (25, 0.6), (40, 0.9), (55, 0.9), (75, 1.2)]]
 SEAMLESS_CM = BLEND_CURVE[0][0]
-# The monster form, which only its own take-off reaches.
 EXCLUDED_FAMILIES = frozenset(["boss"])
-ANNOTATE_STROKES = frozenset(["ink"])  # the annotate strokes the shell draws
+ANNOTATE_STROKES = frozenset(["ink"])
 # One step of a random stream is the 32-bit LCG x = 1664525 x + 1013904223.
 SEEDS = {"activity": 1018, "event": 2110, "tier": 1021, "gesture": 2026}
 HISTORY = 16
@@ -74,8 +69,6 @@ SEAT_BLEND = f32(0.25)
 SEAT_RETURN = f32(0.8)  # the least blend from a seated detour back to the seat's loop: HostSeat's offLoopReturnBlend
 SEAT_HOLD_S = f32(8)
 RESTART_AGAIN_S = 10.0  # a held request the renderer leaves again this soon after its restart is over, not restarted
-# What a refused plan undoes: a dict key by key, an APPENDED list entry by entry, anything else whole. The tier clocks
-# are not among them: a refused pick waits out its interval.
 PLANNED = ("_rand", "drawn", "drawn_at", "reacted", "tier_last", "activity", "activity_start",
            "activity_mood", "last_intent_key", "last_intent_start", "departed_base", "posture_base",
            "session_key", "session_intent", "bridging", "deferred", "detour_loop", "requested", "pending",
@@ -83,10 +76,9 @@ PLANNED = ("_rand", "drawn", "drawn_at", "reacted", "tier_last", "activity", "ac
 APPENDED = frozenset(["drawn"])
 PLANS_KEPT = 64
 _UNSET = object()
-# The motion-graph edge kinds that lead across stances, whatever their gap.
 AUTHORED = frozenset(["auto_return", "exit", "next"])
-OTHER_FAMILY = "other"  # far from every base, so no place a leg ends at
-CHAINED_STEPS = ("next", "exit", "return")  # a chain choice's steps that play on after the clip it names
+OTHER_FAMILY = "other"
+CHAINED_STEPS = ("next", "exit", "return")
 ONE_SHOT_HOLD_S = f32(6)  # an event waits for a one-shot with at most this many seconds left; a longer one is cut
 
 
@@ -95,7 +87,6 @@ def lcg(x):
 
 
 def next_cycle_end(t, length):
-    """The end of the loop cycle of `length` that time t is in."""
     return f32(f32(float(math.floor(f32(t / length))) + 1) * length)
 
 
@@ -173,8 +164,6 @@ class Tier:
 
 
 class PoseFamilies:
-    """animation/pose-families.json: base loops, bridges between them, each clip's start and end family."""
-
     def __init__(self, doc):
         self.bases = doc["bases"]
         self.hub = doc["hub"]
@@ -211,7 +200,6 @@ def _outside_bust(row):
         return True
     if "move" not in stances:
         return False
-    # A turn with only root yaw is still at the same desktop position.
     root = row.get("root_motion")
     excursion = lambda axis, limit: any(abs(x) > limit for x in root[axis])  # noqa: E731
     return not root or not excursion("yaw", 1) or excursion("x", 0.01) or excursion("z", 0.01)
@@ -231,8 +219,6 @@ def _optional(find):
 
 
 class Pack:
-    """The policy tables of one character package; root: its root, a Traversable."""
-
     def __init__(self, root):
         self.root = root
         table = lambda name: _read(root / name)  # noqa: E731
@@ -252,7 +238,6 @@ class Pack:
         metadata = table("interaction/motion-metadata.json")["clips"]
         self.stances = {c: (r["stance_start"], r["stance_end"]) for c, r in metadata.items()}
         self.outside_bust = {c for c, row in metadata.items() if _outside_bust(row)}
-        # Walk cycles too, whose translation the spatial executor supplies.
         for name in ("locomotion.json", "directional-locomotion.json"):
             doc = _optional(lambda: pack_rows.find(root, pack, "interaction", name))
             self.outside_bust.update(c for role, c in (doc.get("clips") or {}).items() if role.startswith("walk"))
@@ -268,7 +253,6 @@ class Pack:
                 if source not in self.outside_bust:
                     self.outside_bust.add(source)
                     pending.append(source)
-        # Directed moves: (source, destination) -> the clip between them, whose normal next clip the destination is.
         self.moves, self.landings = {}, {}
         for via, row in metadata.items():
             source = row.get("transition_from")
@@ -294,10 +278,8 @@ class Pack:
         self.families = PoseFamilies(table("animation/pose-families.json"))
         self.normal = self.families.bases[self.families.hub]
         self.idle_bases = {self.normal, self.relax}
-        # The base loops and the bridges between them; no chain switch turns them off.
         self.fixed_clips = self.idle_bases | {self.overview, self.from_overview} | self.families.bridge_clips \
             | self.families.base_clips
-        # The hub rests like the relax base: a terminal idle loop, not a timed chain clip.
         if self.normal in self.entries:  # a package under construction reads this before its entries are written
             self.entries[self.normal] = Entry(self.entries[self.normal].intents, interruptible=True, complete_on_enter=True)
         self.library = m["motion_library"]
@@ -309,7 +291,6 @@ class Pack:
         pool = lambda rows: [(r["clip"], r.get("weight", 1)) for r in rows if r["clip"] in self.lengths]  # noqa: E731
         event = lambda e: Event(pool(e.get("pool", ())), e["interrupt"], e.get("no_repeat", 2))  # noqa: E731
         self.pack_events = {k: event(e) for k, e in m["events"].items()}
-        # A known key the pack lacks: its rules with an empty pool, which an override may fill.
         self.empty_events = {k: event(e) for k, e in EVENT_RULES.items() if k not in m["events"]}
         self.fill_events(())
         self.tiers = []
@@ -324,7 +305,6 @@ class Pack:
         self.gesture_interval_s = _floats(m["speech_gestures"]["interval_seconds"])
         # The clips the pack declares her point and her ink chain start with; None when it declares none.
         self.point_clip, self.ink_clip = ((kept([m.get(k)]) or [None])[0] for k in ("point_clip", "ink_clip"))
-        # Standing pool clips that start, or whose chain comes to rest, in a family no desktop pool draws from.
         pooled = {c for clips in self.contexts.values() for c in clips}
         pooled |= {c for x in [*self.events.values(), *self.tiers] for c, _ in x.pool}
         pooled |= {c for lists in self.activities.values() for clips in lists.values() for c in clips}
@@ -335,15 +315,13 @@ class Pack:
                         or not self.rules.keys() >= {*(r.get("clips") or ()), *(r.get("required_clips") or ())}}
         graph = table("animation/motion-graph.json")
         self.chain_starts = set(graph["chains"])
-        self.edges = {}  # from -> to -> edge row
+        self.edges = {}
         for e in graph["edges"]:
             self.edges.setdefault(e["from"], {})[e["to"]] = e
-        # the game's clips, which keep the game's blend in
         self.game_clips = {c["name"] for c in graph["clips"] if c.get("origin") == "game"}
         uses = _optional(lambda: root / "interaction/affordance-uses.json").get("uses", [])
         self.seat_use = next((u for u in uses if u.get("surface") == "seat" and u.get("enter")), None)
         composites = _optional(lambda: pack_rows.find(root, pack, "interaction", "composites.json"))
-        # whether the pack declares a floating unit, which a dispatch_unit flies
         self.unit = bool(_object(composites.get("unit")).get("entity"))
         # the style her annotations on other windows are drawn in, {"stroke", "color"}; None: the shell's plain lines
         annotate = _object(composites.get("annotate"))
@@ -356,7 +334,6 @@ class Pack:
         self.event_names = {k.split("@", 1)[0] for k in self.events}
 
     def tier_chain_clips(self, overrides):
-        """Every clip an idle tier may lead to, its pool override's too."""
         clips = set()
         for i, t in enumerate(self.tiers):
             key = "idle.t%d" % (i + 1)
@@ -382,7 +359,6 @@ class Pack:
         return lists.get(mood or "", lists.get("*", []))
 
     def rest_clip(self, clip):
-        """Where a drawn chain from `clip` comes to rest: its last next, or a held loop's exit."""
         seen = set()
         while clip not in seen:
             seen.add(clip)
@@ -396,7 +372,6 @@ class Pack:
         return clip in self.rules and self.rules[clip].loop
 
     def posture(self, clip):
-        """The posture clip ends in; one without metadata, or whose stance is no posture, stands."""
         s = self.stances[clip][1] if clip in self.stances else "stand"
         return s if s in POSTURES else "stand"
 
@@ -417,8 +392,6 @@ class Pack:
         return w * 2 if mood is not None and mood in (e.get("moods") or []) else w
 
     def base_pool(self, key):
-        """(clip, weight) pool `key` draws without overrides: its library context's clips, else its idle tier's or
-        event's pool; [] for an event key the chooser lacks."""
         if key in self.contexts:
             return [(c, self.weight(c, key)) for c in self.contexts[key]]
         if key.startswith("idle.t"):
@@ -453,7 +426,6 @@ class Pack:
         return next((c for c in self.chain(start) if c in self.entries and self.entries[c].held), None)
 
     def held_chain(self, start):
-        """start's chain up to its held loop, then that loop's exit chain; the whole chain when it holds no loop."""
         chain, held = self.chain(start), self.requested_loop(start)
         if held is None:
             return chain
@@ -493,8 +465,7 @@ class Pack:
         on_base = posture != "stand" or self.library.get(clip, {}).get("unbridged") \
             or self.families.family(rest) in self.families.bases
         if not on_base:
-            # An owned loop (for example a seat) has an exit but an event
-            # alone cannot release it. Only self-completing trips can run here.
+            # An event alone cannot release an owned loop (a seat): only self-completing trips run here.
             on_base = ((self.normal, clip) in self.moves and (rest, self.normal) in self.moves
                        and self.requested_loop(clip) is None
                        and all(self.goes_on_at(k) is not None for k in self.chain(clip)))
@@ -502,8 +473,6 @@ class Pack:
 
 
 class Playhead:
-    """The animator's clock: the active clip and its time, and the clip it blends to."""
-
     def __init__(self, clip):
         self.active, self.time, self.target, self.target_time = clip, 0.0, None, 0.0
         self.blend_elapsed = self.blend_duration = 0.0
@@ -543,13 +512,11 @@ class Staged:
     entry: bool
     base: str
     start_time: float
-    through: str = None  # the end clip of the loop it leaves, which plays out first
+    through: str = None
 
 
 @dataclass
 class Plan:
-    """What one send or tick changed: PLANNED before and after it, the playhead and t_s before it, the clips it
-    started."""
     before: dict
     after: dict
     play: tuple
@@ -558,7 +525,6 @@ class Plan:
 
 
 def _appended(was, done):
-    """The entries an APPENDED list `done` gained over `was`, which may have lost entries at its front meanwhile."""
     n = next(n for n in range(len(done) + 1)
              if len(done) - n <= len(was) and was[len(was) - (len(done) - n):] == done[:len(done) - n])
     return done[len(done) - n:]
@@ -569,30 +535,16 @@ class Seat:
     id: str
     enter: str
     loop: str
-    rest: bool = False  # a rest sit: its loop boundaries give way to the rest.sleep pool
+    rest: bool = False
     seated: bool = False
     boundary: float = None
     detour: tuple = None
 
 
 class MotionChooser:
-    """One character's motion selection. `send` takes a scenario input, `tick` advances the clock; both return the
-    clips started, each a choice {t_s, clip, why, id, kind, plan}: why is text for traces, plan names what the send or
-    tick that drew it changed (commit / refused) and kind says what it is, with its fields:
-      pick     drawn from a pool or a requested chain's start; pool: the pool key, None for an idle variant
-      gesture  a speech gesture; pool
-      stage    the base she moves to before the clip `stage` starts
-      bridge   a path's clip (or a bridge clip) on the way to the base `toward`
-      blend    a stage or base move over a pose gap without a path (traced as motion.blend); stage when it stages
-      base     back to a base
-      chain    what plays after the clip `after` in its chain; step: next, exit, return (its source return) or back
-               (from a detour to the loop it left)
-      seat     the seat's own clip; move: enter or loop
-      other    none of these"""
-
     def __init__(self, root, seeds=SEEDS):
         self.pack = Pack(root)
-        self.package_key = None  # the Package.key_text it was built from, set by agentd
+        self.package_key = None
         self.seeds = dict(seeds)
         self.t_s = 0.0
         self.choices = []
@@ -603,8 +555,6 @@ class MotionChooser:
         self._restart()
 
     def set_action_switches(self, requested):
-        """The whole table, a row it lacks at its default: a required row stays on, a missing one off, and the last row
-        on in a section stays on. Returns [{id, reason}] for each row that differs from what was asked."""
         p = self.pack
         table, adjusted = {}, []
         for r in p.actions:
@@ -624,8 +574,6 @@ class MotionChooser:
         return adjusted
 
     def set_motion_overrides(self, chains, pools, blend_in):
-        """Replaces the last overrides. An off chain turns off only its start clip; a pool keeps its valid clips, the
-        pack's pool when it has none. Returns [{kind, key, reason}] for each item not applied."""
         p = self.pack
         adjusted, blends = [], {}
         self.disabled_chains, self.pool_overrides = set(), {}
@@ -679,7 +627,6 @@ class MotionChooser:
         self._recheck = True
 
     def _leave_disabled(self):
-        """A loop the settings turned off while it plays gives way, at its safe exit, to the chooser's next pick."""
         clip, r = self.current, self.requested
         if self._enabled(clip) or not self.pack.loop(clip):
             return
@@ -699,7 +646,7 @@ class MotionChooser:
                 self.sits += 1
                 self._seat = Seat(use["id"], use["enter"], use["loop"], rest=item.get("variant") == "rest")
                 self._call(("seat", "enter", use["id"]), lambda: self.acquire_exact(use["enter"], SEAT_BLEND))
-        elif kind == "sit_variant":  # another sit took over the one she sits in: no new enter
+        elif kind == "sit_variant":
             if self._seat:
                 self._seat.rest = item.get("variant") == "rest"
         elif kind == "stand":
@@ -718,9 +665,7 @@ class MotionChooser:
         return self.choices
 
     def tick(self, dt_s=1 / 60, gate=None, *, attending=False):
-        """gate: what agentd would hold back before proposing it, so this frame does not draw it: "stage" every draw of
-        her own, "speech" her idle tiers and idle variants; None nothing. A held draw's clocks wait with it.
-        attending: the user speaks or needs an answer; None leaves the body to a seat, walk, drag or preview."""
+        """attending None leaves the body to a seat, walk, drag or preview."""
         self.choices = []
         self.gate = gate
         self.attending = attending
@@ -731,8 +676,6 @@ class MotionChooser:
         self._close_plan()
         self.gate = None
         return self.choices
-
-    # Plans: what one send or tick drew and moved, kept until a later plan is committed, so a refused choice is undone.
 
     def _plan_state(self):
         return {name: copy.copy(getattr(self, name)) for name in PLANNED}
@@ -755,8 +698,6 @@ class MotionChooser:
         self._plan = None
 
     def commit(self, plan_id):
-        """Admit and the renderer took a choice of plan_id: the plans before it are settled; it stays undoable until a
-        later one is committed."""
         if plan_id not in self._plans:
             return
         self._plans[plan_id].committed = True
@@ -766,10 +707,6 @@ class MotionChooser:
             del self._plans[earlier]
 
     def refused(self, plan_id, reason, clip=None, time_s=0.0):
-        """Admit or the renderer refused a choice of plan_id: when no later plan was committed, what the plan changed
-        goes back, unless a later call changed it again. With clip: then interrupt(clip, time_s), the playhead on what
-        the renderer plays; without, a playhead the plan moved goes back to the clip it left, which the renderer plays
-        on."""
         ids = list(self._plans)
         if plan_id in self._plans and not any(self._plans[i].committed for i in ids[ids.index(plan_id) + 1:]):
             plan = self._plans.pop(plan_id)
@@ -784,7 +721,6 @@ class MotionChooser:
             self.interrupt(clip, time_s)
 
     def _undo(self, plan, later):
-        """A later plan's before takes the value the plan found, so undoing that one does not bring the plan's back."""
         for name, was in plan.before.items():
             done, now = plan.after[name], getattr(self, name)
             if name in APPENDED:
@@ -803,7 +739,6 @@ class MotionChooser:
                             now[key] = old
                     for q in later:
                         if q.before[name].get(key, _UNSET) == new:
-                            # a plan that left the key as it found it keeps leaving it
                             sides = (q.before[name], q.after[name]) if q.after[name].get(key, _UNSET) == new \
                                 else (q.before[name],)
                             for side in sides:
@@ -825,16 +760,12 @@ class MotionChooser:
         p.active, p.time, p.target = clip, f32(time_s), None
 
     def interrupt(self, clip, time_s, resume=False):
-        """report_playhead after the renderer's base layer left what the chooser chose. When clip is none of the
-        requested chain's clips, a request that holds starts again at the next safe exit, unless it is an idle tier's
-        pick or was left within RESTART_AGAIN_S of its restart; one that stops or exits is over. resume: her body comes
-        back from what held it a while, which is no quick leave again."""
         r = self.requested
         inside = r is not None and (clip in self._request_clips(r) or self.detour_loop is not None
                                     and clip == self.current)
         self.report_playhead(clip, time_s)
         if self.posture == "stand":
-            self.posture_base = None  # a later sit reaches its loop through its chain's start, not _builtin
+            self.posture_base = None
         d = self.deferred
         if d is not None and clip not in (d.base, d.through) \
                 and ((self._remembered.get(d.clip) or {}).get("pool") or "").startswith("idle.t"):
@@ -866,17 +797,14 @@ class MotionChooser:
         return (p.target, p.target_time, p.blend_duration) if p.target else (p.active, p.time, None)
 
     def pool(self, event, posture=None):
-        """The clips and weights a standing `event` draws from, weight > 0 only. posture: the one that closes standing
-        clips, the chooser's when None."""
         p = self.pack
-        if event == "click.single":  # the renderer's click reaction, which reads no library context
+        if event == "click.single":
             rows = self.pool_overrides.get(event) or p.events[event].pool
             return [(c, w) for c, w in rows if w > 0 and self.open(c, posture)]
         key = p.event_key(event, "stand")
         return [(c, w) for c, w in zip(*self._pool(key, posture=posture)) if w > 0] if key else []
 
     def _stand(self):
-        """The seat has ended: she stands on the clip report_playhead set, and an input kept while seated plays now."""
         pending, self.exact_pending_input = self.exact_pending_input, None
         if pending is None:
             self._builtin()
@@ -907,7 +835,7 @@ class MotionChooser:
                 self.apply_intent(i["intent"])
         elif kind == "clause_end":
             self.retract_gesture(i["intent"])
-        elif kind == "semantic":  # agentd hands back the intent its own gestures took, without a clip
+        elif kind == "semantic":
             self.semantic = i["intent"]
         else:
             if i["key"] == "user.hover":
@@ -927,41 +855,40 @@ class MotionChooser:
         self.semantic, self.clock, self.waiting_event = "idle", 0.0, None
         self.clause_gestures = False
         self.deferred, self.bridging = None, None
-        self.handover = None  # the clip a bridge handed over to, while the chooser may still blend into it
+        self.handover = None
         self.intent_held = self.playback_speech = self.speech = self.speech_held = False
         self.last_feedback = None
         self.activity, self.activity_start, self.last_intent_key, self.last_intent_start = "idle", None, None, None
         self.directed = self.directed_mood = None  # the Director's; None before it gives one
-        self.last_input = ("idle", None, None)  # handle_intent's arguments of the last intent
+        self.last_input = ("idle", None, None)
         self.session_key = self.session_intent = self.waiting_until = None
         self.requested, self.pending = None, None
-        self.restarted = None  # (owner, t_s) of the held request interrupt last started again
+        self.restarted = None
         self.held_idle_at = self.exit_boundary = self.activity_mood = None
         self.completing = False
         self.departed_base = self.posture_base = self.posture_event = self.detour_loop = None
-        self.fidget_due = None  # (mood,) of the Director's fidget while it waits for her held loop's cycle end
-        self.fidget_clip = None  # the clip that fidget's detour drew
+        self.fidget_due = None
+        self.fidget_clip = None
         self.exact_owned, self.exact_pending_input, self.exact_event, self.exact_event_key = False, None, None, None
         self.since_user = float("inf")
         self.speech_clock = self.idle_total = 0.0
         self.tier_clock = self.tier_interval = 0.0
         self.exact_tier = self.lifted_tier = None
         self.tier, self.tier_enter, self.tier_last = -1, None, {}
-        self.climbed = False  # the highest tier of her posture drew: once its pick has played she climbs again
+        self.climbed = False
         self.drawn, self.drawn_at = [], {}
-        self.reacted = {}  # an event family (_target) -> the target she last reacted to in it
+        self.reacted = {}
         self.intent_session = None
-        self.hover_region = None  # the region of the last hover sent
+        self.hover_region = None
         self.click_run = self.last_click = None  # clock times: the first repeat click of the run, the last one
-        self.sits = 0  # sits sent: each is a seat of its own for the seated activity's detour
+        self.sits = 0
         self.next_gesture = self._range(p.gesture_interval_s, "gesture")
         self._seat = None
         self._transitions, self._draws, self._remembered = [], {}, {}
-        self._draw_plans = {}  # clip -> the plan that drew it, until it starts
+        self._draw_plans = {}
         self._plans, self._plan_seq = {}, 0
-        # Each move over a pose gap without a path, which agentd traces as motion.blend.
         self.blends, self._blended, self._missing = [], set(), None
-        self.gate = None  # tick's gate while a tick runs
+        self.gate = None
         self._before = self._probe()
         self._open_plan()
         self._call(("tick",), lambda: self._tick(0.0))
@@ -971,8 +898,6 @@ class MotionChooser:
         return (self._play.active, self._play.target, self.detour_loop)
 
     def _call(self, kind, body):
-        """Runs one host call and names the clips it started: a draw names its clip, also when that clip starts in a
-        later call; a start no draw chose is named by the chain, the requested owner or the base it reaches."""
         self._transitions, self._blended = [], set()
         body()
         self._plan_started.update(to for _, to in self._transitions)
@@ -993,7 +918,7 @@ class MotionChooser:
         t_s = round(self.t_s * 1000) / 1000
         for frm, to in self._transitions:
             if to not in (self._play.active, self._play.target):
-                continue  # a later move of this call replaced it before it played
+                continue
             choice = self._classify(frm, to, before, kind, draws)
             if to in self._blended and choice["kind"] in ("stage", "base"):
                 choice["kind"] = "blend"
@@ -1071,7 +996,7 @@ class MotionChooser:
             if c in p.entries and p.entries[c].exit == clip:
                 return {"kind": "chain", "step": "exit", "after": c, "why": "exit of " + c}
         use = p.seat_use
-        if use is not None and clip in (use["enter"], use["loop"]):  # a seat move a later frame started
+        if use is not None and clip in (use["enter"], use["loop"]):
             move = "enter" if clip == use["enter"] else "loop"
             return {"kind": "seat", "move": move, "why": move + " " + use["id"]}
         if kind[0] == "input" and kind[1]["kind"] in ("intent", "clause") and self.last_intent_start == clip \
@@ -1100,8 +1025,6 @@ class MotionChooser:
         return f32(r[0] + f32(f32(f32(r[1] - r[0]) * (x >> 8)) / 16777216))
 
     def _draw(self, clips, weights, no_repeat, stream):
-        """A weighted pick that leaves out the families of the last `no_repeat` picks and the last one's; it falls back
-        to only the last one's family when that leaves weight, else to none. No step when nothing can be drawn."""
         p = self.pack
         history = self.drawn
         last = {p.family(history[-1])} if history else set()
@@ -1144,7 +1067,6 @@ class MotionChooser:
 
     @property
     def moving(self):
-        """A path's bridge plays, or the clip it handed over to still blends in: a change now would cut that move."""
         return self.bridging is not None or self.handover is not None and self._play.target == self.handover
 
     @property
@@ -1211,8 +1133,7 @@ class MotionChooser:
         return self.pack.normal if self._responding() else self.pack.relax
 
     def _standing_rest(self):
-        """Changes bases only while the body is free, through the same authored moves as actions: a missing move is
-        never replaced with a slide."""
+        """A missing move is never replaced with a slide."""
         p, a = self.pack, self._play
         if (self.attending is None or self.gate == "stage" or self.moving
                 or a.target is not None or a.active not in p.idle_bases or not self.ready()
@@ -1222,8 +1143,6 @@ class MotionChooser:
         if goal == a.active or not self._enabled(goal):
             return
         if goal == p.relax:
-            # Let the normal loop breathe once on arrival and after the last response.
-            # Gaps between words or a follow-up question keep her facing the user.
             quiet = a.time if self.last_attention is None else min(a.time, self.clock - self.last_attention)
             if quiet < p.lengths[p.normal]:
                 return
@@ -1238,8 +1157,6 @@ class MotionChooser:
         return a.current
 
     def _target(self, key):
-        """(family, target) of an event that reacts once per target: a session's state edge (the busy states one), the
-        user's attention, a click run; None for an event without one."""
         if key.startswith("session."):
             return "session", (self.intent_session, "busy" if key in BUSY_EVENTS else key)
         if key in ATTENTION_EVENTS:
@@ -1264,12 +1181,6 @@ class MotionChooser:
 
     def _transition(self, clip, duration, source_duration=False, entry=False, staged_at=None, over_gap=False,
                     start_time=None, keep_staged=False, ends_first=False):
-        """Starts `clip`; False when it does not start, True when it starts, waits staged or already plays. A drawn
-        chain start (`entry`) first moves to its start family's base and waits there. A move to another stance (but
-        along a chain) without a path does not start; one to another family without a path blends over the pose gap.
-        Both are noted in `blends`. `keep_staged`: a bridge or source return handing over to the base keeps the clip
-        staged there. `ends_first`: a move that would stage at a base plays the loop it leaves out through that loop's
-        end clip."""
         p, a = self.pack, self._play
         if p.moves:
             source = self._leaving()
@@ -1310,7 +1221,7 @@ class MotionChooser:
                 target = bridge = steps[0]
             blend = self._leg_blend(frm, steps[0], duration if steps[0] != clip else blend)
             gap = self._edge_gap(self._edge(frm, steps[0]) or {})
-            if gap is not None and gap > SEAMLESS_CM:  # an authored blend into another stance
+            if gap is not None and gap > SEAMLESS_CM:
                 self._note_blend(frm, steps[0], self._family(frm), self._start_family(steps[0]), gap, blend)
                 self._blended.add(target)
         elif entry:
@@ -1353,8 +1264,6 @@ class MotionChooser:
                 self._note_blend(frm, clip, *slide, blend)
                 self._blended.add(clip)
         elif not crosses:
-            # a chain's next step, a detour, a seat's pick or its way back, a source return: a chain's step blends over
-            # its pose gap, and any of them to another family without a leg to the clip itself blends and is noted
             fa, fb = f.family(frm), f.start_family(clip)
             across = fa and fb and fa != fb and self.path(frm, clip) != [clip]
             gap = f.gap_cm(frm, clip) if over_gap or across else None
@@ -1376,9 +1285,7 @@ class MotionChooser:
         return True
 
     def path(self, frm, clip):
-        """The clips that carry her from frm to where clip starts without a slide, in order: [] when frm ends there, one
-        clip on a direct leg, else two over the hub; None without. A place is a clip's family and stance there; family
-        other is no place, so only a leg to clip itself reaches a clip that starts in it."""
+        """[] when frm ends where clip starts; None without a path."""
         p, f = self.pack, self.pack.families
         via = p.moves.get((frm, clip))
         if via and self._enabled(via) and self._enabled(clip):
@@ -1405,9 +1312,6 @@ class MotionChooser:
         return None
 
     def _legs(self, frm):
-        """The clips a leg from frm goes to: a pose-families bridge; a motion-graph edge from frm, or from the base of
-        the family frm ends in, within a stance and of kind bridge or over no pose gap; an AUTHORED edge from frm into
-        another stance."""
         p, f = self.pack, self.pack.families
         at = self._place(frm)
         family, stance = at
@@ -1617,7 +1521,6 @@ class MotionChooser:
         if self._body_busy() and not self.exact_acquisition_pending:
             return True
         if self.requested is None:
-            # a path's bridge or a directed move has no entry of its own, yet plays out before what waits
             if a.target is not None or self.moving or not self._safe_exit(a.active):
                 return True
             pending, self.pending, self.exit_boundary = self.pending, None, None
@@ -1676,8 +1579,6 @@ class MotionChooser:
         return True
 
     def _advance_held(self, held, clip, e):
-        """A held loop: a posture event's detour, the Director's fidget, a lifted posture's tier detour, or an idle
-        variant."""
         p = self.pack
         if self.gate == "stage":
             return
@@ -1734,7 +1635,6 @@ class MotionChooser:
         return lambda c: fits(c) and not p.loop(c) and self.open(c)
 
     def _detour_blend(self, loop, clip, floor=None):
-        """The blend between clip and loop over their redraw pose gap, at least floor (clip's blend-in when None)."""
         p = self.pack
         gap = p.families.redraw_gap_cm(loop, clip)
         floor = p.blend_in.get(clip, p.crossfade) if floor is None else floor
@@ -1780,7 +1680,6 @@ class MotionChooser:
         return True
 
     def tier_pick(self, loop):
-        """For an exact owner holding `loop`: a clip of the idle tier due for its posture that starts and ends in it."""
         p, i = self.pack, self.exact_tier
         posture = p.posture(loop)
         if not self.exact_owned or self.exact_event_key is not None or posture == "stand" or i is None \
@@ -1800,7 +1699,7 @@ class MotionChooser:
             return None
         if taken:
             self._react(key)
-        if not taken or key in SEATED_ACTIVITIES.values():  # her seated activity's pool played within this sit
+        if not taken or key in SEATED_ACTIVITIES.values():
             self.reacted["seat"] = seat
         return pick
 
@@ -1826,8 +1725,6 @@ class MotionChooser:
         return float(next_cycle_end(a.time, length) - a.time)
 
     def _seat_step(self):
-        """The seat's enter, its loop, and at each loop boundary a detour: the held session event's seated pool clip,
-        else on a rest sit a rest.sleep clip, else the due seated tier's clip."""
         s = self._seat
         if s is None or self.preparation_pending:
             return
@@ -1846,8 +1743,6 @@ class MotionChooser:
             if clip == s.loop and a.target is None:
                 s.detour = None
             else:
-                # An authored return takes the loop's last pose. Only a crossfade
-                # needs to start while the detour still plays.
                 via = p.moves.get((clip, s.loop))
                 lead = 0.0 if via and self._enabled(via) else SEAT_BLEND
                 if clip == s.detour[0] and a.target is None and t + EPS >= f32(s.detour[1] - lead):
@@ -1964,28 +1859,24 @@ class MotionChooser:
         intent = "speak" if self.speaking else "idle"
         if intent == self.last_feedback and self.current in self.pack.entries:
             return
-        # Speech starting or ending moves her base: a one-shot she plays finishes first.
         self.speech_held = self.moving or self._one_shot_left() is not None
         if self.speech_held:
             return
         self.last_feedback = intent
         self.apply_intent(intent)
-        if intent == "idle":  # speech ended: she shows the last intent again, not the idle her speech left
+        if intent == "idle":
             intent, state, display_session = self.last_input
-            # clear_intent_presentation's "speak" stands for no session's intent
             self.handle_intent("idle" if intent == "speak" else intent, state, display_session)
 
     def set_activity(self, name, mood=None):
         if (name, mood) == (self.directed, self.directed_mood):
             return
         if self._aside(self.directed, self.last_input[1]) and not self._aside(name, self.last_input[1]):
-            self.reacted.pop("session", None)  # back from it, her working session's clip plays again
+            self.reacted.pop("session", None)
         self.directed, self.directed_mood = name, mood
         self.handle_intent(*self.last_input)
 
     def fidget(self, mood=None):
-        """The Director's fidget as a detour at the next cycle end of her held activity's loop (_advance_held); False
-        when she has none for it, and it goes in as the fidget activity (set_activity)."""
         p, r = self.pack, self.requested
         loop = r is not None and not r.stopping and r.owner[0] == "activity" and p.requested_loop(r.start)
         if not loop or not self._activity_pool("fidget", mood, self._detours(loop))[0]:
@@ -1994,12 +1885,9 @@ class MotionChooser:
         return True
 
     def _aside(self, activity, state):
-        """The Director's activity sets the pool of a session in a busy state aside."""
         return state in BUSY and (activity == "relax" or activity == "wait" and "wait" in self.pack.activities)
 
     def offers(self, name):
-        """Whether the pack plays activity `name` in an air or boss posture of its own, from a start she may draw and
-        reach from standing, each of its loops there with a way back to standing."""
         p = self.pack
         loops = {p.requested_loop(c) for clips in p.activities.get(name, {}).values() for c in clips
                  if self._drawable(c) and (not self._crosses(p.normal, c) or self.path(p.normal, c) is not None)}
@@ -2009,8 +1897,6 @@ class MotionChooser:
             else self.path(loop, p.normal) is not None for loop in lifted)
 
     def acting(self, name):
-        """Whether the one-shot of activity `name` waits for what holds her body, waits staged to start or plays its
-        chain, up to the end of its last clip that goes on."""
         start, p, d = self.activity_start, self.pack, self.deferred
         if name == "fidget" and (self.fidget_due is not None
                                  or self.detour_loop is not None and self.fidget_clip is not None):
@@ -2029,12 +1915,12 @@ class MotionChooser:
         activity, mood = self.directed, self.directed_mood
         edge = self._state_edge(state, display_session) != self._state_edge(*self.last_input[1:])
         if edge:
-            self.reacted.pop("session", None)  # a new state edge plays its clip
+            self.reacted.pop("session", None)
         self.last_input = (intent, state, display_session)
         self.intent_session = display_session
-        waits = activity == "wait" and self._aside(activity, state)  # her wait, not the session's pool
-        if activity == "relax" and state in BUSY:  # the Director's relax spell: her idle tiers, no session pool
-            intent, state, activity = "idle", None, None  # nor a held relax chain, which holds the tiers off
+        waits = activity == "wait" and self._aside(activity, state)
+        if activity == "relax" and state in BUSY:
+            intent, state, activity = "idle", None, None
         event = SESSION_EVENTS.get(state or "")
         if (self.exact_owned or self.exact_acquisition_pending) and intent in INTENTS:
             self.semantic = intent
@@ -2068,7 +1954,6 @@ class MotionChooser:
                 self.session_intent = intent
                 self.play_event(key)
             return True
-        # A held posture keeps its owner unless the event is urgent and has no pool there.
         posture, r = self.posture, self.requested
         if key and r and not r.stopping and posture != "stand" and posture not in LIFTED and (
                 p.event_key(key, posture) is not None or key not in URGENT_EVENTS):
@@ -2076,7 +1961,6 @@ class MotionChooser:
             self.intent_held = False
             self.play_event(key)
             return True
-        # A repeat of the state whose held loop waits to start keeps that wait.
         if key is not None and not edge and key == self.session_key and intent == self.session_intent \
                 and self.pending and self.pending[0] == "held" and self.pending[2] == ("session", key):
             return True
@@ -2084,7 +1968,6 @@ class MotionChooser:
             self.semantic = intent
             self._request(("semantic", *self.last_input))
             return True
-        # A change within the busy state is no new edge: it keeps the chain, or the wait for it.
         flip = key != self.session_key and {key, self.session_key} <= BUSY_EVENTS
         if flip and self.waiting_event == self.session_key:
             self.waiting_event = key
@@ -2112,14 +1995,12 @@ class MotionChooser:
         self.semantic, self.session_key, self.session_intent, self.activity_mood = intent, key, intent, mood
 
     def _requested_activity(self, intent, name, mood):
-        """A sustained activity: a chain with a held loop that plays until another intent or activity."""
         p = self.pack
         if self.speaking or name not in p.activities:
             return False
         owner = ("activity", name, intent)
         held_owner = self.requested.owner if self.requested else (
             self.pending[2] if self.pending and self.pending[0] == "held" else None)
-        # An air or boss activity keeps its hold across intents.
         if self._lifted_posture(name) and held_owner and held_owner[0] == "activity" and held_owner[1] == name:
             owner = ("activity", name, held_owner[2])
         if (self.requested and self.requested.owner == owner) or (
@@ -2166,8 +2047,6 @@ class MotionChooser:
             self._transition(self.activity_start, p.crossfade, entry=True, ends_first=True)
 
     def _activity_pool(self, a, mood, allowed):
-        """The clips allowed() passes of one-shot activity a's pool, their weights and no_repeat: its library context's
-        clips, else the pack's list for mood; none when the pack lists no activity a."""
         p = self.pack
         if a not in p.activities:
             return [], [], 0
@@ -2180,13 +2059,13 @@ class MotionChooser:
 
     def clear_intent_presentation(self):
         p = self.pack
-        self.last_input = ("speak" if self.speaking else "idle", None, None)  # an activity's replay is no session's
+        self.last_input = ("speak" if self.speaking else "idle", None, None)
         if self.waiting_event and self.waiting_event.startswith("session."):
             self._clear_waiting()
         r = self.requested
         if r and r.owner[0] == "activity" and r.owner[2] == "idle" and not r.stopping and not self.exact_owned:
             self.session_key = self.session_intent = None
-            return  # her own idle activity is no task's presentation: it plays on
+            return
         self.session_key = self.session_intent = self.activity_start = None
         self.activity = "idle"
         intent = "speak" if self.speaking else "idle"
@@ -2210,7 +2089,6 @@ class MotionChooser:
         self.waiting_event = self.waiting_until = None
 
     def drop_event(self, key):
-        """The event `key`, sent and waiting to start, does not start: what plays in its place stands for it."""
         if self.waiting_event == key:
             self._clear_waiting()
 
@@ -2219,7 +2097,6 @@ class MotionChooser:
             del self.reacted["attention"]
 
     def ready(self):
-        """Whether an intent or an event plays at once rather than waiting behind a loop, a pending change or a seat."""
         return not (self.exact_owned or self.exact_acquisition_pending or self.requested or self.pending
                     or self._body_busy())
 
@@ -2243,7 +2120,6 @@ class MotionChooser:
                     self.posture_event = key
                     return True
             else:
-                # Without a pool here only an urgent event leaves, through the posture's exit.
                 if not (key in URGENT_EVENTS and p.event_key(key, "stand") is not None):
                     return False
                 if self.requested is None and self.pending is None:
@@ -2285,7 +2161,6 @@ class MotionChooser:
         if self.playback_speech if level == "user" else self.speaking:
             return "waiting" if key.startswith("session.") else "speaking"
         entry = p.entries.get(self.current)
-        # An event that is neither the user's nor needs the user waits for a one-shot she plays to end.
         left = None if key in URGENT_EVENTS else self._one_shot_left()
         if level != "user" and (self._body_busy() or left is not None and left <= ONE_SHOT_HOLD_S or (
                 level == "high" and self.since_user < 1.5) or (
@@ -2320,7 +2195,7 @@ class MotionChooser:
         if self._responding():
             self.last_attention = self.clock
         self.since_user += dt
-        self._advance_bridge()  # also on the way to an exact owner's clip, which waits at the bridge's base
+        self._advance_bridge()
         if self.exact_owned:
             self.exact_tier = None if self.gate else self._due_tier(dt)
             return
@@ -2396,15 +2271,12 @@ class MotionChooser:
         return reached
 
     def _relax_loop(self):
-        """The loop her held relax activity holds, where she rests as on an idle base."""
         r = self.requested
         if r is None or r.stopping or r.owner[:2] != ("activity", "relax"):
             return None
         return self.pack.requested_loop(r.start)
 
     def _draw_tier(self, i, allowed=None):
-        """Restarts tier i's interval and draws from its pool. A clip starting in the family she is in comes first,
-        unless all of those were drawn within no_repeat."""
         p = self.pack
         self.tier = i
         t = p.tiers[i]
@@ -2430,7 +2302,7 @@ class MotionChooser:
         if pick:
             self.tier_last[i] = pick
             same = [j for j, other in enumerate(p.tiers) if other.posture == t.posture]
-            if len(same) > 1 and i == same[-1]:  # the highest tier of its posture: the next idle stretch climbs again
+            if len(same) > 1 and i == same[-1]:
                 self.climbed = True
         return pick
 
@@ -2455,7 +2327,6 @@ class MotionChooser:
             self._transition(pick, p.crossfade, entry=True, ends_first=True)
 
     def _advance_mapped(self, dt):
-        """A mapped clip's end or next, then speech gestures while speaking."""
         p, a = self.pack, self._play
         if a.target is not None:
             return
@@ -2463,8 +2334,7 @@ class MotionChooser:
         if clip in p.rules and p.rules[clip].return_clip:
             return
         if self.deferred is not None and self.deferred.through == clip:
-            return  # the staged chain start follows it
-        # A base that is no idle base is a pose chains pass through.
+            return
         if self.deferred is None and clip in p.families.base_clips and clip not in p.idle_bases:
             self._builtin()
             return
@@ -2479,8 +2349,6 @@ class MotionChooser:
                 elif (self.posture != "stand" and not self._body_busy() and self.detour_loop is None
                       and (clip, self.departed_base or p.normal) in p.moves
                       and self._enabled(p.moves[clip, self.departed_base or p.normal])):
-                    # Only a free-standing activity owns the rise. A seat owner
-                    # or posture detour must retain its existing support.
                     self._transition(self.departed_base or p.normal, p.crossfade)
                 else:
                     self._builtin()

@@ -1,4 +1,3 @@
-"""avatar_outfits_list and avatar_outfit: she changes her own worn look; Companion carries each `looks` event out."""
 from collections import OrderedDict
 import secrets
 import threading
@@ -8,7 +7,7 @@ from character_library import PackageError
 
 RECEIPT_PATH = "/avatar/looks/receipts"
 WAIT_S = 10.0  # s agentd waits for a set_appearance reply
-KEPT = 32  # requests a late receipt can still answer
+KEPT = 32
 APPEARANCE_FIELDS = ("id", "name", "kind", "desc")
 LAYER_FIELDS = ("id", "name", "appearances")
 
@@ -99,7 +98,6 @@ def _refusal(change, listed):
 
 
 def _receipt_ok(body):
-    """What the receipt's request schema cannot say; appearance is null while no character is shown."""
     return _id(body["request_id"]) and len(body.get("reason", "")) <= 200 \
         and (body["appearance"] is None or _id(body["appearance"])) and _values(body["values"])
 
@@ -108,10 +106,10 @@ class Looks:
     def __init__(self, server):
         self.server = server
         self._cv = threading.Condition()
-        self._sent = OrderedDict()  # request_id -> the character it was checked against
+        self._sent = OrderedDict()
         self._waiting = set()
         self._answers = {}
-        self._current = None  # {character, appearance, values}
+        self._current = None
 
     def outfits(self):
         server = self.server
@@ -157,12 +155,10 @@ class Looks:
         return {k: receipt[k] for k in ("ok", "reason", "appearance", "values") if k in receipt}
 
     def receipt(self, body):
-        """True when body is the first receipt of a request this process sent."""
         with self._cv:
             character = self._sent.pop(body["request_id"], None)
             if character is None:
                 return False
-            # A refusal may carry another character's look (character_changed), so only an applied change is hers.
             if body["ok"]:
                 self._current = {"character": character, "appearance": body["appearance"], "values": body["values"]}
             if body["request_id"] in self._waiting:

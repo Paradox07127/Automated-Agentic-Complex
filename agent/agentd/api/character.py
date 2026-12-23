@@ -13,11 +13,9 @@ def _word_or_none(value):
 
 
 def _key(value):
-    """A chain key, pool key or clip name."""
     return 0 < len(value.encode()) <= 128
 
 
-# The _ok functions check only what the request schemas do not say.
 def _motion_prefs_ok(body):
     o = body["motion_overrides"]
     return all(len(table) <= most and all(map(_key, table)) for table, most in (
@@ -99,7 +97,6 @@ class CharacterMixin:
         self.json(200, self.server.set_avatar(visible, reason))
 
     def _state_switch_put(self):
-        """Off, her state is still recorded but changes nothing she does or says; kept in memory only."""
         self.server.state_affects = self.body()["affects_behavior"]
         self.json(200, {"affects_behavior": self.server.state_affects})
 
@@ -180,7 +177,6 @@ class CharacterMixin:
         self._no_content()
 
     def _motion_traced(self, kind, behavior_id, clip, duration_ms=None):
-        """What the daily brief counts; a clip of no known behavior gets a trace of its own."""
         from traces.trace_store import new_trace_id
         with self.server._write_lock:
             if self.server.resetting:
@@ -197,7 +193,7 @@ class CharacterMixin:
             return self.json(400, {"error": "invalid_scene"})
         reply = self.server.spatial.window_scene.post(body["seq"], body["scene"], body["session"])
         if reply is None:
-            self._error_recorded = True  # a late request the client gave up on is an expected race
+            self._error_recorded = True
             return self.json(409, {"error": "stale_seq"})
         self.json(200, reply)
 

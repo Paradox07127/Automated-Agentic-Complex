@@ -40,7 +40,6 @@ def voice(server):
     if reason is not None and reason.startswith(("engine_failed:", "probe:engine_failed")):
         return item("degraded", reason)
     failed, last = server._speech_failed, server._tts_last
-    # _speech_failed stays set; only a failure that is still the latest speech outcome counts.
     if failed and failed["reason"] and last and last["at"] == failed["at"]:
         return item("degraded", failed["reason"])
     if state.state == "unreachable":

@@ -1,9 +1,7 @@
-"""Rows of a character's presentation.json, each naming a document by `file`, its entry name from the package root."""
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 
 def names(pack, section):
-    """The entry names pack[section]['data'] lists, in order; [] without the section."""
     rows = pack.get(section, {}).get('data', [])
     out = []
     for row in rows:
@@ -17,7 +15,6 @@ def listed(pack, section, name):return '%s/%s' % (section, name) in names(pack, 
 
 
 def single(pack, section, key):
-    """The entry name of the single row pack[section][key]."""
     row = pack.get(section, {}).get(key)
     if not isinstance(row, dict) or not isinstance(row.get('file'), str):raise ValueError('pack_row_missing:%s.%s' % (section, key))
     return row['file']
@@ -40,7 +37,6 @@ def find(root, pack, section, name):
 
 
 def need(root, pack, section, name):
-    """find(), ValueError when the pack does not list name."""
     path = find(root, pack, section, name)
     if path is None:raise ValueError('pack_row_missing:%s/%s' % (section, name))
     return path

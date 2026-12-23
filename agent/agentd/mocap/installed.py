@@ -1,6 +1,3 @@
-"""The mocap service installed on this machine as the component service.mocap (--mocap-app), run while something uses
-it. The component has its Python, models and InstantHMR's code; the service's own code is the app's, so both ends of
-its protocol match."""
 from collections import namedtuple
 from contextlib import contextmanager
 import os
@@ -17,19 +14,15 @@ AGENTD = Path(__file__).resolve().parents[1]
 COMPONENT = "service.mocap"
 # What mocap/server.py prints once it listens, with the port the system gave it.
 LISTENING = re.compile(rf"mocap service listening on (http://{re.escape(HOST)}:\d+) ")
-# The fields of the voice engines' status, which Supervisor sets.
 Status = namedtuple("Status", "state reason url token server_pid sidecar_pid")
 
 
 def server_script():
-    """mocap/server.py: in the app beside agentd under services/, else the checkout's."""
     packaged = AGENTD.parent / "services/mocap/server.py"
     return packaged if packaged.is_file() else AGENTD.parents[1] / "mocap/server.py"
 
 
 class Server(Supervisor):
-    """The service on a loopback port it binds itself, from the first running() until IDLE_S after the last one ended:
-    its models take over 1 GB of memory. payload() is the installed component's payload directory, None without one."""
     NAME = "mocap"
     READY_S = 60.0  # seconds a start gets; the models load later, at the first picture
     IDLE_S = 300.0
@@ -40,7 +33,7 @@ class Server(Supervisor):
         self.script = script or server_script()
         self._use = threading.Lock()  # held through a start and an idle stop, which a start would otherwise miss
         self._users = 0
-        self._idle = None  # the Timer of the idle stop
+        self._idle = None
 
     @contextmanager
     def running(self):
@@ -75,8 +68,7 @@ class Server(Supervisor):
                 "--weights-dir", plain_path(payload / "weights"), "--instanthmr-dir", plain_path(payload / "InstantHMR")]
         env = child_environment(self.root / "tmp")
         if COMPONENT_PLATFORM == "windows-x64":
-            env["PATH"] = plain_path(payload / "cuda") + os.pathsep + env["PATH"]  # where onnxruntime looks for CUDA
-            # agentd's job object ends the service with agentd.
+            env["PATH"] = plain_path(payload / "cuda") + os.pathsep + env["PATH"]
             return [plain_path(payload / "python/python.exe"), *args, "--device", "cuda"], env
         return [str(payload / "python/bin/python3.12"), *args, "--parent-pid", str(os.getpid())], env
 

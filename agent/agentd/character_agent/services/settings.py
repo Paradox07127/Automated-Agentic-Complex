@@ -1,4 +1,3 @@
-"""The kernel settings of the character's runs, in character-runtime.json."""
 import os
 from pathlib import Path
 import threading
@@ -23,20 +22,17 @@ DEFAULTS = {"backend": "pi", "runtime_source": "bundled", "executable": None,
             # Daily caps over every kernel's calls (None: none) and the USD per million tokens of an unpriced call.
             **NO_LIMITS}
 BACKENDS = ("codex", "pi", "acp", "claude")
-# Purposes `routes` may give their own kernel; a purpose without an entry runs on the main config.
 ROUTES = ("chat", "background", "judge", "understand", "memory", "computer")
 EFFORTS = (None, "low", "medium", "high", "xhigh", "max")
 
 
 def _agent_problem(config):
-    """Whether config's acp_agent is unknown, or missing on the acp backend."""
     from character_agent.harness.acp_agents import registry
     return (config["acp_agent"] is not None or config["backend"] == "acp") \
         and config["acp_agent"] not in [agent["id"] for agent in registry()["agents"]]
 
 
 def _name(value):
-    """Whether value can be a provider's or model's name."""
     return isinstance(value, str) and len(value) <= 128 and not any(c.isspace() for c in value)
 
 
@@ -60,7 +56,7 @@ class RuntimeSettings:
                 self.error = "runtime_settings_unreadable"
 
     def _read(self):
-        """The saved dict (DEFAULTS when there is none); None when the file cannot be opened, False past reading."""
+        """None when the file cannot be opened, False past reading."""
         try:
             data = read_json(self.path, DEFAULTS)
         except (OSError, ModelError):
@@ -71,9 +67,8 @@ class RuntimeSettings:
 
     @classmethod
     def readable(cls, data):
-        """data's known fields, each kept when it holds with those kept before it; the others at their defaults."""
         result, left = dict(DEFAULTS), {key: data[key] for key in DEFAULTS if key in data}
-        if isinstance(left.get("routes"), dict):  # each route is kept or dropped on its own
+        if isinstance(left.get("routes"), dict):
             routes = {}
             for purpose, entry in left["routes"].items():
                 try:
@@ -118,7 +113,6 @@ class RuntimeSettings:
         if result["backend"] == "codex" and result["provider"] not in ("", "openai"):
             raise ValueError("provider_not_supported_by_harness")
         if result["backend"] == "claude":
-            # The CLI owns its login and its Anthropic connection.
             if result["provider"] not in ("", "anthropic"):
                 raise ValueError("provider_not_supported_by_harness")
             if result["auth_source"] not in ("existing_login", "product_login"):
@@ -128,10 +122,8 @@ class RuntimeSettings:
         if _agent_problem(result):
             raise ValueError("invalid_acp_agent")
         if result["backend"] == "acp":
-            # The ACP agent owns its credentials and model connection.
             if result["provider"] != "":
                 raise ValueError("provider_not_supported_by_harness")
-            # DeepSeek Harness also runs on the DeepSeek API key saved in the app.
             if result["auth_source"] not in ("existing_login", "api_key") or \
                     result["auth_source"] == "api_key" and result["acp_agent"] != "deepseek-harness":
                 raise ValueError("unsupported_auth_source")
@@ -159,7 +151,6 @@ class RuntimeSettings:
         # harness's own.
         if result["effort"] not in EFFORTS:
             raise ValueError("invalid_runtime_effort")
-        # models_by_backend: the model last picked on each other kernel.
         kept = result["models_by_backend"]
         if not isinstance(kept, dict) or set(kept) - set(BACKENDS):
             raise ValueError("invalid_models_by_backend")
@@ -192,19 +183,16 @@ class RuntimeSettings:
 
     @staticmethod
     def route(config, purpose):
-        """The kernel config `purpose` (one of ROUTES) runs on: the main config with its routes entry applied.
-        `_turn_effort` is the session's reasoning effort, the entry's or else the main one; None leaves the harness's own."""
+        """_turn_effort None leaves the harness's own effort."""
         entry = config["routes"].get(purpose)
         value, effort = dict(config), config["effort"]
         if entry is not None:
             effort = entry["effort"]
             if entry["backend"] != config["backend"]:
-                # Source, executable, credential and model of the main config belong to the main kernel.
                 value.update(backend=entry["backend"], runtime_source="bundled" if entry["backend"] == "pi" else "local",
                              executable=None, auth_source="existing_login", provider="", model="")
             if entry["backend"] == "acp":
                 if (config["backend"], config["acp_agent"]) != ("acp", entry["acp_agent"]):
-                    # The routes table offers only local agents.
                     value["acp_launcher"] = "local"
                 value["acp_agent"] = entry["acp_agent"]
             if entry["model"] is not None:
@@ -217,7 +205,6 @@ class RuntimeSettings:
             return dict(self.data)
 
     def workspace(self):
-        """The directory bridged harnesses work in: the chosen one, else ~/AgenticComplex; created when missing."""
         chosen = self.snapshot()["workspace_dir"]
         path = Path(chosen) if chosen else Path.home() / "AgenticComplex"
         path.mkdir(parents=True, exist_ok=True)
@@ -235,7 +222,6 @@ class RuntimeSettings:
                 if data is None:
                     raise ValueError(self.error)
                 if data is not False:
-                    # It reads again: refused once, as this change was merged onto the defaults.
                     self.data, self.error = self.readable(data), None
                     raise ValueError("runtime_settings_unreadable")
                 try:
@@ -247,7 +233,6 @@ class RuntimeSettings:
         return self.snapshot()
 
     def apply_default(self, values):
-        """Replace the choice in memory while none is saved."""
         value = self.validate(values)
         with self.lock:
             if not self.saved:

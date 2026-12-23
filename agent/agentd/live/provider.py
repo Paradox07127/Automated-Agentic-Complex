@@ -1,4 +1,3 @@
-"""The non-blocking interface between the live session and its model connection."""
 from dataclasses import dataclass, field
 
 from live.metrics import Timings
@@ -20,7 +19,6 @@ class Config:
 
 @dataclass(frozen=True)
 class Say:
-    """final: the reply ends with it. seq: the frame the reply was made on."""
     text: str
     final: bool
     seq: int
@@ -51,7 +49,6 @@ class Transcript:
 
 @dataclass(frozen=True)
 class Interrupted:
-    """This request is no longer usable. The provider connection itself is still healthy."""
     reason: str
     revision: int
 

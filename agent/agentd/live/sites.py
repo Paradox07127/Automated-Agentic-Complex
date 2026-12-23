@@ -1,4 +1,3 @@
-"""Only public destinations from a search result can become a reviewable homepage suggestion."""
 import logging
 import re
 import secrets
@@ -12,7 +11,7 @@ from live.intent import proposed_homepage
 from tool_gateway.web import WebError, search
 
 LOG = logging.getLogger(__name__)
-SEARCHING = ("search", "search_and_fetch")  # the web_access settings that allow a web search
+SEARCHING = ("search", "search_and_fetch")
 
 
 def clean_title(value):
@@ -64,7 +63,6 @@ def search_backend(controller):
 
 
 def lookup(controller, query, blacklist):
-    """Do not silently switch search providers on errors, or fetch an unapproved page."""
     if controller is None:
         return None
     if controller.settings.snapshot().get("web_access") not in SEARCHING:
@@ -90,7 +88,7 @@ class Landing:
         self.rows = []
         self.loaded = False
         self.done = threading.Event()
-        self.dispatched = False  # set once the OS took the launch; a document seen before it is one already open
+        self.dispatched = False
         self.seen = set()
 
     def observe(self, identity, title, loaded, root, reply, links, allow_page):

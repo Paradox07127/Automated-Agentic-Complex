@@ -1,8 +1,3 @@
-"""C8 runner for the local Claude Code CLI over its headless stream-json protocol; the CLI owns its login.
-
-Agentic Complex's tools reach `claude -p` through tool_bridge.py. With config native_tools the CLI keeps its own tools
-and the user's user-level settings and MCP servers, works in config workspace_dir and asks the bridge's permission tool,
-which becomes a permission_request frame. Without it only the bridge's tools are there and nothing asks."""
 import asyncio
 from collections import deque
 import json
@@ -37,8 +32,6 @@ PERMISSION_OPTIONS = [{"option_id": "allow_once", "name": "Allow", "kind": "allo
 
 
 def cli_argv(cli, config):
-    """Without the system prompt and Agentic Complex's MCP server: initialize and mcp_set_servers give those, so a CLI can
-    start before its first init."""
     argv = [cli, *STREAM_ARGS, "--include-partial-messages"]
     if config.get("native_tools"):
         # User settings only: project/local CLAUDE.md and settings must not override the character persona.
@@ -47,8 +40,7 @@ def cli_argv(cli, config):
         argv += ["--permission-prompt-tool", TOOL_PREFIX + PERMISSION_TOOL, "--setting-sources", "user",
                  "--disallowedTools", ",".join(blocked)]
     else:
-        # --setting-sources does not reach plugins CLAUDE_CODE_PLUGIN_DIRS loads; --safe-mode keeps their hooks, skills,
-        # commands and agents off.
+        # --setting-sources does not reach plugins CLAUDE_CODE_PLUGIN_DIRS loads; --safe-mode keeps them off.
         argv += [*ISOLATED_ARGS, "--safe-mode", "--permission-mode", "dontAsk", "--permission-prompts", "none",
                  "--allowedTools", "mcp__" + SERVER]
     if config.get("model"):
@@ -59,7 +51,6 @@ def cli_argv(cli, config):
 
 
 def result_usage(usage):
-    """The token counts, and cache_creation's split of the cache writes by TTL (5 minutes and 1 hour are priced apart)."""
     return {key: usage[key] for key in ("input_tokens", "output_tokens", "cache_read_input_tokens",
                                         "cache_creation_input_tokens", "cache_creation") if usage.get(key) is not None}
 
@@ -88,7 +79,6 @@ class ClaudeCli(StdioChild):
                               timeout)
 
     def abort(self, failure):
-        """Ends the CLI's tree; what it still sends is dropped and every pending or later request fails with failure."""
         self.closed = failure
         for future in self.pending.values():
             if not future.done():
@@ -119,7 +109,7 @@ class ClaudeCli(StdioChild):
             await self.write({"type": "control_response", "response": {"subtype": "error", "request_id": request_id,
                                                                        "error": "Agentic Complex does not answer this request"}})
         except RunnerFailure:
-            pass  # it has exited
+            pass
 
 
 class ClaudeRunner(BridgedRunner):
@@ -127,10 +117,8 @@ class ClaudeRunner(BridgedRunner):
         super().__init__()
         self.inventory_verified = False
         self.aborted = False
-        # (tool name, canonical args) -> tool_use ids the CLI announced and has not yet called through the bridge.
         self.tool_ids = {}
         self.seen_tool_ids = set()
-        # Cancelled turns the CLI did not stop and has not yet sent the result of; their output belongs to no run.
         self.abandoned = 0
         self.total_cost_usd = 0.0
         self.native = False
@@ -173,7 +161,6 @@ class ClaudeRunner(BridgedRunner):
             decision = {"behavior": "allow"} if allowed else \
                 {"behavior": "deny", "message": reason or "The user did not allow this"}
             return {"content": [{"type": "text", "text": json.dumps(decision)}]}
-        # A query's run gets its prompt once its task starts, so a call before then is an earlier turn's.
         if self.abandoned or run and "done" not in run:
             return error_result("run_cancelled")
         if run and not run["cancelled"] and not run["inventory"]:
@@ -186,7 +173,6 @@ class ClaudeRunner(BridgedRunner):
         run, tool, raw = self.active, args.get("tool_name"), args.get("input")
         if not run or run["cancelled"] or "done" not in run or not isinstance(tool, str):
             return False, None
-        # The bridge's own tools carry their own product approvals.
         if tool.startswith(TOOL_PREFIX) and tool.removeprefix(TOOL_PREFIX) in self.allowed_names:
             return True, None
         raw = raw if isinstance(raw, dict) else {}
@@ -208,7 +194,6 @@ class ClaudeRunner(BridgedRunner):
                 self.abort_turn(TOOL_INVENTORY_UNREPORTED)
                 return
             expected = {TOOL_PREFIX + name for name in self.allowed_names}
-            # Its built-in agents and plugins are always listed; agents need a tool it has not got.
             if not expected.issuperset(tools) or message.get("slash_commands") or message.get("skills"):
                 self.abort_turn("tool_inventory_mismatch")
                 return
@@ -224,7 +209,6 @@ class ClaudeRunner(BridgedRunner):
             if kind == "result":
                 self.abandoned -= 1
             return
-        # A subagent's messages carry the tool_use id that started it; there is no subagent tool here.
         if not run or "done" not in run or message.get("parent_tool_use_id") is not None:
             return
         if retry:
@@ -242,9 +226,6 @@ class ClaudeRunner(BridgedRunner):
             run["done"].set_result(message)
 
     def abort_turn(self, failure):
-        """Ends the CLI, and fails the init or run waiting on it: a restricted CLI listed a tool beyond the bridge's, a
-        slash command or a skill (mismatch), or did not list its tools before the turn's output (unreported), or the
-        model service cannot be reached (network)."""
         self.aborted = True
         self.client.abort(failure)
         run = self.active
@@ -279,7 +260,6 @@ class ClaudeRunner(BridgedRunner):
             if name != block["name"] and name in self.allowed_names:
                 self.seen_tool_ids.add(block["id"])
                 self.tool_ids.setdefault(tool_key(name, block["input"]), deque()).append(block["id"])
-        # Streamed text has already gone out; this covers a reply the CLI got without streaming.
         if text and native["id"] not in run["text_items"]:
             self.text(run, native["id"], text)
 
@@ -300,11 +280,9 @@ class ClaudeRunner(BridgedRunner):
                        "phase": "final", "status": "completed"})
 
     def cli_exited(self, code):
-        # After abort_turn the init or run it failed reports the failure.
         if self.shutdown or self.aborted:
             return
         if not self.ready_sent:
-            # A prewarmed CLI that ends before its first init takes the runner with it, so the next query starts both.
             if self.bridge is None:
                 self._accept({"type": "close"})
             return
@@ -351,7 +329,6 @@ class ClaudeRunner(BridgedRunner):
                            " ".join(filter(None, (terminal, stop, subtype))), errors, status),
                        "error": None if success else outcome})
         except asyncio.CancelledError:
-            # Cancelled while it waited for the result, which the CLI still sends.
             if run["done"].cancelled():
                 self.abandoned += 1
             self.emit({"type": "result", "run_id": run["id"], "success": False, "subtype": "cancelled"})
@@ -369,8 +346,7 @@ class ClaudeRunner(BridgedRunner):
         run = self.active
         if not run or run["id"] != message.get("run_id") or run["cancelled"]:
             return self.steer_result(message, "no_active_run")
-        # The CLI hands a user message to the model once the running tool call ends; with none running it would start
-        # a turn of its own, whose output would reach the next run.
+        # With no tool call running the CLI would start a turn of its own, whose output would reach the next run.
         if not any(owner == run["id"] and not future.done()
                    for owner, future in [*self.pending.values(), *self.permissions.values()]):
             return self.steer_result(message, "not_steerable_now")

@@ -14,10 +14,8 @@ class Write:
 
 
 def _step(action, window):
-    """(kind, window, element, payload): the same for a regenerated reply that proposes the same operation."""
     params = action.params
     kind = params["action"]
-    # The title of a click at a point is only the model's word for it.
     element = f"{round(params['x'])},{round(params['y'])}" if "x" in params else \
         canonical(action.title) if action.title else params.get("element_id", "")
     if kind == "key":
@@ -30,7 +28,7 @@ def _step(action, window):
 
 
 def begin(writes, task, action, window):
-    """Under the session's lock: adds the write about to be sent to writes and returns it, or raises Refused."""
+    """Under the session's lock."""
     step = _step(action, window)
     # A verified press may come again, as Next does on each page; text, keys and drags may not.
     sent = (DISPATCHING, ACCEPTED) if step[0] == "click" else (DISPATCHING, ACCEPTED, VERIFIED)

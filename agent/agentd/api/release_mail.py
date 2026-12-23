@@ -10,7 +10,7 @@ def route(h, method, path):
     else:
         try:
             read = mail.mark_read(h.body()["ids"])
-        except (OSError, ValueError):  # the saved read marks do not read; nothing was written
+        except (OSError, ValueError):
             h.json(409, {"error": "settings_unreadable"})
         else:
             h.json(200, {"read": read})

@@ -1,5 +1,3 @@
-"""Which pools each clip of a character's motion graph could join, by the rules of groups.json. A proposal changes
-nothing she plays until the user accepts it as a pool override."""
 import json
 from pathlib import Path
 
@@ -33,7 +31,6 @@ def _target(postures, targets, posture):
 
 
 def _meant(postures, clip, posture):
-    """(key, why) for each meaning rule a word of the clip matches, each key in the clip's posture."""
     words, out = set(_word_seq(clip)), []
     for r in RULES["meanings"]:
         if words & set(r["words"]):
@@ -45,8 +42,6 @@ def _meant(postures, clip, posture):
 
 
 def _structure(p, clip):
-    """`chain`: a loop after its start; `loop`: it ends in the posture it starts in, which an idle tier has;
-    `one_shot`: a short standing one that comes to rest standing; else None."""
     if clip not in p.rules:
         return None
     if any(p.loop(c) for c in p.chain(clip)[1:]):
@@ -75,8 +70,6 @@ def propose(p, graph):
     counts = {"pooled": 0, "proposed": 0, "rejected": 0}
     for row in graph["clips"]:
         c = row["name"]
-        # Handoffs have a fixed source and destination. Drawing one as an
-        # independent gesture would land on an unrelated action.
         if c in p.landings:
             excluded.append({"clip": c, "reason": "wired"})
             continue
@@ -107,7 +100,7 @@ def propose(p, graph):
                 unclassified.append(c)
                 continue
         proposed = False
-        for key, why in dict(reversed(targets)).items():  # a key's first reason counts
+        for key, why in dict(reversed(targets)).items():
             rejection = p.pool_rejection(c, postures[key])
             if rejection:
                 pools[key]["rejected"].append({"clip": c, "reason": rejection})

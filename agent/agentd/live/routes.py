@@ -15,7 +15,7 @@ def _key(server, method, body):
     credential = server.live_key
     if method == "GET":
         return 200, {"has_key": bool(credential.read())}
-    key = body["api_key"].strip() if "api_key" in body else ""  # else {"clear_key": true}
+    key = body["api_key"].strip() if "api_key" in body else ""
     if "api_key" in body and (not 8 <= len(key) <= 8192 or not key.isascii() or not key.isprintable() or " " in key):
         return 400, {"error": "invalid_api_key"}
     credential.save(key)
@@ -75,7 +75,6 @@ _PHASES = {
 
 
 def _input(body):
-    """Whether body holds what the request schema cannot ask of its phase."""
     phase, has = body["phase"], set(body) - {"session_id", "mode", "phase"}
     if phase not in _PHASES:
         return False

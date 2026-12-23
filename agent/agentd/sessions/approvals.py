@@ -1,4 +1,3 @@
-"""Approval Broker: one-shot decisions bound to request_id + generation, with a deadline."""
 from collections import OrderedDict
 from dataclasses import dataclass, field
 import itertools
@@ -11,7 +10,7 @@ from tool_gateway.policy import POLICY
 from traces.trace_store import TURN_TRACE
 
 DECISIONS = ("allow", "allow_session", "deny")
-HISTORY = 1024  # requests kept
+HISTORY = 1024
 
 
 @dataclass(eq=False)
@@ -25,10 +24,9 @@ class ApprovalRequest:
     deadline: float
     tool_fp: str | None = None
     tool_summary: str | None = None
-    kind: str = "tool"  # "tool" (Claude PermissionRequest) or "dispatch" (agentd's own task)
+    kind: str = "tool"
     dispatch: dict | None = None
-    display: str | None = None  # own sessions show their "own:<hex>" id
-    # {"kind", "detail", "updates"} when the agent itself offers allowing this for the rest of the session.
+    display: str | None = None
     session_scope: dict | None = None
     targets: list | None = None  # the paths or commands to judge one by one; None judges the summary
     cwd: str | None = None  # where the tool runs; None on dispatch cards, whose dispatch["cwd"] says it
@@ -38,18 +36,18 @@ class ApprovalRequest:
     content_preview_truncated: bool = False
     content_preview_length: int = 0
     request_id: str = field(default_factory=lambda: secrets.token_hex(8))
-    status: str = "pending"  # pending | decided | consumed | expired | cancelled | abandoned
+    status: str = "pending"
     decision: str | None = None
-    ended: float | None = None  # when it left pending
-    ended_by: str | None = None  # retire reason (expired, tool_event, ...) or who decided (card, native)
-    mode: str | None = None  # the mode a dispatch card was allowed with
-    message: str | None = None  # the user's reason given with a deny
+    ended: float | None = None
+    ended_by: str | None = None
+    mode: str | None = None
+    message: str | None = None
 
     def __post_init__(self):
         if self.summary_length is None:
             self.summary_length = len(self.tool_summary or "")
         self.display = self.display or f"{self.source}:{self.session_id}"
-        self.trace_id = TURN_TRACE.get()  # the turn the card was opened in; None outside a turn
+        self.trace_id = TURN_TRACE.get()
         self.created_at = time.time()
         self.verdict = POLICY.card(self.kind, self.tool_name,
                                    (self.tool_summary,) if self.targets is None else self.targets, cwd=self.cwd)
@@ -86,7 +84,7 @@ class ApprovalBroker:
         self._generation = itertools.count(1)
         self._requests = OrderedDict()
         self._forgotten_at = None
-        self.on_decision = None  # callable(kind, attrs, key, trace_id=None); its own failures are its to handle
+        self.on_decision = None
 
     def open(self, source, session_id, tool_name=None, agent_id=None, *, window=None, **card):
         with self.cv:
@@ -120,7 +118,6 @@ class ApprovalBroker:
                 self.cv.wait(min(left, 0.25))
                 if request.status == "pending" and abandoned():
                     request.status = "abandoned"
-                    # Claude drops the hook once its native dialog is answered, as on a native deny.
                     self._report("approval.decided", request, decision="deny", by="native")
             if request.status != "decided":
                 return None
@@ -194,7 +191,6 @@ class ApprovalBroker:
             return cancelled
 
     def forget(self):
-        """recent() leaves out every card that ended until now (reset); the requests stay for their waiters."""
         with self.cv:
             self._forgotten_at = self.clock()
 
@@ -206,7 +202,7 @@ class ApprovalBroker:
                     and (self._forgotten_at is None or r.ended > self._forgotten_at)]
 
     def _report(self, kind, request, **attrs):
-        if kind != "approval.opened" and request.ended is None:  # every way out of pending reports here
+        if kind != "approval.opened" and request.ended is None:
             request.ended, request.ended_by = self.clock(), attrs.get("reason") or attrs.get("by")
         self.report(kind, {"request_id": request.request_id, "tool": request.tool_name, **attrs}, request.request_id,
                     request.trace_id)

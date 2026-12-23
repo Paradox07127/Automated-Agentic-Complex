@@ -1,4 +1,3 @@
-"""Heartbeats, agent events and Idempotency-Key receipts."""
 import itertools
 import json
 import threading
@@ -11,7 +10,7 @@ from sessions.titles import clean as clean_title
 
 PROMPT_MAX = 500  # characters of a hook prompt kept in events_raw
 AGENT_TEXT_MAX = 200  # characters of a tool summary or an agent's last message kept in an "agent" row
-FOCUS_ENDS = {"done": "session_done", "error": "session_error"}  # focus session state -> her state's event
+FOCUS_ENDS = {"done": "session_done", "error": "session_error"}
 
 
 class IngestMixin:
@@ -41,7 +40,6 @@ class IngestMixin:
                     "event" not in i and (i["display_session"], i["state"]) == (after.display_id, after.state)
                     for i in registry.intents_since(seq)):
                 occurrence = registry.occurrence_of(after)
-                # it names no clip, so the quiet stage has no head-only showing of it
                 if not registry.withheld(occurrence):
                     registry.publish_event("session_reaction", {
                         "display_session": after.display_id, "state": after.state,
@@ -51,7 +49,7 @@ class IngestMixin:
                 self.commitments.fire("session_done", {"agent": outcome["source"], "session_id": outcome["session_id"]})
         if self.state is not None:
             for kind in ended:
-                if kind in VALENCE:  # another agent's failed session is not hers to feel
+                if kind in VALENCE:
                     self.state.on_event(kind)
         if self.behavior is not None:
             for kind in ended:
@@ -63,7 +61,6 @@ class IngestMixin:
             self.thoughts.notice(turned, {"session_id": after.display_id, "state": after.state})
 
     def _signals_allowed(self, row):
-        """Whether consent, pause, secure input and the lists let her name the session of row."""
         if self.observation_paused() or self.resetting or not self.consent.snapshot()[0]["agent_sessions"]:
             return False
         if self.attention is not None and self.attention.secure_input():
@@ -89,12 +86,11 @@ class IngestMixin:
                    for w in windows) or any(lists.hides_text(text, rules) for text in (cwd, cwd and project(cwd)) if text)
 
     def observe_agent_event(self, event, body, logged=False):
-        """A logged event of an own session is dropped: its own hooks report it. Whether the event went in."""
         if logged and (self.resetting or self.closing or self.own_session(event)):
             return False
         titled = self.registry.title_generation  # before the check, so a revocation in between drops the title
         logs = self.session_logs
-        if logged and logs is not None and not logs.running:  # stopped while this event was on its way
+        if logged and logs is not None and not logs.running:
             return False
         named = clean_title(logs.title(event.source, event.session_id)) if logs is not None else None
         prompt = clean_title(body.get("prompt")) if event.kind == "prompt_submit" and not event.agent_id else None
@@ -107,7 +103,6 @@ class IngestMixin:
         return True
 
     def _log_hidden(self, event, named, prompt):
-        """A session hidden by its prompt, which is not kept, stays hidden while the logs are read."""
         logs = self.session_logs
         if logs is not None and logs.hidden(event.source, event.session_id):
             return True
@@ -126,7 +121,6 @@ class IngestMixin:
         return lists is None or lists.hides({"app": source, "bundle_id": None, "url_host": None, "title": clean_title(title)})
 
     def _log_title(self, event, named, prompt, generation):
-        """Kept only with typed_text, outside a pause and without secure input."""
         if (named or prompt) is None or not self.consent.snapshot()[0]["typed_text"] or self.observation_paused():
             return
         attention = self.attention
@@ -143,7 +137,6 @@ class IngestMixin:
         return any(s.target == "codex" and s.native_id == event.session_id for s in list(manager.sessions.values()))
 
     def retire_cards(self, event):
-        """Cancel cards this event shows were answered elsewhere or can no longer matter."""
         broker, kind = self.broker, event.kind
         if kind in ("tool_end", "tool_failure"):
             return broker.retire(event.source, event.session_id, event.agent_id, event.tool_name,
@@ -160,7 +153,7 @@ class IngestMixin:
         """Prompt text only with typed_text; nothing without coding-session sharing or while paused."""
         attention = self.attention
         generation = attention and attention.typed_generation  # before consent, so a revocation in between drops the text
-        agent_generation = attention and attention.agent_generation  # and drops the row
+        agent_generation = attention and attention.agent_generation
         with self.consent.lock:
             permissions = self.consent.snapshot()[0]
         if not (plugins.on("coding_sessions") and permissions["agent_sessions"]):
@@ -182,7 +175,6 @@ class IngestMixin:
                                                         "value": value}
         observations=getattr(self.character_agent,'observations',None)
         if event.kind == "prompt_submit":
-            # markup is what Claude Code injects (task notifications, command output)
             origin = "subagent" if event.source == "codex" and isinstance(body.get("agent_id"), str) and body["agent_id"] \
                 else "system" if prompt.lstrip().startswith("<") else "unknown"
             attention.ingest_events(
@@ -209,7 +201,6 @@ class IngestMixin:
         return [span for span in spans if span[1] >= now - RAW_PAST] + ([] if until is None else [[now, until]])
 
     def load_receipts(self, db, lock):
-        """A request still running when agentd stopped has no receipt, so its repeat runs again."""
         self._receipts_lock = lock
         with self._receipts_lock:
             rows = db.execute("SELECT key, request, answer FROM (SELECT rowid AS n, * FROM idempotency_receipts"
@@ -222,7 +213,6 @@ class IngestMixin:
 
 
 def _session_window(row):
-    """The events_raw window the blacklist judges."""
     title = row.get("title")
     return {"app": row["source"], "bundle_id": (row.get("origin") or {}).get("bundle_id"),
             "window": title and title[:RAW_TEXT["window"]], "doc": row.get("cwd") and row["cwd"][:RAW_TEXT["doc"]],

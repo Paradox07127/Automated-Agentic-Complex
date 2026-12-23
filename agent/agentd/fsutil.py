@@ -1,4 +1,3 @@
-"""Whole-file replacement: a reader sees the old file or the complete new one, never a partial write."""
 import json
 import os
 from pathlib import Path
@@ -9,8 +8,7 @@ from infra.platform import set_private_mode
 
 
 def atomic_write_text(path, text, mode=None):
-    """Writes text (UTF-8) to a new file beside path and renames it over path, a symlink there replaced, never written
-    through; the file is 0600 unless mode is given."""
+    """A symlink at path is replaced, never written through; the file is 0600 unless mode is given."""
     path = Path(path)
     fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
     try:

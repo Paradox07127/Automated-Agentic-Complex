@@ -1,4 +1,3 @@
-"""Guard outbound fetches with per-hop URL checks, peer checks before TLS or HTTP writes, and a bounded body."""
 import ipaddress
 import socket
 import urllib.parse
@@ -17,17 +16,13 @@ FetchResult = namedtuple("FetchResult", "url status content_type body")
 
 
 class NetGuardError(ValueError):
-    """code: invalid_url, url_blocked, resolve_failed, too_many_redirects, response_too_large, timeout, fetch_failed,
-    redirected (location: the absolute URL on another host)."""
-
     def __init__(self, code, *, location=None):
         self.code, self.location = code, location
         super().__init__(code)
 
 
 def blocked_ip(ip_obj):
-    # not is_global covers private, loopback, link-local and unspecified addresses and 100.64.0.0/10; it misses
-    # multicast and IPv6's reserved ranges
+    # not is_global misses multicast and IPv6's reserved ranges.
     return (getattr(ip_obj, "ipv4_mapped", None) is not None or ip_obj.is_multicast or ip_obj.is_reserved
             or not ip_obj.is_global)
 
@@ -124,7 +119,6 @@ def read_body(response, max_bytes):
 
 
 def fetch(url, *, max_bytes, timeout=15.0):
-    """GET url after at most MAX_REDIRECTS checked redirects on its host; one to another host raises 'redirected'."""
     current = check_url(url)
     try:
         # identity: read_body's cap counts bytes as they arrive, which a compressed body would multiply.

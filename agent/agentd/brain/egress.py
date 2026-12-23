@@ -1,4 +1,4 @@
-"""Redaction of text sent to models. The shell's attention.ts redactText runs the same rules: change both together."""
+"""The shell's attention.ts redactText runs the same rules: change both together."""
 import base64
 import binascii
 import json
@@ -7,45 +7,34 @@ import re
 import threading
 
 
-# a key name may carry more parts (`SECRET_KEY`, `secretKey`), up to one that is itself a secret word
 _SECRET_WORD = r"client[_-]?secret|secret|private[_-]?key|access[_-]?key|api[_-]?key"
 _SECRET_NAME = (rf"(?i:(?:{_SECRET_WORD})"
                 rf"(?:(?:[_-]|(?-i:(?<=[a-z0-9])(?=[A-Z])))"
                 rf"(?!(?:{_SECRET_WORD})(?-i:(?![A-Za-z0-9])|(?<=[a-z0-9])(?=[A-Z])))"
                 r"(?-i:[A-Z]+[a-z0-9]*|[a-z0-9]+))*+|"
                 r"access[_-]?token|refresh[_-]?token|token|passwd|password|authorization)")
-# A name starts at a word boundary or at a camel-case hump: `authToken`, `appSecret`.
 _NAME_START = r"(?:(?<![A-Za-z0-9])|(?<=[a-z0-9])(?=[A-Z]))"
 _NAMED = r"(?:(?<![A-Za-z0-9])[\"']?|(?<=[a-z0-9])(?=[A-Z]))"
-# a no-break, thin or ideographic space counts as a space; after a quoted name a quoted value may stand on the next line
 _SPACE = r"[ \t\u00a0\u2000-\u200a\u202f\u3000]"
 _SEP = rf"(?:[\"']{_SPACE}*:{_SPACE}*\r?\n{_SPACE}*(?=[\"'])|[\"']?{_SPACE}*[:=]{_SPACE}*)"
-# a word glued before a secret word names a secret too (`DBPASSWORD=`); a GitHub token is no name
 _GLUED = (r"(?<![A-Za-z0-9_])(?!gh[pousr]_|github_pat_)[A-Za-z0-9_]+"
           r"(?i:password|passwd|secret|token|access[_-]?key|api[_-]?key|private[_-]?key|authorization)"
           rf"[\"']?{_SPACE}*[:=]{_SPACE}*")
-# A quote cut before its close, or in its final escape, runs to the end of the text.
 _QUOTED = r"\"(?:\\[\s\S]|[^\"\\])*(?:\"|\\?\Z)|'(?:\\[\s\S]|[^'\\])*(?:'|\\?\Z)"
-# a value ends at a comma or semicolon, full-width too; a lone `<...>` is a placeholder and `>` an arrow
 _VALUE = (rf"(?:[^\s,;，；。、\"'<>}}]|>(?=[^\s,;，；。、\"'}}])|<(?![^<>\r\n]*>(?:(?![^\s,;，；。、\"'}}])|"
           rf"[A-Za-z0-9_-]*(?i:password|passwd|secret|token|key|authorization)[\"']?{_SPACE}*[:=])))"
           r"(?:[^\s,;，；。、\"'}]|；(?![A-Za-z0-9_-]+[:=])(?=[\x21-\x7e])(?![,;\"'}]))*"
           rf"(?:(?<=[:=：＝]){_SPACE}*(?:{_QUOTED}))?")
-# A scheme word's credential may stand after any spaces and line breaks.
 _GAP = rf"(?:{_SPACE}|[\r\n\u2028\u2029])+"
 _NO_SCHEME = rf"(?!(?i:bearer|basic){_GAP}[^\s,;\"'<>])(?!\[已遮蔽:密钥\])"
 _KEY = re.compile(
-    # other Authorization schemes than Bearer and Basic are masked with their credential to the line's end
     rf"(?P<authz>(?:{_NAMED}|(?<![A-Za-z0-9_])[A-Za-z0-9_]+)(?i:authorization){_SEP})"
     rf"{_NO_SCHEME}(?:[A-Za-z]+[ \t]*\r?\n[ \t]+)?{_VALUE}"
     rf"(?:[ \t]+(?:{_QUOTED}|[^ \t\r\n\"'])(?:(?<=[=:])(?:{_QUOTED})|[^ \t\r\n])*)*[ \t]*|"
-    # after a scheme word only the credential is masked
     rf"(?P<named>{_NAMED}{_SECRET_NAME}{_SEP}|{_GLUED})"
     r"(?:(?P<quote>[\"'])(?P<quoted>(?:\\[\s\S]|(?!(?P=quote))[^\\])*)(?:(?P<close>(?P=quote))|\\?\Z)|"
     rf"(?P<scheme>(?i:bearer|basic){_GAP})(?P<credential>[^\s,;\"'<>]+)|{_NO_SCHEME}{_VALUE})|"
-    # Elsewhere a scheme word counts only before a credential-shaped value, so prose keeps it.
-    # The credential is a whole word; a closing bracket or text in another script may follow it, and a full stop or a
-    # hyphen, which base64 does not hold, a Basic one.
+    # A scheme word counts only before a credential-shaped value, so prose keeps it.
     rf"(?:(?<![A-Za-z0-9])|(?<=\\[nrt]))(?:(?P<basic>(?i:basic){_GAP})(?P<b64>[A-Za-z0-9+/]{{4,}}={{0,2}})"
     r"(?![^\s,;\"'<>)\]}.\-\x80-\U0010ffff])|"
     rf"(?P<bearer>(?i:bearer){_GAP})(?=[A-Za-z0-9._~+/_-]*?(?:[0-9]|[._~+/_-][A-Za-z0-9]))[A-Za-z0-9._~+/_-]+=*"
@@ -72,19 +61,14 @@ _PHONES = tuple(re.compile(
     r"(?P<hex32>(?<![0-9A-Za-z_])[0-9A-Fa-f]{32}(?![0-9A-Za-z_]))|"
     rf"(?:{number})(?:(?:x|ext)[0-9]+)?(?![0-9A-Za-z_])"
 ) for number in (
-    # anything may come right before `+`; digits after a dot that follows the number are taken with it
     r"(?:\+[0-9](?:(?:[ -]*+\(?|\)[ -]*+)[0-9]){7,14}(?:\.[0-9]+)*|"
-    # Dots count only after the country code and area group and with no space after them, so `+1.25 -0.5` stays.
     r"(?P<dotted>\+[0-9]{1,3}(?:[ -]*+\([0-9]++\)[ -]*+|[ -]++|\.)[0-9]++(?:\.[0-9]++)++))",
     r"(?:(?<![0-9A-Za-z_+])|(?<=\\[nrt]))(?:86[ -]*)?1[3-9](?:[ ()-]*[0-9]){9}"))
-# A line of a diff's hunk that is only this is a Chinese mobile, not an added number.
 _MOBILE_LINE = re.compile(r"\+(?:86)?1[3-9][0-9]{9}")
 _HUNK = re.compile(r"@@ -[0-9]")
 # A block cut before its END line is masked to the end of the text.
-# PGP armor names its private key `PGP PRIVATE KEY BLOCK`.
 _PRIVATE_KEY = re.compile(r"-----BEGIN ((?:[A-Z0-9]+ )*)PRIVATE KEY((?: BLOCK)?)-----[\s\S]*?"
                           r"(?:-----END \1PRIVATE KEY\2-----|\Z)")
-# A PuTTY key file runs to its Private-MAC line.
 _PUTTY_KEY = re.compile(r"PuTTY-User-Key-File-[0-9]+:[\s\S]*?(?:Private-MAC:[ \t]*[0-9A-Fa-f]*|\Z)")
 # whole or as 6-8-4 with one kind of separator; its check digit lets it stand right after a letter
 _ID_CARD = re.compile(r"(?<![0-9])[1-9][0-9]{5}([ -]?)[0-9]{8}\1[0-9]{3}[0-9XxＸｘ](?![0-9A-Za-z_])")
@@ -93,7 +77,6 @@ _SSN = re.compile(r"(?:(?<![0-9A-Za-z_-])|(?<=\\[nrt]))(?!000|666|9)[0-9]{3}-(?!
 # Phone, card and ID numbers are found with full-width digits, signs, brackets and spaces read as ASCII, one for one.
 _HALF_WIDTH = str.maketrans("０１２３４５６７８９＋－（）\u3000", "0123456789+-() ")
 _FULL_X = str.maketrans("Ｘｘ", "XX")
-# Digit groups joined by single spaces or hyphens; a card number is a stretch of whole groups in one.
 _DIGIT_RUN = re.compile(rf"(?P<uuid>{_UUID})|[0-9]+(?:[ -]+[0-9]+)*")
 _DIGIT_GROUP = re.compile(r"[0-9]+")
 _ID_WEIGHTS = (7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2)
@@ -127,7 +110,6 @@ def _card_spans(text, phones):
         groups = [m.span() for m in _DIGIT_GROUP.finditer(text, run.start(), run.end())]
         sizes = [end - start for start, end in groups]
         last = len(groups) - 1
-        # no card starts right after a digit or `+`, or ends right before a letter or `_`
         opens = re.match(r"[0-9+]", text[run.start() - 1:run.start()]) is None
         closes = re.match(r"[A-Za-z_]", text[run.end():run.end() + 1]) is None
 
@@ -141,7 +123,6 @@ def _card_spans(text, phones):
                  if _card_layout(sizes[i:j + 1]) and card(i, j, i > 0 or opens, j < last or closes)]
         if card(0, last, opens, closes):
             found.append((0, last))
-        # what is left between masked numbers is a run of its own
         covered = [phones[start] for start, _ in groups]
         for i, j in found:
             covered[i:j + 1] = [True] * (j + 1 - i)
@@ -162,7 +143,6 @@ def _card_spans(text, phones):
 
 
 def _basic_credential(value):
-    # Basic credentials are base64 of `user:password`; a word like `concepts` only looks like base64.
     try:
         return ':' in base64.b64decode(value, validate=True).decode('utf-8')
     except (binascii.Error, UnicodeDecodeError):
@@ -184,7 +164,6 @@ def _hunk_lines(text):
 
 
 def _query_spans(text):
-    # Where a URL's query runs: from a word's first `?` to the word's end, when an `=` follows the `?`.
     spans = []
     for word in re.finditer(r"\S+", text) if "?" in text else ():
         q = word.group().find("?")
@@ -224,7 +203,6 @@ def _first_pass(text, contacts=True):
         return prefix + (match.group('basic') or match.group('bearer') or '') + "[已遮蔽:密钥]"
 
     def emails(text):
-        # What either address pattern takes is masked, overlapping stretches as one address.
         merged = []
         for start, end in sorted(m.span() for pattern in (_EMAIL, _EMAIL_WIDE) for m in pattern.finditer(text)):
             if merged and start < merged[-1][1]:
@@ -245,9 +223,7 @@ def _first_pass(text, contacts=True):
         dotted = match.groupdict().get('dotted')
         if dotted and not 8 <= sum(c.isdigit() for c in dotted) <= 15:
             return False
-        # In a unified diff's hunk a line of only `+digits` is an added line, not a phone number, unless it is a
-        # Chinese mobile.
-        # In a URL's query a `+` right after a letter is a space: `q=shoes+592442350`.
+        # A hunk's `+digits` line is an added line unless it is a Chinese mobile; in a URL's query `+` is a space.
         if value[0] == '+' and re.match(r"[A-Za-z]", match.string[match.start() - 1:match.start()]):
             at = bisect.bisect_right(queries, (match.start(), len(match.string) + 1)) - 1
             if at >= 0 and match.start() < queries[at][1]:
@@ -257,7 +233,6 @@ def _first_pass(text, contacts=True):
                     and match.string[match.end():match.end() + 1] in ('', '\n', '\r'))
 
     def folded_sub(pattern, mask, text):
-        # masks in the text what pattern finds with full-width characters read as ASCII
         parts, pos = [], 0
         for match in pattern.finditer(text.translate(_HALF_WIDTH)):
             if (masked := mask(match)) != match.group():
@@ -303,20 +278,15 @@ def _first_pass(text, contacts=True):
 # The second pass masks only what the first left in view, so every character the first pass hid stays hidden.
 _LABELS = dict(zip(KINDS, ("密钥", "邮箱", "电话", "私钥", "银行卡", "身份证", "社会安全号")))
 _MARK = re.compile(r"\[已遮蔽:(?:密钥|邮箱|电话|私钥|银行卡|身份证|社会安全号)\]")
-# The value after a secret name in _KEY, word for word.
 _NAMED_VALUE = (r"(?:(?P<quote>[\"'])(?P<quoted>(?:\\[\s\S]|(?!(?P=quote))[^\\])*)(?:(?P<close>(?P=quote))|\\?\Z)|"
                 rf"(?P<scheme>(?i:bearer|basic){_GAP})(?P<credential>[^\s,;\"'<>]+)|{_NO_SCHEME}{_VALUE})")
-# a value right after a key marker: the first pass took the name into the value before it (`password=abcTOKEN = 'x'`)
 _MARK_VALUE = rf"(?P<sep>{_SPACE}*[:=：＝]{_SPACE}*){_NAMED_VALUE}"
 _AFTER_KEY = re.compile(rf"\[已遮蔽:密钥\]{_MARK_VALUE}")
 _NEXT_VALUE = re.compile(_MARK_VALUE)
-# a secret name before a full-width `=` or `:`, which the first pass lacks
 _FULL_WIDTH = re.compile(rf"(?P<named>{_NAMED}{_SECRET_NAME}[\"']?{_SPACE}*[：＝]{_SPACE}*){_NAMED_VALUE}")
-# a password may hold the full-width comma, semicolon or stop the first pass ended it at
 _AFTER_NAMED = re.compile(rf"(?:{_NAMED}{_SECRET_NAME}{_SEP}|{_GLUED})\[已遮蔽:密钥\][，；。、]"
                           r"(?P<run>(?:\[已遮蔽:(?:密钥|邮箱|电话|私钥|银行卡|身份证|社会安全号)\]|"
                           r"(?!\[已遮蔽:)[^\s,;\"'}\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af])+)")
-# a prefixed key right after a letter: (pattern, least length, what it must hold), so `sk-folding-cube` stays
 _PREFIXED = tuple((re.compile(pattern), length, needs) for pattern, length, needs in (
     (r"sk-ant-([A-Za-z0-9_-]*)", 8, "[A-Z] [a-z] [0-9]"), (r"sk-([A-Za-z0-9_-]*)", 20, "[A-Z] [a-z] [0-9]"),
     (r"gh[pousr]_([A-Za-z0-9_]*)", 36, "[A-Z] [a-z] [0-9]"), (r"github_pat_([A-Za-z0-9_]*)", 22, "[A-Z] [a-z] [0-9]"),
@@ -324,12 +294,9 @@ _PREFIXED = tuple((re.compile(pattern), length, needs) for pattern, length, need
     (r"AGE-SECRET-KEY-1([0-9A-Z]+)", 1, ""), (r"AIza([A-Za-z0-9_-]*)", 35, ""),
     (r"glpat-([A-Za-z0-9_-]*(?:\.[0-9a-z]{2}\.[0-9a-z]{9})?)", 20, ""), (r"hf_([A-Za-z0-9]*)", 30, "[A-Z] [a-z]"),
     (r"npm_([A-Za-z0-9]*)", 30, "[A-Z] [a-z]")))
-# A JWT's payload is a JSON object too.
 _JWT_HEAD = re.compile(r"eyJ[A-Za-z0-9_-]{8}[A-Za-z0-9_-]*")
 _JWT_REST = re.compile(r"\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{16,}")
-# the password in `scheme://user:password@host`; a raw one may hold `@`, so it runs to the last
 _URL_PASSWORD = re.compile(r"(?<=[A-Za-z0-9])://[^\x00-\x20\x7f-\U0010ffff\"'#/:<>?@]*:([^\x00-\x20\x7f-\U0010ffff\"'#/<>?]+)@")
-# an ASCII value after a Chinese label; after 是 or 为 without a colon six characters or more, one a digit
 _PASSWORD_CHAR = r"(?:(?!\[已遮蔽:)[!#-&(-+\--:=?-|~])"
 _PASSWORD_END = rf"(?!{_PASSWORD_CHAR}|[位个個字])"
 _PASSWORD_QUOTED = r"\"([ !#-~]{4,})\"|'([ -&(-~]{4,})'"
@@ -337,7 +304,6 @@ _CHINESE_PASSWORD = re.compile(
     rf"(?:密码|密碼|口令)[\"']?{_SPACE}*(?:(?:(?:是|为|為){_SPACE}*)?[:：=＝]{_SPACE}*"
     rf"(?:{_PASSWORD_QUOTED}|[“‘「『]?({_PASSWORD_CHAR}{{4,}}){_PASSWORD_END})|"
     rf"(?:是|为|為){_SPACE}*(?:{_PASSWORD_QUOTED}|[“‘「『]?((?={_PASSWORD_CHAR}*[0-9]){_PASSWORD_CHAR}{{6,}}){_PASSWORD_END}))")
-# the value on the line after its label: with a digit, or any after a name that opens its line
 _LINE_BREAK = rf"[\"']?{_SPACE}*[:=：＝]{_SPACE}*(?:\r?\n{_SPACE}*)+"
 _LABEL_END = re.compile(rf"[:=：＝]{_SPACE}*\r?\n")
 _LINE_NAME = (r"(?:(?<![A-Za-z0-9_])(?!gh[pousr]_|github_pat_)[A-Za-z0-9_]+"
@@ -369,7 +335,6 @@ _CARD_SEPARATOR = re.compile(r"[-\t\u00a0\u202f./]| +")
 
 
 def _grouped_cards(text):
-    """text with each card number in a standard grouping masked, and how many markers it wrote."""
     folded = text.translate(_HALF_WIDTH)
     groups = [m.span() for m in _DIGIT_GROUP.finditer(folded)]
     separators = [None] + [between if _CARD_SEPARATOR.fullmatch(between := folded[a[1]:b[0]]) else None
@@ -385,9 +350,7 @@ def _grouped_cards(text):
                 break
             sizes.append(groups[j][1] - groups[j][0])
             digits += folded[groups[j][0]:groups[j][1]]
-            # a run its separator goes on past (a TSV row, a dotted version, a path) is not a card
             sep = separators[i + 1] if j > i else ""
-            # a space or hyphen only with a digit beyond it
             joins = lambda at: sep in ("\t", ".", "/") or (0 <= at and folded[at:at + 1].isascii() and folded[at:at + 1].isdigit())
             if j > i and ((folded[max(0, start - len(sep)):start] == sep and joins(start - len(sep) - 1))
                           or (folded.startswith(sep, groups[j][1]) and joins(groups[j][1] + len(sep)))):
@@ -407,7 +370,6 @@ def _grouped_cards(text):
 
 
 def _cover(text, spans):
-    """text with the text between markers in each span a key marker, and how many it wrote."""
     parts, pos, count = [], 0, 0
     for start, end in sorted(spans):
         start = max(start, pos)
@@ -429,7 +391,6 @@ def _cover(text, spans):
 
 
 def _value_span(match, prefixes):
-    """What the first pass's key rule masks of match: prefixes name the groups its value follows."""
     if match.group("quote"):
         return match.span("quoted")
     if match.group("credential") is not None:
@@ -438,7 +399,6 @@ def _value_span(match, prefixes):
 
 
 def _key_spans(text, start=0, end=None):
-    # a marker the first pass wrote can open a name it could not see (`[已遮蔽:邮箱]_TOKEN=x`)
     spans = []
     for match in _KEY.finditer(text, start, len(text) if end is None else end):
         if match.group("b64") is not None and not _basic_credential(match.group("b64")):
@@ -454,7 +414,6 @@ def _after_key_spans(text):
         while match is not None:
             spans.append(_value_span(match, ("sep",)))
             pos = match.end()
-            # A quoted value keeps its closing quote, so nothing after it follows a marker.
             match = None if match.group("quote") else _NEXT_VALUE.match(text, pos)
     return spans
 
@@ -477,14 +436,12 @@ def _prefixed_spans(text):
 
 
 def _password_spans(text):
-    # Every next-line rule needs a separator that ends its line; most text has none, and the rules are slow to rule out.
     next_line = _NEXT_LINE if _LABEL_END.search(text) else ()
     return [m.span(m.lastindex) for pattern in (_URL_PASSWORD, _CHINESE_PASSWORD, *next_line)
             for m in pattern.finditer(text)]
 
 
 def _replaced(old, new):
-    """Whether new is old with stretches of one or more characters each replaced by a marker."""
     chunks = _MARK.split(new)
     if len(chunks) == 1:
         return new == old
@@ -500,7 +457,6 @@ def _replaced(old, new):
 
 
 def _between(text, contacts, counts):
-    # the first pass again on each stretch between markers, taken only if markers replaced parts of it
     marks = list(_MARK.finditer(text))
     if not marks:
         return text
@@ -543,8 +499,7 @@ def _second_pass(text, contacts=True):
 
 def _redact_text(text, contacts=True):
     first, counts = _first_pass(text, contacts)
-    # A key value the first pass masks, and counts, may hold a private key it masked before; count only those it left,
-    # but never down to nothing counted, which would send a JSON text out as it came.
+    # Never down to nothing counted: a JSON text would then go out as it came.
     left = max(0, first.count("[已遮蔽:私钥]") - text.count("[已遮蔽:私钥]"))
     if left < counts["private_key"] and sum(counts.values()) - counts["private_key"] + left > 0:
         counts["private_key"] = left
@@ -552,7 +507,6 @@ def _redact_text(text, contacts=True):
     return masked, {kind: counts[kind] + added[kind] for kind in KINDS}
 
 
-# `csrf_token` and `x-api-key` count, `token_count` and `mytoken` do not
 _SECRET_MEMBER = re.compile(rf"{_NAME_START}{_SECRET_NAME}\Z|\A(?:密码|密碼|口令)\Z")
 _COUNT_KEY = re.compile(
     r"(?i:(?:^|[_-])(?:prompt|input|output|completion|total|max|min|cached?|thinking|reasoning|context|remaining|used)[_-]?tokens?|"
@@ -561,7 +515,7 @@ _COUNT_KEY = re.compile(
 
 
 class _ObjectPairs(list):
-    """Keeps every JSON member, duplicate keys too."""
+    pass
 
 
 def redact(text, contacts=True):
@@ -575,7 +529,6 @@ def redact(text, contacts=True):
     counts = dict.fromkeys(KINDS, 0)
 
     def string(value):
-        # Tool responses can themselves contain serialized JSON.
         masked, found = redact(value, contacts)
         for key, count in found.items(): counts[key] += count
         return json.dumps(masked, ensure_ascii=False)

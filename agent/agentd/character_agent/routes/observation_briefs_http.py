@@ -11,7 +11,6 @@ def route(handler, method, path):
         return True
     briefs = getattr(server.character_agent,'observation_briefs',None)
     if briefs is None and method=='DELETE':
-        # With the daily brief off there is no service; the brief goes from the store all the same.
         refused, memory = service_or_refusal(server,server.memory,'observation_briefs_unavailable')
         if refused: return reply(*refused)
         with memory.lock, memory.db:

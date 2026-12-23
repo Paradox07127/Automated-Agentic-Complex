@@ -1,10 +1,9 @@
-"""The language the character replies in: code picks it, the model is told by tag."""
 import re
 
 SUPPORTED = {"zh-Hans": "Simplified Chinese", "en": "English", "ja": "Japanese"}
 # runtime setting `reply_language`; "harness" sends no language and leaves it to the harness's own configuration.
 SETTINGS = ("auto", "zh-Hans", "en", "ja", "harness")
-VOICE_LANGUAGES = {"zh": "zh-Hans", "en": "en", "ja": "ja"}  # a voice's language -> the reply language it reads
+VOICE_LANGUAGES = {"zh": "zh-Hans", "en": "en", "ja": "ja"}
 SYSTEM_RULE = ("Write everything the user will read or hear in the language named by the latest <reply_language> tag; "
                "keep code, identifiers, file names, product names and quoted material as they are.")
 
@@ -13,7 +12,6 @@ _INLINE = re.compile(r"`[^`\n]*`")
 _URL = re.compile(r"\b[A-Za-z][A-Za-z0-9+.-]*://\S+|\bwww\.\S+")
 _KANA = re.compile(r"[぀-ヿ]")
 _HAN = re.compile(r"[㐀-䶿一-鿿豈-﫿]")
-# A word of a file name, path or identifier (`main.py`, `config_file`) is not English.
 _WORD = re.compile(r"(?<![\w./\\-])[A-Za-z]+(?![\w/\\-]|\.\w)")
 
 
@@ -53,7 +51,6 @@ def detect(text):
 
 
 def mismatch(code, text):
-    """True when the text clearly is a supported language other than code."""
     found = detect(text)
     if found is None or found == code:
         return False
@@ -70,7 +67,6 @@ class ReplyLanguage:
         self.voice = voice
 
     def follow(self, display):
-        """The user changed the display language."""
         self.pinned = display
 
     def observe(self, setting, user_text):

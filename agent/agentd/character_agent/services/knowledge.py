@@ -1,5 +1,4 @@
-"""Read-only access to the personal assistant's stores for one run. Rows and permissions are read again on every call, and
-what is returned to the run is kept as its dependencies."""
+"""Rows and permissions are read again on every call."""
 import base64
 import datetime
 import hashlib
@@ -36,10 +35,8 @@ ALIASES = (
     ("报告", "文档", "资料", "report", "document"),
     ("表格", "比较表", "对比表", "table", "comparison"),
 )
-# A Latin or digit word this long (rust, 2026), function words aside, names something as a content bigram does.
 MIN_WORD_CHARS = 3
 _HIRAGANA = re.compile(r"[぀-ゟ]+")
-# Words that turn the user's line back to an earlier time; such a line may bring along one past episode.
 RECALL = re.compile(r"上次|之前|那天|还记得|记不记得|前几天|昨天|last time|remember|the other day|yesterday|この前|前に|覚えて|昨日", re.I)
 
 
@@ -62,7 +59,6 @@ def _tokens(text):
 
 
 def _content(term):
-    """Whether a term of terms() names something."""
     if term.isascii():
         return len(term) >= MIN_WORD_CHARS and term not in _LATIN_STOP
     return len(term) == 2 and not _CJK_FUNCTION_CHARS & set(term) and term not in _CJK_STOP_BIGRAMS \
@@ -70,7 +66,6 @@ def _content(term):
 
 
 def _relevant(query, text):
-    """Whether text shares a _content term with query, enough to come into a turn unasked."""
     return any(_content(term) for term in set(terms(query)) & set(terms(text)))
 
 
@@ -84,8 +79,7 @@ def _related(query, row):
 
 
 class KnowledgeService:
-    """permitted(source, row) is asked at every read; without it only the user's own facts, conversation history and
-    reminders are exposed."""
+    """Without permitted, only the user's own facts, conversation history and reminders are exposed."""
 
     def __init__(self, memory=None, history=None, episodes=None, commitments=None,
                  egress=None, permitted=None, character_id=None, behavior_context=None, clock=time.time, task_understanding=None, observation_briefs=None, observations=None, worklog=None):
@@ -98,7 +92,7 @@ class KnowledgeService:
         self.observation_briefs = observation_briefs
         self.observations = observations
         self.worklog = worklog
-        self.lore = None  # the Lorebook lore_read reads, set by the turn
+        self.lore = None
         self.observation_images = set()
         self._dependencies, self._overflow = {}, False
         self._lock = threading.RLock()
@@ -154,7 +148,6 @@ class KnowledgeService:
         return source not in DERIVED
 
     def sanitize(self, value, part="knowledge", depth=0, *, complete=False):
-        """value with every string masked, and cut to depth 12 and 100 items a level unless complete."""
         if isinstance(value,dict) and value.get('source')=='observations': complete=True
         if depth > 12 and not complete:
             return "[nested content omitted]"
@@ -165,7 +158,6 @@ class KnowledgeService:
         if isinstance(value, dict):
             identifiers={'id','source_id','observation_id','previous_id','reference','version','revision','hash','source_sha256','image_sha256','content_hash'}
             def clean(key,item):
-                # A phone-like run of digits inside a generated id is not a phone number.
                 if part == 'orchestration' and isinstance(item, str):
                     if key == 'job_id' and re.fullmatch(r'[a-f0-9]{32}', item): return item
                     if key == 'run_id' and re.fullmatch(r'bg-[a-f0-9]{32}', item): return item
@@ -233,7 +225,6 @@ class KnowledgeService:
         if self.task_understanding is None: return None
         context = self.task_understanding()
         if not context.get('available'): return None
-        # Without what changes with every frame, so the version is the hypotheses'.
         context={key:context[key] for key in ('available','character_id','consent_epoch','version',
             'hypotheses','segments','task_corrections','uncertainties') if key in context}
         hypotheses = context.get('hypotheses', [])
@@ -254,7 +245,6 @@ class KnowledgeService:
         return None
 
     def _raw_rows(self, source, query="", profile=False, visible=None, fts_scores=None):
-        """visible and fts_scores: Memory.visible's rows and the FTS scores for query, when the caller already read them."""
         if not self._allowed(source):
             return
         if source == "memory" and self.memory is not None:
@@ -380,11 +370,9 @@ class KnowledgeService:
 
     @staticmethod
     def _stable_record(row):
-        # The same revision captured again leaves a dependency on its content valid.
         if row['source']!='observations': return row
         row={key:value for key,value in row.items() if key!='recorded_at'}
         metadata=stable(row['details']['metadata'])
-        # A newer capture of the window compacts an older frame's tree to this hash and count.
         if isinstance(metadata.get('nodes'),list):
             nodes=metadata.pop('nodes');metadata.update(nodes_sha256=digest(nodes),nodes_count=len(nodes))
         return {**row,'details':{**row['details'],'metadata':metadata}}
@@ -403,7 +391,6 @@ class KnowledgeService:
             return deps + ([{"source": "overflow", "id": "context", "version": None, "hash": ""}] if self._overflow else [])
 
     def record_prompt_uses(self, run_id):
-        """Call only when dispatching a prompt or returning material to its tool loop."""
         if self.memory is not None:
             self.memory.record_uses([(d['id'], d['version']) for d in self.dependencies()
                                      if d['source'] == 'memory'], run_id, 'injected')
@@ -414,7 +401,6 @@ class KnowledgeService:
             self._dependencies.pop(("memory", fact_id), None)
 
     def valid(self, dependencies=None, *, strict=True):
-        """strict False: the VOLATILE sources need only still be permitted, and their rows still exist."""
         facts = None
         for dep in self.dependencies() if dependencies is None else dependencies:
             source = dep["source"]
@@ -422,7 +408,7 @@ class KnowledgeService:
                 return False
             loose = not strict and source in VOLATILE
             if loose and source in ("behavior", "task_context"):
-                continue  # expiring snapshots
+                continue
             if source == "memory" and self.memory is not None:
                 if facts is None:
                     facts = {fact["fact_id"]: fact for fact in self.memory.visible(self.character_id)}
@@ -476,7 +462,7 @@ class KnowledgeService:
                 return tool_error("invalid_cursor")
         items, truncated = [], False
         next_offset = offset
-        memory = None  # fact_id -> Memory.visible row, read once per page
+        memory = None
         for row in rows[offset:]:
             if len(items) >= limit or budget < 256:
                 break
@@ -513,7 +499,6 @@ class KnowledgeService:
             return tool_error("invalid_arguments")
 
     def _use_observation(self, ident):
-        """Records observation ident as read by the run; False when it cannot be read."""
         row=self.observations.get(ident)
         if row is not None:
             record=self._observation(row)
@@ -595,7 +580,6 @@ class KnowledgeService:
         return [row for _, row in ranked]
 
     def related_facts(self, query, exclude, *, limit, max_chars):
-        """The user's own memory facts _relevant to query; none marked quiet, as these go into the turn unasked."""
         if not query.strip():
             return []
         rows = [row for row in self._ranked(query, ["memory"]) if row["authority"] in TRUSTED and row["id"] not in exclude

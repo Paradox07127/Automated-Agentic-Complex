@@ -1,4 +1,3 @@
-"""The desktop stack's cards and history, in memory only, and the feed `stack` event after each change."""
 import logging
 import threading
 import time
@@ -12,7 +11,7 @@ HISTORY_LIMIT = 20
 DONE_LIFE = 20.0
 BRIEF_LIFE = 30.0
 DELIVERY_LIFE = 30.0
-ANNOUNCED_KEEP = 512  # announcement seqs remembered, so a repeated one is placed once
+ANNOUNCED_KEEP = 512
 NOTES_KEEP = 512
 SAFETY_READ = 30.0  # seconds between full reads without an event
 COMMITMENT_STATES = ("armed", "triggered", "fulfilled", "cancelled")
@@ -21,7 +20,7 @@ STACK_EVENTS = ("approval", "task", "delivery", "agent_interaction", "commitment
 
 
 class Unavailable(Exception):
-    """A read failed: the cards it gave last stay."""
+    pass
 
 
 def ms(seconds):
@@ -53,7 +52,6 @@ def approval_card(a, fetched_at):
         "id": a["request_id"], "kind": "approval", "task_id": f"task:{a['request_id']}" if dispatch else None,
         "title": f"{a.get('tool_name') or ''}: {a.get('tool_summary') or ''}",
         "source": f"{agent} · {a['display_session']}" if a.get("display_session") else agent,
-        # the broker keeps no epoch start
         "since": ms(fetched_at) - ms(a["window_s"] - a["seconds_left"]), "generation": a["generation"],
         "approval_kind": "dispatch" if dispatch else "tool", "agent": a.get("source") or "",
         "display_session": a.get("display_session"), "session_id": a.get("session_id") or "", "tool": a.get("tool_name") or "",
@@ -69,15 +67,13 @@ def approval_card(a, fetched_at):
                        ("danger_rule", "danger_rule"), ("trace_id", "trace_id")):
         if a.get(field) is not None:
             item[key] = a[field]
-    if a.get("content_preview_truncated"):  # the names the page's approval card reads
+    if a.get("content_preview_truncated"):
         item["content_truncated"], item["content_len"] = True, a["content_preview_length"]
-    # own sessions and dispatches open their task; anything else is an external terminal session
     own = dispatch or (a.get("display_session") or "").startswith("own:")
     return {"id": a["request_id"], "kind": "approval", "item": item, "session": "task" if own else "terminal", "task_id": None}
 
 
 def question_card(q, now):
-    """`item.source` is left to the page, which words it by `interaction_kind`."""
     data = q.get("data") or {}
     questions = [{"id": x["id"], "question": x["question"],
                   "options": [{"label": o["label"], "description": o["description"]} if o.get("description") is not None
@@ -132,7 +128,6 @@ def _delivery_json(row, d):
 
 
 def review_card(row, d):
-    """`item.source` is left to the page, which words it with the task's title."""
     title, ident = _delivery_title(row, d), f"r-{d['delivery_id']}"
     item = {"id": ident, "kind": "review", "task_id": d.get("canonical_task_id") or row["canonical_task_id"],
             "delivery_id": d["delivery_id"], "title": f"{title} v{d.get('delivery_version') or 1}", "source": "",
@@ -148,7 +143,6 @@ def delivery_card(row, d):
 
 
 def coding_card(t):
-    """A coding task waiting for 验收; the delivery fields are placeholders the page does not send back."""
     ident, task, title, since = f"c-{t['task_id']}", f"task:{t['task_id']}", t.get("title") or "", ms(t.get("updated_at"))
     result = t.get("result") or {}
     summary = "" if result.get("reason") is not None else result.get("output_tail") or ""
@@ -168,31 +162,30 @@ def coding_card(t):
 
 class StackView:
     def __init__(self, publish, sources, notify, clock=time.time):
-        """sources, notify: api.stack's; a read gives a list, None when agentd runs without it, or Unavailable."""
+        """A source gives a list, None when agentd runs without it, or Unavailable."""
         self._publish = publish
         self._sources = sources
         self._notify = notify
         self._clock = clock
         self._lock = threading.RLock()
-        self._entries = {}  # id -> entry, in arrival order
+        self._entries = {}
         self._history = []
-        self._announced = {}  # announcement seq -> placed
-        self._progress = {}  # announce slot -> ids of its progress cards
-        self._notes = []  # ids of system notifications the shell posted that still stand
-        self._note_runs = {}  # note id of a delivery -> the run that delivered it
-        self._unlisted = set()  # ids of questions no longer listed whose preview the feed may still carry
-        self._retired = set()  # delivery ids whose card ran out or went to a notification
-        self._away = {}  # card id -> revision sent to a notification instead of the stack
-        self._unposted = {}  # card id -> revision whose notification the system did not show
-        self._presented = set()  # delivery_id#revision already reported presented
-        self._watched = False  # a page read the stack: deliveries on it count as presented
+        self._announced = {}
+        self._progress = {}
+        self._notes = []
+        self._note_runs = {}
+        self._unlisted = set()
+        self._retired = set()
+        self._away = {}
+        self._unposted = {}
+        self._presented = set()
+        self._watched = False
         self._last = None
-        self._synced = set()  # parts read once: what the first read finds is from before this agentd
-        self._cleared = 0  # the feed seq of the last clear: the follower may still hold announcements up to it
+        self._synced = set()
+        self._cleared = 0
 
 
     def refresh(self, feed=None):
-        """One that fails keeps its cards. feed: the one a delivery found hidden is taken out of."""
         with self._lock:
             now = self._clock()
             for read, sync in (("approvals", self._sync_approvals), ("coding", self._sync_coding),
@@ -229,7 +222,6 @@ class StackView:
                                card, card["item"]["since"], card["item"]["title"]) for t, card in cards], now)
 
     def _sync_deliveries(self, rows, now, feed):
-        # a hidden one goes as a revoked one does, whether or not its redaction event came: not to history
         self._forget({row["delivery"]["delivery_id"] for row in rows if row.get("delivery") and _is_hidden(row)} & self._held(), feed)
         listed = {row["delivery"]["delivery_id"] for row in rows if row.get("delivery")}
         self._retired &= listed
@@ -241,7 +233,6 @@ class StackView:
             if _is_hidden(row) or not d or d["state"] in ("accepted", "rejected"):
                 continue
             review, done = f"r-{d['delivery_id']}", f"d-{d['delivery_id']}"
-            # a presented receipt already gave a newer revision than this read
             known = self._delivery_of(self._entries.get(review) or self._entries.get(done))
             if known and known["generation"] == d["generation"] and known["revision"] > d["revision"]:
                 d, row = known, {**row, "delivery": known}
@@ -257,7 +248,7 @@ class StackView:
         self._present_shown()
 
     def _sync_reminders(self, rows, now):
-        def covered(c):  # a due announcement's card already stands for its commitment
+        def covered(c):
             return any(e["part"] == "announce" and _occurrences(e["card"].get("commitment_revisions")).get(c["id"]) == c["revision"]
                        for e in self._entries.values())
         self._sync("reminders", [
@@ -267,7 +258,6 @@ class StackView:
             for c in rows if c["state"] == "triggered" and not covered(c) and self._away.get(f"rem-{c['id']}") != c["revision"]],
             now)
         self._let_go("rem-", {f"rem-{c['id']}" for c in rows})
-        # each due card whose commitments are all handled or gone leaves for history; one naming none stays
         open_ = {c["id"] for c in rows if c.get("handled_at") is None}
         for ident, e in list(self._entries.items()):
             if e["part"] != "announce":
@@ -293,7 +283,6 @@ class StackView:
                 self._vanish(ident, now)
 
     def _let_go(self, prefix, kept):
-        """Forgets the notification marks of prefix's cards whose ids kept lacks."""
         for marks in (self._away, self._unposted):
             for ident in [i for i in marks if i.startswith(prefix) and i not in kept]:
                 del marks[ident]
@@ -308,7 +297,6 @@ class StackView:
         return e["record"]["delivery"] if e is not None and e["record"]["kind"] in ("review", "delivery") else None
 
     def _present_shown(self):
-        """The presented receipt, once per revision, for each delivery card on a stack a page reads."""
         if not self._watched:
             return
         for e in list(self._entries.values()):
@@ -362,7 +350,6 @@ class StackView:
                 self._entries.pop(old, None)
             self._notes = [x for x in self._notes if x not in gone]
         elif kind == "brief" and a["kind"] != "usage_near_cap":
-            # a terminal takes back only what is still a card or a standing system notification
             self._progress[slot] = [*(x for x in self._progress.get(slot, ()) if x in self._entries or x in self._notes),
                                     ident]
         presentation = self._presentation(kind, silent=reminder and a.get("silent") is True)
@@ -370,14 +357,14 @@ class StackView:
             return
         due = _occurrences(a.get("commitment_revisions")) if a["kind"] == "reminder_due" else {}
         if self._notify()["hidden"] and not presentation["system_note"]:
-            return  # there is no card spot next to her while she is hidden
+            return
         until = None
         if kind == "error":
             card = {"id": ident, "kind": "error", "task_id": a.get("session_id") or "", "title": a["headline"],
                     "reason": a.get("detail") or ""}
         elif kind == "done":
             card = {"id": ident, "kind": "notice", "variant": "done", "title": a["headline"]}
-            if a.get("origin") is not None:  # outside a reminder, the dispatch's ledger task
+            if a.get("origin") is not None:
                 card["task_id"] = f"task:{a['origin']}"
             until = now + DONE_LIFE
         elif a["kind"] == "reminder_missed":
@@ -387,12 +374,11 @@ class StackView:
                 repeat = {c["id"]: c["repeat"] for c in self._sources.commitments() or ()} if due else {}
             except Exception:
                 LOG.warning("stack: reminders not read for announcement %s", a["seq"], exc_info=True)
-                repeat = {}  # counts as not repeating
+                repeat = {}
             card = {"id": ident, "kind": "notice", "variant": "reminder", "title": a["headline"], "commitment_revisions": due,
                     "repeats": any(repeat.get(c) is not None for c in due)}
             if a.get("origin") is not None:
                 card["commitment_id"] = a["origin"]
-            # a merged card replaces only the listed firings it actually covers
             for c, revision in due.items():
                 listed = self._entries.get(f"rem-{c}")
                 if listed is not None and listed["key"] == str(revision):
@@ -421,7 +407,6 @@ class StackView:
 
 
     def collapse(self, ident):
-        """A reminder only folds: agentd lists it until it is snoozed or done. False for no such card."""
         with self._lock:
             e = self._entries.get(ident)
             if e is None:
@@ -434,7 +419,6 @@ class StackView:
             return True
 
     def presented(self, ident, posted):
-        """posted: the system showed it, else it keeps its card. False when ident goes to no notification."""
         with self._lock:
             e = self._entries.get(ident)
             if e is None or not self._note_of(e):
@@ -467,7 +451,6 @@ class StackView:
             return True
 
     def clear(self, seq):
-        """POST /reset: no announcement the feed numbered up to seq is placed after."""
         with self._lock:
             self._cleared = seq
             for kept in (self._entries, self._history, self._announced, self._progress, self._notes, self._note_runs,
@@ -476,7 +459,6 @@ class StackView:
             self._changed()
 
     def forget_runs(self, run_ids, feed):
-        """Chat history cleared: the cards of run_ids go as a revoked delivery's do."""
         with self._lock:
             cards = [*(e["card"] for e in self._entries.values()), *(h["card"] for h in self._history)]
             if feed is not None:
@@ -487,7 +469,6 @@ class StackView:
                          {c["id"] for c in cards if c["kind"] == "question" and c["item"]["run_id"] in run_ids})
 
     def _held(self):
-        """The delivery ids a card, history entry or notification still carries."""
         cards = [*(e["card"] for e in self._entries.values()), *(h["card"] for h in self._history)]
         return {c["delivery"]["id"] for c in cards if c.get("delivery")} | {x[2:] for x in self._notes if x.startswith("d-")}
 
@@ -511,7 +492,6 @@ class StackView:
         return r["commitment"]["revision"] if r["kind"] == "reminder" else 0
 
     def _note_of(self, e):
-        """Whether entry e goes to a system notification now, never one the system already refused."""
         ident = e["card"]["id"]
         if self._unposted.get(ident) == self._revision(e):
             return False
@@ -553,13 +533,12 @@ class StackView:
         if e["record"]["kind"] == "delivery":
             self._retired.add(e["record"]["delivery"]["delivery_id"])
         card = self._render(e)
-        if e["record"]["kind"] == "question":  # as in _vanish
+        if e["record"]["kind"] == "question":
             card["item"] = {k: v for k, v in card["item"].items() if k != "preview_text"}
         self._history.insert(0, {"id": f"h-{ident}-{ms(now)}", "at": ms(now), "title": e["title"], "card": card})
         del self._history[HISTORY_LIMIT:]
 
     def sweep(self, feed=None):
-        """feed: the one a question that lapsed takes its preview out of."""
         with self._lock:
             self._sweep(self._clock())
             self._changed()
@@ -580,7 +559,6 @@ class StackView:
             "history": [{**h, "card": strip(h["card"])} for h in item["data"]["history"]]}})
 
     def _sweep(self, now):
-        """No event says that a question's deadline passed."""
         for ident, e in list(self._entries.items()):
             if e["until"] is not None and e["until"] <= now:
                 self._to_history(ident, now)
@@ -591,7 +569,6 @@ class StackView:
 
 
     def view(self, watched=False):
-        """watched: a page reads it, so its delivery cards count as presented."""
         with self._lock:
             if watched and not self._watched:
                 self._watched = True
@@ -619,12 +596,10 @@ class StackView:
     def _shown_as(self, e):
         r = e["record"]
         note = self._note_of(e)
-        # a review from before this agentd has rung already
         kind = None if r["kind"] == "review" and e["old"] else self._level(r)
         if r["kind"] == "notice":
             mode = r.get("mode", "card")
         elif kind is not None:
-            # a silent one leaves without a notification while she is hidden; on the stack it is a card
             mode = self._notify()["modes"].get(kind, "silent")
             mode = "card" if mode == "silent" and not note else mode
         else:
@@ -662,11 +637,9 @@ class StackView:
             self._publish("stack", {**view, "now": ms(self._clock())})
 
     def follow(self, feed, stopped):
-        """main runs it on its own thread until stopped is set."""
         seq, last = feed.seq, self._clock()
         self.refresh(feed)
         while True:
-            # only a card can run out before the next event or safety read
             feed.wait(seq, 1.0 if self._entries else max(0, last + SAFETY_READ - self._clock()))
             if stopped.is_set():
                 return
@@ -688,7 +661,6 @@ class StackView:
                 self.sweep(feed)
 
     def _settle_commitment(self, data):
-        """A reminder cancelled, snoozed or completed elsewhere: its due card leaves for history at once."""
         ident = (data.get("commitment") or {}).get("id")
         if not isinstance(ident, str) or data.get("action") not in ("cancelled", "snoozed", "completed"):
             return

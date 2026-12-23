@@ -27,7 +27,6 @@ _ACTION = re.compile(_PREFIX + r"(?:把|将|在|对|给|用|先|修改|编辑|�
                      r"underline|align|center|scroll|drag|check|uncheck|enable|disable|turn|send|submit|delete)\b)", re.I)
 _OFFICIAL = re.compile(r"(?:的?官网|的?官方网站|公式サイト|official (?:website|site)|website)$", re.I)
 _HOST = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", re.I)
-# Some of these are also top-level domains: a bare name with one is a file, not a website.
 _FILE = re.compile(r"\.(?:json|csv|md|txt|pdf|docx?|xlsx?|pptx?|zip|png|jpe?g|py|js|ts|log|ya?ml|toml|ini|cfg)$", re.I)
 
 
@@ -78,7 +77,6 @@ def destination(text):
     if not value or "\n" in text:
         return None
     if search:
-        # Only the words around the query can forbid it: the query itself may be a question.
         if value.startswith(".") or forbids_action(text[:search.start(1)] + text[search.end(1):]):
             return None
         return search_for(value)
@@ -130,7 +128,6 @@ def classify(text):
 # Screen text, a generated answer or a recent picture must never acquire another view.
 _SEE = (r"(?:look(?:ing)? at|read(?:ing)?|us(?:e|ing)|view(?:ing)?|captur(?:e|ing)|shar(?:e|ing)|access(?:ing)?|see(?:ing)?|"
         r"check(?:ing)?|tak(?:e|ing)|send(?:ing)?|upload(?:ing)?|record(?:ing)?)")
-# A negation covers a list ending in or/and/nor: "don't look at, read or capture"; a bare comma ends it.
 _SEES = _SEE + r"(?:(?:\s*,\s*" + _SEE + r")*(?:(?:\s*,\s*|\s+)(?:or|and|nor)\s+" + _SEE + r")+)?"
 _OF = r"(?:(?:a|an|any|anything|of|on|my|the|this|current|visible|computer|shared)\s+){0,6}"
 _SHOWN = (r"(?:(?:what(?:ever)?(?:['’]s|\s+is|\s+you\s+see)|everything|(?:the\s+)?contents?)\s+"
@@ -178,7 +175,6 @@ _DESCRIPTION = re.compile(
     r"\b(?:summarize|describe|in one sentence|read out|briefly explain)\b|要約|説明して|一言で|読み上げ)", re.I)
 
 
-# Only for a live session: in ordinary chat "算了" or "等等" are things people say, so brain.parser stays narrower.
 _STOP_PHRASES = ("等等", "等一下", "等下", "先等等", "先别动", "别动", "先停", "算了", "不用了", "别弄了", "别做了", "不要了", "够了",
                  "先这样", "wait", "hold on", "hang on", "stop it", "never mind", "nevermind", "cancel that", "that's enough",
                  "leave it", "待って", "ちょっと待って", "止めて", "もういい")

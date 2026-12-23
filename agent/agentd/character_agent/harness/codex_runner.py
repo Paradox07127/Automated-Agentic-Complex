@@ -1,5 +1,3 @@
-"""C8 runner for Codex app-server's experimental stdio protocol, with the runner loop and the native clients' base.
-Codex owns its login: no credential file of it is read."""
 import asyncio
 from contextlib import closing
 import json
@@ -20,7 +18,6 @@ from character_agent.harness.transport import MAX_FRAME, PROTOCOL_VERSION, class
 from infra.platform import new_group_options, on_stop_signals, release_group, signal_group, stop_own_group, track_group
 from tool_gateway.policy import WINDOWS
 
-# What every native client of this app initializes with; Codex records the name as a thread's originator.
 CLIENT_INFO = {"name": "agentic_complex_personal_agent", "version": "1"}
 
 
@@ -35,7 +32,6 @@ class RpcError(RunnerFailure):
 
 
 class StdioChild:
-    """A native client, one JSON message per line each way; the subclass names its failure codes."""
     UNAVAILABLE = EXITED = INVALID = TOO_LARGE = TIMEOUT = None
     # Whether it heads a process tree of its own; else it ends with the runner's, which agentd ends.
     OWN_TREE = True
@@ -92,7 +88,7 @@ class StdioChild:
                     raise ValueError("not an object")
                 self.dispatch(message)
         except (ValueError, TypeError, KeyError, AttributeError):
-            failure = self.INVALID  # not the shape dispatch and what it calls read
+            failure = self.INVALID
         finally:
             self.closed = failure
             for future in self.pending.values():
@@ -114,8 +110,7 @@ class StdioChild:
             release_group(self.proc)
 
     async def disconnect(self):
-        """Closes the child's stdin, gives it 1 s to exit, then ends it, by force 2 s later. proc.wait() also waits for
-        the pipes, which a descendant may hold open, so the exit is read from returncode."""
+        """proc.wait() also waits for the pipes, which a descendant may hold open, so the exit is read from returncode."""
         if self.proc:
             self.proc.stdin.close()
             loop = asyncio.get_running_loop()
@@ -133,12 +128,10 @@ class StdioChild:
 
 
 async def refuse(_method, _params):
-    """The on_request of a JsonRpcChild that answers none."""
     raise RunnerFailure("not_answered")
 
 
 class JsonRpcChild(StdioChild):
-    """JSON-RPC both ways: awaits on_request(method, params) for the child's requests, refused when it raises."""
     REFUSAL = REJECTED = None
 
     def __init__(self, argv, env, cwd, on_request, on_notification, on_exit):
@@ -174,7 +167,7 @@ class JsonRpcChild(StdioChild):
             try:
                 await self.write({"id": message["id"], "error": {"code": -32601, "message": self.REFUSAL}})
             except RunnerFailure:
-                pass  # it has exited
+                pass
 
     async def disconnect(self):
         for task in list(self.handlers):
@@ -183,14 +176,12 @@ class JsonRpcChild(StdioChild):
 
 
 class Runner:
-    """C8 stdio loop: frames, tool round-trips and shutdown; the subclass owns the native client."""
     def __init__(self):
         self.queue = asyncio.Queue(maxsize=512)
         self.seq = 0
         self.client = None
         self.active = None
         self.run_task = None
-        # tool call id, and permission request id -> (run id, future of agentd's answer).
         self.pending = {}
         self.permissions = {}
         self.allowed_names = set()
@@ -261,14 +252,12 @@ class Runner:
         except (asyncio.TimeoutError, asyncio.CancelledError):
             return error_result("tool_cancelled_or_timeout")
         except (RunnerFailure, ValueError):
-            # A request too large for a frame, or arguments JSON cannot carry (NaN).
             return error_result("tool_failed")
         finally:
             self.pending.pop(call_id, None)
 
     async def permission_answer(self, run, card):
-        """Asks agentd for run's card (title, kind, locations, raw_input, options): (option_id, agentd's reason for a
-        deny it decided without a card), (None, None) on timeout or after cancel_active."""
+        """(None, None) on timeout or after cancel_active."""
         request_id = secrets.token_hex(12)
         future = asyncio.get_running_loop().create_future()
         self.permissions[request_id] = (run["id"], future)
@@ -285,7 +274,6 @@ class Runner:
             self.permissions.pop(request_id, None)
 
     def cancel_active(self, run_id):
-        """Marks run_id cancelled and ends its tool calls and permission cards; False when it is not the active run."""
         if not self.active or self.active["id"] != run_id:
             return False
         self.active["cancelled"] = True
@@ -401,8 +389,7 @@ def restricted_catalog(catalog, selected):
 
 
 def policy_settings(root, catalog, config, mcp_names=()):
-    """mcp_names: the MCP servers of the user's Codex config, which a restricted session turns off one by one;
-    an empty mcp_servers table does not replace the user's."""
+    """An empty mcp_servers table does not replace the user's: a restricted session turns mcp_names off one by one."""
     settings = {"history.persistence": "none", "check_for_update_on_startup": False, "analytics.enabled": False,
                 "log_dir": str(root / "logs"), "sqlite_home": str(root / "isolated-state-v1" / "sqlite")}
     if config.get("native_tools"):
@@ -428,7 +415,6 @@ def policy_settings(root, catalog, config, mcp_names=()):
 
 
 def api_provider_settings(base_url):
-    """The -c settings of the API-key provider at base_url, whose key app-server reads from AAC_CODEX_API_KEY."""
     return {"model_provider": "agentic_complex_api", "model_providers.agentic_complex_api": {
         "name": "Agentic Complex API", "base_url": base_url, "wire_api": "responses", "env_key": "AAC_CODEX_API_KEY",
         "supports_websockets": False}}
@@ -442,8 +428,7 @@ def discard_log_db(root):
 
 
 def backfill_complete(sqlite_home):
-    """Whether Codex's newest state database in sqlite_home (state_<schema>.sqlite) has finished its one-time copy of
-    CODEX_HOME's sessions; until it has, every app-server start scans all of them before answering initialize."""
+    """Until this is true, every app-server start scans all of CODEX_HOME's sessions before answering initialize."""
     databases = [path for path in Path(sqlite_home).glob("state_*.sqlite") if re.fullmatch(r"state_[0-9]+\.sqlite", path.name)]
     if not databases:
         return False
@@ -481,8 +466,6 @@ async def handshake(server, **options):
 
 
 async def preseed_backfill(cli, env, settings, home):
-    """Starts app-server once on an empty CODEX_HOME (home, removed afterwards) and the runner's sqlite_home, so its
-    state database is marked backfilled without the user's sessions; on failure the session's own start scans them."""
     shutil.rmtree(home, ignore_errors=True)
     home.mkdir(mode=0o700)
     settings = {key: settings[key]
@@ -554,8 +537,7 @@ class CodexRunner(Runner):
         if native:
             self.cli_version = await version()
         else:
-            # Plugins are off in the session, so only the user's own servers are there to turn off: an override of a
-            # plugin's server has no transport and Codex refuses to start.
+            # An override of a plugin's server has no transport, and Codex then refuses to start.
             self.cli_version, models, servers = await asyncio.gather(
                 version(), listed("codex_model_catalog_unavailable", "debug", "models", "--bundled"),
                 listed("codex_mcp_list_unavailable", "-c", "features.plugins=false", "mcp", "list", "--json"))
@@ -601,7 +583,6 @@ class CodexRunner(Runner):
                          approvalsReviewer="user", environments=[], runtimeWorkspaceRoots=[])
         thread = await self.client.request("thread/start", start)
         self.thread_id = thread["thread"]["id"]
-        # The thread's own model and effort; an older app-server's reply has neither.
         model = thread.get("model") or self.model
         effort = thread.get("reasoningEffort", self.effective.get("model_reasoning_effort"))
         applied = {**({"model_applied": model == config["model"]} if config["model"] != "default" else {}),
@@ -649,14 +630,11 @@ class CodexRunner(Runner):
         return {"decision": "accept" if allowed else "decline"}
 
     async def elicitation(self, params):
-        """An MCP server's elicitation: Codex's MCP tool approval, a fieldless form marked mcp_tool_call, becomes an
-        approval card naming the tool and its arguments. Anything else is declined with no card: a question card answers
-        in a later turn, after this request must already be answered."""
+        """Only Codex's MCP tool approval gets a card: a question card would answer after this request must be answered."""
         run = self.turn_of({**params, "turnId": params.get("turnId") or self.turn_id})
         schema, meta = params.get("requestedSchema"), params.get("_meta") or {}
         approval = params.get("mode") == "form" and isinstance(schema, dict) and not schema.get("properties") \
             and meta.get("codex_approval_kind") == "mcp_tool_call"
-        # The message names only the tool; its arguments come in _meta alone.
         if approval and run and self.config.get("native_tools") and await self.allowed(
                 run, f"{params.get('serverName')}: {params.get('message') or ''}", "other", None,
                 {**{key: params[key] for key in ("serverName", "message") if key in params},
@@ -845,7 +823,6 @@ class CodexRunner(Runner):
             await self.client.request("turn/steer", {"threadId": self.thread_id,
                 "input": [{"type": "text", "text": message.get("text")}], "expectedTurnId": self.turn_id})
         except RpcError as error:
-            # app-server names the reason only in its message.
             info = (error.error.get("data") or {}).get("codexErrorInfo") or {}
             text = error.detail
             code = "not_steerable_now" if "activeTurnNotSteerable" in info or text.startswith("cannot steer") else \

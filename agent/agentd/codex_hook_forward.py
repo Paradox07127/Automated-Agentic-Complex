@@ -31,19 +31,15 @@ def _tty():
     return "/dev/" + name if name.strip("?") else None
 
 
-# origin field <- environment variable; bundle_id tells apart apps that all report TERM_PROGRAM=vscode.
 ENV_FIELDS = (("entrypoint", "CLAUDE_CODE_ENTRYPOINT"), ("bundle_id", "__CFBundleIdentifier"),
               ("wezterm_pane", "WEZTERM_PANE"), ("kitty_window_id", "KITTY_WINDOW_ID"),
               ("kitty_listen_on", "KITTY_LISTEN_ON"))
 
-# What the agent runs a hook command through on Windows; they exit with the hook, before any jump.
 WINDOWS_SHELLS = frozenset(("cmd.exe", "conhost.exe", "powershell.exe", "pwsh.exe"))
-# Apps a Windows session's window belongs to; the session's term_program names the one it runs in.
 WINDOWS_HOSTS = frozenset(("code.exe", "code - insiders.exe", "cursor.exe", "windowsterminal.exe"))
 
 
 def _windows_processes():
-    """{pid: (parent pid, lower-case exe name)} of every process."""
     import ctypes
     from ctypes import wintypes
 
@@ -77,7 +73,7 @@ def _windows_processes():
 
 
 def _windows_started(pid):
-    """When process pid started, in FILETIME units, or None when it cannot be opened."""
+    """FILETIME units; None when the process cannot be opened."""
     import ctypes
     from ctypes import wintypes
 
@@ -169,7 +165,7 @@ def main(argv=None, stdin=None, stdout=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="http://127.0.0.1:48800")
     parser.add_argument("--token-file", required=True)
-    parser.add_argument("--endpoint", choices=("/hook/claude",))  # every installed hook command carries it
+    parser.add_argument("--endpoint", choices=("/hook/claude",))
     parser.add_argument("--timeout", type=float, default=3.0,
                         help="HTTP wait; keep below the hook's timeout in the Claude settings")
     args = parser.parse_args(argv)

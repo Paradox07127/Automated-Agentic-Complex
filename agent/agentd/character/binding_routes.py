@@ -1,13 +1,10 @@
-"""GET and PUT /characters/<id>/binding."""
 from brain.persona import localized
 from route_registry import CHARACTER_BINDING_PATH
 
-# The card fields the user edits on the character page; the rest of a card is not theirs to change.
 EDITABLE = ("user_title", "identity", "personality", "relationship", "tone_rules", "catchphrases")
 
 
 def _overrides(body):
-    """It names motion or persona, and no text override is empty."""
     persona = body.get("persona")
     return bool(body) and all(value != "" for value in (persona["overrides"] if persona else {}).values())
 

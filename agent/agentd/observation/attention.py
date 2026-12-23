@@ -1,4 +1,3 @@
-"""Attention timeline:ActivityWatch-style heartbeats in SQLite; active time = window ∩ not-AFK."""
 from bisect import bisect_right
 import collections
 from datetime import datetime
@@ -12,15 +11,15 @@ from infra import plugins
 from infra.store import open_derived
 from observation.blacklist import HIDDEN, TITLE_MAX, bare_host, normal_host
 
-SCHEMA_VERSION = 4  # of the tables and the JSON they hold
+SCHEMA_VERSION = 4
 PULSE = 5.0  # C6: beats further apart leave an unknown gap
 AFK_AFTER = 180.0  # idle seconds, without an away judgment from the caller
 GAZE_MIN = 5.0  # seconds
 GAZE_INPUT = 5.0  # seconds since a scroll or click that makes the window under the mouse the gaze
-WINDOW_KEYS = ("bundle_id", "pid", "window_id", "app", "own")  # what makes two focus spans one window
+WINDOW_KEYS = ("bundle_id", "pid", "window_id", "app", "own")
 RETENTION = 7 * 86400
-RAW_RETENTION = 48 * 3600  # events_raw: the Companion's AX events and hook prompts
-ROLLUP_RETENTION = 90 * 86400  # the daily brief's rollup at its longest, as far back as GET /brief/day reads
+RAW_RETENTION = 48 * 3600
+ROLLUP_RETENTION = 90 * 86400
 HER_GAP = 120.0  # seconds between two samples of her stance past which the time between them is unknown
 PRUNE_EVERY = 3600
 FLUSH_EVERY = 15.0  # seconds between batch flushes of open-span duration extensions to SQLite
@@ -34,14 +33,12 @@ RING_S = 300.0  # seconds the heartbeat's sensed fields stay in memory
 SENSED = ("input", "front_audio_out", "front_video", "front_gpu", "screen_captured", "screen_mode")
 BUCKETS = {"app": "window", "title": "window", "domain": "window"}
 KEYS = {"app": "app", "title": "title", "domain": "url_host"}
-# a context row matches the browser heartbeat on each of these that both have
 IDENTITY = ("browser_session", "tab_id", "document_id", "revision")
-# Browsers that can run the extension; only their windows borrow its url_host.
 CHROMIUM = {"com.google.Chrome", "com.google.Chrome.canary", "com.microsoft.edgemac", "com.brave.Browser",
             "company.thebrowser.Browser", "chrome.exe", "msedge.exe", "brave.exe"}
 RAW_COLUMNS = ("ts", "kind", "app", "bundle_id", "window", "url_host", "doc", "role", "subrole", "label", "value",
                "value_len", "shrink", "edits", "input_near")
-AGENT_KINDS = ("agent", "prompt")  # events_raw rows of coding sessions, under agent_sessions
+AGENT_KINDS = ("agent", "prompt")
 NEAR = 2.0  # seconds
 
 
@@ -70,16 +67,16 @@ class AttentionStore:
         self._tally = collections.Counter()  # (day, hour, key) -> seconds not yet in rollup
         self._played = {}  # (day, clip) -> [plays, seconds] not yet in clips
         self._tallied_at = float("-inf")
-        self._her = None  # (ts, stance) of her last stance sample
+        self._her = None
         self._pruned = None
-        self._secure = False  # extension text is not kept while set
+        self._secure = False
         self._locked_asleep = False
         self._browser_after = float("-inf")  # reject queued pre-lock/pre-wake extension messages
         self._idle = None
-        self._input_at = None  # time of the latest input a heartbeat read
-        self._ring = collections.deque()  # {"ts", SENSED fields, "category"}, oldest first
-        self._last_inputs = collections.deque()  # (beat ts, time of that beat's latest input), oldest first
-        self._front = (None, None)  # (timestamp, bundle_id) of the latest scrubbed front app
+        self._input_at = None
+        self._ring = collections.deque()
+        self._last_inputs = collections.deque()
+        self._front = (None, None)
         self._hidden_front_wid = None
         self.typed_generation = 0  # +1 at each clear: a batch checked before it keeps no typed text
         self.agent_generation = 0  # the same for agent and prompt rows
@@ -89,9 +86,9 @@ class AttentionStore:
         self._beat_ts = float("-inf")
         self._beat_kind, self._beat_afk = None, True
         self._closed = False
-        self._open = {}  # bucket -> [rowid, start, duration, data, dirty] buffered in memory between flushes
-        self._gaze_since = None  # when the focus spans of the current window began, titles changing or not
-        self._gaze_seen = None  # the last beat that showed the focus window itself, not a system popup over it
+        self._open = {}
+        self._gaze_since = None
+        self._gaze_seen = None
         self._open_flush_ts = float("-inf")
         self._has_pending_raw_near = bool(self.db.execute("SELECT 1 FROM events_raw WHERE input_near IS NULL LIMIT 1").fetchone())
 
@@ -139,7 +136,6 @@ class AttentionStore:
         return self._idle
 
     def inputs(self, window_s=RING_S):
-        """At most RING_S back, oldest first."""
         with self.lock:
             self._trim()
             since = self.clock() - min(window_s, RING_S)
@@ -168,18 +164,16 @@ class AttentionStore:
         after = next((last for beat_ts, last in self._last_inputs if beat_ts >= ts + NEAR), None)
         if after is None:
             return None
-        # A later input hides the window from that beat, so 0 needs no input since before the window or a beat before ts.
         if after < ts - NEAR or self._last_inputs[0][0] <= ts:
             return 0
         return None
 
     def ingest(self, beat, absent=None):
-        """False, changing nothing, for a beat at or before raw_floor or older than the last. absent: user_now's."""
         ts, idle = float(beat["ts"]), beat["idle_s"]
-        if idle is None:  # no reading: no input since the latest one read
+        if idle is None:
             idle = None if self._input_at is None else ts - self._input_at
         front = self.blacklist.scrub(beat["front"])
-        if front == HIDDEN and beat["front"].get("own") is True:  # the shell hides her own window and says so
+        if front == HIDDEN and beat["front"].get("own") is True:
             front["own"] = True
         category = front.pop("category", None)  # kept only in memory, like SENSED
         kind = None if front.get("app") == HIDDEN["app"] else category_of({**front, "category": category})
@@ -194,7 +188,6 @@ class AttentionStore:
             idle is not None and idle >= AFK_AFTER or locked_asleep
         counts = beat.get("input") or {}
         pointed = min(counts.get("scroll_idle_s", math.inf), counts.get("click_idle_s", math.inf))
-        # The window under the mouse is the gaze only while a scroll or click on it is recent and newer than a key.
         gaze_moved = mouse is not None and pointed < GAZE_INPUT and pointed < counts.get("key_idle_s", math.inf) \
             and front.get("app") != HIDDEN["app"] and mouse.get("window_id") != front.get("window_id")
         sensed = {k: beat[k] for k in SENSED if k in beat}
@@ -222,7 +215,6 @@ class AttentionStore:
                 self._browser_after = ts
             if not allowed:
                 if was_allowed and (last := self._last("browser")) is not None:
-                    # End even an audible interval at the OS boundary, without waiting for Chrome.
                     self._heartbeat("browser", ts, {**last[3], "window_focused": False,
                                                      "visible": False, "audible": False}, WEB_PULSE)
             self._front = (ts, front.get("bundle_id"))
@@ -257,7 +249,7 @@ class AttentionStore:
                 last = self._last("focus")
                 contiguous = last is not None and ts <= last[1] + last[2] + PULSE
                 gaze = mouse if gaze_moved else front
-                if overlay(front) and contiguous:  # a system popup took the front: the run before it goes on
+                if overlay(front) and contiguous:
                     gaze = last[3]
                 else:
                     self._gaze_seen = ts
@@ -274,7 +266,6 @@ class AttentionStore:
         return True
 
     def her(self, ts, stance):
-        """One sample of her stance: the time since the sample before counts as that one's."""
         if not plugins.on("daily_brief"):
             return
         with self.lock:
@@ -284,7 +275,6 @@ class AttentionStore:
             self._flush_tally()
 
     def clip(self, ts, clip, seconds):
-        """ts: when it ended."""
         if not plugins.on("daily_brief"):
             return
         with self.lock:
@@ -333,7 +323,6 @@ class AttentionStore:
             self.db.commit()
 
     def ingest_events(self, events, typed_generation=None, agent_generation=None):
-        """Checked Companion events in; an older generation drops what was revoked since. Returns (stored, dropped)."""
         with self.lock:
             self._prune()
             stale = typed_generation is not None and typed_generation != self.typed_generation
@@ -354,7 +343,6 @@ class AttentionStore:
         return len(kept), len(events) - len(kept)
 
     def recent_events(self, since, kinds=None, limit=500):
-        """Oldest first; the blacklist is checked again here."""
         sql = f"SELECT id, {', '.join(RAW_COLUMNS)} FROM events_raw WHERE ts >= ?"
         args = [since]
         if kinds is not None:
@@ -374,7 +362,7 @@ class AttentionStore:
         ts, kind = float(message["ts"]), message["type"]
         ids = {f: message.get(f) for f in IDENTITY}
         host = message.get("url_host")
-        sent_hidden = host == HIDDEN["app"]  # the extension's own blacklist hid the tab
+        sent_hidden = host == HIDDEN["app"]
         host = normal_host(host) if bare_host(host) else None
         title = message.get("title")
         admitted = None
@@ -397,7 +385,6 @@ class AttentionStore:
                     "SELECT id, ts, url_host, title, text, " + ", ".join(IDENTITY) + " FROM context WHERE kind = 'page'"
                     " ORDER BY id DESC LIMIT 1").fetchone()
                 if last is not None and last[1] <= ts and last[2:] == (host, title, text, *(ids[f] for f in IDENTITY)):
-                    # The same page again: its row takes the new time, which a new row would have carried.
                     self.db.execute("UPDATE context SET ts = ? WHERE id = ?", (ts, last[0]))
                 else:
                     self.db.execute("INSERT INTO context (ts, kind, url_host, title, text, browser_session, tab_id,"
@@ -455,7 +442,6 @@ class AttentionStore:
         return dict(zip(("ts", "url_host", "title", "text"), row))
 
     def clear_on_page(self, kind):
-        """Every row of the page the browser shows goes, so no older one takes its place; the number deleted."""
         fields = IDENTITY if kind == "page" else IDENTITY[:3]
         with self.lock:
             page = self._last("browser")
@@ -471,11 +457,9 @@ class AttentionStore:
         return len(gone)
 
     def _withheld(self, row):
-        """Kept text is checked again when used."""
         return not self.browser_capture_allowed() or self.blacklist.hides({"url_host": row[1], "title": row[2]})
 
     def _now_hidden(self, data):
-        """The lists may have changed since the span was stored; one stored as <hidden> stays."""
         return data.get("app") != HIDDEN["app"] and self.blacklist.hides(data)
 
     def _last(self, bucket):
@@ -495,7 +479,7 @@ class AttentionStore:
         if last is not None:
             rowid, start, duration, previous = last
             if ts < start + duration:
-                return  # older than what is stored: out of order or replayed
+                return
             if ts <= start + duration + pulse:
                 self._open[bucket] = [rowid, start, ts - start, previous, True]
                 if previous == data:
@@ -510,10 +494,9 @@ class AttentionStore:
         if last is not None and last[3] == data and ts <= last[1] + last[2] + PULSE:
             self._open["afk"] = [last[0], last[1], max(last[2], ts - last[1]), data, True]
             return
-        # AFK starts at the last input; across an unknown gap it starts now
         start = ts - idle if last is not None and ts - (last[1] + last[2]) <= PULSE else ts
         if last is not None and last[3] != data:
-            start = max(start, last[1])  # a not-afk run begins after a gap or an AFK run: never reach before it
+            start = max(start, last[1])
         if last is not None and last[1] + last[2] > start:
             if last[3] == data:
                 start = last[1] + last[2]
@@ -550,7 +533,6 @@ class AttentionStore:
         return [(max(s, since), min(s + d, until), json.loads(data)) for s, d, data in rows]
 
     def events(self, bucket, since=None):
-        """Oldest first; with since, only those that end at or after it."""
         sql, args = "SELECT start, duration, data FROM events WHERE bucket = ?", (bucket,)
         if since is not None:
             sql, args = sql + " AND start + duration >= ?", (bucket, since)
@@ -597,7 +579,6 @@ class AttentionStore:
                 "items": [{"key": k, "seconds": round(v, 1)} for k, v in items]}
 
     def afk_runs(self, since, until):
-        """[(start, end, "afk" | "not-afk")] of the afk heartbeats, cut to [since, until), oldest first."""
         with self.lock:
             rows = self._range("afk", since, until)
         return [(a, b, data["status"]) for a, b, data in rows]
@@ -633,7 +614,6 @@ class AttentionStore:
         return window_id if app.casefold() in names and type(window_id) is int else None
 
     def focus_snapshot(self):
-        """observed_at: when a beat last showed the focus itself."""
         with self.lock:
             last = self._last("focus")
             seen = self._gaze_seen
@@ -657,7 +637,6 @@ class AttentionStore:
         return start, last[1] + last[2] - start, last[3]
 
     def delete_since(self, cutoff):
-        """An event running across cutoff ends there; the rollup loses whole hours. Returns (events, context) gone."""
         with self.lock:
             self._flush_tally(force=True)
             cut = datetime.fromtimestamp(cutoff)
@@ -681,7 +660,6 @@ class AttentionStore:
         return events, context
 
     def delete_hidden(self, hides):
-        """Returns (events, context rows) deleted."""
         with self.lock:
             self._flush_open()
             self.context_generation += 1
@@ -702,7 +680,6 @@ class AttentionStore:
         return len(events), len(context)
 
     def clear_tables(self):
-        """{table: rows deleted}; the rollup goes too, uncounted."""
         with self.lock:
             self._flush_open()
             self.raw_floor = self.clock()
@@ -725,7 +702,6 @@ class AttentionStore:
         return deleted
 
     def clear_browser_text(self, dry=False):
-        """dry: the number of rows it would delete."""
         with self.lock:
             if dry:
                 return self.db.execute("SELECT COUNT(*) FROM context").fetchone()[0]
@@ -735,7 +711,6 @@ class AttentionStore:
             self.db.truncate_wal()
 
     def clear_typed_text(self, dry=False):
-        """The rows stay. dry: the number of values it would drop."""
         with self.lock:
             if dry:
                 return self.db.execute("SELECT COUNT(*) FROM events_raw WHERE value IS NOT NULL").fetchone()[0]
@@ -767,11 +742,9 @@ def _window(data):
 
 
 def _same(a, b, fields):
-    """Whether a and b agree on each of `fields` that both have non-null."""
     return all(a.get(f) is None or b.get(f) is None or a.get(f) == b.get(f) for f in fields)
 
 
 def _raw_window(event):
-    """Its window title is judged as the title."""
     return {"app": event.get("app"), "bundle_id": event.get("bundle_id"), "url_host": event.get("url_host"),
             "title": event.get("window")}

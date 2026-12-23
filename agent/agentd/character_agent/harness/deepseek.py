@@ -1,4 +1,3 @@
-"""DeepSeek Harness (dsh) discovery, patch, readiness, and desktop sign-in helpers."""
 import asyncio
 import json
 from pathlib import Path
@@ -10,18 +9,14 @@ from infra.platform import launch_desktop_app
 from .codex_runner import RunnerFailure
 
 AGENT_ID = "deepseek-harness"
-# The dsh that the DeepSeek desktop client ships, for when the CLI is not installed.
 SEARCH_DIR = "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin"
-# Turns off DeepSeek Harness's session-log upload; the locked patch also turns off its own tools, so its model sees
-# only Agentic Complex's MCP tools. JSON, which dsh reads as YAML, because the app bundle ships only .py/.json/... files from agentd.
+# JSON, which dsh reads as YAML: the app bundle ships only .py/.json/... files from agentd.
 DSH_PATCH = Path(__file__).resolve().with_name("dsh-acp.patch.json")
 DSH_LOCKED_PATCH = Path(__file__).resolve().with_name("dsh-acp-locked.patch.json")
-# Moves dsh's ACP model route to the DeepSeek account that the DeepSeek desktop client signs in (shared ~/.dsh).
 DSH_ACCOUNT_PATCH = Path(__file__).resolve().with_name("dsh-acp-account.patch.json")
 
 
 def account_command(command):
-    """dsh `command` on the model route of the DeepSeek account its desktop client signs in."""
     return [*command, "--patch", str(DSH_ACCOUNT_PATCH)]
 
 
@@ -30,8 +25,7 @@ def lock_command(command):
 
 
 def credentials_patch(home_dir):
-    """A dsh patch that keeps its credential file in the app's own empty one: a key stored in ~/.dsh would otherwise
-    outrank the DEEPSEEK_API_KEY the app passes."""
+    """A key stored in ~/.dsh would otherwise outrank the DEEPSEEK_API_KEY the app passes."""
     path = Path(home_dir) / "patch.json"
     if not path.exists():
         atomic_write_json(path, [{"id": "credentials", "config": {"path": str(Path(home_dir) / ".credentials.yaml")}}])
@@ -73,16 +67,13 @@ async def _account_models(command):
 
 
 def signed_in(command):
-    """Whether dsh `command` (DSH_ACCOUNT_PATCH applied) has a DeepSeek account signed in. Signed out, the account route
-    lists only the model the patch selects; signed in, the account's own models too."""
+    """Signed out, the account route lists only the model the patch selects."""
     selected = json.dumps(["deepseek-account", json.loads(DSH_ACCOUNT_PATCH.read_text(encoding="utf-8"))[0]["config"]["model"]],
                           separators=(",", ":"))
     return any(value != selected for value in asyncio.run(_account_models(command)))
 
 
 def wait_for_desktop_login(command, cancel, login_failed_cls, timeout):
-    """Open the DeepSeek desktop client, or raise login_failed_cls('deepseek_desktop_missing'), and wait until dsh
-    `command` is signed in."""
     if not launch_desktop_app("com.deepseek.dsh", Path("Programs") / "DeepSeek Harness" / "DeepSeek Harness.exe"):
         raise login_failed_cls("deepseek_desktop_missing")
     deadline = time.monotonic() + timeout

@@ -1,4 +1,3 @@
-"""User-requested button steps. Transport retries never count towards a requested repetition."""
 import re
 import unicodedata
 
@@ -33,20 +32,17 @@ def _count(words):
 _UNTIL = re.compile(r"直到|一直|为止|まで|\buntil\b", re.I)
 # The words between an until and its sign stop at the next until, so that a long request is read in linear time.
 _GAP = r"(?:(?!直到|一直|\buntil\b)[^，,。；;\n])"
-# The text an "until" waits for (直到显示 X, until it says X), never a place (到显示器, 到出现的位置).
 _UNTIL_TEXT = re.compile(
     rf"(?:一直(?:点(?!击?到)击?|按(?!顺序|钮|照)){_GAP}{{1,80}}?到(?:显示(?![器屏])|出现(?!的)|看到(?!的)|变成)|"
     rf"(?:直到|一直(?:点击?|按)?到|\buntil\b){_GAP}{{0,80}}?"
     r"(?:显示|出现|看到|变成|\b(?:says?|shows?(?! up)|reads?|displays?|see)\b))\s{0,8}"
     r"[「『“‘\"']?(?P<text>[^「」『』“”‘’\"'，,。；;\n]{1,80}?)[」』”’\"']?[.!！?？]{0,8}\s{0,8}(?:$|[，,。；;\n]|为止|然后|\bthen\b)",
     re.I)
-# click Next until Finished appears; never a pronoun, a thing in general or a negated text.
 _UNTIL_APPEARS = re.compile(
     r"(?<![\w-])(?:click|press)(?:ing)?\b(?:(?!(?<![\w-])(?:click|press))[^，,。；;\n]){1,80}?\buntil\s{1,8}"
     r"(?!(?:it|its|this|that|they|these|those|there|the|a|an|some\w*|any\w*|no|none|nothing|every\w*)\b)"
     r"[「『“‘\"']?(?P<text>(?:(?!\bnot?\b|n['’]t\b|\bnever\b)[^「」『』“”‘’\"'，,。；;\n]){1,80}?)[」』”’\"']?\s{1,8}"
     r"(?:appears?|shows\s{1,8}up|is\s{1,8}(?:shown|displayed))[.!！?？]{0,8}\s{0,8}(?:$|[，,。；;\n]|\bthen\b)", re.I)
-# 完了と表示されるまで; with the button before it (次へを完了と表示されるまでクリック), the text after its を.
 _SHOWN_UNTIL = r"(?:と|が)(?:表示|出)(?:され)?るまで"
 _PRESS_SHOWN = re.compile(rf"(?P<button>[^「」『』“”\"'，,。、；;\nを]{{1,80}}を)[^を]{{0,80}}?{_SHOWN_UNTIL}(?=\s{{0,8}}(?:クリック|押し))")
 _UNTIL_SHOWN = re.compile(rf"(?:[^「」『』“”\"'，,。、；;\nを]{{1,80}}を(?=[^を]{{0,80}}?{_SHOWN_UNTIL}\s{{0,8}}(?:クリック|押し)))?"
@@ -63,7 +59,6 @@ def _stray(words):
 
 
 def _masked(words):
-    """Blanked quotes keep their place and length. A quote holding another quote mark is not a pair."""
     return _LITERAL.sub(lambda m: m[0] if _QUOTES.search(m[0], 1, len(m[0]) - 1)
                         else m[0][0] + "\x00" * (len(m[0]) - 2) + m[0][-1], words)
 
@@ -103,7 +98,6 @@ def _spaced(name):
 
 
 def _part(name, label, view):
-    """label (both _spaced) is the first or last words of the name, and the others name nothing on the screen."""
     def letter(c):
         return c.isascii() and c.isalnum()
     if len(label) < 2 or name == label:
@@ -119,14 +113,11 @@ def _part(name, label, view):
 
 
 def _read(text):
-    """[(press, repeated by an "until")], each press's name as written, whether a press may be unread."""
     steps, names, previous, follows = [], {}, None, False
     words = click_words(text)
-    # A quote mark that pairs with none leaves its clause and every later one unread: they name no press.
     stray = _stray(words)
     unread = stray is not None
     for phrase in _split(words) if stray is None else _split(words[:stray.start()])[:-1]:
-        # Two untils in one clause (一直点Wait until ready直到出现Wait) leave its press unread.
         if len(_TWO.findall(_LITERAL.sub(" ", phrase))) > 1:
             unread = True
             continue
@@ -142,7 +133,6 @@ def _read(text):
             if repeats and pressed and not phrase:
                 steps[-1] = (steps[-1][0], True)
             continue
-        # A quote that starts the name holds all of it, unless other words follow (「删除」旁边的按钮).
         quoted = _LITERAL.match(target.strip())
         if quoted and not re.fullmatch(r"\s*(?:按钮|按键|键|图标|button|icon|ボタン)?", target.strip()[quoted.end():], re.I):
             quoted = None
@@ -178,7 +168,6 @@ def pointing_route(goal):
 
 
 def form_route(goal):
-    """One quoted value, only named presses and a user-specified end state; () for anything else."""
     if not goal or not explicit_result(goal):
         return ()
     values = quoted_values(goal)
@@ -206,7 +195,6 @@ def form_route(goal):
 
 
 def _page(view):
-    """An ordinal in an explicit page/step marker. A changed clock or generic tree diff is not progress."""
     if view.get("truncated"):
         return None
     markers = set()
@@ -274,7 +262,6 @@ class ClickSteps:
             self.completed < len(self.requested)
 
     def past_until(self):
-        """A press follows the one an "until" repeats: the until text only lets that press start."""
         return self.repeated is not None and self.repeated + 1 < len(self.requested)
 
     def done(self):
@@ -303,22 +290,18 @@ class ClickSteps:
         label = canonical(action.title)
         expected = self.requested[self.completed] if self.completed < len(self.requested) else None
         again = self._again(action, view, prior)
-        # The press an "until" repeats stays the step to take until the press after it starts.
         if again and self.repeated is not None and self.completed == self.repeated + 1 and \
                 label == self.requested[self.repeated]:
             expected = label
-        # A pronoun names no text: once a line shows it, the button pressed after the until does not go on.
         if self.past_until() and label == self.requested[self.repeated + 1] and self.until and \
                 canonical(self.until) in _VAGUE and shows(view, self.until):
             raise Refused("missing_steps")
-        # The press after the repeated one waits for the text the until names; a pronoun names none.
         if self.past_until() and self.completed == self.repeated + 1 and label == self.requested[self.completed] and \
                 not again and not (self.until and canonical(self.until) not in _VAGUE and shows(view, self.until)):
             raise Refused("missing_steps")
         if self.until and label == canonical(self.until) and label not in self.requested:
             raise Refused("missing_steps")
         press = not (action.toggle or action.switch is not None)
-        # A step named with more words (the Save button) may be pressed once by its first or last words.
         part = press and expected and label != expected and not self.matched and label not in self.previous and \
             not _QUOTES.search(self.names[expected]) and not _UNTIL.search(self.names[expected]) and \
             _part(self.names[expected], _spaced(action.title), view)

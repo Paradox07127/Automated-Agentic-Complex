@@ -1,4 +1,3 @@
-"""Plain text and metadata of a PDF, Word, Excel or PowerPoint file; the caller decides which paths may be read."""
 from __future__ import annotations
 
 import io
@@ -27,8 +26,7 @@ class DocumentError(ValueError):
 
 
 def extract(path, *, pages=None, max_chars=MAX_CHARS, max_bytes=MAX_BYTES):
-    """{format, title, unit, count, sections: [{index, name, text}], truncated} of the file at path. pages: the 1-based
-    inclusive (first, last) pages, sheets or slides. Text past max_chars in total is cut off."""
+    """pages: the 1-based inclusive (first, last) pages, sheets or slides."""
     path = Path(path)
     kind = FORMATS.get(path.suffix.lower())
     if kind is None: raise DocumentError('document_unsupported')
@@ -63,7 +61,6 @@ def _checked_zip(data):
 
 
 def _range(pages, count):
-    """The 0-based indexes pages selects out of count units."""
     if pages is None: return range(count)
     first, last = pages
     if not (isinstance(first, int) and isinstance(last, int)) or first < 1 or last < first or first > count:
@@ -72,7 +69,6 @@ def _range(pages, count):
 
 
 def _result(kind, title, unit, count, sections, max_chars):
-    """sections yields (index, name, chunks); chunks are joined by newlines and stop being read at max_chars."""
     out, left = [], max_chars
     for index, name, chunks in sections:
         parts = []

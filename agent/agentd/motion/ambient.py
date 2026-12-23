@@ -1,7 +1,3 @@
-"""Her ambient motions: with the generated backend, while the user is there and idle and the machine is on AC power,
-she pre-generates one idle motion into her library now and then; a restless fidget of the Director's then plays one of
-them in place of the pack's fidget. The Director ticks it at each of Spatial's polls, which stop while she is
-hidden."""
 import random
 import time
 
@@ -9,10 +5,10 @@ from infra.platform import on_ac_power
 from motion.performer import longest_ago, prompt_key
 from traces.trace_store import new_trace_id
 
-SOURCE = "ambient"  # the library rows it generates
+SOURCE = "ambient"
 AMBIENT_EVERY = 600.0  # seconds from one generation attempt, done or failed, to the next
-AMBIENT_MAX = 4  # ambient rows not kept past which none is generated; under LIBRARY_LOOSE, so tries keep slots
-AMBIENT_SHARE = 0.5  # share of restless fidgets that play a library motion
+AMBIENT_MAX = 4
+AMBIENT_SHARE = 0.5
 AMBIENT_SECONDS = (3.0, 4.0)
 AMBIENT_PROMPTS = (
     "A person stretches both arms up over the head, then lowers them.",
@@ -27,22 +23,20 @@ AMBIENT_PROMPTS = (
 
 class Ambient:
     def __init__(self, performer, driver, generation, stage, *, power=on_ac_power, clock=time.monotonic, rng=None):
-        """driver() -> the current character's effective motion driver; stage() -> user_now's stage now; power() -> on
-        AC power, None when unknown."""
+        """power() -> on AC power, None when unknown."""
         self.performer, self.driver, self.generation, self.stage = performer, driver, generation, stage
         self.power, self.clock, self.rng = power, clock, rng or random.Random()
         self._tried = None  # clock time of the last generation attempt
-        self._skipped = None  # the skip reason last traced, until a generation starts
-        self._level = None  # the Director's level at the latest tick
+        self._skipped = None
+        self._level = None
 
     def _driver(self):
         try:
             return self.driver()
-        except ValueError:  # no current character
+        except ValueError:
             return None
 
     def tick(self, s, facts, level):
-        """One of Spatial's polls: s its observe(), facts the server's situation(), level the Director's."""
         self._level = level
         if level == "offstage":
             return
@@ -70,7 +64,6 @@ class Ambient:
             self._trace(new_trace_id(), {"skipped": reason})
 
     def _kept(self):
-        """Whether a generation tick started may go on: the service's start can take minutes."""
         return self._level != "offstage" and self.stage() != "offstage" \
             and self._driver() == "generated" and self.performer.settings.ambient
 
@@ -100,8 +93,6 @@ class Ambient:
         return None
 
     def play(self, offer):
-        """A restless fidget's library motion, with AMBIENT_SHARE: her ambient or kept row that passes the quality
-        checks and keeps to the stage, offered as her own perform. Whether it went out."""
         if self._driver() != "generated" or not self.performer.settings.ambient:
             return False
         rows = [row for row in self.performer.library_rows()
