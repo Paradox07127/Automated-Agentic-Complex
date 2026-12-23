@@ -1,4 +1,4 @@
-import { Fragment, memo, useEffect, type KeyboardEvent, type RefObject } from 'react';
+import { Fragment, memo, useEffect, type CSSProperties, type KeyboardEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Message, Question } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
@@ -115,8 +115,14 @@ export function MessageList(p: MessageListProps) {
   const first: boolean[] = [];
   let prevAt: number | null = null;
   let lastSpeaker: string | null = null;
-  for (const m of messages) {
+  const days: { day: string; from: number }[] = [];
+  let latest = 0;
+  for (const [i, m] of messages.entries()) {
     const at = ('at' in m ? m.at : null) ?? null;
+    // Never back to an earlier day, whose key is taken.
+    latest = Math.max(latest, at ?? 0);
+    const day = new Date(latest).toDateString();
+    if (day !== days.at(-1)?.day) days.push({ day, from: i });
     const quiet = at != null && prevAt != null && at - prevAt >= GAP_MS;
     prevAt = at ?? prevAt;
     gap.push(quiet ? at : null);
@@ -176,12 +182,22 @@ export function MessageList(p: MessageListProps) {
   const keys = keysOf(messages);
   return (
     <>
-      {messages.map((m, i) => (
-        <Fragment key={keys[i]}>
-          {gap[i] != null && <TimeLine at={gap[i]} nowDay={nowDay} lang={i18n.language} />}
-          {row(m, i)}
-        </Fragment>
-      ))}
+      {days.map(({ day, from }, d) => {
+        const to = days[d + 1]?.from;
+        return (
+          <div key={day} className={to == null ? undefined : msg.day} style={{ '--rows': (to ?? 0) - from } as CSSProperties}>
+            {messages.slice(from, to).map((m, k) => {
+              const i = from + k;
+              return (
+                <Fragment key={keys[i]}>
+                  {gap[i] != null && <TimeLine at={gap[i]} nowDay={nowDay} lang={i18n.language} />}
+                  {row(m, i)}
+                </Fragment>
+              );
+            })}
+          </div>
+        );
+      })}
     </>
   );
 }
