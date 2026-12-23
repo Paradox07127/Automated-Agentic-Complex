@@ -3,6 +3,8 @@
     "live_appearance": "Desktop Annotation Style",
     "live_provider": "Collaboration Model",
     "live_scope": "Collaboration Scope",
+    "live_transfer": "Local picture transfer",
+    "live_rate": "Capture limit",
     "launch_at_login": "Open at Login",
     "auto_update_check": "Check for Updates Automatically",
     "update_channel": "Update Channel",
@@ -122,9 +124,17 @@
       "gpt-realtime-2.1": "Realtime 2.1"
     },
     "live_scope": {
-      "display": "Display under the pointer",
+      "display": "Pointer display",
       "window": "Current window",
       "desktop": "All displays"
+    },
+    "live_transfer": {
+      "image": "Images",
+      "video": "Video"
+    },
+    "live_rate": {
+      "30": "30 FPS",
+      "60": "60 FPS"
     },
     "stay_mode": {
       "stay": "Stay in Place",

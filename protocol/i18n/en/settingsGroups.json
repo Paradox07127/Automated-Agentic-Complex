@@ -2,10 +2,7 @@
   "liveScreen": {
     "appearanceDesc": "Choose how notes and labels look on your desktop.",
     "appearanceTip": "Match page uses the screen to estimate fonts, sizes and colors. You can dismiss notes without changing the file. Choose before starting a session.",
-    "transfer": "Local picture transfer",
     "transferDesc": "H.264 runs locally. Only selected images go to the model.",
-    "images": "Images",
-    "video": "Video",
     "videoError": "Video capture failed. A shared window may be closed or minimized, or the graphics card hit an error. End the collaboration and select Images; on macOS, also check screen recording permission.",
     "modelDesc": "Choose the realtime model for your screen and requests.",
     "modelTip": "Mini costs less. Shared images and submitted text use separate API billing. Dictation runs on your device.",
@@ -37,7 +34,6 @@
     "limit": "Check your usage or try again later.",
     "denied": "This key cannot access the model.",
     "failed": "Check your connection and key, then retry.",
-    "rate": "Capture limit",
     "rateDesc": "Higher local frame rates use more resources.",
     "windowCost": "The front window goes to OpenAI when needed. API charges apply.",
     "displayCost": "The display under the pointer goes to OpenAI when needed. API charges apply.",

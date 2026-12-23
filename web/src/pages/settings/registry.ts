@@ -97,7 +97,7 @@ const RAW: (string | Raw)[] = [
   ['webAccess', 'kernel', 'act'],
   ['plugins.computer_use', 'perm', 'act', 'plugins:computer_use'],
   ['plugins.screen_live', 'perm', 'act', 'plugins:screen_live'],
-  'liveAppearance', 'liveModel', 'liveScope',
+  'liveAppearance', 'liveModel', 'liveScope', 'liveTransfer', 'liveRate',
   ['plugins.personal_agent', 'perm', 'act', 'plugins:personal_agent'],
   ['scope', 'perm', 'act'],
   ['plugins.external_access', 'perm', 'act', 'plugins:external_access'],
@@ -321,7 +321,7 @@ const CARD_ROWS: Readonly<Partial<Record<PluginId, readonly string[]>>> = {
   coding_sessions: ['hooks'],
   daily_brief: ['brief_weekly', 'briefHour'],
   personal_agent: ['scope'],
-  screen_live: ['liveAppearance', 'liveModel', 'liveScope'],
+  screen_live: ['liveAppearance', 'liveModel', 'liveScope', 'liveTransfer', 'liveRate'],
   motion_generation: ['svc_motion', 'motionBackend', 'motionAmbient', 'motionSteps', 'motionTextWeight', 'motionPathWeight', 'motionToken'],
   motion_capture: ['svc_mocap', 'mocapToken'],
 };

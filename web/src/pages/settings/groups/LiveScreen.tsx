@@ -21,12 +21,12 @@ export function LiveScreen() {
   const { agentdOff, ro, native, model } = useSettings();
   const appearance = String(model.value('liveAppearance') ?? native?.rows.liveAppearance?.default ?? '');
   const selected = String(model.value('liveModel') ?? native?.rows.liveModel?.default ?? '');
+  const transfer = String(model.value('liveTransfer') ?? native?.rows.liveTransfer?.default ?? '');
+  const rate = String(model.value('liveRate') ?? native?.rows.liveRate?.default ?? '');
   const scope = String(model.value('liveScope') ?? native?.rows.liveScope?.default ?? 'display') as LiveScope;
   const client = useQueryClient();
   const running = usePlugins();
   const enabled = !agentdOff && running.screen_live;
-  const [format, setFormat] = useState('image');
-  const [fps, setFps] = useState('30');
   const credential = useQuery({ queryKey: keyQuery, queryFn: liveKey, enabled, retry: false });
   const saved = enabled && credential.data?.has_key === true;
   const [editing, setEditing] = useState(false);
@@ -52,10 +52,6 @@ export function LiveScreen() {
     const apply = (s: LiveState) => {
       if (!alive) return;
       setPhase(phaseOf(s));
-      if (s.on) {
-        if (s.fps) setFps(String(s.fps));
-        setFormat(s.video ? 'video' : 'image');
-      }
       setError(s.phase === 'paused' ? 'paused' : s.on ? s.capture_error ?? '' : s.ended && s.ended !== 'stopped' ? s.ended : '');
     };
     const cancel = getBridge().desktop.onState(({ live }) => {
@@ -117,7 +113,7 @@ export function LiveScreen() {
     try {
       // Through the host: its start runs the first-start notice and grant checks, and its stop also cancels a start still awaiting
       // them. It returns even when agentd did not stop, so the state is read.
-      await getBridge().desktop.action('collaborate', active ? 'stop' : JSON.stringify({ fps: Number(fps), video: format === 'video' }));
+      await getBridge().desktop.action('collaborate', active ? 'stop' : 'start');
       const s = await liveState();
       if (at === generation.current) setPhase(phaseOf(s));
     } catch (e) {
@@ -144,7 +140,7 @@ export function LiveScreen() {
     : error === 'missing_api_key' || error === 'invalid_key' ? t('liveScreen.key')
     : error === 'rate_limit' || error === 'quota' ? t('liveScreen.limit')
     : error === 'model_denied' ? t('liveScreen.denied')
-    : error === 'capture_failed' && format === 'video' ? t('liveScreen.videoError')
+    : error === 'capture_failed' && transfer === 'video' ? t('liveScreen.videoError')
     : error === 'permission_denied' || error === 'capture_failed' ? t('liveScreen.capture')
     : error === 'secret_store_unavailable' ? t('liveScreen.storageError')
     : error ? t('liveScreen.failed') : phase === 'idle' && scope === 'window' ? t('liveScreen.windowCost')
@@ -167,14 +163,10 @@ export function LiveScreen() {
           disabledReason={active ? t('liveScreen.stopToTest') : offReason} onClick={() => void test()}>{t('shared.testConnection')}</Btn>} />
       <SRow data-keep-description id="liveScope" indent title={labelOf('liveScope')} desc={t('liveScreen.scopeDesc')}
         control={seg('liveScope', scope)} />
-      <SRow data-keep-description id="live-transfer" indent title={t('liveScreen.transfer')} desc={t('liveScreen.transferDesc')}
-        control={<GameSeg label={t('liveScreen.transfer')} value={format}
-          options={[{ value: 'image', label: t('liveScreen.images') }, { value: 'video', label: t('liveScreen.video') }]}
-          disabled={active || ro || !enabled} onChange={setFormat} />} />
-      <SRow data-keep-description id="live-rate" indent title={t('liveScreen.rate')} desc={t('liveScreen.rateDesc')}
-        control={<GameSeg label={t('liveScreen.rate')} value={fps}
-          options={[{ value: '30', label: '30 FPS' }, { value: '60', label: '60 FPS' }]}
-          disabled={active || ro || !enabled} onChange={setFps} />} />
+      <SRow data-keep-description id="liveTransfer" indent title={labelOf('liveTransfer')} desc={t('liveScreen.transferDesc')}
+        control={seg('liveTransfer', transfer, active)} />
+      <SRow data-keep-description id="liveRate" indent title={labelOf('liveRate')} desc={t('liveScreen.rateDesc')}
+        control={seg('liveRate', rate, active)} />
       <SRow data-keep-description id="live-session" indent title={t('liveScreen.session')} desc={status} descTone={error ? 'bad' : active ? 'ok' : undefined}
         control={<Btn disabled={phase === 'stopping' || (!active && (ro || needsKey || writing || testing))}
           disabledReason={status} onClick={() => void change()}>

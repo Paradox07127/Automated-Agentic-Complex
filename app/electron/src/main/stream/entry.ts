@@ -15,6 +15,8 @@ interface Ports {
   permissions(): Promise<HelperAnswer<'permissions.status'>>;
   /** The saved `live_scope`. */
   scope(): Scope;
+  /** The saved `live_rate` and `live_transfer`. */
+  quality(): { fps: 30 | 60; video: boolean };
   /** The user accepted the first-start notice once. */
   consented(): boolean;
   /** The first-start notice for `scope`; true when the user accepted it. */
@@ -39,8 +41,8 @@ function problem(code: unknown): SharingIssue {
 export function collaborationEntry(p: Ports) {
   let request: object | null = null;
   const granted = (value: unknown) => value === 'granted' || value === 'notApplicable';
-  /** `options`: the quality to start with; a panel's restart also gives `current`, false once that panel is gone. */
-  return async (op: CollaborationAction, options?: { fps: 30 | 60; video: boolean; current?(): boolean }): Promise<void> => {
+  /** `options`: a panel's restart keeps its quality and gives `current`, false once that panel is gone. */
+  return async (op: CollaborationAction, options?: { fps: 30 | 60; video: boolean; current(): boolean }): Promise<void> => {
     if (op === 'focus') {
       if (!p.focus()) p.inform('ended');
       return;
@@ -54,13 +56,13 @@ export function collaborationEntry(p: Ports) {
     if (request) return;
     const ticket = request = {};
     const check = () => {
-      if (ticket !== request || options?.current?.() === false) return false;
+      if (ticket !== request || options?.current() === false) return false;
       if (!p.enabled()) { p.inform('disabled'); return false; }
       if (p.paused()) { p.inform('paused'); return false; }
       return true;
     };
     try {
-      const scope = p.scope();
+      const scope = p.scope(), { fps, video } = options ?? p.quality();
       if (!check()) return;
       const key = await p.client.json('GET', '/live/key');
       if (!check()) return;
@@ -79,7 +81,7 @@ export function collaborationEntry(p: Ports) {
         p.consent();
         if (!await ready()) return;
       }
-      const result = await p.client.json('POST', '/live/start', { scope, fps: options?.fps ?? 30, video: options?.video ?? false });
+      const result = await p.client.json('POST', '/live/start', { scope, fps, video });
       if (request === ticket && result.status !== 200 && result.body?.error !== 'stopped') p.inform(problem(result.body?.error));
     } catch {
       if (request === ticket) p.inform('connection');

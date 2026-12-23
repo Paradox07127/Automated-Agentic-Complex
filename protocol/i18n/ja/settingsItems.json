@@ -3,6 +3,8 @@
     "live_appearance": "デスクトップの注釈",
     "live_provider": "協力用モデル",
     "live_scope": "協力の範囲",
+    "live_transfer": "端末内の画面転送",
+    "live_rate": "取得頻度の上限",
     "launch_at_login": "ログイン時に起動",
     "auto_update_check": "アップデートを自動で確認",
     "update_channel": "更新チャンネル",
@@ -125,6 +127,14 @@
       "display": "ポインターのある画面",
       "window": "現在のウィンドウ",
       "desktop": "すべての画面"
+    },
+    "live_transfer": {
+      "image": "画像",
+      "video": "動画"
+    },
+    "live_rate": {
+      "30": "30 FPS",
+      "60": "60 FPS"
     },
     "stay_mode": {
       "stay": "その場に留まる",

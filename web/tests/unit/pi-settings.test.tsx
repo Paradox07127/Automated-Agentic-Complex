@@ -55,7 +55,7 @@ it('starts and stops through the host, and a start stopped while pending does no
   await screen.findByRole('button', { name: '替换' });
   await click(button('开始协作'));
   await click(button('结束协作'));
-  expect(action.mock.calls).toEqual([['collaborate', '{"fps":30,"video":false}'], ['collaborate', 'stop']]);
+  expect(action.mock.calls).toEqual([['collaborate', 'start'], ['collaborate', 'stop']]);
   await act(async () => release());
   expect(button('开始协作')).toBeTruthy();
 });

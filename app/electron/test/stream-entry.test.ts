@@ -10,7 +10,8 @@ import type { FakeAnswer } from './fake-helper.ts';
 function setup(f: { consented?: boolean; accept?: boolean } = {}) {
   const calls: unknown[] = [];
   const s = { grant: true, saved: true, enabled: true, consented: f.consented ?? true, accept: f.accept ?? true,
-    scope: 'display' as 'display' | 'window' | 'desktop', hold: Promise.resolve(), asked: Promise.resolve() };
+    scope: 'display' as 'display' | 'window' | 'desktop', hold: Promise.resolve(), asked: Promise.resolve(),
+    quality: { fps: 30 as 30 | 60, video: false } };
   const entry = collaborationEntry({
     client: { json: async (_, path, body) => {
       if (path === '/live/key') return { status: 200, body: { has_key: s.saved } };
@@ -23,6 +24,7 @@ function setup(f: { consented?: boolean; accept?: boolean } = {}) {
       return { ok: true, result: { accessibility: 'notApplicable', screenRecording: s.grant ? 'granted' : 'denied' } };
     },
     scope: () => s.scope,
+    quality: () => s.quality,
     consented: () => s.consented,
     notice: async scope => { calls.push('notice:' + scope); await s.asked; return s.accept; },
     consent: () => { calls.push('consent'); s.consented = true; },
@@ -31,7 +33,7 @@ function setup(f: { consented?: boolean; accept?: boolean } = {}) {
   return { entry, calls, s };
 }
 
-test('a start sends the saved scope without a question; revoked grants or a concurrent stop win', async () => {
+test('a start sends the saved scope and quality without a question; revoked grants or a concurrent stop win', async () => {
   const { entry, calls, s } = setup();
   s.enabled = false;
   await entry('start');
@@ -56,8 +58,9 @@ test('a start sends the saved scope without a question; revoked grants or a conc
   finish();
   await old;
   s.scope = 'window';
+  s.quality = { fps: 60, video: true };
   await entry('start');
-  assert.deepEqual(calls, [['/live/stop', undefined], ['/live/start', { scope: 'window', fps: 30, video: false }]]);
+  assert.deepEqual(calls, [['/live/stop', undefined], ['/live/start', { scope: 'window', fps: 60, video: true }]]);
 });
 
 test('the first start shows one notice for the saved scope; declining starts nothing and accepting is kept', async () => {
@@ -74,10 +77,10 @@ test('the first start shows one notice for the saved scope; declining starts not
 
 test("the main window's stop while the first notice is open cancels that start, even when the notice is then accepted", async () => {
   const { entry, calls, s } = setup({ consented: false });
-  const run = mainDesktopAction(undefined, (op, options) => entry(op, options));
+  const run = mainDesktopAction(undefined, (op) => entry(op));
   let answer!: () => void;
   s.asked = new Promise<void>(ok => { answer = ok; });
-  const start = run(['collaborate', '{"fps":30,"video":false}'], null);
+  const start = run(['collaborate', 'start'], null);
   await settle(4);
   assert.deepEqual(calls, ['notice:display']);
   assert.equal(await run(['collaborate', 'stop'], null), null);

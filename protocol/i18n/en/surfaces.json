@@ -453,7 +453,7 @@
   "live": {
     "window": "Current window",
     "desktop": "All displays",
-    "display": "Display under the pointer",
+    "display": "Pointer display",
     "waiting": "Connected, view on demand",
     "sharing": "Collaborating",
     "dormant": "Standing by",

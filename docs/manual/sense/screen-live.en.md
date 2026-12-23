@@ -90,13 +90,11 @@ If the network drops, she reconnects once by herself and goes on with unfinished
 
 | Setting | Options |
 | --- | --- |
-| [Collaboration Scope](app:features/liveScope) | “Display under the pointer” (default); “Current window” sees only the front window; “All displays”. Takes effect the next time you start |
+| [Collaboration Scope](app:features/liveScope) | “Pointer display” (default); “Current window” sees only the front window; “All displays”. Takes effect the next time you start |
 | [Collaboration Model](app:features/liveModel) | “Realtime 2.1” (default); “Realtime 2.1 Mini” costs less |
 | [Desktop Annotation Style](app:features/liveAppearance) | “Game” (default); “Match page” makes the font and colors close to the content around them. Choose before you start |
-| Local picture transfer | “Images” (default); “Video”. The model always receives pictures |
-| Capture limit | “30 FPS” (default); “60 FPS” uses more of your computer |
-
-The last two are not saved. They go back to the default when you open the settings again. Starting from “Play › Collaborate” also uses the defaults.
+| [Local picture transfer](app:features/liveTransfer) | “Images” (default); “Video”. The model always receives pictures |
+| [Capture limit](app:features/liveRate) | “30 FPS” (default); “60 FPS” uses more of your computer |
 
 ## Privacy and cost
 
@@ -144,7 +142,7 @@ When she can recognize these fields and buttons, the quoted values stay on your 
 
 ### Fill a draft across windows
 
-1. Set “Collaboration Scope” to “All displays” or “Display under the pointer”, so that both windows are fully visible.
+1. Set “Collaboration Scope” to “All displays” or “Pointer display”, so that both windows are fully visible.
 2. Put the source window on the left and the window with an empty “Draft” field on the right, with the right window in front.
 3. Say “Put the left window’s title into the right window’s draft. Don’t send it”.
 
@@ -212,7 +210,7 @@ Only user settings can be changed, not workspace settings. She stops if the file
 
 | Scope | What she sees | Where she acts |
 | --- | --- | --- |
-| Display under the pointer | Whichever display the pointer is on | The front window on that display |
+| Pointer display | Whichever display the pointer is on | The front window on that display |
 | Current window | Only the front window | That same window |
 | All displays | The display with the pointer as a large picture, the others as thumbnails | The front window on the display with the pointer |
 

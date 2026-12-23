@@ -119,19 +119,12 @@ export function desktopAction<P>(ports: DesktopActionPorts): Handler<P> {
 }
 
 export function mainDesktopAction<P>(talk: ((phase: 'start' | 'stop', page: P) => Promise<string | null>) | undefined,
-  collaborate?: (op: 'start' | 'stop', options?: { fps: 30 | 60; video: boolean }) => Promise<void>): Handler<P> {
+  collaborate?: (op: 'start' | 'stop') => Promise<void>): Handler<P> {
   return async ([name, phase], page) => {
     if (name === 'collaborate') {
       if (!collaborate) throw new BridgeFailure('not_implemented', 'desktop.action collaborate');
-      if (phase === 'stop') {
-        await collaborate('stop');
-        return null;
-      }
-      const o = asObject(parseJson(String(phase)));
-      if (!o || (o.fps !== 30 && o.fps !== 60) || typeof o.video !== 'boolean') {
-        throw new BridgeFailure('invalid_args', '{"fps": 30 | 60, "video": boolean}');
-      }
-      await collaborate('start', { fps: o.fps, video: o.video });
+      if (phase !== 'start' && phase !== 'stop') throw new BridgeFailure('invalid_args', 'start | stop');
+      await collaborate(phase);
       return null;
     }
     if (name !== 'talk') throw new BridgeFailure('not_implemented', `desktop.action ${String(name)}`);

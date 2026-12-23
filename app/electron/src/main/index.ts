@@ -943,6 +943,7 @@ const collaborate = agentdClient && helper && collaboration ? collaborationEntry
   focus: () => collaboration.focus(),
   permissions: () => helper.request('permissions.status', {}),
   scope: () => settingsNow().live_scope as Scope,
+  quality: () => ({ fps: settingsNow().live_rate === '60' ? 60 : 30, video: settingsNow().live_transfer === 'video' }),
   consented: () => seenIn(configPath).includes('live_consent'),
   notice: async scope => {
     const copy = i18n.t('appMain:liveEntry', { returnObjects: true });
@@ -1851,7 +1852,7 @@ void app.whenReady().then(async () => {
   mainCtx = opsContext('main');
   ops = new Map([...registry(mainCtx), ['desktop.onState', watchDesktopState],
     ['desktop.action', mainDesktopAction<PageSession>(pushToTalk ? (phase, page) => pushToTalk.talkFrom(phase, pageContents.get(page) ?? null) : undefined,
-      collaborate ? (op, options) => collaborate(op, options) : undefined)]]);
+      collaborate ? (op) => collaborate(op) : undefined)]]);
   devReloader = devReload({
     devResources: config?.devResources ?? null,
     reloadWeb: () => {
