@@ -226,3 +226,19 @@ test('one post at a time; a failed batch goes back to the front and is sent agai
   await t.run(10);
   assert.equal(t.posts.length, 3);
 });
+
+test('a batch on its way when a pause comes is not sent again after it, though its post failed', async () => {
+  const sent = later<number>();
+  let first = true;
+  const t = setup({ post: () => (first ? (first = false, sent.promise) : Promise.resolve(200)) });
+  await t.start();
+  t.notify('focus', element({ label: 'Before' }));
+  await t.run(5);
+  assert.equal(t.posts.length, 1);
+  t.intakePaused = true;
+  await t.run(0.5);
+  t.intakePaused = false;
+  sent.resolve(503);
+  await t.run(6);
+  assert.ok(t.posts.length > 1 && !t.posts.slice(1).flat().some((e) => e.label === 'Before'));
+});

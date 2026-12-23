@@ -293,3 +293,49 @@ test('records queued while share_actions is on are dropped when it turns off', a
   await t.run(5000);
   assert.deepEqual(t.records().map((r) => r.kind), ['window'], 'only the window sampled again once share_actions is back');
 });
+
+test('after a pause between two ticks the listener is restarted, and what it caught before it stopped is dropped; without a pause all is kept', async () => {
+  for (const pause of [true, false]) {
+    let stopped = later<void>();
+    const t = setup({ helper: { 'input.actions': async (p) => { if (!p.enabled) await stopped.promise; return ok({ watching: p.enabled }); } } });
+    await t.start();
+    await t.run(5000);
+    t.act('shortcut', { keys: 'posted' });
+    await t.run(6000);
+    if (pause) {
+      t.intakePaused = true;
+      t.intakePaused = false;
+    }
+    await t.run(500);
+    t.act('shortcut', { keys: 'in-flight' });
+    if (pause) assert.deepEqual(t.ops('input.actions'), [{ enabled: true }, { enabled: false }], 'no start goes before the stop is answered');
+    stopped.resolve();
+    await settle(20);
+    await t.run(500);
+    t.act('shortcut', { keys: 'later' });
+    await t.run(7000);
+    const keys = t.records().filter((r) => r.kind !== 'window').map((r) => r.keys);
+    assert.deepEqual(keys, pause ? ['posted', 'later'] : ['posted', 'in-flight', 'later'], pause ? 'paused' : 'not paused');
+    assert.deepEqual(t.ops('input.actions'), pause ? [{ enabled: true }, { enabled: false }, { enabled: true }] : [{ enabled: true }]);
+    stopped = later<void>();
+  }
+});
+
+test('a tree answer that comes after the window changed is dropped; its click goes without one', async () => {
+  const pending = later<FakeAnswer>();
+  const answers: (FakeAnswer | Promise<FakeAnswer>)[] = [tree('full', 't1', FULL), pending.promise, tree('full', 'n1', 'notes tree')];
+  const t = setup({ helper: { 'ax.window_tree': () => answers.shift()! } });
+  await t.start();
+  await t.run(1000);
+  t.act('click');
+  await t.run(300);
+  t.show(sample({ front: NOTES }));
+  await settle(20);
+  assert.equal(t.ops('ax.window_tree').length, 2, 'the new window waits for the read in flight');
+  pending.resolve(tree('diff', 't2'));
+  await settle(20);
+  assert.deepEqual(t.ops('ax.window_tree').at(-1), { pid: 800 });
+  await t.run(5000);
+  assert.deepEqual(t.records().map((r) => [r.kind, r.app, r.tree?.text ?? null]), [['window', 'TextEdit', FULL], ['click', 'TextEdit', null],
+    ['window', 'Notes', 'notes tree']]);
+});

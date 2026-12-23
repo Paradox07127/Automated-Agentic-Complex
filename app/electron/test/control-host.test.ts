@@ -2,7 +2,7 @@
 // platform helper that hands agentd's requests to the host as `control.request` events and returns the host's
 // `control.respond` answers in agentd's place, and a fake clock. Nothing here observes, acts on or reads a real window.
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -828,4 +828,140 @@ test('the control token is readable by this user only, changes with each helper 
     await h.host.stop();
     assert.equal(existsSync(tokenFile), false);
   } finally { h.cleanup(); }
+});
+
+test('secure input the helper does not know is asked once more; only a known false lets the shell read or act', async () => {
+  const h = await setup();
+  try {
+    for (const method of ['desktop_observe', 'desktop_act'] as const) {
+      for (const [answers, goes] of [[[null, false], true], [[null, null], false], [[null, true], false], [[true], false]] as const) {
+        h.helper['attention.sample'] = ok({ ts: 0, front: null, locked: false, secure_input: false });
+        const params = method === 'desktop_observe' ? TARGET : { snapshot_id: await h.observe(), ...PRESS };
+        let n = 0;
+        h.helper['attention.sample'] = () => ok({ ts: 0, front: null, locked: false, secure_input: answers[Math.min(n++, answers.length - 1)] });
+        assert.equal((await h.ask(method, params)).error?.code, goes ? undefined : 'secure_input', `${method} ${JSON.stringify(answers)}`);
+      }
+    }
+  } finally { h.cleanup(); }
+});
+
+test('Stop: an act waiting on the helper sends nothing after it, and the session stays stopped until agentd releases it or goes', async () => {
+  const h = await setup(), list = h.helper['windows.list'];
+  try {
+    for (const ends of ['release', 'agentd'] as const) {
+      const id = await h.observe();
+      let release: () => void = () => {};
+      h.helper['windows.list'] = () => new Promise((resolve) => { release = () => resolve(ok({ windows: WINDOWS })); });
+      const acting = h.ask('desktop_act', { snapshot_id: id, ...PRESS });
+      await settle(20);
+      void h.host.stopControl();
+      release();
+      assert.equal((await acting).error?.code, 'stopped');
+      assert.deepEqual(h.sent('control.act'), []);
+      h.helper['windows.list'] = list;
+      assert.equal((await h.ask('desktop_observe', TARGET)).error?.code, 'stopped');
+      if (ends === 'release') await h.ask('desktop_release');
+      else h.host.agentd(false);
+      assert.ok(await h.observe(), ends);
+    }
+  } finally { h.cleanup(); }
+});
+
+test('the user\'s answer about two same windows counts after agentd released the session in between, once, and not after agentd restarts', async () => {
+  const appId = 'com.example.Form';
+  const form = (pid: number, window_id: number, title: string) =>
+    ({ window_id, pid, bounds: { x: pid, y: 0, width: 800, height: 600 }, layer: 0, title, app_name: 'Form', app_id: appId });
+  const h = await setup(), chat = { session_id: 'character:c1' };
+  const windows = [form(1, 11, 'Form'), form(2, 22, 'Form'), form(5, 55, 'Draft'), form(6, 66, 'Draft')];
+  h.helper['apps.running'] = (p) => ok({ apps: [1, 2, 5, 6].filter((pid) => p.pid === undefined || pid === p.pid)
+    .map((pid) => ({ pid, name: 'Form', app_id: appId, launched_at: 1000, regular: true })) });
+  h.helper['windows.list'] = (p) => ok({ windows: windows.filter((w) => p.pid === undefined || w.pid === p.pid) });
+  const act = async (target: Record<string, unknown>) => h.ask('desktop_act', { snapshot_id: await h.observe(target, chat), ...PRESS }, chat);
+  const refused = async (what: string, target: Record<string, unknown>) =>
+    assert.equal((await act(target)).error?.code, 'target_ambiguous', what);
+  const turnEnds = async () => {
+    h.host.feed(agentRun('completed'));
+    assert.deepEqual((await h.ask('desktop_release', {}, chat)).result, { released: true });
+  };
+  try {
+    await refused('not answered yet', { pid: 1, window_id: 11 });
+    await turnEnds();
+    h.host.feed(userLine());
+    assert.ok((await act({ pid: 1, window_id: 11 })).result, 'the user answered after the release');
+    await refused('another pair the user was never asked about', { pid: 5, window_id: 55 });
+
+    await turnEnds();
+    h.host.feed(userLine({ line_id: 'l2' }));
+    assert.ok((await act({ pid: 5, window_id: 55 })).result, 'the pair she was told of before the release');
+    await refused('an answer used before a release does not carry past it', { pid: 1, window_id: 11 });
+
+    // An answer she never acted on ends with its turn too: later lines about other things do not renew it.
+    h.host.feed(userLine({ line_id: 'l2b' }));
+    await h.ask('desktop_release', {}, chat);
+    h.host.feed(userLine({ line_id: 'l2c' }));
+    await refused('an answer not used in its turn does not wait for a later one', { pid: 1, window_id: 11 });
+
+    h.host.agentd(false);
+    h.host.agentd(true);
+    h.host.feed(userLine({ line_id: 'l3' }));
+    await refused('a new agentd starts with nothing told', { pid: 1, window_id: 11 });
+
+    // desktop_status alone never refused her: what it told does not wait past the release for the user's next line.
+    await h.ask('desktop_status', { target: { pid: 5 } }, chat);
+    await turnEnds();
+    h.host.feed(userLine({ line_id: 'l4' }));
+    await refused('desktop_status before a release', { pid: 5, window_id: 55 });
+  } finally { h.cleanup(); }
+});
+
+test('an act ends every look of its session and every session\'s look at that window, not another session\'s at another window', async () => {
+  const h = await setup(), notes = { pid: 800, window_id: 77 }, guide = { session_id: 'guide' };
+  const code = async (snapshot_id: string, extra = {}) => (await h.ask('desktop_act', { snapshot_id, ...PRESS }, extra)).error?.code;
+  try {
+    const mine = await h.observe(notes), id = await h.observe(), theirs = await h.observe(TARGET, guide), elsewhere = await h.observe(notes, guide);
+    assert.equal(await code(id), undefined);
+    assert.deepEqual([await code(mine), await code(theirs, guide), await code(elsewhere, guide)], ['stale_snapshot', 'stale_snapshot', undefined]);
+  } finally { h.cleanup(); }
+});
+
+test('agentd gone: its writer and sessions end, the input watch stops, and the next agentd\'s session acts', async () => {
+  const h = await setup(), other = { session_id: 'second' };
+  try {
+    assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe({ ...TARGET, streaming: true }), ...PRESS })).result?.action_id);
+    h.host.agentd(false);
+    await settle(40);
+    assert.deepEqual(h.sent('input.watch').at(-1)![1], { enabled: false });
+    h.host.agentd(true);
+    const r = await h.ask('desktop_act', { snapshot_id: await h.observe({ ...TARGET, streaming: true }, other), ...PRESS }, other);
+    assert.ok(r.result?.action_id, JSON.stringify(r));
+    assert.equal(h.sent('control.act').length, 2);
+  } finally { h.cleanup(); }
+});
+
+test('a control.listen that failed leaves the token file of another running instance', async () => {
+  const h = await setup({ helper: { 'control.listen': err('already_running') } });
+  try {
+    const token = controlTokenPath(h.endpoint, '');
+    mkdirSync(dirname(token), { recursive: true });
+    writeFileSync(token, 'theirs');
+    await h.host.stop();
+    assert.equal(readFileSync(token, 'utf8'), 'theirs');
+  } finally { h.cleanup(); }
+});
+
+test('the fifth request at once is refused, not queued past the time agentd waits for it; a cancel still gets through', async () => {
+  let let_go = () => {};
+  const held = new Promise<void>((resolve) => { let_go = resolve; });
+  const t = await setup({ helper: { 'control.observe': async () => { await held; return err('timeout'); } } });
+  const reads = ['s1', 's2', 's3', 's4'].map((session_id) => t.ask('desktop_observe', TARGET, { session_id }));
+  await settle(20);
+  const now = (reply: Promise<Reply>) => Promise.race([reply, settle(20)]);
+  const fifth = await now(t.ask('desktop_observe', TARGET, { session_id: 's5' }));
+  const cancelled = await now(t.ask('desktop_cancel', {}, { session_id: 's4' }));
+  let_go();
+  await Promise.all(reads);
+  assert.equal(fifth?.error?.code, 'bridge_busy');
+  assert.ok(cancelled?.result);
+  assert.notEqual((await t.ask('desktop_observe', TARGET, { session_id: 's5' })).error?.code, 'bridge_busy');
+  t.cleanup();
 });

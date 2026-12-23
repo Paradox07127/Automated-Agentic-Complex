@@ -115,8 +115,8 @@ export class ContextCapturer {
   private sending: Promise<void> = Promise.resolve();
   /** The pid the `context` watch is on; undefined after a helper change, so the next observe() always sets the subscription. */
   private observedPid: number | null | undefined = null;
-  /** The refusals in a row of the `context` watch on `pid`. */
-  private refusal: { pid: number; count: number } | null = null;
+  /** The refusals in a row of the `context` watch on `pid`; `granted` once Accessibility was seen granted since the first. */
+  private refusal: { pid: number; count: number; granted: boolean } | null = null;
   private cancelRetry: (() => void) | null = null;
   private ocrOffUntil = -Infinity;
 
@@ -342,7 +342,7 @@ export class ContextCapturer {
     if (!r.ok) {
       this.ports.log(`CAPTURE ax.watch failed pid=${pid} code=${r.error.code}`);
       const count = this.refusal === null ? 0 : this.refusal.count + 1;
-      this.refusal = { pid, count };
+      this.refusal = { pid, count, granted: this.refusal?.granted ?? false };
       this.cancelRetry = this.ports.after(Math.min(WATCH_RETRY_MS * 2 ** count, WATCH_RETRY_MAX_MS), () => {
         this.observedPid = undefined;
         this.tick();
@@ -352,6 +352,15 @@ export class ContextCapturer {
     this.refusal = null;
     this.watchAvailable = true;
     this.observesValue = !Array.isArray(r.result.subscribed) || r.result.subscribed.includes('value');
+    this.tick();
+  }
+
+  /** Asks for the refused watch again at once when Accessibility is granted. */
+  private async retryGranted(): Promise<void> {
+    const refusal = this.refusal;
+    if (!refusal || refusal.granted || !await this.axTrusted() || this.refusal !== refusal || refusal.granted) return;
+    refusal.granted = true;
+    this.observedPid = undefined;
     this.tick();
   }
 
@@ -499,6 +508,7 @@ export class ContextCapturer {
     const window: CaptureWindow = { window: front, incognito: sample.frontIncognito, secureInput: sample.secureInput };
     const allowed = this.readGate(window).refusal === null;
     void this.observe(allowed ? front.pid : null);
+    if (allowed && !this.watchAvailable) void this.retryGranted();
     if (!allowed || !this.watchAvailable) return;
     if (this.reading) {
       this.readAgain = true;

@@ -238,3 +238,9 @@ test('fullscreen: Windows takes it from screen_mode, so a maximized window on a 
   assert.equal(sample(textEdit({ screen_mode: 'fullscreen' }), { screenModeDecides: false }).fullscreen, false);
 });
 
+test('payload: a blacklisted front window is sent as app <hidden> only, and focus_window is null', () => {
+  const s = sample(textEdit());
+  const p = payload(s, rules({ bundle_ids: ['com.apple.TextEdit'] }));
+  assert.deepEqual(p.front, { app: '<hidden>' });
+  assert.equal(p.focus_window, null);
+});

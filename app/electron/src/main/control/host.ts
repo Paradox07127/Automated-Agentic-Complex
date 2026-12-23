@@ -48,6 +48,9 @@ export interface ControlPorts {
   onState(state: ComputerUseActivity): void;
 }
 
+/** The requests taken at once; cancel and release always get through. A queued request's act would still reach the window after
+ *  agentd's wait for it ended, and the helpers leave this limit to the host. */
+const EXECUTIONS = 4;
 /** How long an observation can be acted on. */
 const SNAPSHOT_MS = 60_000;
 /** Below agentd's 5 s wait for an act. */
@@ -137,6 +140,7 @@ export class ControlHost {
   private active = false;
   private shown: { phase: ComputerUsePhase; action: string } = { phase: 'ready', action: defaultAction() };
   private closed = false;
+  private executing = 0;
   private tail: Promise<unknown> = Promise.resolve();
   /** Bumped when the helper goes: a request of an earlier helper is never answered, its `conn` is the new helper's. */
   private helperGeneration = 0;
@@ -275,7 +279,15 @@ export class ControlHost {
   /** One socket request, answered with `control.respond`. */
   async serve(conn: number, raw: unknown): Promise<void> {
     const generation = this.helperGeneration, request = decodeRequest(raw);
-    const response = request === null ? errorResponse(asObject(raw)?.id ?? null, 'invalid_request', '请求缺少会话或方法') : await this.handle(request);
+    let response: ControlResponse;
+    if (request === null) response = errorResponse(asObject(raw)?.id ?? null, 'invalid_request', '请求缺少会话或方法');
+    else if (request.method === 'desktop_cancel' || request.method === 'desktop_release') response = await this.handle(request);
+    else if (this.executing >= EXECUTIONS) response = errorResponse(request.id, 'bridge_busy', '桌面工具繁忙，请先等待或取消当前任务');
+    else {
+      this.executing += 1;
+      response = await this.handle(request);
+      this.executing -= 1;
+    }
     if (generation !== this.helperGeneration) return;
     const sent = await this.ports.helper.request('control.respond', { conn, response });
     if (!sent.ok) this.ports.log(`computer control: answer not sent code=${sent.error.code}`);

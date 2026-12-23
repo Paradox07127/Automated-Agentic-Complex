@@ -692,3 +692,72 @@ test('selection: the front window is checked again before the clipboard is read'
   assert.ok(!s.ops().includes('clipboard.read'));
 });
 
+test('image request: the window found excluded at the last check before the send is reported, the image is not sent', async () => {
+  const s = await running({ policy: ALL_ON });
+  // The second list after the capture is the one the queued send checks.
+  let after = 0;
+  s.helper['windows.list'] = () => {
+    if (s.ops().includes('capture.window') && ++after === 2) s.state.blacklist = parseBlacklist({ mode: 'deny', app_names: ['TextEdit'] });
+    return list(TEXTEDIT, NOTES);
+  };
+  await s.request('image');
+  assert.equal(after, 2);
+  assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 640, url_host: null, error: 'permission_denied' }]);
+});
+
+test('a beat in secure input refuses what a later probe would let out', async () => {
+  for (const [secureInput, target] of [[true, { why: 'secure_input' }], [false, TEXTEDIT_TARGET]] as const) {
+    const s = setup({ policy: ALL_ON });
+    await s.beat(sample({ secureInput }));
+    assert.deepEqual(await s.c.lookTarget(), target);
+  }
+});
+
+test('selection: a password field that takes the focus while a browser is asked for its page refuses the read', async () => {
+  const s = setup({ policy: ALL_ON, helper: { ...CHROME_FRONT, 'ax.selected_text': ok({ text: 'balance' }) } });
+  const read = s.c.readSelection();
+  await settle(30);
+  await s.beat({ ...chromeOn('docs.com'), secureInput: true });
+  await s.beat(chromeOn('docs.com'));
+  assert.equal((await read).decision.kind, 'refused');
+  assert.ok(!s.ops().includes('ax.selected_text'));
+});
+
+test('look: the list that finds the window behind ours asks for no titles; the window chosen is then read with its title', async () => {
+  // As the helpers answer: title, app name and app id only with include_titles.
+  const titled = (p: Record<string, unknown>) => list(...[OWN_MAIN, TEXTEDIT].map((w) => (p.include_titles === true ? w
+    : { window_id: w.window_id, pid: w.pid, bounds: w.bounds, layer: w.layer, alpha: w.alpha })));
+  const s = setup({ policy: ALL_ON, helper: { 'attention.sample': OWN_FRONT, 'windows.list': titled } });
+  s.c.start('manual');
+  assert.deepEqual(await s.c.lookTarget(), TEXTEDIT_TARGET);
+  const lists = s.requests.filter(([op]) => op === 'windows.list').map(([, p]) => p);
+  assert.deepEqual(lists[0], { layer0_only: true, include_titles: false });
+  assert.ok(lists.slice(1).every((p) => p.include_titles === true && p.layer0_only === undefined));
+});
+
+test('look: the blacklist is read once the Accessibility check returned, and a window id that moved to another process names none', async () => {
+  const s = setup({ policy: ALL_ON });
+  s.helper['permissions.status'] = () => {
+    s.state.blacklist = parseBlacklist({ mode: 'deny', bundle_ids: ['com.apple.TextEdit'] });
+    return ok({ accessibility: 'granted' });
+  };
+  assert.deepEqual(await s.c.lookTarget(), { why: 'blacklisted' });
+  let lists = 0;
+  const t = setup({ policy: ALL_ON, helper: { 'windows.list': () => (lists++ === 0 ? list(TEXTEDIT, NOTES) : list({ ...TEXTEDIT, pid: 703 }, NOTES)) } });
+  assert.deepEqual(await t.c.lookTarget(), { why: 'no_focus' });
+});
+
+test('automatic: a watch refused without Accessibility is asked again once it is granted, never on each beat while it is not', async () => {
+  const s = setup({ helper: { 'permissions.status': ok({ accessibility: 'denied' }), 'ax.watch': err('permission_denied') } });
+  const watches = () => s.requests.filter(([op, p]) => op === 'ax.watch' && p.pid === 702).length;
+  s.c.start('automatic');
+  await s.beat();
+  assert.equal(watches(), 1);
+  for (const title of ['a.txt', 'b.txt', 'c.txt']) await s.beat(sample({ front: win({ title }) }));
+  assert.equal(watches(), 1, 'denied: not asked again on each beat');
+  s.helper['permissions.status'] = ok({ accessibility: 'granted' });
+  s.helper['ax.watch'] = (p) => ok({ watching: p.pid !== null, pid: p.pid, watch_id: p.watch_id });
+  await s.beat(sample({ front: win({ title: 'd.txt' }) }));
+  assert.equal(watches(), 2, 'granted, the same app in front');
+  assert.equal(s.reads(), 1);
+});

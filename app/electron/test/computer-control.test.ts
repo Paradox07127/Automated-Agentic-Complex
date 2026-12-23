@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type BlacklistRules, EMPTY_BLACKLIST, parseBlacklist } from '../src/common/attention.ts';
 import { actParams, chooseApp, ControlError, type ControlReadState, controlRefusal, controlTokenPath, type ControlTarget,
-  decodeApps, observedTree, type RunningApp } from '../src/common/computer-control.ts';
+  decodeApps, helperFailure, observedTree, type RunningApp } from '../src/common/computer-control.ts';
 
 const T: ControlTarget = { bundleId: 'com.apple.TextEdit', pid: 702, windowId: 640, launchedAt: 1000, frame: { x: 0, y: 25, width: 800, height: 600 } };
 
@@ -117,4 +117,8 @@ test('controlTokenPath: sibling .token for Unix sockets and LocalAppData run dir
     controlTokenPath('\\\\.\\pipe\\agentic-complex-0123456789abcdef-computer-control', 'C:\\Users\\me\\AppData\\Local\\'),
     'C:\\Users\\me\\AppData\\Local\\Agentic Complex\\run\\agentic-complex-0123456789abcdef-computer-control.token',
   );
+});
+
+test('a password field, secure input and a gone snapshot refuse an act under a code of their own', () => {
+  for (const c of ['secure_element', 'secure_input', 'stale_snapshot']) assert.equal(helperFailure(c, '').code, c);
 });
