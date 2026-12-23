@@ -2,7 +2,7 @@
  "agent/agentd": {
   "generated": 2989,
   "product": 84735,
-  "test": 47200
+  "test": 47208
  },
  "app/electron": {
   "generated": 1036,
@@ -112,6 +112,13 @@
    "from": 1766,
    "to": 2164,
    "why": "The settings rows of the pages and the shell are generated from one table instead of written by hand in both."
+  },
+  {
+   "area": "agent/agentd",
+   "kind": "test",
+   "from": 47200,
+   "to": 47208,
+   "why": "A test that a stop the router reads ends her work: with the check broken every test still passed."
   }
  ]
 }
