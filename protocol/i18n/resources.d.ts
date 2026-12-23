@@ -1284,7 +1284,7 @@ export interface Resources {
       "exported": "已导出到 {{file}}",
       "exportedNoVoice": "已导出到 {{file}}，不含声线",
       "export": {
-        "note": "以下是你添加的内容，不想导出的可以取消勾选。角色自带的外观和动作都会导出。",
+        "note": "以下是导入的内容，不想导出的可以取消勾选。角色自带的外观和动作都会导出。",
         "outfit": "外观",
         "motion": "动作",
         "dance": "舞蹈",

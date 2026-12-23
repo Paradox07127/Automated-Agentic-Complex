@@ -639,7 +639,7 @@
     "exported": "Exported to {{file}}",
     "exportedNoVoice": "Exported to {{file}}, without the voice",
     "export": {
-      "note": "This is what you added. Clear anything you don’t want to export. The Operator’s own appearances and motions are always exported.",
+      "note": "These were imported. Clear anything you don’t want to export. The Operator’s own appearances and motions are always exported.",
       "outfit": "Appearances",
       "motion": "Motions",
       "dance": "Dances",
