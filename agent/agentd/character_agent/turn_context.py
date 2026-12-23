@@ -43,8 +43,9 @@ MOTION_REMINDER = ("A [motion:...|seconds] marker may follow the intent marker w
                    "gesture: a greeting, good news, comfort, embarrassment or a goodbye.")
 MOTION_RECENT_NOTE = "Motions in your last replies: {}. Pick a different motion this time, or none."
 MOTION_LIBRARY_NOTE = "Motions you have done: {}. When a motion means the same, copy its description exactly."
-MOTION_ASKED_NOTE = ("The user may ask you to act something out, imitate something or play a game with you. Then your marker is no "
-                     "listed act: write it yourself for exactly that thing. Asked for a chicken, for example: "
+MOTION_ASKED_NOTE = ("The user may ask you to act something out, imitate something or play a game with you. A motion you know "
+                     "that they ask for by its name: copy the name. For anything else your marker is no listed act: write it "
+                     "yourself for exactly that thing. Asked for a chicken, for example: "
                      "[motion:flaps her bent elbows like a chicken|4].")
 MOTION_BUSY_NOTE = "No [motion:] marker this turn."
 MOTION_RISE_NOTE = ("You are seated. Write a [motion:...|seconds] marker only if this message of the user's asks you to do a motion: "

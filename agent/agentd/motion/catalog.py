@@ -62,5 +62,9 @@ def named(prompt, seconds, found):
     return None
 
 
+def phrased(action):
+    return any(group["group"] in (action.get("gestures") or []) for group in GROUPS)
+
+
 def phrases(found):
     return [group["en"] for group in GROUPS if _members(group, found)]

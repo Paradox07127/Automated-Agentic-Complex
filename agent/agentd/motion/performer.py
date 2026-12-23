@@ -145,10 +145,11 @@ class Performer:
             return self._play(*hit, seconds, generation, trace_id, {"prompt": prompt} if remember else {}, asked=asked)
 
     def phrases(self):
-        """What a marker may name: the phrases her motions fit, then the names the user gave some of them."""
+        """What a marker may name: the phrases her motions fit, then the names of those no phrase fits or the user named."""
         rows, titles = self._hers(), self.titles()
-        return catalog.phrases(rows) + list(dict.fromkeys(row["name"] for row, _ in rows if row["id"] in titles
-                                                          and MOTION_TEXT.fullmatch(row["name"])))
+        return catalog.phrases(rows) + list(dict.fromkeys(
+            row["name"] for row, _ in rows if (row["id"] in titles or not catalog.phrased(row))
+            and MOTION_TEXT.fullmatch(row["name"] or "")))
 
     def _hers(self):
         off, titles = self.off(), self.titles()

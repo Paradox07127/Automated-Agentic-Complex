@@ -43,8 +43,8 @@ MOTION_RULE = ("You also have a body on the desktop: a marker [motion:what you d
                "single fingers, faces or speech. Seconds 1 to 6. Join up to three acts that follow each other with >, each "
                "a verb first and its own seconds last, at most 10 seconds together: [motion:stretches her arms up|2 > "
                "waves with her right hand|2]. At most one marker per reply, after the intent marker.")
-MOTION_PHRASES = (" Motions you already know: {}. When the one you want means the same as one of these, copy that phrase "
-                  "into [motion:] exactly; it plays most naturally. Otherwise describe your own in English.")
+MOTION_PHRASES = (" Motions you already know: {}. When the one you want means the same as one of these, copy it "
+                  "into [motion:] exactly, whatever its language; it plays most naturally. Otherwise describe your own in English.")
 MOTION_ACTS = " These also come out well: {}."
 MOTION_OWN = (" Your own act is welcome when the moment asks for something none of them shows: name an everyday action, a sport, "
               "a dance or an imitation that anyone would recognise in a silent video. A nod, a shake or a tilt of the head "

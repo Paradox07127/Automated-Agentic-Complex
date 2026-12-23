@@ -18,6 +18,7 @@ ROWS = [
     {"id": "nod", "name": "Nod", "section": "react", "clips": ["b"], "gestures": ["nod"]},
     {"id": "lost", "name": "Lost", "section": "idle", "clips": ["a", "missing"]},
     {"id": "dance", "name": "Dance", "section": "idle", "clips": ["long"]},
+    {"id": "ready", "name": "备战", "section": "idle", "clips": ["b"]},
 ]
 CLIPS = [{"name": "a", "length": 2.0}, {"name": "b", "length": 5.0}, {"name": "long", "length": 30.0}]
 
@@ -44,7 +45,7 @@ class MotionNamesTest(integration.IntegrationFixture):
                                        titles=lambda: {"wave_long": "招手", "nod": "点点头"}, off=lambda: {"nod"})
 
     def test_a_marker_plays_the_motion_it_names_and_never_one_switched_off(self):
-        for text, seconds, played in (("招手", 2.0, "wave_long"), ("Wave", 5.0, "wave"), ("waves her hand", 2.0, "wave"),
+        for text, seconds, played in (("招手", 2.0, "wave_long"), ("Wave", 5.0, "wave"), ("waves her hand", 2.0, "wave"), ("备战", 3.0, "ready"),
                                       ("点点头", 2.0, None), ("nods her head", 2.0, None), ("Lost", 2.0, None), ("Dance", 2.0, None)):
             with self.subTest(text):
                 self.offered.clear()
@@ -70,6 +71,7 @@ class MotionNamesTest(integration.IntegrationFixture):
                 call = self.sessions[-1].calls[-1]
                 prompt = call["system_prompt"] + call["prompt"]
                 self.assertIn("招手", prompt)
+                self.assertIn("备战", prompt)
                 self.assertNotIn("点点头", prompt)
                 self.assertFalse([example for example in re.findall(r"\[motion:[^\]]*\]", prompt)
                                   if re.search(r"\b(walk|step|run|stroll|march)", example)])
