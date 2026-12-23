@@ -1,16 +1,10 @@
-// The choice agentd waits for, laid out as the game's choice panels: the white title card at the top left, the clock at the
-// top middle, 放弃 as the red key at the top right and 确认选择 as the big block at the lower right. A card pack's 3 cards
-// (请选择1张牌放入牌库), a card change (卡牌变化（N选1）: its options down the left, the picked one's figure and words in the middle,
-// the deck cards it may change at the right over the deck's count by suit), a relic's suit, a look at 3 cards to draw 1 during
-// play (选择卡牌), and keep or discard a drawn rewind card (附术卡牌·回溯). Each answers with one `pick`.
+// The choice agentd waits for, laid out as the game's choice panels. Each answers with one `pick`.
 import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
 import { useOverlayFocus } from '../../../ui/Dialog';
 import type { ChangeOption, Choice, Suit, WireCard, WirePending } from './api';
-import { rankText } from './Card';
-import { changes } from './shop';
-import { entryOf, ItemIcon, SuitFigure, TableCard } from './art';
+import { entryOf, ItemIcon, rankText, SuitFigure, TableCard } from './art';
 import { hud } from './gameUi';
 import styles from './Pending.module.css';
 
@@ -30,9 +24,8 @@ const GAME_SUITS: readonly Suit[] = ['spades', 'hearts', 'clubs', 'diamonds'];
 export function Pending(p: PendingProps) {
   switch (p.pending.kind) {
     case 'pack':
-      return <PickCard {...p} offer={p.pending.offer} kind="pack" />;
     case 'peek':
-      return <PickCard {...p} offer={p.pending.offer} kind="peek" />;
+      return <PickCard {...p} offer={p.pending.offer} kind={p.pending.kind} />;
     case 'change':
       return <Change {...p} pending={p.pending} />;
     case 'suit':
@@ -43,18 +36,20 @@ export function Pending(p: PendingProps) {
 }
 
 /** A key of the panel: `skip` the red one at the top right, `go` the big block at the lower right (yellow once it can be
- *  pressed), `alt` a dark block beside it. `off` says why it cannot be pressed now. */
+ *  pressed), `alt` a dark block beside it. `need` says what is still to pick. */
 interface KeySpec {
   tone: 'skip' | 'go' | 'alt';
   label: string;
-  off: string | null;
+  need?: string | null;
   onPress: () => void;
 }
 
 function Key({ k, busy }: { k: KeySpec; busy: boolean }) {
+  const { t } = useTranslation('play');
+  const off = busy ? t('reason.busy') : k.need;
   return (
-    <span className={styles.key} data-tone={k.tone} data-ready={k.off == null || undefined}>
-      <button type="button" aria-disabled={k.off != null || undefined} aria-busy={busy || undefined} title={k.off ?? undefined} onClick={() => k.off == null && k.onPress()}>
+    <span className={styles.key} data-tone={k.tone} data-ready={!off || undefined}>
+      <button type="button" aria-disabled={!!off || undefined} aria-busy={busy || undefined} title={off ?? undefined} onClick={() => !off && k.onPress()}>
         {k.tone === 'skip' && <i className={styles.arrow} aria-hidden="true" />}
         {k.tone === 'go' && <img src={hud('icon_shopmain_8_1')} alt="" draggable={false} />}
         <span>{k.label}</span>
@@ -63,7 +58,6 @@ function Key({ k, busy }: { k: KeySpec; busy: boolean }) {
   );
 }
 
-/** The frame every panel shares: the title card and its line, the seconds left, the body and the keys. */
 function Frame({ kind, title, line, left, busy, children, keys }: {
   kind: string; title: string; line: string; left: number | null; busy: boolean; children: ReactNode; keys: KeySpec[];
 }) {
@@ -106,8 +100,8 @@ function Frame({ kind, title, line, left, busy, children, keys }: {
 function PickCard({ offer, kind, faces, left, busy, onPick }: PendingProps & { offer: WireCard[]; kind: 'pack' | 'peek' }) {
   const { t } = useTranslation('play');
   const [at, setAt] = useState<number | null>(null);
-  const confirm: KeySpec = { tone: 'go', label: t('pick.confirm'), off: busy ? t('reason.busy') : at == null ? t('pick.chooseCard') : null, onPress: () => onPick(at) };
-  const skip: KeySpec = { tone: 'skip', label: t('pick.skip'), off: busy ? t('reason.busy') : null, onPress: () => onPick(null) };
+  const confirm: KeySpec = { tone: 'go', label: t('pick.confirm'), need: at == null ? t('pick.chooseCard') : null, onPress: () => onPick(at) };
+  const skip: KeySpec = { tone: 'skip', label: t('pick.skip'), onPress: () => onPick(null) };
   return (
     <Frame kind={kind} title={t(`pick.${kind}.title`)} line={t(`pick.${kind}.line`, { n: 1 })} left={left} busy={busy} keys={kind === 'pack' ? [skip, confirm] : [confirm]}>
       <ol className={styles.cards} data-count={offer.length}>
@@ -123,6 +117,13 @@ function PickCard({ offer, kind, faces, left, busy, onPick }: PendingProps & { o
   );
 }
 
+/** Whether a card change's option would change `card`. */
+function changes(option: ChangeOption, card: WireCard): boolean {
+  if (option.type === 'suit') return card.suit !== option.value;
+  if (option.type === 'enh') return card.enh !== option.value;
+  return option.type === 'delete' || card.rank !== option.value;
+}
+
 /** A card change: one of its options down the left, then one of the deck cards; an option that would not change the picked
  *  card is off. */
 function Change({ pending, deck, faces, left, busy, onPick }: PendingProps & { pending: Extract<WirePending, { kind: 'change' }> }) {
@@ -132,13 +133,11 @@ function Change({ pending, deck, faces, left, busy, onPick }: PendingProps & { p
   const [option, setOption] = useState<number | null>(null);
   const chosen = card != null ? deck[card] : undefined;
   const usable = (o: ChangeOption) => !chosen || changes(o, chosen);
-  const ready = card != null && option != null && usable(pending.options[option]!);
   const picked = option != null ? pending.options[option] : undefined;
-  const desc = picked?.type === 'enh' ? art?.enhances[picked.value]?.desc || null : null;
-  const counts = GAME_SUITS.map((s) => [s, deck.filter((c) => c.suit === s).length] as const);
+  const desc = picked?.type === 'enh' && art?.enhances[picked.value]?.desc;
   const keys: KeySpec[] = [
-    { tone: 'skip', label: t('pick.skip'), off: busy ? t('reason.busy') : null, onPress: () => onPick(null) },
-    { tone: 'go', label: t('pick.confirm'), off: busy ? t('reason.busy') : !ready ? t('pick.change.need') : null, onPress: () => onPick({ card: card!, option: option! }) },
+    { tone: 'skip', label: t('pick.skip'), onPress: () => onPick(null) },
+    { tone: 'go', label: t('pick.confirm'), need: card == null || option == null ? t('pick.change.need') : null, onPress: () => onPick({ card: card!, option: option! }) },
   ];
   return (
     <Frame kind="change" title={t('pick.change.title', { n: pending.options.length })} line={t('pick.change.line')} left={left} busy={busy} keys={keys}>
@@ -161,31 +160,29 @@ function Change({ pending, deck, faces, left, busy, onPick }: PendingProps & { p
       )}
       <ol className={styles.cards} data-count={pending.cards.length} aria-label={t('pick.change.cards')}>
         {pending.cards.map((index) => {
-          const c = deck[index];
+          const c = deck[index]!;
           return (
-            c && (
-              <li key={index} data-picked={card === index || undefined}>
-                <button
-                  type="button"
-                  aria-pressed={card === index}
-                  onClick={() => {
-                    setCard(index);
-                    if (option != null && !changes(pending.options[option]!, c)) setOption(null);
-                  }}
-                >
-                  <TableCard card={c} faces={faces} />
-                </button>
-              </li>
-            )
+            <li key={index} data-picked={card === index || undefined}>
+              <button
+                type="button"
+                aria-pressed={card === index}
+                onClick={() => {
+                  setCard(index);
+                  if (picked && !changes(picked, c)) setOption(null);
+                }}
+              >
+                <TableCard card={c} faces={faces} />
+              </button>
+            </li>
           );
         })}
       </ol>
       <p className={styles.counts}>
         <span>{t('pick.deckNow')}</span>
-        {counts.map(([s, n]) => (
+        {GAME_SUITS.map((s) => (
           <span key={s} className={styles.count}>
             <SuitFigure suit={s} label={t(`suit.${s}`)} />
-            {n}
+            {deck.filter((c) => c.suit === s).length}
           </span>
         ))}
       </p>
@@ -226,7 +223,7 @@ function PickSuit({ pending, faces, left, busy, onPick }: PendingProps & { pendi
   const { t } = useTranslation('play');
   const [suit, setSuit] = useState<Suit | null>(null);
   const relic = entryOf(faces?.shop, 'relic', pending.relic);
-  const keys: KeySpec[] = [{ tone: 'go', label: t('pick.confirm'), off: busy ? t('reason.busy') : !suit ? t('pick.suit.need') : null, onPress: () => onPick(suit) }];
+  const keys: KeySpec[] = [{ tone: 'go', label: t('pick.confirm'), need: suit ? null : t('pick.suit.need'), onPress: () => onPick(suit) }];
   return (
     <Frame kind="suit" title={t('pick.suit.title')} line={relic?.name ?? t('shop.kind.relic')} left={left} busy={busy} keys={keys}>
       <div className={styles.suitRelic}>
@@ -252,10 +249,9 @@ function PickSuit({ pending, faces, left, busy, onPick }: PendingProps & { pendi
 /** A drawn rewind card: keep it in the hand or discard it. */
 function Rewind({ card, faces, left, busy, onPick }: PendingProps & { card: WireCard }) {
   const { t } = useTranslation('play');
-  const off = busy ? t('reason.busy') : null;
   const keys: KeySpec[] = [
-    { tone: 'alt', label: t('pick.rewind.keep'), off, onPress: () => onPick('keep') },
-    { tone: 'go', label: t('pick.rewind.discard'), off, onPress: () => onPick('discard') },
+    { tone: 'alt', label: t('pick.rewind.keep'), onPress: () => onPick('keep') },
+    { tone: 'go', label: t('pick.rewind.discard'), onPress: () => onPick('discard') },
   ];
   return (
     <Frame kind="rewind" title={t('pick.rewind.title')} line={t('pick.rewind.line')} left={left} busy={busy} keys={keys}>

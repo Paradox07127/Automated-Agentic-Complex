@@ -53,12 +53,10 @@ export interface WireSide {
    *  counted. */
   bust_pct: number;
   /** What the draw key's tip shows: the bust chance, no cards left, or the hand at its cap. */
-  pick_tip: PickTip;
+  pick_tip: 'bust' | 'no_cards' | 'full';
   /** The cards left in the deck, sorted. */
   remaining: WireCard[];
 }
-
-export type PickTip = 'bust' | 'no_cards' | 'full';
 
 /** What a relic did, by type; `value` a number for the counted ones (cap, points, extra, gold, hp), else the card as it is
  *  after the effect. */
@@ -117,7 +115,7 @@ export type WirePending =
   | { kind: 'peek'; offer: WireCard[] }
   | { kind: 'rewind'; card: WireCard };
 
-interface WireShop {
+export interface WireShop {
   slots: WireSlot[];
   refresh_cost: number;
   pending?: WirePending | null;

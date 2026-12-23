@@ -16,8 +16,7 @@ function customMinutes(text: string): number | null {
   return n >= MIN && n <= MAX ? n : null;
 }
 
-/** 免打扰's 自定义时长 in the wheel's place: the box takes the keys, whole minutes agentd takes (1–1440) start 免打扰 by 开始免打扰
- *  or Enter, anything else greys it with why; 取消 or Esc goes back to the level. `busy`: a pick is out, so none is taken. */
+/** 免打扰's 自定义时长 in the wheel's place. `busy`: a pick is out, so none is taken. */
 export function QuietCustom({ busy, onStart, onBack }: { busy: boolean; onStart: (minutes: number) => void; onBack: () => void }) {
   const { t } = useTranslation(['surfaces', 'common']);
   const [text, setText] = useState('90');
@@ -25,8 +24,8 @@ export function QuietCustom({ busy, onStart, onBack }: { busy: boolean; onStart:
   const box = useRef<HTMLInputElement>(null);
   // The wheel it replaced had the keys.
   useLayoutEffect(() => {
-    box.current?.focus({ preventScroll: true });
-    box.current?.select();
+    box.current!.focus({ preventScroll: true });
+    box.current!.select();
   }, []);
   const start = () => {
     if (minutes !== null && !busy) onStart(minutes);

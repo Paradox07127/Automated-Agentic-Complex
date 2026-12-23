@@ -73,27 +73,20 @@ export function dropSay(r: SayRequest, a?: Attachment | null): SayRequest {
 }
 
 /** Whether `dropSay` cuts the dropped part of what goes with `typed`. */
-export function dropOverflows(typed: string, a: Attachment | null | undefined): boolean {
-  if (a?.kind !== 'scope') return false;
-  return withDrop(typed, a).length > MAX_SAY;
-}
+export const dropOverflows = (typed: string, a: ScopeAttachment): boolean => withDrop(typed, a).length > MAX_SAY;
 
-export type SelectionAction = 'explain' | 'translate' | 'fix' | 'ask' | 'remember' | 'remind';
-
-export const ACTIONS: readonly SelectionAction[] = ['explain', 'translate', 'fix', 'ask', 'remember', 'remind'];
+export const ACTIONS = ['explain', 'translate', 'fix', 'ask', 'remember', 'remind'] as const;
+export type SelectionAction = (typeof ACTIONS)[number];
 
 /** 提醒's times; each is shown as `quickInput.remindAt.*` and said as `quickInput.remindSpoken.*`. */
 export const REMIND_AT = ['minutes10', 'hour1', 'tomorrow9'] as const;
 export type RemindAt = (typeof REMIND_AT)[number];
 
-/** Asked of her alone, out of memory: the instruction, a blank line, then the text. */
-const hasInstruction = (a: SelectionAction): a is 'explain' | 'translate' | 'fix' => a === 'explain' || a === 'translate' || a === 'fix';
-
 /** The `/say` request of `action` on `text` in the display language; 提醒 takes `when`. 解释, 翻译, 改错 and 问 go out with
  *  `noMemory`: a one-off look at the selection stays out of memory. */
 export function selectionSay(action: SelectionAction, text: string, when?: RemindAt): SayRequest {
-  if (hasInstruction(action)) return { text: `${i18next.t(`surfaces:quickInput.instruction.${action}`)}\n\n${text}`, attachWindow: false, noMemory: true };
-  if (action === 'ask') return { text, attachWindow: false, noMemory: true };
-  const said = action === 'remember' ? i18next.t('surfaces:quickInput.say.remember', { text }) : i18next.t('surfaces:quickInput.say.remind', { when: when ? i18next.t(`surfaces:quickInput.remindSpoken.${when}`) : '', text });
-  return { text: said, attachWindow: false, noMemory: false };
+  const t = i18next.t;
+  if (action === 'remember') return { text: t('surfaces:quickInput.say.remember', { text }), attachWindow: false, noMemory: false };
+  if (action === 'remind') return { text: t('surfaces:quickInput.say.remind', { when: t(`surfaces:quickInput.remindSpoken.${when!}`), text }), attachWindow: false, noMemory: false };
+  return { text: action === 'ask' ? text : `${t(`surfaces:quickInput.instruction.${action}`)}\n\n${text}`, attachWindow: false, noMemory: true };
 }

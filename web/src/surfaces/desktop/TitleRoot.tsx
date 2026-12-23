@@ -3,8 +3,7 @@ import { pageQuery } from '../../ui/pageQuery';
 import styles from './TitleRoot.module.css';
 
 /** `stack.html#/title?name=…&en=…`: 雷霆大字, the new character's name in the game's big white area title, shown still in the
- *  middle of the screen she stands on while a character switch runs. Native covers that screen, shows the page once it has
- *  loaded and closes it after the avatar shows her (at least 4 s, at most 12 s); the page takes no pointer and calls nothing. */
+ *  middle of the screen she stands on while a character switch runs; the page takes no pointer and calls nothing. */
 export function TitleRoot() {
   const q = pageQuery();
   const name = q.get('name') ?? '';
@@ -15,8 +14,7 @@ export function TitleRoot() {
   const nameRef = useRef<HTMLSpanElement>(null);
   const [size, setSize] = useState<number>();
   useLayoutEffect(() => {
-    const el = nameRef.current;
-    if (!el) return;
+    const el = nameRef.current!;
     const fit = () => {
       const full = 0.2472 * window.innerHeight;
       const now = el.style.fontSize ? parseFloat(el.style.fontSize) : full;

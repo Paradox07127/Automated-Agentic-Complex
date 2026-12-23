@@ -1,7 +1,4 @@
-// The game's own playing cards from the app's game art (cards/gameUi.ts, face2d.json): a face is the game's face image, the card's suit
-// art over it and the rank glyph in the suit's colour over that, as the game's card material stacks them; a back is its back image.
-// An enhanced card takes the package's look for its enhance: its own face image under the tint, and its own back; where the look has
-// the game's rainbow layer, a canvas over the layers draws the whole card as the game's material does (cards/cardRainbow.ts).
+// The game's own playing cards from the app's game art (cards/gameUi.ts), layered as the game's card material stacks them.
 import { useRef, type CSSProperties } from 'react';
 import type { CardFaces, CardStyle } from '../../bridge';
 import type { Enh, WireCard } from './cards/api';

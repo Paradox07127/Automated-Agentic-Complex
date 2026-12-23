@@ -12,7 +12,7 @@ interface AttachedProps {
   typed: string;
   sending: boolean;
   /** ✕: 快速输入 goes on without it. */
-  onDrop: () => void;
+  onDrop: (() => void) | undefined;
   /** A picked action's request, exactly as previewed. */
   onSend: (r: SayRequest) => void;
 }

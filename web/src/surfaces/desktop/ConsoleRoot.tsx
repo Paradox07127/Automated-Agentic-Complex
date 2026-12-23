@@ -7,41 +7,31 @@ import { useCommand } from './hooks/useCommand';
 import { useContentSize } from './hooks/useContentSize';
 import { useDeskPage } from './hooks/useDeskPage';
 import { unvoiced, useDesktopState } from './hooks/useDesktopState';
-import { logInfo } from './hooks/useMountedLog';
+import { useMountedLog } from './hooks/useMountedLog';
 import { usePresence } from './hooks/usePresence';
 import { useRegions } from './hooks/useRegions';
 import styles from './ConsoleRoot.module.css';
 
+/** The console's larger gap from the menu bar or taskbar, and as much at the far edge. */
+const CLEAR = 2 * CONSOLE_LIFT;
+
 /** `stack.html#/console`: 控制台 under the menu bar item, in its own panel, opened and closed by its own native commands. */
 export function ConsoleRoot() {
   useDeskPage();
-
   // The native host waits for this subscription even while the menu is closed.
-  const anchor = useAnchor();
-  const room = anchor?.room.height ?? 0;
-  // The console's larger gap from the menu bar or taskbar, and as much at the far edge.
-  const clear = 2 * CONSOLE_LIFT;
-  const maxHeight = room > clear ? Math.floor(room) - clear : undefined;
+  const room = useAnchor((a) => Math.floor(a?.room.height ?? 0));
   const state = useDesktopState(unvoiced);
   const presence = usePresence();
-  const command = useCommand();
   const [open, setOpen] = useState(false);
-  const close = useCallback(() => {
-    setOpen(false);
-    getBridge().window.close();
-  }, []);
+  const hide = useCallback(() => setOpen(false), []);
+  const command = useCommand(hide);
   useEffect(() => {
     if (command?.kind === 'openConsole') setOpen(true);
-    else if (command?.kind === 'close') setOpen(false);
   }, [command]);
-  // window.close only hides the panel; a card kept past it would show the panel again on its next resize.
-  useEffect(
-    () =>
-      getBridge().window.onVisibility((visible) => {
-        if (!visible) setOpen(false);
-      }),
-    [],
-  );
+  const close = useCallback(() => {
+    hide();
+    getBridge().window.close();
+  }, [hide]);
   useLayoutEffect(() => {
     if (!open) return;
     const escape = (event: KeyboardEvent) => {
@@ -56,13 +46,11 @@ export function ConsoleRoot() {
   const rootRef = useRef<HTMLDivElement>(null);
   useRegions(rootRef);
   useContentSize(rootRef);
-  useEffect(() => {
-    logInfo(`mounted console ${window.location.hash || '#/'}`);
-  }, []);
+  useMountedLog('console');
 
   return (
     <div ref={rootRef} className={styles.root} data-surface-root="console">
-      {open && <ConsoleSlot state={state} presence={presence} close={close} maxHeight={maxHeight} />}
+      {open && <ConsoleSlot state={state} presence={presence} close={close} maxHeight={room > CLEAR ? room - CLEAR : undefined} />}
     </div>
   );
 }

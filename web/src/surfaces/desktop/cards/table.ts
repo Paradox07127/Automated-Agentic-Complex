@@ -1,6 +1,7 @@
 // Where the renderer draws her table in the overlay's page, from her seat (`cards.onSeat`). The camera is fixed, so the table
 // keeps one size and place against her head box (0.24 m across whatever the cards' size) and the middle of her cards (the
 // table's middle at her rim). The numbers are measured on the renderer's frames at 1920 × 1050, where her head box is 136 px.
+import type { CSSProperties } from 'react';
 import type { CardsSeat } from '../../../bridge';
 
 /** Her head box's width at the measure: one unit of the HUD. */
@@ -16,36 +17,18 @@ const SLOPE = 1.21;
 const FAN_GAP = 16;
 const FAN_MIN = 150;
 
-/** The table as far as the page shows it (page px, top-left origin): `left`, `top`, `width`, down to the page's bottom. In
- *  it, from its top left: `mid` the table's middle, `fan` the top of the user's cards, `hand` the middle of her cards, `herX`
- *  and `herY` the right middle of her head. `unit` is the HUD's px per design px. */
-interface TableBox {
-  unit: number;
-  left: number;
-  top: number;
-  width: number;
-  mid: number;
-  fan: number;
-  hand: number;
-  herX: number;
-  herY: number;
-}
-
-export function tableOf(seat: CardsSeat, page: { width: number; height: number }): TableBox {
-  const unit = seat.head.width / HEAD;
-  const cx = seat.hand.x + seat.hand.width / 2, cy = seat.hand.y + seat.hand.height / 2;
+/** The HUD's place over the table as far as the page shows it: `--t` its px per design px, `--tl`, `--tt` and `--tw` the
+ *  table's left, top and width; from there `--mid` the table's middle, `--fan` the top of the user's cards, `--hand` the middle
+ *  of hers, `--her-x` and `--her-y` the right middle of her head. */
+export function tableStyle({ head, hand }: CardsSeat, page: { width: number; height: number }): CSSProperties {
+  const unit = head.width / HEAD;
+  const cx = hand.x + hand.width / 2, cy = hand.y + hand.height / 2;
   const top = cy - TOP * unit;
   const half = RIM_HALF * unit + (page.height - (cy - RIM * unit)) * SLOPE;
   const left = Math.max(0, cx - half), right = Math.min(page.width, cx + half);
   return {
-    unit,
-    left,
-    top,
-    width: right - left,
-    mid: cx - left,
-    fan: Math.max(cy + FAN_GAP * unit, page.height - FAN_MIN * unit) - top,
-    hand: cy - top,
-    herX: seat.head.x + seat.head.width - left,
-    herY: seat.head.y + seat.head.height / 2 - top,
-  };
+    '--t': `${unit}px`, '--tl': `${left}px`, '--tt': `${top}px`, '--tw': `${right - left}px`, '--mid': `${cx - left}px`,
+    '--fan': `${Math.max(cy + FAN_GAP * unit, page.height - FAN_MIN * unit) - top}px`, '--hand': `${cy - top}px`,
+    '--her-x': `${head.x + head.width - left}px`, '--her-y': `${head.y + head.height / 2 - top}px`,
+  } as CSSProperties;
 }

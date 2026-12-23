@@ -1,85 +1,66 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBridge, type Region } from '../../bridge';
+import { getBridge } from '../../bridge';
 import type { ResizeAction, ResizeOverlayState } from '../../bridge/resize';
-import { bridgeFailure, failureText } from '../../domain/errorText';
 import { Btn, Slider } from '../../ui';
-import { DeskRow, ValueBox } from './DeskPanel';
+import { DeskRow, NoteLine, ValueBox } from './DeskPanel';
 import panel from './DeskPanel.module.css';
 import { useNote } from './hooks/useNote';
 import { useOwnSize } from './hooks/useOwnSize';
 import { useRegions } from './hooks/useRegions';
-import { BRACKET_OUTSET, CORNERS, type Corner, isRight, isTop, panelBeside, SIZE_STOPS, snapPercent } from './resizeLayout';
+import { reasonText } from './reason';
+import { BRACKET_OUTSET, panelBeside } from './resizeLayout';
 import styles from './ResizeRoot.module.css';
 
 /** The bracket's arms. */
 const BRACKET_ARM = 7;
 const PERCENT_MIN = 50;
-const NOTE_MS = 2500;
-
-function bracketStyle(c: Corner, f: Region) {
-  return {
-    left: isRight(c) ? f.x + f.width + BRACKET_OUTSET - BRACKET_ARM : f.x - BRACKET_OUTSET,
-    top: isTop(c) ? f.y - BRACKET_OUTSET : f.y + f.height + BRACKET_OUTSET - BRACKET_ARM,
-  };
-}
-
-/** The highest standing line, in page points above the page's bottom: a third of the page, where native stops her line too. */
-const groundMax = (pageHeight: number) => Math.floor(pageHeight / 3);
+/** The marked sizes over the 大小 slider, in percent; a dragged size this near one lands on it. */
+const SIZE_STOPS = [75, 100, 125, 150], SNAP_WITHIN = 3;
 
 /** `stack.html#/resize`: 调整大小. Native covers her screen with the page and owns her size and where she stands; the page draws
- *  the brackets round her and one small card beside her: 大小 (box; slider under its marks, a drag near one lands on it) and
- *  地面高度 (slider, box, the dashed line across the page while it is edited), then 恢复默认 / 取消 / 完成. 大小 ends at the
- *  largest size the shell says it shows her at. Esc is 取消: her
- *  size and her line go back to before this session; Enter is 完成. */
+ *  the brackets round her and one small card beside her. Esc is 取消: her size and her line go back to before this session;
+ *  Enter is 完成. */
 export function ResizeRoot() {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const ref = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLElement>(null);
   const [state, setState] = useState<ResizeOverlayState | null>(null);
-  const own = useOwnSize(box), size = { width: own.w, height: own.h };
+  const own = useOwnSize(box);
   const [guide, setGuide] = useState({ hover: false, focus: false });
-  const [note, setNote] = useNote<'ok' | 'err'>('ok', NOTE_MS);
+  const [note, setNote] = useNote();
   // The last input on the 大小 slider was a key or the wheel: they step by 1 % and do not snap.
   const keyed = useRef(false);
   // Where the panel went once it had its size: her frame changes under a drag of 大小, and a panel that followed it would move
   // the slider away from the pointer.
   const placed = useRef<ReturnType<typeof panelBeside> | null>(null);
-  useEffect(() => getBridge().resize.onState(setState), []);
-  const fail = (e: unknown) => setNote({ kind: 'err', text: t('resize.actionFailed', { reason: failureText({ status: 0, ...bridgeFailure(e) }).text }) });
+  const resize = getBridge().resize;
+  useEffect(() => resize.onState(setState), []);
+  const fail = (e: unknown) => setNote({ kind: 'err', text: t('resize.actionFailed', { reason: reasonText(e) }) });
   const act = (a: ResizeAction) => {
     setNote(null);
-    void getBridge()
-      .resize.act(a)
-      .then(() => {
-        if (a === 'restoreDefault') setNote({ kind: 'ok', text: t('resize.restored') });
-      }, fail);
+    void resize.act(a).then(() => a === 'restoreDefault' && setNote({ kind: 'ok', text: t('resize.restored') }), fail);
   };
   // The shell takes Esc itself once the panel has the keyboard and leaves Enter to the page, where a box keeps its own.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        act('cancel');
-      } else if (e.key === 'Enter' && !(e.target instanceof Element && e.target.closest('button, input'))) {
-        e.preventDefault();
-        act('done');
-      }
+      if (e.key === 'Escape') act('cancel');
+      else if (e.key === 'Enter' && !(e.target instanceof Element && e.target.closest('button, input'))) act('done');
+      else return;
+      e.preventDefault();
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, []);
   useRegions(ref);
-  const resize = getBridge().resize;
 
   if (!state) return <div ref={ref} className={styles.root} />;
   const { frame, ground, minGround, maxPercent } = state;
   const stops = SIZE_STOPS.filter((p) => p <= maxPercent);
   const page = { width: window.innerWidth, height: window.innerHeight };
-  if (!placed.current && size.width > 0) placed.current = panelBeside(frame, page, size);
-  const at = placed.current ?? panelBeside(frame, page, size);
+  const at = placed.current ?? panelBeside(frame, page, { width: own.w, height: own.h });
+  if (own.w > 0) placed.current = at;
   const percent = Math.round(state.scale * 100);
-  const top = groundMax(page.height), low = Math.ceil(minGround);
   const scaleTo = (p: number) => {
     setNote(null);
     void resize.set(p / 100).catch(fail);
@@ -88,17 +69,24 @@ export function ResizeRoot() {
     setNote(null);
     void resize.setGround(px).catch(fail);
   };
-  const sizeLabel = t('resize.size'), groundLabel = t('resize.ground');
+  const scale = { label: t('resize.size'), value: percent, min: PERCENT_MIN, max: maxPercent, unit: '%' };
+  // In page points above the page's bottom; native stops her line at a third of the page too.
+  const line = { label: t('resize.ground'), value: ground, min: Math.ceil(minGround), max: Math.floor(page.height / 3), unit: 'px' };
   return (
     <div ref={ref} className={styles.root} data-theme="dark">
-      {CORNERS.map((c) => (
-        <span key={c} aria-hidden="true" className={`${styles.bracket} ${styles[c]}`} style={bracketStyle(c, frame)} />
+      {(['topLeft', 'topRight', 'bottomLeft', 'bottomRight'] as const).map((c) => (
+        <span key={c} aria-hidden="true" className={`${styles.bracket} ${styles[c]}`}
+          style={{
+            left: c.endsWith('Right') ? frame.x + frame.width + BRACKET_OUTSET - BRACKET_ARM : frame.x - BRACKET_OUTSET,
+            top: c.startsWith('top') ? frame.y - BRACKET_OUTSET : frame.y + frame.height + BRACKET_OUTSET - BRACKET_ARM,
+          }}
+        />
       ))}
       {(guide.hover || guide.focus) && <i className={styles.ground} data-line="ground" aria-hidden="true" style={{ top: page.height - ground }} />}
       <section ref={box} className={panel.panel} data-region data-side={at.side} aria-label={t('resize.title')} style={{ left: at.x, top: at.y }}>
         <DeskRow
-          label={sizeLabel}
-          value={<ValueBox label={sizeLabel} value={percent} min={PERCENT_MIN} max={maxPercent} unit="%" onCommit={scaleTo} onNote={setNote} />}
+          label={scale.label}
+          value={<ValueBox {...scale} onCommit={scaleTo} onNote={setNote} />}
           below={
             <div className={styles.scale} onKeyDownCapture={() => (keyed.current = true)} onWheelCapture={() => (keyed.current = true)} onPointerDownCapture={() => (keyed.current = false)}>
               <span className={styles.marks} data-marks aria-hidden="true">
@@ -108,28 +96,24 @@ export function ResizeRoot() {
                   </i>
                 ))}
               </span>
-              <Slider label={sizeLabel} min={PERCENT_MIN} max={maxPercent} value={percent} unit="%" onChange={(p) => scaleTo(keyed.current ? p : snapPercent(p, stops))} />
+              <Slider {...scale} onChange={(p) => scaleTo((!keyed.current && stops.find((s) => Math.abs(s - p) <= SNAP_WITHIN)) || p)} />
             </div>
           }
         />
         <DeskRow
-          label={groundLabel}
-          value={<ValueBox label={groundLabel} value={ground} min={low} max={top} unit="px" onCommit={groundTo} onNote={setNote} />}
+          label={line.label}
+          value={<ValueBox {...line} onCommit={groundTo} onNote={setNote} />}
           role="group"
-          aria-label={groundLabel}
+          aria-label={line.label}
           aria-description={t('resize.groundHint')}
           onPointerEnter={() => setGuide((g) => ({ ...g, hover: true }))}
           onPointerLeave={() => setGuide((g) => ({ ...g, hover: false }))}
           onFocus={() => setGuide((g) => ({ ...g, focus: true }))}
           onBlur={() => setGuide((g) => ({ ...g, focus: false }))}
         >
-          <Slider label={groundLabel} min={low} max={top} value={ground} unit="px" onChange={groundTo} />
+          <Slider {...line} onChange={groundTo} />
         </DeskRow>
-        {note && (
-          <p className={note.kind === 'err' ? panel.err : panel.note} role={note.kind === 'err' ? 'alert' : 'status'}>
-            {note.text}
-          </p>
-        )}
+        <NoteLine note={note} />
         <div className={panel.foot}>
           <Btn size="sm" variant="secondary" onClick={() => act('restoreDefault')}>
             {t('common:actions.resetToDefault')}

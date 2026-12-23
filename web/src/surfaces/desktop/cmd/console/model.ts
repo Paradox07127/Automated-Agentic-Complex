@@ -1,5 +1,3 @@
-// What the menu bar popover reads: agentd's `/desktop/presence` (her line, the first thing waiting), its `/desktop/inbox`
-// (最近消息) and the shell's runtime snapshot (the component status row).
 import { useEffect, useState } from 'react';
 import { getBridge, type DesktopState, type ProcessState, type ProcessStateText } from '../../../../bridge';
 import { get } from '../../../../bridge/agentd';
@@ -72,7 +70,6 @@ export function useRecent(): RecentRow[] {
 /** StatusLamp's state for a cell; a failed cell draws as the panels' unplugged mark instead. */
 type Tone = 'ok' | 'paused' | 'failed' | 'idle';
 
-/** A cell's tone and the key of its word. */
 type CellState = readonly [Tone, ProcessKey];
 type ProcessKey =
   | 'common:status.notResponding' | 'common:status.notRunning' | 'common:status.failed'

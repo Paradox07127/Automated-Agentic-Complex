@@ -1,8 +1,4 @@
-// The settled round as the game's round summary (N轮点数小结): a row per seat on the game's default name card that comes in one
-// after another, with the points the settle counted (the extra points added on their bubble), the seat's head, name and carrots
-// with what this round took or a thumbs-up, the hand it ended with at 0.42 and the gold it brought, or the bust or elimination
-// block; at the bottom what comes next with agentd's last seconds of it. Rows that did not bust come first, then the busts,
-// each by points.
+// The settled round as the game's round summary (N轮点数小结). Rows that did not bust come first, then the busts, each by points.
 import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
@@ -19,12 +15,11 @@ export interface Seat {
   theme?: string | undefined;
 }
 
-const bust = (s: SideView) => s.marks.includes('bust');
+const bust = (s: SideView) => s.mark === 'bust';
 /** What the settle counts: the points and the extra points, unless the side went bust. */
 const settled = (s: SideView) => (bust(s) ? s.points : s.points + s.extra);
 /** Out of the game: no carrots left. With two seats the game ends in the round a seat goes out, so no row is out from before. */
 const out = (s: SideView) => s.hp <= 0;
-const group = (s: SideView) => (bust(s) ? 1 : 0);
 /** The game's default name card, for a player who has not chosen one, under every row. */
 const THEME = 'business_card_topic_normal_2';
 
@@ -40,7 +35,7 @@ export function Settle({ view, faces, seats, next, left, count }: {
 }) {
   const { t } = useTranslation('play');
   if (!view.sides) return null;
-  const rows = [view.sides.user, view.sides.character].sort((a, b) => group(a) - group(b) || settled(b) - settled(a));
+  const rows = [view.sides.user, view.sides.character].sort((a, b) => Number(bust(a)) - Number(bust(b)) || settled(b) - settled(a));
   const title = t('settle.title', { round: view.round });
   const counting = next != null && left != null && count != null && left <= Math.ceil(count);
   return (
@@ -80,7 +75,7 @@ export function Settle({ view, faces, seats, next, left, count }: {
 function Row({ s, i, seat, maxHp, faces }: { s: SideView; i: number; seat: Seat; maxHp: number; faces: CardFaces | null }) {
   const { t } = useTranslation('play');
   const state = out(s) ? (bust(s) ? 'bustOut' : 'out') : bust(s) ? 'bust' : 'normal';
-  const extra = !bust(s) && s.extra > 0 ? s.extra : 0;
+  const extra = bust(s) ? 0 : s.extra;
   return (
     <li className={styles.row} data-who={s.who} data-state={state} style={{ '--i': i } as CSSProperties}>
       <span className={styles.theme} style={{ backgroundImage: `url("${hud(THEME)}")` }} aria-hidden="true" />
@@ -126,26 +121,26 @@ function Row({ s, i, seat, maxHp, faces }: { s: SideView; i: number; seat: Seat;
         )}
       </span>
       <span className={styles.hand} aria-label={t(s.who === 'user' ? 'aria.handUser' : 'aria.handCharacter')}>
-        {s.cards.map((c, k) => (
+        {s.hand.map((c, k) => (
           <span key={k}>
             <TableCard card={c} faces={faces} />
           </span>
         ))}
       </span>
       <span className={styles.end}>
-        {state === 'normal' && s.gold != null && (
+        {state === 'normal' && (
           <span className={styles.gold}>
             <Coin />
             <b>{s.goldDelta >= 0 ? t('settle.gold', { n: s.goldDelta }) : s.goldDelta}</b>
           </span>
         )}
-        {(state === 'bust' || state === 'bustOut') && (
+        {bust(s) && (
           <span className={styles.block} data-block="bust">
             <span>{t('mark.bust')}</span>
             <img src={hud('deco_card_game_hud_254')} alt="" draggable={false} />
           </span>
         )}
-        {(state === 'out' || state === 'bustOut') && (
+        {out(s) && (
           <span className={styles.block} data-block="out">
             <span>{t('settle.out')}</span>
           </span>

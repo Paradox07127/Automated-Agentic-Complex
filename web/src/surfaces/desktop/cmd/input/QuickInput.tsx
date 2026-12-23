@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type SayReplyTo, type SayRequest, type SayResult, type SaySurface } from '../../../../bridge';
-import { AgentdCallError, get, post, seg } from '../../../../bridge/agentd';
+import { get, post, seg } from '../../../../bridge/agentd';
 import type { WireRuntimePublic } from '../../../../domain';
-import { bridgeFailure, codeText, failureText } from '../../../../domain/errorText';
+import { bridgeFailure, codeText } from '../../../../domain/errorText';
 import { lookTarget } from '../../../../shell/desktopOps';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
 import { pluginActions, usePluginTableRead, type PluginAction } from '../../../../shell/pluginTable';
@@ -11,6 +11,7 @@ import { usePlugins } from '../../../../shell/plugins';
 import { useNoMicrophone } from '../../../../pages/settings/perms';
 import { FeatureIcon, PalList, PalRow } from '../../../../ui/game';
 import { usePresence } from '../../hooks/usePresence';
+import { reasonOrOff, reasonText } from '../../reason';
 import { fakeDemo, readPresence } from '../../tags/presence';
 import { Attached } from './Attached';
 import { QuickInputBox, sayText, type SayFailure } from './QuickInputBox';
@@ -48,8 +49,7 @@ function useNoModel() {
       (e) => {
         if (bridgeFailure(e).code === 'plugin_off') return { reason: t('quickInput.pluginOff'), pluginOff: true };
         console.error('character runtime read failed', e);
-        const reason = e instanceof AgentdCallError ? failureText(e).text : failureText({ status: 0, ...bridgeFailure(e) }).text;
-        return { reason: t('quickInput.runtimeUnread', { reason }), unread: true };
+        return { reason: t('quickInput.runtimeUnread', { reason: reasonText(e) }), unread: true };
       },
     );
   };
@@ -60,11 +60,7 @@ function useNoModel() {
       live = false;
     };
   }, []);
-  const recheck = async () => {
-    const next = await probe(true);
-    setWhy(next);
-  };
-  return { why, recheck };
+  return { why, recheck: () => probe(true).then(setWhy) };
 }
 
 /** A 「/」 line's actions: those whose name it starts with, the longest name first, with the words after the name as the typed
@@ -187,13 +183,8 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
     setTalking(next);
     void bridge.desktop.action('talk', next ? 'start' : 'stop').catch((e: unknown) => {
       setTalking(false);
-      const f = bridgeFailure(e);
-      const detail =
-        f.code === 'plugin_off'
-          ? t('quickInput.pluginOff')
-          : f.code === 'mic_denied'
-            ? t('quickInput.micDenied')
-            : t('quickInput.voiceFailed', { reason: failureText({ status: 0, ...f }).text });
+      const { code } = bridgeFailure(e);
+      const detail = code === 'plugin_off' ? t('quickInput.pluginOff') : code === 'mic_denied' ? t('quickInput.micDenied') : t('quickInput.voiceFailed', { reason: reasonText(e) });
       setError({ ok: false, reason: 'rejected', detail });
     });
   };
@@ -203,8 +194,6 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
     last.current = null;
     return () => void turn.current++;
   }, [attachment, attach, look]);
-
-  const typed = (r: SayRequest): SayRequest => dropSay(r, attachment);
 
   const send = async (sent: SayRequest) => {
     if (inFlight.current) return;
@@ -222,7 +211,7 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
     try {
       res = await bridge.desktop.say(r);
     } catch (e) {
-      res = { ok: false, reason: 'rejected', detail: failureText({ status: 0, ...bridgeFailure(e) }).text };
+      res = { ok: false, reason: 'rejected', detail: reasonText(e) };
     }
     outgoing = null;
     inFlight.current = false;
@@ -275,12 +264,7 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
           ...(target && { look_window: target.window }),
         });
       } catch (e) {
-        const detail = !(e instanceof AgentdCallError)
-          ? failureText({ status: 0, ...bridgeFailure(e) }).text
-          : e.code === 'plugin_off'
-            ? t('quickInput.pluginOff')
-            : failureText(e).text;
-        failed = { ok: false, reason: 'rejected', detail };
+        failed = { ok: false, reason: 'rejected', detail: reasonOrOff(e) };
       }
     }
     inFlight.current = false;
@@ -294,7 +278,7 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
     onSent(said, since);
   };
 
-  const tableReason = tableFailed == null ? null : tableFailed instanceof AgentdCallError ? failureText(tableFailed).text : failureText({ status: 0, ...bridgeFailure(tableFailed) }).text;
+  const tableReason = tableFailed == null ? null : reasonText(tableFailed);
   // Until the list reads, ⏎ sends the 「/」 line nowhere: it is meant for an action, not for her.
   const unread = slash && !table && !folded && {
     node: <PalList label={t('userPlugins:group')} empty={tableReason == null ? t('userPlugins:quick.loading') : t('userPlugins:quick.readFailed', { reason: tableReason })} />,
@@ -347,7 +331,7 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
       () => setRestarting('waiting'),
       (e: unknown) => {
         setRestarting(null);
-        setError({ ok: false, reason: 'agentd', detail: t('agentd.restartFailed', { reason: failureText({ status: 0, ...bridgeFailure(e) }).text }) });
+        setError({ ok: false, reason: 'agentd', detail: t('agentd.restartFailed', { reason: reasonText(e) }) });
       },
     );
   };
@@ -422,16 +406,15 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
       notice={missing}
       prefix={prefill}
       voice={voice ? { live: talking, onToggle: talk } : undefined}
-      attachment={attachment && <Attached attachment={attachment} typed={text} sending={sending} onDrop={() => onDrop?.()} onSend={(r) => void send(r)} />}
+      attachment={attachment && <Attached attachment={attachment} typed={text} sending={sending} onDrop={onDrop} onSend={(r) => void send(r)} />}
       blank={blank}
       attach={attachOn}
-      attachDisabled={attachment?.kind === 'window'}
-      onAttach={look ? setAttach : undefined}
+      onAttach={look && attachment?.kind !== 'window' ? setAttach : undefined}
       unlinked={unlinked}
       error={error}
       sending={sending}
       autoFocus={autoFocus}
-      onSend={(r) => void send(typed(r))}
+      onSend={(r) => void send(dropSay(r, attachment))}
       onClose={onClose}
       onEnd={onEnd && (() => {
         ends++;
@@ -446,7 +429,7 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
         void recheckRuntime().then(() => {
           if (t !== turn.current) return;
           if (last.current) void send(last.current);
-          else if (said) void send(typed({ text: said, attachWindow: attachOn }));
+          else if (said) void send(dropSay({ text: said, attachWindow: attachOn }, attachment));
         });
       }}
       onOpenChat={() => {

@@ -5,10 +5,13 @@ import type { CSSProperties } from 'react';
 import type { CardFaces, ShopArt, ShopEntry } from '../../../bridge';
 import { tKey } from '../../../i18n';
 import type { WireCard } from './api';
-import { rankText } from './Card';
 import { GameCardFace } from '../GameCard';
 import { hud } from './gameUi';
 import styles from './art.module.css';
+
+const RANK = ['', 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+
+export const rankText = (rank: number) => RANK[rank]!;
 
 /** The package's entry for a relic, pack or change id; null when the catalogue has none. */
 export function entryOf(art: ShopArt | null | undefined, kind: 'relic' | 'pack' | 'change', id: string | null): ShopEntry | null {

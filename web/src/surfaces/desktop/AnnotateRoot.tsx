@@ -3,15 +3,15 @@ import { useTranslation } from 'react-i18next';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 import { getBridge } from '../../bridge';
 import type { AnnotateOverlayState, Rect } from '../../bridge/protocol';
-import { bridgeFailure, failureText } from '../../domain/errorText';
 import { IconBtn } from '../../ui';
 import { HudBrief } from '../../ui/game';
 import { fxCalm } from '../../ui/fx/motion';
 import { srgbLinear } from './cards/cardRainbow';
 import { useOwnSize } from './hooks/useOwnSize';
 import { useRegions } from './hooks/useRegions';
-import { type BrushLine, type InkDrop, inkReach, inkRendererNow, normals, useInkRenderer } from './inkBrush';
+import { type BrushLine, clocks, ease, type InkDrop, inkReach, inkRendererNow, lineLength, normals, type Point, smooth, useInkRenderer } from './inkBrush';
 import type { PageAnnotation } from '../../../../protocol/ui-bridge/annotations.mts';
+import { reasonText } from './reason';
 import styles from './AnnotateRoot.module.css';
 
 /** Room between a ring and what it circles. */
@@ -26,8 +26,6 @@ const LABEL_GAP = 8;
 const HOVER_PAD = 16;
 /** Half the round close button. */
 const CLOSE_HALF = 12;
-
-type Point = { x: number; y: number };
 
 const center = (r: Rect): Point => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
 
@@ -88,10 +86,6 @@ function wave(rand: Rand) {
   return (s: number) => 0.5 * Math.sin(s + a!) + 0.3 * Math.sin(2.3 * s + b!) + 0.2 * Math.sin(5.1 * s + c!);
 }
 
-const smooth = (lo: number, hi: number, v: number) => {
-  const t = clamp((v - lo) / (hi - lo), 0, 1);
-  return t * t * (3 - 2 * t);
-};
 const num = (v: number) => String(Math.round(v * 10) / 10);
 const poly = (ps: Point[], close: boolean) => `M ${ps.map((p) => `${num(p.x)} ${num(p.y)}`).join(' L ')}${close ? ' Z' : ''}`;
 /** The widest a brush gets on `r`. */
@@ -287,10 +281,9 @@ function inkStrokes(a: PageAnnotation): Stroke[] {
   }
 }
 
-/** Distance along the paper is not linear in time. Slow the nib at sharp turns and
- * accelerate through the long sweeps. The mask and wet tip follow the same clock. */
+/** A stroke's mask and wet tip, drawn along `line` on the brush's clock. */
 function BrushPass({ line, band, duration, delay, color, mask, pen }: {
-  line: Point[]; band: number; duration: number; delay: number; color: string; mask: string; pen?: boolean;
+  line: Point[]; band: number; duration: number; delay: number; color: string; mask: string; pen: boolean;
 }) {
   const guide = useRef<SVGPathElement>(null), nib = useRef<SVGPathElement>(null);
   const d = poly(line, false);
@@ -298,22 +291,8 @@ function BrushPass({ line, band, duration, delay, color, mask, pen }: {
     const path = guide.current!, tip = nib.current!;
     path.style.strokeDashoffset = '1';
     tip.style.opacity = '0';
-    // Integrate distance and turning cost on the actual polyline without synchronous SVG layout.
-    const distances = [0], clock = [0];
-    let previous = 0;
-    for (let i = 1; i < line.length; ++i) {
-      const a = line[i - 1]!, b = line[i]!, angle = Math.atan2(b.y - a.y, b.x - a.x);
-      const turn = i === 1 ? 0 : 1 - Math.cos(angle - previous);
-      const length = Math.hypot(b.x - a.x, b.y - a.y);
-      distances.push(distances[i - 1]! + length);
-      clock.push(clock[i - 1]! + length + 12 * turn);
-      previous = angle;
-    }
-    const count = line.length - 1, length = distances[count]!;
-    if (length <= 0 || duration <= 0) {
-      path.style.strokeDashoffset = '0';
-      return;
-    }
+    const { dist, clock } = clocks(line);
+    const count = line.length - 1, length = dist[count]!;
     const start = performance.now() + delay;
     let request = 0, i = 1;
     const paint = (now: number) => {
@@ -324,10 +303,10 @@ function BrushPass({ line, band, duration, delay, color, mask, pen }: {
         return;
       }
       if (t > 0) {
-        const target = clock[count]! * (pen ? t : t * (0.38 + 0.62 * t * (3 - 2 * t)));
+        const target = clock[count]! * ease(t, pen);
         while (i < count && clock[i]! < target) ++i;
         const part = (target - clock[i - 1]!) / Math.max(1e-6, clock[i]! - clock[i - 1]!);
-        const distance = (distances[i - 1]! * (1 - part) + distances[i]! * part) / length;
+        const distance = (dist[i - 1]! * (1 - part) + dist[i]! * part) / length;
         const a = line[i - 1]!, b = line[i]!;
         const point = { x: a.x + (b.x - a.x) * part, y: a.y + (b.y - a.y) * part };
         const pressure = smooth(0, 0.13, t) * (1 - smooth(0.78, 1, t));
@@ -354,11 +333,11 @@ function BrushPass({ line, band, duration, delay, color, mask, pen }: {
 
 /** `strokes` (and `drops`) in `color`, each drawn in along its line over its part of `drawMs`; at once when calm. With the
  *  game's brush art and a hex color they are drawn with its textures, else as filled outlines. */
-function InkStrokes({ strokes, drops = [], color, drawMs, calm, pen }: {
+function InkStrokes({ strokes, drops = [], color, drawMs, calm, pen = false }: {
   strokes: Stroke[]; drops?: InkDrop[]; color: string; drawMs: number; calm: boolean; pen?: boolean;
 }) {
   const brush = useInkRenderer();
-  if (/^#[0-9a-f]{6}$/i.test(color) && brush !== null) {
+  if (color.startsWith('#') && brush !== null) {
     if (brush === undefined) return null;
     return <InkCanvas lines={strokes.flatMap((s) => (s.tex ? [s.tex] : []))} drops={drops} color={color} drawMs={drawMs} calm={calm} pen={pen} />;
   }
@@ -366,8 +345,8 @@ function InkStrokes({ strokes, drops = [], color, drawMs, calm, pen }: {
 }
 
 /** The textured brush: one canvas over the strokes' box, drawn in frame by frame and then left as it is. */
-function InkCanvas({ lines, drops, color, drawMs, calm, pen = false }: {
-  lines: BrushLine[]; drops: InkDrop[]; color: string; drawMs: number; calm: boolean; pen?: boolean;
+function InkCanvas({ lines, drops, color, drawMs, calm, pen }: {
+  lines: BrushLine[]; drops: InkDrop[]; color: string; drawMs: number; calm: boolean; pen: boolean;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const pad = inkReach(lines, drops), points = [...lines.flatMap((l) => l.line), ...drops.map((d) => d.c)];
@@ -400,7 +379,7 @@ function InkCanvas({ lines, drops, color, drawMs, calm, pen = false }: {
   );
 }
 
-function InkOutlines({ strokes, color, drawMs, calm, pen }: { strokes: Stroke[]; color: string; drawMs: number; calm: boolean; pen?: boolean }) {
+function InkOutlines({ strokes, color, drawMs, calm, pen }: { strokes: Stroke[]; color: string; drawMs: number; calm: boolean; pen: boolean }) {
   const uid = useId().replace(/[^\w-]/g, '');
   return strokes.map((s, i) => {
     const fills = s.fills.map((f, k) => <path key={k} d={f.d} fillOpacity={f.o === 1 ? undefined : f.o} />);
@@ -433,12 +412,11 @@ function InkShape({ a, color, calm, annotations }: {
   const brush = useInkRenderer();
   const drop = useMemo(() => local.kind === 'pointer' ? inkDrop(local.rect, local.from, seeded(local.id), inkWidth(local.rect), framed) : null,
     [local, framed]);
-  const hex = /^#[0-9a-f]{6}$/i.test(color);
   // The drop waits for the brush art, so it lands once.
-  if (drop && hex && brush === undefined) return null;
+  if (drop && brush === undefined) return null;
   let mark;
   if (!drop) mark = <InkStrokes strokes={strokes} color={color} drawMs={a.drawMs} calm={calm} />;
-  else if (brush && hex) {
+  else if (brush) {
     // The splat sheet's drops are ragged and holed: wider than the round one to carry as much ink.
     const rand = seeded(`${a.id}:drop`);
     mark = <InkStrokes strokes={[]} drops={[{ c: drop.at, r: drop.R * 1.7, cell: Math.floor(rand() * 4), turn: rand() * 2 * Math.PI, at: 0 }]}
@@ -474,8 +452,7 @@ function Sketch({ a, color, calm }: { a: PageAnnotation; color?: string; calm: b
   const strokes = useMemo(() => {
     const points = a.points!, ends = [...(a.breaks ?? []), points.length];
     const lines = ends.map((end, i) => points.slice(ends[i - 1] ?? 0, end));
-    const lengths = lines.map(line => line.slice(1).reduce((n, p, i) =>
-      n + Math.hypot(p.x - line[i]!.x, p.y - line[i]!.y), 0));
+    const lengths = lines.map(lineLength);
     const total = lengths.reduce((n, len) => n + len, 0) || 1;
     let cursor = 0;
     const rand = seeded(a.id);
@@ -540,7 +517,7 @@ function Shape({ a, calm }: { a: PageAnnotation; calm: boolean }) {
         </g>
       );
     }
-    case 'label':
+    default:
       return null;
   }
 }
@@ -558,8 +535,7 @@ function readableInk(ink: string, paper: string) {
 
 const pageFonts = { sans: 'system-ui, sans-serif', serif: 'ui-serif, serif', mono: 'ui-monospace, monospace' };
 
-// Only the locally measured inline case uses the page's column. Leave model-directed cards and
-// the character's handwriting alone. Measure the actual installed font before the first paint.
+/** A text in the page's own measured column. */
 function ColumnText({ a, pointer }: { a: PageAnnotation; pointer: Point | null }) {
   const ref = useRef<HTMLSpanElement>(null);
   const { family, ink, paper, weight } = a.typography!;
@@ -571,8 +547,7 @@ function ColumnText({ a, pointer }: { a: PageAnnotation; pointer: Point | null }
   const [box, setBox] = useState({ width: 0, height: 0 });
   const font = family === 'serif' ? 'Georgia, ui-serif, serif' : pageFonts[family];
   useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
+    const el = ref.current!;
     const preferred = clamp(Math.round(size), 12, 28);
     const leading = clamp(Math.round(lineHeight), preferred, Math.ceil(preferred * 2.15));
     const apply = (px: number) => {
@@ -602,12 +577,11 @@ function ColumnText({ a, pointer }: { a: PageAnnotation; pointer: Point | null }
 
   const rise = Math.min(above, Math.max(0, box.height - below));
   const at = { left: clamp(left, 0, window.innerWidth - box.width), top: clamp(top - rise, 0, window.innerHeight - box.height) };
-  const over = pointer && within({ x: at.left, y: at.top, ...box }, pointer, HOVER_PAD);
   return (
     <span ref={ref} data-glass className={styles.pageText} data-layout="inline" data-kind={a.kind}
       style={{ ...at, fontFamily: font, fontWeight: weight, color: readableInk(ink, paper) }}>
       {a.text}
-      {over && <CloseMark id={a.id} />}
+      <CloseOver id={a.id} rect={{ x: at.left, y: at.top, ...box }} pointer={pointer} />
     </span>
   );
 }
@@ -622,28 +596,27 @@ function Label({ a, calm, ink, pointer }: { a: PageAnnotation; calm: boolean; in
   const at = a.kind === 'hand' || a.typography?.layout === 'inline' ? { left: clamp(r.x, 0, window.innerWidth - size.w), top: clamp(r.y, 0, window.innerHeight - size.h) }
     : labelPosition(r, size.w, size.h);
   const style = { ...at, '--draw-ms': `${a.kind === 'label' ? 0 : a.drawMs}ms` } as CSSProperties;
+  const close = <CloseOver id={a.id} rect={{ x: at.left, y: at.top, width: size.w, height: size.h }} pointer={pointer} />;
   const inked = !a.typography && ink !== undefined && (a.kind === 'label' || a.kind === 'hand');
   const under = useMemo(() => (inked ? inkUnderline(size.w, size.h, seeded(a.id)) : []), [inked, a.id, size.w, size.h]);
   if (a.typography) {
     const { family, size: fontSize, weight: fontWeight, ink: foreground, paper, layout } = a.typography;
     const [heading, ...lines] = a.text!.split(/\r?\n/);
-    const over = pointer && within({ x: at.left, y: at.top, width: size.w, height: size.h }, pointer, HOVER_PAD);
     return (
       <span ref={ref} data-glass className={styles.pageText} data-kind={a.kind} data-layout={layout}
         style={{ ...at, fontSize, fontWeight, fontFamily: pageFonts[family], backgroundColor: paper,
           color: readableInk(foreground, paper) }}>
         {a.kind === 'note' && lines.length > 0 ? <><strong>{heading}</strong>{lines.join('\n')}</> : a.text}
-        {over && <CloseMark id={a.id} />}
+        {close}
       </span>
     );
   }
   if (a.kind === 'note') {
     const [title, ...body] = a.text!.split(/\r?\n/);
-    const over = pointer && within({ x: at.left, y: at.top, width: size.w, height: size.h }, pointer, HOVER_PAD);
     return (
       <span ref={ref} data-glass className={calm ? styles.note : styles.noteIn} data-kind="note" style={at}>
         <HudBrief heading={title!}>{body.join('\n')}</HudBrief>
-        {over && <CloseMark id={a.id} />}
+        {close}
       </span>
     );
   }
@@ -665,6 +638,9 @@ function Label({ a, calm, ink, pointer }: { a: PageAnnotation; calm: boolean; in
   );
 }
 
+/** The close button of a text at `rect`, while the pointer is over it. */
+const CloseOver = ({ id, rect, pointer }: { id: string; rect: Rect; pointer: Point | null }) => pointer && within(rect, pointer, HOVER_PAD) && <CloseMark id={id} />;
+
 function CloseMark({ id, at }: { id: string; at?: CSSProperties }) {
   const { t } = useTranslation('surfaces');
   return (
@@ -676,7 +652,7 @@ function CloseMark({ id, at }: { id: string; at?: CSSProperties }) {
         onClick={() => {
           const bridge = getBridge();
           void bridge.annotate.dismiss(id).catch((e: unknown) => {
-            bridge.desktop.notice(t('annotate.dismissFailed', { reason: failureText({ status: 0, ...bridgeFailure(e) }).text }));
+            bridge.desktop.notice(t('annotate.dismissFailed', { reason: reasonText(e) }));
           });
         }}
       />
@@ -684,8 +660,7 @@ function CloseMark({ id, at }: { id: string; at?: CSSProperties }) {
   );
 }
 
-/** `stack.html#/annotate`: her annotations over other apps' windows (box, ring, arrow, label, pointer), drawn in as they
- *  appear. Native covers her screen with the page while she has any and lets clicks through; the pointer over one shows its
+/** `stack.html#/annotate`: her annotations over other apps' windows, drawn in as they appear. Native covers her screen with the page while she has any and lets clicks through; the pointer over one shows its
  *  close button, the only part that takes a click. */
 export function AnnotateRoot() {
   const ref = useRef<HTMLDivElement>(null);

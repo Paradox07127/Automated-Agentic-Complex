@@ -36,10 +36,8 @@ interface QuickInputBoxProps {
   /** What ⏎ sends while nothing is typed; none sends nothing then. */
   blank?: string;
   attach: boolean;
-  /** 附上当前窗口 can't be turned on, as when a window is attached already. */
-  attachDisabled?: boolean;
-  /** Absent, as while 屏幕识读 is off, 附上当前窗口 does not show. */
-  onAttach?: (on: boolean) => void;
+  /** Absent, as while 屏幕识读 is off or a window is attached already, 附上当前窗口 does not show. */
+  onAttach?: ((on: boolean) => void) | undefined;
   /** What it cannot reach, or what is turned off, before anything is sent, as 未接入 or 已关闭 over the input, which stays usable. */
   unlinked?: Pick<PowerStateProps, 'state' | 'title' | 'reason' | 'action'> | undefined;
   error: SayFailure | null;
@@ -75,11 +73,10 @@ export function sayText(text: string, prefix: string | undefined, blank: string 
 export function QuickInputBox(p: QuickInputBoxProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins', 'shell']);
   const onAttach = p.onAttach;
-  const tooLongText = t('quickInput.tooLong', { max: MAX_SAY });
   const ta = useRef<HTMLTextAreaElement>(null);
   const composing = useRef(false);
   const endedAt = useRef(-Infinity);
-  const rows = Math.min(4, Math.max(1, p.text.split('\n').length));
+  const rows = Math.min(4, p.text.split('\n').length);
   const said = sayText(p.text, p.prefix, p.blank);
   const tooLong = [...p.text.trim()].length > MAX_SAY;
   const send = () => {
@@ -140,12 +137,11 @@ export function QuickInputBox(p: QuickInputBoxProps) {
         comm ? null : (
           <>
             {p.voice && <IconBtn icon="mic" shape="disc" label={p.voice.live ? t('quickInput.voiceLive') : t('shared.voiceInput')} pressed={p.voice.live} onClick={p.voice.onToggle} />}
-            {/* 附上当前窗口 is left out while a window is attached already. */}
-            {onAttach && !p.attachDisabled && <IconBtn icon="g-window" shape="disc" label={t('quickInput.attachWindow')} pressed={p.attach} onClick={() => onAttach(!p.attach)} />}
+            {onAttach && <IconBtn icon="g-window" shape="disc" label={t('quickInput.attachWindow')} pressed={p.attach} onClick={() => onAttach(!p.attach)} />}
           </>
         )
       }
-      send={comm ? undefined : { label: t('quickInput.sendMessage'), disabled: !said || tooLong || p.sending, onSend: press }}
+      send={comm ? undefined : { label: t('quickInput.sendMessage'), disabled: !said || p.sending, onSend: press }}
     />
   );
   return (
@@ -173,7 +169,7 @@ export function QuickInputBox(p: QuickInputBoxProps) {
       )}
       {tooLong && !err && (
         <div className={styles.err} data-theme="dark">
-          <ErrBar tone="warning" message={tooLongText} detail={t('quickInput.current', { count: [...p.text.trim()].length })} />
+          <ErrBar tone="warning" message={t('quickInput.tooLong', { max: MAX_SAY })} detail={t('quickInput.current', { count: [...p.text.trim()].length })} />
         </div>
       )}
       {err && (

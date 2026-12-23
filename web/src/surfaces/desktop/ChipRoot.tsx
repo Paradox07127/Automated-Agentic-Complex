@@ -216,7 +216,7 @@ export function ChipRoot() {
         const tip = held.quiet ? t('chip.quietTip') : held.meeting ? t('chip.meetingTip') : t('chip.observePausedTip');
         return {
           key: m.kind, shape: 'quiet', label, tip,
-          onClick: () => void runCmdAction({ id: 'quietEnd', label: t('ring.quietEnd') }, { bridge, state, now: Date.now }).then((o) => o.kind === 'receipt' && bridge.desktop.notice(o.text)),
+          onClick: () => void runCmdAction({ id: 'quietEnd', label: t('ring.quietEnd') }, state).then((text) => text && bridge.desktop.notice(text)),
         };
       }
       case 'collaboration': {

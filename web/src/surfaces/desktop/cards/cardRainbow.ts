@@ -60,11 +60,18 @@ interface Card {
 
 type Textures = Record<'base' | 'suit' | 'rank' | 'noise' | 'lut', WebGLTexture | null>;
 
-const reported = new Set<string>();
-function fail(what: string) {
-  if (reported.has(what)) return;
-  reported.add(what);
-  console.error(`card rainbow: ${what}`);
+/** A linked program of the two shaders and where its `uniforms` are. */
+export function glProgram<U extends string>(gl: WebGL2RenderingContext, vert: string, frag: string, uniforms: readonly U[]) {
+  const program = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, vert], [gl.FRAGMENT_SHADER, frag]] as const) {
+    const s = gl.createShader(type)!;
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    gl.attachShader(program, s);
+  }
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(`program did not link: ${gl.getProgramInfoLog(program)}`);
+  return { program, at: Object.fromEntries(uniforms.map((u) => [u, gl.getUniformLocation(program, u)])) as Record<U, WebGLUniformLocation | null> };
 }
 
 class Rainbow {
@@ -77,18 +84,7 @@ class Rainbow {
 
   constructor(gl: WebGL2RenderingContext) {
     this.gl = gl;
-    const shader = (type: number, src: string) => {
-      const s = gl.createShader(type)!;
-      gl.shaderSource(s, src);
-      gl.compileShader(s);
-      return s;
-    };
-    const p = this.program = gl.createProgram();
-    gl.attachShader(p, shader(gl.VERTEX_SHADER, VERT));
-    gl.attachShader(p, shader(gl.FRAGMENT_SHADER, FRAG));
-    gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`program did not link: ${gl.getProgramInfoLog(p)}`);
-    this.at = Object.fromEntries(UNIFORMS.map((u) => [u, gl.getUniformLocation(p, u)])) as Rainbow['at'];
+    ({ program: this.program, at: this.at } = glProgram(gl, VERT, FRAG, UNIFORMS));
     const sampler = (wrap: number) => {
       const s = gl.createSampler();
       gl.samplerParameteri(s, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -118,7 +114,7 @@ class Rainbow {
           return t;
         });
       tex.catch(() => {
-        fail(`${url} did not load`);
+        console.error(`card rainbow: ${url} did not load`);
         this.textures.delete(url);
       });
       this.textures.set(url, tex);
@@ -174,17 +170,15 @@ class Rainbow {
 let shared: Rainbow | null | undefined;
 function renderer(): Rainbow | null {
   if (shared === undefined) {
-    const canvas = typeof OffscreenCanvas === 'undefined' ? null : new OffscreenCanvas(1, 1);
-    const gl = canvas?.getContext('webgl2', { antialias: false }) ?? null;
-    // Its textures and program die with it: the next card makes a new context.
-    canvas?.addEventListener('webglcontextlost', () => (shared = undefined), { once: true });
     try {
-      shared = gl ? new Rainbow(gl) : null;
+      const canvas = new OffscreenCanvas(1, 1);
+      // Its textures and program die with it: the next card makes a new context.
+      canvas.addEventListener('webglcontextlost', () => (shared = undefined), { once: true });
+      shared = new Rainbow(canvas.getContext('webgl2', { antialias: false })!);
     } catch (e) {
       shared = null;
-      fail(String(e instanceof Error ? e.message : e));
+      console.error('card rainbow: no renderer', e);
     }
-    if (!gl) fail('no WebGL2');
   }
   return shared;
 }

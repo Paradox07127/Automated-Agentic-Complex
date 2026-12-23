@@ -1,10 +1,11 @@
 import { useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
+import type { Note } from './hooks/useNote';
 import styles from './DeskPanel.module.css';
 
-/** A dark row: the ◇ lead, then on one line the label, the control and the reading at the right; `below`, a control that
- *  needs the row's whole width, goes on a second line. */
+/** A dark row: the label, the control and the reading at the right; `below`, a control that needs the row's whole width, goes on a
+ *  second line. */
 export function DeskRow({ label, value, below, children, ...rest }: { label: string; value?: ReactNode; below?: ReactNode; children?: ReactNode }
   & Omit<HTMLAttributes<HTMLDivElement>, 'children'>) {
   return (
@@ -29,33 +30,30 @@ interface ValueBoxProps {
   value: number;
   min: number;
   max: number;
-  unit?: string;
+  unit: string;
   /** Decimals shown and kept. */
   digits?: number;
-  /** A typed value, kept in `min`–`max`, on Enter or blur. */
   onCommit: (value: number) => void;
   /** For the panel's note line: a typed text that is no number, or a typed value the box took the limit for. */
-  onNote: (note: { kind: 'ok' | 'err'; text: string }) => void;
+  onNote: (note: Note) => void;
 }
 
 /** The row's reading as a box to type in; Enter or leaving it takes the value, kept in range; Esc puts the reading back. */
 export function ValueBox({ label, value, min, max, unit, digits = 0, onCommit, onNote }: ValueBoxProps) {
   const { t } = useTranslation('surfaces');
   const [draft, setDraft] = useState<string | null>(null);
-  const shown = value.toFixed(digits);
   const commit = () => {
-    const text = draft;
+    if (draft === null) return;
     setDraft(null);
-    if (text === null) return;
-    const n = Number(text);
-    if (text.trim() === '' || !Number.isFinite(n)) {
+    const n = Number(draft);
+    if (draft.trim() === '' || !Number.isFinite(n)) {
       onNote({ kind: 'err', text: t('valueBox.notNumber', { label, min: min.toFixed(digits), max: max.toFixed(digits) }) });
       return;
     }
     const typed = Number(n.toFixed(digits));
     const next = clamp(typed, min, max);
     if (next !== value) onCommit(next);
-    if (next !== typed) onNote({ kind: 'ok', text: t(next > typed ? 'valueBox.atMin' : 'valueBox.atMax', { label, value: next.toFixed(digits), unit: unit ?? '' }) });
+    if (next !== typed) onNote({ kind: 'ok', text: t(next > typed ? 'valueBox.atMin' : 'valueBox.atMax', { label, value: next.toFixed(digits), unit }) });
   };
   // Enter and Esc stay in the box: the page's own Enter and Esc finish or leave the overlay. The shell takes Esc before the page.
   const key = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -78,13 +76,21 @@ export function ValueBox({ label, value, min, max, unit, digits = 0, onCommit, o
         aria-valuemax={max}
         inputMode="decimal"
         autoComplete="off"
-        value={draft ?? shown}
+        value={draft ?? value.toFixed(digits)}
         onFocus={(e) => e.currentTarget.select()}
         onChange={(e) => setDraft(e.currentTarget.value)}
         onBlur={commit}
         onKeyDown={key}
       />
-      {unit && <small>{unit}</small>}
+      <small>{unit}</small>
     </label>
+  );
+}
+
+export function NoteLine({ note }: { note: Note | null }) {
+  return note && (
+    <p className={note.kind === 'err' ? styles.err : styles.note} role={note.kind === 'err' ? 'alert' : 'status'}>
+      {note.text}
+    </p>
   );
 }

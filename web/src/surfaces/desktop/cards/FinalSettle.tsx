@@ -1,18 +1,17 @@
-// The game's end as the game's final settle (终局结算): the game's name, the user's rank, the blessings and the deck they
-// ended with, their player card, and 前往大厅 (leave the table) and 再来一局 (a new game) at the lower right.
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
 import { useOverlayFocus } from '../../../ui/Dialog';
-import type { TableView } from './model';
+import type { SideView } from './model';
 import type { Seat } from './Settle';
 import { Avatar } from './Avatar';
 import { entryOf, isExtra, ItemIcon, TableCard } from './art';
 import { hud } from './gameUi';
 import styles from './FinalSettle.module.css';
 
-export function FinalSettle({ view, faces, user, winner, busy, onLobby, onAgain }: {
-  view: TableView;
+/** The game's end as the game's final settle (终局结算), over the whole screen. */
+export function FinalSettle({ me, faces, user, winner, busy, onLobby, onAgain }: {
+  me: SideView;
   faces: CardFaces | null;
   user: Seat;
   /** The game's winner; null for a tie. */
@@ -24,8 +23,6 @@ export function FinalSettle({ view, faces, user, winner, busy, onLobby, onAgain 
   const { t } = useTranslation('play');
   const ref = useRef<HTMLDivElement>(null);
   const trap = useOverlayFocus(ref, undefined);
-  const me = view.sides?.user;
-  if (!me) return null;
   const art = faces?.shop ?? null;
   const place = winner === null ? 'tie' : winner === 'character' ? 'second' : 'first';
   return (
@@ -48,7 +45,7 @@ export function FinalSettle({ view, faces, user, winner, busy, onLobby, onAgain 
           <h3>{t('final.relics')}</h3>
           <ul className={styles.relics}>
             {me.relics.map((id) => (
-              <li key={id} data-extra={isExtra(me.slotless, id) || undefined} title={entryOf(art, 'relic', id)?.name}>
+              <li key={id} data-extra={isExtra(me.slotless_relics, id) || undefined} title={entryOf(art, 'relic', id)?.name}>
                 <ItemIcon entry={entryOf(art, 'relic', id)} kind="relic" />
               </li>
             ))}
@@ -58,7 +55,7 @@ export function FinalSettle({ view, faces, user, winner, busy, onLobby, onAgain 
           <h3>{t('final.cards')}</h3>
           <div className={styles.deck}>
             <span className={styles.count}>
-              <b>{me.deckCount}</b>
+              <b>{me.deck.length}</b>
               <img src={hud('icon_info_13')} alt="" draggable={false} />
             </span>
             <span className={styles.cards}>
@@ -76,18 +73,14 @@ export function FinalSettle({ view, faces, user, winner, busy, onLobby, onAgain 
         </div>
       </section>
       <div className={styles.keys}>
-        <span className={styles.lobby}>
-          <button type="button" disabled={busy} aria-busy={busy || undefined} title={busy ? t('reason.busy') : undefined} onClick={onLobby}>
-            <img src={hud('icon_settlement_5')} alt="" draggable={false} />
-            <span>{t('final.lobby')}</span>
-          </button>
-        </span>
-        <span className={styles.again}>
-          <button type="button" disabled={busy} aria-busy={busy || undefined} title={busy ? t('reason.busy') : undefined} onClick={onAgain}>
-            <img src={hud('deco_card_game_hud_158')} alt="" draggable={false} />
-            <span>{t('final.again')}</span>
-          </button>
-        </span>
+        {([['lobby', onLobby, 'icon_settlement_5'], ['again', onAgain, 'deco_card_game_hud_158']] as const).map(([key, press, icon]) => (
+          <span key={key} className={styles[key]}>
+            <button type="button" disabled={busy} aria-busy={busy || undefined} title={busy ? t('reason.busy') : undefined} onClick={press}>
+              <img src={hud(icon)} alt="" draggable={false} />
+              <span>{t(`final.${key}`)}</span>
+            </button>
+          </span>
+        ))}
       </div>
     </div>
   );

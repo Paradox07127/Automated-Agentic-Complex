@@ -98,7 +98,7 @@ export function useRegions(ref: RefObject<HTMLElement | null>) {
     });
     // The panels' CSS places a card, or shows the bubble's hover row, by these too, without a resize.
     const moves = ['data-side', 'data-tip', 'data-mirror', 'data-tail', 'data-mode', 'data-open'];
-    mo.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-region', 'data-drag', 'data-glass', 'class', 'style', ...moves] });
+    mo.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: [...MARKS, 'class', 'style', ...moves] });
     window.addEventListener('resize', later);
     SETTLED.forEach((type) => root.addEventListener(type, settled));
     watch();

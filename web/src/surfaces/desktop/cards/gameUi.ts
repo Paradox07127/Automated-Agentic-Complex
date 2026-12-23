@@ -6,8 +6,7 @@ import { finiteNumber } from '../../../../../protocol/ui-bridge/values.mts';
 
 const ROOT = '/game-ui/cardtable/';
 
-/** The URL of `path` under game-ui/cardtable/. */
-export const gameUi = (path: string) => new URL(path, new URL(ROOT, window.location.href)).href;
+const gameUi = (path: string) => new URL(path, new URL(ROOT, window.location.href)).href;
 
 /** A HUD piece by its game sprite name. */
 export const hud = (name: string) => gameUi(`hud/${name}.png`);
@@ -19,20 +18,17 @@ const ENHS: readonly CardEnh[] = ['colorful', 'gold', 'rewind', 'kingdom'];
 type Doc = Record<string, unknown>;
 const isDoc = (v: unknown): v is Doc => typeof v === 'object' && v !== null && !Array.isArray(v);
 const image = (v: unknown) => (typeof v === 'string' && v !== '' ? gameUi(v) : null);
-const colour = (v: unknown) =>
-  Array.isArray(v) && v.length === 4 && v.every((n) => typeof n === 'number' && Number.isFinite(n)) ? (v as [number, number, number, number]) : null;
+const numbers = (v: unknown, n: number) => (Array.isArray(v) && v.length === n && v.every((x) => finiteNumber(x) !== null) ? (v as number[]) : null);
+const colour = (v: unknown) => numbers(v, 4) as [number, number, number, number] | null;
+const pair = (v: unknown) => numbers(v, 2) as [number, number] | null;
 
-function byRank(v: unknown): Record<string, string> | null {
-  const images = isDoc(v) ? RANKS.map((r) => image(v[r])) : [];
-  return images.length > 0 && images.every((p) => p !== null) ? Object.fromEntries(RANKS.map((r, i) => [r, images[i]!])) : null;
+/** `v`'s value for each of `keys`; null when one does not read. */
+function record<K extends string, T>(v: unknown, keys: readonly K[], read: (v: unknown) => T | null): Record<K, T> | null {
+  if (!isDoc(v)) return null;
+  const values = keys.map((k) => [k, read(v[k])] as const);
+  return values.every(([, x]) => x !== null) ? (Object.fromEntries(values) as Record<K, T>) : null;
 }
-
-function bySuit<T>(v: unknown, read: (v: unknown) => T | null): Record<CardSuit, T> | null {
-  const values = isDoc(v) ? SUITS.map((s) => read(v[s])) : [];
-  return values.length > 0 && values.every((x) => x !== null) ? (Object.fromEntries(SUITS.map((s, i) => [s, values[i]!])) as Record<CardSuit, T>) : null;
-}
-
-const pair = (v: unknown) => (Array.isArray(v) && v.length === 2 && v.every((n) => finiteNumber(n) !== null) ? (v as [number, number]) : null);
+const byRank = (v: unknown) => record(v, RANKS, image);
 
 /** A texture property's scale and offset as [sx, sy, ox, oy]; null where either does not read. */
 function st(m: Doc): [number, number, number, number] | null {
@@ -75,10 +71,10 @@ function cardStyles(v: unknown, face: string, ranks: Set<string>): Partial<Recor
 }
 
 /** face2d.json as the page draws it; null with a part that does not read. */
-export function readFace2d(f: unknown): Omit<CardFaces, 'shop'> | null {
+function readFace2d(f: unknown): Omit<CardFaces, 'shop'> | null {
   if (!isDoc(f)) return null;
-  const size = Array.isArray(f.size) && f.size.length === 2 && f.size.every((n) => typeof n === 'number' && n > 0) ? (f.size as [number, number]) : null;
-  const face = image(f.face), back = image(f.back), rank = byRank(f.rank), suit = bySuit(f.suit, byRank), rankColor = bySuit(f.rank_color, colour);
+  const size = pair(f.size), face = image(f.face), back = image(f.back), rank = byRank(f.rank);
+  const suit = record(f.suit, SUITS, byRank), rankColor = record(f.rank_color, SUITS, colour);
   if (!size || !face || !back || !rank || !suit || !rankColor) return null;
   const enh = cardStyles(f.styles, face, new Set(Object.values(rank)));
   return { size, face, back, rank, suit, rankColor, ...(enh && { enh }) };
@@ -113,11 +109,7 @@ function readCatalogue(doc: unknown): ShopArt | null {
   };
 }
 
-const json = (path: string) =>
-  fetch(gameUi(path)).then(
-    (r) => (r.ok ? (r.json() as Promise<unknown>).catch(() => null) : null),
-    () => null,
-  );
+const json = (path: string) => fetch(gameUi(path)).then((r) => (r.ok ? (r.json() as Promise<unknown>) : null)).catch(() => null);
 
 /** The game's cards and shop catalogue: `faces` null until they read; `missing` once face2d.json did not read, when no card
  *  face can be shown. */

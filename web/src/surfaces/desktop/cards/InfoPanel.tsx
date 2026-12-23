@@ -1,15 +1,11 @@
-// A seat's player info (玩家信息), opened from its name plate as the game's TAB panel: the player card and, in the cyan block,
-// carrots, gold, points in their ring over the cap and extra points with the settle's rule; at the right three tabs, the
-// blessings (regular over the slots, extra ones counted apart), the hand, and the deck by suit with what this round drew and
-// threw away. Both seats' are public, as in the game.
+// A seat's player info (玩家信息), opened from its name plate as the game's TAB panel. Both seats' are public, as in the game.
 import { useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
 import { useOverlayFocus } from '../../../ui/Dialog';
-import type { Suit } from './api';
+import type { Suit, WireCard } from './api';
 import type { SideView } from './model';
 import type { Seat } from './Settle';
-import { roundMarks } from './shop';
 import { Avatar } from './Avatar';
 import { Coin, entryOf, isExtra, ItemIcon, SuitFigure, TableCard } from './art';
 import { hud } from './gameUi';
@@ -29,9 +25,8 @@ export function InfoPanel({ side, seat, maxHp, faces, initialTab = 'relics', onC
   const ref = useRef<HTMLElement>(null);
   const trap = useOverlayFocus(ref, onClose);
   const art = faces?.shop ?? null;
-  const regular = side.relics.filter((id) => !isExtra(side.slotless, id));
+  const regular = side.relics.filter((id) => !isExtra(side.slotless_relics, id));
   const extra = side.relics.length - regular.length;
-  const ring = Math.max(0, Math.min(1, side.cap > 0 ? side.points / side.cap : 0));
   return (
     // The panel covers the scrim: a click on neither its controls nor its content closes it.
     <div className={styles.scrim} data-region onClick={(e) => (e.target === e.currentTarget || e.target === ref.current) && onClose()}>
@@ -65,13 +60,13 @@ export function InfoPanel({ side, seat, maxHp, faces, initialTab = 'relics', onC
               <div data-cell="gold">
                 <dt>{t('info.gold')}</dt>
                 <dd>
-                  <b>{side.gold ?? 0}</b>
+                  <b>{side.gold}</b>
                   <Coin />
                 </dd>
               </div>
               <div data-cell="points">
                 <dt>{t('info.points')}</dt>
-                <dd className={styles.ring} style={{ '--ring': `${ring * 360}deg` } as CSSProperties}>
+                <dd className={styles.ring} style={{ '--ring': `${Math.min(1, side.points / side.cap) * 360}deg` } as CSSProperties}>
                   <b>{side.points}</b>
                   <small>
                     /{side.cap} {t('info.cap')}
@@ -107,7 +102,7 @@ export function InfoPanel({ side, seat, maxHp, faces, initialTab = 'relics', onC
                 <p className={styles.chips}>
                   <span>
                     <img src={hud('icon_info_10')} alt="" draggable={false} />
-                    {t('info.slots', { n: regular.length, max: side.relicSlots })}
+                    {t('info.slots', { n: regular.length, max: side.relic_slots })}
                   </span>
                   {extra > 0 && (
                     <span>
@@ -129,7 +124,7 @@ export function InfoPanel({ side, seat, maxHp, faces, initialTab = 'relics', onC
                           </span>
                           <span>
                             <b>
-                              {isExtra(side.slotless, id) &&<img src={hud('icon_shopmain_16')} alt={t('shop.extraRelic')} draggable={false} />}
+                              {isExtra(side.slotless_relics, id) && <img src={hud('icon_shopmain_16')} alt={t('shop.extraRelic')} draggable={false} />}
                               {e?.name ?? t('shop.kind.relic')}
                             </b>
                             {e?.desc && <span>{e.desc}</span>}
@@ -146,11 +141,11 @@ export function InfoPanel({ side, seat, maxHp, faces, initialTab = 'relics', onC
                 <p className={styles.chips}>
                   <span>{t('info.handNow')}</span>
                 </p>
-                {side.cards.length === 0 ? (
+                {side.hand.length === 0 ? (
                   <p className={styles.none}>{t('info.noHand')}</p>
                 ) : (
                   <div className={styles.hand}>
-                    {side.cards.map((c, i) => (
+                    {side.hand.map((c, i) => (
                       <span key={i}>
                         <TableCard card={c} faces={faces} />
                       </span>
@@ -167,23 +162,34 @@ export function InfoPanel({ side, seat, maxHp, faces, initialTab = 'relics', onC
   );
 }
 
-/** The deck tab: the total, then a row per suit with its figure, its count and its cards, the ones this round drew under the
- *  game's hand and the ones it threw away under its bin; the legend under them. */
+/** What this round did to each of `cards` (deck cards of `side`): drawn when it is in the hand, thrown when it is neither there
+ *  nor among the cards left. */
+function roundMarks(cards: WireCard[], side: SideView): ('drawn' | 'thrown' | null)[] {
+  const key = (c: WireCard) => `${c.rank}/${c.suit}/${c.enh ?? ''}/${c.temp ? 1 : 0}`;
+  const held = side.hand.map(key), left = side.remaining.map(key);
+  const take = (list: string[], k: string) => {
+    const at = list.indexOf(k);
+    if (at >= 0) list.splice(at, 1);
+    return at >= 0;
+  };
+  return cards.map((c) => (take(held, key(c)) ? 'drawn' : take(left, key(c)) ? null : 'thrown'));
+}
+
+/** The deck by suit, the cards this round drew under the game's hand and the ones it threw away under its bin. */
 function Deck({ side, faces }: { side: SideView; faces: CardFaces | null }) {
   const { t } = useTranslation('play');
-  const thrownKnown = side.pile != null;
   return (
     <>
       <p className={styles.chips}>
         <span>
           <img src={hud('icon_info_13')} alt="" draggable={false} />
-          {t('info.deckCount', { n: side.deckCount })}
+          {t('info.deckCount', { n: side.deck.length })}
         </span>
       </p>
       <ul className={styles.suits}>
         {SUIT_ROWS.map((suit) => {
           const cards = side.deck.filter((c) => c.suit === suit).sort((a, b) => a.rank - b.rank);
-          const marks = roundMarks(cards, side.cards, side.pile);
+          const marks = roundMarks(cards, side);
           const temp = cards.filter((c) => c.temp).length;
           return (
             <li key={suit} data-suit={suit}>
@@ -209,12 +215,10 @@ function Deck({ side, faces }: { side: SideView; faces: CardFaces | null }) {
           <img src={hud('icon_info_24')} alt="" draggable={false} />
           {t('info.drawn')}
         </span>
-        {thrownKnown && (
-          <span>
-            <img src={hud('icon_info_17')} alt="" draggable={false} />
-            {t('info.thrown')}
-          </span>
-        )}
+        <span>
+          <img src={hud('icon_info_17')} alt="" draggable={false} />
+          {t('info.thrown')}
+        </span>
       </p>
     </>
   );

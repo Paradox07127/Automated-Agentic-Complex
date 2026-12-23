@@ -23,10 +23,7 @@ export function usePlans(on: boolean): Record<string, Steps> {
     return getBridge().feed.subscribe(
       (e) => {
         if (e.event !== 'plan') return;
-        const o = JSON.parse(e.data) as { run_id?: unknown; title?: unknown; steps?: unknown };
-        if (typeof o.run_id !== 'string' || !Array.isArray(o.steps)) return;
-        const run = o.run_id;
-        const next: Steps = { title: typeof o.title === 'string' ? o.title : null, steps: o.steps as Steps['steps'] };
+        const { run_id: run, ...next } = JSON.parse(e.data) as Steps & { run_id: string };
         setPlans((p) => Object.fromEntries([...Object.entries(p).filter(([k]) => k !== run), [run, next] as const].slice(-PLANS_KEPT)));
       },
       () => setPlans({}),
@@ -48,8 +45,8 @@ export function TaskTrack({ view, on, plans }: { view: PresenceView; on: boolean
   const title = plan?.title ?? run.title;
   if (!title) return null;
   // The step she is on as 任务 marks it; a plan may skip ahead of a step still pending.
-  const cur = plan ? plan.steps.findIndex((s) => s.status === 'waiting' || s.status === 'in_progress') : -1;
-  const at = cur >= 0 ? cur : plan ? plan.steps.findIndex((s) => s.status !== 'completed') : -1;
+  const steps = plan?.steps ?? [];
+  const step = steps.find((s) => s.status === 'waiting' || s.status === 'in_progress') ?? steps.find((s) => s.status !== 'completed');
   const questions = view.pending.questions;
   return (
     <div className={styles.track} data-track="" data-region="">
@@ -57,8 +54,8 @@ export function TaskTrack({ view, on, plans }: { view: PresenceView; on: boolean
         <TrackNote
           tag={t('track.tag')}
           title={title}
-          step={at >= 0 ? plan!.steps[at]!.text : undefined}
-          count={at >= 0 ? `${at + 1}/${plan!.steps.length}` : undefined}
+          step={step?.text}
+          count={step && `${steps.indexOf(step) + 1}/${steps.length}`}
           need={questions === 0 ? undefined : questions === 1 ? t('track.needOne') : t('track.needMany', { n: questions })}
         />
       </button>

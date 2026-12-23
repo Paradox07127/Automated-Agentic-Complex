@@ -1,19 +1,16 @@
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type CardFaces, type CardsSeat } from '../../bridge';
-import { AgentdCallError } from '../../bridge/agentd';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
-import { bridgeFailure, failureText } from '../../domain/errorText';
+import { bridgeFailure } from '../../domain/errorText';
 import { Btn } from '../../ui/Btn';
 import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
 import { useCountdown } from '../../ui/useCountdown';
-import { actOn, leaveGame, readTable, shopOn, startGame, type ShopAction, type WireGame, type WireTable, type Who } from './cards/api';
+import { actOn, leaveGame, readTable, shopOn, startGame, TABLE_EVENT, type ShopAction, type WireGame, type WireTable, type Who } from './cards/api';
 import { hud, useCardArt } from './cards/gameUi';
-import { useTableChanges } from './cards/live';
-import { ACTION_OF, tableView, type Key, type KeyView, type Mark, type SideView, type TableView } from './cards/model';
-import { tableOf } from './cards/table';
-import { stepFailure } from './cards/usePlayTable';
+import { tableView, type Key, type KeyView, type Mark, type SideView, type TableView } from './cards/model';
+import { tableStyle } from './cards/table';
 import { EffectReport } from './cards/EffectReport';
 import { InfoPanel, type Tab } from './cards/InfoPanel';
 import { Pending } from './cards/Pending';
@@ -25,19 +22,19 @@ import { cardLabel } from './cards/art';
 import { GameCardBack, GameCardFace } from './GameCard';
 import { useOut } from './hooks/useOut';
 import { useRegions } from './hooks/useRegions';
+import { reasonText } from './reason';
 import styles from './CardsRoot.module.css';
 
-/** A key of the table, leave, or a shop step (`buy`, `refresh`, `finish`, `lock-<slot>`, `pick`). */
-type Busy = Key | 'leave' | string | null;
-
-/** The table read on open and again at each step agentd announces on /feed (its own as well); each step's reply replaces
- *  it, a failed step says why and reads it again. An answer to a request older than the latest one is dropped. */
+/** The table read on open and again at each step agentd announces on /feed, its own (a choice timed out, her lone turn) as well;
+ *  each step's reply replaces it, a failed step says why and reads it again. An answer to a request older than the latest one is
+ *  dropped. */
 function useTable() {
   const { t } = useTranslation('play');
   const [game, setGame] = useState<WireGame | null>(null);
   const [read, setRead] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const [busy, setBusy] = useState<Busy>(null);
+  /** The step whose request is out: a key, `leave`, `retry` or a shop step. */
+  const [busy, setBusy] = useState<string | null>(null);
   const running = useRef(false);
   const asked = useRef(0);
   // The failure on screen is a read's, which the next read that succeeds clears; a step's stays.
@@ -50,21 +47,20 @@ function useTable() {
       if (mine !== asked.current) return;
       setGame(table.game);
       setRead(true);
-      if (readFailed.current) {
-        readFailed.current = false;
-        setFailure(null);
-      }
+      if (readFailed.current) setFailure(null);
+      readFailed.current = false;
     } catch (e) {
       if (mine !== asked.current) return;
-      const reason = failureText(e instanceof AgentdCallError ? e : { status: 0, ...bridgeFailure(e) }).text;
       readFailed.current = true;
-      setFailure(t('error.read', { reason }));
+      setFailure(t('error.read', { reason: reasonText(e) }));
     }
   }, [t]);
-  useEffect(() => void reread(), [reread]);
-  useTableChanges(() => void reread());
+  useEffect(() => {
+    void reread();
+    return getBridge().feed.subscribe((e) => e.event === TABLE_EVENT && void reread(), () => void reread());
+  }, [reread]);
 
-  const run = async (key: Busy, call: () => Promise<WireTable>) => {
+  const run = async (key: string, call: () => Promise<WireTable>) => {
     if (running.current) return;
     running.current = true;
     setBusy(key);
@@ -76,17 +72,15 @@ function useTable() {
       setRead(true);
     } catch (e) {
       readFailed.current = false;
-      setFailure(stepFailure(e));
+      const { code } = bridgeFailure(e);
+      setFailure(code === 'no_game' ? t('error.noGame') : code === 'illegal_action' ? t('error.illegal') : t('error.other', { reason: reasonText(e) }));
       void reread();
     } finally {
       running.current = false;
       setBusy(null);
     }
   };
-  const press = (key: Key) => {
-    const action = ACTION_OF[key];
-    void run(key, action ? () => actOn(action) : startGame);
-  };
+  const press = (key: Key) => void run(key, key === 'start' || key === 'again' ? startGame : () => actOn(key));
   const shop = (body: ShopAction, key: string) => void run(key, () => shopOn(body));
   const retry = () => {
     if (running.current) return;
@@ -99,23 +93,21 @@ function useTable() {
   return { game, read, failure, stale, busy, press, shop, retry, leave: () => void run('leave', leaveGame) };
 }
 
-/** Her name, head and portrait from the character list, read again when the current character changes; this overlay gets no
+/** Her seat's name, head and portrait from the character list, read again when the current character changes; this overlay gets no
  *  desktop state. */
-function useHer(): { name: string; head?: string | undefined; portrait?: string | undefined } | null {
+function useHer(): Seat | null {
   const [runtime] = useRuntimeSnapshot();
   const current = runtime?.character.current;
-  const [her, setHer] = useState<{ name: string; head?: string | undefined; portrait?: string | undefined } | null>(null);
+  const [her, setHer] = useState<Seat | null>(null);
   useEffect(() => {
     let alive = true;
-    getBridge()
-      .character.list()
-      .then(
-        (list) => {
-          const c = list.find((e) => e.active);
-          if (alive) setHer(c ? { name: c.name, head: c.head, portrait: c.portrait } : null);
-        },
-        (e: unknown) => console.error('cards: character list failed', e),
-      );
+    getBridge().character.list().then(
+      (list) => {
+        const c = list.find((e) => e.active);
+        if (alive) setHer(c ? { name: c.name, head: c.head, theme: c.portrait } : null);
+      },
+      (e: unknown) => console.error('cards: character list failed', e),
+    );
     return () => {
       alive = false;
     };
@@ -150,25 +142,10 @@ function usePage() {
   return page;
 }
 
-/** The HUD laid over her table (`tableOf`); over the bottom of the screen until native says where she sits. */
-function tableStyle(seat: CardsSeat | null, page: { width: number; height: number }): CSSProperties {
-  if (!seat) return {};
-  const b = tableOf(seat, page);
-  return {
-    '--t': `${b.unit}px`, '--tl': `${b.left}px`, '--tt': `${b.top}px`, '--tw': `${b.width}px`, '--mid': `${b.mid}px`, '--fan': `${b.fan}px`,
-    '--hand': `${b.hand}px`, '--her-x': `${b.herX}px`, '--her-y': `${b.herY}px`,
-  } as CSSProperties;
-}
-
 /** `stack.html#/cards`: 和角色打牌 over her table, which the renderer draws under her in the lower middle of the screen with
- *  the desktop on both sides, laid out as the game's table HUD sized to the table. Over the table's top left the leave key,
- *  the round and what it costs to lose it, with what happened under them; the user's gold over its top right. The user's
- *  hand is held as a fan at the bottom middle with their points left of it and their seconds left and HP right of it; her
- *  name, points and HP hang right of her head (`cards.onSeat`), and each side's bust, 21 or stand shows as a bubble over its
- *  cards. 停牌 is the blue key at the table's lower left, the other key the yellow one at its lower right. A settled round
- *  shows its summary until agentd moves on; between rounds the shop covers the table until the user is done, and a choice agentd waits for opens
- *  over everything. The user's relics report at the top left as they fire. A seat's plate opens its details. Only the keys
- *  and plates take the pointer. */
+ *  the desktop on both sides, laid out as the game's table HUD sized to the table. A settled round shows its summary until agentd
+ *  moves on; between rounds the shop covers the table until the user is done, and a choice agentd waits for opens over
+ *  everything. Only the keys and plates take the pointer. */
 export function CardsRoot() {
   const { t } = useTranslation(['play', 'common']);
   const ref = useRef<HTMLDivElement>(null);
@@ -177,10 +154,9 @@ export function CardsRoot() {
   useEffect(() => getBridge().cards.onSeat(setSeat), []);
   const page = usePage();
   const { faces, missing } = useCardArt();
-  const found = useHer();
-  const her = { name: found?.name ?? t('side.character'), head: found?.head };
+  const her = useHer() ?? { name: t('side.character') };
   const name = her.name;
-  const seats: Record<Who, Seat> = { user: { name: t('side.user') }, character: { name, head: found?.head, theme: found?.portrait } };
+  const seats: Record<Who, Seat> = { user: { name: t('side.user') }, character: her };
   // agentd gives the user the whole choice time again at each step, often the same seconds as the table before.
   const left = useCountdown(wholeSeconds(game?.choice_left_s), true, game);
   const shopLeft = useCountdown(wholeSeconds(game?.shop_left_s));
@@ -198,16 +174,15 @@ export function CardsRoot() {
   useRegions(ref);
   const user = v.sides?.user;
   const herSide = v.sides?.character;
-  const shopping = game != null && v.phase === 'shop' && user != null && !user.ready && game.shop != null;
+  const shelf = user?.ready ? null : game?.shop;
   // agentd ends the last round's summary; then the game's result shows.
   const final = v.phase === 'over' && game?.settle_left_s == null;
   const count = game?.settle_count_s ?? null;
   const infoSide = info && v.sides?.[info.who];
   // Under an open dialog the table and the shop take no focus and no clicks.
-  const covered = (v.pending != null && user != null) || infoSide != null || leaving;
-  const clock = v.phase === 'turn' || v.phase === 'shop' ? (v.phase === 'shop' ? shopLeft : left) : null;
-  const main = v.keys.find((k) => k.key !== 'stand');
-  const stand = useOut(v.keys.find((k) => k.key === 'stand'), OUT_MS);
+  const covered = v.pending != null || infoSide != null || leaving;
+  const clock = v.phase === 'shop' ? shopLeft : left;
+  const stand = useOut(v.stand, OUT_MS);
   const keyOf = (k: KeyView, out = false) => (
     <TableKey
       key={k.key}
@@ -216,19 +191,19 @@ export function CardsRoot() {
       state={out ? 'out' : busy === k.key ? 'choice' : busy != null ? 'notSelect' : !read || !k.enabled ? 'empty' : 'normal'}
       reason={busy != null || !read ? t('reason.busy') : t('reason.notNow')}
       onPress={() => press(k.key)}
-      tip={k.key === 'hit' && user ? <PickTip tip={user.tip} /> : null}
+      tip={k.key === 'hit' && user ? <PickTip side={user} /> : null}
     >
       {t(`key.${k.key}`)}
     </TableKey>
   );
   return (
     <div ref={ref} className={styles.root} style={BACKDROP_STYLE} data-surface-root="cards" data-theme="dark" data-phase={v.phase} data-status={v.status} data-art={missing ? 'missing' : undefined}>
-      {!shopping && !final && (
-        <section className={styles.hud} aria-label={t('aria.table')} style={tableStyle(seat, page)} inert={covered || undefined}>
+      {!shelf && !final && (
+        <section className={styles.hud} aria-label={t('aria.table')} style={seat ? tableStyle(seat, page) : undefined} inert={covered || undefined}>
           {!failure || !stale ? (
-            // The main key first: it leads the tab order, as it did beside 停牌.
+            // The main key first: it leads the tab order.
             <>
-              {main && keyOf(main)}
+              {v.main && keyOf(v.main)}
               {stand.shown && keyOf(stand.shown, stand.out)}
             </>
           ) : (
@@ -244,16 +219,16 @@ export function CardsRoot() {
             )}
             <Status v={v} failure={v.pending ? null : failure} missing={missing} />
           </div>
-          {user?.gold != null && <Gold gold={user.gold} delta={user.goldDelta} />}
+          {user && <Gold gold={user.gold} delta={user.goldDelta} />}
           {user && (
             <div className={styles.mine} role="group" aria-label={t('aria.side', { name: t('side.user'), points: user.points })} data-who="user">
               <Points side={user} />
               <Fan side={user} round={v.round} faces={faces} missing={missing} />
               {missing && <p className={styles.artMissing}>{t('artMissing')}</p>}
-              {user.marks[0] && <Bubble state={user.marks[0]} cap={user.cap} />}
-              {clock != null && <Countdown left={clock} />}
+              {user.mark && <Bubble state={user.mark} cap={user.cap} />}
+              {(v.phase === 'turn' || v.phase === 'shop') && clock != null && <Countdown left={clock} />}
               <span className={styles.row}>
-                <Dealer side={user} />
+                {game?.dealer === 'user' && <Dealer />}
                 <span className={styles.emblem}>
                   <button type="button" data-region aria-label={t('aria.plate', { name: t('side.user') })} onClick={() => setInfo({ who: 'user' })}>
                     <img src={hud('deco_card_game_hud_228')} alt="" draggable={false} />
@@ -272,10 +247,10 @@ export function CardsRoot() {
                   <Avatar src={her.head} className={styles.head} />
                 </button>
               </span>
-              {v.phase === 'shop' ? <Bubble state={herSide.ready ? 'ready' : 'wait'} cap={herSide.cap} /> : herSide.marks[0] && <Bubble state={herSide.marks[0]} cap={herSide.cap} />}
+              {v.phase === 'shop' ? <Bubble state={herSide.ready ? 'ready' : 'wait'} cap={herSide.cap} /> : herSide.mark && <Bubble state={herSide.mark} cap={herSide.cap} />}
               <Points side={herSide} />
               <span className={styles.row}>
-                <Dealer side={herSide} />
+                {game?.dealer === 'character' && <Dealer />}
                 <span className={styles.emblem}>
                   <img src={hud('deco_card_game_hud_228')} alt="" draggable={false} />
                 </span>
@@ -285,21 +260,22 @@ export function CardsRoot() {
           )}
         </section>
       )}
-      {v.phase === 'round' && <Settle view={v} faces={faces} seats={seats} next={game?.shop_s != null ? 'shop' : null} left={settleLeft} count={count} />}
-      {v.phase === 'over' && !final && <Settle view={v} faces={faces} seats={seats} next="over" left={settleLeft} count={count} />}
-      {final && (
-        <FinalSettle view={v} faces={faces} user={seats.user} winner={game?.winner ?? null} busy={busy != null} onLobby={leave} onAgain={() => press('again')} />
+      {(v.phase === 'round' || (v.phase === 'over' && !final)) && (
+        <Settle view={v} faces={faces} seats={seats} next={v.phase === 'over' ? 'over' : game?.shop_s != null ? 'shop' : null} left={settleLeft} count={count} />
       )}
-      {shopping && (
-        <ShopPanel game={game} view={v} faces={faces} seats={seats} left={shopLeft} busy={busy} onShop={shop} onLeave={() => setAsking(true)} onInfo={(who, tab) => setInfo({ who, tab })} inert={covered} />
+      {final && user && (
+        <FinalSettle me={user} faces={faces} user={seats.user} winner={game?.winner ?? null} busy={busy != null} onLobby={leave} onAgain={() => press('again')} />
       )}
-      {!final && <EffectReport game={game} art={faces?.shop ?? null} held={v.pending != null && user != null} />}
+      {shelf && v.sides && (
+        <ShopPanel shop={shelf} round={v.round} maxHp={v.maxHp} sides={v.sides} faces={faces} seats={seats} left={shopLeft} busy={busy} onShop={shop} onLeave={() => setAsking(true)} onInfo={(who, tab) => setInfo({ who, tab })} inert={covered} />
+      )}
+      {!final && <EffectReport game={game} art={faces?.shop ?? null} held={v.pending != null} />}
       {v.pending && user && (
         <Pending
           pending={v.pending}
           deck={user.deck}
           faces={faces}
-          left={v.phase === 'shop' ? shopLeft : left}
+          left={clock}
           busy={busy != null}
           onPick={(choice) => shop({ action: 'pick', choice }, 'pick')}
         />
@@ -336,7 +312,7 @@ export function CardsRoot() {
           </Dialog>
         </div>
       )}
-      {failure && (shopping || final || v.pending) && (
+      {failure && (shelf || final || v.pending) && (
         <p className={styles.shopFailure} role="status" data-tone="warn">
           {failure}
         </p>
@@ -350,15 +326,13 @@ export function CardsRoot() {
  *  frame and hand) shows under the pointer, on keyboard focus and with `choice`. */
 type KeyState = 'normal' | 'choice' | 'notSelect' | 'empty' | 'out';
 
-/** One of the table's keys, built as the game's bar: an end strip outside its inner end, the colour block, the dark stripe
- *  (the yellow key), the light that comes up under the pointer and when pressed, and the select frame with the hand. 停牌 is
- *  the blue bar at the table's lower left, the others the yellow bar at its lower right (抽牌 with the game's looping draw
- *  icon and the bust chance over it), leave the white plate over its top left. A key that cannot be pressed says why. */
+/** One of the table's keys, built as the game's bar: 停牌 the blue one at the table's lower left, `go` the yellow one at its lower
+ *  right, leave the white plate over its top left. A key that cannot be pressed says why. */
 function TableKey({ tone, name, state, reason, onPress, children, tip }: {
   tone: 'stand' | 'go' | 'leave';
   name: string;
   state: KeyState;
-  reason?: string;
+  reason: string;
   onPress: () => void;
   children: string;
   tip?: ReactNode;
@@ -366,8 +340,7 @@ function TableKey({ tone, name, state, reason, onPress, children, tip }: {
   const reasonId = useId();
   const out = state === 'out';
   const disabled = state === 'empty' || state === 'notSelect';
-  const icon =
-    tone === 'leave' ? 'deco_mainhud_exit_icon' : tone === 'stand' ? 'deco_card_game_hud_14' : null;
+  const icon = tone === 'leave' ? 'deco_mainhud_exit_icon' : tone === 'stand' ? 'deco_card_game_hud_14' : null;
   return (
     <span className={styles.key} data-tone={tone} data-state={state} aria-hidden={out || undefined} inert={out || undefined}>
       {!out && tip}
@@ -377,7 +350,7 @@ function TableKey({ tone, name, state, reason, onPress, children, tip }: {
         data-region={out ? undefined : ''}
         aria-disabled={disabled || undefined}
         aria-busy={state === 'choice' || undefined}
-        aria-describedby={disabled && reason ? reasonId : undefined}
+        aria-describedby={disabled ? reasonId : undefined}
         title={disabled ? reason : undefined}
         onClick={() => {
           if (state === 'normal') onPress();
@@ -402,7 +375,7 @@ function TableKey({ tone, name, state, reason, onPress, children, tip }: {
         )}
         <span className={styles.keyLabel}>{children}</span>
       </button>
-      {disabled && reason && (
+      {disabled && (
         <span id={reasonId} hidden>
           {reason}
         </span>
@@ -428,18 +401,16 @@ function DrawLoop() {
   );
 }
 
-/** Over 抽牌: the chance the next card busts, low, middle or high, as the game's tip (relics not counted, as it says); 牌库已耗尽 or
- *  手牌已满 in its place. Nothing when agentd sends no tip. */
-function PickTip({ tip }: { tip: SideView['tip'] }) {
+/** Over 抽牌: the chance the next card busts, relics not counted, or why there is none to draw. */
+function PickTip({ side: { pick_tip: tip, bust_pct: pct } }: { side: SideView }) {
   const { t } = useTranslation('play');
-  if (!tip) return null;
-  if (tip.kind !== 'bust')
+  if (tip !== 'bust')
     return (
-      <span className={styles.tips} data-tip={tip.kind}>
-        {t(tip.kind === 'full' ? 'tip.full' : 'tip.noCards')}
+      <span className={styles.tips} data-tip={tip}>
+        {t(tip === 'full' ? 'tip.full' : 'tip.noCards')}
       </span>
     );
-  const level = tip.pct < 30 ? 'low' : tip.pct < 60 ? 'mid' : 'high';
+  const level = pct < 30 ? 'low' : pct < 60 ? 'mid' : 'high';
   return (
     <span className={styles.tips} data-tip="bust" data-level={level}>
       <span className={styles.tipsIcon} aria-hidden="true">
@@ -449,7 +420,7 @@ function PickTip({ tip }: { tip: SideView['tip'] }) {
         <b>{t('tip.bust')}</b>
         <small>{t('tip.blessing')}</small>
       </span>
-      <b className={styles.tipsPct}>{t('tip.pct', { n: tip.pct })}</b>
+      <b className={styles.tipsPct}>{t('tip.pct', { n: pct })}</b>
     </span>
   );
 }
@@ -508,10 +479,9 @@ function Countdown({ left }: { left: number }) {
   );
 }
 
-/** 先手: the game's yellow flag chip by the side that reveals first this round. */
-function Dealer({ side }: { side: SideView }) {
+/** 先手: by the side that reveals first this round. */
+function Dealer() {
   const { t } = useTranslation('play');
-  if (!side.dealer) return null;
   return (
     <span className={styles.flag} role="img" aria-label={t('dealer')}>
       <img src={hud('deco_card_game_hud_222')} alt="" draggable={false} />
@@ -520,8 +490,7 @@ function Dealer({ side }: { side: SideView }) {
   );
 }
 
-/** What a side's hand came to, or in the shop whether she is done choosing, as the game's state bubble over the cards: its
- *  shadow, its plate and rim in the state's colour, the state's icon. */
+/** What a side's hand came to, or in the shop whether she is done choosing, as the game's state bubble over the cards. */
 const BUBBLE: Readonly<Record<Mark | 'ready' | 'wait', string>> = {
   bust: 'deco_card_game_hud_254',
   stood: 'deco_card_game_hud_255',
@@ -543,16 +512,13 @@ function Bubble({ state, cap }: { state: Mark | 'ready' | 'wait'; cap: number })
   );
 }
 
-/** A side's points on the game's score plate: its light round it, the fill rising towards this round's cap, all lit at the
- *  cap and pink past it (each state comes in with its own flash), the extra points the settle adds on the tag at its corner,
- *  the cap under it. */
+/** A side's points on the game's score plate, the fill rising towards this round's cap. */
 function Points({ side }: { side: SideView }) {
   const { t } = useTranslation('play');
-  const fill = Math.max(0, Math.min(1, side.cap > 0 ? side.points / side.cap : 0));
-  const state = side.marks.includes('bust') ? 'bust' : side.points === side.cap ? 'full' : 'normal';
+  const state = side.mark === 'bust' ? 'bust' : side.points === side.cap ? 'full' : 'normal';
   return (
     <span className={styles.score} data-point={state}>
-      <span className={styles.scoreBox} style={{ '--score-fill': `${fill * 100}%` } as CSSProperties}>
+      <span className={styles.scoreBox} style={{ '--score-fill': `${Math.min(1, side.points / side.cap) * 100}%` } as CSSProperties}>
         <span className={styles.scoreGlow} data-layer="glow" aria-hidden="true" />
         <span key={state} className={styles.scoreFill} />
         {state === 'full' && <span className={styles.scoreBurst} aria-hidden="true" />}
@@ -588,18 +554,17 @@ function Gold({ gold, delta }: { gold: number; delta: number }) {
   );
 }
 
-/** The user's cards held as a fan about a point under the screen's edge, always the game's 2D cards (an enhanced card in its
- *  enhance's look); a dealt card comes down from the table and turns over. Nothing in the slots until the art reads, and
- *  each card's name in words when the app has no card art (the page says so). */
+/** The user's cards held as a fan about a point under the screen's edge; a dealt card comes down from the table and turns over.
+ *  Nothing in the slots until the art reads, and each card's name in words when the app has no card art. */
 function Fan({ side, round, faces, missing }: { side: SideView; round: number; faces: CardFaces | null; missing: boolean }) {
   const { t } = useTranslation('play');
-  const n = side.cards.length;
+  const n = side.hand.length;
   const first = n - side.fresh;
   // Spread narrows as the hand grows, so six cards stay as wide as four would.
   const step = n > 1 ? Math.min(9, 34 / (n - 1)) : 0;
   return (
     <ol className={styles.fan} aria-label={t('aria.handUser')}>
-      {side.cards.map((c, i) => {
+      {side.hand.map((c, i) => {
         const label = cardLabel(c, faces);
         return (
           <li

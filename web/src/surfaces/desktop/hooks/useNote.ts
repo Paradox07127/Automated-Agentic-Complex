@@ -1,12 +1,19 @@
 import { useEffect, useState } from 'react';
 
-/** An overlay's one-line note; a note of kind `fades` clears itself after `ms`. */
-export function useNote<Kind extends string>(fades: Kind, ms: number) {
-  const [note, setNote] = useState<{ kind: Kind; text: string } | null>(null);
+const OK_MS = 2500;
+
+export interface Note {
+  kind: 'ok' | 'err';
+  text: string;
+}
+
+/** An overlay's one-line note; an `ok` one clears itself. */
+export function useNote() {
+  const [note, setNote] = useState<Note | null>(null);
   useEffect(() => {
-    if (note?.kind !== fades) return;
-    const timer = setTimeout(() => setNote(null), ms);
+    if (note?.kind !== 'ok') return;
+    const timer = setTimeout(() => setNote(null), OK_MS);
     return () => clearTimeout(timer);
-  }, [note, fades, ms]);
+  }, [note]);
   return [note, setNote] as const;
 }

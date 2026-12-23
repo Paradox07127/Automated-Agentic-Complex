@@ -1,11 +1,13 @@
 import { useSyncExternalStore } from 'react';
+import { clamp } from '../../../../protocol/ui-bridge/values.mts';
+import { glProgram } from './cards/cardRainbow';
 
 // Her ink strokes drawn with the game's brush textures: each stroke is a triangle strip along its centre line whose texture
 // runs along it, the texture's pressed start at the stroke's start and its dry tail over the stroke's dry end. One shared
 // WebGL2 context draws a stroke set into its box; the caller copies the result into its own 2D canvas.
 
 export type Point = { x: number; y: number };
-export type Box = { x: number; y: number; width: number; height: number };
+type Box = { x: number; y: number; width: number; height: number };
 
 /** One brush pass: its centre line, its width at each point, the fraction of its length from which the brush runs dry
  *  (1: never), and its part [at, at + span] of the draw time. */
@@ -54,7 +56,7 @@ const NIB = 0.65, NIB_CELL = 2;
 const WASH = 0.3;
 
 const VERT = `#version 300 es
-in vec2 pos; in vec2 uv; in vec2 t;
+layout(location = 0) in vec2 pos; layout(location = 1) in vec2 uv; layout(location = 2) in vec2 t;
 uniform vec4 box;
 out vec2 vUv; out vec2 vT;
 void main() {
@@ -79,16 +81,15 @@ void main() {
 /** Strokes shorter than this, page pixels, are drawn with the full texture whatever their dryness. */
 const SHORT = 60;
 
-const length = (line: Point[]) => line.slice(1).reduce((n, p, i) => n + Math.hypot(p.x - line[i]!.x, p.y - line[i]!.y), 0);
+export const lineLength = (line: Point[]) => line.slice(1).reduce((n, p, i) => n + Math.hypot(p.x - line[i]!.x, p.y - line[i]!.y), 0);
 
-const smooth = (lo: number, hi: number, v: number) => {
-  const t = Math.min(1, Math.max(0, (v - lo) / (hi - lo)));
+export const smooth = (lo: number, hi: number, v: number) => {
+  const t = clamp((v - lo) / (hi - lo), 0, 1);
   return t * t * (3 - 2 * t);
 };
 
-/** The draw-in's share of a stroke's clock at `t` of its time: slow at the press, quicker through the sweep; linear for a
- *  pen. The curve the SVG brush's mask follows. */
-const ease = (t: number, pen: boolean) => (pen ? t : t * (0.38 + 0.62 * t * (3 - 2 * t)));
+/** The draw-in's share of a stroke's clock at `t` of its time: slow at the press, quicker through the sweep; linear for a pen. */
+export const ease = (t: number, pen: boolean) => (pen ? t : t * (0.38 + 0.62 * t * (3 - 2 * t)));
 
 export function normals(line: Point[]): Point[] {
   return line.map((_, i) => {
@@ -98,8 +99,8 @@ export function normals(line: Point[]): Point[] {
   });
 }
 
-/** Arc length at each point of `line`, and the draw clock that slows at sharp turns as the SVG brush's does. */
-function clocks(line: Point[]): { dist: number[]; clock: number[] } {
+/** Arc length at each point of `line`, and the draw clock that slows at sharp turns. */
+export function clocks(line: Point[]): { dist: number[]; clock: number[] } {
   const dist = [0], clock = [0];
   let previous = 0;
   for (let i = 1; i < line.length; i++) {
@@ -116,7 +117,7 @@ function nibAt(b: BrushLine, clock: number[], progress: number): { p: Point; w: 
   const C = clock.at(-1)! || 1, target = progress * C;
   let i = 1;
   while (i < clock.length - 1 && clock[i]! < target) i++;
-  const f = Math.min(1, Math.max(0, (target - clock[i - 1]!) / Math.max(1e-6, clock[i]! - clock[i - 1]!)));
+  const f = clamp((target - clock[i - 1]!) / Math.max(1e-6, clock[i]! - clock[i - 1]!), 0, 1);
   const a = b.line[i - 1]!, c = b.line[i]!;
   return { p: { x: a.x + (c.x - a.x) * f, y: a.y + (c.y - a.y) * f }, w: b.w[i - 1]! + (b.w[i]! - b.w[i - 1]!) * f };
 }
@@ -195,7 +196,6 @@ class InkRenderer {
   private readonly program: WebGLProgram;
   private readonly buffer: WebGLBuffer;
   private readonly at: Record<'box' | 'tex' | 'ink' | 'progress' | 'lod', WebGLUniformLocation | null>;
-
   private readonly gl: WebGL2RenderingContext;
   private readonly dry: StrokeTexture;
   private readonly full: StrokeTexture;
@@ -208,22 +208,7 @@ class InkRenderer {
     this.dry = dry;
     this.full = full;
     this.splats = splats;
-    const shader = (type: number, src: string) => {
-      const s = gl.createShader(type)!;
-      gl.shaderSource(s, src);
-      gl.compileShader(s);
-      return s;
-    };
-    const p = this.program = gl.createProgram();
-    gl.attachShader(p, shader(gl.VERTEX_SHADER, VERT));
-    gl.attachShader(p, shader(gl.FRAGMENT_SHADER, FRAG));
-    gl.bindAttribLocation(p, 0, 'pos');
-    gl.bindAttribLocation(p, 1, 'uv');
-    gl.bindAttribLocation(p, 2, 't');
-    gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`ink program: ${gl.getProgramInfoLog(p)}`);
-    this.at = { box: gl.getUniformLocation(p, 'box'), tex: gl.getUniformLocation(p, 'tex'), ink: gl.getUniformLocation(p, 'ink'),
-      progress: gl.getUniformLocation(p, 'progress'), lod: gl.getUniformLocation(p, 'lod') };
+    ({ program: this.program, at: this.at } = glProgram(gl, VERT, FRAG, ['box', 'tex', 'ink', 'progress', 'lod']));
     this.buffer = gl.createBuffer();
   }
 
@@ -256,7 +241,7 @@ class InkRenderer {
       gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, data.length / 6);
     };
-    const share = (at: number, span: number) => (drawMs <= 0 ? 1 : Math.min(1, Math.max(0, (ms - drawMs * at) / (drawMs * span))));
+    const share = (at: number, span: number) => (drawMs <= 0 ? 1 : clamp((ms - drawMs * at) / (drawMs * span), 0, 1));
     let drawing = false;
     for (const b of lines) {
       const t = share(b.at, b.span);
@@ -290,7 +275,7 @@ class InkRenderer {
     let p = this.prepared.get(b);
     if (!p) {
       // The dry texture's heavy head and long tail need room: a short stroke (an arrow's head) takes the tapered one.
-      const s = b.dry < 1 && length(b.line) > SHORT ? this.dry : this.full;
+      const s = b.dry < 1 && lineLength(b.line) > SHORT ? this.dry : this.full;
       // On the full texture the stroke has no dry tail and lifts off as one that never runs dry.
       const line = s === this.dry ? b : { ...b, dry: 1 };
       p = { tex: s.tex, bleed: strip(line, s, BLEED_WIDE), body: strip(line, s, 1), clock: clocks(b.line).clock };
@@ -300,18 +285,16 @@ class InkRenderer {
   }
 }
 
-function image(url: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error(`ink texture ${url} did not load`));
-    img.src = url;
-  });
+async function image(name: string): Promise<HTMLImageElement> {
+  const img = new Image();
+  img.src = `/game-ui/ink/${name}.png`;
+  await img.decode();
+  return img;
 }
 
 /** The shared renderer: undefined while its textures load; null where there is no WebGL2 or no game brush art (a build
  *  without the private art, the unit tests), where the caller draws its plain brush. */
-let ready: InkRenderer | null | undefined = typeof OffscreenCanvas === 'undefined' ? null : undefined;
+let ready: InkRenderer | null | undefined;
 let loading = false;
 const listeners = new Set<() => void>();
 
@@ -331,11 +314,10 @@ export function useInkRenderer(): InkRenderer | null | undefined {
   return useSyncExternalStore((f) => (listeners.add(f), () => void listeners.delete(f)), inkRendererNow);
 }
 
-async function load(): Promise<InkRenderer | null> {
+async function load(): Promise<InkRenderer> {
   const canvas = new OffscreenCanvas(1, 1);
-  const gl = canvas.getContext('webgl2', { premultipliedAlpha: true, antialias: true });
-  if (!gl) return null;
-  const imgs = await Promise.all(['stroke-dry', 'stroke-full', 'splats'].map((n) => image(`/game-ui/ink/${n}.png`)));
+  const gl = canvas.getContext('webgl2', { premultipliedAlpha: true, antialias: true })!;
+  const [dry, full, splats] = await Promise.all([image('stroke-dry'), image('stroke-full'), image('splats')]);
   const upload = (img: HTMLImageElement) => {
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -347,12 +329,10 @@ async function load(): Promise<InkRenderer | null> {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return tex;
   };
-  const [dry, full, splats] = imgs as [HTMLImageElement, HTMLImageElement, HTMLImageElement];
   const r = new InkRenderer(gl, { tex: upload(dry), width: dry.width, height: dry.height, ...DRY },
     { tex: upload(full), width: full.width, height: full.height, ...FULL }, upload(splats));
   // A lost context is not restored without preventDefault: the next caller loads a renderer on a new canvas instead.
   canvas.addEventListener('webglcontextlost', () => {
-    if (ready !== r) return;
     ready = undefined;
     loading = false;
     listeners.forEach((f) => f());

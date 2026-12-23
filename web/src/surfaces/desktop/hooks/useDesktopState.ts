@@ -27,16 +27,14 @@ function withRuntime(s: DesktopState, r: RuntimeSnapshot): ShownDesktopState {
 const shown = (s: DesktopState | null, r: RuntimeSnapshot | null) => (s && r ? withRuntime(s, r) : s);
 
 /** Equal as data: every push brings new objects, so the same values come in a new object. */
-const same = (a: unknown, b: unknown) => Object.is(a, b) || JSON.stringify(a) === JSON.stringify(b);
+export const same = (a: unknown, b: unknown) => Object.is(a, b) || JSON.stringify(a) === JSON.stringify(b);
 
 /** All but her voice's playback, which only the bubble reads. */
 export const unvoiced = (s: ShownDesktopState | null) => s && { ...s, playback: undefined };
 
 /** The desktop state native pushes (`desktop.onState`), with the character, the agentd/avatar pips and the voice state from
  *  `app.runtime`, as `select` reads it: a push that leaves that equal renders nothing. */
-export function useDesktopState(): ShownDesktopState | null;
-export function useDesktopState<T>(select: (s: ShownDesktopState | null) => T): T;
-export function useDesktopState<T>(select: (s: ShownDesktopState | null) => T = (s) => s as T): T {
+export function useDesktopState<T>(select: (s: ShownDesktopState | null) => T): T {
   const pick = useRef(select);
   pick.current = select;
   const [runtime] = useRuntimeSnapshot();

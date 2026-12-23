@@ -1,6 +1,5 @@
-// What one of the user's relics just did, at the top left as the game reports it: the relic's icon and name, the package's
-// line under it, then one row per effect with its type's icon and value. Her relics act without a report, as in the game.
-// Each report stays a moment; several from one step follow one another.
+// What one of the user's relics just did, at the top left. Her relics act without a report, as in the game. Several from one step
+// follow one another.
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ShopArt } from '../../../bridge';
@@ -10,7 +9,6 @@ import styles from './Panels.module.css';
 
 /** How long one report stays. */
 const REPORT_MS = 2600;
-const COUNTED = new Set<WireEffect['type']>(['cap', 'points', 'extra', 'gold', 'hp']);
 
 interface Report {
   key: number;
@@ -67,13 +65,8 @@ export function EffectReport({ game, art, held }: { game: WireGame | null; art: 
 type T = ReturnType<typeof useTranslation<'play'>>['t'];
 
 function effectText(e: WireEffect, art: ShopArt | null, t: T): string {
-  if (COUNTED.has(e.type) && typeof e.value === 'number') {
-    const v = e.value > 0 ? `+${e.value}` : String(e.value);
-    return t(`effect.${e.type as 'cap' | 'points' | 'extra' | 'gold' | 'hp'}`, { v });
-  }
-  if (e.type === 'enh' && typeof e.value === 'object' && e.value?.enh) {
-    const name = art?.enhances[e.value.enh]?.name;
-    if (name) return t('effect.enhNamed', { name });
-  }
-  return t(`effect.${e.type}`, { v: '' }).trim();
+  const { type, value } = e;
+  if (typeof value === 'number') return t(`effect.${type}`, { v: value > 0 ? `+${value}` : value }).trim();
+  const name = type === 'enh' && value?.enh ? art?.enhances[value.enh]?.name : undefined;
+  return name ? t('effect.enhNamed', { name }) : t(`effect.${type}`, { v: '' }).trim();
 }

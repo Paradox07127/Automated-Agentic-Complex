@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopState } from '../../../../bridge';
 import { post } from '../../../../bridge/agentd';
 import type { DesktopInboxReadResponse } from '../../../../bridge/agentd-routes.generated';
-import { bridgeFailure, callErrorText, failureText } from '../../../../domain/errorText';
+import { callErrorText } from '../../../../domain/errorText';
 import { useDevMode } from '../../../../shell/devMode';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
 import { usePlugins } from '../../../../shell/plugins';
@@ -16,6 +16,7 @@ import { isStill } from '../../../../ui/still';
 import { CharCard, CloseKey, DarkRow, NewsBanner, PowerMark, StatusLamp, StatusRow, YellowKey } from '../../../../ui/game';
 import { consoleDemo } from './demos';
 import { doingOf } from '../../bubble/doing';
+import { reasonText } from '../../reason';
 import { statusCells, useRecent, waitingOf } from './model';
 import { pathOf, QuitAsk, ROUND, rounded } from './Parts';
 import { Keys } from './Tiles';
@@ -88,8 +89,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
     try {
       await bridge.desktop.action(hide ? 'hide' : 'show');
     } catch (e) {
-      console.error('console hide/show failed', e);
-      setNote({ message: t(hide ? 'console.hideFailed' : 'console.showFailed'), detail: failureText({ status: 0, ...bridgeFailure(e) }).text });
+      setNote({ message: t(hide ? 'console.hideFailed' : 'console.showFailed'), detail: reasonText(e) });
     } finally {
       setSwitching(false);
     }
@@ -97,17 +97,11 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   const openAnnouncement = (id: string) => {
     void post<DesktopInboxReadResponse>('/desktop/inbox/read', { id }).then(
       (r) => (r.session_id === null ? close() : go({ page: 'overview', sel: r.session_id })),
-      (e: unknown) => {
-        console.error('open announcement failed', e);
-        setNote({ message: t('console.openMessageFailed'), detail: callErrorText(e) });
-      },
+      (e: unknown) => setNote({ message: t('console.openMessageFailed'), detail: callErrorText(e) }),
     );
   };
   const markAllRead = () => {
-    void post('/desktop/inbox/read', { all: true }).catch((e) => {
-      console.error('mark all read failed', e);
-      setNote({ message: t('console.markReadFailed'), detail: callErrorText(e) });
-    });
+    void post('/desktop/inbox/read', { all: true }).catch((e: unknown) => setNote({ message: t('console.markReadFailed'), detail: callErrorText(e) }));
   };
 
   const dev = useDevMode();
