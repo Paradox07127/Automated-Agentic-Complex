@@ -2,7 +2,8 @@
   "type": "object",
   "properties": {
     "ts": {
-      "type": "number"
+      "type": "number",
+      "minimum": 0
     },
     "idle_s": {
       "type": [
