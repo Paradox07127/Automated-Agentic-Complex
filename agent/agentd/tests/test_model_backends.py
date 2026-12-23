@@ -239,6 +239,30 @@ class ModelsTest(unittest.TestCase):
                 self.assertTrue(reread.public()["backends"]["openai"]["has_key"])
                 self.assertEqual((reread.error, reread.snapshot()["backends"]["deepseek"]["model"]), (None, "deepseek-pro"))
 
+    def test_an_entry_that_does_not_read_is_written_back_as_it_was_until_its_own_provider_is_saved(self):
+        self.config("compatible", api_key="compatible-key")
+        self.config("deepseek")
+        self.config("openai")
+        stored = json.loads(self.settings.path.read_text(encoding="utf-8"))
+        stored["backends"]["compatible"]["context_window"] = "64000"
+        entry = stored["backends"]["compatible"]
+        atomic_write_json(self.settings.path, stored)
+        loaded = ModelSettings(self.tmp.name, self.settings.secrets)
+        self.addCleanup(loaded.auth.cancel)
+        for change in (lambda: loaded.save({"provider": "openai", "model": "other"}), lambda: loaded.clear_key("deepseek"),
+                       lambda: loaded.save({"provider": "deepseek", "api_key": "deepseek-key"})):
+            change()
+            written = json.loads(self.settings.path.read_text(encoding="utf-8"))["backends"]
+            self.assertEqual((written["compatible"], written["openai"]["model"]), (entry, "other"))
+        self.assertEqual(loaded.public()["backends"]["deepseek"]["has_key"], True)
+        # Saving that provider itself writes the save over it.
+        loaded.save({"provider": "compatible", "model": "m2", "context_window": 32000})
+        written = json.loads(self.settings.path.read_text(encoding="utf-8"))["backends"]["compatible"]
+        self.assertEqual((written["model"], written["context_window"]), ("m2", 32000))
+        reread = ModelSettings(self.tmp.name, self.settings.secrets)
+        self.addCleanup(reread.auth.cancel)
+        self.assertEqual((reread.broken, reread.connection()[0]), ({}, "compatible"))
+
     def test_a_save_while_the_settings_file_cannot_be_opened_is_refused_and_leaves_it_as_it_is(self):
         self.config("deepseek")
         self.config("compatible", api_key="compatible-key")

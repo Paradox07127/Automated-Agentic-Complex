@@ -115,6 +115,24 @@ class TimelineTest(unittest.TestCase):
         self.assertEqual(self.timeline.delete_hidden(lambda w: entry_hides("title_patterns", "网银", w)), 0)
         self.assertEqual(self.timeline.summarized(), {plain})
 
+    def test_a_title_rule_added_later_drops_the_summaries_that_read_its_window_and_keeps_the_later_ones(self):
+        bank = int(T0)
+        after, later = bank + 600, bank + 8 * 600  # after reads bank's summary; later reads neither
+        for expired in (False, True):
+            with self.subTest(expired=expired):
+                timeline = Timeline(self.root / f"{expired}.sqlite", Blacklist(deny_blacklist(self.root / f"{expired}.json")),
+                                    clock=lambda: self.now)
+                self.addCleanup(timeline.close)
+                timeline.ingest([row(bank + 1, window_title="网银登录"), row(after + 1), row(later + 1)])
+                for segment in (bank, after, later):
+                    timeline.add_summary(segment, f"marker{segment}", timeline.revision)
+                if expired:
+                    timeline.expire(self.now + KEEP_S)
+                timeline.blacklist.add("title_patterns", "网银")
+                timeline.delete_hidden(lambda w: entry_hides("title_patterns", "网银", w))
+                self.assertEqual(timeline.summarized(), {later})
+                self.assertEqual(timeline.search_summaries(f"marker{after}"), [])
+
     def test_a_title_rule_added_later_hides_the_summaries_of_its_window(self):
         plain, bank = self.summarize_then_expire()
         self.timeline.blacklist.add("title_patterns", "网银")

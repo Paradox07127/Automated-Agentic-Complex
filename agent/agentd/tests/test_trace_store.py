@@ -12,6 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from infra.localtime import local  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from traces.trace_store import TraceStore, new_trace_id, read_archive  # noqa: E402
 from support import validate_stream  # noqa: E402
@@ -293,6 +294,41 @@ class TraceStoreTest(unittest.TestCase):
         self.input()
         self.input()
         self.assertEqual(([r["trace_id"] for r in self.archived()], self.rows()), ([old], 4))
+
+    def test_a_day_whose_archive_file_cannot_be_written_holds_back_only_its_own_rows(self):
+        first = self.input()
+        self.now += DAY
+        second = self.input()
+        folder = Path(self.tmp.name) / "trace-archive"
+        blocked = folder / f"{local(self.now).date().isoformat()}.jsonl.gz"
+        blocked.mkdir(parents=True)
+        self.now += 31 * DAY
+        sizes = []
+        for _ in range(3):
+            with self.assertLogs("traces.trace_store", "WARNING"):
+                self.input()
+            sizes.append(sum(file.stat().st_size for file in folder.glob("*.jsonl.gz") if file.is_file()))
+            self.now += 3600
+        self.assertEqual(len(set(sizes)), 1)
+        self.assertEqual([t for (t,) in self.db.execute("SELECT trace_id FROM trace_events ORDER BY id")][:1], [second])
+        blocked.rmdir()
+        self.input()
+        self.assertEqual(sorted(r["trace_id"] for r in self.archived()), sorted([first, second]))
+
+    def test_a_shorter_retention_keeps_the_archived_rows_it_still_covers(self):
+        old = self.input(text="一个月前的话")
+        self.now += 23 * DAY
+        cut, kept, stored = new_trace_id(), new_trace_id(), self.now
+        self.trace.emit("motion.state", cut, attrs={"phase": "cycle_end"})
+        self.now += 60
+        self.trace.emit("motion.state", kept, attrs={"phase": "cycle_end"})
+        self.now += 8 * DAY
+        self.input()
+        self.assertEqual(sorted(r["trace_id"] for r in self.archived()), sorted([old, cut, kept]))
+        self.trace.retention = lambda: 30 * DAY
+        self.now = stored + 30 * DAY + 30  # past the one, within the other
+        self.input()
+        self.assertEqual([r["trace_id"] for r in self.archived()], [kept])
 
     def test_an_unreadable_archive_file_is_kept_and_the_write_still_returns(self):
         broken = bytearray(gzip.compress(b'{"event_id": "e"}\n'))

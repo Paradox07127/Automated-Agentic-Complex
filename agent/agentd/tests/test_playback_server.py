@@ -465,8 +465,8 @@ class CutAfterStreamingTest(PlaybackCase):
                          [(generation + 1, second)])
         self.assertEqual(self.receipt(second, "interrupted", HALF, reason="client_cancel")[1]["applied"], True)
         [row] = self.rows()
-        # HALF of the 2 * HALF - 6400 samples before the last segment's silent tail.
-        self.assertEqual((row["state"], row["reply"]), ("interrupted", "第一句话说完了，第二句话也"))
+        # HALF ends the first segment's silence: its 38400 speech samples of the two segments' 76800, half the words.
+        self.assertEqual((row["state"], row["reply"]), ("interrupted", "第一句话说完了，第二句话"))
 
     def test_a_tap_stop_by_speech_id_settles_the_line_of_that_clause(self):
         first, _ = self.two_clauses()
@@ -491,7 +491,7 @@ class PlayerGoneTest(PlaybackCase):
         for case, expected in (("renderer_gone", (whole, "completed")),
                                ("renderer_gone_late_end", (whole, "completed")),
                                ("tts_failed", (whole, "completed")),
-                               ("barge_in", (self.CLAUSES[0] + "第二句话也", "interrupted"))):
+                               ("barge_in", (self.CLAUSES[0] + "第二句话", "interrupted"))):
             with self.subTest(case=case):
                 self.server.mouth.history.clear()
                 now = [100.0]
@@ -632,7 +632,7 @@ class TakenOverTest(PlaybackCase):
         self.receipt(second, "started")
         self.server._cancel_closing_turns()
         self.receipt(second, "interrupted", HALF, reason=CONNECTION_LOST)
-        self.assertEqual(self.kept(line_id), (self.CLAUSES[0] + "第二句话也", "interrupted", [self.CLAUSES[0] + "第二句话也"]))
+        self.assertEqual(self.kept(line_id), (self.CLAUSES[0] + "第二句话", "interrupted", [self.CLAUSES[0] + "第二句话"]))
 
     def test_a_cut_after_the_renderer_came_back_keeps_what_was_heard(self):
         line_id, (first, second, _) = self.spoken(first_played=False)
@@ -644,7 +644,7 @@ class TakenOverTest(PlaybackCase):
         self.assertEqual(self.kept(line_id), (self.CLAUSES[1], "interrupted", [self.CLAUSES[1]]))
 
     def test_the_renderer_s_own_end_keeps_the_written_line_and_the_user_s_keeps_what_was_heard(self):
-        partly = (self.CLAUSES[0] + "第二句话也", "interrupted", [self.CLAUSES[0] + "第二句话也"])
+        partly = (self.CLAUSES[0] + "第二句话", "interrupted", [self.CLAUSES[0] + "第二句话"])
         for reason, expected in ((CONNECTION_LOST, self.WHOLE), ("client_cancel", partly),
                                  ("awaiting_character_replacement", partly), ("a_reason_not_known_yet", partly)):
             with self.subTest(reason=reason):

@@ -91,7 +91,7 @@ class _Speech:
         self.playback_end = None  # clock time the renderer should finish: first audio + total_samples / SAMPLE_RATE
         self.sent_samples = 0  # forwarded to the renderer so far
         self.total_samples = None  # from `complete`
-        self.tail_samples = 0  # the silence total_samples ends with: the last segment's tail_silence_samples
+        self.segments = []  # (start_sample, speech_samples) of each segment line: where its words are, not its silence
         self.played = None  # the renderer's latest receipt state, `unknown` once it is lost; None before any
         self.played_samples = 0  # on the C2 clock
         self.began = False  # the renderer reported it playing or past its first sample; a later receipt never clears it
@@ -145,7 +145,7 @@ class _Out:
             if first:
                 self.first_audio = relay.clock()
         elif line["event"] == "segment":
-            speech.tail_samples = line["tail_silence_samples"]
+            speech.segments.append((line["start_sample"], line["speech_samples"]))
         relay.lines.publish(None, line)
         if first:
             # Measure inside the relay: a queued clause may wait behind the previous one.
@@ -622,8 +622,11 @@ class SpeechRelay:
             total = max(speech.sent_samples, SpeechRelay._estimated_samples(text))
             share = min(1.0, max(0.0, speech.played_samples / total)) if total > 0 else 0.0
             return text[:round(len(text) * share)], text
-        spoken = speech.total_samples - speech.tail_samples  # its trailing silence holds no words
-        share = min(1.0, max(0.0, speech.played_samples / spoken)) if spoken > 0 else 0.0
+        # The silence after each segment holds no words: only the samples played inside a segment's speech count.
+        segments = speech.segments or [(0, speech.total_samples)]
+        spoken = sum(samples for _, samples in segments)
+        heard = sum(min(max(speech.played_samples - start, 0), samples) for start, samples in segments)
+        share = heard / spoken if spoken > 0 else 0.0
         return text[:round(len(text) * share)], text
 
     def _expire(self, speech):

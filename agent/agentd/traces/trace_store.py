@@ -175,6 +175,28 @@ def _drop_archive(db):
         shutil.rmtree(folder)
 
 
+def _trim_archive(db, oldest):
+    """Removes the archived rows stored before oldest: the files of earlier days whole, and from that day's file those
+    rows and any bytes that do not read. The caller holds _archive_lock."""
+    folder = archive_dir(db)
+    if not (folder and folder.exists()):
+        return
+    first = local(oldest).date().isoformat()
+    for file in sorted(folder.iterdir()):
+        if file.name[:10] < first:
+            file.unlink()
+        elif file.name == f"{first}.jsonl.gz":
+            rows, unread = _read_archive(file)
+            kept = [row for row in rows if row["stored_at"] >= oldest]
+            if not kept:
+                file.unlink()
+            elif len(kept) < len(rows) or unread:
+                temp = file.with_name(file.name + ".tmp")
+                with gzip.open(temp, "wt", encoding="utf-8") as stream:
+                    stream.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in kept)
+                os.replace(temp, file)
+
+
 def _event(row, with_text):
     event = json.loads(row[0])
     if with_text and row[1] is not None:
@@ -269,7 +291,7 @@ class TraceStore:
             if keep is not None:
                 self.db.execute("DELETE FROM trace_events WHERE stored_at < ?", (now - keep,))
                 self.capped.clear()
-                self.archive_due = "drop"  # every retention option is at most HOT, so the archive holds nothing it keeps
+                self.archive_due = ("trim", now - keep)
             else:
                 self.archive_due = now
             self.purged_at = now
@@ -302,13 +324,13 @@ class TraceStore:
         return True
 
     def _tidy_archive(self, due):
-        """The archive work _write found due: "drop", the time of an archive pass, or None."""
+        """The archive work _write found due: ("trim", oldest time kept), the time of an archive pass, or None."""
         if due is None:
             return
         try:
             with _archive_lock:
-                if due == "drop":
-                    _drop_archive(self.db)
+                if isinstance(due, tuple):
+                    _trim_archive(self.db, due[1])
                 else:
                     self._archive(due)
         except (OSError, EOFError, ValueError, zlib.error, sqlite3.Error) as e:
@@ -354,11 +376,13 @@ class TraceStore:
                     stream.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in kept)
                 raw.flush()
                 os.fsync(raw.fileno())
-        for low, high, where, args in chunks:
-            with self.lock:
-                self.db.execute(f"DELETE FROM trace_events WHERE id BETWEEN ? AND ? AND {where}", (low, high, *args))
-                self.db.commit()
-                self.capped.clear()
+            # Each day's rows leave once its file holds them, so a later day that fails appends none of them twice.
+            for low, high, where, args in chunks:
+                with self.lock:
+                    self.db.execute(f"DELETE FROM trace_events WHERE id BETWEEN ? AND ? AND {where} AND day = ?",
+                                    (low, high, *args, day))
+                    self.db.commit()
+                    self.capped.clear()
 
     def _report_dropped(self):
         count, since = self.dropped, self.dropped_since

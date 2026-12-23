@@ -54,6 +54,22 @@ class SpokenZhTest(unittest.TestCase):
             self.assertIn("30秒", shaper("等 30s pop-up 关掉"))
             self.assertEqual(shaper("30s pop up"), "30秒 pop up")
 
+    def test_a_decade_named_by_the_words_beside_it_and_seconds_by_a_wait_or_a_clip(self):
+        from voice.spoken import spoken_breeze
+        for shaper in (spoken_zh, spoken_breeze):
+            self.assertEqual(shaper("90s 的电影"), "90年代 的电影")
+            self.assertEqual(shaper("late 90s, the early 80s"), "late 90年代, the early 80年代")
+            self.assertEqual(shaper("80s 和 90s 的音乐"), "80年代 和 90年代 的音乐")
+            self.assertEqual(shaper("the 80s and 90s"), "the 80年代 and 90年代")
+            self.assertEqual(shaper("90sの映画"), "90年代の映画")
+            # A word the lists do not name leaves it seconds.
+            self.assertEqual(shaper("30s的沉默"), "30秒的沉默")
+            self.assertEqual(shaper("20sのカウントダウン"), "20秒のカウントダウン")
+            self.assertEqual(shaper("一个 30s 的视频，跑了 60s"), "一个 30秒 的视频，跑了 60秒")
+            self.assertEqual(shaper("每 10s 刷新，in 30s"), "每 10秒 刷新，in 30秒")
+            self.assertEqual(shaper("10s 到 30s 的广告"), "10秒 到 30秒 的广告")
+            self.assertEqual(shaper("倒计时 10s，30s 后"), "倒计时 10秒，30秒 后")
+
 
 class SpokenBreezeTest(unittest.TestCase):
     def test_inline_sounds_pass_unchanged(self):

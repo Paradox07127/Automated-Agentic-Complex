@@ -142,7 +142,7 @@ class SavedProviderTests(PiConnectionCase):
 
     def test_pi_route_says_why_a_saved_connection_does_not_read(self):
         self.use("openai", api_key="fake-openai-key", model="gpt-5.5")
-        self.models.broken.add("openai")
+        self.models.broken["openai"] = {"model": 5}
         with self.assertRaisesRegex(ValueError, "^settings_unreadable$"):
             self.controller._pi_route(self.config())
         # Pi is no choice to keep then, as with no connection at all: a logged-in Codex is taken.

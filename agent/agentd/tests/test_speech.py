@@ -487,11 +487,24 @@ class UtteranceTest(unittest.TestCase):
         for raw, heard in (("(clears throat)一二三四", "一二"), ("一二(clears throat)三四五六", "一二三")):
             for total in (48000, None):
                 with self.subTest(raw=raw, total=total):
-                    speech = Namespace(text=raw, interrupted=True, total_samples=total, tail_samples=0,
+                    speech = Namespace(text=raw, interrupted=True, total_samples=total, segments=[],
                                        played_samples=24000, sent_samples=48000 if total is None else 0)
                     if total is None:
                         speech.played_samples = SpeechRelay._estimated_samples(heard * 2) // 2
                     self.assertEqual(SpeechRelay._heard_locked(speech)[0], heard)
+
+    def test_the_silence_between_segments_counts_no_words_heard(self):
+        text = "一二三四五六七八九十甲乙丙丁戊己庚辛壬癸"
+        for sample, heard in ((44800, text[:10]), (19200, text[:5]), (44800 + 19200, text[:15]), (89600, text)):
+            with self.subTest(sample=sample):
+                _, relay = self.relay()
+                speech_id = relay.speak("t1", text)
+                lines = self.collect(relay, 1)
+                self.assertEqual([(l["start_sample"], l["speech_samples"], l["tail_silence_samples"])
+                                  for l in lines if l["event"] == "segment"], [(0, 38400, 6400), (44800, 38400, 6400)])
+                relay.receipt(speech_id, "started", 0, 48000)
+                relay.receipt(speech_id, "interrupted", sample, 48000, "barge_in")
+                self.assertEqual(relay.heard(speech_id)[0], heard)
 
     def test_clause_end_supersede_cuts_after_the_playing_clause_not_the_streaming_one(self):
         tts, relay, _ = self.held(2, segments=10)

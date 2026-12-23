@@ -182,8 +182,9 @@ class Timeline:
             made = [segment for segment, windows in self.db.execute("SELECT rowid, windows FROM summaries")
                     if any(hides(_window(dict(zip(WINDOW, w)))) for w in json.loads(windows))]
             if gone or made:
-                # Each later summary can carry earlier summaries forward through its context.
-                self._drop_summaries("rowid >= ?", (min([segment for _, segment in gone] + made),))
+                # A later summary that read one of these holds its windows (add_summary), so it is in made too.
+                self._drop_summaries("rowid IN (SELECT value FROM json_each(?))",
+                                     (json.dumps(sorted({segment for _, segment in gone} | set(made))),))
             self.db.commit()
             self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         return len(gone)
@@ -230,7 +231,8 @@ class Timeline:
             if revision != self.revision:  # after _shown, so lists changed while it judged count
                 return False
             with self.db:
-                self.db.execute("DELETE FROM summaries WHERE rowid = ?", (segment,))
+                if self.db.execute("DELETE FROM summaries WHERE rowid = ?", (segment,)).rowcount:
+                    self._revision += 1  # a summary being made may have read the one replaced
                 self.db.execute("INSERT INTO summaries (rowid, text, screen, typed, windows) VALUES (?, ?, ?, ?, ?)",
                                 (segment, text, int(bool(screen or before[0])), int(bool(typed or before[1])),
                                  json.dumps(sorted(windows, key=str), ensure_ascii=False)))

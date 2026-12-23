@@ -120,9 +120,9 @@ class ModelSettings:
         self.auth = ChatGPTAuth(directory, secrets)
 
     def _load(self, start=False):
-        """(data, error, broken): error is the file's own, broken the providers whose own entry did not read.
+        """(data, error, broken): error is the file's own, broken each provider whose own entry did not read, with that entry.
         start: the read at agentd's start, before a moved --llm-url clears the compatible key."""
-        error, stored, broken = None, None, set()
+        error, stored, broken = None, None, {}
         try:
             stored = _read(self.path)
         except (ModelError, ValueError) as failure:
@@ -141,7 +141,7 @@ class ModelSettings:
                             field in saved and type(saved[field]) is not type(config[field]) for field in config) or not isinstance(
                             saved.get("key_url"), (str, type(None))):
                         # This entry stays at its defaults and only its provider is off; the others load and stay usable.
-                        broken.add(provider)
+                        broken[provider] = saved
                         continue
                     config.update({field: saved[field] for field in fields if field in saved})
                     if "key_refs" in config:
@@ -164,6 +164,11 @@ class ModelSettings:
                 data, error, broken = self._load()
                 if error is None:
                     self.data, self.error, self.broken = data, None, broken
+
+    @staticmethod
+    def _with_broken(data, broken):
+        """data to write, each entry that did not read put back as it was in the file."""
+        return {**data, "backends": {**data["backends"], **copy.deepcopy(broken)}}
 
     def _unreadable(self):
         """The code that keeps the saved provider from use: the file's own error, or its entry not reading."""
@@ -294,9 +299,10 @@ class ModelSettings:
                         config["key_url"] = self.llm_url
                 elif old_ref:
                     config["key_refs"].pop(slot)
-                atomic_write_json(self.path, updated, ensure_ascii=False)
+                broken = {name: entry for name, entry in self.broken.items() if name != provider}
+                atomic_write_json(self.path, self._with_broken(updated, broken), ensure_ascii=False)
             self.data = updated
-            self.error, self.broken = None, set()
+            self.error, self.broken = None, broken
         return {**self.public(), "key_cleared": moved and bool(old_ref)}
 
     def clear_key(self, slot):
@@ -307,8 +313,8 @@ class ModelSettings:
             if slot not in refs:
                 return
             with setting_secret(self.secrets, refs.pop(slot), "provider-", b""):
-                atomic_write_json(self.path, updated, ensure_ascii=False)
-            self.data, self.broken = updated, set()
+                atomic_write_json(self.path, self._with_broken(updated, self.broken), ensure_ascii=False)
+            self.data = updated
 
     def connection(self):
         """(provider, config, key) of the saved provider."""
