@@ -61,10 +61,8 @@ class MemorySyncMixin:
             if said is not None:
                 said = said + self.memory.lines(fact_id)
         fact_ids |= revoked
-        if self.memory is not None:  # the episodes the facts cited went with them
-            with self.memory.lock:
-                episodes = {f"episode:{ident}" for ident, in self.memory.db.execute("SELECT id FROM episodes")}
-            self.stored_worklog().forget_days(lambda source: source.startswith("episode:") and source not in episodes)
+        if self.memory is not None and (gone := {f"episode:{ident}" for ident in self.memory.gone_episodes(fact_ids)}):
+            self.stored_worklog().forget_days(gone.__contains__)
         speaking = set() if self.character_agent is None else self.character_agent.cancel(reason, fact_ids=fact_ids)
         with self._write_lock:
             for run_id in speaking:

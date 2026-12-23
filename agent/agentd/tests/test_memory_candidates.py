@@ -188,5 +188,47 @@ class DailyPassTests(unittest.TestCase):
         self.memory.delete_derived((), revoked={'window_text'})
         self.assertEqual(texts(), set())
 
+    def test_a_memory_of_the_screen_in_no_episode_goes_with_all_that_was_seen(self):
+        source = self.summary(self.day, '建模', '在 Blender 里建模')
+        self.turn('said', '我住在杭州', self.day)
+        self.caught_up()
+        self.reply = {'no_new_knowledge': False, 'episodes': [], 'memories': [
+            {'scope': 'shared', 'kind': 'fact', 'text': text, 'evidence': [{'source_id': ident, 'quote': text}]}
+            for ident, text in ((source, '在 Blender 里建模'), ('history:said', '我住在杭州'))]}
+        self.run_previous_day()
+        self.assertEqual({f['text'] for f in self.memory.active()}, {'在 Blender 里建模', '我住在杭州'})
+        self.memory.delete_derived(None)
+        self.assertEqual({f['text'] for f in self.memory.active()}, {'我住在杭州'})
+
+    def test_a_day_with_summaries_waits_for_the_end_of_a_pause(self):
+        source = self.summary(self.day, '导出接口', '导出接口改成分页')
+        self.reply = {'no_new_knowledge': True, 'memories': [],
+                      'episodes': [{'title': '导出接口改成分页', 'summary': '做完了。', 'sources': [source]}]}
+        self.server.observation_paused = lambda: True
+        self.run_previous_day()
+        self.assertEqual(self.calls, [])
+        self.server.observation_paused = lambda: False
+        self.run_previous_day()
+        self.assertEqual([e['title'] for e in self.server.episodes.day(datetime.date(2026, 12, 16))], ['导出接口改成分页'])
+
+    def test_each_character_reads_only_the_summaries_of_her_own_time(self):
+        self.now = self.day - 5 * 86400
+        self.memory.character_came('c1')
+        earlier = [self.summary(self.day + n * 86400, '写作', '小说写到第三章') for n in (-2, -1, 0)]
+        self.now = self.day + 1800
+        self.memory.character_came('c2')
+        hers = self.summary(self.day + 3600, '导出接口', '导出接口改成分页')
+        self.now += 3600
+        self.memory.character_came('c1')
+        back = self.summary(self.day + 4 * 3600, '邮件', '回了两封邮件')
+        sent = {}
+        for character in ('c2', 'c1'):
+            self.server.character = character
+            for _ in range(4):
+                self.run_previous_day()
+            sent[character] = {s['source_id'] for call in self.calls for s in call['sources']}
+            self.calls.clear()
+        self.assertEqual(sent, {'c2': {hers}, 'c1': {*earlier, back}})
+
 
 if __name__ == '__main__': unittest.main()

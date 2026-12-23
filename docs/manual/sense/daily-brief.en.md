@@ -81,7 +81,7 @@ In [Features › Daily Report](app:features/plugins.daily_brief), turn the switc
 
 ## Common questions
 
-**It says “No daily report for this day”**: that day had no material such as chats and tasks, or the app was not open. See “When it writes” above.
+**It says “No daily report for this day”**: that day had no material such as chats and tasks, or the app was not open. See “When it writes” above. A change of character does this too: each character writes only about the time she was there, and her reports show again when you change back.
 
 **It says “Nothing to report for this period”**: she did not record enough to write a report. Talk with her a bit more, or turn on Screen Awareness.
 

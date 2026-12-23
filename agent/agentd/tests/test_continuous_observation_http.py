@@ -78,8 +78,8 @@ class ObservationHTTPTests(test_server.FeedServerCase):
         self.server.timeline=timeline=Timeline(self.root/'timeline.sqlite',blacklist)
         self.addCleanup(timeline.close)
         self.server.privacy_config=config=self.root/'config.json'
-        def share(**on):
-            config.write_text(json.dumps({'observe_activity':True,'share_actions':False}|{f'share_{k}':v for k,v in on.items()}),encoding='utf-8')
+        def share(level='focused',**on):
+            config.write_text(json.dumps({'observe_activity':True,'share_actions':False,'screen_context_level':level}|{f'share_{k}':v for k,v in on.items()}),encoding='utf-8')
             self.server.sync_privacy()
         def summary(marks):
             """The marks the one summary of this ten minutes read, stored with it."""
@@ -108,6 +108,13 @@ class ObservationHTTPTests(test_server.FeedServerCase):
                 share()
                 self.assertEqual((timeline.summarized(),[r for s in timeline.segments() for r in timeline.records(s['segment']) if r['text'] or r['tree']]),(set(),[]))
                 self.assertFalse(Summarizer(self.server).recording())
+        # Recorded actions bring the window's text at the level "window" only.
+        for level,read in (('focused',[marks['window_text']]),('window',[])):
+            with self.subTest(actions_recorded_at=level):
+                timeline.clear();self.server.capture.clear();self.server.capture.windows.clear()
+                share(window_text=True,actions=True,level=level)
+                self.request('POST','/context/text',{**window,'source':'ax','text':marks['window_text']})
+                self.assertEqual(summary(marks.values()),read)
         blacklist.add('app_names','Fixture')
         share(window_text=True,typed_text=True);timeline.clear();self.server.capture.clear();self.server.capture.windows.clear()
         observe()

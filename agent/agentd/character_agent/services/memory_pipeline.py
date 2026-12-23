@@ -9,6 +9,7 @@ import uuid
 from personal.episodes import _body
 from personal.memory import TRUSTED, WINDOWS, normalized_text
 from infra.canonical_json import digest
+from infra.localtime import day_span
 from infra.loop_failures import LoopFailures
 from observation.timeline import SEGMENT_S
 from personal.history import COLUMNS, SELECT
@@ -247,17 +248,21 @@ class MemoryPipeline:
             run['journal'].finish('failed')
             raise
 
+    def day_summaries(self, day):
+        """Those of the time she was there, which memory may read."""
+        s = self.server
+        if s.timeline is None: return []
+        since, permissions, there = float(s.memory.setting('agent_memory_since') or 0), s.consent.snapshot()[0], s.memory.was_there(s.character)
+        return [row for row in s.timeline.summaries_in(*day_span(day)) if row['segment'] >= since
+                and there(row['segment'], row['segment']+SEGMENT_S) and all(permissions.get(kind) for kind in row['requires'])]
+
     def day_sources(self, day):
         s, c = self.server, self.controller
         since = float(s.memory.setting('agent_memory_since') or 0)
-        result = []
-        lo = dt.datetime.combine(day, dt.time()).timestamp()
-        hi = dt.datetime.combine(day + dt.timedelta(days=1), dt.time()).timestamp()
-        permissions = s.consent.snapshot()[0]
-        for row in s.timeline.summaries_in(lo, hi) if s.timeline is not None and not s.observation_paused() else []:
-            if row['segment'] < since or not all(permissions.get(kind) for kind in row['requires']): continue
-            result.append({'source_id':f'tl-{row["segment"]}', 'kind':'summary', 'at':row['segment'], 'user':'', 'content':row['text'],
-                           'requires':row['requires'], 'windows':row['windows']})
+        lo, hi = day_span(day)
+        result = [{'source_id':f'tl-{row["segment"]}', 'kind':'summary', 'at':row['segment'], 'user':'', 'content':row['text'],
+                   'requires':row['requires'], 'windows':row['windows']}
+                  for row in ([] if s.observation_paused() else self.day_summaries(day))]
         if s.history:
             with s.history.lock:
                 rows = s.history.db.execute(SELECT + " WHERE started_at>=? AND started_at<? AND character_id=? AND source IN ('text','voice')"
@@ -298,6 +303,7 @@ class MemoryPipeline:
             mark_id = f'day:{day.isoformat()}:{s.character}'
             with memory.lock:
                 marked = memory.db.execute('SELECT 1 FROM agent_memory_processed WHERE source_id=?', (mark_id,)).fetchone()
+            if not marked and s.observation_paused() and self.day_summaries(day): return None  # the day is read after the pause
             sources = None if marked else self.day_sources(day)
             if sources: break
             cursors[s.character] = day.isoformat()

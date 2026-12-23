@@ -70,7 +70,17 @@ class EpisodesServerTest(test_server.FeedServerCase):
             work.put_day("day", date, {"headline": "REPORT", "body": {}, "inject": "", "partial": False,
                                        "sources": [f"episode:{ident}"], "requires": []})
         self.assertEqual(self.request("DELETE", f"/episodes/{gone}")[0], 200)
-        self.assertEqual([row["date"] for row in work.reports(9)], ["2026-01-03"])
+        self.assertEqual([row["date"] for row in work.reports()], ["2026-01-03"])
+
+    def test_a_report_being_written_is_kept_when_an_unrelated_memory_goes_and_not_when_its_episode_does(self):
+        episode = add(self.episodes, at(DAY, 9), at(DAY, 9, 10), "上午", apps=["Code"])
+        work = self.server.worklog = WorkLog(self.db, lambda: "aster", lock=self.memory.lock)
+        report = {"headline": "REPORT", "body": {}, "inject": "", "partial": False, "sources": [f"episode:{episode}"], "requires": []}
+        for evidence, stored in (([], True), ([f"episode:{episode}@{DAY}"], False)):
+            fact, generation = self.memory.add("喜欢写测试", "observed_context", evidence=evidence), work.generation
+            self.memory.delete(fact)
+            self.server._memories_changed([fact])
+            self.assertEqual(work.put_day("day", DAY, report, generation=generation) is not None, stored)
 
 
 if __name__ == "__main__":

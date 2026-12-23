@@ -179,7 +179,8 @@ class CharacterSwitchMixin:
                 self._committed = committed
                 self.switch = None
         # The switch is committed: a step failing from here is logged and the commit still answers 200.
-        steps = (("leaving the card table", lambda: self._leave_table("leave")),
+        steps = (("noting the character's time", lambda: self.memory and self.memory.character_came(cid)),
+                 ("leaving the card table", lambda: self._leave_table("leave")),
                  ("retiring foreground", self.retire_foreground),
                  ("character agent switch", lambda: self.character_agent and self.character_agent.restart_lines()),
                  ("motion chooser", lambda: self.spatial.use_motion(chooser, reactions=reactions)),

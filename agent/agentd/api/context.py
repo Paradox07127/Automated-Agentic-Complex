@@ -218,10 +218,11 @@ class ContextInputMixin:
         agent = self.server.character_agent
         observations = agent and agent.observations
         if result.get('accepted') and observations and not paused: observations.ingest_text(body)
-        # Recorded actions bring the text the window's controls give; its OCR text only comes here.
-        if timeline is not None and result.get("accepted") and not paused and body["text"].strip() \
-                and self.server.consent.snapshot()[0]["window_text"] \
-                and (body["source"] == "ocr" or not self._actions_recorded()):
+        with self.server.consent.lock:
+            consent, level = self.server.consent.snapshot()[0], self.server.consent.level
+        # At the level "window" recorded actions bring the text the window's controls give; other text only comes here.
+        if timeline is not None and result.get("accepted") and not paused and body["text"].strip() and consent["window_text"] \
+                and (body["source"] == "ocr" or level != "window" or not self._actions_recorded()):
             timeline.ingest([_read_record("screen_text", self.server.clock(), body["text"],
                                           **{k: body.get(k) for k in ("app", "bundle_id", "pid", "window_id", "title", "url_host")})],
                             tree_generation=generation, live=False)
