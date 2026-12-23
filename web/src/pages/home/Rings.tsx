@@ -23,7 +23,7 @@ function Flat({ children }: { children: ReactNode }) {
 /** The two 36° yellow arcs (filled radial360 0.1 from the right), turned to where the game's flipped images put them. */
 const ARCS = [-20.1, 165.8] as const;
 
-/** MiddleDecoNode under the map's content: out ring, side frames, yellow ring, mesh ring, triangles, main ring, arcs, tech lines, blue ring, ticks. */
+/** The decoration under the map's content: out ring, side frames, yellow ring, mesh ring, triangles, main ring, arcs, tech lines, blue ring, ticks. */
 export const Rings = memo(function Rings() {
   return (
     <div className={styles.rings} aria-hidden="true">

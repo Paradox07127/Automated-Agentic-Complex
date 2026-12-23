@@ -46,7 +46,7 @@
   pointer-events: none;
 }
 
-/* Media (GuideMediaPanel): #171717 at .5, a 4 px bar outside each side with a tick on it, crosses in two corners. */
+/* Media: #171717 at .5, a 4 px bar outside each side with a tick on it, crosses in two corners. */
 .frame[data-variant='media'] {
   --gf-bg: color-mix(in srgb, var(--ef-canvas) 50%, transparent);
   --gf-rim: color-mix(in srgb, var(--ef-g-watch-ink) 12%, transparent);

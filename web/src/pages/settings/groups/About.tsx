@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type AppInfo } from '../../../bridge';
+import { useRuntimeSnapshot } from '../../../data/runtimeSnapshot';
 import i18next from '../../../i18n';
 import { setDevMode, useDevMode } from '../../../shell/devMode';
 import { appAction } from '../api';
@@ -25,20 +26,12 @@ export function AboutGroup() {
   const devMode = useDevMode();
   const bridge = getBridge();
   const [info, setInfo] = useState<AppInfo | null>(null);
-  const [agentd, setAgentd] = useState<{ running: boolean; pid: number | null } | null>(null);
+  const agentd = useRuntimeSnapshot()[0]?.processes.agentd;
   useEffect(() => {
-    let live = true;
-    // A failed read leaves the plate at「—」and the row at not running.
-    void bridge.app.info().then((i) => live && setInfo(i), () => {});
-    void bridge.supervisor.state().then((s) => live && setAgentd({ running: s.agentd.state === 'running', pid: s.agentd.pid }), () => {});
-    // A restart from this page changes the PID.
-    const off = bridge.app.onRuntime((s) => setAgentd({ running: s.processes.agentd.state === 'running', pid: s.processes.agentd.pid }));
-    return () => {
-      live = false;
-      off();
-    };
+    // A failed read leaves the plate at「—」.
+    void bridge.app.info().then(setInfo, () => {});
   }, [bridge]);
-  const running = !agentdOff && agentd?.running === true;
+  const running = !agentdOff && agentd?.state === 'running';
   const act = (name: AppActionName, row: string, done: string, unsupported: string) => () =>
     appAction(model.notify, name, unsupported, (reason) => t('about.actionFailed', { action: labelOf(row), reason })).then((ok) => { if (ok) model.notify({ message: done }); });
 

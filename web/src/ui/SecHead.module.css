@@ -35,7 +35,7 @@
   background: var(--sec-bar);
 }
 
-/* End ticks: deco_mission_end, 42×4 at the right end of a 46×5 box; a short dotted strip without the sprites. */
+/* End ticks: 42×4 at the right end of a 46×5 box; a short dotted strip without the sprites. */
 .end {
   position: absolute;
   top: 14px;

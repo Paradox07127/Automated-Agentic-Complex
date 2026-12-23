@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import i18next from '../../i18n';
 import { unmasked } from '../../i18n/unmask';
@@ -21,6 +21,7 @@ const STATE = {
   dismissed: 'observe:briefs.state.dismissed',
   invalidated: 'observe:briefs.state.invalidated',
 } as const;
+const WRITING = ['queued', 'running'];
 const SOURCES = ['timeline_summary', 'episode', 'work_event'] as const;
 
 const stateName = (state: string) => (Object.hasOwn(STATE, state) ? i18next.t(STATE[state as keyof typeof STATE]) : i18next.t('observe:briefs.otherState'));
@@ -128,36 +129,31 @@ function BriefSheet({ id, onClose, onDismiss }: { id: string | null; onClose: ()
 export function BriefsSec({ no }: { no: string }) {
   const { t } = useTranslation('observe');
   const sensing = usePlugins().screen_awareness;
-  // The report 立即生成 asked for, until its attempt has ended: `before` is the updated_at of the day's attempt listed before the click.
-  const [asked, setAsked] = useState<{ id: string; before: number | undefined; at: number } | null>(null);
-  const b = useBriefs(asked?.at ?? null);
+  // The report 立即生成 asked for, until it has ended; `said` is the feed's last word on each since the click, which can come before the answer to it.
+  const [asked, setAsked] = useState<string | null>(null);
+  const [said, setSaid] = useState<Readonly<Record<string, string>>>({});
+  const b = useBriefs(useCallback((id: string, state: string) => setSaid((s) => ({ ...s, [id]: state })), []));
   const [open, setOpen] = useState<string | null>(null);
   const shown = open != null && b.reports.some((r) => r.id === open) ? open : null;
   const [busy, setBusy] = useState(false);
-  // agentd keeps one row per day and report: an earlier attempt of that row is not this one.
-  const found = asked == null ? undefined : b.list.data?.attempts.find((a) => a.id === asked.id);
-  const attempt = found && found.updated_at !== asked?.before ? found : undefined;
-  const writing = attempt && (attempt.state === 'queued' || attempt.state === 'running') ? attempt : undefined;
-  const fetchedAt = b.list.dataUpdatedAt;
+  const writing = b.list.data?.attempts.find((a) => a.id === asked && WRITING.includes(a.state));
   const hour = timeText(b.list.data?.settings.minute ?? 9 * 60);
   useEffect(() => {
-    if (asked == null || writing) return;
-    if (!attempt) {
-      // A report already written, or hidden, gets no new attempt.
-      if (Date.now() - asked.at > 20_000) setAsked(null);
-      return;
-    }
-    if (attempt.state === 'completed') toast(t('briefs.written'));
-    if (attempt.state === 'empty') toast(t('briefs.nothingToWrite', { hour }), { severity: 'warning' });
+    const state = asked && said[asked];
+    if (!state || WRITING.includes(state)) return;
+    if (state === 'completed') toast(t('briefs.written'));
+    if (state === 'empty') toast(t('briefs.nothingToWrite', { hour }), { severity: 'warning' });
     setAsked(null);
-  }, [asked, attempt, writing, fetchedAt, hour, t]);
+  }, [asked, said, hour, t]);
   const generate = async () => {
     setBusy(true);
-    const before = b.list.data?.attempts;
+    setSaid({});
     try {
-      const id = await b.generate();
-      setAsked({ id, before: before?.find((a) => a.id === id)?.updated_at, at: Date.now() });
-      toast(t('briefs.started'));
+      const { id, state } = await b.generate();
+      if (state === 'scheduled') {
+        setAsked(id);
+        toast(t('briefs.started'));
+      } else toast(state === 'completed' ? t('briefs.written') : stateName(state));
     } catch (e) {
       toast(t('briefs.generateFailed', { reason: briefError(e) }));
     } finally {

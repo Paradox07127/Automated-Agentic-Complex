@@ -28,12 +28,12 @@
   --tint: var(--ef-g-yellow);
 }
 
-/* ui_main_menu_bg, its inner arc included; the page mirrors the left one. */
+/* The menu ground, its inner arc included; the page mirrors the left one. */
 :global(html[data-kit]) .deco[data-part='sideFrame'] {
   --sprite: url('/game-ui/kit/ui_main_menu_bg.png');
 }
 
-/* deco_04 fades at its own edge. */
+/* The mesh fades at its own edge. */
 :global(html[data-kit]) .deco[data-part='dotGrid'] {
   --sprite: url('/game-ui/kit/deco_04.png');
   mask: none;
@@ -72,7 +72,7 @@
   --sprite: url('/game-ui/kit/watch_deco_ring.png');
 }
 
-/* deco_arrowline over the list and, turned over, under it; the red dot of keys out of view stays on it. */
+/* The deco line over the list and, turned over, under it; the red dot of keys out of view stays on it. */
 :global(html[data-kit]) .deco:is([data-part='arrowLineUp'], [data-part='arrowLineDown']) {
   --sprite: url('/game-ui/kit/deco_arrowline.png');
 }
@@ -85,7 +85,7 @@
   scale: 1 -1;
 }
 
-/* deco_botton_ring at its node's yellow, 298 × 56 in the middle of the glow's box. */
+/* The bottom ring in its yellow, 298 × 56 in the middle of the glow's box. */
 :global(html[data-kit]) .deco[data-part='barGlow'] {
   --sprite: url('/game-ui/kit/deco_botton_ring.png');
   --tint: var(--ef-g-yellow-glow);

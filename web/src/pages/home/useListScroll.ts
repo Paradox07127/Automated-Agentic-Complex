@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type PointerEvent, type WheelEvent } from 'react';
 import { fxCalm } from '../../ui';
 
-// The watch's right list is a UIScrollRect (watchpanel_pc): elastic, with inertia, wheel sensitivity 45 game px.
+// The game's right list is elastic, with inertia, wheel sensitivity 45 game px.
 /** One wheel notch, in stage px (half the game's 45). */
 const NOTCH = 22.5;
 /** A pixel-mode wheel sends about this much per notch. */
 const NOTCH_PX = 100;
-/** m_Elasticity: the spring back from past either end, in s. */
+/** The game's value: the spring back from past either end, in s. */
 const ELASTICITY = 0.1;
-/** m_DecelerationRate: the share of its speed a fling keeps after one second. */
+/** The game's value: the share of its speed a fling keeps after one second. */
 const DECELERATION = 0.135;
 /** Speeds under this many px/s stop, as ScrollRect's. */
 const STOP = 1;
@@ -16,7 +16,7 @@ const STOP = 1;
 const DRAG_START = 5;
 /** The fling's speed is read over the drag's last this many ms. */
 const FLING_MS = 80;
-/** CONTROLLER_RIGHT_LIST_ROLL_TIME: a key taking focus out of view scrolls in over this long, easing out (OutSine). */
+/** The game's value: a key taking focus out of view scrolls in over this long, easing out (OutSine). */
 const REVEAL_MS = 100;
 
 /** How far past an end a pull of `over` px shows: ScrollRect's RubberDelta. */

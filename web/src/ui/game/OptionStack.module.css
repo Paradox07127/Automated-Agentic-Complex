@@ -259,7 +259,7 @@
   justify-self: end;
 }
 
-/* The dialogue option cell (dialogpanel PanelOptionCell) at half size: the rim dialog_option_line2 is the plate, the fill dialog_option_bg2 its ::before. */
+/* The dialogue option cell at half size: the rim is the plate, the fill its ::before. */
 :global(html[data-kit]) .stack:not([data-compact]) {
   --os-kit-ink: #1f1f1f;
 

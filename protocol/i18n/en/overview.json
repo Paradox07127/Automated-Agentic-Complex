@@ -179,6 +179,7 @@
     },
     "apps": {
       "none": "No foreground apps recorded.",
+      "shots": "Screenshots today: {{used}} / {{limit}}",
       "sites": "Websites",
       "noRead": "Turn on “Read My Screen” and “Allow Reading Web Page Text” in Settings › Features to record visited websites.",
       "noSites": "Turn on “Allow Reading Web Page Text” in Settings › Features to record visited websites.",

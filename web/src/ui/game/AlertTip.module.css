@@ -1,4 +1,4 @@
-/* MachineSmartAlertNode: a dark pill, a round "!" in the game's alert yellow, the reason, a chevron, and a small
+/* A dark pill, a round "!" in the game's alert yellow, the reason, a chevron, and a small
    triangle under it pointing at the place. Dark in both themes, as the game draws it over any panel. */
 .alert {
   --at-bg: color-mix(in srgb, var(--ef-g-watch-map) 88%, var(--ef-g-watch-ink));

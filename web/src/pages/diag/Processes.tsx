@@ -1,5 +1,5 @@
 import { Trans, useTranslation } from 'react-i18next';
-import { Btn, Empty, SecHead, Skel } from '../../ui';
+import { SecHead, Skel } from '../../ui';
 import { GameSeg } from '../../ui/game';
 import { ProcRow } from './ProcRow';
 import { lampOf, SERVICE_ROWS, type DiagProcess, type ProcKey } from './status';
@@ -9,10 +9,8 @@ import type { ServiceId } from '../../../../protocol/ui-bridge/shell.mts';
 import styles from './Proc.module.css';
 
 export interface ProcessesProps {
-  /** supervisor.state rows; null before the first read. */
+  /** null until the shell's runtime snapshot is read. */
   rows: DiagProcess[] | null;
-  error: string | null;
-  onRetry: () => void;
   samples: readonly ProcSample[];
   now: number;
   metric: 'cpu' | 'mem';
@@ -28,9 +26,9 @@ export interface ProcessesProps {
   onService: (key: ServiceId) => void;
 }
 
-export function Processes({ rows, error, onRetry, samples, now, metric, onMetric, uptime, agentdGone, actions, highlight, onRestart, onLogs, onService }: ProcessesProps) {
+export function Processes({ rows, samples, now, metric, onMetric, uptime, agentdGone, actions, highlight, onRestart, onLogs, onService }: ProcessesProps) {
   const mins = Math.max(1, Math.round((now - (samples[0]?.at ?? now)) / 60_000));
-  const { t } = useTranslation(['diag', 'common']);
+  const { t } = useTranslation('diag');
   return (
     <section className={styles.sec} aria-label={t('tabs.proc')}>
       <SecHead
@@ -50,18 +48,7 @@ export function Processes({ rows, error, onRetry, samples, now, metric, onMetric
           />
         }
       />
-      {error && !rows ? (
-        <Empty
-          size="compact"
-          title={t('proc.unreadable')}
-          desc={error}
-          action={
-            <Btn size="sm" variant="secondary" icon="refresh" onClick={onRetry}>
-              {t('common:actions.retry')}
-            </Btn>
-          }
-        />
-      ) : !rows ? (
+      {!rows ? (
         <Skel rows={3} shape="cards" />
       ) : (
         <>

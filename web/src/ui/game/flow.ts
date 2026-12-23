@@ -17,7 +17,7 @@ function curve(spine: readonly Pt[], per: number): Pt[] {
 }
 
 /**
- * Contour lines as deco_btn01/02 draw them: `n` lines beside a smooth curve through `spine`, `gap` apart on average.
+ * Contour lines as the game draws them: `n` lines beside a smooth curve through `spine`, `gap` apart on average.
  * Each gap swells and narrows along the curve by up to `swell` (below 1, so lines never cross), so the bundle bunches
  * and spreads as contours do on a slope. `seed` shifts the swelling between bundles. Returns one path per line.
  */

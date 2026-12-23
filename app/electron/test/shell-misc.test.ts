@@ -19,9 +19,8 @@ test('each process counts once under the child that started it, and one that end
   await Promise.all([history.read(ctx), history.read(ctx)]);
   const { parts } = await history.read(ctx);
   assert.equal(parts.reduce((a, p) => a + (p.cpuPercent ?? 0), 0), 9.75);
-  const of = (child: 'agentd' | 'voice', pid: number) => { const r = history.current(child, pid)!; return [r.cpuPercent, r.memoryMB]; };
-  assert.deepEqual([of('agentd', 123), of('voice', 456)], [[7.5, 3], [1, 1]]);
-  assert.equal(history.current('agentd', 444), undefined, 'started again');
+  const cpu = (child: string) => parts.filter((p) => p.id === child).reduce((a, p) => a + (p.cpuPercent ?? 0), 0);
+  assert.deepEqual([cpu('agentd'), cpu('voice')], [7.5, 1]);
 });
 
 test('she stays hidden while the user hid her; a hide by hot key ends after a while', () => {

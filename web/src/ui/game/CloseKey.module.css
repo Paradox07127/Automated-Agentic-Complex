@@ -1,4 +1,4 @@
-/* The close key: close_btn_bg inside btn_number_back02, forward of the face with the clock strip. */
+/* The close key inside its number plate, forward of the face with the clock strip. */
 .closeNode {
   position: relative;
   display: inline-block;
@@ -28,7 +28,7 @@
   inset: min(0px, calc(50% - 12px));
 }
 
-/* 退出, the game's QuitBtn. Pitch, radius and offset are quit_icon_bg's shares of its side. */
+/* 退出. Pitch, radius and offset are the sprite's shares of its side. */
 .close[data-danger] {
   --quit-red: color-mix(in srgb, var(--ef-danger-vivid) 72%, transparent);
   border: 0;
@@ -64,7 +64,7 @@
   height: 100%;
 }
 
-/* close_btn_bg has the disc, the ✕ and the shadow in the picture. */
+/* The sprite has the disc, the ✕ and the shadow in the picture. */
 :global(html[data-kit]) .close[data-icon='close']:not([data-danger]) {
   border: 0;
   background: url('/game-ui/kit/close_btn_bg.png') center / 100% 100% no-repeat;
@@ -84,7 +84,7 @@
   scale: 1;
 }
 
-/* With the game's sprites the twill is quit_icon_bg and the sign quit_icon, which carries its own soft shadow. */
+/* With the game's sprites the twill and the sign are pictures; the sign carries its own soft shadow. */
 :global(html[data-kit]) .close[data-danger]::before {
   background: var(--quit-red);
   mask: url('/game-ui/kit/quit_icon_bg.png') center / 100% 100% no-repeat;

@@ -29,8 +29,8 @@ export const unit = (pts: readonly Pt[], w: number, h: number): Pt[] => pts.map(
 /** Light keys, dark glass plates, the yellow bar slots. */
 type Tone = 'light' | 'dark' | 'yellow';
 
-/** The game sprite a slab wears while the app carries them: the watch's four large keys (rightbutton_bg01–04), its square key
- *  (button_bg01), the two bar slots (watchfactory_bg and its mirror), the news banner and the clock strip. */
+/** The game sprite a slab wears while the app carries them: the watch's four large keys, its square key,
+ *  the two bar slots, the news banner and the clock strip. */
 export type SlabSkin = 'key1' | 'key2' | 'key3' | 'key4' | 'square' | 'slotL' | 'slotR' | 'banner' | 'wallet';
 
 export interface SlabProps {

@@ -49,11 +49,10 @@ export const CATS: Array<{ id: Cat; en: string }> = [
 ];
 export const catName = (c: Cat): string => (c === 'about' ? i18next.t('common:nav.profile') : i18next.t(`memory:cat.${c}`));
 const CAT_OF: Record<FactKind, Cat> = { name: 'about', birthday: 'about', fact: 'other', preference: 'pref', agreement: 'deal', experience: 'exp' };
-/** A `fact` that reads as a field (时区：上海) is about the user; other facts are clues, kept with their evidence. */
-export const catOf = (f: Pick<Fact, 'kind' | 'text'>): Cat => (f.kind === 'fact' && FIELD.test(f.text) ? 'about' : CAT_OF[f.kind]);
-export const catLabel = (f: Pick<Fact, 'kind' | 'text'>) => catName(catOf(f));
+export const catOf = (f: Pick<Fact, 'kind'>): Cat => CAT_OF[f.kind];
+export const catLabel = (f: Pick<Fact, 'kind'>) => catName(catOf(f));
 
-/** Categories 新增 may take, with the kind each writes; name and birthday stay with onboarding. */
+/** The kinds 新增 writes, one per category; 称呼 and 生日 are offered beside them while there is none. */
 export const ADD_CATS: Array<{ kind: FactKind; cat: Cat }> = [
   { kind: 'preference', cat: 'pref' },
   { kind: 'agreement', cat: 'deal' },
@@ -128,5 +127,3 @@ export function matches(f: Fact, q: string): boolean {
   const s = q.trim().toLowerCase();
   return !s || `${factText(f)} ${SRC[f.source].short}${SRC[f.source].full} ${catLabel(f)}`.toLowerCase().includes(s);
 }
-
-const FIELD = /^(时区|城市|所在城市|所在地|职业|语言|タイムゾーン|都市|居住地|職業|言語|timezone|city|language)[：:]\s*.{1,40}$/i;

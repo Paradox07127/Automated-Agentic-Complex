@@ -6,7 +6,6 @@ import { gameClips } from '../../design/gameClips.generated';
 import { bridgeFailure, callErrorText } from '../../domain/errorText';
 import { isoToMs } from '../../domain/units';
 import { language } from '../../i18n';
-import { useDemo } from '../../shell/demo';
 import { usePageParams } from '../../shell/feedback';
 import { toast } from '../../shell/toast';
 import { Btn, delayClip, Empty, pageKeysOff, Skel, useGameClip } from '../../ui';
@@ -25,7 +24,6 @@ const CELLS = 10;
 
 export function InboxPage() {
   const { t } = useTranslation(['inbox', 'common', 'settingsGroups']);
-  const { state } = useDemo();
   const { status, mails: releases, read, checkedAt, sync, markRead } = useReleaseMail();
   const [busy, setBusy] = useState(true);
   const [checking, setChecking] = useState(false);
@@ -46,10 +44,9 @@ export function InboxPage() {
   useEffect(() => void look(false), [look]);
 
   const lang = language();
-  const mails = useMemo(() => (state ? [] : releases).map((m): VersionNote => ({ ...m, note: readNote(m.body, m.name, lang) })), [state, releases, lang]);
+  const mails = useMemo(() => releases.map((m): VersionNote => ({ ...m, note: readNote(m.body, m.name, lang) })), [releases, lang]);
   const unread = mails.filter((m) => !read.has(m.id));
-  const why = state === 'error' ? 'offline' : trouble;
-  const loading = state === 'loading' || (!state && !why && (busy || status === 'pending'));
+  const loading = !trouble && (busy || status === 'pending');
 
   // The updater's own dialog says what it found, asks and downloads.
   const update = () =>
@@ -95,7 +92,7 @@ export function InboxPage() {
         read={read}
         foot={foot}
         count={unread.length > 0 ? t('unread', { count: unread.length }) : t('caughtUp')}
-        stale={why && checkedAt ? t(`stale.${why}`, { time: timeText(isoToMs(checkedAt)) }) : null}
+        stale={trouble && checkedAt ? t(`stale.${trouble}`, { time: timeText(isoToMs(checkedAt)) }) : null}
         onRead={(id) => markAsRead([id])}
         onOpen={open}
         onDownload={update}
@@ -107,10 +104,10 @@ export function InboxPage() {
       <div className={styles.none}>
         {loading ? (
           <Skel rows={5} height={70} />
-        ) : why ? (
+        ) : trouble ? (
           <Empty
             icon="mail"
-            title={t(`none.${why}`)}
+            title={t(`none.${trouble}`)}
             action={
               <Btn loading={busy} onClick={() => void look(true)}>
                 {t('common:actions.retry')}

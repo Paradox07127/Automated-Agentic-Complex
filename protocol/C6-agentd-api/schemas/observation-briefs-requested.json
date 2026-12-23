@@ -5,7 +5,12 @@
       "type": "string"
     },
     "state": {
-      "const": "scheduled"
+      "enum": [
+        "scheduled",
+        "completed",
+        "dismissed",
+        "disabled"
+      ]
     }
   },
   "required": [

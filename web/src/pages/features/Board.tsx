@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { type PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { PageHeaderSlot } from '../../shell/headerSlot';
@@ -65,10 +65,6 @@ function NodeBody({ entry, state, dim }: { entry: FeatureEntry; state: FeatureGr
     </span>
   );
 }
-
-/** The board's 24 px from the legend capsule to the hint; at least 8 px from the hint to the zoom bar. */
-const HINT_GAP = 24;
-const HINT_END_GAP = 8;
 
 /** The canvas's nodes: the built-ins GET /plugins lists (plugins.json's while agentd has not answered), then the user's own. */
 export function useFeatureEntries(): FeatureEntry[] {
@@ -171,29 +167,6 @@ export function FeatureBoard() {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  // The hint follows the legend capsule, whose length is its copy's, and shows only where it ends short of the zoom bar.
-  const hint = useRef<HTMLSpanElement>(null);
-  const [legendEnd, setLegendEnd] = useState<number>();
-  const [hintFits, setHintFits] = useState(true);
-  useLayoutEffect(() => {
-    const el = box.current;
-    const capsule = el?.querySelector('[data-legend]');
-    const zoom = el?.querySelector('[data-stub="CanvasZoomBar"]');
-    if (!el || !capsule || !zoom || !hint.current) return;
-    const words = hint.current;
-    const place = () => {
-      const left = el.getBoundingClientRect().left;
-      const end = capsule.getBoundingClientRect().right - left;
-      setLegendEnd(end);
-      setHintFits(end + HINT_GAP + words.getBoundingClientRect().width + HINT_END_GAP <= zoom.getBoundingClientRect().left - left);
-    };
-    place();
-    // The copy's width is the web font's once it has loaded.
-    void document.fonts?.ready.then(place);
-    const ro = new ResizeObserver(place);
-    for (const watched of [el, capsule, zoom, words]) ro.observe(watched);
-    return () => ro.disconnect();
-  }, []);
   const lit = graph.nodes.filter((n) => n.state === 'lit').length;
   const picks = sel != null && graph.nodes.some((n) => n.id === sel) ? sel : null;
   // Esc in the details closes them and goes back to their node, before the command bar's Esc leaves the page.
@@ -246,11 +219,9 @@ export function FeatureBoard() {
             onMove={(m) => setMoved((was) => (m === home ? {} : { ...was, ...m }))}
             arrange={arrange}
             legend={legend}
+            hint={t('featureBoard.hint')}
             ground="hatch"
           />
-          <span ref={hint} className={styles.hint} data-off={hintFits ? undefined : ''} style={legendEnd != null ? ({ '--legend-end': `${Math.round(legendEnd)}px` } as CSSProperties) : undefined}>
-            {t('featureBoard.hint')}
-          </span>
         </div>
         {picks && (
           // A click in the details picks their node: a switch turned there does not move a link's row to its other card.

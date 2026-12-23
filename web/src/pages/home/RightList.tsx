@@ -23,7 +23,7 @@ export interface ListKey {
 const VIEW = LIST.bottom - LIST.top;
 /** The band where a row centre counts as in view: inside the fades. */
 const IN = [LIST.top + LIST.fade, LIST.bottom - LIST.fade] as const;
-/** CONTROLLER_SCROLL_FINE_TUNE_VALUE: a key scrolled into view brings this much of a row more with it. */
+/** The game's value: a key scrolled into view brings this much of a row more with it. */
 const PEEK = 0.05 * ROW.pitch;
 /** 「另有 N 项」 under the bottom line while keys wait below the window. */
 const MORE = at({ left: LIST_LINES[1].left, top: LIST_LINES[1].top + LIST_LINES[1].height, width: LIST_LINES[1].width, height: 16 });
@@ -44,7 +44,7 @@ function hitStyle(w: number): CSSProperties {
 }
 const HIT_STYLE = { [KEY.w]: hitStyle(KEY.w), [KEY.wide]: hitStyle(KEY.wide) };
 
-/** A deco line fixed over or under the list (deco_arrowline, 392×32, the bottom one turned over): a line fading out at
+/** A deco line fixed over or under the list (the bottom one turned over): a line fading out at
  *  both ends, a chevron over a small mound pointing out of the list, and the red dot of the keys out of view that way. */
 const Line = memo(function Line({ box, dot, which }: { box: Box; dot: boolean; which: 'up' | 'down' }) {
   const id = useId();

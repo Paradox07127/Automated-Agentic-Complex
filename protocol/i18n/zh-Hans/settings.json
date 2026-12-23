@@ -877,7 +877,6 @@
     "missing_anthropic_api_key": "尚未保存 Anthropic API Key",
     "missing_provider_api_key": "尚未保存该服务的 API Key",
     "unsupported_anthropic_endpoint": "API 凭据仅支持 Anthropic 官方地址",
-    "unsupported_openai_endpoint": "API 凭据仅支持 OpenAI 官方地址",
     "secret_store_unavailable": "系统凭据存储无法访问",
     "credential_permissions": "无法读取本地凭据文件",
     "runtime_settings_unreadable": "无法读取 AI 引擎配置文件",

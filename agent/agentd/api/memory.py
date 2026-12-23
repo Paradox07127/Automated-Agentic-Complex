@@ -84,13 +84,6 @@ class MemoryMixin:
                     return self.json(400, {"error": "unknown_character"})
                 if kind in ("name", "birthday"):
                     return self.json(400, {"error": "invalid_kind"})
-            if body.get('expected_absent') is True:
-                if kind not in ('name', 'birthday'): return self.json(400, {'error':'invalid_kind'})
-                try:
-                    return self.json(201, {'fact_id': memory.add(text, source, kind=kind, manual=True,
-                                                                 expected_absent=True)})
-                except VersionConflict as error:
-                    return self.json(409, {'error':'version_conflict', 'current_version':error.current_version})
             fact_id = memory.reinforce(text, kind, source, owner)
             if fact_id is not None:
                 return self.json(200, {"fact_id": fact_id, "reinforced": True})

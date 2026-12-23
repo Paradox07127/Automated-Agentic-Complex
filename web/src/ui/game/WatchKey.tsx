@@ -22,7 +22,7 @@ export const placeAt = (b: Box): { style: CSSProperties; 'data-placed'?: '' } =>
     ? { style: { width: b.width, height: b.height } }
     : { style: { left: b.left, top: b.top, width: b.width, height: b.height }, 'data-placed': '' };
 
-/** button_bg01's square, traced from the sprite's alpha edge, in a unit box. */
+/** The square key, traced from the sprite's alpha edge, in a unit box. */
 const SQUARE: readonly Pt[] = [[0.074, 0.061], [0.034, 0.115], [0.034, 0.899], [0.047, 0.932], [0.095, 0.959], [0.865, 0.966], [0.926, 0.946], [0.946, 0.892], [0.946, 0.142], [0.939, 0.101], [0.905, 0.061]];
 
 /** A hover clip on a key (keyboard_btn's Highlighted on a WatchKey): forward on pointer or focus in, back on out. Pressed is
@@ -73,7 +73,7 @@ const GLYPH = { charinfo: 'charinfo_icon', sns: 'sns_icon', wiki: 'wiki_icon', m
 /** 手表方键 */
 export interface WatchKeyProps {
   box: Box;
-  /** 键的外形（键自己的 px）；不给是方键 button_bg01 */
+  /** 键的外形（键自己的 px）；不给是方键 */
   pts?: ReadonlyArray<readonly [number, number]>;
   /** 图标和名字的中心（键自己的 px）；不给是正中 */
   mid?: readonly [number, number];

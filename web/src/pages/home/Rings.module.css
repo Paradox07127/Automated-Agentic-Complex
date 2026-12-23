@@ -41,7 +41,7 @@
   mask: radial-gradient(closest-side, #000 92%, transparent);
 }
 
-/* MainRing: the dark band around the map. */
+/* The dark band around the map. */
 .main {
   --c: var(--ef-g-watch-band);
   border: 0;
@@ -121,7 +121,7 @@
   clip-path: polygon(evenodd, 0 0, 100% 0, 50% 87%, 0 0, 16% 9%, 84% 9%, 50% 70%, 16% 9%);
 }
 
-/* MiddleRing01 ticks (group alpha 0.9): the block over its 0.118 ghost; two blocks are cut by a vertical fill. */
+/* The inner ring's ticks (group alpha 0.9): the block over its 0.118 ghost; two blocks are cut by a vertical fill. */
 .tick {
   --c: color-mix(in srgb, var(--ink) 88%, transparent);
   position: absolute;

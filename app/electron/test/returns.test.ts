@@ -22,6 +22,7 @@ import { generatedClipDir } from '../src/main/ops/preview.ts';
 import { writeLibrary } from './character-package.ts';
 import type { FakeAnswer } from './fake-helper.ts';
 import { FakeLiveSocket } from './fake-live-socket.ts';
+import { ProcessHistory } from '../src/main/ops/supervisor.ts';
 import { opsContext } from './ops-context.ts';
 
 const RETURNS = new URL('../../../protocol/ui-bridge/returns/', import.meta.url);
@@ -38,6 +39,7 @@ const OVERLAY = ['annotate.dismiss', 'camera.act', 'camera.drag', 'camera.endDra
   'computerUse.state', 'computerUse.stop', 'desktop.action', 'desktop.say', 'grant.close', 'grant.drag', 'permissions.guide', 'photo.capture',
   'photo.close', 'photo.copy', 'photo.reveal', 'resize.act', 'resize.set', 'resize.setGround', 'stack.collapse', 'stack.decide'];
 
+const AGENTD_PID = 999_999;
 /** A platform helper that has every grant and activates what it is asked to. */
 const HELPER: Record<string, Record<string, unknown>> = {
   'permissions.status': { accessibility: 'granted', screenRecording: 'granted', microphone: 'granted', automation: 'granted',
@@ -48,7 +50,7 @@ const HELPER: Record<string, Record<string, unknown>> = {
   'apps.activate': { activated: true, pid: 2 },
   'system.usage': { at_ns: 1, cpu_busy_ns: 1, cpu_total_ns: 2, memory_total_bytes: 2, memory_used_bytes: 1,
     gpu: { app_percent: 1, busy_percent: 1, memory_total_bytes: 2, memory_used_bytes: 1 },
-    usage: [{ pid: process.pid, root_pid: process.pid, parent_pid: 1, name: "app", cpu_time_ns: 1, memory_bytes: 1, gpu_percent: 1, gpu_memory_bytes: 1 }] },
+    usage: [process.pid, AGENTD_PID].map((pid) => ({ pid, root_pid: pid, parent_pid: 1, name: 'app', cpu_time_ns: 1, memory_bytes: 1, gpu_percent: 1, gpu_memory_bytes: 1 })) },
 };
 
 /** A renderer that said hello, reported a pipeline and a placement, and lists one action; it takes motion overrides with one
@@ -198,15 +200,16 @@ const picker: ImportPicker = { file: async (o) => (o.title === '导入动作' ? 
   : o.title === '导入声线包' ? join(dir, 'si-20261130.1.endfield-voice') : null), folder: async () => join(dir, 'Mod'),
   filesOrFolder: async () => [join(dir, 'pack')], saveAs: async () => join(dir, 'export') };
 
+const processHistory = new ProcessHistory();
+
 function context(surface: Surface): OpsContext {
   const runtime = join(dir, 'agentd', 'ui-runtime.json');
   return opsContext(dir, {
     surface,
     agentd: Object.assign(new AgentdClient(runtime), { socket: liveSocket }), store, diag: silentSource,
+    processHistory,
     components: () => [{ id: 'harness.pi', version: '1.2.0', bytes: 1024, source: 'store' }],
-    // supervisor.state lists the voice engine's two processes only while agentd names their pids.
-    voicePids: async () => ({ server: process.pid, sidecar: process.pid }),
-    supervisor: { state: () => ({ kind: 'running' }), pid: () => process.pid, restartSoon: () => {}, restart: () => {},
+    supervisor: { state: () => ({ kind: 'running' }), pid: () => AGENTD_PID, restartSoon: () => {}, restart: () => {},
       avatar: () => ({ kind: 'stopped' }),
       restartAvatar: () => {
         const hello = avatar.hello;

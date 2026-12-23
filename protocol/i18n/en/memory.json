@@ -19,7 +19,6 @@
     "lastRun": "Last processed {{time}}",
     "neverRun": "Not processed yet",
     "lastRunFailed": "Couldn’t read when memories were last processed: {{reason}}",
-    "storeBusy": "Another process is writing to the memory store",
     "off": {
       "projects": "Not enabled yet: {{names}}. Turn on {{all}} in Features to organize your work projects here.",
       "recording": "Memory recording is paused, so no new work projects are organized. Set Auto Record at the top right of this page to On to resume.",
@@ -243,8 +242,16 @@
     "addTitle": "Add a Memory",
     "content": "Content",
     "addPlaceholder": "What to remember, e.g. No meetings on Friday afternoons",
+    "addKind": {
+      "name": "Name",
+      "birthday": "Birthday"
+    },
+    "addExample": {
+      "name": "Sam",
+      "birthday": "March 5"
+    },
     "kind": "Category",
-    "addNote": "The source is recorded as “Stated by User”, and later chats use it right away.",
+    "addNote": "The source is recorded as “{{source}}”, and later chats use it right away.",
     "clearItem_one": "{{cat}}: <num>{{count}}</num>",
     "clearItem_other": "{{cat}}: <num>{{count}}</num>"
   },

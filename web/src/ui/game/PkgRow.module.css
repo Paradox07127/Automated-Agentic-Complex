@@ -126,7 +126,7 @@ button.who:not([aria-disabled='true']):hover .nm b {
   color: var(--ef-new-mark);
 }
 
-/* icon_settings_warning, 28 px, in the new-mark orange. */
+/* The warning mark, 28 px, in the new-mark orange. */
 .warn {
   display: grid;
   place-items: center;

@@ -217,15 +217,11 @@ class Memory:
                 pending.extend(other for ref in refs.get(ident, ()) for other in citing[ref] - live - visited)
             return (visited & refs.keys()) - live
 
-    def add(self, text, source, kind="fact", evidence=(), manual=False, state="active", expected_absent=False,
-            by="user", owner=None):
+    def add(self, text, source, kind="fact", evidence=(), manual=False, state="active", by="user", owner=None):
         fact_id = str(uuid.uuid4())
         with self.lock:
             if self._paused() and not manual:
                 return None
-            if expected_absent:
-                old = self.db.execute("SELECT version FROM facts WHERE kind=? AND state IN ('active','candidate')", (kind,)).fetchone()
-                if old: raise VersionConflict(old[0])
             self._insert(fact_id, 1, kind, text, source, json.dumps(list(evidence)), None, state=state, owner=owner,
                          by=by)
             self.db.commit()

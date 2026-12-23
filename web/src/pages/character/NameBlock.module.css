@@ -1,4 +1,4 @@
-/* 总览's name block (game CharInfoBasicNode, board .cr-name) on the light room: the pieces are ui/game Facts and PanelHead. */
+/* 总览's name block on the light room: the pieces are ui/game Facts and PanelHead. */
 .block {
   display: flex;
   flex-direction: column;

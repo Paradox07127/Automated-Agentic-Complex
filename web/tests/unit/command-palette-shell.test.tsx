@@ -8,6 +8,7 @@ import i18n from '../../src/i18n';
 import { pick, TASKS, WIRE_CONVERSATIONS } from '../../src/mock/fixtures';
 import { T1, T3 } from '../../src/mock/fixtures/ids';
 import { pluginsBody, STAGED_PLUGIN } from '../../src/mock/plugins';
+import { runtime } from '../../src/mock/runtime';
 import { CmdPalette, stopTask } from '../../src/shell/CmdPalette';
 import { loadPaletteIndex } from '../../src/shell/CmdPalette.data';
 import { visibleRoutes } from '../../src/shell/registry';
@@ -98,6 +99,17 @@ it('关闭屏幕感知 saves nothing and opens its card, which asks about the re
   await choose(/^关闭 屏幕感知/);
   await waitFor(() => expect(window.location.hash).toMatch(/item=plugins\.screen_awareness/));
   expect(save).not.toHaveBeenCalled();
+});
+
+it.each([
+  [false, /已关闭/],
+  [true, /需重启后台服务/],
+])('重新检测 with AI 对话 saved %s and not running says what to do', async (on, words) => {
+  await getBridge().settings.save({ 'plugins.light_ai': on, 'plugins.harness_bridge': on });
+  serve((_, path) => (path.startsWith('/character/runtime') ? { status: 200, body: { ...runtime(null), ready: false, error: 'plugin_off' } } : null));
+  mount('重新检测 AI 引擎');
+  await choose(/^重新检测 AI 引擎/);
+  await waitFor(() => expect(lastToast()?.[0]).toMatch(words));
 });
 
 it('search reads no tasks, sessions or conversations while their plug-ins are off', async () => {

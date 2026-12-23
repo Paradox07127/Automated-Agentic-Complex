@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ProcessState } from '../../bridge/protocol';
+import { getBridge } from '../../bridge';
+import type { ProcessReading } from '../../bridge/protocol';
+import type { Load } from '../../features/usage/load';
 import { demo as slot } from './demoSlot';
 import type { ProcKey } from './status';
 
-/** One supervisor.state read: CPU (share of the machine, %) and memory (MB) per process. */
+/** One reading: CPU (share of the machine, %) and memory (MB) per process. */
 export interface ProcSample {
   at: number;
   cpu: Partial<Record<ProcKey, number | null>>;
@@ -12,42 +14,38 @@ export interface ProcSample {
 
 const KEEP_MS = 30 * 60_000;
 
-const same = (a: ProcSample | undefined, b: ProcSample) =>
-  a?.at === b.at && (['cpu', 'mem'] as const).every((m) => Object.keys(b[m]).length === Object.keys(a[m]).length && Object.entries(b[m]).every(([k, v]) => a[m][k as ProcKey] === v));
-
-/**
- * The process readings of the last 30 minutes: the shell's 10 s history from before the page opened, then one per
- * supervisor.state read (`sampledAt`, wall time; 0 before the first); `base` is the page clock at mount, so the times line up with the page's other data.
- */
-export function useProcSamples(data: Partial<Record<ProcKey, ProcessState>> | null, sampledAt: number, base: number, seed: readonly ProcSample[]): ProcSample[] {
+/** The process readings of the last 30 minutes: the shell's from before the page opened, then one per `load`; `base` is the page
+ *  clock at mount, so the times line up with the page's other data. */
+export function useProcSamples(load: Load | null | undefined, base: number, seed: readonly ProcSample[]): ProcSample[] {
   const [samples, setSamples] = useState<ProcSample[]>(() => [...seed]);
   const t0 = useRef(Date.now());
-  // The shell's readings from before the page opened go in once, ahead of the page's own.
-  const seeded = useRef(seed.length > 0);
+  const seeded = seed.length > 0;
   useEffect(() => {
-    if (!data || !sampledAt) return;
-    const at = base + Math.max(0, sampledAt - t0.current);
-    const keys = Object.keys(data) as ProcKey[];
-    if (!seeded.current) {
-      seeded.current = true;
+    if (seeded) return;
+    void getBridge().supervisor.state().then((kept) => {
       const past = new Map<number, ProcSample>();
-      for (const k of keys)
-        for (const h of data[k]?.history ?? []) {
+      for (const [k, rows] of Object.entries(kept) as [ProcKey, ProcessReading[]][])
+        for (const h of rows) {
           if (h.at >= t0.current) continue;
           const p = past.get(h.at) ?? { at: base + h.at - t0.current, cpu: {}, mem: {} };
           p.cpu[k] = h.cpuPercent;
           p.mem[k] = h.memoryMB;
           past.set(h.at, p);
         }
-      if (past.size) setSamples((x) => [...[...past.values()].sort((a, b) => a.at - b.at), ...x]);
+      setSamples((x) => [...[...past.values()].sort((a, b) => a.at - b.at), ...x]);
+    });
+  }, [seeded, base]);
+  useEffect(() => {
+    if (!load) return;
+    const at = base + Math.max(0, Date.now() - t0.current);
+    const s: ProcSample = { at, cpu: {}, mem: {} };
+    for (const { id, cpuPercent, memoryBytes } of load.members) {
+      if (id === 'shell') continue;
+      s.mem[id] = (s.mem[id] ?? 0) + memoryBytes / 2 ** 20;
+      if (cpuPercent != null) s.cpu[id] = (s.cpu[id] ?? 0) + cpuPercent;
     }
-    const s: ProcSample = {
-      at,
-      cpu: Object.fromEntries(keys.map((k) => [k, data[k]?.cpuPercent ?? null])),
-      mem: Object.fromEntries(keys.map((k) => [k, data[k]?.memoryMB ?? null])),
-    };
-    setSamples((x) => (same(x.at(-1), s) ? x : [...x.filter((p) => p.at > at - KEEP_MS && p.at < at), s]));
-  }, [data, sampledAt, base]);
+    setSamples((x) => [...x.filter((p) => p.at > at - KEEP_MS && p.at < at), s]);
+  }, [load, base]);
 
   return samples;
 }

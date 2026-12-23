@@ -25,31 +25,35 @@ export type BriefStatus = Partial<Brief> & { id: string; state: string };
 
 const LIST = ['observe', 'briefs'] as const;
 
-const POLL_MS = 5 * 60_000;
-
 const REASONS = ['brief_busy', 'brief_disabled', 'brief_period_incomplete', 'brief_period_expired', 'brief_not_found', 'observation_briefs_unavailable'] as const;
 
 export const briefError = (e: unknown): string =>
   e instanceof AgentdCallError && isOne(REASONS, e.code) ? i18next.t(`observe:briefErrors.${e.code}`) : errorText(e);
 
-/** `pollSince`: when a report was asked for, read every 2 s for POLL_MS from then; agentd announces no report it found nothing to write from. */
-export function useBriefs(pollSince: number | null = null) {
+/** `onState` (stable): a report's state as agentd announces it, or as the list has it after the feed was down. */
+export function useBriefs(onState?: (id: string, state: string) => void) {
   const qc = useQueryClient();
   const list = useQuery({
     queryKey: LIST,
     queryFn: () => get<ObservationBriefsResponse>('/observation/briefs'),
     refetchOnWindowFocus: false,
-    refetchInterval: () => (pollSince != null && Date.now() - pollSince < POLL_MS ? 2000 : false),
   });
-  // observation_briefs.py publishes when a report is written, dismissed or deleted; 现在生成 answers before the model is done.
   // The text of a report that is gone must not stay on screen; `deleted` names no id.
   useEffect(() => {
     const reread = (id?: string) => {
-      void qc.invalidateQueries({ queryKey: LIST });
       void qc.resetQueries({ queryKey: id ? ['observe', 'brief', id] : ['observe', 'brief'] });
+      return qc.invalidateQueries({ queryKey: LIST });
     };
-    return getBridge().feed.subscribe((e) => e.event === 'observation_brief' && reread((JSON.parse(e.data) as { id?: string }).id), () => reread());
-  }, [qc]);
+    return getBridge().feed.subscribe(
+      (e) => {
+        if (e.event !== 'observation_brief') return;
+        const { id, state } = JSON.parse(e.data) as { id?: string; state: string };
+        void reread(id);
+        if (id) onState?.(id, state);
+      },
+      () => void reread().then(() => qc.getQueryData<ObservationBriefsResponse>(LIST)?.attempts.forEach((a) => onState?.(a.id, a.state))),
+    );
+  }, [qc, onState]);
   // agentd sends them by end time, newest first; a week ends with its Sunday's daily.
   const reports = [...(list.data?.reports ?? [])].sort((a, b) => b.end - a.end || a.period.localeCompare(b.period));
   const dismiss = async (id: string) => {
@@ -60,7 +64,7 @@ export function useBriefs(pollSince: number | null = null) {
   const generate = async (period = 'daily', date?: string) => {
     const r = await post<ObservationBriefsRequestedResponse>('/observation/briefs', { period, ...(date ? { date } : {}), retry: true });
     void qc.invalidateQueries({ queryKey: LIST });
-    return r.id;
+    return r;
   };
   return { list, reports, dismiss, generate };
 }

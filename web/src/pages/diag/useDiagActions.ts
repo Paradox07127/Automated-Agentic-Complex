@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
 import { OPS } from '../../features/fix';
-import type { ProcessState, SupervisorTarget } from '../../bridge/protocol';
+import type { SupervisorTarget } from '../../bridge/protocol';
+import type { RuntimeSnapshot } from '../../bridge/runtimeSnapshot';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import i18next from '../../i18n';
 import { navigate, type NavTarget } from '../../shell/nav';
 import { toast } from '../../shell/toast';
-import { parseChild, procName, type ProcKey } from './status';
+import { procName, type ProcKey } from './status';
 import { appNow } from '../../bridge/clock';
 import { bridgeFailure } from '../../domain/errorText';
 import type { ServiceId } from '../../../../protocol/ui-bridge/shell.mts';
@@ -47,27 +47,23 @@ export function useCopyRaw() {
   };
 }
 
-/** How long a dispatched restart waits for supervisor.state to show the process up again. */
+/** How long a dispatched restart waits for the shell to show the process up again. */
 const RESTART_WAIT_MS = 60_000;
-/** How often supervisor.state is read again meanwhile: the diag stream that re-reads it is off while paused. */
-const RESTART_POLL_MS = 1_000;
 
 /** One restart the shell took: each process's state and pid when it was asked, and how each came back. */
 interface Restart {
   target: RestartTarget;
   keys: SupervisorTarget[];
-  from: Partial<Record<SupervisorTarget, ProcessState>>;
+  from: RuntimeSnapshot['processes'] | null;
   result: Partial<Record<SupervisorTarget, 'ok' | 'failed'>>;
   timer?: ReturnType<typeof setTimeout>;
-  poll?: ReturnType<typeof setInterval>;
 }
 
 const names = (keys: SupervisorTarget[]) => keys.map(procName).join(i18next.t('appCommon:listSeparator'));
 
 /** Restart and copy: every control shows progress in its row and ends with a toast. A restart is done when
- *  supervisor.state (`sup`) shows the process running with a new pid, or failed. */
-export function useDiagActions(now: number, sup: Partial<Record<SupervisorTarget, ProcessState>> | null) {
-  const qc = useQueryClient();
+ *  the shell's runtime snapshot (`sup`) shows the process running with a new pid, or failed. */
+export function useDiagActions(now: number, sup: RuntimeSnapshot['processes'] | null) {
   const [actions, setActions] = useState<Partial<Record<ProcKey, RowAction>>>({});
   const mark = useCallback((keys: ProcKey[], a: RowAction) => setActions((x) => ({ ...x, ...Object.fromEntries(keys.map((k) => [k, a])) })), []);
   // Every entry point goes through `restart`: a process in here is not asked again.
@@ -85,7 +81,6 @@ export function useDiagActions(now: number, sup: Partial<Record<SupervisorTarget
       mark([key], { kind: 'restart', phase: 'done', at, text });
       if (r.keys.some((k) => !r.result[k])) return;
       clearTimeout(r.timer);
-      clearInterval(r.poll);
       const ok = r.keys.filter((k) => r.result[k] === 'ok');
       const bad = r.keys.filter((k) => r.result[k] !== 'ok');
       if (bad.length === 0) toast(r.target === 'all' ? i18next.t('diag:actions.restartedAll', { names: names(ok) }) : i18next.t('diag:actions.restartedNames', { names: names(ok) }), { severity: 'success' });
@@ -101,11 +96,9 @@ export function useDiagActions(now: number, sup: Partial<Record<SupervisorTarget
   useEffect(() => {
     if (!sup) return;
     for (const [key, r] of [...inFlight.current]) {
-      const s = sup[key], from = r.from[key];
-      if (!s) continue;
-      const kind = parseChild(s.state).kind;
-      if (kind === 'running' && s.pid != null && s.pid !== from?.pid) settle(r, key, 'ok');
-      else if ((kind === 'failed' || kind === 'portInUse') && s.state !== from?.state) settle(r, key, 'failed');
+      const s = sup[key], from = r.from?.[key];
+      if (s.state === 'running' && s.pid != null && s.pid !== from?.pid) settle(r, key, 'ok');
+      else if ((s.state === 'failed' || s.state === 'port_in_use') && (s.state !== from?.state || s.reason !== from.reason)) settle(r, key, 'failed');
     }
   }, [sup, settle]);
   const mounted = useRef(true);
@@ -116,8 +109,7 @@ export function useDiagActions(now: number, sup: Partial<Record<SupervisorTarget
       mounted.current = false;
       pending.forEach((r) => {
         clearTimeout(r.timer);
-        clearInterval(r.poll);
-      });
+        });
     };
   }, []);
 
@@ -126,18 +118,14 @@ export function useDiagActions(now: number, sup: Partial<Record<SupervisorTarget
       const keys: SupervisorTarget[] = target === 'all' ? ['agentd', 'avatar'] : [target];
       const busy = keys.filter((k) => inFlight.current.has(k));
       if (busy.length > 0) return void toast(i18next.t('diag:actions.restarting', { names: names(busy) }));
-      const r: Restart = { target, keys, from: Object.fromEntries(keys.map((k) => [k, supRef.current?.[k]])), result: {} };
+      const r: Restart = { target, keys, from: supRef.current, result: {} };
       for (const k of keys) inFlight.current.set(k, r);
       mark(keys, { kind: 'restart', phase: 'busy', at: now });
       getBridge()
         .supervisor.restart(target)
         .then(() => {
-          // The shell only dispatched it; the rows wait for supervisor.state.
-          if (!mounted.current) return;
-          const read = () => void qc.invalidateQueries({ queryKey: ['diag', 'supervisor'] }, { cancelRefetch: false });
-          read();
-          if (!keys.some((k) => inFlight.current.get(k) === r)) return;
-          r.poll = setInterval(read, RESTART_POLL_MS);
+          // The shell only dispatched it; the rows wait for its runtime push.
+          if (!mounted.current || !keys.some((k) => inFlight.current.get(k) === r)) return;
           r.timer = setTimeout(() => keys.forEach((k) => settle(r, k, 'unseen')), RESTART_WAIT_MS);
         })
         .catch((e: unknown) => {
@@ -146,7 +134,7 @@ export function useDiagActions(now: number, sup: Partial<Record<SupervisorTarget
           toast(i18next.t('diag:actions.restartFailed', { why: why(e) }), { severity: 'danger', persistent: true });
         });
     },
-    [mark, now, qc, settle],
+    [mark, now, settle],
   );
 
   /** The shell builds the report itself; it holds no conversation text. */

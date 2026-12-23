@@ -38,10 +38,6 @@
   "judgeBackend": {
     "rules": "ルール",
     "haiku": "Claude Haiku",
-    "elephant-1": "判断サービス",
-    "anthropic": "Claude",
-    "chatgpt": "ChatGPT",
-    "decision_router": "判断ルーター",
     "character_agent": "オペレーターAIエンジン"
   },
   "readReason": {
@@ -176,7 +172,6 @@
       "product_login_checking": "ログイン状態を確認中",
       "pi_provider_model_required": "サービスプロバイダーとモデルが未入力です",
       "character_context_unavailable": "オペレーターの資料が準備できていません",
-      "unsupported_openai_endpoint": "このインターフェースのアドレスには対応していません",
       "missing_provider_api_key": "API Key が設定されていません",
       "local_no_auth_requires_compatible": "キーなしの接続はローカルの互換サービスでのみ使えます",
       "unauthenticated_provider_requires_loopback": "キーなしの接続はローカルのループバックアドレスでのみ使えます",
@@ -308,7 +303,6 @@
     "noFocus": "フォーカスなし",
     "nextJudge": "次回 {{time}}",
     "lastJudge": "前回 {{backend}}",
-    "otherBackend": "その他のバックエンド",
     "misses_other": "未ヒット {{count}} 回",
     "sessions": "セッション",
     "sessionCount_other": "{{count}} 件",
@@ -519,7 +513,6 @@
   "proc": {
     "info": "各項目に子プロセスを含め、個別のサービスは一度だけ数えます。CPU は全コアに対する割合です。過去30分間に取得した値を表示します。",
     "curve": "曲線",
-    "unreadable": "プロセスの状態を読み込めません",
     "legend_other": "{{metric}} │ 直近 <num>{{count}}</num> 分",
     "restartingMark": "◌ 再起動中…",
     "restarting": "再起動中",

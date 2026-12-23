@@ -35,7 +35,7 @@
   color: var(--ef-g-watch-ink);
 }
 
-/* The back key is btn_common_return_shadeless over a dark disc, the ✕ key close_btn_bg itself. */
+/* The back key is an arrow over a dark disc, the ✕ key one picture. */
 :global(html[data-kit]) .key {
   border: 0;
   border-radius: 0;

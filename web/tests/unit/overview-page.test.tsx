@@ -67,6 +67,22 @@ it('opens with 屏幕感知 off: the hour bars are her minutes, and 应用 says 
 });
 
 it.each([
+  ['the count of today', '', { used: 12, limit: 200 }, true],
+  ['nothing while no count is kept', '', null, false],
+  ['nothing on another day', '&date=yesterday', { used: 12, limit: 200 }, false],
+])('应用 shows %s of screenshots', async (_, search, screenshots, shown) => {
+  pluginsOn();
+  const state = (await getBridge().agentd.request('GET', '/diag/state')) as { status: number; body: { budget: object } };
+  serve((path) => (path === '/diag/state' ? { ...state, body: { ...state.body, budget: { ...state.body.budget, screenshots } } } : undefined));
+  mount(`&tab=tm${search.replace('yesterday', shift(today(), -1))}`);
+  const apps = await screen.findByRole('radio', { name: '应用' }, T);
+  await waitFor(() => expect(apps.getAttribute('aria-checked')).toBe('true'));
+  if (shown) await screen.findByText('今日截图 12 / 200 次', {}, T);
+  else await act(async () => new Promise((r) => setTimeout(r, 50)));
+  expect(screen.queryByText(/今日截图/) != null).toBe(shown);
+});
+
+it.each([
   ['/agent/snapshot', '未能读取任务与待处理请求，部分事件可能未显示。'],
   ['/conversations', '未能读取对话记录，这一天的对话可能未显示。'],
 ])('says so when %s cannot be read, and offers to read again', async (failing, said) => {

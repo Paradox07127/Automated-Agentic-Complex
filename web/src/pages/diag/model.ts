@@ -10,6 +10,6 @@ export const sourceLabel = (source: string): string => SOURCE_LABEL[source] ?? s
 
 /** judge.decided `backend` (trace_format.py). */
 export const JUDGE_BACKEND: Readonly<Record<string, string>> = labelTable(
-  ['rules', 'haiku', 'elephant-1', 'anthropic', 'chatgpt', 'decision_router', 'character_agent'] as const,
+  ['rules', 'haiku', 'character_agent'] as const,
   (id) => i18next.t(`diag:judgeBackend.${id}`),
 );

@@ -1,4 +1,4 @@
-// 主页：手表菜单（watchpanel_pc）。
+// 主页：手表菜单。
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type UIEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';

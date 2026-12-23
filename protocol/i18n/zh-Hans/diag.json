@@ -38,10 +38,6 @@
   "judgeBackend": {
     "rules": "规则",
     "haiku": "Claude Haiku",
-    "elephant-1": "决策服务",
-    "anthropic": "Claude",
-    "chatgpt": "ChatGPT",
-    "decision_router": "决策路由",
     "character_agent": "角色 AI 引擎"
   },
   "readReason": {
@@ -155,7 +151,6 @@
       "product_login_checking": "正在检查登录状态",
       "pi_provider_model_required": "未填写服务提供方和模型",
       "character_context_unavailable": "角色资料未就绪",
-      "unsupported_openai_endpoint": "不支持此接口地址",
       "missing_provider_api_key": "未配置 API 密钥",
       "local_no_auth_requires_compatible": "免密钥连接仅限本地兼容服务",
       "unauthenticated_provider_requires_loopback": "免密钥连接仅限本地回环地址",
@@ -287,7 +282,6 @@
     "noFocus": "无当前焦点",
     "nextJudge": "下次 {{time}}",
     "lastJudge": "上次 {{backend}}",
-    "otherBackend": "其他后端",
     "misses_other": "未命中 {{count}} 次",
     "sessions": "会话",
     "sessionCount_other": "{{count}} 个",
@@ -482,7 +476,6 @@
   "proc": {
     "info": "每项包含其子进程，已单列的服务只计算一次。CPU 按整机计算。曲线保留最近 30 分钟内采集的读数。",
     "curve": "曲线",
-    "unreadable": "无法读取进程状态",
     "legend_other": "{{metric}} │ 近 <num>{{count}}</num> 分钟",
     "restartingMark": "◌ 正在重启…",
     "restarting": "正在重启",

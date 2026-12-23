@@ -888,7 +888,6 @@
     "missing_anthropic_api_key": "No Anthropic API Key saved",
     "missing_provider_api_key": "No API Key saved for this service",
     "unsupported_anthropic_endpoint": "API credentials only work with Anthropic’s official URL",
-    "unsupported_openai_endpoint": "API credentials only work with OpenAI’s official URL",
     "secret_store_unavailable": "Can’t access the system credential store",
     "credential_permissions": "Can’t read the local credentials file",
     "runtime_settings_unreadable": "Can’t read the AI engine settings file",

@@ -14,7 +14,7 @@
   display: none;
 }
 
-/* The page mark's tick (.g-title's deco_assembly07): on top of the title's line, taking no room from the words after it. */
+/* The page mark's tick (.g-title): on top of the title's line, taking no room from the words after it. */
 .glyph[data-name='deco_assembly07'] {
   align-self: flex-start;
   margin-right: calc(-1 * var(--ef-sp-32));

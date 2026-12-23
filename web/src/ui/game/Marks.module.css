@@ -11,7 +11,7 @@
   pointer-events: none;
 }
 
-/* NEW: the yellow new_bg tag. Its holder places it and may set its size and how far the ground runs past it. */
+/* NEW: the yellow tag. Its holder places it and may set its size and how far the ground runs past it. */
 .newTag {
   position: absolute;
   z-index: 1;
@@ -76,7 +76,7 @@
   opacity: 0.2;
 }
 
-/* With the game's sprites the orange diamond is red_dot (its shadow becomes an orange glow), as wide as the drawn diamond and
+/* With the game's sprites the orange diamond is a picture (its shadow becomes an orange glow), as wide as the drawn diamond and
    its edge: the sprite's diamond is 22 of its 52 px. */
 :global(html[data-kit]) .diamond[data-tone='orange'] {
   position: relative;

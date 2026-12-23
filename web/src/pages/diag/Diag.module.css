@@ -119,9 +119,15 @@
   contain: none;
 }
 
+/* In the window's header, outside the page container. */
 @media (max-width: 1100px) {
-  .opt,
   .long {
+    display: none;
+  }
+}
+
+@container page (max-width: 1100px) {
+  .opt {
     display: none;
   }
 

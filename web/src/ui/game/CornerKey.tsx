@@ -2,7 +2,7 @@ import type { Ref } from 'react';
 import { Icon } from '../Icon';
 import styles from './CornerKey.module.css';
 
-/** 角色页左下两键（游戏 charinfopanel 的 ExpandListButton 和 PreviewBtn） */
+/** 角色页左下两键（展开列表和预览） */
 export interface CornerKeyProps {
   kind: 'list' | 'preview';
   label: string;

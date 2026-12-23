@@ -202,7 +202,7 @@ button.hit:focus-visible {
   gap: var(--ef-sp-10);
 }
 
-/* A row without end controls ends in the barcode: deco_num03 over a strip of pup_up_bg_deco08. */
+/* A row without end controls ends in the barcode over a strip. */
 :global(html[data-kit]) .row:not([data-end])::after {
   content: '';
   flex: none;

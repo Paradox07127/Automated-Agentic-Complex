@@ -361,7 +361,7 @@
   vertical-align: 1px;
 }
 
-/* A loop's bottom edge carries the game's grid hatch (bg_common_grid_1, 12 px tiles); a diagonal stripe without the sprites. */
+/* A loop's bottom edge carries the game's grid hatch (12 px tiles); a diagonal stripe without the sprites. */
 .loopHatch {
   position: absolute;
   left: var(--ef-sp-1);

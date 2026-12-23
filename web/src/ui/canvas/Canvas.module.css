@@ -55,28 +55,65 @@
   opacity: 0.28;
 }
 
-.dock {
+.foot {
   position: absolute;
-  right: var(--ef-sp-20);
-  bottom: var(--ef-sp-16);
+  inset: auto var(--ef-sp-20) var(--ef-sp-16);
+  display: flex;
+  align-items: flex-end;
+  pointer-events: none;
+}
+
+.foot > [data-dock] {
+  flex: none;
+  pointer-events: auto;
+}
+
+/* One line high: words wider than the room left wrap whole under the empty first item, out of sight. */
+.hint {
+  flex: 1 1 0;
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: var(--ef-sp-4);
+  min-width: 0;
+  height: calc(1em + var(--ef-sp-4));
+  margin-bottom: var(--ef-sp-4);
+  padding: var(--ef-sp-2) 0;
+  overflow: hidden;
+  color: var(--ef-k-w60);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1 var(--ef-font-sans);
+  white-space: nowrap;
+}
+
+.hint::before {
+  content: '';
+  height: 1em;
+}
+
+.hint > span {
+  margin: 0 var(--ef-sp-8) 0 var(--ef-sp-24);
+}
+
+:global([data-theme='light']) .hint {
+  color: var(--ef-text-2);
+}
+
+.dock {
   display: grid;
+  margin-left: auto;
   justify-items: end;
   gap: var(--ef-sp-10);
   cursor: default;
 }
 
 .legend {
-  position: absolute;
-  left: var(--ef-sp-20);
-  bottom: var(--ef-sp-16);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   /* 14 on the board; 2 less absorbs the 12 px text floor (11.5 there), so the capsule keeps its length. */
   gap: var(--ef-sp-4) var(--ef-sp-12);
-  /* Left of the zoom bar and minimap column (about 240 px wide, 20 in from the right); past that it wraps into more rows,
+  /* Left of the zoom bar and minimap column (about 240 px wide); past that it wraps into more rows,
      and an entry longer than the whole capsule wraps its words. */
-  max-width: calc(100% - 300px);
+  max-width: calc(100% - 260px);
   min-height: 30px;
   padding: var(--ef-sp-6) var(--ef-sp-12);
   border-radius: var(--ef-r-15);
@@ -158,17 +195,14 @@
   cursor: default;
 }
 
-.root[data-look='editor'] .dock {
-  right: var(--ef-sp-12);
-  bottom: var(--ef-sp-10);
+.root[data-look='editor'] .foot {
+  inset: auto var(--ef-sp-12) var(--ef-sp-10);
 }
 
 .root[data-look='editor'] .legend {
-  left: var(--ef-sp-12);
-  bottom: var(--ef-sp-10);
   /* 12 on the board; 1 less absorbs the 12 px text floor (11.5 there), so the bar keeps its length. */
   gap: var(--ef-sp-4) var(--ef-sp-11);
-  max-width: calc(100% - 180px);
+  max-width: calc(100% - 156px);
   min-height: 22px;
   padding: var(--ef-sp-2) var(--ef-sp-12);
   border-radius: 0;

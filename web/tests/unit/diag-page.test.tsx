@@ -3,7 +3,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { ProcessState, StreamEvent } from '../../src/bridge/protocol';
+import type { RuntimeSnapshot, StreamEvent } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { DIAG_STATE } from '../../src/mock/diag';
 import { ToastHost } from '../../src/shell/toast';
@@ -54,20 +54,26 @@ describe('diag screen recording', () => {
 });
 
 describe('diag restart', () => {
-  let sup: Record<'agentd' | 'avatar', ProcessState>;
+  /** The shell pushes agentd's process changed so. */
+  let agentd: (now: Partial<RuntimeSnapshot['processes']['agentd']>) => void;
   let restarts: string[];
-  let reads: number;
   let push: (e: StreamEvent) => void;
   let reopened: () => void;
-  beforeEach(() => {
-    sup = { agentd: { state: 'running', pid: 100 }, avatar: { state: 'running', pid: 200 } };
+  beforeEach(async () => {
     restarts = [];
-    reads = 0;
     push = () => {};
     const fake = window.agenticComplex!;
+    let runtime = await fake.app.runtime();
+    let send = (_: RuntimeSnapshot) => {};
+    agentd = (now) => {
+      runtime = { ...runtime, processes: { ...runtime.processes, agentd: { ...runtime.processes.agentd, ...now } } };
+      act(() => send(runtime));
+    };
+    agentd({ pid: 100 });
     window.agenticComplex = {
       ...fake,
-      supervisor: { ...fake.supervisor, state: async () => ((reads += 1), sup), restart: async (t) => void restarts.push(t) },
+      app: { ...fake.app, runtime: async () => runtime, onRuntime: (on) => (on(runtime), (send = on), () => {}) },
+      supervisor: { ...fake.supervisor, restart: async (t) => void restarts.push(t) },
       diag: { subscribe: (on, again) => ((push = on), (reopened = again ?? (() => {})), () => void (push = () => {})) },
     };
   });
@@ -84,11 +90,30 @@ describe('diag restart', () => {
     await waitFor(() => expect(document.querySelector('[data-nav-target="proc-agentd"]')?.textContent).toContain('pid 100'));
     await menu('重启后台服务', '重启后台服务');
     expect(restarts).toEqual(['agentd']);
-    sup = { ...sup, agentd: { state: 'failed(exit 3)', pid: null } };
-    act(() => push({ event: 'state', id: 'b-1', data: JSON.stringify(DIAG_STATE) } as StreamEvent));
+    agentd({ state: 'failed', reason: 'exit 3', pid: null });
     await waitFor(() => expect(screen.getByText('■ 重启失败')).toBeTruthy());
     expect(document.body.textContent).not.toContain('已重启');
     expect(screen.getByText('后台服务未能重新启动')).toBeTruthy();
+  });
+
+  it('an agentd that comes back shows its new pid, and one that keeps failing the seconds to the next try and the cause', async () => {
+    mount('tab=proc');
+    render(<ToastHost />);
+    const row = () => document.querySelector('[data-nav-target="proc-agentd"]')?.textContent;
+    await waitFor(() => expect(row()).toContain('pid 100'));
+    await menu('重启后台服务', '重启后台服务');
+    agentd({ state: 'stopped', pid: null });
+    agentd({ state: 'running', pid: 101 });
+    await screen.findByText(/^已重启.*后台服务/);
+    expect(row()).toContain('pid 101');
+    agentd({ state: 'backoff', pid: null, backoff: 8, code: 'agentd_exit' });
+    expect(row()).toContain('8 秒');
+    expect(row()).toContain('后台服务意外退出');
+  });
+
+  it('the curves reach back before the page opened', async () => {
+    mount('tab=proc');
+    await waitFor(() => expect(document.querySelector('[data-page="diag"]')?.textContent).toContain('近 30 分钟'));
   });
 
   it('全部重启 and a process row ask first, and a process that is restarting is not restarted again', async () => {

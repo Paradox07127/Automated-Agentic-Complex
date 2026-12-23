@@ -171,7 +171,7 @@
   right: 0;
   width: 350px;
   height: 44px;
-  /* common_pop_up_line's lines, one every 6.5 sprite px across; its alpha (0.43) gives only the shape. */
+  /* The sprite's lines, one every 6.5 sprite px across; its alpha (0.43) gives only the shape. */
   background: repeating-linear-gradient(-45deg, var(--popup-line) 0 0.8px, transparent 0.8px 2.3px);
   mask: url('/game-ui/kit/common_pop_up_line.png') left top / 460px 44px no-repeat;
 }

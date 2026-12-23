@@ -17,7 +17,7 @@ const VOICE: Readonly<Record<string, string>> = labelTable(
   (id) => (id === 'idle' ? i18next.t('common:status.idle') : i18next.t(`diag:now.voice.${id}`)),
 );
 
-/** spatial.py TICK_TYPES, the body behaviors /diag/state behavior.running lists. */
+/** The body behaviors /diag/state behavior.running lists. */
 const SPATIAL: Readonly<Record<string, string>> = labelTable(
   ['idle', 'observe', 'short_walk', 'sit', 'hold_window_edge', 'climb_window_top'] as const,
   (id) => i18next.t(`diag:now.spatial.${id}`),
@@ -91,7 +91,7 @@ export function NowPanel({ d }: NowPanelProps) {
             value: [
               p.focus ? t('now.focus', { category: CATEGORY[p.focus.category] ?? t('now.category.other') }) : t('now.noFocus'),
               next != null ? t('now.nextJudge', { time: formatClock(next, { seconds: true }) }) : null,
-              p.last_judge ? t('now.lastJudge', { backend: JUDGE_BACKEND[p.last_judge.backend] ?? t('now.otherBackend') }) : null,
+              p.last_judge ? t('now.lastJudge', { backend: JUDGE_BACKEND[p.last_judge.backend] ?? p.last_judge.backend }) : null,
               p.misses ? t('now.misses', { count: p.misses }) : null,
             ]
               .filter(Boolean)

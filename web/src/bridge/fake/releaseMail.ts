@@ -1,6 +1,7 @@
 // The fake bridge's release mail: the running beta, an older beta and a regular release, all read but the running one.
 import { isoWithOffset } from '../../domain/units';
 import { isoAt } from '../../mock/fixtures';
+import { pageAsks } from '../../ui/pageQuery';
 import type { MockRoute } from '../../mock/types';
 import type { ReleaseMailResponse } from '../agentd-routes.generated';
 import { appNow } from '../clock';
@@ -26,12 +27,14 @@ const RELEASES: readonly Release[] = [
 export function releaseMailRoutes(): MockRoute[] {
   let read = RELEASES.slice(1).map((r) => `release:${r.tag}`);
   let checkedAt = isoAt(9, 5);
-  const view = (): ReleaseMailResponse => ({ releases: RELEASES.map((r) => ({ ...r })), read: [...read], checked_at: checkedAt });
+  const state = () => pageAsks('inbox', 'state');
+  const view = (): ReleaseMailResponse => ({ releases: state() ? [] : RELEASES.map((r) => ({ ...r })), read: [...read], checked_at: checkedAt });
   return [
     { method: 'GET', path: '/release-mail', handler: () => ({ status: 200, body: view() }) },
     { method: 'POST', path: '/release-mail/sync', handler: () => {
+      if (state() === 'loading') return new Promise<never>(() => {});
       checkedAt = isoWithOffset(appNow());
-      return { status: 200, body: { ok: true, offline: false, ...view() } };
+      return { status: 200, body: { ok: state() !== 'error', offline: state() === 'error', ...view() } };
     } },
     { method: 'POST', path: '/release-mail/read', handler: ({ body }) => {
       const ids = (body as { ids?: string[] } | null)?.ids;

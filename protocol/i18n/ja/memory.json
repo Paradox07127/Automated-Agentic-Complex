@@ -19,7 +19,6 @@
     "lastRun": "前回の整理 {{time}}",
     "neverRun": "未整理",
     "lastRunFailed": "前回の整理時刻を読み込めませんでした：{{reason}}",
-    "storeBusy": "別のプロセスが記憶ストアに書き込み中です",
     "off": {
       "projects": "{{names}}がまだ有効になっていません。「機能」で{{all}}をすべてONにすると、作業プロジェクトがここに整理されます。",
       "recording": "記憶の記録を一時停止中のため、新しい作業プロジェクトは整理されません。このページ右上の「自動記録」をONにすると再開します。",
@@ -235,8 +234,16 @@
     "addTitle": "記憶を追加",
     "content": "内容",
     "addPlaceholder": "覚えてほしい内容を入力（例：金曜の午後は会議を入れない）",
+    "addKind": {
+      "name": "呼び名",
+      "birthday": "誕生日"
+    },
+    "addExample": {
+      "name": "小林",
+      "birthday": "3月5日"
+    },
     "kind": "カテゴリ",
-    "addNote": "出典は「ユーザーの発言」として記録され、以降の会話にすぐ反映されます。",
+    "addNote": "出典は「{{source}}」として記録され、以降の会話にすぐ反映されます。",
     "clearItem_other": "{{cat}} <num>{{count}}</num> 件"
   },
   "projects": {

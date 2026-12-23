@@ -4,7 +4,7 @@ import type { Fact, FactKind } from '../../domain';
 import { Confirm } from '../../shell/feedback';
 import { Btn, Field, TextArea } from '../../ui';
 import { GameSeg, Pop } from '../../ui/game';
-import { ADD_CATS, catName, catOf, CATS, factText } from './model';
+import { ADD_CATS, catName, catOf, CATS, factText, SRC } from './model';
 import styles from './Papers.module.css';
 
 /** 删除: the alarm strip says it can't be undone, then the fact itself and what deleting it does;
@@ -80,11 +80,13 @@ export function ClearCard({ who, facts, onCancel, onConfirm }: { who: string | n
   );
 }
 
-export function AddPop({ onCancel, onSave }: { onCancel: () => void; onSave: (text: string, kind: FactKind) => Promise<void> }) {
+/** `profile`: the once-only kinds not recorded yet. */
+export function AddPop({ profile, onCancel, onSave }: { profile: ReadonlyArray<'name' | 'birthday'>; onCancel: () => void; onSave: (text: string, kind: FactKind) => Promise<void> }) {
   const { t } = useTranslation(['memory', 'common']);
   const [text, setText] = useState('');
   const [kind, setKind] = useState<FactKind>('preference');
   const [busy, setBusy] = useState(false);
+  const isProfile = kind === 'name' || kind === 'birthday';
   const save = () => {
     setBusy(true);
     void onSave(text.trim(), kind).then(() => setBusy(false));
@@ -107,9 +109,9 @@ export function AddPop({ onCancel, onSave }: { onCancel: () => void; onSave: (te
       }
     >
       <div className={styles.paper}>
-        <TextArea label={t('papers.content')} value={text} maxLength={500} rows={3} placeholder={t('papers.addPlaceholder')} disabled={busy} onChange={setText} />
-        <GameSeg label={t('papers.kind')} caption={t('papers.kind')} micro="Kind" value={kind} disabled={busy} options={ADD_CATS.map((c) => ({ value: c.kind, label: catName(c.cat) }))} onChange={(v) => setKind(v as FactKind)} />
-        <p>{t('papers.addNote')}</p>
+        <TextArea label={t('papers.content')} value={text} maxLength={500} rows={3} placeholder={t(isProfile ? `papers.addExample.${kind}` : 'papers.addPlaceholder')} disabled={busy} onChange={setText} />
+        <GameSeg label={t('papers.kind')} caption={t('papers.kind')} micro="Kind" value={kind} disabled={busy} options={[...profile.map((k) => ({ value: k, label: t(`papers.addKind.${k}`) })), ...ADD_CATS.map((c) => ({ value: c.kind, label: catName(c.cat) }))]} onChange={(v) => setKind(v as FactKind)} />
+        <p>{t('papers.addNote', { source: SRC[isProfile ? 'confirmed_by_user' : 'asserted_by_user'].full })}</p>
       </div>
     </Pop>
   );

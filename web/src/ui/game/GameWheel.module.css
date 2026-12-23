@@ -49,7 +49,7 @@
   }
 }
 
-/* With the game's sprites the arrow is icon_quickmenu_arrow, 16 x 14, its centre 122 px out towards the pointed slot. */
+/* With the game's sprites the arrow is 16 x 14, its centre 122 px out towards the pointed slot. */
 .arrowKit {
   position: absolute;
   top: 50%;

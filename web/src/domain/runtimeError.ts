@@ -26,7 +26,6 @@ const FIX: Partial<Record<string, readonly [row: string, action: keyof Resources
   missing_anthropic_api_key: ['apikey', 'apiKey'],
   missing_provider_api_key: ['apikey', 'apiKey'],
   unsupported_anthropic_endpoint: ['apiBase', 'apiBase'],
-  unsupported_openai_endpoint: ['apiBase', 'apiBase'],
   credential_permissions: ['apikey', 'apiKey'],
   model_no_tools: ['chatModel', 'chatModel'],
   local_no_auth_requires_compatible: ['provider', 'provider'],

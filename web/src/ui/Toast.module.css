@@ -36,7 +36,7 @@
   border-image: url('/art/pages/common/toast-plate.png') 17 48 17 49 fill / 8.5px 24px 8.5px 24.5px;
 }
 
-/* With the game's sprites: a dot 3 px in from each end, 2 px from the top and the bottom, and deco_toast_frame's small square
+/* With the game's sprites: a dot 3 px in from each end, 2 px from the top and the bottom, and the frame's small square
    14 px in at the left, in the text colour. */
 :global(html[data-kit]) .toast {
   min-width: 0;

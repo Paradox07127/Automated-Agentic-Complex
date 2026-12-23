@@ -10,17 +10,14 @@ import {
   WIRE_ATTENTION_DOMAIN,
   WIRE_EPISODES,
   WIRE_FACTS,
-  WIRE_MEMORY_PAUSED,
   WIRE_MEMORY_RUNS,
-  WIRE_SPARSE_FACTS,
-  WIRE_SPARSE_MEMORY_RUNS,
   isoAt,
   memoryRunDetail,
   TODAY,
 } from './fixtures';
 import { addVersion, factVersionRoutes, versionsOf } from './factVersions';
 import { factCascadeRoutes } from './factCascade';
-import { hashQuery } from '../ui/pageQuery';
+import { pageAsks } from '../ui/pageQuery';
 
 // Memory page endpoints in agentd's shapes (server.py, memory.py, history.py, ca/task_understanding*.py). Writes change
 // this module's copy, so a demo shows what it just did; a reload starts from the fixtures again.
@@ -42,17 +39,21 @@ function evidenceOf(e: WireEpisode) {
   };
 }
 
-/** The memory page's `demo=sparse` has its own few facts and runs. */
-const setKey = () => (/^#\/memory(?:[?/]|$)/.test(globalThis.location?.hash ?? '') && hashQuery().get('demo') === 'sparse' ? 'sparse' : 'full');
-const store = { full: WIRE_FACTS.map((f) => ({ ...f })), sparse: WIRE_SPARSE_FACTS.map((f) => ({ ...f })) };
-const facts = () => store[setKey()];
-const setFacts = (next: WireFact[]) => void (store[setKey()] = next);
+let store = WIRE_FACTS.map((f) => ({ ...f }));
+const facts = () => store;
+const setFacts = (next: WireFact[]) => void (store = next);
 /** server.py `_memory_read`: active facts, then candidates, with state on every row. */
 const wireFacts = (rows: WireFact[]): WireFact[] => [
   ...rows.filter((f) => f.state !== 'candidate'),
   ...rows.filter((f) => f.state === 'candidate'),
 ];
-export let paused = WIRE_MEMORY_PAUSED;
+let saved: boolean | null = null;
+export const paused = () => saved ?? pageAsks('memory', 'demo') === 'paused';
+/** `read`'s answer, or what the memory page's `state=` asks for: none, or `empty`. */
+export const asAsked = (empty: object, read: () => MockResponse): MockResponse | Promise<never> => {
+  const state = pageAsks('memory', 'state');
+  return state === 'loading' ? new Promise<never>(() => {}) : state === 'empty' ? ok(empty) : read();
+};
 let newIds = 0;
 /** The user was away while the full test run went (the fixture's 12:00–13:10 afk span). */
 const AWAY_EPISODE: WireEpisode = { id: Math.max(...WIRE_EPISODES.map((e) => e.id)) + 1, start: isoAt(12, 10), end: isoAt(13, 5), title: '终端跑完整测试', apps: ['Terminal'] } as unknown as WireEpisode;
@@ -102,17 +103,19 @@ export const routes: MockRoute[] = [
   {
     method: 'GET',
     path: '/memory',
-    handler: ({ query }) => {
-      const rows = ownedBy(query.get('owner'));
-      return ok({ paused, facts: wireFacts(rows), counts: counts(rows) });
-    },
+    handler: ({ query }) =>
+      asAsked({ paused: false, facts: [], counts: counts([]) }, () => {
+        if (pageAsks('memory', 'state') === 'error') return bad('no_memory', 503);
+        const rows = ownedBy(query.get('owner'));
+        return ok({ paused: paused(), facts: wireFacts(rows), counts: counts(rows) });
+      }),
   },
   {
     method: 'PUT',
     path: '/memory/paused',
     handler: ({ body }) => {
-      paused = (body as { paused: boolean }).paused;
-      return ok({ paused });
+      saved = (body as { paused: boolean }).paused;
+      return ok({ paused: saved });
     },
   },
   {
@@ -164,10 +167,7 @@ export const routes: MockRoute[] = [
   {
     method: 'GET',
     path: '/memory/runs',
-    handler: ({ query }) => {
-      const limit = Number(query.get('limit') ?? '50');
-      return ok({ runs: { full: WIRE_MEMORY_RUNS, sparse: WIRE_SPARSE_MEMORY_RUNS }[setKey()].slice(0, limit), paused: null });
-    },
+    handler: ({ query }) => asAsked({ runs: [], paused: null }, () => ok({ runs: WIRE_MEMORY_RUNS.slice(0, Number(query.get('limit') ?? '50')), paused: null })),
   },
   {
     method: 'GET',

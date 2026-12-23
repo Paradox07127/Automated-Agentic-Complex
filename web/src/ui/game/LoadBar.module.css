@@ -226,7 +226,7 @@
   background: color-mix(in srgb, var(--ef-g-tick) 72%, transparent);
 }
 
-/* The meter is bg_common_deco_baseplate stretched to the bar, the fill inside its bracket ends. */
+/* The meter is the baseplate stretched to the bar, the fill inside its bracket ends. */
 :global(html[data-kit]) .port {
   height: 11px;
   margin: 0;

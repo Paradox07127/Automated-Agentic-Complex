@@ -48,7 +48,7 @@ export function KernelRow({ g }: { g: GuideSettings }) {
       };
     }),
   ];
-  if (!options.some((o) => o.value === kernel)) options.push({ value: kernel, label: g.service ?? kernel });
+  if (!options.some((o) => o.value === kernel)) options.push({ value: kernel, label: g.service! });
   const name = options.find((o) => o.value === kernel)!.label;
   const off = !backendReachable(g.backendStatus) || g.picking;
   return (

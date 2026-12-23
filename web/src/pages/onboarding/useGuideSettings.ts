@@ -8,7 +8,7 @@ import { useDemo } from '../../shell/demo';
 import { pluginKey } from '../../shell/plugins';
 import i18next from '../../i18n';
 import { toast } from '../../shell/toast';
-import { failure, readLocalKernels, readModels, readProviders, saveRuntime, testModels, type LocalKernel } from '../settings/api';
+import { failure, readAcpAgents, readLocalKernels, readModels, readProviders, saveRuntime, testModels, type LocalKernel } from '../settings/api';
 import { runtimeView, type SettingsCtxValue } from '../settings/ctx';
 import { diagView } from '../settings/diag';
 import { KERNEL_LABEL, SVC, targetOf, type Target } from '../settings/fields';
@@ -78,6 +78,8 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
   /** This machine's kernels; null until agentd answers, empty when that failed. */
   const [kernels, setKernels] = useState<LocalKernel[] | null>(null);
   const [runtime, setRuntime] = useState<WireRuntimePublic | null>(null);
+  /** The saved ACP agent's name, when it is none of this machine's kernels. */
+  const [agentName, setAgentName] = useState<string | null>(null);
   const [providers, setProviders] = useState<WireCatalog['providers']>([]);
   /** A pick is saving, its bridge switch too: the next waits, as each decides the bridge from the switch it read. */
   const [picking, setPicking] = useState(false);
@@ -230,6 +232,16 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
       },
     );
   }, [talks, reachable, kernelReadFailed]);
+
+  const localName = kernels?.find((k) => kernelId(k) === kernel)?.name;
+  const unlisted = reachable && kernels && !localName && kernel.startsWith('acp:') ? runtime!.acp_agent : null;
+  useEffect(() => {
+    if (!unlisted) return;
+    readAcpAgents().then(
+      (r) => setAgentName(r.agents.find((a) => a.id === unlisted)?.name ?? null),
+      () => setAgentName(null),
+    );
+  }, [unlisted]);
 
   // Pi's other providers do not change while the app runs: read once, again after a failure once agentd is back.
   const listed = useRef(false);
@@ -407,7 +419,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
 
   const catalogId = models?.backends.pi_catalog?.pi_provider;
   const service = local
-    ? (kernels?.find((k) => kernelId(k) === kernel)?.name ?? KERNEL_LABEL[kernel] ?? kernel.replace(/^acp:/, ''))
+    ? (localName ?? agentName ?? KERNEL_LABEL[runtime!.backend]!)
     : svc === 'pi_catalog' ? (providers.find((p) => p.id === catalogId)?.name ?? catalogId ?? null)
       : (SVC.find((o) => o.value === svc)?.label ?? (svc || null));
   return { ctx, backendStatus, accountError, talks, connected, piConnected, configured, blocker, test, modelsFailed, listFailed, runTest, touched, kernels, kernel, pickKernel, picking, kernelError, signsIn, useAppLogin, providers, service, retryAgentd, serviceSaved };

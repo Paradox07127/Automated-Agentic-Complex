@@ -6,7 +6,7 @@
   transform-style: preserve-3d;
 }
 
-/* HudBgGlow: a soft yellow light under the slots. */
+/* A soft yellow light under the slots. */
 .band {
   position: absolute;
   background: radial-gradient(ellipse 50% 50% at 50% 50%, var(--ef-g-yellow-glow), transparent 75%);
@@ -99,7 +99,7 @@
   color: color-mix(in srgb, var(--ef-g-label) 85%, var(--ef-g-btn-face));
 }
 
-/* Top_RightNode: stands forward of the face. Not turned to the game's -45°: Chromium's depth sort then cuts the text. */
+/* Forward of the face. Not turned to the game's -45°: Chromium's depth sort then cuts the text. */
 .counters {
   position: absolute;
   color: var(--ef-g-watch-ink);

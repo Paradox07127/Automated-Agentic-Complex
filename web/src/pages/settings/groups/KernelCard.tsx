@@ -9,7 +9,8 @@ import { runtimeError, runtimeErrorOr, type RuntimeError } from '../../../domain
 import { labelOf } from '../registry';
 import { Slab } from '../Slab';
 import i18next from '../../../i18n';
-import { runtimeProblem, useKernelActions } from '../useKernelActions';
+import { runtimeProblem } from '../runtimeProblem';
+import { useKernelActions } from '../useKernelActions';
 import styles from '../groups.module.css';
 
 const BREAK = ['noExecutable', 'noProtocol', 'notSignedIn'] as const;

@@ -1,4 +1,4 @@
-/* The page watermark (the settings board's .bg-blur logo): common_pop_up_logo in the text colour at 7%, half size, at the
+/* The page watermark (the settings board's .bg-blur logo) in the text colour at 7%, half size, at the
    top left of its positioned container. Nothing without the game's sprites. */
 .mark {
   position: absolute;

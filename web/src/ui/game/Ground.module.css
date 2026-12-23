@@ -14,7 +14,7 @@
   inset: 0;
 }
 
-/* Dark: #131313 under a top light and a centred radial; common_pop_up_logo 7 % white at 14 / 36, the mission twill 20 %
+/* Dark: #131313 under a top light and a centred radial; the logo 7 % white at 14 / 36, the mission twill 20 %
    white at the bottom left. */
 .ground[data-tone='dark'] {
   background:

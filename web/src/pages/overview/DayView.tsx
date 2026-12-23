@@ -2,6 +2,7 @@ import { DAY } from '../../domain/units';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { dayKey } from '../../domain';
+import { useDiagState } from '../../data/diag';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { Btn, Region, Sheet } from '../../ui';
 import { secToMs } from '../../domain/units';
@@ -294,6 +295,7 @@ export function DayView(p: DayViewProps) {
   const f = day.focus;
   const half = Math.ceil(events.length / 2);
   const day0 = dayStart(day.date);
+  const shots = useDiagState({ enabled: isToday && side === 'apps' && f.enabled, select: (d) => d.budget.screenshots }).data;
   const appsNote = !day.switches.read ? t('apps.noRead') : !day.switches.sites ? t('apps.noSites') : undefined;
   return (
     <div className={s.day} data-view="d">
@@ -305,7 +307,16 @@ export function DayView(p: DayViewProps) {
         onTab={onSide}
         her={<HerRows day={day} />}
         clips={<ClipRows clips={day.her.clips} />}
-        apps={f.enabled ? <AppRows apps={f.apps} sites={f.sites} note={appsNote} /> : <OffNote plugin="screen_awareness" what={t('apps.off')} go={go} />}
+        apps={
+          f.enabled ? (
+            <>
+              <AppRows apps={f.apps} sites={f.sites} note={appsNote} />
+              {isToday && shots && <p className={s.sub}>{t('apps.shots', shots)}</p>}
+            </>
+          ) : (
+            <OffNote plugin="screen_awareness" what={t('apps.off')} go={go} />
+          )
+        }
       />
       <StatPanel title={t('events.title')} nav="timeline" right={<span className={s.note}>{t('events.note')}</span>}>
         {(p.unavailable || p.talkUnavailable) && (

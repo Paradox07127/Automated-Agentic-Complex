@@ -1,4 +1,4 @@
-/* The settings rows' grey plate (rgba(70,70,68,.6)) with deco_settings_bg_contour at its top right (white 12 %), a 1 px white
+/* The settings rows' grey plate (rgba(70,70,68,.6)) with contour lines at its top right (white 12 %), a 1 px white
    ring and a 3 px bar at the left: yellow while on, grey while off. Off dims the name and the line. */
 .card {
   position: relative;

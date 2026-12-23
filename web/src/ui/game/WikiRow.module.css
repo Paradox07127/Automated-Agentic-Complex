@@ -1,5 +1,5 @@
-/* The wiki's list row: a grey plate with deco_wiki_group_22 (8 px wide, 14 px in from the right; a drawn hatch without the
-   sprites); the picked one bg_wiki_equip_btn_select, with a yellow bar at its left. */
+/* The wiki's list row: a grey plate with a hatch (8 px wide, 14 px in from the right; drawn without the
+   sprites); the picked one lighter, with a yellow bar at its left. */
 .row {
   position: relative;
   display: flex;

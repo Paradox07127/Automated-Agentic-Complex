@@ -1,18 +1,19 @@
 import type { FailureComponent } from '../../../../protocol/errors/errors.generated.ts';
-import type { AgentdConnection, ProcessState, SupervisorTarget } from '../../bridge/protocol';
+import type { AgentdConnection, SupervisorTarget, UsagePartId } from '../../bridge/protocol';
+import type { RuntimeProcess, RuntimeSnapshot } from '../../bridge/runtimeSnapshot';
 import type { VisualStateKey } from '../../domain';
 import { failureEntry, failureWords, type Failure } from '../../domain/errorText';
 import { VOICE_REASON_PREFIX } from '../../domain/voiceState';
+import type { Load } from '../../features/usage/load';
 import { labelTable } from '../../features/labelTable';
 import i18next from '../../i18n';
 import type { NavTarget } from '../../shell/nav';
 import type { WireCapabilities } from './wire';
 import type { ServiceId } from '../../../../protocol/ui-bridge/shell.mts';
 
-/** The processes supervisor.state reports: a service only under `ssh` or `local`, `voice` (gsv_server) and `voiceText`
- *  (its text sidecar) only while agentd runs them; supervisor.restart takes none of them. */
-export type ProcKey = SupervisorTarget | ServiceId | 'voice' | 'voiceText';
-type Supervised = Partial<Record<ProcKey, ProcessState>>;
+/** The processes with a row: a service only under `ssh` or `local`, `voice` (gsv_server) and `voiceText` (its text sidecar)
+ *  only while agentd runs them; supervisor.restart takes none of them. */
+export type ProcKey = Exclude<UsagePartId, 'shell'>;
 
 /** The services' rows, in order; each has a name and what the shell's process is for. */
 export const SERVICE_ROWS: readonly ServiceId[] = ['tts', 'tts_api', 'tts_openai', 'tts_breeze', 'motion', 'mocap', 'llm'];
@@ -23,35 +24,20 @@ const VOICE_ROWS: readonly ['voice' | 'voiceText', string][] = [
   ['voiceText', 'text_sidecar.py'],
 ];
 
-export interface Child {
-  kind: 'running' | 'starting' | 'stopped' | 'backoff' | 'portInUse' | 'external' | 'failed' | 'unknown';
-  /** Backoff seconds, for `backoff`. */
-  backoff_s?: number;
-  reason?: string;
-}
+type Kind = RuntimeProcess['state'];
 
-export function parseChild(state: string | undefined): Child {
-  if (state == null) return { kind: 'unknown' };
-  const backoff = /^backoff\((\d+)\)$/.exec(state);
-  if (backoff) return { kind: 'backoff', backoff_s: Number(backoff[1]) };
-  const failed = /^failed\((.*)\)$/.exec(state);
-  if (failed) return { kind: 'failed', reason: failed[1] ?? '' };
-  return ['running', 'starting', 'stopped', 'portInUse', 'external'].includes(state) ? { kind: state as Child['kind'] } : { kind: 'unknown' };
-}
-
-const CHILD_TONE: Record<Child['kind'], VisualStateKey> = {
+const KIND_TONE: Record<Kind, VisualStateKey> = {
   running: 'running',
   starting: 'waiting',
   stopped: 'stopped',
   backoff: 'warning',
-  portInUse: 'failed',
+  port_in_use: 'failed',
   external: 'running',
   failed: 'failed',
-  unknown: 'idle',
 };
 
-const childText = (kind: Child['kind']): string =>
-  kind === 'running' || kind === 'stopped' || kind === 'unknown' ? i18next.t(`common:status.${kind}`) : i18next.t(`diag:process.child.${kind}`);
+const kindText = (kind: Kind): string =>
+  kind === 'running' || kind === 'stopped' ? i18next.t(`common:status.${kind}`) : i18next.t(`diag:process.child.${kind === 'port_in_use' ? 'portInUse' : kind}`);
 
 export interface DiagProcess {
   key: ProcKey;
@@ -65,7 +51,7 @@ export interface DiagProcess {
   /** Why it is restarting or failed, as the shell reports it; absent when it reports none. */
   cause?: Failure;
   pid: number | null;
-  /** Share of one core in percent, from supervisor.state; null when not read. */
+  /** Share of the whole machine in percent, its children's with it; null when not read. */
   cpu_percent: number | null;
   cores: number;
   memory_mb: number | null;
@@ -76,26 +62,27 @@ export interface DiagProcess {
 /** The failure table's part for a row's process; a service's cause names none. */
 export const PART_OF: Readonly<Partial<Record<ProcKey, FailureComponent>>> = { agentd: 'agentd', avatar: 'renderer' };
 
-/** The shell's cause of a restart or failure (protocol/errors/README.md): `code` and `detail` beside the state, or a code as
- *  the `failed(…)` reason. */
-function causeOf(s: ProcessState | undefined, c: Child): Failure | undefined {
-  if (c.kind !== 'backoff' && c.kind !== 'failed') return undefined;
-  if (s?.code) return { code: s.code, ...(s.detail ? { detail: s.detail } : {}) };
-  return c.kind === 'failed' && failureEntry(c.reason) ? { code: c.reason!, ...(s?.detail ? { detail: s.detail } : {}) } : undefined;
+/** The shell's cause of a restart or failure (protocol/errors/README.md): `code` and `detail` beside the state, or a code as `reason`. */
+function causeOf({ state, code, detail, reason }: RuntimeProcess): Failure | undefined {
+  if (state !== 'backoff' && state !== 'failed') return undefined;
+  const named = code ?? (failureEntry(reason) ? reason : null);
+  return named ? { code: named, ...(detail ? { detail } : {}) } : undefined;
 }
 
-/** 后台服务, 角色, the `ssh` and `local` services and the voice engine's processes from supervisor.state; agentd also from the
- *  bridge connection. */
-export function processesOf(sup: Supervised, connection: AgentdConnection | null, cores = 1): DiagProcess[] {
-  const row = (key: ProcKey, name: string, sub: string): DiagProcess => {
-    const s = sup[key];
-    const c = parseChild(s?.state);
-    const cause = causeOf(s, c);
-    let [tone, text] = [CHILD_TONE[c.kind], childText(c.kind)];
+const NO_CAUSE = { backoff: null, reason: null, code: null, detail: null };
+
+/** 后台服务, 角色 and the `ssh` and `local` services as the shell runs them, agentd also from the bridge connection, and the voice
+ *  engine's processes `load` names; CPU and memory from `load`. */
+export function processesOf(rt: Pick<RuntimeSnapshot, 'processes' | 'services'>, load: Load | null | undefined, connection: AgentdConnection | null): DiagProcess[] {
+  const row = (key: ProcKey, name: string, sub: string, s: RuntimeProcess): DiagProcess => {
+    const own = load?.members.filter((m) => m.id === key && m.rootPid === s.pid) ?? [];
+    const cpu = own.flatMap((m) => m.cpuPercent ?? []);
+    const cause = causeOf(s);
+    let [tone, text] = [KIND_TONE[s.state], kindText(s.state)];
     const state = text;
     if (cause) text = i18next.t('diag:process.withReason', { state: text, reason: failureWords(cause, PART_OF[key]).reason });
-    else if (c.kind === 'failed' && c.reason) text = i18next.t('diag:process.withReason', { state: text, reason: c.reason });
-    if (key === 'agentd' && connection != null && connection !== 'connected' && c.kind === 'running')
+    else if (s.reason) text = i18next.t('diag:process.withReason', { state: text, reason: s.reason });
+    if (key === 'agentd' && connection != null && connection !== 'connected' && s.state === 'running')
       [tone, text] = ['failed', connection === 'unauthorized' ? i18next.t('diag:process.refused') : i18next.t('common:status.notResponding')];
     return {
       key,
@@ -105,17 +92,23 @@ export function processesOf(sup: Supervised, connection: AgentdConnection | null
       status_text: text,
       state_text: cause ? state : text,
       ...(cause ? { cause } : {}),
-      pid: s?.pid ?? null,
-      cores,
-      cpu_percent: s?.cpuPercent ?? null,
-      memory_mb: s?.memoryMB ?? null,
-      ...(c.kind === 'backoff' && s?.backoff != null ? { backoff_s: s.backoff } : {}),
+      pid: s.pid,
+      cores: load?.cores ?? 1,
+      cpu_percent: cpu.length ? cpu.reduce((a, b) => a + b, 0) : null,
+      memory_mb: own.length ? own.reduce((sum, m) => sum + m.memoryBytes, 0) / 2 ** 20 : null,
+      ...(s.backoff != null ? { backoff_s: s.backoff } : {}),
       restartable: key === 'agentd' || key === 'avatar',
     };
   };
-  const services = SERVICE_ROWS.filter((k) => sup[k]).map((k) => row(k, i18next.t(`diag:process.service.${k}.name`), i18next.t(`diag:process.service.${k}.sub`)));
-  const voice = VOICE_ROWS.filter(([k]) => sup[k]).map(([k, sub]) => row(k, i18next.t(`diag:process.voice.${k}`), sub));
-  return [row('agentd', procName('agentd'), 'agentd'), row('avatar', procName('avatar'), i18next.t('diag:shared.renderHost')), ...services, ...voice];
+  const services = SERVICE_ROWS.flatMap((k) => {
+    const { state, pid, detail } = rt.services[k];
+    return state ? [row(k, i18next.t(`diag:process.service.${k}.name`), i18next.t(`diag:process.service.${k}.sub`), { ...NO_CAUSE, state: state.kind, pid, backoff: state.seconds ?? null, reason: state.reason ?? null, detail })] : [];
+  });
+  const voice = VOICE_ROWS.flatMap(([k, sub]) => {
+    const pid = load?.members.find((m) => m.id === k)?.rootPid;
+    return pid ? [row(k, i18next.t(`diag:process.voice.${k}`), sub, { ...NO_CAUSE, state: 'running', pid })] : [];
+  });
+  return [row('agentd', procName('agentd'), 'agentd', rt.processes.agentd), row('avatar', procName('avatar'), i18next.t('diag:shared.renderHost'), rt.processes.avatar), ...services, ...voice];
 }
 
 export const procName = (k: SupervisorTarget): string => (k === 'agentd' ? i18next.t('diag:shared.agentd') : i18next.t('common:nav.operator'));
@@ -158,7 +151,7 @@ export const CAP_REASON: Readonly<Record<string, string>> = labelTable(
     'no_tts', 'no_llm', 'unreachable', 'bad_stream', 'empty_stream', 'not_running', 'runtime_missing', 'local_runtime_missing',
     'bundled_runtime_missing', 'runtime_discovery_pending', 'runtime_probe_pending', 'local_node_missing',
     'runtime_protocol_unavailable', 'codex_model_catalog_unavailable', 'native_login_required', 'pi_connection_missing', 'acp_agent_missing', 'acp_auth_required',
-    'product_login_required', 'product_login_checking', 'pi_provider_model_required', 'character_context_unavailable', 'unsupported_openai_endpoint',
+    'product_login_required', 'product_login_checking', 'pi_provider_model_required', 'character_context_unavailable',
     'missing_provider_api_key', 'local_no_auth_requires_compatible', 'unauthenticated_provider_requires_loopback',
     'native_login_requires_native_provider', 'exited', 'timeout', 'plugin_off', 'not_configured', 'start_failed',
     'breeze_model_absent', 'llm_service_off', 'http_401', 'http_503', 'connection_lost',

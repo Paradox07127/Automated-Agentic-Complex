@@ -268,6 +268,27 @@ describe('what is private', () => {
     await waitFor(() => expect(writes()).toEqual([['POST', '/memory/facts', { text: '只喝热水', kind: 'preference', owner: 'character:si' }]]));
   });
 
+  it('新增 takes a name while none is kept, and no second one', async () => {
+    const open = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: /^新增/ }));
+      return within(await screen.findByRole('dialog', { name: '新增一条记忆' }));
+    };
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: /^全部(?!确认)/ }, T));
+    expect((await open()).queryByText('称呼')).toBeNull();
+    cleanup();
+    answer = (_m, path) =>
+      path === '/memory' ? read('GET', path).then((r) => ({ ...r, body: { ...(r.body as object), facts: (r.body as { facts: Array<{ kind: string }> }).facts.filter((f) => f.kind !== 'name') } })) : undefined;
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: /^全部(?!确认)/ }, T));
+    const pop = await open();
+    expect(pop.queryByText('生日')).toBeNull();
+    fireEvent.click(pop.getByText('称呼'));
+    type(pop.getByPlaceholderText('小林'), '阿远');
+    fireEvent.click(pop.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(writes()).toEqual([['POST', '/memory/facts', { text: '阿远', kind: 'name' }]]));
+  });
+
   it('a deleted memory re-reads the chat line on show, which agentd redacts with it', async () => {
     mount(`&sel=${v31Id('g2')}`);
     await within(await detail()).findByText(/以后提交前先跑一遍 swift test。/);

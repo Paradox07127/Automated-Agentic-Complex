@@ -63,7 +63,7 @@
   pointer-events: auto;
 }
 
-/* UpLine / BottonLine: deco_arrowline at 0.71, drawn where the app has no game sprites; the bottom one is the same turned over. */
+/* The two deco lines, drawn where the app has no game sprites; the bottom one is the same turned over. */
 .line {
   position: absolute;
   pointer-events: none;

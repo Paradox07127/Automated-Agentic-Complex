@@ -1,4 +1,4 @@
-/* The character page's two corner keys after charinfopanel's ExpandListButton and PreviewBtn: a translucent white face, the
+/* The character page's two corner keys, as the game's: a translucent white face, the
    glyph in translucent black; the white light layer is there on hover only, a dark one while pressed (ColorTint, 100 ms). */
 .key {
   --ck-white: var(--ef-g-btn-hover);
@@ -75,7 +75,7 @@
   height: 15px;
 }
 
-/* PreviewBtn (.cr-pv): no face of its own, a soft white 25 % glow behind the glyph; the light layer a 3 px rounded square
+/* The preview key: no face of its own, a soft white 25 % glow behind the glyph; the light layer a 3 px rounded square
    1 px past the key. */
 .key[data-kind='preview'] {
   width: 34px;
@@ -99,8 +99,8 @@
   inset: 0;
 }
 
-/* With the game's sprites: btn_charlist_img is the triangle, deco_bg01 the preview key's soft glow (46 px, 6 px past its
-   sides), icon_fulllist and tab_secmenu_icon_01 the glyphs.
+/* With the game's sprites: the triangle, the preview key's soft glow (46 px, 6 px past its
+   sides) and the glyphs.
    The list key's clip-path traces the sprite's opaque outline, so its transparent margin lets a click through. */
 :global(html[data-kit]) .key[data-kind='list'] :is(.face, .light) {
   clip-path: polygon(11% 5%, 15% 2%, 19% 2%, 87% 70%, 87% 78%, 84% 84%, 76% 87%, 24% 87%, 15% 82%, 11% 77%);

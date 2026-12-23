@@ -1,4 +1,4 @@
-/* Item slot (.t-item): bg_item_small_black at 52 px, white icon, the quality bar 3 px high along its foot, the version in
+/* Item slot (.t-item): the plate at 52 px, white icon, the quality bar 3 px high along its foot, the version in
    the corner. Without the sprites the plate is the dark item square with a hairline ring. */
 .slot {
   position: relative;

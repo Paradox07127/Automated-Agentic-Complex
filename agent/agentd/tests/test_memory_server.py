@@ -161,7 +161,7 @@ class RememberTest(MemoryServerCase):
 
 
 class ManualFactTest(MemoryServerCase):
-    def test_stale_fact_mutations_and_profile_creation_are_rejected(self):
+    def test_stale_fact_mutations_are_rejected(self):
         _, created = self.request('POST', '/memory/facts', {'text':'original'})
         path = '/memory/facts/' + created['fact_id']
         self.assertEqual(self.request('PATCH', path, {'text':'latest','expected_version':1,'cascade':[]})[0], 200)
@@ -170,9 +170,6 @@ class ManualFactTest(MemoryServerCase):
             self.assertEqual(self.request(method,target,body), (409, {'error':'version_conflict','current_version':2}))
         self.assertEqual(self.request('PATCH',path,{'text':'unversioned'})[0], 400)
         self.assertEqual(self.request('DELETE',path)[0], 400)
-        profile = {'text':'A','kind':'name','expected_absent':True}
-        self.assertEqual(self.request('POST','/memory/facts',profile)[0], 201)
-        self.assertEqual(self.request('POST','/memory/facts',{**profile,'text':'B'})[0], 409)
 
     def test_a_fact_added_in_a_character_view_belongs_to_that_character(self):
         def view(owner):

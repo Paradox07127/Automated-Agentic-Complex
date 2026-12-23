@@ -2190,10 +2190,6 @@ export interface Resources {
     "judgeBackend": {
       "rules": "规则",
       "haiku": "Claude Haiku",
-      "elephant-1": "决策服务",
-      "anthropic": "Claude",
-      "chatgpt": "ChatGPT",
-      "decision_router": "决策路由",
       "character_agent": "角色 AI 引擎"
     },
     "readReason": {
@@ -2328,7 +2324,6 @@ export interface Resources {
         "product_login_checking": "正在检查登录状态",
         "pi_provider_model_required": "未填写服务提供方和模型",
         "character_context_unavailable": "角色资料未就绪",
-        "unsupported_openai_endpoint": "不支持此接口地址",
         "missing_provider_api_key": "未配置 API 密钥",
         "local_no_auth_requires_compatible": "免密钥连接仅限本地兼容服务",
         "unauthenticated_provider_requires_loopback": "免密钥连接仅限本地回环地址",
@@ -2460,7 +2455,6 @@ export interface Resources {
       "noFocus": "无当前焦点",
       "nextJudge": "下次 {{time}}",
       "lastJudge": "上次 {{backend}}",
-      "otherBackend": "其他后端",
       "misses_other": "未命中 {{count}} 次",
       "sessions": "会话",
       "sessionCount_other": "{{count}} 个",
@@ -2671,7 +2665,6 @@ export interface Resources {
     "proc": {
       "info": "每项包含其子进程，已单列的服务只计算一次。CPU 按整机计算。曲线保留最近 30 分钟内采集的读数。",
       "curve": "曲线",
-      "unreadable": "无法读取进程状态",
       "legend_other": "{{metric}} │ 近 <num>{{count}}</num> 分钟",
       "restartingMark": "◌ 正在重启…",
       "restarting": "正在重启",
@@ -4596,7 +4589,6 @@ export interface Resources {
       "lastRun": "上次整理 {{time}}",
       "neverRun": "尚未整理",
       "lastRunFailed": "未能读取上次整理时间：{{reason}}",
-      "storeBusy": "记忆库正在被另一个进程写入",
       "off": {
         "projects": "{{names}}尚未开启。请在「功能」中同时开启{{all}}，开启后将自动整理您的工作项目。",
         "recording": "记忆记录已暂停，当前不再整理新的工作项目。请把本页右上角的「自动记录」切到「开」以恢复。",
@@ -4812,8 +4804,16 @@ export interface Resources {
       "addTitle": "新增一条记忆",
       "content": "内容",
       "addPlaceholder": "输入需记住的内容，例如：周五下午不安排会议",
+      "addKind": {
+        "name": "称呼",
+        "birthday": "生日"
+      },
+      "addExample": {
+        "name": "小林",
+        "birthday": "3 月 5 日"
+      },
       "kind": "分类",
-      "addNote": "来源将记为「用户陈述」，后续对话将直接生效。",
+      "addNote": "来源将记为「{{source}}」，后续对话将直接生效。",
       "clearItem_other": "{{cat}} <num>{{count}}</num> 条"
     },
     "projects": {
@@ -6277,6 +6277,7 @@ export interface Resources {
       },
       "apps": {
         "none": "无前台应用使用记录。",
+        "shots": "今日截图 {{used}} / {{limit}} 次",
         "sites": "网站",
         "noRead": "请在「设置 › 功能」中开启「屏幕识读」和「允许读取网页正文」，开启后将记录访问网站。",
         "noSites": "请在「设置 › 功能」中开启「允许读取网页正文」，开启后将记录访问网站。",
@@ -7929,7 +7930,6 @@ export interface Resources {
       "missing_anthropic_api_key": "尚未保存 Anthropic API Key",
       "missing_provider_api_key": "尚未保存该服务的 API Key",
       "unsupported_anthropic_endpoint": "API 凭据仅支持 Anthropic 官方地址",
-      "unsupported_openai_endpoint": "API 凭据仅支持 OpenAI 官方地址",
       "secret_store_unavailable": "系统凭据存储无法访问",
       "credential_permissions": "无法读取本地凭据文件",
       "runtime_settings_unreadable": "无法读取 AI 引擎配置文件",

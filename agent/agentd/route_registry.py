@@ -260,7 +260,7 @@ REGISTRY = (
           response="character-models.json"),
     Route("GET", "/character/local-kernels", UI, "read", ("main", "onboarding"), owner=AGENT_HTTP,
           response="character-local-kernels.json"),
-    Route("GET", "/character/acp/agents", UI, "read", ("main",), owner=AGENT_HTTP,
+    Route("GET", "/character/acp/agents", UI, "read", ("main", "onboarding"), owner=AGENT_HTTP,
           response="character-acp-agents.json"),
     Route("GET", "/agent/scopes", UI, "read", ("main", "stack"), owner=AGENT_HTTP, response="agent-scopes.json"),
     Route("GET", "/agent/web-search", UI, "read", ("main",), owner=AGENT_HTTP, response="agent-web-search.json"),

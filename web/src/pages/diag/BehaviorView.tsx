@@ -17,7 +17,7 @@ import { BEAT_LIMIT, readBeats } from './beats';
 import { Behavior, type Range } from './Behavior';
 import { RestartAgentd } from './Overview';
 import { confirmOf, useDiagActions } from './useDiagActions';
-import { readSupervisor } from './useDiag';
+import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import styles from './Behavior.module.css';
 import { useAgentdConnection } from '../../data/agentdConnection';
 
@@ -46,8 +46,7 @@ export function BehaviorView({ tabs }: { tabs: ReactNode }) {
   const now = useMemo(() => appNow(), [reads, range]);
   const conn = useAgentdConnection();
   const host = useHostCharacter(getBridge().capabilities.avatar);
-  const sup = useQuery({ queryKey: ['diag', 'supervisor'], queryFn: () => readSupervisor(qc), staleTime: Number.POSITIVE_INFINITY });
-  const { restart } = useDiagActions(now, sup.data ?? null);
+  const { restart } = useDiagActions(now, useRuntimeSnapshot()[0]?.processes ?? null);
 
   const avatarState = demo === 'offline' ? 'stopped' : host.avatar?.state;
   const offline = avatarState != null && RUNTIME_DOWN.has(avatarState);

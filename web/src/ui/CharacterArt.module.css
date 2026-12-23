@@ -60,7 +60,7 @@
   object-position: 50% 0;
 }
 
-/* No art: the board's empty thumbnail (.cr-fit .th) — a grey gradient — with the dossier mark (charinfo_icon) in 35 % white,
+/* No art: the board's empty thumbnail (.cr-fit .th) — a grey gradient — with the dossier mark in 35 % white,
    half the shorter side. */
 .empty {
   position: absolute;

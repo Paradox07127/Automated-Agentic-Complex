@@ -33,11 +33,11 @@
   --rim: color-mix(in srgb, var(--ef-g-watch-ink) 30%, transparent);
   --gap: transparent;
   --frame: color-mix(in srgb, var(--ef-g-watch-ink) 18%, transparent);
-  /* bg_walletbar_1's tint, #444 at 0.7. */
+  /* The clock strip's tint, #444 at 0.7. */
   --skin-face: color-mix(in srgb, var(--ef-g-frost) 70%, transparent);
 }
 
-/* watchfactory_bg under the #FADA27 tint, its Light copy white at 0.5 over it: a bright yellow with a white strip. */
+/* The bar slot's sprite under the #FADA27 tint, its light copy white at 0.5 over it: a bright yellow with a white strip. */
 .slab[data-tone='yellow'] {
   --face-top: color-mix(in srgb, #fff 18%, var(--ef-g-yellow));
   --face-mid: var(--ef-g-yellow);
@@ -239,7 +239,7 @@
   border-image: url('/game-ui/kit/ui_main_menu_banner_bg_1.png') 0 159 0 151 fill / 0 58px 0 55px / 3px 6px;
 }
 
-/* bg_walletbar_1: its rounded ends kept, the middle stretched. */
+/* The clock strip: its rounded ends kept, the middle stretched. */
 :global(html[data-kit]) .slab[data-skin='wallet'] .top {
   background: var(--skin-face);
   mask: none;

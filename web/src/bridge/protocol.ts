@@ -115,22 +115,16 @@ export interface ProcessState {
   /** While backing off or failed: the cause's protocol/errors code and its text; null when none was named. */
   code?: string | null;
   detail?: string | null;
-  /** Share of all cores since the previous read, in percent; null on the first read or when unreadable. */
-  cpuPercent?: number | null;
-  /** Physical memory footprint in MB; null while not running or unreadable. */
-  memoryMB?: number | null;
-  /** The shell's on-demand readings at least 10 s apart, oldest first, at most the last 30 minutes. */
-  history?: ProcessReading[];
 }
 
-/** One reading of the shell's process sampler; `at` in ms since the epoch, the values null when unread. */
+/** One reading of the shell's process sampler; `at` in ms since the epoch, CPU as a share of all cores, the values null when unread. */
 export interface ProcessReading {
   at: number;
   cpuPercent: number | null;
   memoryMB: number | null;
 }
 
-/** The app's processes `supervisor.usage` names: the shell with its pages, and supervisor.state's processes. */
+/** The app's processes `supervisor.usage` names: the shell with its pages, agentd, the renderer, the services' processes, and agentd's voice engine with its text sidecar. */
 export type UsagePartId = 'shell' | SupervisorTarget | ServiceId | 'voice' | 'voiceText';
 
 /**
@@ -228,9 +222,8 @@ export interface AgenticComplexBridge {
     subscribe(onEvent: (e: StreamEvent) => void, onReload: () => void): Unsubscribe;
   };
   supervisor: {
-    /** Also each service that has a state, and agentd's voice engine (`voice`) and its text sidecar (`voiceText`) while running.
-     *  `{ history: false }` leaves out each process's `history`. */
-    state(options?: { history?: boolean }): Promise<Record<SupervisorTarget, ProcessState> & Partial<Record<ServiceId | 'voice' | 'voiceText', ProcessState>>>;
+    /** The readings `usage` left, at least 10 s apart, oldest first, of the last 30 minutes. */
+    state(): Promise<Partial<Record<Exclude<UsagePartId, 'shell'>, ProcessReading[]>>>;
     restart(target: SupervisorTarget | 'all'): Promise<void>;
     /** The machine's CPU, memory and GPU now, and the app's processes' share; main surface only, rejects without the helper. */
     usage(): Promise<SystemUsage>;

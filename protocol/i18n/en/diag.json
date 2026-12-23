@@ -39,10 +39,6 @@
   "judgeBackend": {
     "rules": "Rules",
     "haiku": "Claude Haiku",
-    "elephant-1": "Decision Service",
-    "anthropic": "Claude",
-    "chatgpt": "ChatGPT",
-    "decision_router": "Decision Router",
     "character_agent": "Operator AI Engine"
   },
   "readReason": {
@@ -177,7 +173,6 @@
       "product_login_checking": "Checking sign-in status",
       "pi_provider_model_required": "No service provider and model entered",
       "character_context_unavailable": "Operator profile not ready",
-      "unsupported_openai_endpoint": "This interface address isn’t supported",
       "missing_provider_api_key": "No API Key set",
       "local_no_auth_requires_compatible": "Keyless connections work only with local compatible services",
       "unauthenticated_provider_requires_loopback": "Keyless connections work only with local loopback addresses",
@@ -310,7 +305,6 @@
     "noFocus": "No current focus",
     "nextJudge": "Next {{time}}",
     "lastJudge": "Last: {{backend}}",
-    "otherBackend": "other backend",
     "misses_one": "{{count}} miss",
     "misses_other": "{{count}} misses",
     "sessions": "Sessions",
@@ -532,7 +526,6 @@
   "proc": {
     "info": "Each group includes its children. Separate services count once. CPU is a share of the whole machine. Charts retain readings from the last 30 minutes.",
     "curve": "Curve",
-    "unreadable": "Can’t read process states",
     "legend_one": "{{metric}} │ last <num>{{count}}</num> minute",
     "legend_other": "{{metric}} │ last <num>{{count}}</num> minutes",
     "restartingMark": "◌ Restarting…",

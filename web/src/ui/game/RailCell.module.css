@@ -122,7 +122,7 @@
   border-bottom-color: var(--ef-k-rail-on-ink);
 }
 
-/* deco_num03: the rest plate carries it; on the current cell it is the band the select clip fades in. */
+/* The barcode: the rest plate carries it; on the current cell it is the band the select clip fades in. */
 .plate::before,
 .band {
   content: '';

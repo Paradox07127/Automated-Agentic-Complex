@@ -877,7 +877,6 @@
     "missing_anthropic_api_key": "Anthropic の API Key が保存されていません",
     "missing_provider_api_key": "このサービスの API Key が保存されていません",
     "unsupported_anthropic_endpoint": "API 認証情報は Anthropic 公式の URL でのみ使えます",
-    "unsupported_openai_endpoint": "API 認証情報は OpenAI 公式の URL でのみ使えます",
     "secret_store_unavailable": "システムの認証情報ストアにアクセスできません",
     "credential_permissions": "ローカルの認証情報ファイルを読み込めません",
     "runtime_settings_unreadable": "AIエンジンの設定ファイルを読み込めません",

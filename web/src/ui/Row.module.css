@@ -162,7 +162,7 @@
   mask: url('/game-ui/kit/bg_mission_select_yellow.png') center / 100% 100% no-repeat;
 }
 
-/* Twill: bg_mission_select_twill_cell in the category colour at full strength. */
+/* Twill in the category colour at full strength. */
 :global(html[data-kit]) .row::after {
   width: 94px;
   background: var(--row-cat);
@@ -173,7 +173,7 @@
   opacity: 1;
 }
 
-/* icon_mission_blue's own blue rings times the mark's colour (yellow makes them green). */
+/* The sprite's own blue rings times the mark's colour (yellow makes them green). */
 :global(html[data-kit]) .trk {
   background: url('/game-ui/kit/icon_mission_blue.png') center / 36px 36px no-repeat, var(--ef-hud-ink);
   background-blend-mode: multiply;
@@ -186,7 +186,7 @@
   animation: fade-in 83ms var(--ef-ease-g-fade) 167ms both;
 }
 
-/* Track mark ◎ (icon_mission_blue): two rings, faint at rest, yellow on the selected row. */
+/* Track mark ◎: two rings, faint at rest, yellow on the selected row. */
 .trk {
   flex: none;
   width: 30px;

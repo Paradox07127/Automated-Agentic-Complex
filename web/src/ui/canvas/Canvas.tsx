@@ -79,6 +79,8 @@ export interface CanvasProps {
   /** Default positions, for 整理; without it there is no 整理. */
   arrange?: () => Record<string, CanvasPoint>;
   legend: CanvasLegendItem[];
+  /** A line between the legend and the zoom bar, gone when it does not fit whole. */
+  hint?: string;
   /** Ground texture under the world, moving with it; drawn only with the game's sprites. dots: the node editor's dot grid; hatch: the tech tree's diagonal lines. */
   ground: 'dots' | 'hatch';
   /**
@@ -178,6 +180,7 @@ export function Canvas({
   onMove,
   arrange,
   legend,
+  hint,
   ground,
   look = 'tree',
 }: CanvasProps) {
@@ -458,15 +461,22 @@ export function Canvas({
       <div ref={worldRef} className={styles.world} data-world="" data-dim={(focusWires && sel != null && geo.boxes.has(sel)) || undefined} style={{ transform: `translate(${shown.x}px, ${shown.y}px) scale(${shown.zoom})` }}>
         {world}
       </div>
-      <Legend items={legend} box={legendRef} />
       {look === 'editor' && (
         <div className={styles.ctl} data-dock="">
           {zoomBar}
         </div>
       )}
-      <div className={styles.dock} data-dock="">
-        <CanvasMinimap look={look} items={nodes} view={shown} size={size} selected={sel} />
-        {look === 'tree' && zoomBar}
+      <div className={styles.foot}>
+        <Legend items={legend} box={legendRef} />
+        {hint && (
+          <span className={styles.hint}>
+            <span>{hint}</span>
+          </span>
+        )}
+        <div className={styles.dock} data-dock="">
+          <CanvasMinimap look={look} items={nodes} view={shown} size={size} selected={sel} />
+          {look === 'tree' && zoomBar}
+        </div>
       </div>
     </div>
   );

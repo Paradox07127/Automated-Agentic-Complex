@@ -88,7 +88,7 @@
   {"method": "GET", "path": "/character/runtime", "class": "read", "surfaces": ["main", "stack", "onboarding"], "plugins": ["light_ai", "harness_bridge"]},
   {"method": "GET", "path": "/character/models", "class": "read", "surfaces": ["main", "onboarding"], "plugins": ["light_ai", "harness_bridge"]},
   {"method": "GET", "path": "/character/local-kernels", "class": "read", "surfaces": ["main", "onboarding"]},
-  {"method": "GET", "path": "/character/acp/agents", "class": "read", "surfaces": ["main"], "plugin": "harness_bridge"},
+  {"method": "GET", "path": "/character/acp/agents", "class": "read", "surfaces": ["main", "onboarding"], "plugin": "harness_bridge"},
   {"method": "GET", "path": "/agent/scopes", "class": "read", "surfaces": ["main", "stack"], "plugin": "personal_agent"},
   {"method": "GET", "path": "/agent/web-search", "class": "read", "surfaces": ["main"]},
   {"method": "GET", "path": "/agent/runs", "class": "read", "surfaces": ["main"], "plugin": "personal_agent"},

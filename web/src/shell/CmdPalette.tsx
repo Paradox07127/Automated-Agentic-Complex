@@ -13,7 +13,6 @@ import { refreshRuntime, RUNTIME_KEY, useRuntimePublic } from '../data/runtime';
 import { gameClips } from '../design/gameClips.generated';
 import i18next from '../i18n';
 import { ellipsize, fromRuntimePublic, paused, runCancel, splitCanonical, type Task, type WireRuntimePublic } from '../domain';
-import { runtimeErrorOr } from '../domain/runtimeError';
 import { useHotkeyLabels, useSavedSettingsRead } from './hotkeys';
 import { canContinue, notStopped, StopConfirm } from '../features/task';
 import { errText } from '../features/error';
@@ -26,6 +25,7 @@ import { look, lookTarget, openQuickInput, stopSpeech, useDesktopOff } from './d
 import { quietHeld } from '../surfaces/desktop/cmd/actions';
 import { dailyOnAfter } from '../pages/settings/flip';
 import { labelOf } from '../pages/settings/registry';
+import { runtimeProblem } from '../pages/settings/runtimeProblem';
 import { useDevMode } from './devMode';
 import { navigate } from './nav';
 import { getPlugins, pluginState, usePlugins } from './plugins';
@@ -68,7 +68,7 @@ async function recheck(qc: QueryClient) {
     if (!rt) toast(i18next.t('shell:palette.recheck.noEngine'), { severity: 'danger' });
     else if (rt.authenticated === false) toast(i18next.t('shell:palette.recheck.notSignedIn', { name: rt.name }), { severity: 'warning' });
     else if (!view.ready) {
-      const why = view.error ? runtimeErrorOr(view.error).label : null;
+      const why = view.error ? runtimeProblem(view.error, view.selected, (await getBridge().settings.read()).saved).label : null;
       toast(why ? i18next.t('shell:palette.recheck.notReadyWhy', { name: rt.name, why }) : i18next.t('shell:palette.recheck.notReady', { name: rt.name }), { severity: 'warning' });
     } else toast(i18next.t('shell:palette.recheck.ready', { name: rt.name }), { severity: 'success' });
   } catch (e) {

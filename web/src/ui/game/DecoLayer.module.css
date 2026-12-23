@@ -24,7 +24,7 @@
   position: absolute;
 }
 
-/* Left edge: a short yellow bar, the HUD mark deco_mainhud_line, a ruler of deco_bg_line01 under it. */
+/* Left edge: a short yellow bar, the HUD mark, a ruler under it. */
 .bar {
   top: 100px;
   left: 0;
@@ -67,7 +67,7 @@
   height: 240px;
 }
 
-/* Right edge: the game's vertical ENDFIELD mark (deco_endfield01), a ruler under it. */
+/* Right edge: the game's vertical ENDFIELD mark, a ruler under it. */
 .markR {
   --a: 35%;
   --s: url('/game-ui/kit/deco_endfield01.png');
@@ -93,7 +93,7 @@
   height: 66px;
 }
 
-/* Paper ground (.bg-paper::before): the contour circle deco_prts_35 in black at 13 %, 40 px from the right, 30 px up. */
+/* Paper ground (.bg-paper::before): the contour circle in black at 13 %, 40 px from the right, 30 px up. */
 .prts {
   --a: 13%;
   --s: url('/game-ui/kit/deco_prts_35.png');

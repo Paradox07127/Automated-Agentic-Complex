@@ -316,6 +316,8 @@ export function Archive({ facts, fetched, error, onRetry, now, still, interactiv
       )}
       {adding && (
         <AddPop
+          // Shared by every character, so one character's own list neither shows nor takes them.
+          profile={scope != null || !facts ? [] : (['name', 'birthday'] as const).filter((k) => !facts.some((f) => f.kind === k))}
           onCancel={() => setAdding(null)}
           onSave={async (text, kind) => {
             if (await write.add(text, kind)) setAdding((now) => (now === adding ? null : now));

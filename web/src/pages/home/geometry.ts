@@ -55,7 +55,7 @@ function sprite(outline: readonly Pt[], x: number, y: number, w: number, h: numb
   return place(outline.map(ring), ring(mid));
 }
 
-/** LeftBtn1–4, the large keys on the left top to bottom: rightbutton_bg01–04 at their game size and x (half size), raised
+/** The large keys on the left, top to bottom, at their game size and x (half size), raised
  *  40 px to clear the player card; each under the one above with 6 px between their outlines. */
 export const LEFT_KEYS = [
   sprite(KEY1, -294.3, -149.2, 145.4, 81.5),
@@ -84,7 +84,7 @@ export function arcX(y: number): number {
  *  either end: RectMask2D's softness 48 ramps the alpha over half of it, 24 game px, 12 here. */
 export const LIST = { top: -152, bottom: 220, fade: 12 } as const;
 
-/** A right-hand key: button_bg01 at 64 px (the game's 143 × 0.4165 = 59.6, enlarged so an 11px four-character name
+/** A right-hand key at 64 px (the game's 143 × 0.4165 = 59.6, enlarged so an 11px four-character name
  *  clears the rim); the two of a row 4 px apart, so their faces stand as far apart across as the rows do down. `wide` is its
  *  width for English and Japanese names, whose longest words need more than 64 less 8 a side. */
 export const KEY = { w: 64, h: 64, gap: 4, wide: 80 } as const;
@@ -109,10 +109,10 @@ export function listMax(n: number): number {
   return Math.max(0, last + KEY.h / 2 - (LIST.bottom - LIST.fade));
 }
 
-/** UpLineNode and BottonLineNode (387×30 at half size): fixed over and under the list, off the column's arc as in the game. */
+/** The two deco lines (387×30 at half size): fixed over and under the list, off the column's arc as in the game. */
 export const LIST_LINES = [box(arcX(LIST.top + 5) + 47, LIST.top + 5, 194, 15), box(arcX(LIST.bottom + 10) + 7, LIST.bottom + 10, 194, 15)] as const;
 
-/** TopLeftBtn1, 3 and 4, 54 px apart: settings, 公告, 信箱. */
+/** The top left keys, 54 px apart: settings, 公告, 信箱. */
 export const TOP_ICONS = [box(-326, -222, 52, 48), box(-272, -222, 52, 48), box(-218, -222, 52, 48)] as const;
 
 export const STATUS: Box = box(0, -256, 316, 22);
@@ -120,27 +120,27 @@ export const STATUS: Box = box(0, -256, 316, 22);
 /** Top_RightNode: the clock strip, top right, left of the close key; as wide as the time and the longest date. */
 export const COUNTERS: Box = box(312, -240, 204, 30);
 
-/** CloseButtonNode: closes the window, top right. */
+/** The key that closes the window, top right. */
 export const CLOSE: Box = box(446, -240, 32, 32);
 
-/** BannerNode: the news banner over the right-hand keys. */
+/** The news banner over the right-hand keys. */
 export const BANNER: Box = box(318, -182, 236, 60);
 
 export const CARD: Box = box(-272, 180, 224, 76);
 
 export const QUIT: Box = box(-406, 180, 32, 32);
 
-/** TechtreeNode and ReportNode: watchfactory_bg and its mirror at 1.078 × half size, either side of straight down, 4 px
+/** The bottom bar's two slots, one the other's mirror, at 1.078 × half size, either side of straight down, 4 px
  *  below the game's place and still clear of the bottom triangle. The content sits by the inner edge, its ink centred in the
  *  key's box as the tipped watch draws it (each slot's tip differs, hence two heights). */
 export const BAR_SLOTS = [sprite(SLOT_L, -77.4, 204, 148.8, 55, [0.68, 0.569]), sprite(SLOT_R, 75.2, 204, 148.8, 55, [0.32, 0.5315])] as const;
-/** HudBgShdow's glow under both slots. */
+/** The glow under both slots. */
 export const BAR: Box = box(0, 206, 360, 70);
 
-/** GlowLeftBtn / GlowRightBtn bloom behind the key columns. */
+/** The bloom behind the left and right key columns. */
 export const GLOWS = [box(-333.5, -30, 203, 424), box(345, -4, 237, 458)] as const;
 
-/** MiddleRing01 tick blocks (deco_inring01_1 126.5×206.5): centre and the flattened 2D transform. */
+/** The tick blocks (126.5×206.5) on the inner ring: centre and the flattened 2D transform. */
 export const TICKS: ReadonlyArray<{ x: number; y: number; m: string; fill?: 'top' | 'bottom'; amount?: number }> = [
   { x: -203.3, y: -106.1, m: '0.516,-0.011,0.011,0.516' },
   { x: -230.3, y: 19.5, m: '0.425,-0.294,0.294,0.424' },
@@ -150,7 +150,7 @@ export const TICKS: ReadonlyArray<{ x: number; y: number; m: string; fill?: 'top
   { x: 191.6, y: 140.1, m: '-0.515,-0.035,0.035,-0.514', fill: 'bottom', amount: 0.758 },
 ];
 
-/** TriagleNode: centre and the angle of each ui_triangle_fx. */
+/** The triangles: centre and angle of each. */
 export const TRIANGLES: ReadonlyArray<[number, number, number]> = [
   [-24.6, -255.3, -9.2],
   [208.8, -148.9, 50.7],
@@ -160,7 +160,7 @@ export const TRIANGLES: ReadonlyArray<[number, number, number]> = [
   [-233.4, -106.4, -69.3],
 ];
 
-/** The six ui_out2_ring points on OutRing. */
+/** The six points on the outer ring. */
 export const RING_DOTS: ReadonlyArray<[number, number]> = [
   [347.8, 215.1],
   [-363.7, 187],
@@ -170,13 +170,13 @@ export const RING_DOTS: ReadonlyArray<[number, number]> = [
   [236.5, -333.9],
 ];
 
-/** Watch_Dot crosses: [x, y, alpha]. */
+/** The crosses: [x, y, alpha]. */
 export const CROSSES: ReadonlyArray<[number, number, number]> = [-151.5, -115.5, 44, 80, 221, 257].flatMap((y, i): Array<[number, number, number]> => [
   [-227, y, i % 2 === 0 ? 1 : 0.5],
   [236.5, y - 2.5, i % 2 === 0 ? 1 : 0.5],
 ]);
 
-/** TechLineNode: [x, y, angle of the mesh's x axis on screen, yellow]. The mesh lines are drawn as short strokes. */
+/** The tech lines: [x, y, angle of the mesh's x axis on screen, yellow]. The mesh lines are drawn as short strokes. */
 export const TECHLINES: ReadonlyArray<[number, number, number, boolean]> = [
   [-203, -98.5, 112.6, false],
   [-226.5, -25.5, 92.1, false],

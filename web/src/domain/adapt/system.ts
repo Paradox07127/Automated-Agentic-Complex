@@ -1,5 +1,6 @@
 // agentd character, runtime, trace and diagnostics rows → domain objects.
-import type { AgentdConnection, ProcessState, SupervisorTarget } from '../../bridge/protocol';
+import type { AgentdConnection } from '../../bridge/protocol';
+import type { RuntimeChildState } from '../../bridge/runtimeSnapshot';
 import i18next, { tKey } from '../../i18n';
 import type { Turn } from '../context';
 import type { TurnResult } from '../states';
@@ -148,7 +149,7 @@ export function fromTurnNow(w: WireDiagTurn): TurnNow | null {
 export function composeHealth(
   connection: AgentdConnection,
   runtime: WireRuntimePublic | null,
-  supervisor: Partial<Record<SupervisorTarget, ProcessState>> | null,
+  avatar: RuntimeChildState | null,
   diag: { connections: WireDiagConnections } | null,
 ): Health {
   const tts = diag?.connections.tts;
@@ -163,7 +164,7 @@ export function composeHealth(
       name: runtime ? (runtime.available_backends.find((b) => b.id === runtime.backend)?.title ?? runtime.backend) : '',
       error: runtime?.error ?? null,
     },
-    avatar: { up: /^(running|external)$/.test(supervisor?.avatar?.state ?? '') },
+    avatar: { up: avatar === 'running' || avatar === 'external' },
     voice,
   };
 }

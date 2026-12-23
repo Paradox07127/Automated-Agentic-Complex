@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
@@ -51,7 +51,7 @@ function srcQuery(v: string | null): string | null {
 }
 
 export function MemoryPage() {
-  const { state, demo, still } = useDemo();
+  const { demo, still } = useDemo();
   const params = usePageParams();
   const qc = useQueryClient();
   const now = appNow();
@@ -59,17 +59,15 @@ export function MemoryPage() {
   const { t, i18n } = useTranslation(['memory', 'common', 'plugins']);
   const owner = params.get('owner');
   const plugins = usePlugins();
-  const mem = useMemory({ owner, enabled: state !== 'loading' && state !== 'error' });
+  const mem = useMemory({ owner });
   const roster = useRoster(owner != null);
   const who = owner ? (roster.data?.find((c) => c.id === owner)?.name ?? t('page.thisOperator')) : null;
-  const runs = useLastConsolidation(plugins.light_ai && (state == null || state === 'error'));
-  const empty = state === 'empty';
+  const runs = useLastConsolidation(plugins.light_ai);
   const dev = useDevMode();
-  const facts = useMemo(() => (empty ? [] : mem.data?.facts), [empty, mem.data]);
+  const facts = mem.data?.facts;
   const write = useWrites(owner);
-  const [pausedDemo, setPausedDemo] = useState(demo === 'paused');
   // Undefined until GET /memory answers: the switch shows neither 开 nor 关.
-  const recording = pausedDemo ? false : mem.data?.recording;
+  const recording = mem.data?.recording;
   const projectsOff = PROJECT_PLUGINS.filter((p) => !plugins[p]);
   const projectsOn = projectsOff.length === 0 && recording !== false;
   const nameList = (ids: PluginId[]) => new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(ids.map((p) => t(`plugins:${p}`)));
@@ -85,7 +83,7 @@ export function MemoryPage() {
   const work = useQuery({
     queryKey: ['memory', 'tasks'],
     queryFn: async () => (await get<MemoryTasksResponse>('/memory/tasks?status=active,parked,done,uncertain')).tasks,
-    enabled: state !== 'loading' && !empty && projectsOn && view === 'projects',
+    enabled: projectsOn && view === 'projects',
   });
   const sel = params.get('sel');
   const arrivedQ = params.get('q') ?? srcQuery(params.get('src')) ?? '';
@@ -135,7 +133,6 @@ export function MemoryPage() {
     toggling.current = true;
     try {
       const r = await put<MemoryPausedResponse>('/memory/paused', { paused: !on });
-      setPausedDemo(false);
       qc.setQueryData<MemoryView>(factsKey(owner), (d) => d && { ...d, recording: !r.paused });
       toast(r.paused ? t('toast.paused') : t('toast.resumed'));
     } catch (e) {
@@ -164,9 +161,9 @@ export function MemoryPage() {
 
   // `?demo=disconnected`: agentd is gone while the page keeps the facts it read.
   const offline = demo === 'disconnected' || (mem.error instanceof AgentdCallError && mem.error.code === 'offline');
-  const memError = state === 'error' ? t('page.storeBusy') : mem.isError && !mem.data && !offline ? errorText(mem.error) : null;
+  const memError = mem.isError && !mem.data && !offline ? errorText(mem.error) : null;
   const asks = facts?.filter(isCandidate).length ?? 0;
-  const lastRun = empty ? null : runs.pending ? undefined : runs.lastAt;
+  const lastRun = runs.pending ? undefined : runs.lastAt;
   // GET /memory/export writes the confirmed facts only; 清空 (scope=facts) keeps the name and the birthday.
   const exportable = facts?.some((f) => !isCandidate(f)) ?? false;
   const clearable = facts?.filter((f) => f.kind !== 'name' && f.kind !== 'birthday') ?? [];
@@ -201,7 +198,7 @@ export function MemoryPage() {
   ];
   const projects = (
     <Projects
-      tasks={empty || !projectsOn ? [] : work.data}
+      tasks={projectsOn ? work.data : []}
       error={work.isError ? errorText(work.error) : null}
       onRetry={() => void work.refetch()}
       initialQ={arrivedQ}
@@ -235,7 +232,7 @@ export function MemoryPage() {
       }
     />
   );
-  const capped = lastRun !== undefined && runs.capped && !empty;
+  const capped = lastRun !== undefined && runs.capped;
   const tools = (
     <span className={styles.tools}>
       {view === 'about' && facts != null && facts.length > 0 && (

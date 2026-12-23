@@ -422,11 +422,12 @@ class ObservationBriefs:
         date,start,end,ident = self._target(period,date,config,character)
         if not self.allowed() or self.memory.paused() or not config['enabled']: raise ValueError('brief_disabled')
         if character is None: raise ValueError('no_character')
-        if self.get(ident) is None:
-            with self.lock:
-                old = self.db.execute('SELECT state FROM observation_briefs WHERE id=?',(ident,)).fetchone()
-            # get() gave none: a source is hidden now.
-            if old and old[0]=='completed': return {'id':ident,'state':'disabled'}
+        if self.get(ident): return {'id':ident,'state':'completed'}
+        with self.lock:
+            old = self.db.execute('SELECT state FROM observation_briefs WHERE id=?',(ident,)).fetchone()
+        if old and old[0]=='dismissed': return {'id':ident,'state':'dismissed'}
+        # get() gave none: a source is hidden now.
+        if old and old[0]=='completed': return {'id':ident,'state':'disabled'}
         if not self.worker_lock.acquire(False): raise ValueError('brief_busy')
         epoch = self.epoch
         def work():
@@ -434,7 +435,9 @@ class ObservationBriefs:
                 if self.server.character==character and self.epoch==epoch: self._run_once(period,date,manual_retry=retry)
             except Exception as exc: _log_failure(exc)
             finally:
-                try: self._settle(ident,'cancelled',states=('queued',))
+                try:
+                    if self._settle(ident,'cancelled',states=('queued',)):
+                        self.server.feed.publish('observation_brief',{'id':ident,'period':period,'date':date,'state':'cancelled'})
                 finally: self.worker_lock.release()
         try:
             with self.lock:
@@ -531,8 +534,9 @@ class ObservationBriefs:
 
     def _settle(self, ident, state, states=('running',)):
         with self.lock:
-            self.db.execute('UPDATE observation_briefs SET state=?,body=NULL,dependencies=NULL WHERE id=? AND state IN ('+','.join('?' for _ in states)+')',(state,ident,*states))
+            settled = self.db.execute('UPDATE observation_briefs SET state=?,body=NULL,dependencies=NULL WHERE id=? AND state IN ('+','.join('?' for _ in states)+')',(state,ident,*states)).rowcount
             self.db.commit()
+        return settled
 
     @staticmethod
     def _current_periods(local):

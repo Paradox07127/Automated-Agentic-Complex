@@ -20,8 +20,8 @@ interface BarAction {
   onClick: () => void;
 }
 
-/** The bottom bar (HudBgShdow): its glow and two yellow slots cut from the ring, the game's TechtreeNode (icon first)
- *  and ReportNode (icon last). With one slot the glow lies under it alone. */
+/** The bottom bar: its glow and two yellow slots cut from the ring, the left one (icon first)
+ *  and the right one (icon last). With one slot the glow lies under it alone. */
 export function BottomBar({ left, right }: { left: BarAction; right: BarAction | undefined }) {
   const slot = (k: KeyShape, a: BarAction, end: boolean) => (
     <button type="button" className={styles.slot} style={at(k.box)} aria-description={a.dormant} title={a.dormant} data-dormant={a.dormant ? '' : undefined} onClick={a.onClick}>
@@ -90,7 +90,7 @@ function Clock({ base, still }: { base: number; still: boolean }) {
   );
 }
 
-/** Top_RightNode: the time to the second and the date on a pill forward of the face, as the game's wallet bar. */
+/** The time to the second and the date on a pill forward of the face, as the game's wallet bar. */
 export const Counters = memo(function Counters({ box, now: base, still }: { box: Box; now: number; still: boolean }) {
   const r = box.height / 2;
   const end = (cx: number, from: number): Pt[] =>

@@ -37,21 +37,6 @@
 }
 
 /* Right of the legend, the board's 24 px after its capsule: how the canvas is moved. */
-.hint {
-  position: absolute;
-  left: calc(var(--legend-end, 322px) + var(--ef-sp-24));
-  bottom: 22px;
-  color: var(--ef-k-w60);
-  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1 var(--ef-font-sans);
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-/* Kept in the layout to be measured while it does not fit. */
-.hint[data-off] {
-  visibility: hidden;
-}
-
 /* Node body: icon block, name and its one line, the state tag on the top edge. */
 .tx {
   flex: 1;
@@ -375,7 +360,7 @@
 }
 
 /* Light theme: the white inks above are the dark mockup's; here the theme's own inks. */
-:global([data-theme='light']) :is(.count, .effect, .what, .sec, .hint) {
+:global([data-theme='light']) :is(.count, .effect, .what, .sec) {
   color: var(--ef-text-2);
 }
 

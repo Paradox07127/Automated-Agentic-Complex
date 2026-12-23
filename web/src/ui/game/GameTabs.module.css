@@ -94,7 +94,7 @@
   position: relative;
 }
 
-/* The corner barcode (deco_num03), right-aligned and cut to 4 px; drawn as stripes without the game's sprites. */
+/* The corner barcode, right-aligned and cut to 4 px; drawn as stripes without the game's sprites. */
 .tab::after {
   content: '';
   position: absolute;
@@ -120,7 +120,7 @@
   background: var(--ef-kit-ttab-on-tick);
 }
 
-/* The hatch (tab_bg_1 at 64 px); drawn as fine stripes without the game's sprites; the plate covers it on the current tab. */
+/* The hatch (64 px); drawn as fine stripes without the game's sprites; the plate covers it on the current tab. */
 .hatch {
   position: absolute;
   inset: 0;

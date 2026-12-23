@@ -249,13 +249,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   // Kept beside `avatar`: `avatar.state()` returns AvatarState, which has no such field.
   const computerUse: ComputerUseState = { granted: ['observation'], active: false };
   const processes: Record<SupervisorTarget, ProcessState> = {
-    agentd: { state: 'running', pid: 4242, backoff: null, code: null, detail: null, cpuPercent: 3.4, memoryMB: 168, history: fakeHistory(3.4, 168) },
-    avatar: { state: 'running', pid: 4343, backoff: null, code: null, detail: null, cpuPercent: 21.6, memoryMB: 1210, history: fakeHistory(21.6, 1210) },
-  };
-  // agentd's local voice engine, which supervisor.state lists beside them while agentd names its pids.
-  const voiceProcesses: Record<'voice' | 'voiceText', ProcessState> = {
-    voice: { state: 'running', pid: 4545, backoff: null, code: null, detail: null, cpuPercent: 1.2, memoryMB: 1460, history: fakeHistory(1.2, 1460) },
-    voiceText: { state: 'running', pid: 4544, backoff: null, code: null, detail: null, cpuPercent: 0.3, memoryMB: 152, history: fakeHistory(0.3, 152) },
+    agentd: { state: 'running', pid: 4242, backoff: null, code: null, detail: null },
+    avatar: { state: 'running', pid: 4343, backoff: null, code: null, detail: null },
   };
   const desktop = createFakeDesktop(hashQuery, processes);
   let character = CHARACTERS.find((c) => c.active)!.id;
@@ -329,9 +324,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       subscribe: () => none,
     },
     supervisor: {
-      state: async (options) => (options?.history === false
-        ? Object.fromEntries(Object.entries({ ...processes, ...voiceProcesses }).map(([k, { history: _history, ...s }]) => [k, s])) as typeof processes
-        : { ...processes, ...voiceProcesses }),
+      state: async () => ({ agentd: fakeHistory(3.4, 168), avatar: fakeHistory(21.6, 1210), voice: fakeHistory(1.2, 1460), voiceText: fakeHistory(0.3, 152) }),
       restart: done,
       usage: async () => fakeUsage(),
     },

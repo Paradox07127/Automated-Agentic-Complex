@@ -113,7 +113,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '/character/runtime', templates: ['/character/runtime'], class: 'read', surfaces: ['main', 'stack', 'onboarding'], plugins: ['light_ai', 'harness_bridge'], response: 'character-runtime.json' },
   { method: 'GET', path: '/character/models', templates: ['/character/models'], class: 'read', surfaces: ['main', 'onboarding'], plugins: ['light_ai', 'harness_bridge'], response: 'character-models.json' },
   { method: 'GET', path: '/character/local-kernels', templates: ['/character/local-kernels'], class: 'read', surfaces: ['main', 'onboarding'], response: 'character-local-kernels.json' },
-  { method: 'GET', path: '/character/acp/agents', templates: ['/character/acp/agents'], class: 'read', surfaces: ['main'], plugin: 'harness_bridge', response: 'character-acp-agents.json' },
+  { method: 'GET', path: '/character/acp/agents', templates: ['/character/acp/agents'], class: 'read', surfaces: ['main', 'onboarding'], plugin: 'harness_bridge', response: 'character-acp-agents.json' },
   { method: 'GET', path: '/agent/scopes', templates: ['/agent/scopes'], class: 'read', surfaces: ['main', 'stack'], plugin: 'personal_agent', response: 'agent-scopes.json' },
   { method: 'GET', path: '/agent/web-search', templates: ['/agent/web-search'], class: 'read', surfaces: ['main'], response: 'agent-web-search.json' },
   { method: 'GET', path: '/agent/runs', templates: ['/agent/runs'], class: 'read', surfaces: ['main'], plugin: 'personal_agent', response: 'agent-runs.json' },
@@ -3297,7 +3297,7 @@ export type ObservationBriefResponse = {
 } | { id: string; state: string; period: string; date: string };
 
 /** protocol/C6-agentd-api/schemas/observation-briefs-requested.json */
-export interface ObservationBriefsRequestedResponse { id: string; state: 'scheduled' }
+export interface ObservationBriefsRequestedResponse { id: string; state: 'scheduled' | 'completed' | 'dismissed' | 'disabled' }
 
 /** protocol/C6-agentd-api/schemas/observation-brief-dismissed.json */
 export interface ObservationBriefDismissedResponse { id: string; state: 'dismissed' }

@@ -142,15 +142,8 @@ const SEEDS: Seed[] = [
   { key: 'c3', kind: 'fact', text: '构建习惯用 swift build -c release', src: 'observed_context', upd: 0, uses: 0, n14: 0, idle: 0, origin: { ep: E3 }, candidate: true, since: 1 },
 ];
 
-const SPARSE_KEYS = ['a1', 'a3', 'p1', 'p2', 'g1', 'x1'];
-
 /** `GET /memory` facts (active and candidates). */
 export const WIRE_FACTS: WireFact[] = SEEDS.map(wire);
-
-/** The 数据少 demo: six facts with few uses, no candidates. */
-export const WIRE_SPARSE_FACTS: WireFact[] = SEEDS.filter((s) => SPARSE_KEYS.includes(s.key)).map((s) =>
-  wire({ ...s, upd: Math.min(s.upd, 2), uses: Math.min(s.uses, 3), n14: Math.min(s.n14, 3), idle: Math.min(s.idle, 1) }),
-);
 
 type Op = ['add' | 'correct' | 'forget', string | null, string, string?];
 
@@ -191,7 +184,6 @@ const R1 = extractRun('mrun-02', at(21, 30) - DAY, [
   ['correct', 'g1', '每周五下午写周报', '周五写周报'],
   ['correct', 'p3', '长测试交给 Codex，重构交给 Claude Code', '常用 Codex'],
 ]);
-const R2_SPARSE = extractRun('mrun-03', at(11, 52), [['add', 'x1', '10-27 改了 HostLink 心跳超时，之后开始断线']]);
 
 /** The chat turn each chat-sourced fact was read from, as a conversation run whose detail quotes the line. */
 const CHAT_RUNS = SEEDS.flatMap((s) => {
@@ -202,19 +194,15 @@ const CHAT_RUNS = SEEDS.flatMap((s) => {
   return [{ ...extractRun(lineOf(s.key), day(m, d, h, min), []), started_at: started, finished_at: started + 9, state: 'completed', prompt_version: 'conversation-v2', detail: { user_input: quote, request: '', request_truncated: false, output: null, proposals: [proposal] } }];
 });
 
-const DETAILS = [R3, R2, R1, R2_SPARSE, ...CHAT_RUNS];
+const DETAILS = [R3, R2, R1, ...CHAT_RUNS];
 const listRow = ({ input_sha256: _i, events: _e, detail: _d, ...row }: (typeof DETAILS)[number]) => row;
 const newestFirst = (a: { started_at: number }, b: { started_at: number }) => b.started_at - a.started_at;
 
-/** `GET /memory/runs` rows, newest first,. */
+/** `GET /memory/runs` rows, newest first. */
 export const WIRE_MEMORY_RUNS = [R3, R2, R1, ...CHAT_RUNS].sort(newestFirst).map(listRow);
-export const WIRE_SPARSE_MEMORY_RUNS = [R2_SPARSE, ...CHAT_RUNS.filter((r) => SPARSE_KEYS.some((k) => r.run_id === lineOf(k)))].sort(newestFirst).map(listRow);
 
 /** `GET /memory/runs/{id}` of any run above. */
 export const memoryRunDetail = (id: string) => DETAILS.find((r) => r.run_id === id) ?? null;
-
-/** Top-level `paused` of `GET /memory`. */
-export const WIRE_MEMORY_PAUSED = false;
 
 const episode = (n: number, start: [number, number], end: [number, number], title: string, apps: string[], hosts?: string[]): WireEpisode => ({
   id: n,

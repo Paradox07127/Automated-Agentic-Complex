@@ -119,7 +119,7 @@
   mask: url('/game-ui/kit/icon_common_select.png') center / contain no-repeat;
 }
 
-/* red_dot: an orange diamond with a white edge, below the corner tick. */
+/* An orange diamond with a white edge, below the corner tick. */
 .rd {
   position: absolute;
   top: 38px;

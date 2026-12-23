@@ -160,38 +160,63 @@ describe('简报 section', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '简报' })).toBeNull());
   });
 
-  it.each(['failed', 'empty'])('watches the attempt 立即生成 starts, not the earlier %s one agentd keeps under the same id', async (earlier) => {
+  /** agentd keeps one row per day under this id: here an earlier attempt that failed. */
+  const id = 'brief-9d8c7b6a5f4e3d2c1b0a998877665544';
+  async function askForOne(answer: string) {
     const list = observeRoutes.find((r) => r.method === 'GET' && r.path === '/observation/briefs')!;
-    const id = 'brief-9d8c7b6a5f4e3d2c1b0a998877665544';
-    // agentd answers 立即生成 before its worker writes the new attempt over the earlier one.
-    let a = { id, state: earlier, period: 'daily', date: '2026-10-29', timezone: 'Asia/Shanghai', start: 0, end: 0, updated_at: 1000, attempts: 1, error_code: null, validation_path: null, retry_at: null, automatic_retry: false, can_retry: false };
+    const attempt = { id, state: 'failed', period: 'daily', date: '2026-10-29', timezone: 'Asia/Shanghai', start: 0, end: 0, updated_at: 1000, attempts: 1, error_code: null, validation_path: null, retry_at: null, automatic_retry: false, can_retry: false };
     const spy = install([
       {
         method: 'GET',
         path: '/observation/briefs',
         handler: (req) => {
           const r = list.handler(req) as { status: number; body: ObservationBriefsResponse };
-          return { ...r, body: { ...r.body, reports: [], attempts: [a] } };
+          return { ...r, body: { ...r.body, reports: [], attempts: [{ ...attempt }] } };
         },
       },
-      { method: 'POST', path: '/observation/briefs', handler: () => ({ status: 202, body: { id, state: 'scheduled' } }) },
+      { method: 'POST', path: '/observation/briefs', handler: () => ({ status: 202, body: { id, state: answer } }) },
     ]);
+    const subs: Array<[(e: StreamEvent) => void, () => void]> = [];
+    vi.spyOn(window.agenticComplex!.feed, 'subscribe').mockImplementation((on, onReload) => (subs.push([on, onReload!]), () => {}));
     mountObserve();
     const sec = await screen.findByRole('region', { name: '简报' });
     await waitFor(() => expect(sent(spy, 'GET', '/observation/briefs')).toHaveLength(1));
     await act(async () => fireEvent.click(within(sec).getByRole('button', { name: '立即生成' })));
-    await waitFor(() => expect(sent(spy, 'GET', '/observation/briefs').length).toBeGreaterThanOrEqual(2));
     await act(async () => {});
-    // Toasts of earlier tests stay queued: the newest one is this click's.
-    const last = () => document.querySelector('[aria-live="polite"]')?.lastElementChild?.textContent;
-    expect(last()).toContain('已开始生成前一日的日报');
-    a = { ...a, state: 'running', updated_at: 1010, attempts: 2 };
-    const row = await within(sec).findByRole('button', { name: /^日报 │ 10月29日/ }, { timeout: 5000 });
-    expect(row.textContent).toContain('生成中');
-    a = { ...a, state: 'empty' };
-    await waitFor(() => expect(last()).toContain('前一天没有记下可写的内容'), { timeout: 5000 });
-    expect(within(sec).queryByRole('button', { name: /^日报 │ 10月29日/ })).toBeNull();
-  }, 15_000);
+    return {
+      say: (state: string) => act(async () => ((attempt.state = state), subs.forEach(([on]) => on({ event: 'observation_brief', id: null, data: JSON.stringify({ id, state }) })))),
+      reconnect: (state: string) => act(async () => ((attempt.state = state), subs.forEach(([, again]) => again()))),
+      // Toasts of earlier tests stay queued: the newest one is this click's.
+      last: () => document.querySelector('[aria-live="polite"]')?.lastElementChild?.textContent,
+      writing: () => within(sec).queryByRole('button', { name: /^日报 │ 10月29日/ })?.textContent ?? '',
+    };
+  }
+
+  it.each([
+    ['completed', '前一日的日报已写好'],
+    ['empty', '前一天没有记下可写的内容'],
+    ['failed', '已开始生成前一日的日报'],
+  ])('shows the report 立即生成 asked for as being written until agentd says it is %s', async (end, words) => {
+    const brief = await askForOne('scheduled');
+    expect(brief.last()).toContain('已开始生成前一日的日报');
+    await brief.say('running');
+    await waitFor(() => expect(brief.writing()).toContain('生成中'));
+    await brief.say(end);
+    await waitFor(() => expect(brief.writing()).toBe(''));
+    expect(brief.last()).toContain(words);
+  });
+
+  it('learns the end of the report from the list when the feed dropped it', async () => {
+    const brief = await askForOne('scheduled');
+    await brief.say('running');
+    await brief.reconnect('empty');
+    await waitFor(() => expect(brief.last()).toContain('前一天没有记下可写的内容'));
+  });
+
+  it('says at once that the report is already there', async () => {
+    const brief = await askForOne('completed');
+    expect(brief.last()).toContain('前一日的日报已写好');
+  });
 });
 
 it('asks for a failed report again only once however often its retry is pressed', () => {
@@ -205,4 +230,15 @@ it('asks for a failed report again only once however often its retry is pressed'
   fireEvent.click(retry);
   fireEvent.click(retry);
   expect(onRetry).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ['auth_expired', '对话用的模型账号登录已过期', '打开 AI 引擎设置'],
+  ['quota_exhausted', '模型账号余额不足或可用额度已经用完', '打开 AI 引擎设置'],
+  ['brand_new_code', '原因未知', '复制诊断信息'],
+])('a report that failed with %s says why and what to do', (error_code, why, key) => {
+  render(<BriefHealth attempts={[{ id: 'a1', state: 'failed', period: 'daily', date: '2026-10-29', timezone: 'Asia/Shanghai', start: 0, end: 0, updated_at: 0, attempts: 1, error_code, validation_path: null, retry_at: null, automatic_retry: false, can_retry: false }]} onRetry={async () => {}} />);
+  const bar = screen.getByRole('alert');
+  expect(bar.textContent).toContain(why);
+  expect(within(bar).getAllByRole('button')[0]!.textContent).toContain(key);
 });

@@ -3,6 +3,7 @@ import datetime as dt
 import json
 from pathlib import Path
 import threading
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from support import HANG, add_episode, wait_for
@@ -72,8 +73,17 @@ class BriefHTTPTests(BriefHTTPFixture):
         self.release.set()
         self.assertTrue(wait_for(lambda: self.request('GET',path)[1]['state']=='completed',timeout=HANG))
         self.assertEqual(len(self.request('GET','/observation/briefs')[1]['reports']),1)
+        ask=lambda:self.request('POST','/observation/briefs',{'period':'daily','date':'2026-10-30','retry':True})[1]['state']  # noqa: E731
+        self.assertEqual(ask(),'completed')
         self.assertEqual(self.request('DELETE',path)[0],200)
         self.assertEqual(self.request('GET',path)[1]['state'],'dismissed')
+        self.assertEqual(ask(),'dismissed')
+
+    def test_a_queued_report_that_never_runs_is_announced_as_cancelled(self):
+        with patch.object(self.service,'_run_once',side_effect=ValueError('no_character')):
+            queued=self.request('POST','/observation/briefs',{'period':'daily','date':'2026-10-30'})[1]
+            self.assertTrue(wait_for(lambda: any(i['event']=='observation_brief' and i['data']['id']==queued['id'] and i['data']['state']=='cancelled'
+                                                 for i in self.server.feed.since(0)),timeout=HANG))
 
     def test_episode_edits_and_deletes_invalidate_only_the_briefs_that_read_the_episode(self):
         self.release.set()

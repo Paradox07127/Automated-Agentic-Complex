@@ -190,6 +190,15 @@ describe('首次设置', () => {
     ]);
   });
 
+  it('names a saved ACP agent the guide does not offer, never by its id', async () => {
+    open({ ...localKernels, 'GET /character/runtime': () => ({ status: 200, body: { ...runtime('pi'), backend: 'acp', acp_agent: 'gemini' } }) }, (fake) => ({
+      settings: { ...fake.settings, read: async () => fake.settings.read().then((r) => ({ ...r, saved: { ...r.saved, 'plugins.harness_bridge': true } })) },
+    }));
+    await toStep(2);
+    expect((await screen.findByRole('radio', { name: /^Gemini CLI/ })).getAttribute('aria-checked')).toBe('true');
+    expect(screen.queryByRole('radio', { name: /^(acp:)?gemini/ })).toBeNull();
+  });
+
   it('never saves an API key typed for one service for another', async () => {
     open();
     await toStep(2);

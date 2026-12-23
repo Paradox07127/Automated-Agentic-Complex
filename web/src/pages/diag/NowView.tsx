@@ -9,6 +9,7 @@ import { AgentdCallError, resetVoice } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
 import { keyText } from '../../bridge/platformText';
 import { DIAG_STATE_KEY } from '../../data/diag';
+import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { formatAgo } from '../../domain/time';
 import { formatDuration, type RenderSample, type WireDiagState, type WireVoice } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
@@ -99,26 +100,17 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
   const ds = useDiagSnap(enabled);
   const live = enabled && !paused;
   const procsShown = tab === 'proc' || tab === 'overview';
-  const side = useSideReads(enabled, tab, live && !still && procsShown);
+  const side = useSideReads(enabled, tab);
   const turns = useTurns(range, enabled);
   const decisions = useDecisions(enabled);
   const renderAvailable = getBridge().capabilities.avatar;
   const samples = useRenderStats(renderAvailable && !paused, tab === 'overview' || tab === 'render', tab === 'overview' ? overviewReads : undefined);
-  const act = useDiagActions(now, side.supervisor.data ?? null);
+  const shell = useRuntimeSnapshot()[0];
+  const runtime = enabled ? shell : null;
+  const act = useDiagActions(now, runtime?.processes ?? null);
   const seed = useMemo(() => seedOf(full), [full]);
   const load = useLoad(live && procsShown);
-  const sup = useMemo(() => {
-    const data = side.supervisor.data;
-    if (!data) return null;
-    return Object.fromEntries(Object.entries(data).map(([key, state]) => {
-      const group = load?.members.filter((m) => m.id === key && m.rootPid === state.pid) ?? [];
-      const cpu = group.flatMap((m) => m.cpuPercent === null ? [] : [m.cpuPercent]);
-      return [key, { ...state, cpuPercent: cpu.length ? cpu.reduce((a, b) => a + b, 0) : null,
-        memoryMB: group.length ? group.reduce((sum, m) => sum + m.memoryBytes, 0) / 2 ** 20 : null }];
-    }));
-  }, [side.supervisor.data, load]);
-  const sampledAt = useMemo(() => load ? Date.now() : 0, [load]);
-  const procSamples = useProcSamples(sup, sampledAt, base, seed);
+  const procSamples = useProcSamples(load, base, seed);
 
   const turnsRead = useRef<{ at: number; timer?: ReturnType<typeof setTimeout> }>({ at: -TURNS_READ_MS });
   useEffect(() => {
@@ -204,11 +196,11 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
   const unanswered = ds.isError && !(ds.error instanceof AgentdCallError && ds.error.status !== 0 && ds.error.status !== 503);
   const connection = unanswered ? 'offline' : (side.connection.data ?? 'connected');
   const last = samples.at(-1) ?? null;
-  const health = d || ds.isError ? composeHealth(connection, side.runtime.data ?? null, sup, d) : null;
+  const health = d || ds.isError ? composeHealth(connection, side.runtime.data ?? null, runtime?.processes.avatar.state ?? null, d) : null;
   const offline = connection === 'offline';
   const staleAt = offline ? (ds.data ? ds.at : 0) : null;
   const unreadAt = ds.isError && !offline && d ? ds.at : null;
-  const procs = sup ? processesOf(sup, side.connection.data ?? null, load?.cores) : null;
+  const procs = runtime ? processesOf(runtime, load, side.connection.data ?? null) : null;
 
   const since = now - HOUR;
   const allTurns = useMemo(() => turns.data?.turns ?? [], [turns.data]);
@@ -400,8 +392,6 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
           <UsagePanel view={load} />
           <Processes
             rows={procs}
-            error={side.supervisor.error ? reasonOf(side.supervisor.error) : null}
-            onRetry={() => void side.supervisor.refetch()}
             samples={procSamples}
             now={procSamples.at(-1)?.at ?? now}
             metric={metric}
