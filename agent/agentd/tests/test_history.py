@@ -12,7 +12,7 @@ import uuid
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402,F401  (builds the dev library's package files)
 
-from personal.history import PAGE_MAX, STATES, History, _body  # noqa: E402
+from personal.history import COLUMNS, MODEL_REPLY, PAGE_MAX, SELECT, STATES, History, _body  # noqa: E402
 from infra.platform import make_private_dir  # noqa: E402
 from infra.store import FTS, open_store  # noqa: E402
 
@@ -135,7 +135,11 @@ class HistoryTest(unittest.TestCase):
     def test_a_resumed_row_is_interrupted_and_retracted_by_its_own_turn_id(self):
         self.resumed()
         self.assertEqual(self.history.interrupt("t-resume", "听到的半句"), 1)
-        self.assertEqual([(r["state"], r["reply"]) for r in history_rows(self.history)], [("interrupted", "听到的半句")])
+        self.assertEqual([(r["state"], r["reply"], r["raw_reply"]) for r in history_rows(self.history)],
+                         [("interrupted", "好的", "听到的半句")])
+        # The character agent's own reads of a row (SELECT) take what was heard as her reply.
+        [read] = self.history.db.execute(SELECT + " WHERE turn_id = 't-resume'").fetchall()
+        self.assertEqual(dict(zip(COLUMNS, read))["reply"], "听到的半句")
         self.assertEqual(self.history.retract("t-resume", blank=True), 1)
         self.assertEqual([(r["state"], r["user_text"], r["reply"]) for r in history_rows(self.history)],
                          [("cancelled", "", "")])
@@ -353,9 +357,9 @@ class HistoryTest(unittest.TestCase):
 
     def assert_whole(self, db, message):
         """The store reads, and every row is whole: each turn is in one conversation that is there, and the search
-        index holds exactly the heard turns' words."""
+        index holds exactly the heard turns' words, as her model reads them."""
         self.assertEqual(db.execute("PRAGMA quick_check").fetchone()[0], "ok", message)
-        turns = db.execute("SELECT id, event_id, user_text, reply, state FROM history_turns").fetchall()
+        turns = db.execute(f"SELECT id, event_id, user_text, {MODEL_REPLY}, state FROM history_turns").fetchall()
         linked = db.execute("SELECT event_id, conversation_id FROM conversation_turns").fetchall()
         self.assertEqual(sorted(event_id for _, event_id, *_ in turns), sorted(event_id for event_id, _ in linked), message)
         self.assertLessEqual({ident for _, ident in linked}, {row[0] for row in db.execute("SELECT id FROM conversations")},

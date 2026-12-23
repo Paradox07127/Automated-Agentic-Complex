@@ -843,7 +843,8 @@ class BreezePacingTest(unittest.TestCase):
         for later, sample, reason, heard in (("failed", 0, "device_lost", ""),
                                              ("interrupted", 0, speech_module.CONNECTION_LOST, ""),
                                              ("interrupted", 0, "barge_in", ""),
-                                             ("interrupted", 24000, speech_module.CONNECTION_LOST, "甲乙丙丁，"),
+                                             # the lost one too, as far as its renderer reported playing it
+                                             ("interrupted", 24000, speech_module.CONNECTION_LOST, "甲乙丙丁，一二"),
                                              ("started", 0, None, "甲乙丙丁，"),
                                              ("interrupted", 4800, "barge_in", "甲乙丙丁，")):
             with self.subTest(later=later, sample=sample, reason=reason):

@@ -31,7 +31,7 @@ LOOK_WAIT = 20.0  # seconds a 「看一下」 line waits for the image descripti
 LOOK_POLL_MIN = 0.005  # initial poll interval while waiting for a look or prior speech to settle
 LOOK_POLL_MAX = 0.05  # maximum poll interval during a longer wait
 SIDE_SPEECH_WAIT = 5.0  # seconds a side line's reply waits for the speech before it to end
-PROGRESS_GAP = 0.5  # seconds after the history row's last write that a reply still short of a clause end is written
+PROGRESS_GAP = 0.1  # seconds after the history row's last write that a reply still short of a clause end is written
 # How long the host keeps her speaking after a completed text-only line: ms per shown character, at most ms.
 TEXT_HOLD_MS, TEXT_HOLD_MAX_MS = 60, 3000
 # observation state -> event status; declined and unavailable are policy outcomes, not faults; failed stays failed
@@ -878,12 +878,15 @@ class TurnsMixin:
                 kept = relay.heard_utterance(utterance)  # each clause ended: no receipt settles it
             if kept:
                 state = "interrupted"
-            if turn is not None and self.memory is not None and state in ("completed", "interrupted"):
+            # Over the words the page keeps (a cut line's too, which a receipt may still keep): deleting a fact
+            # takes back every row that shows it.
+            if turn is not None and self.memory is not None and (state in ("completed", "interrupted") or user_cut):
                 self.memory.record_uses([(fact_id, version) for fact_id, version in turn["facts"]
                                          if turn["texts"].get(fact_id)
-                                         and mentions(kept or words, turn["texts"][fact_id])],
+                                         and mentions(words, turn["texts"][fact_id])],
                                         line_id, "mentioned")
-            self._record(trace, source, text, kept or words, state, started_at, kept or "".join(raw))
+            # The page keeps every word it was shown; her model reads only what was heard (raw_reply).
+            self._record(trace, source, text, words, state, started_at, kept or "".join(raw))
             for dropped in markers.dropped:
                 self._step(trace, "marker.dropped", new_span_id(), attrs=dropped)
             self._step(trace, "line.parsed", new_span_id(), texts={"text": words},

@@ -279,6 +279,9 @@
     "error": {},
     "mouth_ready": {
       "type": "boolean"
+    },
+    "key_cleared": {
+      "type": "boolean"
     }
   },
   "required": [

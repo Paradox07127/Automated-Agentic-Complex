@@ -19,7 +19,11 @@ SHOWN = ", ".join("CASE WHEN h.resume_run_id IS NULL THEN h.user_text ELSE '' EN
                   for c in COLUMNS)
 SOURCES = ("text", "voice", "proactive", "announce", "ritual", "gift", "tap")
 STATES = ("completed", "cancelled", "interrupted", "failed")
-SELECT = f"SELECT {', '.join(COLUMNS)} FROM history_turns"
+# The reply her model reads of a row: the page keeps the whole shown reply of an interrupted one, whose raw_reply holds
+# only what the user heard of it.
+MODEL_REPLY = "CASE WHEN state = 'interrupted' THEN COALESCE(raw_reply, reply) ELSE reply END"
+# COLUMNS as the character agent reads them, with MODEL_REPLY as reply.
+SELECT = f"SELECT {', '.join(MODEL_REPLY if c == 'reply' else c for c in COLUMNS)} FROM history_turns"
 PAGE_MAX = 200
 HEARD = "state IN ('completed', 'interrupted')"
 # Leaves out the rows History.unfinished names; its argument is History._running().
@@ -27,7 +31,7 @@ FINISHED = "event_id NOT IN (SELECT value FROM json_each(?))"
 # Turns across all channels, of one character, or of every one when the character_id given (twice) is None.
 SAID = f"source IN ({', '.join(repr(s) for s in SOURCES)}) AND (? IS NULL OR character_id = ?)"
 # Arguments: the match, character_id twice, character_id twice, skip_recent, k.
-SEARCH = ("SELECT h.id, h.turn_id, h.character_id, h.source, h.user_text, h.reply, h.started_at"
+SEARCH = (f"SELECT h.id, h.turn_id, h.character_id, h.source, h.user_text, {MODEL_REPLY}, h.started_at"
           " FROM history_fts JOIN history_turns h ON h.id = history_fts.rowid"
           f" WHERE history_fts MATCH ? AND h.id IN (SELECT id FROM history_turns WHERE {HEARD} AND {SAID})"
           f" AND h.id NOT IN (SELECT id FROM history_turns WHERE {HEARD} AND {SAID} ORDER BY id DESC LIMIT ?)"
@@ -63,6 +67,11 @@ def _body(user_text, reply):
     return " ".join(terms(f"{user_text} {reply}"))
 
 
+def _model_reply(state, reply, raw_reply):
+    """MODEL_REPLY of a row: the search index holds it."""
+    return raw_reply if state == "interrupted" and raw_reply is not None else reply
+
+
 class History:
     def __init__(self, db, lock=None, clock=time.time, *, character_id):
         self.db, self.clock = db, clock
@@ -94,7 +103,7 @@ class History:
                  started_at, self.clock(), raw_reply, resume_run_id)).lastrowid
             if state in ("completed", "interrupted"):
                 self.db.execute("INSERT INTO history_fts (rowid, body) VALUES (?, ?)",
-                                (row_id, _body(user_text, reply)))
+                                (row_id, _body(user_text, _model_reply(state, reply, raw_reply))))
             conversation_id = conversation_id or self.conversations._active(character_id)
             self.db.execute("INSERT INTO conversation_turns VALUES(?,?)", (event_id, conversation_id))
             if unfinished:
@@ -136,7 +145,8 @@ class History:
             if row is None:
                 return
             if row[3] in ("completed", "interrupted"):
-                self.db.execute("INSERT INTO history_fts (rowid, body) VALUES (?, ?)", (row[0], _body(row[1], reply)))
+                self.db.execute("INSERT INTO history_fts (rowid, body) VALUES (?, ?)",
+                                (row[0], _body(row[1], _model_reply(row[3], reply, raw_reply))))
             linked = self.db.execute("SELECT conversation_id FROM conversation_turns WHERE event_id = ?",
                                      (event_id,)).fetchone()
             if linked is not None:
@@ -204,15 +214,16 @@ class History:
         return changed
 
     def interrupt(self, turn_id, heard, cut=False):
-        """The user cut the turn's speech; its completed or interrupted rows keep only what was heard.
+        """The user cut the turn's speech; its completed or interrupted rows are interrupted, keeping the reply the page
+        shows, and her model reads only what was heard of it (raw_reply, MODEL_REPLY).
         cut: the user cut its line while the line still streamed, so its cancelled rows do too."""
         states = ("completed", "interrupted", "cancelled") if cut else ("completed", "interrupted")
         among = f"state IN ({', '.join('?' * len(states))})"
         with self.lock, self.db:
             rows = self.db.execute(f"SELECT id, user_text, state FROM history_turns WHERE turn_id = ? AND {among}",
                                    (turn_id, *states)).fetchall()
-            changed = self.db.execute("UPDATE history_turns SET state = 'interrupted', reply = ?, raw_reply = ?"
-                                      f" WHERE turn_id = ? AND {among}", (heard, heard, turn_id, *states)).rowcount
+            changed = self.db.execute("UPDATE history_turns SET state = 'interrupted', raw_reply = ?"
+                                      f" WHERE turn_id = ? AND {among}", (heard, turn_id, *states)).rowcount
             self.db.executemany("UPDATE history_fts SET body = ? WHERE rowid = ?",
                                 [(_body(user_text, heard), row_id) for row_id, user_text, state in rows
                                  if state != "cancelled"])

@@ -412,8 +412,9 @@ class SpeechRelay:
             return utterance is not None and utterance.cut
 
     def heard_utterance(self, utterance_id):
-        """What the user heard: the clauses the avatar host reported ended or played past, the heard part of an
-        interrupted one, nothing after it; their words, without inline sounds."""
+        """What the user heard: the clauses the avatar host reported ended or played past, the played part of one whose
+        renderer was lost, the heard part of an interrupted one, nothing after it; their words, without inline
+        sounds."""
         parts = []
         with self._lock:
             clauses = self._utterances[utterance_id].clauses
@@ -426,6 +427,10 @@ class SpeechRelay:
                 if clause.interrupted and not over:
                     parts.append(self._heard_locked(clause)[0])
                     break
+                if clause.played == "unknown" and clause.played_samples > 0:
+                    # Its renderer went away or fell silent: what it reported playing was heard, up to the whole text.
+                    parts.append(self._heard_locked(clause, cut=True)[0])
+                    continue
                 if over or clause.played == "ended" or clause.keep and clause.state is None:  # a kept one is played whole
                     parts.append(unsounded(clause.text))
         return "".join(parts)
@@ -617,9 +622,10 @@ class SpeechRelay:
         return sum(int(SAMPLE_RATE * (0.07 if ord(ch) < 128 else 0.22)) for ch in text)
 
     @staticmethod
-    def _heard_locked(speech):
+    def _heard_locked(speech, cut=False):
+        """heard() of speech; cut: its played share also when no interrupted receipt marked it."""
         text = unsounded(speech.text)
-        if not speech.interrupted:
+        if not (speech.interrupted or cut):
             return text, text
         if speech.total_samples is None:  # cut while synthesizing: estimate against sent audio and spoken-rate baseline
             if speech.played_samples <= 0 or not text:

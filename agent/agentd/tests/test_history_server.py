@@ -280,7 +280,8 @@ class StateTest(HistoryServerCase):
         conn.close()
         self.assertTrue(wait_for(lambda: not self.server._live_lines))
         [row] = self.rows()
-        self.assertEqual((row["state"], row["reply"]), ("interrupted", "你来了，"))
+        self.assertEqual((row["state"], row["reply"], row["raw_reply"]),
+                         ("interrupted", "你来了，管理员。今天测试都过了。", "你来了，"))
         self.fake.chunks, self.fake.delay = REPLY, 0.0
         self.line("下一句")
         self.assertEqual(self.past(), ["你好", "你来了，", "下一句"])
@@ -415,12 +416,12 @@ class UnfinishedTurnTest(HistoryServerCase):
         self.written("你好", "你来了，管理员。")
         self.server._settle(line_id, "你来了")
         self.finish_reply()
-        self.assertEqual(self.turns(), [(line_id, "你好", "你来了", "你来了", "interrupted")])
+        self.assertEqual(self.turns(), [(line_id, "你好", "你来了，管理员。今天测试都过了。", "你来了", "interrupted")])
 
     def test_speech_cut_after_the_turn_ends_keeps_what_was_heard(self):
         body, _ = self.line("你好")
         self.server._settle(body["line_id"], "你来了")
-        self.assertEqual(self.turns(), [(body["line_id"], "你好", "你来了", "你来了", "interrupted")])
+        self.assertEqual(self.turns(), [(body["line_id"], "你好", SHOWN, "你来了", "interrupted")])
 
     def test_speech_cut_mid_reply_with_nothing_heard_leaves_the_turn_cancelled(self):
         line_id = self.hold_reply("你好")
@@ -458,7 +459,7 @@ class UnfinishedTurnTest(HistoryServerCase):
                           for t in self.request("GET", f"/conversations/{active}/turns")[1]["turns"]],
                          [(line_id, "你好", "你来了，管理员。", "failed")])
 
-    def test_a_clause_still_being_written_reaches_the_row_half_a_second_after_its_last_write(self):
+    def test_a_clause_still_being_written_reaches_the_row_a_tenth_of_a_second_after_its_last_write(self):
         now = [1000.0]
         self.server.clock = lambda: now[0]
         mouth = self.server.mouth = GatedMouth(test_server.Script(["她说甲乙丙丁戊", "己庚辛壬癸", "子丑寅卯", "。"]),
@@ -471,9 +472,9 @@ class UnfinishedTurnTest(HistoryServerCase):
             self.assertTrue(wait_for(mouth.idle.is_set))
             self.assertEqual([r["reply"] for r in self.rows()], [reply])
         written_after_step("")  # no clause ended yet
-        now[0] += 0.4
+        now[0] += 0.08
         written_after_step("")
-        now[0] += 0.1
+        now[0] += 0.04
         written_after_step("她说甲乙丙丁戊己庚辛壬癸子丑寅卯")
         mouth.step()
         self.assertTrue(wait_for(mouth.idle.is_set))

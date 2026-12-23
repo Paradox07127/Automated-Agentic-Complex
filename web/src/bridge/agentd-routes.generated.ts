@@ -1753,6 +1753,7 @@ export interface ModelSettingsResponse {
   };
   error: unknown;
   mouth_ready: boolean;
+  key_cleared?: boolean;
 }
 
 /** protocol/C6-agentd-api/schemas/motion-settings.json */

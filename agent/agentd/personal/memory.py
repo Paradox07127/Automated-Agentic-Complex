@@ -162,7 +162,8 @@ class Memory:
         for text,evidence in self.db.execute('SELECT text,evidence FROM facts WHERE fact_id=? AND text IS NOT NULL',(fact_id,)).fetchall():
             self.db.execute('INSERT OR REPLACE INTO memory_tombstones VALUES(?,?)', (_digest(text), self.clock()))
             sources = {'history:'+str(turn or ident) for ident,turn in self.db.execute(
-                'SELECT id,turn_id FROM history_turns WHERE instr(user_text,?)>0 OR instr(reply,?)>0',(text,text))}
+                'SELECT id,turn_id FROM history_turns WHERE instr(user_text,?)>0 OR instr(reply,?)>0'
+                ' OR instr(COALESCE(raw_reply,\'\'),?)>0',(text,text,text))}
             cited = json.loads(evidence)
             sources.update('history:'+ref[len('role_run:'):] for ref in cited if ref.startswith('role_run:'))
             self.db.executemany('INSERT OR REPLACE INTO agent_memory_processed VALUES(?,?)',[(v,'forgotten') for v in sources])

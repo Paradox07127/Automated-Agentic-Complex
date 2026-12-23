@@ -131,10 +131,12 @@ class ModelsTest(unittest.TestCase):
             unread = start(b)
         self.assertEqual(json.loads(endpoints.read_text(encoding="utf-8"))["llm"], a)
         self.assertTrue(self.settings.secrets._values)
-        # The file reads again later in the run: the key is kept but not sent to the new host.
+        self.assertNotIn("key_cleared", unread.public())  # no key is known while the file does not read
+        # The file reads again later in the run: the key is kept but not sent to the new host, and the page says so.
         self.settings.path.write_bytes(written)
         self.assertEqual(unread.connection()[0::2], ("compatible", ""))
         self.assertFalse(unread.public()["backends"]["compatible"]["has_key"])
+        self.assertTrue(unread.public()["key_cleared"])
         self.assertTrue(self.settings.secrets._values)
         # The next start reads it and clears the key.
         with self.assertLogs("daemon.main") as logs:
@@ -145,6 +147,29 @@ class ModelsTest(unittest.TestCase):
         # A key the user saves in a run that withholds the old one goes out.
         unread.save({"provider": "compatible", "api_key": "new-host-key"})
         self.assertEqual(unread.connection()[2], "new-host-key")
+        self.assertNotIn("key_cleared", unread.public())
+
+    def test_the_page_reads_that_a_moved_address_cleared_the_key_until_one_is_saved(self):
+        from daemon.main import clear_moved_credentials
+        a = {"url": "http://127.0.0.1:11434/v1", "ssh_host": "gpu"}
+        b = {**a, "ssh_host": "gpu2"}
+        clear = lambda: self.settings.clear_key("compatible")  # noqa: E731
+        clear_moved_credentials(self.tmp.name, {"llm": (a, clear)})  # the first start only records it
+        with self.assertLogs("daemon.main"):
+            clear_moved_credentials(self.tmp.name, {"llm": (b, clear)})
+        self.assertNotIn("key_cleared", self.settings.public())  # no key was saved to clear
+        self.config("compatible", api_key="compatible-key")
+        clear_moved_credentials(self.tmp.name, {"llm": (b, clear)})
+        self.assertNotIn("key_cleared", self.settings.public())  # the same address keeps it
+        with self.assertLogs("daemon.main"):
+            clear_moved_credentials(self.tmp.name, {"llm": (a, clear)})
+        public = self.settings.public()
+        self.assertEqual((public["key_cleared"], public["backends"]["compatible"]["has_key"]), (True, False))
+        self.config("openai")  # another provider's key leaves the note
+        self.assertTrue(self.settings.public()["key_cleared"])
+        saved = self.settings.save({"provider": "compatible", "api_key": "new-key"})
+        self.assertFalse(saved["key_cleared"])  # this save itself dropped no key
+        self.assertNotIn("key_cleared", self.settings.public())
 
     def test_a_key_saved_in_a_run_that_withheld_the_moved_one_stays_for_the_next_start(self):
         from daemon.main import clear_moved_credentials, record_endpoint

@@ -44,8 +44,8 @@ STOP_WAIT, STOP_POLL = 5.0, 0.02
 
 class SpeechControlMixin:
     def playback(self, speech_id, state, sample, rate, reason):
-        """POST /speech/playback: (applied, why). A user's interrupt of a line's speech keeps only
-        what was heard of it in the history and the mouth's window."""
+        """POST /speech/playback: (applied, why). A user's interrupt of a line's speech leaves her only what was heard
+        of it (_settle)."""
         applied, why = self.speech.receipt(speech_id, state, sample, rate, reason)
         if applied:
             clause = self.speech.clause_ref(speech_id) if state == "ended" else None
@@ -73,7 +73,8 @@ class SpeechControlMixin:
         return applied, why
 
     def _settle(self, line_id, heard):
-        """A cut line keeps only what was heard of it in the history and the mouth's window."""
+        """A cut line keeps only what was heard of it in the mouth's window and as the reply her model reads in the
+        history (History.interrupt); the page keeps the reply it showed."""
         if line_id.startswith("announce-"):
             return
         heard = heard if heard.strip() else ""

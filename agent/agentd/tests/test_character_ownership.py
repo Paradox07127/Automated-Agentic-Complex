@@ -151,7 +151,9 @@ class OwnershipTest(unittest.TestCase):
         s._cancel_acked(trace)
         s._settle('old', 'heard')
         rows = s.history.conversations.turns(topic)['turns']
-        self.assertEqual([(r['character_id'], r['reply']) for r in rows], [('aster', 'heard')])
+        # The page keeps the reply the row was written with; her model reads what was heard (raw_reply).
+        self.assertEqual([(r['character_id'], r['state'], r['reply'], r['raw_reply']) for r in rows],
+                         [('aster', 'interrupted', '', 'heard')])
         self.assertFalse(s.mouth.history)
         self.assertIsNotNone(self.db.execute("SELECT 1 FROM trace_events WHERE kind='cancel.acked' AND turn_id='old'").fetchone())
 

@@ -100,6 +100,7 @@ class ModelSettings:
         self.lock = threading.RLock()
         self.data, self.error, self.broken = self._load(start=True)
         self._moved = set()  # providers clear_key could not clear: their saved key goes nowhere this run
+        self._cleared = set()  # providers whose saved key clear_key removed, until a key is saved for them
         self.key_saved = None  # () once the user saves the compatible key clear_key could not clear, for this run's address
         self.auth = ChatGPTAuth(directory, secrets)
 
@@ -179,11 +180,16 @@ class ModelSettings:
             return data
 
     def public(self):
+        """key_cleared, only while true: a moved address removed the key saved for the old one (clear_key), or
+        withholds it this run, and no key was saved for that provider since."""
         self._recover()
         data = self.snapshot()
         for config in data["backends"].values():
             config["has_key"] = bool(config.pop("api_key", None))
-        return {**data, "chatgpt": self.auth.state(), "error": self._unreadable()}
+        with self.lock:
+            cleared = self._cleared or any(slot in self.data["backends"][slot].get("key_refs", {}) for slot in self._moved)
+        return {**data, "chatgpt": self.auth.state(), "error": self._unreadable(),
+                **({"key_cleared": True} if cleared else {})}
 
     def save(self, body):
         """A body with `api_key` or `clear_key` and none of the connection's fields (`pi_provider` picks Pi's catalog slot; unknown
@@ -289,6 +295,8 @@ class ModelSettings:
                 atomic_write_json(self.path, self._with_broken(updated, broken), ensure_ascii=False)
             self.data = updated
             self.error, self.broken = None, broken
+            if key_value is not None:
+                self._cleared.discard(provider)
             if key_value is not None and provider in self._moved:
                 self._moved.discard(provider)  # a key saved now is for this run's address
                 if provider == "compatible" and self.key_saved:
@@ -308,6 +316,7 @@ class ModelSettings:
                 with setting_secret(self.secrets, refs.pop(slot), "provider-", b""):
                     atomic_write_json(self.path, self._with_broken(updated, self.broken), ensure_ascii=False)
                 self.data = updated
+                self._cleared.add(slot)
             return True
 
     def connection(self):
