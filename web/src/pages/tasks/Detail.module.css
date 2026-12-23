@@ -47,7 +47,7 @@
   background: var(--ef-k-w40);
 }
 
-.where > :is(.when, .num, .cut) {
+.where > :is(.when, .cut) {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -86,6 +86,10 @@
   overflow: hidden auto;
   scrollbar-width: thin;
   scrollbar-color: var(--ef-text-3) transparent;
+  /* No scroll bar shows on macOS: the fade says the body goes on; it lies in the bottom padding, so the end reads clear. */
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--ef-sp-24)), transparent);
+  /* A field that focus scrolls into view stops above the fade. */
+  scroll-padding-bottom: var(--ef-sp-24);
 }
 
 .desc {
@@ -154,6 +158,21 @@
   .trow h2 {
     font-size: 21px;
     line-height: 28px;
+  }
+
+  /* The times take a line of their own when the line is full, so the rule before them would hang at a line's end. */
+  .where {
+    flex-wrap: wrap;
+    row-gap: var(--ef-sp-2);
+  }
+
+  .where > .rule:has(+ .when) {
+    display: none;
+  }
+
+  /* Who and where stay on the 13 px pin's line and end in an ellipsis there. */
+  .where > .cut {
+    max-width: calc(100% - 13px - var(--ef-sp-10));
   }
 }
 

@@ -103,18 +103,17 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
   const conv = task.conversation_id;
   const from = conv ? t('detail.fromConv', { title: convTitle(conv) ?? t('common:nav.chat') }) : t('detail.standalone');
   // Who and where, each a text of the line itself between rules (.t-det .meta).
+  const agent = t('detail.whereCode', { agent: task.agent ?? t('detail.agent') });
   const where = code ? (
-    <>
-      {t('detail.whereCode', { agent: task.agent ?? t('detail.agent') })}
+    <span className={styles.cut} title={task.cwd ? `${agent} │ ${task.cwd}` : agent}>
+      {agent}
       {task.cwd && (
         <>
           <i className={styles.rule} />
-          <span className={`${styles.num} num`} title={task.cwd}>
-            {task.cwd}
-          </span>
+          <span className="num">{task.cwd}</span>
         </>
       )}
-    </>
+    </span>
   ) : (
     <span className={styles.cut} title={`${who} │ ${from}`}>
       {who}

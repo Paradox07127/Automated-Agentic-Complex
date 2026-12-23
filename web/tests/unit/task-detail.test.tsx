@@ -177,6 +177,15 @@ describe('task detail: state and check', () => {
     expect(screen.queryByRole('region', { name: '检查' })).toBeNull();
     expect(screen.queryByText('检查未完成')).toBeNull();
   });
+
+  it("a coding task's agent, rule and folder are one cut text, so a narrow line wraps before the times, not before the folder", () => {
+    const { container } = mount(T2, { approvals: [], questions: [] });
+    const cwd = pick(TASKS, T2).cwd!;
+    const cut = within(container.querySelector('[class*="where"]') as HTMLElement).getByTitle(new RegExp(`│ ${cwd}$`));
+    expect(cut.className).toContain('cut');
+    expect(cut.textContent).toBe(`Codex │ 智能体会话${cwd}`);
+    expect(cut.querySelector('[class*="rule"]')).not.toBeNull();
+  });
 });
 
 describe('task detail: notes and messages', () => {
