@@ -4,7 +4,7 @@ import { type PluginId, PLUGINS } from '../../../../../protocol/plugins/plugins.
 import i18next from '../../../i18n';
 import { knowsGsvMemory, memoryGibText } from '../../../bridge/platformText';
 import { MOCAP_SERVICE } from '../../../bridge/components';
-import { SHOWCASE_ITEMS } from '../../../features/codex/data';
+import { SHOWCASE_ITEMS } from '../../../features/codex/showcase';
 import { openHelp } from '../../../features/help';
 import type { RuntimeChildState, RuntimeService } from '../../../bridge/runtimeSnapshot';
 import type { VisualStateKey } from '../../../domain/states';

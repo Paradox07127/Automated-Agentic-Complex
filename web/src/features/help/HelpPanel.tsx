@@ -10,8 +10,8 @@ import { useSavedSettings } from '../../shell/hotkeys';
 import { navigate } from '../../shell/nav';
 import { Empty, isTyping, OverlayPortal, pickTracks, SearchField, useExitFade, useGameClip, useOverlayFocus } from '../../ui';
 import { CloseKey, Diamond } from '../../ui/game';
-import type { Codex } from '../codex/data';
-import type { CodexOpenDetail, CodexTab } from '../codex/types';
+import { BUILTIN_ENTRIES, codexEntry } from '../codex/data';
+import type { CodexNotice, CodexOpenDetail, CodexTab } from '../codex/types';
 import styles from './HelpPanel.module.css';
 import { EntryPaper, ManualList, TROUBLE } from './ManualTab';
 import { NoticeList, NoticePaper } from './NoticeTab';
@@ -37,10 +37,10 @@ interface Place {
 }
 
 /** `prev` moved to what `openHelp` asked for. */
-function placeFor(prev: Place, { tab, noticeId, entryId }: CodexOpenDetail, codex: Codex): Place {
+function placeFor(prev: Place, { tab, noticeId, entryId }: CodexOpenDetail): Place {
   const next = { ...prev, query: '' };
   if (entryId) {
-    return codex.entries.find((e) => e.id === entryId)?.group === TROUBLE
+    return codexEntry(entryId)?.group === TROUBLE
       ? { ...next, tab: 'trouble', problem: entryId, problemGroup: undefined }
       : { ...next, tab: 'manual', entry: entryId, group: undefined };
   }
@@ -48,18 +48,18 @@ function placeFor(prev: Place, { tab, noticeId, entryId }: CodexOpenDetail, code
 }
 
 export function HelpPanel({ page, startOpen = false, initialDetail }: { page: string | undefined; startOpen?: boolean; initialDetail?: CodexOpenDetail | null }) {
-  const { codex, sync } = useCodex();
+  const { notices, sync } = useCodex();
   const [open, setOpen] = useState(startOpen);
-  const [place, setPlace] = useState<Place>(() => placeFor({ tab: 'notice', query: '' }, initialDetail ?? {}, codex));
+  const [place, setPlace] = useState<Place>(() => placeFor({ tab: 'notice', query: '' }, initialDetail ?? {}));
 
   useEffect(() => {
     const onOpen = (ev: Event) => {
-      setPlace((p) => placeFor(p, (ev as CustomEvent<CodexOpenDetail | undefined>).detail ?? {}, codex));
+      setPlace((p) => placeFor(p, (ev as CustomEvent<CodexOpenDetail | undefined>).detail ?? {}));
       setOpen(true);
     };
     window.addEventListener(OPEN_HELP, onOpen);
     return () => window.removeEventListener(OPEN_HELP, onOpen);
-  }, [codex]);
+  }, []);
 
   const [stale, setStale] = useState<Stale | null>(null);
   useEffect(() => {
@@ -70,7 +70,7 @@ export function HelpPanel({ page, startOpen = false, initialDetail }: { page: st
   if (!open) return null;
   return (
     <OverlayPortal>
-      <HelpWindow page={page} codex={codex} place={place} stale={stale} onPlace={(to) => setPlace((p) => ({ ...p, ...to }))} onClose={() => setOpen(false)} />
+      <HelpWindow page={page} notices={notices} place={place} stale={stale} onPlace={(to) => setPlace((p) => ({ ...p, ...to }))} onClose={() => setOpen(false)} />
     </OverlayPortal>
   );
 }
@@ -80,14 +80,14 @@ type Stale = 'offline' | 'site' | 'agentd';
 
 interface HelpWindowProps {
   page: string | undefined;
-  codex: Codex;
+  notices: readonly CodexNotice[];
   place: Place;
   stale: Stale | null;
   onPlace: (to: Partial<Place>) => void;
   onClose: () => void;
 }
 
-function HelpWindow({ page, codex, place, stale, onPlace, onClose }: HelpWindowProps) {
+function HelpWindow({ page, notices, place, stale, onPlace, onClose }: HelpWindowProps) {
   const { t } = useTranslation(['features', 'common', 'guide']);
   const root = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -102,10 +102,10 @@ function HelpWindow({ page, codex, place, stale, onPlace, onClose }: HelpWindowP
   const errors = errQ.data ? recentErrors(errQ.data.records) : [];
 
   const { tab } = place;
-  const notice = codex.notices.find((n) => n.id === place.notice) ?? codex.notices[0];
+  const notice = notices.find((n) => n.id === place.notice) ?? notices[0];
   // A search on 使用手册 finds 排障's articles too, and opens them there.
-  const entry = codex.entries.find((e) => e.id === place.entry) ?? codex.entries[0];
-  const common = codex.entries.filter((e) => e.group === TROUBLE);
+  const entry = codexEntry(place.entry ?? '') ?? BUILTIN_ENTRIES[0];
+  const common = BUILTIN_ENTRIES.filter((e) => e.group === TROUBLE);
   const chosen = common.find((e) => e.id === place.problem);
   const error = chosen ? undefined : (errors.find((r) => errorId(r) === place.problem) ?? errors[0]);
   // While the records are on their way neither shows, so the paper does not change under the reader.
@@ -156,8 +156,8 @@ function HelpWindow({ page, codex, place, stale, onPlace, onClose }: HelpWindowP
   };
   const actions: HelpActions = {
     leave,
-    isEntry: (id) => codex.entries.some((e) => e.id === id),
-    onEntry: (id) => onPlace(placeFor(place, { entryId: id }, codex)),
+    isEntry: (id) => codexEntry(id) != null,
+    onEntry: (id) => onPlace(placeFor(place, { entryId: id })),
     onApp: (target) => leave(() => navigate(target)),
     onWeb: openWeb,
     keyLabel: (id) => {
@@ -186,7 +186,7 @@ function HelpWindow({ page, codex, place, stale, onPlace, onClose }: HelpWindowP
                     {errors.length}
                   </em>
                 )}
-                {id === 'notice' && codex.notices.some((n) => !read.has(noticeMail(n))) && (
+                {id === 'notice' && notices.some((n) => !read.has(noticeMail(n))) && (
                   <span className={styles.dot} role="img" aria-label={t('help.unread')}>
                     <Diamond size={9} />
                   </span>
@@ -206,11 +206,10 @@ function HelpWindow({ page, codex, place, stale, onPlace, onClose }: HelpWindowP
               </div>
             )}
             <div className={styles.list} data-tab={tab}>
-              {tab === 'notice' && <NoticeList notices={codex.notices} current={notice} read={read} onPick={(id) => onPlace({ notice: id })} />}
+              {tab === 'notice' && <NoticeList notices={notices} current={notice} read={read} onPick={(id) => onPlace({ notice: id })} />}
               {tab === 'notice' && stale && <Empty inline title={t(`help.stale.${stale}`)} />}
               {tab === 'manual' && (
                 <ManualList
-                  codex={codex}
                   current={entry?.id}
                   group={place.group === undefined ? entry?.group : place.group}
                   query={place.query}

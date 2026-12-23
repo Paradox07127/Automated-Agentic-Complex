@@ -14,7 +14,6 @@ import { pageTitle, type NavTarget, type PageId } from './nav';
 import { getPlugins, usePlugins, type PluginState } from './plugins';
 import type { ActionInput, PluginAction } from './pluginTable';
 import { kernelOff, offReason, PLUGIN_OPEN, pluginBlock, routeBlock, unmetRequires, type Blocked } from './switches';
-import { CODEX_GROUPS, groupLabel, searchCodex } from '../features/codex/data';
 import type { CodexOpenDetail } from '../features/codex/types';
 import type { IconName } from '../ui/Icon';
 import type { KitGlyphName } from '../ui/game/KitGlyph';
@@ -162,7 +161,7 @@ const switchable = (id: PluginId) => id !== 'harness_bridge';
 /** Items in display order: pages (and, with a query, the places inside them), then search hits (only with a query), then actions;
  *  `off` says which desktop ops this shell lacks, `keys` the saved hotkeys, `plugins` which pages and actions are 已关闭, `saved`
  *  the switches config.json holds (what 开启 / 关闭 flips; null while unread), `pi` whether the kernel is Pi (which needs light_ai alone;
- *  null while the kernel is unread). */
+ *  null while the kernel is unread), `manual` the manual's texts once loaded. */
 export function paletteItems(
   query: string,
   routes: PageRoute[],
@@ -172,6 +171,7 @@ export function paletteItems(
   plugins: PluginState,
   { dev, saved, pi }: { dev: boolean; saved: PluginState | null; pi: boolean | null },
   pluginActions: readonly PluginAction[],
+  manual?: typeof import('../features/codex/data'),
 ): PaletteItem[] {
   const q = query.trim().toLowerCase();
   const has = (text: string) => !q || text.toLowerCase().includes(q);
@@ -318,8 +318,8 @@ export function paletteItems(
     { key: 'ask', group: directGroup, label: t('shell:palette.ask.label', { text: query.trim() }), icon: 'sns_emojichangeicon', shortcut: '⌘↩', ...blocked(pluginBlock('light_ai', plugins), () => ({ hint: t('shell:palette.ask.hint'), run: { kind: 'ask' as const, text: query.trim() } })) },
     { key: 'dispatch', group: directGroup, label: t('shell:palette.dispatch.label', { text: query.trim() }), icon: 'mission', ...blocked(pluginBlock('personal_agent', plugins), () => ({ hint: t('shell:palette.dispatch.hint'), run: { kind: 'dispatch' as const, text: query.trim() } })) },
   ];
-  const codexMatches = q ? searchCodex(q) : null;
-  const codexHits: PaletteItem[] = codexMatches
+  const codexMatches = q ? manual?.searchCodex(q) : null;
+  const codexHits: PaletteItem[] = manual && codexMatches
     ? [
         ...codexMatches.guides.slice(0, 2).map((g) => ({
           key: `codex-guide-${g.id}`,
@@ -334,7 +334,7 @@ export function paletteItems(
           group: t('features:help.tabs.manual'),
           label: e.title,
           icon: 'help' as const,
-          hint: CODEX_GROUPS.filter((g) => g.id === e.group).map(groupLabel).join(''),
+          hint: manual.CODEX_GROUPS.filter((g) => g.id === e.group).map(manual.groupLabel).join(''),
           run: { kind: 'codex' as const, detail: { entryId: e.id } },
         })),
       ]

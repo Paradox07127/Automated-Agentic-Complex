@@ -9,7 +9,7 @@ import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
 import { Btn, Empty } from '../../ui';
-import { CODEX_GROUPS, groupLabel, searchCodex, type Codex } from '../codex/data';
+import { BUILTIN_ENTRIES, CODEX_GROUPS, groupLabel, searchCodex } from '../codex/data';
 import { entryUrl } from '../codex/links';
 import { MarkdownView } from '../codex/MarkdownView';
 import type { CodexEntry } from '../codex/types';
@@ -24,7 +24,6 @@ export const TROUBLE = 'trouble';
 const FIRST_STEPS = 'first-steps';
 
 interface ManualListProps {
-  codex: Codex;
   current: string | undefined;
   /** The open group; null while all are shut. */
   group: string | null | undefined;
@@ -33,15 +32,15 @@ interface ManualListProps {
   onPick: (id: string) => void;
 }
 
-export function ManualList({ codex, current, group, query, onGroup, onPick }: ManualListProps) {
+export function ManualList({ current, group, query, onGroup, onPick }: ManualListProps) {
   const { t } = useTranslation('features');
-  const found = query.trim() ? searchCodex(query, codex).entries : null;
+  const found = query.trim() ? searchCodex(query).entries : null;
   return (
     <>
       {found && (found.length ? <EntryStrips entries={found} current={current} onPick={onPick} /> : <Empty inline title={t('help.searchEmpty')} />)}
       {!found &&
         CODEX_GROUPS.filter((g) => g.id !== TROUBLE).map((g) => {
-          const entries = codex.entries.filter((e) => e.group === g.id);
+          const entries = BUILTIN_ENTRIES.filter((e) => e.group === g.id);
           return (
             <div key={g.id} className={styles.section}>
               <GroupRow

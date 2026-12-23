@@ -36,8 +36,6 @@
  "src/domain/context.ts: TurnStage",
  "src/domain/index.ts: isoToMsOrNull",
  "src/domain/index.ts: secToMsOrNull",
- "src/features/codex/data.ts: BUILTIN_GUIDES",
- "src/features/codex/data.ts: setupTierOf",
  "src/features/usage/load.ts: PartUse",
  "src/guide/engine.ts: EDGE",
  "src/guide/engine.ts: GAP",

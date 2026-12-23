@@ -31,7 +31,6 @@
  "src/surfaces/desktop/CameraRoot.tsx src/surfaces/desktop/ResizeRoot.tsx 3403b3d447d99a00",
  "src/surfaces/desktop/CameraRoot.tsx src/surfaces/desktop/ResizeRoot.tsx 3d0c3bf44fdb403d",
  "src/surfaces/desktop/bubble/HeadBubble.module.css src/surfaces/desktop/comm/Subtitle.module.css 5752d432aa145910",
- "src/surfaces/desktop/bubble/useBubbleCards.ts src/surfaces/desktop/bubble/useBubbleCards.ts 7504b119565ee623",
  "src/surfaces/desktop/cards/FinalSettle.module.css src/surfaces/desktop/cards/Pending.module.css aa59651f7303e5c9",
  "src/surfaces/desktop/cards/Pending.module.css src/surfaces/desktop/cards/ShopPanel.module.css b71d4039806df31c",
  "src/surfaces/desktop/cards/cardRainbow.ts src/surfaces/desktop/inkBrush.ts 3833c0081b645805",

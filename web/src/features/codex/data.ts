@@ -1,20 +1,10 @@
-// Unified Codex data layer: single source of truth reading directly from docs/manual, docs/guides, docs/notices, docs/troubleshooting.md,
-// and protocol/plugins/plugins.generated.mts. The website (docs-site/) reads the same files on its own.
+// The manual and the guides, read from docs/manual and docs/guides: over half a megabyte of text, so only the help panel's chunk
+// imports it, and ⌘K once it is open. The website (docs-site/) reads the same files on its own.
 import manualIndex from '../../../../docs/manual/index.json' with { type: 'json' };
-import { PLUGINS, type PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
-import { voiceInterface } from '../../domain/voiceState';
+import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 import i18next, { language } from '../../i18n';
 import type { NavTarget } from '../../shell/nav';
-import type {
-  CodexEntry,
-  CodexEntryText,
-  CodexGroup,
-  CodexGuide,
-  CodexNotice,
-  CodexOpenDetail,
-  CodexShowcaseItem,
-  SetupTier,
-} from './types';
+import type { CodexEntry, CodexEntryText, CodexGroup, CodexGuide } from './types';
 
 import localGuideZh from '../../../../docs/guides/local-models.md?raw';
 import localGuideEn from '../../../../docs/guides/local-models.en.md?raw';
@@ -151,173 +141,13 @@ export const BUILTIN_GUIDES: readonly CodexGuide[] = [
   },
 ];
 
-const NOTICE_TAGS: readonly CodexNotice['tag'][] = ['RELEASE', 'GUIDE', 'SYSTEM'];
-
-/** One announcement: a head of `key: value` lines, the Chinese text, `<!-- en -->`, the English text; a text's first paragraph is its summary. */
-function parseNotice(file: string, text: string): CodexNotice {
-  const parts = /^---\n([\s\S]*?)\n---\n([\s\S]*?)\n<!-- en -->\n([\s\S]*)$/.exec(text);
-  if (!parts) throw new Error(`${file}: needs a head, a Chinese text, <!-- en --> and an English text`);
-  const head = Object.fromEntries(
-    parts[1]!.split('\n').map((line) => {
-      const at = line.indexOf(': ');
-      return [line.slice(0, at), line.slice(at + 2).trim()];
-    }),
-  );
-  const { id, date, title, titleEn, banner, bannerEn, min_version, max_version } = head;
-  const tag = NOTICE_TAGS.find((t) => t === head.tag);
-  if (!id || !tag || !date || !title || !titleEn) throw new Error(`${file}: needs id, tag, date, title and titleEn`);
-  const read = (body: string) => {
-    const [summary = '', ...rest] = body.trim().split('\n\n');
-    return { summary, body: rest.join('\n\n') || summary };
-  };
-  const zh = read(parts[2]!);
-  const en = read(parts[3]!);
-  return {
-    id,
-    tag,
-    date,
-    title,
-    titleEn,
-    summary: zh.summary,
-    summaryEn: en.summary,
-    body: zh.body,
-    bodyEn: en.body,
-    ...(banner ? { banner } : {}),
-    ...(bannerEn ? { bannerEn } : {}),
-    ...(min_version ? { min_version } : {}),
-    ...(max_version ? { max_version } : {}),
-  };
-}
-
-const noticeFiles = import.meta.glob<string>('../../../../docs/notices/*.md', {
-  query: '?raw',
-  import: 'default',
-  eager: true,
-});
-
-/** Newest first. */
-export const BUILTIN_NOTICES: readonly CodexNotice[] = Object.entries(noticeFiles)
-  .map(([path, text]) => parseNotice(path, text))
-  .sort((a, b) => b.date.localeCompare(a.date));
-
-type ShowcaseMeta = Pick<CodexShowcaseItem, 'goal' | 'docId' | 'guideId' | 'guideEntryId' | 'tour'>;
-
-const SHOWCASE_META: Record<PluginId, ShowcaseMeta> = {
-  light_ai: {
-    goal: 'companion',
-    docId: 'ai-chat',
-    guideId: 'local-models',
-    tour: 'teach-model',
-  },
-  voice: {
-    goal: 'companion',
-    docId: 'voice',
-    guideId: 'tts-deploy',
-    tour: 'teach-voice',
-  },
-  dance: {
-    goal: 'creative',
-    docId: 'mmd',
-    guideId: 'motion-import',
-    tour: 'teach-dance',
-  },
-  card_game: {
-    goal: 'creative',
-    docId: 'card-game',
-    tour: 'teach-cardgame',
-  },
-  screen_reading: {
-    goal: 'screen',
-    docId: 'screen-reading',
-    tour: 'teach-reading',
-  },
-  screen_live: {
-    goal: 'screen',
-    docId: 'screen-live',
-    tour: 'teach-live',
-  },
-  screen_awareness: {
-    goal: 'screen',
-    docId: 'screen-awareness',
-    guideId: 'browser-extension',
-  },
-  daily_brief: {
-    goal: 'screen',
-    docId: 'daily-brief',
-  },
-  personal_agent: {
-    goal: 'screen',
-    docId: 'dispatch-tasks',
-  },
-  computer_use: {
-    goal: 'screen',
-    docId: 'computer-use',
-  },
-  harness_bridge: {
-    goal: 'coding',
-    docId: 'other-kernels',
-    guideId: 'local-models',
-    tour: 'teach-kernel',
-  },
-  coding_sessions: {
-    goal: 'coding',
-    docId: 'coding-sessions',
-  },
-  external_access: {
-    goal: 'coding',
-    docId: 'external-agents',
-  },
-  motion_generation: {
-    goal: 'creative',
-    docId: 'motion-generation',
-    guideEntryId: 'motion-generation',
-  },
-  motion_capture: {
-    goal: 'creative',
-    docId: 'motion-capture',
-  },
-};
-
-export function setupTierOf(pluginId: PluginId): SetupTier {
-  const p = PLUGINS.find((x) => x.id === pluginId);
-  if (!p) return 'ready';
-  if (p.cost === 'service') return 'self_host';
-  if (p.cost === 'local' || p.cost === 'none' || p.cost === 'model_partial' || p.cost === 'local_or_service') return 'ready';
-  return 'account';
-}
-
-export const SHOWCASE_ITEMS: readonly CodexShowcaseItem[] = PLUGINS.map((p) => ({ id: p.id, tier: setupTierOf(p.id), ...SHOWCASE_META[p.id] }));
-
-/** What a feature's 部署指南 opens; null for none. The voice guide is GPT-SoVITS's, so Breeze opens its own manual page. */
-export function guideOf(item: CodexShowcaseItem, voiceProvider: unknown): CodexOpenDetail | null {
-  if (item.id === 'voice' && voiceInterface(voiceProvider) === 'breeze') return { entryId: 'breeze-voice' };
-  if (item.guideEntryId) return { entryId: item.guideEntryId };
-  return item.guideId ? { guideId: item.guideId } : null;
-}
-
-export interface Codex {
-  entries: readonly CodexEntry[];
-  guides: readonly CodexGuide[];
-  notices: readonly CodexNotice[];
-}
-
-/** The built-in texts, which are those of this build, and the built-in notices with the website's. */
-export function codexWith(online: readonly CodexNotice[] = []): Codex {
-  const notices = new Map([...online, ...BUILTIN_NOTICES].map((n) => [n.id, n]));
-  return { entries: BUILTIN_ENTRIES, guides: BUILTIN_GUIDES, notices: [...notices.values()].sort((a, b) => b.date.localeCompare(a.date)) };
-}
-
 const BY_ID = new Map(BUILTIN_ENTRIES.map((e) => [e.id, e]));
 
 export const codexEntry = (id: string): CodexEntry | undefined => BY_ID.get(id);
 
 /** Entries and guides that match, best first (the manual's search field and ⌘K). */
-export function searchCodex(
-  query: string,
-  codex: Codex = codexWith(),
-): { entries: CodexEntry[]; guides: CodexGuide[] } {
+export function searchCodex(query: string): { entries: CodexEntry[]; guides: CodexGuide[] } {
   const q = query.trim().toLowerCase();
-  if (!q) return { entries: [...codex.entries], guides: [...codex.guides] };
   const tokens = q.split(/\s+/).filter(Boolean);
   const scoreText = (title: string, body: string): number => {
     const t = title.toLowerCase();
@@ -332,12 +162,12 @@ export function searchCodex(
     }
     return score;
   };
-  const entries = codex.entries
+  const entries = BUILTIN_ENTRIES
     .map((e) => ({ e, s: scoreText(e.title, `${e.id} ${e.plugin ?? ''} ${e.body}`) }))
     .filter((x) => x.s > 0)
     .sort((a, b) => b.s - a.s)
     .map((x) => x.e);
-  const guides = codex.guides
+  const guides = BUILTIN_GUIDES
     .map((g) => ({ g, s: scoreText(g.title, `${g.subtitle} ${g.bodyZh} ${g.bodyEn}`) }))
     .filter((x) => x.s > 0)
     .sort((a, b) => b.s - a.s)

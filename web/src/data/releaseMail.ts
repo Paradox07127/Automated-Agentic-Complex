@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge } from '../bridge';
 import { get, post } from '../bridge/agentd';
 import type { CodexSyncResponse, CodexUpdatesResponse, ReleaseMailResponse, ReleaseMailSyncResponse } from '../bridge/agentd-routes.generated';
-import { codexWith } from '../features/codex/data';
+import { noticesWith } from '../features/codex/notices';
 import type { CodexNotice } from '../features/codex/types';
 import { useSavedSettingsRead } from '../shell/hotkeys';
 
@@ -90,23 +90,22 @@ export function useReleaseMail() {
   return { status, mails, read, unread: mails.filter((m) => !read.has(m.id)).length, checkedAt: mail?.checked_at ?? null, sync, markRead };
 }
 
-/** This build's texts, and the notices for its version: the built-in and the website's saved ones. `sync` asks the website
+/** The notices for this build's version: the built-in and the website's saved ones. `sync` asks the website
  *  (agentd at most every 6 hours) and rejects when agentd does not answer. */
 export function useCodex() {
   const qc = useQueryClient();
   const running = useRunning();
   const { status, data } = useQuery({ queryKey: CODEX_UPDATES_KEY, queryFn: () => get<CodexUpdatesResponse>('/codex/updates') });
-  const codex = useMemo(() => {
-    const all = codexWith(data?.notices);
-    if (!running) return all;
-    return { ...all, notices: all.notices.filter((n) => compare(n.min_version ?? running, running) <= 0 && compare(n.max_version ?? running, running) >= 0) };
-  }, [data?.notices, running]);
+  const notices = useMemo(
+    () => noticesWith(data?.notices).filter((n) => !running || (compare(n.min_version ?? running, running) <= 0 && compare(n.max_version ?? running, running) >= 0)),
+    [data?.notices, running],
+  );
   const sync = useCallback(async () => {
     const { ok, offline, updated } = await post<CodexSyncResponse>('/codex/sync', { force: false });
     if (updated) await qc.invalidateQueries({ queryKey: CODEX_UPDATES_KEY });
     return { ok, offline };
   }, [qc]);
-  return { status: running === undefined ? 'pending' : status, codex, sync };
+  return { status: running === undefined ? 'pending' : status, notices, sync };
 }
 
 /** A notice's id among the mails and notices the user has read. */
@@ -114,8 +113,8 @@ export const noticeMail = (n: Pick<CodexNotice, 'id'>): string => `notice:${n.id
 
 /** The notices the user has not read; empty until both reads are in. */
 export function useUnreadNotices(): readonly CodexNotice[] {
-  const { status, codex } = useCodex();
+  const { status, notices } = useCodex();
   const mail = useReleaseMail();
   const known = mail.status === 'success' && status !== 'pending';
-  return useMemo(() => (known ? codex.notices.filter((n) => !mail.read.has(noticeMail(n))) : []), [known, codex, mail.read]);
+  return useMemo(() => (known ? notices.filter((n) => !mail.read.has(noticeMail(n))) : []), [known, notices, mail.read]);
 }

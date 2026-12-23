@@ -9,7 +9,7 @@ import { PAGE_KEYS } from '../../pages/settings/groups/Keys';
 import { labelOf } from '../../pages/settings/registry';
 import { pluginKey, usePlugins } from '../../shell/plugins';
 import { Kbd } from '../../ui';
-import { SHOWCASE_ITEMS } from '../codex/data';
+import { SHOWCASE_ITEMS } from '../codex/showcase';
 import md from '../codex/MarkdownView.module.css';
 
 /** The permissions the Windows helper reads; the others it reports as not applicable. */

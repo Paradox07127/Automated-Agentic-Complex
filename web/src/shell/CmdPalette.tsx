@@ -245,10 +245,11 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
   const kernel = saved?.kernel ?? runtimeKernel;
   const qc = useQueryClient();
   const table = useQuery({ queryKey: PLUGIN_TABLE_KEY, queryFn: readPluginTable, staleTime: 10_000 });
+  const manual = useQuery({ queryKey: ['manual'], queryFn: () => import('../features/codex/data'), staleTime: Number.POSITIVE_INFINITY }).data;
   // Rows' hover moves the selection; the list is built again only when what it lists changes.
   const hits = useMemo(
-    () => paletteItems(query, routes, data.data, off, keys, plugins, { dev, saved: saved ? pluginState(saved as Record<string, SettingValue | undefined>) : null, pi: kernel == null ? null : String(kernel) === 'pi' }, pluginActions(table.data)),
-    [query, routes, data.data, off, keys, plugins, dev, saved, kernel, table.data],
+    () => paletteItems(query, routes, data.data, off, keys, plugins, { dev, saved: saved ? pluginState(saved as Record<string, SettingValue | undefined>) : null, pi: kernel == null ? null : String(kernel) === 'pi' }, pluginActions(table.data), manual),
+    [query, routes, data.data, off, keys, plugins, dev, saved, kernel, table.data, manual],
   );
   // By key: rows the index read adds later do not move the selection off the row picked.
   const sel = Math.max(0, hits.findIndex((h) => h.key === selKey));
