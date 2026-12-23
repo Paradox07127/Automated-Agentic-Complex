@@ -9,13 +9,6 @@
   padding: 0 var(--ef-sp-24) var(--ef-sp-8);
 }
 
-/* A day before the last is skipped whole while off screen: thousands of rows skipped one by one still cost 20 ms a frame. */
-.day {
-  content-visibility: auto;
-  contain-intrinsic-size: auto calc(var(--rows) * 72px);
-  overflow-clip-margin: 12px;
-}
-
 /* Skip layout and paint for off-screen historical rows; keep generous clip margin for bubble outsets, shadows and focus rings. */
 .msg:not([data-new]) {
   content-visibility: auto;
