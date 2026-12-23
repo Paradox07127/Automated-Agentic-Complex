@@ -99,7 +99,7 @@ interface LaunchInput {
   /** `--agentic-complex-placement`'s value; null or absent without a remembered placement. */
   placement?: string | null;
   platform: ShellPlatform;
-  /** The preview addon's `rendezvous()`; absent without the addon or its rendezvous. */
+  /** The macOS preview addon's `rendezvous()`; absent without it. */
   previewRendezvous?: string;
   /** The card table's props package file (index.ts propsFile); null or absent without one. */
   props?: string | null;

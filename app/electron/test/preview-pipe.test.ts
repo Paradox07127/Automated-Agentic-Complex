@@ -1,8 +1,11 @@
-// The Windows preview transport (src/main/preview/pipe.ts) over a fake of its addon (native/win/preview.cpp).
+// The Windows preview transport (src/main/preview/pipe.ts) over a fake link and a fake of its addon (native/win/preview.cpp).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type Adapter, type GpuDevice, type PipeAddon, PipeTransport } from '../src/main/preview/pipe.ts';
+import type { AvatarHello } from '../src/common/c3.ts';
+import type { C2aMessage } from '../src/common/c3.generated.ts';
+import { type Adapter, type GpuDevice, PipeTransport, type WinAddon } from '../src/main/preview/pipe.ts';
 import { PreviewSession, type PreviewSelection, type PreviewSurface } from '../src/main/preview/session.ts';
+import type { LinkEvent } from '../src/main/renderer/link.ts';
 import { settle } from './wait.ts';
 
 type Message = Record<string, unknown>;
@@ -12,27 +15,24 @@ const ADAPTER: Adapter = { luid: LUID, vendorId: 0x10de, deviceId: 0x2684, subSy
 const WARP: Adapter = { luid: '00000000:00009999', vendorId: 0x1414, deviceId: 0x8c, subSysId: 0, revision: 0, software: true };
 const GPU: GpuDevice = { vendorId: ADAPTER.vendorId, deviceId: ADAPTER.deviceId, subSysId: ADAPTER.subSysId, revision: ADAPTER.revision };
 
-/** The addon as the I/O thread would drive it: each connect a new connection, the last one current. */
-class FakePipe implements PipeAddon {
-  name = '';
-  onData: ((connection: number, data: Buffer | null) => void) | null = null;
-  current = 0;
-  private next = 0;
-  written: { connection: number; message: Message }[] = [];
+/** The desktop renderer's link and the addon as an efw with process `pid` drives them. */
+class FakeEfw implements WinAddon {
+  hello: AvatarHello | null = null;
+  written: Message[] = [];
   closed: number[] = [];
   adapterList: Adapter[] = [WARP, ADAPTER];
-  listen(name: string, onData: (connection: number, data: Buffer | null) => void): boolean {
-    this.name = name;
-    this.onData = onData;
-    return true;
+  private listener: ((e: LinkEvent) => void) | null = null;
+  on(listener: (e: LinkEvent) => void): () => void {
+    this.listener = listener;
+    return () => {};
   }
-  write(connection: number, line: string): boolean {
-    if (connection !== this.current) return false;
-    this.written.push({ connection, message: JSON.parse(line) as Message });
-    return true;
+  send(m: C2aMessage): boolean {
+    assert.ok(m.type === 'preview');
+    this.written.push(m.message);
+    return this.hello !== null;
   }
-  openClient(connection: number): number | null {
-    return 9000 + connection;
+  openProcess(pid: number): number {
+    return 9000 + pid;
   }
   duplicate(process: number, handle: number): number | null {
     return process > 0 ? handle + 1000 : null;
@@ -49,98 +49,85 @@ class FakePipe implements PipeAddon {
   giveForeground(): boolean {
     return false;
   }
-  connect(): number {
-    return this.current = ++this.next;
+  connect(pid: number): void {
+    this.hello = { pid } as AvatarHello;
   }
-  lines(connection: number, ...lines: (Message | string)[]): void {
-    this.onData!(connection, Buffer.from(lines.map((l) => `${typeof l === 'string' ? l : JSON.stringify(l)}\n`).join('')));
+  says(...messages: Message[]): void {
+    for (const message of messages) this.listener!({ kind: 'message', message: { v: 1, type: 'preview', message } });
   }
-  end(connection: number): void {
-    this.current = 0;
-    this.onData!(connection, null);
+  end(): void {
+    this.hello = null;
+    this.listener!({ kind: 'lost', reason: 'EOF' });
   }
   ops(): unknown[] {
-    return this.written.map((w) => w.message.op ?? w.message.event);
+    return this.written.map((m) => m.op ?? m.event);
   }
 }
 
 interface Got { message: Message; surface: PreviewSurface | null; sequence: number }
 
 function transport() {
-  const pipe = new FakePipe();
-  const t = new PipeTransport({ addon: pipe, name: '\\\\.\\pipe\\agentic-complex-x-preview-1', gpu: async () => GPU, log: () => {} });
+  const efw = new FakeEfw();
+  const t = new PipeTransport({ addon: efw, link: efw, gpu: async () => GPU, log: () => {} });
   const got: Got[] = [];
   const listen = (message: Message, surface: PreviewSurface | null, sequence: number) => { got.push({ message, surface, sequence }); };
-  return { t, pipe, got, listen };
+  return { t, efw, got, listen };
 }
 
 const hello = (luid = LUID) => ({ event: 'hello', luid });
 const ring = (n: number, slots = [4, 8, 12]) => ({ event: 'ring', ring: n, width: 480, height: 576, slots });
 const frame = (sequence: number, r: number, slot: number) => ({ event: 'frame', sequence, ring: r, slot, load_id: 1 });
 
-test('a hello on one of several adapters that show the GPU process\'s card connects', async () => {
-  const { t, pipe, listen } = transport();
-  pipe.adapterList = [ADAPTER, { ...ADAPTER, luid: '00000000:00035e59' }, { ...ADAPTER, luid: '00000000:0003335a' }, WARP];
+test('a hello on one of several adapters that show the GPU process\'s card connects, and gets what was sent before it', async () => {
+  const { t, efw, listen } = transport();
+  efw.adapterList = [ADAPTER, { ...ADAPTER, luid: '00000000:00035e59' }, { ...ADAPTER, luid: '00000000:0003335a' }, WARP];
   t.start(listen);
-  pipe.lines(pipe.connect(), hello('00000000:00035e59'));
+  assert.equal(t.send({ op: 'view' }), true);
+  assert.equal(t.send({ op: 'load' }), true);
+  efw.connect(1);
+  efw.says(hello('00000000:00035e59'));
   await settle();
-  assert.deepEqual(pipe.ops(), ['connected']);
+  assert.deepEqual(efw.ops(), ['connected', 'view', 'load']);
+  t.stop();
+  assert.deepEqual(efw.ops().at(-1), 'disconnected');
 });
 
-test('a line longer than the add-on takes, 8192 bytes, is refused whole', () => {
-  const { t, pipe, listen } = transport();
-  pipe.connect();
+test('the end of the link ends the started connection with one `disconnected` and closes the old efw\'s handles', async () => {
+  const { t, efw, got, listen } = transport();
   t.start(listen);
-  assert.equal(t.send('字'.repeat(2731)), false);
-  assert.equal(t.send('"' + 'x'.repeat(8190) + '"'), true);
-});
-
-test('a new hello ends the started connection with one `disconnected` and closes the old efw\'s handles', async () => {
-  const { t, pipe, got, listen } = transport();
-  t.start(listen);
-  const c = pipe.connect();
-  pipe.lines(c, hello());
+  efw.connect(1);
+  efw.says(hello());
   await settle();
-  pipe.lines(c, ring(1));
-  pipe.lines(c, hello());
+  efw.says(ring(1));
+  efw.end();
   await settle();
   assert.deepEqual(got.map((g) => g.message), [{ event: 'disconnected' }]);
-  assert.deepEqual(pipe.closed.sort(), [1004, 1008, 1012, 9001]);
-  assert.deepEqual(pipe.ops(), ['connected'], 'no connected until the page starts again');
+  assert.deepEqual(efw.closed.sort(), [1004, 1008, 1012, 9001]);
+  efw.connect(2);
+  efw.says(hello());
+  await settle();
+  assert.deepEqual(efw.ops(), ['connected'], 'no connected until the page starts again');
   t.start(listen);
-  assert.deepEqual(pipe.ops(), ['connected', 'connected']);
-  // The efw's end, then a restarted efw on the next connection.
-  pipe.end(c);
-  await settle();
-  assert.deepEqual(got.map((g) => g.message.event), ['disconnected', 'disconnected']);
-  t.start(listen);
-  const d = pipe.connect();
-  pipe.lines(d, hello());
-  await settle();
-  assert.deepEqual(pipe.written.at(-1), { connection: d, message: { event: 'connected' } });
-  pipe.lines(c, { event: 'loaded' });
-  pipe.end(c);
-  await settle();
-  assert.equal(got.length, 2, 'the old connection is gone');
+  assert.deepEqual(efw.ops(), ['connected', 'connected']);
 });
 
 test('under the session, a frame of an older ring is acked and not drawn', async () => {
-  const { t, pipe } = transport();
+  const { t, efw } = transport();
   const drawn: PreviewSurface[] = [];
   const presenter = { active: true, clear() {}, present(surface: PreviewSurface, done: (d: boolean) => void) { drawn.push(surface); done(true); } };
   const s = new PreviewSession<PreviewSurface>({ transport: t, presenter, log: () => {} });
   const loaded = s.load(selection());
-  const c = pipe.connect();
-  pipe.lines(c, hello());
+  efw.connect(1);
+  efw.says(hello());
   await settle();
-  const load = pipe.written.find((w) => w.message.op === 'load')!.message;
-  pipe.lines(c, ring(1), ring(2), { ...frame(3, 1, 0), load_id: load.load_id });
+  const load = efw.written.find((m) => m.op === 'load')!;
+  efw.says(ring(1), ring(2), { ...frame(3, 1, 0), load_id: load.load_id });
   assert.equal(drawn.length, 0);
-  assert.deepEqual(pipe.written.at(-1)!.message, { op: 'ack', sequence: 3 });
-  pipe.lines(c, { ...frame(4, 2, 1), load_id: load.load_id });
+  assert.deepEqual(efw.written.at(-1)!, { op: 'ack', sequence: 3 });
+  efw.says({ ...frame(4, 2, 1), load_id: load.load_id });
   await loaded;
   assert.equal(drawn[0]!.handle.readBigUInt64LE(), 1008n);
-  assert.deepEqual(pipe.written.at(-1)!.message, { op: 'ack', sequence: 4 });
+  assert.deepEqual(efw.written.at(-1)!, { op: 'ack', sequence: 4 });
 });
 
 const selection = (): PreviewSelection => ({ package: 'C:\\lib\\packages\\si\\1.0.0.acchar', overlay: null, character: 'si', clip: null, expression: null,

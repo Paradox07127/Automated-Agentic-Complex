@@ -13,7 +13,7 @@ import { IDS } from '../../common/config.ts';
 import type { PanelKind } from '../../common/desktop-layout.ts';
 import { i18n } from '../../common/i18n.ts';
 import type { Rect } from '../../common/placement.ts';
-import type { PipeAddon } from '../preview/pipe.ts';
+import type { WinAddon } from '../preview/pipe.ts';
 import type { MacAddon } from '../preview/window.ts';
 import { dipRect, DisplayKeys, type ElectronScreen, type PlacementSpace, placementSpace } from './screens.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
@@ -304,11 +304,10 @@ export function c3Transport(): 'unix' | 'pipe' {
   return process.platform === 'win32' ? 'pipe' : 'unix';
 }
 
-/** The addon built to `path`: native/mac/preview.m on macOS, native/win/preview.cpp (the preview's pipe, under PipeTransport)
- *  on Windows. */
-export function previewAddon(path: string): { mac: MacAddon } | { pipe: PipeAddon } {
+/** The addon built to `path`: native/mac/preview.m on macOS, native/win/preview.cpp (under PipeTransport) on Windows. */
+export function previewAddon(path: string): { mac: MacAddon } | { win: WinAddon } {
   const addon: unknown = createRequire(import.meta.url)(path);
-  return mac ? { mac: addon as MacAddon } : { pipe: addon as PipeAddon };
+  return mac ? { mac: addon as MacAddon } : { win: addon as WinAddon };
 }
 
 /** Chromium switches set before the app is ready. On Windows the GPU process takes the first adapter of DXGI's
@@ -484,7 +483,7 @@ export function isOverlay(win: BaseWindow): boolean {
 }
 
 /** Windows: the addon that gives the foreground back, once `watchForeground` set it. */
-let foreground: Pick<PipeAddon, 'giveForeground'> | null = null;
+let foreground: Pick<WinAddon, 'giveForeground'> | null = null;
 
 /**
  * Windows: a window that takes the keyboard (the wheel, the collaboration bar) takes the foreground, and Chromium hides a
@@ -494,8 +493,8 @@ let foreground: Pick<PipeAddon, 'giveForeground'> | null = null;
  * `giveForeground`, and gives it back at once from an unfocusable overlay that took it. macOS's non-activating panels never
  * take it; its addon (and none) turns this off.
  */
-export function watchForeground(addon: { mac: unknown } | { pipe: Pick<PipeAddon, 'watchForeground' | 'giveForeground'> } | null): boolean {
-  foreground = addon !== null && 'pipe' in addon && addon.pipe.watchForeground() ? addon.pipe : null;
+export function watchForeground(addon: { mac: unknown } | { win: Pick<WinAddon, 'watchForeground' | 'giveForeground'> } | null): boolean {
+  foreground = addon !== null && 'win' in addon && addon.win.watchForeground() ? addon.win : null;
   return foreground !== null;
 }
 
