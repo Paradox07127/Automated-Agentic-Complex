@@ -986,9 +986,6 @@ export interface Resources {
     "commit": {
       "offline": "角色未运行",
       "readOnly": "只读",
-      "changed_other": "已修改 <num>{{count}}</num> 项",
-      "toOn": "关→开",
-      "toOff": "开→关",
       "preview": "桌面预览",
       "showAndPreview": "显示角色并预览",
       "speed": "播放速度",
@@ -1129,7 +1126,6 @@ export interface Resources {
         "camera": "相机",
         "bgm": "背景音乐"
       },
-      "unsaved": "未保存",
       "missing": "缺少资源",
       "required": "必需",
       "all": "全部动作",
@@ -1238,11 +1234,7 @@ export interface Resources {
       "wear": "切换外观",
       "requesting": "正在请求实时预览",
       "leave": {
-        "title": "放弃未保存的动作开关？",
-        "note_other": "有 {{count}} 项动作开关尚未保存，前往舞蹈页将丢失这些更改。",
-        "confirm": "放弃并前往",
-        "toChain_other": "有 {{count}} 项动作开关尚未保存，打开动作编排将丢失这些更改。",
-        "toFeatures_other": "有 {{count}} 项动作开关尚未保存，前往功能页将丢失这些更改。"
+        "confirm": "放弃并前往"
       },
       "tab": {
         "outfits": "服装",
@@ -1272,8 +1264,7 @@ export interface Resources {
       "failed": "保存失败：{{reason}}",
       "backItem": "{{label}}（{{reason}}）",
       "join": "、",
-      "restored": "动作开关已保存 │ 以下项目已自动恢复：{{items}}",
-      "saved_other": "动作开关已保存 │ {{count}} 项"
+      "restored": "动作开关已保存 │ 以下项目已自动恢复：{{items}}"
     },
     "preview": {
       "noPick": "未选中动作",
@@ -1979,8 +1970,6 @@ export interface Resources {
       "unknown_scope": "工作目录授权不存在",
       "idempotency_conflict": "这条请求与之前发送的不一致，未执行。请重新发起",
       "character_not_present": "角色当前未在桌面显示",
-      "switch_refused": "未能切换角色出场",
-      "switch_timeout": "切换角色超时，尚未完成加载",
       "not_stopped": "后台服务未停止该任务：任务状态可能已变更",
       "unfinished": "原因未知。请再试一次；反复出现时在「诊断」复制诊断信息",
       "offline": "后台服务未运行",
@@ -3898,7 +3887,6 @@ export interface Resources {
     }
   };
   "game": {
-    "hasChanges": "有改动",
     "changed": "已改",
     "charCard": {
       "label": "角色：{{name}}"

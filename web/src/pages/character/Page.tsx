@@ -113,8 +113,6 @@ function BatchRows({ chosen, onChange }: { chosen: CharacterProfile[]; onChange:
  *  `changed` a catalog that is not what the page read, `unclean` memories left behind, `reported` a cleanup with its own toasts. */
 type Outcome = { removed: boolean; reason?: string; danger?: boolean; thrown?: boolean; sync?: boolean; changed?: boolean; unclean?: boolean; reported?: boolean };
 
-const OK_SEED = { stretch: false, watch: true };
-
 function initialSwitch(demo: string | null, roster: Roster | undefined): SwitchState {
   const target = roster?.find((c) => c.id === (demo === 'switchfail' ? slot.switchReject?.id : 'voice_a'));
   if (!target) return { phase: 'idle' };
@@ -223,10 +221,8 @@ export function CharacterPage() {
   // A package installed over hers keeps her id: what the page read of her is read again, and the operator starts anew.
   const [replaced, setReplaced] = useState(0);
   const [imported, setImported] = useState(0);
-  const leaveOperator = useRef<(go: () => void) => void>(null);
-  // The dance page takes the place of the operator or 动作编排, whose unsaved edits would go with them.
+  // The dance page takes the place of 动作编排, whose unsaved edits would go with them.
   const leave = (go: () => void) => {
-    if (leaveOperator.current) return leaveOperator.current(go);
     if (!document.querySelector('[data-motion-graph] [data-unsaved]')) return go();
     fb.ask({ title: t('motions:graph.leave.title'), danger: true, confirmLabel: t('operator.leave.confirm'), onConfirm: go });
   };
@@ -443,11 +439,9 @@ export function CharacterPage() {
           voiceTab={params.get('tab') === 'cfg' || row ? 'cfg' : undefined}
           // agentd's state of the character before a switch is not hers.
           charState={state !== 'empty' && cs.data?.character_id === cur ? cs.data : null}
-          seed={demo === 'ok' && pane === 'motion' ? OK_SEED : undefined}
           playing={demo === 'playing' ? 'nod' : undefined}
           toast={fb.toast}
           ask={fb.ask}
-          leaveRef={leaveOperator}
           imported={imported}
         />
       </div>

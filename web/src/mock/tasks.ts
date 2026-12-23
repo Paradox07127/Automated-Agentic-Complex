@@ -95,7 +95,7 @@ const CODE_LEDGER: WireLedgerTask[] = [
   }),
 ];
 /** The ledger rows as `/agent/tasks` lists them (deliveries.py `_canonical`). */
-const CODE_ROWS = CODE_LEDGER.map(({ task_id, title, state, created_at, updated_at }) => taskRow({ canonical_task_id: `task:${task_id}`, title, state, created_at, updated_at }));
+const CODE_ROWS = CODE_LEDGER.map(({ task_id, target, title, state, created_at, updated_at }) => taskRow({ canonical_task_id: `task:${task_id}`, target, title, state, created_at, updated_at }));
 const codeDemo = () => hashQuery().get('demo') === 'code-review';
 
 /** jobs.py job_record without the private payload, as POST /agent/jobs and the resume routes return it. */
@@ -149,7 +149,11 @@ const opened: MockRoute['handler'] = ({ params, body }) => {
 
 export const routes: MockRoute[] = [
   // The reads behind loadTasksList and loadPending (deliveries.py tasks_page, tasks.py, http.py).
-  { method: 'GET', path: '/agent/tasks', handler: () => (hashQuery().get('state') === 'error' ? bad('not_found', 404) : ok({ tasks: codeDemo() ? [...WIRE_TASK_ROWS, ...CODE_ROWS] : WIRE_TASK_ROWS, next_cursor: null })) },
+  { method: 'GET', path: '/agent/tasks', handler: ({ query }) => {
+    if (hashQuery().get('state') === 'error') return bad('not_found', 404);
+    const rows = codeDemo() ? [...WIRE_TASK_ROWS, ...CODE_ROWS] : WIRE_TASK_ROWS;
+    return ok({ tasks: query.has('run_id') ? rows.filter((r) => query.getAll('run_id').includes(r.run_id ?? '')) : rows, next_cursor: null });
+  } },
   { method: 'GET', path: '/agent/deliveries', handler: () => ok({ deliveries: WIRE_DELIVERIES, next_cursor: null }) },
   { method: 'GET', path: '/tasks', handler: () => ok({ tasks: codeDemo() ? [...WIRE_LEDGER, ...CODE_LEDGER] : WIRE_LEDGER }) },
   { method: 'GET', path: '/agent/interactions', handler: () => ok({ requests: WIRE_INTERACTIONS }) },

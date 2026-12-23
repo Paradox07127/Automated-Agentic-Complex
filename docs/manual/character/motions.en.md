@@ -47,9 +47,6 @@ There are two cases where you can't turn a motion off:
 - Motions marked "Required" are her base motions.
 - The Talk, Reactions, Idle and Interaction groups each keep at least one motion. If you turn them all off, the app turns one back on and tells you which.
 
-> [!NOTE]
-> With [Developer Mode](app:settings/about/dev) on, click "Save" at the bottom after flipping switches for them to take effect, or "Undo" to give up the changes. Until you save, "Motions" in the side bar has a mark.
-
 ## Look at expressions
 
 Click one under "Expressions", and she keeps that expression in the view. Click it again, or click "Stop Expression", to let go. "Light", "Medium" and "Strong" after a name are the strength.

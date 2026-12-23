@@ -373,6 +373,9 @@
               "title": {
                 "type": "string"
               },
+              "target": {
+                "type": "string"
+              },
               "state": {
                 "type": "string"
               },
@@ -656,6 +659,7 @@
               "character_id",
               "generation",
               "title",
+              "target",
               "state",
               "created_at",
               "updated_at",
@@ -1430,6 +1434,7 @@
             "generation": 1,
             "run_count": 1,
             "title": "整理周报",
+            "target": "character",
             "state": "needs_review",
             "created_at": 1793503600.2,
             "updated_at": 1793503662.4,

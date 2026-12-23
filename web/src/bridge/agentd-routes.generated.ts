@@ -511,6 +511,7 @@ export interface AgentSnapshotResponse {
       character_id: string | null;
       generation: number;
       title: string;
+      target: string;
       state: string;
       created_at: number;
       updated_at: number;
@@ -2287,6 +2288,7 @@ export interface AgentTasksResponse {
     character_id: string | null;
     generation: number;
     title: string;
+    target: string;
     state: string;
     created_at: number;
     updated_at: number;
@@ -2405,6 +2407,7 @@ export interface AgentTaskDecisionResponse {
     generation: number;
     run_count: number;
     title: string;
+    target: string;
     state: string;
     created_at: number;
     updated_at: number;

@@ -30,8 +30,6 @@ const REASONS = [
   'unknown_scope',
   'idempotency_conflict',
   'character_not_present',
-  'switch_refused',
-  'switch_timeout',
   'not_stopped',
 ] as const;
 
@@ -41,8 +39,12 @@ const reason = (code: string | undefined): string | undefined =>
     ? i18next.t(`chat:reasons.${code as (typeof REASONS)[number]}`, { max: code === 'invalid_title' ? MAX_TITLE : MAX_MESSAGE })
     : undefined;
 
+/** `said`: a failure the page has worded already (switchCharacter). */
 export function reasonOf(e: unknown): string {
-  if (!(e instanceof AgentdCallError)) return reason((e as { code?: string } | null)?.code) ?? i18next.t('chat:reasons.unfinished');
+  if (!(e instanceof AgentdCallError)) {
+    const f = e as { said?: string; code?: string } | null;
+    return f?.said ?? reason(f?.code) ?? i18next.t('chat:reasons.unfinished');
+  }
   if (e.code === 'offline') return i18next.t('chat:reasons.offline');
   const fault = serverFaultText(e);
   if (fault) return fault;

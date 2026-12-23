@@ -123,6 +123,7 @@ export const taskRow = (r: Partial<WireTaskRow> & Pick<WireTaskRow, 'canonical_t
     conversation_id: null,
     character_id: r.canonical_task_id.startsWith('job:') ? id.CHARACTER : null,
     generation: 0,
+    target: 'character',
     run_count: r.run_id ? 1 : 0,
     delivery: d,
     revision: d?.revision ?? 0,
@@ -134,9 +135,9 @@ export const taskRow = (r: Partial<WireTaskRow> & Pick<WireTaskRow, 'canonical_t
 
 /** `GET /agent/tasks` page, newest first (deliveries.py `_canonical`): jobs plus every ledger row as `task:<id>`. */
 export const WIRE_TASK_ROWS: WireTaskRow[] = [
-  taskRow({ canonical_task_id: id.T8, title: '给 agentd 的 /feed line 加 lane 字段', state: 'approved', created_at: atS(14, 32, 10), updated_at: atS(14, 32, 10) }),
+  taskRow({ canonical_task_id: id.T8, title: '给 agentd 的 /feed line 加 lane 字段', target: 'claude', state: 'approved', created_at: atS(14, 32, 10), updated_at: atS(14, 32, 10) }),
   taskRow({ canonical_task_id: id.T3, title: '汇总 10 月开销表', state: 'running', goal_id: id.G2, run_id: 'run-9c1e', created_at: atS(14, 26), updated_at: atS(14, 30) }),
-  taskRow({ canonical_task_id: id.T2, title: '修 HostLink 断线重连', state: 'running', created_at: atS(14, 20), updated_at: atS(14, 31, 38) }),
+  taskRow({ canonical_task_id: id.T2, title: '修 HostLink 断线重连', target: 'codex', state: 'running', created_at: atS(14, 20), updated_at: atS(14, 31, 38) }),
   taskRow({
     canonical_task_id: id.T1,
     title: '整理本周提交周报',
@@ -160,7 +161,7 @@ export const WIRE_TASK_ROWS: WireTaskRow[] = [
     updated_at: atS(11, 2),
   }),
   taskRow({ canonical_task_id: id.T6, title: '下载资源索引', state: 'failed', run_id: 'run-0f11', created_at: atS(10, 12), updated_at: atS(10, 15) }),
-  taskRow({ canonical_task_id: id.T7, title: '清理旧截图缓存', state: 'interrupted', created_at: atS(22, 31) - YESTERDAY_S, updated_at: atS(22, 40) - YESTERDAY_S }),
+  taskRow({ canonical_task_id: id.T7, title: '清理旧截图缓存', target: 'claude', state: 'interrupted', created_at: atS(22, 31) - YESTERDAY_S, updated_at: atS(22, 40) - YESTERDAY_S }),
 ];
 
 export const ledgerRow = (l: Pick<WireLedgerTask, 'task_id' | 'target' | 'cwd' | 'title' | 'state' | 'created_at' | 'updated_at'> & Partial<WireLedgerTask>): WireLedgerTask => ({

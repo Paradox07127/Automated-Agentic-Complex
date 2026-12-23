@@ -45,8 +45,3 @@
   display: flex;
   flex-direction: column;
 }
-
-.chg {
-  display: inline-flex;
-  flex: none;
-}

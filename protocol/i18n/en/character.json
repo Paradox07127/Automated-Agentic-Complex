@@ -285,10 +285,6 @@
   "commit": {
     "offline": "Operator Not Running",
     "readOnly": "Read-Only",
-    "changed_one": "<num>{{count}}</num> change",
-    "changed_other": "<num>{{count}}</num> changes",
-    "toOn": "Off→On",
-    "toOff": "On→Off",
     "preview": "Desktop Preview",
     "showAndPreview": "Show & Preview",
     "speed": "Playback Speed",
@@ -435,7 +431,6 @@
       "camera": "Camera",
       "bgm": "Music"
     },
-    "unsaved": "Unsaved",
     "missing": "Missing Files",
     "required": "Required",
     "all": "All motions",
@@ -550,14 +545,7 @@
     "wear": "Switching the appearance",
     "requesting": "Requesting the live preview",
     "leave": {
-      "title": "Discard Unsaved Motion Switches?",
-      "note_one": "{{count}} motion switch hasn’t been saved; going to the Dance page discards this change.",
-      "note_other": "{{count}} motion switches haven’t been saved; going to the Dance page discards these changes.",
-      "confirm": "Discard and Go",
-      "toChain_one": "{{count}} motion switch hasn’t been saved; opening the motion editor discards this change.",
-      "toChain_other": "{{count}} motion switches haven’t been saved; opening the motion editor discards these changes.",
-      "toFeatures_other": "{{count}} motion switches haven’t been saved; going to the Features page discards these changes.",
-      "toFeatures_one": "{{count}} motion switch hasn’t been saved; going to the Features page discards this change."
+      "confirm": "Discard and Go"
     },
     "tab": {
       "outfits": "Outfits",
@@ -587,9 +575,7 @@
     "failed": "Couldn’t save: {{reason}}",
     "backItem": "{{label}} ({{reason}})",
     "join": ", ",
-    "restored": "Motion switches saved │ These were turned back automatically: {{items}}",
-    "saved_one": "Motion switches saved │ {{count}} item",
-    "saved_other": "Motion switches saved │ {{count}} items"
+    "restored": "Motion switches saved │ These were turned back automatically: {{items}}"
   },
   "preview": {
     "noPick": "No motion selected",

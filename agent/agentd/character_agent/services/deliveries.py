@@ -145,7 +145,7 @@ class DeliveryService:
                 'goal_id': job['goal_id'], 'run_id': job['run_id'], 'source_run_id': job['source_turn_id'],
                 'parent_run_id': (job['payload'] or {}).get('source_run_id'), 'conversation_id': job['conversation_id'],
                 'character_id': run['character_id'] if run else (job['payload'] or {}).get('character_id'),
-                'generation': job['generation'], 'title': job['title'], 'state': job['state'],
+                'generation': job['generation'], 'title': job['title'], 'target': 'character', 'state': job['state'],
                 'created_at': job['created_at'], 'updated_at': job['updated_at']})
         for task in task_rows:
             if task['task_id'] in job_tasks: continue
@@ -154,7 +154,7 @@ class DeliveryService:
             values.append({'canonical_task_id': 'task:' + task['task_id'], 'task_id': task['task_id'], 'job_id': None,
                 'goal_id': None, 'run_id': run['run_id'] if run else None, 'source_run_id': None, 'parent_run_id': None,
                 'conversation_id': run['conversation_id'] if run else None, 'character_id': run['character_id'] if run else None,
-                'generation': run['generation'] if run else 0, 'title': task['title'], 'state': task['state'],
+                'generation': run['generation'] if run else 0, 'title': task['title'], 'target': task['target'], 'state': task['state'],
                 'created_at': task['created_at'], 'updated_at': task['updated_at']})
         for value in values:
             owned = attempts.get(value['job_id'], set()) if value['job_id'] else \
@@ -189,12 +189,13 @@ class DeliveryService:
                 row['source_run_id'] = (self.runs.load_checkpoint(run_id=row['run_id']) or {}).get('source_run_id')
         return rows
 
-    def tasks_page(self, *, cursor=None, limit=50, conversation_id=None, character_id=None, waiting=False):
+    def tasks_page(self, *, cursor=None, limit=50, conversation_id=None, character_id=None, run_ids=None, waiting=False):
         """waiting: every older task whose result waits for a review follows the page."""
         with self.runs.lock, self.lock:
             rows = [row for row in self._canonical() if (conversation_id is None or row['conversation_id'] == conversation_id) and
-                    (character_id is None or row['character_id'] == character_id)]
-            values, next_cursor = _page(rows, cursor, limit, ['tasks', conversation_id, character_id],
+                    (character_id is None or row['character_id'] == character_id) and
+                    (run_ids is None or row['run_id'] in run_ids)]
+            values, next_cursor = _page(rows, cursor, limit, ['tasks', conversation_id, character_id, run_ids],
                                         lambda row: (-row['created_at'], row['canonical_task_id']))
             if waiting:
                 shown = {row['canonical_task_id'] for row in values}
