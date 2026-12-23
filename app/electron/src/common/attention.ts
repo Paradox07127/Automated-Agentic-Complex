@@ -112,7 +112,7 @@ export interface BlacklistRules {
   names: ReadonlySet<string>;
   /** Folded domains. */
   domains: readonly string[];
-  titles: readonly RegExp[];
+  titles: readonly ((title: string) => boolean)[];
   allowBundles: ReadonlySet<string>;
   /** Folded app names. */
   allowNames: ReadonlySet<string>;
@@ -312,7 +312,8 @@ export function parseBlacklist(json: unknown, unread?: (rule: string, why: strin
     titles: titles.map((rule) => {
       const { regex, unread: why } = titlePattern(rule);
       if (why !== null) unread?.(rule, why);
-      return regex;
+      // As blacklist.py's _matches: a Windows path in a title, whichever slash the rule uses.
+      return (title: string) => title.includes(rule) || regex.test(title) || regex.test(title.replaceAll('\\', '/'));
     }),
     allowBundles: new Set(allowBundles),
     allowNames: new Set(allowNames.map(fold)),
@@ -339,7 +340,7 @@ export function hides(rules: BlacklistRules, w: AttentionWindow, ownPids: readon
   const host = w.urlHost !== null && w.urlHost !== '' ? fold(w.urlHost).replace(/\.$/, '') : null;
   if (host !== null && under(host, rules.domains)) return true;
   const title = w.title ?? '';
-  if (rules.titles.some((r) => r.test(title))) return true;
+  if (rules.titles.some((matches) => matches(title))) return true;
   if (rules.mode === 'deny') return false;
   if (host !== null) return !under(host, rules.allowDomains);
   return !((w.bundleId !== null && rules.allowBundles.has(w.bundleId))
