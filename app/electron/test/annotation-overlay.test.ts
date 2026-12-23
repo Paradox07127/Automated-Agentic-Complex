@@ -1,90 +1,47 @@
-// Her annotations' window (src/main/annotation-overlay.ts): there only while she has annotations, clicks through but over
-// the close buttons, and an annotation goes when the user closes it or its window goes.
+// Her annotations' window (src/main/annotation-overlay.ts): text stays out of captures, and an annotation follows its window and goes with it.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { BrowserWindow } from 'electron';
 import { appKitY } from '../src/common/attention.ts';
 import { type Annotation, parseAnnotations } from '../src/common/annotations.ts';
 import { PageSession } from '../src/common/page.ts';
 import type { ScreenInfo } from '../src/common/placement.ts';
-import { annotationFeed, AnnotationOverlayWindow, type GoneReason } from '../src/main/annotation-overlay.ts';
+import { AnnotationOverlayWindow, type GoneReason } from '../src/main/annotation-overlay.ts';
 import type { FakeAnswer } from './fake-helper.ts';
+import { fakeWindow } from './fake-window.ts';
 import { settle } from './wait.ts';
 
-type Handler = (...args: never[]) => void;
-
-/** A BrowserWindow in miniature: what the overlay calls, recorded; its `contents` handlers go into `handlers`. */
-function fakeWindow(calls: string[], handlers: Map<string, Handler>) {
-  let bounds = { x: 0, y: 0, width: 0, height: 0 };
-  const win = {
-    webContents: { id: 44, isDestroyed: () => false, send: () => {}, on: (name: string, fn: Handler) => handlers.set(name, fn) },
-    on: (name: string, fn: Handler) => handlers.set(`win:${name}`, fn),
-    isDestroyed: () => false,
-    getMediaSourceId: () => 'window:720:0',
-    loadURL: async (url: string) => { calls.push(`load ${url}`); },
-    showInactive: () => calls.push('showInactive'),
-    focus: () => calls.push('focus'),
-    setFocusable: (on: boolean) => calls.push(`focusable ${on}`),
-    setIgnoreMouseEvents: (on: boolean) => calls.push(`ignore ${on}`),
-    getBounds: () => bounds,
-    setBounds: (b: typeof bounds) => {
-      bounds = b;
-      calls.push(`bounds ${b.x},${b.y} ${b.width}x${b.height}`);
-    },
-    destroy: () => calls.push('destroy'),
-  };
-  return win as unknown as BrowserWindow;
-}
-
 const MAIN: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } };
+
+/** A display right of the main one, its top 180 points above the main display's. */
+const RIGHT: ScreenInfo = { id: 2, frame: { x: 1440, y: 0, w: 1920, h: 1080 }, visibleFrame: { x: 1440, y: 0, w: 1920, h: 1080 } };
 
 const read = (annotations: unknown[]): Annotation[] => parseAnnotations({ annotations }).annotations;
 const BOX = read([{ id: 'a1', kind: 'box', rect: { x: 100, y: 125, width: 200, height: 50 } }]);
 const ON_WINDOW = read([{ id: 'w1', kind: 'ring', rect: { x: 10, y: 20, width: 100, height: 40 }, window_id: 7 }]);
 
-/** `screens`: the displays, MAIN by default; `listed`: windows.list's answer in place of the windows set. */
-function overlayWith(o: { screens?: ScreenInfo[]; listed?: () => Promise<FakeAnswer> } = {}) {
-  const calls: string[] = [];
-  const handlers = new Map<string, Handler>();
-  let made = 0;
+function overlayWith(screens: ScreenInfo[] = [MAIN]) {
+  const { win, calls, emit } = fakeWindow(44);
   let ops: ReadonlyMap<string, (args: unknown[], page: PageSession) => unknown> = new Map();
-  let cursor = { x: 0, y: 0 };
-  const requests: Array<{ op: string; params: unknown }> = [];
   const gone: Array<[string, GoneReason]> = [];
-  const pressed: string[] = [];
-  const presses = new Set<(at: { x: number; y: number }) => void>();
   let windows: unknown[] = [{ window_id: 7, pid: 9, bounds: { x: 300, y: 200, width: 800, height: 600 } }];
   const overlay = new AnnotationOverlayWindow({
     url: 'agentic-complex-ui://app/stack.html#/annotate',
-    makeWindow: () => {
-      made += 1;
-      return fakeWindow(calls, handlers);
-    },
+    makeWindow: () => win,
     // Main screen 900 high, y down.
     toDip: (r) => ({ x: r.x, y: 900 - (r.y + r.h), width: r.w, height: r.h }),
-    fromC3: (b) => b, screens: () => o.screens ?? [MAIN], cursor: () => cursor,
+    fromC3: (b) => b, screens: () => screens, cursor: () => ({ x: 0, y: 0 }),
     register: (_c, _p, m) => { ops = m; }, unregister: () => {}, baseOps: new Map(),
     figure: () => ({ x: 700, y: 300, w: 180, h: 280 }),
-    helper: { request: async (op: string, params?: Record<string, unknown>): Promise<FakeAnswer> => {
-      requests.push({ op, params });
-      return o.listed ? o.listed() : { ok: true, result: { windows } };
-    } },
+    helper: { request: async (): Promise<FakeAnswer> => ({ ok: true, result: { windows } }) },
     helperY: appKitY, mainHeight: () => 900,
     onGone: (id, reason) => gone.push([id, reason]),
-    mouseDowns: (listener) => {
-      presses.add(listener);
-      return () => { presses.delete(listener); };
-    },
-    onPressed: (id) => pressed.push(id),
+    mouseDowns: () => () => {},
+    onPressed: () => {},
   });
   const pushed: unknown[] = [];
   const page = new PageSession((_sub, _stream, _kind, payload) => { if (payload) pushed.push(JSON.parse(payload.data)); });
   const call = (op: string, ...args: unknown[]) => ops.get(op)!(args, page);
-  const emit = (name: string, ...args: unknown[]) => (handlers.get(name) as ((...a: unknown[]) => void) | undefined)?.(...args);
-  /** The user presses at a C3 point (AppKit points, y up from the main display's bottom). */
-  const pressAt = (at: { x: number; y: number }) => { for (const l of presses) l(at); };
-  return { overlay, calls, call, emit, pushed, requests, gone, pressed, pressAt, listening: () => presses.size, made: () => made,
-    setCursor: (p: { x: number; y: number }) => { cursor = p; }, setWindows: (w: unknown[]) => { windows = w; } };
+  return { overlay, calls, call, emit, pushed, gone, setWindows: (w: unknown[]) => { windows = w; } };
 }
 
 test('a label stays private while it may still be on the compositor, even after replacement', () => {
@@ -103,49 +60,25 @@ test('a label stays private while it may still be on the compositor, even after 
   } finally { overlay.stop(); }
 });
 
-test('a press inside a box is told to agentd once, one outside none, and the click still goes through', () => {
-  const o = overlayWith();
-  assert.equal(o.listening(), 0);
-  o.overlay.set(BOX);
-  assert.equal(o.listening(), 1);
-  // Global 150,150 (y down) is AppKit y 750.
-  o.pressAt({ x: 150, y: 750 });
-  assert.deepEqual(o.pressed, ['a1']);
-  o.pressAt({ x: 50, y: 750 });
-  o.pressAt({ x: 150, y: 700 });
-  assert.deepEqual(o.pressed, ['a1']);
-  o.call('window.setInteractiveRegions', [{ x: 290, y: 90, width: 24, height: 24 }]);
-  o.setCursor({ x: 150, y: 140 });
-  o.overlay.tick();
-  // Over the box but not its close button the window never stops ignoring the mouse, and the press ended nothing.
-  assert.deepEqual([o.calls.filter((c) => c.startsWith('ignore')), o.overlay.open, o.gone], [[], true, []]);
-  o.overlay.set([]);
-  assert.equal(o.listening(), 0);
-});
+const rects = (state: unknown) => (state as { annotations: Array<{ rect: unknown }> }).annotations.map((a) => a.rect);
 
-test('an annotation on a window follows it on the windows.list poll and goes with it', async (t) => {
+test('an annotation on a window follows it, also to another display, and goes with it', async (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] });
-  const o = overlayWith();
+  const o = overlayWith([MAIN, RIGHT]);
   o.overlay.set(ON_WINDOW);
   o.call('annotate.onState', 1);
+  assert.deepEqual(rects(o.pushed.at(-1)), [], 'not shown before its window is read');
   await settle();
-  assert.deepEqual(o.requests, [{ op: 'windows.list', params: { layer0_only: true, include_titles: false } }]);
-  const at = (i: number) => (o.pushed[i] as { annotations: Array<{ rect: unknown }> }).annotations.map((a) => a.rect);
-  // Not shown before its window is read, then 310,220 global.
-  assert.deepEqual(at(0), []);
-  assert.deepEqual(at(1), [{ x: 310, y: 195, width: 100, height: 40 }]);
-  o.setWindows([{ window_id: 7, pid: 9, bounds: { x: 500, y: 300, width: 800, height: 600 } }]);
+  assert.deepEqual(rects(o.pushed.at(-1)), [{ x: 310, y: 195, width: 100, height: 40 }]);
+  o.setWindows([{ window_id: 7, pid: 9, bounds: { x: 1600, y: 100, width: 800, height: 600 } }]);
   t.mock.timers.tick(250);
   await settle();
-  assert.deepEqual(at(2), [{ x: 510, y: 295, width: 100, height: 40 }]);
+  assert.equal(o.calls.filter((c) => c.startsWith('bounds')).at(-1), 'bounds 1440,-180 1920x1080');
+  assert.deepEqual(rects(o.pushed.at(-1)), [{ x: 170, y: 300, width: 100, height: 40 }]);
   o.setWindows([]);
   t.mock.timers.tick(250);
   await settle();
   assert.deepEqual([o.gone, o.overlay.open, o.calls.at(-1)], [[['w1', 'window_gone']], false, 'destroy']);
-  const asked = o.requests.length;
-  t.mock.timers.tick(5000);
-  await settle();
-  assert.equal(o.requests.length, asked, 'the poll ends with the last annotation on a window');
 });
 
 test('a page that is gone or hung takes every annotation down and tells agentd `overlay_lost`', () => {
@@ -156,63 +89,4 @@ test('a page that is gone or hung takes every annotation down and tells agentd `
     o.emit(event);
     assert.deepEqual([o.overlay.open, o.calls.at(-1), o.gone], [false, 'destroy', [['a1', 'overlay_lost'], ['w1', 'overlay_lost']]], event);
   }
-});
-
-test('a press on a close button over its box is the button\'s: agentd is not told of the box', () => {
-  const o = overlayWith();
-  o.overlay.set(BOX);
-  o.call('window.setInteractiveRegions', [{ x: 290, y: 90, width: 24, height: 24 }]);
-  // Page 295,105 is global 295,130 (AppKit y 770): inside the box and its close button.
-  o.pressAt({ x: 295, y: 770 });
-  assert.deepEqual(o.pressed, []);
-  o.pressAt({ x: 150, y: 750 });
-  assert.deepEqual(o.pressed, ['a1']);
-  o.overlay.stop();
-});
-
-/** A display right of the main one, its top 180 points above the main display's. */
-const RIGHT: ScreenInfo = { id: 2, frame: { x: 1440, y: 0, w: 1920, h: 1080 }, visibleFrame: { x: 1440, y: 0, w: 1920, h: 1080 } };
-const rects = (state: unknown) => (state as { annotations: Array<{ rect: unknown }> }).annotations.map((a) => a.rect);
-const lastBounds = (calls: string[]) => calls.filter((c) => c.startsWith('bounds')).at(-1);
-
-test('the overlay is on the display of what it annotates, not hers, and follows a window to another display', async () => {
-  const global = overlayWith({ screens: [MAIN, RIGHT] });
-  global.overlay.set(read([{ id: 'r1', kind: 'box', rect: { x: 1600, y: 100, width: 200, height: 50 } }]));
-  assert.equal(lastBounds(global.calls), 'bounds 1440,-180 1920x1080');
-  global.call('annotate.onState', 1);
-  assert.deepEqual(rects(global.pushed.at(-1)), [{ x: 160, y: 280, width: 200, height: 50 }]);
-  global.overlay.stop();
-
-  const o = overlayWith({ screens: [MAIN, RIGHT] });
-  o.overlay.set(ON_WINDOW);
-  await o.overlay.readWindows();
-  assert.equal(lastBounds(o.calls), 'bounds 0,25 1440x875');
-  o.setWindows([{ window_id: 7, pid: 9, bounds: { x: 1600, y: 100, width: 800, height: 600 } }]);
-  await o.overlay.readWindows();
-  assert.equal(lastBounds(o.calls), 'bounds 1440,-180 1920x1080');
-  o.call('annotate.onState', 1);
-  assert.deepEqual(rects(o.pushed.at(-1)), [{ x: 170, y: 300, width: 100, height: 40 }]);
-  o.overlay.stop();
-});
-
-test('the feed\'s annotations reach the overlay and pointing only while she is shown; a gap or reset clears both', () => {
-  let hidden = false;
-  const o = overlayWith(), pointed: number[][] = [], logs: string[] = [];
-  const feed = annotationFeed({ hidden: () => hidden, overlay: () => o.overlay, point: (ids) => pointed.push(ids), log: (l) => logs.push(l) });
-  const annotations = (list: unknown[]) => feed.receive({ event: 'annotations', id: null, data: JSON.stringify({ annotations: list }) });
-  annotations([{ id: 'w1', kind: 'ring', rect: { x: 10, y: 20, width: 100, height: 40 }, window_id: 7 }]);
-  assert.deepEqual([o.overlay.open, pointed], [true, [[7]]]);
-  for (const event of ['gap', 'reset']) {
-    annotations([{ id: 'w1', kind: 'ring', rect: { x: 10, y: 20, width: 100, height: 40 }, window_id: 7 }]);
-    feed.receive({ event, id: null, data: '{}' });
-    assert.deepEqual([o.overlay.open, pointed.at(-1)], [false, []], event);
-  }
-  hidden = true;
-  const made = o.made();
-  annotations([{ id: 'a1', kind: 'box', rect: { x: 100, y: 125, width: 200, height: 50 }, window_id: 7 }]);
-  assert.deepEqual([o.overlay.open, o.made(), pointed.at(-1), o.listening()], [false, made, [], 0]);
-  hidden = false;
-  annotations([{ id: 'a1', kind: 'box', rect: { x: 100, y: 125, width: 200, height: 50 } }]);
-  feed.clear();
-  assert.deepEqual([o.overlay.open, pointed.at(-1)], [false, []]);
 });

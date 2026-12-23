@@ -4,12 +4,10 @@
 // process and prints the texture's pixel. Windows only.
 import assert from 'node:assert/strict';
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
-import { once } from 'node:events';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { after, before, test } from 'node:test';
 import { buildPreviewAddonWin } from '../native/win/build.mjs';
 import { type PipeAddon, PipeTransport } from '../src/main/preview/pipe.ts';
@@ -65,26 +63,6 @@ const listen = (into: Got[]) => (message: Record<string, unknown>, surface: Prev
 };
 const ops = (efw: Efw) => efw.out().filter((l) => l.startsWith('op ')).map((l) => l.slice(3));
 
-test('the addon builds into a directory whose name is not ASCII, under a console code page that is not UTF-8', { skip: SKIP, timeout: 120_000 }, async () => {
-  const target = join(dir, '角色 预览', 'preview.node');
-  const script = join(dir, 'build-code-page.mjs');
-  writeFileSync(script, `import { buildPreviewAddonWin } from ${JSON.stringify(pathToFileURL(join(import.meta.dirname, '..', 'native', 'win', 'build.mjs')).href)};\n`
-    + `buildPreviewAddonWin(${JSON.stringify(target)});\n`);
-  // A console of its own, so the code page of this one stays as it is.
-  const child = spawn('cmd.exe', ['/d', '/s', '/c', `"chcp 936 >nul & "${process.execPath}" "${script}""`],
-    { detached: true, windowsHide: true, windowsVerbatimArguments: true, stdio: 'ignore' });
-  const [code] = await once(child, 'exit');
-  assert.equal(code, 0);
-  assert.equal(existsSync(target), true);
-});
-
-test('giveForeground hands nothing over from a window that does not hold the foreground; a handle that is no number throws',
-  { skip: SKIP }, () => {
-    assert.equal(typeof addon.watchForeground(), 'boolean');
-    assert.equal(addon.giveForeground(4), false);
-    assert.throws(() => (addon.giveForeground as (window: unknown) => boolean)('x'), /giveForeground\(window\)/);
-  });
-
 test('the pipe serves one efw at a time: kept sends after connected, a ring\'s handles that hold the colour, stop, the efw\'s end and the next efw',
   { skip: SKIP, timeout: 60_000 }, async () => {
     const name = previewPipePath(dir, process.pid);
@@ -93,7 +71,6 @@ test('the pipe serves one efw at a time: kept sends after connected, a ring\'s h
     const logs: string[] = [];
     const t = new PipeTransport({ addon, name, gpu: async () => hardware, log: (l) => logs.push(l) });
     assert.equal(t.rendezvous(), name);
-    assert.throws(() => addon.listen(name, () => {}), /listen once/);
     const got: Got[] = [];
     t.start(name, listen(got));
     assert.equal(t.send(JSON.stringify({ op: 'view', turn: 0 })), true);

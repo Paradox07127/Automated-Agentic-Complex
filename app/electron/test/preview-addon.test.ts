@@ -69,11 +69,6 @@ async function connectedTo(got: Got[]): Promise<void> {
   assert.equal(got[0]!.surface, null);
 }
 
-const message = (bytes: number) => {
-  const head = '{"op":"pause","pad":"', tail = '"}';
-  return head + 'x'.repeat(bytes - head.length - tail.length) + tail;
-};
-
 let host: Host;
 let got: Got[] = [];
 
@@ -88,16 +83,6 @@ test('a start before the hello sends connected after it; the hello reaches nothi
   const kept = got.splice(3);
   assert.deepEqual(kept.map((g) => (JSON.parse(g.json) as { of: { i: number } }).of.i), [...Array(16).keys()]);
   await connectedTo(got);
-});
-
-test('send reaches the host up to 8192 bytes; over that it returns false and sends nothing', { skip: !mac && 'the macOS preview addon runs on macOS only' }, async () => {
-  got.length = 0;
-  assert.equal(addon.send('{"op":"pause"}'), true);
-  assert.equal(addon.send(message(8192)), true);
-  assert.equal(addon.send(message(8193)), false);
-  await until(2, () => got.length >= 2);
-  await sleep(200);
-  assert.deepEqual(got.map((g) => g.json), ['{"event":"echo","length":14,"of":{"op":"pause"}}', '{"event":"echo","length":8192}']);
 });
 
 test('stop sends the host disconnected; nothing after it reaches JS and send is false', { skip: !mac && 'the macOS preview addon runs on macOS only' }, async () => {

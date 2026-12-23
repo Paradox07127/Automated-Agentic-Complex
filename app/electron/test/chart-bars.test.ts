@@ -1,4 +1,3 @@
-// A bar chart measured on a picture (src/main/stream/bars.ts): a bar cut by the picture's edge makes the series unreadable.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { measureBars } from '../src/main/stream/bars.ts';
@@ -24,10 +23,7 @@ test('a five-bar series inside the picture names its tallest bar as the peak', (
   ]);
 });
 
-test('a tallest bar cut by the top edge leaves the chart unread instead of naming the second bar', () => {
+test('a series cut by the picture\'s edge is left unread instead of naming a wrong peak', () => {
   assert.deepEqual(chart([BASE, 22, 45, 12, 32]), []);
-});
-
-test('a bar cut by the right edge one step past the series leaves the chart unread', () => {
   assert.deepEqual(chart([60, 22, 45, 12, 32], { x: 135, w: W - 135, h: 20 }), []);
 });

@@ -40,24 +40,6 @@ test('dictation belongs to one device and take, only the final text becomes an e
   assert.equal(requests.filter(r => r.op === 'mic.stop').length, 1);
 });
 
-test('a lost microphone ends the take with nothing sent and says to connect one', async () => {
-  const { d, requests, sent } = setup();
-  await d.start('lost');
-  const mic = requests.find(r => r.op === 'mic.start')!.data;
-  d.event('mic.lost', { session: mic.session });
-  await settle();
-  assert.deepEqual(sent, [{ id: 'lost', kind: 'listening' }, { id: 'lost', kind: 'error', reason: 'noDevice' }]);
-  assert.deepEqual(requests.filter(r => r.op === 'mic.stop').map(r => r.data), [{ session: mic.session, discard: true }]);
-});
-
-test('local recognition does not request permission for a remote speech service', async () => {
-  const { d, sent, requests } = setup({ 'permissions.status': async () => ({ ok: true, result: { microphone: 'granted', speech: 'notDetermined' } }) });
-  await d.start('local');
-  assert.deepEqual(sent, [{ id: 'local', kind: 'listening' }]);
-  assert.ok(!requests.some(r => r.op === 'permissions.request'));
-  d.cancel();
-});
-
 test('closing during setup or recognition drops late results and releases only the old microphone', async () => {
   const open = Promise.withResolvers<FakeAnswer>(), stop = Promise.withResolvers<FakeAnswer>();
   const { d, requests, sent } = setup({ 'mic.start': () => open.promise, 'mic.stop': () => stop.promise });

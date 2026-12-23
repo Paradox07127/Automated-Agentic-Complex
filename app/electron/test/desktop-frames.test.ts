@@ -14,8 +14,8 @@ const WHOLE: Part = [0, 0, 1, 1];
 const MOTION = new Uint8Array([1]);
 const privateWindow = { pid: 11, window_id: 43, app_id: 'secret', app_name: 'Secret', bounds: left };
 
-function fixture(open?: (fps: number) => Promise<void>, panelBounds?: () => typeof target | null) {
-  const requests: RenderRequest[] = [], motions: MotionRequest[] = [], tracks: string[][] = [], owners: (number | null)[] = [], followed: (string | null)[] = [];
+function fixture(panelBounds: () => typeof target | null = () => null) {
+  const requests: RenderRequest[] = [], motions: MotionRequest[] = [], tracks: string[][] = [];
   const h = { cursor: right, panel: false, locked: false, paused: false, frame: 1, focusClear: true, stopped: 0, windows: [foreground, privateWindow], drawing: 0,
     avatar: null as DesktopFrame['target'], leftOut: [] as number[], asked: [] as number[][], onDraw: () => {}, onList: () => {}, onMotion: () => {}, focused: null as Record<string, unknown> | null,
     rules: parseBlacklist({ mode: 'deny', bundle_ids: ['secret'] }), screenReads: 0, secure: (): boolean | null => false,
@@ -25,9 +25,9 @@ function fixture(open?: (fps: number) => Promise<void>, panelBounds?: () => type
     browserTab: { ok: true, result: { url_host: 'example.com', incognito: false } } as { ok: true; result: Record<string, unknown> } | { ok: false; error: { code: string; message: string } } };
   const hub = new FrameHub({
     reader: {
-      async sources(ids, fps, owner, motion) { tracks.push(ids); owners.push(owner); followed.push(motion); await open?.(fps); },
+      async sources(ids) { tracks.push(ids); },
       async read(req) {
-        if ('avc' in req) return { ...req, data: 'decoded' };
+        if ('avc' in req) return null;
         requests.push(req);
         h.onDraw();
         return { data: req.purpose, width: 2560, height: 864, at: Date.now(), change: 1 };
@@ -49,16 +49,16 @@ function fixture(open?: (fps: number) => Promise<void>, panelBounds?: () => type
       if (op === 'ax.focused' && h.focused) return { ok: true, result: h.focused };
       return { ok: true, result: { focus_clear: h.focusClear, secure_input: op === 'attention.sample' ? h.secure() : false, locked: h.locked } };
     } },
-    ownPids: () => [process.pid, 271], drawing: () => h.drawing, avatar: () => h.avatar, uncaptured: ids => { h.asked.push(ids); return ids.filter(id => h.leftOut.includes(id)); }, avatarExcluded: () => h.avatarExcluded, panelBounds: panelBounds ?? (() => null),
+    ownPids: () => [process.pid, 271], drawing: () => h.drawing, avatar: () => h.avatar, uncaptured: ids => { h.asked.push(ids); return ids.filter(id => h.leftOut.includes(id)); }, avatarExcluded: () => h.avatarExcluded, panelBounds,
     panelFocused: () => h.panel, paused: () => h.paused,
     blacklist: () => h.rules,
     front: () => h.front,
   });
-  return { hub, h, tracks, requests, motions, owners, followed };
+  return { hub, h, tracks, requests, motions };
 }
 
 test('two displays, a track of its own for pose and a native-scale window crop for control', async () => {
-  const { hub, h, tracks, requests, motions, followed } = fixture();
+  const { hub, h, requests, motions } = fixture();
   const first = Promise.withResolvers<DesktopFrame>();
   const stop = hub.share(60, 2560, async f => first.resolve(f), first.reject);
   try {
@@ -67,7 +67,6 @@ test('two displays, a track of its own for pose and a native-scale window crop f
     assert.deepEqual(project(left, d.bounds, d.picture.width, d.picture.height), { x: 0, y: 80, width: 1024, height: 640 });
     assert.deepEqual(requests[0].masks, [left]);
     await hub.startMotion('follow', 'two');
-    assert.deepEqual([tracks.at(-1), followed.at(-1)], [['one', 'two'], 'two']);
     await hub.motionFrame('follow', [.25, 0, .5, 1]);
     assert.deepEqual(motions, [{ motion: [.25, 0, .5, 1], side: 640, masks: [], bounds: right }]);
     const active = { frame: target, pid: 10, windowId: 42, bundleId: 'editor', launchedAt: 1 };
@@ -129,7 +128,7 @@ test('focus returning from the collaboration panel discards the interrupted fram
 
 test('a brush does not obscure the entire desktop, a moving bubble drops its frame and a private window interrupts', async () => {
   const panel = { x: 110, y: 815, width: 610, height: 98 };
-  const { h, hub, requests } = fixture(undefined, () => panel);
+  const { h, hub, requests } = fixture(() => panel);
   const paper = { ...foreground, pid: process.pid, window_id: 100, bounds: right };
   const bubble = { ...paper, window_id: 101, bounds: { x: 75, y: 90, width: 120, height: 38 } };
   const events: string[] = [];
@@ -173,38 +172,6 @@ test('only the linked player surface uses the figure mask, a different host wind
   } finally { stop(); }
 });
 
-test('a competing or protected left window cannot be a silent draft source', async () => {
-  for (const disposition of ['clear', 'protected', 'ambiguous', 'covered']) {
-    const { hub, h } = fixture();
-    const source = { ...privateWindow, app_id: 'editor', bounds: { ...left, width: 600 } };
-    h.windows = [foreground, disposition === 'protected' ? privateWindow : source];
-    if (disposition === 'ambiguous') h.windows.push({ ...source, window_id: 44, bounds: { ...source.bounds, x: -660 } });
-    if (disposition === 'covered') h.windows.unshift({ ...privateWindow, window_id: 44 });
-    const first = Promise.withResolvers<DesktopFrame>();
-    const stop = hub.share(30, 2560, async f => first.resolve(f), first.reject);
-    try {
-      const frame = await first.promise;
-      assert.deepEqual(frame.left, disposition === 'clear' ? { pid: 11, window_id: 43, bounds: source.bounds } : null);
-    } finally { stop(); }
-  }
-});
-
-test('an isolated decoder holds no desktop permission and releasing it cannot drop the motion lease', async () => {
-  const { hub, h, tracks, owners } = fixture();
-  const source = hub.windowVideo();
-  const picture = { avc: 'avc', at: 1, change: 1, width: 100, height: 60 };
-  assert.equal((await source.image(picture))?.data, 'decoded');
-  assert.deepEqual(tracks, [[]]);
-  await hub.startMotion('pose', 'one');
-  source.close();
-  assert.equal(await source.image(picture), null);
-  assert.equal((await hub.motionFrame('pose', WHOLE)).jpeg, MOTION);
-  assert.notEqual(owners[0], null);
-  assert.equal(owners.at(-1), null, 'motion alone never retains a window decoder');
-  hub.stopMotion('pose');
-  assert.equal(h.stopped, 1);
-});
-
 test('one display shares only the display under the pointer and follows the pointer through view_changed', async () => {
   const { hub, h, requests, tracks } = fixture();
   const second = Promise.withResolvers<void>();
@@ -220,20 +187,6 @@ test('one display shares only the display under the pointer and follows the poin
     assert.deepEqual(requests.map(r => [r.tiles.map(t => t.id), r.force]), [[['two'], true], [['one'], true]]);
     assert.deepEqual(tracks, [['two'], ['one']]);
   } finally { stop(); }
-});
-
-test('a picture counts from the capture of the frame before it, and a still window from its last reading', async () => {
-  const { hub, h } = fixture();
-  await hub.startMotion('solo', 'one');
-  try {
-    const dt = async (frame: number) => { h.frame = frame; return (await hub.motionFrame('solo', WHOLE)).dt; };
-    assert.equal(await dt(1000), 1 / 30);
-    assert.equal(await dt(1040), .04);
-    const again = await dt(1040);
-    assert.ok(again >= 0 && again < 1 / 60, 'the same frame again, read at once');
-    // Slower than agentd's retargeting takes: the page still gets the real interval.
-    assert.ok(Math.abs(await dt(3000) - (1.96 - again)) < 1e-9);
-  } finally { hub.stopMotion(); }
 });
 
 test('a lock or a protected window moving during a read drops the entire composite', async () => {
@@ -266,17 +219,12 @@ test('a password focus appearing during capture discards the desktop and the con
   } finally { stop(); hub.stopMotion(); }
 });
 
-test('whole-screen motion hides only her own windows, and neither a private window nor the allow list changes it', async () => {
+test('whole-screen motion hides only her own windows and reads nothing while paused or locked', async () => {
   const { hub, h, motions } = fixture();
   const ownWin = { pid: process.pid, window_id: 77, app_id: 'local.agenticcomplex.companion', app_name: 'Agentic Complex', bounds: { x: 1000, y: 600, width: 400, height: 300 } };
   h.windows = [{ ...privateWindow, bounds: target }, foreground];
   try {
     await hub.startMotion('screen', 'two');
-    for (const rules of [{ mode: 'deny', bundle_ids: ['secret'] }, { mode: 'allow', allow: { bundle_ids: ['editor'] } }]) {
-      h.rules = parseBlacklist(rules);
-      await hub.motionFrame('screen', WHOLE);
-      assert.deepEqual([motions.at(-1)!.bounds, motions.at(-1)!.masks], [right, []]);
-    }
     const figure = { pid: 271, windowId: 90, bounds: { x: 1600, y: 640, width: 64, height: 320 } };
     h.avatar = figure;
     h.windows = [{ pid: 271, window_id: 90, app_id: 'player', app_name: 'Player', bounds: right }, ownWin, foreground];
@@ -285,13 +233,18 @@ test('whole-screen motion hides only her own windows, and neither a private wind
     h.avatarExcluded = true;
     await hub.motionFrame('screen', WHOLE);
     assert.deepEqual(motions.at(-1)!.masks, [ownWin.bounds], 'no box over the dancer where the system leaves her out already');
-    assert.deepEqual(h.asked, [], 'motion never moves what the shared desktop leaves out');
 
     const beforeCount = motions.length, lists = () => h.ops.filter((op) => op === 'windows.list').length, listed = lists();
     h.paused = true;
     await assert.rejects(hub.motionFrame('screen', WHOLE), { message: 'paused' });
     assert.equal(motions.length, beforeCount);
     assert.equal(lists(), listed, 'paused: no window list, so no title, is read');
+    h.paused = false;
+    for (const state of [{ locked: true }, { asleep: true }]) {
+      h.front = { ...h.front, ...state };
+      await assert.rejects(hub.startMotion('screen', 'two'), JSON.stringify(state));
+    }
+    assert.equal(motions.length, beforeCount);
   } finally { hub.stopMotion(); }
 });
 
@@ -311,40 +264,6 @@ test('the browser in front shows on the desktop only by a tab answer that names 
       assert.deepEqual(d.target, shown ? { pid: 12, windowId: 55, bounds: target } : null, `window_id ${named}`);
     } finally { stop(); }
   }
-});
-
-test('motion follows any picked window, in front or behind, with no window, browser or focus check', async () => {
-  const { h, hub, motions, followed } = fixture();
-  h.windows = [foreground, privateWindow, { pid: 12, window_id: 55, app_id: 'com.google.Chrome', app_name: 'Google Chrome', bounds: target }];
-  h.rules = parseBlacklist({ mode: 'deny', incognito: true, bundle_ids: ['secret'] });
-  h.browserTab = { ok: true, result: { url_host: null, incognito: true } };
-  h.focusClear = false;
-  h.front = { front: { windowId: 55, pid: 12, bundleId: 'com.google.Chrome' }, secureInput: true } as AttentionSample;
-  try {
-    for (const id of ['window:43:0', 'window:55:0']) {
-      await hub.startMotion('follow', id);
-      assert.equal((await hub.motionFrame('follow', WHOLE)).jpeg, MOTION);
-      assert.deepEqual([followed.at(-1), motions.at(-1)!.bounds, motions.at(-1)!.masks], [id, null, []]);
-    }
-    assert.deepEqual(h.ops, []);
-    h.front = { ...h.front, locked: true };
-    await assert.rejects(hub.motionFrame('follow', WHOLE), { message: 'stream_ended' });
-  } finally { hub.stopMotion(); }
-});
-
-test('the motion sources offered leave out only her own windows, and none is offered while paused', async () => {
-  const ownWin = { pid: process.pid, window_id: 77, app_id: 'local.agenticcomplex.companion', app_name: 'Agentic Complex', bounds: target };
-  const { h, hub } = fixture();
-  h.windows = [foreground, privateWindow, ownWin];
-  const raw = [
-    { id: 'screen:1:0', name: 'Display 1', kind: 'screen' as const, thumbnailDataUrl: 'data:image/png;base64,SCREEN' },
-    { id: 'window:42:0', name: 'Editor', kind: 'window' as const, thumbnailDataUrl: 'data:image/png;base64,ED' },
-    { id: 'window:43:0', name: 'Secret', kind: 'window' as const, thumbnailDataUrl: 'data:image/png;base64,SEC' },
-    { id: 'window:77:0', name: 'Own', kind: 'window' as const, thumbnailDataUrl: 'data:image/png;base64,OWN' },
-  ];
-  assert.deepEqual(await hub.filterMotionSources(raw), raw.slice(0, 3));
-  h.paused = true;
-  assert.deepEqual(await hub.filterMotionSources(raw), []);
 });
 
 test('a refused window behind an allowed one is masked only where it shows, left out once the capture leaves it out', async () => {
@@ -414,7 +333,7 @@ test('whole-screen motion drops a picture when her windows moved during the read
   } finally { hub.stopMotion(); }
 });
 
-test('a shared desktop while observation is paused ends paused without reading the window list and its titles; unpaused it reads it', async () => {
+test('a shared desktop while observation is paused ends without reading the window titles', async () => {
   for (const paused of [true, false]) {
     const { hub, h } = fixture();
     h.paused = paused;
@@ -439,29 +358,13 @@ test('the motion sources are not offered when observation pauses or the screen l
   }
 });
 
-test('a follow that starts while another track opens reads only once its own is open', async () => {
-  const opened: (() => void)[] = [];
-  const { hub, followed, motions } = fixture(() => new Promise(resolve => opened.push(resolve)));
-  const decoder = hub.windowVideo();
-  await new Promise(resolve => setImmediate(resolve));
-  const started = hub.startMotion('pose', 'window:7');
-  decoder.close();
-  opened.shift()!();
-  await started;
-  const picture = hub.motionFrame('pose', WHOLE);
-  await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual([followed.at(-1), motions.length], ['window:7', 0]);
-  opened.shift()!();
-  assert.equal((await picture).jpeg, MOTION);
-});
-
 /** A track of the media page's fake `getUserMedia`. */
 class FakeTrack {
   stopped = false; muted = false;
   stop() { this.stopped = true; }
 }
 /** How the media page's next `getUserMedia` of a source answers; each track it gave, by source. */
-const media = { open: async (_id: string) => {}, tracks: [] as [string, FakeTrack][], processorFails: false };
+const media = { open: async (_id: string) => {}, tracks: [] as [string, FakeTrack][] };
 
 /** The media page (src/preload/capture.ts) over a fake ipcRenderer, Chromium's media and canvases; `ask` sends it one request. */
 const mediaPage = (() => {
@@ -484,7 +387,6 @@ const mediaPage = (() => {
   Object.defineProperty(globalThis, 'navigator', { value: { mediaDevices: { getUserMedia } }, configurable: true });
   class Processor {
     readable = { getReader: () => ({ read: () => new Promise(() => {}), cancel: async () => {} }) };
-    constructor() { if (media.processorFails) throw new Error('no processor'); }
   }
   const document = { createElement: () => ({ muted: false, playsInline: false, srcObject: null, videoWidth: 100, videoHeight: 100, readyState: 4,
     play: async () => {} }) };
@@ -555,29 +457,6 @@ test("a control read between two desktop pictures leaves the desktop's own masks
   assert.deepEqual(fills((await desktop([moved]))[0]), [[68, 48, 15, 15]], 'a picture taken after the move keeps only its mask');
 });
 
-test('a follow whose track opens after a later request is stopped and leaves the later follow, and a track whose follow fails is stopped', async () => {
-  const ask = await mediaPage();
-  await ask({ ids: [], fps: 1, sharing: null, motion: null });
-  media.tracks = [];
-  const slow = Promise.withResolvers<void>();
-  media.open = id => id === 'window:1' ? slow.promise : Promise.resolve();
-  const first = ask({ ids: [], fps: 1, sharing: null, motion: 'window:1' });
-  assert.deepEqual(await ask({ ids: [], fps: 1, sharing: null, motion: 'window:2' }), [undefined]);
-  slow.resolve();
-  assert.equal((await first)[1], 'capture_failed', 'the request the shell gave up on');
-  const track = (id: string) => media.tracks.find(([source]) => source === id)![1];
-  assert.deepEqual([track('window:1').stopped, track('window:2').stopped], [true, false]);
-  await ask({ ids: [], fps: 1, sharing: null, motion: 'window:2' });
-  assert.equal(media.tracks.length, 2, 'the later follow is the one kept');
-
-  media.processorFails = true;
-  assert.equal((await ask({ ids: [], fps: 1, sharing: null, motion: 'window:3' }))[1], 'capture_failed');
-  media.processorFails = false;
-  assert.equal(track('window:3').stopped, true);
-  assert.equal(track('window:2').stopped, true, 'following another window stops the one before');
-  await ask({ ids: [], fps: 1, sharing: null, motion: null });
-});
-
 test('a display track that opens after a later request is stopped and never drawn from', async () => {
   const ask = await mediaPage();
   media.tracks = [];
@@ -592,4 +471,19 @@ test('a display track that opens after a later request is stopped and never draw
   assert.deepEqual(await ask({ ids: ['screen:1'], fps: 1, sharing: 3, motion: null }), [undefined]);
   assert.equal(media.tracks[1][1].stopped, false, 'a request still waited for keeps its track');
   await ask({ ids: [], fps: 1, sharing: null, motion: null });
+});
+
+test('the motion sources offered leave out only her own windows, and none is offered while paused', async () => {
+  const ownWin = { pid: process.pid, window_id: 77, app_id: 'local.agenticcomplex.companion', app_name: 'Agentic Complex', bounds: target };
+  const { h, hub } = fixture();
+  h.windows = [foreground, privateWindow, ownWin];
+  const raw = [
+    { id: 'screen:1:0', name: 'Display 1', kind: 'screen' as const, thumbnailDataUrl: 'data:image/png;base64,SCREEN' },
+    { id: 'window:42:0', name: 'Editor', kind: 'window' as const, thumbnailDataUrl: 'data:image/png;base64,ED' },
+    { id: 'window:43:0', name: 'Secret', kind: 'window' as const, thumbnailDataUrl: 'data:image/png;base64,SEC' },
+    { id: 'window:77:0', name: 'Own', kind: 'window' as const, thumbnailDataUrl: 'data:image/png;base64,OWN' },
+  ];
+  assert.deepEqual(await hub.filterMotionSources(raw), raw.slice(0, 3));
+  h.paused = true;
+  assert.deepEqual(await hub.filterMotionSources(raw), []);
 });

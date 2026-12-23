@@ -10,7 +10,7 @@ import { CollaborationPanel } from '../src/main/stream/panel.ts';
 import type { CollaborationState } from '../src/main/stream/summary.ts';
 
 export type Command =
-  | { op: 'show'; lang: string; dictation: boolean }
+  | { op: 'show' }
   /** agentd's status for each later POST of `phase` (200 by default). */
   | { op: 'answer'; phase: string; status: number }
   | { op: 'notice'; code: string; request?: PanelRequest }
@@ -63,7 +63,7 @@ const DICTATION: DictationPorts = {
   }) as DictationPorts['request'],
   locale: async () => 'zh-CN', device: () => '', missing: () => {},
 };
-const services = { dictation: DICTATION as DictationPorts | undefined, restart: async () => { posts.push({ path: 'restart' }); },
+const services = { dictation: DICTATION, restart: async () => {},
   withdraw: (cause: string) => { posts.push({ path: 'withdraw:' + cause }); }, log: () => {}, draftTarget: () => null };
 const panel = new CollaborationPanel(preload, client as never, null, () => {}, () => true, undefined, () => [], services);
 const win = () => (panel as unknown as { win: BrowserWindow }).win;
@@ -73,8 +73,7 @@ const ON: CollaborationState = { on: true, scope: 'window', phase: 'sharing', re
 async function run(c: Command): Promise<unknown> {
   switch (c.op) {
     case 'show': {
-      await i18n.changeLanguage(c.lang);
-      services.dictation = c.dictation === false ? undefined : DICTATION;
+      await i18n.changeLanguage('zh-Hans');
       panel.show('session', false);
       const ready = () => (panel as unknown as { ready: boolean }).ready;
       for (let i = 0; i < 400 && !ready(); i++) await new Promise(resolve => setTimeout(resolve, 25));

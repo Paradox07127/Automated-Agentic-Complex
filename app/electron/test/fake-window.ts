@@ -10,6 +10,7 @@ export function fakeWindow(id: number, calls: string[] = [], handlers = new Map<
     webContents: { id, isDestroyed: () => false, send: () => {}, on: (name: string, fn: Handler) => handlers.set(name, fn) },
     on: (name: string, fn: Handler) => handlers.set(`win:${name}`, fn),
     isDestroyed: () => false,
+    getMediaSourceId: () => 'window:720:0',
     loadURL: async (url: string) => { calls.push(`load ${url}`); },
     showInactive: () => calls.push('showInactive'),
     hide: () => calls.push('hide'),

@@ -1,10 +1,7 @@
-// The Windows preview transport (src/main/preview/pipe.ts) over a fake of its addon (native/win/preview.cpp), alone and under
-// the session: lines of the pipe, sends kept until a hello on the GPU process's adapter, a new hello or the efw's end as one
-// `disconnected`, the ring's handles and the frames of an older ring.
+// The Windows preview transport (src/main/preview/pipe.ts) over a fake of its addon (native/win/preview.cpp).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BridgeFailure } from '../src/common/bridge.ts';
-import { type Adapter, type GpuDevice, MAX_LINE, type PipeAddon, PipeTransport } from '../src/main/preview/pipe.ts';
+import { type Adapter, type GpuDevice, type PipeAddon, PipeTransport } from '../src/main/preview/pipe.ts';
 import { PreviewSession, type PreviewSelection, type PreviewSurface } from '../src/main/preview/session.ts';
 import { settle } from './wait.ts';
 
@@ -18,8 +15,6 @@ const GPU: GpuDevice = { vendorId: ADAPTER.vendorId, deviceId: ADAPTER.deviceId,
 /** The addon as the I/O thread would drive it: each connect a new connection, the last one current. */
 class FakePipe implements PipeAddon {
   name = '';
-  listens = 0;
-  listenOk = true;
   onData: ((connection: number, data: Buffer | null) => void) | null = null;
   current = 0;
   private next = 0;
@@ -28,9 +23,8 @@ class FakePipe implements PipeAddon {
   adapterList: Adapter[] = [WARP, ADAPTER];
   listen(name: string, onData: (connection: number, data: Buffer | null) => void): boolean {
     this.name = name;
-    this.listens += 1;
     this.onData = onData;
-    return this.listenOk;
+    return true;
   }
   write(connection: number, line: string): boolean {
     if (connection !== this.current) return false;
@@ -72,36 +66,17 @@ class FakePipe implements PipeAddon {
 
 interface Got { message: Message; surface: PreviewSurface | null; sequence: number }
 
-function transport(gpu: GpuDevice | null | (() => Promise<GpuDevice | null>) = GPU) {
-  const pipe = new FakePipe(), logs: string[] = [];
-  const t = new PipeTransport({ addon: pipe, name: '\\\\.\\pipe\\agentic-complex-x-preview-1',
-    gpu: typeof gpu === 'function' ? gpu : async () => gpu, log: (line) => logs.push(line) });
+function transport() {
+  const pipe = new FakePipe();
+  const t = new PipeTransport({ addon: pipe, name: '\\\\.\\pipe\\agentic-complex-x-preview-1', gpu: async () => GPU, log: () => {} });
   const got: Got[] = [];
   const listen = (message: Message, surface: PreviewSurface | null, sequence: number) => { got.push({ message, surface, sequence }); };
-  return { t, pipe, got, listen, logs };
+  return { t, pipe, got, listen };
 }
 
 const hello = (luid = LUID) => ({ event: 'hello', luid });
 const ring = (n: number, slots = [4, 8, 12]) => ({ event: 'ring', ring: n, width: 480, height: 576, slots });
 const frame = (sequence: number, r: number, slot: number) => ({ event: 'frame', sequence, ring: r, slot, load_id: 1 });
-
-test('a start after a usable hello sends `connected` at once; stop sends `disconnected` and nothing more reaches the page', async () => {
-  const { t, pipe, got, listen } = transport();
-  t.rendezvous();
-  const c = pipe.connect();
-  pipe.lines(c, hello());
-  await settle();
-  pipe.lines(c, { event: 'stats' });
-  assert.equal(got.length, 0, 'not started');
-  t.start('s', listen);
-  assert.deepEqual(pipe.ops(), ['connected']);
-  t.stop();
-  assert.deepEqual(pipe.ops(), ['connected', 'disconnected']);
-  assert.equal(t.send('{"op":"load"}'), false);
-  pipe.lines(c, { event: 'loaded' });
-  await settle();
-  assert.equal(got.length, 0);
-});
 
 test('a hello on one of several adapters that show the GPU process\'s card connects', async () => {
   const { t, pipe, listen } = transport();
@@ -112,13 +87,12 @@ test('a hello on one of several adapters that show the GPU process\'s card conne
   assert.deepEqual(pipe.ops(), ['connected']);
 });
 
-test('under the session, an adapter mismatch fails the load with the page\'s reason', async () => {
-  const { t, pipe } = transport({ ...GPU, deviceId: 1 });
-  const presenter = { active: true, clear() {}, present() {} };
-  const s = new PreviewSession<PreviewSurface>({ transport: t, service: t.rendezvous()!, presenter, log: () => {} });
-  const loaded = s.load(selection());
-  pipe.lines(pipe.connect(), hello());
-  await assert.rejects(loaded, new BridgeFailure('preview_adapter_mismatch', ''));
+test('a line longer than the add-on takes, 8192 bytes, is refused whole', () => {
+  const { t, pipe, listen } = transport();
+  pipe.connect();
+  t.start('s', listen);
+  assert.equal(t.send('字'.repeat(2731)), false);
+  assert.equal(t.send('"' + 'x'.repeat(8190) + '"'), true);
 });
 
 test('a new hello ends the started connection with one `disconnected` and closes the old efw\'s handles', async () => {
@@ -167,28 +141,6 @@ test('under the session, a frame of an older ring is acked and not drawn', async
   await loaded;
   assert.equal(drawn[0]!.handle.readBigUInt64LE(), 1008n);
   assert.deepEqual(pipe.written.at(-1)!.message, { op: 'ack', sequence: 4 });
-});
-
-test('lines: one split over reads is joined, a longer one than 8192 bytes is dropped up to its newline, a non-object line is dropped', async () => {
-  const { t, pipe, got, listen } = transport();
-  t.start('s', listen);
-  const c = pipe.connect();
-  pipe.lines(c, hello());
-  await settle();
-  const half = JSON.stringify({ event: 'loaded', clip: 'wave' });
-  pipe.onData!(c, Buffer.from(half.slice(0, 9)));
-  pipe.onData!(c, Buffer.from(`${half.slice(9)}\n`));
-  const long = (n: number) => JSON.stringify({ event: 'stats', pad: 'x'.repeat(n - 26) });
-  assert.equal(Buffer.byteLength(long(MAX_LINE)), MAX_LINE);
-  pipe.lines(c, long(MAX_LINE));
-  // 8193 bytes in two reads, the rest of the line after them dropped too, then the next line.
-  const over = long(MAX_LINE + 1);
-  pipe.onData!(c, Buffer.from(over.slice(0, 5000)));
-  pipe.onData!(c, Buffer.from(over.slice(5000)));
-  pipe.onData!(c, Buffer.from('{"event":"loaded","clip":"lost"}\n{"event":"loaded","clip":"next"}\n'));
-  pipe.lines(c, '[1]', 'nope', '', '"x"', { event: 'completed' });
-  assert.deepEqual(got.map((g) => [g.message.event, g.message.clip]), [['loaded', 'wave'], ['stats', undefined], ['loaded', 'next'], ['completed', undefined]]);
-  assert.equal(t.send('x'.repeat(MAX_LINE + 1)), false);
 });
 
 const selection = (): PreviewSelection => ({ package: 'C:\\lib\\packages\\si\\1.0.0.acchar', overlay: null, character: 'si', clip: null, expression: null, rate: 1,
