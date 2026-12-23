@@ -85,7 +85,7 @@ export function LookPanel({ code, detail, actions, onNav }: LookPanelProps) {
   // A failed read is read again when agentd turns running (agentdUp.ts), so 'down' ends by itself.
   const caps = useQuery({ queryKey: ['capabilities'], queryFn: () => get<Caps>('/capabilities'), enabled: plugins.light_ai });
   const judge = useRuntimePublic({ enabled: plugins.light_ai, select: (r) => r.routes.judge });
-  const recovering = useBackendRecovering();
+  const recovering = useBackendRecovering(isDown(caps.error));
   const [step, setStep] = useState<Step>({ s: 'idle' });
   // Each start or 取消 moves this on; a reply for an earlier one is dropped.
   const run = useRef(0);

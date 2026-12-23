@@ -80,7 +80,7 @@ export class Updater {
   private manual = false;
   /** The version the last check found. */
   private found: Found | null = null;
-  private fetching: Promise<void> | null = null;
+  private fetching: { version: string; done: Promise<void> } | null = null;
   private downloaded: string | null = null;
   private timers: ReturnType<typeof setTimeout>[] = [];
   /** Checks failed in a row; the next scheduled retry waits on it. */
@@ -143,9 +143,11 @@ export class Updater {
     this.apply(this.found);
   }
 
-  private fetch({ manager, update, version, channel }: Found): Promise<void> {
+  private async fetch({ manager, update, version, channel }: Found): Promise<void> {
+    // One download at a time: the other channel's may still run.
+    if (this.fetching && this.fetching.version !== version) await this.fetching.done.catch(() => {});
     const offer = (state: UpdateOffer['state'], fraction: number) => this.o.offer({ version, state, fraction });
-    this.fetching ??= (async () => {
+    this.fetching ??= { version, done: (async () => {
       offer('downloading', 0);
       try {
         await manager.downloadUpdateAsync(update, (percent) => offer('downloading', percent / 100));
@@ -160,8 +162,8 @@ export class Updater {
       // velopackStartup applies only a newer version, so an older one is never left for the next launch.
       if (update.IsDowngrade) this.o.offer(null);
       else offer('ready', 1);
-    })().finally(() => { this.fetching = null; });
-    return this.fetching;
+    })().finally(() => { this.fetching = null; }) };
+    return this.fetching.done;
   }
 
   private apply({ manager, update }: Found): void {

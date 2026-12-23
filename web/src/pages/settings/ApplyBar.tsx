@@ -12,7 +12,7 @@ export function ApplyBar({ group = null, features = false }: { group?: RowGroup 
   const { model, roReason, agentdOff, goPage } = useSettings();
   const { t } = useTranslation(['settings', 'common', 'features']);
   const reset = usePageReset(group);
-  const recovering = useBackendRecovering();
+  const recovering = useBackendRecovering(agentdOff);
   const switching = Object.keys(model.pending).length > 0 && (!agentdOff || recovering);
   const status = (
     <span className={styles.status} role="status">

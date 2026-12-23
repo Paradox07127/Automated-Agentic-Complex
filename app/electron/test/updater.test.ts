@@ -11,7 +11,7 @@ import { settle } from './wait.ts';
 
 /** An updater that finds `found` (null none, an error offline); each dialog answers `answer`: 0 its first button, 1 its second. */
 function harness(o: Partial<UpdaterOptions> = {}) {
-  const h = { calls: [] as string[], offers: [] as (UpdateOffer | null)[], told: undefined as string | undefined, found: '0.3.0' as string | null | Error, older: false, answer: (_message: string): number | Promise<number> => 1 };
+  const h = { calls: [] as string[], offers: [] as (UpdateOffer | null)[], told: undefined as string | undefined, found: '0.3.0' as string | null | Error, older: false, downloads: async () => {}, answer: (_message: string): number | Promise<number> => 1 };
   const updater = new Updater({ enabled: true, auto: () => true, packed: 'osx-arm64-stable', channel: () => 'stable',
     manager: async (prerelease, options) => ({
       checkForUpdatesAsync: async () => {
@@ -22,6 +22,7 @@ function harness(o: Partial<UpdaterOptions> = {}) {
       downloadUpdateAsync: async (u, progress) => {
         h.calls.push(`download ${u.TargetFullRelease.Version}`);
         progress(40);
+        await h.downloads();
       },
       waitExitThenApplyUpdate: (u) => { h.calls.push(`apply ${u.TargetFullRelease.Version}`); },
     }),
@@ -81,6 +82,25 @@ test('关于 downloads on its key, shows how far it is, and installs on the next
     { version: '0.3.0', state: 'ready', fraction: 1 }]);
   await h.updater.install();
   assert.deepEqual(h.take(), ['apply 0.3.0', 'quit']);
+});
+
+test('a version found on another channel during a download is downloaded too before it is installed', async () => {
+  let channel: 'beta' | 'stable' = 'beta', end = () => {};
+  const h = harness({ channel: () => channel });
+  h.found = '0.4.0-beta.2';
+  h.downloads = () => new Promise<void>((r) => { end = r; });
+  await h.updater.check(false);
+  const first = h.updater.download();
+  await settle();
+  channel = 'stable';
+  h.found = '0.3.0';
+  h.answer = () => 0;
+  const second = h.updater.check(true);
+  await settle(5);
+  h.downloads = async () => {};
+  end();
+  await Promise.all([first, second]);
+  assert.deepEqual(h.take().filter((c) => !c.startsWith('ask')).slice(-4), ['download 0.4.0-beta.2', 'check osx-arm64-stable', 'download 0.3.0', 'apply 0.3.0', 'quit'].slice(-4));
 });
 
 test('检查更新 asks before it downloads and before it installs', async () => {

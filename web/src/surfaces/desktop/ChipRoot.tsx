@@ -81,8 +81,8 @@ export function ChipRoot() {
   const anchor = useAnchor(placeOf);
   const state = useDesktopState(chipState);
   const presence = usePresence();
-  const recovering = useBackendRecovering();
   const view = readPresence(presence);
+  const recovering = useBackendRecovering(view.offline);
   const plugins = usePlugins();
   const plans = usePlans(plugins.personal_agent);
   const bar = useLine(still);

@@ -7,7 +7,7 @@ import { PowerState } from '../../ui/game';
 /** A page's stand-in while agentd does not answer; `refused`: it runs and turned the app away. */
 export function BackendDown({ mode, reason, refused = false, more, children }: { mode: 'page' | 'block'; reason: string; refused?: boolean; more?: ReactNode; children: ReactNode }) {
   const { t } = useTranslation(['common', 'features']);
-  const recovering = useBackendRecovering() && !refused;
+  const recovering = useBackendRecovering(true) && !refused;
   return (
     <PowerState
       state="unlinked"

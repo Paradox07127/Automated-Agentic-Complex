@@ -29,7 +29,7 @@ export function AboutGroup() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [runtime] = useRuntimeSnapshot();
   const agentd = runtime?.processes.agentd, update = runtime?.update;
-  const recovering = useBackendRecovering();
+  const recovering = useBackendRecovering(agentdOff);
   useEffect(() => {
     // A failed read leaves the plate at「—」.
     void bridge.app.info().then(setInfo, () => {});
