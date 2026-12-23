@@ -182,15 +182,3 @@ The key combinations `key` refuses are C12 `ops.json`'s `refused_keys`, one list
 `app/electron/src/common/computer-control.ts` and `app/electron/src/main/control/{host,shell}.ts` manage the plug-in switches, refusal rules, snapshots, and interruptions; the macOS executor is in `app/helpers/mac/Sources/HelperCore/{Control,ControlListen}.swift` and the Windows executor in `app/helpers/windows/src/{ops_control,ops_control_ui}.cpp`. Without agentd's `--computer-control-socket` no MCP is injected. Codex gets a per-process `mcp_servers.agentic_complex_desktop`, Claude a temporary 0600 `--mcp-config`. The session's own permission mode is unchanged.
 
 Turning it off: turn the switch off in settings and the executor refuses from the next request on; to stop at once, use 停止 (Stop) in the top bar of the main window. System permissions need not be revoked; to revoke everything, turn off the matching Agentic Complex permissions in System Settings.
-
-### Synthetic window acceptance
-
-`agent/computer-control/ControlFixture.swift` is a standalone AppKit window with only test text, an input field, a button, and a result label; it opens no user files or accounts. First compile it with `swiftc -framework AppKit` into a standalone `.app` (the bundle ID must be `local.agenticcomplex.controlfixture`) and start it, then run:
-
-```sh
-python3 agent/computer-control/acceptance.py \
-  --support-dir /absolute/test/support \
-  --exercise-fixture
-```
-
-Enable Computer Control in settings first. The script returns at once and exits with 2 when refused; it never loops or waits. It writes synthetic text → reads it back in full → refuses an old snapshot → presses the test button with AXPress → verifies the result in a new observation → cancels the task. Without `--exercise-fixture` it runs read-only checks. The script targets only this fixed window and touches no user app.
