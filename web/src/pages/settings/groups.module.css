@@ -193,7 +193,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--ef-sp-2);
-  color: var(--ef-text-2);
+  color: var(--sr-ink-2);
 }
 
 .used [data-stub='LoadBar'] {

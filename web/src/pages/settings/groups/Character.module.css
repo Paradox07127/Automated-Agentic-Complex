@@ -13,7 +13,7 @@
 }
 
 .loadKey {
-  color: var(--ef-text-2);
+  color: var(--sr-ink-2);
   font: var(--ef-t-meta);
   white-space: nowrap;
 }
@@ -32,6 +32,6 @@
 }
 
 .loadNone {
-  color: var(--ef-text-2);
+  color: var(--sr-ink-2);
   font: var(--ef-t-meta);
 }
