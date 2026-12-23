@@ -7,6 +7,39 @@
   font-display: swap;
 }
 
+/* The system's Japanese faces (macOS, then Windows), for kana, kanji and full-width marks only: Latin, digits and the line's
+   metrics stay the bundled face's, so text keeps its width and its place in a line. local() names one face, hence one per weight. */
+@font-face {
+  font-family: 'EF Japanese';
+  src: local('HiraginoSans-W3'), local('YuGothicUI-Regular'), local('Meiryo');
+  font-weight: 400;
+  unicode-range: U+3000-30FF, U+31F0-31FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
+}
+@font-face {
+  font-family: 'EF Japanese';
+  src: local('HiraginoSans-W4'), local('YuGothicUI-Regular'), local('Meiryo');
+  font-weight: 500;
+  unicode-range: U+3000-30FF, U+31F0-31FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
+}
+@font-face {
+  font-family: 'EF Japanese';
+  src: local('HiraginoSans-W6'), local('YuGothicUI-Semibold'), local('Meiryo-Bold');
+  font-weight: 600;
+  unicode-range: U+3000-30FF, U+31F0-31FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
+}
+@font-face {
+  font-family: 'EF Japanese';
+  src: local('HiraginoSans-W7'), local('YuGothicUI-Bold'), local('Meiryo-Bold');
+  font-weight: 700;
+  unicode-range: U+3000-30FF, U+31F0-31FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
+}
+@font-face {
+  font-family: 'EF Japanese';
+  src: local('HiraginoSans-W8'), local('YuGothicUI-Bold'), local('Meiryo-Bold');
+  font-weight: 800;
+  unicode-range: U+3000-30FF, U+31F0-31FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
+}
+
 /* Animatable numbers driven by game clips (gameClips.generated.ts); registered once here because @property is global.
    Elements that rest at another value set it in their own rule. */
 @property --size-x {
@@ -45,6 +78,14 @@
 html {
   font-size: 13px;
   height: 100%;
+}
+
+/* The bundled face draws kanji in Simplified Chinese shapes; a Japanese UI takes them from 'EF Japanese'. On html itself so the :root composites (--ef-t-*) pick it up. */
+html:lang(ja) {
+  --ef-font-sans: "EF Japanese","HarmonyOS Sans SC","PingFang SC",system-ui,-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;
+  --ef-font-ui: var(--ef-font-sans);
+  --ef-font-num: var(--ef-font-sans);
+  --ef-font-mono: var(--ef-font-sans);
 }
 
 body {
