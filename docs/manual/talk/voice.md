@@ -24,7 +24,7 @@ related: breeze-voice, ai-chat, reply-language, no-voice
 | 对她说 | **macOS 26 或更新** | 一个能用的麦克风 |
 | 要给的权限 | 麦克风；用默认的说话键还要「输入监控」 | 在系统设置里允许桌面应用使用麦克风 |
 
-- 「语音」开关在[功能 › 语音](app:features/plugins.voice)，默认开着。电脑不是 Apple 芯片、也没有 NVIDIA 独立显卡时，合成会很慢，应用第一次启动会自动把它关掉；你可以再打开。
+- 「语音」开关在[功能 › 语音](app:features/plugins.voice)，默认开着。电脑不是 Apple 芯片、也没有 NVIDIA 独立显卡时，她出声会很慢：应用第一次启动时会关掉[角色语音输出](app:features/mute)，她只显示文字，你仍然可以按住说话。想听她出声就打开它，应用会先提醒你这台电脑会比较慢。
 - 她要先能回复你，才有话可说。还没接上模型的话，先看[AI 对话](ai-chat.md)。
 
 ## 听她说话

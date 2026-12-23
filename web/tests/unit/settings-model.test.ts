@@ -61,6 +61,26 @@ it('one value saved shows on its row alone; several offer 撤销, which puts all
   expect(save.mock.calls).toEqual([[{ n_done: 'card', n_err: 'sound' }]]);
 });
 
+it('her voice output going on asks first where it would be slow, 语音 itself does not', async () => {
+  const bridge = createFakeBridge({ surface: 'main', still: true });
+  window.agenticComplex = bridge;
+  const request = bridge.agentd.request.bind(bridge.agentd);
+  vi.spyOn(bridge.agentd, 'request').mockImplementation(((method: 'GET', path: string, body: unknown) =>
+    path === '/capabilities?voice_speed=1' ? Promise.resolve({ status: 200, body: { voice_slow: true } }) : request(method, path, body)) as typeof request);
+  await bridge.settings.save({ mute: true, 'plugins.voice': false });
+  const save = vi.spyOn(bridge.settings, 'save');
+  const native = { ...await demoNative(), ...await bridge.settings.read() };
+  const { result } = renderHook(() => useSettingsModel({ native, runtime: null, models: null }), { wrapper });
+  await waitFor(() => expect(result.current.value('mute')).toBe(true));
+  await act(async () => void result.current.set('plugins.voice', true));
+  await waitFor(() => expect(save).toHaveBeenCalledWith({ 'plugins.voice': true }));
+  await act(async () => void result.current.set('mute', false));
+  await waitFor(() => expect(result.current.confirm).not.toBeNull());
+  expect(save).toHaveBeenCalledTimes(1);
+  await act(async () => void result.current.confirm!.onConfirm());
+  await waitFor(() => expect(save).toHaveBeenLastCalledWith({ mute: false }));
+});
+
 it('a change the shell refuses keeps the old value and says it was not saved', async () => {
   const bridge = createFakeBridge({ surface: 'main', still: true });
   window.agenticComplex = bridge;

@@ -6478,7 +6478,7 @@ export interface Resources {
       "confirm": "关闭并删除"
     },
     "voiceSlow": {
-      "title": "仍要开启语音？",
+      "title": "仍要开启角色语音输出？",
       "note": "当前设备未检测到合适的独立显卡，语音合成速度可能较慢，每句话预计需等待 5–6 秒方可开始播放。",
       "confirm": "仍然开启"
     },

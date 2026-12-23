@@ -24,7 +24,7 @@ The two do not depend on each other. You can use just one.
 | Talk to her | **macOS 26 or later** | A working microphone |
 | Permissions | Microphone; with the default talk key, also “Input Monitoring” | Allow desktop apps to use the microphone in the system settings |
 
-- The “Voice” switch is in [Features › Voice](app:features/plugins.voice). It is on by default. On a computer with neither Apple silicon nor a separate NVIDIA graphics card, speech is very slow, so the app turns Voice off by itself the first time it starts. You can turn it back on.
+- The “Voice” switch is in [Features › Voice](app:features/plugins.voice). It is on by default. On a computer with neither Apple silicon nor a separate NVIDIA graphics card, her speech is very slow: the first time it starts, the app turns [Operator Voice Output](app:features/mute) off, so she only shows text, and you can still hold to talk. To hear her, turn it on; the app first tells you that this computer will be slow.
 - She must be able to reply to you before she has anything to say. If you have not connected a model yet, see [AI Chat](ai-chat.md) first.
 
 ## Hear her talk

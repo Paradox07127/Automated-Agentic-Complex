@@ -61,8 +61,6 @@ function deleteConfirm(id: string, onConfirm: ConfirmSpec['onConfirm'], count?: 
   };
 }
 
-const VOICE_PLUGIN = 'plugins.voice';
-
 export function useSettingsModel(src: Sources) {
   const bridge = getBridge();
   const qc = useQueryClient();
@@ -218,7 +216,7 @@ export function useSettingsModel(src: Sources) {
         return;
       }
       // agentd lists the GPUs at the first such ask, and says so first where her voice would be slow.
-      if (all[VOICE_PLUGIN] === true && at[VOICE_PLUGIN] !== true) {
+      if (all.mute === false && at.mute === true) {
         return bridge.agentd.request<CapabilitiesResponse>('GET', '/capabilities?voice_speed=1').then(
           (r) => r.status === 200 && r.body?.voice_slow === true,
           () => false,

@@ -66,10 +66,10 @@ const tierOf = (values: Record<string, SettingValue>): string =>
 /** Whether config.json has never held 语音 (`plugins.voice`), which a first launch then sets by the machine. */
 export const voiceUnset = (saved: Record<string, unknown>): boolean => !(isObject(saved.plugins) && Object.hasOwn(saved.plugins, 'voice'));
 
-/** What a first launch writes for 语音 from agentd's `voice_slow`: off where her voice would be slow, else on; nothing once
- *  config.json holds it or while `slow` is unknown. */
+/** What a first launch writes from agentd's `voice_slow`: 语音 on, and her voice muted where it would be slow; nothing once
+ *  config.json holds 语音 or while `slow` is unknown. */
 export function firstVoice(saved: Record<string, unknown>, slow: unknown): Record<string, SettingValue> {
-  return voiceUnset(saved) && typeof slow === 'boolean' ? { 'plugins.voice': !slow } : {};
+  return voiceUnset(saved) && typeof slow === 'boolean' ? { ...(slow && { mute: true }), 'plugins.voice': true } : {};
 }
 
 export const rowById = (id: string) => ROWS.find((r) => r.id === id);
