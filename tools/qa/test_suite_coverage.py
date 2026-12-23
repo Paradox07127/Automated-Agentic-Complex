@@ -59,7 +59,7 @@ class SuiteCoverageTest(unittest.TestCase):
                 'electron-e2e': ['app/electron/test/e2e-headless.test.ts', 'app/electron/src/'],
                 'electron-e2e-win': ['app/electron/test/e2e-headless.test.ts', 'app/electron/src/'],
                 'web-unit': ['web/tests/unit/', 'web/src/'],
-                'web-visual': ['web/tests/e2e/', 'web/tests/fixtures/', 'web/src/'],
+                'web-visual': ['web/tests/e2e/', 'web/src/'],
                 'web-build': ['web/src/', 'web/vite.config.ts'],
                 'electron-build': ['app/electron/src/', 'app/electron/build.mjs', 'app/electron/native/']}
         tracked = checkout_files(REPO)
