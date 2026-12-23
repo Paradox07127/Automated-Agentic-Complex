@@ -10,7 +10,7 @@ import { navigate as go, type NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { chatRuns, switchRoute } from '../../shell/switches';
 import { StatusLamp, StatusRow } from '../../ui/game';
-import { useKernelRead } from '../overview/kernel';
+import { useKernelRead } from '../../data/runtime';
 import type { Box } from './geometry';
 
 type Lamp = 'ok' | 'paused' | 'failed' | 'idle';

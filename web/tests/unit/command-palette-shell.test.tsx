@@ -162,6 +162,28 @@ it('Enter on the full name of a plug-in action runs it, though the manual has th
   expect(posts(spy, `/plugins/${mine.id}/actions/go`)).toHaveLength(1);
 });
 
+it('Enter runs the action picked by arrow even after search hits land above it', async () => {
+  const { agentd, app } = getBridge();
+  const real = agentd.request.bind(agentd);
+  let release = () => {};
+  const gate = new Promise<void>((r) => (release = r));
+  vi.spyOn(agentd, 'request').mockImplementation(async (method, path, body, headers) => {
+    const res = await real(method, path, body, headers);
+    if (method !== 'GET' || !path.startsWith('/agent/tasks')) return res;
+    await gate;
+    const tasks = (res.body as { tasks: Array<{ title: string }> }).tasks;
+    return { ...res, body: { tasks: tasks.map((r) => ({ ...r, title: `快速输入 ${r.title}` })) } };
+  });
+  const quick = vi.spyOn(app, 'openQuickInput').mockResolvedValue(undefined);
+  const { input } = mount('快速输入');
+  fireEvent.keyDown(input, { key: 'ArrowDown' });
+  fireEvent.keyDown(input, { key: 'ArrowUp' });
+  await act(async () => release());
+  await screen.findAllByRole('option', { name: /^快速输入 .*任务/ });
+  await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+  expect(quick).toHaveBeenCalled();
+});
+
 it('Enter that commits an IME candidate runs nothing', async () => {
   const { input, onClose } = mount();
   await act(async () => fireEvent.keyDown(input, { key: 'Enter', isComposing: true }));

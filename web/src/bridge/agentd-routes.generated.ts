@@ -3060,6 +3060,9 @@ export interface SettingsResetResponse { rows: string[] }
 /** protocol/C6-agentd-api/schemas/settings-changed.json */
 export interface SettingsChangedResponse { ok: true }
 
+/** protocol/C6-agentd-api/schemas/running.json */
+export interface RunningResponse { running: Array<'reply' | 'live' | 'task' | 'coding' | 'download'> }
+
 /** protocol/C6-agentd-api/schemas/avatar-visibility.json */
 export interface AvatarVisibilityResponse { visible: boolean; reason: string | null; since: string }
 
@@ -3406,6 +3409,7 @@ export interface AgentdResponses {
   'GET /settings/reset': SettingsResetResponse;
   'POST /settings/reset': SettingsResetResponse;
   'POST /settings/changed': SettingsChangedResponse;
+  'GET /running': RunningResponse;
   'PUT /avatar/visibility': AvatarVisibilityResponse;
   'PUT /character/state/switch': CharacterStateSwitchResponse;
   'PUT /memory/paused': MemoryPausedResponse;
@@ -4127,6 +4131,9 @@ export interface BehaviorSwitchesRequest {
 /** protocol/C6-agentd-api/schemas/settings-changed-request.json */
 export interface SettingsChangedRequestRequest { ui_language: 'zh-Hans' | 'en' | 'ja' }
 
+/** protocol/C6-agentd-api/schemas/settings-saved-request.json */
+export interface SettingsSavedRequestRequest { request_id: string; error?: string }
+
 /** protocol/C6-agentd-api/schemas/network-proxies-request.json */
 export type NetworkProxiesRequestRequest = Record<string, string>;
 
@@ -4437,6 +4444,7 @@ export interface AgentdRequests {
   'PUT /behavior/action_switches': BehaviorActionSwitchesRequestRequest;
   'PUT /behavior/switches': BehaviorSwitchesRequest;
   'POST /settings/changed': SettingsChangedRequestRequest;
+  'POST /settings/saved': SettingsSavedRequestRequest;
   'PUT /network/proxies': NetworkProxiesRequestRequest;
   'PUT /avatar/visibility': AvatarVisibilityRequestRequest;
   'PUT /character/state/switch': CharacterStateSwitchRequest;

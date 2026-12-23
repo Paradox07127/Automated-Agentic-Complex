@@ -9,14 +9,7 @@
   display: flex;
   flex-direction: column;
   min-height: 100%;
-  animation: page-in var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
-}
-
-@keyframes page-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
+  animation: var(--rise-in) var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
 }
 
 :global([data-theme='light']) .page {
@@ -71,14 +64,6 @@
 .source b {
   color: var(--ef-text-1);
   font-weight: var(--ef-fw-semibold);
-}
-
-.source[data-dev] b {
-  color: color-mix(in srgb, var(--ef-g-reddot) 62%, var(--ef-text-1));
-}
-
-.warnMark {
-  color: var(--ef-g-reddot);
 }
 
 .lamp {

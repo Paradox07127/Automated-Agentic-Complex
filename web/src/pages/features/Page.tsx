@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { useCapabilitiesFailure } from '../../shell/plugins';
+import { useCapabilitiesFailure } from '../../data/capabilities';
 import { ErrBar } from '../../ui';
 import { SettingsBody } from '../settings/Page';
 import { FeatureBoard } from './Board';

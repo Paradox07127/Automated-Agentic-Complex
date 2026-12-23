@@ -49,11 +49,6 @@ const wireFacts = (rows: WireFact[]): WireFact[] => [
 ];
 let saved: boolean | null = null;
 export const paused = () => saved ?? pageAsks('memory', 'demo') === 'paused';
-/** `read`'s answer, or what the memory page's `state=` asks for: none, or `empty`. */
-export const asAsked = (empty: object, read: () => MockResponse): MockResponse | Promise<never> => {
-  const state = pageAsks('memory', 'state');
-  return state === 'loading' ? new Promise<never>(() => {}) : state === 'empty' ? ok(empty) : read();
-};
 let newIds = 0;
 /** The user was away while the full test run went (the fixture's 12:00–13:10 afk span). */
 const AWAY_EPISODE: WireEpisode = { id: Math.max(...WIRE_EPISODES.map((e) => e.id)) + 1, start: isoAt(12, 10), end: isoAt(13, 5), title: '终端跑完整测试', apps: ['Terminal'] } as unknown as WireEpisode;
@@ -103,12 +98,11 @@ export const routes: MockRoute[] = [
   {
     method: 'GET',
     path: '/memory',
-    handler: ({ query }) =>
-      asAsked({ paused: false, facts: [], counts: counts([]) }, () => {
-        if (pageAsks('memory', 'state') === 'error') return bad('no_memory', 503);
-        const rows = ownedBy(query.get('owner'));
-        return ok({ paused: paused(), facts: wireFacts(rows), counts: counts(rows) });
-      }),
+    handler: ({ query }) => {
+      if (pageAsks('memory', 'state') === 'error') return bad('no_memory', 503);
+      const rows = ownedBy(query.get('owner'));
+      return ok({ paused: paused(), facts: wireFacts(rows), counts: counts(rows) });
+    },
   },
   {
     method: 'PUT',
@@ -167,7 +161,7 @@ export const routes: MockRoute[] = [
   {
     method: 'GET',
     path: '/memory/runs',
-    handler: ({ query }) => asAsked({ runs: [], paused: null }, () => ok({ runs: WIRE_MEMORY_RUNS.slice(0, Number(query.get('limit') ?? '50')), paused: null })),
+    handler: ({ query }) => ok({ runs: WIRE_MEMORY_RUNS.slice(0, Number(query.get('limit') ?? '50')), paused: null }),
   },
   {
     method: 'GET',

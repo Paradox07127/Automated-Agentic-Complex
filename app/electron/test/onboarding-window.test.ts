@@ -34,7 +34,7 @@ function closing(dir: string, config: Record<string, unknown>) {
       assert.equal(JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')).onboarding_done, true, 'marked before it ends');
       ends.push(completed);
     },
-    supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, ...coalescedRestart(() => { restarts += 1; }, () => {}), avatar: () => ({ kind: 'stopped' }) },
+    supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, ...coalescedRestart(() => { restarts += 1; }, async () => ['task'], () => {}), avatar: () => ({ kind: 'stopped' }) },
   }));
   return { ops, ends, told, restarts: () => restarts, config: () => JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')) };
 }

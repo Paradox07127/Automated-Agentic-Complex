@@ -79,7 +79,7 @@ struct TreeLine: Equatable {
 }
 
 /// `ax.window_tree`: one window's elements as `control.observe` walks them (`Control.walk`), as indented lines in
-/// preorder, and against a kept version only the lines that changed. The text is not redacted (the main process does that).
+/// preorder. The text is not redacted (the main process does that).
 enum WindowTree {
     /// The whole read, the window lookup included.
     private static let seconds: TimeInterval = 0.25
@@ -90,17 +90,6 @@ enum WindowTree {
     private static let itemAttributes = [kAXVisibleRowsAttribute, kAXRowsAttribute, kAXVisibleChildrenAttribute, kAXChildrenAttribute]
     private static let stateAttributes = [kAXHiddenAttribute, kAXSelectedAttribute, kAXEnabledAttribute, kAXExpandedAttribute,
                                           kAXPositionAttribute, kAXSizeAttribute]
-
-    private struct Version {
-        let id: String
-        let window: String
-        let lines: [TreeLine]
-    }
-
-    private static let lock = NSLock()
-    /// The last 8 kept for `previous`, oldest first.
-    private static var versions: [Version] = []
-    private static var made = 0
 
     // MARK: lines
 
@@ -348,27 +337,11 @@ enum WindowTree {
         return diff(old, lines)
     }
 
-    private static func newId() -> String {
-        lock.withLock {
-            made += 1
-            return "t-\(made)"
-        }
-    }
-
-    /// The answer for a walk of `window`, kept as a new version; against `previous` when it is a kept version of `window`.
     /// Secure and truncated also when a subtree was left out after an AX error that may have hidden a password control.
-    static func answer(_ walked: Control.Walked, window: String, previous: String?) -> [String: Any] {
-        let lines = walked.tree.lines, id = newId()
-        let truncated = walked.tree.truncated || walked.skipped || walked.uncertain || walked.tree.nodes.contains { $0.node.partial }
-        let old = lock.withLock { () -> [TreeLine]? in
-            let old = previous.flatMap { asked in versions.first { $0.id == asked && $0.window == window }?.lines }
-            versions = versions.suffix(7) + [Version(id: id, window: window, lines: lines)]
-            return old
-        }
-        let changed = changes(lines, against: old, truncated: truncated)
-        return ["matched": true, "tree_id": id, "mode": changed.map { $0.isEmpty ? "no_change" : "diff" } ?? "full",
-                "text": (changed ?? lines.map(\.text)).joined(separator: "\n"), "lines": lines.count,
-                "truncated": truncated, "secure": walked.secure || walked.uncertain]
+    static func answer(_ walked: Control.Walked) -> [String: Any] {
+        ["matched": true, "text": walked.tree.lines.map(\.text).joined(separator: "\n"),
+         "truncated": walked.tree.truncated || walked.skipped || walked.uncertain || walked.tree.nodes.contains { $0.node.partial },
+         "secure": walked.secure || walked.uncertain]
     }
 
     /// The window `params` names: the one window whose frame is within 2 points of `window_bounds`, else the app's focused
@@ -387,13 +360,13 @@ enum WindowTree {
         let reader = try AXReader(params, limit: AX.text), deadline = Date().addingTimeInterval(seconds)
         reader.deadline = deadline
         guard let window = try window(params, reader) else {
-            return .success(["matched": false, "tree_id": newId(), "mode": "full", "text": "", "lines": 0, "truncated": false, "secure": false])
+            return .success(["matched": false, "text": "", "truncated": false, "secure": false])
         }
         let walked = Control.walk(window, pid: reader.pid, bounds: reader.frame(window), focus: reader.focus(), pointer: nil, values: .whole,
                                   limit: AX.text, deadline: deadline, maxLines: C12Ops.Limits.axWindowTreeMaxLines,
                                   maxScalars: C12Ops.Limits.axWindowTreeMaxScalars, text: TreeText(), cancelled: cancelled)
         if walked.skipped && walked.tree.lines.isEmpty { throw AX.timeout(AX.text) }
-        return .success(answer(walked, window: "\(reader.pid):\(CFHash(window))", previous: params["previous"] as? String))
+        return .success(answer(walked))
     }
 
     /// An AX value as a line shows it: a switch's or a slider's number as its text.

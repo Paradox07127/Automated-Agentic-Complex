@@ -10,7 +10,7 @@ from brain.language import SETTINGS as REPLY_LANGUAGES, localized
 from character_agent.services.interactions import REFUSED, approved
 from character_agent.services.workspace import WorkspaceError, _validate_arguments
 from daemon.error_record import FILE as ERROR_FILE
-from infra import config_file, plugins
+from infra import plugins
 from infra.platform import OS_NAME
 from infra.plugins_generated import PLUGINS
 from models import capabilities, plugin_state
@@ -466,34 +466,24 @@ def validate_config_changes(changes):
     return _expand_plugin_prereqs(changes), None
 
 
-def _write_config_json(path, plugin_updates, scalar_updates):
-    def merged(body):
-        if plugin_updates:
-            kept = body.get("plugins")
-            body["plugins"] = {**(kept if isinstance(kept, dict) else {}), **plugin_updates}
-        body.update(scalar_updates)
-
-    config_file.update(path, merged)
-
-
-def apply_config_changes(controller, changes):
+def apply_config_changes(controller, changes, run_id=None):
     server = controller.server
-    plugin_updates = {key.removeprefix("plugins."): value for key, value in changes.items()
-                      if key.startswith("plugins.")}
+    saved = {key: value for key, value in changes.items() if key not in ("quiet_enabled", "reply_language")}
+    if saved and (reason := server.save_settings(saved, run_id)) is not None:
+        return tool_error("setting_not_saved", reason=reason)
     if "quiet_enabled" in changes:
         server.set_quiet_hours(changes["quiet_enabled"], server.gate.quiet_settings[1])
     if "reply_language" in changes:
         controller.configure({"reply_language": changes["reply_language"]})
-    if "mute" in changes:
+    if changes.get("mute", server.muted) != server.muted:
         server.set_mute(changes["mute"])
-    scalars = {key: changes[key] for key in ("voice_provider", "mute", "proactive_speech") if key in changes}
-    if (plugin_updates or scalars) and getattr(server, "privacy_config", None):
-        _write_config_json(server.privacy_config, plugin_updates, scalars)
     if "proactive_speech" in changes:
         server.gate.set_interaction(changes["proactive_speech"], server.interaction)
-    restart_needed = bool(plugin_updates) or "voice_provider" in changes
-    server.feed.publish("settings_changed", {"keys": list(changes), "restart_needed": restart_needed})
-    return {"applied": True, "restart_needed": restart_needed, "changes": changes}
+    if len(saved) < len(changes):
+        server.feed.publish("settings_changed", {"keys": [key for key in changes if key not in saved]})
+    restarts = any(key == "voice_provider" or key.startswith("plugins.") and key != "plugins.dance" for key in saved)
+    return {"applied": True, "changes": changes, **({"note": "It takes effect when the app restarts its background "
+                                                     "service by itself after this reply."} if restarts else {})}
 
 
 class ProductGuideTurn:
@@ -553,7 +543,7 @@ class ProductGuideTurn:
                                character_id=self.character_id, scope_id=self.scope_id, language=language)
             if outcome != "allowed":
                 return tool_error(REFUSED[outcome])
-            return apply_config_changes(self.controller, expanded)
+            return apply_config_changes(self.controller, expanded, self.run_id)
 
         try:
             _validate_arguments(args, schemas[name])

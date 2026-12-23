@@ -376,6 +376,7 @@ class C6SchemaTest(unittest.TestCase):
                                                           {}, purpose="memory_extract")
         turn.open(lambda: True)
         turn.finish("committed", "")
+        server.component_store = ComponentStore(state / "components")
         server.sessions = SessionManager(server.broker, lambda *a, **k: None, state, "http://127.0.0.1:48810",
                                          HOOK, 60, store=self.db)
         own = OwnSession("codex", "/Users/demo/work/orbit", "整理周报")

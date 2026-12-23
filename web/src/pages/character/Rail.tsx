@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { RailCell, type KitGlyphName } from '../../ui/game';
+import type { KitGlyphName } from '../../ui/game';
 import type { NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { offReason, switchRoute } from '../../shell/switches';
+import { RailCell } from './RailCell';
 import styles from './Rail.module.css';
 
 export type RailItem = 'overview' | 'look' | 'motion' | 'voice' | 'persona';

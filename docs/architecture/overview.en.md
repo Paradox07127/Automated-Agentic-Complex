@@ -19,7 +19,7 @@ See the [product guide](../product.en.md) for features and interaction design.
 | `mocap/` | Optional external video motion capture HTTP service (off by default; its code ships in the app, its runtime and models are the downloadable component `service.mocap`). See [Character package tools and motion generation](characters.en.md#video-motion-capture-service-optional-add-on). |
 | `voice/` | TTS service code in `tts-service/`. The service runs on a TTS host. See [Speech synthesis service](voice.en.md) and [Deploying the voice service](../guides/tts-deploy.en.md). |
 | `protocol/` | Interfaces between components: the process protocols C1, C2, C3, C6, C8, C9, and C12, the shared file C10, `ui-bridge` (app host ↔ web UI), and the character library format. It contains registries, validators, and test fixtures. |
-| `tools/` | `dev/` provides the Dev Console, `qa/` gates and path checks, `release/` releases, packaging, development deployment, and gate receipts, and `platform/` GPU locking and signing. See [development and releases](../development.en.md) for commands. |
+| `tools/` | `dev/` provides the Dev Console, `qa/` gates and path checks, `release/` releases, packaging, and gate receipts, and `platform/` GPU locking and signing. See [development and releases](../development.en.md) for commands. |
 | `docs/` | Current architecture, development, and design documentation. |
 | `private` | Local content, not in the public repository. |
 
@@ -28,7 +28,6 @@ Git excludes these generated or machine-local directories.
 | Directory | Contents |
 |---|---|
 | `.local/cache/` | Temporary gate files, GPU locks from `tools/platform/gpu-lock.sh`, and `personal-agent-runtime/` prepared for release builds by `tools/release/release.py`. |
-| `.local/dev-runtime/` | The web UI and agentd code deployed to the installed app by `tools/release/dev_deploy.py`. `current` points to the active deployment. |
 | `.local/pi-runtime/` | Node dependencies for the Pi SDK. In a source checkout, `agent/agentd/character_agent/harness/pi_config.py` resolves them. |
 | `app/build/` | Release output under `releases/` as configured by `output_root` in `release.json`. |
 | `app/helpers/mac/.build/` | SwiftPM build directories. |

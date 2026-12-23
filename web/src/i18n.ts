@@ -5,7 +5,7 @@
 import i18next, { type BackendModule, type ResourceKey } from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import type { CharacterEntry } from './bridge/character';
-import { hashQuery } from './ui/pageQuery';
+import { pageQuery } from './ui/pageQuery';
 // domain/errorText reads zh-Hans `common:nav.logs` in every display language.
 import zhCommon from '../../protocol/i18n/zh-Hans/common.json';
 import { HTML_LANG, isUiLanguage, UI_LANGUAGES, type UiLanguage } from '../../protocol/i18n/language.mts';
@@ -38,7 +38,7 @@ const backend: BackendModule = {
 };
 
 function urlLanguage(): UiLanguage | undefined {
-  const param = hashQuery().get('lang') ?? new URLSearchParams(location.search).get('lang');
+  const param = pageQuery().get('lang');
   return isUiLanguage(param) ? param : undefined;
 }
 

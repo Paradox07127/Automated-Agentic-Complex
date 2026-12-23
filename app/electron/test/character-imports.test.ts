@@ -465,7 +465,7 @@ over('while a package is removed no other removal, import, export or motion edit
   f.tool = async (...a) => {
     if (a[1][0] !== 'remove') return tool(...a);
     f.picks = ['/out.acchar'];
-    for (const reply of [await f.call('character.removePackage', 'birch'), await f.call('character.exportPackage', 'si'),
+    for (const reply of [await f.call('character.removePackage', 'birch'), await f.call('character.exportPackage', 'si', []),
       await f.call('character.removeMotion', 'si', 'm'), await f.import({ step: 'start', task, items: [{ index: 0, replace: false }] })]) {
       refusedMeanwhile.push((reply as Installed).ok);
     }
@@ -577,18 +577,33 @@ over('character.exportPackage replaces the chosen file only once the export succ
   const out = join(f.dir, 'kept.acchar');
   writeFileSync(out, 'old');
   const write = (reply: ToolResult): Tool => (_script, args) => (writeFileSync(arg(args, '--output'), 'new'), reply);
-  assert.deepEqual(await f.call('character.exportPackage', 'si'), { ok: false, reason: 'cancelled' });
+  assert.deepEqual(await f.call('character.exportPackage', 'si', []), { ok: false, reason: 'cancelled' });
   // The panel itself must add the extension, so its overwrite question names the file the export replaces.
   assert.deepEqual(f.asked.map((a) => [a.name, a.extensions]), [['si-1.0.0.acchar', ['acchar']]]);
   for (const [tool, reply, content] of [
     [write(refused('missing_or_escaping_file: character.json\n')), { ok: false, reason: 'missing_or_escaping_file', detail: 'character.json' }, 'old'],
-    [write(done({ stripped_appearances: ['mod_1'] })), { ok: true, file: out, stripped: 1 }, 'new'],
+    [write(done({ file: out })), { ok: true, file: out }, 'new'],
   ] as const) {
     f.picks = [out];
     f.tool = tool;
-    assert.deepEqual(await f.call('character.exportPackage', 'si'), reply);
+    assert.deepEqual(await f.call('character.exportPackage', 'si', []), reply);
     assert.deepEqual([readFileSync(out, 'utf8'), readdirSync(f.dir).filter((n) => n.startsWith('.')), f.switcher.held], [content, [], false]);
   }
+});
+
+over('an export leaves out what the user unticked and nothing a page makes up', async (f) => {
+  catalog(f, ['si']);
+  const items = [{ kind: 'outfit', id: 'mod_1', name: '夏装' }, { kind: 'dance', id: 'mmd_1', name: '极乐净土' }, { kind: 'music', id: 'mmd_1', name: '极乐净土' }];
+  f.tool = (_script, args) => {
+    if (args[0] === 'export-list') return done({ items, recordings: true });
+    writeFileSync(arg(args, '--output'), 'new');
+    return done({});
+  };
+  assert.deepEqual(await f.call('character.exportContents', 'si'), { ok: true, items, voice: true });
+  f.picks = [join(f.dir, 'out.acchar')];
+  await f.call('character.exportPackage', 'si', [{ kind: 'outfit', id: 'mod_1' }, { kind: 'music', id: 'mmd_1' }]);
+  assert.deepEqual(f.ran('export')[0]!.filter((a) => a.startsWith('--without')), ['--without=outfit:mod_1', '--without=music:mmd_1']);
+  for (const bad of [undefined, [{ kind: 'voice', id: 'x' }], [{ kind: 'dance' }]]) assert.deepEqual(await f.call('character.exportPackage', 'si', bad), { error: 'bad_args' });
 });
 
 const MODELS = (f: Fixture) => join(f.dir, 'tmp', 'model-import');

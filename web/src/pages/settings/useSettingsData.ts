@@ -4,7 +4,7 @@ import { getBridge } from '../../bridge';
 import { useBlacklist } from '../../data/blacklist';
 import { pushDiagState, useDiagState } from '../../data/diag';
 import { useRuntimePublic } from '../../data/runtime';
-import { readModels, readScopes } from './api';
+import { MODELS_QUERY, readScopes } from './api';
 import { diagView } from './diag';
 import type { WireDiagSlice } from './wire';
 import type { WireDiagState } from '../../domain/wire';
@@ -28,7 +28,7 @@ export function useSettingsData() {
   const schema = useQuery(SCHEMA_QUERY);
   const connection = useAgentdConnection();
   const runtime = useRuntimePublic();
-  const models = useQuery({ queryKey: ['settings', 'models'], queryFn: readModels, enabled: plugins.light_ai, ...once,
+  const models = useQuery({ ...MODELS_QUERY, enabled: plugins.light_ai, ...once,
     refetchInterval: (q) => (q.state.data?.chatgpt.pending ? PENDING_POLL_MS : false) });
   const diag = useDiagState({ ...once, select: slice });
   const blacklist = useBlacklist(once);

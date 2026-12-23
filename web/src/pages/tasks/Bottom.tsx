@@ -7,8 +7,7 @@ import { stoppable, type Task } from '../../domain';
 import type { Schedule } from '../../domain/schedules';
 import { canContinue } from '../../features/task';
 import { navigate } from '../../shell/nav';
-import { Btn, IconBtn, InfoTip } from '../../ui';
-import { KeyHint } from '../../ui/game';
+import { Btn, IconBtn, InfoTip, Kbd } from '../../ui';
 import type { EditDraft } from './draft';
 import { isEnded, type TasksView } from './model';
 import { noteSession } from './actions';
@@ -131,7 +130,12 @@ export function BottomBar(p: BottomBarProps) {
   return (
     <div className={styles.bot} role="group" aria-label={t('bottom.label')} data-tasks-bar="">
       {left}
-      {hint && <KeyHint keyCap="F" label={t('bottom.note')} onClick={p.onNote} />}
+      {hint && (
+        <button type="button" className={styles.hint} data-stub="KeyHint" aria-label={t('bottom.note')} aria-keyshortcuts="F" onClick={p.onNote}>
+          <Kbd>F</Kbd>
+          {t('bottom.note')}
+        </button>
+      )}
       {tip && (
         <span className={styles.tip} title={tip}>
           {tip}

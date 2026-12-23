@@ -4,7 +4,7 @@
 import type { Input, WebContents } from 'electron';
 import { type KeyInput, pauseHotkeys, recordedHotkey } from '../../common/desktop-hotkey.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
-import { loneRightControl } from '../platform/index.ts';
+import { traits } from '../platform/index.ts';
 import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 
 /** Chromium's codes of the keys macOS reports as flagsChanged, which the recorder leaves to the page. */
@@ -57,7 +57,7 @@ export class HotkeyRecorder {
         if (!alt && !shift && !control && !meta) finish(name);
       };
       const lone = (code: string) => (code === 'AltRight' ? 'right_option'
-        : code === 'ControlRight' && loneRightControl(this.o.platform) ? 'right_control' : null);
+        : code === 'ControlRight' && traits(this.o.platform).loneRightControl ? 'right_control' : null);
       /** True keeps the event from the page. */
       const feed = (input: KeyInput): boolean => {
         const name = rightOption ? lone(input.code) : null;

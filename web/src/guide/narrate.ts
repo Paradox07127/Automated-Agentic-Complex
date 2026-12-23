@@ -1,6 +1,8 @@
 // Her lines in a tour, read in her voice through /voice/preview; no chat model is asked.
+import type { QueryClient } from '@tanstack/react-query';
 import { getBridge } from '../bridge';
-import { get, previewVoice, readBreezeVoice, readCharacterVoice, readVoiceBinding } from '../bridge/agentd';
+import { previewVoice, readBreezeVoice, readCharacterVoice, readVoiceBinding } from '../bridge/agentd';
+import { CAPABILITIES_QUERY } from '../data/capabilities';
 import { speechGain, toBuffer } from '../domain/pcm';
 import type { WireCharacterVoice } from '../domain/wire';
 import { language } from '../i18n';
@@ -32,8 +34,8 @@ function clipOf(character: string, voice: WireCharacterVoice, setting: string, t
 }
 
 /** Whether she may speak now: 语音 is ready (not off, muted or missing its model) and she shows. */
-async function maySpeak(): Promise<boolean> {
-  const caps = await get<{ items: Record<string, { state: string; reason: string | null } | undefined> }>('/capabilities');
+async function maySpeak(client: QueryClient): Promise<boolean> {
+  const caps = await client.fetchQuery({ ...CAPABILITIES_QUERY, staleTime: 0 });
   const state = caps.items.voice?.state;
   return (state === 'ready' || state === 'degraded') && !(await getBridge().app.runtime()).visibility.hidden;
 }
@@ -45,8 +47,8 @@ const base = (tag: string): string => tag.toLowerCase().split(/[-_]/)[0]!;
  * `character`'s narrator, or null when she would stay silent: she may not speak now (see maySpeak), or her voice speaks another
  * language than the display's. Each line asks maySpeak again, so muting or hiding her mid-tour silences the next one.
  */
-export async function narrator(character: string, volume: number): Promise<Narrator | null> {
-  if (!(await maySpeak())) return null;
+export async function narrator(client: QueryClient, character: string, volume: number): Promise<Narrator | null> {
+  if (!(await maySpeak(client))) return null;
   const voice = await readCharacterVoice(character);
   if (voice.language == null || base(voice.language) !== base(language())) return null;
   // Breeze synthesizes with its own settings, which GET /voice leaves out.
@@ -66,7 +68,7 @@ export async function narrator(character: string, volume: number): Promise<Narra
     say(text) {
       stop();
       const n = asked;
-      void maySpeak().then(
+      void maySpeak(client).then(
         async (may) => {
           const clip = may ? await clipOf(character, voice, setting, text) : null;
           if (!clip || n !== asked) return;

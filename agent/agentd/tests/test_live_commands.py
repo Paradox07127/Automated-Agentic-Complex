@@ -69,9 +69,9 @@ for text in ("Click Cancel " * (n // 13), "点" * n, "a" * n, "x" + " " * n + "x
     for name, read in (("form", lambda: form.parse(text)), ("takes_over", lambda: intent.takes_over(text)),
                        ("no_view", lambda: intent.no_view(text)), ("focus_rows", lambda: tables.focus_rows(data, text)),
                        ("texts", lambda: desktop._said(desktop._TEXTS, [text]))):
-        start = time.monotonic()
+        start = time.process_time()
         read()
-        assert time.monotonic() - start < 1, (name, text[:30], time.monotonic() - start)
+        assert time.process_time() - start < 1, (name, text[:30], time.process_time() - start)
 print('linear')
 """
         result = subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).resolve().parents[1],

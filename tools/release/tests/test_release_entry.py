@@ -13,13 +13,12 @@ import tempfile
 import unittest
 from unittest import mock
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import gate_receipt
 import electron_runtime
 import harness_runtime
 import inventory_app
 import notarize
 import release
-from release import release_guard,source_state,sources_moved
+from release import GREEN,GREEN_MAC,GREEN_WIN,releasable,source_state,sources_moved
 
 
 class CanonicalReleaseTests(unittest.TestCase):
@@ -31,18 +30,28 @@ class CanonicalReleaseTests(unittest.TestCase):
     def test_dirty_shipping_refused_but_unrelated_research_does_not_block(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);source=self.repo(root);(root/'research.md').write_text('unrelated', encoding='utf-8')
-            self.assertTrue(release_guard(root)['shipping_sources_clean'])
+            self.assertTrue(releasable(root,publish=False)['shipping_sources_clean'])
             source.write_text('changed', encoding='utf-8')
-            with self.assertRaisesRegex(ValueError,'Uncommitted'):release_guard(root)
+            with self.assertRaisesRegex(ValueError,'Uncommitted'):releasable(root,publish=False)
             self.assertFalse(source_state(root)['shipping_sources_clean'])
     def test_unmerged_feature_head_cannot_be_released(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);source=self.repo(root);self.git(root,'switch','-c','codex/feature');source.write_text('feature', encoding='utf-8');self.git(root,'add','.');self.git(root,'commit','-m','feature')
-            with self.assertRaisesRegex(ValueError,'not on main'):release_guard(root)
+            with self.assertRaisesRegex(ValueError,'not on main'):releasable(root,publish=False)
+    def test_publishing_needs_the_three_checks_and_names_the_ones_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);source=self.repo(root);self.git(root,'update-ref',GREEN_MAC,'main')
+            source.write_text('next', encoding='utf-8');self.git(root,'commit','-qam','next')
+            self.git(root,'update-ref',GREEN,'main')
+            with self.assertRaisesRegex(ValueError,'has not passed the GPU and window checks .*green-mac.*, the Windows checks .*green-win'):releasable(root,publish=True)
+            source.write_text('newer', encoding='utf-8');self.git(root,'commit','-qam','newer')
+            for ref in (GREEN,GREEN_MAC,GREEN_WIN):self.git(root,'update-ref',ref,'main')
+            self.git(root,'switch','-q','--detach','HEAD~1')
+            releasable(root,publish=True)
     def test_build_survives_main_moving_but_not_its_own_head_or_sources(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);source=self.repo(root);self.git(root,'switch','-q','--detach')
-            before=release_guard(root)
+            before=releasable(root,publish=False)
             self.git(root,'switch','-q','main');source.write_text('other session', encoding='utf-8');self.git(root,'commit','-qam','moved');self.git(root,'switch','-q','--detach','HEAD~1')
             self.assertFalse(sources_moved(before,source_state(root)))
             source.write_text('edited mid-build', encoding='utf-8')
@@ -61,22 +70,12 @@ class CanonicalReleaseTests(unittest.TestCase):
         path=root/release.DMG_BACKGROUND;path.parent.mkdir(parents=True);shutil.copyfile(release.ROOT/release.DMG_BACKGROUND,path)
         self.git(root,'add','.');self.git(root,'commit','-m','release fixture')
         art=root/'.local/art';(art/'brand').mkdir(parents=True);(art/'brand/AppIcon.icns').write_text('icon', encoding='utf-8')
-    def receipt(self,root,profile='commit',**fields):
-        def sha(*names):
-            h=hashlib.sha256()
-            for name in names:h.update((root/name).read_bytes())
-            return h.hexdigest()
-        receipt=gate_receipt.build(profile=profile,result='PASS',partial=False,started_at='2026-11-01T01:00:00Z',
-            source=dict(algorithm='endfield-release-source/v1',fingerprint='F'*64,changed_during_run=False),
-            suites_sha256=sha('tools/qa/suites.json'),
-            runner_sha256=gate_receipt.runner_digest(root))
-        receipt.update(fields);return receipt
     def args(self,**fields):
         values=dict(channel='stable',skip_notarization=False,output=None,build_version='1',check=False,
-            harness_runtime=None,python_runtime=Path('/runtime'),gate_receipt=None)
+            harness_runtime=None,python_runtime=Path('/runtime'))
         values.update(fields);return argparse.Namespace(**values)
     def build(self,root,args,run=None):
-        def no_run(*a,**k):raise AssertionError('subprocess.run before the gate receipt check')
+        def no_run(*a,**k):raise AssertionError('subprocess.run before the checks')
         real_run,real=subprocess.run,subprocess.check_output
         # check_output runs git through subprocess.run, so git passes the patched run.
         def run_or_git(argv,**k):return real_run(argv,**k) if argv[0]=='git' else (run or no_run)(argv,**k)
@@ -94,48 +93,8 @@ class CanonicalReleaseTests(unittest.TestCase):
                 mock.patch.object(release.subprocess,'run',side_effect=run_or_git),mock.patch.object(release.subprocess,'check_output',side_effect=check_output),\
                 mock.patch.object(release,'build_web',side_effect=lambda root,ui:ui),mock.patch.object(release,'prepare_vpk',side_effect=vpk):
             release.build(args,root=root)
-    def test_gate_receipt_must_pass_whole_on_these_sources(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);self.release_repo(root);store=gate_receipt.store_dir(root)
-            for bad,reason in [(dict(source=dict(fingerprint='0'*64,changed_during_run=False)),'fingerprint'),(dict(result='FAIL'),'result'),
-                    (dict(partial=True),'partial'),(dict(profile='web'),'profile'),(dict(runner_sha256='0'*64),'runner')]:
-                path=root/'bad.json';path.write_text(json.dumps(self.receipt(root,**bad)), encoding='utf-8')
-                with self.assertRaisesRegex(ValueError,'gate receipt.*'+reason):self.build(root,self.args(gate_receipt=path))
-                if reason not in ('profile','runner'):gate_receipt.write(self.receipt(root,**bad),store=store)
-            with self.assertRaisesRegex(ValueError,'gate receipt'):self.build(root,self.args())
-            gate_receipt.write(self.receipt(root,profile='release'),store=store)
-            with self.assertRaisesRegex(AssertionError,'before the gate receipt'):self.build(root,self.args())
-    def test_full_failure_revokes_older_pass_for_these_sources(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);self.release_repo(root);store=gate_receipt.store_dir(root)
-            receipt=self.receipt(root);fingerprint=receipt['source']['fingerprint']
-            path=gate_receipt.write(receipt,store=store)
-            failure=dict(receipt,result='FAIL')  # The gate may finish another run in the same second.
-            for unrelated in (dict(failure,partial=True),dict(failure,profile='release'),
-                              dict(failure,source=dict(receipt['source'],fingerprint='0'*64))):
-                gate_receipt.write(unrelated,store=store)
-            self.assertEqual(gate_receipt.require(root,fingerprint)[0],path)
-            gate_receipt.write(failure,store=store)
-            for explicit in (None,path,path.parent/gate_receipt.LATEST):
-                with self.subTest(explicit=explicit),self.assertRaisesRegex(ValueError,'gate receipt'):
-                    gate_receipt.require(root,fingerprint,explicit)
-            newer=gate_receipt.write(receipt,store=store)
-            self.assertEqual(gate_receipt.require(root,fingerprint)[0],newer)
-
-    def test_gate_receipt_covers_private_suites_when_present(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);self.release_repo(root);(root/'private/suites.json').write_text('{"private":1}', encoding='utf-8')
-            def sha(*names):
-                h=hashlib.sha256()
-                for name in names:h.update((root/name).read_bytes())
-                return h.hexdigest()
-            path=root/'receipt.json'
-            path.write_text(json.dumps(self.receipt(root)), encoding='utf-8')
-            with self.assertRaisesRegex(ValueError,'gate receipt.*suites'):self.build(root,self.args(gate_receipt=path))
-            path.write_text(json.dumps(self.receipt(root,suites_sha256=sha('tools/qa/suites.json','private/suites.json'))), encoding='utf-8')
-            with self.assertRaisesRegex(AssertionError,'before the gate receipt'):self.build(root,self.args(gate_receipt=path))
     def packaging(self,output,smoke_result):
-        """Stub of the packaging subprocesses; the artifact smoke run must name the app and the gated fingerprint."""
+        """Stub of the packaging subprocesses; the artifact smoke run must name the app and the source fingerprint."""
         images={}
         def run(argv,**k):
             if argv[0]=='bash':return subprocess.CompletedProcess(argv,0)
@@ -165,13 +124,13 @@ class CanonicalReleaseTests(unittest.TestCase):
     def test_failed_artifact_smoke_stops_the_release(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);self.release_repo(root);output=root/'out/release'
-            gate_receipt.write(self.receipt(root),store=gate_receipt.store_dir(root))
             with mock.patch('sys.stdout',new_callable=io.StringIO) as out,self.assertRaisesRegex(ValueError,'Artifact smoke failed: no HOSTLINK hello'):
                 self.build(root,self.args(output=output),run=self.packaging(output,'FAIL'))
             self.assertNotIn('release_ready',out.getvalue())
             self.assertFalse((output/'release-receipt.json').exists())
-    def shell_release(self,root,identity,**fields):
+    def shell_release(self,root,identity,checked=(GREEN,GREEN_MAC,GREEN_WIN),**fields):
         """A full stubbed release on the fixture profile plus fields, signed as identity; returns (commands, receipt)."""
+        for ref in checked:self.git(root,'update-ref',ref,'main')
         doc=json.loads((root/'app/packaging/release.json').read_text(encoding='utf-8'));doc.update(fields)
         output=root/'out/release';profile=root/'public.json';profile.write_text(json.dumps(doc), encoding='utf-8')
         commands=[];package=self.packaging(output,'PASS')
@@ -183,7 +142,6 @@ class CanonicalReleaseTests(unittest.TestCase):
             return dict(id='sub-1',status='Accepted')
         with mock.patch.dict('os.environ',{'AAC_SIGN_IDENTITY':identity,'AAC_RELEASE_PROFILE':str(profile)}),\
                 mock.patch.object(notarize,'notarize',side_effect=notarized),mock.patch('sys.stdout',new_callable=io.StringIO):
-            gate_receipt.write(self.receipt(root),store=gate_receipt.store_dir(root))
             self.build(root,self.args(output=output),run=run)
         return commands,json.loads((output/'release-receipt.json').read_text(encoding='utf-8'))
     def test_a_web_build_without_a_page_or_with_an_inlined_font_is_refused(self):
@@ -212,6 +170,15 @@ class CanonicalReleaseTests(unittest.TestCase):
             self.assertEqual([options[options.index(name)+1] for name in ('--packDir','--signAppIdentity','--notaryProfile')],[str(app),identity,'ac-notary'])
             self.assertEqual((argvs[signed][argvs[signed].index('--sign')+1],argvs[signed][-1]),(identity,str(dmg)))
             self.assertEqual((receipt['dmg'],receipt['velopack']['channel']),('Agentic Complex.dmg','osx-arm64-stable'))
+            self.assertEqual((receipt['commit'],receipt['publish']),(self.git(root,'rev-parse','main').strip(),True))
+    def test_a_build_for_this_mac_needs_no_check_and_one_for_publishing_stops_before_it_builds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);self.release_repo(root)
+            with self.assertRaisesRegex(ValueError,'the Windows checks'):
+                self.shell_release(root,'Developer ID Application: Example (TEAMID1234)',checked=(GREEN,GREEN_MAC),notary_keychain_profile='ac-notary')
+            self.assertFalse((root/'out/release').exists())
+            _,receipt=self.shell_release(root,'-',checked=())
+            self.assertFalse(receipt['publish'])
     def test_the_dmg_shows_the_app_left_of_the_applications_link(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp=Path(tmp);folder=tmp/'stage';contents=folder/'Agentic Complex.app/Contents'

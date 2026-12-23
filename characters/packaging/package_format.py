@@ -112,10 +112,7 @@ STRUCTS = {
     # appearance: name the C3 id, index its ordinal (0 the default), first/parent/node the strings of its display name, kind
     # and desc (NONE when the pack gives none). A mesh's clip_visibility table (aux_blob, u32 clip ordinals) holds clips only;
     # with appearance_gate its oracle_blob lists the u32 appearance ordinals it is drawn in, without it every appearance.
-    # face_control, face_delta and vowel are optional (a package without them keeps the mouth closed): a face_control (name,
-    # index its ordinal, first/count its face_delta records), each face_delta (parent the control ordinal, node the rig node,
-    # values the position, Maya Euler degree and scale deltas, then the bone's neutral Euler), then vowel records a, i, u, e, o
-    # (index the ordinal, blob the u32 control ordinal and f32 weight of each row of its pose, NONE for none).
+    # face_control, face_delta and vowel stand in older packages only; the reader skips them.
     # sole is optional (the rig profile's sole points; a package without them draws no contact shadow): index 0..3 the L heel,
     # L toe tip, R heel, R toe tip; blob the u32 rig node, f32 x, y, z (node-local) and f32 weight of each skin binding, count
     # their number; without skin blob NONE, count 0, node the rig node and values[0..2] the node-local point.

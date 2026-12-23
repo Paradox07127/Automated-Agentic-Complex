@@ -27,7 +27,7 @@ const PAGES = [
   'overview?plugins=all',
   'inbox',
   'tasks?plugins=all&tab=run',
-  'diag?plugins=all&source=dev&tab=logs',
+  'diag?plugins=all&tab=logs',
 ];
 
 async function open(page: Page, hash: string) {

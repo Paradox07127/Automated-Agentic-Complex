@@ -1,6 +1,6 @@
 import { i18n } from '../../common/i18n.ts';
 import { MENU_ROUTES, type MenuState } from '../../common/menus.ts';
-import { menuBarKeys } from '../platform/index.ts';
+import { traits } from '../platform/index.ts';
 import { item, type MenuItem, type MenuPorts, page, SEPARATOR, submenu } from './items.ts';
 import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 
@@ -46,7 +46,7 @@ function trayMenu(s: MenuState, ports: TrayPorts): MenuItem[] {
 }
 
 export function trayContextMenu(platform: ShellPlatform, s: MenuState, ports: TrayPorts): MenuItem[] {
-  if (menuBarKeys(platform)) return trayMenu(s, ports);
+  if (traits(platform).menuBarKeys) return trayMenu(s, ports);
   return trayMenu(s, ports).map((i) => {
     const { accelerator, ...rest } = i;
     return accelerator?.startsWith('Command+') ? rest : i;

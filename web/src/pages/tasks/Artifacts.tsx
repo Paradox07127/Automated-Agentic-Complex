@@ -7,7 +7,7 @@ import { revealText } from '../../bridge/platformText';
 import type { Artifact, Delivery } from '../../domain';
 import { Confirm } from '../../shell/feedback';
 import { ContextMenu, type MenuItem } from '../../ui';
-import { ItemSlot, KitGlyph } from '../../ui/game';
+import { KitGlyph } from '../../ui/game';
 import { versionWord } from './Papers';
 import styles from './Artifacts.module.css';
 
@@ -87,7 +87,12 @@ export function Artifacts({ delivery: d, canReveal, onOpen, onReveal, onCopy, on
                     }
                   }}
                 >
-                  <ItemSlot icon={<KitGlyph name={/\.(csv|json|xlsx?)$/i.test(a.name) ? 'hubdata' : 'narrate'} size={28} />} version={`v${a.version}`} seen={a.opened} />
+                  <span className={styles.slot} data-stub="ItemSlot" data-seen={a.opened ? '' : undefined}>
+                    <KitGlyph name={/\.(csv|json|xlsx?)$/i.test(a.name) ? 'hubdata' : 'narrate'} size={28} />
+                    <small className="num" aria-hidden="true">
+                      {`v${a.version}`}
+                    </small>
+                  </span>
                 </button>
               ))}
             </div>

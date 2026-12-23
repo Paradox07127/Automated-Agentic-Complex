@@ -8,14 +8,14 @@ import {
   agentdArguments, agentdEnv, Backoff, type ChildState, crashState, failedState, HealthWatch, launchFailure,
   proxyVariables, restartDelay, stateText, systemProxyUrl, TIMING,
 } from '../../common/agentd.ts';
-import { type Config, launchAgentdDir } from '../../common/config.ts';
+import type { Config } from '../../common/config.ts';
 import { type Plugins, shellPlan } from '../../common/plugins.ts';
 import { errorLineFailure, exitCause, running, spawnWithLog, stopChild } from '../child.ts';
 import { appendLog, logPath, recordError } from '../log.ts';
 import { cliScript, hookScript } from '../../common/onboarding.ts';
 import { writeAtomic } from '../files.ts';
 import { settingsDefaulted } from '../packaged.ts';
-import { agentdStopRequest, portListeners, shellPlatform } from '../platform/index.ts';
+import { portListeners, shellPlatform, traits } from '../platform/index.ts';
 import { health } from './client.ts';
 import type { UiLanguage } from '../../../../../protocol/i18n/language.mts';
 import type { LogSourceId, ServiceId } from '../../../../../protocol/ui-bridge/shell.mts';
@@ -101,22 +101,24 @@ export abstract class ChildSupervisor<O extends ChildOptions<C>, C extends { sup
 
   start(): void { this.startChild(); }
 
-  /** Stops it and starts it again with a fresh backoff and `next` or `reload`'s config; keeps it running when that throws. */
-  restart(next?: C): Promise<void> {
+  /** Stops it and starts it again with a fresh backoff and `next` or `reload`'s config; false, and it keeps running, when that throws. */
+  restart(next?: C): Promise<boolean> {
     let config: C;
     try {
       config = next ?? this.options.reload?.() ?? this.config;
     } catch (e) {
       appendLog(this.config.supportDir, 'companion', `restart ${this.name}: config.json unreadable: ${errorText(e)}`);
-      return Promise.resolve();
+      return Promise.resolve(false);
     }
     const stopped = this.halt('restart'), request = this.requests;
     // Before the wait: a start asked for while the child stops comes first and launches with it.
     this.config = config;
     return stopped.then(() => {
-      if (request !== this.requests) return;
-      this.backoff.reset();
-      this.startChild();
+      if (request === this.requests) {
+        this.backoff.reset();
+        this.startChild();
+      }
+      return true;
     });
   }
 
@@ -263,7 +265,11 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
   /** The proxy variables the running agentd has, as JSON. */
   private proxies = '';
 
-  /** The plug-ins of the config agentd last started with (or starts with next). */
+  /** The config agentd last started with (or starts with next). */
+  get running(): Config {
+    return this.config;
+  }
+
   get plugins(): Plugins {
     return this.config.plugins;
   }
@@ -276,7 +282,7 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
 
   /** On Windows agentd stops when its stdin ends. */
   protected ask(child: ChildProcess): void {
-    if (agentdStopRequest() === 'stdin') child.stdin?.end();
+    if (traits().agentdStopsByStdin) child.stdin?.end();
     else child.kill('SIGTERM');
   }
 
@@ -350,7 +356,7 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
     if (gen !== this.generation) return;
     this.proxies = JSON.stringify(proxyVariables(env));
     this.writeBinScripts();
-    const child = this.launch(this.config.python, this.arguments(), { env }, agentdStopRequest() === 'stdin' ? 'pipe' : 'ignore');
+    const child = this.launch(this.config.python, this.arguments(), { env }, traits().agentdStopsByStdin ? 'pipe' : 'ignore');
     if (child === null) return;
     this.lastPid = child.pid;
     // Ending the pipe of an agentd that has just exited fails with EPIPE, which unhandled would end the shell.
@@ -384,7 +390,7 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
   /** onboarding.ts `hookScript` (only with `hooks` in the plan) and `cliScript` (only with 外部智能体接入 on) in `<support>/bin`,
    *  the fixed paths users' hook and MCP settings run, for this launch's agentd; deleted while their condition is off. */
   private writeBinScripts(): void {
-    const dir = join(this.config.supportDir, 'bin'), flags = this.options.pythonFlags ?? [], agentd = launchAgentdDir(this.config);
+    const dir = join(this.config.supportDir, 'bin'), flags = this.options.pythonFlags ?? [], agentd = this.config.agentdDir;
     const scripts = [
       { on: shellPlan(this.config.plugins).has('hooks'), ...hookScript(this.config.python, flags, agentd, shellPlatform()) },
       { on: this.config.plugins.external_access, ...cliScript(this.config.python, flags, agentd, this.config.agentdStateDir, dir, shellPlatform()) },

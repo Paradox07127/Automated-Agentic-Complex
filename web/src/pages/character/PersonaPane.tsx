@@ -5,7 +5,7 @@ import { get, put, seg } from '../../bridge/agentd';
 import type { CharacterBindingResponse } from '../../bridge/agentd-routes.generated';
 import type { Toast } from '../../shell/feedback';
 import { ErrBar, Skel, type MenuItem } from '../../ui';
-import { DocCard, DocList, DocRow, MoreMenu, PhraseRow } from '../../ui/game';
+import { KitGlyph, MoreMenu, PanelHead } from '../../ui/game';
 import { failure } from './api';
 import { Panel } from './Panel';
 import styles from './PersonaPane.module.css';
@@ -103,7 +103,8 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
   });
 
   return panel(
-    <DocCard title={t('persona.title')} key={character}>
+    <section className={styles.doc} data-stub="DocCard" aria-label={t('persona.title')} key={character}>
+      <PanelHead title={t('persona.title')} icon={<KitGlyph name="icon_profile_record_2" size={16} />} />
       {TEXT_KEYS.map((k) => {
         const title = t(`persona.fields.${k}`);
         const rules = k === 'tone_rules';
@@ -137,7 +138,7 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
         );
       })}
       <Catchphrases items={p.overrides.catchphrases ?? defaults.catchphrases} restore={restore('catchphrases')} onSave={(v) => set('catchphrases', v)} />
-    </DocCard>,
+    </section>,
   );
 }
 
@@ -217,7 +218,10 @@ function Catchphrases({ items, restore, onSave }: { items: Catchphrase[]; restor
   };
   return (
     <div data-row="persona.catchphrases">
-      <DocList label={t('persona.fields.catchphrases')}>
+      <div className={styles.phrases} data-stub="DocList" role="group" aria-label={t('persona.fields.catchphrases')}>
+        <div className={styles.phrasesName} aria-hidden="true">
+          {t('persona.fields.catchphrases')}
+        </div>
         {draft.map((c, i) => {
           const label = t('persona.phrase', { n: i + 1 });
           return open === i ? (
@@ -235,10 +239,10 @@ function Catchphrases({ items, restore, onSave }: { items: Catchphrase[]; restor
             </div>
           ) : (
             <div key={i} className={styles.field}>
-              <PhraseRow
-                text={c.phrase}
-                when={c.when || undefined}
-                menu={
+              <div className={styles.pp} data-stub="PhraseRow">
+                <b title={c.phrase}>{c.phrase}</b>
+                {c.when && <small>{c.when}</small>}
+                <span className={styles.ppMore}>
                   <MoreMenu
                     label={t('persona.more', { label })}
                     keyLabel={t('common:actions.more')}
@@ -249,21 +253,38 @@ function Catchphrases({ items, restore, onSave }: { items: Catchphrase[]; restor
                       restore,
                     ]}
                   />
-                }
-              />
+                </span>
+              </div>
             </div>
           );
         })}
-        <PhraseRow
-          add
-          text={t('persona.add')}
-          onAdd={() => {
-            ++rev.current;
-            setDraft([...draft, { phrase: '', when: '' }]);
-            setOpen(draft.length);
-          }}
-        />
-      </DocList>
+        <div className={styles.pp} data-stub="PhraseRow" data-add="">
+          <button
+            type="button"
+            onClick={() => {
+              ++rev.current;
+              setDraft([...draft, { phrase: '', when: '' }]);
+              setOpen(draft.length);
+            }}
+          >
+            ＋ {t('persona.add')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DocRow({ label, value, changed, editing, menu }: { label: string; value: ReactNode; changed?: boolean; editing?: boolean; menu?: ReactNode }) {
+  const { t } = useTranslation('game');
+  return (
+    <div className={styles.entry} data-stub="DocRow" data-editing={editing || undefined}>
+      <span className={styles.name}>{label}</span>
+      <div className={styles.value}>{value}</div>
+      <span className={styles.end}>
+        {!editing && changed && <span className={styles.edited}>{t('changed')}</span>}
+        {!editing && menu && <span className={styles.more}>{menu}</span>}
+      </span>
     </div>
   );
 }

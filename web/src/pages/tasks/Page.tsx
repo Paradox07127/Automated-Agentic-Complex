@@ -1,7 +1,7 @@
 // 任务页（游戏任务面板）：页签 进行中 / 定时 / 已完成，左列表右详情，底栏放对选中项的操作；地址里是 tab=、sel=。
 // 新任务在对话里交代；派发任务与定时任务开着时，「定时」的新建打开定时任务的编辑器。只开智能体会话时没有定时和新建。
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { GameClip } from '../../design/gameClips.generated';
+import { gameClips, type GameClip } from '../../design/gameClips.generated';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { useBlocker, useNavigate, useRouterState } from '@tanstack/react-router';
@@ -9,7 +9,6 @@ import { getBridge } from '../../bridge';
 import { appNow } from '../../bridge/clock';
 import { keyText } from '../../bridge/platformText';
 import { canContinue, StopConfirm } from '../../features/task';
-import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { openTaskChat } from '../../shell/chatInput';
 import { EdgeDeco } from '../../shell/EdgeDeco';
@@ -39,7 +38,7 @@ import { doneGroups, endedTasks, matches, schedGroups, type RowGroup } from './r
 import { ScheduleDetail } from './ScheduleDetail';
 import { useContextOptions, useSchedules, useScheduleWrites } from './schedules';
 import { TaskDetail } from './TaskDetail';
-import { INFO_IN, LIST_IN, useClipIn } from './motion';
+import { useClipIn } from './motion';
 import { useTaskDesk } from './useTaskDesk';
 import blank from './Empty.module.css';
 import styles from './Page.module.css';
@@ -66,7 +65,6 @@ export function TasksPage() {
     ...(agentOn ? [{ id: 'sched', label: t('page.tabs.sched'), icon: 'ui_main_menu_date_btn' as const }] : []),
     { id: 'done', label: t('common:nav.history'), icon: 'narrate' as const },
   ];
-  const { state } = useDemo();
   const qc = useQueryClient();
   const dev = useDevMode();
   const navigate = useNavigate();
@@ -94,15 +92,15 @@ export function TasksPage() {
   const who = (chars.data?.shown && chars.data.names[chars.data.shown]) || t('common:nav.operator');
   // The task in the detail, known only after the desk's rows are read; the feed asks for it per event.
   const shown = useRef<string | null>(null);
-  const desk = useTaskDesk(state, () => shown.current, (id) => {
+  const desk = useTaskDesk(() => shown.current, (id) => {
     setNote(false);
     put({ sel: id ?? undefined });
   });
-  const sched = useSchedules(state, agentOn);
+  const sched = useSchedules(agentOn);
   const writes = useScheduleWrites();
-  const rem = useReminders(state, agentOn);
-  const remCancel = useReminderCancel(state);
-  const opts = useContextOptions(state !== 'loading' && agentOn, desk.now);
+  const rem = useReminders(agentOn);
+  const remCancel = useReminderCancel();
+  const opts = useContextOptions(agentOn, desk.now);
   const convTitle = (id: string) => opts.data?.conversations?.find((c) => c.id === id)?.label ?? null;
   const view = desk.view;
   const now = desk.now;
@@ -164,7 +162,7 @@ export function TasksPage() {
   const listError = off ? null : readError;
   // A bare `sel` picks its tab only once the schedules and the rest of the list are read.
   const settling = !!params.sel && !params.tab && ((agentOn && sched.isPending) || !!desk.list.rest?.isPending);
-  const loading = state === 'loading' || (!listError && (settling || (tab === 'sched' ? sched.isPending || rem.isPending : !desk.listReady)));
+  const loading = !listError && (settling || (tab === 'sched' ? sched.isPending || rem.isPending : !desk.listReady));
   // A failed approvals or questions read lists none of them, and a later page that failed leaves its rows out: the list says so.
   const pendError = tab === 'run' && !listError ? (desk.pend.error ?? desk.pend.data?.failed) : null;
   const restError = tab !== 'sched' && !listError ? desk.list.rest?.error : null;
@@ -421,7 +419,7 @@ export function TasksPage() {
         </div>
       ) : (
         <>
-          <Col clip={LIST_IN} className={styles.list} g="list" label={t('page.list')}>
+          <Col clip={gameClips.missionIn} className={styles.list} g="list" label={t('page.list')}>
             {/* Grouped lists count per group; 历史记录 keeps its own line, so the search box stays put while hits come and go. */}
             {tab === 'done' && (
               <ListHead
@@ -437,7 +435,7 @@ export function TasksPage() {
             {listBody}
           </Col>
           <div className={styles.vdiv} aria-hidden="true" />
-          <Col key={draft ? 'edit' : `${tab}:${sel ?? ''}`} clip={INFO_IN} className={styles.detail} g="body" label={t('common:actions.details')}>
+          <Col key={draft ? 'edit' : `${tab}:${sel ?? ''}`} clip={gameClips.missionInfoIn} className={styles.detail} g="body" label={t('common:actions.details')}>
             {detailBody}
           </Col>
         </>

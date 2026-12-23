@@ -29,16 +29,17 @@ describe('OrbitPad', () => {
     expect(onChange).toHaveBeenCalledWith(0, 20);
   });
 
-  it('a double click off the dot saves only the default, not the clicked point first', () => {
-    vi.useFakeTimers();
+  it('a click saves at once, and a double click ends on the default', () => {
     const { ball, onChange } = draw({ x: { ...yaw, value: 20 } });
-    for (let i = 0; i < 2; i++) {
+    const click = () => {
       fireEvent.pointerDown(ball, { clientX: 90, clientY: 50, button: 0, pointerId: 1 });
       fireEvent.pointerUp(ball, { clientX: 90, clientY: 50, pointerId: 1 });
-    }
+    };
+    click();
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(30, 0);
+    click();
     fireEvent.doubleClick(ball);
-    vi.advanceTimersByTime(1000);
-    expect(onChange.mock.calls).toEqual([[0, 0]]);
-    vi.useRealTimers();
+    expect(onChange).toHaveBeenLastCalledWith(0, 0);
+    expect(ball.getAttribute('aria-valuetext')).toBe('水平 0，俯仰 0');
   });
 });

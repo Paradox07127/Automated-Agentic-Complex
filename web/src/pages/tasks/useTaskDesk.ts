@@ -1,7 +1,6 @@
 // Tasks data, local overrides and actions behind the task page's 进行中 and 已完成.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { DemoState } from '../../shell/demo';
 import { joinTasks, PENDING_KEY, usePending, type PendingBase, type TasksList, type TasksListPage } from '../../data/tasksBase';
 import { createTasksActions } from './actions';
 import { useNow } from '../../shell/clock';
@@ -14,11 +13,9 @@ const NO_PENDING: PendingBase = { approvals: [], questions: [] };
 const REST_GAP_MS = 30_000;
 
 /** `selected` reads the task the page shows; its run's live events refresh its steps. `select` moves the page's selection. */
-export function useTaskDesk(state: DemoState | null, selected: () => string | null, select: (id: string | null) => void) {
-  const loading = state === 'loading';
-  const live = !loading && state !== 'empty';
-  const list = useTasksList(live);
-  const pend = usePending(live);
+export function useTaskDesk(selected: () => string | null, select: (id: string | null) => void) {
+  const list = useTasksList();
+  const pend = usePending();
   const queryClient = useQueryClient();
   const now = useNow(30_000);
   const kernel = useKernelName();
@@ -63,10 +60,10 @@ export function useTaskDesk(state: DemoState | null, selected: () => string | nu
   );
   useEffect(() => {
     // Task events can arrive while another page owns the window. Read again after reconnecting the feed.
-    if (live && queryClient.getQueryData(key)) void reload();
-  }, [key, live, queryClient, reload]);
-  const listData = loading ? undefined : state === 'empty' ? EMPTY_LIST : list.data;
-  const pendData = loading ? undefined : state === 'empty' ? NO_PENDING : pend.data;
+    if (queryClient.getQueryData(key)) void reload();
+  }, [key, queryClient, reload]);
+  const listData = list.data;
+  const pendData = pend.data;
   const data = useMemo(() => (listData || pendData ? withFeed(joinTasks(listData ?? EMPTY_LIST, pendData ?? NO_PENDING), plans, tools) : null), [listData, pendData, plans, tools]);
   const [local, setLocal] = useState<TasksLocal>(emptyLocal);
 

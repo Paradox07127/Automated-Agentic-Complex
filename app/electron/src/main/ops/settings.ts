@@ -174,7 +174,7 @@ export function settingsOps(ctx: OpsContext): PageOps {
         return refusal('refused', e.message);
       }
       const task = saving.then(() => write(parsed)).then((r) => {
-        if (r.restart === 'backend') ctx.supervisor?.restartSoon(Object.keys(asked).filter((id) => rowById(id)?.restart === 'backend'));
+        if (r.restart === 'backend') ctx.supervisor?.restartSoon(Object.keys(asked).filter((id) => rowById(id)?.restart === 'backend'), ctx.surface === 'onboarding');
         return r;
       });
       // The page gets this save's failure from `task`; the next save waits for it but not on it.

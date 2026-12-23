@@ -4,7 +4,6 @@ import logging
 from pathlib import Path
 
 from fsutil import atomic_write_json, read_json
-from infra import config_file
 from infra.set_aside import load_json
 
 LOG = logging.getLogger(__name__)
@@ -36,8 +35,8 @@ class MotionEdits:
         """Sets character's new chooser as the user left her switches."""
         try:
             self._take_over(character, chooser.pack)
-        except (OSError, ValueError, config_file.ConfigUnreadable) as error:
-            LOG.warning("motion switches of %s stay in config.json: %r", character, error)
+        except (OSError, ValueError) as error:
+            LOG.warning("motion switches of %s not read from config.json: %r", character, error)
         chooser.set_action_switches(self._load(character)[0])
 
     def put(self, character, spatial, changes):
@@ -51,27 +50,14 @@ class MotionEdits:
         return refused
 
     def _take_over(self, character, pack):
-        """Moves what config.json held of her motion switches here, once: her action switches, and each chain switched off as
-        the action whose clips hold it, else by itself."""
-        def held(body):
-            return _object(_object(body.get("action_switches")).get(character)), \
-                _object(_object(body.get("motion_overrides")).get(character))
-
-        def move(body):
-            table, overrides = held(body)
-            switches = {i: on for i, on in table.items() if type(on) is bool}
-            for start in [c for c, on in _object(overrides.pop("chains", None)).items() if on is False]:
-                switches.update(dict.fromkeys([r["id"] for r in pack.actions if start in (r.get("clips") or ())] or [start], False))
-            saved, unread = self._load(character)
-            if unread:
-                raise ValueError("motion edits unread")
-            self._save(character, {**switches, **saved}, {}, pack)
-            _object(body.get("action_switches")).pop(character, None)
-            if not any(overrides.values()):
-                _object(body.get("motion_overrides")).pop(character, None)
-
-        if self.config is None or not Path(self.config).is_file():
+        """Copies what config.json held of her motion switches while she has no file here: her action switches, and each chain
+        switched off as the action whose clips hold it, else by itself."""
+        if self.config is None or not Path(self.config).is_file() or (self.folder / f"{character}.json").exists():
             return
-        table, overrides = held(read_json(self.config))
-        if table or "chains" in overrides:
-            config_file.update(self.config, move)
+        held = lambda key: _object(_object(body.get(key)).get(character))
+        body = read_json(self.config)
+        switches = {i: on for i, on in held("action_switches").items() if type(on) is bool}
+        for start in [c for c, on in _object(held("motion_overrides").get("chains")).items() if on is False]:
+            switches.update(dict.fromkeys([r["id"] for r in pack.actions if start in (r.get("clips") or ())] or [start], False))
+        if switches:
+            self._save(character, switches, {}, pack)

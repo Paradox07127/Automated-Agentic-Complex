@@ -1,7 +1,7 @@
 import { useId, useRef, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCompact } from './compact';
-import { useToggleClip } from './ToggleClip';
+import { useToggleClip } from './fx/ToggleClip';
 import styles from './Switch.module.css';
 
 export interface SwitchProps {

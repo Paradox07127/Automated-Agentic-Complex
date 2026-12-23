@@ -1,10 +1,5 @@
 /* A message's rich text: blocks, inline marks, code with its copy button, pictures and link cards, the streaming cursor,
    and the link confirm and picture lightbox they open. */
-@keyframes cell-fade {
-  from {
-    opacity: 0;
-  }
-}
 
 /* Rich text; also used by the task page's result and the desktop bubble, so colours follow the text colour. */
 .text {
@@ -218,7 +213,7 @@ code.kw {
   padding: 32px;
   background: color-mix(in srgb, var(--ef-popup-text) 78%, transparent);
   cursor: zoom-out;
-  animation: cell-fade var(--ef-dur-g-cell-in) var(--ef-ease-g-fade) both;
+  animation: var(--fade-in) var(--ef-dur-g-cell-in) var(--ef-ease-g-fade) both;
 }
 
 .lightbox:focus-visible {

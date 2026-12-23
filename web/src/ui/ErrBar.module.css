@@ -8,7 +8,7 @@
   background: var(--ef-raised);
   color: var(--ef-text-1);
   font: var(--ef-t-text);
-  animation: plate-in var(--ef-dur-g-cell-in) var(--ef-ease-g-fade) both;
+  animation: var(--fade-in) var(--ef-dur-g-cell-in) var(--ef-ease-g-fade) both;
 }
 
 .flag {
@@ -76,12 +76,6 @@
 
 .vh {
   composes: vh from './Parts.module.css';
-}
-
-@keyframes plate-in {
-  from {
-    opacity: 0;
-  }
 }
 
 @keyframes bar-flicker {

@@ -1,4 +1,4 @@
-"""What config.json held of a character's motion switches moves into her own file."""
+"""What config.json held of a character's motion switches is copied to her own file once."""
 import json
 from pathlib import Path
 import shutil
@@ -29,27 +29,21 @@ class MotionEditsTest(unittest.TestCase):
         spatial = SimpleNamespace(chooser=chooser, set_action_switches=chooser.set_action_switches)
         return MotionEdits(self.root / "edits").put("aster", spatial, changes)
 
-    def test_what_was_off_stays_off_once_and_everything_else_stays_in_the_config(self):
-        other = {"action_switches": {"cedar": {"nod": False}}, "motion_overrides": {"cedar": {"chains": {"x": False}}}}
-        pools = {"user.greet": [{"clip": "wave", "weight": 3}, {"clip": "crouch", "weight": 1}]}
-        self.config.write_text(json.dumps({
-            "mute": True, "action_switches": {**other["action_switches"], "aster": {"touch_tap": False, "react_wave": True}},
-            "motion_overrides": {**other["motion_overrides"], "aster": {
-                # no action holds `crouch`
-                "chains": {"shrug": False, "crouch": False, "nod": True}, "pools": pools, "blend_in": {}}}}),
-            encoding="utf-8")
+    def test_what_was_off_in_the_config_stays_off_until_the_user_switches_it_on(self):
+        saved = json.dumps({
+            "action_switches": {"cedar": {"nod": False}, "aster": {"touch_tap": False, "react_wave": True}},
+            # no action holds `crouch`
+            "motion_overrides": {"aster": {"chains": {"shrug": False, "crouch": False, "nod": True}, "pools": {}}}})
+        self.config.write_text(saved, encoding="utf-8")
         chooser = self.chooser()
         self.assertEqual({i for i, on in chooser.switches.items() if not on}, {"touch_tap", "idle_shrug", "idle_ghost", "crouch"})
         self.assertFalse(chooser.open("crouch"))
-        config = json.loads(self.config.read_text(encoding="utf-8"))
-        self.assertEqual(config["motion_overrides"].pop("aster"), {"pools": pools, "blend_in": {}})
-        self.assertEqual(config, {"mute": True, **other})
-        before = self.config.stat().st_mtime_ns
         again = self.chooser()
-        self.assertEqual((again.switches, self.config.stat().st_mtime_ns), (chooser.switches, before))
+        self.assertEqual(again.switches, chooser.switches)
         self.assertEqual(self.put(again, crouch=True), [])
         self.assertTrue(again.open("crouch"))
         self.assertNotIn("crouch", self.chooser().switches)
+        self.assertEqual(self.config.read_text(encoding="utf-8"), saved)
 
     def test_a_motion_her_package_lacks_for_a_while_comes_back_switched_off(self):
         chooser = self.chooser()
@@ -70,13 +64,12 @@ class MotionEditsTest(unittest.TestCase):
             {"id": i, "section": "touch", "clips": None} for i in ("look_cursor", "drag_sway")))
         self.assertFalse({"look_cursor", "drag_sway"} & self.chooser().switches.keys())
 
-    def test_a_config_that_does_not_read_costs_nothing_kept(self):
-        chooser = self.chooser()
-        self.assertEqual(self.put(chooser, touch_tap=False), [])
+    def test_a_config_that_does_not_read_is_read_at_the_next_start(self):
         self.config.write_text("{", encoding="utf-8")
         with self.assertLogs("motion.edits", "WARNING"):
-            self.assertFalse(self.chooser().switches["touch_tap"])
-        self.assertEqual(self.config.read_text(encoding="utf-8"), "{")
+            self.assertTrue(self.chooser().switches["touch_tap"])
+        self.config.write_text(json.dumps({"action_switches": {"aster": {"touch_tap": False}}}), encoding="utf-8")
+        self.assertFalse(self.chooser().switches["touch_tap"])
 
 
 if __name__ == "__main__":

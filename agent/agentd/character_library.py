@@ -400,6 +400,10 @@ class Package:
         """The JSON document name without the overlay's."""
         return read_json(PackagePath(self.root._archive, None) / name)
 
+    def added(self, name):
+        """Whether the overlay holds the file name."""
+        return self.root.joinpath(name)._file() is not None
+
     def chain_edits(self):
         """[(clip, field, value)] of the CHAIN_LINKS the user's edits changed; an import adds its clips without any."""
         if not (self.root / MOTION_MAP)._file(): return []

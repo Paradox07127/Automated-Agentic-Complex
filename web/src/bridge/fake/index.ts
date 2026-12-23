@@ -15,7 +15,7 @@ import type {
   Surface,
   Unsubscribe,
 } from '../protocol';
-import type { CharacterExpression } from '../character';
+import type { CharacterExpression, ExportItem } from '../character';
 import type { MockRoute } from '../../mock/types';
 import { chatRoutes } from '../../mock/chat';
 import { componentsInUse } from '../../mock/components';
@@ -31,7 +31,7 @@ import { demoNative, demoPlugins, forgetModels } from '../../mock/settings';
 import { pluginsBody, USER_PLUGIN, userPluginStore } from '../../mock/plugins';
 import { pluginState } from '../../shell/plugins';
 import { pinClock } from '../clock';
-import { hashQuery } from '../../ui/pageQuery';
+import { hashQuery, pageAsks } from '../../ui/pageQuery';
 import { BRIDGE_OPS, opsOfKind, opsOn, SURFACE_CAPABILITIES } from '../../../../protocol/ui-bridge/ops.mts';
 import { createDispatcher } from './agentd';
 import { fakeCharacterImport } from './characterImport';
@@ -175,6 +175,7 @@ function runtimeSnapshot(
     services,
     installs: {},
     restarting: [],
+    restart_waits: [],
     update: fakeUpdate(),
   };
 }
@@ -196,6 +197,10 @@ const art = (id: string, file: string) => (DEMO_ART ? { [file]: `characters/${id
 const thumb = (id: string, look: string) => (DEMO_ART ? { thumb: `characters/${id}/looks/${look}.png` } : {});
 
 export { guideDemo } from './guideDemo';
+
+const EXPORT_SAMPLE: ExportItem[] = [
+  { kind: 'motion', id: 'generated_wave', name: '挥手致意' }, { kind: 'dance', id: 'mmd_jile', name: '极乐净土' }, { kind: 'music', id: 'mmd_jile', name: '极乐净土' },
+];
 
 export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge {
   const still = opts.still ?? hashQuery().get('still') === '1';
@@ -293,12 +298,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     capabilities: { ...nativeCapabilities(opts.surface), ...opts.capabilities },
     onLanguage: (cb) => cb('zh-Hans'),
     app: {
-      // `source=dev`: the app runs a dirty dev deployment.
       info: async () => ({
-        version: FAKE_RUNNING.version, buildGit: 'fake', os: 'macOS 26.1.0', cores: 10,
-        ...(hashQuery().get('source') === 'dev'
-          ? { source: 'dev', build: '', devCommit: '09c8967d0a1b2c3d4e5f60718293a4b5c6d7e8f9', devDirty: true }
-          : { source: 'bundle', build: FAKE_RUNNING.build, devCommit: '', devDirty: false }),
+        version: FAKE_RUNNING.version, build: FAKE_RUNNING.build, buildGit: 'fake', os: 'macOS 26.1.0', cores: 10,
         hookInstallSteps: FAKE_HOOK_INSTALL_STEPS.map((s) => ({ ...s })),
       }),
       action: done,
@@ -337,7 +338,12 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     settings: {
       // The demo copy of the native schema; `plugins=` turns plug-ins on.
       schema: async () => Object.values((await demoNative()).rows),
-      read: async () => ({ saved: { ...(await demoNative()).saved, ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }, statuses: {}, statusActions: {} }),
+      read: async () => {
+        const asked = pageAsks('settings', 'state') ?? pageAsks('features', 'state');
+        if (asked === 'loading') return new Promise<never>(() => {});
+        if (asked === 'error') throw Object.assign(new Error('config_unreadable'), { code: 'config_unreadable' });
+        return { saved: { ...(await demoNative()).saved, ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }, statuses: {}, statusActions: {} };
+      },
       save: async (changes) => {
         Object.assign(saved, changes);
         // 跟随系统 reads the browser's languages.
@@ -431,7 +437,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       },
     },
     character: {
-      list: async () => [...CHARACTERS.filter((c) => !removed.has(c.id)).map((c) => ({
+      list: async () => pageAsks('character', 'state') === 'loading' ? new Promise<never>(() => {}) : [...CHARACTERS.filter((c) => !removed.has(c.id)).map((c) => ({
         ...c, version: FAKE_VERSIONS[c.id], bytes: FAKE_BYTES[c.id], ...PACKAGE_FACTS[c.id], gender: GENDERS[c.id], active: c.id === character, voice: !NO_VOICE.has(c.id), stage: c.id === 'si',
         ...art(c.id, 'head'), ...art(c.id, 'portrait'),
         appearances: [...(CHARACTER_LOOKS[c.id] ?? []).map((l) => ({ ...l, ...(l.kind === 'imported' ? { warnings: [] } : {}), ...thumb(c.id, l.id) })), ...outfit.looks(c.id)],
@@ -458,7 +464,12 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         }
         return { ok: true };
       },
-      exportPackage: async (id) => ({ ok: true, file: `/Users/demo/Downloads/${id}-${FAKE_VERSIONS[id] ?? ''}.acchar`, stripped: outfit.looks(id).length }),
+      exportContents: async (id) => {
+        const moves = id !== character ? [] : [...EXPORT_SAMPLE, ...imports.actions().map((a) => ({ kind: a.id.startsWith('mmd_') ? 'dance' as const : 'motion' as const, id: a.id, name: a.label }))];
+        const looks = [...CHARACTER_LOOKS[id] ?? [], ...outfit.looks(id)].filter((l) => l.kind === 'imported').map((l) => ({ kind: 'outfit' as const, id: l.id, name: l.name }));
+        return { ok: true, items: [...looks, ...moves], voice: true };
+      },
+      exportPackage: async (id) => ({ ok: true, file: `/Users/demo/Downloads/${id}-${FAKE_VERSIONS[id] ?? ''}.acchar` }),
       ...imports.motions,
       ...outfit.ops,
       importOutfit: () => imports.progressed('outfit', 'SummerMod', 400, outfit.ops.importOutfit).catch(busyFailure),

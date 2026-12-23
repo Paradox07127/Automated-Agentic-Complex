@@ -4,7 +4,7 @@ import { gameClips } from '../design/gameClips.generated';
 import { isKitGlyph, KitGlyph, type KitGlyphName } from './game/KitGlyph';
 import { Icon, type IconName } from './Icon';
 import { stepTab } from './overlay';
-import { startClip } from './ToggleClip';
+import { startClip } from './fx/ToggleClip';
 import styles from './Tabs.module.css';
 
 export interface TabsProps {

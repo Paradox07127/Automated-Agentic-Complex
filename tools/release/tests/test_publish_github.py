@@ -14,8 +14,10 @@ NOTES = '<!-- mail: 新 | New -->\n<!-- lang:zh -->\n- 一\n<!-- lang:en -->\n- 
 
 
 class PublishGithubTests(unittest.TestCase):
-    def releases(self, root, channel):
-        path = Path(root) / channel; path.mkdir()
+    def releases(self, root, channel, commit='c' * 40, publish=True, **receipt):
+        """<root>/<channel>/releases, a release.py or package_windows.py output's, beside its receipt."""
+        path = Path(root) / channel / 'releases'; path.mkdir(parents=True)
+        (path.parent / 'release-receipt.json').write_text(json.dumps(dict(commit=commit, publish=publish, **receipt)), encoding='utf-8')
         for name in (f'releases.{channel}.json', f'assets.{channel}.json', f'AgenticComplex-{VERSION}-{channel}-full.nupkg'):
             (path / name).write_text('{}', encoding='utf-8')
         return path
@@ -29,10 +31,12 @@ class PublishGithubTests(unittest.TestCase):
     def test_each_platform_uploads_under_one_tag_into_one_merged_draft_and_not_a_prerelease(self):
         with tempfile.TemporaryDirectory() as tmp:
             win, mac = self.releases(tmp, 'win-x64-stable'), self.releases(tmp, 'osx-arm64-stable')
-            run = mock.Mock(return_value=subprocess.CompletedProcess([], 0))
+            run = mock.Mock(return_value=subprocess.CompletedProcess([], 0, stdout=''))
             with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
                 publish_github.publish(VERSION, [win, mac], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run)
-            for call in run.call_args_list[:2]:
+            uploads = [call for call in run.call_args_list if call.args[0][0] == '/tools/vpk']
+            self.assertEqual(len(uploads), 2)
+            for call in uploads:
                 self.assertIn('--merge', call.args[0])
                 self.assertEqual(call.args[0][call.args[0].index('--tag') + 1], 'v' + VERSION)
             for call in run.call_args_list:
@@ -47,7 +51,7 @@ class PublishGithubTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             win = self.releases(tmp, 'win-x64-stable'); notes = Path(tmp) / 'notes.md'; notes.write_text(NOTES, encoding='utf-8')
             (Path(tmp) / 'Agentic Complex.dmg').write_bytes(b'dmg')
-            run = mock.Mock(return_value=subprocess.CompletedProcess([], 0))
+            run = mock.Mock(return_value=subprocess.CompletedProcess([], 0, stdout=''))
             with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
                 publish_github.publish(VERSION, [win], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run,
                                        dmg=Path(tmp) / 'Agentic Complex.dmg', notes=notes, title='Agentic Complex 0.3', publish=True)
@@ -72,14 +76,18 @@ class PublishGithubTests(unittest.TestCase):
                 return subprocess.CompletedProcess(command, 0, stdout='\n'.join(assets))
             mac, win, none = (Path(tmp) / name for name in ('mac', 'win', 'none'))
             for output, name, platform in ((mac, 'osx-arm64-stable', 'macos-arm64'), (win, 'win-x64-stable', 'windows-x64')):
-                output.mkdir(); self.releases(output, name); self.component(output / 'components', 'harness.pi', platform)
-                (output / f'components/harness.pi-1.0-{platform}.tar.gz').write_bytes(b'x')
-            none.mkdir(); self.releases(none, 'osx-arm64-stable')
+                self.releases(output, name); self.component(output / name / 'components', 'harness.pi', platform)
+                (output / name / f'components/harness.pi-1.0-{platform}.tar.gz').write_bytes(b'x')
+            self.releases(none, 'osx-arm64-stable')
             mocap = self.component(Path(tmp) / 'mocap'); (mocap.parent / 'service.mocap-1.0-macos-arm64.tar.gz').write_bytes(b'x')
             with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
                 for releases, components in ((mac / 'osx-arm64-stable', [mocap]), (win / 'win-x64-stable', []), (none / 'osx-arm64-stable', [])):
-                    publish_github.publish(VERSION, [releases], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'),
+                    publish_github.publish(VERSION, [releases / 'releases'], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'),
                                            run=run, components=components)
+                before, other = dict(assets), self.releases(tmp, 'win-x64-stable', commit='d' * 40)
+                with self.assertRaisesRegex(ValueError, 'both platforms publish one commit'):
+                    publish_github.publish(VERSION, [other], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run)
+            self.assertEqual(assets, before)
             listed = json.loads(assets['components-index.json'])['components']
             self.assertEqual({(entry['id'], entry['platform']) for entry in listed},
                              {('harness.pi', 'macos-arm64'), ('harness.pi', 'windows-x64'), ('service.mocap', 'macos-arm64')})
@@ -94,7 +102,7 @@ class PublishGithubTests(unittest.TestCase):
             def run(command, **kwargs):
                 if command[:3] == ['gh', 'release', 'upload']:
                     uploaded[Path(command[4]).name] = Path(command[4]).read_text(encoding='utf-8')
-                return subprocess.CompletedProcess(command, 0)
+                return subprocess.CompletedProcess(command, 0, stdout='')
             with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
                 for path in (win, mac):
                     publish_github.publish(VERSION, [path], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run)
@@ -123,6 +131,17 @@ class PublishGithubTests(unittest.TestCase):
                 with self.subTest(missing=missing.name), mock.patch.dict('os.environ', {'VPK_TOKEN': 't'}), \
                         self.assertRaisesRegex(FileNotFoundError, missing.name):
                     publish_github.publish(VERSION, [mac], vpk=Path('/tools/vpk'), run=run, dmg=dmg, components=[entry])
+                run.assert_not_called()
+
+    def test_a_local_or_trial_package_or_packages_of_two_commits_upload_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            mac, other = self.releases(tmp, 'osx-arm64-stable'), self.releases(tmp, 'win-x64-stable', commit='d' * 40)
+            local = self.releases(Path(tmp) / 'local', 'osx-arm64-stable', publish=False)
+            trial = self.releases(Path(tmp) / 'trial', 'win-x64-stable', publish=False, trial=True)
+            for releases, reason in (([mac, other], 'different commits'), ([local], 'is a local package'), ([mac, trial], 'is a trial package')):
+                run = mock.Mock()
+                with self.subTest(reason), mock.patch.dict('os.environ', {'VPK_TOKEN': 't'}), self.assertRaisesRegex(ValueError, reason):
+                    publish_github.publish(VERSION, releases, vpk=Path('/tools/vpk'), run=run)
                 run.assert_not_called()
 
     def test_stable_and_beta_releases_in_one_publish_upload_nothing(self):

@@ -63,17 +63,3 @@ enum Apps {
         return info.kp_eproc.e_ppid
     }
 }
-
-enum Processes {
-    /// Processes that are gone, or that this helper may not read, are left out.
-    static func usage(_ params: [String: Any]) -> Outcome {
-        var seen = Set<Int>()
-        var usage: [[String: Any]] = []
-        for value in params["pids"] as! [Any] {
-            guard let pid = JSON.int(value), pid <= Int(Int32.max), seen.insert(pid).inserted else { continue }
-            guard let (cpu, _) = SystemUsage.rusage(Int32(pid)) else { continue }
-            usage.append(["pid": pid, "cpu_time_ns": Int(cpu)])
-        }
-        return .success(["usage": usage])
-    }
-}

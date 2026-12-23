@@ -132,7 +132,7 @@ export async function loadPending(on: PendingReads): Promise<PendingBase> {
 /** The one cache entry for the pending approvals and questions; the task page and the shell read it. */
 export const PENDING_KEY = ['tasks-pending'] as const;
 
-export function usePending(enabled = true) {
+export function usePending() {
   const plugins = usePlugins();
   const on: PendingReads = {
     approvals: plugins.personal_agent || plugins.coding_sessions || plugins.external_access,
@@ -141,7 +141,7 @@ export function usePending(enabled = true) {
   return useQuery({
     queryKey: [...PENDING_KEY, on.approvals, on.interactions],
     queryFn: () => loadPending(on),
-    enabled: enabled && (on.approvals || on.interactions),
+    enabled: on.approvals || on.interactions,
     staleTime: Number.POSITIVE_INFINITY,
   });
 }

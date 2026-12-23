@@ -14,14 +14,8 @@ const ON: TimelinePolicy = { allowActions: true, allowWindowText: true, allowTyp
 
 type Answer = FakeAnswer | ((params: Record<string, unknown>) => FakeAnswer | Promise<FakeAnswer>);
 
-const FULL = 'window "notes.txt"\n  button "Save"';
-const tree = (mode: string, id: string, text = mode === 'no_change' ? '' : `${mode} ${id}`) =>
-  ok({ matched: true, tree_id: id, mode, text, lines: 1, truncated: false, secure: false });
-/** The helper's answers: a full tree without `previous`, else a diff whose id counts up. */
-function trees() {
-  let n = 0;
-  return (p: Record<string, unknown>) => (p.previous === undefined ? tree('full', `t${++n}`, FULL) : tree('diff', `t${++n}`));
-}
+const FULL = '0 window notes.txt\n\t1 button Save';
+const tree = (text: string, over: Record<string, unknown> = {}) => ok({ matched: true, text, truncated: false, secure: false, ...over });
 
 /** The helper's `ax_element` of TextEdit's Save button. */
 const button = { role: 'AXButton', subrole: null, label: 'Save', value_length: null, window_title: 'notes.txt' };
@@ -44,7 +38,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
   const requests: [string, Record<string, unknown>][] = [];
   const posts: TimelineRecord[][] = [];
   const logs: string[] = [];
-  const helper: Record<string, Answer> = { 'input.actions': (p) => ok({ watching: p.enabled }), 'ax.window_tree': trees(), ...o.helper };
+  const helper: Record<string, Answer> = { 'input.actions': (p) => ok({ watching: p.enabled }), 'ax.window_tree': tree(FULL), ...o.helper };
   const ports: TimelinePorts = {
     helper: {
       request: async (op, params = {}) => {
@@ -189,7 +183,7 @@ test('allowWindowText off: the window and the click are recorded and no tree is 
 test('a tree read that returns after a switch to a blocked tab in the same window is not posted under the allowed tab', async () => {
   const SAFARI = { app: 'Safari', bundleId: 'com.apple.Safari', pid: 702, windowId: 640, title: 'Docs', urlHost: 'docs.example' };
   const pending = later<FakeAnswer>();
-  const answers: (FakeAnswer | Promise<FakeAnswer>)[] = [tree('full', 't1', FULL), pending.promise];
+  const answers: (FakeAnswer | Promise<FakeAnswer>)[] = [tree(FULL), pending.promise];
   const t = setup({ helper: { 'ax.window_tree': () => answers.shift()! },
     blacklist: parseBlacklist({ mode: 'deny', domains: ['bank.example'] }) });
   await t.start(attentionSample({ front: SAFARI }));
@@ -198,7 +192,7 @@ test('a tree read that returns after a switch to a blocked tab in the same windo
   await t.run(300);
   assert.equal(t.ops('ax.window_tree').length, 2);
   t.show(attentionSample({ front: { ...SAFARI, title: 'Account', urlHost: 'bank.example' } }));
-  pending.resolve(tree('diff', 't2', 'MARKER balance'));
+  pending.resolve(tree('MARKER balance'));
   await t.run(5000);
   assert.deepEqual(t.records().filter((r) => r.tree?.text.includes('MARKER')).map((r) => r.url_host), []);
   assert.deepEqual(t.records().map((r) => [r.kind, r.url_host, r.tree?.mode ?? null]), [['window', 'docs.example', 'full'],
@@ -219,7 +213,7 @@ test('an action whose own window is not the sampled one is not recorded and read
 
 test('a tree is kept only when a sample after the read still shows its window without secure input', async () => {
   const pending = [later<FakeAnswer>(), later<FakeAnswer>()];
-  const answers: (FakeAnswer | Promise<FakeAnswer>)[] = [tree('full', 't1', FULL), pending[0]!.promise, pending[1]!.promise];
+  const answers: (FakeAnswer | Promise<FakeAnswer>)[] = [tree(FULL), pending[0]!.promise, pending[1]!.promise];
   const t = setup({ helper: { 'ax.window_tree': () => answers.shift()! } });
   await t.start();
   await t.run(1000);
@@ -227,7 +221,7 @@ test('a tree is kept only when a sample after the read still shows its window wi
   await t.run(300);
   assert.equal(t.ops('ax.window_tree').length, 2);
   t.show(attentionSample({ secureInput: true }));
-  pending[0]!.resolve(tree('diff', 't2', 'MARKER typed'));
+  pending[0]!.resolve(tree('MARKER typed'));
   await t.run(5000);
   t.show(attentionSample());
   t.act('click');
@@ -235,7 +229,7 @@ test('a tree is kept only when a sample after the read still shows its window wi
   assert.equal(t.ops('ax.window_tree').length, 3);
   t.show(attentionSample({ secureInput: true }));
   t.show(attentionSample());
-  pending[1]!.resolve(tree('diff', 't3', 'MARKER again'));
+  pending[1]!.resolve(tree('MARKER again'));
   await t.run(5000);
   assert.deepEqual(t.records().map((r) => [r.kind, r.tree?.text ?? null]), [['window', FULL], ['click', null], ['click', null]],
     'secure input after the click, during the read or after it keeps the tree out');
@@ -277,7 +271,7 @@ test('records queued while share_actions is on are dropped when it turns off', a
 
 test('a tree answer that comes after the window changed is dropped; its click goes without one', async () => {
   const pending = later<FakeAnswer>();
-  const answers: (FakeAnswer | Promise<FakeAnswer>)[] = [tree('full', 't1', FULL), pending.promise, tree('full', 'n1', 'notes tree')];
+  const answers: (FakeAnswer | Promise<FakeAnswer>)[] = [tree(FULL), pending.promise, tree('notes tree')];
   const t = setup({ helper: { 'ax.window_tree': () => answers.shift()! } });
   await t.start();
   await t.run(1000);
@@ -286,10 +280,34 @@ test('a tree answer that comes after the window changed is dropped; its click go
   t.show(attentionSample({ front: NOTES }));
   await settle(20);
   assert.equal(t.ops('ax.window_tree').length, 2, 'the new window waits for the read in flight');
-  pending.resolve(tree('diff', 't2'));
+  pending.resolve(tree('0 window late'));
   await settle(20);
   assert.deepEqual(t.ops('ax.window_tree').at(-1), { pid: 800 });
   await t.run(5000);
   assert.deepEqual(t.records().map((r) => [r.kind, r.app, r.tree?.text ?? null]), [['window', 'TextEdit', FULL], ['click', 'TextEdit', null],
     ['window', 'Notes', 'notes tree']]);
+});
+
+test('an action carries only the lines its window did not show before, wherever they moved; the lines count as shown once agentd took them', async () => {
+  let status = 200;
+  const now = (text: string, over = {}) => { t.helper['ax.window_tree'] = tree(text, over); };
+  const click = async () => { t.act('click'); await t.run(8000); return t.records().at(-1)!.tree; };
+  const t = setup({ post: async () => status });
+  await t.start();
+  await t.run(6000);
+  const moved = '0 window notes.txt\n\t1 button New\n\t2 button Save';
+  now(moved);
+  assert.deepEqual(await click(), { mode: 'diff', text: '+\t1 button New' });
+  const reads = t.ops('ax.window_tree').length;
+  assert.equal(await click(), null);
+  assert.equal(t.ops('ax.window_tree').length, reads + 2, 'what the click started may still be changing: read once more');
+  now(`${moved}\n\t3 button Cut`, { truncated: true });
+  assert.deepEqual(await click(), { mode: 'diff', text: '+\t3 button Cut' });
+  assert.equal((await click())?.mode, 'full', 'a cut tree is no base');
+  now(moved);
+  assert.equal((await click())?.mode, 'full');
+  status = 400;
+  now(`${moved}\n\t3 button Lost`);
+  await click();
+  assert.equal((await click())?.mode, 'full', 'agentd refused the tree before');
 });

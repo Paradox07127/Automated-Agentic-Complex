@@ -14,13 +14,13 @@ import { fromRuntimePublic, isAgentdTask, runFailure, type PlanStep, type Task, 
 import type { FeedPlan } from './model';
 
 /** The first page of tasks and deliveries, then every other page in the background; `data` is the first page with the later pages last read after it, `key` the first's query key. */
-export function useTasksList(enabled: boolean) {
+export function useTasksList() {
   const qc = useQueryClient();
   const plugins = usePlugins();
   const on = { sessions: plugins.coding_sessions, agent: plugins.personal_agent };
   const page = tasksPage(on);
   const key = useMemo(() => page.queryKey, [on.sessions, on.agent]);
-  const first = useQuery({ ...page, enabled, staleTime: Number.POSITIVE_INFINITY });
+  const first = useQuery({ ...page, staleTime: Number.POSITIVE_INFINITY });
   const more = first.data != null && (first.data.next.tasks != null || first.data.next.deliveries != null);
   const rest = useQuery({
     queryKey: [...key, 'rest'],
@@ -31,7 +31,7 @@ export function useTasksList(enabled: boolean) {
       const head = qc.getQueryData<TasksListPage>(key);
       return head ? loadRestOfList(head) : Promise.reject(new Error(i18next.t('tasks:data.noFirstPage')));
     },
-    enabled: enabled && more,
+    enabled: more,
     staleTime: Number.POSITIVE_INFINITY,
   });
   const joined = more ? rest.data : undefined;

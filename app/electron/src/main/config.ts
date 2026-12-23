@@ -8,7 +8,7 @@ import {
 import { configStore } from './config-store.ts';
 import { readCatalogDocument, readCatalogEntry } from './catalog.ts';
 import { appendLog } from './log.ts';
-import { defaultDirs, rendererNeedsVulkanFrame, shellPlatform } from './platform/index.ts';
+import { defaultDirs, shellPlatform, traits } from './platform/index.ts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 export const DEFAULT_SUPPORT_DIR = defaultDirs().supportDir;
@@ -51,7 +51,7 @@ export function readCatalog(path: string, platform: ShellPlatform): Catalog | nu
     try {
       const { package: pkg, json } = readCatalogEntry(doc.root, entry);
       const { id, name, renderEnabled, nativeBundle } = characterDefinitionFromObject(json, entry.id);
-      if (!rendererNeedsVulkanFrame(platform) || !renderEnabled) return [{ id, name, renderEnabled }];
+      if (!traits(platform).rendererNeedsVulkanFrame || !renderEnabled) return [{ id, name, renderEnabled }];
       if (nativeBundle === null) throw new CatalogError('missing_base_component');
       // efw checks the frame table itself (exit 78), so a missing one fails only this character's renderer.
       return [{ id, name, renderEnabled: parseVulkanFrame(pkg.read(nativeBundle).toString('utf8'), id) !== null }];

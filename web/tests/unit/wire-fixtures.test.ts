@@ -21,7 +21,7 @@ const resolved = (_key: string, node: unknown): unknown => {
 const schema = (name: string) => JSON.parse(readFileSync(new URL(name, SCHEMAS), 'utf8'), resolved) as Schema;
 const PARAMS: Record<string, string> = { conversation_id: C1, task_id: 'task-hostlink', date: '2026-11-04', fact_id: F1, episode_id: String(WIRE_EPISODES[0]!.id) };
 // The fake's bodies here predate the schema.
-const DRIFTED = ['GET /agent/runs', 'GET /agent/scopes', 'GET /live/state', 'GET /play/blackjack', 'GET /sessions'];
+const DRIFTED = ['GET /agent/scopes', 'GET /live/state', 'GET /play/blackjack'];
 
 afterEach(() => vi.unstubAllGlobals());
 

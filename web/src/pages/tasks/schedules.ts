@@ -10,7 +10,6 @@ import { localMidnight } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { fromSchedule, weekdayLabel, type Schedule, type ScheduleTrigger, type WireSchedule } from '../../domain/schedules';
 import i18next from '../../i18n';
-import type { DemoState } from '../../shell/demo';
 import { toast } from '../../shell/toast';
 
 /** Her proposal, still waiting for the user. */
@@ -35,12 +34,11 @@ function scheduleErrMsg(e: unknown): string {
   return i18next.t('tasks:schedules.failedRetry');
 }
 
-export function useSchedules(state: DemoState | null, enabled: boolean) {
+export function useSchedules(enabled: boolean) {
   return useQuery<Schedule[], Error>({
-    queryKey: ['schedules', state],
-    enabled: enabled && state !== 'loading',
+    queryKey: ['schedules'],
+    enabled,
     queryFn: async () => {
-      if (state === 'empty') return [];
       const res = await get<SchedulesResponse>('/schedules').catch((e: unknown) => {
         throw new Error(scheduleErrMsg(e), { cause: e });
       });

@@ -1,15 +1,13 @@
 import { useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../../design/gameClips.generated';
-import { pickTracks, useGameClip } from '../../ui';
+import { useGameClip } from '../../ui';
 import { YouPlate } from '../../ui/game';
 import styles from './Index.module.css';
 
-const GROUPS_IN = pickTracks(gameClips.wikiGroupIn, ['groups']);
-
 export function LeftCol({ label, children }: { label: string; children: ReactNode }) {
   const ref = useRef<HTMLElement>(null);
-  useGameClip(GROUPS_IN, ref, { autoplay: true });
+  useGameClip(gameClips.wikiGroupIn, ref, { autoplay: true });
   return (
     <nav ref={ref} className={styles.lcol} data-g="groups" aria-label={label}>
       {children}

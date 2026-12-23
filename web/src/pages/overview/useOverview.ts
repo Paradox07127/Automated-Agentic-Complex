@@ -3,7 +3,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
 import { appNow } from '../../bridge/clock';
 import { dayKey } from '../../domain';
-import type { DemoState } from '../../shell/demo';
 import { overviewOf, readSnapshot } from './load';
 import { DIAG_STATE_KEY } from '../../data/diag';
 import { useKeptError } from '../../data/keptError';
@@ -15,12 +14,12 @@ const briefChanged = (e: { event: string; data: string }) =>
   e.event === 'commitment' || e.event === 'delivery' || (e.event === 'task' && ['succeeded', 'failed'].includes((JSON.parse(e.data) as { state?: string }).state ?? ''));
 
 /**
- * `/agent/snapshot`, read again on the feed's events. `on`: a plug-in that owns some of it runs; `state` is the page's URL demo.
+ * `/agent/snapshot`, read again on the feed's events. `on`: a plug-in that owns some of it runs.
  */
-export function useOverview(state: DemoState | null, on: boolean) {
+export function useOverview(on: boolean) {
   const client = useQueryClient();
   // A page that mounts reads it again: an approval in a cached one may be settled or expired.
-  const q = useKeptError(useQuery({ queryKey: ['overview', 'snapshot'], queryFn: readSnapshot, enabled: state !== 'loading' && on, staleTime: Number.POSITIVE_INFINITY, refetchOnMount: 'always' }));
+  const q = useKeptError(useQuery({ queryKey: ['overview', 'snapshot'], queryFn: readSnapshot, enabled: on, staleTime: Number.POSITIVE_INFINITY, refetchOnMount: 'always' }));
 
   const live = on && q.data !== undefined;
   useEffect(() => {
@@ -62,9 +61,6 @@ export function useOverview(state: DemoState | null, on: boolean) {
 
   // A disabled query still returns what it cached while it was on.
   const read = on ? q.data : undefined;
-  const data = useMemo(() => {
-    const s = overviewOf(read);
-    return state === 'empty' ? { ...s, pending: [], tasks: [], deliveries: [], reminders: [] } : s;
-  }, [read, state]);
+  const data = useMemo(() => overviewOf(read), [read]);
   return { q, data };
 }
