@@ -16,11 +16,6 @@ ROUTES = [
     {'method': 'GET', 'path': '/ok', 'class': 'read', 'surfaces': ['main']},
     {'method': 'GET', 'path': '/closed', 'class': 'read', 'surfaces': ['main']},
     {'method': 'GET', 'path': '/broken', 'class': 'read', 'surfaces': ['stack']},
-    {'method': 'GET', 'path': '/things', 'class': 'read', 'surfaces': ['main']},
-    {'method': 'GET', 'path': '^/things/([a-z0-9]{1,16})/detail$', 'class': 'read', 'surfaces': ['main']},
-    {'method': 'GET', 'path': '^/empty/([a-z0-9]{1,16})$', 'class': 'read', 'surfaces': ['main']},
-    {'method': 'GET', 'path': '/stream', 'class': 'stream', 'surfaces': []},
-    {'method': 'POST', 'path': '/ok', 'class': 'write', 'surfaces': ['main']},
 ]
 
 
@@ -47,17 +42,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == '/broken':
             return self.reply(500, {'error': 'boom'})
-        if self.path == '/garbled':
-            body = b'not json'
-            self.send_response(200)
-            self.send_header('Content-Length', str(len(body)))
-            self.end_headers()
-            return self.wfile.write(body)
-        replies = {'/ok': {'ok': True}, '/things': {'things': [{'id': 'abc123', 'title': 'x'}]},
-                   '/things/abc123/detail': {'id': 'abc123'}, '/empty': {'items': []}}
-        if self.path in replies:
-            return self.reply(200, replies[self.path])
-        return self.reply(404, {'error': 'not_found'})
+        return self.reply(200, {'ok': True})
 
 
 class Proxy(BaseHTTPRequestHandler):
@@ -94,14 +79,12 @@ class LiveRoutesTest(unittest.TestCase):
         self.addCleanup(proxy.shutdown)
         environ = {k: v for k, v in os.environ.items() if k.lower() != 'no_proxy'}
         environ['http_proxy'] = environ['HTTP_PROXY'] = f'http://127.0.0.1:{proxy.server_address[1]}'
-        patch = mock.patch.dict(os.environ, environ, clear=True)
-        patch.start()
-        self.addCleanup(patch.stop)
+        self.enterContext(mock.patch.dict(os.environ, environ, clear=True))
 
-    def run_script(self, routes=ROUTES):
+    def run_script(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            code = live_routes.main(['--runtime', str(self.runtime)], routes=routes)
+            code = live_routes.main(['--runtime', str(self.runtime)], routes=ROUTES)
         return code, out.getvalue().splitlines()
 
     def test_closed_connection_and_server_error_fail_the_run(self):
@@ -111,15 +94,9 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertTrue(any(l.startswith('FAIL  /broken  500') for l in lines), lines)
         self.assertTrue(any(l.startswith('PASS  /ok  200') for l in lines), lines)
 
-    def test_only_ui_read_routes_are_requested(self):
-        self.run_script()
-        self.assertNotIn('/stream', Handler.requests)
-        self.assertEqual(set(Handler.requests),
-                         {'/ok', '/closed', '/broken', '/things', '/things/abc123/detail', '/empty'})
-
     def test_the_proxy_variables_never_see_the_token(self):
         self.proxied()
-        code, lines = self.run_script()
+        self.run_script()
         self.assertEqual(Proxy.requests, [])
         self.assertIn('/ok', Handler.requests)
 

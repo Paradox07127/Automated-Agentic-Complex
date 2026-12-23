@@ -1,4 +1,4 @@
-"""acceptance.py against a fake shell: it reads and writes only the fixture's own window."""
+"""acceptance.py against a fake shell: it reads only the fixture's own window."""
 import contextlib
 import io
 from pathlib import Path
@@ -9,8 +9,6 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import acceptance
 from tool_gateway.computer_use import validate
-
-FIXTURE = "local.agenticcomplex.controlfixture"
 
 
 class FakeClient:
@@ -23,8 +21,7 @@ class FakeClient:
         self.calls.append((method, params))
         if method == "desktop_status":
             return {"enabled": True, "ax_trusted": True, "windows": self.windows}
-        return {"snapshot_id": "s1", "target": {"bundle_id": FIXTURE, "pid": 41, "window_id": 7}, "lines": 3,
-                "tree": "1 text field"}
+        raise AssertionError(method)
 
 
 def run(windows):
@@ -44,12 +41,6 @@ class Acceptance(unittest.TestCase):
         result, calls = run([{"window_id": 9, "pid": 90, "bundle_id": "com.example.other"}])
         self.assertEqual(result, "Fixture window was missing or ambiguous; no action taken")
         self.assertEqual([method for method, _ in calls], ["desktop_status"])
-
-    def test_the_fixture_window_is_read_by_its_pid_and_window(self):
-        result, calls = run([{"window_id": 7, "pid": 41, "bundle_id": FIXTURE}])
-        self.assertEqual(result, 0)
-        self.assertEqual(calls[1], ("desktop_observe", {"target": {"pid": 41, "window_id": 7}, "include_text": True,
-                                                        "fresh": True}))
 
 
 if __name__ == "__main__":

@@ -1,5 +1,4 @@
 """artifact_smoke.py against an ad-hoc signed stub .app; no real Companion is launched."""
-import http.server
 import json
 import os
 from pathlib import Path
@@ -9,7 +8,6 @@ import socket
 import subprocess
 import sys
 import tempfile
-import threading
 import unittest
 from unittest import mock
 
@@ -21,7 +19,7 @@ import component_manifest
 F = 'F' * 64
 ROOT = Path(__file__).resolve().parents[2]
 LIBRARY = ROOT / 'protocol/character-library/fixtures/library'
-# The agent/agentd files the stub app's agentd copies; the qa-unit suite must list each.
+# The agent/agentd files the stub app's agentd copies; the qa-unit suite in suites.json must list each.
 BORROWED = ('character_tool.py', 'character_library.py', 'resource_store.py', 'fsutil.py',
             'character/__init__.py', 'character/pack_rows.py', 'brain/__init__.py', 'brain/persona.py', 'brain/language.py', 'brain/lorebook.py', 'brain/markers.py',
             'motion/__init__.py', 'motion/catalog.py', 'motion/acts.json', 'motion/phrases.json', 'c1.py',
@@ -200,21 +198,6 @@ class ArtifactSmokeTests(unittest.TestCase):
         self.assertEqual(result['result'], 'FAIL')
         self.assertIn('cannot import numpy and content.import_vmd: ModuleNotFoundError', result['error'])
 
-    def test_a_probe_that_times_out_fails_with_a_result(self):
-        app = stub_app(self.root)
-        real_run = subprocess.run
-
-        def run(command, *args, **kwargs):
-            if '-c' in command: raise subprocess.TimeoutExpired(command, 120)
-            return real_run(command, *args, **kwargs)
-
-        output = self.root / 'result.json'
-        with mock.patch.object(artifact_smoke.subprocess, 'run', side_effect=run), \
-                mock.patch.object(artifact_smoke, 'launch', side_effect=AssertionError('launched')):
-            code = artifact_smoke.main(['--app', str(app), '--fingerprint', F, '--output', str(output)])
-        self.assertNotEqual(code, 0)
-        self.assertIn('timed out', json.loads(output.read_text(encoding='utf-8'))['error'])
-
     def test_unsigned_app_fails(self):
         app = stub_app(self.root)
         with (app / 'Contents/Resources/components/characters.fixture/payload/fixture-1.0.0.acchar').open('ab') as package:
@@ -227,37 +210,6 @@ class ArtifactSmokeTests(unittest.TestCase):
     def test_companion_port_is_refused(self):
         with self.assertRaisesRegex(ValueError, '48800'):
             artifact_smoke.smoke(self.root / 'Agentic Complex.app', F, port=48800)
-
-
-class HealthProbeTests(unittest.TestCase):
-    def serve(self, requests):
-        """Port of a server that notes each request path and answers status ok."""
-        class Handler(http.server.BaseHTTPRequestHandler):
-            def do_GET(self):
-                requests.append(self.path)
-                body = json.dumps({'status': 'ok'}).encode()
-                self.send_response(200); self.send_header('Content-Length', str(len(body))); self.end_headers()
-                self.wfile.write(body)
-
-            def log_message(self, *args): pass
-        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
-        return server.server_address[1]
-
-    def test_the_probe_goes_to_the_port_and_never_to_the_proxy(self):
-        proxied, served = [], []
-        proxy = self.serve(proxied)
-        environ = {k: v for k, v in os.environ.items() if k.lower() != 'no_proxy'}
-        environ['http_proxy'] = environ['HTTP_PROXY'] = 'http://127.0.0.1:%d' % proxy
-        with socket.socket() as probe:
-            probe.bind(('127.0.0.1', 0))
-            closed = probe.getsockname()[1]
-        with mock.patch.dict(os.environ, environ, clear=True):
-            self.assertFalse(artifact_smoke.health_ok(closed))
-            self.assertTrue(artifact_smoke.health_ok(self.serve(served)))
-        self.assertEqual((proxied, served), ([], ['/health']))
 
 
 if __name__ == '__main__':

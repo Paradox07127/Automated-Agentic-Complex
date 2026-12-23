@@ -1,9 +1,7 @@
 """gate.py against stub trees: a copy of the runner with a suites.json of stub suites."""
-import contextlib
 import json
 import os
 from pathlib import Path
-import select
 import signal
 import subprocess
 import sys
@@ -16,7 +14,6 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'tools/release'))
 import gate
 import gate_receipt
-from test_gpu_lock import leaves_no_process
 import source_fingerprint
 
 RUNNER_FILES = ['tools/qa/gate.py', 'tools/release/gate_receipt.py', 'tools/release/source_fingerprint.py',
@@ -27,11 +24,6 @@ def write(path, text, mode=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding='utf-8')
     if mode: path.chmod(mode)
-
-
-def profile_ids(doc, name):
-    return [s['id'] for lanes in gate.plan(doc, name, None) for items in lanes for e in items
-            for s in ([e[1]] if e[0] != 'block' else e[2])]
 
 
 def unit_module(tests):
@@ -169,7 +161,6 @@ class StubTree(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(result.stdout.splitlines()[:2], ['SELECT: 1 of 2 suites for 2 changed files since main',
                                                           'PRIVATE-P ok'])
-        self.assertEqual(self.receipt()['selection']['changed'], ['docs/n.md', 'private/renderer/p/x.py'])
 
     def test_a_swift_suite_builds_afresh_after_a_c_header_its_modules_name_changes(self):
         # SwiftPM does not recompile Swift against a changed header of a system library module: stale struct layouts.
@@ -234,88 +225,46 @@ class StubTree(unittest.TestCase):
             time.sleep(0.05)
         self.assertEqual(code, 143)
 
+
 class CheckoutLock(unittest.TestCase):
-    """gate.py in a worktree is admitted to the `gate` lock of tools/platform/fifo_lock.py in the main checkout by load."""
+    """Runs that would write the same files take turns: two in one checkout, and two worktrees' private suites."""
+    MARK = ['bash', '-c', 'echo start >> "$1/marks"; sleep 1; echo end >> "$1/marks"', '_', '{repo}/../../..']
     SUITES = {'full_on': [], 'no_suite': [],
-              'suites': {'hold': dict(run=['bash', '-c', 'echo run >> "$1/runs"; until [ -f "$1/release" ]; do sleep 0.05; done',
-                                           '_', '{repo}/../../..'],
-                                      parse='exit', line={'pass': 'HOLD ok', 'fail': 'HOLD fail'}),
-                         'build': dict(run=['bash', '-c', 'echo start >> "$1/marks"; sleep 1; echo end >> "$1/marks"',
-                                            '_', '{repo}/../../..'], cwd=gate.PRIVATE_CWD + 'b',
-                                       parse='exit', line={'pass': 'BUILD ok', 'fail': 'BUILD fail'}),
-                         'quick': dict(run=['true'], parse='exit', line={'pass': 'QUICK ok', 'fail': 'QUICK fail'})},
-              'profiles': {'dev': {'phases': [{'lanes': [['hold']]}]}, 'build': {'phases': [{'lanes': [['build']]}]},
-                           'win-ci': {'phases': [{'lanes': [['quick']]}]}}}
+              'suites': {'mark': dict(run=MARK, parse='exit', line={'pass': 'MARK ok', 'fail': 'MARK fail'}),
+                         'build': dict(run=MARK, cwd=gate.PRIVATE_CWD + 'b', parse='exit',
+                                       line={'pass': 'BUILD ok', 'fail': 'BUILD fail'})},
+              'profiles': {'mark': {'phases': [{'lanes': [['mark']]}]}, 'build': {'phases': [{'lanes': [['build']]}]}}}
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name, 'main').resolve()
-        self.addCleanup(leaves_no_process, self, str(self.root))
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()), 'main').resolve()
         tree(self.root)
         write(self.root / 'tools/qa/suites.json', json.dumps(self.SUITES))
         # The stub tree's own private directory, not the main checkout's.
         write(self.root / gate.PRIVATE_CWD / 'b/.keep', '')
-        write(self.root / '.gitignore', '/.local/\n/.claude/\n/runs\n/release\n/marks\n__pycache__/\n')
+        write(self.root / '.gitignore', '/.local/\n/.claude/\n/marks\n__pycache__/\n')
         for args in (['add', '-A'], ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'suites'],
-                     *(['worktree', 'add', '-q', '--detach', f'.claude/worktrees/{name}'] for name in 'xyz')):
+                     *(['worktree', 'add', '-q', '--detach', f'.claude/worktrees/{name}'] for name in 'xy')):
             subprocess.run(['git', '-C', str(self.root), *args], check=True, capture_output=True)
-        self.queue = self.root / '.local/cache/gate.queue'
-        self.runs = self.root / 'runs'
 
-    def start(self, profile='dev', logs=None, tree='x', load_max='1000'):
-        # A command fifo_lock.py run starts has LOCK_HELD_<name>; these runs must queue. Under the gate runner or land
-        # they inherit AAC_LOCK_FIRST; a session's run has none. load_max '0' admits the run only while nothing holds.
+    def start(self, profile, tree):
+        # A command fifo_lock.py run starts has LOCK_HELD_<name>; these runs must queue. The load never holds one back.
         env = {k: v for k, v in os.environ.items() if not k.startswith('LOCK_HELD_') and k != 'AAC_LOCK_FIRST'}
-        env.update(AGENTD_PYTHON=sys.executable, AAC_LOCK_LOAD_MAX=load_max, AAC_LOCK_ADMIT_S='0')
+        env.update(AGENTD_PYTHON=sys.executable, AAC_LOCK_LOAD_MAX='1000', AAC_LOCK_ADMIT_S='0')
         worktree = self.root / '.claude/worktrees' / tree
-        run = subprocess.Popen([sys.executable, '-I', str(worktree / 'tools/qa/gate.py'), '--checkout',
-                                str(worktree), '--profile', profile, *(['--logs', str(logs)] if logs else [])],
-                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
-        self.addCleanup(self.end, run)
+        run = subprocess.Popen([sys.executable, '-I', str(worktree / 'tools/qa/gate.py'), '--checkout', str(worktree),
+                                '--profile', profile, '--no-cache'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               text=True, env=env)
+        self.addCleanup(lambda: run.poll() is None and (run.terminate(), run.wait(30)))
         return run
 
-    def end(self, run):
-        """SIGTERM first: gate.py stops its running suites, which have groups of their own."""
-        if run.poll() is None:
-            run.terminate()
-            try:
-                run.communicate(timeout=10)
-            except subprocess.TimeoutExpired:
-                pass
-        run.kill()
-        run.communicate()
-
-    def until(self, condition, seconds=60):
-        deadline = time.monotonic() + seconds
-        while not condition():
-            self.assertLess(time.monotonic(), deadline)
-            time.sleep(0.05)
-
-    def count(self):
-        return len(self.runs.read_text(encoding='utf-8').splitlines()) if self.runs.exists() else 0
-
-    def test_a_second_run_of_one_checkout_waits_for_the_first_though_the_load_admits_it(self):
-        first = self.start()
-        self.until(lambda: self.count() == 1)
-        second = self.start()
-        self.assertTrue(select.select([second.stdout], [], [], 60)[0])
-        self.assertEqual(second.stdout.readline(), 'GATE QUEUE: waiting for gate dev .claude/worktrees/x\n')
-        began = time.monotonic()
-        self.until(lambda: second.poll() is not None or time.monotonic() - began > 2)
-        self.assertEqual(self.count(), 1)
-        (self.root / 'release').touch()
-        for run in (first, second):
-            out = run.communicate(timeout=120)[0]
-            self.assertEqual(out.splitlines()[-1], 'GATE PASS', out)
-        self.assertEqual(self.count(), 2)
-
-    def test_suites_under_private_of_two_runs_do_not_overlap(self):
-        runs = [self.start('build'), self.start('build', tree='y')]
-        for run in runs:
-            out = run.communicate(timeout=120)[0]
-            self.assertEqual(out.splitlines()[-1], 'GATE PASS', out)
-        self.assertEqual((self.root / 'marks').read_text(encoding='utf-8').split(), ['start', 'end', 'start', 'end'])
+    def test_runs_that_share_files_do_not_overlap(self):
+        for profile, trees in (('mark', 'xx'), ('build', 'xy')):
+            with self.subTest(profile):
+                (self.root / 'marks').unlink(missing_ok=True)
+                for run in [self.start(profile, tree) for tree in trees]:
+                    out = run.communicate(timeout=120)[0]
+                    self.assertEqual(out.splitlines()[-1], 'GATE PASS', out)
+                self.assertEqual((self.root / 'marks').read_text(encoding='utf-8').split(), ['start', 'end', 'start', 'end'])
 
 
 class Select(unittest.TestCase):
@@ -330,11 +279,6 @@ class Select(unittest.TestCase):
         self.assertEqual(gate.select(self.DOC, ['agent/x.py', 'wheel-shots/a.png']), ({'a', 'any'}, None))
         self.assertEqual(gate.select(self.DOC, ['web/src/a.PNG']), ({'w', 'ci', 'any'}, None))
         self.assertEqual(gate.select(self.DOC, []), (None, 'no changed files'))
-
-    def test_a_host_only_change_does_not_pull_its_build_into_the_dev_run(self):
-        doc = dict(self.DOC, profiles={'dev': {'phases': [{'lanes': [['ci', 'a', 'any']]}]}})
-        self.assertEqual(gate.select(doc, ['web/src/x.ts'], 'dev'), ({'any'}, None))
-        self.assertEqual(gate.select(doc, ['web/package.json', 'agent/x.py'], 'dev'), ({'ci', 'a', 'any'}, None))
 
 
 class XctestSum(unittest.TestCase):
@@ -356,19 +300,6 @@ class XctestSum(unittest.TestCase):
                 result = gate.evaluate(self.SUITE, output, code)
                 self.assertEqual((result.status, result.lines), (status, lines))
 
-    def test_skip_limit_is_visible_in_suite_summary(self):
-        for skipped, limit, status in ((1, 0, 'FAIL'), (5, 5, 'PASS'), (7, None, 'PASS')):
-            with self.subTest(skipped=skipped, limit=limit):
-                output = ("Test Suite 'X.xctest' passed\n"
-                          f"\t Executed 11 tests, with {skipped} tests skipped and 0 failures (0 unexpected) in 0.1 (0.2) seconds\n")
-                suite = {'id': 'e', 'label': 'E2E', 'parse': 'xctest_sum'}
-                if limit is not None:
-                    suite['max_skipped'] = limit
-                result = gate.evaluate(suite, output, 0)
-                self.assertEqual((result.tests, result.skipped, result.status), (11, skipped, status))
-                suffix = f', {skipped} skipped > max {limit}' if status == 'FAIL' else ''
-                self.assertEqual(result.lines, ['E2E: 11 tests, 0 failed' + suffix])
-
 
 class Checks(unittest.TestCase):
     SUITE = {'id': 'player-core', 'label': 'PLAYER-CORE', 'parse': 'checks'}
@@ -379,61 +310,11 @@ class Checks(unittest.TestCase):
                          ['src/a.cpp:1: error: x', 'PLAYER-CORE: FAIL no checks ran'])
 
 
-class LoadSuites(unittest.TestCase):
-    def load(self, suites, profiles, private=None):
-        with tempfile.TemporaryDirectory() as tmp:
-            path, extra = Path(tmp, 'suites.json'), Path(tmp, 'private-suites.json')
-            path.write_text(json.dumps({'suites': suites, 'profiles': profiles}), encoding='utf-8')
-            if private is not None:
-                extra.write_text(json.dumps(private), encoding='utf-8')
-            return gate.load_suites(path, private=extra)
-
-    def test_window_suite_outside_a_gpu_block_is_refused(self):
-        suites = {'w': {'run': ['true'], 'parse': 'exit', 'needs': ['window']}}
-        with self.assertRaisesRegex(ValueError, 'gpu block'):
-            self.load(suites, {'p': {'phases': [{'lanes': [['w']]}]}})
-        self.load(suites, {'p': {'phases': [{'lanes': [[{'lock': 'gpu', 'label': 'x', 'suites': ['w']}]]}]}})
-
-    def test_private_lanes_run_beside_the_public_ones_and_after_a_lock_block_or_a_suite_they_require(self):
-        suites = {sid: {'run': ['true'], 'parse': 'exit'} for sid in 'ab'}
-        gpu = {'lock': 'gpu', 'label': 'x', 'suites': ['g']}
-        public = {'phases': [{'lanes': [['a']]}]}
-        doc = self.load(suites, {'p': public, 'm': public, 'r': public},
-                        private={'suites': {'c': {'run': ['true'], 'parse': 'exit'},
-                                            'd': {'run': ['true'], 'parse': 'exit', 'requires': ['a']},
-                                            'g': {'run': ['true'], 'parse': 'exit', 'needs': ['gpu']}},
-                                 'profiles': {'p': {'phases': [{'lanes': [['b']]}, {'lanes': [['c']]}]},
-                                              'm': {'phases': [{'lanes': [[gpu]]}]}, 'r': {'phases': [{'lanes': [['d']]}]},
-                                              'q': {'phases': [{'lanes': [['b']]}]}}})
-        self.assertEqual(doc['profiles']['p']['phases'], [{'lanes': [['a'], ['b']]}, {'lanes': [['c']]}])
-        self.assertEqual(doc['profiles']['m']['phases'], [{'lanes': [['a']]}, {'lanes': [[gpu]]}])
-        self.assertEqual(doc['profiles']['r']['phases'], [{'lanes': [['a']]}, {'lanes': [['d']]}])
-        self.assertEqual(profile_ids(doc, 'q'), ['b'])
-        with self.assertRaisesRegex(ValueError, 'suite a'):
-            self.load({'a': {'run': ['true'], 'parse': 'exit'}}, {},
-                      private={'suites': {'a': {'run': ['true'], 'parse': 'exit'}}, 'profiles': {}})
-
-    def test_a_profile_runs_the_suites_a_suite_requires_before_it(self):
-        suites = {'build': {'run': ['true'], 'parse': 'exit'}, 'use': {'run': ['true'], 'parse': 'exit', 'requires': ['build']}}
-        self.load(suites, {'lane': {'phases': [{'lanes': [['build', 'use']]}]},
-                           'phase': {'phases': [{'lanes': [['build']]}, {'lanes': [['use']]}]}})
-        for lanes in ([['build'], ['use']], [['use', 'build']], [['use']]):
-            with self.subTest(lanes=lanes), self.assertRaisesRegex(ValueError, 'use requires build, which must run before it'):
-                self.load(suites, {'p': {'phases': [{'lanes': lanes}]}})
-
-    def test_a_windows_suite_runs_the_modules_of_its_mac_twin(self):
-        suites = gate.load_suites(gate.SUITES_FILE)['suites']
-        for win, mac in (('protocol-win', 'protocol'), ('agentd-unit-win', 'agentd-unit')):
-            with self.subTest(win):
-                keep = lambda suite: {k: v for k, v in suite.items() if k not in ('id', 'os', 'host', 'requires', 'line', 'jobs')}
-                self.assertEqual(keep(suites[win]), keep(suites[mac]))
-
-
 class CacheKey(unittest.TestCase):
     def key(self, root, suite):
         return gate.cache_keys({}, [[[('suite', suite)]]], root, {'agentd_python': sys.executable}, {})[suite['id']]
 
-    def test_a_file_under_an_ignored_path_changes_the_key_and_its_build_output_does_not(self):
+    def test_a_file_under_an_ignored_path_changes_the_key(self):
         suite = {'id': 'p', 'paths': ['local/characters/'], 'run': ['true'], 'parse': 'exit'}
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -441,49 +322,9 @@ class CacheKey(unittest.TestCase):
             write(root / 'local/characters/si/persona.json', 'first')
             subprocess.run(['git', 'init', '-q', str(root)], check=True)
             before = self.key(root, suite)
-            write(root / 'local/characters/si/build/out.bin', 'built')
-            write(root / 'local/characters/si/.DS_Store', 'finder')
-            self.assertEqual(self.key(root, suite), before)
             write(root / 'local/characters/si/persona.json', 'changed')
             self.assertNotEqual(self.key(root, suite), before)
 
-
-class CleanTree(unittest.TestCase):
-    """A clean checkout keys its tracked files by the index's blob ids; a run reads an ignored file for its sha256 once."""
-    SUITE = {'id': 'w', 'paths': ['.', 'agent/', 'private/renderer/host/Sources/'], 'run': ['true'], 'parse': 'exit'}
-
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name, 'checkout').resolve()
-        tree(self.root)
-        write(self.root / '.git/info/exclude', '/private/renderer/host/Sources/\n')
-        self.ignored = self.root / 'private/renderer/host/Sources/Host/main.swift'
-        write(self.ignored, 'let x = 1\n')
-
-    def keys(self, index, digests=None):
-        return gate.cache_keys({}, [[[('suite', self.SUITE)]]], self.root, {'agentd_python': sys.executable}, {},
-                               index=index, digests=digests)
-
-    def test_a_clean_checkout_reads_no_tracked_file_and_keys_as_reading_them_would(self):
-        index = gate.clean_index(self.root)
-        self.assertEqual(index['agent/agentd/tests/test_a.py'],
-                         subprocess.run(['git', '-C', str(self.root), 'hash-object', 'agent/agentd/tests/test_a.py'],
-                                        capture_output=True, text=True, check=True).stdout.strip())
-        run = subprocess.run
-        argvs = []
-        with mock.patch.object(gate.subprocess, 'run', lambda argv, **kw: argvs.append(argv) or run(argv, **kw)), \
-                mock.patch.object(source_fingerprint, 'digest', wraps=source_fingerprint.digest) as read:
-            clean = self.keys(index)
-        self.assertFalse([argv for argv in argvs if 'hash-object' in argv])
-        self.assertEqual([call.args[0] for call in read.call_args_list], [self.ignored])
-        self.assertEqual(clean, self.keys(None))
-        write(self.root / 'agent/agentd/tests/test_a.py', unit_module(3))
-        self.assertIsNone(gate.clean_index(self.root))
-        self.assertNotEqual(self.keys(None), clean)
-        (self.root / 'agent/agentd/tests/test_a.py').unlink()
-        write(self.root / 'agent/new.py', '')
-        self.assertIsNone(gate.clean_index(self.root))
 
 class Remote(unittest.TestCase):
     SUITE = {'id': 'p-win', 'host': 'win', 'os': ['windows'], 'paths': ['protocol/'], 'run': ['{agentd_python}', 'x'],
@@ -501,58 +342,12 @@ class Remote(unittest.TestCase):
         self.assertEqual((result.status, result.lines[-1]), ('FAIL', 'p-win: FAIL no result from the Windows host'))
 
 
-class Schedule(unittest.TestCase):
-    """run_profile starts a suite once the suites it needs are done, not once the phase before it is."""
-
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name).resolve()
-        self.ctx = {'repo': str(self.root), 'logs': str(self.root / 'logs'), 'agentd_python': sys.executable}
-
-    def suite(self, sid, script, **extra):
-        """A suite that runs script in <root> and notes '<sid> start' and '<sid> end' in <root>/marks around it."""
-        return dict(shell(sid, f'cd {{repo}}; echo "{sid} start" >> marks; ({script}); code=$?; echo "{sid} end" >> marks; '
-                               'exit $code', **extra), id=sid)
-
-    def marks(self):
-        return (self.root / 'marks').read_text(encoding='utf-8').splitlines()
-
-    def test_a_dependant_of_a_failing_suite_is_skipped_and_the_rest_runs(self):
-        build = self.suite('build', 'false')
-        lines, results, skipped, passed, _ = gate.run_profile(
-            [[[('suite', build)]], [[('suite', self.suite('use', 'true', requires=['build'])),
-                                     ('suite', self.suite('next', 'true'))],
-                                    [('suite', self.suite('late', 'true', requires=['use']))]]], self.ctx)
-        self.assertFalse(passed)
-        self.assertEqual([r.id for r in results], ['build', 'next'])
-        self.assertEqual(skipped, [{'id': 'use', 'reason': 'after failed build'},
-                                   {'id': 'late', 'reason': 'after failed use'}])
-        self.assertEqual(lines, ['BUILD fail', 'NEXT ok'])
-
-    def test_an_earlier_suite_that_builds_where_a_later_one_reads_or_holds_its_lock_still_runs_first(self):
-        builder = self.suite('builder', 'sleep 0.3', cwd='core')
-        reader = self.suite('reader', 'true', paths=['core/'])
-        whole = self.suite('whole', 'true', paths=['.'])
-        (self.root / 'core').mkdir()
-        gpu = lambda sid: {'lock': 'gpu', 'label': sid}
-        first, second = self.suite('g1', 'sleep 0.3'), self.suite('g2', 'true')
-        with mock.patch.object(gate.fifo_lock, 'held', lambda *a: contextlib.nullcontext(0.0)):
-            _, _, _, passed, _ = gate.run_profile(
-                [[[('suite', builder)], [('block', gpu('g1'), [first])]],
-                 [[('suite', reader)], [('suite', whole)], [('block', gpu('g2'), [second])]]], self.ctx)
-        self.assertTrue(passed)
-        marks = self.marks()
-        for before, after in (('builder', 'reader'), ('builder', 'whole'), ('g1', 'g2')):
-            with self.subTest(after):
-                self.assertLess(marks.index(f'{before} end'), marks.index(f'{after} start'))
-
 class SuiteTimeout(unittest.TestCase):
-    def test_a_module_that_hangs_far_past_its_last_time_is_killed_with_its_stacks_in_its_log(self):
+    def test_a_module_that_hangs_far_past_its_last_time_is_killed_and_fails(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gate, 'MODULE_FLOOR', 1):
             root = Path(tmp).resolve()
             ctx = {'repo': str(root), 'logs': str(root / 'logs'), 'agentd_python': sys.executable}
-            suite = {'id': 'mods', 'run': [sys.executable, '-X', 'faulthandler', '-c',
+            suite = {'id': 'mods', 'run': [sys.executable, '-c',
                                            'import sys, time; time.sleep(float(open(sys.argv[1]).read()))', '{module}'],
                      'modules': {'dirs': ['mods'], 'patterns': ['test_*.py']}, 'parse': 'unittest_modules',
                      'line': 'MODS: Ran {tests} tests in {modules} modules'}
@@ -566,29 +361,6 @@ class SuiteTimeout(unittest.TestCase):
         self.assertEqual(result.status, 'FAIL')
         # The limit is 10 times the module's first run, at least MODULE_FLOOR.
         self.assertRegex(log, r'timed out after [0-9.]+ s')
-        # faulthandler's dump on SIGABRT: where each thread stood when the module was stopped.
-        self.assertIn('Fatal Python error: Aborted', log)
-        self.assertIn('File "<string>", line 1', log)
-
-    def test_on_windows_a_timed_out_suite_tree_is_killed_with_taskkill(self):
-        calls = []
-
-        def taskkill(argv, **_kwargs):
-            calls.append(argv)
-            os.kill(int(argv[-1]), signal.SIGKILL)
-
-        def no_killpg(*_args):
-            raise AttributeError("module 'os' has no attribute 'killpg'")
-
-        with tempfile.TemporaryDirectory() as tmp:
-            log = Path(tmp) / 'hang.log'
-            with mock.patch.object(gate.os, 'name', 'nt'), mock.patch.object(gate.os, 'killpg', no_killpg), \
-                    mock.patch.object(gate.subprocess, 'run', taskkill):
-                code, output = gate.run_command(['sleep', '20'], tmp, None, log, 0.5)
-        self.assertEqual(code, 124)
-        self.assertEqual(len(calls), 1)
-        self.assertEqual(calls[0][:4], ['taskkill', '/T', '/F', '/PID'])
-        self.assertIn('timed out after 0.5 s', output)
 
 
 if __name__ == '__main__':

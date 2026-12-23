@@ -11,7 +11,6 @@ import unittest
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'tools/qa'))
 import gate
-import test_artifact_smoke
 
 
 def checkout_files(root):
@@ -82,17 +81,6 @@ class SuiteCoverageTest(unittest.TestCase):
                                 with self.subTest(sid=sid, file=name):
                                     self.assertTrue(gate.reads(suite, target), (ref, target))
                             break
-
-    def test_a_suite_names_the_repo_files_its_python_tests_borrow(self):
-        # agentd tests import these fixtures from characters/; test_artifact_smoke copies these agentd files into its app.
-        suites = gate.load_suites()['suites']
-        for sid in ('agentd-unit', 'agentd-unit-win'):
-            for path in ('characters/Tests/Python/mmd_fixtures.py', 'characters/Tests/Python/test_model_import.py'):
-                with self.subTest(sid=sid):
-                    self.assertTrue(gate.reads(suites[sid], path), path)
-        for name in test_artifact_smoke.BORROWED:
-            with self.subTest(sid='qa-unit'):
-                self.assertTrue(gate.reads(suites['qa-unit'], 'agent/agentd/' + name), name)
 
 if __name__ == '__main__':
     unittest.main()

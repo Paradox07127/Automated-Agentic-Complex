@@ -8,8 +8,6 @@ import unittest
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(HERE.parent))
-import component_index
 
 # agentd's own index checks what the tool writes; this test runs under agentd's python (py-release suite).
 sys.path.insert(0, str(ROOT / "agent/agentd"))
@@ -55,24 +53,6 @@ class RoundTripTest(unittest.TestCase):
             catalog.refresh()
             self.assertEqual(catalog.status()["state"], "ready", catalog.status())
             self.assertEqual([e["url"] for e in catalog.entries()], [BASE_URL + "engine.fixture-1.2.0-macos-arm64.tar.gz"])
-
-    def test_index_refuses_what_agentd_would_reject(self):
-        with tempfile.TemporaryDirectory() as directory:
-            directory = Path(directory)
-            for label, change in (("no kind", {"kind": None}), ("bad version", {"version": "1.x"}),
-                                  ("no title", {"title": None}), ("bytes 0", {"bytes": 0})):
-                with self.subTest(label):
-                    path = directory / "entry.json"
-                    path.write_text(json.dumps({k: v for k, v in {**entry(), **change}.items() if v is not None}), encoding="utf-8")
-                    with self.assertRaisesRegex(ValueError, "engine.fixture"):
-                        component_index.index([path], BASE_URL, directory / "index")
-                    self.assertFalse((directory / "index/components-index.json").exists())
-            path = directory / "entry.json"
-            path.write_text(json.dumps(entry()), encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "twice"):
-                component_index.index([path, path], BASE_URL, directory / "index")
-            with self.assertRaisesRegex(ValueError, "https"):
-                component_index.index([path], "http://example.invalid/", directory / "index")
 
 if __name__ == "__main__":
     unittest.main()

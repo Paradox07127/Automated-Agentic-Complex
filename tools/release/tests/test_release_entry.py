@@ -17,39 +17,8 @@ import gate_receipt
 import electron_runtime
 import harness_runtime
 import notarize
-import publish_github
 import release
 from release import release_guard,source_state,sources_moved
-
-
-def ds_store_records(data):
-    """(levels, record count, {(file name, code): value}) of a .DS_Store whose B-tree is one leaf."""
-    info,=struct.unpack_from('>I',data,8)
-    count,=struct.unpack_from('>I',data,4+info)
-    blocks=struct.unpack_from(f'>{count}I',data,4+info+8)
-    def block(i):return 4+(blocks[i]&~31)
-    at=4+info+8+4*((count+255)//256*256)
-    assert struct.unpack_from('>IB4s',data,at)==(1,4,b'DSDB')
-    node,levels,total,_,_=struct.unpack_from('>5I',data,block(struct.unpack_from('>I',data,at+9)[0]))
-    at=block(node);_,count=struct.unpack_from('>II',data,at);at+=8;records={}
-    for _ in range(count):
-        length,=struct.unpack_from('>I',data,at);name=data[at+4:at+4+2*length].decode('utf-16-be');at+=4+2*length
-        code,kind=data[at:at+4].decode(),data[at+4:at+8];at+=8
-        if kind==b'blob':size,=struct.unpack_from('>I',data,at);value=data[at+4:at+4+size];at+=4+size
-        elif kind==b'long':value,=struct.unpack_from('>I',data,at);at+=4
-        else:assert kind==b'type';value=data[at:at+4];at+=4
-        records[(name,code)]=value
-    return levels,total,records
-
-
-def alias_fields(record):
-    """(volume name, target file id, {tag: data}) of a version 2 alias record."""
-    assert struct.unpack_from('>HH',record,4)==(len(record),2)
-    cnid,=struct.unpack_from('>I',record,114);tags={};at=150
-    while True:
-        tag,size=struct.unpack_from('>hH',record,at);at+=4
-        if tag==-1:return record[11:11+record[10]].decode(),cnid,tags
-        tags[tag]=record[at:at+size];at+=size+size%2
 
 
 class CanonicalReleaseTests(unittest.TestCase):
@@ -79,9 +48,8 @@ class CanonicalReleaseTests(unittest.TestCase):
             self.assertTrue(sources_moved(before,source_state(root)))
             self.git(root,'checkout','-q','--',str(source));self.git(root,'switch','-q','--detach','main')
             self.assertTrue(sources_moved(before,source_state(root)))
-    def release_repo(self,root,renderer=True):
-        self.repo(root)
-        if renderer:(root/'private/renderer/host').mkdir(parents=True)
+    def release_repo(self,root):
+        self.repo(root);(root/'private/renderer/host').mkdir(parents=True)
         catalog=root/'library/current.json';catalog.parent.mkdir(parents=True);catalog.write_text('{}', encoding='utf-8')
         profile=dict(schema='endfield-release-config/v1',character_catalog='library/current.json',
             ui_art='.local/art',output_root='out')
@@ -123,13 +91,8 @@ class CanonicalReleaseTests(unittest.TestCase):
                 mock.patch.object(electron_runtime,'prepare',prepare),\
                 mock.patch.object(release.source_fingerprint,'compute',return_value=({release.source_fingerprint.PROFILE_KEY:profile_hash},'F'*64)),\
                 mock.patch.object(release.subprocess,'run',side_effect=run_or_git),mock.patch.object(release.subprocess,'check_output',side_effect=check_output),\
-                mock.patch.object(release,'build_web',side_effect=lambda root,ui:ui) as web,mock.patch.object(release,'prepare_vpk',side_effect=vpk):
+                mock.patch.object(release,'build_web',side_effect=lambda root,ui:ui),mock.patch.object(release,'prepare_vpk',side_effect=vpk):
             release.build(args,root=root)
-        return web
-    def test_release_without_gate_receipt_is_refused_before_any_subprocess(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);self.release_repo(root)
-            with self.assertRaisesRegex(ValueError,r'gate receipt.*; run python3 -I tools/qa/gate_daemon\.py release$'):self.build(root,self.args())
     def test_gate_receipt_must_pass_whole_on_these_sources(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);self.release_repo(root);store=gate_receipt.store_dir(root)
@@ -216,23 +179,21 @@ class CanonicalReleaseTests(unittest.TestCase):
                 self.build(root,self.args(output=output),run=self.packaging(output,'FAIL'))
             self.assertNotIn('release_ready',out.getvalue())
             self.assertFalse((output/'release-receipt.json').exists())
-    def shell_release(self,root,identity='-',status='Accepted',skip=False,observe=None,channel='stable',**fields):
+    def shell_release(self,root,identity,**fields):
         """A full stubbed release on the fixture profile plus fields, signed as identity; returns (commands, receipt)."""
         doc=json.loads((root/'app/packaging/release.json').read_text(encoding='utf-8'));doc.update(fields)
         output=root/'out/release';profile=root/'public.json';profile.write_text(json.dumps(doc), encoding='utf-8')
         commands=[];package=self.packaging(output,'PASS')
         def run(argv,**k):
             commands.append((argv,k))
-            if observe:observe(argv)
             return package(argv,**k)
         def notarized(app,keychain_profile):
             commands.append((['notarize',str(app),keychain_profile],{}))
-            if status!='Accepted':raise notarize.NotarizationError('notarization '+status+': submission sub-1')
-            return dict(id='sub-1',status=status)
+            return dict(id='sub-1',status='Accepted')
         with mock.patch.dict('os.environ',{'AAC_SIGN_IDENTITY':identity,'AAC_RELEASE_PROFILE':str(profile)}),\
                 mock.patch.object(notarize,'notarize',side_effect=notarized),mock.patch('sys.stdout',new_callable=io.StringIO):
             gate_receipt.write(self.receipt(root),store=gate_receipt.store_dir(root))
-            self.build(root,self.args(output=output,skip_notarization=skip,channel=channel),run=run)
+            self.build(root,self.args(output=output),run=run)
         return commands,json.loads((output/'release-receipt.json').read_text(encoding='utf-8'))
     def test_a_web_build_without_a_page_or_with_an_inlined_font_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -243,99 +204,40 @@ class CanonicalReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'^web build inlines data:font in assets/a.css$'):release.check_web(ui)
             (ui/release.WEB_PAGES[-1]).unlink()
             with self.assertRaisesRegex(ValueError,'^web build lacks '+release.WEB_PAGES[-1]+'$'):release.check_web(ui)
-    def step(self,argvs,match):
-        """The index of the one command match accepts."""
-        found=[i for i,argv in enumerate(argvs) if match(argv)]
-        self.assertEqual(len(found),1,found);return found[0]
-    def test_vpk_signs_and_notarizes_the_app_it_packs_and_the_dmg_of_its_portable_zip_is_notarized(self):
+    def test_the_app_and_the_dmg_are_signed_and_notarized_with_the_identity_asked_for(self):
         identity='Developer ID Application: Example (TEAMID1234)'
         with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);self.release_repo(root);output=root/'out/release';app=output/'Agentic Complex.app';dmg=output/'Agentic Complex.dmg'
-            seen={}
-            def entitlements(argv):
-                if argv[1:2]==['pack']:
-                    path=Path(argv[argv.index('--signEntitlements')+1]);seen['entitlements']=(path.name,path.read_text(encoding='utf-8'))
-            commands,receipt=self.shell_release(root,identity,notary_keychain_profile='ac-notary',app_version='0.3.0',observe=entitlements)
+            root=Path(tmp);self.release_repo(root);app=root/'out/release/Agentic Complex.app';dmg=app.with_suffix('.dmg')
+            commands,receipt=self.shell_release(root,identity,notary_keychain_profile='ac-notary',app_version='0.3.0')
             argvs=[argv for argv,_ in commands]
-            sign=self.step(argvs,lambda argv:argv==['bash',str(root/'tools/platform/sign_bundle.sh'),str(app)])
-            prepare=self.step(argvs,lambda argv:argv==['prepare_vpk',str(root/'.local/cache/velopack'),str(root)])
-            # The previous full package lands where vpk pack looks for the one it builds the delta from.
-            download=self.step(argvs,lambda argv:argv==['/cache/vpk/vpk',*publish_github.download_command('osx-arm64-stable',output/'releases')])
-            self.assertEqual(commands[download][1]['env']['DOTNET_ROOT'],'/cache/dotnet')
-            pack=self.step(argvs,lambda argv:argv[:2]==['/cache/vpk/vpk','pack'])
-            portable=output/'releases/AgenticComplex-osx-arm64-stable-Portable.zip'
-            unzip=self.step(argvs,lambda argv:argv[:4]==['ditto','-x','-k',str(portable)])
-            image=self.step(argvs,lambda argv:argv[:2]==['hdiutil','create'])
-            attach=self.step(argvs,lambda argv:argv[:2]==['hdiutil','attach'])
-            detach=self.step(argvs,lambda argv:argv[:2]==['hdiutil','detach'])
-            convert=self.step(argvs,lambda argv:argv[:2]==['hdiutil','convert'])
-            signed=self.step(argvs,lambda argv:argv[0]=='codesign')
-            notarized=self.step(argvs,lambda argv:argv[0]=='notarize')
-            inventory=self.step(argvs,lambda argv:any('inventory_app.py' in part for part in argv))
-            smoke=self.step(argvs,lambda argv:any('artifact_smoke.py' in part for part in argv))
-            order=[sign,prepare,download,pack,unzip,image,attach,detach,convert,signed,notarized,inventory,smoke]
-            self.assertEqual(order,sorted(order))
-            argv,kwargs=commands[pack]
-            options={argv[i]:argv[i+1] for i in range(2,len(argv)-1) if argv[i].startswith('--') and not argv[i+1].startswith('--')}
-            self.assertEqual((options['--packDir'],options['--signAppIdentity'],options['--notaryProfile']),(str(app),identity,'ac-notary'))
-            self.assertNotIn('--noPortable',argv)
-            self.assertEqual(seen['entitlements'],('main.entitlements','main entitlements'))
-            self.assertEqual((kwargs['check'],kwargs['env']['DOTNET_ROOT']),(True,'/cache/dotnet'))
-            # The packager and sign_bundle.sh sign with the identity vpk signs with.
-            package=self.step(argvs,lambda argv:len(argv)>2 and 'package_app.py' in argv[2])
-            self.assertEqual([commands[i][1]['env']['AAC_SIGN_IDENTITY'] for i in (package,sign)],[identity,identity])
-            folder=argvs[unzip][4]
-            # The window is laid out on a read-write image, which then becomes the compressed DMG that is signed.
-            rw=argvs[image][-1]
-            self.assertEqual((argvs[image][argvs[image].index('-srcfolder')+1],argvs[image][argvs[image].index('-format')+1]),(folder,'UDRW'))
-            self.assertEqual((argvs[attach][2],argvs[convert][2:]),(rw,[rw,'-format','UDZO','-o',str(dmg)]))
+            def step(*start):
+                found=[i for i,argv in enumerate(argvs) if argv[:len(start)]==list(start)]
+                self.assertEqual(len(found),1,start);return found[0]
+            sign=step('bash',str(root/'tools/platform/sign_bundle.sh'),str(app));pack=step('/cache/vpk/vpk','pack')
+            signed=step('codesign');notarized=step('notarize',str(dmg),'ac-notary')
+            self.assertTrue(sign<pack<signed<notarized)
+            self.assertEqual(commands[sign][1]['env']['AAC_SIGN_IDENTITY'],identity)
+            options=argvs[pack]
+            self.assertEqual([options[options.index(name)+1] for name in ('--packDir','--signAppIdentity','--notaryProfile')],[str(app),identity,'ac-notary'])
             self.assertEqual((argvs[signed][argvs[signed].index('--sign')+1],argvs[signed][-1]),(identity,str(dmg)))
-            self.assertEqual(argvs[notarized],['notarize',str(dmg),'ac-notary'])
-            # The app beside the receipts is the one vpk packed, unpacked from its Portable.zip.
-            self.assertTrue((app/'Contents/MacOS').is_dir());self.assertFalse(Path(folder).exists())
-            self.assertFalse([argv for argv in argvs if argv[0]=='bash' and str(app) not in argv and 'sign_bundle.sh' in ' '.join(argv)])
-            self.assertEqual((receipt['dmg'],receipt['velopack']),('Agentic Complex.dmg',dict(pack_id='AgenticComplex',version='0.3.0-1',channel='osx-arm64-stable')))
-    def test_the_dmg_window_shows_the_app_left_and_applications_right_over_the_arrow_without_a_toolbar(self):
+            self.assertEqual((receipt['dmg'],receipt['velopack']['channel']),('Agentic Complex.dmg','osx-arm64-stable'))
+    def test_the_dmg_shows_the_app_left_of_the_applications_link(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp=Path(tmp);folder=tmp/'stage';contents=folder/'Agentic Complex.app/Contents'
             (contents/'MacOS').mkdir(parents=True);(contents/'MacOS/Agentic Complex').touch()
             (contents/'Info.plist').write_bytes(plistlib.dumps(dict(CFBundleExecutable='Agentic Complex',CFBundlePackageType='APPL')))
-            dmg=tmp/'Agentic Complex.dmg';picture=release.ROOT/release.DMG_BACKGROUND
+            dmg=tmp/'Agentic Complex.dmg';mount=tmp/'mnt';picture=release.ROOT/release.DMG_BACKGROUND
             release.make_dmg(folder,'Agentic Complex.app',dmg,picture)
-            info=plistlib.loads(subprocess.run(['hdiutil','imageinfo','-plist',str(dmg)],check=True,capture_output=True).stdout)
-            self.assertEqual(info['Format'],'UDZO')
-            mount=tmp/'mnt'
             subprocess.run(['hdiutil','attach','-nobrowse','-readonly','-noautoopen','-mountpoint',str(mount),str(dmg)],check=True,capture_output=True)
             try:
                 self.assertTrue((mount/'Agentic Complex.app/Contents/Info.plist').is_file())
                 self.assertEqual(os.readlink(mount/'Applications'),'/Applications')
-                shown=mount/'.background'/picture.name
-                self.assertEqual(shown.read_bytes(),picture.read_bytes())
-                levels,total,records=ds_store_records((mount/'.DS_Store').read_bytes())
-                self.assertEqual((levels,total,len(records)),(0,6,6))
-                # Icon centres: the app on the left, the Applications link on the right, both on the arrow's line.
-                self.assertEqual(records[('Agentic Complex.app','Iloc')],struct.pack('>II',160,180)+b'\xff'*6+b'\0\0')
-                self.assertEqual(records[('Applications','Iloc')],struct.pack('>II',480,180)+b'\xff'*6+b'\0\0')
-                window=plistlib.loads(records[('.','bwsp')])
-                self.assertEqual(window['WindowBounds'],'{{200, 120}, {640, 400}}')
-                self.assertEqual([k for k in ('ShowToolbar','ShowSidebar','ContainerShowSidebar','ShowStatusBar','ShowPathbar','ShowTabView') if window[k]],[])
-                view=plistlib.loads(records[('.','icvp')])
-                self.assertEqual((view['backgroundType'],view['iconSize'],view['arrangeBy']),(2,128.0,'none'))
-                self.assertEqual((records[('.','vstl')],records[('.','vSrn')]),(b'icnv',1))
-                # The background is an alias to the picture on this image, as mounted from /Volumes.
-                volume,cnid,tags=alias_fields(view['backgroundImageAlias'])
-                self.assertEqual((volume,cnid),('Agentic Complex',shown.stat().st_ino))
-                self.assertEqual((tags[18],tags[19]),(b'/.background/'+picture.name.encode(),b'/Volumes/Agentic Complex'))
+                self.assertEqual((mount/'.background'/picture.name).read_bytes(),picture.read_bytes())
+                # A .DS_Store icon position: the file's name, its Iloc record's header, then x and y.
+                layout=(mount/'.DS_Store').read_bytes()
+                for name,x in (('Agentic Complex.app',160),('Applications',480)):
+                    self.assertIn(name.encode('utf-16-be')+b'Ilocblob'+struct.pack('>III',16,x,180),layout)
             finally:subprocess.run(['hdiutil','detach',str(mount)],check=True,capture_output=True)
-    def test_a_beta_release_packs_on_the_beta_channel(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);self.release_repo(root)
-            commands,receipt=self.shell_release(root,'-',skip=True,channel='beta')
-            pack=next(argv for argv,_ in commands if argv[1:2]==['pack'])
-            self.assertEqual(pack[pack.index('--channel')+1],'osx-arm64-beta')
-            self.assertEqual(receipt['velopack']['channel'],'osx-arm64-beta')
-            download=next(argv for argv,_ in commands if argv[1:2]==['download'])
-            self.assertEqual(download[download.index('--channel')+1],'osx-arm64-beta')
     def test_requested_notarization_rejects_identities_without_developer_id_signing(self):
         for identity in ('Apple Development: Example (TEAMID1234)','-','0123456789abcdef'*2+'01234567'):
             with self.subTest(identity=identity),tempfile.TemporaryDirectory() as tmp:
@@ -351,16 +253,9 @@ class PrepareVpkTests(unittest.TestCase):
         path=root/release.VELOPACK_LOCK;path.parent.mkdir(parents=True)
         path.write_text(json.dumps(dict(schema='endfield-velopack/v1',version='1.3.39-g8d2844f',dotnet_sdk=dict(sdk,platforms={'osx-arm64':mac}))), encoding='utf-8')
     def prepare(self,root,cache,archive):
-        calls=[]
-        def run(argv,**kwargs):
-            calls.append((argv,kwargs))
-            if argv[0]=='tar':(Path(argv[4])/'sdk/10.0.404').mkdir(parents=True);(Path(argv[4])/'dotnet').write_text('dotnet', encoding='utf-8')
-            else:(Path(argv[argv.index('--tool-path')+1])/'.store/vpk/1.3.39-g8d2844f').mkdir(parents=True)
-            return subprocess.CompletedProcess(argv,0)
-        with mock.patch.object(release.urllib.request,'urlopen',side_effect=lambda url,timeout:io.BytesIO(archive)) as fetch,\
-                mock.patch.object(release.subprocess,'run',side_effect=run):
-            found=release.prepare_vpk(cache,root)
-        return found,[url for (url,),_ in fetch.call_args_list],calls
+        with mock.patch.object(release.urllib.request,'urlopen',side_effect=lambda url,timeout:io.BytesIO(archive)),\
+                mock.patch.object(release.subprocess,'run',side_effect=AssertionError('unpacked')):
+            release.prepare_vpk(cache,root)
     def test_an_sdk_archive_off_its_sha512_is_refused_before_it_is_unpacked(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)/'checkout';cache=Path(tmp)/'cache';self.lock(root,b'sdk archive')

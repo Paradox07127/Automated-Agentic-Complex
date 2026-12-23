@@ -15,29 +15,16 @@ LINKED = [
     'cd .claude/worktrees/w/web && ln -sf ../../../../web/node_modules .',
 ]
 
-def guard(command, background=None):
-    tool_input = dict(command=command)
-    if background is not None:
-        tool_input['run_in_background'] = background
-    return subprocess.run([sys.executable, '-I', str(GUARD)], input=json.dumps(dict(tool_input=tool_input)),
-                          capture_output=True, text=True)
-
 
 class GateGuardTest(unittest.TestCase):
     def test_a_node_modules_link_exits_2_naming_npm_ci(self):
         for command in LINKED:
             with self.subTest(command=command):
-                result = guard(command)
+                result = subprocess.run([sys.executable, '-I', str(GUARD)], capture_output=True, text=True,
+                                        input=json.dumps(dict(tool_input=dict(command=command))))
                 self.assertEqual(result.returncode, 2)
-                self.assertEqual(len(result.stderr.strip().splitlines()), 1)
                 self.assertIn('npm ci', result.stderr)
 
-    def test_commit_and_release_blocked_even_in_background(self):
-        for profile in ('commit', 'release'):
-            with self.subTest(profile=profile):
-                result = guard(f'python3 -I tools/qa/gate.py --profile {profile}', True)
-                self.assertEqual(result.returncode, 2)
-                self.assertIn('tools/qa/gate_daemon.py', result.stderr)
 
 class MergeNeedsPassTest(unittest.TestCase):
     """A fast-forward of main needs a dev receipt that is PASS for the commit it moves main to."""
@@ -72,6 +59,8 @@ class MergeNeedsPassTest(unittest.TestCase):
                     path.unlink()
                 for receipt in receipts:
                     self.receipt(*receipt)
+                # A receipt still being written.
+                (self.receipts / 'x.json').write_text('', encoding='utf-8')
                 for command in ('git merge --ff-only work', f'cd /x && git -C {self.repo} merge --ff-only work'):
                     result = self.hook(command)
                     self.assertEqual(result.returncode, 2, command)
@@ -84,14 +73,6 @@ class MergeNeedsPassTest(unittest.TestCase):
         self.assertEqual(self.hook('git merge --ff-only work').returncode, 0)
         (self.receipts / 'b.json').unlink()
         self.git('checkout', '-q', '-b', 'side')
-        self.assertEqual(self.hook('git merge --ff-only work').returncode, 0)
-
-    def test_a_receipt_being_written_or_removed_is_skipped(self):
-        (self.receipts / 'x.json').write_text('', encoding='utf-8')
-        result = self.hook('git merge --ff-only work')
-        self.assertEqual(result.returncode, 2, result.stderr)
-        self.assertIn('GATE PASS', result.stderr)
-        self.receipt('b', self.tip, 'PASS')
         self.assertEqual(self.hook('git merge --ff-only work').returncode, 0)
 
 

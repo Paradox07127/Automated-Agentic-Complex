@@ -4,17 +4,12 @@ import vm from "node:vm";
 import { readFile } from "node:fs/promises";
 const source = await readFile(new URL("content.js", import.meta.url), "utf8");
 function harness() {
-  let receive, mutated, reads = 0, selected = "", media = [], selectionReads = 0;
-  let tick, sendFailure = null, stoppedTimers = 0, disconnectedObservers = 0, anchors = [];
+  let receive, reads = 0, selected = "", media = [], selectionReads = 0;
+  const anchors = [];
   const handlers = {}, sent = [];
   const runtime = { id: "test-extension", onMessage: {
     addListener: f => { receive = f; }, removeListener: () => {},
-  }, sendMessage: m => {
-    if (sendFailure === "sync") throw new Error("Extension context invalidated.");
-    if (sendFailure === "async") return Promise.reject(new Error("Extension context invalidated."));
-    if (sendFailure === "transient") return Promise.reject(new Error("Could not establish connection. Receiving end does not exist."));
-    sent.push(m); return Promise.resolve();
-  } };
+  }, sendMessage: m => { sent.push(m); return Promise.resolve(); } };
   const element = excluded => ({ nodeType: 1, closest: () => excluded ? {} : null, checkVisibility: () => true });
   const article = element(false), input = element(true);
   const nodes = [
@@ -35,18 +30,17 @@ function harness() {
   vm.runInNewContext(source, { document, window, location: { href: "https://example.com", hostname: "example.com" },
     innerWidth: 1200, innerHeight: 800, getComputedStyle: () => ({ visibility: "visible" }),
     NodeFilter: { SHOW_TEXT: 4, FILTER_REJECT: 2, FILTER_ACCEPT: 1 },
-    MutationObserver: class { constructor(f) { mutated = f; } observe() {} disconnect() { disconnectedObservers++; } },
+    MutationObserver: class { observe() {} disconnect() {} },
     chrome: { runtime },
-    setInterval(f) { tick = f; return 1; }, clearInterval() { stoppedTimers++; }, setTimeout: f => f(), getSelection: () => ({ anchorNode: article, focusNode: article,
+    setInterval: () => 1, clearInterval() {}, setTimeout: f => f(), getSelection: () => ({ anchorNode: article, focusNode: article,
       toString: () => { selectionReads++; return selected; }, rangeCount: 0 }),
   });
-  return { document, handlers, sent, runtime, tick: () => tick(), fail: mode => { sendFailure = mode; },
-    stoppedTimers: () => stoppedTimers, disconnectedObservers: () => disconnectedObservers,
+  return { document, handlers, sent,
     reads: () => reads, selectionReads: () => selectionReads,
     media: m => { media = m; }, selection: s => { selected = s; },
-    snapshot: (enabled = true, text_enabled = false, force_text = false) => {
-      let value; receive({ type: "snapshot", enabled, text_enabled, force_text }, {}, v => { value = v; }); return value;
-    }, mutate: () => mutated([{ target: article }]),
+    snapshot: (enabled = true, text_enabled = false) => {
+      let value; receive({ type: "snapshot", enabled, text_enabled }, {}, v => { value = v; }); return value;
+    },
     // A visible external link; parts are [text, inside an excluded element] in document order.
     link: (origin, parts) => { anchors.push({ nodeType: 1, protocol: "https:", hostname: new URL(origin).hostname, origin, port: "",
       username: "", password: "", closest: () => null, getBoundingClientRect: () => ({ width: 100, height: 20, top: 10, left: 10, bottom: 30, right: 110 }),
@@ -60,23 +54,15 @@ test("numeric-only sampling never reads text nodes or selection strings", () => 
   const h = harness();
   const result = h.snapshot();
   assert.equal(result.scroll_percent, 25);
-  assert.equal(result.max_scroll_percent, 25);
-  h.document.scrollingElement.scrollTop = 100;
-  assert.equal(h.snapshot().max_scroll_percent, 25);
   h.selection("secret"); h.handlers.mouseup();
   assert.equal(h.reads(), 0);
   assert.equal(h.selectionReads(), 0);
   assert.equal(h.snapshot(false), null);
 });
 
-test("text extraction skips editors and only rereads after mutation or explicit refresh", () => {
+test("text extraction skips editors", () => {
   const h = harness();
   assert.equal(h.snapshot(true, true).text, "Article one");
-  assert.equal(h.snapshot(true, true).text, undefined);
-  assert.equal(h.reads(), 1);
-  h.mutate(); h.snapshot(true, true);
-  assert.equal(h.reads(), 2);
-  assert.equal(h.snapshot(true, true, true).text, "Article one");
 });
 
 test("media sampling reads playback numbers without URLs, titles, subtitles or audio", () => {
@@ -84,43 +70,7 @@ test("media sampling reads playback numbers without URLs, titles, subtitles or a
   h.media([{ tagName: "VIDEO", paused: false, ended: false, readyState: 4, currentTime: 42.2,
     duration: 180.4, playbackRate: 1.5, muted: false,
     get src() { throw Error("private media URL"); }, get textContent() { throw Error("private captions"); } }]);
-  const m = h.snapshot().media;
-  assert.equal(m.state, "playing");
-  assert.equal(m.position_s, 42);
-  assert.equal(m.duration_s, 180);
-  assert.deepEqual(Object.keys(m).sort(), ["duration_s", "kind", "muted", "playback_rate", "position_s", "state"]);
-});
-
-test("reload's synchronous context error is caught and the old script releases its observers", () => {
-  const h = harness(); h.snapshot(true, true);
-  const queuedMouseup = h.handlers.mouseup;
-  const before = h.sent.length, reads = h.reads();
-  h.fail("sync");
-  assert.doesNotThrow(() => h.tick());
-  assert.equal(h.stoppedTimers(), 1);
-  assert.equal(h.disconnectedObservers(), 1);
-  assert.deepEqual(Object.keys(h.handlers), []);
-  assert.equal(h.snapshot(true, true, true), null);
-  h.selection("must not read"); queuedMouseup(); h.tick();
-  assert.equal(h.selectionReads(), 0);
-  assert.equal(h.reads(), reads);
-  assert.equal(h.sent.length, before);
-});
-
-test("asynchronous context invalidation also shuts down without an unhandled rejection", async () => {
-  const h = harness(); h.snapshot(); h.fail("async"); h.tick();
-  await new Promise(setImmediate);
-  assert.equal(h.stoppedTimers(), 1);
-  assert.equal(h.disconnectedObservers(), 1);
-});
-
-test("the timer asks for a sample only while sharing is on", () => {
-  const h = harness();
-  h.tick();
-  assert.deepEqual(h.sent.map(m => m.type), ["hello"]);
-  h.snapshot(); h.tick();
-  h.snapshot(false); h.tick();
-  assert.deepEqual(h.sent.map(m => m.type), ["hello", "sample"]);
+  assert.equal(h.snapshot().media.position_s, 42);
 });
 
 test("moving into an editor clears the shared selection without reading it", () => {

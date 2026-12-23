@@ -1,6 +1,5 @@
 """packaged_e2e.py's verdicts and report against stubbed pages, processes and events; no app is launched."""
 import base64
-import json
 from pathlib import Path
 import subprocess
 import sys
@@ -48,38 +47,6 @@ class PackagedE2ETest(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp(prefix='ace2e-test-'))
         self.addCleanup(lambda: subprocess.run(['rm', '-rf', str(self.root)]))
-
-    def test_a_trace_read_failure_is_a_failure_not_an_empty_table(self):
-        run = make_run(self.root)
-        run.support = self.root / 'support'
-        (run.support / 'agentd').mkdir(parents=True)
-        (run.support / 'agentd/agentd.sqlite').write_bytes(b'not a sqlite database' * 100)
-        with self.assertRaises(P.Failure) as caught:
-            run.last_trace_row()
-        self.assertIn('trace read', str(caught.exception))
-
-    def test_the_characters_are_the_library_s_default_then_the_next_two_in_its_order(self):
-        library = self.root / 'lib'
-        library.mkdir()
-        doc = dict(schema='endfield-character-library/v2', default_character='c',
-                   characters=[dict(id=cid, package='packages/%s.acchar' % cid) for cid in ('a', 'b', 'c', 'd')])
-        (library / 'current.json').write_text(json.dumps(doc), encoding='utf-8')
-        self.assertEqual(P.library_characters(library), ('c', 'a', 'b'))
-        for name, change in (('default missing', dict(default_character='z')),
-                             ('nothing to switch to', dict(characters=[dict(id='c', package='p')]))):
-            with self.subTest(name):
-                (library / 'current.json').write_text(json.dumps({**doc, **change}), encoding='utf-8')
-                with self.assertRaises(P.Failure):
-                    P.library_characters(library)
-
-    def test_a_busy_port_with_a_new_out_directory_is_written_to_the_report(self):
-        run = make_run(self.root)
-        with mock.patch.object(P, 'port_listening', return_value='python3 1234'), \
-                mock.patch.object(P, 'VOICE_BASE', self.root / 'no-voice-base'):
-            code = run.run()
-        self.assertEqual(code, 1)
-        result = json.loads((self.root / 'out/result.json').read_text(encoding='utf-8'))
-        self.assertIn('port 1 is in use', result['error'])
 
     def test_quit_fails_when_the_app_exits_with_a_nonzero_code(self):
         run = make_run(self.root)

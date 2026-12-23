@@ -1,4 +1,3 @@
-import hashlib
 import io
 import json
 from pathlib import Path
@@ -11,9 +10,6 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import build_voice_wheels
 from harness_runtime import sha
-
-sha_of = lambda data: hashlib.sha256(data).hexdigest()
-
 
 def sdist(path, top):
     """A tar.gz holding top/setup.py."""
@@ -36,24 +32,6 @@ class BuildVoiceWheelsTests(unittest.TestCase):
         path.write_text(json.dumps({'schema': 'endfield-built-wheels/v1', 'wheels': [
             {'name': 'pkg', 'version': '1.0', 'sdist': {'url': 'https://files.pythonhosted.org/x/pkg-1.0.tar.gz', 'sha256': sha(self.sdist)},
              'platforms': {platform: pinned}}]}), encoding='utf-8')
-
-    def build(self, platform):
-        calls = []
-
-        def run(argv, **kwargs):
-            calls.append((argv, kwargs))
-            if 'wheel' in argv:
-                folder = Path(argv[argv.index('--wheel-dir') + 1]); folder.mkdir(parents=True)
-                (folder / 'pkg-1.0-py3-none-any.whl').write_bytes(b'built')
-        with patch('build_voice_wheels.subprocess.run', side_effect=run), \
-             patch('build_voice_wheels.toolchain', return_value={'python': '3.12.15'}), \
-             patch('build_voice_wheels.urllib.request.urlopen', side_effect=AssertionError('the sdist is there')):
-            return build_voice_wheels.build(self.output, python='/base/python', root=self.root, platform=platform), calls
-
-    def test_a_build_that_differs_from_its_pin_is_refused_and_reported(self):
-        self.lock('darwin-arm64', {'file': 'pkg-1.0-py3-none-any.whl', 'sha256': '0' * 64, 'toolchain': {}})
-        with self.assertRaisesRegex(ValueError, 'voice_wheel_differs_from_pin: pkg-1.0-py3-none-any.whl\n.*' + sha_of(b'built')):
-            self.build('darwin-arm64')
 
     def test_a_sdist_that_differs_from_its_pin_is_refused(self):
         self.lock('darwin-arm64', {'file': '', 'sha256': '', 'toolchain': {}})

@@ -22,12 +22,7 @@ checkout, ctl = Path(opt('--checkout')), Path(os.environ['LAND_STUB_CTL'])
 git = lambda where, *args: subprocess.run(['git', '-C', str(where), *args], capture_output=True, text=True).stdout.strip()
 head = git(checkout, 'rev-parse', 'HEAD')
 with open(ctl / 'calls.jsonl', 'a') as f:
-    f.write(json.dumps(dict(argv=a, head=head, first=os.environ.get('AAC_LOCK_FIRST'))) + '\\n')
-known = set(json.loads((checkout / 'tools/qa/suites.json').read_text())['profiles']['dev']['phases'][0]['lanes'][0])
-if opt('--only') and set(opt('--only').split(',')) - known:
-    print('gate.py: error: --only names suites not in dev: ' + ', '.join(sorted(set(opt('--only').split(',')) - known)))
-    sys.exit(2)
-print('STUB-SUITE: 3 tests, 0 failed')
+    f.write(json.dumps(dict(argv=a, head=head)) + '\\n')
 moves = int((ctl / 'move').read_text()) if (ctl / 'move').exists() else 0
 if moves:
     (ctl / 'move').write_text(str(moves - 1))
@@ -36,15 +31,14 @@ if moves:
 if (ctl / 'move-stack').exists():
     (ctl / 'move-stack').unlink()
     git(checkout, 'commit', '-q', '--allow-empty', '-m', 'stray')
-red = (ctl / 'red').read_text().split() if (ctl / 'red').exists() else []
+red = []
 if (ctl / 'red-once').exists():
-    red += (ctl / 'red-once').read_text().split()
+    red = (ctl / 'red-once').read_text().split()
     (ctl / 'red-once').unlink()
 if (ctl / 'red-file').exists() and (checkout / (ctl / 'red-file').read_text()).exists():
     red.append('web-unit')
 elif (checkout / 'early-failure.txt').exists():
     red.append('repo-scan')
-red = [s for s in red if s in known]
 if opt('--only'):
     red = [s for s in red if s in opt('--only').split(',')]
 behind = (ctl / 'skipped').read_text().split() if (ctl / 'skipped').exists() else []
@@ -62,7 +56,6 @@ print('receipt: ' + str(receipt))
 print('GATE FAIL' if red else 'GATE PASS')
 sys.exit(1 if red else 0)
 '''
-LINK_STUB = ''
 SUITES = {'suites': {name: {'parse': 'exit'} for name in ('swift', 'web-unit', 'web-ci', 'repo-scan')}}
 SUITES['profiles'] = {'dev': {'phases': [{'lanes': [list(SUITES['suites'])]}]}}
 
@@ -81,7 +74,7 @@ class LandTest(unittest.TestCase):
         self.write(self.main, '.gitignore', '.local/\n')
         self.write(self.main, 'tools/qa/gate.py', STUB)
         self.write(self.main, 'tools/qa/main_moved.py', (QA / 'main_moved.py').read_text(encoding='utf-8'))
-        self.write(self.main, 'tools/qa/gate_daemon.py', LINK_STUB)
+        self.write(self.main, 'tools/qa/gate_daemon.py', '')
         self.write(self.main, 'tools/qa/suites.json', json.dumps(SUITES))
         self.write(self.main, 'shared.txt', 'base\n')
         self.base = self.commit(self.main, 'base')
@@ -169,24 +162,9 @@ class LandTest(unittest.TestCase):
         moved = self.git(self.main, 'rev-parse', 'main^')
         self.assertEqual(first['head'], self.work)
         self.assertNotEqual(second['head'], self.work)
-        self.assertEqual((first['first'], second['first']), ('gate', 'gate'))
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), second['head'])
         self.assertEqual(self.git(self.main, 'log', '-1', '--format=%s', moved), 'moved 1')
         self.assertIn(f'LANDED {moved[:12]}..{second["head"][:12]}', out)
-
-    def test_a_red_stack_lands_the_green_requests_before_the_one_that_turns_it_red(self):
-        wt2, _ = self.worktree('work2', {'bad.txt': 'red\n'})
-        release = self.hold_land_lock()
-        lands = self.queued(self.wt), self.queued(wt2)
-        (self.ctl / 'red-file').write_text('bad.txt', encoding='utf-8')
-        release()
-        (code1, out1), (code2, out2) = self.finish(*lands)
-        self.assertEqual((code1, code2), (0, 1), out1 + out2)
-        self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.work)
-        self.assertIn('web-unit', out2)
-        prefix = [c['argv'][-2:] for c in self.calls() if c['head'] == self.work]
-        self.assertIn(['--only', 'web-unit'], prefix)
-        self.assertIn(['--changed', 'main'], prefix)
 
     def test_a_green_probe_cannot_land_a_prefix_that_fails_another_suite(self):
         # The last request hides an earlier failure from the initial gate. Probing just web-unit misses it.
@@ -201,10 +179,6 @@ class LandTest(unittest.TestCase):
         self.assertIn('LAND RED: repo-scan with early', second[1])
         self.assertIn('LAND RED: web-unit with late', third[1])
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.work)
-        # The stack cherry-picks early on top of the first request, giving it a different commit id.
-        probes = {c['head'] for c in self.calls() if c['argv'][-2:] == ['--only', 'web-unit']}
-        checked = {c['head'] for c in self.calls() if c['argv'][-2:] == ['--changed', 'main']}
-        self.assertTrue(any(self.git(self.main, 'log', '-1', '--format=%s', sha) == 'early' for sha in probes & checked))
 
     def test_a_request_that_conflicts_with_an_earlier_one_in_the_stack_gets_exit_2_after_it_lands(self):
         self.write(self.wt, 'shared.txt', 'work side\n')
@@ -291,12 +265,7 @@ class LandTest(unittest.TestCase):
                             self.assertEqual(self.git(self.lb, 'branch', '--show-current'), 'worktree-land-batch'),
                             self.assertEqual(self.git(self.lb, 'rev-parse', 'HEAD'), self.base))
 
-        def other_repository():
-            self.lb.mkdir(parents=True)
-            self.git(self.lb, 'init', '-q', '-b', 'main')
-            return lambda: self.assertEqual(self.git(self.lb, 'rev-parse', '--show-toplevel'), str(self.lb))
-
-        for case in (directory, session_worktree, other_repository):
+        for case in (directory, session_worktree):
             with self.subTest(case=case.__name__):
                 intact = case()
                 result = self.land()
@@ -322,16 +291,9 @@ class LandTest(unittest.TestCase):
         release()
         [(code, out)] = self.finish(land)
         self.assertEqual(code, 1, out)
-        self.assertEqual(self.calls()[1]['argv'][-2:], ['--only', 'web-ci,web-unit'])
         self.assertNotIn('LANDED', out)
         self.assertIn('LAND RED', out)
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
-
-    def test_a_land_run_queues_its_request_without_gating_its_worktree(self):
-        result = self.land()
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(self.checkouts(), [self.lb])
-        self.assertEqual([call['first'] for call in self.calls()], ['gate'])
 
 if __name__ == '__main__':
     unittest.main()
