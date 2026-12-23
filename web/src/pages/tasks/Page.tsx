@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useTranslation } from 'react-i18next';
 import { useBlocker, useNavigate, useRouterState } from '@tanstack/react-router';
 import { getBridge } from '../../bridge';
+import { appNow } from '../../bridge/clock';
 import { resumeOf, StopConfirm } from '../../features/task';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
@@ -142,13 +143,19 @@ export function TasksPage() {
   const retryOpts = () => void opts.refetch();
 
   // A row that leaves 进行中 failed says so once, unless `sel` names it: only then does the detail follow it to 已完成.
+  // So does a task created since the page opened that is failed when first read; older ones a later page brings in do not.
   const running = useRef<ReadonlySet<string> | null>(null);
+  const known = useRef<ReadonlySet<string>>(new Set());
+  const [opened] = useState(appNow);
   useEffect(() => {
     if (!view) return;
     const was = running.current;
     const ids = new Set(runList.flatMap((g) => g.rows.map((r) => r.id)));
     running.current = ids;
-    for (const id of was ?? []) {
+    const seen = known.current;
+    known.current = new Set(view.tasks.map((x) => x.id));
+    const fresh = was ? view.tasks.flatMap((x) => (!seen.has(x.id) && x.created_at >= opened ? [x.id] : [])) : [];
+    for (const id of [...(was ?? []), ...fresh]) {
       if (ids.has(id) || view.effective[id] !== 'failed' || id === params.sel) continue;
       const title = view.tasks.find((x) => x.id === id)?.title || t('overview:events.untitled');
       push(t('page.failedNotice', { title }), { severity: 'danger', action: { label: t('common:actions.view'), onClick: () => latest.current.goTo({ tab: 'done', sel: id }) } });

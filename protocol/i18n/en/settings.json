@@ -166,7 +166,7 @@
     "accessibility": {
       "label": "Accessibility",
       "purpose": "For reading window text and Computer Control",
-      "tip": "Lets the app read the text in window controls and click and type in windows you authorize; without it, window text can’t be read and Computer Control can’t act."
+      "tip": "Lets the app read the text in window controls and click and type in app windows not on the exclude list (not browsers); without it, window text can’t be read and Computer Control can’t act."
     },
     "microphone": {
       "label": "Microphone & Speech Recognition",

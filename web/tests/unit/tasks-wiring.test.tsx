@@ -855,6 +855,33 @@ describe('tasks: a task in 进行中 that fails while another is shown says so',
     await waitFor(() => expect(document.querySelector(`[data-row="${T2}"]`)).not.toBeNull());
     expect(screen.queryByText(NOTICE)).toBeNull();
   });
+
+  it('a task created after the page opened and failed before its first read shows a notice', async () => {
+    const t3 = WIRE_TASK_ROWS.find((r) => r.canonical_task_id === T3)!;
+    let rows = WIRE_TASK_ROWS.filter((r) => r !== t3);
+    const { bridge } = install((m, p) => (m === 'GET' && p.startsWith('/agent/tasks?') ? { status: 200, body: { tasks: rows, next_cursor: null } } : null));
+    let emit: (e: StreamEvent) => void = () => {};
+    mountPage(bridge, `&tab=run&sel=${T2}`, (on) => (emit = on));
+    await waitFor(() => expect(document.querySelector(`[data-row="${T2}"]`)).not.toBeNull());
+    rows = [...rows, { ...t3, state: 'failed', created_at: NOW / 1000 }];
+    act(() => emit({ event: 'task', id: '1', data: '{}' }));
+    const notice = await screen.findByText(NOTICE);
+    fireEvent.click(within(notice.closest('[role="alert"]') as HTMLElement).getByRole('button', { name: '查看' }));
+    await waitFor(() => expect(document.querySelector(`[data-row="${T3}"]`)?.getAttribute('aria-pressed')).toBe('true'));
+    await waitFor(() => expect(screen.queryByText(NOTICE)).toBeNull());
+  });
+
+  it('a failed task first read from a later page shows no notice', async () => {
+    const t3 = WIRE_TASK_ROWS.find((r) => r.canonical_task_id === T3)!;
+    const { bridge } = install((m, p) =>
+      m === 'GET' && p.startsWith('/agent/tasks?')
+        ? { status: 200, body: p.includes('cursor=') ? { tasks: [{ ...t3, state: 'failed' }], next_cursor: null } : { tasks: WIRE_TASK_ROWS.filter((r) => r !== t3), next_cursor: 'c2' } }
+        : null,
+    );
+    mountPage(bridge, '&tab=done');
+    await waitFor(() => expect(document.querySelector(`[data-row="${T3}"]`)).not.toBeNull());
+    expect(screen.queryByText(NOTICE)).toBeNull();
+  });
 });
 
 describe('tasks: own coding session rename, archive, delete (⋯)', () => {
