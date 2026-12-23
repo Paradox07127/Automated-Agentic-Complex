@@ -52,6 +52,22 @@ test('a review card grows the bar, keeps its mask, and approve or decline return
   }
 });
 
+test('a review or manual card that comes while the user records shows once the recording ends', options, async () => {
+  for (const [code, selector] of [['review', '#review'], ['manual', '#manual']]) {
+    await open();
+    // The page is busy when the card arrives, so the card lands after the press and before the stub microphone fails the draft.
+    const pressed = page(`(() => { const until = performance.now() + 1500; while (performance.now() < until);
+      document.querySelector('#mic').dispatchEvent(new PointerEvent('pointerdown', { button: 0, pointerId: 1, bubbles: true })); })()`);
+    await sleep(500);
+    await panel.send({ op: 'notice', code, request: { token: 'r-' + code, label: '将以下请求交给实时桌面协作？' } });
+    await pressed;
+    await posted('draft_begin');
+    assert.ok(await until(3, () => shown(selector)), code + ' shows after the recording');
+    assert.equal(await shown('#request'), false);
+    await click(code === 'review' ? '#decline' : '#dismiss');
+  }
+});
+
 test('while she acts beside a draft Esc twice neither ends nor loses the draft, and stop reaches agentd', options, async () => {
   const esc = () => page(`void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
   await open();

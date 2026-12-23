@@ -1,6 +1,6 @@
 // `character.*` and `mmd.*` over fakes of the panels, the tools and the renderer link.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -15,7 +15,7 @@ import { CharacterSwitch, type SwitchOutcome, type SwitchPorts } from '../src/co
 import { ORIGIN } from '../src/common/ui.ts';
 import { flushLogs } from '../src/main/log.ts';
 import type { AvatarHost } from '../src/main/ops/avatar.ts';
-import { characterOps, handDroppedDance, handDroppedImport, type ImportPicker, mmdOps, stopTools } from '../src/main/ops/character.ts';
+import { characterOps, dropMmdScans, handDroppedDance, handDroppedImport, type ImportPicker, mmdOps, stopTools } from '../src/main/ops/character.ts';
 import type { OpsContext, ToolResult } from '../src/main/ops/context.ts';
 import { activeToolCount, runAgentdTool } from '../src/main/ops/tools.ts';
 import { catalogPackage, UnloadablePackages } from '../src/main/renderer/unloadable.ts';
@@ -79,7 +79,7 @@ function fixture(extra: Partial<OpsContext> = {}) {
       } },
     ...extra });
   const ops = new Map(Object.entries({ ...characterOps(ctx, picker), ...mmdOps(ctx, picker) })), page = new PageSession(() => {});
-  return Object.assign(f, { ctx,
+  return Object.assign(f, { ctx, page,
     /** The tool runs of subcommand `name`. */
     ran: (name: string) => f.tools.filter((t) => t[1] === name),
     call: async (op: string, ...args: unknown[]): Promise<unknown> => {
@@ -155,6 +155,14 @@ over('mmd.importScan imports each body with the chosen face, camera, music and o
   }
   assert.deepEqual([f.restarts, f.switcher.held, existsSync(unpacked)], [['avatar held=true'], false, false]);
   assert.equal((await f.call('mmd.importScan', { ...PLAN, token }) as Imported).reason, 'scan_gone');
+});
+
+over('at start and at quit the files unpacked for a dance import that never came are deleted', async (f) => {
+  f.tool = danceTool();
+  await scan(f);
+  assert.equal(readdirSync(SCANS(f)).length, 1);
+  dropMmdScans(f.dir);
+  assert.equal(existsSync(SCANS(f)), false);
 });
 
 over('mmd.importScan stops at the first failure or once 舞蹈 is off, and says which dances are already in', async (f) => {
@@ -641,6 +649,73 @@ over('a dance typed into the motion panel is refused, not imported as a motion',
   f.picks = ['/dance.vmd'];
   assert.equal((await f.call('character.importMotion') as Installed).reason, 'unsupported_format');
   assert.deepEqual(f.tools, []);
+});
+
+over('a drop of many files with large pictures sends the page at most 64 MB of them and still lists every file', async (f) => {
+  f.tool = (_script, args) => {
+    const thumbnail = join(arg(args, '--scratch'), 'thumbnail.png');
+    writeFileSync(thumbnail, '');
+    truncateSync(thumbnail, 40 * 1024 * 1024);
+    return done(modelLine({ info: { name: 'Box', thumbnail } }));
+  };
+  const { files } = await f.import({ step: 'inspect' }, ['/a.vrm', '/b.vrm', '/c.vrm']) as unknown as { files: { model: { info: { thumbnail: string | null } } }[] };
+  assert.deepEqual(files.map((x) => x.model.info.thumbnail !== null), [true, false, false]);
+});
+
+over('a rebuild of an id that is a path reads no model outside the library\'s characters', async (f) => {
+  const outside = join(f.library, 'elsewhere', 'imports', 'model');
+  mkdirSync(outside, { recursive: true });
+  mkdirSync(join(f.library, 'user'));
+  writeFileSync(join(outside, 'imports.json'), JSON.stringify({ name: 'Box', member: 'Box.vrm', base: { id: 'si' } }));
+  f.tool = () => done(modelLine());
+  await assert.rejects(f.import({ step: 'inspect', rebuild: '../elsewhere' }), /bad_args/);
+  assert.deepEqual(f.tools, []);
+});
+
+over('a second model import during one is refused, and the first can still be cancelled', async (f) => {
+  f.tool = (_script, args, _progress, signal) => (args[0] !== 'build' ? done(modelLine())
+    : new Promise((resolve) => { signal!.addEventListener('abort', () => resolve(refused('stopped'))); }));
+  const { task } = await f.import({ step: 'inspect' }, ['/Box.vrm']);
+  const start = () => f.import({ step: 'start', task, index: 0, as: 'model', name: 'Box', base: 'si' });
+  const first = start();
+  assert.ok(await until(2, () => f.ran('build').length === 1));
+  const second = await Promise.race([start(), sleep(500)]);
+  assert.deepEqual(await f.import({ step: 'cancel', task }), { ok: true });
+  assert.equal(second?.reason, 'busy');
+  assert.equal((await first).reason, 'cancelled');
+});
+
+over('an inspection whose page was left meanwhile keeps nothing for the next page', async (f) => {
+  const { inspect } = packages(f), { tool } = f;
+  f.tool = (...a) => {
+    if (a[1][0] === 'check') f.page.end();
+    return tool(...a);
+  };
+  assert.equal(await inspect(), undefined);
+});
+
+over('only a file picked as a video is sent to motion capture', async (f) => {
+  const sent: unknown[] = [];
+  f.ctx.agentd = { ndjson: async (_path: string, body: unknown) => { sent.push(body); return { status: 503, body: null }; } } as unknown as OpsContext['agentd'];
+  for (const purpose of ['scope_file', 'mocap_video']) f.page.picked.set(purpose, { purpose, path: `/${purpose}` });
+  assert.deepEqual(await f.call('mocap.captureVideo', { handle: 'scope_file' }), { ok: false, reason: 'invalid_handle' });
+  assert.deepEqual(sent, []);
+  await f.call('mocap.captureVideo', { handle: 'mocap_video' });
+  assert.equal((sent[0] as { video_path: string }).video_path, '/mocap_video');
+});
+
+over('a new live capture ends the one before, and one that cannot start gives the screen back', async (f) => {
+  const open = new Set<string>();
+  let active = false;
+  f.ctx.mocapLive = { start: async (stream: string, source: string) => {
+    if (source === 'gone') throw new Error('no such window');
+    open.add(stream);
+  }, stop: (stream: string) => { open.delete(stream); }, setActive: (on: boolean) => { active = on; }, sendLivePose: () => true } as unknown as OpsContext['mocapLive'];
+  await f.call('mocap.startLive', { streamId: 'a', sourceId: 'screen' });
+  await f.call('mocap.startLive', { streamId: 'b', sourceId: 'screen' });
+  assert.deepEqual([[...open], active], [['b'], true]);
+  assert.equal((await f.call('mocap.startLive', { streamId: 'c', sourceId: 'gone' }) as Imported).reason, 'capture_unavailable');
+  assert.deepEqual([[...open], active], [[], false]);
 });
 
 // Last: the quit's abort is the process's.

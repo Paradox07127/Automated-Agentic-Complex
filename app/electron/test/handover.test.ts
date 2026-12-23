@@ -91,3 +91,13 @@ test('a drag let go over a window reads its title only with Option down, window 
   assert.deepEqual(await run(on), { read: true,
     calls: ['quickInput {"kind":"window","windowId":7,"pid":42,"title":"Secret plan","app":"Pages","bundleId":"com.apple.Pages"}'] });
 });
+
+test('window text turned off while the title is being read hands no title over', async () => {
+  const desktop = fakeDesktop(), settings = { share_window_text: true, plugins: { screen_reading: true } };
+  await dragRelease({ helper: { request: async (op: string): Promise<FakeAnswer> => {
+    if (op === 'input.modifiers') return { ok: true, result: { alt: true } };
+    settings.share_window_text = false;
+    return { ok: true, result: { window: { window_id: 7, pid: 42, title: 'Secret plan', app_name: 'Pages', app_id: 'com.apple.Pages' } } };
+  } }, settings: () => settings, helperY: appKitY, mainHeight: () => 900, desktop: () => desktop }, { x: 1, y: 1 }, []);
+  assert.deepEqual(desktop.calls, ['notice 未开启窗口文本读取，可在「功能 › 屏幕感知」中启用']);
+});

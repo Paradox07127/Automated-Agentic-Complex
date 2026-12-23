@@ -26,3 +26,16 @@ test('one tool at a time writes the library: a switch cancels it and starts the 
   sync.checkIdle();
   assert.equal(reloads, 1);
 });
+
+test('舞蹈 turned off stops the bake under way, and imports work again once its tool has ended', async () => {
+  let ended = false;
+  const sync = new MmdSync({ run: (_character, _progress, signal) => new Promise((end) => {
+    signal.addEventListener('abort', () => { ended = true; end(null); });
+  }), reload: async () => {}, current: () => 'si', send: () => {}, log: () => {} });
+  void sync.follow('si');
+  await settle();
+  sync.cancel();
+  await settle();
+  assert.equal(ended, true);
+  sync.checkIdle();
+});

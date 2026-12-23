@@ -31,7 +31,8 @@ function setup(o: { capabilities?: string[]; helperY?: HelperY } = {}) {
   const sent: Sent[] = [];
   const listeners = new Set<(e: LinkEvent) => void>();
   let capabilities: string[] = [];
-  const link: SurfaceLink = {
+  let paused = false;
+  const link: SurfaceLink & { hidden: boolean } = {
     hello: { pid: 4100 },
     get capabilities() { return capabilities; },
     hidden: false,
@@ -68,7 +69,7 @@ function setup(o: { capabilities?: string[]; helperY?: HelperY } = {}) {
       const r = scene === null ? {} : decide(scene);
       return typeof r === 'number' ? { status: r, body: null } : { status: 200, body: { ...restDecision, ...r, seq } };
     },
-    pointerDown: () => false, press: () => null, systemPaused: () => false,
+    pointerDown: () => false, press: () => null, systemPaused: () => paused,
     helperY: o.helperY ?? appKitY,
     now: () => clock,
     every: (_ms, fn) => { fire = fn; return () => { fire = null; }; },
@@ -81,7 +82,7 @@ function setup(o: { capabilities?: string[]; helperY?: HelperY } = {}) {
   const message = (m: Record<string, unknown>) => emit({ kind: 'message', message: { v: 1, ...m } as never });
   const step = async (ms: number) => { clock += ms; fire?.(); await settle(20); };
   const ops = () => requests.map(([op]) => op);
-  return { source, sent, requests, ops, hello, message, step, emit, scenes, setWindows: (l: W[]) => { windowList = l; },
+  return { source, sent, requests, ops, link, pause: () => { paused = true; }, hello, message, step, emit, scenes, setWindows: (l: W[]) => { windowList = l; },
     /** The windows change and the next attention sample shows it, as the front window's AX geometry notification brings. */
     moved: (l: W[]) => {
       windowList = l;
@@ -191,4 +192,18 @@ test('a lost renderer ends its tracks and reads; a new hello starts over with ge
   s.hello();
   await s.step(17);
   assert.deepEqual(s.sent.map((m) => m.type === 'surfaces' && [m.seq, m.windows[0]!.generation]), [[0, 1]]);
+});
+
+test('while she is hidden or the system is paused, the windows on the screen are not listed', async () => {
+  for (const away of [(s: ReturnType<typeof setup>) => { s.link.hidden = true; }, (s: ReturnType<typeof setup>) => s.pause()]) {
+    const s = setup();
+    playing(s);
+    await s.step(17);
+    assert.ok(s.ops().includes('windows.list'));
+    s.clear();
+    away(s);
+    s.moved([{ id: 640, x: 260, y: 100, w: 900, h: 700 }]);
+    await s.step(1000);
+    assert.equal(s.ops().includes('windows.list'), false);
+  }
 });

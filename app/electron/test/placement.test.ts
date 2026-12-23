@@ -11,7 +11,7 @@ import { AvatarPlacer, type PlacementLink } from '../src/main/placement/controll
 import { PlacementFiles, readState, saveLastCharacter } from '../src/main/placement/store.ts';
 import type { FakeAnswer } from './fake-helper.ts';
 import { until } from './wait.ts';
-import { DisplayKeys, placementSpace, type PlacementSpace } from '../src/main/platform/screens.ts';
+import { DisplayKeys, dipRect, placementSpace, type PlacementSpace } from '../src/main/platform/screens.ts';
 import type { CommandResult, LinkEvent } from '../src/main/renderer/link.ts';
 
 const main: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 70, w: 1440, h: 805 } };
@@ -43,6 +43,18 @@ test('applied placement: per display, with the last display and her scale, acros
     } finally {
       other.done();
     }
+  } finally {
+    t.done();
+  }
+});
+
+test('a placements.json with one bad entry is set aside whole, so the good places in it are not written over', () => {
+  const t = tempDir();
+  try {
+    const saved = '{"si":{"1":{"x":5,"y":6,"scale":1}},"aster":{"1":{"x":"left","y":2,"scale":1}}}';
+    writeFileSync(join(t.dir, 'placements.json'), saved);
+    new PlacementFiles(t.dir).recordPlacement('birch', 1, { x: 1, y: 2, scale: 1 });
+    assert.equal(readFileSync(join(t.dir, 'placements.json.unreadable'), 'utf8'), saved);
   } finally {
     t.done();
   }
@@ -127,6 +139,16 @@ test('地面高度: saved per character on 完成, told to every new renderer an
 });
 
 const display = (id: number, bounds: Rectangle, workArea: Rectangle) => ({ id, bounds, workArea }) as unknown as Display;
+
+test('macOS: a second display left of and above the main one; she and a panel go to the display they were on, y up from the main one\'s bottom', () => {
+  const primary = display(1, { x: 0, y: 0, width: 1440, height: 900 }, { x: 0, y: 25, width: 1440, height: 805 });
+  const second = display(2, { x: -1920, y: -1080, width: 1920, height: 1080 }, { x: -1920, y: -1055, width: 1920, height: 1055 });
+  const screen = { getAllDisplays: () => [second, primary], getPrimaryDisplay: () => primary };
+  const space = placementSpace(screen, 'mac');
+  assert.deepEqual(space.screens(), [{ id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 70, w: 1440, h: 805 } },
+    { id: 2, frame: { x: -1920, y: 900, w: 1920, h: 1080 }, visibleFrame: { x: -1920, y: 900, w: 1920, h: 1055 } }]);
+  assert.deepEqual(dipRect(screen, 'mac')({ x: -1900, y: 1000, w: 300, h: 100 }), { x: -1900, y: -200, width: 300, height: 100 });
+});
 
 test('Windows: DIPs go to physical pixels by dipToScreenRect, then y up; C3 (physical, y down) maps to the same space', () => {
   const scale = (r: Rectangle): Rectangle => ({ x: r.x * 1.5, y: r.y * 1.5, width: r.width * 1.5, height: r.height * 1.5 });

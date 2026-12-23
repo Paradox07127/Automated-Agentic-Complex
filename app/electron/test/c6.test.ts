@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { type SSEEvent } from '../src/common/c6.ts';
 import { agentdSwitchPorts } from '../src/common/switch.ts';
-import { AgentdClient, FeedClient } from '../src/main/agentd/client.ts';
+import { AgentdClient, FeedClient, NotSentError } from '../src/main/agentd/client.ts';
 
 interface Fake {
   url: string;
@@ -51,6 +51,34 @@ test('requests carry the ui_token; a 401 reads ui-runtime.json again and retries
     // The file changed: the next request reads it before sending.
     write(fake.url, 'new');
     assert.equal((await client.request('POST', '/speech/cancel', {})).status, 200);
+  }).finally(() => fake.close());
+});
+
+test('a request agentd refuses while it restarts is sent once more with its new token', async () => {
+  await withRuntime(async (dir, write) => {
+    const fake = await fakeAgentd((req, res) => {
+      if (req.headers.authorization === 'Bearer new') return res.writeHead(200).end('{}');
+      write(fake.url, 'new');
+      res.writeHead(401).end('{}');
+    });
+    write(fake.url, 'old');
+    try {
+      assert.equal((await new AgentdClient(join(dir, 'ui-runtime.json')).request('POST', '/speech/cancel', {})).status, 200);
+    } finally {
+      await fake.close();
+    }
+  });
+});
+
+test('the token goes only to http on this machine\'s own address', async () => {
+  const seen: (string | undefined)[] = [];
+  const fake = await fakeAgentd((req, res) => { seen.push(req.headers.authorization); res.writeHead(200).end('{}'); });
+  await withRuntime(async (dir, write) => {
+    for (const base of [fake.url.replace('127.0.0.1', 'localhost'), fake.url.replace('http:', 'https:')]) {
+      write(base, 'tok');
+      await assert.rejects(new AgentdClient(join(dir, 'ui-runtime.json')).request('GET', '/state'), NotSentError, base);
+    }
+    assert.deepEqual(seen, []);
   }).finally(() => fake.close());
 });
 

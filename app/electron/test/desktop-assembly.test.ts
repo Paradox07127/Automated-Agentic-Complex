@@ -50,11 +50,14 @@ function setup(o: { present?: boolean; request?: AgentdApi['text']; feed?: Event
   let id = 0;
   const routes = new Map<number, string>();
   const pages = new Map<string, { page: PageSession; ops: ReadonlyMap<string, Handler<PageSession>> }>();
+  const contents = new Map<string, EventEmitter>();
   const makeWindow = (kind: string) => {
     o.makeWindow?.(kind);
     const next = ++id;
     routes.set(next, `/${kind}`);
-    return fakeWindow(`/${kind}`, next, (line) => calls.push(line), (route, b) => bounds.set(route, b)) as unknown as BrowserWindow;
+    const win = fakeWindow(`/${kind}`, next, (line) => calls.push(line), (route, b) => bounds.set(route, b));
+    contents.set(`/${kind}`, win.webContents);
+    return win as unknown as BrowserWindow;
   };
   const desktop = new DesktopAssembly({
     configPath: join(dir, 'config.json'), argv: ['--no-attention'],
@@ -88,7 +91,7 @@ function setup(o: { present?: boolean; request?: AgentdApi['text']; feed?: Event
     avatarHidden: o.hidden ?? (() => false), frontFullscreen: () => false, figure: () => 'si/default',
     hover: () => ({ present: false, hints: true, within: () => false }),
     state: o.state ?? (() => ({})),
-    actions: { look() {}, setHidden() {}, pauseObservation: async () => {}, resumeObservation: async () => {}, resetPosition() {}, resize() {}, photo() {},
+    actions: { look() {}, collaborate: async () => { calls.push('collaborate'); }, setHidden() {}, pauseObservation: async () => {}, resumeObservation: async () => {}, resetPosition() {}, resize() {}, photo() {},
       quit() {} },
     present: o.present === false ? () => false : (token, side, phase) => {
       presented.push(token);
@@ -117,7 +120,7 @@ function setup(o: { present?: boolean; request?: AgentdApi['text']; feed?: Event
     rmSync(dir, { recursive: true, force: true });
   };
   open.add(done);
-  return { desktop, calls, bounds, page, watch, call, done };
+  return { desktop, calls, bounds, page, watch, call, done, contents, own: (route: string) => pages.get(route)!.page };
 }
 
 /** The assemblies a failed test left running: their timers would keep the test process alive. */
@@ -354,4 +357,42 @@ test('desktop.say: 附上当前窗口 names the window 屏幕识读 would read; 
   assert.deepEqual(await send(false), { ok: true });
   assert.deepEqual(said[1], { text: '这是什么', source: 'text' });
   s.done();
+});
+
+test('only a fresh click or key press on a card that shows stands in for the native approval', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const h = setup();
+  h.desktop.start();
+  h.desktop.notice('批准？');
+  const contents = h.contents.get('/bubble')!, approved = () => h.desktop.gestured(h.own('/bubble'));
+  const enter = () => contents.emit('before-input-event', {}, { type: 'keyDown', isAutoRepeat: false, key: 'Enter' });
+  enter();
+  assert.equal(approved(), false, 'Enter with no card showing');
+  confirmCard(h);
+  enter();
+  assert.equal(approved(), true);
+  t.mock.timers.tick(5_000);
+  assert.equal(approved(), false, 'an old Enter');
+  contents.emit('before-mouse-event', { preventDefault() {} }, { type: 'mouseDown', button: 'left', x: 100, y: 100, clickCount: 1 });
+  assert.equal(approved(), true);
+  t.mock.timers.tick(5_000);
+  assert.equal(approved(), false, 'an old click');
+  h.done();
+});
+
+test('sharing starts only from the wheel while it shows', async () => {
+  const h = setup();
+  h.desktop.start();
+  h.desktop.notice('开始');
+  h.desktop.open();
+  const share = (route: string) => h.call(route, 'desktop.action', ['collaborate', 'start']) as Promise<unknown>;
+  await assert.rejects(share('/cmd'), 'no wheel');
+  h.desktop.openWheel({ x: 700, y: 500 });
+  await assert.rejects(share('/cmd'), 'the wheel does not show yet');
+  h.call('/cmd', 'window.setInteractiveRegions', [[{ x: 0, y: 0, width: 520, height: 520 }]]);
+  await assert.rejects(share('/bubble'), 'another panel');
+  assert.deepEqual(h.calls.filter((c) => c === 'collaborate'), []);
+  await share('/cmd');
+  assert.deepEqual(h.calls.filter((c) => c === 'collaborate'), ['collaborate']);
+  h.done();
 });

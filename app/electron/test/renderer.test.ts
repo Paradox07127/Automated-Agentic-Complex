@@ -155,6 +155,42 @@ test('two restarts at once start one renderer; after stop, the shell\'s quit, no
   }
 });
 
+test('at quit she gets the quit message and the time to end by herself, not a signal', async () => {
+  // She sees the message as a file beside her script, and takes a moment to save.
+  const s = setup(`import { existsSync } from 'node:fs';
+const beside = (name) => new URL(name, import.meta.url);
+setInterval(() => { if (existsSync(beside('quit'))) setTimeout(() => { writeFileSync(beside('saved'), ''); process.exit(0); }, 100); }, 20);`);
+  const { link } = fakeLink(s.dir, { sendQuit: () => { writeFileSync(join(s.dir, 'quit'), ''); return true; } });
+  const r = new RendererSupervisor({ config: s.config, settings: () => ({}), state: () => ({}), platform: 'mac', character: () => 'aster', link,
+    captureDir: s.dir, prefix: s.prefix });
+  try {
+    r.start();
+    assert.ok(await until(5, () => s.count() === 1));
+    await r.stop();
+    assert.ok(existsSync(join(s.dir, 'saved')));
+  } finally {
+    await r.stop();
+    s.done();
+  }
+});
+
+test('starting a renderer that runs starts no second one', async () => {
+  const s = setup(STAY), r = s.supervisor(1);
+  try {
+    r.start();
+    assert.ok(await until(5, () => s.count() === 1));
+    const { pid } = r;
+    r.start();
+    await sleep(500);
+    // A second one leaves the first running with nobody to stop it.
+    if (r.pid !== pid) process.kill(pid!);
+    assert.equal(s.count(), 1);
+  } finally {
+    await r.stop();
+    s.done();
+  }
+});
+
 test('a renderer that writes no ready status within the startup deadline is killed, shown failed, and restarted as after a crash', async () => {
   const s = setup(STAY), r = s.supervisor(0.01, 0.01);
   try {

@@ -1,6 +1,6 @@
 // What a packaged launch finds of its components and writes into config.json, and when a child does not start.
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -157,8 +157,10 @@ test('an installed store copy stands in for the bundled one; one that does not h
     ['another id', { entrypoints: GSV, manifestId: 'voice.other' }, 'manifestMismatch'],
     ['another platform', { entrypoints: GSV, platform: 'windows-x64' }, 'manifestInvalid'],
     ['an entrypoint gone', { entrypoints: GSV, files: ['bin/gsv_server'] }, 'entrypointMissing'],
+    ['an entrypoint outside it', { entrypoints: GSV, files: [GSV.sidecar] }, 'entrypointMissing'],
     ['requires unmet', { entrypoints: GSV, requires: { 'runtime.python': '3.14.0' } }, 'requirementUnmet'],
     ['the host unmet', { entrypoints: GSV }, 'requirementUnmet'],
+    ['another component unmet', { entrypoints: GSV }, 'requirementUnmet'],
   ];
   for (const [name, spec, reason] of cases) {
     const app = voiceApp(join(root, name), 'voice.gsv', 'mac'), store = join(root, name, 'store');
@@ -167,7 +169,15 @@ test('an installed store copy stands in for the bundled one; one that does not h
       write(join(app.bundle, 'host/component.json'), manifest('host', { entrypoints: { executable: 'MacOS/AgenticComplex' },
         placed: { 'MacOS/AgenticComplex': 'MacOS/AgenticComplex' }, requires: { C6: '1', TTS: '1' } }));
     }
+    if (name === 'another component unmet') {
+      write(join(app.bundle, 'voice.gsv/component.json'), manifest('voice.gsv', { entrypoints: GSV, provides: { TTS: '1' } }));
+      write(join(app.bundle, 'web-ui/component.json'), manifest('web-ui', { requires: { TTS: '1' } }));
+    }
     const payload = storeCopy(store, 'voice.gsv', spec), lines: string[] = [];
+    if (name === 'an entrypoint outside it') {
+      write(join(root, 'elsewhere/gsv_server'), '', 0o755);
+      symlinkSync(join(root, 'elsewhere'), join(payload, 'bin'), 'junction');
+    }
     const composition = prepareComponents({ resources: app.resources, platform: 'mac', store, log: (line) => lines.push(line) });
     assert.deepEqual([composition.gsvServer, composition.gsvSidecar], reason === null ? Object.values(GSV).map((f) => join(payload, f)) : app.at, name);
     assert.deepEqual([composition.missing, composition.inUse.at(-1)!.source, lines.length], [{}, reason === null ? 'store' : 'bundle', reason === null ? 0 : 1], name);

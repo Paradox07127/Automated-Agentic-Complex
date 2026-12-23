@@ -1,6 +1,6 @@
 // The wardrobe's look pictures: what is drawn again and what stops being asked for.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -33,6 +33,19 @@ test('another package version, an imported look and other mod settings draw her 
       await new Promise((r) => setTimeout(r, 10));
     }
     assert.equal(asked, 5);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a character name that is a path deletes nothing outside the pictures\' folder', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'thumbs-'));
+  try {
+    mkdirSync(join(dir, 'elsewhere/kept'), { recursive: true });
+    const thumbs = new LookThumbs({ dir: join(dir, 'thumbs'), log: () => {}, link: { connected: false, hidden: false, currentCharacter: null, hello: null,
+      captureLooks: async () => [] } });
+    assert.deepEqual(thumbs.urls({ character: '../elsewhere', package: join(dir, 'a.acchar'), overlay: null, looks: [] }), {});
+    assert.deepEqual(readdirSync(join(dir, 'elsewhere')), ['kept']);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CharacterSwitch, type SwitchPorts } from '../src/common/switch.ts';
+import { agentdSwitchPorts, CharacterSwitch, type SwitchPorts } from '../src/common/switch.ts';
 import { settle } from './wait.ts';
 
 /** agentd and the renderer as the switch drives them; `saved` is the character the next launch starts as. */
@@ -61,4 +61,16 @@ test('a package operation keeps every other choice out until it ends, and a refu
   assert.equal(sw.held, true);
   next.release();
   assert.equal(sw.held, false);
+});
+
+test('a commit whose answer was lost but that agentd took leaves both on the new character', async () => {
+  const { prepare, commit, abort } = agentdSwitchPorts({ json: async (_method, path) => {
+    if (path === '/character/prepare') return { status: 200, body: { switch_id: 's1' } };
+    if (path === '/character/commit') throw new Error('socket hang up');
+    return { status: 409, body: { error: 'committed' } };
+  } });
+  const { sw, now } = setup({ renderable: () => false, prepare, commit, abort });
+  sw.agentdReported('a');
+  assert.deepEqual(await sw.switchOutcome('b'), { kind: 'switched' });
+  assert.deepEqual([sw.current, now.saved], ['b', 'b']);
 });

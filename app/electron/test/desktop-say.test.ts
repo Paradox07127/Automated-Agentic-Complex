@@ -25,3 +25,10 @@ test('a send carries one Idempotency-Key; a dropped connection is sent once more
   assert.equal(keys.length, 2, 'one retry, not more');
   assert.equal(keys[1], keys[0]);
 });
+
+test('a line the user marked 不记住 tells agentd not to store it', async () => {
+  const sent: unknown[] = [];
+  await say(parseSay({ text: 'x', attachWindow: false, noMemory: true }),
+    async (_m, _p, body) => { sent.push(body); return { status: 202, body: '{"line_id":"l1"}' }; }, () => {});
+  assert.deepEqual(sent, [{ text: 'x', source: 'text', no_memory: true }]);
+});

@@ -1,10 +1,11 @@
 // agentd's supervision over fake agentd that are Node scripts.
 import assert from 'node:assert/strict';
+import type { ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import { cliScript, hookScript } from '../src/common/onboarding.ts';
 import { AgentdSupervisor, type SupervisorOptions } from '../src/main/agentd/supervisor.ts';
 import { loadConfig } from '../src/main/config.ts';
@@ -180,4 +181,73 @@ test('<support>/bin holds the hook script only with coding sessions on and the C
       for (const name of scripts) assert.ok(readFileSync(join(bin, name), 'utf8').includes(process.execPath));
     }
   });
+});
+
+const gone = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch {
+    return true;
+  }
+};
+
+test('an agentd that ignores the stop is killed after the grace, so the app can quit', async () => {
+  await withAgentd(async ({ supervisor }) => {
+    supervisor.start();
+    assert.ok(await until(20, () => supervisor.state.kind === 'running'));
+    const pid = supervisor.pid!;
+    try {
+      const quit = supervisor.stop().then(() => 'stopped');
+      assert.equal(await Promise.race([quit, sleep(10_000)]), 'stopped');
+      assert.ok(gone(pid));
+    } finally {
+      if (!gone(pid)) process.kill(pid, 'SIGKILL');
+    }
+  }, { body: String.raw`process.on('SIGTERM', () => {});
+const port = Number(process.argv[process.argv.indexOf('--port') + 1]);
+require('node:http').createServer((req, res) => res.end('{"status":"ok"}')).listen(port, '127.0.0.1');` });
+});
+
+test('an agentd that hangs while it starts is killed and started again', async () => {
+  // The clock a hundred times as fast: 15 s without an answer pass in well under a second.
+  const clock = Date.now, from = clock(), fast = mock.method(Date, 'now', () => from + (clock() - from) * 100);
+  try {
+    await withAgentd(async ({ supervisor }) => {
+      supervisor.start();
+      assert.ok(await until(5, () => supervisor.state.kind === 'backoff'), JSON.stringify(supervisor.state));
+    }, { body: 'setInterval(() => {}, 1000);' });
+  } finally {
+    fast.mock.restore();
+  }
+});
+
+test('nothing starts agentd while its local data is being deleted', async () => {
+  await withAgentd(async ({ supervisor, launches, running }) => {
+    supervisor.start();
+    await running(1);
+    const during = await supervisor.whileStopped(async () => {
+      supervisor.start();
+      await sleep(500);
+      return [supervisor.state.kind, launches().length];
+    });
+    assert.deepEqual(during, ['stopped', 1]);
+  });
+});
+
+test('on Windows, where agentd is stopped by closing its stdin, a stdin that breaks as agentd exits does not end the shell', async () => {
+  const real = Object.getOwnPropertyDescriptor(process, 'platform')!;
+  Object.defineProperty(process, 'platform', { ...real, value: 'win32' });
+  try {
+    await withAgentd(async ({ supervisor, running }) => {
+      supervisor.start();
+      await running(1);
+      // The error Windows' pipe gives, which no real pipe gives here; without a listener it is thrown.
+      const { child } = supervisor as unknown as { child: ChildProcess };
+      assert.doesNotThrow(() => child.stdin!.emit('error', new Error('write EPIPE')));
+      child.kill();
+    });
+  } finally {
+    Object.defineProperty(process, 'platform', real);
+  }
 });

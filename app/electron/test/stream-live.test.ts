@@ -12,6 +12,7 @@ import { settle } from './wait.ts';
 
 const OWN = 4000;
 const ON = { session_id: 'session', capture_id: 'view', on: true, wanted: true, reason: null, ended: null, frame_side: 1280 };
+const OFF = { on: false, wanted: false, reason: 'no_session', ended: 'stopped', frame_side: 1280 };
 const BOUNDS = { x: 200, y: 120, width: 900, height: 600 };
 
 /** TextEdit's window `windowId` of pid 702 in front, or none. */
@@ -27,7 +28,7 @@ function sample(windowId: number | null, o: Partial<AttentionSample> = {}): Atte
 const frame = (windowId: number, seq = 1) => ({ seq, window_id: windowId, width: 4, height: 3, bounds: BOUNDS, captured_at: 1.5,
   change_ratio: 0.4, jpeg: `JPEG${seq}`, downscaled: false });
 
-function harness(o: { frames?: LiveStreamPorts['frames']; enabled?: boolean; state?: Record<string, unknown>;
+function harness(o: { frames?: LiveStreamPorts['frames']; panel?: LiveStreamPorts['panel']; enabled?: boolean; state?: Record<string, unknown>;
   review?: Promise<Record<string, unknown>>; notice?: (code: string, request?: { token: string; label: string }) => void } = {}) {
   const calls: [string, Record<string, unknown>][] = [];
   const frames: Record<string, unknown>[] = [];
@@ -50,7 +51,7 @@ function harness(o: { frames?: LiveStreamPorts['frames']; enabled?: boolean; sta
     live: (state: Record<string, unknown>) => h.feed?.({ event: 'live', data: JSON.stringify(state) }),
   };
   const stream = new LiveStream({
-    measurePage: () => undefined, frames: o.frames, panel: () => {}, changed: () => {},
+    measurePage: () => undefined, frames: o.frames, panel: o.panel ?? (() => {}), changed: () => {},
     panelFocused: () => h.panel, notice: o.notice ?? (() => {}), pixels: () => null,
     allowText: () => h.text,
     windowScreen: () => h.display,
@@ -210,6 +211,29 @@ test('dictation binds only the foreground caret and never needs the document tre
   stream.agentd(false);
 });
 
+test('physical input can revoke pending dictation before routing, without showing an action', async () => {
+  const shown: string[] = [];
+  const { h, stream } = await streaming({ notice: code => shown.push(code) });
+  h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'transcribing', token: 'voice' }) });
+  stream.event('input.activity', { kind: 'key' });
+  assert.deepEqual(h.inputs, [{ session_id: 'session', phase: 'interrupt', mode: 'act', token: 'voice' }]);
+  assert.deepEqual(shown, []);
+  stream.agentd(false);
+});
+
+test('the panel can stop the current action before a hint arrives and after reconnecting', async () => {
+  const shown: unknown[] = [];
+  const { h, stream } = await streaming({ review: Promise.resolve({ code: 'acting', token: 'two', hint: 'Saving' }),
+    notice: (code, request) => shown.push([code, request]) });
+  h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'acting', token: 'one' }) });
+  h.state = { ...ON, panel_pending: true };
+  h.reload!();
+  await settle(8);
+  h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'interrupted' }) });
+  assert.deepEqual(shown, [['acting', { token: 'one', label: '' }], ['acting', { token: 'two', label: 'Saving' }], ['interrupted', undefined]]);
+  stream.agentd(false);
+});
+
 test('reconnecting during a review never replays approval or revives withdrawn text', async () => {
   const request = Promise.withResolvers<Record<string, unknown>>(), shown: string[] = [];
   const { h, stream } = await streaming({ review: request.promise, notice: code => shown.push(code) });
@@ -323,6 +347,46 @@ async function actingWith(panel: boolean, answers: Record<string, (params: Recor
   stream.agentd(false);
   return seen;
 }
+
+test('a fatal desktop track closes the panel and watcher without reviving on a late feed event', async () => {
+  const panels: (string | null)[] = [];
+  let fail!: (reason: string) => void;
+  const state = { ...ON, receiving: true, scope: 'desktop', watch_input: true };
+  const { stream, h } = await streaming({ state, panel: id => panels.push(id), frames: {
+    share: (_fps, _side, _send, failed) => { fail = failed; return () => {}; },
+    windowVideo: () => { throw new Error('unused'); },
+  } });
+  h.feed!({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'readingView', token: 'early', monitor: true }) });
+  fail('unexpected private details');
+  await settle(4);
+  assert.deepEqual(h.invalidated, [{ session_id: 'session', capture_id: 'view', seq: 1, error: 'capture_failed' }]);
+  assert.equal(stream.status().ended, 'capture_failed');
+  assert.equal(stream.status().receiving, false);
+  assert.deepEqual(panels, ['session', null]);
+  assert.deepEqual(h.calls.filter(([op]) => op === 'input.watch').map(([, args]) => args.enabled), [true, true, false]);
+  h.live(state);
+  assert.equal(stream.status().on, false);
+  h.live({ ...state, session_id: 'next' });
+  assert.equal(stream.status().on, true);
+  assert.equal(panels.at(-1), 'next');
+});
+
+test('a lost connection keeps only the entry while manual end and permission loss close the panel', async () => {
+  for (const reason of ['connection_failed', 'connection_lost', 'permission_denied', 'stopped', 'idle', 'expired']) {
+    const standby: boolean[] = [];
+    const { stream, h } = await streaming({ panel: (id, _, keep) => { if (!id) standby.push(!!keep); } });
+    h.live({ ...OFF, ended: reason });
+    h.live({ ...OFF, ended: reason });
+    stream.event('stream.frame', frame(640));
+    await settle(5);
+    assert.deepEqual(standby, [['connection_failed', 'connection_lost'].includes(reason)]);
+    assert.equal(stream.status().on, false);
+    assert.equal(stream.status().phase, reason === 'stopped' ? 'stopped' : 'failed', 'an idle panel no longer ends its session');
+    assert.equal(h.frames.length, 0);
+    assert.deepEqual(h.inputs, []);
+    stream.agentd(false);
+  }
+});
 
 test('an acting notice is not armed and drops the view under secure input, an unverified bar focus or an unclear focus', async () => {
   const signals = (o: Record<string, unknown>) => (): FakeAnswer => ({ ok: true, result: { focus_clear: true, locked: false, secure_input: false, ...o } });

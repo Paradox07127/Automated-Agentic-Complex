@@ -15,7 +15,7 @@ const FIELD = { pid: 702, role: 'AXTextField', native_role: 'AXTextField', subro
 
 function setup(y = appKitY) {
   const requests: string[] = [], keepClear: KeepClearRect[][] = [], hides: [boolean, string][] = [];
-  let hidden = false;
+  let hidden = false, paused = false;
   const answers: Record<string, FakeAnswer> = {
     'screens.list': SCREENS, 'workspace.watch': ok({ watching: true }), 'ax.focused': ok({ focus: FIELD }),
     'ax.dialog_buttons': ok({ buttons: [r(500, 400, 80, 24)] }), 'ax.overlays': ok({ banners: [], ime: [] }),
@@ -25,9 +25,9 @@ function setup(y = appKitY) {
     return answers[op]!;
   };
   const giveWay = new GiveWay({ helper: { request }, workspace: new WorkspaceWatch({ request }), ownPids: () => [4000], reflex: () => null,
-    keepClear: (rects) => keepClear.push(rects), hideOnScreenCapture: () => true, avatarHidden: () => hidden, systemPaused: () => false,
+    keepClear: (rects) => keepClear.push(rects), hideOnScreenCapture: () => true, avatarHidden: () => hidden, systemPaused: () => paused,
     setHidden: (on, reason) => { hides.push([on, reason]); hidden = on; }, log() {}, helperY: y, unitAt: () => 1 });
-  return { giveWay, requests, keepClear, hides,
+  return { giveWay, requests, keepClear, hides, hide: () => { hidden = true; }, pause: () => { paused = true; },
     /** The field and the button as the first sample feeds them. */
     async start() {
       giveWay.helper(true);
@@ -67,4 +67,16 @@ test('a fullscreen front app hides nothing; a screen capture hides her and its e
   t.giveWay.sampled(sample({ screenCaptured: true }), true);
   t.giveWay.sampled(sample({ screenCaptured: false }), true);
   assert.deepEqual(t.hides, [[true, 'fullscreen'], [false, 'fullscreen_exit']]);
+});
+
+test('while she is hidden or the system is paused, no focus and no dialog of another app is read', async () => {
+  for (const away of ['hide', 'pause'] as const) {
+    const t = setup();
+    await t.start();
+    t.requests.length = 0;
+    t[away]();
+    t.giveWay.sampled(sample(), true);
+    await settle(20);
+    assert.deepEqual(t.requests, [], away);
+  }
 });

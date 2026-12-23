@@ -1,6 +1,6 @@
 // HostLink against a fake renderer on its socket or pipe.
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -8,7 +8,7 @@ import { CAPTURE_OFFERS, MOTION_OFFERS } from '../src/main/renderer/avatar-host.
 import { HostLink, type LinkOptions } from '../src/main/renderer/link.ts';
 import { rendererReports } from '../src/main/renderer/reports.ts';
 import { FakeAvatar, linkEnd, WAIT_OUT_SCALE } from './fake-avatar.ts';
-import { until } from './wait.ts';
+import { sleep, until } from './wait.ts';
 
 /** A second peer reaches only a link that listens: on Windows the link dials the renderer's pipe, one connection at a time. */
 const LISTENING_LINK = process.platform === 'win32' ? "only macOS's link listens for connections; on Windows it dials the renderer's pipe" : false;
@@ -150,6 +150,91 @@ test('a capture and a motion save end with her reply, her refusal or the lost li
   });
 });
 
+test('all the page waits for ends at once when the link is lost: a play, her list, a save, a switch of character, look and layers', async () => {
+  await withLink({ offers: MOTION_OFFERS }, async (link) => {
+    const a = await attach(link, { capabilities: ['ack', 'actions', 'layers'] }), failed: string[] = [];
+    link.on((e) => { if ((e.kind === 'character' || e.kind === 'appearance' || e.kind === 'layers') && e.event.kind === 'failed') failed.push(`${e.kind} ${e.event.reason}`); });
+    const waiting = { play: link.playAction('aster', 'wave', 1, false), list: link.actions('aster'), save: link.saveSwitches('aster', { wave: false }) };
+    for (const [name, p] of Object.entries(waiting)) p.catch((e: Error) => failed.push(`${name} ${e.message}`));
+    link.sendSetCharacter('birch', null);
+    link.sendSetAppearance('summer');
+    link.sendSetLayers(['coat']);
+    a.close();
+    assert.ok(await until(2, () => !link.connected));
+    await sleep(50);
+    assert.deepEqual(failed.sort(), ['appearance connection_lost', 'character connection_lost', 'layers connection_lost',
+      ...['list', 'play', 'save'].map((name) => `${name} 角色连接已断开`)]);
+  });
+});
+
+test('quitting reports no failure of a request under way, which would start her again', async () => {
+  await withLink(REQUESTS, async (link) => {
+    const a = await attach(link, { capabilities: CAPABILITIES }), answers: unknown[] = [];
+    link.sendSetRender({ facing: 'front' }, (r) => answers.push(r));
+    link.stop();
+    a.close();
+    assert.deepEqual(answers, []);
+  });
+});
+
+test('a stop also drops a play she has not started: its request ends, and she is stopped should it start after all', async () => {
+  await withLink({}, async (link) => {
+    const a = await attach(link, { capabilities: ['actions', 'action_loop'] });
+    const play = link.playAction('aster', 'wave', 1, false).then(() => 'started', (e: { code: string }) => e.code);
+    assert.ok(await until(1, () => a.last('play_action') !== undefined));
+    const { play_id } = a.last('play_action')!;
+    link.stopAction();
+    assert.equal(await Promise.race([play, sleep(500)]), 'stopped');
+    a.send({ type: 'action_played', play_id, id: 'wave', phase: 'started', reason: null });
+    assert.ok(await until(1, () => a.last('stop_action')?.play_id === play_id));
+    a.close();
+  });
+});
+
+test('a renderer of another contract is not taken, nor anything it says before a hello', async () => {
+  const clicks: unknown[] = [];
+  await withLink({ onClick: (c) => clicks.push(c) }, async (link) => {
+    const a = new FakeAvatar(link), hello = { type: 'hello', role: 'avatar', pid: 99, character: 'aster', capabilities: [] };
+    a.send({ type: 'click', button: 'left', count: 2, x: 1, y: 1 });
+    a.send({ ...hello, pid: 98, protocol: 2 });
+    a.send({ ...hello, protocol: 1 });
+    assert.ok(await until(2, () => link.connected));
+    assert.deepEqual([link.hello?.pid, clicks], [99, []]);
+    a.close();
+  });
+});
+
+test('a motion set too long for one line is refused at once and not sent', async () => {
+  await withLink(REQUESTS, async (link) => {
+    const a = await attach(link, { capabilities: CAPABILITIES });
+    const chains = Object.fromEntries(Array.from({ length: 512 }, (_, i) => [`${i}`.padEnd(128, 'x'), false]));
+    await assert.rejects(link.setMotionOverrides('aster', { ...OVERRIDES, chains }), { message: '变更项过多，超出单次传输限制，未能生效' });
+    a.close();
+  });
+});
+
+/** Where the socket's folder is macOS's alone. */
+const SOCKET_FOLDER = process.platform === 'win32' ? 'the pipe has no folder' : false;
+
+test('the socket\'s folder is the user\'s alone: one open to others is closed, a link to another folder is refused', { skip: SOCKET_FOLDER }, async () => {
+  for (const linked of [false, true]) {
+    const dir = mkdtempSync(join(tmpdir(), 'l-')), run = join(dir, 'run');
+    if (linked) {
+      mkdirSync(join(dir, 'other'));
+      symlinkSync(join(dir, 'other'), run);
+    } else mkdirSync(run, { mode: 0o755 });
+    const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' }, fps: () => ({ userFps: 60, batteryLow: true }), log: () => {} });
+    try {
+      await link.start();
+      assert.equal(link.listening, !linked);
+      if (!linked) assert.equal(statSync(run).mode & 0o777, 0o700);
+    } finally {
+      link.stop();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
 test('requests she never answers end as timeouts, a character switch too', async () => {
   await withLink({ ...REQUESTS, timeScale: WAIT_OUT_SCALE }, async (link) => {
     const a = await attach(link, { capabilities: CAPABILITIES }, 'ack, capture, motion_overrides and set_character');
@@ -194,6 +279,24 @@ test('the pointer hits her only where no window covers her or lets it through, n
     }
     a.close();
   });
+});
+
+test('while she is hidden or the screen is locked she is not told where the pointer is', async () => {
+  for (const away of ['hidden', 'locked']) {
+    let x = 1150;
+    await withLink({ cursor: () => ({ x: x += 1, y: 1200 }) }, async (link) => {
+      const a = await attach(link, {});
+      a.send(FRAME);
+      assert.ok(await until(1, () => a.last('cursor') !== undefined));
+      if (away === 'hidden') link.setVisible(false);
+      else link.setSystemPaused(true);
+      assert.ok(await until(1, () => a.last('fps_tier')!.tier === 'paused'));
+      a.got.length = 0;
+      await sleep(300);
+      assert.equal(a.last('cursor'), undefined, away);
+      a.close();
+    });
+  }
 });
 
 test('a button held since off her never hits her; one held since a hit goes past what lets it through, not a window above her', async () => {

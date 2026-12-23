@@ -44,6 +44,12 @@ test('an image still being pasted when the pasted ones are cleared leaves no cop
   assert.deepEqual([page.picked.size, existsSync(dir) ? readdirSync(dir) : []], [0, []]);
 });
 
+test('an image still being pasted when its page is left leaves no copy and no handle', async (t) => {
+  const dir = temp(t), page = new PageSession(() => {}), pasting = adoptPasted([PNG], page, dir);
+  page.end();
+  assert.deepEqual([await pasting, page.picked.size, readdirSync(dir)], [[], 0, []]);
+});
+
 test('file IPC admits only the main surface at its trusted main frame', () => {
   const page = new PageSession(() => {}), mainFrame = { origin: ORIGIN }, foreign = { origin: 'null' };
   assert.equal(filePage({ sender: { mainFrame }, senderFrame: mainFrame }, { surface: 'main', page }), page);

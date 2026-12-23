@@ -33,7 +33,7 @@ async function shell(run: (f: { dir: string; sent: unknown[]; held: boolean[]; r
     } } as unknown as AvatarHost;
   const ops = registry(opsContext(dir, { avatar: link, switcher,
     supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restartSoon: () => {}, restart: () => {}, avatar: () => ({ kind: 'running' }),
-      restartAvatar: () => { held.push(switcher.held); } },
+      restartAvatar: () => { held.push(switcher.held); Object.assign(link, { hello: { ...link.hello } }); } },
     library: { catalog: join(dir, 'library', 'current.json'), launched: '', characterName: 'Si', hookCommand: '', rosterChanged: () => {},
       runTool: async () => { held.push(switcher.held); return { last: '{"ok":true,"character":"si","version":"1.2.43"}', status: 0, stderr: '' }; } } }));
   const page = new PageSession(() => {});
@@ -69,6 +69,16 @@ test('a motion save for a character no longer current, or one that cannot be wri
     // The store writes this temporary file first.
     mkdirSync(join(f.dir, `config.json.${process.pid}.tmp`));
     assert.equal(await f.call('avatar.motionOverrides.set', 'si', OVERRIDES), 'not_stored');
+    assert.deepEqual([f.stored(), f.sent], [CEDAR, []]);
+  });
+});
+
+test('a motion save with a note too long or notes that are no table is refused whole, not cut', async () => {
+  await shell(async (f) => {
+    for (const notes of [{ A_chain_start: '长'.repeat(501) }, 'note', Object.fromEntries(Array.from({ length: 513 }, (_, i) => [`k${i}`, '']))]) {
+      assert.equal(await f.call('avatar.motionOverrides.set', 'si', { ...OVERRIDES, notes }), 'invalid_args');
+    }
+    assert.equal(await f.call('avatar.motionOverrides.set', 'si', { ...OVERRIDES, more: {} }), 'invalid_args');
     assert.deepEqual([f.stored(), f.sent], [CEDAR, []]);
   });
 });

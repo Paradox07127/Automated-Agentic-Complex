@@ -6,8 +6,9 @@ import { PLUGIN_IDS, type Plugins } from '../src/common/plugins.ts';
 import { appMenu, pageShortcut } from '../src/main/menus/app.ts';
 import { makeOverlay } from '../src/main/platform/index.ts';
 import type { MenuItem, MenuPorts } from '../src/main/menus/items.ts';
-import { openAnnouncement } from '../src/main/menus/shell.ts';
+import { openAnnouncement, shellMenus } from '../src/main/menus/shell.ts';
 import { trayContextMenu } from '../src/main/menus/tray.ts';
+import { settle } from './wait.ts';
 
 const ON = Object.fromEntries(PLUGIN_IDS.map((id) => [id, true])) as Plugins;
 const ports = (calls: string[] = []): MenuPorts => ({ openMain: (route) => calls.push(route), quit: () => calls.push('quit') });
@@ -58,4 +59,14 @@ test('menus: on Windows Ctrl and the key opens a page as ⌘ does on the Mac, no
   assert.deepEqual(['1', '2', ',', '9'].map((k) => pageShortcut('windows', key(k), ON)), ['/overview', '/chat', '/settings', null]);
   assert.deepEqual([{}, { control: true, shift: true }, { control: true, alt: true }].map((mods) => pageShortcut('windows', key('2', mods), ON)), [null, null, null]);
   assert.equal(pageShortcut('mac', key('2'), ON), null);
+});
+
+test('切换角色: a switch that fails says whose and why', async () => {
+  const notices: string[] = [];
+  const menus = shellMenus({ characters: () => [{ id: 'birch', name: '示例乙' }], switcher: { busy: false, switchOutcome: async () => ({ kind: 'failed', reason: 'timeout' }) },
+    desktop: () => null, placer: () => null, notice: (_id: string, title: string) => notices.push(title) } as unknown as Parameters<typeof shellMenus>[0]);
+  menus.ports().switchCharacter!('birch');
+  await settle();
+  assert.equal(notices.length, 1);
+  assert.match(notices[0]!, /示例乙.*没有及时响应/);
 });

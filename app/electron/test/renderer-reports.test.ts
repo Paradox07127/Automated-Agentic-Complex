@@ -47,6 +47,13 @@ test('agentd hears whether she is shown at each change while it runs, and when i
   assert.deepEqual(posted('/avatar/visibility'), [{ visible: false, reason: 'user' }, { visible: true, reason: 'fullscreen_exit' }]);
 });
 
+test('with 状态影响行为 off agentd is told so when it starts', async () => {
+  const { reports, posted } = setup({ state_affects_behavior: false });
+  reports.agentdReady();
+  assert.ok(await until(1, () => posted('/character/state/switch').length === 1));
+  assert.deepEqual(posted('/character/state/switch'), [{ affects_behavior: false }]);
+});
+
 test('a motion the user turned off, a stopped speech and one cut by a lost link reach agentd', async () => {
   const { reports, state, posted } = setup({ action_switches: { aster: { wave: false } },
     motion_overrides: { aster: { chains: { wave: false }, pools: {}, blend_in: { nod: 0.5 }, notes: { wave: '不要挥手' } } } });
