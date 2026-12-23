@@ -12,6 +12,7 @@ from unittest.mock import Mock, patch
 from support import until, HANG, dev_character, model_services
 from brain.egress import EgressPolicy
 from brain.provider import Mouth
+from character_agent import turn_context
 from character_agent.integration import CharacterAgentController
 from character_agent.services.settings import RuntimeSettings
 from components.index import Index
@@ -103,6 +104,11 @@ class IntegrationTests(IntegrationFixture):
         until(self, lambda: not self.server._live_lines)
         self.server.history.retract(turns()[0]['turn_id'], blank=True)
         self.assertNotIn('陈默', json.dumps(self.db.execute('SELECT * FROM conversation_settings').fetchall(), ensure_ascii=False))
+
+    def test_text_dropped_on_her_is_answered_while_screen_reading_is_off(self):
+        with patch.dict(plugins.resolved, screen_reading=False):
+            self.line('解释这段文字', quote={'text': '会议改到周四', 'app': None, 'dropped': True})
+        self.assertIn('会议改到周四', self.sessions[-1].calls[-1]['prompt'])
 
     def test_startup_discards_the_codex_log_database_an_unclean_exit_left(self):
         logs = self.root / 'character-agent' / 'runner' / 'codex' / 'logs'; logs.mkdir(parents=True)
@@ -685,6 +691,21 @@ class IntegrationTests(IntegrationFixture):
         self.gates['TASK'].set()
         until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=HANG)
         self.assertIsNot(self.controller._ensure_runtime(), runtime)
+
+    def test_a_setting_saved_while_a_reply_is_prepared_waits_and_a_permission_turned_off_stops_it(self):
+        self.controller.configure({'pi_tool_approval': False})
+        build = turn_context.build_turn_prompts
+        for change, answered in (({'model': 'another'}, True), ({'web_access': 'off'}, False), ({'pi_tool_approval': True}, False)):
+            def prepared(*args):
+                self.controller.configure(change)
+                return build(*args)
+            with self.subTest(change=change), patch.object(turn_context, 'build_turn_prompts', prepared):
+                conn, response = self.open_feed()
+                self.assertEqual(self.request('POST', '/say', {'text': '你好'})[0], 202)
+                final = self.lines_until_final(response)[-1]; conn.close()
+                self.assertEqual(final.get('error'), None if answered else 'cancelled')
+                until(self, lambda: not self.server._live_lines)
+        self.assertEqual(self.controller._ensure_runtime().model, 'another')
 
     def test_a_permission_turned_off_stops_a_running_reply(self):
         self.controller.configure({'pi_tool_approval': False})

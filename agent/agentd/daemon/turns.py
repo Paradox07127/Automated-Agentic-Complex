@@ -83,7 +83,7 @@ class TurnsMixin:
                 command = None
             elif command["action"] == "stop" and not (self.busy() or self._live_lines):
                 command = None
-        if not plugins.on("screen_reading") and (look or look_window or quote):
+        if not plugins.on("screen_reading") and (look or look_window):
             return 409, {"error": "plugin_off", "plugin": "screen_reading"}
         if not plugins.on("personal_agent") and (scope_id or expected_outputs or resume_run_id):
             return 409, {"error": "plugin_off", "plugin": "personal_agent"}

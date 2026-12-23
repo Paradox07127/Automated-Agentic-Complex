@@ -133,6 +133,7 @@ class CharacterAgentController:
                              harness_sites=harness_sites, session_factory=session_factory,
                              permission=self._harness_permission, busy=self.busy)
         self._runtime_config = None
+        self._preparing = set()  # lines that use self.runtime, from before its run begins to after it ends
         self._configure_lock = threading.Lock()
         enter("character_agent.services")
         self.memory_journal = MemoryJournal(memory, interactions=self.interactions, language=lambda: server.ui_language)
@@ -398,6 +399,7 @@ class CharacterAgentController:
         if WEB_ACCESS.index(now["web_access"]) < WEB_ACCESS.index(was["web_access"]) \
                 or now["pi_tool_approval"] and not was["pi_tool_approval"]:
             self.cancel("runtime_changed")
+            self._preparing.clear()  # renew ends the runtime of a line whose run has not begun
         if {**was, **{key: now[key] for key in COST if key in now}} != now:
             self.renew()
             self.engine.mended()
@@ -405,7 +407,7 @@ class CharacterAgentController:
     def renew(self):
         """The next sentence uses the saved settings; a reply under way ends with those it began with."""
         with self._lock:
-            if self.runtime and not self.runtime.busy():
+            if self.runtime and not self._preparing and not self.runtime.busy():
                 self.runtime.close()
                 self.runtime = None
             self._runtime_config = None
@@ -659,7 +661,7 @@ class CharacterAgentController:
         with self._lock:
             if self._closing or self.server.closing:
                 raise ValueError("shutting_down")
-            runtime = self.runtime if self.busy() else self._ensure_runtime()
+            runtime = (self.runtime if self._preparing or self.busy() else None) or self._ensure_runtime()
         session = runtime.warm_session()
         if session is not None:
             try:
@@ -1249,7 +1251,11 @@ class CharacterAgentController:
         one_off = source not in ('text', 'voice') and not side
         if not side and not one_off:
             self._foreground_request = text[:300] if trace.get('remember', True) else ''
-            return self._prepare(line_id, text, cancel, generation, source, trace, **options)
+            self._preparing.add(line_id)
+            try:
+                return self._prepare(line_id, text, cancel, generation, source, trace, **options)
+            finally:
+                self._preparing.discard(line_id)
         foreground = self.runtime
         if side and source in ('text', 'voice') and trace.get('remember', True) and foreground is not None:
             steered = STEER_NOTE + self.server.egress.user_text(text)

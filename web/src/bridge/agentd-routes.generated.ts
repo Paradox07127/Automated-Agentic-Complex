@@ -3821,7 +3821,7 @@ export interface SayRequestRequest {
   look?: boolean;
   voice_timing?: null | { pressed_ms: number; released_ms: number; final_ms: number };
   surface?: 'quick_input' | 'bubble_reply' | 'thought_offer' | 'chat' | null;
-  quote?: null | { text: string; app?: string | null };
+  quote?: null | { text: string; app?: string | null; dropped?: boolean };
   reply_to?: null | { kind: 'line' | 'thought'; id: string };
   look_window?: null | { window_id: number; pid?: number; app?: string | null; bundle_id?: string | null; title?: string | null };
   read_url?: string | null;

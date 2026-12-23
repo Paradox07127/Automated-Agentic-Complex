@@ -1713,7 +1713,25 @@ REQUEST_SCHEMAS = {'agent-artifact-revert-request.json': {'type': 'object',
                                      'quote': {'anyOf': [{'type': 'null'},
                                                          {'type': 'object',
                                                           'properties': {'text': {'type': 'string'},
-                                                                         'app': {'type': ['string', 'null']}},
+                                                                         'app': {'type': ['string', 'null']},
+                                                                         'dropped': {'type': 'boolean',
+                                                                                     'description': 'The '
+                                                                                                    'user '
+                                                                                                    'dragged '
+                                                                                                    'the '
+                                                                                                    'text '
+                                                                                                    'onto '
+                                                                                                    'her; '
+                                                                                                    'else it '
+                                                                                                    'was '
+                                                                                                    'read '
+                                                                                                    'from '
+                                                                                                    'the app '
+                                                                                                    'in '
+                                                                                                    'front, '
+                                                                                                    'which '
+                                                                                                    'needs '
+                                                                                                    'screen_reading.'}},
                                                           'required': ['text'],
                                                           'additionalProperties': False}]},
                                      'reply_to': {'anyOf': [{'type': 'null'},

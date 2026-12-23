@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { DesktopCommand, SayResult } from '../../src/bridge/protocol';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
+import { dropSayOf } from '../../src/surfaces/desktop/bubble/drop';
 import { stubMatchMedia } from './mediaStub';
 
 stubMatchMedia();
@@ -38,6 +39,12 @@ async function openInput(attached: DesktopCommand) {
   };
   return { say, send, dialog, press, line };
 }
+
+it('a text dropped on her goes out as a quote the user handed over', () => {
+  const said = dropSayOf('translate', 'text', [{ kind: 'text', text: '会议改到周四' }], null);
+  expect(said.quote).toEqual({ text: '会议改到周四', app: null, dropped: true });
+  expect(said.text).not.toContain('会议改到周四');
+});
 
 describe('what 快速输入 opened with', () => {
   it.each([

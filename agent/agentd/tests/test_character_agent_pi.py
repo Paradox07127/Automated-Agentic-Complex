@@ -588,6 +588,12 @@ class PiSDKTests(unittest.TestCase):
         self.assertEqual((events[-1]['success'], events[-1]['text']), (True, 'Back again.'))
         self.assertEqual([e['ok'] for e in events if e['type'] == 'network'], [False, True])
 
+    def test_a_long_run_goes_on_past_failures_that_each_pass(self):
+        busy = {'status': 503}
+        model = self.model([busy, {'name': 'receipt_check', 'args': {}}] * 4 + ['Done.'], error_message='Service unavailable')
+        session = self.session(model, tool('receipt_check'), lambda *_, **__: {'receipt': 'canned'}, self.quick_retry_runner())
+        self.assertEqual(self.run_session(session)[-1]['text'], 'Done.')
+
     def test_a_service_that_keeps_failing_ends_the_run(self):
         model = self.model(status=500, error_message='Internal server error')
         result = self.run_session(self.session(model, runner_path=self.quick_retry_runner()))[-1]

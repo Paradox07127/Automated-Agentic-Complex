@@ -480,7 +480,10 @@ async function init(message) {
       run.offline = false;
       emit("network", { run_id: run.id, ok: true });
     }
-    if (event.type === "compaction_end") spend(run, event.result?.usage);
+    if (event.type === "compaction_end") {
+      if (event.result) run.failures = 0;
+      spend(run, event.result?.usage);
+    }
     if (/^tool_execution_(start|end)$/.test(event.type) && !names.includes(event.toolName)) {
       const item = { run_id: run.id, item_id: event.toolCallId, kind: "tool_call", name: event.toolName };
       if (event.type === "tool_execution_start") {
@@ -515,6 +518,7 @@ async function init(message) {
       const msg = event.message;
       // A failed call's item stays open for Pi's retry.
       if (msg.stopReason !== "error") {
+        run.failures = 0;
         endText(run);
         run.text.push(run.streamed);
         run.shown = "";

@@ -226,6 +226,8 @@ class RestrictedToolInventoryTest(unittest.IsolatedAsyncioTestCase):
     CASES = {
         "a harmless extra": ({"tools": ["TodoWrite"], "slash_commands": ["reflect"], "skills": ["review"]}, None),
         "a tool that runs commands": ({"tools": ["Bash"]}, "tool_inventory_mismatch"),
+        "the shell on Windows": ({"tools": ["PowerShell"]}, "tool_inventory_mismatch"),
+        "a subagent": ({"tools": ["Agent"]}, "tool_inventory_mismatch"),
         "no tools list": (None, "tool_inventory_unreported"),
     }
 

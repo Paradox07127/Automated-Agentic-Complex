@@ -23,7 +23,8 @@ STREAM_ARGS = ("-p", "--input-format", "stream-json", "--output-format", "stream
 ISOLATED_ARGS = ("--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands")
 TOOL_INVENTORY_UNREPORTED = "tool_inventory_unreported"
 # The CLI's own tools that can act; one in a restricted run's list means its start arguments did not work.
-ACTING_TOOLS = {"Bash", "Read", "Write", "Edit", "WebFetch", "WebSearch", "Task"}
+ACTING_TOOLS = {"Bash", "PowerShell", "Monitor", "REPL", "Read", "Glob", "Grep", "LSP", "Write", "Edit", "NotebookEdit",
+                "Task", "Agent", "Workflow", "RemoteTrigger", "WebFetch", "WebSearch", "Artifact", "SendUserFile"}
 PERMISSION_TOOL = "agentic_complex_permission"
 # --permission-prompt-tool is called with {tool_name, input, tool_use_id} and answers one text block of
 # {"behavior": "allow"} or {"behavior": "deny", "message": ...}.

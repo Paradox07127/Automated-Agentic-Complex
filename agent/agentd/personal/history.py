@@ -17,7 +17,7 @@ MODEL_REPLY = "CASE WHEN state = 'interrupted' THEN COALESCE(raw_reply, reply) E
 MODEL_COLUMNS = ", ".join(MODEL_REPLY if c == "reply" else "h." + c for c in COLUMNS)
 SELECT = f"SELECT {MODEL_COLUMNS} FROM history_turns h"
 PAGE_MAX = 200
-WINDOW_CHARS = 8000
+WINDOW_EVENT_CHARS = 8000
 HEARD = "state IN ('completed', 'interrupted')"
 FINISHED = "event_id NOT IN (SELECT value FROM json_each(?))"
 # A ready-made line has no persona revision. Of the rituals only the day's report is more than a greeting.
@@ -129,7 +129,7 @@ class History:
         return rows
 
     def window(self, character_id, max_turns, names):
-        """The user's last max_turns turns with the events among them, oldest first, WINDOW_CHARS at most."""
+        """The user's last max_turns turns with the newest WINDOW_EVENT_CHARS of events among them, oldest first."""
         turns, chars, asked = [], 0, 0
         with self.lock:
             # The API refuses an empty assistant turn before the last message.
@@ -141,13 +141,15 @@ class History:
                     " ORDER BY id DESC", (self.conversations._selected(character_id),)):
                 if quote:
                     user_text += f'\n(Quoted selection: "{json.loads(quote)["text"]}")'
-                chars += len(user_text) + len(reply)
-                if turns and chars > WINDOW_CHARS:
-                    break
+                said = source in ("text", "voice")
+                if not said:
+                    chars += len(user_text) + len(reply)
+                    if chars > WINDOW_EVENT_CHARS:
+                        continue
                 if cid != character_id:
                     reply = f"(said by {names.get(cid, cid)}) {reply}"
                 turns.append((turn_id, [{"role": "user", "content": user_text}, {"role": "assistant", "content": reply}]))
-                asked += source in ("text", "voice")
+                asked += said
                 if asked == max_turns:
                     break
         return turns[::-1]

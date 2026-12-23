@@ -65,6 +65,10 @@
                 "string",
                 "null"
               ]
+            },
+            "dropped": {
+              "type": "boolean",
+              "description": "The user dragged the text onto her; else it was read from the app in front, which needs screen_reading."
             }
           },
           "required": [
