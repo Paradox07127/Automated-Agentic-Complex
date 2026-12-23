@@ -26,8 +26,9 @@ SIDE_INSTRUCTIONS = (
     "If it shows a card waiting for the user's approval, say that the work waits for them and what the card asks to do.\n"
     "- Never name the machinery to the user (main session, side session, foreground, brief, snapshot, 前台, 主会话): it is the thing you are "
     "doing for them.\n"
-    "- This session only reads existing knowledge: no files, desktop actions, background work or memory changes. Your message has been passed on "
-    "if it adjusts the ongoing work; separate multi-step work or tools wait until the current work is done.\n"
+    "- This session only reads existing knowledge: no files, desktop actions, reminders, background work or memory changes. Your message has been passed on "
+    "if it adjusts the ongoing work; separate multi-step work or tools wait until the current work is done. "
+    "A reminder asked for here is not set: say so, and that they can ask again once the current work is done.\n"
     "</side_session>")
 
 # Goes ahead of the user's own words when they reach the foreground run through C8 steer.

@@ -34,9 +34,13 @@ class ReminderTurn:
                   'active_only': {'type': 'boolean', 'description': 'Only armed or triggered reminders; defaults to true.'}}),
             tool('reminder_create', 'Save a reminder that notifies the user later; '
                  'for work you should do on a schedule use schedule_propose, for a long-term objective goal_create. '
-                 'Timing: due_at for one time, plus repeat daily or weekdays (Mon-Fri) at due_at\'s local time when repeating; '
-                 'or trigger instead of due_at for when a session finishes or an approval has waited. Returns the saved id and exact time.',
+                 'Timing, exactly one of: due_in_seconds when the user says how long from now ("in 90 seconds", "in 2 hours"); '
+                 'due_at for a clock time or date, plus repeat daily or weekdays (Mon-Fri) at that local time when repeating; '
+                 'or trigger for when a session finishes or an approval has waited. Returns the saved id and exact time.',
                  {'text': {'type': 'string', 'minLength': 1, 'maxLength': 500, 'description': 'What to remind about.'}, 'due_at': due,
+                  'due_in_seconds': {'type': 'integer', 'minimum': 1, 'maximum': 366 * 86400,
+                                     'description': 'Seconds from now, counted on the program\'s clock when it gets this call; '
+                                                    'prefer it to due_at for any "in N seconds/minutes/hours" request.'},
                   'repeat': {'type': 'string', 'enum': ['daily', 'weekdays'], 'description': 'For repeating reminders.'}, 'trigger': trigger},
                  ('text',)),
             tool('reminder_update', 'Cancel, reschedule, complete or snooze a saved reminder, with its id and current revision from reminders_list. '
@@ -102,16 +106,19 @@ class ReminderTurn:
                 if name == 'reminder_create':
                     if not args['text'].strip():
                         raise ValueError('reminder_instruction_required')
-                    if ('due_at' in args) == ('trigger' in args):
+                    if sum(k in args for k in ('due_at', 'due_in_seconds', 'trigger')) != 1:
                         raise ValueError('reminder_time_or_trigger_required')
                     trigger = self._trigger(args['trigger'], args.get('repeat')) if 'trigger' in args else None
-                    due = None if trigger else self._time(args['due_at'], store.clock())
+                    now, relative = store.clock(), args.get('due_in_seconds')
+                    due = None if trigger else now + relative if relative is not None else self._time(args['due_at'], now)
                     if args.get('repeat'):
-                        due = occurrence(due, args['repeat'], store.clock())
-                    identity = [self.run_id, name, args['text'], due, args.get('repeat'), trigger]
+                        due = occurrence(due, args['repeat'], now)
+                    # A retry of a relative request names the same reminder though the clock has moved on.
+                    identity = [self.run_id, name, args['text'], due if relative is None else {'in': relative},
+                                args.get('repeat'), trigger]
                     key = hashlib.sha256(repr(identity).encode()).hexdigest()
                     item = store.add(args['text'], due, self.run_id, repeat=args.get('repeat'), trigger=trigger,
-                                     request_key=key)
+                                     request_key=key, due_in=relative)
                     action = 'added'
                 else:
                     ident = args['reminder_id']

@@ -277,6 +277,23 @@ class CommitmentServerTest(unittest.TestCase):
         self.assertEqual((again["state"], again["due_at"], again["series_at"]), ("armed", item["due_at"] + 86400, None))
         self.assertEqual(self.changes()[-1], {"action": "rescheduled", "commitment": again})
 
+    def test_every_settling_reply_fits_the_reminder_schema_with_its_series_time(self):
+        from test_c6_fixtures import problems, schema
+        store = self.server.commitments
+        once, daily = store.add("交周报", self.now), store.add("吃药", self.now, repeat="daily")
+        self.server.muted = True
+        self.server._commitments_due()  # the one-off is triggered, the daily one re-armed by _rearm
+        once, daily = store._get(once["id"]), store._get(daily["id"])
+        replies = [self.request("POST", f"/commitments/{once['id']}/seen", {"revision": once["revision"]}),
+                   self.request("POST", f"/commitments/{daily['id']}/complete", {}),
+                   self.request("POST", f"/commitments/{daily['id']}/snooze", {"minutes": 15}),
+                   self.request("POST", f"/commitments/{daily['id']}/complete", {}),
+                   self.request("POST", f"/commitments/{daily['id']}/cancel")]
+        for status, body in replies:
+            self.assertEqual(status, 200, body)
+            self.assertEqual(list(problems(schema("commitment.json"), body)), [])
+            self.assertIn("series_at", body["commitment"])
+
     def test_a_reminder_a_restart_missed_is_said_once(self):
         due_at = self.now - 700
         late = self.server.commitments.add("喝水", due_at)

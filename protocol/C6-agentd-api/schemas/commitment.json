@@ -59,7 +59,8 @@
         "repeat",
         "trigger",
         "seen_at",
-        "handled_at"
+        "handled_at",
+        "series_at"
       ],
       "additionalProperties": false
     }
@@ -83,7 +84,8 @@
         "repeat": null,
         "trigger": null,
         "seen_at": null,
-        "handled_at": 1797803965.844637
+        "handled_at": 1797803965.844637,
+        "series_at": null
       }
     },
     {
@@ -100,7 +102,8 @@
         "repeat": null,
         "trigger": null,
         "seen_at": 1797803965.845006,
-        "handled_at": null
+        "handled_at": null,
+        "series_at": null
       }
     },
     {
@@ -117,7 +120,8 @@
         "repeat": null,
         "trigger": null,
         "seen_at": null,
-        "handled_at": 1797803965.845166
+        "handled_at": 1797803965.845166,
+        "series_at": null
       }
     }
   ]

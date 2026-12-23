@@ -4130,7 +4130,7 @@ export interface CommitmentResponse {
     trigger: unknown;
     seen_at: unknown;
     handled_at: unknown;
-    series_at?: number | null;
+    series_at: number | null;
   };
 }
 

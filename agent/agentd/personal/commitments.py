@@ -249,12 +249,13 @@ class Commitments:
             self.db.commit()
             return item
 
-    def add(self, text, due_at, created_line=None, *, repeat=None, trigger=None, request_key=None):
-        """due_at None with a trigger: armed until fire() matches it."""
+    def add(self, text, due_at, created_line=None, *, repeat=None, trigger=None, request_key=None, due_in=None):
+        """due_at None with a trigger: armed until fire() matches it. due_in: the seconds from now a relative request
+        gave, which a retry under request_key matches instead of the due_at they came to then."""
         now = self.clock()
         commitment_id = secrets.token_hex(6)
-        request = {"operation": "create", "text": text, "due_at": due_at, "created_line": created_line,
-                   "repeat": repeat, **({"trigger": trigger} if trigger else {})}
+        request = {"operation": "create", "text": text, **({"due_at": due_at} if due_in is None else {"due_in": due_in}),
+                   "created_line": created_line, "repeat": repeat, **({"trigger": trigger} if trigger else {})}
 
         def write():
             self._next = None

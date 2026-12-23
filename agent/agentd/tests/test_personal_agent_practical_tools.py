@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import tempfile
 import threading
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -53,6 +54,36 @@ class ReminderToolsTests(unittest.TestCase):
             self.assertEqual(len(self.controller.server.commitments.list()), 1)
         finally:
             other.close()
+
+    def test_a_relative_reminder_lands_that_many_seconds_after_the_call_across_minute_hour_and_midnight(self):
+        # The prompt's local time has no seconds; the program's own clock at the call counts, to the second.
+        for label, start, local in (('minute', (10, 15, 50), (0, 10, 17, 20)), ('hour', (10, 59, 30), (0, 11, 1, 0)),
+                                    ('midnight', (23, 59, 45), (1, 0, 1, 15))):
+            with self.subTest(label):
+                today = time.localtime(self.now)
+                self.now = time.mktime((today.tm_year, today.tm_mon, today.tm_mday, *start, 0, 0, -1))
+                result = self.turn(f'run-{label}').call('reminder_create', {'text': '喝水', 'due_in_seconds': 90})
+                due = result['reminder']['due_at']
+                self.assertEqual(due, self.now + 90)
+                at = datetime.fromtimestamp(due)
+                days = (at.date() - datetime.fromtimestamp(self.now).date()).days
+                self.assertEqual((days, at.hour, at.minute, at.second), local)
+
+    def test_a_relative_reminder_retried_later_in_its_run_is_the_same_reminder(self):
+        args = {'text': '喝水', 'due_in_seconds': 90}
+        first = self.turn().call('reminder_create', args, 'call-one')
+        self.now += 5
+        retry = self.turn().call('reminder_create', args, 'call-two')
+        self.assertEqual(retry['reminder'], first['reminder'])
+        self.assertEqual([i['due_at'] for i in self.store.list()], [self.now - 5 + 90])
+
+    def test_a_reminder_takes_exactly_one_of_a_clock_time_a_relative_time_or_a_trigger(self):
+        both = {'text': '喝水', 'due_at': self.iso(), 'due_in_seconds': 90}
+        self.assertEqual(self.turn().call('reminder_create', both)['error']['code'], 'reminder_time_or_trigger_required')
+        absolute = self.turn().call('reminder_create', {'text': '喝水', 'due_at': self.iso(600)})
+        self.assertEqual(absolute['reminder']['due_at'], self.now + 600)
+        [create] = [d for d in ReminderTurn.tool_definitions() if d['name'] == 'reminder_create']
+        self.assertIn('due_in_seconds when the user says how long from now', create['description'])
 
     def test_delete_removes_receipt_text_and_prevents_late_retry_resurrection(self):
         args = self.create_args()
