@@ -19,7 +19,7 @@ Also write what you did, what you expected to see, and what you actually saw.
 | Included | Not included |
 | --- | --- |
 | The app version and the system | Chats and memories |
-| Whether the background service and the Operator are running; this also covers services you connect through “Local” or “SSH”, and the services in use. The app’s built-in voice is not listed separately | Window titles and file paths |
+| Whether the background service and the Operator are running; this also covers services you connect through “Local Command”, and the services in use. The app’s built-in voice is not listed separately | Window titles and file paths |
 | Error codes, how often and when they happened | The log text itself |
 | The file names of the dumps left by a crash of the app | What is in the dumps |
 

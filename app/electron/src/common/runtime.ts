@@ -10,11 +10,8 @@ import { SERVICE_IDS, type ServiceId, type ServiceMode, type UpdateOffer } from 
 
 type RuntimeChild = 'agentd' | 'avatar';
 
-/** `external`, which only an ssh service reaches: its port already had this user's ssh listener. */
-export type SlotState = ChildState | { kind: 'external' };
-
 interface ProcessStage {
-  state: SlotState;
+  state: ChildState;
   pid: number | null;
 }
 
@@ -42,8 +39,8 @@ const NO_TTS: TtsView = { phase: 'unknown', reason: null, retryAfterS: null };
 /** One of `services` as the shell runs it. */
 export interface ServiceView {
   mode: ServiceMode;
-  /** The tunnel's or the local process's; null under `url` and `off`. */
-  state: SlotState | null;
+  /** The local process's; null in other modes. */
+  state: ChildState | null;
   pid: number | null;
   /** The last failure's text. */
   detail: string | null;
@@ -121,11 +118,11 @@ export function diagVoicePids(body: unknown): VoicePids | null {
 }
 
 const WIRE_STATE = {
-  stopped: 'stopped', starting: 'starting', running: 'running', backoff: 'backoff', portInUse: 'port_in_use', failed: 'failed', external: 'external',
-} as const satisfies Record<SlotState['kind'], string>;
+  stopped: 'stopped', starting: 'starting', running: 'running', backoff: 'backoff', portInUse: 'port_in_use', failed: 'failed',
+} as const satisfies Record<ChildState['kind'], string>;
 
 /** A slot's state on the wire: `kind` snake_case, with `seconds` in backoff and `reason` when failed. */
-function wireState(state: SlotState): { kind: (typeof WIRE_STATE)[SlotState['kind']]; seconds?: number; reason?: string } {
+function wireState(state: ChildState): { kind: (typeof WIRE_STATE)[ChildState['kind']]; seconds?: number; reason?: string } {
   return { kind: WIRE_STATE[state.kind], ...(state.kind === 'backoff' && { seconds: state.seconds }),
     ...(state.kind === 'failed' && { reason: state.reason }) };
 }

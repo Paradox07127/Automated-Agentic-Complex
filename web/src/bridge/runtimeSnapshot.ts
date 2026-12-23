@@ -5,7 +5,7 @@ import type { ServiceId, ServiceMode, UpdateOffer } from '../../../protocol/ui-b
 type RuntimeProcessName = 'agentd' | 'avatar';
 
 export type RuntimeChildState =
-  | 'stopped' | 'starting' | 'running' | 'backoff' | 'port_in_use' | 'external' | 'failed';
+  | 'stopped' | 'starting' | 'running' | 'backoff' | 'port_in_use' | 'failed';
 
 export interface RuntimeProcess {
   state: RuntimeChildState;
@@ -19,7 +19,7 @@ export interface RuntimeProcess {
   detail: string | null;
 }
 
-/** The process the shell runs for an `ssh` (the tunnel) or `local` service. */
+/** The process the shell runs for a `local` service. */
 interface RuntimeServiceState {
   kind: RuntimeChildState;
   /** Only in `backoff`. */
@@ -30,7 +30,7 @@ interface RuntimeServiceState {
 
 export interface RuntimeService {
   mode: ServiceMode;
-  /** null under `url` and `off`. */
+  /** null in other modes. */
   state: RuntimeServiceState | null;
   pid: number | null;
   /** The last failure's text. */

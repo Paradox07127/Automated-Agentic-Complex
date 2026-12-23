@@ -114,7 +114,7 @@ The amounts estimate what agentd can verify; they are not provider bills. Extern
 
 ## Voice
 
-- Voice is on only when agentd starts with `--tts-url`. For TTS on a remote host, the shell forwards the port according to `services.tts` (SSH) in config.json and passes the forwarded address (for example `http://127.0.0.1:19888`) as `--tts-url`. With `--tts-ensure-host` and `--tts-ensure-script`, agentd first runs the script's `ensure` on that host over ssh when TTS is not up (protocol in the [shell](shell.en.md#external-services)).
+- Voice is on only when agentd starts with `--tts-url`. The shell passes the address of `services.tts` in config.json.
 - Requests carry `Authorization: Bearer <token>`. The `.ref` file beside the basename selected by `--tts-token-file` or `$AAC_TTS_TOKEN_FILE` identifies the OS-stored credential (C10). Run `agent/agentd/tools/tts_token.py push --ssh user@host --remote /srv/agentic-complex-tts/state/tts-token` with the same signed Python runtime as agentd to copy the token to the TTS host, then restart TTS and agentd.
 - TTS URLs may be `http` or `https`. HTTPS uses port 443 by default and verifies the certificate and host name on the first connection and on reconnects; user information in the URL and other schemes are rejected. Plain HTTP is accepted for any host and sends the token and text unencrypted.
 - agentd relays every line from TTS to `GET /speech`; a stream it truncates or that the upstream drops gets a `cancelled` line; when TTS fails before sending any line, agentd sends `speech_failed` on `/feed`.

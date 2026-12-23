@@ -296,7 +296,6 @@
     "notPreviewable": "该动作不支持单独预览"
   },
   "services": {
-    "confirmSsh": "保存后，按需启动脚本 {{script}} 将通过 SSH 在 {{host}} 上执行。确认保存？",
     "confirmLocal": "保存后，命令 {{command}} 将在本机执行。确认保存？",
     "confirmLocalIn": "保存后，命令 {{command}} 将在本机目录 {{cwd}} 中执行。确认保存？",
     "portInUse": "端口 {{port}} 被占用",

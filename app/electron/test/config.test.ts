@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { componentStoreDir, parseConfig, SERVICE_DEFAULTS, serviceRecord, ServiceRecordError, startupCharacter } from '../src/common/config.ts';
+import { componentStoreDir, parseConfig, SERVICE_DEFAULTS, serviceRecord, ServiceRecordError, storedServiceRecord, startupCharacter } from '../src/common/config.ts';
 import { DEFAULT_SUPPORT_DIR, loadConfig, supportDirOf } from '../src/main/config.ts';
 import { picturesFolder } from '../src/main/platform/index.ts';
 import { writeLibrary } from './character-package.ts';
@@ -84,11 +84,16 @@ test('a service address agentd would exit on at each start is refused', () => {
   }
 });
 
-test('a service said to be on this machine or behind its tunnel is asked only here, and no ssh option passes as a host', () => {
-  const at = (o: object) => () => serviceRecord('motion', { ...SERVICE_DEFAULTS.motion, url: 'http://127.0.0.1:9888', ...o });
-  assert.equal(at({ mode: 'ssh', ssh_host: 'gpu-box' })().ssh_host, 'gpu-box');
-  for (const o of [{ mode: 'ssh', ssh_host: 'gpu-box', url: 'http://10.0.0.5:9888' }, { mode: 'local', command: ['/bin/x'], url: 'http://10.0.0.5:9888' },
-    { mode: 'ssh', ssh_host: '-oProxyCommand=x' }]) assert.throws(at(o), ServiceRecordError, JSON.stringify(o));
+test('a command the shell runs here is asked only on this machine', () => {
+  assert.throws(() => serviceRecord('motion', { ...SERVICE_DEFAULTS.motion, mode: 'local', command: ['/bin/x'], url: 'http://10.0.0.5:9888' }), ServiceRecordError);
+});
+
+test('a service saved in the ssh mode of an earlier version reads as its address, in the file and in the editor', () => {
+  const saved = { mode: 'ssh', url: 'http://127.0.0.1:19888', ssh_host: 'gpu-box', start_script: '/srv/start.sh', command: [], cwd: '' };
+  for (const id of [...VOICES, 'motion', 'mocap', 'llm'] as const) {
+    const config = parse({ ...ASTER, services: { [id]: saved } }), address = { mode: 'url', url: saved.url, command: [], cwd: '' };
+    assert.deepEqual([config.services[id], config.warnings, storedServiceRecord(id, saved)], [address, [], address], id);
+  }
 });
 
 test('the component index is read over https, or from this machine', () => {

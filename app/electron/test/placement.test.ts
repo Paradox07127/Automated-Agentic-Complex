@@ -167,11 +167,11 @@ const screensList = (keys = [MONITOR_A, MONITOR_B]) => (): Promise<FakeAnswer> =
 const NOT_SAVED = { read: () => [], write: () => {} };
 
 /** One launch over `dir`: Electron's ids of the two displays this time, and the helper's keys as `request` answers. */
-async function boot(dir: string, ids: [number, number], platform: 'mac' | 'windows' = 'windows') {
+async function boot(dir: string, ids: [number, number], platform: 'mac' | 'windows' = 'windows', answered = true) {
   const primary = display(ids[0], { x: 0, y: 0, width: 1920, height: 1080 }, { x: 0, y: 0, width: 1920, height: 1040 });
   const second = display(ids[1], { x: 1920, y: 0, width: 2560, height: 1440 }, { x: 1920, y: 0, width: 2560, height: 1400 });
   const keys = new DisplayKeys(screensList(), () => {}, NOT_SAVED);
-  await keys.read();
+  if (answered) await keys.read();
   const space = placementSpace({ getAllDisplays: () => [primary, second], getPrimaryDisplay: () => primary, dipToScreenRect: (_w, r) => r },
     platform, keys);
   const link = new FakeLink();
@@ -227,6 +227,11 @@ test('Windows: across a restart, when Electron numbers the same displays anew, h
     const second = await boot(t.dir, [1182370851, 4019843157]);
     boots.push(second.p);
     assert.equal(second.p.launchPlacement('aster'), '2500.0,1400.0,1.250', 'her place on the second display');
+
+    const early = await boot(t.dir, [1182370851, 4019843157], 'windows', false);
+    boots.push(early.p);
+    assert.notEqual(early.p.launchPlacement('aster'), null, 'a saved place is known before the helper answers, so the launch waits for the keys');
+    assert.equal(early.p.launchPlacement('birch'), null, 'no saved place: nothing to wait for');
   } finally {
     for (const p of boots) p.stop();
     t.done();

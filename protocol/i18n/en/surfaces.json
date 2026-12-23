@@ -215,7 +215,6 @@
     },
     "process": {
       "running": "Running",
-      "external": "Running Externally",
       "starting": "Starting",
       "backoff": "Waiting to Restart",
       "portInUse": "Another program is using the port it needs. Retrying on its own; if it doesn’t recover, quit that program or restart your computer",

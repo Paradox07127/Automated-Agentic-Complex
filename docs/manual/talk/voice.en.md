@@ -160,7 +160,7 @@ Most people do not need this section: the built-in Breeze and GPT-SoVITS need no
 | Lip Sync Interface | The service that comes with this project, see [Deploy a Voice Service](../../guides/tts-deploy.md) | `http://127.0.0.1:9888` | Required |
 
 > [!WARNING]
-> The Breeze and GPT-SoVITS services have no token: anyone who can connect can use them. Let them listen only on `127.0.0.1`. When they run on another computer, use the SSH connection below. Do not open the port directly.
+> The Breeze and GPT-SoVITS services have no token: anyone who can connect can use them. Let them listen only on `127.0.0.1`. When they run on another computer, use the `ssh` forward below. Do not open the port directly.
 
 ### Step 1: Start the service
 
@@ -197,18 +197,17 @@ Check with `curl http://127.0.0.1:8880/v1/models`. Do not remove the `127.0.0.1:
 ### Step 2: Connect in the app
 
 1. In [Voice interface](app:features/voiceProvider), choose the matching option.
-2. In “Run Mode”, choose one, fill it in, and click “Save”. The background service restarts by itself.
+2. If there is a “Run Mode”, choose “Address”. Fill it in and click “Save”. The background service restarts by itself.
 
-| Run mode | When to use it | What to fill in |
+| How to connect | When to use it | What to fill in |
 | --- | --- | --- |
 | Address | The service runs by itself and the app only connects | Address |
-| Local | You want the app to start the service | Start command, working folder, a `127.0.0.1` address |
-| SSH | The service runs on another computer | SSH host, a `127.0.0.1` address; start script optional |
+| Address, then “Local Command” under “Advanced” | You want the app to start the service | Start command, working folder, a `127.0.0.1` address |
 
 3. If the service has a token, enter it in “Token” (for the OpenAI-Compatible API it is called “API Key”) and click “Save”. If there is no token, leave it empty.
 4. Click “Test” next to “Test Connection”. When you see “Passed” and the time to first audio, it is connected. This step only tests the connection and synthesis and plays no sound; to hear the voice, use “Preview” as in step 3.
 
-`http://` works only for this computer, the local network, `.local` and Tailscale addresses. Every other address must use `https://`. With SSH, you must be able to sign in to that computer without a password, and both sides use the same port.
+`http://` works only for this computer, the local network, `.local` and Tailscale addresses. Every other address must use `https://`. When the service runs on another computer and you do not want to open a port, run `ssh -N -L <port>:127.0.0.1:<port> <that computer>` in a terminal, keep it open, and set the address to `http://127.0.0.1:<port>`.
 
 ### Step 3: Choose a voice for each Operator
 

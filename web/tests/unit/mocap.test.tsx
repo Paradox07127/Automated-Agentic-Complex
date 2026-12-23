@@ -22,7 +22,7 @@ beforeEach(() => {
   pluginsOn('motion_capture');
   bridge = createFakeBridge({ surface: 'main', still: true });
   window.agenticComplex = bridge;
-  const up: ServiceRecord = { mode: 'url', url: 'http://127.0.0.1:48840', ssh_host: '', start_script: '', command: [], cwd: '' };
+  const up: ServiceRecord = { mode: 'url', url: 'http://127.0.0.1:48840', command: [], cwd: '' };
   vi.spyOn(bridge.services, 'read').mockResolvedValue({ tts: up, tts_api: up, tts_openai: up, tts_breeze: up, motion: up, mocap: up, llm: up });
   vi.spyOn(bridge.mocap, 'listSources').mockResolvedValue([{ id: 'window:77:0', name: 'Bilibili Dance', kind: 'window', thumbnailDataUrl: '' }]);
 });

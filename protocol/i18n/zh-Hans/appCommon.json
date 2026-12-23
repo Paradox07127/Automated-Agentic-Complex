@@ -23,7 +23,6 @@
       "badUrl": "服务 {{id}} 的地址无效",
       "needsHttps": "服务 {{id}} 的地址须使用 https://（本机或局域网可使用 http://）",
       "needsLocal": "服务 {{id}} 须填写带端口号的本机地址",
-      "badSsh": "服务 {{id}} 的 SSH 主机名无效：不能为空、不得以 - 开头，且不得包含空白或控制字符",
       "noCommand": "服务 {{id}} 缺少启动命令"
     },
     "typeError": "字段 {{path}} 类型错误",

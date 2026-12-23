@@ -202,7 +202,7 @@ export function PiSections({ provider, routes, llm: llmCard }: { provider?: Reac
     const was = { acct: model.value('acct') ?? null, chatModel: picked };
     // agentd first: the service's save restarts it. The model picked names one on the server before; the new one's list comes after 刷新列表.
     if (!(await model.save({ acct: 'local_no_auth', chatModel: moves ? '' : picked }, what))) return;
-    if (!(await saveService('llm', { mode: 'url', url, ssh_host: '', start_script: '', command: '', cwd: '' })).ok) return void (await model.save(was, what));
+    if (!(await saveService('llm', { mode: 'url', url, command: '', cwd: '' })).ok) return void (await model.save(was, what));
     const undo = async () => void ((await model.save(was, what)) && (await saveService('llm', draftOf(llm))));
     model.notify({
       message: moves && picked ? t('engineSteps.localPreset.savedCleared', { name, url, model: picked }) : t('engineSteps.localPreset.saved', { name, url }),

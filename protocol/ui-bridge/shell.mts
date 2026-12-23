@@ -72,18 +72,15 @@ export interface LogLine {
  *  `tts_openai` the OpenAI 兼容接口, `tts_breeze` the Breeze 服务; each keeps its own address and token. */
 export const SERVICE_IDS = ['tts', 'tts_api', 'tts_openai', 'tts_breeze', 'motion', 'mocap', 'llm'] as const;
 export type ServiceId = typeof SERVICE_IDS[number];
-/** `off` not used; `url` connected as it is; `ssh` through a tunnel to `ssh_host`; `local` a command the shell runs here. */
-export const SERVICE_MODES = ['off', 'app', 'url', 'ssh', 'local'] as const;
+/** `off` not used; `url` connected as it is; `local` a command the shell runs here. */
+export const SERVICE_MODES = ['off', 'app', 'url', 'local'] as const;
 export type ServiceMode = typeof SERVICE_MODES[number];
 
 /** One entry of `services`, as config.json keeps it. */
 export interface ServiceRecord {
   mode: ServiceMode;
-  /** Under `ssh` and `local` a loopback address with a port. */
+  /** Under `local` a loopback address with a port. */
   url: string;
-  ssh_host: string;
-  /** Run over ssh on `ssh_host` with `ensure`, `stop` or `status`; only under `ssh`. */
-  start_script: string;
   /** argv run on this machine under `local`. */
   command: string[];
   /** `command`'s working directory; empty leaves it unset. */

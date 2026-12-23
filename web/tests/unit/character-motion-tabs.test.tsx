@@ -93,7 +93,7 @@ describe('动作 tabs', () => {
   });
 });
 
-const record = (mode: ServiceRecord['mode']): ServiceRecord => ({ mode, url: 'http://127.0.0.1:48830', ssh_host: '', start_script: '', command: [], cwd: '' });
+const record = (mode: ServiceRecord['mode']): ServiceRecord => ({ mode, url: 'http://127.0.0.1:48830', command: [], cwd: '' });
 
 describe('生成 on the bar', () => {
   it('offers 停止 on 生成 while a loop from 动作表 still runs, which agentd would put before her motion', async () => {

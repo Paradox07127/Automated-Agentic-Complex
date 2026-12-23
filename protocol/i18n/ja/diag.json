@@ -76,7 +76,6 @@
       "starting": "起動中",
       "backoff": "再起動中",
       "portInUse": "ポート使用中",
-      "external": "外部プロセス",
       "failed": "起動失敗"
     },
     "withReason": "{{state}}：{{reason}}",

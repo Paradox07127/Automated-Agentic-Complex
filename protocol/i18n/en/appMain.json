@@ -296,7 +296,6 @@
     "notPreviewable": "This motion can’t be previewed on its own"
   },
   "services": {
-    "confirmSsh": "Once saved, the on-demand start script {{script}} runs on {{host}} over SSH. Save?",
     "confirmLocal": "Once saved, the command {{command}} runs on this computer. Save?",
     "confirmLocalIn": "Once saved, the command {{command}} runs on this computer in {{cwd}}. Save?",
     "portInUse": "Port {{port}} is in use",

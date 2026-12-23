@@ -5,13 +5,13 @@ import type { ServicesOps } from '../services';
 import type { ServiceId, ServiceRecord } from '../../../../protocol/ui-bridge/shell.mts';
 
 const DEFAULTS: Record<ServiceId, ServiceRecord> = {
-  tts: { mode: 'off', url: 'http://127.0.0.1:9888', ssh_host: '', start_script: '', command: [], cwd: '' },
-  tts_api: { mode: 'off', url: 'http://127.0.0.1:9880', ssh_host: '', start_script: '', command: [], cwd: '' },
-  tts_openai: { mode: 'off', url: 'http://127.0.0.1:8880', ssh_host: '', start_script: '', command: [], cwd: '' },
-  tts_breeze: { mode: 'off', url: 'http://127.0.0.1:8090', ssh_host: '', start_script: '', command: [], cwd: '' },
-  motion: { mode: 'off', url: 'http://127.0.0.1:48830', ssh_host: '', start_script: '', command: [], cwd: '' },
-  mocap: { mode: 'app', url: 'http://127.0.0.1:48840', ssh_host: '', start_script: '', command: [], cwd: '' },
-  llm: { mode: 'off', url: 'http://127.0.0.1:11434/v1', ssh_host: '', start_script: '', command: [], cwd: '' },
+  tts: { mode: 'off', url: 'http://127.0.0.1:9888', command: [], cwd: '' },
+  tts_api: { mode: 'off', url: 'http://127.0.0.1:9880', command: [], cwd: '' },
+  tts_openai: { mode: 'off', url: 'http://127.0.0.1:8880', command: [], cwd: '' },
+  tts_breeze: { mode: 'off', url: 'http://127.0.0.1:8090', command: [], cwd: '' },
+  motion: { mode: 'off', url: 'http://127.0.0.1:48830', command: [], cwd: '' },
+  mocap: { mode: 'app', url: 'http://127.0.0.1:48840', command: [], cwd: '' },
+  llm: { mode: 'off', url: 'http://127.0.0.1:11434/v1', command: [], cwd: '' },
 };
 
 const TTS_IDS: ReadonlySet<ServiceId> = new Set(['tts', 'tts_api', 'tts_openai', 'tts_breeze']);
@@ -22,8 +22,8 @@ const copy = (r: Record<ServiceId, ServiceRecord>) =>
 
 export function fakeServices(): { ops: ServicesOps; runtime: () => RuntimeSnapshot['services'] } {
   const records = copy(DEFAULTS);
-  const supervised = (id: ServiceId) => records[id].mode === 'ssh' || records[id].mode === 'local';
-  const act = async (id: ServiceId) => (supervised(id) ? { ok: true as const, line: null } : { ok: false as const, error: 'not_supervised' as const, line: null });
+  const supervised = (id: ServiceId) => records[id].mode === 'local';
+  const act = async (id: ServiceId) => (supervised(id) ? { ok: true as const } : { ok: false as const, error: 'not_supervised' as const });
   return {
     ops: {
       read: async () => copy(records),

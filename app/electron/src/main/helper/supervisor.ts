@@ -53,7 +53,7 @@ export interface HelperOptions {
 
 type HelperConfig = Pick<HelperOptions, 'supportDir'>;
 
-export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: HelperConfig }, ChildState, HelperConfig> {
+export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: HelperConfig }, HelperConfig> {
   protected readonly name = 'helper';
   protected readonly grace = HELPER_TIMING.shutdownGrace + HELPER_TIMING.killGrace;
   private connection: HelperConnection | null = null;

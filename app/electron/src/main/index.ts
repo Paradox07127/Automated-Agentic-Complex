@@ -1405,7 +1405,7 @@ const menus = shellMenus({
   characters: () => config && config.characters.map((c) => ({ id: c.id, name: c.name })),
   currentCharacter: () => shownCharacter(),
   processes: () => processStatus(config === null, agentdState, rendererState, [rendererState, agentdState,
-    ...[...services?.values() ?? []].flatMap((s) => (s.supervised ? [s.state.kind === 'external' ? { kind: 'running' } as const : s.state] : []))]),
+    ...[...services?.values() ?? []].flatMap((s) => (s.supervised ? [s.state] : []))]),
   link: hostLink, switcher: switcher && {
     get busy() { return switcher.held || switcher.busy; },
     async switchOutcome(id) {
@@ -1751,7 +1751,8 @@ void app.whenReady().then(async () => {
     });
   }
   await hostLink?.start();
-  if (config && screenKeys && !(await screenKeys.ready(3000, space.screens().map((s) => space.rectToHelper(s.frame)), () => placer?.placeAgain()))) {
+  // The keys only find her saved place again: without one the launch waits for nothing.
+  if (config && screenKeys && placer?.launchPlacement(childCharacter(config)) != null && !(await screenKeys.ready(3000, space.screens().map((s) => space.rectToHelper(s.frame)), () => placer?.placeAgain()))) {
     appendLog(supportDir, 'placement', 'PLACEMENT no display keys from the helper in 3 s: the launch takes no place per display');
   }
   renderer?.start();

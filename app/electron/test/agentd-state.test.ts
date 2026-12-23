@@ -20,7 +20,7 @@ test('an agentd that answers nothing for 15 s or is not ready within 90 s is kil
 });
 
 test('her words go only to the selected voice service, and each service has a key file of its own', () => {
-  const services = { tts: { mode: 'url', url: 'http://192.168.1.20:9888' }, tts_api: { mode: 'ssh', url: 'http://127.0.0.1:9880', ssh_host: 'gpu', start_script: '/g.sh' },
+  const services = { tts: { mode: 'url', url: 'http://192.168.1.20:9888' }, tts_api: { mode: 'local', url: 'http://127.0.0.1:9880', command: ['/g.sh'] },
     tts_openai: { mode: 'url', url: 'https://speech.example.com/v1' }, tts_breeze: { mode: 'url', url: 'http://127.0.0.1:8090' } };
   const ctx = { launcherScript: '/r/agentd_launcher.py', parentPid: 42, character: 'aster', platform: 'mac' as const, uid: 501 };
   for (const [voice_provider, active] of [['gsv_cpp', null], ['gsv_api', 'tts_api'], ['openai_speech', 'tts_openai'], ['breeze_api', 'tts_breeze'], ['gsv_remote', 'tts']] as const) {
@@ -33,7 +33,7 @@ test('her words go only to the selected voice service, and each service has a ke
 });
 
 test('agentd uses the system proxy in place of the inherited one, and reaches loopback and the services\' hosts directly', () => {
-  const services = { motion: { mode: 'url', url: 'http://gpu-box:48830' }, tts: { mode: 'ssh', url: 'http://127.0.0.1:9888', ssh_host: 'gpu' } };
+  const services = { motion: { mode: 'url', url: 'http://gpu-box:48830' }, tts: { mode: 'local', url: 'http://127.0.0.1:9888', command: ['/g.sh'] } };
   const inherited = { PATH: '/bin', http_proxy: 'http://old:1', no_proxy: '.corp', ALL_PROXY: 'socks5://old:3' };
   const env = agentdEnv(config({ services }), inherited, 'http://proxy:8080');
   assert.deepEqual([env.PATH, env.HTTP_PROXY, env.HTTPS_PROXY, env.http_proxy, env.ALL_PROXY], ['/bin', 'http://proxy:8080', 'http://proxy:8080', undefined, undefined]);

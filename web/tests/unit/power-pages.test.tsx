@@ -47,7 +47,7 @@ describe('设置 · 未接入', () => {
     const fake = createFakeBridge({ surface: 'main', still: true, routes: [{ method: 'GET', path: '/model/settings', handler: () => ({ status: 200, body: models() }) }] });
     let diagEvent!: (e: StreamEvent) => void;
     window.agenticComplex = { ...fake, diag: { subscribe: (on) => ((diagEvent = on), () => {}) } };
-    await fake.services.save('llm', { mode: 'url', url: 'http://10.0.0.5:8000/v1', ssh_host: '', start_script: '', command: [], cwd: '' });
+    await fake.services.save('llm', { mode: 'url', url: 'http://10.0.0.5:8000/v1', command: [], cwd: '' });
     const client = await settings('&group=kernel&item=svc_llm&demo=pi');
     let runtime!: (s: RuntimeSnapshot) => void;
     refetchFailedWhenAgentdUp(client, (cb) => ((runtime = cb), () => {}));

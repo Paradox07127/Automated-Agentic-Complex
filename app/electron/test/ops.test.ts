@@ -253,20 +253,17 @@ test('a helper that does not answer leaves the devices and grants unknown, not e
   for (const op of ['settings.speakers', 'settings.microphones', 'permissions.status']) assert.equal(await call(op), 'unavailable', op);
 });
 
-const RUNS = { mode: 'ssh', url: 'http://127.0.0.1:9880', ssh_host: 'gpu-box', start_script: '/opt/ensure.sh' };
 const LOCAL = { mode: 'local', url: 'http://127.0.0.1:9880', command: ['/bin/sh', '-c', 'x'], cwd: '/srv' };
 
-test('services.save asks before a new script, command or folder runs; a no, a bad host or an unreadable file writes and starts nothing', async (t) => {
+test('services.save asks before a new command or folder runs; a no or an unreadable file writes and starts nothing', async (t) => {
   const dir = scratch(t), path = join(dir, 'config.json'), asked: string[] = [], started: string[] = [];
   let answer = false, meanwhile = JSON.stringify({ mute: true, services: { motion: { mode: 'url', url: 'http://gpu:48830' } } });
   const done = async () => ({ ok: true as const, line: null });
   const call = caller(opsContext(dir, { confirm: async (text) => { asked.push(text); if (answer) writeFileSync(path, meanwhile); return answer; },
     services: { view: () => ({ mode: 'off', state: null, pid: null, detail: null, reachable: null }), start: done, stop: done, restart: done, saved: (id) => { started.push(id); } } }));
   const save = async (record: object) => errorOf(await call('services.save', 'tts', record));
-  assert.equal(await save({ ...RUNS, ssh_host: '-oProxyCommand=touch x' }), 'invalid_record');
-  assert.equal(await save(RUNS), 'declined');
   assert.equal(await save(LOCAL), 'declined');
-  assert.ok(asked[0]!.includes('/opt/ensure.sh') && asked[0]!.includes('gpu-box') && asked[1]!.includes('/bin/sh -c x') && asked[1]!.includes('/srv'));
+  assert.ok(asked[0]!.includes('/bin/sh -c x') && asked[0]!.includes('/srv'));
   assert.deepEqual([configOf(dir), started], [{}, []]);
 
   answer = true;
@@ -275,14 +272,10 @@ test('services.save asks before a new script, command or folder runs; a no, a ba
   assert.deepEqual([mute, services.tts!.command, Object.keys(services).sort(), started], [true, LOCAL.command, ['motion', 'tts'], ['tts']], 'config.json as it is once she said yes');
   answer = false;
   assert.equal(await save(LOCAL), undefined, 'unchanged');
-  for (const changed of [{ ...LOCAL, command: ['/bin/sh', '-c', 'y'] }, { ...LOCAL, cwd: '/tmp' }, RUNS]) assert.equal(await save(changed), 'declined');
-  answer = true;
-  assert.equal(await save(RUNS), undefined);
-  answer = false;
-  assert.equal(await save({ ...RUNS, ssh_host: 'other' }), 'declined');
+  for (const changed of [{ ...LOCAL, command: ['/bin/sh', '-c', 'y'] }, { ...LOCAL, cwd: '/tmp' }]) assert.equal(await save(changed), 'declined');
   answer = true;
   meanwhile = 'not json';
-  assert.equal(await save(LOCAL), 'config_unreadable');
+  assert.equal(await save({ ...LOCAL, cwd: '/tmp' }), 'config_unreadable');
   assert.equal(readFileSync(path, 'utf8'), 'not json');
 });
 
@@ -292,8 +285,8 @@ test('a voice service at another address loses the token installed for the old o
     const dir = scratch(t, { services: { [id]: { mode: 'url', url } } }), path = join(dir, 'config.json');
     const token = (of: string) => join(dir, `${of}-token.ref`);
     const call = caller(opsContext(dir));
-    for (const [record, cleared] of [[{ mode: 'url', url: `${url}/v2` }, false], [{ mode: 'url', url: other }, true], [{ mode: 'ssh', url, ssh_host: 'a' }, true],
-      [{ mode: 'ssh', url, ssh_host: 'b' }, true], [{ mode: 'local', url, command: ['serve'] }, true], [{ mode: 'url', url }, true], [{ mode: 'off', url }, true],
+    for (const [record, cleared] of [[{ mode: 'url', url: `${url}/v2` }, false], [{ mode: 'url', url: other }, true],
+      [{ mode: 'local', url, command: ['serve'] }, true], [{ mode: 'url', url }, true], [{ mode: 'off', url }, true],
       [{ mode: 'url', url }, false]] as const) {
       for (const of of ids) writeFileSync(token(of), of);
       assert.deepEqual(await call('services.save', id, record), { ok: true, ...(cleared && { ttsTokenCleared: true }) }, JSON.stringify(record));

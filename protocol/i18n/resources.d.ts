@@ -25,7 +25,6 @@ export interface Resources {
         "badUrl": "服务 {{id}} 的地址无效",
         "needsHttps": "服务 {{id}} 的地址须使用 https://（本机或局域网可使用 http://）",
         "needsLocal": "服务 {{id}} 须填写带端口号的本机地址",
-        "badSsh": "服务 {{id}} 的 SSH 主机名无效：不能为空、不得以 - 开头，且不得包含空白或控制字符",
         "noCommand": "服务 {{id}} 缺少启动命令"
       },
       "typeError": "字段 {{path}} 类型错误",
@@ -564,7 +563,6 @@ export interface Resources {
       "notPreviewable": "该动作不支持单独预览"
     },
     "services": {
-      "confirmSsh": "保存后，按需启动脚本 {{script}} 将通过 SSH 在 {{host}} 上执行。确认保存？",
       "confirmLocal": "保存后，命令 {{command}} 将在本机执行。确认保存？",
       "confirmLocalIn": "保存后，命令 {{command}} 将在本机目录 {{cwd}} 中执行。确认保存？",
       "portInUse": "端口 {{port}} 被占用",
@@ -2187,7 +2185,6 @@ export interface Resources {
         "starting": "启动中",
         "backoff": "重启中",
         "portInUse": "端口被占用",
-        "external": "外部进程",
         "failed": "启动失败"
       },
       "withReason": "{{state}}：{{reason}}",
@@ -3877,7 +3874,7 @@ export interface Resources {
       },
       "ttsDeploy": {
         "title": "语音服务部署与声线微调指南",
-        "subtitle": "自建 GPT-SoVITS 口型同步服务、声线包上传与直连/SSH 接入"
+        "subtitle": "自建 GPT-SoVITS 口型同步服务、声线包上传与接入"
       },
       "motionImport": {
         "title": "外部动作、舞蹈工程与 MMD 导入",
@@ -4110,7 +4107,6 @@ export interface Resources {
     "status": {
       "backend": "后台",
       "process": {
-        "external": "外部运行",
         "starting": "启动中",
         "backoff": "等待重启",
         "portInUse": "端口占用",
@@ -4808,7 +4804,7 @@ export interface Resources {
       "turnOn": "前往开启",
       "connect": "前往连接",
       "noService": "尚未连接视频动捕服务，暂时无法从视频提取动作。点「前往连接」，安装内置组件，或接上你自己运行的动捕服务",
-      "noServiceUnpublished": "尚未连接视频动捕服务，暂时无法从视频提取动作。这台电脑没有内置版本：点「前往连接」，选「地址」「SSH」或「本机命令」接上你自己运行的动捕服务",
+      "noServiceUnpublished": "尚未连接视频动捕服务，暂时无法从视频提取动作。这台电脑没有内置版本：点「前往连接」，选「地址」接上你自己运行的动捕服务",
       "unreachableNow": "视频动捕服务现在用不了（{{reason}}），暂时无法跟跳或提取动作。点「前往连接」在设置里检查并测试这项服务",
       "sourceHead": "视频来源",
       "source": "来源",
@@ -6578,9 +6574,8 @@ export interface Resources {
         "urlEmpty": "请填写服务地址（必填），例如 http://127.0.0.1:8000",
         "scheme": "地址须以 http:// 或 https:// 开头",
         "parts": "地址不得包含用户名、密码、查询参数或片段标识符",
-        "loopback": "本地或 SSH 模式须填写回环地址与端口号",
+        "loopback": "本机命令须填写回环地址与端口号",
         "https": "请改用 https://：不加密的 http:// 只能用于本机或局域网",
-        "sshHost": "请填写 SSH 主机",
         "command": "请填写启动命令"
       },
       "saveReason": {
@@ -6991,17 +6986,17 @@ export interface Resources {
       "gsvVariant": "快速 细腻 v5turbo v5dev 应用内置 底模 步数 语音合成",
       "voiceModelSource": "下载来源 镜像 hf-mirror Hugging Face Breeze 语音模型 下载",
       "voiceInlineSounds": "句中声音 笑 叹气 咳嗽 Breeze 语音",
-      "svc_tts": "tts TTS 语音 语音服务 GPT-SoVITS 接口 OpenAI 口型同步接口 地址 ssh 隧道 本机 命令 启动脚本 日志 令牌 API Key 测试",
-      "svc_motion": "Kimodo 动作 地址 ssh 隧道 本机 命令 启动脚本 日志",
+      "svc_tts": "tts TTS 语音 语音服务 GPT-SoVITS 接口 OpenAI 口型同步接口 地址 本机 命令 高级 日志 令牌 API Key 测试",
+      "svc_motion": "Kimodo 动作 地址 本机 命令 高级 日志",
       "motionBackend": "动作 生成 对话 motion generated",
       "motionAmbient": "动作 空闲 自己 新动作 生成 电源",
       "motionSteps": "动作 生成 步数 去噪 细致 速度 steps",
       "motionTextWeight": "动作 生成 描述 贴合 强度 引导",
       "motionPathWeight": "动作 生成 路线 走路 脚步 强度 引导",
       "motionToken": "Kimodo 动作 令牌 token",
-      "svc_mocap": "视频 动捕 地址 ssh 隧道 本机 命令 启动脚本 日志 内置 安装 下载 移除",
+      "svc_mocap": "视频 动捕 地址 本机 命令 高级 日志 内置 安装 下载 移除",
       "mocapToken": "视频 动捕 令牌 token",
-      "svc_llm": "Ollama vLLM 兼容 API openai 模型服务 地址 ssh 隧道 本机 命令 启动脚本 日志 key 密钥",
+      "svc_llm": "Ollama vLLM 兼容 API openai 模型服务 地址 本机 命令 高级 日志 key 密钥",
       "svc_llm_presets": "Ollama LM Studio 本地模型 本机 预设 一键 填入 无需密钥 兼容 API",
       "hk_ptt": "语音 快捷键",
       "hk_talk": "语音 快捷键 说话",
@@ -7803,7 +7798,7 @@ export interface Resources {
       "mocap": {
         "title": "{{what}}？",
         "go": "下载并安装",
-        "none": "内置组件还没有发布适合这台电脑的版本，暂时装不了。请改选「地址」「SSH」或「本机命令」接上你自己运行的动捕服务",
+        "none": "内置组件还没有发布适合这台电脑的版本，暂时装不了。请改选「地址」接上你自己运行的动捕服务",
         "size": "从网上下载约 {{download}}，安装后占用约 {{disk}}",
         "needsMac": "第一次使用要先准备模型，可能要等一分钟左右",
         "needsWindows": "需要 NVIDIA 显卡和 580 或更新的驱动",
@@ -8290,9 +8285,9 @@ export interface Resources {
         "weights_missing": "动捕服务缺少模型权重"
       },
       "mocapFailNote": {
-        "no_service": "这次没有测试。请在上方选「地址」「SSH」或「本机命令」接上你自己运行的服务，保存后再测试",
-        "no_service_app": "这次没有测试。内置的动捕组件还没有安装：请在上方「动捕组件」一行安装后再测试；装不了时，改选「地址」「SSH」或「本机命令」接上你自己运行的服务",
-        "no_service_unpublished": "这次没有测试。这台电脑没有内置的动捕组件。请在上方选「地址」「SSH」或「本机命令」接上你自己运行的服务，保存后再测试",
+        "no_service": "这次没有测试。请在上方选「地址」接上你自己运行的服务，保存后再测试",
+        "no_service_app": "这次没有测试。内置的动捕组件还没有安装：请在上方「动捕组件」一行安装后再测试；装不了时，改选「地址」接上你自己运行的服务",
+        "no_service_unpublished": "这次没有测试。这台电脑没有内置的动捕组件。请在上方选「地址」接上你自己运行的服务，保存后再测试",
         "ensure_failed": "这次没有测试。请稍等片刻再测试；仍然启动不了的话，请检查上方的连接方式及其设置，保存后再测试",
         "weights_missing": "服务连上了，但它没有模型权重，做不了动捕。请在运行这个服务的电脑上放好权重并重启服务，再测试"
       },
@@ -8355,9 +8350,9 @@ export interface Resources {
         "off": "关闭",
         "app": "应用内置",
         "url": "地址",
-        "ssh": "SSH",
         "local": "本机命令"
       },
+      "advanced": "高级",
       "builtin": "应用内置",
       "variant": {
         "v5turbo": "快速 turbo",
@@ -8369,8 +8364,7 @@ export interface Resources {
         "running": "运行中",
         "backoff": "重连中",
         "port_in_use": "端口被占用",
-        "failed": "启动失败",
-        "external": "沿用已有转发"
+        "failed": "启动失败"
       },
       "interface": {
         "breeze": "支持带情绪表现的中文与英文语音；可用应用内置引擎（首次使用需下载模型），也可连接自己部署的 Breeze 服务",
@@ -8386,15 +8380,12 @@ export interface Resources {
       "section": "服务",
       "field": {
         "url": "地址",
-        "ssh_host": "SSH 主机",
-        "start_script": "启动脚本",
         "command": "命令",
         "cwd": "工作目录"
       },
       "fieldLabel": "{{name}} {{title}}",
       "urlPlaceholder": "http://主机:端口",
       "localUrlPlaceholder": "http://127.0.0.1:端口",
-      "sshUrlHint": "本机隧道映射地址",
       "stop": "停止{{name}}",
       "start": "启动{{name}}",
       "notReadState": "尚未读取状态",
@@ -8520,8 +8511,7 @@ export interface Resources {
       "reason": {
         "not_supervised": "该连接方式不由应用负责启停",
         "unknown_service": "应用未识别该服务",
-        "plugin_off": "所需功能已关闭，请在「功能」中开启",
-        "unknown": "原因未知。请重试；仍失败时在「设置 › 关于」复制诊断信息"
+        "plugin_off": "所需功能已关闭，请在「功能」中开启"
       },
       "noReply": "应用没有响应。请重试；仍失败时在「设置 › 关于」复制诊断信息"
     },
@@ -9301,7 +9291,6 @@ export interface Resources {
       },
       "process": {
         "running": "运行中",
-        "external": "外部运行",
         "starting": "启动中",
         "backoff": "等待重启",
         "portInUse": "另一个程序占用了它需要的端口，正在自动重试；一直不恢复请退出那个程序或重启电脑",

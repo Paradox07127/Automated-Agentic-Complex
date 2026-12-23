@@ -557,7 +557,7 @@
     },
     "ttsDeploy": {
       "title": "语音服务部署与声线微调指南",
-      "subtitle": "自建 GPT-SoVITS 口型同步服务、声线包上传与直连/SSH 接入"
+      "subtitle": "自建 GPT-SoVITS 口型同步服务、声线包上传与接入"
     },
     "motionImport": {
       "title": "外部动作、舞蹈工程与 MMD 导入",

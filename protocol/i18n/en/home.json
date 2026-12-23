@@ -37,7 +37,6 @@
   "status": {
     "backend": "Service",
     "process": {
-      "external": "Running Externally",
       "starting": "Starting",
       "backoff": "Waiting to Restart",
       "portInUse": "Port in Use",

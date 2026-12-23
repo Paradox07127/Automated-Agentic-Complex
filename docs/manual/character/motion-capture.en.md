@@ -36,7 +36,7 @@ It needs a motion capture component, which you install with one click in the set
 
 The component stays only in the app's own folder and doesn't change other software on your computer. It runs only while you use motion capture, and quits by itself after 5 minutes unused. If you don't want it anymore, click "Remove" on the same row. The pose model in it may only be used for non-commercial purposes.
 
-If you have deployed your own mocap service, choose "Address", "SSH" or "Local" as the connection mode, fill it in, and click "Save". If the service has a token, paste it into [Motion Capture Service Token](app:features/mocapToken) and click "Save"; if not, leave it empty. When you change the address, fill it in again.
+If you have deployed your own mocap service, choose "Address" as the connection mode, fill it in, and click "Save". If the service has a token, paste it into [Motion Capture Service Token](app:features/mocapToken) and click "Save"; if not, leave it empty. When you change the address, fill it in again.
 
 Only Live Follow needs a system permission: on a Mac, grant "Screen Recording" in [Settings › Privacy & Data › System Permissions](app:settings/privacy/perms). Windows needs none.
 
@@ -102,7 +102,7 @@ When extracting, the **whole video file** is sent to the mocap service; when fol
 | Message | What to do |
 | --- | --- |
 | The background service isn’t connected to the mocap service | Click "Connect", and install the motion capture component, or choose another connection mode and click "Save" |
-| No version of the built-in component is published for this computer yet | Click "Refresh" and try again. If there is still none, deploy the service yourself as on this page on the website, then choose "Address", "SSH" or "Local" to connect it |
+| No version of the built-in component is published for this computer yet | Click "Refresh" and try again. If there is still none, deploy the service yourself as on this page on the website, then choose "Address" to connect it |
 | Can’t reach the mocap service | See whether the service is running and the address is right |
 | The mocap service timed out | Use a shorter video, or choose "Fast (Local)" |
 | The mocap service reports an error | The token is wrong, or the service doesn't have the method you chose. Set "Method" back to "Auto", then click "Test" |
@@ -155,7 +155,7 @@ Among the downloaded models, the pose model may only be used for non-commercial 
 
 ### Step 3: Start and connect
 
-**Let the app start it**: choose "Local" as the connection mode, set the address to `http://127.0.0.1:48840`, and put the line the setup script printed in "Command". Don't move the repository or the deploy folder afterwards; if you do, run the setup script again and use the newly printed command.
+**Let the app start it**: choose "Address" as the connection mode and enter `http://127.0.0.1:48840`; open "Advanced", turn on "Local Command", and put the line the setup script printed in "Command". Don't move the repository or the deploy folder afterwards; if you do, run the setup script again and use the newly printed command.
 
 **Start it yourself**: run the same command in a terminal, and choose "Address" as the connection mode. To check it:
 
@@ -169,7 +169,7 @@ curl http://127.0.0.1:48840/v1/health
 | `"reason": "weights_missing"` | Model files are incomplete, or in the wrong place |
 | `"face_ready": false` | `face_landmarker.task` is missing, so expressions can't be followed |
 
-**On another computer**: choose "SSH" as the connection mode, fill in "SSH Host", and set the address to `http://127.0.0.1:48840`. The other computer must allow login without a password, and both sides use the same port.
+**On another computer**: let the service listen only on `127.0.0.1` there, run `ssh -N -L 48840:127.0.0.1:48840 <that computer>` in a terminal on this computer and keep it open, and set the address to `http://127.0.0.1:48840`.
 
 ### Install high precision and more accurate fingers (optional)
 
@@ -192,4 +192,4 @@ Put the model files in the deploy folder's `weights`:
 The service works without a token; then anyone who can reach it can use it. To set one, write the token in a file with just one line, add `--token-file "<token file>"` at the end of the command, and fill in the same token in the app.
 
 > [!WARNING]
-> By default the service listens only on `127.0.0.1`. Don't open the port directly; to connect to another computer, use SSH: images from Live Follow travel unencrypted over `http://`.
+> By default the service listens only on `127.0.0.1`. Don't open the port directly; to connect to another computer, use the `ssh` forward above: images from Live Follow travel unencrypted over `http://`.

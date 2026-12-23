@@ -33,7 +33,6 @@
   "status": {
     "backend": "后台",
     "process": {
-      "external": "外部运行",
       "starting": "启动中",
       "backoff": "等待重启",
       "portInUse": "端口占用",

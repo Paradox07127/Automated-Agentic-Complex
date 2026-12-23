@@ -55,7 +55,6 @@
       "starting": "启动中",
       "backoff": "重启中",
       "portInUse": "端口被占用",
-      "external": "外部进程",
       "failed": "启动失败"
     },
     "withReason": "{{state}}：{{reason}}",

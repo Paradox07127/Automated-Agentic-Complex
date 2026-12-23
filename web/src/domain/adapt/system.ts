@@ -136,7 +136,7 @@ export function composeHealth(
       name: runtime ? (runtime.available_backends.find((b) => b.id === runtime.backend)?.title ?? runtime.backend) : '',
       error: runtime?.error ?? null,
     },
-    avatar: { up: avatar === 'running' || avatar === 'external' },
+    avatar: { up: avatar === 'running' },
     voice,
   };
 }

@@ -54,44 +54,19 @@ When no token exists, the script creates `<root>/state/tts-token` with `secrets.
 
 ## Connecting from Agentic Complex
 
-In Features › Voice, set **Voice interface** to **Lip Sync Interface**, pick a **Run Mode**, fill in the address and click **Save**; then fill in **Token** and click **Test Connection**. `GET /health` needs no token; synthesis requests carry `Authorization: Bearer <token>`. There are three run modes: **Address**, **SSH**, **Local** (a local command). For the fields and validation, see the [shell](../architecture/shell.en.md#external-services).
+In Features › Voice, set **Voice interface** to **Lip Sync Interface**, fill in the address and click **Save**; then fill in **Token** and click **Test Connection**. `GET /health` needs no token; synthesis requests carry `Authorization: Bearer <token>`. For the fields and validation, see the [shell](../architecture/shell.en.md#external-services).
 
 ### Same machine: local or address
 
-When the service and Agentic Complex are on the same machine, choose Address and enter `http://127.0.0.1:<port>`. You can also choose local command, where Agentic Complex runs the start command, with the same loopback address.
+When the service and Agentic Complex are on the same machine, the address is `http://127.0.0.1:<port>`. You can also open **Advanced** and turn on **Local Command**: Agentic Complex runs the start command, at the same address. Saving it first asks for confirmation, saying what will run.
 
-### SSH
+### Another machine, without opening a port
 
-When the service is on another machine, choose SSH and enter the SSH host and `http://127.0.0.1:<port>`. Agentic Complex runs `ssh -N -L <port>:127.0.0.1:<port> <host>`, so the local and remote ports are the same; the service's remote port must equal this `<port>`. The host must allow login without a password (`BatchMode`).
-
-### On-demand start script
-
-Under SSH you can also enter the path of a start script on the remote host. When TTS is not up, Agentic Complex and agentd run:
+Keep a forward open yourself, with the same port on both sides, and set the address to `http://127.0.0.1:<port>`. While the forward is down the service shows as unreachable:
 
 ```sh
-ssh -o BatchMode=yes -o ConnectTimeout=5 -- <host> <script> ensure
+ssh -N -L <port>:127.0.0.1:<port> <host>
 ```
-
-The script does one thing by its first argument and answers on standard output:
-
-| Argument | What it does | First reply line |
-|---|---|---|
-| `ensure` | Starts the service if it is not up and waits until it is usable | `ready <seconds>` or `fail <reason>` |
-| `stop` | Stops the service | `stopped` or `fail <reason>` |
-| `status` | Only looks | `running …` or `stopped` |
-
-A minimal example (it shows only the input and output; you write `start_service`, `stop_service` and `service_up`):
-
-```sh
-case "$1" in
-  ensure) service_up || start_service
-          service_up && echo "ready 20" || echo "fail start_timeout" ;;
-  stop)   stop_service && echo stopped || echo "fail stop_error" ;;
-  status) service_up && echo "running pid=1234" || echo stopped ;;
-esac
-```
-
-When you save a record with a script or a local command, Agentic Complex first asks for confirmation, saying what will run on which host.
 
 ### Direct LAN connection
 
@@ -101,7 +76,7 @@ Add `--bind 0.0.0.0` (or the IPv4 address of one of the machine's interfaces) at
 bash voice/tts-service/deploy/deploy.sh --root /srv/agentic-complex-tts --port 9888 --bind 0.0.0.0
 ```
 
-The script then makes the service accept any `Host`. In Features › Voice, choose Address and enter `http://<service machine address>:<port>`; the token is still required.
+The script then makes the service accept any `Host`. In Features › Voice, set the address to `http://<service machine address>:<port>`; the token is still required.
 
 ## Manual deployment
 

@@ -10,7 +10,6 @@ import {
 } from '../../common/agentd.ts';
 import { type Config, launchAgentdDir } from '../../common/config.ts';
 import { type Plugins, shellPlan } from '../../common/plugins.ts';
-import type { SlotState } from '../../common/runtime.ts';
 import { errorLineFailure, exitCause, running, spawnWithLog, stopChild } from '../child.ts';
 import { appendLog, logPath, recordError } from '../log.ts';
 import { cliScript, hookScript } from '../../common/onboarding.ts';
@@ -32,7 +31,6 @@ export function portAvailable(port: number): Promise<boolean> {
 }
 
 export const seconds = () => Date.now() / 1000;
-export const slotText = (s: SlotState) => (s.kind === 'external' ? 'external' : stateText(s));
 /** Seconds between two /health probes beyond which the gap was a sleep: a probe waits TIMING.probeInterval and its reply up to 2 s. */
 const PROBE_GAP = 5;
 
@@ -60,12 +58,12 @@ interface ChildOptions<C> {
   reload?: () => C;
 }
 
-/** One child process with its state (`S` holds what a ChildState does not), log lines, backoff and stop. */
-export abstract class ChildSupervisor<O extends ChildOptions<C>, S extends SlotState = ChildState, C extends { supportDir: string } = Config> {
+/** One child process with its state, log lines, backoff and stop. */
+export abstract class ChildSupervisor<O extends ChildOptions<C>, C extends { supportDir: string } = Config> {
   protected readonly options: O;
   protected config: C;
   protected readonly backoff = new Backoff(seconds);
-  protected current: ChildState | S = { kind: 'stopped' };
+  protected current: ChildState = { kind: 'stopped' };
   protected child: ChildProcess | null = null;
   /** Of the child last launched; `asked` is why the shell ended it. */
   protected run: { asked: string | null } = { asked: null };
@@ -98,7 +96,7 @@ export abstract class ChildSupervisor<O extends ChildOptions<C>, S extends SlotS
   /** The state after an exit, null when it sets it itself later; `cause` is exitCause's when it explains it. */
   protected abstract exited(code: number | null, signal: NodeJS.Signals | null, how: string, cause: string | null): ChildState | null;
 
-  get state(): ChildState | S { return this.current; }
+  get state(): ChildState { return this.current; }
   get pid(): number | undefined { return this.current.kind === 'running' ? this.child?.pid : undefined; }
 
   start(): void { this.startChild(); }
@@ -146,10 +144,10 @@ export abstract class ChildSupervisor<O extends ChildOptions<C>, S extends SlotS
     appendLog(this.config.supportDir, 'supervisor', line);
   }
 
-  protected setState(state: ChildState | S): void {
-    if (slotText(this.current) === slotText(state)) return;
+  protected setState(state: ChildState): void {
+    if (stateText(this.current) === stateText(state)) return;
     this.current = state;
-    this.log(`STATUS ${this.name}=${slotText(state)}`);
+    this.log(`STATUS ${this.name}=${stateText(state)}`);
     this.changed();
   }
 
@@ -324,7 +322,7 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
       if (gen !== this.generation) return;
       // The agentd launched last can still hold the port just after its exit is reported.
       const last = this.lastPid;
-      if (last !== undefined && (await portListeners(port)).some((l) => l.pid === last)) {
+      if (last !== undefined && (await portListeners(port)).includes(last)) {
         if (gen === this.generation) this.crashed(crashState(this.backoff.recordCrash()));
         return;
       }

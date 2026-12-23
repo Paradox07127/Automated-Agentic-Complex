@@ -277,9 +277,6 @@ function describe(raw: unknown): string {
   return JSON.stringify(raw) ?? String(raw);
 }
 
-/** A `services` `ssh_host` ssh would read as an option, or one with a space or control character. */
-export const unsafeSshHost = (host: string) => /^-|[\s\p{Cc}]/u.test(host);
-
 /** A refused save batch; `message` is the page's `error`. */
 export class Rejection extends Error {}
 

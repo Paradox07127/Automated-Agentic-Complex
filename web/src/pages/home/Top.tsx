@@ -17,7 +17,6 @@ type Lamp = 'ok' | 'paused' | 'failed' | 'idle';
 
 const PROCESS = {
   running: ['ok', 'common:status.running'],
-  external: ['ok', 'home:status.process.external'],
   starting: ['idle', 'home:status.process.starting'],
   backoff: ['paused', 'home:status.process.backoff'],
   port_in_use: ['failed', 'home:status.process.portInUse'],
@@ -43,7 +42,7 @@ const CONN = {
 
 /** 后台: the process's state, unless it runs and the page's reads of it are not through. */
 function backend(state: RuntimeChildState | undefined, conn: Conn): [Lamp, string] {
-  if (state && state !== 'running' && state !== 'external') return processState(state);
+  if (state && state !== 'running') return processState(state);
   return conn !== 'ok' || !state ? [CONN[conn][0], i18next.t(CONN[conn][1])] : processState(state);
 }
 

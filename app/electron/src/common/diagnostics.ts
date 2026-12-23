@@ -2,7 +2,7 @@
 // reason, window title or path), so it can be shared as it is. Reading the logs is the caller's.
 import { i18n } from './i18n.ts';
 import { isObject, parseJson } from './json.ts';
-import type { SlotState } from './runtime.ts';
+import type { ChildState } from './agentd.ts';
 
 /** companion.log has no level field: an error line says so in words (`=failed(`, `… failed:`, `KILL`), or carries a
  *  non-2xx `status=`. */
@@ -31,7 +31,7 @@ export function isAgentdError(line: string): boolean {
 const lines = (text: string) => text.split(/\r\n|\r|\n/).filter((l) => l !== '');
 
 /** A process state without its free-text reason: `failed(<code>)`, `backoff(<seconds>[ <code>])`, else its kind. */
-export function stateCode(s: SlotState): string {
+export function stateCode(s: ChildState): string {
   switch (s.kind) {
     case 'failed': return `failed(${s.code ?? '?'})`;
     case 'backoff': return `backoff(${s.seconds}${s.code === undefined ? '' : ` ${s.code}`})`;

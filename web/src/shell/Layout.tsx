@@ -90,7 +90,7 @@ export function Layout() {
     };
     refresh();
     const offRuntime = getBridge().app.onRuntime((s) => {
-      const up = s.processes.agentd.state === 'running' || s.processes.agentd.state === 'external';
+      const up = s.processes.agentd.state === 'running';
       const pid = s.processes.agentd.pid;
       if (up && (!wasUp || pid !== lastPid)) refresh();
       if (!following && getBridge().surface === 'main' && Object.keys(s.installs).length > 0) {

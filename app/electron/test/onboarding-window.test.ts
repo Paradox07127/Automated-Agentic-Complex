@@ -84,21 +84,19 @@ test('完成 that cannot write config.json keeps the guide open with the error',
   }
 });
 
-test('the guide reads and saves the model service\'s address only: no other service, no command, ssh or start script', async () => {
+test('the guide reads and saves the model service\'s address only: no other service and no command', async () => {
   const dir = tempDir();
   try {
-    const tts = { mode: 'url', url: 'https://gpu-box:9888', ssh_host: '', start_script: '', command: [], cwd: '' };
+    const tts = { mode: 'url', url: 'https://gpu-box:9888', command: [], cwd: '' };
     const g = closing(dir, { services: { tts } });
-    const ollama = { mode: 'url', url: 'http://127.0.0.1:11434/v1', ssh_host: '', start_script: '', command: [], cwd: '' };
+    const ollama = { mode: 'url', url: 'http://127.0.0.1:11434/v1', command: [], cwd: '' };
     assert.deepEqual(await call(g.ops, 'services.save', ['llm', ollama]), { ok: true, value: { ok: true } });
     assert.deepEqual(await call(g.ops, 'services.read'), { ok: true, value: { llm: { mode: 'url', url: ollama.url } } },
       'the other services stay unread');
     assert.deepEqual(await call(g.ops, 'services.save', ['llm', { ...ollama, mode: 'off' }]), { ok: true, value: { ok: true } });
     for (const [id, record, detail] of [['tts', { ...tts, url: 'https://other:9888' }, 'tts'],
       ['llm', { ...ollama, mode: 'local', command: ['ollama', 'serve'] }, 'llm.mode'],
-      ['llm', { ...ollama, mode: 'ssh', ssh_host: 'box', start_script: 'run.sh' }, 'llm.mode'],
-      ['llm', { ...ollama, command: ['sh', '-c', 'x'] }, 'llm.command'], ['llm', { ...ollama, start_script: 'run.sh' }, 'llm.start_script'],
-      ['llm', { ...ollama, ssh_host: 'box' }, 'llm.ssh_host'], ['llm', { ...ollama, cwd: '/Users/me/models' }, 'llm.cwd']] as const) {
+      ['llm', { ...ollama, command: ['sh', '-c', 'x'] }, 'llm.command'], ['llm', { ...ollama, cwd: '/Users/me/models' }, 'llm.cwd']] as const) {
       assert.deepEqual(await call(g.ops, 'services.save', [id, record]),
         { ok: false, error: { code: 'op_not_allowed', detail: `services.save ${detail}` } }, JSON.stringify(record));
     }
@@ -114,11 +112,10 @@ test('the guide reads and saves the model service\'s address only: no other serv
 test('the guide reads the model service as its mode and address only, past another service\'s bad record, and replaces no record that runs something', async () => {
   const dir = tempDir();
   try {
-    const local = { mode: 'local', url: 'http://127.0.0.1:11434/v1', ssh_host: '', start_script: '', command: ['ollama', 'serve'], cwd: '/Users/me/models' };
-    const ssh = { mode: 'ssh', url: 'http://127.0.0.1:11434/v1', ssh_host: 'gpu-box', start_script: 'serve.sh', command: [], cwd: '' };
-    const address = { mode: 'url', url: 'http://127.0.0.1:11434/v1', ssh_host: '', start_script: '', command: [], cwd: '' };
+    const local = { mode: 'local', url: 'http://127.0.0.1:11434/v1', command: ['ollama', 'serve'], cwd: '/Users/me/models' };
+    const address = { mode: 'url', url: 'http://127.0.0.1:11434/v1', command: [], cwd: '' };
     const main = registry(context(dir, { surface: 'main' }));
-    for (const [llm, kept] of [[local, 'mode'], [ssh, 'mode'], ['not a record', 'unread']] as const) {
+    for (const [llm, kept] of [[local, 'mode'], ['not a record', 'unread']] as const) {
       const g = closing(dir, { services: { llm } });
       if (typeof llm !== 'string') {
         assert.deepEqual(await call(g.ops, 'services.read'), { ok: true, value: { llm: { mode: llm.mode, url: llm.url } } }, llm.mode);

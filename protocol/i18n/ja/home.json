@@ -33,7 +33,6 @@
   "status": {
     "backend": "サービス",
     "process": {
-      "external": "外部で稼働中",
       "starting": "起動中",
       "backoff": "再起動待ち",
       "portInUse": "ポート使用中",

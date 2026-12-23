@@ -207,7 +207,7 @@ function LlmUrlRow({ url, hasKey, onUrl, onSaved }: { url: string | null; hasKey
     try {
       // Before the address, whose save restarts agentd.
       if (acct && !(await model.save({ acct }, labelOf('apikey')))) return;
-      const r = await applyService('llm', { mode: 'url', url: to, ssh_host: '', start_script: '', command: '', cwd: '' });
+      const r = await applyService('llm', { mode: 'url', url: to, command: '', cwd: '' });
       if (r.ok) {
         setTyped(null);
         onUrl(to);

@@ -40,11 +40,10 @@ type Tone = 'ok' | 'paused' | 'failed' | 'idle';
 type CellState = readonly [Tone, ProcessKey];
 type ProcessKey =
   | 'common:status.notResponding' | 'common:status.notRunning' | 'common:status.failed'
-  | `surfaces:console.process.${'running' | 'external' | 'starting' | 'backoff' | 'portInUse' | 'reconnecting' | 'helperFailed'}`;
+  | `surfaces:console.process.${'running' | 'starting' | 'backoff' | 'portInUse' | 'reconnecting' | 'helperFailed'}`;
 
 const PROCESS: Record<RuntimeChildState, CellState> = {
   running: ['ok', 'surfaces:console.process.running'],
-  external: ['ok', 'surfaces:console.process.external'],
   starting: ['idle', 'surfaces:console.process.starting'],
   backoff: ['paused', 'surfaces:console.process.backoff'],
   port_in_use: ['failed', 'surfaces:console.process.portInUse'],

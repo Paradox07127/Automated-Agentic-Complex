@@ -46,14 +46,12 @@ flowchart LR
   C <-->|C3 host IPC| H[metal-avatar-host]
   C <-->|PreviewTransport frames| P[Character page preview]
   A -->|C1 performance intents| H
-  C -->|parent_watch.py starts ssh -N -L| S[SSH forwarding]
-  A <-->|C2 speech stream, 127.0.0.1:9888| S
-  S <--> T["TTS service (TTS host)"]
+  A <-->|C2 speech stream, 127.0.0.1:9888| T[TTS service]
 ```
 
 - The web UI calls the main process's operations through `window.agenticComplex`, installed by the preload. Web UI requests to agentd use `agentd.request`, gated by `protocol/ui-bridge/routes.json`.
 - The Electron shell starts agentd through `agentd_launcher.py`. The desktop `metal-avatar-host` process also draws the character page preview.
-- TTS, the motion generation service, the mocap service and the OpenAI-compatible model API run outside the app. Each is described by one `services.<id>` in config.json (`tts`, `motion`, `mocap`, `llm`), which the Features and AI Engine groups in Settings edit. A service connects in one of four ways: off, a direct address, SSH, or a local command. Under SSH the Electron shell uses `parent_watch.py` to start `ssh -N -L 127.0.0.1:<port>:127.0.0.1:<port> <host>`; under a local command it runs `command`; the mocap service also has its default, built in (`app`), where agentd runs the installed component `service.mocap`; these processes exit with the app. With `ssh_host` and `start_script`, agentd runs the script on that host over SSH when the service is not up. TTS, motion generation and video motion capture all default to off in a new release install. Fields, validation and the script protocol are in the [shell](shell.en.md#external-services).
+- TTS, the motion generation service, the mocap service and the OpenAI-compatible model API run outside the app. Each is described by one `services.<id>` in config.json (`tts`, `motion`, `mocap`, `llm`), which the Features and AI Engine groups in Settings edit. A service connects in one of three ways: off, a direct address, or a local command. Under a local command the Electron shell uses `parent_watch.py` to run `command`; the mocap service also has its default, built in (`app`), where agentd runs the installed component `service.mocap`; these processes exit with the app. TTS, motion generation and video motion capture all default to off in a new release install. Fields and validation are in the [shell](shell.en.md#external-services).
 
 The agentd entry point, `agent/agentd/server.py`, leads to three layers. `daemon/` supplies `AgentdServer` and its startup sequence, and `api/` supplies the HTTP `Handler`, which checks tokens and dispatches requests using `route_registry.py`. The domain packages are `sessions/`, `observation/`, `personal/`, `character/`, `voice/`, `models/`, `traces/`, `tool_gateway/`, `brain/`, and `character_agent/`. The `infra/` layer handles SQLite storage, token files, and state paths. See the [agentd code layout](agentd.en.md#code-layout) for details on each package and the files kept at the root.
 

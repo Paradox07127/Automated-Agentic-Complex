@@ -24,7 +24,6 @@
       "badUrl": "Service {{id}} has an invalid address",
       "needsHttps": "Service {{id}} needs an https:// address (http works on this computer or the local network)",
       "needsLocal": "Service {{id}} needs an address on this computer, with a port",
-      "badSsh": "Service {{id}} has an invalid SSH host: it can’t be empty, start with -, or contain spaces or control characters",
       "noCommand": "Service {{id}} has no command"
     },
     "typeError": "Field {{path}} has the wrong type",

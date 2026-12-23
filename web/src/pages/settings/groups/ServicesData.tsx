@@ -29,9 +29,8 @@ export function useServices() {
     model.notify({ message: t(`servicesData.pending.${act}`, { name }) });
     try {
       const r = await getBridge().services[act](id);
-      const reason = r.ok ? null : r.error !== 'ensure_failed' && r.error !== 'stop_failed' ? r.error : r.line ? null : 'unknown';
-      const head = r.ok ? t(`servicesData.done.${act}`, { name }) : reason ? t('shared.withDetail', { text: failed, detail: t(`servicesData.reason.${reason}`) }) : failed;
-      model.notify({ message: [head, r.line].filter(Boolean).join(' │ '), severity: r.ok ? 'success' : 'danger' });
+      const message = r.ok ? t(`servicesData.done.${act}`, { name }) : t('shared.withDetail', { text: failed, detail: t(`servicesData.reason.${r.error}`) });
+      model.notify({ message, severity: r.ok ? 'success' : 'danger' });
       rereadRuntimes();
     } catch {
       model.notify({ message: t('shared.withDetail', { text: failed, detail: t('servicesData.noReply') }), severity: 'danger' });

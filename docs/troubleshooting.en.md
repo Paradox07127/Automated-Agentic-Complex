@@ -23,7 +23,7 @@ In `<app data directory>/logs/`:
 | `agentd.log` | backend (agentd) | agentd's stdout and stderr |
 | `avatar.log` | Operator view | The Operator view's output; before a non-zero exit its last line is `error: <code>: <detail>` |
 | `helper.log` | platform helper | The helper's stderr |
-| `services.log` | shell | External services (voice, motion, motion capture, model API): ssh forwarding and local commands |
+| `services.log` | shell | External services (voice, motion, motion capture, model API): local commands |
 | `error.jsonl` | shell | Every error the shell sees, one per line, in the format below |
 | `agentd-error.jsonl` | agentd | Every error agentd sees, in the same format |
 | `crashes/` | shell | Dumps (`.dmp`) of a crash of the shell or its display processes; the newest 3 are kept and none is uploaded. They hold part of the memory at the crash, so think before you send one |
@@ -89,7 +89,7 @@ Each row is one event of a turn: `kind` such as `input.received`, `tool.started`
 
 - `speech_failed`: a line got no audio. Read the voice state in **Features › Voice**; with an external voice service, press 测试连接 there to see whether it answers.
 - `tts_token_missing`: the voice service has an address but no token; enter it in the same place.
-- The local voice engines write to `breeze_cpp/logs/server.out` (Breeze; emptied at the next start once over 1 MiB) and `gsv_cpp/logs/` (the built-in GPT-SoVITS) in the backend state directory; connections to an external voice service (ssh forwarding, local command) go to `services.log`. Deploying one is in [Deploying the voice service](guides/tts-deploy.en.md).
+- The local voice engines write to `breeze_cpp/logs/server.out` (Breeze; emptied at the next start once over 1 MiB) and `gsv_cpp/logs/` (the built-in GPT-SoVITS) in the backend state directory; the local command of an external voice service goes to `services.log`. Deploying one is in [Deploying the voice service](guides/tts-deploy.en.md).
 - With Breeze, the voice state's reason codes (`connections.tts.reason` in `/diag/state`, shown in the UI as "不支持: …" or "启动失败: …") and what to do:
   - `not_configured:breeze_cpp` (Breeze voice engine isn't set up properly): the app has no `voice.breeze` component.
   - `breeze_model_absent` (No Breeze voice model yet): download or import one in Features › Voice. A model is never downloaded by itself.

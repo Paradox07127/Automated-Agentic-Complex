@@ -77,7 +77,6 @@
       "starting": "Starting",
       "backoff": "Restarting",
       "portInUse": "Port in Use",
-      "external": "External Process",
       "failed": "Failed to Start"
     },
     "withReason": "{{state}}: {{reason}}",

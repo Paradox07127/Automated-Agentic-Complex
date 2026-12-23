@@ -289,7 +289,7 @@
     "mocap": {
       "title": "{{what}}?",
       "go": "Download and Install",
-      "none": "No version of the built-in component is published for this computer yet, so it can’t be installed. Pick Address, SSH or Local to connect a motion capture service you run",
+      "none": "No version of the built-in component is published for this computer yet, so it can’t be installed. Pick Address to connect a motion capture service you run",
       "size": "Downloads about {{download}} from the internet and takes about {{disk}} once installed",
       "needsMac": "The first use prepares the models, which may take about a minute",
       "needsWindows": "Needs an NVIDIA graphics card with driver 580 or newer",
@@ -778,9 +778,9 @@
       "weights_missing": "The motion capture service has no model weights"
     },
     "mocapFailNote": {
-      "no_service": "Nothing was tested. Pick Address, SSH or Local above to connect a service you run, save it, then test again",
-      "no_service_app": "Nothing was tested. The built-in motion capture component is not installed yet: install it in the Motion Capture Component row above, then test again. If it can’t be installed, pick Address, SSH or Local to connect a service you run",
-      "no_service_unpublished": "Nothing was tested. This computer has no built-in motion capture component. Pick Address, SSH or Local above to connect a service you run, save it, then test again",
+      "no_service": "Nothing was tested. Pick Address above to connect a service you run, save it, then test again",
+      "no_service_app": "Nothing was tested. The built-in motion capture component is not installed yet: install it in the Motion Capture Component row above, then test again. If it can’t be installed, pick Address to connect a service you run",
+      "no_service_unpublished": "Nothing was tested. This computer has no built-in motion capture component. Pick Address above to connect a service you run, save it, then test again",
       "ensure_failed": "Nothing was tested. Wait a moment and test again; if it still doesn’t start, check the connection type and its settings above, save it, then test again",
       "weights_missing": "The service answered, but it has no model weights, so it can’t capture motion. Put the weights in place on the computer that runs the service, restart it, then test again"
     },
@@ -843,9 +843,9 @@
       "off": "Off",
       "app": "Built In",
       "url": "Address",
-      "ssh": "SSH",
-      "local": "Local"
+      "local": "Local Command"
     },
+    "advanced": "Advanced",
     "builtin": "Built-In",
     "variant": {
       "v5turbo": "Fast turbo",
@@ -857,8 +857,7 @@
       "running": "Running",
       "backoff": "Reconnecting",
       "port_in_use": "Port in use",
-      "failed": "Failed to start",
-      "external": "Using existing forwarding"
+      "failed": "Failed to start"
     },
     "interface": {
       "breeze": "Expressive Chinese and English speech, on the built-in engine (downloads its model the first time) or on a Breeze server you run",
@@ -874,15 +873,12 @@
     "section": "Services",
     "field": {
       "url": "Address",
-      "ssh_host": "SSH Host",
-      "start_script": "Start Script",
       "command": "Command",
       "cwd": "Working Folder"
     },
     "fieldLabel": "{{name}} {{title}}",
     "urlPlaceholder": "http://host:port",
     "localUrlPlaceholder": "http://127.0.0.1:port",
-    "sshUrlHint": "The local tunnel address",
     "stop": "Stop {{name}}",
     "start": "Start {{name}}",
     "notReadState": "Status not read yet",
@@ -1009,8 +1005,7 @@
     "reason": {
       "not_supervised": "the app doesn’t start or stop this connection type",
       "unknown_service": "the app doesn’t recognize this service",
-      "plugin_off": "the feature it needs is off; turn it on in Features",
-      "unknown": "the reason is unknown. Try again; if it keeps failing, copy diagnostic info in Settings › About"
+      "plugin_off": "the feature it needs is off; turn it on in Features"
     },
     "noReply": "the app didn’t respond. Try again; if it keeps failing, copy diagnostic info in Settings › About"
   },

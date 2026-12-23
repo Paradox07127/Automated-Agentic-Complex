@@ -59,7 +59,7 @@ On an Apple Silicon Mac, run `motion/setup_mac.py <deploy dir>` once with Python
 
 ## Video motion capture service (optional add-on)
 
-`mocap/` is the video motion capture HTTP service; its plugin `motion_capture` is off by default. `services.mocap` defaults to `app`: the shell passes agentd `--mocap-app`, and agentd (`agent/agentd/mocap/installed.py`) runs the app's own `mocap/server.py` (in the agentd component's `payload/services/mocap`) with the Python and models of the component `service.mocap`. It starts at the first use, stops 5 minutes after the last one and listens on a free loopback port. Without the component the reason is `no_service`. The record can also name a service of your own by direct URL, SSH or local command, as `tts` and `motion` do. The character page's Dance → Video Motion Capture exposes live screen/window share imitation and local video capture under this add-on.
+`mocap/` is the video motion capture HTTP service; its plugin `motion_capture` is off by default. `services.mocap` defaults to `app`: the shell passes agentd `--mocap-app`, and agentd (`agent/agentd/mocap/installed.py`) runs the app's own `mocap/server.py` (in the agentd component's `payload/services/mocap`) with the Python and models of the component `service.mocap`. It starts at the first use, stops 5 minutes after the last one and listens on a free loopback port. Without the component the reason is `no_service`. The record can also name a service of your own by direct URL or local command, as `tts` and `motion` do. The character page's Dance → Video Motion Capture exposes live screen/window share imitation and local video capture under this add-on.
 
 | File | Contents |
 |---|---|

@@ -296,7 +296,6 @@
     "notPreviewable": "このモーションは単独でプレビューできません"
   },
   "services": {
-    "confirmSsh": "保存すると、オンデマンド起動スクリプト {{script}} が SSH 経由で {{host}} 上で実行されます。保存しますか？",
     "confirmLocal": "保存すると、コマンド {{command}} がこのPCで実行されます。保存しますか？",
     "confirmLocalIn": "保存すると、コマンド {{command}} がこのPCの {{cwd}} で実行されます。保存しますか？",
     "portInUse": "ポート {{port}} は使用中です",

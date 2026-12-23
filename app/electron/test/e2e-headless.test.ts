@@ -269,8 +269,8 @@ e2e('[shutdown] a switch changes the renderer and agentd in the same processes; 
 
 const SRC = (path: string) => JSON.stringify(pathToFileURL(join(REPO, 'app/electron/src', path)).href);
 
-/** A shell for the cascade scenario: agentd and the renderer as index.ts wires them, and parent_watch.py as an ssh service runs it
- *  with a sleeper that writes its pid to argv[3] for ssh; writes the pids it has to argv[4]. */
+/** A shell for the cascade scenario: agentd and the renderer as index.ts wires them, and parent_watch.py as a local service runs it
+ *  with a sleeper that writes its pid to argv[3]; writes the pids it has to argv[4]. */
 const SHELL = `
 import { spawn } from 'node:child_process';
 import { renameSync, writeFileSync } from 'node:fs';

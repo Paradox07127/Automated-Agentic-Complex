@@ -15,8 +15,6 @@ import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mt
 import { SERVICE_IDS, type ServiceId, type ServiceRecord } from '../../../../../protocol/ui-bridge/shell.mts';
 
 const origin = (url: string) => URL.parse(url)?.origin ?? url;
-// Under ssh the url is always this machine's: the host behind it is ssh_host.
-const endpoint = (r: ServiceRecord) => JSON.stringify([origin(r.url), r.mode === 'ssh' ? r.ssh_host : null, r.mode === 'local']);
 
 const isVoice = (id: ServiceId): id is Extract<ServiceId, `tts${string}`> => id.startsWith('tts');
 
@@ -27,9 +25,8 @@ export function servicesOps(ctx: OpsContext): PageOps {
     const all = asObject(raw.services) ?? {};
     return Object.hasOwn(all, id) ? storedServiceRecord(id, all[id], warnings) : SERVICE_DEFAULTS[id];
   };
-  /** The field by which `r` runs something here or on another host, which the guide neither saves nor replaces. */
-  const guideRuns = (r: ServiceRecord) => !GUIDE_SERVICE_MODES.has(r.mode) ? 'mode' : r.command.length > 0 ? 'command'
-    : (['ssh_host', 'start_script', 'cwd'] as const).find((key) => r[key] !== '');
+  /** The field by which `r` runs something here, which the guide neither saves nor replaces. */
+  const guideRuns = (r: ServiceRecord) => !GUIDE_SERVICE_MODES.has(r.mode) ? 'mode' : r.command.length > 0 ? 'command' : r.cwd !== '' ? 'cwd' : undefined;
   /** Throws when the saved model service record is not the guide's to replace, or cannot be read whole. */
   const guideMayReplace = () => {
     let raw: Record<string, unknown>;
@@ -48,8 +45,8 @@ export function servicesOps(ctx: OpsContext): PageOps {
     if (kept !== undefined) throw new BridgeFailure('op_not_allowed', `services.save ${GUIDE_SERVICE} kept ${kept}`);
   };
   const run = (act: 'start' | 'stop' | 'restart'): NonNullable<PageOps['services.start']> => ([id]) => {
-    if (!isServiceId(id)) return { ok: false, error: 'unknown_service', line: null };
-    return ctx.services ? ctx.services[act](id) : { ok: false, error: 'not_supervised', line: null };
+    if (!isServiceId(id)) return { ok: false, error: 'unknown_service' };
+    return ctx.services ? ctx.services[act](id) : { ok: false, error: 'not_supervised' };
   };
   const save = async (id: ServiceId, record: ServiceRecord): Promise<OpAnswer<'services.save'>> => {
     let old!: ServiceRecord;
@@ -63,13 +60,10 @@ export function servicesOps(ctx: OpsContext): PageOps {
       }
     };
     if (!read()) return { ok: false, error: 'config_unreadable' };
-    const ask = record.mode === 'ssh' && record.start_script !== ''
-      && (old.mode !== 'ssh' || old.start_script !== record.start_script || old.ssh_host !== record.ssh_host)
-      ? i18n.t('appMain:services.confirmSsh', { script: record.start_script, host: record.ssh_host })
-      : record.mode === 'local' && (old.mode !== 'local' || JSON.stringify(old.command) !== JSON.stringify(record.command) || old.cwd !== record.cwd)
-        ? (record.cwd === '' ? i18n.t('appMain:services.confirmLocal', { command: record.command.join(' ') })
-          : i18n.t('appMain:services.confirmLocalIn', { command: record.command.join(' '), cwd: record.cwd }))
-        : null;
+    const ask = record.mode === 'local' && (old.mode !== 'local' || JSON.stringify(old.command) !== JSON.stringify(record.command) || old.cwd !== record.cwd)
+      ? (record.cwd === '' ? i18n.t('appMain:services.confirmLocal', { command: record.command.join(' ') })
+        : i18n.t('appMain:services.confirmLocalIn', { command: record.command.join(' '), cwd: record.cwd }))
+      : null;
     if (ask !== null) {
       if (!(await ctx.confirm(ask))) return { ok: false, error: 'declined' };
       // config.json may have changed while the dialog was open.
@@ -78,7 +72,7 @@ export function servicesOps(ctx: OpsContext): PageOps {
     // The token installed for the old voice service is not sent to another one: it is set aside before config.json names the
     // new one, and put back when the write fails.
     const ttsTokenCleared = isVoice(id) && old.mode !== 'off'
-      && (record.mode === 'off' || endpoint(old) !== endpoint(record));
+      && (record.mode === 'off' || origin(old.url) !== origin(record.url) || (old.mode === 'local') !== (record.mode === 'local'));
     let setAside: string | null = null;
     if (ttsTokenCleared && ctx.config.supportDir !== null) {
       try {

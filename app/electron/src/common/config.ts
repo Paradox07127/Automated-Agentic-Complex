@@ -5,7 +5,7 @@ import {
 import { i18n } from './i18n.ts';
 import { isObject, oneOf } from './json.ts';
 import { DEFAULT_PLUGINS, isPluginId, type Plugins } from './plugins.ts';
-import { current, unsafeSshHost } from './settings.ts';
+import { current } from './settings.ts';
 import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 
 /** Paths under the home directory. */
@@ -17,7 +17,7 @@ export const IDS = {
   webLogsDir: 'Library/Logs/AgenticComplex',
 } as const;
 
-const service = (url: string): ServiceRecord => ({ mode: 'off', url, ssh_host: '', start_script: '', command: [], cwd: '' });
+const service = (url: string): ServiceRecord => ({ mode: 'off', url, command: [], cwd: '' });
 export const SERVICE_DEFAULTS: Readonly<Record<ServiceId, ServiceRecord>> = {
   tts: service('http://127.0.0.1:9888'),
   tts_api: service('http://127.0.0.1:9880'),
@@ -92,8 +92,9 @@ export function storedServiceRecord(id: ServiceId, v: unknown, warnings: string[
   };
   const isString = (x: unknown): x is string => typeof x === 'string';
   const r: ServiceRecord = {
-    mode: field('mode', (x): x is ServiceMode => SERVICE_MODES.includes(x as ServiceMode) && (x !== 'app' || id === 'mocap')),
-    url: field('url', isString), ssh_host: field('ssh_host', isString), start_script: field('start_script', isString),
+    // An earlier version's tunnel: the address stays, and whoever keeps the forward open still reaches it.
+    mode: v.mode === 'ssh' ? 'url' : field('mode', (x): x is ServiceMode => SERVICE_MODES.includes(x as ServiceMode) && (x !== 'app' || id === 'mocap')),
+    url: field('url', isString),
     command: field('command', (x): x is string[] => Array.isArray(x) && x.every(isString)), cwd: field('cwd', isString),
   };
   if (r.mode === 'off' || r.mode === 'app') return r;
@@ -102,10 +103,7 @@ export function storedServiceRecord(id: ServiceId, v: unknown, warnings: string[
   if (url === null || r.url !== r.url.trim()) throw new ServiceRecordError('url', i18n.t('appCommon:config.service.badUrl', { id }));
   if (r.mode === 'url') return r;
   if (!isLoopback(url) || url.port === '') throw new ServiceRecordError('url', i18n.t('appCommon:config.service.needsLocal', { id }));
-  if (r.mode === 'ssh' && (r.ssh_host === '' || unsafeSshHost(r.ssh_host))) {
-    throw new ServiceRecordError('ssh_host', i18n.t('appCommon:config.service.badSsh', { id }));
-  }
-  if (r.mode === 'local' && (r.command.length === 0 || r.command[0] === '')) throw new ServiceRecordError('command', i18n.t('appCommon:config.service.noCommand', { id }));
+  if (r.command.length === 0 || r.command[0] === '') throw new ServiceRecordError('command', i18n.t('appCommon:config.service.noCommand', { id }));
   return r;
 }
 

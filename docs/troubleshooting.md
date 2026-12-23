@@ -23,7 +23,7 @@ config.json 在应用数据目录里；它的 `support_dir`、`agentd_state_dir`
 | `agentd.log` | 后台服务 | 后台服务的标准输出和标准错误 |
 | `avatar.log` | 角色画面 | 角色画面的输出；非 0 退出前最后一行是 `error: <码>: <详情>` |
 | `helper.log` | 系统助手 | 平台 helper 的标准错误 |
-| `services.log` | 外壳 | 外置服务（语音、动作、动捕、模型接口）的 ssh 转发和本机命令 |
+| `services.log` | 外壳 | 外置服务（语音、动作、动捕、模型接口）的本机命令 |
 | `error.jsonl` | 外壳 | 外壳见到的每条错误，一行一条，格式见下 |
 | `agentd-error.jsonl` | 后台服务 | 后台服务见到的每条错误，格式同上 |
 | `crashes/` | 外壳 | 外壳和它的画面进程崩溃时的转储（`.dmp`），只留最新 3 份，不会上传；里面有崩溃时的部分内存，发出去之前要想清楚 |
@@ -89,7 +89,7 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 
 - `speech_failed`：这一句没合成出声音。到 **功能 › 语音** 看语音状态写的原因；用外部语音服务时，点「测试连接」看它能否连上。
 - `tts_token_missing`：语音服务填了地址没填令牌，在同一处填好。
-- 本机语音引擎的输出在后台服务状态目录的 `breeze_cpp/logs/server.out`（Breeze，超过 1 MiB 时下次启动清空）和 `gsv_cpp/logs/`（内置的 GPT-SoVITS）；外置语音服务的连接（ssh 转发、本机命令）记在 `services.log`。部署外置语音服务见[部署语音服务](guides/tts-deploy.md)。
+- 本机语音引擎的输出在后台服务状态目录的 `breeze_cpp/logs/server.out`（Breeze，超过 1 MiB 时下次启动清空）和 `gsv_cpp/logs/`（内置的 GPT-SoVITS）；外置语音服务的本机命令记在 `services.log`。部署外置语音服务见[部署语音服务](guides/tts-deploy.md)。
 - 用 Breeze 时，语音状态的原因码（`/diag/state` 的 `connections.tts.reason`，界面写成「不支持：…」或「启动失败：…」）和对应的办法：
   - `not_configured:breeze_cpp`（Breeze 语音引擎没装好）：这个 app 里没有 `voice.breeze` 组件。
   - `breeze_model_absent`（还没有 Breeze 语音模型）：到「功能 › 语音」下载或导入一个模型。模型不会自己下载。

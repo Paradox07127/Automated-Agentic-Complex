@@ -55,7 +55,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   const process = state ? runtime?.processes.agentd.state : undefined;
   const backoff = runtime?.processes.agentd.backoff ?? null;
   const starting = process === 'starting' || process === 'backoff';
-  const offline = process != null && process !== 'running' && process !== 'external';
+  const offline = process != null && process !== 'running';
   const configError = runtime?.config_error ?? null;
   const tight = maxHeight !== undefined && maxHeight < TIGHT_BELOW;
   const waiting = offline ? null : waitingOf(presence, state?.live);

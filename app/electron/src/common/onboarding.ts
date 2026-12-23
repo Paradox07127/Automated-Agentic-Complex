@@ -5,7 +5,7 @@ import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 export const GUIDE_SETTINGS: ReadonlySet<string> = new Set(['rnd.quality', 'plugins.light_ai', 'plugins.harness_bridge', 'mute', 'hk_ptt']);
 
 /** The one service the guide reads and saves through `services.*`: the model service, by its address alone (mode `url` or
- *  `off`), never a command, ssh host or start script it would run. */
+ *  `off`), never a command it would run. */
 export const GUIDE_SERVICE = 'llm';
 export const GUIDE_SERVICE_MODES: ReadonlySet<string> = new Set(['url', 'off']);
 
