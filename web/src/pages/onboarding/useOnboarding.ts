@@ -76,7 +76,7 @@ export function useOnboarding() {
 
   // A character imported or switched elsewhere (the main window) changes the desktop's: read the roster again.
   const shown = useRef<string | null>(null);
-  const [runtime] = useRuntimeSnapshot();
+  const runtime = useRuntimeSnapshot();
   useEffect(
     () =>
       getBridge().desktop.onState((next) => {

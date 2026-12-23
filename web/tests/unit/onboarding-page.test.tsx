@@ -1,7 +1,9 @@
+import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { createQueryClient } from '../../src/data/queryClient';
 import type { AgenticComplexBridge, HttpMethod } from '../../src/bridge/protocol';
 import { CHATGPT, MODELS } from '../../src/mock/fixtures/modelSettings';
 import { runtime } from '../../src/mock/runtime';
@@ -29,7 +31,7 @@ function open(over: Record<string, Answer> = {}, patch: (fake: Fake) => Partial<
   }) as Fake['agentd']['request'];
   shell = window.agenticComplex = { ...fake, agentd: { ...fake.agentd, request }, ...patch(fake) };
   const router = createRouter({ routeTree: createRootRoute({ component: OnboardingPage }), history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
-  render(<RouterProvider router={router} />);
+  render(<QueryClientProvider client={createQueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
 }
 
 const guide = () => document.querySelector('[data-page="onboarding"]') as HTMLElement;

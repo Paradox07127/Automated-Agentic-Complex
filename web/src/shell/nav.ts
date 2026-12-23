@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import type { AnyRouter } from '@tanstack/react-router';
+import { useRouterState, type AnyRouter } from '@tanstack/react-router';
 import i18next from '../i18n';
 import type { BriefTab } from '../domain/pageTabs';
 import { hashQuery } from '../ui/pageQuery';
@@ -155,4 +155,14 @@ export function useLandingFocus(focus: string | null, search: string, still: boo
       clear();
     };
   }, [focus, search, still]);
+}
+
+/** Page-specific URL params (`tab`, `sel`, `item` …) as strings; the router may have parsed `1` into a number. */
+export function useParam(name: string): string | null {
+  return useRouterState({
+    select: (s) => {
+      const v = (s.location.search as Record<string, unknown>)[name];
+      return v == null ? null : String(v);
+    },
+  });
 }

@@ -63,7 +63,12 @@ export function FeatureRows() {
 }
 
 /** The model starts from the context's native, runtime and models; its confirm card and toast are drawn after `children`. */
-export function SettingsHost({ init = {}, agentdStartedAt, children, ...over }: SettingsHostProps) {
+export function SettingsHost(props: SettingsHostProps) {
+  const [client] = useState(createQueryClient);
+  return <QueryClientProvider client={client}><Host {...props} /></QueryClientProvider>;
+}
+
+function Host({ init = {}, agentdStartedAt, children, ...over }: SettingsHostProps) {
   // agentd's replies, over what the test gave.
   const [replies, setReplies] = useState<{ runtime?: WireRuntimePublic; models?: WireModelSettings }>({});
   const runtime = replies.runtime ? runtimeView(replies.runtime) : (over.runtime ?? null);
@@ -72,8 +77,6 @@ export function SettingsHost({ init = {}, agentdStartedAt, children, ...over }: 
     native: over.native ?? null, runtime: runtime?.wire ?? null, models, agentdStartedAt,
     merge: (target, reply) => setReplies((r) => ({ ...r, [target]: reply })),
   });
-  // 功能's cards read GET /plugins through the query cache.
-  const [client] = useState(createQueryClient);
   const ctx: SettingsCtxValue = {
     model,
     ro: false,
@@ -99,7 +102,6 @@ export function SettingsHost({ init = {}, agentdStartedAt, children, ...over }: 
     models,
   };
   return (
-    <QueryClientProvider client={client}>
       <SettingsCtx.Provider value={ctx}>
         {children}
         {model.confirm && (
@@ -128,6 +130,5 @@ export function SettingsHost({ init = {}, agentdStartedAt, children, ...over }: 
           </button>
         )}
       </SettingsCtx.Provider>
-    </QueryClientProvider>
   );
 }

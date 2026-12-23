@@ -647,7 +647,7 @@ function syncTalk(switching: boolean): void {
   hotkeys?.talk(on && pushToTalk !== null);
   desktop?.pushState();
 }
-const store = runtimePath === null ? null : new AgentStore(runtimePath, undefined, companionLog);
+const store = runtimePath === null ? null : new AgentStore(runtimePath, undefined, companionLog, (connection) => runtime.set({ connection }));
 store?.subscribe((e) => {
   if (e.event === 'speech_failed') return desktop?.source.speechFailed(e.data);
   const tts = e.event === 'voice_state' ? agentdTts(e.data) : null;
@@ -1164,7 +1164,7 @@ function opsContext(surface: Surface): OpsContext {
     surface, routes, platform: shellPlatform(), glassSupported: glassOnSystem,
     config: { path: configPath, supportDir: config?.supportDir ?? null, devResources: config?.devResources ?? null,
       agentdStateDir: config?.agentdStateDir ?? null },
-    agentd: agentdClient, store, feedSource: store,
+    agentd: agentdClient, feedSource: store,
     diag: diagSource,
     components: () => composition?.inUse ?? null,
     supervisor: supervisor && agentdRestart && {

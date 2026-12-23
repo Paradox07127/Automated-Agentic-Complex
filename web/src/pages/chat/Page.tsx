@@ -116,7 +116,7 @@ export function ChatPage() {
     reloadTurns();
     refetchTasks();
   };
-  const [shell] = useRuntimeSnapshot();
+  const shell = useRuntimeSnapshot();
   const speaking = shell?.avatar.speaking === true;
   const agentd = shell?.processes.agentd;
   const textOnly = plugins.voice && shell?.tts.state === 'off' && shell.tts.reason === 'breeze_model_absent';
@@ -421,7 +421,7 @@ export function ChatPage() {
           setDropped({ files: [...e.dataTransfer.files], topic: slot });
         }}>{motion.node}
         {current && !empty && state == null && <SnsHead title={current.title} meta={t('head.meta', { name: roleName, count: current.turn_count })} menu={<MoreMenu label={t('topics.manage', { title: current.title })} items={manageItems(current)} />} />}
-        {convs.data && state !== 'empty' && <ChatReadBanner errors={[convs.error, turns.query.error, tasksQ.error]} disconnected={convs.data.offline} agentd={agentdDown} readAt={convs.dataUpdatedAt} onRetry={reloadAll} />}
+        {convs.data && state !== 'empty' && <ChatReadBanner errors={[convs.error, turns.query.error, tasksQ.error]} disconnected={shell?.agentd_connection === 'offline'} agentd={agentdDown} readAt={convs.dataUpdatedAt} onRetry={reloadAll} />}
         {fresh && replies.length === 0 ? (
           <ChatEmpty>
             <Examples onPick={(text) => setDraft({ text, topic: slot })} />

@@ -1,15 +1,16 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { Unsubscribe } from '../bridge/protocol';
 import type { RuntimeSnapshot } from '../bridge/runtimeSnapshot';
-import { OVERVIEW_ROLE, reread } from './queryClient';
+import { CHARACTER_STATE_KEY } from './characterState';
+import { DIAG_STATE_KEY } from './diag';
+import { reread } from './queryClient';
 import { ROSTER_KEY } from './roster';
 
-/** What a switch changes: the roster's active one and her appearances, her actions, state, state log and imported motions. */
-export const PER_CHARACTER = [ROSTER_KEY, ['character', 'motions'], ['character', 'state'], ['character', 'history'], ['character', 'importedMotions']];
+/** What a switch changes: the roster's active one and her appearances, her actions, state, state log and imported motions, and what she does. */
+export const PER_CHARACTER = [ROSTER_KEY, ['character', 'motions'], CHARACTER_STATE_KEY, ['character', 'history'], ['character', 'importedMotions'], DIAG_STATE_KEY];
 
 /**
- * Each time the host's character changes, re-reads what the pages read of her: her own data and the overview's role
- * (her name and head on the home card). A switch from the tray, the desktop or the API happens with no page open on it.
+ * Each time the host's character changes, re-reads what the pages read of her. A switch from the tray, the desktop or the API happens with no page open on it.
  * It waits for the push that ends the switch: by then agentd has taken her, and the roster reads her as active.
  */
 export function rereadOnCharacterSwitch(client: QueryClient, onRuntime: (cb: (s: RuntimeSnapshot) => void) => Unsubscribe): Unsubscribe {
@@ -26,6 +27,6 @@ export function rereadOnCharacterSwitch(client: QueryClient, onRuntime: (cb: (s:
     if (switching || current === last) return;
     last = current;
     if (current === null) return;
-    for (const filters of [...PER_CHARACTER.map((queryKey) => ({ queryKey })), OVERVIEW_ROLE]) void reread(client, filters);
+    for (const queryKey of PER_CHARACTER) void reread(client, { queryKey });
   });
 }

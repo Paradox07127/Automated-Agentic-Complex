@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { type PluginId, PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
 import i18next from '../../../i18n';
@@ -390,6 +391,7 @@ function VoiceCard({ records, runtimes, components, ...run }: VoiceCardProps) {
     : !diag.voice ? ['idle', t('shared.unread')]
     : picked === 'breeze' && diag.voice.reason === 'breeze_model_absent' ? ['waiting', t('breeze.noModel')]
     : voiceLamp(diag.voice, null);
+  const client = useQueryClient();
   const speak = async (v: string) => {
     setHeld(v);
     await model.set('voiceProvider', v);
@@ -397,7 +399,7 @@ function VoiceCard({ records, runtimes, components, ...run }: VoiceCardProps) {
   };
   const setProvider = (v: string) => {
     if (v !== VOICES.gsv.builtin) return speak(v);
-    return firstUse(VOICE_ENGINE, model.ask, () => speak(v), () => saveChoice({ voiceProvider: v }, labelOf('voiceProvider')), ownServer);
+    return firstUse(VOICE_ENGINE, model.ask, () => speak(v), () => saveChoice(client, { voiceProvider: v }, labelOf('voiceProvider')), ownServer);
   };
   /** Speaks through `i`'s service: at once when it has a record, else once its fields are saved. */
   const useService = (i: VoiceInterface) => {

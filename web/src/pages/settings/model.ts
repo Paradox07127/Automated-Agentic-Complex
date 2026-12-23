@@ -1,8 +1,10 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { appNow } from '../../bridge/clock';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { getBridge, type PickedHandle, type SettingValue } from '../../bridge';
 import { saveRefused } from '../../domain/errorText';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
+import { writeSettings } from '../../data/settings';
 import type { Severity } from '../../domain';
 import type { WireRuntimePublic } from '../../domain/wire';
 import type { WireCapabilities } from '../diag/wire';
@@ -72,13 +74,14 @@ const NONE: typeof restartingRows = {};
 
 export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
   const bridge = getBridge();
+  const qc = useQueryClient();
   const [vals, setVals] = useState<Vals>(() => ({
     ...src.native?.saved,
     ...(src.runtime && runtimeVals(src.runtime)),
     ...(src.models && modelVals(src.models)),
   }));
   const [pending, setPending] = useState(restartingRows);
-  const [rt] = useRuntimeSnapshot();
+  const rt = useRuntimeSnapshot();
   const [ok, setOk] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmSpec | null>(init.confirm ?? null);
   const [toast, setToast] = useState<ToastSpec | null>(null);
@@ -130,7 +133,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
       const restart = Object.keys(changes).filter((id) => rows[id]?.restart === 'backend');
       let res;
       try {
-        res = await bridge.settings.save(changes);
+        res = await writeSettings(qc, changes);
       } catch {
         setToast({ message: i18next.t('settings:model.notSaved', { what, reason: i18next.t('settings:api.noNative') }), severity: 'danger' });
         return failed;
@@ -144,7 +147,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
       if (res.notApplied.length) setToast({ message: i18next.t('settings:model.savedNeedsRestart', { list: res.notApplied.map(labelOf).join(i18next.t('settings:listSep')) }), severity: 'warning' });
       return { saved: true, notApplied: res.notApplied.length > 0 };
     },
-    [bridge],
+    [qc],
   );
 
   // `routes` and the prices are sent whole over the last reply, so each save waits for the one before.

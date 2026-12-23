@@ -39,9 +39,13 @@ export interface RuntimeService {
   reachable: boolean | null;
 }
 
+/** The shell's `/feed` connection to agentd; `unauthorized`: agentd refused the token. */
+export type AgentdConnection = 'offline' | 'connected' | 'unauthorized';
+
 /** Ids only; names come from `character.list`. */
 export interface RuntimeSnapshot {
   config_error: string | null;
+  agentd_connection: AgentdConnection;
   /** `helper`: the platform helper; null where the shell has none. */
   processes: Record<RuntimeProcessName, RuntimeProcess> & { helper: RuntimeProcess | null };
   character: {

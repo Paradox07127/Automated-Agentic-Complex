@@ -27,7 +27,7 @@ export const unvoiced = (s: ShownDesktopState | null) => s && { ...s, playback: 
 export function useDesktopState<T>(select: (s: ShownDesktopState | null) => T): T {
   const pick = useRef(select);
   pick.current = select;
-  const [runtime] = useRuntimeSnapshot();
+  const runtime = useRuntimeSnapshot();
   const latest = useRef(runtime);
   latest.current = runtime;
   const [state, setState] = useState<DesktopState | null>(null);

@@ -2,7 +2,8 @@
 // the stage on top of everything, so anything the page draws over the stage has to make it hide.
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { getBridge, type PreviewPlacement } from '../../bridge';
+import { getBridge, type PreviewPlacement, type SettingsSnapshot } from '../../bridge';
+import { SAVED_QUERY } from '../../data/settings';
 import { bridgeFailure, failureLine, type Failure } from '../../domain/errorText';
 import { MODAL_ROOT_ID } from '../../ui';
 
@@ -18,11 +19,8 @@ export function previewLookChanged(): void {
   for (const listener of lookListeners) listener();
 }
 
-export const CHAR_SETTINGS_KEY = ['character', 'settings'];
-const renderSettings = (data: unknown) => {
-  const saved = (data as { saved?: Record<string, unknown> } | undefined)?.saved ?? {};
-  return JSON.stringify(Object.keys(saved).filter((k) => k.startsWith('rnd.') || k === 'beh.physics' || k === 'beh.importedPhysics' || k === 'beh.clothLightness').sort().map((k) => [k, saved[k]]));
-};
+const renderSettings = (saved: Record<string, unknown> = {}) =>
+  JSON.stringify(Object.keys(saved).filter((k) => k.startsWith('rnd.') || k === 'beh.physics' || k === 'beh.importedPhysics' || k === 'beh.clothLightness').sort().map((k) => [k, saved[k]]));
 
 const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
@@ -98,10 +96,10 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
   const render = useRef('');
 
   useEffect(() => {
-    const read = () => renderSettings(qc.getQueryData(CHAR_SETTINGS_KEY));
+    const read = () => renderSettings(qc.getQueryData<SettingsSnapshot>(SAVED_QUERY.queryKey)?.saved);
     render.current = read();
     return qc.getQueryCache().subscribe((e) => {
-      if (e.type !== 'updated' || e.query.queryHash !== JSON.stringify(CHAR_SETTINGS_KEY)) return;
+      if (e.type !== 'updated' || e.query.queryHash !== JSON.stringify(SAVED_QUERY.queryKey)) return;
       const next = read();
       if (next === render.current) return;
       render.current = next;

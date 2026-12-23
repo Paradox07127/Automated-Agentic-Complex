@@ -114,17 +114,17 @@ describe('useLivePreview', () => {
   it('shows again when a render setting is saved, and a failed reload offers the retry with the same settings', async () => {
     const qc = createQueryClient();
     // `saved` is keyed by row id (app/electron/src/common/settings.ts snapshot()).
-    qc.setQueryData(['character', 'settings'], { rows: {}, saved: { 'rnd.outline': 'original', 'beh.stay': false }, statuses: {} });
+    qc.setQueryData(['settings', 'saved'], { saved: { 'rnd.outline': 'original', 'beh.stay': false }, statuses: {} });
     fakeFrames();
     const { getByRole, getByTestId } = render(<QueryClientProvider client={qc}><Probe /></QueryClientProvider>);
     await frames(3);
     expect(getByTestId('stage').dataset.live).toBe('true');
     // A setting that is not a render one shows nothing again.
-    act(() => qc.setQueryData(['character', 'settings'], { rows: {}, saved: { 'rnd.outline': 'original', 'beh.stay': true }, statuses: {} }));
+    act(() => qc.setQueryData(['settings', 'saved'], { saved: { 'rnd.outline': 'original', 'beh.stay': true }, statuses: {} }));
     await frames(3);
     expect(show).toHaveBeenCalledTimes(1);
     show.mockRejectedValueOnce(Object.assign(new Error('failed'), { code: 'failed' }));
-    act(() => qc.setQueryData(['character', 'settings'], { rows: {}, saved: { 'rnd.outline': 'subtle', 'beh.stay': true }, statuses: {} }));
+    act(() => qc.setQueryData(['settings', 'saved'], { saved: { 'rnd.outline': 'subtle', 'beh.stay': true }, statuses: {} }));
     await frames(3);
     expect(getByRole('button', { name: '重试预览' })).toBeTruthy();
     expect(show).toHaveBeenCalledTimes(2);

@@ -49,7 +49,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   const [switching, setSwitching] = useState(false);
   const [asking, setAsking] = useState(false);
   const cancelQuit = useCallback(() => setAsking(false), []);
-  const [runtime] = useRuntimeSnapshot();
+  const runtime = useRuntimeSnapshot();
   const plugins = usePlugins();
   const head = useActiveCharacter()?.head ?? null;
   const process = state ? runtime?.processes.agentd.state : undefined;

@@ -4,21 +4,23 @@ import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { getBridge, type AgentdConnection } from '../../bridge';
 import { get } from '../../bridge/agentd';
+import { useCharacterState } from '../../data/characterState';
+import { useDiagState } from '../../data/diag';
 import { useMemory } from '../../data/memory';
 import { useMessages } from '../../data/messages';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { useCodex, useReleaseMail, useUnreadNotices } from '../../data/releaseMail';
 import { useRoster } from '../../data/roster';
+import { useSavedSettings } from '../../data/settings';
 import { gameClips } from '../../design/gameClips.generated';
-import { localMidnight, sortPending, unhidden } from '../../domain';
+import { localMidnight, sortPending, unhidden, type WireDiagState } from '../../domain';
 import { isoToMs } from '../../domain/units';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
-import { doing as doingWord, stateWord } from '../../features/character/labels';
+import { doing as doingOr, doingWord, stateWord } from '../../features/character/labels';
 import { noticeText, openHelp } from '../../features/help';
 import { language } from '../../i18n';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
-import { useSavedSettingsRead } from '../../shell/hotkeys';
 import { look, openQuickInput, stopSpeech } from '../../shell/desktopOps';
 import { OPEN_PALETTE } from '../../shell/Layout';
 import { pageTitle, navigate as go, type PageId } from '../../shell/nav';
@@ -29,11 +31,10 @@ import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import { Btn, Dialog, fxCalm, useGameClip } from '../../ui';
 import { CharCard, CloseKey, NewsBanner, TopIcon, WatchKey, type NewsItem } from '../../ui/game';
 import { nextReminder, reminderTime } from '../overview/briefModel';
-import { useNow } from '../../shell/pageHooks';
+import { useNow } from '../../shell/clock';
 import { isExpired } from '../overview/pending';
 import { useOverview } from '../overview/useOverview';
 import { useOverviewActions } from '../overview/useOverviewActions';
-import { readState } from '../character/api';
 import { failed } from '../character/operatorScene';
 import { useLook } from '../character/useLook';
 import { noteTitle } from '../inbox/notes';
@@ -83,19 +84,16 @@ const ACTS: Record<ActId, () => void> = {
   stopSpeech: () => void stopSpeech(),
 };
 
-/** `/health`, which no plug-in owns, and the connection it was read at. */
-async function readHealth(): Promise<AgentdConnection> {
-  const connection = await getBridge().agentd.connection();
-  await get('/health');
-  return connection;
-}
-
-/** What a read and the connection it carries say of 后台, for the status row. */
-function connOf(connection: AgentdConnection | undefined, isError: boolean): Conn {
-  if (!connection) return isError ? 'failed' : 'loading';
-  if (connection !== 'connected') return connection === 'unauthorized' ? 'refused' : 'lost';
+/** What a read and the shell's connection say of 后台, for the status row. */
+function connOf(connection: AgentdConnection | null, { data, isError }: { data: unknown; isError: boolean }): Conn {
+  if (data === undefined) return isError ? 'failed' : 'loading';
+  if (connection === 'unauthorized') return 'refused';
+  if (connection === 'offline') return 'lost';
   return isError ? 'stale' : 'ok';
 }
+
+/** The foreground app she reads and what her body does. */
+const doingOf = (s: WireDiagState) => ({ app: s.context?.window?.app ?? null, activity: s.behavior?.running[0]?.type ?? s.body?.activity });
 
 export function HomePage() {
   const { t } = useTranslation(['home', 'common', 'character']);
@@ -124,9 +122,9 @@ export function HomePage() {
   const remindersOn = plugins.personal_agent || plugins.external_access || todayOn;
   const deliveriesOn = plugins.personal_agent;
   const snapshotOn = pendingOn || todayOn;
-  const { q, data: snap } = useOverview(state, { snapshot: snapshotOn, role: true });
-  const health = useQuery({ queryKey: ['home', 'health'], queryFn: readHealth, enabled: !snapshotOn && state !== 'loading', refetchInterval: 60_000 });
-  const now = useNow(snap.now, still);
+  const { q, data: snap } = useOverview(state, snapshotOn);
+  const health = useQuery({ queryKey: ['home', 'health'], queryFn: () => get('/health'), enabled: !snapshotOn && state !== 'loading', refetchInterval: 60_000 });
+  const now = useNow();
   const act = useOverviewActions(() => void q.refetch());
   const [quitting, setQuitting] = useState(false);
   const [quitBusy, setQuitBusy] = useState(false);
@@ -149,7 +147,8 @@ export function HomePage() {
     () => sortPending(snap.pending.filter((p) => !p.resolved && !act.decided[p.id])).filter((p) => !isExpired(p, now, snap.now)),
     [snap, now, act.decided],
   );
-  const conn = snapshotOn ? connOf(q.data && snap.connection, q.isError) : connOf(health.data, health.isError);
+  const shell = useRuntimeSnapshot();
+  const conn = connOf(shell?.agentd_connection ?? null, snapshotOn ? q : health);
 
   useEffect(() => {
     let alive = true;
@@ -229,7 +228,8 @@ export function HomePage() {
   const character = routeOf('character');
   const worn = useLook().id;
   const roster = useRoster(getBridge().capabilities.avatar);
-  const outfit = roster.data?.find((c) => c.active)?.appearances.find((a) => a.id === worn)?.name ?? null;
+  const who = roster.data?.find((c) => c.active);
+  const outfit = who?.appearances.find((a) => a.id === worn)?.name ?? null;
   const settings = routeOf('settings');
   const inbox = routeOf('inbox');
   const unreadNotices = useUnreadNotices();
@@ -255,7 +255,7 @@ export function HomePage() {
     return <NewsBanner box={BANNER} items={news} />;
   }, [next, nextAt, delivered, notice, mail, mailTitle, inbox, plugins, t]);
   // New versions' mails and notices are fetched once a visit, and only while 自动检查更新 is on.
-  const saved = useSavedSettingsRead();
+  const saved = useSavedSettings();
   // The cached settings of an earlier visit may predate its being turned off.
   const lookForUpdates = saved.isSuccess && saved.isFetchedAfterMount && saved.data.update === true;
   useEffect(() => {
@@ -265,24 +265,25 @@ export function HomePage() {
     void syncNotices().catch(() => {});
   }, [lookForUpdates, sync, syncNotices]);
   // agentd keeps her body's state while the shell hides her.
-  const hidden = useRuntimeSnapshot()[0]?.visibility.hidden === true;
-  const doing = [snap.role?.app ? t('page.currentApp', { app: unhidden(snap.role.app) }) : null, hidden ? t('status.process.hidden') : snap.role?.doing].filter(Boolean).join(' │ ');
-  const her = useQuery({ queryKey: ['character', 'state'], queryFn: readState, enabled: state !== 'loading', refetchInterval: 60_000 }).data;
-  const herNow = her ? [doingWord(her.activity), her.labels.mood ? t('page.mood', { mood: stateWord('mood', her.labels.mood) }) : null].filter(Boolean).join(' │ ') || null : null;
+  const hidden = shell?.visibility.hidden === true;
+  const role = useDiagState({ enabled: state !== 'loading', select: doingOf }).data;
+  const doing = [role?.app ? t('page.currentApp', { app: unhidden(role.app) }) : null, hidden ? t('status.process.hidden') : doingWord(role?.activity)].filter(Boolean).join(' │ ');
+  const her = useCharacterState({ enabled: state !== 'loading', refetchInterval: 60_000 }).data;
+  const herNow = her ? [doingOr(her.activity), her.labels.mood ? t('page.mood', { mood: stateWord('mood', her.labels.mood) }) : null].filter(Boolean).join(' │ ') || null : null;
   const card = useMemo(
     () =>
       character && (
         <CharCard
           box={CARD}
-          name={snap.character.name ?? pageTitle(character.id)}
+          name={who?.name ?? pageTitle(character.id)}
           en={false}
-          head={snap.character.head ?? null}
+          head={who?.head ?? null}
           doing={doing}
           meta={<LiveCharMeta outfit={outfit} />}
           onClick={() => go({ page: 'character' })}
         />
       ),
-    [character, snap.character.name, snap.character.head, doing, outfit],
+    [character, who?.name, who?.head, doing, outfit],
   );
   const bar = useMemo(() => {
     // As the 对话 key: locked while every chat plug-in is off, and then it opens the first one's switch.
@@ -345,7 +346,7 @@ export function HomePage() {
             <div className={styles.layer} style={z(12)}>
             {bar}
             </div>
-            <Counters box={COUNTERS} now={snap.now} still={still} />
+            <Counters box={COUNTERS} />
             <CloseKey box={QUIT} icon="power" danger label={t('common:actions.quitAgenticComplex')} onClick={() => setQuitting(true)} />
             <CloseKey box={CLOSE} />
             <Status box={STATUS} conn={conn} />

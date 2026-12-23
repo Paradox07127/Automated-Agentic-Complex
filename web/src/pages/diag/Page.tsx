@@ -2,8 +2,7 @@ import { useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDevMode } from '../../shell/devMode';
 import { pageKeysOff, Tabs, type IconName } from '../../ui';
-import { navigate as go } from '../../shell/nav';
-import { useParam } from '../../shell/pageHooks';
+import { navigate as go, useParam } from '../../shell/nav';
 import { TraceView } from '../trace/Page';
 import { NowView } from './NowView';
 

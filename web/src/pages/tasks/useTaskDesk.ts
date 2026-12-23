@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { DemoState } from '../../shell/demo';
 import { joinTasks, PENDING_KEY, usePending, type PendingBase, type TasksList, type TasksListPage } from '../../data/tasksBase';
 import { createTasksActions, type DecideFailCode } from './actions';
-import { useClock } from './live';
+import { useNow } from '../../shell/clock';
 import { deriveView, emptyLocal, withFeed, type TasksLocal } from './model';
 import { runGroups } from './rows';
 import { useKernelName, useTasksFeed, useTasksList, type TaskExtras } from './useTasksData';
@@ -20,7 +20,7 @@ export function useTaskDesk(state: DemoState | null, selected: () => string | nu
   const list = useTasksList(live);
   const pend = usePending(live);
   const queryClient = useQueryClient();
-  const now = useClock();
+  const now = useNow(30_000);
   const kernel = useKernelName();
   // The rest of the pages are read after the first, from the first's cursors.
   const { key } = list;

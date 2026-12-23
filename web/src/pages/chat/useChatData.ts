@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import { getBridge, type AgentdConnection } from '../../bridge';
+import { getBridge } from '../../bridge';
 import type { CharacterEntry } from '../../bridge/character';
 import { AgentdCallError, get, seg } from '../../bridge/agentd';
 import type { ConversationsResponse } from '../../bridge/agentd-routes.generated';
@@ -35,10 +35,10 @@ import i18next from '../../i18n';
 import { readModels } from '../settings/api';
 import { providerName } from '../settings/groups/KernelSteps';
 
-/** A failed read: `offline` (or an offline agentd) is a disconnect, anything else says why in words. */
-function loadError(e: unknown, conn: AgentdConnection, what: string): TasksLoadError {
+/** A failed read: `offline` is a disconnect, anything else says why in words. */
+function loadError(e: unknown, what: string): TasksLoadError {
   const code = e instanceof AgentdCallError ? e.code : null;
-  if (conn === 'offline' || code === 'offline') return new TasksLoadError('disconnected', i18next.t('chat:load.offline', { what }));
+  if (code === 'offline') return new TasksLoadError('disconnected', i18next.t('chat:load.offline', { what }));
   const f = e instanceof AgentdCallError ? failureText(e) : { text: i18next.t('chat:load.noResponse'), code: null };
   return new TasksLoadError(e instanceof AgentdCallError && e.status === 404 ? 'not_found' : 'other', i18next.t('chat:load.withReason', { what, reason: f.text }), f.code);
 }
@@ -49,8 +49,6 @@ interface ConvIndex {
   archived: Conversation[];
   /** agentd is running a turn or a line somewhere (control_panel `_busy`). */
   busy: boolean;
-  /** agentd reported offline although the bridge still served this data. */
-  offline: boolean;
 }
 
 /** Her conversations. */
@@ -58,9 +56,8 @@ export function useConversations(character: string | null, enabled: boolean) {
   return useQuery({
     queryKey: [...CONVERSATIONS_KEY, character],
     queryFn: async (): Promise<ConvIndex> => {
-      const conn = await getBridge().agentd.connection();
       const body = await get<ConversationsResponse>(`/conversations?character=${encodeURIComponent(character ?? '')}`).catch((e: unknown) => {
-        throw loadError(e, conn, i18next.t('chat:load.conversations'));
+        throw loadError(e, i18next.t('chat:load.conversations'));
       });
       const now = appNow();
       const rows = body.conversations.map((w) => fromConversation(w, now));
@@ -68,7 +65,6 @@ export function useConversations(character: string | null, enabled: boolean) {
         conversations: rows.filter((c) => !c.archived).map((c) => (c.active ? { ...c, busy: body.busy } : c)),
         archived: rows.filter((c) => c.archived),
         busy: body.busy,
-        offline: conn === 'offline',
       };
     },
     enabled: enabled && character != null,
@@ -88,9 +84,8 @@ export function useTurns(id: string | null) {
   const q = useInfiniteQuery({
     queryKey: ['chat-turns', id],
     queryFn: async ({ pageParam }) => {
-      const conn = await getBridge().agentd.connection();
       return get<TurnsPage>(`/conversations/${seg(id ?? '')}/turns${pageParam != null ? `?before=${pageParam}` : ''}`).catch((e: unknown) => {
-        throw loadError(e, conn, i18next.t('chat:load.turns'));
+        throw loadError(e, i18next.t('chat:load.turns'));
       });
     },
     initialPageParam: null as number | null,
@@ -162,14 +157,13 @@ export function useChatTasks(conv: string | null, enabled: boolean) {
   const query = useQuery({
     queryKey: ['chat-tasks', conv, agent],
     queryFn: async (): Promise<ChatTasks> => {
-      const conn = await getBridge().agentd.connection();
       const [tasks, interactions, runs, ledger] = await Promise.all([
         agent ? conversationTasks(conv ?? '') : [],
         get<{ requests: WireInteraction[] }>('/agent/interactions'),
         agent ? get<{ runs: WireRun[] }>('/agent/runs') : { runs: [] },
         agent ? get<{ tasks: WireLedgerTask[] }>('/tasks') : { tasks: [] },
       ]).catch((e: unknown) => {
-        throw loadError(e, conn, i18next.t('chat:load.tasks'));
+        throw loadError(e, i18next.t('chat:load.tasks'));
       });
       const now = appNow();
       const ledgerOf = new Map(ledger.tasks.map((l) => [l.task_id, l]));

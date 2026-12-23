@@ -4,7 +4,7 @@ import { useRuntimeSnapshot } from '../../../data/runtimeSnapshot';
 
 /** The active entry of the character list, read again when the current character changes; null until read and without one. */
 export function useActiveCharacter(): CharacterEntry | null {
-  const current = useRuntimeSnapshot()[0]?.character.current;
+  const current = useRuntimeSnapshot()?.character.current;
   const [active, setActive] = useState<CharacterEntry | null>(null);
   useEffect(() => {
     if (current === undefined || !getBridge().capabilities.avatar) return;

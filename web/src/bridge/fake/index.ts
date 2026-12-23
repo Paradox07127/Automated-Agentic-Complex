@@ -172,6 +172,8 @@ function runtimeSnapshot(
 ): RuntimeSnapshot {
   return {
     config_error: null,
+    // `demo=disconnected` or `agentdoff`: agentd is gone while the bridge still serves the last data it read.
+    agentd_connection: ['disconnected', 'agentdoff'].includes(hashQuery().get('demo') ?? '') ? 'offline' : 'connected',
     processes: { ...processes, helper: null },
     character: { current: character, shown: character, switching: false, gender: GENDERS[character] ?? null },
     visibility: { hidden },
@@ -312,11 +314,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         return () => void runtimeListeners.delete(cb);
       },
     },
-    agentd: {
-      request: (method, path, body, headers) => request(method, path, body, headers),
-      // `demo=disconnected` or `agentdoff`: agentd is gone while the bridge still serves the last data it read.
-      connection: async () => (['disconnected', 'agentdoff'].includes(hashQuery().get('demo') ?? '') ? 'offline' : 'connected'),
-    },
+    agentd: { request: (method, path, body, headers) => request(method, path, body, headers) },
     feed: {
       subscribe: (onEvent) => {
         listeners.add(onEvent);

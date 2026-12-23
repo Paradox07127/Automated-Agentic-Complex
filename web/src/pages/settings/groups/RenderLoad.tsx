@@ -16,7 +16,7 @@ const alike = (a: AvatarStats, b: AvatarStats) =>
 /** 实时负载: frame rate against `cap` and GPU time against the frame budget; `reloading`: a saved row waits for her restart. */
 export function RenderLoad({ cap, reloading }: { cap: number; reloading: boolean }) {
   const { t } = useTranslation(['character', 'surfaces']);
-  const [rt] = useRuntimeSnapshot();
+  const rt = useRuntimeSnapshot();
   const [stats, setStats] = useState<AvatarStats | null>(null);
   useEffect(() => getBridge().avatar.onStats((s) => setStats((was) => (was && alike(was, s) ? was : s))), []);
 

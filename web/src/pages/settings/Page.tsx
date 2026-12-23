@@ -163,7 +163,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
   const main = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
   useKeepFocus(page);
-  const agentdOff = data.connection.data === 'offline';
+  const agentdOff = data.connection === 'offline';
   const nativeErr = nativeQ.status === 'error';
   const nativeRead = nativeQ.data != null;
   const nativeRo = nativeErr && NATIVE_GROUPS.includes(group);
@@ -259,7 +259,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     if ((p.state === 'denied' || p.state === 'notDetermined') && users.length) attention[p.kind] = t('perms.attention', { perm: p.label, features: users.join(t('listSep')) });
   }
   const engine = runtime && engineStop(model.vals, runtime, data.models.data ?? null);
-  const update = useRuntimeSnapshot()[0]?.update;
+  const update = useRuntimeSnapshot()?.update;
   if (engine) attention[stepRow(engine.step, runtime!.selected === 'pi')] = engine.reason;
   const reasons: Partial<Record<RowGroup, string[]>> = {};
   for (const [id, why] of Object.entries(attention)) {

@@ -6,7 +6,7 @@ import { get, post } from '../bridge/agentd';
 import type { ReleaseMailResponse, ReleaseMailSyncResponse } from '../bridge/agentd-routes.generated';
 import { noticesWith } from '../features/codex/notices';
 import type { CodexNotice } from '../features/codex/types';
-import { useSavedSettingsRead } from '../shell/hotkeys';
+import { useSavedSettings } from './settings';
 
 /** The one cache entry for `GET /release-mail`. */
 const RELEASE_MAIL_KEY = ['release-mail'] as const;
@@ -65,7 +65,7 @@ export function useReleaseMail() {
   const qc = useQueryClient();
   const { data: mail, status: mailStatus } = useSaved();
   const running = useRunning();
-  const saved = useSavedSettingsRead();
+  const saved = useSavedSettings();
   const beta = saved.data?.updateChannel === 'beta';
   // Which mails are this user's is known only with the running build and the channel.
   const status = running === undefined || saved.isPending ? 'pending' : mailStatus;

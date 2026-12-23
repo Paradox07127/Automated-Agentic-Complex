@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { getBridge, type SettingValue } from '../../bridge';
 import { get } from '../../bridge/agentd';
+import { writeSettings } from '../../data/settings';
 import { saveRefused } from '../../domain/errorText';
 import type { WireRuntimePublic, WireRuntimeSettings } from '../../domain';
 import { runtimeErrorOr } from '../../domain/runtimeError';
@@ -64,6 +66,7 @@ const AUTO_TEST_MS = 800;
  *  guide's own jump for the settings rows it reuses. */
 export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
   const bridge = getBridge();
+  const client = useQueryClient();
   const { demo } = useDemo();
   const [native, setNative] = useState<Native | null>(null);
   const [models, setModels] = useState<WireModelSettings | null>(null);
@@ -157,7 +160,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
           return saved;
         });
       }
-      return bridge.settings.save({ [id]: v }).then(
+      return writeSettings(client, { [id]: v }).then(
         (res) => {
           if (res.error) {
             notify({ message: i18next.t('onboarding:save.failed', { label: labelOf(id), reason: saveRefused(res) }), severity: 'danger' });

@@ -14,7 +14,8 @@ import { TASKS_KEY, tasksPage } from '../data/tasksBase';
 import { gameClips } from '../design/gameClips.generated';
 import i18next from '../i18n';
 import { ellipsize, fromRuntimePublic, paused, type Task } from '../domain';
-import { useHotkeyLabels, useSavedSettingsRead } from './hotkeys';
+import { SAVED_QUERY, useSavedSettings } from '../data/settings';
+import { useHotkeyLabels } from './hotkeys';
 import { canContinue, notStopped, StopConfirm } from '../features/task';
 import { errText } from '../features/error';
 import { Empty, Icon, Kbd, pickTracks, Spinner, useExitFade, useGameClip, useOverlayFocus } from '../ui';
@@ -63,7 +64,7 @@ async function recheck(qc: QueryClient) {
     if (!rt) toast(i18next.t('shell:palette.recheck.noEngine'), { severity: 'danger' });
     else if (rt.authenticated === false) toast(i18next.t('shell:palette.recheck.notSignedIn', { name: rt.name }), { severity: 'warning' });
     else if (!view.ready) {
-      const why = view.error ? runtimeProblem(view.error, view.selected, (await getBridge().settings.read()).saved).label : null;
+      const why = view.error ? runtimeProblem(view.error, view.selected, (await qc.fetchQuery(SAVED_QUERY)).saved).label : null;
       toast(why ? i18next.t('shell:palette.recheck.notReadyWhy', { name: rt.name, why }) : i18next.t('shell:palette.recheck.notReady', { name: rt.name }), { severity: 'warning' });
     } else toast(i18next.t('shell:palette.recheck.ready', { name: rt.name }), { severity: 'success' });
   } catch (e) {
@@ -148,7 +149,7 @@ export function CmdPalette({ routes, onClose, onFlip }: { routes: PageRoute[]; o
   const [stopping, setStopping] = useState<Task | null>(null);
   const keys = useHotkeyLabels();
   const plugins = usePlugins();
-  const saved = useSavedSettingsRead().data;
+  const saved = useSavedSettings().data;
   const dev = useDevMode();
   const runtimeKernel = useRuntimePublic({ select: (r) => r.backend }).data;
   const kernel = saved?.kernel ?? runtimeKernel;

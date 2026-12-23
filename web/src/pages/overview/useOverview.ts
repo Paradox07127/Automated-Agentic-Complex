@@ -4,7 +4,8 @@ import { getBridge } from '../../bridge';
 import { appNow } from '../../bridge/clock';
 import { dayKey } from '../../domain';
 import type { DemoState } from '../../shell/demo';
-import { overviewOf, readRole, readSnapshot, type RoleRead } from './load';
+import { overviewOf, readSnapshot } from './load';
+import { DIAG_STATE_KEY } from '../../data/diag';
 import { useKeptError } from '../../data/keptError';
 
 const RELOAD_ON: ReadonlySet<string> = new Set(['agent_run', 'agent_interaction', 'delivery', 'commitment', 'approval', 'task']);
@@ -13,21 +14,15 @@ const RELOAD_ON: ReadonlySet<string> = new Set(['agent_run', 'agent_interaction'
 const briefChanged = (e: { event: string; data: string }) =>
   e.event === 'commitment' || e.event === 'delivery' || (e.event === 'task' && ['succeeded', 'failed'].includes((JSON.parse(e.data) as { state?: string }).state ?? ''));
 
-const NO_ROLE: RoleRead = { character: { name: null, head: null }, role: null };
-
 /**
- * `/agent/snapshot`, read again on the feed's events, and with `role` who she is and what she does.
- * `on` lets Home read each from the plug-ins that own it even while 每日简报 is off; `state` is the page's URL demo.
+ * `/agent/snapshot`, read again on the feed's events. `on`: a plug-in that owns some of it runs; `state` is the page's URL demo.
  */
-export function useOverview(state: DemoState | null, on: { snapshot: boolean; role: boolean }) {
+export function useOverview(state: DemoState | null, on: boolean) {
   const client = useQueryClient();
-  const core = { staleTime: Number.POSITIVE_INFINITY } as const;
-  const ready = state !== 'loading';
-  // The pages' clocks (useNow) start from the snapshot's `now`: a page that mounts reads it again rather than start from a cached one.
-  const q = useKeptError(useQuery({ ...core, queryKey: ['overview', 'snapshot'], queryFn: readSnapshot, enabled: ready && on.snapshot, refetchOnMount: 'always' }));
-  const role = useQuery({ ...core, queryKey: ['overview', 'role'], queryFn: readRole, enabled: ready && on.role });
+  // A page that mounts reads it again: an approval in a cached one may be settled or expired.
+  const q = useKeptError(useQuery({ queryKey: ['overview', 'snapshot'], queryFn: readSnapshot, enabled: state !== 'loading' && on, staleTime: Number.POSITIVE_INFINITY, refetchOnMount: 'always' }));
 
-  const live = on.snapshot && q.data !== undefined;
+  const live = on && q.data !== undefined;
   useEffect(() => {
     if (!live) return;
     let busy = false;
@@ -59,16 +54,17 @@ export function useOverview(state: DemoState | null, on: { snapshot: boolean; ro
       },
       () => {
         briefDue = true;
+        void client.invalidateQueries({ queryKey: DIAG_STATE_KEY });
         void reload('all');
       },
     );
   }, [live, client]);
 
   // A disabled query still returns what it cached while it was on.
-  const read = on.snapshot ? q.data : undefined;
+  const read = on ? q.data : undefined;
   const data = useMemo(() => {
-    const s = { ...overviewOf(read), ...(role.data ?? NO_ROLE) };
+    const s = overviewOf(read);
     return state === 'empty' ? { ...s, pending: [], tasks: [], deliveries: [], reminders: [] } : s;
-  }, [read, role.data, state]);
+  }, [read, state]);
   return { q, data };
 }

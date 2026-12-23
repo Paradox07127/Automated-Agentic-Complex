@@ -75,7 +75,7 @@ export function Stage(p: StageProps) {
     blocked,
   });
   // A show refused before her renderer said hello is asked again once it has.
-  const shown = useRuntimeSnapshot()[0]?.character.shown ?? null;
+  const shown = useRuntimeSnapshot()?.character.shown ?? null;
   useEffect(() => {
     if (shown !== null && preview.phase === 'failed' && preview.failure.code === 'not_connected') preview.retry();
   }, [shown]);

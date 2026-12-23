@@ -46,13 +46,15 @@ describe('设置 · 未接入', () => {
     const models = () => ({ ...MODELS, backends: { ...MODELS.backends, compatible: { ...MODELS.backends.compatible, has_key: keyed } } });
     const fake = createFakeBridge({ surface: 'main', still: true, routes: [{ method: 'GET', path: '/model/settings', handler: () => ({ status: 200, body: models() }) }] });
     let diagEvent!: (e: StreamEvent) => void;
-    window.agenticComplex = { ...fake, diag: { subscribe: (on) => ((diagEvent = on), () => {}) } };
+    const listeners = new Set<(s: RuntimeSnapshot) => void>();
+    window.agenticComplex = { ...fake, diag: { subscribe: (on) => ((diagEvent = on), () => {}) },
+      app: { ...fake.app, onRuntime: (cb) => (listeners.add(cb), () => listeners.delete(cb)) } };
     await fake.services.save('llm', { mode: 'url', url: 'http://10.0.0.5:8000/v1', command: [], cwd: '' });
     const client = await settings('&group=kernel&item=svc_llm&demo=pi');
-    let runtime!: (s: RuntimeSnapshot) => void;
-    refetchFailedWhenAgentdUp(client, (cb) => ((runtime = cb), () => {}));
+    refetchFailedWhenAgentdUp(client, window.agenticComplex.app.onRuntime);
     const snap = await fake.app.runtime();
-    const agentd = (state: 'stopped' | 'running') => runtime({ ...snap, processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state } } });
+    const agentd = (state: 'stopped' | 'running') => listeners.forEach((cb) => cb({ ...snap, agentd_connection: state === 'running' ? 'connected' : 'offline',
+      processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state } } }));
     const LLM = '自建模型接口（兼容 API）';
     await screen.findByRole('region', { name: LLM });
     await waitFor(() => expect(row('svc_llm_key')?.textContent).toContain('已保存'));
