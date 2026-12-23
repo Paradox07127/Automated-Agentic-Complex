@@ -28,12 +28,13 @@ test.describe('a choice keeps the focus after it is saved', () => {
     });
 });
 
-test('a new task form takes the focus', async ({ page }) => {
-  for (const [hash, key] of [['tasks?plugins=all', '派发任务'], ['tasks?plugins=all&tab=sched', '新建定时任务']] as const) {
-    await open(page, hash);
-    await press(button(page, key));
-    await expect(page.getByRole('form').getByRole('radio').first()).toBeFocused();
-  }
+test('派发任务 on the tasks page puts the focus in the chat’s box, 新建定时任务 in its form', async ({ page }) => {
+  await open(page, 'tasks?plugins=all&tab=sched');
+  await press(button(page, '新建定时任务'));
+  await expect(page.getByRole('form').getByRole('textbox', { name: '标题' })).toBeFocused();
+  await open(page, 'tasks?plugins=all');
+  await press(button(page, '派发任务'));
+  await expect(page.getByRole('textbox', { name: '消息' })).toBeFocused();
 });
 
 test('the focus shows on 角色’s rail and on 主页’s two yellow keys', async ({ page }) => {

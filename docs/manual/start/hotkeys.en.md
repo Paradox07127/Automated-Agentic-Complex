@@ -37,7 +37,7 @@ These keys are fixed and cannot be changed. On Windows, use Ctrl in place of ⌘
 | Operator, Tasks, Features | ⌘4, ⌘5, ⌘6 |
 | Settings | ⌘, |
 | Search in Settings | ⌘F |
-| Assign Task | ⌘N |
+| Assign Task: open Chat, ready to type | ⌘N |
 | Previous or next tab | Q, E |
 | Go up one level; at the top of a page, go Home | Esc |
 

@@ -57,7 +57,6 @@ function mainKeys(): Array<[id: string, title: string, key: string]> {
   return [
     ...PAGE_KEYS.map(([id, name]): [string, string, string] => [`hk_page_${id}`, i18next.t(`common:nav.${name}`), FIXED_KEYS[`hk_page_${id}`]!]),
     ['hk_cmdk', labelOf('hk_cmdk'), FIXED_KEYS.hk_cmdk!],
-    // ⌘N opens the tasks page's editor; the row shows while personal_agent is on.
     ['hk_new', i18next.t('common:actions.assignTask'), FIXED_KEYS.hk_new!],
     ['hk_find', i18next.t('settingsGroups:keys.findSettings'), FIXED_KEYS.hk_find!],
     ['hk_esc', i18next.t('settingsGroups:keys.backHome'), FIXED_KEYS.hk_esc!],

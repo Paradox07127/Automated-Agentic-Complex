@@ -1,4 +1,4 @@
-// The tasks page as the user works it: stop, accept and reject, approvals and questions, dispatch, the live list.
+// The tasks page as the user works it: stop, accept and reject, approvals and questions, a new schedule, the live list.
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentdResponse } from '../../src/bridge/protocol';
@@ -6,8 +6,6 @@ import type { TasksListPage } from '../../src/data/tasksBase';
 import { DOUBLE_CLICK_MS } from '../../src/features/approval/ApprovalCard';
 import { APPROVALS, NOW, pick, QUESTIONS, WIRE_DELIVERIES, WIRE_INTERACTIONS, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
 import { A1, DLV_T1_V2, Q1, S_C07A, T1, T2, T3, T6 } from '../../src/mock/fixtures/ids';
-import { problemOf, submitDraft } from '../../src/pages/tasks/create';
-import { newDraft, type EditDraft } from '../../src/pages/tasks/draft';
 import { WIRE_INTERACTION_APPROVAL } from './interactionApproval';
 import { pluginsOn, pluginsReset } from './plugins';
 import { installBridge, mountTasksPage, row } from './tasksPageMount';
@@ -211,36 +209,8 @@ describe('approvals and questions', () => {
   });
 });
 
-describe('dispatching a task', () => {
-  const draft: EditDraft = { ...newDraft('role'), title: '汇总纪要', brief: '合成一份' };
-
-  it('a task whose answer was lost keeps its Idempotency-Key when sent again, so it is not made twice', async () => {
-    let answer: AgentdResponse<unknown> | null = { status: 0, body: null, error: { code: 'offline' } };
-    const { calls } = installBridge((_, p) => (p === '/agent/jobs' ? answer : null));
-    const send = async (d: EditDraft) => {
-      await submitDraft(d).catch(() => {});
-      return calls.at(-1)!.headers?.['Idempotency-Key'];
-    };
-    const first = await send(draft);
-    expect(first).toBeTruthy();
-    expect(await send({ ...draft, brief: '合成两份' })).not.toBe(first);
-    answer = null;
-    expect(await send(draft)).toBe(first);
-    expect(await send(draft)).not.toBe(first);
-  });
-
-  it('a coding task runs in the picked folder with the picked rights; a role task reads the picked folder and delivers the named file', async () => {
-    const { writes } = installBridge();
-    const cwd = { handle: 'h-1', displayName: 'agent' };
-    await submitDraft({ ...newDraft('code'), brief: '补测试', agent: 'codex', cwd, mode: 'workspace_write' });
-    await submitDraft({ ...draft, scopeId: 'scope-1', artifact: '会议/汇总.md', sections: '待办、负责人' });
-    expect(writes().map((c) => c.body)).toEqual([
-      { target: 'codex', cwd, prompt: '补测试', mode: 'workspace_write' },
-      { title: '汇总纪要', text: '合成一份', scope_id: 'scope-1', expected_outputs: { artifacts: [{ path: '会议/汇总.md', checks: { required_sections: ['待办', '负责人'] } }] } },
-    ]);
-  });
-
-  it('a folder added in the editor is granted and is the one the task reads', async () => {
+describe('a new schedule', () => {
+  it('a folder added in the editor is granted and is the one the schedule reads', async () => {
     const root = { handle: 'h-root', displayName: '周报' };
     const out = { handle: 'h-out', displayName: '产物' };
     const scope = { scope_id: 'scope-new', roots: [{ path: '/w/周报' }], files: [], output: { path: '/w/产物' }, revoked: false, expires_at: null };
@@ -251,16 +221,11 @@ describe('dispatching a task', () => {
       return { status: 200, body: m === 'POST' ? scope : { scopes: added ? [scope] : [] } };
     });
     vi.spyOn(bridge.files, 'pickFolder').mockResolvedValueOnce(root).mockResolvedValueOnce(out);
-    mountTasksPage('&create=role');
+    mountTasksPage('&tab=sched');
+    fireEvent.click(await key('新建定时任务'));
     fireEvent.click(await screen.findByRole('button', { name: '添加文件夹' }));
     await waitFor(() => expect(screen.getByLabelText<HTMLSelectElement>('授权资料').selectedOptions[0]!.textContent).toBe('/w/周报'));
     expect(writes()).toEqual([{ method: 'POST', path: '/agent/scopes', body: { roots: [root], output_root: out } }]);
-  });
-
-  it('refuses a coding task without a folder and an artifact path that leaves the output folder', () => {
-    expect(problemOf({ ...newDraft('code'), brief: '补测试' }, true)).not.toBeNull();
-    for (const artifact of ['/abs/a.md', '~/a.md', 'a/../b.md', 'notes\\report.md', 'a.docx']) expect(problemOf({ ...draft, artifact }, true), artifact).not.toBeNull();
-    for (const artifact of ['', 'notes/.report.md', '..a.md']) expect(problemOf({ ...draft, artifact }, true), artifact).toBeNull();
   });
 });
 

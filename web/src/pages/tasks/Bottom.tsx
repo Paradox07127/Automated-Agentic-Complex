@@ -1,6 +1,6 @@
 // The page's foot (.a-foot): at the left 派发任务 / 新建定时任务, the F key hint for 补充说明 and a line on the editor; at
 // the right the secondary keys for the selection, then at most one yellow key, the decision it waits on (accept a version,
-// accept a coding result, send the editor). An approval keeps the yellow key on its card.
+// accept a coding result, save the editor). An approval keeps the yellow key on its card.
 import { Fragment, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { keyText } from '../../bridge/platformText';
@@ -23,20 +23,10 @@ const RESUMABLE = ['interrupted', 'needs_review', 'failed', 'waiting_user', 'rej
 /** Whether F (补充说明) opens the note for a task still going: agentd resumes a role job with a note only in RESUMABLE. */
 export const canNote = (task: Task, view: TasksView) => task.source === 'role' && !!task.job_id && RESUMABLE.includes(task.status) && !isEnded(view, task.id);
 
-/** The editor for a new task or schedule, as ⌘N opens it. */
-export function NewButton({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <Btn variant="ghost" size="lg" go kbd={keyText('⌘N')} data-new="" onClick={onClick}>
-      {label}
-    </Btn>
-  );
-}
-
 interface BottomBarProps {
   empty: boolean;
-  newLabel: string;
-  /** Absent while 派发任务与定时任务 is off. */
-  onNew?: (() => void) | undefined;
+  /** 派发任务 / 新建定时任务; null while 派发任务与定时任务 is off. */
+  newKey: ReactNode;
   draft: EditDraft | null;
   problem: string | null;
   busy: boolean;
@@ -48,8 +38,6 @@ interface BottomBarProps {
   schedule: Schedule | null;
   onStop: () => void;
   onNote: () => void;
-  /** Absent when the page cannot create a task. */
-  onAgain?: (() => void) | undefined;
   onGoChat: (conversationId: string) => void;
   onEdit: () => void;
   onRunNow: () => void;
@@ -71,15 +59,14 @@ export function BottomBar(p: BottomBarProps) {
   let tip = '';
   let right: ReactNode = null;
   if (p.draft) {
-    const repeat = p.draft.when === 'repeat';
-    tip = repeat ? t('bottom.tip.repeat') : t('bottom.tip.now');
+    tip = t('bottom.tip');
     right = (
       <>
         <Btn variant="secondary" size="lg" tail="close" kbd="esc" onClick={p.onCancel}>
           {t('common:actions.cancel')}
         </Btn>
         <Btn variant="primary" size="lg" loading={p.busy} disabled={p.problem != null} disabledReason={p.problem ?? undefined} kbd={keyText('⌘↵')} onClick={p.onSubmit}>
-          {p.draft.scheduleId ? t('common:actions.save') : repeat ? t('bottom.saveSchedule') : t('bottom.dispatchNow')}
+          {p.draft.scheduleId ? t('common:actions.save') : t('bottom.saveSchedule')}
         </Btn>
       </>
     );
@@ -118,7 +105,6 @@ export function BottomBar(p: BottomBarProps) {
     ) : null;
     let keys: ReactNode[];
     if (isEnded(view, task.id)) {
-      if (p.dev) tip = t('bottom.tip.ended');
       const more = (task.source === 'role' && !w.stopped && ['failed', 'rejected', 'interrupted'].includes(task.status)) || (w.stopped && canContinue(task));
       keys = [
         chat,
@@ -126,11 +112,6 @@ export function BottomBar(p: BottomBarProps) {
         more && (
           <Btn key="more" variant="secondary" size="lg" onClick={p.onNote}>
             {t('bottom.noteContinue')}
-          </Btn>
-        ),
-        p.dev && p.onAgain && (
-          <Btn key="again" variant="ghost" size="lg" tail="refresh" onClick={p.onAgain}>
-            {t('bottom.again')}
           </Btn>
         ),
       ];
@@ -170,11 +151,11 @@ export function BottomBar(p: BottomBarProps) {
     );
   }
   const hint = !p.draft && !!task && !!desk.view && canNote(task, desk.view);
-  const left = !p.draft && !p.empty ? p.onNew : undefined;
+  const left = !p.draft && !p.empty && p.newKey;
   if (!left && !hint && !right && !tip) return null;
   return (
     <div className={styles.bot} role="group" aria-label={t('bottom.label')} data-tasks-bar="">
-      {left && <NewButton label={p.newLabel} onClick={left} />}
+      {left}
       {hint && <KeyHint keyCap="F" label={t('bottom.note')} onClick={p.onNote} />}
       {tip && (
         <span className={styles.tip} title={tip}>

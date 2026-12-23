@@ -336,7 +336,7 @@ function parseValue(raw: unknown, row: Setting, platform: ShellPlatform): Settin
 const MAIN_WINDOW_KEYS: readonly [key: string, label: () => string][] = [
   ['k', () => i18n.t('settingsItems:messages.palette')], ['0', () => i18n.t('menus:app.home')], ['1', () => i18n.t('menus:app.overview')],
   ['2', () => i18n.t('menus:app.chat')], ['3', () => i18n.t('menus:app.memory')], ['4', () => i18n.t('menus:app.character')],
-  ['5', () => i18n.t('menus:app.tasks')], ['6', () => i18n.t('menus:app.features')], ['n', () => i18n.t('menus:app.tasks')],
+  ['5', () => i18n.t('menus:app.tasks')], ['6', () => i18n.t('menus:app.features')], ['n', () => i18n.t('menus:app.chat')],
   ['f', () => i18n.t('settingsItems:messages.palette')],
 ];
 

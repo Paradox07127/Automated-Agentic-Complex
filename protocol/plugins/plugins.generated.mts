@@ -365,7 +365,6 @@ export const PLUGINS = [
     "section": "external",
     "entries": [
       "tasks.group",
-      "tasks.editor",
       "dailyReport.brief"
     ],
     "permissions": [],

@@ -5,7 +5,6 @@ import { appNow } from '../bridge/clock';
 import {
   fromApproval,
   fromDelivery,
-  fromGoal,
   fromInteraction,
   fromSession,
   indexActiveRuns,
@@ -13,13 +12,11 @@ import {
   type ActiveRun,
   type Approval,
   type Delivery,
-  type Goal,
   type Question,
   type Session,
   type Task,
   type WireApproval,
   type WireDelivery,
-  type WireGoal,
   type WireInteraction,
   type WireLedgerTask,
   type WireRun,
@@ -38,7 +35,6 @@ export interface TasksBase {
   sessions: Session[];
   approvals: Approval[];
   questions: Question[];
-  goals: Goal[];
   activeRuns: Record<string, ActiveRun>;
   roleMissing: boolean;
   /** agentd reported offline although the bridge still served this data, so it is the last data read. */
@@ -161,7 +157,6 @@ interface ListWire {
   versions: WireDelivery[];
   ledger: WireLedgerTask[];
   sessions: WireSession[];
-  goals: WireGoal[];
   runs: WireRun[];
 }
 
@@ -190,7 +185,6 @@ function buildList(wire: ListWire, roleMissing: boolean, offline: boolean, next:
     tasks,
     deliveries: [...current, ...earlier],
     sessions,
-    goals: wire.goals.map(fromGoal),
     activeRuns: indexActiveRuns(runs, tasks),
     roleMissing,
     offline,
@@ -204,7 +198,7 @@ const roleQuery = (roleFail: boolean, demo: string | null) => (window.agenticCom
 const readRoles = (roleFail: boolean, demo: string | null) => (q: string) => get<{ tasks: WireTaskRow[]; next_cursor: string | null }>(`/agent/tasks?${roleQuery(roleFail, demo)}${q}`);
 const readVersions = (q: string) => get<{ deliveries: WireDelivery[]; next_cursor: string | null }>(`/agent/deliveries?${q}`);
 
-/** The plug-ins the task list reads for: `sessions` 智能体会话's `/sessions`, `agent` 派发任务与定时任务's `/tasks`, `/agent/goals` and `/agent/runs`. */
+/** The plug-ins the task list reads for: `sessions` 智能体会话's `/sessions`, `agent` 派发任务与定时任务's `/tasks` and `/agent/runs`. */
 export interface ListReads {
   sessions: boolean;
   agent: boolean;
@@ -223,26 +217,24 @@ async function withLiveRuns(rows: readonly WireTaskRow[], runs: WireRun[], conn:
 /** A read whose plug-in is off: not sent, read as empty. */
 const off = <T>(body: T): Promise<AgentdResponse<T> & { next: null }> => Promise.resolve({ status: 200, body, next: null });
 
-/** The task list's reads: `/agent/tasks`, `/agent/deliveries`, `/tasks`, `/agent/goals`, `/agent/runs` (派发任务与定时任务) and `/sessions` (智能体会话). */
+/** The task list's reads: `/agent/tasks`, `/agent/deliveries`, `/tasks`, `/agent/runs` (派发任务与定时任务) and `/sessions` (智能体会话). */
 export async function loadTasksList(roleFail: boolean, on: ListReads, demo: string | null = null): Promise<TasksListPage> {
   const demoCode = demo === 'code-review' && !window.agenticComplex;
-  const [conn, role, versions, ledger, sessions, goals, runs] = await Promise.all([
+  const [conn, role, versions, ledger, sessions, runs] = await Promise.all([
     getBridge().agentd.connection(),
     on.agent ? pages('tasks', readRoles(roleFail, demo), false) : off<{ tasks: WireTaskRow[] }>({ tasks: [] }),
     on.agent ? pages('deliveries', readVersions, false) : off<{ deliveries: WireDelivery[] }>({ deliveries: [] }),
     on.agent ? get<{ tasks: WireLedgerTask[] }>(`/tasks${demoCode ? '?demo=code-review' : ''}`) : off({ tasks: [] }),
     on.sessions ? get<{ sessions: WireSession[] }>('/sessions') : off({ sessions: [] }),
-    on.agent ? get<{ goals: WireGoal[] }>('/agent/goals') : off({ goals: [] }),
     on.agent ? get<{ runs: WireRun[] }>('/agent/runs') : off({ runs: [] }),
   ]);
-  check([role, versions, ledger, sessions, goals, runs], conn);
+  check([role, versions, ledger, sessions, runs], conn);
   const rows = role.body?.tasks ?? [];
   const wire: ListWire = {
     rows,
     versions: versions.body?.deliveries ?? [],
     ledger: ledger.body?.tasks ?? [],
     sessions: sessions.body?.sessions ?? [],
-    goals: goals.body?.goals ?? [],
     runs: await withLiveRuns(rows, runs.body?.runs ?? [], conn),
   };
   return buildList(wire, classify({ status: role.status, code: role.error?.code }, conn) === 'not_found', conn === 'offline', { tasks: role.next, deliveries: versions.next });

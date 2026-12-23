@@ -253,12 +253,3 @@ export interface Session {
   /** An own session put away from its ⋯ menu; agentd refuses messages to it. */
   archived?: boolean;
 }
-
-export interface Goal {
-  id: string;
-  title: string;
-  status: 'active' | 'paused' | 'completed' | 'cancelled';
-  revision: number;
-  created_at: number;
-  updated_at: number;
-}

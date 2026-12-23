@@ -22,7 +22,7 @@ test('⌘K search opens the selected task', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('⌘1–3 switch pages, ⌘, opens settings and ⌘N the 派发任务 editor', async ({ page }) => {
+test('⌘1–3 switch pages, and ⌘, opens settings', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('main.html#/overview?plugins=all&still=1');
   await expect(page.locator('main[data-route-id="overview"]')).toBeVisible();
@@ -33,7 +33,25 @@ test('⌘1–3 switch pages, ⌘, opens settings and ⌘N the 派发任务 edito
   }
   await page.keyboard.press('ControlOrMeta+,');
   await expect(page.locator('main[data-route-id="settings"]')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('⌘N opens the chat with the focus in its box, and keeps what was typed in the box and in ⌘K', async ({ page }) => {
+  const errors = collectErrors(page);
+  const box = page.getByRole('textbox', { name: '消息' });
+  await palette(page, '整理会议纪要');
   await page.keyboard.press('ControlOrMeta+n');
-  await expect(page.getByRole('form', { name: '派发任务' })).toBeVisible();
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue('整理会议纪要');
+  await page.keyboard.press('ControlOrMeta+5');
+  await expect(page.locator('[data-page="tasks"]')).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+n');
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue('整理会议纪要');
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.getByRole('combobox', { name: '命令' }).fill('明天要');
+  await page.keyboard.press('ControlOrMeta+n');
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue('整理会议纪要\n明天要');
   expect(errors).toEqual([]);
 });

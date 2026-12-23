@@ -9,7 +9,7 @@ import { deriveView, emptyLocal, withFeed, type TasksLocal } from './model';
 import { runGroups } from './rows';
 import { useKernelName, useTasksFeed, useTasksList, type TaskExtras } from './useTasksData';
 
-const EMPTY_LIST: TasksList = { tasks: [], deliveries: [], sessions: [], goals: [], activeRuns: {}, roleMissing: false };
+const EMPTY_LIST: TasksList = { tasks: [], deliveries: [], sessions: [], activeRuns: {}, roleMissing: false };
 const NO_PENDING: PendingBase = { approvals: [], questions: [] };
 const REST_GAP_MS = 30_000;
 

@@ -3,7 +3,7 @@ import { secToMs, type WireTurn } from '../../domain';
 import { keepsPage } from '../../shell/pageInUse';
 import type { Failed } from './actions';
 import { DEMO_FAILED_LINE } from './demo';
-import type { Quote } from './Composer';
+import type { ComposerDraft, Quote } from './Composer';
 import type { QuoteFrom } from './TextMessage';
 import type { LiveReply } from './useChatFeed';
 
@@ -28,7 +28,7 @@ export function useSendState(q: URLSearchParams, demo: string | null, conv: stri
   const [sendingIn, setSendingIn] = useState<string[]>([]);
   const setSending = (topic: string, on: boolean) => setSendingIn((l) => (on ? [...l, topic] : l.filter((x) => x !== topic)));
   const sending = sendingIn.includes(slot);
-  const [draft, setDraft] = useState<{ text: string; topic: string | null } | null>(null);
+  const [draft, setDraft] = useState<ComposerDraft | null>(null);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [dropped, setDropped] = useState<{ files: File[]; topic: string | null } | null>(null);
   /** Puts `f` in its topic's list, in place of the entry with its id, wherever that entry was. */

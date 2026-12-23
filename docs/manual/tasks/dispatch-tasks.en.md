@@ -13,7 +13,7 @@ Hand the Operator work that takes time. She does it in the background and tells 
 ## Before you start
 
 1. **Connect a model**: every step in [Settings › AI Engine](app:settings/kernel) shows “Done”. If you have not connected one yet, see [AI Chat](../talk/ai-chat.md).
-2. **Turn on the switch**: [Features › Tasks & Schedules](app:features/plugins.personal_agent). Wait a few seconds. Then you can assign tasks on the [Tasks](app:tasks) page of the main window.
+2. **Turn on the switch**: [Features › Tasks & Schedules](app:features/plugins.personal_agent). Wait a few seconds. Then you can assign tasks in [Chat](app:chat).
 3. **Give her material** (optional): drag files or folders onto her, or click “＋” on the Chat page. This access expires after 24 hours.
 
 Without material, a task that has to deliver files writes them into the app’s own folder, and no card appears. A task that does not deliver files gives you back some text. She can still read the files in the [Workspace](app:settings/kernel/workspace) folder. To change your other files, run commands, or read files elsewhere, she first shows a card and waits for your approval. If you turned off [Ask Before Writing Files or Running Commands](app:settings/kernel/piApproval), she no longer asks.
@@ -23,33 +23,11 @@ Without material, a task that has to deliver files writes them into the app’s 
 | From where | How |
 | --- | --- |
 | Chat | Just say: “Turn these three meeting notes into a one-page summary, take your time”. Work that takes a while she moves to the background |
-| Tasks page | Click “Assign Task”, or press ⌘N (Ctrl+N on Windows) |
+| Any page of the main window | Press ⌘N (Ctrl+N on Windows), or click “Assign Task” on the Tasks page. Chat opens, ready for you to type |
 | Search | Press {key:hk_cmdk}, write what needs doing, and choose “Assign a task: …” |
 | Drag files | Drag them onto her and choose “Analyze File” or “Ask the Operator…”. See [Drop Files on Her](../her/drop-file.md) |
 
 When you ask her in chat to hand work to Claude Code or Codex, she first shows a confirmation card. The work starts only after you approve. If nobody answers the card within 10 minutes, it is dropped and the task does not run.
-
-### Fill in a form on the Tasks page
-
-1. Click “Assign Task”.
-2. Under “Assign To”, choose her. To hand the work to Claude Code or Codex, choose “Agent Session”. For this, turn on [Agent Sessions](../sense/coding-sessions.md) first.
-3. Write the “Title” and “Task Details”. Say clearly what counts as done.
-4. Fill in the options below as needed, and click “Assign Now”.
-
-| Option | What it does |
-| --- | --- |
-| When | “Now”, or “On a Schedule” |
-| Folder Access | Which material she may read for this task. Click “Add Folder” to choose a folder for her to read, then a folder for her output. The access lasts until you revoke it |
-| Goal | Puts the task under a goal |
-| Expected Output | Under “Acceptance Criteria”. Write the file name you want. `.md`, `.txt`, `.csv` and `.json` are supported |
-| Required Sections | Also under “Acceptance Criteria”. Separate them with commas |
-
-When you hand work to Claude Code or Codex, you fill in “Folder” and “Permissions”:
-
-| Permissions | Claude Code | Codex |
-| --- | --- | --- |
-| Read Only (default) | You approve every change | Cannot change files |
-| Can Edit Files in Folder | Accepts changes by itself | Can change files in this folder |
 
 Once assigned, the task appears under “In Progress”. At most two run at the same time. The rest wait in line.
 
@@ -74,7 +52,7 @@ A yellow mark on a tab means something is waiting for you. Click a task, and the
 ### Add notes, stop and continue
 
 - **Add Notes**: when a task stops to wait for your answer or review, click “Add Notes” (or press F) to add a line. She goes on with that line in mind. While she is working, the button is not there. To change direction, wait until she stops, then tell her.
-- **Stop Task**: files already written are kept. A task she does on the spot in chat, not moved to the background, can still go on after you stop it: click “Add Notes and Continue” in its details. Tasks run in the background (moved there by her in chat, assigned on the Tasks page, or started by a schedule) and tasks handed to Claude Code or Codex cannot go on after you stop them.
+- **Stop Task**: files already written are kept. A task she does on the spot in chat, not moved to the background, can still go on after you stop it: click “Add Notes and Continue” in its details. Tasks run in the background (moved there by her in chat, assigned from Search, or started by a schedule) and tasks handed to Claude Code or Codex cannot go on after you stop them.
 - **Add Notes and Continue**: a task that failed, was interrupted or was rejected goes on from where it stopped.
 - **Manage sessions**: for work handed to Claude Code or Codex, click “⋯” to rename, archive or delete it. Deleting removes only the record in the app. Files in the working folder stay. A session that is running must be stopped first.
 
@@ -93,8 +71,9 @@ To create one yourself:
 1. On the “Scheduled” tab, click “New Scheduled Task”.
 2. Write the “Title” and the “Instructions”. Each time it runs, she follows these words.
 3. Choose a “Trigger”: “On Specific Days”, “Once a Week”, or “After Agent Session”.
-4. Choose a “Linked Chat” if needed: the chat topic the results are added to. Without one, it is a scheduled task on its own.
-5. Click “Save Schedule”.
+4. Choose “Folder Access” if needed: which material she may read. Click “Add Folder” to choose a folder for her to read, then a folder for her output.
+5. Choose a “Linked Chat” if needed: the chat topic the results are added to. Without one, it is a scheduled task on its own.
+6. Click “Save Schedule”.
 
 With “After Agent Session”, only Claude Code and Codex sessions that she started count. Sessions you start yourself in a terminal do not. You can also limit it to after Claude Code or Codex only, or to one project. Leave the project empty for all.
 
@@ -139,4 +118,4 @@ A scheduled task with “Folder Access” pauses by itself when the access expir
 
 **Can she click buttons on my computer for me**: not in tasks she runs by herself in the background. Ask her in chat instead. Tasks handed to Claude Code or Codex can, with Computer Control on. See [Computer Control](computer-use.md).
 
-**I stopped it but still want it done**: for a task she did on the spot in chat, not moved to the background, open its details and click “Add Notes and Continue”. Tasks run in the background (including those assigned on the Tasks page and those started by a schedule) and tasks handed to Claude Code or Codex cannot go on. Assign a new one.
+**I stopped it but still want it done**: for a task she did on the spot in chat, not moved to the background, open its details and click “Add Notes and Continue”. Tasks run in the background (including those assigned from Search and those started by a schedule) and tasks handed to Claude Code or Codex cannot go on. Assign a new one.

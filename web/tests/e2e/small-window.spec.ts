@@ -21,7 +21,9 @@ const sideways = (page: Page) =>
 
 for (const lang of ['en', 'ja'])
   test(`nothing runs past its box at the least window size (${lang})`, async ({ page }) => {
-    await open(page, 'tasks?plugins=all&tab=sched&create=sched', lang);
+    await open(page, 'tasks?plugins=all&tab=sched', lang);
+    await page.locator('[data-new]').click();
+    await expect(page.getByRole('form')).toBeVisible();
     expect(await sideways(page)).toEqual([]);
 
     await open(page, 'diag?tab=lanes&source=dev', lang);

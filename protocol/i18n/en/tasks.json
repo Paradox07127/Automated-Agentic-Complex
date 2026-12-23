@@ -5,21 +5,15 @@
       "sched": "Scheduled",
       "waiting": "Some tasks need you"
     },
-    "pickFolder": {
-      "none": "No folder chosen",
-      "unsupported": "Choosing a folder isn’t supported here"
-    },
-    "dispatched": "Assigned: {{label}}",
-    "dispatchFailed": "Couldn’t assign: {{reason}}",
     "failedNotice": "“{{title}}” failed",
     "newSchedule": "New Scheduled Task",
     "empty": {
-      "run": "Tell {{who}} what you need in Chat, or click “Assign Task” below. Background tasks that take time will appear here.",
+      "run": "Tell {{who}} what you need in Chat. Background tasks that take time will appear here.",
       "sched": "Ask {{who}} in Chat for recurring work (for example, “Prepare the weekly report every Friday afternoon”), or click “New Scheduled Task” below.",
       "done": "No past tasks yet. Completed tasks and sessions will be archived here."
     },
     "emptyChatOff": {
-      "run": "Turn on “{{name}}” in Features first to assign tasks in Chat with {{who}}, or click “Assign Task” below.",
+      "run": "Turn on “{{name}}” in Features first to assign tasks in Chat with {{who}}.",
       "sched": "Turn on “{{name}}” in Features first to propose schedules in Chat with {{who}}, or click “New Scheduled Task” below."
     },
     "emptyCode": "No active agent sessions yet. Claude Code and Codex sessions will appear here once started.",
@@ -205,13 +199,7 @@
     "noFirstPage": "The task list hasn’t finished its initial load yet"
   },
   "create": {
-    "noPicker": "Choosing a folder isn’t supported here",
-    "noDir": "Choose a working folder first",
-    "noBrief": "Describe the task",
-    "noTitle": "Enter a task title",
-    "badArtifact": "The expected output must be a relative path ending in .md, .txt, .csv or .json",
-    "noArtifact": "Enter the expected output path first",
-    "off": "“{{feature}}” isn’t on yet. Turn it on in Features to create one."
+    "noPicker": "Choosing a folder isn’t supported here"
   },
   "draft": {
     "noTitle": "Enter a title",
@@ -231,54 +219,27 @@
   },
   "form": {
     "title": "Title",
-    "titlePlaceholder": "Enter a task title",
-    "briefPlaceholder": "Describe the task and when it counts as done",
-    "acceptance": "Acceptance Criteria",
-    "artifact": "Expected Output",
-    "artifactPlaceholder": "e.g. summary.md",
-    "sections": "Required Sections",
-    "agentTool": "Agent Tool",
-    "dir": "Folder",
-    "pick": "Choose",
-    "mode": "Permissions",
-    "readOnly": "Read Only",
-    "workspaceWrite": "Can Edit Files in Folder",
-    "modeNote": {
-      "read_only": "Claude Code asks you to approve each change; Codex runs in a read-only sandbox",
-      "workspace_write": "Claude Code accepts changes on its own; Codex can change files in this folder"
-    }
+    "agentTool": "Agent Tool"
   },
   "editor": {
-    "goal": "Goal",
-    "noGoal": "None",
     "title": {
       "edit": "Edit Scheduled Task",
       "new": "New Scheduled Task"
     },
     "micro": {
-      "dispatch": "Dispatch",
       "new": "New Schedule",
       "edit": "Edit Schedule"
     },
     "meta": {
-      "repeat": "Once saved, it runs on schedule; turn it off anytime with its switch",
-      "now": "Once assigned, follow its progress under In Progress"
+      "repeat": "Once saved, it runs on schedule; turn it off anytime with its switch"
     },
     "loading": "Loading…",
     "gone": "The original option is unavailable",
     "unread": "Couldn’t load",
-    "executor": "Assign To",
-    "roleOption": "{{who}} (Operator Task)",
-    "how": "When",
-    "now": "Now",
-    "repeat": "On a Schedule",
     "titleExample": "e.g. Daily code change summary",
     "instruction": "Instructions",
-    "requirement": "Task Details",
     "instructionNote": "Used every time it runs",
-    "requirementNote": "Describe the goal and when it counts as done",
     "instructionPlaceholder": "Instructions for the scheduled task",
-    "dirPlaceholder": "No folder chosen",
     "trigger": "Trigger",
     "trig": {
       "daily": "On Specific Days",
@@ -298,14 +259,11 @@
     "projectPlaceholder": "Project name; leave empty for any project",
     "scope": "Folder Access",
     "scopeNote": {
-      "repeat": "Reads only the chosen folders; pauses when access expires",
-      "now": "Reads only the chosen folders"
+      "repeat": "Reads only the chosen folders; pauses when access expires"
     },
     "noScope": "No folder access",
     "conv": "Linked Chat",
     "noConv": "Standalone scheduled task",
-    "artifactNote": "Relative to the output folder; md / txt / csv / json",
-    "sectionsPlaceholder": "Separate with commas",
     "next": {
       "session": "Next: when a {{tool}} session ends",
       "sessionIn": "Next: when a {{tool}} session in {{project}} ends",
@@ -359,16 +317,10 @@
     "none": "Not verified"
   },
   "bottom": {
-    "tip": {
-      "repeat": "Once saved, find it under Scheduled",
-      "now": "Once assigned, find it under In Progress",
-      "ended": "Assign Again: a new task of the same kind with the same title"
-    },
+    "tip": "Once saved, find it under Scheduled",
     "saveSchedule": "Save Schedule",
-    "dispatchNow": "Assign Now",
     "openInChat": "Open in Chat",
     "noteContinue": "Add Notes and Continue",
-    "again": "Assign Again",
     "note": "Add Notes",
     "stopTip": "About stopping a task",
     "stopTipBody": "Files written so far are kept, but the task can’t continue after it stops",

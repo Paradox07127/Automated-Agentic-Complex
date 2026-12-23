@@ -1,5 +1,5 @@
-// 任务页（游戏任务面板）：页签 进行中 / 定时 / 已完成，左列表右详情，底栏放对选中项的操作；地址里是 tab=、sel=、create=。
-// 新任务在对话里交代；派发任务与定时任务开着时，底栏的新建、⌘N、create= 也打开新建任务和定时任务的编辑器。只开智能体会话时没有定时和新建。
+// 任务页（游戏任务面板）：页签 进行中 / 定时 / 已完成，左列表右详情，底栏放对选中项的操作；地址里是 tab=、sel=。
+// 新任务在对话里交代；派发任务与定时任务开着时，「定时」的新建打开定时任务的编辑器。只开智能体会话时没有定时和新建。
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { GameClip } from '../../design/gameClips.generated';
 import { useTranslation } from 'react-i18next';
@@ -7,9 +7,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useBlocker, useNavigate, useRouterState } from '@tanstack/react-router';
 import { getBridge } from '../../bridge';
 import { appNow } from '../../bridge/clock';
+import { keyText } from '../../bridge/platformText';
 import { canContinue, StopConfirm } from '../../features/task';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
+import { openTaskChat } from '../../shell/chatInput';
 import { EdgeDeco } from '../../shell/EdgeDeco';
 import { Confirm } from '../../shell/feedback';
 import { PageHeaderSlot } from '../../shell/headerSlot';
@@ -25,14 +27,13 @@ import type { Approval, Question, Task } from '../../domain';
 import { route as chatRoute } from '../chat/route';
 import { useCharacters } from '../chat/useChatData';
 import { failMessage } from './actions';
-import { BottomBar, canNote, NewButton } from './Bottom';
-import { dispatchFailText, pickFolder, problemOf, submitDraft } from './create';
-import { draftFromSchedule, newDraft, schedulePayload, type EditDraft } from './draft';
+import { BottomBar, canNote } from './Bottom';
+import { draftFromSchedule, NEW_DRAFT, problemOf, schedulePayload, type EditDraft } from './draft';
 import { Editor } from './Editor';
 import { TypeIcon, Warn } from './Glyphs';
 import { ItemDetail } from './ItemDetail';
 import { Group, ListHead, ReminderGroup } from './List';
-import { parseTasksParams, type CreateKind, type TasksTab } from './params';
+import { parseTasksParams, type TasksTab } from './params';
 import { useReminderCancel, useReminders } from './reminders';
 import { doneGroups, endedTasks, matches, schedGroups, type RowGroup } from './rows';
 import { ScheduleDetail } from './ScheduleDetail';
@@ -73,7 +74,7 @@ export function TasksPage() {
   const [path] = useState(useRouterState({ select: (s) => s.location.pathname }));
   const search = useRouterState({ select: (s) => (s.location.pathname === path ? s.location.searchStr : '') });
   const params = useMemo(() => parseTasksParams(search), [search]);
-  const put = (next: { tab?: TasksTab | undefined; sel?: string | undefined; create?: undefined }) =>
+  const put = (next: { tab?: TasksTab | undefined; sel?: string | undefined }) =>
     void navigate({ to: path, search: (prev: Record<string, unknown>) => ({ ...prev, ...next }), replace: true });
 
   const root = useRef<HTMLDivElement>(null);
@@ -183,8 +184,7 @@ export function TasksPage() {
   ].flatMap((f) => (f.error && !isPluginOff(f.error) ? [{ ...f, text: f.error instanceof TasksLoadError ? f.error.reason : ((f.error === listError && failMessage(f.error)) || f.error.message) }] : []));
   const empty = !loading && failures.length === 0 && ids.length === 0 && reminders.length === 0 && (tab !== 'done' || !q.trim());
 
-  const canPick = getBridge().capabilities.nativeFilePicker;
-  const problem = draft ? problemOf(draft, canPick) : null;
+  const problem = draft ? problemOf(draft) : null;
   const dirty = draft != null && JSON.stringify(draft) !== base;
   const open = (d: EditDraft) => {
     setDraft(d);
@@ -219,13 +219,6 @@ export function TasksPage() {
       put(next);
       then?.();
     });
-  const openNew = (kind: CreateKind, title?: string) => {
-    if (agentOn) guard(() => open(newDraft(kind, title)));
-  };
-  const chooseFolder = async () => {
-    const cwd = await pickFolder();
-    if (cwd) setDraft((d) => d && { ...d, cwd });
-  };
   const addScope = async () => {
     const scope = await addFolder(toast);
     if (!scope) return;
@@ -239,50 +232,24 @@ export function TasksPage() {
     const sent = draft;
     // A draft changed or opened while the request was on its way stays open, and the selection stays with it.
     const untouched = () => latest.current.draft === sent || latest.current.draft === null;
-    try {
-      if (draft.when === 'now') {
-        const r = await submitDraft(draft);
-        toast(t('page.dispatched', { label: r.label }));
-        void desk.reload();
-        if (untouched()) {
-          close();
-          put({ tab: 'run', sel: r.select });
-        }
-      } else {
-        const id = await writes.save(draft.scheduleId, schedulePayload(draft));
-        if (id && untouched()) {
-          close();
-          put({ tab: 'sched', sel: id });
-        }
-      }
-    } catch (e) {
-      const text = dispatchFailText(e, draft.type);
-      if (text !== null) toast(text, { severity: 'danger' });
-    } finally {
-      setBusy(false);
+    const id = await writes.save(draft.scheduleId, schedulePayload(draft));
+    setBusy(false);
+    if (id && untouched()) {
+      close();
+      put({ tab: 'sched', sel: id });
     }
   };
 
-  // `create=` (⌘N 派发任务, ⌘K) opens the editor once, then leaves the address.
-  useEffect(() => {
-    if (!params.create) return;
-    openNew(params.create);
-    put({ create: undefined });
-  }, [params.create]);
-
   // F (补充说明 in the foot) opens the note of the task in the detail.
   const noteKey = !draft && !!task && !!view && canNote(task, view);
-  const latest = useRef({ draft, dirty, note, reject, ids, sel, tab, agentOn, submit, openNew, goTo, noteKey });
-  latest.current = { draft, dirty, note, reject, ids, sel, tab, agentOn, submit, openNew, goTo, noteKey };
+  const latest = useRef({ draft, dirty, note, reject, ids, sel, tab, submit, goTo, noteKey });
+  latest.current = { draft, dirty, note, reject, ids, sel, tab, submit, goTo, noteKey };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const l = latest.current;
       if (e.defaultPrevented || overlayOpen()) return;
       const typing = isTyping(e.target);
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'n' && l.agentOn) {
-        e.preventDefault();
-        l.openNew(l.tab === 'sched' ? 'sched' : 'role');
-      } else if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && l.draft && !e.isComposing) {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && l.draft && !e.isComposing) {
         e.preventDefault();
         void l.submit();
       } else if (e.key === 'Escape' && (l.draft || l.note || l.reject)) {
@@ -334,8 +301,15 @@ export function TasksPage() {
   const setTab = (t: string) => goTo({ tab: t as TasksTab, sel: undefined });
   const stopTask = view?.tasks.find((t) => t.id === stopId);
   const delSched = del ? scheds.find((s) => s.schedule_id === del) : undefined;
-  const newKind: CreateKind = tab === 'sched' ? 'sched' : 'role';
-  const newLabel = tab === 'sched' ? t('page.newSchedule') : t('common:actions.assignTask');
+  const newKey = !agentOn ? null : tab === 'sched' ? (
+    <Btn variant="ghost" size="lg" go data-new="" onClick={() => open(NEW_DRAFT)}>
+      {t('page.newSchedule')}
+    </Btn>
+  ) : (
+    <Btn variant="ghost" size="lg" go kbd={keyText('⌘N')} onClick={() => openTaskChat()}>
+      {t('common:actions.assignTask')}
+    </Btn>
+  );
   // New tasks are told in the chat; with every chat plug-in off its key is locked and opens the first one's switch.
   const chatOff = routeOff(chatRoute, plugins);
   const chatPlugin = chatRoute.pluginsAny![0]!;
@@ -400,7 +374,7 @@ export function TasksPage() {
   );
 
   const detailBody = draft ? (
-    <Editor draft={draft} onChange={setDraft} who={who} scopes={opts.data?.scopes} conversations={opts.data?.conversations} onRetry={retryOpts} canPick={canPick} onPickFolder={() => void chooseFolder()} onAddScope={() => void addScope()} problem={problem} now={now} goals={view?.goals.filter((g) => g.status === 'active').map((g) => ({ id: g.id, label: g.title }))} />
+    <Editor draft={draft} onChange={setDraft} scopes={opts.data?.scopes} conversations={opts.data?.conversations} onRetry={retryOpts} canPick={getBridge().capabilities.nativeFilePicker} onAddScope={() => void addScope()} problem={problem} now={now} />
   ) : task && view && desk.actions ? (
     <TaskDetail key={task.id} task={task} desk={desk} who={who} convTitle={convTitle} note={note} onNote={setNote} reject={reject} onReject={setReject} focus={keyed ? (params.sel ?? undefined) : undefined} onOpenTurn={openTurn} />
   ) : item && desk.actions ? (
@@ -444,11 +418,11 @@ export function TasksPage() {
           {!agentOn && tab !== 'done' && <b>{t('page.emptyCode')}</b>}
           <span className={blank.shade} aria-hidden="true" />
           {!off && agentOn && tab !== 'done' && (
-            <Btn variant="ghost" icon={chatOff ? 'lock' : 'send'} tip={chatOff} data-dormant={chatOff ? '' : undefined} onClick={() => go(chatOff ? switchRoute(chatPlugin) : { page: 'chat' })}>
+            <Btn variant="ghost" icon={chatOff ? 'lock' : 'send'} tip={chatOff} data-dormant={chatOff ? '' : undefined} onClick={() => (chatOff ? go(switchRoute(chatPlugin)) : openTaskChat())}>
               {t('page.openChat')}
             </Btn>
           )}
-          {!off && agentOn && <NewButton label={newLabel} onClick={() => openNew(newKind)} />}
+          {!off && tab !== 'run' && newKey}
           {codeOff}
           {agentOff}
         </div>
@@ -478,8 +452,7 @@ export function TasksPage() {
       {/* The foot bar under the list and the detail; nothing when it would be empty. */}
       <BottomBar
         empty={(empty || off) && !draft}
-        newLabel={newLabel}
-        onNew={agentOn ? () => openNew(newKind) : undefined}
+        newKey={newKey}
         draft={draft}
         problem={problem}
         busy={busy}
@@ -494,7 +467,6 @@ export function TasksPage() {
         reject={reject}
         stopping={!!task && stopping.includes(task.id)}
         onReject={() => setReject(!reject)}
-        onAgain={agentOn ? () => task && openNew(task.source === 'code' ? 'code' : 'role', task.source === 'code' ? '' : task.title) : undefined}
         onGoChat={(c) => go({ page: 'chat', conv: c })}
         onEdit={() => schedule && open(draftFromSchedule(schedule))}
         onRunNow={() => schedule && void writes.runNow(schedule)}

@@ -1,26 +1,14 @@
-// The editor's draft: dispatch a role task or coding session now, or create / edit a schedule.
-import type { PickedHandle } from '../../bridge/protocol';
+// The schedule editor's draft.
 import type { Schedule, ScheduleTrigger } from '../../domain/schedules';
-import type { CreateKind } from './params';
+import i18next from '../../i18n';
 import type { SchedulePayload } from './schedules';
 
 export interface EditDraft {
-  /** The schedule being edited; null for a new one or a dispatch. */
+  /** The schedule being edited; null for a new one. */
   scheduleId: string | null;
-  when: 'now' | 'repeat';
-  type: 'role' | 'code';
   title: string;
-  /** 要求 now, 指令 for a schedule. */
   brief: string;
-  artifact: string;
-  sections: string;
-  agent: 'claude' | 'codex';
-  cwd: PickedHandle | null;
-  /** own.py MODES. */
-  mode: 'read_only' | 'workspace_write';
   scopeId: string | null;
-  /** A new role task's goal (`goal_id`). */
-  goalId: string | null;
   conversationId: string | null;
   trig: ScheduleTrigger['kind'];
   at: string;
@@ -30,17 +18,11 @@ export interface EditDraft {
   project: string;
 }
 
-const BASE: Omit<EditDraft, 'when' | 'type'> = {
+export const NEW_DRAFT: EditDraft = {
   scheduleId: null,
   title: '',
   brief: '',
-  artifact: '',
-  sections: '',
-  agent: 'claude',
-  cwd: null,
-  mode: 'read_only',
   scopeId: null,
-  goalId: null,
   conversationId: null,
   trig: 'daily',
   at: '18:30',
@@ -50,30 +32,26 @@ const BASE: Omit<EditDraft, 'when' | 'type'> = {
   project: '',
 };
 
-/** A fresh draft; `title` prefills 再派一次. */
-export function newDraft(kind: CreateKind, title = ''): EditDraft {
-  return { ...BASE, when: kind === 'sched' ? 'repeat' : 'now', type: kind === 'code' ? 'code' : 'role', title };
-}
-
 export function draftFromSchedule(s: Schedule): EditDraft {
   const t = s.trigger;
   return {
-    ...BASE,
     scheduleId: s.schedule_id,
-    when: 'repeat',
-    type: 'role',
     title: s.title,
     brief: s.instruction,
     scopeId: s.scope_id,
     conversationId: s.conversation_id,
     trig: t.kind,
-    at: t.kind === 'session_done' ? BASE.at : t.at,
-    weekdays: t.kind === 'daily' ? [...t.weekdays] : BASE.weekdays,
-    weekday: t.kind === 'weekly' ? t.weekday : BASE.weekday,
+    at: t.kind === 'session_done' ? NEW_DRAFT.at : t.at,
+    weekdays: t.kind === 'daily' ? [...t.weekdays] : NEW_DRAFT.weekdays,
+    weekday: t.kind === 'weekly' ? t.weekday : NEW_DRAFT.weekday,
     target: t.kind === 'session_done' ? t.target : null,
     project: t.kind === 'session_done' ? (t.project ?? '') : '',
   };
 }
+
+/** Why the draft cannot be saved yet; null when it can. */
+export const problemOf = (d: EditDraft): string | null =>
+  !d.title.trim() ? i18next.t('tasks:draft.noTitle') : !d.brief.trim() ? i18next.t('tasks:draft.noBrief') : null;
 
 export const triggerOf = (d: EditDraft): ScheduleTrigger =>
   d.trig === 'session_done' ? { kind: d.trig, target: d.target, project: d.project.trim() || null }

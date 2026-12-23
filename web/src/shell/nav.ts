@@ -64,7 +64,6 @@ export type NavTarget =
       tab?: 'run' | 'sched' | 'done';
       /** Task id (`job:` / `task:` …) or schedule id. */
       sel?: string;
-      create?: 'role' | 'code' | 'sched';
       focus?: string;
     };
 

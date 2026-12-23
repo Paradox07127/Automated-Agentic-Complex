@@ -14,7 +14,7 @@ import { ToastHost } from '../../src/shell/toast';
 
 /** `task`'s detail over `base`; `props` as the page passes them. */
 export function mountTaskDetail(task: Task, base: Partial<TasksBase> = {}, props: Partial<TaskDetailProps> = {}) {
-  const view = deriveView({ tasks: [task], deliveries: [], sessions: [], approvals: [], questions: [], goals: [], activeRuns: {}, roleMissing: false, ...base }, emptyLocal());
+  const view = deriveView({ tasks: [task], deliveries: [], sessions: [], approvals: [], questions: [], activeRuns: {}, roleMissing: false, ...base }, emptyLocal());
   const deps = { view, setLocal: vi.fn(), order: [], select: vi.fn(), setDecideFail: vi.fn(), setBusy: vi.fn(), reload: vi.fn() } satisfies ActionDeps;
   const desk = { view, actions: createTasksActions(deps), receipt: vi.fn(), kernel: { data: '默认内核' }, now: NOW, busy: false, decideFailFor: () => null } as unknown as TaskDesk;
   render(

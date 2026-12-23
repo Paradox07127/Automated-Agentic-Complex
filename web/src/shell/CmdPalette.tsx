@@ -26,10 +26,11 @@ import { quietHeld } from '../surfaces/desktop/cmd/actions';
 import { dailyOnAfter } from '../pages/settings/flip';
 import { labelOf } from '../pages/settings/registry';
 import { runtimeProblem } from '../pages/settings/runtimeProblem';
+import { openTaskChat } from './chatInput';
 import { useDevMode } from './devMode';
 import { navigate } from './nav';
-import { getPlugins, pluginState, usePlugins } from './plugins';
-import { pluginBlock, pluginSaveChanges, switchRoute } from './switches';
+import { pluginState, usePlugins } from './plugins';
+import { pluginSaveChanges, switchRoute } from './switches';
 import type { WireCapabilities } from '../pages/diag/wire';
 import { toast } from './toast';
 import type { PageRoute } from './types';
@@ -190,13 +191,6 @@ async function dispatch(qc: QueryClient, text: string) {
   }
 }
 
-/** ⌘N 派发任务: the task editor; while personal_agent cannot be used the card that fixes it on 功能, saying why. */
-export function openTaskEditor() {
-  const b = pluginBlock('personal_agent', getPlugins());
-  if (b) toast(i18next.t('shell:newTask.blocked', { reason: b.reason }), { severity: 'warning' });
-  navigate(b ? b.to : { page: 'tasks', create: 'role', focus: 'task-create' });
-}
-
 /** A user plug-in's action from ⌘K, which lists it only with what it reads: the words after its name are its typed line. */
 async function runPluginAction(r: Extract<PaletteRun, { kind: 'pluginAction' }>) {
   const target = r.inputs.includes('screenshot') ? await lookTarget() : null;
@@ -292,6 +286,7 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
     else if (r.kind === 'quiet') void quiet();
     else if (r.kind === 'quietEnd') void endQuiet(item.label, plugins.screen_awareness);
     else if (r.kind === 'plugin') void flipPlugin(qc, r.id, r.on, r.with, saved?.kernel as SettingValue | undefined);
+    else if (r.kind === 'assign') openTaskChat();
     else if (r.kind === 'ask') void ask(r.text);
     else if (r.kind === 'dispatch') void dispatch(qc, r.text);
     else if (r.kind === 'codex') openHelp(r.detail);
@@ -316,7 +311,7 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
       // ⌘N, shown on 派发任务's row: the palette is an open dialog, where the shell's own ⌘N does nothing.
       e.preventDefault();
       onClose();
-      openTaskEditor();
+      openTaskChat(query.trim());
     }
   };
 

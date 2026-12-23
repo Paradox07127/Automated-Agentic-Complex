@@ -3,7 +3,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Outlet, useRouterState } from '@tanstack/react-router';
 import { MODAL_ROOT_ID, overlayOpen } from '../ui';
 import { DecoLayer } from '../ui/game';
-import { CmdPalette, openTaskEditor } from './CmdPalette';
+import { openTaskChat } from './chatInput';
+import { CmdPalette } from './CmdPalette';
 import { CommandBar, topLook } from './CommandBar';
 import { COMPUTER_USE_DEMO, ComputerUseBanner } from './ComputerUseBanner';
 import { useDemo } from './demo';
@@ -202,13 +203,13 @@ export function Layout() {
         setPalette((p) => !p && !overlayOpen());
         return;
       }
-      // The tasks page and the palette handle ⌘N first, and an open dialog or sheet keeps it.
+      // The palette handles ⌘N first, and an open dialog or sheet keeps it.
       if (e.key.toLowerCase() === 'n') {
         if (e.defaultPrevented) return;
         e.preventDefault();
         if (overlayOpen()) return;
         setPalette(false);
-        openTaskEditor();
+        openTaskChat();
         return;
       }
       // ⌘1–7 and ⌘, from each route's `hotkey`; a shell that reports `hotkeys` owns them in its menu.

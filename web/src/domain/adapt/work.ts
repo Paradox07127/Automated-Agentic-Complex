@@ -4,8 +4,8 @@ import type { CanonicalTaskId, DeliveryId, TaskKey } from '../ids';
 import { toCanonical } from '../ids';
 import type { SessionState, TaskSource, TaskStatus, VerificationSource } from '../states';
 import { secToMs, secToMsOrNull } from '../units';
-import type { WireApproval, WireDelivery, WireGoal, WireInteraction, WireLedgerTask, WireRun, WireSession, WireTaskRow } from '../wire';
-import type { Approval, Artifact, Delivery, Goal, Question, Review, Session, Task, TaskVerify } from '../work';
+import type { WireApproval, WireDelivery, WireInteraction, WireLedgerTask, WireRun, WireSession, WireTaskRow } from '../wire';
+import type { Approval, Artifact, Delivery, Question, Review, Session, Task, TaskVerify } from '../work';
 import { sessionName } from './names';
 import { pathParts } from '../../../../protocol/ui-bridge/values.mts';
 
@@ -330,16 +330,5 @@ export function fromSession(w: WireSession): Session {
     started_at: secToMsOrNull(w.started_at),
     cwd: w.cwd ?? '',
     ...(w.own && w.archived ? { archived: true } : {}),
-  };
-}
-
-export function fromGoal(row: WireGoal): Goal {
-  return {
-    id: row.goal_id,
-    title: row.title,
-    status: row.state,
-    revision: row.revision,
-    created_at: secToMs(row.created_at),
-    updated_at: secToMs(row.updated_at),
   };
 }

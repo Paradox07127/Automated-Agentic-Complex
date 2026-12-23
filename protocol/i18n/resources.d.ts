@@ -7981,7 +7981,7 @@ export interface Resources {
         "tip": "macOS 上，电脑操作需要辅助功能与屏幕录制权限。开启「附带截图」后，会把目标窗口截图发给负责操作电脑的模型；关闭时仅按文字和按钮操作，没有可读控件的界面无法操作。实时桌面协作使用协作专用密钥，在本机核对控件与选区。开启后须重启后台服务生效；关闭后立即停止代为操作。"
       },
       "personal_agent": {
-        "desc": "可在对话中委托或在「任务」页新建任务，让{{ta}}在后台执行长任务或按定时计划自动运行。",
+        "desc": "可在对话中委托，或在「任务」页新建定时任务，让{{ta}}在后台执行长任务或按定时计划自动运行。",
         "tip": "将复杂任务交给后台执行或配置周期性定时任务。需至少授权一个可访问文件夹，{{ta}}仅能读取下方授权目录中的文件；执行消耗按模型实际用量计费。修改后须重启后台服务生效。"
       },
       "external_access": {
@@ -8221,11 +8221,10 @@ export interface Resources {
         },
         "coding_sessions": {
           "group": "「智能体会话」列表",
-          "editor": "新建任务里的「代码会话」",
           "brief": "进行中的会话进度"
         },
         "personal_agent": {
-          "tasks": "「定时」页签与新建任务",
+          "tasks": "「定时」页签",
           "attach": "输入框「＋」添加文件，或直接拖文件给{{ta}}",
           "home": "「定时」键",
           "palette": "「派发任务」{{key}}"
@@ -10416,21 +10415,15 @@ export interface Resources {
         "sched": "定时",
         "waiting": "存在待处理任务"
       },
-      "pickFolder": {
-        "none": "未选择目录",
-        "unsupported": "当前客户端环境暂不支持选择目录"
-      },
-      "dispatched": "已派发：{{label}}",
-      "dispatchFailed": "派发失败：{{reason}}",
       "failedNotice": "「{{title}}」失败了",
       "newSchedule": "新建定时任务",
       "empty": {
-        "run": "在对话中向{{who}}交代需要处理的事项，或点击下方「派发任务」，耗时较长的后台任务将列于此处",
+        "run": "在对话中向{{who}}交代需要处理的事项，耗时较长的后台任务将列于此处",
         "sched": "在对话中向{{who}}提出周期性需求（如「每周五下午整理周报」），或点击下方「新建定时任务」，定时计划将列于此处",
         "done": "尚无历史任务记录。已完成的任务与会话将归档于此"
       },
       "emptyChatOff": {
-        "run": "请先在「功能」中开启「{{name}}」，即可在对话中向{{who}}交代任务，或点击下方「派发任务」直接创建",
+        "run": "请先在「功能」中开启「{{name}}」，即可在对话中向{{who}}交代任务",
         "sched": "请先在「功能」中开启「{{name}}」，即可在对话中向{{who}}提出定时需求，或点击下方「新建定时任务」直接创建"
       },
       "emptyCode": "尚无运行中的智能体会话。启动 Claude Code 或 Codex 会话后将自动显示于此",
@@ -10614,13 +10607,7 @@ export interface Resources {
       "noFirstPage": "任务列表尚未完成首次加载"
     },
     "create": {
-      "noPicker": "当前客户端环境不支持原生目录选择",
-      "noDir": "请先选择工作目录",
-      "noBrief": "请填写任务要求",
-      "noTitle": "请填写任务标题",
-      "badArtifact": "预期产物须为相对路径，支持 .md、.txt、.csv 或 .json",
-      "noArtifact": "请先填写预期产物路径",
-      "off": "「{{feature}}」尚未开启。请在「功能」中开启后再创建。"
+      "noPicker": "当前客户端环境不支持原生目录选择"
     },
     "draft": {
       "noTitle": "请填写标题",
@@ -10639,54 +10626,27 @@ export interface Resources {
     },
     "form": {
       "title": "标题",
-      "titlePlaceholder": "请输入任务标题",
-      "briefPlaceholder": "请描述具体任务内容与预期完成标准",
-      "acceptance": "验收条件",
-      "artifact": "预期产物",
-      "artifactPlaceholder": "例如：汇总.md",
-      "sections": "必须包含的章节",
-      "agentTool": "智能体工具",
-      "dir": "目录",
-      "pick": "选择",
-      "mode": "权限",
-      "readOnly": "只读",
-      "workspaceWrite": "允许改动目录内文件",
-      "modeNote": {
-        "read_only": "Claude Code 每次修改均须手动批准；Codex 运行于只读沙箱",
-        "workspace_write": "Claude Code 自动接受修改；Codex 允许修改当前目录内文件"
-      }
+      "agentTool": "智能体工具"
     },
     "editor": {
-      "goal": "关联目标",
-      "noGoal": "不关联",
       "title": {
         "edit": "编辑定时任务",
         "new": "新建定时任务"
       },
       "micro": {
-        "dispatch": "任务派发",
         "new": "新建定时",
         "edit": "编辑定时"
       },
       "meta": {
-        "repeat": "保存后将按计划自动执行，可随时通过开关停用",
-        "now": "派发后可在「进行中」列表查看执行进度"
+        "repeat": "保存后将按计划自动执行，可随时通过开关停用"
       },
       "loading": "读取中…",
       "gone": "原选项当前不可用",
       "unread": "未能读取",
-      "executor": "执行主体",
-      "roleOption": "{{who}}（角色任务）",
-      "how": "执行方式",
-      "now": "立即执行",
-      "repeat": "定时重复",
       "titleExample": "例如：每日代码变更小结",
       "instruction": "执行指令",
-      "requirement": "任务要求",
       "instructionNote": "每次触发均按此指令执行",
-      "requirementNote": "请描述任务目标与完成标准",
       "instructionPlaceholder": "提供给定时任务的执行指令",
-      "dirPlaceholder": "尚未选择目录",
       "trigger": "触发",
       "trig": {
         "daily": "按星期重复",
@@ -10706,14 +10666,11 @@ export interface Resources {
       "projectPlaceholder": "项目名，留空匹配所有项目",
       "scope": "授权资料",
       "scopeNote": {
-        "repeat": "仅限读取所选范围；过期后自动暂停",
-        "now": "仅限读取所选范围"
+        "repeat": "仅限读取所选范围；过期后自动暂停"
       },
       "noScope": "未关联资料范围",
       "conv": "关联对话",
       "noConv": "独立定时任务",
-      "artifactNote": "相对于产物输出目录；支持 md / txt / csv / json",
-      "sectionsPlaceholder": "用顿号（、）分隔",
       "next": {
         "session": "下一次：{{tool}} 的会话结束时",
         "sessionIn": "下一次：{{tool}} 在 {{project}} 的会话结束时",
@@ -10767,16 +10724,10 @@ export interface Resources {
       "none": "未验证"
     },
     "bottom": {
-      "tip": {
-        "repeat": "保存后可在「定时」列表查看",
-        "now": "派发后可在「进行中」列表查看",
-        "ended": "再次派发：使用相同标题新建同类任务"
-      },
+      "tip": "保存后可在「定时」列表查看",
       "saveSchedule": "保存定时",
-      "dispatchNow": "立即派发",
       "openInChat": "在对话中打开",
       "noteContinue": "补充说明并继续",
-      "again": "再派一次",
       "note": "补充说明",
       "stopTip": "停止任务说明",
       "stopTipBody": "停止后已写入的文件将保留，但无法继续执行该任务",

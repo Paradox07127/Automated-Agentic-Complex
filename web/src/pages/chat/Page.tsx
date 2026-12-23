@@ -11,6 +11,7 @@ import { failedOf, modelTrouble, storedFailure } from '../../domain/replyFailure
 import { pronounOf } from '../../i18n';
 import { stopSpeech } from '../../shell/desktopOps';
 import { toast } from '../../shell/toast';
+import { useChatInput } from '../../shell/chatInput';
 import { useDevMode } from '../../shell/devMode';
 import { usePageParams } from '../../shell/feedback';
 import { usePlugins } from '../../shell/plugins';
@@ -328,6 +329,16 @@ export function ChatPage() {
   const fresh = empty && !noChar && (state == null || state === 'empty');
   useOneTabStop(scroller, !(fresh && replies.length === 0));
   const writable = (current != null && state == null && !empty) || fresh || listFailed;
+  const words = useChatInput((s) => s.words);
+  useEffect(() => {
+    if (words == null) return;
+    // An archived topic has no input: her active topic opens.
+    if (history) setPicked(null);
+    else if (writable) {
+      useChatInput.setState({ words: null });
+      setDraft({ text: words, topic: slot, add: true });
+    }
+  }, [words, history, writable]);
   // Only a thread that shows a writable input takes files; elsewhere a drop is left alone.
   const takesFiles = writable && !history;
   const onOpenTrace = dev ? openTrace : undefined;

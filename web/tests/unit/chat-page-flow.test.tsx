@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { MockResponse, MockRoute } from '../../src/mock';
 import { WIRE_CONVERSATIONS } from '../../src/mock/fixtures';
 import { HANDOVER } from '../../src/mock/fixtures/chatDemo';
-import { C1, C2 } from '../../src/mock/fixtures/ids';
+import { C1, C2, C6 } from '../../src/mock/fixtures/ids';
+import { openTaskChat } from '../../src/shell/chatInput';
 import { box, chatBridge, live, mountChat, press, sendLive, tab, takesLines, type } from './chatPage';
 
 const FILE = { handle: 'h-file', displayName: '销量.csv' };
@@ -20,6 +21,15 @@ const attach = async (thread: HTMLElement) => {
 };
 
 describe('a line and its files are never lost or sent unasked', () => {
+  it('⌘N on an archived topic, which has no input, puts the words typed in ⌘K into her active one, unsent', async () => {
+    const b = chatBridge();
+    const thread = await mountChat(`&conv=${C6}`, '已归档对话');
+    act(() => openTaskChat('整理会议纪要'));
+    await waitFor(() => expect(box(thread).value).toBe('整理会议纪要'));
+    expect(document.activeElement).toBe(box(thread));
+    expect(b.of('POST', `/conversations/${C1}/messages`)).toEqual([]);
+  });
+
   it('to a character off the desktop: 取消 sends nothing and keeps the draft; 切换并发送 makes the scope once and sends', async () => {
     const b = chatBridge([{ method: 'POST', path: '/agent/scopes', handler: () => ({ status: 201, body: { scope_id: 'scope-1' } }) }], files);
     const thread = await mountChat();

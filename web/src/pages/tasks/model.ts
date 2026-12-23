@@ -10,7 +10,6 @@ import {
   isCodingReview,
   type Delivery,
   type EffectiveState,
-  type Goal,
   type PendingItem,
   type Plan,
   type Question,
@@ -41,7 +40,6 @@ export interface TasksView {
   effective: Record<string, EffectiveState>;
   /** Stop time of each task whose local stop still holds. */
   stopped: Record<string, number>;
-  goals: Goal[];
 }
 
 /** What a stop ends: the own session's turn as it stands, else the live run, else the row as it stands. */
@@ -84,7 +82,7 @@ export function deriveView(base: TasksBase, local: TasksLocal): TasksView {
   const activeRuns = Object.fromEntries(Object.entries(base.activeRuns).filter(([id]) => stopped[id] == null));
   const sessions = base.sessions.filter((s) => s.task_id == null || stopped[s.task_id] == null);
   const effective = Object.fromEntries(tasks.map((t) => [t.id, effectiveState(t, { activeRuns, sessions, pending })]));
-  return { tasks, deliveries, pending, activeRuns, sessions, effective, stopped, goals: base.goals };
+  return { tasks, deliveries, pending, activeRuns, sessions, effective, stopped };
 }
 
 const ENDED: ReadonlySet<EffectiveState | undefined> = new Set(['done', 'failed', 'stopped']);

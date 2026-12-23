@@ -6,7 +6,6 @@ import {
   TASKS,
   taskRow,
   WIRE_DELIVERIES,
-  WIRE_GOALS,
   WIRE_INTERACTIONS,
   WIRE_ITEMS,
   WIRE_LEDGER,
@@ -152,7 +151,6 @@ export const routes: MockRoute[] = [
   { method: 'GET', path: '/agent/deliveries', handler: () => ok({ deliveries: WIRE_DELIVERIES, next_cursor: null }) },
   { method: 'GET', path: '/tasks', handler: ({ query }) => ok({ tasks: codeDemo(query) ? [...WIRE_LEDGER, ...CODE_LEDGER] : WIRE_LEDGER }) },
   { method: 'GET', path: '/agent/interactions', handler: () => ok({ requests: WIRE_INTERACTIONS }) },
-  { method: 'GET', path: '/agent/goals', handler: () => ok({ goals: WIRE_GOALS }) },
   { method: 'GET', path: '/agent/runs', handler: ({ query }) => ok({ runs: query.has('run_id') ? RUNS.filter((r) => query.getAll('run_id').includes(r.run_id)) : RUNS }) },
   {
     method: 'GET',

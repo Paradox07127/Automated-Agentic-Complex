@@ -946,7 +946,7 @@
       "tip": "On macOS, Computer Control needs Accessibility and Screen Recording. With “Attach Screenshots” on, a screenshot of the window is sent to the model that controls the computer; with it off, only text and buttons are used, so a window without readable controls can’t be operated. Live collaboration uses its own key and checks controls and selections locally. Turning it on takes effect after the background service restarts; turning it off stops actions at once."
     },
     "personal_agent": {
-      "desc": "Ask in Chat or create jobs on Tasks to have the Operator run longer work in the background or on a schedule.",
+      "desc": "Ask in Chat or create scheduled tasks on Tasks to have the Operator run longer work in the background or on a schedule.",
       "tip": "Hand complex tasks to the background or set up recurring scheduled tasks. At least one folder must be granted; the Operator can only read files in the granted folders below. Runs are billed by the model’s actual usage. Takes effect after the background service restarts."
     },
     "external_access": {
@@ -1186,11 +1186,10 @@
       },
       "coding_sessions": {
         "group": "The Agent Sessions list",
-        "editor": "Code session in a new task",
         "brief": "Sessions in progress"
       },
       "personal_agent": {
-        "tasks": "The Scheduled tab and new tasks",
+        "tasks": "The Scheduled tab",
         "attach": "Input + to add files, or drop files on the Operator",
         "home": "The Scheduled key",
         "palette": "Assign Task {{key}}"

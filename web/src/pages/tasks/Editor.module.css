@@ -100,12 +100,6 @@
   max-width: 240px;
 }
 
-.dir {
-  display: flex;
-  flex: 1 1 auto;
-  max-width: 300px;
-}
-
 .dd {
   position: relative;
   width: 100%;

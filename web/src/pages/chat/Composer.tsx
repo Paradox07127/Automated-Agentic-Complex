@@ -47,6 +47,12 @@ export type SendResult = 'sent' | 'kept' | 'spent' | { message: 'kept'; scope_id
 const NO_MODEL_OFFERS = ['open_kernel', 'retest_model'] as const;
 const KERNEL_LINE_OFFERS = ['open_kernel'] as const;
 
+export interface ComposerDraft {
+  text: string;
+  topic: string;
+  add?: true;
+}
+
 export interface ComposerProps {
   /** Stable error code from the latest turn or send refusal. */
   modelError?: string | null;
@@ -74,8 +80,8 @@ export interface ComposerProps {
   onRecheck: () => void;
   /** 停止, while she answers, works or speaks; null hides it. */
   onStop: (() => void) | null;
-  /** Text for the input of `topic`; used once, then `onDraftUsed`. */
-  draft?: { text: string; topic: string | null } | null;
+  /** Text for the input of `topic`; used once, then `onDraftUsed`. `add`: it goes under what is typed, and the input takes the focus. */
+  draft?: ComposerDraft | null;
   onDraftUsed?: () => void;
   /** Files dropped on the dialog for `topic`; used once, then `onDroppedUsed`. */
   dropped?: { files: File[]; topic: string | null } | null;
@@ -289,6 +295,8 @@ export function Composer(p: ComposerProps) {
     if (!p.draft || p.draft.topic !== key) return;
     // An example never replaces what the user typed.
     if (d.text.trim() === '') edit({ text: p.draft.text });
+    else if (p.draft.add && p.draft.text !== '') edit({ text: `${d.text}\n${p.draft.text}` });
+    if (p.draft.add) field.current?.focus();
     p.onDraftUsed?.();
   }, [p.draft]);
   useEffect(() => {

@@ -1,8 +1,7 @@
-// Work rows as agentd sends them: tasks, ledger, goals, deliveries, approvals, interactions, sessions.
+// Work rows as agentd sends them: tasks, ledger, deliveries, approvals, interactions, sessions.
 import type {
   WireApproval,
   WireDelivery,
-  WireGoal,
   WireInteraction,
   WireLedgerTask,
   WireSession,
@@ -178,12 +177,6 @@ export const WIRE_LEDGER: WireLedgerTask[] = [
   ledgerRow({ task_id: id.T8_LEDGER, target: 'claude', cwd: '~/demo-app/agent', title: '给 agentd 的 /feed line 加 lane 字段', state: 'approved', created_at: atS(14, 32, 10), updated_at: atS(14, 32, 10) }),
   ledgerRow({ task_id: id.T2_LEDGER, target: 'codex', cwd: '~/demo-app/app', title: '修 HostLink 断线重连', state: 'running', session_id: id.S_C07A, mode: 'workspace_write', created_at: atS(14, 20), updated_at: atS(14, 31, 38) }),
   ledgerRow({ task_id: id.T7_LEDGER, target: 'claude', cwd: '~/Library/Caches', title: '清理旧截图缓存', state: 'interrupted', created_at: atS(22, 31) - YESTERDAY_S, updated_at: atS(22, 40) - YESTERDAY_S }),
-];
-
-/** `GET /agent/goals` (jobs.py:75). Tasks join a goal through their row's goal_id. */
-export const WIRE_GOALS: WireGoal[] = [
-  { goal_id: id.G1, title: '10 月底前把桌面层迁到新设计', objective: 'P4 浮窗栈与快速输入', state: 'active', revision: 3, created_at: atS(9, 0) - 5 * YESTERDAY_S, updated_at: atS(11, 2) },
-  { goal_id: id.G2, title: '整理个人财务', objective: '暂停于 10月27日', state: 'paused', revision: 2, created_at: atS(20, 0) - 6 * YESTERDAY_S, updated_at: atS(21, 0) - 2 * YESTERDAY_S },
 ];
 
 // ---- pending ----
