@@ -67,18 +67,24 @@ test('file IPC admits only the registered main surface at its trusted main frame
   }
 });
 
-test('pasted images past agentd\'s file scope expiry go, younger ones stay; other files in the folder are left alone', async (t) => {
+test('pasted images past agentd\'s file scope expiry go, younger ones and those a draft still holds stay; other files in the folder are left alone', async (t) => {
   const support = mkdtempSync(join(tmpdir(), 'adopt-old-'));
   t.after(() => rmSync(support, { recursive: true, force: true }));
   const page = new PageSession(() => {});
   const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]).buffer;
   const [old] = await adoptPasted([{ type: 'image/png', data: png }], page, join(support, 'pasted'));
   const [young] = await adoptPasted([{ type: 'image/png', data: png }], page, join(support, 'pasted'));
+  const draft = new PageSession(() => {});
+  const [drafted] = await adoptPasted([{ type: 'image/png', data: png }], draft, join(support, 'pasted'));
   const path = (handle: string) => page.picked.get(handle)!.path;
   const now = Date.now();
   const at = (p: string, ageMs: number) => utimesSync(p, (now - ageMs) / 1000, (now - ageMs) / 1000);
-  at(path(old!.handle), PASTED_KEEP_MS + 60_000);
+  const sent = path(old!.handle);
+  page.picked.delete(old!.handle);  // as agentd.request takes a handle it sends
+  at(sent, PASTED_KEEP_MS + 60_000);
   at(path(young!.handle), PASTED_KEEP_MS - 60_000);
+  const draftFile = draft.picked.get(drafted!.handle)!.path;
+  at(draftFile, 2 * PASTED_KEEP_MS);
   const foreign = join(support, 'pasted', 'notes.png');
   writeFileSync(foreign, 'x');
   at(foreign, 2 * PASTED_KEEP_MS);
@@ -87,6 +93,6 @@ test('pasted images past agentd\'s file scope expiry go, younger ones stay; othe
   at(folder, 2 * PASTED_KEEP_MS);
   dropOldPasted(support, now);
   assert.deepEqual(readdirSync(join(support, 'pasted')).sort(),
-    [folder, foreign, path(young!.handle)].map((p) => p.slice(join(support, 'pasted').length + 1)).sort());
+    [folder, foreign, path(young!.handle), draftFile].map((p) => p.slice(join(support, 'pasted').length + 1)).sort());
   dropOldPasted(join(support, 'none'), now);
 });

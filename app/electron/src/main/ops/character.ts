@@ -1062,7 +1062,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     return { ok: true };
   }
 
-  /** Whether the installed packages the candidates `todo` replace are still those their check showed the cost of replacing. */
+  /** Whether the installed packages the candidates `todo` replace, and the packages replacing them, are still those their check
+   *  showed the cost of replacing. */
   async function sameInstalled(library: string, todo: PackageCandidate[]): Promise<boolean> {
     const replacing = todo.filter((c) => !('error' in c) && c.relation !== 'new');
     if (replacing.length === 0) return true;
@@ -1073,7 +1074,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       return false;
     }
     const shown = (c: PackageCandidate | undefined) => (c === undefined || 'error' in c ? null
-      : JSON.stringify([c.id, c.relation, c.installedVersion, c.ownModel, c.chainsLost, c.installedImports.outfits, c.installedImports.motions]));
+      : JSON.stringify([c.id, c.name, c.incomingVersion, c.relation, c.installedVersion, c.ownModel, c.chainsLost, c.installedImports.outfits,
+        c.installedImports.motions]));
     const now = checkedPackages(reply.last);
     return replacing.every((c) => shown(now.find((n) => n.source === c.source)) === shown(c));
   }

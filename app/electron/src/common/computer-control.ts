@@ -1,7 +1,7 @@
 // Computer control's rules: what the plug-ins allow, the snapshots an act may point at, the socket
 // request and answer shapes, and what each request asks of the platform helper. Times are Unix seconds.
 import spec from '../../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
-import { hideAlso, hides, PRIVATE_KEY, type RawWindow, type Rect, redactText } from './attention.ts';
+import { hideAlso, hides, isBrowser, PRIVATE_KEY, type RawWindow, type Rect, redactText } from './attention.ts';
 import { readGate, type ReadState } from './capture-rules.ts';
 import { i18n, tKey } from './i18n.ts';
 import { utf8Bytes } from './json.ts';
@@ -435,29 +435,33 @@ export function decodeApps(result: Record<string, unknown>): RunningApp[] {
   }));
 }
 
-/** The apps `named` means: by app id as given, else by app id, exe name or the name the user sees, in any case. */
-function namedApps(apps: readonly RunningApp[], named: string): readonly RunningApp[] {
-  const exact = apps.filter((a) => a.appId === named);
+/** The apps `named` means, by app id, exe name or the name the user sees, in any case (`loose`); `exact`: those of them with
+ *  the app id as given. */
+function namedApps(apps: readonly RunningApp[], named: string): { exact: readonly RunningApp[]; loose: readonly RunningApp[] } {
   const wanted = named.toLowerCase();
-  return exact.length > 0 ? exact : apps.filter((a) => [a.appId, a.exe, a.name].some((n) => n?.toLowerCase() === wanted));
+  const loose = apps.filter((a) => [a.appId, a.exe, a.name].some((n) => n?.toLowerCase() === wanted));
+  return { exact: loose.filter((a) => a.appId === named), loose };
 }
 
 /** The choice of app: by pid and `bundle` (`namedApps`), never this shell's own processes, exactly one; of an app's several
- *  processes, the one with its windows. A refusal names no app that runs. */
+ *  processes, the one with its windows, the app id as given first. A refusal names no app that runs. */
 export function chooseApp(apps: readonly RunningApp[], pid: number | null, bundle: string | null, ownPids: readonly number[]): RunningApp {
   if (pid === null && bundle === null) throw new ControlError('target_ambiguous', 'targetRunningApp');
   const running = apps.filter((a) => a.appId !== '' && !ownPids.includes(a.pid) && (pid === null || a.pid === pid));
-  const matching = bundle === null ? running : namedApps(running, bundle), windowed = matching.filter((a) => a.regular);
-  const found = windowed.length > 0 ? windowed : matching;
+  const { exact, loose } = bundle === null ? { exact: running, loose: running } : namedApps(running, bundle);
+  const found = [exact.filter((a) => a.regular), loose.filter((a) => a.regular), exact, loose].find((l) => l.length > 0) ?? [];
   if (found.length === 1) return found[0];
   if (found.length > 0 || bundle === null) throw new ControlError('target_ambiguous', 'targetAmbiguous');
   throw new ControlError('target_ambiguous', 'targetNotFound', { app: bundle });
 }
 
-/** The other windows of `listed` the user cannot tell from `windowId`: the same app and the same title. */
+/** The other windows of `listed` the user may not tell from `windowId`: of the same app (its process, or its app id) with the
+ *  same title, an empty one too, or a title that cannot be read on either. */
 export function lookalikes(listed: readonly RawWindow[], windowId: number): RawWindow[] {
   const w = listed.find((x) => x.windowId === windowId);
-  return w?.appId && w.title ? listed.filter((x) => x.windowId !== windowId && x.appId === w.appId && x.title === w.title) : [];
+  if (w === undefined) return [];
+  return listed.filter((x) => x.windowId !== windowId && (x.pid === w.pid || (w.appId !== null && x.appId === w.appId))
+    && (x.title === w.title || x.title === null || w.title === null));
 }
 
 /** What control's reads are judged by besides the window: capture-rules' ReadState for `control`. */
@@ -476,8 +480,9 @@ export function controlRefusal(app: RunningApp, title: string | null | undefined
   const window = { app: app.name, bundleId: app.appId, pid: app.pid, windowId: null, title: title === undefined ? '' : title, urlHost: null };
   // A packaged app's id is its AUMID: an exclusion by its exe name, the id form of a plain program, holds for it too.
   const byExe = app.exe !== null && hides({ ...s.rules, mode: 'deny' }, { ...window, bundleId: app.exe.toLowerCase() }, s.ownPids);
-  // Browsers are refused before their private state would matter.
-  switch (readGate({ window, incognito: false, secureInput }, s).refusal ?? (byExe ? 'blacklisted' : null)) {
+  // Browsers are refused before their private state would matter: a packaged one by its exe name too.
+  const browser = app.exe !== null && isBrowser(app.exe.toLowerCase()) ? { ...window, bundleId: app.exe.toLowerCase() } : window;
+  switch (readGate({ window: browser, incognito: false, secureInput }, s).refusal ?? (byExe ? 'blacklisted' : null)) {
     case null: return null;
     case 'disabled': return new ControlError('disabled', 'readOff');
     case 'browser_driver_required': return new ControlError('browser_driver_required', 'browserUnsupported');

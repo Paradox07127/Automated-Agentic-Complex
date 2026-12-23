@@ -1,4 +1,5 @@
 // `agentd.*`: requests to agentd on the page's behalf and the `/feed` connection's state.
+import { utimesSync } from 'node:fs';
 import { i18n } from '../../common/i18n.ts';
 import { checkRequest, HandleRequired, rejected, RouteTable, swapHandles } from '../../common/routes.ts';
 import { parseJson } from '../../common/json.ts';
@@ -41,14 +42,19 @@ function confirmQuestion(status: number, json: unknown): { text: string; gesture
     ? { text: i18n.t('appCommon:stack.allowWorkspaceWrite', { prompt: ask.summary }), gesture: true } : null;
 }
 
-/** The native confirmations up for agentd's 428s, one per decision route, closed when agentd takes their approval back. */
+/** The ended approvals' decision routes remembered, for a 428 whose approval ended before its dialog opened. */
+const ENDED_KEPT = 256;
+
+/** The native confirmations up for agentd's 428s, one per decision route, closed when their approval ends: agentd takes it
+ *  back, or it is decided elsewhere. */
 export class ApprovalDialogs {
   private readonly open = new Map<string, AbortController>();
+  private readonly ended = new Set<string>();
 
   /** True only for a yes to the dialog `show` opens while agentd still holds the approval; another ask for a route whose
-   *  dialog is up opens none and is false. */
+   *  dialog is up, or whose approval has ended, opens none and is false. */
   async ask(route: string, show: (signal: AbortSignal) => Promise<boolean>): Promise<boolean> {
-    if (this.open.has(route)) return false;
+    if (this.open.has(route) || this.ended.has(route)) return false;
     const controller = new AbortController();
     this.open.set(route, controller);
     try {
@@ -58,13 +64,18 @@ export class ApprovalDialogs {
     }
   }
 
-  /** `/feed`: a retired approval card or an expired exact-call approval closes the dialog asking for it. */
+  /** `/feed`: an approval card past `opened` (decided or retired) or an exact-call approval past `pending` (answered,
+   *  expired, dismissed…) closes the dialog asking for it, and opens none later. */
   readonly receive = (e: StreamEvent): void => {
     const o = asObject(parseJson(e.data));
     const id = typeof o?.request_id === 'string' ? o.request_id : null;
     if (id === null) return;
-    if (e.event === 'approval' && o!.action === 'retired') this.open.get(`/approvals/${id}/decision`)?.abort();
-    if (e.event === 'agent_interaction' && o!.kind === 'approval' && o!.state === 'expired') this.open.get(`/agent/interactions/${id}/answer`)?.abort();
+    const route = e.event === 'approval' && o!.action !== 'opened' ? `/approvals/${id}/decision`
+      : e.event === 'agent_interaction' && o!.kind === 'approval' && o!.state !== 'pending' ? `/agent/interactions/${id}/answer` : null;
+    if (route === null) return;
+    this.ended.add(route);
+    if (this.ended.size > ENDED_KEPT) this.ended.delete(this.ended.values().next().value!);
+    this.open.get(route)?.abort();
   };
 }
 
@@ -99,6 +110,17 @@ export function agentdOps(ctx: OpsContext): Ops {
         for (const [, entry] of taken) entry.discard?.();
         return rejected('offline', 'agentd is unreachable');
       }
+      // A pasted copy (the only entry with `discard`) is read until the scope this request may make expires: dropOldPasted
+      // counts its age from now. Not renewed, it still goes; agentd answers for a file that is gone.
+      const now = new Date();
+      for (const [, entry] of taken) {
+        if (!entry.discard) continue;
+        try {
+          utimesSync(entry.path, now, now);
+        } catch (e) {
+          ctx.log(`pasted file age not renewed: ${(e as NodeJS.ErrnoException).code ?? 'error'}`);
+        }
+      }
       const message = checked.method === 'POST' && route.startsWith('/conversations/') && route.endsWith('/messages');
       const submittedAt = markNow();
       const generation = page.generation;
@@ -118,9 +140,11 @@ export function agentdOps(ctx: OpsContext): Ops {
           else declined = true;
         }
       } catch (e) {
-        // Never sent, the page may send them again unless its document ended meanwhile; otherwise agentd may have taken them.
+        // Never sent, the page may send them again unless its document ended meanwhile; otherwise (a timeout too) agentd may
+        // have taken them and read a pasted file until its scope ends: dropOldPasted removes it by age.
         for (const [handle, entry] of taken) {
-          if (e instanceof NotSentError && page.generation === generation) page.picked.set(handle, entry);
+          if (!(e instanceof NotSentError)) continue;
+          if (page.generation === generation) page.picked.set(handle, entry);
           else entry.discard?.();
         }
         return e instanceof TimedOutError ? rejected('timeout', 'agentd did not answer in time') : rejected('offline', 'agentd is unreachable');

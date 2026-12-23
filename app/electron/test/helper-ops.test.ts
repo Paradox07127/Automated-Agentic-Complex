@@ -3,7 +3,7 @@ import childProcess from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { syncBuiltinESMExports } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, win32 } from 'node:path';
 import { test } from 'node:test';
 import { handle, type Reply, type Surface } from '../src/common/bridge.ts';
 import { PageSession } from '../src/common/page.ts';
@@ -12,7 +12,7 @@ import type { AgentdClient } from '../src/main/agentd/client.ts';
 import type { FakeAnswer } from './fake-helper.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { type Commands, systemCommands } from '../src/main/ops/jump.ts';
-import { windowsTerminalLaunch, windowsTerminalPaths } from '../src/main/platform/index.ts';
+import { windowsFolders, windowsTerminalLaunch, windowsTerminalPaths } from '../src/main/platform/index.ts';
 import { opsContext } from './ops-context.ts';
 
 const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result });
@@ -187,6 +187,24 @@ test('a Windows app that runs but may not come to the front is told apart from o
   assert.ok(absent?.includes('VS Code'), absent);
   assert.equal(await text(code, ok({ activated: false, pid: null })), absent);
   assert.equal(await text(code, err('process_gone')), absent);
+});
+
+test('a jump to a JetBrains IDE on Windows activates the IDE, not an app installed beside it under LocalAppData\\Programs', async () => {
+  const { localAppData, programFiles } = windowsFolders(process.env);
+  const sessions = [session('ide', { kind: 'unknown', bundle_id: 'com.jetbrains.pycharm' })];
+  const programs = (...parts: string[]) => win32.join(localAppData, 'Programs', ...parts);
+  const beside = [{ pid: 70, app_id: 'code.exe', path: programs('Microsoft VS Code', 'Code.exe') },
+    { pid: 71, app_id: 'cursor.exe', path: programs('cursor', 'Cursor.exe') }];
+  const activated = async (apps: unknown[]) => {
+    const helper = new FakeHelper({ 'apps.running': ok({ apps }), 'apps.activate': ok({ activated: true, pid: 1 }) });
+    const reply = await setup({ helper, sessions, platform: 'windows' }).call('open.jumpToSession', ['ide']);
+    return [reply.ok, helper.requests.filter(([op]) => op === 'apps.activate').map(([, p]) => p.pid)];
+  };
+  assert.deepEqual(await activated([...beside, { pid: 80, app_id: 'pycharm64.exe', path: programs('PyCharm Professional', 'bin', 'pycharm64.exe') }]),
+    [true, [80]], 'Toolbox\'s install, by its exe name');
+  assert.deepEqual(await activated([...beside, { pid: 81, app_id: 'fleet.exe', path: win32.join(programFiles, 'JetBrains', 'Fleet', 'Fleet.exe') }]),
+    [true, [81]], 'one under Program Files\\JetBrains, by its folder');
+  assert.deepEqual(await activated(beside), [false, []], 'no IDE runs: nothing else comes forward');
 });
 
 test('open.runInTerminal checks the command, asks first, then has Terminal run it', async () => {

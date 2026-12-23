@@ -557,7 +557,8 @@ test('character.importPackage install: a failed last package still refreshes the
 });
 
 test('character.importPackage install replaces only the installed package the check showed: one changed since is refused for a new check, an unchanged one installs', async () => {
-  for (const since of [{ own_model: true }, { installed_version: '1.2.110' }, null]) {
+  // The last two: the picked file swapped for another version or package of the same character since.
+  for (const since of [{ own_model: true }, { installed_version: '1.2.110' }, null, { incoming_version: '1.2.117' }, { name: '斯·新' }]) {
     const f = fixture();
     try {
       const b = batch(f);

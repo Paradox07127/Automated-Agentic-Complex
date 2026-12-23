@@ -2,12 +2,13 @@
 // invalidation, deletion eviction, mutation isolation, corrupt/non-object JSON refusal, and the config.json.lock it shares
 // with agentd.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { Worker } from 'node:worker_threads';
-import { ConfigStore, configStore, LOCK_STALE_MS, type ConfigStoreFs } from '../src/main/config-store.ts';
+import { ConfigStore, configStore, LOCK_STALE_MS, takeLock, type ConfigStoreFs } from '../src/main/config-store.ts';
 import { writeAtomic } from '../src/main/files.ts';
 import { saveSettings } from '../src/main/ops/settings.ts';
 
@@ -151,6 +152,59 @@ test('ConfigStore.update waits for a held config.json.lock, removes a stale one,
     utimesSync(lock, old, old);
     new ConfigStore().update(path, () => ({ mute: false }));
     assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), { mute: false });
+    assert.equal(existsSync(lock), false);
+  });
+});
+
+test('a holder whose config.json.lock went stale meanwhile, released late, leaves the lock of the one that took over', () => {
+  withTemp((dir) => {
+    const path = join(dir, 'config.json'), lock = `${path}.lock`;
+    const releaseA = takeLock(path);
+    const old = (Date.now() - LOCK_STALE_MS - 5000) / 1000;
+    utimesSync(lock, old, old);
+    const releaseB = takeLock(path);
+    const ofB = readFileSync(lock, 'utf8');
+    releaseA();
+    assert.equal(existsSync(lock) ? readFileSync(lock, 'utf8') : null, ofB, 'the late release deletes no other hold');
+    releaseB();
+    assert.equal(existsSync(lock), false);
+  });
+});
+
+test('of two writers removing the same stale config.json.lock, the later one leaves the lock the earlier one took since', () => {
+  withTemp((dir) => {
+    const path = join(dir, 'config.json'), lock = `${path}.lock`;
+    writeFileSync(lock, '');
+    const old = (Date.now() - LOCK_STALE_MS - 5000) / 1000;
+    utimesSync(lock, old, old);
+    const realStat = fs.statSync;
+    let looks = 0, releaseA: (() => void) | null = null, ofA = '', heldByA: boolean | null = null, inside = false;
+    // B finds the lock stale; before B removes it, A (which found it stale too) removes it and takes its own. B's next look
+    // records whether A's lock was still there, then A lets go.
+    fs.statSync = ((p: string, ...rest: unknown[]) => {
+      const st = (realStat as (...a: unknown[]) => unknown)(p, ...rest);
+      if (p !== lock || inside) return st;
+      inside = true;
+      looks += 1;
+      if (looks === 1) {
+        releaseA = takeLock(path);
+        ofA = readFileSync(lock, 'utf8');
+      } else if (looks === 2) {
+        heldByA = existsSync(lock) && readFileSync(lock, 'utf8') === ofA;
+        releaseA!();
+      }
+      inside = false;
+      return st;
+    }) as typeof fs.statSync;
+    syncBuiltinESMExports();
+    try {
+      const releaseB = takeLock(path);
+      assert.equal(heldByA, true, 'A held its lock until it let go; B took the lock only then');
+      releaseB();
+    } finally {
+      fs.statSync = realStat;
+      syncBuiltinESMExports();
+    }
     assert.equal(existsSync(lock), false);
   });
 });

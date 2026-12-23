@@ -1,5 +1,6 @@
 // In-memory cache for JSON object files (config.json, state.json), invalidated on writes and when stat metadata changes.
-import { closeSync, openSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { closeSync, linkSync, openSync, readFileSync, renameSync, rmSync, statSync, writeSync } from 'node:fs';
 import { basename } from 'node:path';
 import { isObject } from '../common/json.ts';
 import { writeAtomic } from './files.ts';
@@ -55,14 +56,39 @@ const lockAgeMs = (lock: string): number | null => {
   }
 };
 
-/** Runs `fn` holding `<path>.lock`, created exclusively, the lock agentd's infra/config_file.py takes; a lock older than
- *  LOCK_STALE_MS is removed first. */
-function withLock(path: string, fn: () => void): void {
-  const lock = `${path}.lock`;
+/** Removes the stale `lock` by moving it to `aside` first: of two processes removing it at once, the later one moves the
+ *  earlier one's new lock, finds it fresh and puts it back. */
+function dropStale(lock: string, aside: string): void {
+  try {
+    renameSync(lock, aside);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return;
+    throw e;
+  }
+  const age = lockAgeMs(aside);
+  if (age === null || age <= LOCK_STALE_MS) {
+    try {
+      linkSync(aside, lock);
+    } catch {
+      // A lock taken meanwhile stands.
+    }
+  }
+  rmSync(aside, { force: true });
+}
+
+/** Takes `<path>.lock`, created exclusively with this hold's id in it, the lock agentd's infra/config_file.py takes; a lock
+ *  older than LOCK_STALE_MS is removed first. The release returned deletes the lock only while it still holds that id. */
+export function takeLock(path: string): () => void {
+  const lock = `${path}.lock`, id = randomUUID();
   let refusedSince: number | null = null;
   for (;;) {
     try {
-      closeSync(openSync(lock, 'wx'));
+      const fd = openSync(lock, 'wx');
+      try {
+        writeSync(fd, id);
+      } finally {
+        closeSync(fd);
+      }
       break;
     } catch (e) {
       const code = (e as NodeJS.ErrnoException).code;
@@ -78,16 +104,24 @@ function withLock(path: string, fn: () => void): void {
     }
     const age = lockAgeMs(lock);
     if (age !== null && age > LOCK_STALE_MS) {
-      rmSync(lock, { force: true });
+      dropStale(lock, `${lock}.${id}`);
       continue;
     }
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LOCK_POLL_MS);
   }
+  return () => {
+    if (readFileSync(lock, 'utf8') === id) rmSync(lock, { force: true });
+  };
+}
+
+/** Runs `fn` holding `<path>.lock` (`takeLock`). */
+function withLock(path: string, fn: () => void): void {
+  const release = takeLock(path);
   try {
     fn();
   } finally {
     try {
-      rmSync(lock, { force: true });
+      release();
     } catch {
       // fn's result stands: the next writer removes the lock once it is stale.
     }

@@ -29,12 +29,15 @@ export function clearPasted(supportDir: string): void {
 
 /** Twice agentd's expiry of a file scope (`create_scope`'s default `ttl`, 24 h, in
  *  agent/agentd/character_agent/services/workspace.py): a pasted image is read by its path until its scope expires, and the
- *  scope starts when the message is sent, up to a day after the paste. */
+ *  scope starts when the message is sent, when agentd.request sets the file's mtime anew. */
 export const PASTED_KEEP_MS = 48 * 3600 * 1000;
 /** The names `adoptPasted` writes. */
 const PASTED_NAME = new RegExp(`^pasted-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(${[...imageExtensions.values()].join('|')})$`);
+/** The pages that pasted: a draft holds its pasted files by the handles in its page's `picked`. */
+const pastingPages = new Set<PageSession>();
 
-/** Deletes the pasted images in `<supportDir>/pasted` written more than PASTED_KEEP_MS before `now`; nothing else there. */
+/** Deletes the pasted images in `<supportDir>/pasted` written more than PASTED_KEEP_MS before `now`, but none a page still
+ *  holds a handle of; nothing else there. */
 export function dropOldPasted(supportDir: string, now = Date.now()): void {
   const dir = join(supportDir, 'pasted');
   let names: string[];
@@ -43,9 +46,11 @@ export function dropOldPasted(supportDir: string, now = Date.now()): void {
   } catch {
     return;
   }
+  const held = new Set([...pastingPages].flatMap((page) => [...page.picked.values()].map((entry) => entry.path)));
   for (const name of names) {
     if (!PASTED_NAME.test(name)) continue;
     const path = join(dir, name);
+    if (held.has(path)) continue;
     try {
       const s = lstatSync(path);
       if (s.isFile() && now - s.mtimeMs > PASTED_KEEP_MS) rmSync(path, { force: true });
@@ -86,6 +91,7 @@ export async function adoptPasted(items: unknown, page: PageSession, dir: string
   const generation = page.generation, batch = pasteGeneration;
   const files: { path: string; name: string; size: number }[] = [];
   let committed = false;
+  pastingPages.add(page);
   await mkdir(dir, { recursive: true });
   try {
     for (const { type, data } of images) {

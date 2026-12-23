@@ -98,8 +98,8 @@ const JETBRAINS_EXES = ['idea64.exe', 'pycharm64.exe', 'webstorm64.exe', 'goland
 function windowsApp(bundleId: string, env: Readonly<Record<string, string | undefined>> = process.env): WindowsApp | null {
   const { localAppData: local, programFiles: programs } = windowsFolders(env);
   if (bundleId.startsWith('com.jetbrains.')) {
-    // Toolbox installs each IDE in its own folder under Programs.
-    return { name: 'JetBrains', exes: JETBRAINS_EXES, dirs: [win32.join(programs, 'JetBrains'), win32.join(local, 'Programs')] };
+    // Toolbox installs each IDE in its own folder under LocalAppData\Programs, beside other apps: there its exe name finds it.
+    return { name: 'JetBrains', exes: JETBRAINS_EXES, dirs: [win32.join(programs, 'JetBrains')] };
   }
   switch (bundleId) {
     case 'com.microsoft.VSCode':

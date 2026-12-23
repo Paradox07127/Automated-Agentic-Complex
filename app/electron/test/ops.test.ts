@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir, userInfo } from 'node:os';
@@ -20,8 +20,9 @@ import { liveRenderPayload } from '../src/common/camera-model.ts';
 import { sendLiveRender } from '../src/main/renderer/saved.ts';
 import type { HandedItem } from '../src/common/stack-cards.ts';
 import { ORIGIN } from '../src/common/ui.ts';
-import { AgentdClient } from '../src/main/agentd/client.ts';
+import { AgentdClient, NotSentError, TimedOutError } from '../src/main/agentd/client.ts';
 import { DropHandover } from '../src/main/handover/drop.ts';
+import { adoptPasted, dropOldPasted, PASTED_KEEP_MS } from '../src/main/ops/adopt.ts';
 import { approvalDialogs } from '../src/main/ops/agentd.ts';
 import { bundleBuild } from '../src/main/ops/app.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
@@ -751,10 +752,13 @@ test('the native confirmation of a 428 closes, unconfirmed, when agentd retires 
       const sent: string[] = [];
       /** The dialogs up: each one's abort signal and the user's answer. */
       const dialogs: { signal: AbortSignal; answer: (yes: boolean) => void }[] = [];
+      /** What `/feed` brings between agentd's 428 and its arrival in the shell. */
+      let meanwhile: (path: string) => void = () => {};
       const agentd = {
         request: async (_method: string, path: string, _body: unknown, extra: Record<string, string>) => {
           const confirmed = extra['X-Native-Confirmed'] === '1';
           sent.push(`${path}${confirmed ? ' confirmed' : ''}`);
+          if (!confirmed) meanwhile(path);
           const body = confirmed ? { ok: true } : { error: 'confirm_required', confirm: { kind: 'dangerous', summary: 'rm -rf build' } };
           return { status: confirmed ? 200 : 428, body: Buffer.from(JSON.stringify(body)) };
         },
@@ -763,41 +767,69 @@ test('the native confirmation of a 428 closes, unconfirmed, when agentd retires 
         dialogs.push({ signal: signal!, answer: resolve });
         // Worst case: a dialog closed by its signal reads as a yes; Electron's reads as the cancel button.
         signal!.addEventListener('abort', () => resolve(true));
+        if (yesAtOnce) resolve(true);
       }) });
+      let yesAtOnce = false;
       const post = async (path: string, body: Record<string, unknown>) =>
         ((await handle('stack', page0, { op: 'agentd.request', args: ['POST', path, body] }, ops, new PageSession(() => {}))) as
           { ok: true; value: { status: number; error?: { code: string } } }).value;
       const feed = (event: string, data: Record<string, unknown>) => approvalDialogs.receive({ event, id: null, data: JSON.stringify(data) });
-      const card = '/approvals/ab12/decision', call = `/agent/interactions/${'c'.repeat(32)}/answer`;
-      const asks: [string, Record<string, unknown>, string, Record<string, unknown>][] = [
-        [card, { decision: 'allow', generation: 4 }, 'approval', { action: 'retired', request_id: 'ab12' }],
-        [call, { answers: { q: ['allow'] } }, 'agent_interaction', { request_id: 'c'.repeat(32), kind: 'approval', state: 'expired' }],
+      // Each approval has its own id: one that ended stays ended.
+      const n = platform === 'mac' ? 1 : 2;
+      const card = (id: string) => `/approvals/${id}/decision`, call = (id: string) => `/agent/interactions/${id}/answer`;
+      type Event = Record<string, unknown>;
+      const asks: [(id: string) => string, string[], Event, string, Event, Event, Event][] = [
+        [card, ['1', '2', '3', '4'].map((k) => `ab${k}${n}`), { decision: 'allow', generation: 4 }, 'approval',
+          { action: 'retired' }, { action: 'opened' }, { action: 'decided' }],
+        [call, ['c', 'd', 'e', 'b'].map((k) => `${k.repeat(31)}${n}`), { answers: { q: ['allow'] } }, 'agent_interaction',
+          { kind: 'approval', state: 'expired' }, { kind: 'approval', state: 'pending' }, { kind: 'approval', state: 'answered' }],
       ];
-      for (const [path, body, event, gone] of asks) {
+      for (const [route, [id, held, early, elsewhere], body, event, gone, open, decided] of asks) {
+        const path = route(id);
         sent.length = dialogs.length = 0;
         const first = post(path, body), again = post(path, body);
         assert.ok(await until(2, () => sent.length === 2));
         assert.equal(dialogs.length, 1, `${platform} ${path}: a second approve while its dialog is up opens none`);
         assert.equal((await again).error?.code, 'declined');
         feed(event, { ...gone, request_id: 'ffff' });
-        feed('approval', { ...gone, action: 'decided' });
+        feed(event, { ...open, request_id: id });
+        feed('task', { ...gone, request_id: id });
         assert.equal(dialogs[0]!.signal.aborted, false, `${platform} ${path}: another approval or another event closes nothing`);
-        feed(event, gone);
+        feed(event, { ...gone, request_id: id });
         assert.equal(dialogs[0]!.signal.aborted, true, `${platform} ${path}: taken back, its dialog closes`);
         assert.equal((await first).error?.code, 'declined');
         assert.deepEqual(sent, [path, path], `${platform} ${path}: nothing confirmed goes out`);
 
         // Still held, the user's yes goes out confirmed once; then the route may ask again.
+        const heldPath = route(held);
         sent.length = dialogs.length = 0;
-        const yes = post(path, body);
+        const yes = post(heldPath, body);
         assert.ok(await until(2, () => dialogs.length === 1));
         dialogs[0]!.answer(true);
         assert.equal((await yes).status, 200);
-        assert.deepEqual(sent, [path, `${path} confirmed`]);
-        const no = post(path, body);
+        assert.deepEqual(sent, [heldPath, `${heldPath} confirmed`]);
+        const no = post(heldPath, body);
         assert.ok(await until(2, () => dialogs.length === 2));
         dialogs[1]!.answer(false);
         assert.equal((await no).error?.code, 'declined');
+
+        // Ended, an approval asks no more (a dialog would get a yes at once): one taken back before, one that ended before
+        // its 428 arrived.
+        sent.length = dialogs.length = 0;
+        yesAtOnce = true;
+        assert.equal((await post(path, body)).error?.code, 'declined');
+        meanwhile = (p) => { if (p === route(early)) feed(event, { ...decided, request_id: early }); };
+        assert.equal((await post(route(early), body)).error?.code, 'declined');
+        [meanwhile, yesAtOnce] = [() => {}, false];
+        assert.deepEqual([dialogs.length, sent], [0, [path, route(early)]], `${platform} ${path}: no dialog, nothing confirmed`);
+
+        // Decided elsewhere (the main window), its dialog closes.
+        const later = post(route(elsewhere), body);
+        assert.ok(await until(2, () => dialogs.length === 1));
+        feed(event, { ...decided, request_id: elsewhere });
+        assert.equal(dialogs[0]!.signal.aborted, true, `${platform} ${path}: decided elsewhere, its dialog closes`);
+        assert.equal((await later).error?.code, 'declined');
+        assert.ok(!sent.includes(`${route(elsewhere)} confirmed`));
       }
     }
   } finally {
@@ -1364,6 +1396,48 @@ test('agentd.request preserves picked handle and pasted file on 4xx/5xx errors s
     const second = await send() as { ok: true; value: { status: number } };
     assert.equal(second.value.status, 201);
     assert.ok(!page.picked.has(handleId), 'handle consumed on 2xx');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a pasted image sent long after its paste stays as long after its sending as agentd may read it', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sent-paste-'));
+  try {
+    const agentd = { request: async () => ({ status: 201, body: Buffer.from('{}') }) } as unknown as OpsContext['agentd'];
+    const ops = registry({ ...context(dir), agentd }), page = new PageSession(() => {});
+    const [pasted] = await adoptPasted([{ type: 'image/png', data: new Uint8Array([0x89, 0x50, 0x4e, 0x47]).buffer }], page, join(dir, 'pasted'));
+    const path = page.picked.get(pasted!.handle)!.path, pastedAt = (Date.now() - PASTED_KEEP_MS + 3600_000) / 1000;
+    utimesSync(path, pastedAt, pastedAt);
+    page.picked.set(pasted!.handle, { ...page.picked.get(pasted!.handle)!, purpose: 'session_cwd' });
+    await handle('main', page0, { op: 'agentd.request', args: ['POST', '/sessions', { cwd: { handle: pasted!.handle } }] }, ops, page);
+    dropOldPasted(dir, Date.now() + 2 * 3600_000);
+    assert.ok(existsSync(path), 'kept past 48 h from its paste');
+    dropOldPasted(dir, Date.now() + PASTED_KEEP_MS + 60_000);
+    assert.ok(!existsSync(path), 'gone 48 h after its sending');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('agentd.request keeps a pasted file agentd may have taken (a late answer, a dropped connection); one never sent goes with its ended page', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'late-paste-'));
+  try {
+    let page = new PageSession(() => {}), failure: Error = new Error(''), ended = false;
+    const agentd = { request: async () => {
+      if (ended) page.end();
+      throw failure;
+    } } as unknown as OpsContext['agentd'];
+    const ops = registry({ ...context(dir), agentd });
+    for (const [e, end, kept] of [[new TimedOutError('late'), false, true], [new TimedOutError('late'), true, true],
+      [new Error('socket hang up'), true, true], [new NotSentError('refused'), true, false]] as const) {
+      [page, failure, ended] = [new PageSession(() => {}), e, end];
+      let discarded = false;
+      page.picked.set('pasted-1', { purpose: 'session_cwd', path: join(dir, 'pasted.png'), discard: () => { discarded = true; } });
+      await handle('main', page0, { op: 'agentd.request', args: ['POST', '/sessions', { cwd: { handle: 'pasted-1' } }] }, ops, page);
+      assert.equal(discarded, !kept, `${e.message} ended=${end}`);
+      assert.equal(page.picked.has('pasted-1'), false, 'not the page\'s to send again');
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

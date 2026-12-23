@@ -1,9 +1,9 @@
 // src/common/computer-control.ts: snapshots, what the plug-ins allow and the control host's request checks.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type BlacklistRules, EMPTY_BLACKLIST, parseBlacklist } from '../src/common/attention.ts';
+import { type BlacklistRules, EMPTY_BLACKLIST, parseBlacklist, type RawWindow } from '../src/common/attention.ts';
 import { actParams, chooseApp, ControlError, type ControlReadState, controlRefusal, controlTokenPath, ControlSnapshots, type ControlTarget,
-  decodeApps, helperFailure, observedTree, type RunningApp, SNAPSHOT } from '../src/common/computer-control.ts';
+  decodeApps, helperFailure, lookalikes, observedTree, type RunningApp, SNAPSHOT } from '../src/common/computer-control.ts';
 import { i18n, tKey } from '../src/common/i18n.ts';
 import ops from '../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
 import { UI_LANGUAGES } from '../../../protocol/i18n/language.mts';
@@ -82,6 +82,35 @@ test('chooseApp on Windows: the exe name in any case, a packaged app\'s too, or 
   for (const named of ['notepad', 'pad.exe', 'Notepad.ex', 'Microsoft.WindowsNotepad', '记事', 'code', 'Visual Studio', 'studio code']) {
     assert.equal(code(() => chooseApp(apps, null, named, [])), 'target_ambiguous', named);
   }
+  // A windowless plain notepad.exe beside the packaged Notepad's window: either spelling finds the window.
+  const background = [...apps, ...decodeApps({ apps: [{ pid: 6, name: 'notepad', app_id: 'notepad.exe', path: 'C:\\Windows\\notepad.exe' }] })];
+  for (const named of ['notepad.exe', 'Notepad.exe']) assert.equal(chooseApp(background, null, named, []).pid, 1, named);
+  assert.equal(chooseApp(background, 6, 'notepad.exe', []).pid, 6, 'by its pid');
+});
+
+test('lookalikes: windows of one app with the same title, an empty one, or one unreadable on either side; distinct titles are told apart', () => {
+  const win = (windowId: number, pid: number, title: string | null, appId: string | null = 'com.apple.TextEdit'): RawWindow =>
+    ({ windowId, pid, bounds: { x: 0, y: 0, width: 10, height: 10 }, title, appName: null, appId });
+  const ids = (listed: RawWindow[], id: number) => lookalikes(listed, id).map((w) => w.windowId);
+  assert.deepEqual(ids([win(1, 7, 'a.txt')], 1), [], 'the app\'s only window');
+  assert.deepEqual(ids([win(1, 7, 'a.txt'), win(2, 7, 'b.txt'), win(3, 9, 'c.txt')], 1), [], 'titles that differ');
+  assert.deepEqual(ids([win(1, 7, 'a.txt'), win(2, 8, 'a.txt'), win(3, 9, 'a.txt', 'com.other')], 1), [2]);
+  assert.deepEqual(ids([win(1, 7, ''), win(2, 7, ''), win(3, 7, 'b.txt')], 1), [2], 'two untitled windows');
+  assert.deepEqual(ids([win(1, 7, null), win(2, 8, null)], 1), [2], 'titles unreadable (no Screen Recording)');
+  assert.deepEqual(ids([win(1, 7, 'a.txt'), win(2, 8, null)], 1), [2]);
+  assert.deepEqual(ids([win(1, 7, null), win(2, 8, 'b.txt')], 1), [2]);
+  assert.deepEqual(ids([win(1, 7, '', null), win(2, 7, '', null), win(3, 8, '', null)], 1), [2], 'no app id: by its process');
+});
+
+test('controlRefusal: a packaged app whose exe is a browser\'s needs the browser driver as the plain browser does; another packaged app does not', () => {
+  const [packaged, plain, other] = decodeApps({ apps: [
+    { pid: 1, name: 'Chrome', app_id: 'Google.ChromeStore_abc!App', path: 'C:\\Program Files\\WindowsApps\\Google.Chrome\\chrome.exe', regular: true },
+    { pid: 2, name: 'Chrome', app_id: 'chrome.exe', path: 'C:\\Chrome\\chrome.exe', regular: true },
+    { pid: 3, name: '记事本', app_id: 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App', path: 'C:\\Program Files\\WindowsApps\\Notepad\\Notepad.exe' },
+  ] });
+  const open = parseBlacklist({ mode: 'deny' });
+  for (const app of [packaged!, plain!]) assert.equal(titleRefusal(app, 'news', open, [])?.code, 'browser_driver_required', app.appId);
+  assert.equal(titleRefusal(other!, 'notes.txt', open, []), null);
 });
 
 const readState = (rules: BlacklistRules, ownPids: number[]): ControlReadState =>
