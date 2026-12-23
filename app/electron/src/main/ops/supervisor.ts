@@ -7,6 +7,7 @@ import type { SlotState } from '../../common/runtime.ts';
 import type { Ops, OpsContext } from './context.ts';
 import type { HelperResults } from '../helper/ops.generated.ts';
 import { SERVICE_IDS, type ServiceId } from '../../../../../protocol/ui-bridge/shell.mts';
+import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 
 /** `restart` runs at once; `restartSoon` runs it once calls to `restartSoon` pause for `ms`. A `restart` drops a pending
  *  `restartSoon`, so a page's saves and its 立即重启后台 restart agentd once. One per app: every window's saves share it.
@@ -142,8 +143,12 @@ export class ProcessHistory {
 export function supervisorOps(ctx: OpsContext): Ops {
   const history = ctx.processHistory;
   return {
-    'supervisor.state': async () => Object.fromEntries((await supervised(ctx)).map(([child, state, pid]) =>
-      [child, { ...processState(state, pid, history.current(child, pid)), history: history.of(child) }])),
+    // `{ history: false }`: a page that has the readings already polls without them.
+    'supervisor.state': async ([options]) => {
+      const readings = asObject(options)?.history !== false;
+      return Object.fromEntries((await supervised(ctx)).map(([child, state, pid]) =>
+        [child, { ...processState(state, pid, history.current(child, pid)), ...(readings && { history: history.of(child) }) }]));
+    },
     'supervisor.usage': () => history.read(ctx),
     'supervisor.restart': ([target]) => {
       if (target !== 'agentd' && target !== 'avatar' && target !== 'all') throw new BridgeFailure('invalid_args', 'supervisor target');

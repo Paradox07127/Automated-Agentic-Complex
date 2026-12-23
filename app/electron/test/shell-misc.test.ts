@@ -103,3 +103,34 @@ test('a non-user/non-fullscreen hide expires after 30 minutes with hide_expired;
   v.set(true, 'user');
   assert.equal(timers[1]!.cancelled, true);
 });
+
+test('supervisor.state that asks for no readings leaves out the 30 minutes of them and nothing else; a read without arguments still has them', async () => {
+  const realNow = Date.now;
+  let now = realNow(), n = 0;
+  Date.now = () => now;
+  try {
+    const history = new ProcessHistory();
+    const usage = (pid: number) => ({ pid, root_pid: pid, parent_pid: 1, name: 'p', cpu_time_ns: n * 1e9, memory_bytes: 2 ** 20, gpu_percent: null, gpu_memory_bytes: null });
+    const ctx = { processHistory: history, supervisor: { state: () => ({ kind: 'running' }), pid: () => 123, avatar: () => ({ kind: 'running' }),
+      avatarPid: () => 124, restart() {} }, voicePids: async () => ({ server: 456, sidecar: 457 }),
+      helper: { request: async () => ({ ok: true, result: { at_ns: ++n * 1e10, cpu_total_ns: n * 8e10, gpu: null, usage: [process.pid, 123, 124, 456, 457].map(usage) } }) },
+    } as unknown as OpsContext;
+    // A diag page open half an hour: one reading every 10 s.
+    for (let i = 0; i < 180; i += 1) {
+      await history.read(ctx);
+      now += 10_000;
+    }
+    const ops = supervisorOps(ctx);
+    const read = async (args: unknown[]) => (await ops['supervisor.state']!(args, undefined as never)) as Record<string, Record<string, unknown>>;
+    const full = await read([]), lean = await read([{ history: false }]);
+    assert.deepEqual(Object.keys(lean), ['agentd', 'avatar', 'voice', 'voiceText']);
+    for (const [child, row] of Object.entries(full)) {
+      assert.equal((row.history as unknown[]).length, 179, child);
+      const { history: _readings, ...rest } = row;
+      assert.deepEqual(lean[child], rest, child);
+    }
+    assert.deepEqual(await read([{ history: true }]), full);
+  } finally {
+    Date.now = realNow;
+  }
+});

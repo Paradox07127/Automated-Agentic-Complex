@@ -485,6 +485,8 @@ test('character.importPackage install: the chosen candidates in turn as 第 i/N 
       ? { last: '', status: 2, stderr: 'pack_rejected: host: FAIL exit 78\n' } : { last: '{}', status: 0, stderr: '' });
     f.picks = [[b.dir, b.x, b.notes]];
     const { token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
+    // The package panel opens in 下载, on both systems, not where another panel was last.
+    assert.deepEqual(f.asked.map((a) => [a.extensions, a.fromDownloads]), [[['acchar'], true]]);
     await f.call('character.onImport', 1);
     f.tools.length = 0;
     f.calls.length = 0;

@@ -314,6 +314,32 @@ test('The wheel a held right press opened gets its moves and release in its page
   h.done();
 });
 
+test('hover buttons opened twice beside her on the left keep that side once placed, so a later open and close goes out once each', async () => {
+  let x = 0;
+  // Her body at the right edge: the hover buttons sit on her left.
+  const o = { hovered: true, body: { x: 1300, y: 100, w: 200, h: 400 }, mouse: () => ({ x: (x += 1), y: 300 }) };
+  const h = setup(['--no-attention'], o);
+  h.desktop.start();
+  const states = h.watchState() as { dock: { open: boolean; side: string } }[];
+  const docks = () => states.map((s) => `${s.dock.open ? 'open' : 'closed'} ${s.dock.side}`);
+  for (let round = 0; round < 2; round += 1) {
+    o.hovered = true;
+    assert.ok(await until(5, () => states.at(-1)?.dock.open === true));
+    h.call('/dock', 'window.setContentSize', [{ width: 120, height: 160 }]);
+    h.call('/dock', 'window.setInteractiveRegions', [[{ x: 0, y: 0, width: 120, height: 160 }]]);
+    await until(0.3, () => false);
+    o.hovered = false;
+    o.mouse = () => ({ x: 0, y: 0 });
+    assert.ok(await until(5, () => states.at(-1)?.dock.open === false));
+    h.call('/dock', 'window.close', []);
+    await until(0.3, () => false);
+    o.mouse = () => ({ x: (x += 1), y: 300 });
+  }
+  // Only the first open, before any placement, goes out on the right first.
+  assert.deepEqual(docks(), ['closed right', 'open right', 'open left', 'closed left', 'open left', 'closed left']);
+  h.done();
+});
+
 test('说话 on the hover buttons runs the push-to-talk port and keeps them while it records', async () => {
   const phases: string[] = [];
   const h = setup(['--no-attention'], { hovered: true, talk: (phase) => phases.push(phase) });

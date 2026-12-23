@@ -191,6 +191,8 @@ export class DesktopAssembly {
   private talking = false;
   /** The `dock` last sent. */
   private dockSent = '';
+  /** The hover buttons' side at their last placement: they reopen there before the follower places them again. */
+  private dockSide: DockView['side'] = 'right';
   /** `holdsWalks` as `dockChanged` last heard it. */
   private dockHeard = false;
   /** The 通讯窗 fact agentd last got: open and on which side of her; null before the first open settles a side. */
@@ -672,7 +674,8 @@ export class DesktopAssembly {
 
   private dockView(body: Rect | null): DockView {
     const side = this.follow.placedCard('dock')?.side;
-    return { open: dockOpen(this.dock), ...(this.talking && { talking: true }), side: side === 'left' || side === 'above' || side === 'split' ? side : 'right',
+    if (side) this.dockSide = side === 'left' || side === 'above' || side === 'split' ? side : 'right';
+    return { open: dockOpen(this.dock), ...(this.talking && { talking: true }), side: this.dockSide,
       compact: !!body && body.h < COMPACT_HEIGHT * this.unitAt({ x: body.x + body.w / 2, y: body.y }) };
   }
 

@@ -70,17 +70,19 @@ export interface ImportPicker {
   files(o: { title: string; message: string; extensions: string[]; multiple: boolean }): Promise<string[]>;
   /** The chosen folder; null when cancelled. */
   folder(o: { title: string; message: string }): Promise<string | null>;
-  /** Files, folders or both where one panel takes both, else files or a folder as `folder` says; empty when cancelled. */
-  filesOrFolder(o: { title: string; message: string; extensions: string[]; folder: boolean }): Promise<string[]>;
+  /** Files, folders or both where one panel takes both, else files or a folder as `folder` says; empty when cancelled.
+   *  `fromDownloads`: the panel opens in the user's 下载 folder. */
+  filesOrFolder(o: { title: string; message: string; extensions: string[]; folder: boolean; fromDownloads?: boolean }): Promise<string[]>;
   /** The file to write, `name` suggested and ending in one of `extensions`; null when cancelled. */
   saveAs(o: { title: string; name: string; extensions: string[] }): Promise<string | null>;
 }
 
 /** Electron's open panel, on the focused window when there is one. */
 async function openPanel(title: string, message: string, properties: ('openFile' | 'openDirectory' | 'multiSelections')[],
-  extensions?: string[]): Promise<string[]> {
-  const { BrowserWindow, dialog } = await import('electron');
-  const options = { title, message, properties, filters: extensions && [fileFilter(title, extensions)] };
+  extensions?: string[], fromDownloads = false): Promise<string[]> {
+  const { app, BrowserWindow, dialog } = await import('electron');
+  const options = { title, message, properties, filters: extensions && [fileFilter(title, extensions)],
+    ...(fromDownloads && { defaultPath: app.getPath('downloads') }) };
   const window = BrowserWindow.getFocusedWindow();
   const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
   return result.canceled ? [] : result.filePaths;
@@ -89,7 +91,7 @@ async function openPanel(title: string, message: string, properties: ('openFile'
 const electronPicker: ImportPicker = {
   files: (o) => openPanel(o.title, o.message, o.multiple ? ['openFile', 'multiSelections'] : ['openFile'], o.extensions),
   folder: async (o) => (await openPanel(o.title, o.message, ['openDirectory']))[0] ?? null,
-  filesOrFolder: (o) => openPanel(o.title, o.message, filesOrFolderProperties(o.folder), o.extensions),
+  filesOrFolder: (o) => openPanel(o.title, o.message, filesOrFolderProperties(o.folder), o.extensions, o.fromDownloads),
   saveAs: async (o) => {
     const { BrowserWindow, dialog } = await import('electron');
     // With a filter the panel appends the extension before it asks about overwriting, on macOS and Windows alike.
@@ -823,7 +825,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     const paths = await picker.filesOrFolder({ title: i18n.t('appMain:character.importPacks'),
       message: i18n.t('appMain:character.importPacksMessage'),
       extensions: ['acchar'],
-      folder });
+      folder, fromDownloads: true });
     if (signal.aborted || paths.length === 0) return { ok: false, reason: 'cancelled' };
     try {
       // character_tool finds the packages in a picked folder.

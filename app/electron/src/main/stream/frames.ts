@@ -225,6 +225,19 @@ function motionWindowId(id: string): number | null {
   return Number.isSafeInteger(n) ? n : null;
 }
 
+/** The titles of her own windows on both systems: the main window and her figure, and the desktop panels' page. */
+const OWN_TITLES = new Set(['Agentic Complex', 'Agentic Complex Stack']);
+
+/** `sources` in their order without the app's own windows: those whose window number is in `own` (`getMediaSourceId`'s and
+ *  her figure's), and any the numbers miss that bear one of her windows' titles. */
+export function withoutOwnWindows<T extends { id: string; name: string }>(sources: readonly T[], own: readonly string[]): T[] {
+  const ids = new Set(own.map(motionWindowId));
+  return sources.filter(s => {
+    const n = motionWindowId(s.id);
+    return n === null || (!ids.has(n) && !OWN_TITLES.has(s.name));
+  });
+}
+
 /** The rects of `rects` that show on `tile`. */
 function on(rects: Rect[] | undefined, tile: Rect) {
   return rects?.filter(r => overlaps(r, tile));

@@ -66,7 +66,7 @@ import {
   configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, loadConfig, quitAfterFromArgs, supportDirOf,
 } from './config.ts';
 import { agentdPost, lookReceipt, shellContext } from './context/shell.ts';
-import { FrameHub, focusClear } from './stream/frames.ts';
+import { FrameHub, focusClear, withoutOwnWindows } from './stream/frames.ts';
 import { HelperDisplays } from './stream/helper-displays.ts';
 import { cursorScreen, displays, ScreenReader } from './stream/media.ts';
 import { collaborationEntry, type Scope } from './stream/entry.ts';
@@ -1445,9 +1445,10 @@ function opsContext(surface: Surface): OpsContext {
           thumbnailSize: { width: 240, height: 150 },
           fetchWindowIcons: false,
         });
+        const avatarWindow = hostLink?.avatarWindowNumber;
+        const own = [...BrowserWindow.getAllWindows().map((w) => w.getMediaSourceId()), ...(avatarWindow != null ? [`window:${avatarWindow}:0`] : [])];
         const choices = await frames.filterMotionSources(
-          sources
-            .filter((s) => !s.id.startsWith('window:') || s.name !== 'Agentic Complex')
+          withoutOwnWindows(sources, own)
             .map((s) => ({
               id: s.id,
               name: s.name || s.id,

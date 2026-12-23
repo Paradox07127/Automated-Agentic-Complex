@@ -771,8 +771,10 @@ export class LiveStream {
   private async openStream(target: Target): Promise<void> {
     const generation = ++this.generation;
     if (this.video) {
-      this.decoder?.close();
+      // The new decoder ticket first: closing the old one alone would close the decoder window before it opens again.
+      const old = this.decoder;
       this.decoder = this.ports.frames?.windowVideo() ?? null;
+      old?.close();
     }
     // The system shows our capture as recording from its start.
     this.holdCapture(true);

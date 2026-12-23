@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { type AttentionSample, parseBlacklist } from '../src/common/attention.ts';
 import type { FakeAnswer } from './fake-helper.ts';
 import { LiveStream, type LiveStreamPorts } from '../src/main/stream/live.ts';
-import type { DesktopFrame } from '../src/main/stream/frames.ts';
+import { type DesktopFrame, FrameHub } from '../src/main/stream/frames.ts';
 import { settle } from './wait.ts';
 
 const OWN = 4000;
@@ -786,4 +786,22 @@ test('an end the bar could not deliver stops the desktop share here and asks age
   assert.equal(stream.status().receiving, false);
   assert.match(ended(h)[0], /^collaboration ended: cause=panel_end_failed /);
   stream.agentd(false);
+});
+
+test('a one-window video collaboration that follows the front window to another keeps the one decoder window', async () => {
+  /** `built`: decoder windows the reader made, each on a `sources` after a `dispose` or the first. */
+  const reader = { alive: false, built: 0, disposed: 0 };
+  const hub = new FrameHub({ reader: {
+    sources: async () => { if (!reader.alive) reader.built++; reader.alive = true; },
+    read: async () => ({ data: 'DECODED', width: 4, height: 3, at: 0, change: 1 }),
+    dispose: () => { reader.alive = false; reader.disposed++; },
+  } } as unknown as ConstructorParameters<typeof FrameHub>[0]);
+  const { h, stream } = await streaming({ state: { ...ON, video: true }, frames: hub });
+  stream.sampled(sample(641));
+  await settle(5);
+  assert.deepEqual(h.calls.filter(([op]) => op === 'stream.start').map(([, p]) => p.window_id), [640, 641]);
+  assert.deepEqual([reader.built, reader.disposed], [1, 0]);
+  stream.agentd(false);
+  await settle(5);
+  assert.equal(reader.disposed, 1, 'the end of the collaboration still closes it');
 });
