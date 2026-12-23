@@ -42,8 +42,8 @@
   "test": 228
  },
  "tools": {
-  "product": 11774,
-  "test": 4344
+  "product": 11778,
+  "test": 4346
  },
  "voice": {
   "product": 3947,
@@ -266,6 +266,20 @@
    "from": 18489,
    "to": 18501,
    "why": "The Windows tray icon keeps its size with a state mark"
+  },
+  {
+   "area": "tools",
+   "kind": "product",
+   "from": 11774,
+   "to": 11778,
+   "why": "The symbols that read a Windows build's crash dumps are kept beside its releases"
+  },
+  {
+   "area": "tools",
+   "kind": "test",
+   "from": 4344,
+   "to": 4346,
+   "why": "The symbols that read a Windows build's crash dumps are kept beside its releases"
   }
  ]
 }

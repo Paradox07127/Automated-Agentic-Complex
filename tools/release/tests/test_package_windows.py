@@ -145,6 +145,7 @@ class PackageWindowsTests(unittest.TestCase):
 
     def test_the_portable_directory_has_the_shell_helper_renderer_and_components_in_place(self):
         props, game_ui = card_table_inputs(self.root)
+        (self.renderer / 'efw.pdb').write_bytes(b'pdb')
         receipt = self.stage(props=props, game_ui=game_ui)
         package = self.output / 'Agentic Complex'
         check_card_table(self, package / 'resources/components', check_downloads(self, self.output, package / 'resources'))
@@ -158,6 +159,7 @@ class PackageWindowsTests(unittest.TestCase):
                      'resources/components/agentd/payload/browser/native_host.py',
                      *('resources/components/agentd/payload/tools/' + tool for tool in ('music-decode.exe', 'image-decode.dll', 'fbx-model.exe'))):
             self.assertTrue((package / name).is_file(), name)
+        self.assertEqual([p.relative_to(self.output).as_posix() for p in self.output.rglob('*.pdb')], ['symbols/efw.pdb'])
 
     def test_an_existing_output_or_a_renderer_without_shaders_is_refused(self):
         self.output.mkdir()

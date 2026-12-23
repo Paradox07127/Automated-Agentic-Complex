@@ -223,7 +223,7 @@ def check_runtime_python(python, imports, *sites):
 def stage(*, library, python, harness_runtime, web_dist, electron_runtime, electron_dir, helper, renderer,
           fbx_tool, music_tool, lzfse_lib, image_lib, fbx_model_tool, output, build_version, vpk, profile, product_name=None, app_version=None,
           ui_art=None, channel='stable', game_ui=None, props=None):
-    """Write output/Agentic Complex/, vpk pack it into output/releases/ and
+    """Write output/Agentic Complex/ and output/symbols/, vpk pack the first into output/releases/ and
     return the receipt: its path, file count, bytes, the fuses and the exe's resources read back per exe, the UI art shipped,
     contents(), the entries of output/components, the release version and files."""
     output = Path(output).resolve()
@@ -254,6 +254,10 @@ def stage(*, library, python, harness_runtime, web_dist, electron_runtime, elect
             (host / NOTIFICATION_ICON).write_bytes(art_icon[max(art_icon)])
             host_paths.append(NOTIFICATION_ICON)
         renderer_paths = stage_renderer(component_stage / 'renderer/payload', renderer)
+        # What reads the crash dumps of this build's exes; not shipped.
+        (output / 'symbols').mkdir()
+        for pdb in (Path(helper).with_suffix('.pdb'), Path(renderer, RENDERER).with_suffix('.pdb')):
+            if pdb.is_file(): shutil.copy2(pdb, output / 'symbols')
         # Before the fuses: the resource update rewrites the exe.
         branding = {path.name: brand(path, ui_art, product_name, app_version, build_version)
                     for path in (host / EXECUTABLE, host / BIN / HELPER, component_stage / 'renderer/payload' / RENDERER)}
