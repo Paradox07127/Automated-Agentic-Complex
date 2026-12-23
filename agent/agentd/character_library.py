@@ -809,7 +809,8 @@ class Library:
         # replace: the installed package of the same ID gives way to this one, whatever its version; without it that ID is refused.
         # model: the directory model_tool made with this package; the library keeps a copy as its imports/model, both or neither.
         # expect: the ID the user confirmed; a source that names another is refused.
-        # Returns the catalog snapshot and the names of the replaced package's imports that could not be carried to this one.
+        # Returns the catalog snapshot, the names of the replaced package's imports that could not be carried to this one and
+        # the number of its chain edits that could not.
         progress = progress or (lambda stage, fraction: None)
         source = Path(source)
         need(source.is_file() and source.suffix.lower() == SUFFIX, "unsupported_package_file")
@@ -836,7 +837,7 @@ class Library:
             _check_aliases(old + [package])
             _check_scene(old, package)
             if current is not None:
-                if not replace and filecmp.cmp(current.path, source, shallow=False): return before, []
+                if not replace and filecmp.cmp(current.path, source, shallow=False): return before, [], 0
                 need(replace or current.version != package.version, "same_version_different_content")
                 need(replace, "character_installed_requires_replace")
             if damaged is not None:
@@ -850,7 +851,7 @@ class Library:
             # The installed entry fences off old cleanup even if its receipt cannot be discarded here.
             with suppress(OSError):
                 self.discard_uninstall(package.id)
-            failures = []
+            failures, chains_left = [], 0
             try:
                 # The overlay is per version: another version's is rebuilt from the import records and the chain edits.
                 rebuilt = current is not None and current.version != installed.version
@@ -860,7 +861,7 @@ class Library:
                     work = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=self.root / "user"))
                     try:
                         if imported: failures = reapply(self, installed, current, work)
-                        if chained: carry_chains(self, current, work / "chains")
+                        if chained: chains_left = carry_chains(self, current, work / "chains")
                     finally: shutil.rmtree(work, ignore_errors=True)
                     snapshot = self.snapshot()
                 elif unbuilt: failures = self._not_carried_over(package.id)
@@ -874,7 +875,7 @@ class Library:
             self._prune_locked(lambda line: None)
         index = self.import_index(package.id, "outfit")
         outfits = {entry["appearance"]: entry["name"] for entry in read_json(index)["imports"]} if failures and index.exists() else {}
-        return snapshot, [outfits.get(record, record) if kind == "outfit" else record["title"] for (kind, record), _ in failures]
+        return snapshot, [outfits.get(record, record) if kind == "outfit" else record["title"] for (kind, record), _ in failures], chains_left
 
     @contextmanager
     def _model_undone(self, kept):
@@ -1175,7 +1176,7 @@ def reapply(target, base, previous, work):
 def carry_chains(target, previous, stage):
     """Publish the overlay of the package installed in target in place of previous with the CHAIN_LINKS previous's overlay
     changed set again, as motion_tool chain sets them, built in the new directory stage. An edit the new package refuses by
-    itself (a clip it lacks) is left out; a refusal of their chains leaves them all out."""
+    itself (a clip it lacks) is left out; a refusal of their chains leaves them all out. Returns how many edits were left out."""
     import motion_tool
     chain_edit = motion_tool.motion_import(".chain_edit")
     rows, shipped = read_json(previous.root / MOTION_MAP)["clips"], previous.shipped(MOTION_MAP)["clips"]
@@ -1197,6 +1198,7 @@ def carry_chains(target, previous, stage):
     if carried: target.publish_overlay(base.id, stage, built_from=base.key_text)
     left = sorted({edit["clip"] for edit in edits if edit not in carried})
     if left: print("%s: chain edits of %s not carried over" % (base.id, ", ".join(left)), file=sys.stderr)
+    return len(edits) - len(carried)
 
 
 def without_voice_model(package):

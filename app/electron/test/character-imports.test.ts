@@ -515,18 +515,18 @@ test('character.importPackage install: the chosen candidates in turn as 第 i/N 
   }
 });
 
-test('character.importPackage install: an installed package names the imports of the replaced one it could not take', async () => {
+test('character.importPackage install: an installed package names the imports of the replaced one it could not take and counts its chain edits', async () => {
   const f = fixture();
   try {
     const b = batch(f);
     f.tool = (_script, args) => (args[0] === 'check' ? b.check()
-      : { last: JSON.stringify({ revision: 1, ids: ['si'], not_carried_over: ['雨衣', '跳舞'] }), status: 0, stderr: '' });
+      : { last: JSON.stringify({ revision: 1, ids: ['si'], not_carried_over: ['雨衣', '跳舞'], chain_edits_not_carried_over: 2 }), status: 0, stderr: '' });
     f.picks = [[b.dir, b.x, b.notes]];
     const { token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
     const reply = await f.call('character.importPackage', { step: 'install', token, items: [{ index: 1, replace: true }] }) as
-      { results: { id: string | null; outcome: string; notCarriedOver?: string[] }[] };
+      { results: { id: string | null; outcome: string; notCarriedOver?: string[]; chainEditsNotCarriedOver?: number }[] };
     assert.deepEqual(reply.results.find((r) => r.id === 'si'),
-      { index: 1, source: b.sources[1], name: '斯', id: 'si', outcome: 'installed', notCarriedOver: ['雨衣', '跳舞'] });
+      { index: 1, source: b.sources[1], name: '斯', id: 'si', outcome: 'installed', notCarriedOver: ['雨衣', '跳舞'], chainEditsNotCarriedOver: 2 });
   } finally {
     await f.done();
   }
@@ -1318,7 +1318,7 @@ test('character.import holds the switch only to install the converted package, w
       if (args[0] === 'install') {
         installing.resolve();
         await install.promise;
-        return done({ revision: 2, ids: ['si'], not_carried_over: ['挥手'] });
+        return done({ revision: 2, ids: ['si'], not_carried_over: ['挥手'], chain_edits_not_carried_over: 0 });
       }
       converted.resolve();
       return done({ ok: true, character: 'si', name: 'Box', version: '1.0.1', base: 'cedar', package: arg(args, '--out'),
@@ -1340,7 +1340,8 @@ test('character.import holds the switch only to install the converted package, w
     assert.deepEqual(made.slice(0, 5), ['model_tool.py', 'rebuild', 'si', '--library', LIBRARY(f)]);
     assert.deepEqual(installed, ['character_tool.py', 'install', arg(made, '--out'), '--library', LIBRARY(f), '--model', join(arg(made, '--scratch'), 'model'), '--replace']);
     install.resolve();
-    assert.deepEqual(await start, { ok: true, id: 'si', name: 'Box', leftOut: [], notCarriedOver: ['挥手'] });
+    assert.deepEqual(await start, { ok: true, id: 'si', name: 'Box', leftOut: [], notCarriedOver: ['挥手'], chainEditsNotCarriedOver: 0 },
+      'none left out is said, not omitted');
     assert.deepEqual([f.calls.filter((c) => c.startsWith('restartAvatar')), f.rosters, f.switcher.held, readdirSync(MODELS(f))],
       [['restartAvatar held=true'], 1, false, []]);
   } finally {

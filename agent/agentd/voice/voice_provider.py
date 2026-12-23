@@ -498,8 +498,8 @@ class EngineVoice(VoiceProvider):
         return base.name
 
     def _on_base(self):
-        """Folds the base model's download into the state, warming the engine once it is ready. The base is read under
-        the state's lock, so of changes reported from two threads at once the later one lands last."""
+        """Folds the base model's download into the state, warming and probing the engine once it is ready. The base is
+        read under the state's lock, so of changes reported from two threads at once the later one lands last."""
         seen = []
 
         def fold(s, now):
@@ -517,6 +517,7 @@ class EngineVoice(VoiceProvider):
         self._apply(fold)
         if seen == ["ready"]:
             self.warm()
+            self.probe()
         elif seen == ["absent"]:  # a cancelled download
             self._base_name()
 

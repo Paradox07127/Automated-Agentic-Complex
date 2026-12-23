@@ -254,8 +254,9 @@ class MakeLocalProviderTest(unittest.TestCase):
                 voice.retry_base()
                 support.until(self, lambda: voice.state().reason == "base_downloading")
                 self.assertEqual(voice.processes.starts, 0)
-                base.now = State("ready")
-                support.until(self, lambda: voice.processes.starts == 1)
+                with mock.patch.object(GsvCppEngine, "health", return_value=(True, None)):
+                    base.now = State("ready")
+                    support.until(self, lambda: voice.state().state == "ready")
                 self.assertEqual(voice.processes.starts, 1)
                 support.until(self, lambda: self.warm.call_args_list == [mock.call("voice_a", "zh", "aster")])
 

@@ -149,7 +149,7 @@ The Fix column lists the action ids the interface offers for the code (their lab
 | `unsupported_model` | import | 这个模型文件不能导入 | 看具体原因，修好或换一个模型文件后再导入 | `open_import` |
 | `unsupported_base` | import | 这个角色不能给模型提供动作和光照 | 在「动作和光照取自」里换一个角色 | `open_import` |
 | `missing_base` | import | 给模型提供动作和光照的角色不在角色库里 | 先导入那个角色包，或换一个角色 | `open_import` |
-| `unsupported_archive` | import | 只支持 ZIP 压缩包，或这个 ZIP 已损坏 | 请先解压，再选整个文件夹 | `open_import` |
+| `unsupported_archive` | import | 只支持 ZIP 压缩包，或这个 ZIP 已损坏 | 请先解压，再选整个文件夹；压缩包可能已损坏，请重新下载或重新打包 | `open_import` |
 | `unsupported_texture` | import | 模型的贴图用不了：有一张读不出来、放在模型文件之外，或者贴图加起来太大 | 把贴图转成 PNG 并嵌进模型文件；太大时先缩小或合并贴图，再导入 | `open_import` |
 | `preview_adapter_mismatch` | preview | 实时预览与本窗口不在同一块显卡上，画面无法共享 | 查看日志；在系统图形设置里给 app 指定同一块显卡后重试 | `reveal_logs` |
 | `preview_first_frame_timeout` | preview | 实时预览没有按时送来第一帧画面 | 点击重试 | — |
@@ -170,8 +170,8 @@ The Fix column lists the action ids the interface offers for the code (their lab
 | `op_failed` | shell | 界面要求的一项操作没有完成 | 再试一次；反复出现时复制诊断信息 | `copy_diagnostics` |
 | `host_message_rejected` | shell | 角色画面送来的一项内容 app 认不出，已跳过 | 无需处理；反复出现时复制诊断信息 | `copy_diagnostics` |
 | `page_exception` | shell | 页面出错了，部分内容可能没有显示 | 切到别的页面再回来；反复出现时复制诊断信息 | `copy_diagnostics` |
-| `switch_failed` | shell | 角色没有切换成功 | 看提示里的原因后再切换一次 | `reveal_logs` |
-| `import_failed` | shell | 角色包没有导入成功 | 看提示里的原因，换一个完整的角色包再导入 | `open_import` |
+| `switch_failed` | shell | 角色没有切换成功 | 换回之前的角色，或重新导入这个角色包后再切换 | `reveal_logs` |
+| `import_failed` | shell | 角色包没有导入成功 | 检查文件是否完整后再导入一次；仍失败时打开详情复制诊断信息 | `open_import` |
 | `disk_full` | shell | 磁盘空间不足，这次修改没有保存 | 腾出一些空间后再试 | — |
 | `no_state` | agentd | 后台服务尚未就绪 | 稍后重试 | — |
 | `no_library` | agentd | 后台服务没有角色库 | 导入一个角色包 | `open_import` |
@@ -223,5 +223,5 @@ The Fix column lists the action ids the interface offers for the code (their lab
 | `frame_too_large` | agentd | 这次要传给模型的内容太大，没能送出 | 缩短内容或少带几个文件后再试 | — |
 | `helper_exit` | helper | 系统助手进程意外退出 | 查看日志；app 会自动重启它，一直不好时重新打开 app | `reveal_logs` |
 | `helper_protocol_mismatch` | helper | 系统助手与当前 app 的版本不一致 | 重新安装 app | — |
-| `permission_denied` | helper | 系统没有授予 app 这项操作所需的权限 | 在系统设置里授权后重试 | `open_permissions` |
+| `permission_denied` | helper | 系统没有授予 app 这项操作所需的权限 | 在系统设置里授权后重试；在 Windows 上，如果目标窗口是以管理员身份运行的也会这样，请以管理员身份运行本应用，或换一个窗口 | `open_permissions` |
 <!-- END:error-codes -->

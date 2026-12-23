@@ -66,6 +66,7 @@ const COMPUTER_USE_TITLES: Partial<Record<ComputerUsePhase, string>> = {
   get executing() { return i18n.t('appCommon:stack.computerUse.executing'); },
   get verifying() { return i18n.t('appCommon:stack.computerUse.verifying'); },
   get paused() { return i18n.t('appCommon:stack.computerUse.paused'); },
+  get failed() { return i18n.t('appCommon:stack.computerUse.failed'); },
 };
 const LOOK_LIFE_MS = 2_000;
 const HISTORY_LIMIT = 20;
@@ -261,11 +262,11 @@ export class StackSource implements EventSource {
   }
 
   /** P0 电脑操作 while a session is at work; 收起 only folds it, 停止 is `computerUse.stop`. A refusal in a task that is not
-   *  over (`active`) shows what the host said; between its acts it keeps the last one; any other phase, or null, sends the
-   *  card to history. */
+   *  over (`active`) is titled 操作未完成, its action what the host said; between its acts it keeps the last one; any other
+   *  phase, or null, sends the card to history. */
   setComputerUse(state: ComputerUseActivity | null): void {
     const id = COMPUTER_USE_ID;
-    const title = state && (COMPUTER_USE_TITLES[state.phase] ?? (state.phase === 'failed' && state.active ? state.action : undefined));
+    const title = state && (state.phase === 'failed' && !state.active ? undefined : COMPUTER_USE_TITLES[state.phase]);
     if (!state || title === undefined) {
       if (this.entries.has(id) && !state?.active) {
         this.toHistory(id, this.clock());

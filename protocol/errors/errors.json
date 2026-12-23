@@ -49,7 +49,7 @@
     {"code": "unsupported_model", "component": "import", "user_reason": "这个模型文件不能导入", "user_next": "看具体原因，修好或换一个模型文件后再导入", "severity": "error", "actions": ["open_import"]},
     {"code": "unsupported_base", "component": "import", "user_reason": "这个角色不能给模型提供动作和光照", "user_next": "在「动作和光照取自」里换一个角色", "severity": "error", "actions": ["open_import"]},
     {"code": "missing_base", "component": "import", "user_reason": "给模型提供动作和光照的角色不在角色库里", "user_next": "先导入那个角色包，或换一个角色", "severity": "error", "actions": ["open_import"]},
-    {"code": "unsupported_archive", "component": "import", "user_reason": "只支持 ZIP 压缩包，或这个 ZIP 已损坏", "user_next": "请先解压，再选整个文件夹", "severity": "error", "actions": ["open_import"]},
+    {"code": "unsupported_archive", "component": "import", "user_reason": "只支持 ZIP 压缩包，或这个 ZIP 已损坏", "user_next": "请先解压，再选整个文件夹；压缩包可能已损坏，请重新下载或重新打包", "severity": "error", "actions": ["open_import"]},
     {"code": "unsupported_texture", "component": "import", "user_reason": "模型的贴图用不了：有一张读不出来、放在模型文件之外，或者贴图加起来太大", "user_next": "把贴图转成 PNG 并嵌进模型文件；太大时先缩小或合并贴图，再导入", "severity": "error", "actions": ["open_import"]},
 
     {"code": "preview_adapter_mismatch", "component": "preview", "user_reason": "实时预览与本窗口不在同一块显卡上，画面无法共享", "user_next": "查看日志；在系统图形设置里给 app 指定同一块显卡后重试", "severity": "error", "actions": ["reveal_logs"]},
@@ -72,8 +72,8 @@
     {"code": "op_failed", "component": "shell", "user_reason": "界面要求的一项操作没有完成", "user_next": "再试一次；反复出现时复制诊断信息", "severity": "error", "actions": ["copy_diagnostics"]},
     {"code": "host_message_rejected", "component": "shell", "user_reason": "角色画面送来的一项内容 app 认不出，已跳过", "user_next": "无需处理；反复出现时复制诊断信息", "severity": "warning", "actions": ["copy_diagnostics"]},
     {"code": "page_exception", "component": "shell", "user_reason": "页面出错了，部分内容可能没有显示", "user_next": "切到别的页面再回来；反复出现时复制诊断信息", "severity": "error", "actions": ["copy_diagnostics"]},
-    {"code": "switch_failed", "component": "shell", "user_reason": "角色没有切换成功", "user_next": "看提示里的原因后再切换一次", "severity": "error", "actions": ["reveal_logs"]},
-    {"code": "import_failed", "component": "shell", "user_reason": "角色包没有导入成功", "user_next": "看提示里的原因，换一个完整的角色包再导入", "severity": "error", "actions": ["open_import"]},
+    {"code": "switch_failed", "component": "shell", "user_reason": "角色没有切换成功", "user_next": "换回之前的角色，或重新导入这个角色包后再切换", "severity": "error", "actions": ["reveal_logs"]},
+    {"code": "import_failed", "component": "shell", "user_reason": "角色包没有导入成功", "user_next": "检查文件是否完整后再导入一次；仍失败时打开详情复制诊断信息", "severity": "error", "actions": ["open_import"]},
     {"code": "disk_full", "component": "shell", "user_reason": "磁盘空间不足，这次修改没有保存", "user_next": "腾出一些空间后再试", "severity": "error", "actions": []},
 
     {"code": "no_state", "component": "agentd", "user_reason": "后台服务尚未就绪", "user_next": "稍后重试", "severity": "error", "actions": []},
@@ -127,6 +127,6 @@
 
     {"code": "helper_exit", "component": "helper", "user_reason": "系统助手进程意外退出", "user_next": "查看日志；app 会自动重启它，一直不好时重新打开 app", "severity": "error", "actions": ["reveal_logs"]},
     {"code": "helper_protocol_mismatch", "component": "helper", "user_reason": "系统助手与当前 app 的版本不一致", "user_next": "重新安装 app", "severity": "error", "actions": []},
-    {"code": "permission_denied", "component": "helper", "user_reason": "系统没有授予 app 这项操作所需的权限", "user_next": "在系统设置里授权后重试", "severity": "error", "actions": ["open_permissions"]}
+    {"code": "permission_denied", "component": "helper", "user_reason": "系统没有授予 app 这项操作所需的权限", "user_next": "在系统设置里授权后重试；在 Windows 上，如果目标窗口是以管理员身份运行的也会这样，请以管理员身份运行本应用，或换一个窗口", "severity": "error", "actions": ["open_permissions"]}
   ]
 }

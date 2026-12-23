@@ -3324,7 +3324,7 @@ export interface Resources {
     },
     "unsupported_archive": {
       "reason": "只支持 ZIP 压缩包，或这个 ZIP 已损坏",
-      "next": "请先解压，再选整个文件夹"
+      "next": "请先解压，再选整个文件夹；压缩包可能已损坏，请重新下载或重新打包"
     },
     "unsupported_texture": {
       "reason": "模型的贴图用不了：有一张读不出来、放在模型文件之外，或者贴图加起来太大",
@@ -3408,11 +3408,11 @@ export interface Resources {
     },
     "switch_failed": {
       "reason": "角色没有切换成功",
-      "next": "看提示里的原因后再切换一次"
+      "next": "换回之前的角色，或重新导入这个角色包后再切换"
     },
     "import_failed": {
       "reason": "角色包没有导入成功",
-      "next": "看提示里的原因，换一个完整的角色包再导入"
+      "next": "检查文件是否完整后再导入一次；仍失败时打开详情复制诊断信息"
     },
     "disk_full": {
       "reason": "磁盘空间不足，这次修改没有保存",
@@ -3620,7 +3620,7 @@ export interface Resources {
     },
     "permission_denied": {
       "reason": "系统没有授予 app 这项操作所需的权限",
-      "next": "在系统设置里授权后重试"
+      "next": "在系统设置里授权后重试；在 Windows 上，如果目标窗口是以管理员身份运行的也会这样，请以管理员身份运行本应用，或换一个窗口"
     }
   };
   "features": {

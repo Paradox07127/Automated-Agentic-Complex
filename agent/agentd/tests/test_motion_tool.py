@@ -346,10 +346,11 @@ class MotionToolTests(unittest.TestCase):
                 self.assertEqual(motion_tool.main(), 0)
             # The dance is the shared library's, which mmd-sync bakes into the new version later: the exit to it stays behind.
             with contextlib.redirect_stderr(io.StringIO()) as errors:
-                library.install(pack(newer), replace=True)
+                _, _, chains_left = library.install(pack(newer), replace=True)
         package = library.package("fixture")
         self.assertEqual(package.version, "9.0.0")
         self.assertEqual(errors.getvalue(), "fixture: chain edits of idle not carried over\n")
+        self.assertEqual(chains_left, 1, "the exit to the dance is left out, the hold is carried")
         self.assertEqual(read_json(package.root / MOTION_MAP)["clips"]["idle"], {"hold_seconds": 2.5})
 
     @needs_numpy

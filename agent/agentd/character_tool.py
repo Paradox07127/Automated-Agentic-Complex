@@ -106,9 +106,10 @@ def main():
     try:
         if args.command == "install":
             library = Library(args.library)
-            doc, lost = library.install(args.source, replace=args.replace, repair=args.repair, model=args.model, expect=args.expect,
+            doc, lost, chains_left = library.install(args.source, replace=args.replace, repair=args.repair, model=args.model, expect=args.expect,
                                         progress=lambda stage, fraction: print(json.dumps(dict(event="progress", stage=stage, fraction=fraction)), flush=True))
-            result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]], not_carried_over=lost)
+            result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]], not_carried_over=lost,
+                          chain_edits_not_carried_over=chains_left)
         elif args.command == "compose":
             doc = compose(args.package, args.default, args.output)
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]])

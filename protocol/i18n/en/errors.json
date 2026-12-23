@@ -125,7 +125,7 @@
   },
   "unsupported_archive": {
     "reason": "Only ZIP archives are supported, or this ZIP is damaged",
-    "next": "Unpack it first, then select the whole folder"
+    "next": "Unpack it first, then select the whole folder; the archive may be damaged, so download or pack it again"
   },
   "unsupported_texture": {
     "reason": "The model’s textures can’t be used: one can’t be read, one is outside the model file, or together they are too large",
@@ -209,11 +209,11 @@
   },
   "switch_failed": {
     "reason": "The Operator didn’t switch",
-    "next": "Read the reason in the notice, then switch again"
+    "next": "Switch back to the previous Operator, or import this Operator pack again and then switch"
   },
   "import_failed": {
     "reason": "The Operator pack wasn’t imported",
-    "next": "Read the reason in the notice, then import a complete Operator pack"
+    "next": "Check that the file is complete, then import it again; if it still fails, open the details and copy the diagnostic information"
   },
   "disk_full": {
     "reason": "The disk is full, so this change wasn’t saved",
@@ -421,6 +421,6 @@
   },
   "permission_denied": {
     "reason": "The system hasn’t given the app the permission this action needs",
-    "next": "Allow it in System Settings, then try again"
+    "next": "Allow it in System Settings, then try again; on Windows this also happens when the target window runs as administrator: run this app as administrator, or pick another window"
   }
 }

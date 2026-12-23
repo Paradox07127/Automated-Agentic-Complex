@@ -1,6 +1,7 @@
 // `files.*`: native file pickers whose choice the page holds only as a handle, and
 // saving an agentd export where the user chooses.
 import { randomUUID } from 'node:crypto';
+import { stat } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
@@ -20,10 +21,12 @@ export function filesOps(ctx: OpsContext): Ops {
     }
     const generation = page.generation;
     const path = file ? await ctx.dialog.pickFile(purpose) : await ctx.dialog.pickFolder(purpose);
+    const info = file && path !== null ? await stat(path).catch(() => null) : null;
     if (path === null || generation !== page.generation) return null;
     const handle = randomUUID().toUpperCase();
     page.picked.set(handle, { purpose, path });
-    return { handle, displayName: basename(path) };
+    // A file's size in bytes; null when it cannot be read (removed meanwhile, no permission), never a made-up 0.
+    return file ? { handle, displayName: basename(path), size: info?.size ?? null } : { handle, displayName: basename(path) };
   };
   return {
     'files.pickFile': pick(true),

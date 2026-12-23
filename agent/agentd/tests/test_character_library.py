@@ -271,9 +271,9 @@ class CharacterLibraryTests(unittest.TestCase):
             for appearance in appearances: imported_overlay(package, overlay, appearance)
         library = self.installed_with_an_outfit()
         with mock.patch.object(outfit_tool, "graft", graft):
-            snapshot, lost = library.install(published(self.root / "newer", "1.0.1", "fixture-v2"), replace=True)
+            snapshot, lost, chains_left = library.install(published(self.root / "newer", "1.0.1", "fixture-v2"), replace=True)
         package = library.package("fixture")
-        self.assertEqual((lost, snapshot, package.version), ([], library.snapshot(), "1.0.1"))
+        self.assertEqual((lost, chains_left, snapshot, package.version), ([], 0, library.snapshot(), "1.0.1"))
         self.assertIn("mod_a", [a["id"] for a in read_json(package.root / "presentation.json")["appearances"]])
         self.assertEqual(tree(library.root / "user/fixture"), ["1.0.1", "1.0.1/presentation.json", "imports", "imports/outfit",
                                                                "imports/outfit/imports.json"])

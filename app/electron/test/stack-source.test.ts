@@ -199,7 +199,7 @@ test('computer use is a resident card that folds and goes to history when the se
   assert.equal(h.history.length, 1);
 });
 
-test('a refusal while the task goes on shows what the host said on the computer use card, until the task ends', () => {
+test('a refusal while the task goes on titles the computer use card 操作未完成 with what the host said, until the task ends', () => {
   const h = new Harness();
   h.listen();
   h.source.setComputerUse(panel('executing', { active: true, targetApp: '记事本', action: '正在操作：点击' }));
@@ -207,10 +207,10 @@ test('a refusal while the task goes on shows what the host said on the computer 
   h.now += 1_000;
   const said = '有两个同名窗口，无法确定要操作哪一个，请先选择窗口';
   h.source.setComputerUse(panel('failed', { active: true, targetApp: '记事本', action: said }));
-  assert.deepEqual(h.card('computer-use'), { id: 'computer-use', kind: 'notice', variant: 'computer', title: said, phase: 'failed',
+  assert.deepEqual(h.card('computer-use'), { id: 'computer-use', kind: 'notice', variant: 'computer', title: '操作未完成', phase: 'failed',
     target_app: '记事本', target_title: null, action: said, scopes: [], at });
   h.source.setComputerUse(panel('ready', { active: true }));
-  assert.equal(h.card('computer-use')?.title, said, 'between acts it keeps the refusal');
+  assert.equal(h.card('computer-use')?.action, said, 'between acts it keeps the refusal');
   h.source.setComputerUse(panel('failed', { action: said }));
   assert.equal(h.card('computer-use'), undefined);
   assert.equal(h.history[0]!.title, '电脑操作');

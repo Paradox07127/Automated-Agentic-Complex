@@ -467,9 +467,9 @@ type PackageCandidate = { index: number; source: string; file: string } & ({ id:
 
 /** A candidate after `character.importPackage({step: 'install'})`: `reason` is `not_selected`, `same` or `not_replaced` for a
  *  skipped one, the tool's failure for a failed one. `notCarriedOver` names the imports of the replaced package an installed
- *  one could not take. */
+ *  one could not take, `chainEditsNotCarriedOver` counts its chain edits it could not take. */
 export interface PackageOutcome { index: number; source: string; name: string; id: string | null;
-  outcome: 'installed' | 'skipped' | 'failed'; reason?: string; detail?: string; notCarriedOver?: string[] }
+  outcome: 'installed' | 'skipped' | 'failed'; reason?: string; detail?: string; notCarriedOver?: string[]; chainEditsNotCarriedOver?: number }
 
 /** A model's conversion under way; once `installing` it cannot be cancelled. */
 interface Conversion { task: string; stop: AbortController; installing: boolean; ended: Promise<void> }
@@ -511,6 +511,13 @@ function checkedPackages(line: string): PackageCandidate[] {
 function notCarriedOver(line: string): string[] {
   const names = resultLine(line, 'character_tool').not_carried_over;
   return Array.isArray(names) ? names.filter((name): name is string => typeof name === 'string') : [];
+}
+
+/** How many of the replaced package's chain edits `character_tool install`'s result line says the new one could not take, 0 too;
+ *  nothing when the line does not say. */
+function chainEditsNotCarriedOver(line: string): { chainEditsNotCarriedOver?: number } {
+  const count = resultLine(line, 'character_tool').chain_edits_not_carried_over;
+  return typeof count === 'number' && Number.isInteger(count) && count >= 0 ? { chainEditsNotCarriedOver: count } : {};
 }
 
 /** agentd refused a voice pack, or its result line says it failed: `reason` is the line's `error` or agentd's error code. */
@@ -968,7 +975,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     const run: Conversion = { task, stop: new AbortController(), installing: false, ended };
     converting = run;
     const signal = AbortSignal.any([run.stop.signal, quitting.signal]);
-    let hold: CharacterHold | null = null, lost: string[] = [];
+    let hold: CharacterHold | null = null, lost: string[] = [], chains: { chainEditsNotCarriedOver?: number } = {};
     try {
       const made = await imports(ctx).tracker.run('package', name, (progress) => inScratch(ctx, async (scratch) => {
         const { last, status, stderr } = await ctx.library!.runTool('model_tool.py', convertArgs(library, scratch, join(scratch, 'made.acchar'), base, from),
@@ -994,9 +1001,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           throw new MotionFailureError({ reason: code, detail: detail ?? '' });
         }
         lost = notCarriedOver(reply.last);
+        chains = chainEditsNotCarriedOver(reply.last);
         return model;
       }), () => published({ installed: 1, replaced: 'rebuild' in from ? [from.rebuild] : [], repaired: [], unconfirmed: false, hold }));
-      return { ok: true, id: made.character, name: made.name, leftOut: made.leftOut, ...(lost.length > 0 ? { notCarriedOver: lost } : {}) };
+      return { ok: true, id: made.character, name: made.name, leftOut: made.leftOut, ...(lost.length > 0 ? { notCarriedOver: lost } : {}),
+        ...chains };
     } catch (e) {
       const { reason: code, detail } = motionFailure(e);
       if (code !== 'cancelled' && code !== 'busy') importFailed('rebuild' in from ? from.rebuild : from.source, { code, detail });
@@ -1099,7 +1108,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         else if (step !== 'install') results.push({ ...base, outcome: 'skipped', reason: step! });
         else {
           const i = todo.indexOf(c), replace = c.relation !== 'new';
-          let lost: string[] = [];
+          let lost: string[] = [], chains: { chainEditsNotCarriedOver?: number } = {};
           try {
             await imports(ctx).tracker.run('package', i18n.t('appMain:character.packProgress', { index: i + 1, total: todo.length, name: c.name }), async (progress) => {
               const reply = await ctx.library!.runTool('character_tool.py', ['install', c.source, '--library', library, '--expect', c.id,
@@ -1107,11 +1116,12 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
                 ...(c.relation === 'damaged' ? ['--repair'] : [])], progress, quitting.signal);
               if (reply.status !== 0) throw new ToolError(reply.stderr);
               lost = notCarriedOver(reply.last);
+              chains = chainEditsNotCarriedOver(reply.last);
               installed += 1;
               if (c.relation === 'damaged') { repaired.push(c.id); damaged.delete(c.id); }
               if (replace) replaced.push(c.id);
             }, () => (i === todo.length - 1 ? finish() : Promise.resolve()));
-            results.push({ ...base, outcome: 'installed', ...(lost.length > 0 ? { notCarriedOver: lost } : {}) });
+            results.push({ ...base, outcome: 'installed', ...(lost.length > 0 ? { notCarriedOver: lost } : {}), ...chains });
           } catch (e) {
             if (!(e instanceof ToolError)) results.push({ ...base, outcome: 'failed', reason: errorText(e) });
             else {

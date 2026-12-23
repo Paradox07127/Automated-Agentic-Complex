@@ -398,6 +398,26 @@ test('a picked folder reaches agentd.request only as its handle, once', async ()
   }
 });
 
+test('a picked file answers its size in bytes, null when it cannot be read, so an empty file is not taken for an unreadable one', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'files-'));
+  try {
+    const video = join(dir, 'clip.mp4'), empty = join(dir, 'empty.mp4');
+    writeFileSync(video, Buffer.alloc(1234));
+    writeFileSync(empty, '');
+    const pick = async (path: string) => {
+      const ops = registry(context(dir, { dialog: { pickFile: async () => path, pickFolder: async () => null, saveFile: async () => true } }));
+      const picked = await handle('main', page0, { op: 'files.pickFile', args: [{ purpose: 'mocap_video' }] }, ops, new PageSession(() => {}));
+      assert.ok(picked.ok);
+      return picked.value as { displayName: string; size: number | null };
+    };
+    assert.deepEqual([(await pick(video)).displayName, (await pick(video)).size], ['clip.mp4', 1234]);
+    assert.equal((await pick(empty)).size, 0);
+    assert.equal((await pick(join(dir, 'gone.mp4'))).size, null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a scope reads only what the shell issued: a picked handle or the handle on a native drop card, never a path from the page',
   async () => {
     const dir = mkdtempSync(join(tmpdir(), 'scopes-'));

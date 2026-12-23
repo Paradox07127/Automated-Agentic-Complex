@@ -1,6 +1,7 @@
 """character_tool's command line."""
 import contextlib
 import io
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -29,6 +30,8 @@ class InstallTests(unittest.TestCase):
         reply = tool_command("character_tool.py", "install", source, "--library", library.root, "--replace", "--expect", "fixture")
         self.assertEqual(reply.returncode, 0, reply.stderr)
         self.assertEqual(library.package("fixture").version, "1.1.0")
+        result = json.loads(reply.stdout.splitlines()[-1])
+        self.assertEqual((result["not_carried_over"], result["chain_edits_not_carried_over"]), ([], 0), "none left out is said, not omitted")
 
     def test_install_checks_the_id_of_the_file_it_opens_to_install(self):
         import character_tool

@@ -231,7 +231,7 @@ class ModelToolTests(unittest.TestCase):
         code, failed = self.run_tool("rebuild", "box", "--library", self.library.root, "--scratch", self.scratch, "--out", self.scratch / "made2.acchar")
         self.assertEqual((code, failed["reason"]), (2, "missing_base"))
         again = self.built("rebuild", "box", "--base", "other", out="again.acchar")
-        _, lost = self.library.install(again["package"], replace=True, model=again["model"])
+        _, lost, _ = self.library.install(again["package"], replace=True, model=again["model"])
         package = self.library.package("box")
         self.assertEqual((lost, package.version, package.document["origin"]["base"]), ([], "1.0.1", "other"))
         self.assertIn(action, [row["id"] for row in read_json(package.root / "animation/actions.json")["actions"]])
