@@ -20,6 +20,8 @@ class AcpAgentsTest(unittest.TestCase):
                          {"permission": {"*": "deny", "agentic_complex_*": "allow"}})
         claude = {"id": "claude-acp", "command": ["/bin/claude-agent-acp"]}
         # No built-in tool: Claude Code runs its read-only ones without asking, so a refused permission cannot stop them.
+        for native in (True, False):
+            self.assertEqual(acp_agents.launch(claude, native)[1]["CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT"], "0")
         self.assertEqual(acp_agents.launch(claude, False)[2:], ({"claudeCode": {"options": {"settingSources": [], "tools": []}}}, "default"))
 
 

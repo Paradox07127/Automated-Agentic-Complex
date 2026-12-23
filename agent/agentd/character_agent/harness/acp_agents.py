@@ -10,7 +10,7 @@ import tempfile
 
 from infra.platform import agent_cli_dirs
 from . import deepseek
-from .acp_runner import INITIALIZE, AcpAgent
+from .acp_runner import CLAUDE_TOOL_ENV, INITIALIZE, AcpAgent
 from .codex_runner import RpcError, RunnerFailure, refuse
 from .transport import without_own_env
 
@@ -87,7 +87,7 @@ def lockable(agent_id):
 
 
 def launch(agent, native_tools):
-    env = {**(profile_env() if agent["id"] == "claude-acp" else {}), **agent.get("env", {})}
+    env = {**({**profile_env(), **CLAUDE_TOOL_ENV} if agent["id"] == "claude-acp" else {}), **agent.get("env", {})}
     if native_tools:
         return agent["command"], env, None, None
     lock = LOCKS.get(agent["id"], {})
