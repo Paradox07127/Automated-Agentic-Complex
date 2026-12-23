@@ -19,7 +19,7 @@ from character_agent.integration import CharacterAgentController
 from daemon.agentd_server import AgentdServer
 from infra.store import open_store
 from personal.history import History
-from support import deny_blacklist, enable_plugins, HANG, dev_character, model_services
+from support import deny_blacklist, enable_plugins, HANG, dev_character, link_dir, model_services
 from personal.memory import Memory
 from test_character_agent_runtime import FakeSession
 from test_character_agent_runtime import chat
@@ -102,7 +102,7 @@ class DispatchToolTests(unittest.TestCase):
         for folder in (self.root / '.ssh', gcloud / 'configurations'):
             folder.mkdir(parents=True)
         for link, target in (('safe-link', '.ssh'), ('cloud-link', '.config/gcloud')):
-            (self.root / link).symlink_to(self.root / target, target_is_directory=True)
+            link_dir(self.root / link, self.root / target)
         (self.root / 'plain.txt').write_text('x', encoding='utf-8')
         names = ('', '.ssh', 'safe-link', 'plain.txt', 'missing', '.config/gcloud', '.config/gcloud/configurations',
                  '.CONFIG/GCloud', 'cloud-link')
