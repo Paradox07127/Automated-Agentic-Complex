@@ -6,11 +6,11 @@ import { bridgeFailure } from '../../../domain/errorText';
 import { RUNTIME_DOWN, useHostCharacter } from '../../../features/character/useHostCharacter';
 import i18next from '../../../i18n';
 import { toast, type PushToast } from '../../../shell/toast';
-import { ErrBar, Skel, SRow } from '../../../ui';
+import { Skel, SRow } from '../../../ui';
 import { PowerState } from '../../../ui/game';
 import type { CharTab } from '../../character/sections';
 import { isChanged, SettingRows, tabRows } from '../../character/SettingRows';
-import { readFail, saveSettings, useCharSettings } from '../../character/settings';
+import { saveSettings, useCharSettings } from '../../character/settings';
 import { useLook } from '../../character/useLook';
 import { useSettings } from '../ctx';
 import { rowOf } from '../registry';
@@ -115,8 +115,7 @@ export function CharGroup({ tab }: { tab: CharTab }) {
     return () => setPageReset(null);
   }, [setPageReset, changedN, busy]);
 
-  if (q.isError) return <ErrBar message={t('character.readFailed', { error: readFail(q.error) })} onRetry={() => void q.refetch()} />;
-  if (!n) return <Skel rows={8} />;
+  if (!n) return <Skel rows={8} still={q.isError} />;
   if (tabRows(n, tab).length === 0) return <div className={styles.none}>{t('character.none')}</div>;
 
   const restart = () =>

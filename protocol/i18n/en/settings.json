@@ -206,7 +206,6 @@
     "configCannotOpen": "The config file can’t be opened directly here. Find config.json in the data folder and open it in a text editor",
     "configOpenFailed": "The system couldn’t open the config file. Find config.json in the data folder and open it in a text editor",
     "agentdTitle": "Background Service",
-    "agentdOff": "The background service isn’t running, so AI Engine settings are read-only for now",
     "openConfig": "Open Config File"
   },
   "deleteConfirm": {

@@ -17,7 +17,7 @@ export interface MmdEntry {
   characters: Array<{ id: string; state: 'baked' | 'pending' | 'failed'; reason: string | null }>;
 }
 
-export type MmdListResult = { ok: true; entries: MmdEntry[] } | { ok: false; reason: string; detail: string };
+type MmdListResult = { ok: true; entries: MmdEntry[] } | { ok: false; reason: string; detail: string };
 
 
 /** `token` names the one scan the shell keeps until it is imported, dropped or scanned again. */

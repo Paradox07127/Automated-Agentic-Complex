@@ -9,7 +9,7 @@ import { secToMs } from '../../domain/units';
 import { useDevMode } from '../../shell/devMode';
 import { toast } from '../../shell/toast';
 import { keyText } from '../../bridge/platformText';
-import { Btn, Empty, ErrBar, InfoTip, KV, SearchField, SecHead, Skel, TextArea } from '../../ui';
+import { Btn, Empty, InfoTip, KV, ReadIssue, SearchField, SecHead, Skel, TextArea } from '../../ui';
 import { Frame, Line, Lines, Note, Spacer, Text } from './Detail';
 import detail from './Detail.module.css';
 import { errorText } from './errors';
@@ -32,14 +32,13 @@ const statusLabel = (t: TFunction<['memory', 'common']>, s: Status) => (s === 'a
 
 interface ProjectsProps {
   tasks: WorkTask[] | undefined;
-  error: string | null;
-  onRetry: () => void;
+  failed: boolean;
   initialQ: string;
   /** Opens a session's summary on the briefing of its day; `at` is its start, epoch ms. */
   onSession: (id: string, at: number) => void;
 }
 
-export function Projects({ tasks, error, onRetry, initialQ, onSession }: ProjectsProps) {
+export function Projects({ tasks, failed, initialQ, onSession }: ProjectsProps) {
   const { t } = useTranslation(['memory', 'common']);
   const narrow = useNarrow();
   const [q, setQ] = useState(initialQ);
@@ -51,11 +50,10 @@ export function Projects({ tasks, error, onRetry, initialQ, onSession }: Project
   const open = shown.find((x) => x.id === sel) ?? (narrow ? undefined : shown[0]);
 
   let list;
-  if (error != null) list = <List><ErrBar message={t('projects.readFailed', { reason: error })} onRetry={onRetry} /></List>;
-  else if (tasks == null)
+  if (tasks == null)
     list = (
       <List>
-        <Skel rows={6} height={58} />
+        <Skel rows={6} height={58} still={failed} />
       </List>
     );
   else if (tasks.length === 0) list = <List><Empty size="compact" title={t('projects.none')} /></List>;
@@ -210,10 +208,9 @@ function ProjectDetail({ task, onSession, onClose }: { task: WorkTask; onSession
         title={tr('projects.sessionsTitle')}
         note={q.data && <Trans t={tr} i18nKey="projects.sessionCount" count={q.data.sessions.length} components={{ num: <span className="num" /> }} />}
       >
-        {q.isError ? (
-          <ErrBar message={tr('projects.sessionsFailed', { reason: errorText(q.error) })} onRetry={() => void q.refetch()} />
-        ) : !q.data ? (
-          <Skel rows={3} />
+        <ReadIssue q={q} what={tr('projects.sessionsTitle')} />
+        {!q.data ? (
+          <Skel rows={3} still={q.isError} />
         ) : q.data.sessions.length === 0 ? (
           <Note>{tr('projects.noSessions')}</Note>
         ) : (

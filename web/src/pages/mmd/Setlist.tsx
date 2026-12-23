@@ -1,9 +1,9 @@
 import { useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Btn, SecHead } from '../../ui';
+import { Btn, ReadIssue, SecHead } from '../../ui';
 import { DarkRow } from '../../ui/game';
 import { PlayBar } from '../../features/character/PlayBar';
-import { length, ReadError } from './Library';
+import { length } from './Library';
 import type { Setlist as SetlistState } from './useSetlist';
 import styles from './Setlist.module.css';
 
@@ -54,9 +54,8 @@ export function Setlist({ who, cards, list, blocked: off }: SetlistProps) {
       <div className={styles.ctl}>
         <PlayBar size="sm" list modes={list.modes} onModes={list.setModes} modesOff={off != null} label={t('setlist.playAll')} playing={now.playing} off={off ?? (items.length === 0 ? t('setlist.addFirst') : null)} onPlay={list.toggle} onStop={list.toggle} />
       </div>
-      {list.readError != null ? (
-        <ReadError message={list.readError} onRetry={list.retry} />
-      ) : cards.length === 0 ? (
+      <ReadIssue shell q={list.source} what={t('reads.setlist')} />
+      {cards.length === 0 ? (
         list.off == null && <p className={styles.ghost}>{t('setlist.empty')}</p>
       ) : (
         <ol className={styles.track} data-theme="dark" aria-label={t('setlist.tracks')}>

@@ -13,13 +13,13 @@ import { TroubleLink } from '../../features/help';
 import { useDevMode } from '../../shell/devMode';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
-import { Btn, Empty, ErrBar, Field, Fold, IconBtn, PresetField, SecHead, Select, Skel, Slider, SRow, SRowFoot, SRowFootScope } from '../../ui';
+import { Btn, Empty, Field, Fold, IconBtn, PresetField, ReadIssue, SecHead, Select, Skel, Slider, SRow, SRowFoot, SRowFootScope } from '../../ui';
 import { DarkRow, FootBar, GameSeg, PowerState, StatusLamp } from '../../ui/game';
 import { MODELS_KEY } from '../settings/groups/BreezeModels';
 import { BreezeVoice, failText, refsKey, voiceKey } from './BreezeVoice';
 import { SETTLE_MS, useAutosave } from './useAutosave';
 import { Panel } from './Panel';
-import { readFail, useCharSettings } from './settings';
+import { useCharSettings } from './settings';
 import { usePcmPlayer } from './usePcmPlayer';
 import { voiceLanguage } from '../../domain/pcm';
 import { voiceLines } from './voiceLines';
@@ -95,12 +95,8 @@ export function VoicePane({ character, toast, tab: opensOn }: VoicePaneProps) {
   const settings = useCharSettings().q;
   const provider = settings.data?.saved.voiceProvider;
   const volume = settings.data?.saved.voice_volume;
-  const body = q.isError ? (
-    <ErrBar message={t('voice.readFailed', { error: failText(q.error) })} onRetry={() => void q.refetch()} />
-  ) : settings.isError ? (
-    <ErrBar message={t('voice.settingsFailed', { error: readFail(settings.error) })} onRetry={() => void settings.refetch()} />
-  ) : !q.data || !settings.data ? (
-    <Skel rows={8} />
+  const body = !q.data || !settings.data ? (
+    <Skel rows={8} still={q.isError || settings.isError} />
   ) : provider === 'gsv_cpp' && q.data.service.reason === 'no_voice' ? (
     <Empty size="compact" title={t('voice.failure.no_voice')} />
   ) : (
@@ -121,6 +117,12 @@ export function VoicePane({ character, toast, tab: opensOn }: VoicePaneProps) {
         { id: 'cfg', label: t('common:nav.voiceStyle'), icon: 'icon_setting_voicemanage' },
       ]}
       value={tab} onTab={(id) => setTab(id as VoiceTab)} pane="voice">
+      {plugins.voice && (
+        <>
+          <ReadIssue q={q} what={t('common:nav.voice')} />
+          <ReadIssue shell q={settings} what={t('common:nav.settings')} />
+        </>
+      )}
       {plugins.voice ? body : (
         <PowerState state="off" mode="page" title={t('plugins:voice')} reason={t('voice.pluginOff')} action={{ label: t('common:actions.turnOnInSettings'), onClick: () => navigate({ page: 'features', item: 'plugins.voice' }) }}>
           {tab === 'log' ? <IdleLines /> : null}

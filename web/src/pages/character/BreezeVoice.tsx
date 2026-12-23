@@ -9,7 +9,7 @@ import type { WireBreezeReference, WireBreezeTuning, WireBreezeVoice } from '../
 import i18next from '../../i18n';
 import { Confirm, type Toast } from '../../shell/feedback';
 import { navigate } from '../../shell/nav';
-import { Btn, Empty, ErrBar, Field, Fold, IconBtn, Pill, PresetField, SecHead, Skel, Slider, SRow } from '../../ui';
+import { Btn, Empty, ErrBar, Field, Fold, IconBtn, Pill, PresetField, ReadIssue, SecHead, Skel, Slider, SRow } from '../../ui';
 import { failure } from './api';
 import { useAppTheme } from './useAppTheme';
 import { SETTLE_MS, useAutosave } from './useAutosave';
@@ -106,18 +106,13 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
     },
   });
 
-  if (refs.isError || voice.isError) {
-    return (
-      <ErrBar
-        message={t('breeze.readFailed', { error: failText(refs.error ?? voice.error) })}
-        onRetry={() => {
-          void refs.refetch();
-          void voice.refetch();
-        }}
-      />
-    );
-  }
-  if (!refs.data || !voice.data || !cur) return <Skel rows={6} />;
+  const issues = (
+    <>
+      <ReadIssue q={refs} what={t('common:nav.voice')} />
+      <ReadIssue q={voice} what={t('common:nav.voice')} />
+    </>
+  );
+  if (!refs.data || !voice.data || !cur) return <>{issues}<Skel rows={6} still={refs.isError || voice.isError} /></>;
   const defaults = voice.data.defaults;
   const clips = refs.data;
   const chosen = clips.some((c) => c.id === cur.reference_id) ? cur.reference_id : (clips.find((c) => c.current)?.id ?? null);

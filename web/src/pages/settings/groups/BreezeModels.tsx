@@ -11,7 +11,7 @@ import type { VisualStateKey } from '../../../domain/states';
 import { downloadSize } from '../../../domain/voiceState';
 import type { WireVoiceBase, WireVoiceBaseModel, WireVoiceModel, WireVoiceModelJob, WireVoiceModels } from '../../../domain/wire';
 import i18next, { intlLocale } from '../../../i18n';
-import { Btn, Fold, Menu, SecHead, StatusTag } from '../../../ui';
+import { Btn, Fold, Menu, ReadIssue, SecHead, StatusTag } from '../../../ui';
 import { failure } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
@@ -61,7 +61,7 @@ export function useBreezeModels(on: boolean) {
       (r) => (r && typeof r === 'object' && 'models' in r ? void qc.setQueryData(MODELS_KEY, r as WireVoiceModels) : read()),
       (e) => model.notify({ message: t('breeze.actFailed', { what: failText, error: writeFailure(e) }), severity: 'danger' }),
     );
-  return { models, failed, read, act };
+  return { models, q, failed, read, act };
 }
 
 export type BreezeModels = ReturnType<typeof useBreezeModels>;
@@ -129,7 +129,7 @@ export function useVoiceBase(on: boolean) {
       confirmLabel: t('common:actions.delete'),
       onConfirm: () => del<WireVoiceBaseModel>(`/voice/base/old/${seg(o.version)}`).then(took, failed('services.baseModel.deleteFailed')),
     });
-  return { base: q.data ?? null, failed: q.isError, read: () => void q.refetch(), retry, cancel, importFolder, remove, replace, removeOld };
+  return { base: q.data ?? null, q, failed: q.isError, retry, cancel, importFolder, remove, replace, removeOld };
 }
 
 export type VoiceBase = ReturnType<typeof useVoiceBase>;
@@ -281,22 +281,12 @@ export function BreezeRows({ b, v, breeze, local, sounds, voiceOn, gsvEstimate, 
       </Btn>
     )
   );
-  const unread = (id: string, title: string, retry: () => void) => (
-    <SetRow
-      id={id}
-      title={title}
-      desc={t('shared.unread')}
-      indent
-      control={
-        <Btn size="sm" onClick={retry}>
-          {t('common:actions.retry')}
-        </Btn>
-      }
-    />
-  );
+  const unread = (id: string, title: string) => <SetRow id={id} title={title} desc={t('shared.unread')} indent control={null} />;
 
   return (
     <div className={styles.library} data-breeze-models="">
+      {voiceOn && <ReadIssue q={b.q} what={t('breeze.model')} />}
+      {voiceOn && <ReadIssue q={v.q} what={t('services.baseModel.groupBreeze')} />}
       {/* Each part draws from its own read once both have answered. */}
       {voiceOn && (m || b.failed) && (v.base || v.failed) ? (
         <Fold
@@ -308,7 +298,7 @@ export function BreezeRows({ b, v, breeze, local, sounds, voiceOn, gsvEstimate, 
         >
           <div className={styles.models} role="region" aria-label={t('breeze.model')}>
             <SecHead title={t('services.baseModel.groupBreeze')} />
-            {!m && unread('voiceModelUnread', t('breeze.model'), b.read)}
+            {!m && unread('voiceModelUnread', t('breeze.model'))}
             {m?.models.map((x) => {
               const meta = [x.precision ? x.name : t('breeze.imported'), downloadSize(x.bytes), memoryGibText(x.estimate_gib)].join(t('breeze.sep'));
               return (
@@ -368,7 +358,7 @@ export function BreezeRows({ b, v, breeze, local, sounds, voiceOn, gsvEstimate, 
             ) : (
               <>
                 <SecHead title={t('services.baseModel.group')} />
-                {unread('voiceBaseModel', t('services.baseModel.current'), v.read)}
+                {unread('voiceBaseModel', t('services.baseModel.current'))}
               </>
             )}
             <SetRow

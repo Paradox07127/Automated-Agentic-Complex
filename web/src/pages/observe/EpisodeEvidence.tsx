@@ -7,7 +7,7 @@ import { unmasked } from '../../i18n/unmask';
 import { formatMs } from '../../domain';
 import { useDevMode } from '../../shell/devMode';
 import { RawFold } from '../../features/trace';
-import { ErrBar, KV, Pill, Sheet, Skel } from '../../ui';
+import { KV, Pill, Region, Sheet } from '../../ui';
 import { KERNEL_LABEL } from '../settings/fields';
 import { errorText } from './data';
 import s from './Timeline.module.css';
@@ -72,47 +72,46 @@ export function EpisodeEvidence({ id, onClose }: { id: string | null; onClose: (
     // The lines quote what was on screen; nothing is kept after the sheet closes.
     gcTime: 0,
   });
-  const d = q.data;
-  const lines = (d?.lines ?? []).map((l) => ({ ...l, shown: lineOf(l.text) }));
-  const raw = [t('evidence.header'), ...lines.filter((l) => l.shown.raw).map((l) => `${l.n} ${l.text}`)];
   return (
     <Sheet open={id != null} title={t('evidence.title')} width={480} onClose={onClose}>
-      {q.isError ? (
-        <ErrBar message={errorText(q.error)} onRetry={() => void q.refetch()} />
-      ) : !d ? (
-        <Skel rows={5} />
-      ) : (
-        <RawFold summary={[t('evidence.summary', { count: d.lines.length })]} {...(dev && { raw: raw.join('\n') })} rawLabel={t('evidence.rawLabel')}>
-          <div className={s.evBody}>
-            <KV
-              items={[
-                {
-                  key: t('evidence.resultKey'),
-                  value: Object.hasOwn(OUTCOME, d.run.outcome) ? t(OUTCOME[d.run.outcome as keyof typeof OUTCOME]) : t('evidence.outcomeOther'),
-                },
-                ...(dev
-                  ? [
-                      { key: t('evidence.engine'), value: <span title={d.run.backend}>{KERNEL_LABEL[d.run.backend] ?? t('evidence.engineOther')}</span> },
-                      { key: t('evidence.model'), value: d.run.model, mono: true },
-                      { key: t('evidence.duration'), value: <span className="num">{formatMs(d.run.duration_ms)}</span> },
-                    ]
-                  : []),
-              ]}
-            />
-            <ol className={s.evLines}>
-              {lines.map((l) => (
-                <li key={l.n} className={s.evLine}>
-                  <span className={`${s.cap} num`}>{l.n}</span>
-                  <Pill tone="neutral">{Object.hasOwn(TAG, l.tag) ? t(TAG[l.tag as keyof typeof TAG]) : t('evidence.tagOther')}</Pill>
-                  <span className={s.evText} data-selectable="">
-                    {unmasked(l.shown.text)}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </RawFold>
-      )}
+      <Region q={q} what={t('evidence.title')} reserve={{ rows: 5 }} reasonText={errorText}>
+        {(d) => {
+          const lines = d.lines.map((l) => ({ ...l, shown: lineOf(l.text) }));
+          const raw = [t('evidence.header'), ...lines.filter((l) => l.shown.raw).map((l) => `${l.n} ${l.text}`)];
+          return (
+            <RawFold summary={[t('evidence.summary', { count: d.lines.length })]} {...(dev && { raw: raw.join('\n') })} rawLabel={t('evidence.rawLabel')}>
+              <div className={s.evBody}>
+                <KV
+                  items={[
+                    {
+                      key: t('evidence.resultKey'),
+                      value: Object.hasOwn(OUTCOME, d.run.outcome) ? t(OUTCOME[d.run.outcome as keyof typeof OUTCOME]) : t('evidence.outcomeOther'),
+                    },
+                    ...(dev
+                      ? [
+                          { key: t('evidence.engine'), value: <span title={d.run.backend}>{KERNEL_LABEL[d.run.backend] ?? t('evidence.engineOther')}</span> },
+                          { key: t('evidence.model'), value: d.run.model, mono: true },
+                          { key: t('evidence.duration'), value: <span className="num">{formatMs(d.run.duration_ms)}</span> },
+                        ]
+                      : []),
+                  ]}
+                />
+                <ol className={s.evLines}>
+                  {lines.map((l) => (
+                    <li key={l.n} className={s.evLine}>
+                      <span className={`${s.cap} num`}>{l.n}</span>
+                      <Pill tone="neutral">{Object.hasOwn(TAG, l.tag) ? t(TAG[l.tag as keyof typeof TAG]) : t('evidence.tagOther')}</Pill>
+                      <span className={s.evText} data-selectable="">
+                        {unmasked(l.shown.text)}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            </RawFold>
+          );
+        }}
+      </Region>
     </Sheet>
   );
 }

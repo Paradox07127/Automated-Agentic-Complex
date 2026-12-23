@@ -133,7 +133,6 @@
   "archive": {
     "scope": "当前仅显示 {{who}} 的专属记忆",
     "deleteFailed": "未能删除：{{reason}}",
-    "readFailed": "未能读取记忆：{{reason}}",
     "emptyTitle": "尚未记录您的相关信息",
     "emptyDesc": "您在对话中表达的偏好、约定与经历将记录于此；发送「记住……」可立即写入记忆。",
     "goChat": "前往对话",
@@ -219,7 +218,6 @@
       "done": "完成",
       "uncertain": "不确定"
     },
-    "readFailed": "未能读取项目：{{reason}}",
     "none": "尚无项目记录。后台服务整理您的工作会话后，项目进展将自动汇总于此",
     "noMatch": "无匹配的项目",
     "sessions": "会话 <num>{{n}}</num>",
@@ -236,7 +234,6 @@
     "project": "项目",
     "sessionsTitle": "会话",
     "sessionCount_other": "<num>{{count}}</num> 次",
-    "sessionsFailed": "未能读取会话：{{reason}}",
     "noSessions": "尚无关联会话",
     "viewInBrief": "在简报中查看 ›"
   },
@@ -267,7 +264,6 @@
     },
     "untitled": "活动记录",
     "observed": "观察",
-    "readFailed": "未能读取记录：{{reason}}",
     "noMatch": "未找到匹配的屏幕活动",
     "noEvents": "尚未整理出工作片段",
     "noEventsDesc": "保持屏幕感知开启并在常用应用中工作一段时间后，整理出的工作片段将自动显示于此。",

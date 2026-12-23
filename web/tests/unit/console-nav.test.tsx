@@ -85,3 +85,22 @@ it('says when 后台服务 starts again while it backs off', async () => {
   await flush(async () => {});
   expect(within(screen.getByRole('group', { name: '后台服务状态' })).getByText(/8/)).toBeTruthy();
 });
+
+it('a session that waits has its row, and leads to it, while its title cannot be read', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'], shouldAdvanceTime: true });
+  const { bridge, push } = mount();
+  const waits = { id: 'claude:5e10c3a2-7b9d-4f1e-8a6c-2d4e6f8a0b1c', status: 'needs_you' as const, own_app: true, updated_at: 1 };
+  const real = bridge.agentd.request.bind(bridge.agentd);
+  let up = false;
+  vi.spyOn(bridge.agentd, 'request').mockImplementation(async (m, p, b) => (p === '/sessions' && !up ? { status: 503, body: null } : real(m, p, b)) as never);
+  vi.mocked(bridge.desktop.onPresence).mock.calls.forEach(([cb]) => cb({ sessions: [waits], pending: pendingOf({ waiting: 1 }) } as never));
+  const jump = vi.spyOn(bridge.open, 'jumpToSession').mockResolvedValue();
+  push(state({ waiting: 1 }));
+  const row = await screen.findByRole('button', { name: /Claude Code/ });
+  up = true;
+  await flush(async () => void (await vi.advanceTimersByTimeAsync(10_000)));
+  expect(screen.getByRole('button', { name: /demo-app.*Claude Code/ })).toBeTruthy();
+  vi.useRealTimers();
+  await flush(async () => void fireEvent.click(row));
+  expect(jump).toHaveBeenCalledExactlyOnceWith(waits.id);
+});

@@ -649,8 +649,6 @@
       "base_not_ready": "语音底模未就绪，请在「功能 › 语音」中下载或导入",
       "other": "原因未知。请到「功能 › 语音」点「测试」检查语音服务，仍不行请在「设置 › 关于」复制诊断信息"
     },
-    "readFailed": "读取声线失败：{{error}}",
-    "settingsFailed": "读取设置失败：{{error}}",
     "previewFailed": "试听失败：{{reason}}",
     "previewBroke": "这次试听没有完成：语音引擎中断了，它会自动重启，请再试听一次",
     "refFailed": "播放参考音频失败：{{error}}",
@@ -741,7 +739,6 @@
     "remove": "删除口头禅 {{n}}",
     "saved": "设定已保存",
     "saveFailed": "保存设定失败：{{reason}}",
-    "readFailed": "读取设定失败：{{reason}}",
     "restore": "恢复角色包原文",
     "asPackage": "此项与角色包原文一致",
     "more": "「{{label}}」的更多操作",
@@ -803,7 +800,6 @@
       "unsupported_format": "仅支持 WAV、MP3、M4A、OGG 和 FLAC 格式的音频文件。"
     },
     "failed": "{{what}}失败：{{error}}",
-    "readFailed": "读取 Breeze 设置失败：{{error}}",
     "strength": "情绪强度",
     "strengthDesc": "数值越高，语调中的情绪表现越强烈",
     "strengthTip": "调高可增强语气情绪，调低则更平稳；更换参考音频对整体音色与表现的影响通常更大。",

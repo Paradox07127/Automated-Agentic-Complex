@@ -133,7 +133,6 @@
   "archive": {
     "scope": "{{who}}専用の記憶だけを表示しています",
     "deleteFailed": "削除できませんでした：{{reason}}",
-    "readFailed": "記憶を読み込めませんでした：{{reason}}",
     "emptyTitle": "あなたに関する情報はまだ記録されていません",
     "emptyDesc": "会話で伝えた好み・約束・経験がここに記録されます。「覚えて……」と送るとすぐに記憶されます。",
     "goChat": "会話へ",
@@ -219,7 +218,6 @@
       "done": "完了",
       "uncertain": "不明"
     },
-    "readFailed": "プロジェクトを読み込めませんでした：{{reason}}",
     "none": "プロジェクトはまだありません。バックグラウンドサービスがセッションを整理すると、ここに自動でまとまります。",
     "noMatch": "一致するプロジェクトはありません",
     "sessions": "セッション <num>{{n}}</num>",
@@ -236,7 +234,6 @@
     "project": "プロジェクト",
     "sessionsTitle": "セッション",
     "sessionCount_other": "<num>{{count}}</num> 回",
-    "sessionsFailed": "セッションを読み込めませんでした：{{reason}}",
     "noSessions": "関連するセッションはまだありません",
     "viewInBrief": "簡易レポートで見る ›"
   },
@@ -267,7 +264,6 @@
     },
     "untitled": "アクティビティ記録",
     "observed": "観察",
-    "readFailed": "記録を読み込めませんでした：{{reason}}",
     "noMatch": "一致する画面アクティビティはありません",
     "noEvents": "作業セグメントはまだ整理されていません",
     "noEventsDesc": "画面認識をONのまま作業を続けると、整理された作業セグメントがここに自動で表示されます。",

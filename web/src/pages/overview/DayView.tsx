@@ -36,9 +36,6 @@ export interface DayViewProps {
   go: Go;
   onErrors: () => void;
   onCost?: (() => void) | undefined;
-  unavailable?: boolean;
-  onReread?: () => void;
-  rereading?: boolean;
 }
 
 const t = (key: string, opts?: Record<string, unknown>) => tKey(`overview:stats.${key}`, opts);
@@ -348,18 +345,8 @@ export function DayView(p: DayViewProps) {
         }
       />
       <StatPanel title={t('events.title')} nav="timeline" right={<span className={s.note}>{t('events.note')}</span>}>
-        {p.unavailable && (
-          <div className={s.off} role="note">
-            <span>{t('events.unavailable')}</span>
-            {p.onReread && (
-              <Btn size="sm" variant="ghost" icon="refresh" loading={p.rereading} onClick={p.onReread}>
-                {tKey('overview:page.reread')}
-              </Btn>
-            )}
-          </div>
-        )}
         {events.length === 0 ? (
-          !p.unavailable && <p className={s.empty}>{t(isToday ? 'events.emptyToday' : 'events.emptyDay')}</p>
+          <p className={s.empty}>{t(isToday ? 'events.emptyToday' : 'events.emptyDay')}</p>
         ) : (
           <div className={s.events}>
             {[events.slice(0, half), events.slice(half)].map((col, i) => (

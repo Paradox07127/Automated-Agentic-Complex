@@ -5,7 +5,7 @@ import { get, put, seg } from '../../bridge/agentd';
 import type { CharacterBindingResponse } from '../../bridge/agentd-routes.generated';
 import type { Toast } from '../../shell/feedback';
 import { navigate } from '../../shell/nav';
-import { ErrBar, Icon, Skel, type MenuItem } from '../../ui';
+import { Icon, ReadIssue, Skel, type MenuItem } from '../../ui';
 import { KitGlyph, MoreMenu, PanelHead } from '../../ui/game';
 import { failure } from './api';
 import { Panel } from './Panel';
@@ -76,12 +76,12 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
 
   const panel = (body: ReactNode) => (
     <Panel label={t('persona.title')} pane="persona">
+      <ReadIssue q={q} what={t('persona.title')} />
       {body}
     </Panel>
   );
-  if (q.isError) return panel(<ErrBar message={t('persona.readFailed', { reason: failure(q.error).text })} onRetry={() => void q.refetch()} />);
   const p = q.data;
-  if (!p) return panel(<Skel rows={6} />);
+  if (!p) return panel(<Skel rows={6} still={q.isError} />);
   const defaults = { ...BLANK, ...p.defaults };
   const name = p.user_title;
   /** `value` for `k`: an override equal to her package's text is dropped. */

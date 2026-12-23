@@ -2,22 +2,18 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
-import { getBridge, type AgentdConnection } from '../../bridge';
 import { get } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
 import type { MemorySessionsResponse } from '../../bridge/agentd-routes.generated';
 import { dayKey, sortPending } from '../../domain';
-import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { intlLocale } from '../../i18n';
-import { IconBtn, Btn, PageIssues, Region } from '../../ui';
-import { BackendDown } from '../../features/fix';
+import { IconBtn, ReadIssue, Region } from '../../ui';
 import { GameSeg, Ground, StatusLamp } from '../../ui/game';
 import { useNow } from '../../shell/clock';
 import { useDevMode } from '../../shell/devMode';
 import { EdgeDeco } from '../../shell/EdgeDeco';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { usePlugins } from '../../shell/plugins';
-import { toast } from '../../shell/toast';
 import { readBriefDay, readBriefRange } from './briefDay';
 import { EpisodeSheet, SummarySheet } from './DayTimeline';
 import { DayView } from './DayView';
@@ -31,8 +27,6 @@ import { RangeView } from './RangeView';
 import { dayStart, hourAvg, MAX_BACK, md, rangeOf, shift, VIEWS, type View } from './stats';
 import { useOverview } from './useOverview';
 import s from './Stats.module.css';
-import { useAgentdConnection } from '../../data/runtimeSnapshot';
-
 
 /** Links name the side tab by its old brief name: `char` opens her column, `tm` the apps. */
 const SIDE_OF: Record<string, SideTab> = { char: 'her', tm: 'apps' };
@@ -46,10 +40,6 @@ export function OverviewPage() {
   const plugins = usePlugins();
   const { q, data: snap } = useOverview(true);
   const loading = !q.data && !q.isError;
-  const connection = useAgentdConnection() ?? 'connected';
-  const offline = !!q.data && connection !== 'connected';
-  const lostOf = (connection: AgentdConnection) => t(connection === 'unauthorized' ? 'page.lostUnauthorized' : 'page.lostNoResponse');
-
   const retention = useKernelRead((r) => r.history_retention).data;
   const back = retention === '7d' ? 6 : MAX_BACK;
   const url = new URLSearchParams(search);
@@ -95,7 +85,6 @@ export function OverviewPage() {
   });
   const sumRow = sumQ.data?.find((r) => r.id === sum) ?? null;
   const [errs, setErrs] = useState(false);
-  const [rereading, setRereading] = useState(false);
 
   const views = VIEWS.map((v) => ({ value: v, label: t(`stats.range.${v}`) }));
   const content =
@@ -112,9 +101,6 @@ export function OverviewPage() {
             go={go}
             onErrors={() => setErrs(true)}
             onCost={dev ? () => go({ page: 'diag', item: 'usage' }) : undefined}
-            unavailable={isToday && q.isError && !q.data}
-            onReread={reread}
-            rereading={rereading}
           />
         )}
       </Region>
@@ -123,22 +109,6 @@ export function OverviewPage() {
         {(r) => <RangeView range={r} view={view} today={today} min={shift(today, -back)} minReason={t('page.backLimit', { count: back })} side={side} onSide={setSide} go={go} onDay={(d) => put({ range: 'd', date: d })} />}
       </Region>
     );
-  const reread = () => {
-    if (rereading) return;
-    setRereading(true);
-    void (async () => {
-      const result = await q.refetch();
-      const { agentd_connection } = await getBridge().app.runtime();
-      if (!result.isSuccess || agentd_connection !== 'connected') {
-        toast(t('page.stillOffline', { lost: lostOf(agentd_connection) }), { severity: 'danger' });
-        return;
-      }
-      const parts: Promise<boolean>[] = [(view === 'd' ? dayQ.refetch() : rangeQ.refetch()).then((r) => r.isSuccess)];
-      if (avgOn) parts.push(avgQ.refetch().then((r) => r.isSuccess));
-      if ((await Promise.all(parts)).every(Boolean)) toast(t('page.refreshed'));
-    })().finally(() => setRereading(false));
-  };
-
   return (
     <div className={s.page} data-page="overview">
       <span className={s.paper}>
@@ -155,39 +125,19 @@ export function OverviewPage() {
               <span data-fold="1">{new Date(day0).toLocaleDateString(intlLocale(), { weekday: 'short' })}</span>
               <IconBtn icon="chev" label={t('page.nextDay')} shape="square" disabled={isToday} disabledReason={t('page.latestDay')} onClick={() => put({ date: shift(date, 1) })} />
             </span>
-            {(loading || (q.isError && !offline)) && <StatusLamp size="sm" state={loading ? 'idle' : 'broken'} label={loading ? t('common:status.loading') : t('page.refreshFailed')} />}
+            {loading && <StatusLamp size="sm" state="idle" label={t('common:status.loading')} />}
           </span>
         }
       />
-      <PageIssues offline={offline} at={snap.now}>
-        <BackendDown
-          down={offline}
-          mode="block"
-          refused={connection === 'unauthorized'}
-          reason={t('page.offlineReason', { lost: lostOf(connection), time: formatClock(snap.now) })}
-          more={
-            <Btn variant="ghost" size="sm" icon="refresh" loading={rereading} onClick={reread}>
-              {t('page.reread')}
-            </Btn>
-          }
-        >
-          {content}
-        </BackendDown>
-      </PageIssues>
+      {isToday && <ReadIssue q={q} what={t('common:status.pending')} />}
+      {content}
       {ep && (
         <EpisodeSheet
           ep={ep}
           onClose={() => put({ ep: undefined })}
         />
       )}
-      {sum && (sumRow || sumQ.isError || sumQ.isSuccess) && (
-        <SummarySheet
-          row={sumRow}
-          error={sumQ.isError ? t('timeline.summaryGone') : null}
-          onRetry={() => void sumQ.refetch()}
-          onClose={() => put({ sum: undefined })}
-        />
-      )}
+      {sum && <SummarySheet row={sumRow} q={sumQ} onClose={() => put({ sum: undefined })} />}
       {errs && <ErrorSheet errors={dayQ.data?.errors} isToday={isToday} go={go} onClose={() => setErrs(false)} />}
     </div>
   );

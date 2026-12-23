@@ -2,16 +2,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { getBridge, type SettingValue } from '../../bridge';
 import { mergeSaved, useNative } from '../../data/settings';
-import { bridgeFailure, saveRefused, shellReason } from '../../domain/errorText';
+import { saveRefused, shellReason } from '../../domain/errorText';
 import i18next from '../../i18n';
 import type { ToastOptions } from '../../shell/toast';
 import { Select, Switch } from '../../ui';
 import { GameSeg } from '../../ui/game';
 import type { SchemaRow } from '../settings/native';
 import { SettleSlider } from '../settings/SettleSlider';
-
-export const readFail = (e: unknown): string =>
-  bridgeFailure(e).code === 'config_unreadable' ? i18next.t('character:settings.configUnreadable') : shellReason(e);
 
 export function useCharSettings() {
   const qc = useQueryClient();

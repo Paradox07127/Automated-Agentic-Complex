@@ -16,7 +16,7 @@ export function Skel({ rows = 4, label, shape = 'rows', height, still }: SkelPro
   const { t } = useTranslation('ui');
   return (
     <div className={styles.skel} data-still={still || undefined} aria-busy={!still} role={still ? undefined : 'status'} aria-label={still ? undefined : (label ?? t('loading'))} data-stub="Skel" data-shape={shape}>
-      {label && <span className={styles.label}>{label}</span>}
+      {label && !still && <span className={styles.label}>{label}</span>}
       <SkelShapes rows={rows} shape={shape} height={height} />
     </div>
   );

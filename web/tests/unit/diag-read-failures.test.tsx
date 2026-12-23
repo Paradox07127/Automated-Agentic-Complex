@@ -1,12 +1,13 @@
 // A failed read on 诊断 says it could not read, not that there is nothing.
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider, type RouteComponent } from '@tanstack/react-router';
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { NOW } from '../../src/mock/fixtures';
+import { PageReads } from '../../src/features/fix';
 import { DiagPage } from '../../src/pages/diag/Page';
 
 /** The fake bridge, with every GET whose path starts with one of `failing` answered 500. */
@@ -20,8 +21,8 @@ function install(...failing: string[]): AgenticComplexBridge {
   return bridge;
 }
 
-function mount(component: RouteComponent, search: string, client: QueryClient = createQueryClient()) {
-  const root = createRootRoute({ component });
+function mount(search: string, client: QueryClient = createQueryClient()) {
+  const root = createRootRoute({ component: () => <PageReads page="diag"><DiagPage /></PageReads> });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
   render(
     <QueryClientProvider client={client}>
@@ -44,7 +45,7 @@ afterEach(() => {
 describe('diag read failures', () => {
   it('the week\'s counts that could not be read are told in the page\'s bar, whose 重试 reads them', async () => {
     const bridge = install('/proactive/stats');
-    mount(DiagPage, '');
+    mount('');
     const bar = (await screen.findByText(/^读取近 7 天的统计失败/)).closest('[role="alert"]') as HTMLElement;
     const again = vi.spyOn(bridge.agentd, 'request');
     fireEvent.click(within(bar).getByRole('button', { name: '重试' }));
@@ -56,7 +57,7 @@ describe('diag read failures', () => {
     const snap = await bridge.app.runtime();
     vi.spyOn(bridge.app, 'onRuntime').mockImplementation((cb) => (cb({ ...snap, agentd_connection: 'offline' }), () => {}));
     const restart = vi.spyOn(bridge.supervisor, 'restart').mockResolvedValue(undefined as never);
-    mount(DiagPage, '');
+    mount('');
     const bar = await screen.findByText('后台服务正在恢复');
     const row = bar.closest('[role="status"]') as HTMLElement;
     expect(within(row).queryByRole('button', { name: '重试' })).toBeNull();
@@ -69,7 +70,7 @@ describe('diag read failures', () => {
 
   it('a /diag/state that agentd answers with an error says it could not read its state, not that agentd is gone', async () => {
     install('/diag/state');
-    mount(DiagPage, '');
+    mount('');
     const row = await waitFor(() => document.querySelector<HTMLElement>('[data-row="agentd"]') ?? Promise.reject(new Error('no agentd row')));
     await waitFor(() => expect(row.textContent).toContain('无法读取后台状态'));
     expect(row.textContent).not.toContain('无响应');

@@ -1,22 +1,20 @@
 import type { ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { formatClock } from '../../../protocol/ui-bridge/time.mts';
-import { bridgeFailure, canReadAgain } from '../domain/errorText';
 import { Empty } from './Empty';
-import { useBannerAt, usePageIssue, usePageIssues } from './PageIssues';
+import { ErrBar } from './ErrBar';
+import { StillReading, useBannerAt, useInSheet } from './PageIssues';
 import { SkelShapes } from './Skel';
 import { Spinner } from './Spinner';
-import { reasonOf, useRegion, type RegionSource } from './useRegion';
+import { useRegion, type RegionOptions, type RegionSource } from './useRegion';
 import styles from './Region.module.css';
 
-export interface RegionProps<T> {
+export interface RegionProps<T> extends RegionOptions<T> {
   q: RegionSource<T>;
   what: string;
   reserve?: { rows: number } | { height: number };
   skel?: 'cards';
-  isEmpty?: (data: T) => boolean;
   empty?: { text: string; action?: ReactNode };
-  onRetry?: () => void;
   children: (data: T) => ReactNode;
 }
 
@@ -25,11 +23,10 @@ const HEAD_PX = 26;
 
 const reservedPx = (r: RegionProps<unknown>['reserve']) => (r == null ? undefined : 'height' in r ? r.height : HEAD_PX + r.rows * ROW_PX);
 
-export function Region<T>({ q, what, reserve, skel, isEmpty, empty, onRetry, children }: RegionProps<T>) {
+export function Region<T>({ q, what, reserve, skel, empty, children, ...opts }: RegionProps<T>) {
   const { t } = useTranslation(['ui', 'common']);
-  const v = useRegion(q, isEmpty);
-  const retry = v.retry && (onRetry ?? v.retry);
-  const atPage = usePageIssue(v.state === 'stale' || v.state === 'failed' || v.state === 'offline' ? { what, reason: v.reason, at: v.at, retry } : null);
+  const v = useRegion(q, what, opts);
+  const { told, retry } = v;
   const bannerAt = useBannerAt(v.state === 'offline' ? null : v.reason);
   const minHeight = reservedPx(reserve);
   const again = retry && (
@@ -46,8 +43,7 @@ export function Region<T>({ q, what, reserve, skel, isEmpty, empty, onRetry, chi
     </div>
   );
 
-  // The page says why at its top: a section with nothing to show keeps its skeleton, still.
-  const told = v.state === 'offline' || atPage;
+  // The page says why at its top: a section with nothing to show keeps its skeleton.
   switch (v.data === undefined && told ? 'loading' : v.state) {
     case 'wait':
       return box(null, true);
@@ -60,14 +56,14 @@ export function Region<T>({ q, what, reserve, skel, isEmpty, empty, onRetry, chi
       const n = rows || (shape === 'cards' ? 2 : Math.max(2, Math.floor((px - 16) / ROW_PX)));
       return box(
         <>
-          {v.state === 'slow' && (
+          {v.state === 'slow' && !told && (
             <p role="status" className={styles.head}>
-              <Trans t={t} i18nKey="region.slow" values={{ seconds: v.waited }} components={{ num: <span className={styles.num} /> }} />
+              <StillReading what={what} since={v.since} />
             </p>
           )}
           <SkelShapes shape={shape} rows={n} />
         </>,
-        !told,
+        !told || v.state === 'slow',
       );
     }
     case 'failed':
@@ -123,13 +119,10 @@ export function Region<T>({ q, what, reserve, skel, isEmpty, empty, onRetry, chi
   }
 }
 
-/** Tells the page of a read for a part of it that draws the data without a Region: that it failed, and how old its data is while agentd is away.
- *  `shell`: the shell answers it, with agentd or without. */
-export function ReadIssue({ q, what, shell }: { q: RegionSource<unknown>; what: string; shell?: boolean }) {
-  const { refetch } = q;
-  // A read whose plug-in is off has nothing to list.
-  const failed = q.status === 'error' && bridgeFailure(q.error).code !== 'plugin_off';
-  const offline = usePageIssues()?.offline;
-  usePageIssue(failed || (offline && !shell) ? { what, reason: reasonOf(q.error), at: q.dataUpdatedAt || undefined, retry: refetch && canReadAgain(q.error) ? () => void refetch() : undefined } : null);
-  return null;
+/** Tells the page's top of a read for a part of the page that draws the data without a Region; in a sheet a failure stands here. */
+export function ReadIssue({ q, what, ...opts }: { q: RegionSource<unknown>; what: string } & Omit<RegionOptions<unknown>, 'isEmpty'>) {
+  const { t } = useTranslation('ui');
+  const v = useRegion(q, what, opts);
+  const here = useInSheet() && (v.state === 'failed' || v.state === 'stale');
+  return here && <ErrBar message={t('pageIssues.readFailed', { what, reason: v.reason })} onRetry={v.retry} />;
 }

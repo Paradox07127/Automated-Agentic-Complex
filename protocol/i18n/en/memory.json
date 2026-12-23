@@ -135,7 +135,6 @@
   "archive": {
     "scope": "Showing only {{who}}’s own memories",
     "deleteFailed": "Couldn’t delete: {{reason}}",
-    "readFailed": "Couldn’t read memories: {{reason}}",
     "emptyTitle": "Nothing about you is recorded yet",
     "emptyDesc": "Preferences, agreements and experiences you share in chats are recorded here; send “Remember …” to save one right away.",
     "goChat": "Go to Chat",
@@ -225,7 +224,6 @@
       "done": "Done",
       "uncertain": "Unsure"
     },
-    "readFailed": "Couldn’t read projects: {{reason}}",
     "none": "No projects yet. Work projects will appear here once the background service organizes your sessions.",
     "noMatch": "No matching projects",
     "sessions": "Sessions <num>{{n}}</num>",
@@ -243,7 +241,6 @@
     "sessionsTitle": "Sessions",
     "sessionCount_one": "<num>{{count}}</num> session",
     "sessionCount_other": "<num>{{count}}</num> sessions",
-    "sessionsFailed": "Couldn’t read sessions: {{reason}}",
     "noSessions": "No linked sessions yet",
     "viewInBrief": "View in Report ›"
   },
@@ -274,7 +271,6 @@
     },
     "untitled": "Activity Record",
     "observed": "Observation",
-    "readFailed": "Couldn’t read records: {{reason}}",
     "noMatch": "No matching screen activity",
     "noEvents": "No work segments organized yet",
     "noEventsDesc": "Keep Screen Awareness on while working in your apps; organized segments will appear here automatically.",

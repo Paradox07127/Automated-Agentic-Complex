@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { windowsOnly } from '../../../bridge/platformText';
 import { settled } from '../../../shell/toast';
 import { GameSeg } from '../../../ui/game';
-import { Btn, StatusTag, Switch, TimeField, timeText } from '../../../ui';
+import { Btn, ReadIssue, StatusTag, Switch, TimeField, timeText } from '../../../ui';
 import { failure, readBriefSettings, saveBriefSettings, type BriefSettings } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
@@ -54,47 +55,29 @@ function WinTextRow() {
 
 const STATUS = 'status';
 
-/** 每日简报's rows, read again when agentd comes back. */
+const BRIEFS_KEY = ['settings', 'briefs'];
+
+/** 每日简报's rows. */
 function BriefRows() {
   const { t } = useTranslation(['settingsGroups', 'common', 'settings']);
   const { model, agentdOff } = useSettings();
   const shown = useRowShown();
   const briefsOn = shown('brief_weekly');
-  const [briefs, setBriefs] = useState<BriefSettings | null>(null);
-  const [readFailed, setReadFailed] = useState<string | null>(null);
-  const [reads, setReads] = useState(0);
-  const [reading, setReading] = useState(false);
+  const q = useQuery({ queryKey: BRIEFS_KEY, queryFn: readBriefSettings, enabled: briefsOn, refetchOnWindowFocus: false });
+  const briefs = q.data;
+  const qc = useQueryClient();
   // The backend restarting into 每日简报 answers no brief settings: read again once the restart is over.
   const turning = switchingOf(model).some((s) => s.id === 'daily_brief' && s.on);
-
   useEffect(() => {
-    if (!briefsOn) return;
-    let live = true;
-    setReading(true);
-    readBriefSettings().then(
-      (b) => {
-        if (!live) return;
-        setBriefs(b);
-        setReadFailed(null);
-        setReading(false);
-      },
-      (e: unknown) => {
-        if (!live) return;
-        setReadFailed(failure(e).reason);
-        setReading(false);
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [agentdOff, briefsOn, reads, turning]);
+    if (briefsOn && !turning) void q.refetch();
+  }, [turning]);
 
   const notSaved = (id: string) => (e: unknown) =>
     model.notify({ message: t('see.notSaved', { label: labelOf(id), error: failure(e).text }), severity: 'danger', about: [id] });
   const saveBrief = (body: Partial<BriefSettings>, id: string) =>
     void saveBriefSettings(body).then(
       (r) => {
-        setBriefs(r);
+        qc.setQueryData(BRIEFS_KEY, r);
         settled([id]);
         model.flash(id);
       },
@@ -103,20 +86,14 @@ function BriefRows() {
   const unread = (id: string) => turning ? (
     <StatusTag state="waiting" label={t('settings:feature.switching.on')} />
   ) : (
-    <>
-      <span className={styles.t3} title={readFailed ? t('see.unreadFailed', { label: labelOf(id), error: readFailed }) : t('see.unreadTitle', { label: labelOf(id) })}>
-        {t('see.unread')}
-      </span>
-      {readFailed && (
-        <Btn variant="link" loading={reading} onClick={() => setReads((n) => n + 1)}>
-          {t('common:actions.retry')}
-        </Btn>
-      )}
-    </>
+    <span className={styles.t3} title={t('see.unreadTitle', { label: labelOf(id) })}>
+      {t('see.unread')}
+    </span>
   );
   const at = timeText(briefs?.minute ?? 9 * 60);
   return (
     <>
+      {briefsOn && !turning && <ReadIssue q={q} what={t('common:nav.dailyReport')} />}
       <SetRow
         id="brief_weekly"
         title={labelOf('brief_weekly')}

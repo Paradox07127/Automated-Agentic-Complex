@@ -1310,8 +1310,6 @@ export interface Resources {
         "base_not_ready": "语音底模未就绪，请在「功能 › 语音」中下载或导入",
         "other": "原因未知。请到「功能 › 语音」点「测试」检查语音服务，仍不行请在「设置 › 关于」复制诊断信息"
       },
-      "readFailed": "读取声线失败：{{error}}",
-      "settingsFailed": "读取设置失败：{{error}}",
       "previewFailed": "试听失败：{{reason}}",
       "previewBroke": "这次试听没有完成：语音引擎中断了，它会自动重启，请再试听一次",
       "refFailed": "播放参考音频失败：{{error}}",
@@ -1402,7 +1400,6 @@ export interface Resources {
       "remove": "删除口头禅 {{n}}",
       "saved": "设定已保存",
       "saveFailed": "保存设定失败：{{reason}}",
-      "readFailed": "读取设定失败：{{reason}}",
       "restore": "恢复角色包原文",
       "asPackage": "此项与角色包原文一致",
       "more": "「{{label}}」的更多操作",
@@ -1464,7 +1461,6 @@ export interface Resources {
         "unsupported_format": "仅支持 WAV、MP3、M4A、OGG 和 FLAC 格式的音频文件。"
       },
       "failed": "{{what}}失败：{{error}}",
-      "readFailed": "读取 Breeze 设置失败：{{error}}",
       "strength": "情绪强度",
       "strengthDesc": "数值越高，语调中的情绪表现越强烈",
       "strengthTip": "调高可增强语气情绪，调低则更平稳；更换参考音频对整体音色与表现的影响通常更大。",
@@ -4134,7 +4130,6 @@ export interface Resources {
     "archive": {
       "scope": "当前仅显示 {{who}} 的专属记忆",
       "deleteFailed": "未能删除：{{reason}}",
-      "readFailed": "未能读取记忆：{{reason}}",
       "emptyTitle": "尚未记录您的相关信息",
       "emptyDesc": "您在对话中表达的偏好、约定与经历将记录于此；发送「记住……」可立即写入记忆。",
       "goChat": "前往对话",
@@ -4220,7 +4215,6 @@ export interface Resources {
         "done": "完成",
         "uncertain": "不确定"
       },
-      "readFailed": "未能读取项目：{{reason}}",
       "none": "尚无项目记录。后台服务整理您的工作会话后，项目进展将自动汇总于此",
       "noMatch": "无匹配的项目",
       "sessions": "会话 <num>{{n}}</num>",
@@ -4237,7 +4231,6 @@ export interface Resources {
       "project": "项目",
       "sessionsTitle": "会话",
       "sessionCount_other": "<num>{{count}}</num> 次",
-      "sessionsFailed": "未能读取会话：{{reason}}",
       "noSessions": "尚无关联会话",
       "viewInBrief": "在简报中查看 ›"
     },
@@ -4268,7 +4261,6 @@ export interface Resources {
       },
       "untitled": "活动记录",
       "observed": "观察",
-      "readFailed": "未能读取记录：{{reason}}",
       "noMatch": "未找到匹配的屏幕活动",
       "noEvents": "尚未整理出工作片段",
       "noEventsDesc": "保持屏幕感知开启并在常用应用中工作一段时间后，整理出的工作片段将自动显示于此。",
@@ -4428,8 +4420,6 @@ export interface Resources {
       "playFailed": "播放失败：角色没有确认开始播放。请确认角色已显示在桌面后重试",
       "stopFailed": "停止失败：{{reason}}",
       "previewControlFailed": "预览控制失败：{{reason}}",
-      "rosterFailedCached": "读取角色列表失败：角色目录不可用，以下为上次缓存的数据",
-      "rosterFailed": "读取角色列表失败：角色目录不可用",
       "importBusy": "导入中…",
       "importMmd": "导入 MMD…",
       "pickFiles": "选择文件",
@@ -4454,7 +4444,6 @@ export interface Resources {
       "awaitingSync": "待同步",
       "all": "全部",
       "playable": "可播放",
-      "readFailed": "读取舞蹈库失败：{{reason}}",
       "emptyTitle": "舞蹈库尚无内容",
       "emptyDesc": "可导入 MMD 工程文件夹、ZIP 或 VMD 文件；导入后由所有角色共用，切换角色时将自动同步。",
       "shared": "所有角色共用",
@@ -4492,7 +4481,6 @@ export interface Resources {
       "opsAria": "舞蹈操作",
       "changeAudio": "更换音频",
       "rename": "重命名",
-      "readFailed": "读取舞蹈详情失败：{{reason}}",
       "remove": "删除…"
     },
     "setlist": {
@@ -4511,7 +4499,6 @@ export interface Resources {
       "later": "后移",
       "last": "已位于末位",
       "takeOut": "移出",
-      "readFailed": "读取演出列表失败：{{reason}}",
       "saveFailed": "保存演出列表失败：{{reason}}",
       "stopFailed": "停止连播失败：{{reason}}",
       "playFailed": "开始连播失败：{{reason}}",
@@ -4636,8 +4623,13 @@ export interface Resources {
       "again": "再提取",
       "pickFirst": "请先选择视频",
       "start": "开始提取",
-      "nothing": "动作提取失败",
-      "unread": "读取视频动捕服务状态失败"
+      "nothing": "动作提取失败"
+    },
+    "reads": {
+      "library": "舞蹈库",
+      "setlist": "演出列表",
+      "detail": "舞蹈详情",
+      "mocap": "视频动捕服务状态"
     }
   };
   "motions": {
@@ -4668,10 +4660,7 @@ export interface Resources {
         "stance_mismatch": "部分动作片段的姿态与动作池不一致"
       },
       "noPlay": "当前版本暂不支持桌面播放",
-      "readGraphFailed": "读取动作图失败：{{reason}}",
       "noGraph": "该角色包尚未生成动作图，请重新构建角色包",
-      "readGroupsFailed": "读取动作池失败：{{reason}}",
-      "readOverridesFailed": "读取动作设置失败：{{reason}}",
       "loading": "正在读取动作",
       "saving": "正在保存",
       "savedSkipped_other": "已保存 │ {{count}} 项未生效",
@@ -5085,7 +5074,6 @@ export interface Resources {
       "undoCorrect": "撤销更正",
       "task": "任务",
       "until": "至 {{time}}",
-      "taskUnread": "当前任务读取失败，30 秒内会自动重读",
       "deny": "否认",
       "ctx": "上下文"
     },
@@ -5450,13 +5438,7 @@ export interface Resources {
       "nextDay": "后一日",
       "backLimit_other": "最多可回溯 {{count}} 天",
       "latestDay": "已是最新日期",
-      "refreshFailed": "刷新失败",
-      "lostUnauthorized": "后台服务拒绝访问",
-      "lostNoResponse": "后台服务未响应",
-      "offlineReason": "{{lost}}，以下为 {{time}} 读取的缓存数据",
-      "reread": "重新读取",
-      "refreshed": "已刷新数据",
-      "stillOffline": "未能刷新：{{lost}}。仍显示上次读取的数据，后台服务恢复后会自动更新"
+      "lostUnauthorized": "后台服务拒绝访问"
     },
     "obs": {
       "title": "日报 │ {{date}}",
@@ -5651,8 +5633,7 @@ export interface Resources {
         "note": "按时间排序，直接取自记录，不经模型概括",
         "open": "{{who}}：{{title}}，{{note}}",
         "emptyToday": "今日尚无事件记录。",
-        "emptyDay": "当日无事件记录。",
-        "unavailable": "未能读取待处理请求，部分事件可能未显示。"
+        "emptyDay": "当日无事件记录。"
       },
       "weekday": {
         "0": "日",
@@ -6195,7 +6176,6 @@ export interface Resources {
       "configCannotOpen": "当前客户端环境暂不支持直接打开配置文件，请在数据文件夹中找到 config.json，用文本编辑器打开",
       "configOpenFailed": "系统没能打开配置文件，请在数据文件夹中找到 config.json，用文本编辑器打开",
       "agentdTitle": "后台服务",
-      "agentdOff": "后台服务未运行，AI 引擎相关配置暂为只读",
       "openConfig": "打开配置文件"
     },
     "deleteConfirm": {
@@ -7295,7 +7275,6 @@ export interface Resources {
       "scaleUnsupported": "调整角色大小未能完成：当前版本暂不支持此功能",
       "scaleNoReply": "调整角色大小未能完成：角色没有响应，请在托盘菜单点「重启后台服务与角色」后再试",
       "size": "角色大小",
-      "readFailed": "未能读取设置：{{error}}",
       "none": "当前无可用设置项",
       "restarting": "正在重启角色画面…",
       "restartFailed": "未能重启角色画面：角色没有响应。请稍后再试；仍不行请在「设置 › 关于」复制诊断信息",
@@ -7797,7 +7776,6 @@ export interface Resources {
       "keysDesc": "仅统计按键与点击次数，不记录具体按键内容",
       "notSaved": "未能保存「{{label}}」：{{error}}",
       "unreadTitle": "{{label}}：尚未读取后台设置",
-      "unreadFailed": "未能读取「{{label}}」：{{error}}。点「重试」再读一次",
       "unread": "未读取",
       "agentdOffRo": "后台服务未运行，此项暂为只读",
       "wintextDesc": "读取前台窗口中可见的文本内容",
@@ -8121,7 +8099,6 @@ export interface Resources {
       "searchVia": "搜索：{{via}}",
       "fetchVia": "读网页：{{via}}",
       "codexSame": "使用 Codex 时，「仅搜索」和「搜索并读网页」效果相同：Codex 自带的搜索本来就会打开网页",
-      "readFailed": "读取失败：{{error}}",
       "url": "服务地址",
       "key": "API 密钥",
       "pasteKey": "粘贴密钥"
@@ -9776,7 +9753,7 @@ export interface Resources {
     },
     "region": {
       "failed": "无法读取{{what}}：{{reason}}",
-      "slow": "仍在读取 │ 已等待 <num>{{seconds}}</num> 秒",
+      "slow": "仍在读取{{what}} │ 已等待 <num>{{seconds}}</num> 秒",
       "empty": "尚无{{what}}",
       "refreshing": "正在刷新",
       "dataAt": "<num>{{time}}</num> 的数据",

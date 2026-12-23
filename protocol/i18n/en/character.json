@@ -669,8 +669,6 @@
       "base_not_ready": "Voice base model isn’t ready; download or import it in Features › Voice",
       "other": "Reason unknown. Click Test under Features › Voice to check the voice service; if it still fails, copy diagnostic info in Settings › About"
     },
-    "readFailed": "Could not read voice settings: {{error}}",
-    "settingsFailed": "Could not read settings: {{error}}",
     "previewFailed": "Preview failed: {{reason}}",
     "previewBroke": "This preview did not finish: the voice engine stopped. It restarts on its own; press Preview again",
     "refFailed": "Could not play reference audio: {{error}}",
@@ -762,7 +760,6 @@
     "remove": "Delete catchphrase {{n}}",
     "saved": "Persona saved",
     "saveFailed": "Could not save persona: {{reason}}",
-    "readFailed": "Could not read persona: {{reason}}",
     "restore": "Restore package text",
     "asPackage": "Already matches the package default",
     "more": "More for “{{label}}”",
@@ -824,7 +821,6 @@
       "unsupported_format": "Only WAV, MP3, M4A, OGG and FLAC audio files are supported."
     },
     "failed": "{{what}} failed: {{error}}",
-    "readFailed": "Could not read Breeze settings: {{error}}",
     "strength": "Emotion Strength",
     "strengthDesc": "Higher values make vocal emotion more expressive",
     "strengthTip": "Higher intensifies emotion, lower keeps delivery calmer; switching the reference audio usually has a much larger effect.",

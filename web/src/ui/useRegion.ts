@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useKeptError } from '../data/keptError';
 import { bridgeFailure, canReadAgain, failureText, shellReason, type CallErrorShape } from '../domain/errorText';
 import i18next from '../i18n';
-import { usePageIssues } from './PageIssues';
+import { usePageIssue, usePageOffline } from './PageIssues';
 
 export interface RegionSource<T> {
   status: 'pending' | 'error' | 'success';
   data: T | undefined;
   error?: unknown;
+  errorUpdateCount?: number;
   isFetching?: boolean;
   /** When the data shown was read (epoch ms). */
   dataUpdatedAt?: number;
@@ -19,15 +21,27 @@ export interface RegionSource<T> {
  */
 type RegionState = 'wait' | 'loading' | 'slow' | 'ok' | 'refreshing' | 'empty' | 'stale' | 'offline' | 'failed';
 
+export interface RegionOptions<T> {
+  isEmpty?: ((d: T) => boolean) | undefined;
+  onRetry?: (() => unknown) | undefined;
+  /** The shell answers it, with agentd or without. */
+  shell?: boolean | undefined;
+  /** The words for a failure. */
+  reasonText?: ((e: unknown) => string) | undefined;
+}
+
 interface RegionView<T> {
   state: RegionState;
   data: T | undefined;
   reason: string;
   /** Reads again; only after a failure that a new read can change. */
-  retry: (() => void) | undefined;
+  retry: (() => unknown) | undefined;
   /** Time of the data shown (epoch ms). */
   at: number | undefined;
-  waited: number;
+  /** When a slow read began (epoch ms). */
+  since: number;
+  /** The page's top says what is wrong. */
+  told: boolean;
 }
 
 const SKELETON_AFTER_MS = 300;
@@ -45,40 +59,51 @@ export function reasonOf(error: unknown): string {
   return i18next.t('ui:region.unknownReason');
 }
 
-/** Maps a query result to one RegionState; re-renders at 300 ms, at 8 s and every second after while a first load waits. */
-export function useRegion<T>(q: RegionSource<T>, isEmpty: (d: T) => boolean = emptyList): RegionView<T> {
-  const offline = usePageIssues()?.offline ?? false;
-  const first = q.data === undefined && q.status !== 'error';
-  const start = useRef<number | null>(null);
-  if (!first) start.current = null;
-  else if (start.current == null) start.current = Date.now();
-  const t0 = start.current;
-  const [now, setNow] = useState(() => Date.now());
+/** Maps the read of `what` to one RegionState and tells the page's top of a failure, a long wait, and data that agentd left behind. */
+export function useRegion<T>(source: RegionSource<T>, what: string, { isEmpty = emptyList, onRetry, shell = false, reasonText = reasonOf }: RegionOptions<T> = {}): RegionView<T> {
+  const q = useKeptError(source);
+  const offline = usePageOffline() && !shell;
+  const { code } = bridgeFailure(q.error);
+  const error = q.status === 'error';
+  // The read met no agentd and agentd is back: it runs again by itself.
+  const returning = error && !shell && code === 'offline';
+  const waiting = !offline && (returning || q.status === 'pending');
+  const step = useWaited(waiting, source.isFetching !== false);
+  const failed = error && !(returning && (step.n < 2 || source.isFetching));
+  const slow = waiting && step.n === 2 && !failed;
+  const again = onRetry ?? q.refetch;
+  const view = {
+    data: q.data,
+    reason: reasonText(q.error),
+    retry: again && canReadAgain(q.error) ? () => again() : undefined,
+    at: q.dataUpdatedAt || undefined,
+    since: step.since,
+  };
+  const { reason, retry, at, since } = view;
+  // A read whose plug-in is off has nothing to list.
+  const told = usePageIssue(offline ? { what, at } : failed && code !== 'plugin_off' ? { what, reason, at, retry, shell } : slow ? { what, since, shell } : null);
+  const state = (): RegionState => {
+    if (offline) return 'offline';
+    if (q.data === undefined) return failed ? 'failed' : slow ? 'slow' : step.n === 0 ? 'wait' : 'loading';
+    if (failed) return 'stale';
+    if (isEmpty(q.data)) return 'empty';
+    return source.isFetching ? 'refreshing' : 'ok';
+  };
+  return { ...view, state: state(), told: told || offline };
+}
 
+/** How long it has been `waiting`: `n` 0 under 300 ms, 1 under 8 s, 2 after; one that is not `reading` never gets to 2. */
+function useWaited(waiting: boolean, reading: boolean) {
+  const [step, setStep] = useState({ n: 0, since: 0 });
   useEffect(() => {
-    if (t0 == null) return;
-    let timer: ReturnType<typeof setTimeout>;
-    const tick = () => {
-      const t = Date.now();
-      setNow(t);
-      const e = t - t0;
-      timer = setTimeout(tick, e < SKELETON_AFTER_MS ? SKELETON_AFTER_MS - e : e < SLOW_AFTER_MS ? SLOW_AFTER_MS - e : 1000);
+    if (!waiting) return;
+    const since = Date.now();
+    const timers = [setTimeout(() => setStep({ n: 1, since }), SKELETON_AFTER_MS)];
+    if (reading) timers.push(setTimeout(() => setStep({ n: 2, since }), SLOW_AFTER_MS));
+    return () => {
+      timers.forEach(clearTimeout);
+      setStep({ n: 0, since: 0 });
     };
-    tick();
-    return () => clearTimeout(timer);
-  }, [t0]);
-
-  const waitedMs = t0 == null ? 0 : Math.max(0, now - t0);
-  const at = q.dataUpdatedAt || undefined;
-  const { refetch } = q;
-  const retry = refetch && canReadAgain(q.error) ? () => void refetch() : undefined;
-  const view = (state: RegionState): RegionView<T> => ({ state, data: q.data, reason: reasonOf(q.error), retry, at, waited: Math.floor(waitedMs / 1000) });
-  if (offline) return view('offline');
-  if (q.data === undefined) {
-    if (q.status === 'error') return view('failed');
-    return view(waitedMs < SKELETON_AFTER_MS ? 'wait' : waitedMs < SLOW_AFTER_MS ? 'loading' : 'slow');
-  }
-  if (q.status === 'error') return view('stale');
-  if (isEmpty(q.data)) return view('empty');
-  return view(q.isFetching ? 'refreshing' : 'ok');
+  }, [waiting, reading]);
+  return step;
 }

@@ -4,13 +4,7 @@
     "nextDay": "翌日",
     "backLimit_other": "さかのぼれるのは最大 {{count}} 日です",
     "latestDay": "最新の日付です",
-    "refreshFailed": "更新失敗",
-    "lostUnauthorized": "バックグラウンドサービスがアクセスを拒否しました",
-    "lostNoResponse": "バックグラウンドサービスが応答しません",
-    "offlineReason": "{{lost}}。以下は {{time}} に読み込んだキャッシュです",
-    "reread": "再読み込み",
-    "refreshed": "データを更新しました",
-    "stillOffline": "更新できませんでした：{{lost}}。前回読み込んだデータを表示しています。バックグラウンドサービスが復旧すると自動で更新されます"
+    "lostUnauthorized": "バックグラウンドサービスがアクセスを拒否しました"
   },
   "obs": {
     "title": "日報 │ {{date}}",
@@ -205,8 +199,7 @@
       "note": "時刻順、記録そのまま、モデルの要約なし",
       "open": "{{who}}：{{title}}、{{note}}",
       "emptyToday": "今日はまだ記録がありません。",
-      "emptyDay": "この日の記録はありません。",
-      "unavailable": "対応待ちの依頼を読み込めませんでした。一部が表示されていない可能性があります。"
+      "emptyDay": "この日の記録はありません。"
     },
     "weekday": {
       "0": "日",

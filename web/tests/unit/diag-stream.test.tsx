@@ -8,6 +8,7 @@ import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { DIAG_STATE_KEY, pushDiagState } from '../../src/data/diag';
 import { createQueryClient } from '../../src/data/queryClient';
+import { PageReads } from '../../src/features/fix';
 import { DiagPage } from '../../src/pages/diag/Page';
 import { refetchFailedWhenAgentdUp } from '../../src/data/agentdUp';
 
@@ -40,7 +41,7 @@ it('agentd leaving running in the shell\'s runtime push turns the header off 实
   };
   window.agenticComplex = bridge;
   const snap = await fake.app.runtime();
-  const root = createRootRoute({ component: DiagPage });
+  const root = createRootRoute({ component: () => <PageReads page="diag"><DiagPage /></PageReads> });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/'] }) });
   // As main.tsx wires every page.
   const client = createQueryClient();

@@ -5,7 +5,7 @@ import { get, put } from '../../../bridge/agentd';
 import type { AgentWebSearchResponse } from '../../../bridge/agentd-routes.generated';
 import i18next from '../../../i18n';
 import { settled } from '../../../shell/toast';
-import { Btn, Field, Select } from '../../../ui';
+import { Btn, Field, ReadIssue, Select } from '../../../ui';
 import { failure } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
@@ -26,14 +26,15 @@ const PROVIDERS = [
 
 function WebAccessSection() {
   const { t } = useTranslation(['settingsGroups', 'common']);
-  const { runtime, ro, model, agentdOff } = useSettings();
+  const { runtime, ro, model } = useSettings();
   const c = useControls();
   const web = (runtime?.wire.capabilities as { features?: { web_access?: WebFeature } } | undefined)?.features?.web_access;
   const qc = useQueryClient();
   const [saving, setSaving] = useState(false);
   const needsService = web?.mode !== 'off' && web?.search_via === 'agentd';
   const queryKey = ['settings', 'web-search'];
-  const { data: backend, error: readFailed, refetch } = useQuery({ queryKey, queryFn: () => get<AgentWebSearchResponse>('/agent/web-search'), enabled: !agentdOff && needsService, refetchOnWindowFocus: false });
+  const search = useQuery({ queryKey, queryFn: () => get<AgentWebSearchResponse>('/agent/web-search'), enabled: needsService, refetchOnWindowFocus: false });
+  const backend = search.data;
   const save = async (body: Partial<{ provider: string | null; url: string; key: string }>): Promise<boolean> => {
     setSaving(true);
     try {
@@ -72,20 +73,7 @@ function WebAccessSection() {
   return (
     <>
       <SetRow id="webAccess" title={labelOf('webAccess')} desc={desc} keepDesc={same} descTone={web?.backend_required ? 'attention' : undefined} control={c.seg('webAccess', LEVELS.map((value) => ({ value, label: t(`webAccess.level.${value}`) })))} />
-      {needsService && !backend && readFailed && (
-        <SetRow
-          id="webSearchProvider"
-          title={t('webAccess.searchService')}
-          desc={t('webAccess.readFailed', { error: failure(readFailed).text })}
-          descTone="bad"
-          indent
-          control={
-            <Btn disabled={agentdOff} disabledReason={t('shared.agentdOff')} onClick={() => void refetch()}>
-              {t('common:actions.retry')}
-            </Btn>
-          }
-        />
-      )}
+      {needsService && <ReadIssue q={search} what={t('webAccess.searchService')} />}
       {needsService && backend && (
         <>
           <SetRow

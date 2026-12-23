@@ -16,6 +16,7 @@ import { PageExit } from './pageExit';
 import { getBridge, type DesktopState } from '../bridge';
 import { dropRecordReads } from '../data/accessReset';
 import { CAPABILITIES_QUERY } from '../data/capabilities';
+import { PageReads } from '../features/fix';
 import { OPEN_HELP } from '../features/help';
 import type { CodexOpenDetail } from '../features/codex/types';
 import { GuideLayer, loadGuideRun } from '../guide/GuideLayer';
@@ -192,7 +193,9 @@ export function Layout() {
             <div ref={setBars} className={styles.bars} data-slot="bars" />
             <div ref={content} className={styles.content} data-shell="content">
               <PageExit host={content} id={route?.id ?? 'not-found'}>
-                <Outlet />
+                <PageReads page={route?.id}>
+                  <Outlet />
+                </PageReads>
               </PageExit>
             </div>
             <div ref={setBottom} className={styles.bottomBar} data-shell="bottom-bar" data-slot="bottom" />

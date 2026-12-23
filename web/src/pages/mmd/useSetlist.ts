@@ -4,12 +4,12 @@ import { ONCE, type PlayModes } from '../../features/character/PlayBar';
 import { toast } from '../../shell/toast';
 import i18next from '../../i18n';
 import { shellReason } from '../../domain/errorText';
+import type { RegionSource } from '../../ui';
 
 const EMPTY: MotionPlaylist = { items: [], ...ONCE };
 const IDLE: PlaylistState = { playing: false, index: null, id: null };
 
-const said = (what: 'readFailed' | 'saveFailed' | 'stopFailed' | 'playFailed', e: unknown) => i18next.t(`mmd:setlist.${what}`, { reason: shellReason(e) });
-const failed = (what: 'saveFailed' | 'stopFailed' | 'playFailed') => (e: unknown) => toast(said(what, e), { severity: 'danger' });
+const failed = (what: 'saveFailed' | 'stopFailed' | 'playFailed') => (e: unknown) => toast(i18next.t(`mmd:setlist.${what}`, { reason: shellReason(e) }), { severity: 'danger' });
 
 export interface Setlist {
   items: string[];
@@ -22,8 +22,8 @@ export interface Setlist {
   toggle: () => void;
   /** Why the list cannot change yet: it is being read, or its read failed; null once read. */
   off: string | null;
-  readError: string | null;
-  retry: () => void;
+  /** The read of the list, or of the desktop's run of it. */
+  source: RegionSource<unknown>;
 }
 
 /** The MMD list of every character as far as it is hers, and the desktop's run of it, read only while she has `mmd_` actions (`ids`). */
@@ -31,7 +31,7 @@ export function useSetlist(character: string, ids: string[], active: boolean): S
   const [saved, setSaved] = useState<MotionPlaylist>(EMPTY);
   // Whom `saved` was read for; edits wait for it, or a save would write over the list on disk.
   const [read, setRead] = useState<string | null>(null);
-  const [readError, setReadError] = useState<string | null>(null);
+  const [readError, setReadError] = useState<unknown>(null);
   const [attempt, setAttempt] = useState(0);
   // The list on disk as far as a save confirmed it: a failed save goes back to it.
   const onDisk = useRef<MotionPlaylist>(EMPTY);
@@ -57,7 +57,7 @@ export function useSetlist(character: string, ids: string[], active: boolean): S
           setSaved(l);
           setRead(character);
         },
-        (e: unknown) => live && setReadError(said('readFailed', e)),
+        (e: unknown) => live && setReadError(e),
       );
     return () => {
       live = false;
@@ -66,7 +66,7 @@ export function useSetlist(character: string, ids: string[], active: boolean): S
 
   // The desktop's run is followed only while the page shows; a late reply cannot update a different list.
   const refresh = useRef<(() => void) | null>(null);
-  const [playbackError, setPlaybackError] = useState<string | null>(null);
+  const [playbackError, setPlaybackError] = useState<unknown>(null);
   useEffect(() => {
     if (!shown || !active) return;
     let request = 0;
@@ -86,7 +86,7 @@ export function useSetlist(character: string, ids: string[], active: boolean): S
         setPlaybackError(null);
       } catch (e) {
         if (seq !== request) return;
-        setPlaybackError(said('readFailed', e));
+        setPlaybackError(e);
       }
     };
     const follow = () => {
@@ -156,11 +156,15 @@ export function useSetlist(character: string, ids: string[], active: boolean): S
               if (!r.ok) toast(i18next.t(r.reason === 'empty' ? 'mmd:setlist.emptyList' : 'mmd:setlist.refused'), { severity: 'danger' });
               refresh.current?.();
             }, failed('playFailed'))),
-    off: read === character ? playbackError : i18next.t(readError ? 'mmd:setlist.unread' : 'mmd:setlist.reading'),
-    readError: readError ?? playbackError,
-    retry: () => {
-      if (readError) setAttempt((n) => n + 1);
-      if (playbackError) refresh.current?.();
+    off: playbackError || readError ? i18next.t('mmd:setlist.unread') : read === character ? null : i18next.t('mmd:setlist.reading'),
+    source: {
+      status: readError || playbackError ? 'error' : shown && read !== character ? 'pending' : 'success',
+      data: undefined,
+      error: readError ?? playbackError,
+      refetch: () => {
+        if (readError) setAttempt((n) => n + 1);
+        if (playbackError) refresh.current?.();
+      },
     },
   };
 }

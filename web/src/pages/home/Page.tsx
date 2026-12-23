@@ -327,10 +327,10 @@ export function HomePage() {
             <Disc
               title={pendingOn ? t('common:status.pending') : t('page.now')}
               her={herNow}
-              urgent={!pendingOn ? [] : q.data || !q.isError || !canReadAgain(q.error) ? pending : null}
+              urgent={!pendingOn ? [] : q.data || !q.isError ? pending : null}
               act={act}
               go={go}
-              onRetry={() => void q.refetch()}
+              onRetry={canReadAgain(q.error) ? () => void q.refetch() : null}
             />
             </div>
             )}

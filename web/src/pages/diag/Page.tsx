@@ -1,6 +1,5 @@
 import { useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { PageReads } from '../../features/fix';
 import { useDevMode } from '../../shell/devMode';
 import { pageKeysOff, Tabs, type IconName } from '../../ui';
 import { navigate as go, useParam } from '../../shell/nav';
@@ -39,5 +38,5 @@ function DiagTabs() {
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
-  return tab === 'overview' ? <NowView dev tabs={tabs} /> : <PageReads><TraceView tab={tab} tabs={tabs} /></PageReads>;
+  return tab === 'overview' ? <NowView dev tabs={tabs} /> : <TraceView tab={tab} tabs={tabs} />;
 }

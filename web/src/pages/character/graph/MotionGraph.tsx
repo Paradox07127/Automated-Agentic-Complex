@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { WEIGHT_NORMAL } from '../../../../../protocol/ui-bridge/motion.mts';
@@ -8,12 +8,11 @@ import type { BehaviorActionSwitchesResponse } from '../../../bridge/agentd-rout
 import { motionGroups, type MotionGroups } from '../../../bridge/motionGroups';
 import { EdgeDeco } from '../../../shell/EdgeDeco';
 import type { ConfirmSpec, Toast } from '../../../shell/feedback';
-import { Btn, CountBadge, ErrBar, Icon, IconBtn, Pill, Row, Select, Skel } from '../../../ui';
+import { Btn, CountBadge, Icon, IconBtn, Pill, ReadIssue, Row, Select, Skel } from '../../../ui';
 import { Canvas, revealView, useKept, type CanvasLegendItem, type CanvasPoint, type CanvasView } from '../../../ui/canvas';
 import { pageKeysOff } from '../../../ui/overlay';
 import { RoundKey } from '../../../ui/game';
 import { bridgeFailure, shellReason } from '../../../domain/errorText';
-import { failure } from '../api';
 import { go } from '../Side';
 import { indexGraph } from './chainPath';
 import { clipName, groupName, playsOld, readGraph, type MotionGraph as Graph } from './graph';
@@ -57,17 +56,27 @@ function Reader(p: MotionGraphProps) {
   const actions = useQuery({ queryKey: ['character', 'motions', id], queryFn: () => getBridge().avatar.actions(), enabled: id !== '' });
   const switches = useQuery({ queryKey: ['character', 'motions', id, 'switches'], queryFn: () => get<BehaviorActionSwitchesResponse>(`/behavior/action_switches?character_id=${id}`), enabled: id !== '' });
   const back = <RoundKey kind="back" label={t('graph.back')} onClick={() => go({ pane: 'motion' })} />;
-  const graphFailed = graph.isError && <ErrBar message={t('settings.readGraphFailed', { reason: failure(graph.error).text })} onRetry={() => void graph.refetch()} />;
-  const ovFailed = ov.isError && <ErrBar message={t('settings.readOverridesFailed', { reason: shellReason(ov.error) })} onRetry={() => void ov.refetch()} />;
+  const issues = (
+    <>
+      <ReadIssue q={graph} what={t('graph.title')} />
+      <ReadIssue shell q={ov} what={t('graph.title')} />
+      <ReadIssue q={groups} what={t('graph.title')} />
+    </>
+  );
   let body;
   if (id === '') body = <p className={styles.hint}>{t('graph.noCharacter')}</p>;
   else if (graph.data === null) body = <p className={styles.hint}>{t('settings.noGraph')}</p>;
-  // A failed read again keeps the editor; the error shows over the inspector.
-  else if (graph.data && ov.data) {
-    return <Editor {...p} g={graph.data} reread={async () => (await graph.refetch()).data} stored={ov.data} actions={actions.data ?? NO_ACTIONS} table={switches.data} mg={groups.data} readError={<>{graphFailed}{ovFailed}</>} groupsError={groups.isError ? groups.error : null} onRetryGroups={() => void groups.refetch()} />;
-  } else body = graphFailed || ovFailed || <Skel rows={6} label={t('settings.loading')} />;
+  else if (graph.data && ov.data)
+    return (
+      <>
+        {issues}
+        <Editor {...p} g={graph.data} reread={async () => (await graph.refetch()).data} stored={ov.data} actions={actions.data ?? NO_ACTIONS} table={switches.data} mg={groups.data} />
+      </>
+    );
+  else body = <Skel rows={6} label={t('settings.loading')} still={graph.isError || ov.isError} />;
   return (
     <section className={styles.root} aria-label={t('graph.title')} data-motion-graph="" data-theme="dark">
+      {issues}
       <EdgeDeco />
       <div className={styles.top}>{back}</div>
       <div className={styles.wait}>{body}</div>
@@ -83,12 +92,9 @@ interface EditorProps extends MotionGraphProps {
   /** agentd's switches; undefined until read. */
   table: BehaviorActionSwitchesResponse | undefined;
   mg: MotionGroups | undefined;
-  readError: ReactNode;
-  groupsError: unknown;
-  onRetryGroups: () => void;
 }
 
-function Editor({ character: id, name, switching, offline, toast, ask, g, reread, stored, actions, table, mg, readError, groupsError, onRetryGroups }: EditorProps) {
+function Editor({ character: id, name, switching, offline, toast, ask, g, reread, stored, actions, table, mg }: EditorProps) {
   const { t } = useTranslation(['motions', 'common']);
   const qc = useQueryClient();
   const ix = useMemo(() => indexGraph(g, new Map(actions.map((a) => [a.id, a.label]))), [g, actions]);
@@ -385,8 +391,6 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
       </div>
       <GraphTimeline character={id} g={g} ix={ix} blends={over.blend_in} nodes={laid.nodes} chain={chainOfSel} picked={sel} nameOf={nameOf} blocked={offline || switching} toast={toast} />
       <aside className={styles.ins} aria-label={t('graph.inspector')}>
-        {readError}
-        {groupsError != null && <ErrBar message={t('settings.readGroupsFailed', { reason: failure(groupsError).text })} onRetry={onRetryGroups} />}
         {side === 'check' ? (
           <div data-check-list="">
             <div className={styles.chkHead}>

@@ -8,7 +8,7 @@ import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
 import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
 import { toast } from '../../shell/toast';
-import { Btn, Empty, ErrBar, Kbd, pageKeysOff, Pill, SecHead, Select, Skel } from '../../ui';
+import { Btn, Empty, Kbd, pageKeysOff, Pill, SecHead, Select, Skel } from '../../ui';
 import { IndexCell } from '../../ui/game';
 import type { Evidence } from './data';
 import { Detail } from './Detail';
@@ -59,9 +59,8 @@ interface ArchiveProps {
   facts: Fact[] | undefined;
   /** False while `facts` is still the cache from before the page opened: the read after it answers first. */
   fetched: boolean;
-  /** Why GET /memory failed; null when it did not. */
-  error: string | null;
-  onRetry: () => void;
+  /** GET /memory failed. */
+  failed: boolean;
   now: number;
   still: boolean;
   /** False while agentd is gone: 待确认's foot bar, 新增 and the keys write nothing. 新增 also waits for AI 对话. */
@@ -77,7 +76,7 @@ interface ArchiveProps {
   notice: ReactNode;
 }
 
-export function Archive({ facts, fetched, error, onRetry, now, still, interactive, fresh, initialSel, q, write, onJump, onChat, scope, actions, notice }: ArchiveProps) {
+export function Archive({ facts, fetched, failed, now, still, interactive, fresh, initialSel, q, write, onJump, onChat, scope, actions, notice }: ArchiveProps) {
   const { t } = useTranslation(['memory', 'common']);
   const narrow = useNarrow();
   const ai = usePlugins().light_ai;
@@ -101,7 +100,7 @@ export function Archive({ facts, fetched, error, onRetry, now, still, interactiv
 
   const searching = q.trim() !== '';
   const auto: Pick = initialFact ? (isCandidate(initialFact) ? 'pending' : 'all') : asks.length > 0 ? 'pending' : 'all';
-  const loaded = facts != null && error == null;
+  const loaded = facts != null;
   // Settled by the first read since the page opened: candidates that arrive later wait under their cell instead of replacing what is open.
   if (loaded && fetched && (picked == null || (picked === 'pending' && asks.length === 0))) setPicked(picked == null ? auto : 'all');
   const wanted: Pick = picked ?? auto;
@@ -180,11 +179,10 @@ export function Archive({ facts, fetched, error, onRetry, now, still, interactiv
   );
 
   let list: ReactNode;
-  if (error != null) list = <List><ErrBar message={t('archive.readFailed', { reason: error })} onRetry={onRetry} /></List>;
-  else if (facts == null)
+  if (facts == null)
     list = (
       <List>
-        <Skel rows={6} height={58} />
+        <Skel rows={6} height={58} still={failed} />
       </List>
     );
   else if (all.length === 0)

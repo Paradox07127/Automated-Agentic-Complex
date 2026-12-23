@@ -120,7 +120,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
 
   const start = selRow ? isoToMs(selRow.started_at) : 0;
   const win = selRow ? { no, t0: start - 2000, t1: start + selRow.duration_ms + 3000 } : null;
-  const related = showsTurnDetail && win && logs.status === 'ok'
+  const related = showsTurnDetail && win && logs.status === 'success'
     ? logs.lines.filter((l) => l.at != null && l.at >= win.t0 && l.at <= win.t1 && (l.level === 'err' || l.level === 'warn'))
       .sort((a, b) => (a.level === b.level ? 0 : a.level === 'err' ? -1 : 1)).slice(0, 4)
     : [];
@@ -256,14 +256,14 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
           <ReadIssue q={selRow ? ev : exact} what={tr('reads.detail')} />
         </>
       ) : (
-        <ReadIssue q={{ status: logs.status === 'error' ? 'error' : 'success', data: undefined, error: logs.error, refetch: logs.retry }} what={tr('reads.logs')} />
+        <ReadIssue shell q={{ status: logs.status, data: undefined, error: logs.error, refetch: logs.retry }} what={tr('reads.logs')} />
       )}
       <span className={t.wm} aria-hidden="true">{tab === 'logs' ? 'LOG' : 'TRACE'}</span>
       <PageHeaderSlot
         tabs={tabs}
         right={
           <span className={bs.reads}>
-            {tab === 'logs' && logs.status === 'ok' && (
+            {tab === 'logs' && logs.status === 'success' && (
               <>
                 <span className={bs.long}>{tr('page.today')}</span>
                 <Trans t={tr} i18nKey="page.todayLines" count={today.lines} values={{ n: today.lines.toLocaleString(intlLocale()) }} components={{ num: <b /> }} />

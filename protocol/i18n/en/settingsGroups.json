@@ -203,7 +203,6 @@
     "scaleUnsupported": "Couldn’t change the Operator’s size: this version doesn’t support it yet",
     "scaleNoReply": "Couldn’t change the Operator’s size: the Operator isn’t responding. In the tray menu, click “Restart Background Service and Operator”, then try again",
     "size": "Operator Size",
-    "readFailed": "Couldn’t read the settings: {{error}}",
     "none": "No settings available right now",
     "restarting": "Restarting the Operator view…",
     "restartFailed": "Couldn’t restart the Operator view: the Operator isn’t responding. Try again later; if it keeps failing, copy diagnostic info in Settings › About",
@@ -707,7 +706,6 @@
     "keysDesc": "Counts presses only, not which keys",
     "notSaved": "Didn’t save “{{label}}”: {{error}}",
     "unreadTitle": "{{label}}: the background setting hasn’t been read yet",
-    "unreadFailed": "Couldn’t read “{{label}}”: {{error}}. Click “Retry” to read it again",
     "unread": "Not read",
     "agentdOffRo": "The background service isn’t running, so this is read-only for now",
     "wintextDesc": "Reads the text visible in the front window",
@@ -1032,7 +1030,6 @@
     "searchVia": "Search: {{via}}",
     "fetchVia": "Read pages: {{via}}",
     "codexSame": "With Codex, Search Only and Read Pages do the same: Codex’s own search already opens pages",
-    "readFailed": "Couldn’t read: {{error}}",
     "url": "Service Address",
     "key": "API Key",
     "pasteKey": "Paste the key"

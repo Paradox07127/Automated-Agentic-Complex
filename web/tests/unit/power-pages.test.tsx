@@ -9,6 +9,7 @@ import { refetchFailedWhenAgentdUp } from '../../src/data/agentdUp';
 import { createQueryClient } from '../../src/data/queryClient';
 import { DIAG_STATE } from '../../src/mock/diag';
 import { MODELS } from '../../src/mock/fixtures/modelSettings';
+import { PageReads } from '../../src/features/fix';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 
@@ -24,7 +25,7 @@ afterEach(() => {
 async function settings(search: string) {
   await pluginsSaved();
   window.location.hash = `#/settings?still=1${search}`;
-  const root = createRootRoute({ component: SettingsPage });
+  const root = createRootRoute({ component: () => <PageReads><SettingsPage /></PageReads> });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
   const client = createQueryClient();
   render(
@@ -36,11 +37,11 @@ async function settings(search: string) {
 }
 
 const row = (id: string) => document.querySelector(`[data-row="${id}"]`);
-const power = (el: Element | null) => el?.closest('[data-stub="PowerState"]') as HTMLElement | null;
+const power = () => document.querySelector('[data-stub="PowerState"]');
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 
 describe('设置 · 未接入', () => {
-  it('says the compatible API key went with the old address once the backend that dropped it is back, though 未接入 redrew the card', async () => {
+  it('says the compatible API key went with the old address once the backend that dropped it is back, though the page said 未接入 meanwhile', async () => {
     // agentd holds the key until its next start, which drops it for the moved address.
     let keyed = true;
     const models = () => ({ ...MODELS, provider: 'compatible', backends: { ...MODELS.backends, compatible: { ...MODELS.backends.compatible, has_key: keyed } }, ...(!keyed && { key_cleared: ['compatible'] }) });
@@ -63,14 +64,14 @@ describe('设置 · 未接入', () => {
     await waitFor(async () => expect((await fake.services.read()).llm?.url).toBe('http://10.0.0.6:8000/v1'));
 
     act(() => agentd('stopped'));
-    await waitFor(() => expect(power(row('apikey'))).not.toBeNull());
+    await waitFor(() => expect(power()).not.toBeNull());
     keyed = false;
     const later = { ...DIAG_STATE, connections: { ...DIAG_STATE.connections, agentd: { ...DIAG_STATE.connections.agentd, started_at: new Date(Date.now() + 60_000).toISOString() } } };
     act(() => {
       agentd('running');
       diagEvent({ event: 'state', id: null, data: JSON.stringify(later) });
     });
-    await waitFor(() => expect(power(row('apikey'))).toBeNull());
+    await waitFor(() => expect(power()).toBeNull());
     await waitFor(() => expect(row('apikey')?.textContent).toContain('模型服务地址已更改，原来的 API Key 已清除，请在「API Key」一行重新填写'));
   });
 });

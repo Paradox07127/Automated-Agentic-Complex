@@ -26,7 +26,7 @@
 .tabs {
   position: absolute;
   /* The page runs on under the shell's top (pages.mts `underTop`), which pads it by the top's height. */
-  top: var(--shell-top-h);
+  top: calc(var(--shell-top-h) + var(--bars-h, 0px));
   left: calc(var(--ef-sp-26) + var(--ef-sp-5));
   z-index: 2;
 }

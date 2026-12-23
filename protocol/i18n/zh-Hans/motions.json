@@ -26,10 +26,7 @@
       "stance_mismatch": "部分动作片段的姿态与动作池不一致"
     },
     "noPlay": "当前版本暂不支持桌面播放",
-    "readGraphFailed": "读取动作图失败：{{reason}}",
     "noGraph": "该角色包尚未生成动作图，请重新构建角色包",
-    "readGroupsFailed": "读取动作池失败：{{reason}}",
-    "readOverridesFailed": "读取动作设置失败：{{reason}}",
     "loading": "正在读取动作",
     "saving": "正在保存",
     "savedSkipped_other": "已保存 │ {{count}} 项未生效",

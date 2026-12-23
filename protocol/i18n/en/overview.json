@@ -5,13 +5,7 @@
     "backLimit_one": "You can go back at most {{count}} day",
     "backLimit_other": "You can go back at most {{count}} days",
     "latestDay": "This is the latest day",
-    "refreshFailed": "Refresh Failed",
-    "lostUnauthorized": "The background service refused access",
-    "lostNoResponse": "The background service is not responding",
-    "offlineReason": "{{lost}}; below is cached data read at {{time}}",
-    "reread": "Read Again",
-    "refreshed": "Data refreshed",
-    "stillOffline": "Couldn’t refresh: {{lost}}. Still showing the data read last time; it updates once the background service is back"
+    "lostUnauthorized": "The background service refused access"
   },
   "obs": {
     "title": "Daily Report │ {{date}}",
@@ -212,8 +206,7 @@
       "note": "In time order, straight from the records, not summarized by a model",
       "open": "{{who}}: {{title}}, {{note}}",
       "emptyToday": "Nothing recorded yet today.",
-      "emptyDay": "Nothing recorded this day.",
-      "unavailable": "Could not read the open requests; some may be missing here."
+      "emptyDay": "Nothing recorded this day."
     },
     "weekday": {
       "0": "Sun",

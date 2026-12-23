@@ -3,14 +3,16 @@ import { DAY } from '../../domain/units';
 import { useCallback, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AgentdCallError, del, get, post, put, seg } from '../../bridge/agentd';
-import type { AgentScopesResponse, ScheduleResponse, SchedulesResponse } from '../../bridge/agentd-routes.generated';
-import { readConversations } from '../../data/conversations';
+import type { ScheduleResponse, SchedulesResponse } from '../../bridge/agentd-routes.generated';
+import { useKeptError } from '../../data/keptError';
 import { failureText } from '../../domain/errorText';
-import { localMidnight } from '../../domain';
+import { localMidnight, type WireConversation } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { fromSchedule, weekdayLabel, type Schedule, type ScheduleTrigger, type WireSchedule } from '../../domain/schedules';
 import i18next from '../../i18n';
 import { toast } from '../../shell/toast';
+import { SCOPES_QUERY } from '../settings/api';
+import { scopeLive, type WireScope } from '../settings/wire';
 
 /** Her proposal, still waiting for the user. */
 export const isProposal = (s: Schedule) => s.created_from === 'agent_proposal' && s.accepted_at == null;
@@ -34,56 +36,27 @@ function scheduleErrMsg(e: unknown): string {
   return i18next.t('tasks:schedules.failedRetry');
 }
 
-export function useSchedules(enabled: boolean) {
-  return useQuery<Schedule[], Error>({
-    queryKey: ['schedules'],
-    enabled,
-    queryFn: async () => {
-      const res = await get<SchedulesResponse>('/schedules').catch((e: unknown) => {
-        throw new Error(scheduleErrMsg(e), { cause: e });
-      });
-      return res.schedules.map(fromSchedule);
-    },
-  });
-}
+export const useSchedules = (enabled: boolean) =>
+  useQuery({ queryKey: ['schedules'], enabled, queryFn: async () => (await get<SchedulesResponse>('/schedules')).schedules.map(fromSchedule) });
 
 export interface Choice {
   id: string;
   label: string;
 }
 
-/** Scopes still in force at `now` (the page clock) and conversations not archived: what a task or schedule may read and report to; a part whose read failed is null. */
-export function useContextOptions(enabled: boolean, now: number) {
+/** The scopes in force at `now` (the page clock): what a schedule may read. */
+export function useScopeChoices(enabled: boolean, now: number) {
   const inForce = useCallback(
-    <T extends { scopes: Array<{ expires: number | null }> | null }>(d: T): T => ({ ...d, scopes: d.scopes && d.scopes.filter((s) => s.expires === null || s.expires > now) }),
+    (list: WireScope[]) => list.filter((s) => scopeLive(s, now)).map((s): Choice & { expires: number | null } => ({
+      id: s.scope_id, label: [...s.roots, ...(s.files ?? [])].map((e) => e.path).join(i18next.t('features:shared.listSep')) || s.output.path, expires: s.expires_at === null ? null : s.expires_at * 1000,
+    })),
     [now],
   );
-  return useQuery({
-    queryKey: ['schedule-context-options'],
-    queryFn: async () => {
-      const [scopes, conversations] = await Promise.allSettled([
-        get<AgentScopesResponse>('/agent/scopes'),
-        readConversations(),
-      ]);
-      return {
-        error: [scopes, conversations].find((r) => r.status === 'rejected')?.reason as unknown,
-        scopes:
-          scopes.status === 'fulfilled'
-            ? scopes.value.scopes
-                .filter((s) => !s.revoked)
-                .map((s): Choice & { expires: number | null } => ({ id: s.scope_id, label: [...s.roots, ...(s.files ?? [])].map((e) => e.path).join(i18next.t('features:shared.listSep')) || s.output.path, expires: s.expires_at === null ? null : s.expires_at * 1000 }))
-            : null,
-        conversations:
-          conversations.status === 'fulfilled'
-            ? conversations.value.conversations.filter((c) => !c.archived).map((c): Choice => ({ id: c.id, label: c.title || i18next.t('tasks:schedules.untitledConv') }))
-            : null,
-      };
-    },
-    enabled,
-    staleTime: 30_000,
-    select: inForce,
-  });
+  return useKeptError(useQuery({ ...SCOPES_QUERY, enabled, staleTime: 30_000, select: inForce }));
 }
+
+/** The conversations a schedule may report to. */
+export const convChoices = (list: WireConversation[]) => list.filter((c) => !c.archived).map((c): Choice => ({ id: c.id, label: c.title || i18next.t('tasks:schedules.untitledConv') }));
 
 export interface SchedulePayload {
   title: string;

@@ -3,14 +3,6 @@
   --edge: 31px;
 }
 
-.bars {
-  position: absolute;
-  top: 8px;
-  right: calc(var(--rail) + var(--gap));
-  left: var(--edge);
-  z-index: 4;
-}
-
 /* As wide as the room left of the panel: the stage (.cr-mst, 372 high), the timeline 10 under it and the play bar 38 under that. */
 .left {
   position: absolute;

@@ -86,10 +86,10 @@ describe('CharGroup', () => {
     expect(bloom.getAttribute('aria-checked')).toBe('true');
   });
 
-  it('says why a read failed instead of showing made-up values', async () => {
+  it('shows no made-up values while they cannot be read', async () => {
     vi.spyOn(getBridge().settings, 'read').mockRejectedValue({ code: 'config_unreadable', detail: 'config.json' });
     view('render');
-    expect(await screen.findByText(/未能读取设置/)).toBeTruthy();
+    await waitFor(() => expect(document.querySelector('[data-stub="Skel"][data-still]')).toBeTruthy());
     expect(screen.queryByRole('switch', { name: '泛光' })).toBeNull();
   });
 

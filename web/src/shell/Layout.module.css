@@ -69,6 +69,11 @@
   padding: var(--ef-sp-12) var(--ef-space-page) var(--ef-sp-8);
 }
 
+/* The window buttons lie on the bars where a page's own top edge is under them. */
+.window[data-bare] .bars {
+  padding-left: max(var(--ef-space-page), var(--ef-chrome-left, 0px));
+}
+
 .bars:empty {
   display: none;
 }

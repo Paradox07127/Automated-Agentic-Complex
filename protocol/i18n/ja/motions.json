@@ -26,10 +26,7 @@
       "stance_mismatch": "一部のモーションクリップの姿勢がモーションプールと一致しません"
     },
     "noPlay": "このバージョンではデスクトップでの再生に対応していません",
-    "readGraphFailed": "モーショングラフを読み込めませんでした：{{reason}}",
     "noGraph": "このオペレーターパックにはまだモーショングラフがありません。オペレーターパックを再ビルドしてください",
-    "readGroupsFailed": "モーションプールを読み込めませんでした：{{reason}}",
-    "readOverridesFailed": "モーション設定を読み込めませんでした：{{reason}}",
     "loading": "モーションを読み込み中",
     "saving": "保存中",
     "savedSkipped_other": "保存しました │ {{count}} 件は反映されていません",

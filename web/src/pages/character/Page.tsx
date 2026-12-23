@@ -9,7 +9,6 @@ import i18next from '../../i18n';
 import { EdgeDeco } from '../../shell/EdgeDeco';
 import { FullWindow, PageHeaderSlot } from '../../shell/headerSlot';
 import { Btn, CharacterArt, Empty, ReadIssue, Spinner, Switch } from '../../ui';
-import { PageReads } from '../../features/fix';
 import { GameSeg, Ground, TrainingRoom } from '../../ui/game';
 import { readRunningTasks } from './api';
 import { sizeText } from './labels';
@@ -109,9 +108,7 @@ function BatchRows({ chosen, onChange }: { chosen: CharacterProfile[]; onChange:
  *  `changed` a catalog that is not what the page read, `unclean` memories left behind, `reported` a cleanup with its own toasts. */
 type Outcome = { removed: boolean; reason?: string; danger?: boolean; thrown?: boolean; sync?: boolean; changed?: boolean; unclean?: boolean; reported?: boolean };
 
-export const CharacterPage = () => <PageReads><Character /></PageReads>;
-
-function Character() {
+export function CharacterPage() {
   const { t } = useTranslation(['character', 'common', 'features']);
   const fb = useFeedback();
   const params = usePageParams();

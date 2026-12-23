@@ -225,7 +225,8 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
       if (e.deltaY < 0 && f.follow) stop();
     };
     const scroll = () => {
-      if (f.follow && el.scrollHeight - el.scrollTop - el.clientHeight > AT_TAIL_PX) stop();
+      // The skeleton scrolls by itself as it gives way to the lines.
+      if (f.follow && logs.last > 0 && el.scrollHeight - el.scrollTop - el.clientHeight > AT_TAIL_PX) stop();
     };
     el.addEventListener('wheel', wheel, { passive: true });
     el.addEventListener('scroll', scroll, { passive: true });
@@ -238,7 +239,7 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
   const toggle = (id: LogSourceId, alt: boolean) => onF({ on: alt ? [id] : on.has(id) ? [...on].filter((x) => x !== id) : [...on, id] });
 
   let body: ReactNode;
-  if (logs.status !== 'ok' && logs.lines.length === 0) body = Array.from({ length: 14 }, (_, i) => <div key={i} className={`${t.skel} ${g.skl}`} data-still={logs.status === 'error' || undefined} />);
+  if (logs.status !== 'success' && logs.lines.length === 0) body = Array.from({ length: 14 }, (_, i) => <div key={i} className={`${t.skel} ${g.skl}`} data-still={logs.status === 'error' || undefined} />);
   else if (lines.length === 0)
     body = (
       <Empty
@@ -360,7 +361,7 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
             <i />
             AIC // LOG // {on.size} SOURCES // LOCAL ONLY
           </span>
-          {!f.follow && fresh > 0 && logs.status === 'ok' && (
+          {!f.follow && fresh > 0 && logs.status === 'success' && (
             <span className={g.pill}>
               <Btn variant="primary" size="sm" icon="chevd" onClick={() => onF({ follow: true })}>
                 {tr('logs.view.paused', { count: fresh })}

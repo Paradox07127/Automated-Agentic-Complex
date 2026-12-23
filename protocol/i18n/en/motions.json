@@ -26,10 +26,7 @@
       "stance_mismatch": "Some motion clips don’t match the motion pool’s posture"
     },
     "noPlay": "Playing on the desktop isn’t supported in this version",
-    "readGraphFailed": "Couldn’t read the motion graph: {{reason}}",
     "noGraph": "This Operator pack has no motion graph yet. Rebuild the Operator pack.",
-    "readGroupsFailed": "Couldn’t read the motion pools: {{reason}}",
-    "readOverridesFailed": "Couldn’t read the motion settings: {{reason}}",
     "loading": "Loading motions",
     "saving": "Saving",
     "savedSkipped_one": "Saved │ {{count}} change not applied",

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { readMessages, useMessages } from '../../data/messages';
@@ -7,7 +8,6 @@ import { gameClips } from '../../design/gameClips.generated';
 import { bridgeFailure, callErrorText } from '../../domain/errorText';
 import { isoToMs } from '../../domain/units';
 import { language } from '../../i18n';
-import { PageReads } from '../../features/fix';
 import { usePageParams } from '../../shell/feedback';
 import { navigate } from '../../shell/nav';
 import { toast } from '../../shell/toast';
@@ -44,7 +44,7 @@ export function InboxPage() {
       ]}
     />
   );
-  return <PageReads>{tab === 'messages' ? <Messages tabs={tabs} inbox={inbox} unread={messages} /> : <Updates tabs={tabs} />}</PageReads>;
+  return tab === 'messages' ? <Messages tabs={tabs} inbox={inbox} unread={messages} /> : <Updates tabs={tabs} />;
 }
 
 function Messages({ tabs, inbox, unread }: { tabs: ReactNode; inbox: ReturnType<typeof useMessages>; unread: number }) {
@@ -114,22 +114,23 @@ function AllRead({ unread, none, onRead }: { unread: number; none: string; onRea
 function Updates({ tabs }: { tabs: ReactNode }) {
   const { t } = useTranslation(['inbox', 'common', 'settingsGroups']);
   const { status, mails: releases, read, checkedAt, sync, markRead } = useReleaseMail();
-  const [busy, setBusy] = useState(true);
   const [checking, setChecking] = useState(false);
-  /** Why the last look for new mails brought none. */
-  const [trouble, setTrouble] = useState<unknown>(null);
-
-  const look = useCallback(async (force: boolean) => {
-    setBusy(true);
-    setTrouble(await sync(force).then((r) => (r.ok ? null : new Error(t('noGithub'))), (e: unknown) => e));
-    setBusy(false);
-  }, [sync, t]);
-  useEffect(() => void look(false), [look]);
+  const client = useQueryClient();
+  const asks = (force: boolean) => ({
+    queryKey: ['release-look'],
+    queryFn: async () => {
+      if (!(await sync(force)).ok) throw new Error(t('noGithub'));
+      return null;
+    },
+  });
+  const look = useQuery({ ...asks(false), refetchOnWindowFocus: false });
+  // A look on its way does not force agentd to ask GitHub.
+  const lookNow = () => client.cancelQueries({ queryKey: ['release-look'] }).then(() => client.prefetchQuery(asks(true)));
 
   const lang = language();
   const mails = useMemo(() => releases.map((m): VersionNote => ({ ...m, note: readNote(m.body, m.name, lang) })), [releases, lang]);
   const unread = mails.filter((m) => !read.has(m.id));
-  const loading = !trouble && (busy || status === 'pending');
+  const loading = !look.isError && (look.isFetching || status === 'pending');
 
   // The updater's own dialog says what it found, asks and downloads.
   const update = () =>
@@ -138,7 +139,7 @@ function Updates({ tabs }: { tabs: ReactNode }) {
   const check = () => {
     update();
     setChecking(true);
-    void look(true).then(() => setChecking(false));
+    void lookNow().then(() => setChecking(false));
   };
   const open = (url: string) =>
     void getBridge().open.url(url).catch(() =>
@@ -147,7 +148,7 @@ function Updates({ tabs }: { tabs: ReactNode }) {
     void markRead(ids, (e) =>
       toast(t('readFailed', { reason: callErrorText(e) }), { severity: 'danger', action: { label: t('common:actions.retry'), onClick: () => markAsRead(ids) } }));
 
-  const issue = <ReadIssue q={{ status: trouble ? 'error' : 'success', data: undefined, error: trouble, dataUpdatedAt: checkedAt ? isoToMs(checkedAt) : undefined, refetch: () => void look(true) }} what={t('tabs.updates')} />;
+  const issue = <ReadIssue q={{ ...look, dataUpdatedAt: checkedAt ? isoToMs(checkedAt) : 0 }} what={t('tabs.updates')} onRetry={lookNow} />;
   const foot = (
     <span className={styles.keys} data-g="listBtns">
       <AllRead unread={unread.length} none={t('noUnread')} onRead={() => markAsRead(unread.map((m) => m.id))} />
@@ -177,7 +178,7 @@ function Updates({ tabs }: { tabs: ReactNode }) {
       <div className={styles.col}>
         <Head tabs={tabs} count={null} />
         <div className={styles.none}>
-          {loading || trouble ? <Skel rows={5} height={70} still={!loading} /> : <Empty icon="mail" title={t('none.empty')} />}
+          {loading || look.isError ? <Skel rows={5} height={70} still={!loading} /> : <Empty icon="mail" title={t('none.empty')} />}
         </div>
       </div>
       <div className={styles.foot}>{foot}</div>

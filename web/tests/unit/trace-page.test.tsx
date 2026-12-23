@@ -136,7 +136,7 @@ it('查看日志 lists a line written after the turns page read the logs', async
 
 it('日志 picks every line a folded row holds, so a copy leaves none out', () => {
   const line = (seq: number, text: string): Seq => ({ source: 'agentd', off: seq, at: Date.UTC(2026, 10, 23, 4, 0, seq), level: 'info', text, more: [], turn: null, seq, key: `k${seq}` });
-  const logs = { status: 'ok' as const, error: null, sources: [{ id: 'agentd' as const, file: 'agentd.log', bytes: 100, mtime: null, exists: true }], dirs: null, lines: [line(1, 'boom'), line(2, 'same'), line(3, 'same')],
+  const logs = { status: 'success' as const, error: null, sources: [{ id: 'agentd' as const, file: 'agentd.log', bytes: 100, mtime: null, exists: true }], dirs: null, lines: [line(1, 'boom'), line(2, 'same'), line(3, 'same')],
     last: 3, truncated: new Set<never>(), retry: () => {} };
   const onSelect = vi.fn();
   render(<LogView logs={logs} f={{ on: null, levels: DEFAULT_LEVELS, q: '', win: null, follow: true, pausedAt: 0 }} sel={new Set()} now={0} searchRef={createRef()} turnNo={() => null} onF={() => {}} onSelect={onSelect} onTurn={() => {}} onCopy={() => {}} />);

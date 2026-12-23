@@ -202,7 +202,6 @@
     "scaleUnsupported": "调整角色大小未能完成：当前版本暂不支持此功能",
     "scaleNoReply": "调整角色大小未能完成：角色没有响应，请在托盘菜单点「重启后台服务与角色」后再试",
     "size": "角色大小",
-    "readFailed": "未能读取设置：{{error}}",
     "none": "当前无可用设置项",
     "restarting": "正在重启角色画面…",
     "restartFailed": "未能重启角色画面：角色没有响应。请稍后再试；仍不行请在「设置 › 关于」复制诊断信息",
@@ -704,7 +703,6 @@
     "keysDesc": "仅统计按键与点击次数，不记录具体按键内容",
     "notSaved": "未能保存「{{label}}」：{{error}}",
     "unreadTitle": "{{label}}：尚未读取后台设置",
-    "unreadFailed": "未能读取「{{label}}」：{{error}}。点「重试」再读一次",
     "unread": "未读取",
     "agentdOffRo": "后台服务未运行，此项暂为只读",
     "wintextDesc": "读取前台窗口中可见的文本内容",
@@ -1028,7 +1026,6 @@
     "searchVia": "搜索：{{via}}",
     "fetchVia": "读网页：{{via}}",
     "codexSame": "使用 Codex 时，「仅搜索」和「搜索并读网页」效果相同：Codex 自带的搜索本来就会打开网页",
-    "readFailed": "读取失败：{{error}}",
     "url": "服务地址",
     "key": "API 密钥",
     "pasteKey": "粘贴密钥"

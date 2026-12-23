@@ -204,7 +204,6 @@
     "configCannotOpen": "この環境では設定ファイルを直接開けません。データフォルダ内の config.json をテキストエディタで開いてください",
     "configOpenFailed": "システムが設定ファイルを開けませんでした。データフォルダ内の config.json をテキストエディタで開いてください",
     "agentdTitle": "バックグラウンドサービス",
-    "agentdOff": "バックグラウンドサービスが停止しているため、AIエンジンの設定は読み取り専用です",
     "openConfig": "設定ファイルを開く"
   },
   "deleteConfirm": {

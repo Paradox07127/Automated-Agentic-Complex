@@ -16,7 +16,7 @@ const FAILS_SHOWN = 3;
 export type Seq = LogLine & { seq: number; key: string };
 
 export interface Logs {
-  status: 'loading' | 'ok' | 'error';
+  status: 'pending' | 'success' | 'error';
   /** Why the last read failed. */
   error: unknown;
   sources: LogSourceInfo[];
@@ -30,7 +30,7 @@ export interface Logs {
 
 /** `at`: while not polling, the new lines are read once each time it changes. */
 export function useLogs(enabled: boolean, poll: boolean, at: string | null = null): Logs {
-  const [state, setState] = useState<Omit<Logs, 'retry'>>({ status: 'loading', error: null, sources: [], dirs: null, lines: [], last: 0, truncated: new Set() });
+  const [state, setState] = useState<Omit<Logs, 'retry'>>({ status: 'pending', error: null, sources: [], dirs: null, lines: [], last: 0, truncated: new Set() });
   const cursor = useRef<Partial<Record<LogSourceId, number>> | null>(null);
   const seq = useRef(0);
   const [round, setRound] = useState(0);
@@ -63,7 +63,7 @@ export function useLogs(enabled: boolean, poll: boolean, at: string | null = nul
         cursor.current = Object.assign({}, ...reads.map((r) => r.cursor));
         const lines = reads.flatMap((r) => r.lines).sort((a, b) => (a.at ?? -Infinity) - (b.at ?? -Infinity));
         const tagged = add(lines).slice(-KEEP);
-        setState({ status: 'ok', error: null, sources: info.sources, dirs: info.dirs, lines: tagged, last: seq.current, truncated: new Set(reads.flatMap((r) => r.truncated)) });
+        setState({ status: 'success', error: null, sources: info.sources, dirs: info.dirs, lines: tagged, last: seq.current, truncated: new Set(reads.flatMap((r) => r.truncated)) });
       })
       .catch(fail);
     return () => {
@@ -72,7 +72,7 @@ export function useLogs(enabled: boolean, poll: boolean, at: string | null = nul
   }, [active, round, add]);
 
   useEffect(() => {
-    if (!active || state.status !== 'ok') return;
+    if (!active || state.status !== 'success') return;
     let live = true;
     let pending = false;
     const bridge = getBridge();
@@ -110,9 +110,6 @@ export function useLogs(enabled: boolean, poll: boolean, at: string | null = nul
     };
   }, [active, poll, at, state.status, add]);
 
-  const retry = useCallback(() => {
-    setState((s) => ({ ...s, status: 'loading' }));
-    setRound((n) => n + 1);
-  }, []);
+  const retry = useCallback(() => setRound((n) => n + 1), []);
   return { ...state, retry };
 }

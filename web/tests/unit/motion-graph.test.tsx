@@ -249,12 +249,12 @@ describe('动作编排 › 触发和播放参数', () => {
     expect((await stored()).pools).toEqual({});
   });
 
-  it('stays open when reading the graph again fails, and says so in place', async () => {
+  it('stays open when reading the graph again fails, and says so above it', async () => {
     await mount();
     await pick(trigger('空闲 · 第 1 档'));
-    vi.spyOn(bridge.agentd, 'request').mockRejectedValue({ code: 'offline', detail: 'down' });
+    vi.spyOn(bridge.agentd, 'request').mockRejectedValue({ code: 'internal', detail: 'down' });
     await refocus();
-    await waitFor(() => expect(inspector().textContent).toContain('读取动作图失败'));
+    await waitFor(() => expect(screen.getByText(/^读取动作编排失败/)).toBeTruthy());
     expect(inspector().querySelector(`[data-entry="${FIDGET}"]`)).not.toBeNull();
   });
 

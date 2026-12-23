@@ -63,7 +63,7 @@
   },
   "region": {
     "failed": "无法读取{{what}}：{{reason}}",
-    "slow": "仍在读取 │ 已等待 <num>{{seconds}}</num> 秒",
+    "slow": "仍在读取{{what}} │ 已等待 <num>{{seconds}}</num> 秒",
     "empty": "尚无{{what}}",
     "refreshing": "正在刷新",
     "dataAt": "<num>{{time}}</num> 的数据",

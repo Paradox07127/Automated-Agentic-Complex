@@ -12,8 +12,6 @@
     "playFailed": "Couldn’t play: the Operator didn’t confirm. Make sure the Operator is shown on the desktop, then try again",
     "stopFailed": "Couldn’t stop: {{reason}}",
     "previewControlFailed": "Preview control failed: {{reason}}",
-    "rosterFailedCached": "Couldn’t read the Operator list: the Operator folder is unavailable. Showing the last cached data",
-    "rosterFailed": "Couldn’t read the Operator list: the Operator folder is unavailable",
     "importBusy": "Importing…",
     "importMmd": "Import MMD…",
     "pickFiles": "Choose Files",
@@ -38,7 +36,6 @@
     "awaitingSync": "Awaiting Sync",
     "all": "All",
     "playable": "Playable",
-    "readFailed": "Couldn’t read the dance library: {{reason}}",
     "emptyTitle": "The dance library is empty",
     "emptyDesc": "Takes an MMD project folder, ZIP or VMD file. Imported dances are shared by every Operator and sync when you switch Operators.",
     "shared": "Shared by All Operators",
@@ -78,7 +75,6 @@
     "opsAria": "Dance Actions",
     "changeAudio": "Change Audio",
     "rename": "Rename",
-    "readFailed": "Couldn’t read the dance details: {{reason}}",
     "remove": "Delete…"
   },
   "setlist": {
@@ -98,7 +94,6 @@
     "later": "Move Later",
     "last": "Already last",
     "takeOut": "Remove",
-    "readFailed": "Could not read the setlist: {{reason}}",
     "saveFailed": "Could not save the setlist: {{reason}}",
     "stopFailed": "Could not stop playback: {{reason}}",
     "playFailed": "Could not start Play All: {{reason}}",
@@ -224,7 +219,12 @@
     "again": "Extract Again",
     "pickFirst": "Choose a video first",
     "start": "Start Extraction",
-    "nothing": "Motion extraction failed",
-    "unread": "Could not read the mocap service status"
+    "nothing": "Motion extraction failed"
+  },
+  "reads": {
+    "library": "the dance library",
+    "setlist": "the setlist",
+    "detail": "the dance’s details",
+    "mocap": "the mocap service status"
   }
 }

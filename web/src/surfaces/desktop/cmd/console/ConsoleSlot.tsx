@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopState } from '../../../../bridge';
 import { get } from '../../../../bridge/agentd';
@@ -6,7 +7,7 @@ import type { StackPayload } from '../../../../bridge/protocol';
 import { watchStack } from '../../../../bridge/stackWatch';
 import { readMessages, useMessages } from '../../../../data/messages';
 import { formatClock } from '../../../../../../protocol/ui-bridge/time.mts';
-import { fromSession, type Session, type WireSession } from '../../../../domain';
+import { AGENT_NAME, fromSession, type WireSession } from '../../../../domain';
 import { callErrorText } from '../../../../domain/errorText';
 import { useDevMode } from '../../../../shell/devMode';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
@@ -37,6 +38,8 @@ const INNER = 317;
 /** Her card's height, and 打开主窗口's beside it. */
 const CARD_H = 66;
 /** 打开主窗口's width and its gap from her card. */
+/** How soon the titles of the waiting sessions are read again after a failure. */
+const REREAD_MS = 5000;
 const HOME_W = 96;
 const HOME_GAP = 8;
 const CARD_W = INNER - HOME_W - HOME_GAP;
@@ -66,11 +69,13 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   const [cards, setCards] = useState<StackPayload['cards'] | null>(null);
   useEffect(() => watchStack((p) => setCards(p.cards)), []);
   const loose = offline || !cards ? [] : uncarded(presence, cards).map((s) => s.id);
-  const looseKey = loose.join();
-  const [sessions, setSessions] = useState<Session[]>([]);
-  useEffect(() => {
-    if (looseKey) void get<{ sessions: WireSession[] }>('/sessions').then((r) => setSessions(r.sessions.map(fromSession)), (e: unknown) => console.error('console sessions', e));
-  }, [looseKey]);
+  const sessions = useQuery({
+    queryKey: ['console-sessions', ...loose],
+    queryFn: async () => (await get<{ sessions: WireSession[] }>('/sessions')).sessions.map(fromSession),
+    enabled: loose.length > 0,
+    placeholderData: keepPreviousData,
+    refetchInterval: (q) => (q.state.status === 'error' && REREAD_MS),
+  });
   const unread = useMessages().data?.filter((m) => m.unread) ?? [];
   const character = state?.character ?? null;
   const newsHeight = tight ? 62 : 70;
@@ -122,11 +127,15 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
       });
     }),
     waiting && waitRow('pending', waiting.title, waiting.kind, () => go(resolveWorkRoute(plugins, { kind: 'pending' })), waiting.more),
-    ...sessions.filter((s) => loose.includes(s.id)).map((s) =>
-      waitRow(s.id, s.title, `${t(s.state === 'awaiting_input' ? 'common:status.awaitingAnswer' : 'common:status.awaitingApproval')} · ${s.agent}`, () => {
+    // Until its title is read a session goes by its tool's name.
+    ...(sessions.data || sessions.isFetched ? loose : []).map((id) => {
+      const s = sessions.data?.find((x) => x.id === id);
+      const tool = AGENT_NAME[id.split(':')[0]!] ?? id;
+      return waitRow(id, s?.title ?? tool, s ? `${t(s.state === 'awaiting_input' ? 'common:status.awaitingAnswer' : 'common:status.awaitingApproval')} · ${s.agent}` : t('common:status.pending'), () => {
         setNote(null);
-        void bridge.open.jumpToSession(s.id).then(close, (e: unknown) => setNote({ message: t('chip.actionFailed', { reason: reasonOrOff(e) }) }));
-      })),
+        void bridge.open.jumpToSession(id).then(close, (e: unknown) => setNote({ message: t('chip.actionFailed', { reason: reasonOrOff(e) }) }));
+      });
+    }),
   ];
 
   const dev = useDevMode();

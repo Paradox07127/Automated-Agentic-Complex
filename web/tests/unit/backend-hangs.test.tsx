@@ -1,7 +1,8 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
-import { BackendDown } from '../../src/features/fix/BackendDown';
+import { PageReads } from '../../src/features/fix';
+import { ReadIssue } from '../../src/ui';
 
 afterEach(() => {
   cleanup();
@@ -11,9 +12,10 @@ afterEach(() => {
 
 it('a backend that runs but does not answer for 30 s is not said to be coming back, and leads to 诊断', async () => {
   const snap = await getBridge().app.runtime();
-  vi.spyOn(getBridge().app, 'runtime').mockResolvedValue({ ...snap, processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'running' } } });
+  const hung = { ...snap, agentd_connection: 'offline' as const, processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'running' as const } } };
+  vi.spyOn(getBridge().app, 'onRuntime').mockImplementation((cb) => (cb(hung), () => {}));
   vi.useFakeTimers();
-  render(<BackendDown mode="page" reason="">{null}</BackendDown>);
+  render(<PageReads><ReadIssue q={{ status: 'pending', data: undefined }} what="会话" /></PageReads>);
   await act(async () => {});
   await act(async () => void vi.advanceTimersByTime(29_000));
   expect(screen.getByText('后台服务正在恢复')).toBeTruthy();

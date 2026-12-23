@@ -20,14 +20,13 @@ import { navigate as go } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { offReason, switchRoute } from '../../shell/switches';
 import { toast } from '../../shell/toast';
-import { Menu, SearchField, useKeepFocus } from '../../ui';
+import { Menu, ReadIssue, SearchField, useKeepFocus } from '../../ui';
 import { GameSeg, Ground, PowerState, WikiTabs } from '../../ui/game';
 import { Archive } from './Archive';
 import { EVIDENCE_KEYS, RUNS_KEY, useLastConsolidation } from './data';
 import { errorText } from './errors';
 import { isCandidate, profileBlock, SRC, SRC_ORDER, stamp } from './model';
 import { ClearCard } from './Papers';
-import { BackendDown } from '../../features/fix';
 import { Off } from './Power';
 import { Projects } from './Projects';
 import { Review } from './Review';
@@ -151,7 +150,6 @@ export function MemoryPage() {
   };
 
   const offline = mem.error instanceof AgentdCallError && mem.error.code === 'offline';
-  const memError = mem.isError && !mem.data && !offline ? errorText(mem.error) : null;
   const asks = facts?.filter(isCandidate).length ?? 0;
   const lastRun = runs.pending ? undefined : runs.lastAt;
   // GET /memory/export writes the confirmed facts only; 清空 (scope=facts) keeps the name and the birthday.
@@ -181,8 +179,7 @@ export function MemoryPage() {
   const projects = (
     <Projects
       tasks={projectsOn ? work.data : []}
-      error={work.isError ? errorText(work.error) : null}
-      onRetry={() => void work.refetch()}
+      failed={work.isError}
       initialQ={arrivedQ}
       onSession={(id, at) => go({ page: 'overview', tab: 'tm', date: dayKey(at), sum: id })}
     />
@@ -192,8 +189,7 @@ export function MemoryPage() {
       key={sel ?? ''}
       facts={facts}
       fetched={mem.isFetchedAfterMount}
-      error={memError}
-      onRetry={() => void mem.refetch()}
+      failed={mem.isError}
       now={now}
       still={still}
       interactive={!offline}
@@ -244,6 +240,8 @@ export function MemoryPage() {
 
   return (
     <div ref={root} className={styles.page} data-page="memory">
+      <ReadIssue q={mem} what={t('common:nav.memory')} />
+      {view === 'projects' && projectsOn && <ReadIssue q={work} what={t('common:nav.projects')} />}
       <PageHeaderSlot
         right={
           plugins.light_ai &&
@@ -287,10 +285,6 @@ export function MemoryPage() {
             <Review reads={false} />
           </Off>
         )
-      ) : offline ? (
-        <BackendDown mode="page" reason={t('page.unlinked')}>
-          {archive}
-        </BackendDown>
       ) : (
         archive
       )}

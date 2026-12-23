@@ -71,6 +71,7 @@ export function shellReason(e: unknown): string {
   const { code, detail } = bridgeFailure(e);
   if ((code === 'failed' || code === 'busy') && detail) return detail;
   if (code === 'not_implemented') return i18next.t('features:character.notSupported');
+  if (code === 'config_unreadable') return i18next.t('character:settings.configUnreadable');
   // Of domain:errorText.code only `offline`: it words others (`busy`) for chat.
   if (code === 'offline') return i18next.t('domain:errorText.code.offline');
   if (failureEntry(code)) return failureLine({ code: code! });

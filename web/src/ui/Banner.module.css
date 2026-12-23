@@ -15,7 +15,10 @@
 }
 
 .title {
+  min-width: 0;
+  overflow: hidden;
   font-weight: var(--ef-fw-semibold);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

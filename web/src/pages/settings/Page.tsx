@@ -4,7 +4,6 @@ import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
-import { BackendDown } from '../../features/fix';
 import { gameClips } from '../../design/gameClips.generated';
 import i18next from '../../i18n';
 import { BLACKLIST_KEY } from '../../data/blacklist';
@@ -14,13 +13,14 @@ import { refreshRuntime, RUNTIME_QUERY } from '../../data/runtime';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { EdgeDeco } from '../../shell/EdgeDeco';
-import { PageHeaderSlot } from '../../shell/headerSlot';
+import { PageHeaderSlot, Slot } from '../../shell/headerSlot';
 import { navigate as navTo } from '../../shell/nav';
 import { pluginKey, usePlugins } from '../../shell/plugins';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
-import { Banner, Region, SRowFootScope, useKeepFocus } from '../../ui';
+import { Banner, ReadIssue, Region, SRowFootScope, useKeepFocus } from '../../ui';
 import { Ground, PageMark } from '../../ui/game';
 import { startClip } from '../../ui/fx/ToggleClip';
+import { SCOPES_QUERY } from './api';
 import { ApplyBar } from './ApplyBar';
 import { ConfigErrorBar } from './ConfigErrorBar';
 import { runtimeView, SettingsCtx, type PageReset, type Reloadable, type SettingsCtxValue } from './ctx';
@@ -35,7 +35,7 @@ import { KeysGroup } from './groups/Keys';
 import { SeeGroup } from './groups/See';
 import { useSettingsModel } from './model';
 import { permUsers, usePerms } from './perms';
-import { DEFAULT_GROUP, entryTarget, groupOf, isGroup, NATIVE_GROUPS, NEEDS_AGENTD, pluginsSavedOn, rowOf, searchSettings, type RegEntry, type RowGroup } from './registry';
+import { DEFAULT_GROUP, entryTarget, groupLabel, groupOf, labelOf, isGroup, NATIVE_GROUPS, NEEDS_AGENTD, pluginsSavedOn, rowOf, searchSettings, type RegEntry, type RowGroup } from './registry';
 import type { GroupId } from '../../domain/pageTabs';
 import { SearchResults } from './SearchResults';
 import { SetNav, SetSearch } from './SetNav';
@@ -54,7 +54,7 @@ const GROUPS: Record<GroupId, ComponentType> = {
   about: AboutGroup,
 };
 
-const QUERY: Record<Exclude<Reloadable, 'runtime' | 'purged'>, readonly string[]> = { models: ['settings', 'models'], diag: DIAG_STATE_KEY, blacklist: BLACKLIST_KEY, scopes: ['settings', 'scopes'] };
+const QUERY: Record<Exclude<Reloadable, 'runtime' | 'purged'>, readonly string[]> = { models: ['settings', 'models'], diag: DIAG_STATE_KEY, blacklist: BLACKLIST_KEY, scopes: SCOPES_QUERY.queryKey };
 
 /** The read-only cause, said once in the bar above the group; the rows do not repeat it. */
 const nativeRoText = () => i18next.t('settings:page.nativeRo');
@@ -290,6 +290,9 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     const row = (e.target as Element).closest(ROW)?.getAttribute('data-row');
     if (row) setSel(row);
   };
+  // The banner over the group says why agentd is away while the app itself restarts it.
+  const switching = agentdOff && NEEDS_AGENTD.includes(group) && model.restarting.length > 0;
+  // Of a file that broke while the app runs, the shell's bar over every page tells.
   const roBar = (nativeRo || (shell?.config_error ?? shell?.config_broke) != null) && <ConfigErrorBar />;
 
   // Only the groups holding config.json rows wait for it; a failed read leaves them read-only under the error bar.
@@ -319,17 +322,13 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
         {() => null}
       </Region>
     );
-  else {
-    const down = agentdOff && NEEDS_AGENTD.includes(group), switching = down && model.restarting.length > 0;
+  else
     body = (
       <>
         {switching && <Banner severity="info" title={t('page.agentdTitle')} desc={switchingText(model)} />}
-        <BackendDown mode="block" down={down && !switching} reason={t('page.agentdOff')}>
-          <Group />
-        </BackendDown>
+        <Group />
       </>
     );
-  }
 
   return (
     <SettingsCtx.Provider value={ctx}>
@@ -337,6 +336,16 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
         <div className={styles.frost} aria-hidden="true">
           <Ground tone="frost" />
         </div>
+        {shell?.config_broke == null && <Slot name="bars">{roBar}</Slot>}
+        {(group === 'behavior' || group === 'render') && !roBar && <ReadIssue shell q={data.native} what={groupLabel(group)} />}
+        {group === 'kernel' && !roBar && !switching && (
+          <>
+            <ReadIssue q={data.runtime} what={groupLabel(group)} />
+            <ReadIssue q={data.models} what={groupLabel(group)} />
+          </>
+        )}
+        {(features || group === 'privacy') && !roBar && <ReadIssue q={data.blacklist} what={labelOf('exclude')} />}
+        {features && !roBar && <ReadIssue q={data.scopes} what={labelOf('scope')} />}
         <EdgeDeco />
         {!features && <PageMark />}
         {!features && (
@@ -348,13 +357,11 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
         <SRowFootScope>
           {onBoard ? (
             <div className={styles.board} onKeyDownCapture={moveRow} onFocus={focusRow}>
-              {roBar}
               {board}
             </div>
           ) : (
             <div className={styles.main} ref={main} onKeyDownCapture={moveRow} onFocus={focusRow}>
               <div className={styles.inner} data-g="content">
-                {roBar}
                 {group === 'render' && !results && !away && <LoadStrip />}
                 <div key={view} data-group={view} data-g="list">
                   {body}
