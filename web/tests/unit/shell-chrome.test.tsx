@@ -80,6 +80,37 @@ describe('CommandBar', () => {
     expect(onChange).toHaveBeenLastCalledWith('3');
   });
 
+  // keys={false}: only the command bar answers Q / E, not the tab row's own listener.
+  const barTabs = (onChange: (id: string) => void, field?: ReactNode) => () => (
+    <>
+      <PageHeaderSlot tabs={<Tabs keys={false} value="2" onChange={onChange} tabs={['一', '二', '三'].map((label, i) => ({ id: String(i + 1), label }))} />} />
+      {field}
+    </>
+  );
+
+  it('leaves the tab alone when Q or E is typed into a field', async () => {
+    const onChange = vi.fn();
+    await mountCommandBar('tasks', barTabs(onChange, <input aria-label="搜索" />));
+    const field = screen.getByRole('textbox', { name: '搜索' });
+    field.focus();
+    fireEvent.keyDown(field, { key: 'q' });
+    fireEvent.keyDown(field, { key: 'e' });
+    expect(onChange).not.toHaveBeenCalled();
+    field.blur();
+    fireEvent.keyDown(document.body, { key: 'e' });
+    expect(onChange).toHaveBeenLastCalledWith('3');
+  });
+
+  it('leaves the tab alone on Shift+Q and Shift+E', async () => {
+    const onChange = vi.fn();
+    await mountCommandBar('tasks', barTabs(onChange));
+    fireEvent.keyDown(document.body, { key: 'Q', shiftKey: true });
+    fireEvent.keyDown(document.body, { key: 'E', shiftKey: true });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: 'q' });
+    expect(onChange).toHaveBeenLastCalledWith('1');
+  });
+
   it('measures the status readouts again for a new readout, not for each change of a readout\'s words', async () => {
     let setN: (n: number) => void = () => {};
     function Readout() {
