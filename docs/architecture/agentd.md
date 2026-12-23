@@ -22,7 +22,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 | `sessions/` | 事件归一化、会话登记、审批与危险判定（`approvals`、`danger`）、自有会话与派活（`own`、`dispatch`、`tasks`）、会话摘要、harness 账本与日报 |
 | `observation/` | 注意力时间线与黑名单、截图与看图（`capture`）、隐私与授权（`privacy`）、现场判断与用户状态、桌面时间线（`timeline`）、桌面呈现、空间行为与朝向 |
 | `personal/` | 事实记忆、个人时段、聊天记录与对话、提醒、定时任务、点按仪式、工作记忆 |
-| `character/` | 她自己的状态（`character_state`）、行为 tick（`behavior`）、主动说话的闸门与判断（`gate`、`judge`、`proactive`）、想法（`thoughts`）、互动档位（`interactions`）、给外壳的编号事件（`feed`）、角色绑定和动作图、mod 设置路由 |
+| `character/` | 她自己的状态（`character_state`）、行为 tick（`behavior`）、此刻能不能说、响、看屏幕（`moment`，各处都问它）、主动说话的闸门与判断（`gate`、`judge`、`proactive`）、想法（`thoughts`）、互动档位（`interactions`）、给外壳的编号事件（`feed`）、角色绑定和动作图、mod 设置路由 |
 | `voice/` | C2 语音转发（`speech`）、按分句切回复（`clauses`）、声音来源、语音测试 |
 | `components/` | 可下载组件：目录（`index`）、已装组件的存放处与安装任务（`store`）；路由在 `api/components.py` |
 | `plugins/` | 用户自己的声明式插件：`plugin.json` 检查与 agentd 由它推出的字段（`manifest`）、已装的插件包及其开关、设置和导入暂存（`store`）、把一个动作当作她的一句来跑（`actions`）；路由在 `api/plugins.py`。内置插件的开关在 `infra/plugins.py` |
@@ -159,7 +159,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 焦点优先级：awaiting_approval > awaiting_input > error > running_tool > thinking > compacting > subagent > done > background > stale > idle；同优先级保持当前焦点。
 
-用户自己的 Claude Code 会话用自带电脑操作（`mcp__computer-use__*`，输入里的 `app` 是应用名或 bundle id）开始一次调用时，如果这个应用是最新心跳里的前台应用，它的窗口又在她这块屏幕的窗口场景里，她的眼睛和头看一眼那扇窗（`observe`，触发 `session` / `computer_use`，3 s），同一应用 10 s 内只看一次。她隐藏、屏幕识读关闭、勿扰或安静舞台、观察暂停、自有会话时都不看；不说话、不指、不画框、不派单位。Codex 的电脑操作只在它运行的 JavaScript 里写应用，没有可读的目标，不处理。
+用户自己的 Claude Code 会话用自带电脑操作（`mcp__computer-use__*`，输入里的 `app` 是应用名或 bundle id）开始一次调用时，如果这个应用是最新心跳里的前台应用，它的窗口又在她这块屏幕的窗口场景里，她的眼睛和头看一眼那扇窗（`observe`，触发 `session` / `computer_use`，3 s），同一应用 10 s 内只看一次。她隐藏、屏幕识读关闭、勿扰或安静舞台、前台全屏、观察暂停、自有会话时都不看；不说话、不指、不画框、不派单位。Codex 的电脑操作只在它运行的 JavaScript 里写应用，没有可读的目标，不处理。
 
 她主动开口（`proactive` 线，经 AI 内核）时先看一眼最前面的窗口（最新心跳里的，排除名单里的不看；没有「屏幕感知」时取窗口场景里的）：眼睛和头看那扇窗（`observe`，触发 `speech` / `glance`），身体朝窗口那一侧转 15°–30°（`face`，窗口越远转得越多；窗口在她身后时朝屏幕中间转），两者租期都是 6 s。模型吐出第一个字、或这条线没出字就结束时，两者一起取消，眼睛回到用户，没有 `face` 的身体由渲染器自己转回正面；agentd 没做到时，租期一到渲染器自己结束它们。这个窗口不在她的窗口场景里、没有 `body_state`、或她处在指引、让路、安静舞台等级别时不看。每次开始、结束、跳过在这条线的 trace 里记一条 `glance`。模型的 `avatar_face` 没有参数，走同一条路看一眼最前面的窗口，租期到了自动转回。
 

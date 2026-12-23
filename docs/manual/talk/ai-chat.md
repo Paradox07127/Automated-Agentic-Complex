@@ -114,7 +114,7 @@ related: voice, reply-language, other-kernels, model-offline
 - **均衡**（默认）：你离开后回来、卡在同一处时，偶尔说一句。
 - **高频**：更常开口。
 
-她要看得出这些时机，得打开[屏幕感知](app:features/plugins.screen_awareness)。它默认关着，所以刚装好时她几乎不会主动说话。你在开会、打字、看全屏，或把她隐藏时，她不会主动开口。
+她要看得出这些时机，得打开[屏幕感知](app:features/plugins.screen_awareness)。它默认关着，所以刚装好时她几乎不会主动说话。你在开会、看全屏，或把她隐藏时，她不会主动开口；你在打字时，她的话只出文字。
 
 ## 常用设置
 
