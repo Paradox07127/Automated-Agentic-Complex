@@ -490,7 +490,7 @@ enum Control {
         }
         var shown = lineText
         shown.names = text
-        let read = walk(window, pid: pid, bounds: target.bounds, focus: focus, pointer: hit, values: text ? .visible : .unread,
+        var read = walk(window, pid: pid, bounds: target.bounds, focus: focus, pointer: hit, values: text ? .visible : .unread,
                         limit: AX.probe, deadline: deadline, maxLines: C12Ops.Limits.controlObserveMaxLines,
                         maxScalars: C12Ops.Limits.controlObserveMaxScalars, text: shown, cancelled: cancelled)
         let walked = read.tree, skipped = read.skipped
@@ -501,11 +501,12 @@ enum Control {
         let parent = { (element: AXUIElement) in after.element(element, kAXParentAttribute) }
         let focused = line(of: focus, in: ids, parent: parent), pointer = line(of: hit, in: ids, parent: parent)
         var selected: String?, selection: CFRange?
-        if text, focused != nil, let focus {
+        // The focus is read again for the picture too, also when no text was asked for.
+        if text || image, focused != nil, let focus {
             let failures = after.failures
             let v = after.attributes(focus, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute])
-            if readsSelection(focusKept: read.focusKept, role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String,
-                              description: v[3] as? String, timedOut: after.timedOut, failed: after.failures > failures) {
+            if read.readsSelection(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String,
+                                   description: v[3] as? String, timedOut: after.timedOut, failed: after.failures > failures), text {
                 if let chosen = after.string(focus, kAXSelectedTextAttribute), !chosen.isEmpty {
                     selected = WindowTree.cut(chosen, C12Ops.Limits.controlObserveSelectedTextScalars)
                 }
@@ -568,6 +569,16 @@ enum Control {
         var focusKept = false
 
         var imageSensitive: Bool { secure || skipped || stopped || tree.truncated || uncertain || tree.lines.isEmpty }
+
+        /// `Control.readsSelection` of the kept focus read again after the walk; a password control there, or a read that
+        /// cannot rule one out, makes the picture sensitive too.
+        mutating func readsSelection(role: String?, subrole: String?, title: String?, description: String?, timedOut: Bool,
+                                     failed: Bool) -> Bool {
+            let reads = Control.readsSelection(focusKept: focusKept, role: role, subrole: subrole, title: title,
+                                               description: description, timedOut: timedOut, failed: failed)
+            if focusKept && !reads { secure = true }
+            return reads
+        }
     }
 
     /// The focused element's selection may be read: the walk kept the element itself (`focusKept`), so no password control

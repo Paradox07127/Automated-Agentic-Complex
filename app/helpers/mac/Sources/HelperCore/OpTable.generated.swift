@@ -1035,7 +1035,7 @@ enum C12Ops {
 
     /// ops.json "secure_keywords" substrings: a node whose role or subrole, or an editable one whose title or
     /// description, holds one anywhere is a password control.
-    static let secureKeywords = ["secure", "password", "passcode", "passphrase", "密码", "密碼", "口令", "パスワード", "暗証番号"]
+    static let secureKeywords = ["secure", "password", "passcode", "passphrase", "密码", "密碼", "口令", "パスワード", "暗証番号", "비밀번호", "ｐａｓｓｗｏｒｄ", "ﾊﾟｽﾜｰﾄﾞ"]
     /// ops.json "secure_keywords" words: an editable node whose title or description holds one with no ASCII letter
     /// or digit next to it is a password control.
     static let secureWords = ["pin", "cvv", "cvc"]

@@ -529,6 +529,36 @@ final class ControlTests: XCTestCase {
         XCTAssertEqual(code, "secure_input")
     }
 
+    /// control.observe reads the kept focus again after the walk: a focus that turned into a password control meanwhile,
+    /// or whose second read cannot rule one out, gives no selection and makes the picture sensitive; a plain field, or a
+    /// focus the walk did not keep, leaves the picture as the walk read it.
+    func testAFocusThatTurnedIntoAPasswordControlAfterTheWalkMakesThePictureSensitive() {
+        let clean = [false, false, false, false]
+        let field = Probe(1, ["AXTextField", nil, "Name", nil], errors: clean, elsewhere: false, frame: at(120, 60))
+        let away = Probe(2, ["AXTextField", nil, "Far", nil], errors: clean, elsewhere: false, frame: at(900, 900))
+        let root = Probe(0, ["AXWindow", nil, "notes.txt", nil], errors: clean, elsewhere: false, frame: target.bounds, [field, away])
+        let rechecks: [(String, [String?], Bool, Bool, Bool)] = [
+            ("a plain field", ["AXTextField", nil, "Name", nil], false, false, true),
+            ("a secure subrole", ["AXTextField", "AXSecureTextField", "Name", nil], false, false, false),
+            ("a password title", ["AXTextField", nil, "Password", nil], false, false, false),
+            ("a PIN title", ["AXTextField", nil, "PIN", nil], false, false, false),
+            ("a role that did not come back", [nil, nil, "Name", nil], false, false, false),
+            ("a read with an AX error", ["AXTextField", nil, "Name", nil], false, true, false),
+            ("a read that timed out", ["AXTextField", nil, "Name", nil], true, false, false),
+        ]
+        for (label, v, timedOut, failed, reads) in rechecks {
+            var walked = walk(root, focus: field).walked
+            XCTAssertTrue(walked.focusKept && !walked.imageSensitive, label)
+            XCTAssertEqual(walked.readsSelection(role: v[0], subrole: v[1], title: v[2], description: v[3], timedOut: timedOut, failed: failed),
+                           reads, "the selection after \(label)")
+            XCTAssertEqual(walked.imageSensitive, !reads, "the picture after \(label)")
+        }
+        var elsewhere = walk(root, focus: away).walked
+        XCTAssertFalse(elsewhere.focusKept)
+        XCTAssertFalse(elsewhere.readsSelection(role: "AXTextField", subrole: nil, title: "Far", description: nil, timedOut: false, failed: false))
+        XCTAssertFalse(elsewhere.imageSensitive, "a focus outside the window made its picture sensitive")
+    }
+
     func testOnlyAnErrorThatMayHideAPasswordControlLeavesANodeOrWhatIsUnderItOut() {
         let child = AXUIElementCreateApplication(999_999)
         // What the walk keeps of a made-up element whose `failing` attributes fail to read, and how many items it walks.

@@ -1050,7 +1050,7 @@ inline const std::vector<Event>& events() {
 // ops.json "secure_keywords" substrings: a control whose class name, or a typed-in one whose Name or HelpText,
 // holds one anywhere is a password control.
 inline const std::vector<const wchar_t*>& secure_keywords() {
-    static const std::vector<const wchar_t*> table = {L"secure", L"password", L"passcode", L"passphrase", L"密码", L"密碼", L"口令", L"パスワード", L"暗証番号"};
+    static const std::vector<const wchar_t*> table = {L"secure", L"password", L"passcode", L"passphrase", L"密码", L"密碼", L"口令", L"パスワード", L"暗証番号", L"비밀번호", L"ｐａｓｓｗｏｒｄ", L"ﾊﾟｽﾜｰﾄﾞ"};
     return table;
 }
 
