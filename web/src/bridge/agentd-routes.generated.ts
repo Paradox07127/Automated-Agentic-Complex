@@ -1586,6 +1586,7 @@ export interface ModelSettingsResponse {
       max_output_tokens: number;
       reasoning_effort: string;
       has_key: boolean;
+      user_key: boolean;
     };
     chatgpt: { model: string; base_url: string; max_output_tokens: number; reasoning_effort: string; has_key: boolean };
   };
@@ -2593,9 +2594,7 @@ export interface CharacterRuntimeResponse {
     path: string;
     version: string;
     entry_supported: boolean;
-    boundary_verified: null;
     reason: string | null;
-    compatibility: { strategy: string; version_required: boolean; policy_verification: string };
     authenticated: boolean;
     auth_mode: string;
     auth_method: string;
@@ -2609,9 +2608,7 @@ export interface CharacterRuntimeResponse {
     path: string;
     version: string;
     entry_supported: boolean;
-    boundary_verified: null;
     reason: string | null;
-    compatibility: { strategy: string; version_required: boolean; policy_verification: string };
     authenticated: boolean;
     auth_mode: string;
     auth_method: string;
@@ -2619,7 +2616,6 @@ export interface CharacterRuntimeResponse {
     auth_error?: string;
   } | null;
   busy: boolean;
-  capability_flags: { catalog_priced: boolean };
   pi_session: {
     sdk_version: string;
     builtin_tools: string[];
@@ -3621,6 +3617,7 @@ export interface ModelSettingsSavedResponse {
       max_output_tokens: number;
       reasoning_effort: string;
       has_key: boolean;
+      user_key: boolean;
     };
     chatgpt: { model: string; base_url: string; max_output_tokens: number; reasoning_effort: string; has_key: boolean };
   };

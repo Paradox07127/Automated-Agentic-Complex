@@ -29,7 +29,7 @@ const hex32 = (n: number) => n.toString(16).padStart(32, '0');
 
 /** What `result` a finished task run stores (store.py finish: `{error, failure}` or verify_run's checks). */
 const RESULTS: Record<string, unknown> = {
-  'run-0f11': { error: 'scope_revoked', failure: { code: 'unknown', retryable: false, public_message: '本次请求失败，请稍后再试。' } },
+  'run-0f11': { error: 'scope_revoked', failure: { code: 'unknown' } },
   'run-5b20': { ok: true, self_checked: true, artifacts: [], checks: [{ check: 'required_artifact', ok: true }, { check: 'artifact_verified', ok: true }, { check: 'effects_reconciled', ok: true }] },
   'run-71a2': { ok: true, self_checked: true, artifacts: [], checks: [{ check: 'required_artifact', ok: true }, { check: 'artifact_verified', ok: true }] },
 };

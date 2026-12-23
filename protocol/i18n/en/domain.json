@@ -25,6 +25,7 @@
       "runtime_protocol_unavailable": "The AI engine’s entry point isn’t available; update the tool, then check again in Settings › AI Engine",
       "api_error": "The AI engine call failed; check again in Settings › AI Engine",
       "pi_connection_missing": "No model connection is set up yet; go to Settings › AI Engine and enter an API Key",
+      "pi_models_unreadable": "Pi’s models.json cannot be read; check the file’s format",
       "product_login_required": "The AI engine isn’t signed in within the app yet; sign in at Settings › AI Engine, then try again",
       "acp_auth_required": "The ACP agent isn’t signed in yet; sign in, then check again in Settings › AI Engine",
       "missing_provider_api_key": "The model service’s API Key isn’t filled in yet; enter it in Settings › AI Engine",

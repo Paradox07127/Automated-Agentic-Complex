@@ -304,11 +304,9 @@ class C6SchemaTest(unittest.TestCase):
         server.usage.limits = controller.settings.snapshot
         # A logged-in local Codex row as DiscoveryService._inspect builds it, so selected_runtime and
         # installed_runtimes are filled without probing this Mac.
-        controller.engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {"runtimes": [
+        controller.engine.discovery = SimpleNamespace(check_login=lambda **_: None, scan=lambda refresh=False, *, wait=True: {"runtimes": [
             {"backend": "codex", "runtime_source": "local_cli", "path": "/synthetic/codex", "version": "0.50.0",
-             "entry_supported": True, "boundary_verified": None, "reason": None,
-             "compatibility": {"strategy": "runtime_capabilities", "version_required": False,
-                               "policy_verification": "on_session_start"},
+             "entry_supported": True, "reason": None,
              "authenticated": True, "auth_mode": "existing_login", "auth_method": "chatgpt"}], "scanned_at": 0})
         conversation = server.history.conversations.active
         server.history.record(turn_id="tr1", source="text", character_id=server.character, persona_revision="1",

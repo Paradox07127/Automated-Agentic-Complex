@@ -32,8 +32,10 @@ def failure(error):
     if SLUG.fullmatch(error):
         return error, error
     name = error.lower()
-    if status in (401, 403) or any(w in name for w in ("auth", "unauthorized", "forbidden")):
+    if status == 401 or any(w in name for w in ("authentication", "unauthorized")):
         code = "auth_expired"
+    elif status == 403 or any(w in name for w in ("permissiondenied", "forbidden")):
+        code = "access_denied"
     elif status == 429 or any(w in name for w in ("ratelimit", "rate_limit", "toomanyrequests")):
         code = "rate_limited"
     elif "timeout" in name or "timedout" in name:

@@ -411,7 +411,7 @@ class RuntimeTests(unittest.TestCase):
 
     def test_a_native_command_summary_is_stored_and_published_without_its_secret(self):
         def commanded(session, prompt, options):
-            yield {'type': 'item', 'item_id': 'cmd', 'kind': 'tool_call', 'status': 'completed', 'name': 'shell',
+            yield {'type': 'item', 'item_id': 'cmd', 'kind': 'tool_call', 'status': 'completed', 'ok': True, 'name': 'shell',
                    'summary': 'curl -H "Authorization: Bearer sk-test-1234567890abcdefghij" https://example.test'}
             yield from chat(session, prompt, options)
         self.script = commanded

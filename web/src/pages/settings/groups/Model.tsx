@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatTokens } from '../../../domain';
 import i18next from '../../../i18n';
+import { runtimeErrorOr } from '../../../domain/runtimeError';
 import type { VisualStateKey } from '../../../domain/states';
 import { openHelp } from '../../../features/help';
 import { Btn, Field, Fold, NumberField, StatusTag } from '../../../ui';
@@ -99,7 +100,8 @@ export function PiSections({ provider, routes, llm: llmCard }: { provider?: Reac
   const { model, ro, agentdOff, models, goRow, item } = useSettings();
   const c = useControls();
   const [catalog, setCatalog] = useState<WireCatalog | null>(null);
-  const [providers, setProviders] = useState<Opt[]>([]);
+  const [providers, setProviders] = useState<WireCatalog['providers']>([]);
+  const [piFileError, setPiFileError] = useState<string | null>(null);
   const [catalogFailed, setCatalogFailed] = useState<string | null>(null);
   const [fetching, setFetching] = useState(false);
   const savedCfg = models ? models.backends[models.provider] : undefined;
@@ -118,7 +120,8 @@ export function PiSections({ provider, routes, llm: llmCard }: { provider?: Reac
 
   const took = (r: WireCatalog) => {
     setCatalog(r);
-    if (r.providers.length) setProviders(r.providers.filter((p) => !SVC.some((o) => o.value === p.id)).map((p) => ({ value: p.id, label: p.name })));
+    if (r.providers.length) setProviders(r.providers.filter((p) => !SVC.some((o) => o.value === p.id)));
+    setPiFileError(r.user_models_error ?? null);
   };
   // Bumped as the list is cleared for another service: a 刷新列表 still out then answers for the one before.
   const listFor = useRef(0);
@@ -151,10 +154,10 @@ export function PiSections({ provider, routes, llm: llmCard }: { provider?: Reac
     };
   }, [auto, svc, cfg?.pi_provider, gpt?.active]);
 
-  const known = providers.some((p) => p.value === piProvider);
+  const known = providers.some((p) => p.id === piProvider);
   const svcOpts: Opt[] = [
     ...SVC.filter((o) => o.value !== 'pi_catalog' || providers.length === 0),
-    ...providers.map((p) => ({ value: PI + p.value, label: t('model.piCatalog', { name: p.label }) })),
+    ...providers.map((p) => ({ value: PI + p.id, label: t(p.user_key ? 'model.piUserKey' : 'model.piCatalog', { name: p.name }) })),
     ...(svc === 'pi_catalog' && piProvider && !known ? [{ value: PI + piProvider, label: t('model.piCatalog', { name: piProvider }) }] : []),
   ];
   const svcValue = svc === 'pi_catalog' && piProvider ? PI + piProvider : svc;
@@ -173,7 +176,7 @@ export function PiSections({ provider, routes, llm: llmCard }: { provider?: Reac
     if (!models) return null;
     const key = (has: boolean | undefined): [VisualStateKey, string] => (has ? ['ok', t('engineSteps.provider.keySaved')] : ['idle', t('engineSteps.provider.noKey')]);
     if (v === 'chatgpt') return gptSignedIn ? ['ok', t('engineSteps.provider.connected')] : ['idle', t('engineSteps.provider.notConnected')];
-    if (v === 'pi_catalog') return null;
+    if (v === 'pi_catalog' || providers.some((p) => p.user_key && PI + p.id === v)) return null;
     if (v.startsWith(PI)) return models.backends.pi_catalog?.pi_provider === v.slice(PI.length) ? key(models.backends.pi_catalog.has_key) : null;
     if (v === 'compatible' && models.provider === 'compatible' && model.vals.acct === 'local_no_auth') return ['ok', t('engineSteps.provider.keyless')];
     return key(models.backends[v as ModelProvider]?.has_key);
@@ -215,7 +218,7 @@ export function PiSections({ provider, routes, llm: llmCard }: { provider?: Reac
   return (
     <>
       <StepFold step="account">
-        <SetRow id="svc" title={labelOf('svc')} desc={i18next.t('settings:rowDesc.svc')} tall control={models ? null : c.unread(labelOf('svc'))}>
+        <SetRow id="svc" title={labelOf('svc')} desc={piFileError ? runtimeErrorOr(piFileError).label : i18next.t('settings:rowDesc.svc')} descTone={piFileError ? 'attention' : undefined} tall control={models ? null : c.unread(labelOf('svc'))}>
           {models && cards(svcOpts.filter((o) => !o.value.startsWith(PI)), labelOf('svc'))}
           {models && catalogOpts.length > 0 && (
             <Fold label={t('engineSteps.moreProviders')} count={catalogOpts.length} autoOpen={svcValue.startsWith(PI)}>

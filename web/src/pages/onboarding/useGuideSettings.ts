@@ -34,7 +34,7 @@ const BRIDGE = pluginKey('harness_bridge');
 /** A kernel that can run, with or without a character yet. */
 const USABLE: ReadonlySet<string | null> = new Set([null, 'character_context_unavailable']);
 /** Readiness codes that settle by themselves within seconds. */
-const SETTLING: ReadonlySet<string | null> = new Set(['runtime_discovery_pending', 'runtime_probe_pending', 'product_login_checking']);
+const SETTLING: ReadonlySet<string | null> = new Set(['runtime_discovery_pending', 'product_login_checking']);
 /** Readiness codes a sign-in fixes. */
 const SIGN_IN: ReadonlySet<string | null> = new Set(['native_login_required', 'product_login_required']);
 
@@ -81,6 +81,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
   /** The saved ACP agent's name, when it is none of this machine's kernels. */
   const [agentName, setAgentName] = useState<string | null>(null);
   const [providers, setProviders] = useState<WireCatalog['providers']>([]);
+  const [piFileError, setPiFileError] = useState<string | null>(null);
   /** A pick is saving, its bridge switch too: the next waits, as each decides the bridge from the switch it read. */
   const [picking, setPicking] = useState(false);
   /** Why the service's model list could not be read, the last time 模型 asked. */
@@ -249,7 +250,10 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
     if (!talks || !reachable || listed.current) return;
     listed.current = true;
     readProviders().then(
-      (r) => setProviders(r.providers.filter((p) => !SVC.some((o) => o.value === p.id))),
+      (r) => {
+        setProviders(r.providers.filter((p) => !SVC.some((o) => o.value === p.id)));
+        setPiFileError(r.user_models_error ? runtimeErrorOr(r.user_models_error).label : null);
+      },
       (e: unknown) => {
         listed.current = false;
         notify({ message: i18next.t('ui:pageIssues.readFailed', { what: labelOf('svc'), reason: failure(e).text }), severity: 'danger' });
@@ -422,5 +426,5 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
     ? (localName ?? agentName ?? KERNEL_LABEL[runtime!.backend]!)
     : svc === 'pi_catalog' ? (providers.find((p) => p.id === catalogId)?.name ?? catalogId ?? null)
       : (SVC.find((o) => o.value === svc)?.label ?? (svc || null));
-  return { ctx, backendStatus, accountError, talks, connected, piConnected, configured, blocker, test, modelsFailed, listFailed, runTest, touched, kernels, kernel, pickKernel, picking, kernelError, signsIn, useAppLogin, providers, service, retryAgentd, serviceSaved };
+  return { ctx, backendStatus, accountError, talks, connected, piConnected, configured, blocker, test, modelsFailed, listFailed, runTest, touched, kernels, kernel, pickKernel, picking, kernelError, signsIn, useAppLogin, providers, piFileError, service, retryAgentd, serviceSaved };
 }

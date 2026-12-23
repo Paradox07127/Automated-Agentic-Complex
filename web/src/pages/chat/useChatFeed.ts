@@ -27,7 +27,7 @@ export interface LiveReply {
   final: boolean;
   error: string | null;
   /** Its run's failed `agent_run` (classify_failure() in harness/transport.py); the line itself carries only `error`. */
-  failure?: { code: string | null; public_message: string | null; detail: string | null };
+  failure?: { code: string | null; detail: string | null };
   /** The line's failure as the model service reported it, credentials removed; null when agentd sent none. */
   detail?: string | null;
   cancelled: boolean;
@@ -68,7 +68,7 @@ const LOST = 'feed_lost';
 const STOPPED = 'backend_stopped';
 
 /** Ends an open line as failed with `code`, which 重试 may send again. */
-const endWith = (code: string) => (r: LiveReply): LiveReply => (r.final ? r : { ...r, final: true, error: code, failure: { code, public_message: null, detail: null } });
+const endWith = (code: string) => (r: LiveReply): LiveReply => (r.final ? r : { ...r, final: true, error: code, failure: { code, detail: null } });
 
 /** `/feed` for one conversation: live replies, the latest run end, and whether live text has gaps. `down`: agentd is not
  *  running, so no open line will end on its own. */
@@ -129,7 +129,7 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers, down = 
           const phase = str(d.phase);
           const run = str(d.run_id);
           if (phase === 'failed' && run) {
-            const failure = { code: str(d.code), public_message: str(d.public_message), detail: str(d.detail) };
+            const failure = { code: str(d.code), detail: str(d.detail) };
             setReplies((rs) => rs.map((r) => (r.run_id === run ? { ...r, failure } : r)));
           }
           if (phase === 'waiting_user' && run) setReplies((rs) => rs.map((r) => (r.run_id === run ? { ...r, asking: true } : r)));

@@ -253,7 +253,7 @@ function AccountRows({ g, onKey, onService }: { g: GuideSettings; onKey: () => v
   const setReplacing = (r: boolean) => setTyped({ ...mine, replacing: r });
   const cfg = models?.backends[svc as keyof NonNullable<typeof models>['backends']];
   const catalogId = models?.backends.pi_catalog?.pi_provider ?? '';
-  const services = [...GUIDE_SVC, ...g.providers.map((p) => ({ value: PI + p.id, label: p.name }))];
+  const services = [...GUIDE_SVC, ...g.providers.map((p) => ({ value: PI + p.id, label: p.user_key ? t('settingsGroups:model.piUserKey', { name: p.name }) : p.name }))];
   const picked = svc === 'pi_catalog' ? PI + catalogId : svc;
   if (!services.some((o) => o.value === picked)) services.push({ value: picked, label: catalogId });
   // null until the shell answers.
@@ -292,6 +292,8 @@ function AccountRows({ g, onKey, onService }: { g: GuideSettings; onKey: () => v
       <SetRow
         id="svc"
         title={labelOf('svc')}
+        desc={g.piFileError ?? undefined}
+        descTone="attention"
         control={<Select label={labelOf('svc')} value={picked} options={services} disabled={ro} onChange={pickService} />}
       />
       {(svc === 'anthropic' || svc === 'openai') && <SetRow id="apiBase" title={labelOf('apiBase')} control={c.text('apiBase', labelOf('apiBase'), 'https://…', ro)} />}
@@ -302,11 +304,11 @@ function AccountRows({ g, onKey, onService }: { g: GuideSettings; onKey: () => v
         <SetRow
           id="apikey"
           title={labelOf('apikey')}
-          desc={noKey ? t('settingsGroups:model.noKeyNeeded') : cfg?.has_key ? keyStoredText() : t('chat.keyNotSaved')}
+          desc={noKey ? t('settingsGroups:model.noKeyNeeded') : cfg?.user_key ? t('settingsGroups:apiKey.fromPi') : cfg?.has_key ? keyStoredText() : t('chat.keyNotSaved')}
           descTone={noKey || cfg?.has_key ? undefined : 'attention'}
           control={<>
             {(noKey || (svc === 'compatible' && url !== null && isLoopback(url))) && c.seg('acct', keyOptions(model.value('acct')), false, 'API Key')}
-            {noKey ? null : cfg?.has_key && !replacing ? (
+            {noKey ? null : cfg?.has_key && !cfg.user_key && !replacing ? (
               <>
                 <Masked>{t('common:status.saved')}</Masked>
                 <Btn disabled={ro} onClick={() => setReplacing(true)}>

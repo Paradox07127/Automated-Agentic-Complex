@@ -755,9 +755,10 @@ class PersonalAgentRuntime:
                         self._emit(run_id, 'tool_started', tool=item['name'] or 'unknown', tool_call_id=item['item_id'])
                     elif native and event['status'] == 'completed' and item['item_id'] in native_open:
                         native_open.discard(item['item_id'])
-                        self._emit(run_id, 'tool_finished', tool=item['name'] or 'unknown', tool_call_id=item['item_id'])
+                        failed = not event['ok']
+                        self._emit(run_id, 'tool_finished', tool=item['name'] or 'unknown', tool_call_id=item['item_id'],
+                                   ok=not failed)
                         if on_tool:
-                            failed = item['summary'] == 'Tool failed' or (item['summary'] or '').endswith('; failed')
                             on_tool('settled', item['name'] or 'unknown', item['item_id'], 'failed' if failed else 'completed',
                                     'tool_failed' if failed else None)
                     if on_tool and event['status'] in ('started', 'completed'):
@@ -769,7 +770,7 @@ class PersonalAgentRuntime:
                             value = event.get('result')
                             error = value.get('error') if isinstance(value, dict) else None
                             code = error.get('code') if isinstance(error, dict) else error if isinstance(error, str) else None
-                            failed = _tool_failed(value) or item['summary'] == 'Tool failed'
+                            failed = _tool_failed(value) or event.get('ok') is False
                             on_tool('settled', name, owner_id, 'failed' if failed else 'completed',
                                     code or ('tool_failed' if failed else None))
                     if event['status'] == 'delta' and item['kind'] in ('assistant_text', 'reasoning_summary') and len(item['text']) < 65536:

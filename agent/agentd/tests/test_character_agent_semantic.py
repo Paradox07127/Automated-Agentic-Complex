@@ -75,8 +75,7 @@ class SemanticTests(unittest.TestCase):
             def script(session, prompt, options):
                 yield {'type': 'result', 'success': True, 'final_text': '{}', 'model': 'sdk-model',
                        'usage': {'input_tokens': 100, 'output_tokens': 10, 'cache_creation_input_tokens': 0,
-                                 'cache_read_input_tokens': 20}, 'cost_usd': .15,
-                       'model_usage': {'sdk-model': {'costUSD': .15}}}
+                                 'cache_read_input_tokens': 20}, 'cost_usd': .15}
             return FakeSession(script)
         self.c.engine.session_factory_override = factory
         meter = self.c.semantic.usage
@@ -103,6 +102,14 @@ class SemanticTests(unittest.TestCase):
         self.source();self.reply=self.findings();self.during=lambda:self.server.memory.set_paused(True)
         with self.assertRaisesRegex(ValueError,'semantic_cancelled'):self.pipeline.run_once()
         self.assertFalse(self.server.memory.active());self.assertIsNone(self.c.memory_journal.get(self.c.memory_journal.list()[0]['run_id'])['detail'])
+
+    def test_only_a_setting_the_run_was_built_from_ends_background_work(self):
+        self.source(); self.reply = self.findings()
+        self.during = lambda: self.c.configure({'history_retention': '7d', 'daily_budget_usd': 5})
+        self.pipeline.run_once()
+        self.source('周末不安排会议', ident='separate-turn'); self.reply = self.findings('周末不安排会议')
+        self.during = lambda: self.c.configure({'model': 'another-model'})
+        with self.assertRaisesRegex(ValueError, 'semantic_cancelled'): self.pipeline.run_once()
 
     def test_deleted_memory_is_not_recreated_by_automatic_extraction(self):
         text='报告偏好：先给证据，再给结论。';ident=self.server.memory.add(text,'asserted_by_user',kind='preference')

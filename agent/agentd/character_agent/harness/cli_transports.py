@@ -42,6 +42,8 @@ class CodexConfig(LocalConfig):
     cli_path: str
     base_url: str = "https://api.openai.com/v1"
     auth_mode: str = "api_key"
+    # What every run's app-server shares; None: state_dir.
+    shared_dir: str | None = None
 
 
 class ManagedCodexSession(ManagedRunnerSession):

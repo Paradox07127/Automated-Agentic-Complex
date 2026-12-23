@@ -2,6 +2,8 @@ from dataclasses import dataclass
 from typing import Callable, Optional
 
 from infra import paths
+from infra.secrets import ModelError
+from infra.urls import is_loopback
 
 from . import acp_agents, deepseek, pi_config
 from .cli_transports import (AcpConfig, ClaudeConfig, CodexConfig, ManagedAcpSession, ManagedClaudeCodeSession,
@@ -46,14 +48,18 @@ def _pi_session(integration, config, common, definitions):
     if compatible:
         common.update({key: backend[key] for key in ("context_window", "reasoning") if key in backend})
     credential = None
-    if connection["auth_source"] != "none":
+    if connection["auth_source"] == "user_config":
+        common["models_path"] = str(pi_config.user_models_path())
+    elif connection["auth_source"] != "none":
         # Read again for every query: a ChatGPT token expires while the pi session lives on.
         credential = lambda: integration._credential(config)
         common["api_key"] = credential()
     if common["native_tools"]:
         common["user_agent_dir"], common["skill_dirs"] = pi_config.user_pi_dirs()
+    # A model on this computer costs nothing.
+    free = is_loopback(connection.get("base_url") or "")
     options = pi_config.PiConfig(**common, **connection, max_budget_usd=config["max_budget_usd"],
-        unpriced_usd_per_mtok=config["unpriced_usd_per_mtok"],
+        unpriced_usd_per_mtok={"input": 0, "output": 0} if free else config["unpriced_usd_per_mtok"],
         effort=_effort(config) or backend.get("reasoning_effort") or None, node=node, runtime_dir=runtime_dir,
         tool_approval=config["pi_tool_approval"])
     session = ManagedPiSession(options, definitions, _approvals(integration, "pi"))
@@ -66,8 +72,19 @@ def _pi_session(integration, config, common, definitions):
 
 
 def pi_catalog(integration, provider):
+    from models.model_backends import user_providers
+    models, unreadable = integration.server.models, {}
+    try:
+        users = {name: entry for name, entry in user_providers().items() if models.user_key(name)}
+    except ModelError as error:
+        users, unreadable = {}, {"user_models_error": str(error)}
     node, runtime_dir = _pi_node(integration, integration.settings.snapshot())
-    return list_models(node, runtime_dir, paths.runner(integration.state_dir) / "pi" / "catalog", provider)
+    catalog = list_models(node, runtime_dir, paths.runner(integration.state_dir) / "pi" / "catalog", provider,
+                          str(pi_config.user_models_path()) if provider in users else None)
+    names = {row["id"]: row["name"] for row in catalog["providers"]}
+    names.update({name: entry.get("name") or names.get(name, name) for name, entry in users.items()})
+    return {**catalog, **unreadable,
+            "providers": [{"id": name, "name": title, "user_key": name in users} for name, title in names.items()]}
 
 
 def selected_cli(integration, config):
@@ -86,6 +103,7 @@ def _cli_common(integration, config, common):
 
 def _codex_session(integration, config, common, definitions):
     _cli_common(integration, config, common)
+    common["shared_dir"] = str(paths.runner(integration.state_dir).resolve() / "codex")
     if config["auth_source"] == "api_key":
         # The key and its host from one snapshot: saving another host clears the key saved for the last one.
         saved = integration.server.models.snapshot().get("backends", {}).get("openai") or {}

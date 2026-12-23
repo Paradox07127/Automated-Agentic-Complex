@@ -14,7 +14,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from support import HANG, exists, serve_in_thread, until
+from support import HANG, exists, program, serve_in_thread, until
 from character_agent.harness import codex_runner
 from character_agent.harness.codex_runner import RunnerFailure
 from character_agent.harness.cli_transports import CodexConfig, ManagedCodexSession
@@ -106,7 +106,7 @@ class CodexPolicyTests(unittest.TestCase):
         from character_agent.harness.registry import _codex_session
         # The key was read before the user saved another host, which cleared it.
         saved = {'backends': {'openai': {'base_url': 'https://new.example/v1/'}}}
-        integration = SimpleNamespace(_selected_runtime=lambda config: {'entry_supported': True, 'path': '/fixture/codex'},
+        integration = SimpleNamespace(state_dir='/fixture', _selected_runtime=lambda config: {'entry_supported': True, 'path': '/fixture/codex'},
                                       python='/fixture/python', server=SimpleNamespace(models=SimpleNamespace(
                                           snapshot=lambda: saved)))
         common = dict(state_dir='/tmp/codex', api_key='old-key', model='m', **WORK)
@@ -166,8 +166,78 @@ def backfilled(state_dir):
     db.close()
 
 
+# A Codex that logs each start. Its app-server ends the backfill of its sqlite_home before it answers initialize, and
+# keeps the user's MCP server "late" on unless its settings turn it off.
+FAKE_CODEX = r'''
+import json, os, sqlite3, sys
+argv = sys.argv[1:]
+with open(os.environ["FAKE_CODEX_LOG"], "a", encoding="utf-8") as f: f.write(json.dumps(argv) + "\n")
+servers = json.loads(open(os.environ["FAKE_CODEX_SERVERS"], encoding="utf-8").read())
+if "--version" in argv: print("codex-cli 0.171.0")
+elif "debug" in argv: print(json.dumps({"models": [{"slug": "gpt-6.1-sol"}]}))
+elif "mcp" in argv: print(json.dumps([{"name": name} for name in servers]))
+else:
+    settings = dict(value.split("=", 1) for value in argv if "=" in value)
+    home = json.loads(settings["sqlite_home"]); os.makedirs(home, exist_ok=True)
+    db = sqlite3.connect(os.path.join(home, "state_5.sqlite"), timeout=10)
+    with db:
+        db.execute("CREATE TABLE IF NOT EXISTS backfill_state (id INTEGER PRIMARY KEY, status TEXT NOT NULL)")
+        db.execute("INSERT OR REPLACE INTO backfill_state VALUES (1, 'complete')")
+    off = settings.get("mcp_servers", "")
+    for line in sys.stdin:
+        m = json.loads(line)
+        if "id" not in m: continue
+        result = {"config": {"mcp_servers": {name: {"enabled": json.dumps(name) not in off} for name in servers}}} \
+            if m["method"] == "config/read" else {}
+        print(json.dumps({"id": m["id"], "result": result}), flush=True)
+'''
+
+
+class RestrictedStartTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        script, self.log, self.servers = (self.root / name for name in ('fake.py', 'starts.jsonl', 'servers.json'))
+        script.write_text(FAKE_CODEX, encoding='utf-8')
+        self.servers.write_text('["user.tools"]', encoding='utf-8')
+        (self.root / 'bin').mkdir()
+        self.cli = program(self.root / 'bin', 'codex', script, FAKE_CODEX_LOG=str(self.log), FAKE_CODEX_SERVERS=str(self.servers))
+
+    async def start(self, job):
+        state = self.root / 'codex' / 'jobs' / job
+        (state / 'workspace').mkdir(parents=True)
+        subject = codex_runner.CodexRunner()
+        await subject.start_client({'state_dir': str(state), 'shared_dir': str(self.root / 'codex'), 'model': 'gpt-6.1-sol',
+                                    'cli_path': self.cli, 'auth_mode': 'existing_login', 'native_tools': False})
+        self.addAsyncCleanup(subject.client.disconnect)
+        return subject
+
+    def starts(self):
+        count = len(self.log.read_text(encoding='utf-8').splitlines())
+        self.log.unlink()
+        return count
+
+    async def test_a_second_background_run_starts_codex_once(self):
+        await self.start('one')
+        self.assertEqual(self.starts(), 5)
+        self.assertEqual((await self.start('two')).cli_version, '0.171.0')
+        self.assertEqual(self.starts(), 1)
+
+    async def test_two_first_runs_at_once_scan_the_users_sessions_once(self):
+        await asyncio.gather(self.start('one'), self.start('two'))
+        # Three questions each, one scan, and the two that stay.
+        self.assertEqual(self.starts(), 9)
+
+    async def test_an_mcp_server_added_unseen_is_turned_off_as_well(self):
+        await self.start('one')
+        self.servers.write_text('["user.tools", "late"]', encoding='utf-8')
+        servers = (await self.start('two')).effective['mcp_servers']
+        self.assertEqual({name: row['enabled'] for name, row in servers.items()}, {'user.tools': False, 'late': False})
+
+
 # An app server that answers turn/start late ("slow-start"), with the turn's failure on a lost response stream
-# ("stream-lost"), or exits with code 3 right after ("exit"), and ends the turn once turn/interrupt names it.
+# ("stream-lost"), or exits with code 3 right after ("exit"), or runs a long command that fails ("command"), and ends the turn once turn/interrupt names it.
 FAKE_APP_SERVER = r'''
 import json, sys, time
 def line(message): return json.dumps(message, separators=(",", ":")) + "\n"
@@ -182,6 +252,12 @@ for raw in sys.stdin:
             ended = line({"method": "turn/completed", "params": {"threadId": "thread-1", "turn": {
                 "id": "turn-1", "status": "failed", "error": {"message": "stream disconnected before completion",
                 "codexErrorInfo": {"responseStreamDisconnected": {"httpStatusCode": None}}}}}})
+        if sys.argv[1] == "command":
+            item = {"id": "cmd", "type": "commandExecution", "command": "make " + "x" * 300}
+            scope = {"threadId": "thread-1", "turnId": "turn-1"}
+            ended = line({"method": "item/started", "params": {**scope, "item": {**item, "status": "inProgress"}}}) + \
+                line({"method": "item/completed", "params": {**scope, "item": {**item, "status": "failed"}}}) + \
+                line({"method": "turn/completed", "params": {"threadId": "thread-1", "turn": {"id": "turn-1", "status": "completed"}}})
         sys.stdout.write(line({"id": m["id"], "result": {"turn": {"id": "turn-1"}}}) + ended); sys.stdout.flush()
         if sys.argv[1] == "exit": sys.exit(3)
     elif m.get("method") == "turn/interrupt" and m["params"]["turnId"] == "turn-1":
@@ -218,8 +294,7 @@ class CodexTurnTests(unittest.IsolatedAsyncioTestCase):
         subject, frames = await self.start("exit")
         self.assertTrue((await asyncio.wait({subject.run_task}, timeout=30))[0])
         self.assertEqual((frames[-1]["type"], frames[-1]["code"]), ("error", "codex_exited"))
-        self.assertEqual(frames[-1]["failure"], {"code": "runner_disconnected", "retryable": False,
-                                                 "public_message": "负责对话的程序中途断开了",
+        self.assertEqual(frames[-1]["failure"], {"code": "runner_disconnected",
                                                  "detail": "Codex app-server exited with code 3"})
         # A response stream the service dropped is still the network's.
         subject, frames = await self.start("stream-lost")
@@ -227,9 +302,26 @@ class CodexTurnTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((frames[-1]["type"], frames[-1]["failure"]["code"]), ("result", "network"))
 
 
+    async def test_a_long_command_that_fails_ends_as_failed(self):
+        subject, frames = await self.start("command")
+        self.assertTrue((await asyncio.wait({subject.run_task}, timeout=30))[0])
+        [ended] = [f for f in frames if f.get("item_id") == "cmd" and f["status"] == "completed"]
+        self.assertEqual((ended["ok"], ended["summary"]), (False, ("make " + "x" * 300)[:200]))
+
+
 # Codex features that run a user's hooks or give the model tools of their own.
 FEATURES = ("hooks", "shell_tool", "multi_agent", "code_mode_only", "current_time_reminder", "deferred_executor",
             "executor_capability_discovery_v2", "multi_env_copy_file", "send_message_to_user_async", "token_budget")
+
+
+# Runs the real Codex and notes the app-server's process id.
+WRAPPER = '''
+import os, subprocess, sys
+child = subprocess.Popen([os.environ["REAL_CODEX"], *sys.argv[1:]])
+if "app-server" in sys.argv:
+    with open(os.environ["PID_FILE"], "w", encoding="utf-8") as f: f.write(str(child.pid))
+sys.exit(child.wait())
+'''
 
 
 @unittest.skipUnless(binaries(), "No verified Codex executable available")
@@ -320,10 +412,13 @@ class CodexLocalProtocolTests(unittest.TestCase):
     def test_parent_pipe_loss_reaps_actual_app_server(self):
         for binary in binaries():
             with self.subTest(binary=binary), tempfile.TemporaryDirectory() as tmp:
-                session = ManagedCodexSession(CodexConfig(tmp, 'default', cli_path=binary, **WORK))
+                pid_file, wrapper = Path(tmp) / 'pid', Path(tmp) / 'wrapper.py'
+                wrapper.write_text(WRAPPER, encoding='utf-8')
+                cli = program(tmp, 'codex', wrapper, REAL_CODEX=binary, PID_FILE=str(pid_file))
+                session = ManagedCodexSession(CodexConfig(Path(tmp) / 'state', 'default', cli_path=cli, **WORK))
                 try:
-                    ready = session._ensure("You are a personal assistant.")
-                    pid = ready['cli_pid']
+                    session._ensure("You are a personal assistant.")
+                    pid = int(pid_file.read_text(encoding='utf-8'))
                     session._proc.stdin.close()
                     session._proc.wait(timeout=4)
                     until(self, lambda: not exists(pid), 2, 'Codex app-server survived lost parent pipe')

@@ -25,7 +25,7 @@ from character_agent.engine import DEFAULT_MODEL, Engine, KernelNotReady, accoun
 from character_agent.job_runner import JobRunner
 from character_agent.presentation import PreparedReply
 from character_agent.runtime import PersonalAgentRuntime
-from character_agent.services.settings import RETENTION, RuntimeSettings
+from character_agent.services.settings import COST, RETENTION, RuntimeSettings, session_part
 from character_agent.services.store import RunStore
 from personal import conversation_deletion
 from character_agent import turn_context
@@ -339,22 +339,16 @@ class CharacterAgentController:
         task = self.server.tasks.get(active['task_id']) if active.get('task_id') else None
         items = self.store.items(active['run_id'])
         plan = next((item['summary'] for item in items if item['item_id'] == active['run_id'] + ':plan'), None)
-        results = {item['parent_item_id']: item['summary'] for item in items if item['kind'] == 'tool_result'}
-        steps = [{'tool': item['name'], 'summary': item['summary'],
-                  'state': 'failed' if 'Tool failed' in (results.get(item['item_id']), item['summary'])
-                  or (item['summary'] or '').endswith('; failed')
-                  else 'done' if item['item_id'] in results or item['status'] == 'completed' else 'running'}
-                 for item in items if item['kind'] == 'tool_call']
-        if not steps:
-            started = {}
-            for event in self.store.tool_events(active['run_id']):
-                if event['kind'] == 'tool_started':
-                    started[event['tool_call_id']] = {'tool': event['tool'], 'summary': None, 'state': 'running'}
-                elif event['tool_call_id'] in started:
-                    started[event['tool_call_id']]['state'] = 'failed' if event['failed'] else 'done'
-            steps = list(started.values())
+        summaries, calls = {item['item_id']: item['summary'] for item in items}, {}
+        for event in self.store.tool_events(active['run_id']):
+            ident = event['tool_call_id']
+            if event['kind'] == 'tool_started':
+                calls[ident] = {'tool': event['tool'], 'summary': summaries.get(ident), 'state': 'running'}
+            elif ident in calls:
+                calls[ident]['state'] = 'failed' if event['failed'] else 'done'
+        steps = list(calls.values())
         return '\nWork under way for the user (state at query time): ' + json.dumps({
-            'run_id': active['run_id'], 'request': self._foreground_request,
+            'request': self._foreground_request,
             'task': {'title': task['title'], 'state': task['state']} if task else None, 'plan': plan,
             'latest_step': steps[-1] if steps else None, 'steps_done': sum(step['state'] == 'done' for step in steps),
             'waiting_for_approval': [{'title': card['title'], 'waited_s': card['waited_s']}
@@ -392,16 +386,11 @@ class CharacterAgentController:
                     if "scope_id" in data or error.code not in ("scope_expired", "scope_revoked", "unknown_scope"):
                         raise
                     config = {**config, "scope_id": None}
-            kept = ("history_retention", "reply_language")
-            keep = {**old, **{key: config[key] for key in kept}} == config
-            if keep:
+            was, now = (session_part(RuntimeSettings.route(value, 'chat')) for value in (old, config))
+            # A new limit for one run starts with the next one (_ensure_runtime).
+            if {**was, **{key: now[key] for key in COST if key in now}} == now:
                 self.settings.save(config)
-                if self._runtime_config is not None:
-                    self._runtime_config.update({key: config[key] for key in kept})
-                if self._embodied_config is not None:
-                    self._embodied_config.update({key: config[key] for key in kept})
-        if keep:
-            return
+                return
         self.cancel("runtime_changed")
         with self._lock:
             fresh = self.settings.snapshot()
@@ -670,7 +659,7 @@ class CharacterAgentController:
         with self._lock:
             if self._closing or self.server.closing:
                 raise ValueError("shutting_down")
-            runtime = self._ensure_runtime()
+            runtime = self.runtime if self.busy() else self._ensure_runtime()
         session = runtime.warm_session()
         if session is not None:
             try:
@@ -684,6 +673,7 @@ class CharacterAgentController:
 
     def _fill_side_spare(self):
         config = RuntimeSettings.route(self.settings.snapshot(), 'chat')
+        built = session_part(config)
         with self._lock:
             if self._closing or self._side_spare is not None:
                 return
@@ -696,9 +686,9 @@ class CharacterAgentController:
             return
         with self._lock:
             keep = not self._closing and self._side_spare is None \
-                and RuntimeSettings.route(self.settings.snapshot(), 'chat') == config
+                and session_part(RuntimeSettings.route(self.settings.snapshot(), 'chat')) == built
             if keep:
-                self._side_spare = (config, runtime)
+                self._side_spare = (built, runtime)
         if not keep:
             runtime.close()
 
@@ -726,13 +716,14 @@ class CharacterAgentController:
             snapshot = self.settings.snapshot()
             config = RuntimeSettings.route(snapshot, "chat")
             runtime, native = self.runtime, self._native_tools(snapshot)
-            if runtime is None or config != self._runtime_config or native['native_tools'] != runtime.native_tools:
+            built = session_part(config)
+            if runtime is None or built != self._runtime_config or native['native_tools'] != runtime.native_tools:
                 if runtime:
                     runtime.close()
                 runtime = self._line_runtime(config, None, native)
                 if self.server.history is not None:
                     runtime.conversation_id = self.server.history.conversations.active
-                self.runtime, self._runtime_config = runtime, config
+                self.runtime, self._runtime_config = runtime, built
             return runtime
 
     def _event(self, event, *, work_kind='foreground', job_id=None):
@@ -753,6 +744,8 @@ class CharacterAgentController:
                 self.server.feed.publish('plan', {key: value for key, value in event.items() if key != 'type'})
             else:
                 self.server.feed.publish("agent_item" if 'item_id' in event else "agent_run", event)
+        if event.get('phase') == 'failed' and event.get('code') == 'auth_expired':
+            self.engine.check_login()
         if owner and 'item_id' not in event and event['work_kind'] != 'semantic' and owner['character_id'] == self.server.character:
             self._role_outcome(event)
             if event.get('phase') in ('completed', 'failed'):
@@ -1271,7 +1264,7 @@ class CharacterAgentController:
             if side and self._side_spare is not None:
                 spared, spare = self._side_spare
                 self._side_spare = None
-                if spared != config:
+                if spared != session_part(config):
                     spare.close()
                     spare = None
             if runtime is None:
@@ -1314,13 +1307,14 @@ class CharacterAgentController:
         runtime = self._embodied
         if self._closing or runtime is not None and any(held is runtime for _, held in self._side_runtimes.values()):
             return None
-        if runtime is None or config != self._embodied_config or native['native_tools'] != runtime.native_tools \
+        built = session_part(config)
+        if runtime is None or built != self._embodied_config or native['native_tools'] != runtime.native_tools \
                 or conversation != self._embodied_conversation:
             if runtime:
                 runtime.close()
             # An actor of its own: a replaced runtime whose line still runs keeps its actor's lock until it ends.
             runtime = self._line_runtime(config, 'embodied-' + uuid.uuid4().hex, native)
-            self._embodied, self._embodied_config, self._embodied_conversation = runtime, config, conversation
+            self._embodied, self._embodied_config, self._embodied_conversation = runtime, built, conversation
             self._embodied_heard = HeardTurns()
         return runtime
 

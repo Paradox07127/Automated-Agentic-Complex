@@ -46,7 +46,7 @@ const OBS_REASONS = ['blacklisted', 'incognito', 'budget', 'timeout', 'paused', 
   'policy_changed', 'turn_cancelled', 'deleted', 'observation_not_permitted', 'ax_unavailable', 'ax_empty'] as const;
 export const obsReason = (reason: string): string | undefined => (isOne(OBS_REASONS, reason) ? i18next.t(`pipeline:labels.obsReason.${reason}`) : undefined);
 
-/** A failed /summary/runs row's `error`: the model service's failure code (transport.py FAILURE_MESSAGES) or semantic.py's own. */
+/** A failed /summary/runs row's `error`: the model service's failure code (transport.py FAILURE_TEXT) or semantic.py's own. */
 const RUN_ERRORS = ['model_timeout', 'timeout', 'network', 'rate_limited', 'provider_overloaded', 'provider_error', 'auth_expired', 'credentials_rejected',
   'quota_exhausted', 'access_denied', 'context_too_long', 'model_unavailable', 'request_rejected', 'model_tools_unsupported', 'local_model_offline',
   'runner_disconnected', 'refusal', 'tool_failed', 'invalid_semantic_json', 'semantic_object_required', 'semantic_cancelled', 'knowledge_tool_failed',

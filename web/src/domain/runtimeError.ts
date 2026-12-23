@@ -21,6 +21,7 @@ const FIX: Partial<Record<string, readonly [row: string, action: keyof Resources
   local_node_missing: ['exe', 'exe'],
   pi_provider_model_required: ['provider', 'provider'],
   pi_connection_missing: ['svc', 'connection'],
+  pi_models_unreadable: ['svc', 'connection'],
   acp_agent_missing: ['acpAgent', 'acpAgent'],
   acp_auth_required: ['kernelLogin', 'login'],
   missing_anthropic_api_key: ['apikey', 'apiKey'],

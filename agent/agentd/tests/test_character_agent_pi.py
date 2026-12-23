@@ -9,13 +9,19 @@ import sys
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 from support import serve_in_thread, until
+from character_agent.engine import Engine
+from character_agent.harness import registry, transport
 from character_agent.harness.pi_config import PiConfig, pi_runner_environment, resolve_pi_runtime
 from character_agent.harness.pi_transport import RUNNER, ManagedPiSession
 from character_agent.harness.transport import HarnessError, join_reapers
+from character_agent.services.settings import RuntimeSettings
+from infra.secrets import MemorySecrets
+from models.model_backends import ModelSettings
 
 
 class PiConfigTests(unittest.TestCase):
@@ -203,6 +209,55 @@ class PiSDKTests(unittest.TestCase):
         self.assertFalse(model.requests[0].get('tools'))
         self.assertFalse(list((self.root / 'private').rglob('*.jsonl')))
         self.assertFalse(list((self.root / 'private').rglob('auth.json')))
+
+    def user_pi(self, **providers):
+        """An engine beside a user's own Pi whose models.json has providers."""
+        folder = self.root / 'user-pi'; folder.mkdir()
+        environment = patch.dict(os.environ, {'PI_CODING_AGENT_DIR': str(folder)}); environment.start()
+        self.addCleanup(environment.stop)
+        (folder / 'models.json').write_text(json.dumps({'providers': providers}), encoding='utf-8')
+        engine = Engine.__new__(Engine)
+        engine.server = SimpleNamespace(models=ModelSettings(self.root / 'models', MemorySecrets()))
+        self.addCleanup(engine.server.models.auth.cancel)
+        engine.state_dir, engine.harness_sites, engine.session_factory_override = self.root / 'personal', {}, None
+        engine.settings = RuntimeSettings(engine.state_dir)
+        engine.settings.data['workspace_dir'] = str(self.root / 'workspace')
+        return engine, folder
+
+    def relay(self, url, key):
+        return {'name': 'My relay', 'baseUrl': url, 'api': 'openai-completions', 'apiKey': key, 'models': [{'id': 'fixture'}]}
+
+    def test_a_provider_of_the_users_pi_answers_with_its_own_key_and_follows_a_switch(self):
+        first, second = self.model(), self.model()
+        engine, folder = self.user_pi(relay=self.relay(first.url, 'relay-key-one'))
+        models = engine.server.models
+        models.save({'provider': 'openai', 'api_key': 'app-openai-key'})
+        models.save({'provider': 'pi_catalog', 'pi_provider': 'relay'})
+        listed = models.catalog(lambda provider: registry.pi_catalog(engine, provider))
+        self.assertIn({'id': 'relay', 'name': 'My relay', 'user_key': True}, listed['providers'])
+        self.assertEqual([m['id'] for m in listed['models']], ['fixture'])
+        models.save({'provider': 'pi_catalog', 'model': 'fixture'})
+        log = self.root / 'frames.log'
+        with patch.object(transport, 'FRAME_LOG', str(log)):
+            session = engine._session_factory([], RuntimeSettings.route(engine.settings.snapshot(), 'chat'))
+            self.resources.append(session)
+            self.assertTrue(self.run_session(session)[-1]['success'])
+            (folder / 'models.json').write_text(json.dumps({'providers': {'relay': self.relay(second.url, 'relay-key-two')}}),
+                                               encoding='utf-8')
+            self.assertTrue(self.run_session(session)[-1]['success'])
+        self.assertEqual((first.authorization, second.authorization), (['Bearer relay-key-one'], ['Bearer relay-key-two']))
+        frames = log.read_text(encoding='utf-8')
+        for key in ('app-openai-key', 'relay-key-one', 'relay-key-two'):
+            self.assertNotIn(key, frames)
+        self.assertEqual([path.name for path in folder.iterdir()], ['models.json'])
+
+    def test_the_users_pi_config_changes_no_service_of_the_app_and_breaks_without_a_quote(self):
+        engine, folder = self.user_pi(anthropic=self.relay('https://relay.example', 'relay-key'))
+        changed = registry.pi_catalog(engine, 'anthropic')
+        (folder / 'models.json').unlink()
+        self.assertEqual(registry.pi_catalog(engine, 'anthropic'), changed)
+        (folder / 'models.json').write_text('{"providers": {"relay": {"apiKey": "relay-key" oops', encoding='utf-8')
+        self.assertEqual(registry.pi_catalog(engine, 'anthropic'), {**changed, 'user_models_error': 'pi_models_unreadable'})
 
     def test_builtin_call_without_native_tools_never_reaches_host(self):
         marker = self.root / 'forbidden-write'
@@ -399,6 +454,32 @@ class PiSDKTests(unittest.TestCase):
         transcript = self.grep_workspace({'pattern': 'KEY', 'path': '.'})
         self.assertNotIn('topsecret', transcript)
         self.assertIn(GREP_WITHHELD, transcript)
+
+    def test_an_approved_search_of_one_secret_file_returns_its_lines_and_a_refused_one_none(self):
+        for answer, shown in (('allow_once', True), ('reject_once', False)):
+            with self.subTest(answer=answer):
+                model = self.model([{'name': 'grep', 'args': {'pattern': 'KEY', 'path': '.env'}},
+                                    {'name': 'grep', 'args': {'pattern': 'KEY', 'path': '.', 'glob': '.env'}}, 'Done.'])
+                asked = []
+                session, workspace = self.workspace_session(
+                    model, permission=lambda request: (asked.append(request['title']), answer)[1])
+                (workspace / '.env').write_text('KEY=topsecret-env\n', encoding='utf-8')
+                events = self.run_session(session)
+                self.assertTrue(events[-1]['success'], events)
+                self.assertEqual(asked, ['grep: .env', 'grep: .'])
+                # Once: the folder search approved for its glob still leaves the private lines out.
+                self.assertEqual(json.dumps(model.requests[-1]['messages']).count('topsecret-env'), int(shown))
+
+    def test_pis_own_tools_show_as_steps_and_the_apps_do_not(self):
+        model = self.model([{'name': 'read', 'args': {'path': 'notes.md'}}, {'name': 'read', 'args': {'path': 'missing.md'}},
+                            {'name': 'receipt_check', 'args': {}}, 'Done.'])
+        session, workspace = self.workspace_session(model, tool('receipt_check'), lambda *_, **__: {'receipt': 'canned'})
+        (workspace / 'notes.md').write_text('Note.', encoding='utf-8')
+        events = self.run_session(session)
+        self.assertTrue(events[-1]['success'], events)
+        self.assertEqual([(e['name'], e['status'], e['summary'], e.get('ok')) for e in events if e.get('kind') == 'tool_call'],
+                         [('read', 'started', 'notes.md', None), ('read', 'completed', 'Tool completed', True),
+                          ('read', 'started', 'missing.md', None), ('read', 'completed', 'Tool failed', False)])
 
     def test_a_refused_card_keeps_a_codemode_mcp_call_from_reaching_the_server(self):
         user = self.root / 'user-pi'; user.mkdir()

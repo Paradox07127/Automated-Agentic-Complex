@@ -187,6 +187,7 @@
   },
   "apiKey": {
     "stored": "The key is kept only in the background service and never shown again",
+    "fromPi": "Uses the key in your Pi config (models.json); a key saved here is used first",
     "notSaved": "Not saved yet",
     "tooShort": "The API Key is too short and wasn’t saved",
     "saved": "API Key saved",
@@ -645,9 +646,7 @@
       "info": "When on, Pi shows an approval card before running bash or PowerShell or changing files with write or edit, and runs only after you allow it; read, grep, find and ls only read, so they don’t ask. When off, these four tools run right away."
     },
     "maxCost": {
-      "unpriced": "This model has no catalog price, so the limit has no effect",
-      "desc": "Stops this run when exceeded; has no effect on models without a catalog price",
-      "unpricedShort": "This model has no catalog price"
+      "desc": "Stops this run when it goes over the limit; a model without a list price is counted at the estimated rate, and a model on this computer is free"
     },
     "toolsLabel": "Pi’s Tools",
     "tool": "Tool",
@@ -710,6 +709,7 @@
   },
   "model": {
     "piCatalog": "{{name}} (Pi catalog)",
+    "piUserKey": "{{name}} (Pi catalog: key from your Pi config)",
     "noKeyNeeded": "Local connections need no key",
     "keySavedIn": "The key is saved in Settings › AI Engine › Self-Hosted Model API",
     "fillIn": "Enter the address and API Key in Settings › AI Engine › Self-Hosted Model API",

@@ -15,7 +15,8 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from character_agent.harness.tool_bridge import error_result
 from character_agent.harness.transport import MAX_FRAME, PROTOCOL_VERSION, classify_failure
-from infra.platform import new_group_options, on_stop_signals, release_group, signal_group, stop_own_group, track_group
+from fsutil import atomic_write_json, read_json
+from infra.platform import lock_file, new_group_options, on_stop_signals, release_group, signal_group, stop_own_group, track_group
 from tool_gateway.policy import WINDOWS
 
 CLIENT_INFO = {"name": "agentic_complex_personal_agent", "version": "1"}
@@ -376,9 +377,7 @@ def app_server_argv(cli, settings):
     return argv + ["app-server", "--listen", "stdio://"]
 
 
-def restricted_catalog(catalog, selected):
-    if selected != "default" and not any(m.get("slug") == selected for m in catalog["models"]):
-        raise RunnerFailure("model_catalog_not_verified")
+def restricted_catalog(catalog):
     for model in catalog["models"]:
         model.update(apply_patch_tool_type=None, experimental_supported_tools=[], supports_search_tool=False,
                      node_repl_disabled=True, include_skills_usage_instructions=False,
@@ -388,10 +387,15 @@ def restricted_catalog(catalog, selected):
     return catalog
 
 
-def policy_settings(root, catalog, config, mcp_names=()):
+def check_listed(catalog, model):
+    if not any(m.get("slug") == model for m in catalog["models"]):
+        raise RunnerFailure("model_catalog_not_verified")
+
+
+def policy_settings(root, shared, catalog, config, mcp_names=()):
     """An empty mcp_servers table does not replace the user's: a restricted session turns mcp_names off one by one."""
     settings = {"history.persistence": "none", "check_for_update_on_startup": False, "analytics.enabled": False,
-                "log_dir": str(root / "logs"), "sqlite_home": str(root / "isolated-state-v1" / "sqlite")}
+                "log_dir": str(root / "logs"), "sqlite_home": str(shared / "isolated-state-v1" / "sqlite")}
     if config.get("native_tools"):
         # web_access decides over the user's config; live searches the web now, not a cached index.
         settings["web_search"] = "disabled" if config["web_access"] == "off" else "live"
@@ -440,6 +444,14 @@ def backfill_complete(sqlite_home):
         return False
 
 
+def file_identity(path):
+    try:
+        stat = path.stat()
+    except FileNotFoundError:
+        return None
+    return [str(path.resolve()), stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns]
+
+
 class AppServer(JsonRpcChild):
     UNAVAILABLE, EXITED, INVALID = "codex_runtime_unavailable", "codex_exited", "codex_invalid_protocol"
     TOO_LARGE, TIMEOUT, REJECTED = "codex_frame_too_large", "codex_request_timeout", "codex_request_rejected"
@@ -466,6 +478,7 @@ async def handshake(server, **options):
 
 
 async def preseed_backfill(cli, env, settings, home):
+    """Fills the state database from an empty home: the user's own CODEX_HOME would copy all of its sessions into it."""
     shutil.rmtree(home, ignore_errors=True)
     home.mkdir(mode=0o700)
     settings = {key: settings[key]
@@ -518,15 +531,41 @@ class CodexRunner(Runner):
             env["CODEX_HOME"] = str(root / "codex")
             env["AAC_CODEX_API_KEY"] = config["api_key"]
         cli = str(Path(config["cli_path"]).resolve())
-        native = bool(config.get("native_tools"))
-        catalog, mcp_names = root / "codex-model-catalog.json", []
+        if config.get("native_tools"):
+            try:
+                self.cli_version = await self.version(cli, env)
+            except (RunnerFailure, OSError):
+                pass
+            return await self.connect(cli, env)
+        shared = Path(config.get("shared_dir") or root)
+        # What a restricted start asks the CLI; the same until the program or the user's config changes.
+        path = shared / "codex-facts.json"
+        home = Path(env.get("CODEX_HOME") or Path.home() / ".codex")
+        key = [file_identity(Path(cli)), file_identity(home / "config.toml")]
+        try:
+            facts = read_json(path)
+            if facts["key"] == key:
+                return await self.connect(cli, env, facts)
+        except (OSError, ValueError, KeyError):
+            pass
+        except RunnerFailure:
+            # Stale in a way the key does not show, such as an MCP server of the system's config.
+            if self.client:
+                await self.client.disconnect()
+        facts = {"key": key, **await self.ask_cli(cli, env)}
+        atomic_write_json(path, facts)
+        await self.connect(cli, env, facts)
 
+    async def version(self, cli, env):
+        found = re.match(r"\s*codex-cli (\S+)", await self._command(cli, "--version", env=env))
+        return found and found[1]
+
+    async def ask_cli(self, cli, env):
         async def version():
             try:
-                found = re.match(r"\s*codex-cli (\S+)", await self._command(cli, '--version', env=env))
+                return await self.version(cli, env)
             except (RunnerFailure, OSError):
                 return None
-            return found and found[1]
 
         async def listed(failure, *argv):
             try:
@@ -534,29 +573,37 @@ class CodexRunner(Runner):
             except (ValueError, RunnerFailure) as error:
                 raise RunnerFailure(failure) from error
 
-        if native:
-            self.cli_version = await version()
-        else:
-            # An override of a plugin's server has no transport, and Codex then refuses to start.
-            self.cli_version, models, servers = await asyncio.gather(
-                version(), listed("codex_model_catalog_unavailable", "debug", "models", "--bundled"),
-                listed("codex_mcp_list_unavailable", "-c", "features.plugins=false", "mcp", "list", "--json"))
-            catalog.write_text(json.dumps(restricted_catalog(models, config["model"])), encoding="utf-8")
+        # An override of a plugin's server has no transport, and Codex then refuses to start.
+        found, models, servers = await asyncio.gather(
+            version(), listed("codex_model_catalog_unavailable", "debug", "models", "--bundled"),
+            listed("codex_mcp_list_unavailable", "-c", "features.plugins=false", "mcp", "list", "--json"))
+        if not isinstance(servers, list):
+            raise RunnerFailure("codex_mcp_list_unavailable")
+        return {"version": found, "catalog": restricted_catalog(models), "mcp_names": [server["name"] for server in servers]}
+
+    async def connect(self, cli, env, facts=None):
+        """Starts app-server; facts: a restricted session's, None for one with Codex's own tools."""
+        config, root = self.config, Path(self.config["state_dir"]).resolve()
+        shared, catalog = Path(config.get("shared_dir") or root), root / "codex-model-catalog.json"
+        if facts:
+            self.cli_version = facts["version"]
+            if config["model"] != "default":
+                check_listed(facts["catalog"], config["model"])
+            catalog.write_text(json.dumps(facts["catalog"]), encoding="utf-8")
             catalog.chmod(0o600)
-            if not isinstance(servers, list):
-                raise RunnerFailure("codex_mcp_list_unavailable")
-            mcp_names = [server["name"] for server in servers]
-        self.settings = policy_settings(root, catalog, config, mcp_names)
-        # The user's own CODEX_HOME would copy all of its sessions into a new state database first.
+        self.settings = policy_settings(root, shared, catalog, config, facts["mcp_names"] if facts else ())
         if config["auth_mode"] == "existing_login" and not backfill_complete(self.settings["sqlite_home"]):
-            await preseed_backfill(cli, env, self.settings, root / "codex-preseed-home")
+            with open(shared / "codex-seed.lock", "a", encoding="utf-8") as held:
+                await asyncio.to_thread(lock_file, held)
+                if not backfill_complete(self.settings["sqlite_home"]):
+                    await preseed_backfill(cli, env, self.settings, root / "codex-preseed-home")
 
         self.client = AppServer(app_server_argv(cli, self.settings), env, str(root / "workspace"), self.server_request)
         await self.client.start()
         await handshake(self.client)
         self.effective = (await self.client.request("config/read", {"includeLayers": False})).get("config", {})
         servers = self.effective.get("mcp_servers") or {}
-        if not native and any(server.get("enabled", True) for server in servers.values()):
+        if facts and any(server.get("enabled", True) for server in servers.values()):
             raise RunnerFailure("codex_mcp_servers_not_disabled")
         self.model = config["model"]
         if self.model == "default":
@@ -565,8 +612,8 @@ class CodexRunner(Runner):
             if not selected:
                 raise RunnerFailure("codex_default_model_unavailable")
             self.model = selected.get("model", selected.get("id"))
-            if not native:
-                restricted_catalog(models, self.model)
+            if facts:
+                check_listed(facts["catalog"], self.model)
 
     async def initialize(self, message):
         config, native = self.config, bool(self.config.get("native_tools"))
@@ -587,16 +634,10 @@ class CodexRunner(Runner):
         effort = thread.get("reasoningEffort", self.effective.get("model_reasoning_effort"))
         applied = {**({"model_applied": model == config["model"]} if config["model"] != "default" else {}),
                    **({"effort_applied": effort == config["effort"]} if config.get("effort") and "reasoningEffort" in thread else {})}
-        self.emit({"type": "ready", "session_id": self.thread_id, "cli_pid": self.client.proc.pid,
-                   "sdk_version": None, "cli_version": self.cli_version, "protocol": "app-server-stdio",
-                   "experimental": True, "model": model, "effort": effort, **applied,
+        self.emit({"type": "ready", "session_id": self.thread_id, "sdk_version": None,
+                   "cli_version": self.cli_version, "model": model, "effort": effort, **applied,
                    "tool_names": sorted(self.allowed_names),
-                   "tool_inventory_verified": not native,
-                   "additional_tools": ["codex_builtin"] if native else ["request_user_input"],
-                   "capabilities": {"cancel": "native", "tool_injection": "dynamic_tools",
-                                    "builtin_tools": "unverified" if native else "disabled_verified",
-                                    "system_prompt": "native", "usage": "tokens", "event_scope": "global",
-                                    "native_questions": "ask_user" in self.allowed_names, "steer": "native"}})
+                   "tool_inventory_verified": not native})
 
     async def main(self):
         try:
@@ -741,10 +782,12 @@ class CodexRunner(Runner):
                         elif isinstance(item.get("arguments"), dict):
                             fields["summary"] = ('Input fields: ' + ', '.join(item['arguments']))[:200]
                         if method == "item/completed":
+                            fields["ok"] = item.get("status") in (None, "completed") and not item.get("error")
                             fields["summary"] = ((fields.get("summary") or fields["name"]) + '; ' +
                                 str(item.get("status") or "completed"))[:200]
                     elif fields["kind"] == "tool_result":
-                        fields["summary"] = "Tool failed" if item.get("error") else "Tool completed"
+                        fields["ok"] = not item.get("error")
+                        fields["summary"] = "Tool completed" if fields["ok"] else "Tool failed"
                     elif fields["kind"] in ("plan", "question") and item.get("text"):
                         fields["summary"] = item["text"][:200]
                     items[item_id] = fields
@@ -787,8 +830,7 @@ class CodexRunner(Runner):
                                "model": self.model,
                                "success": success, "subtype": "success" if success else "cancelled" if run["cancelled"] else "failed",
                                "text": final_text, "final_text": final_text, "usage": usage, "context_tokens": context_tokens,
-                               "total_cost_usd": None,
-                               "cost_usd": None, "model_usage": {},
+                               "cost_usd": None,
                                "failure": None if success or run['cancelled'] else classify_failure(
                                    errors=[error.get('message', '')], codex_info=error.get('codexErrorInfo'),
                                    auth_source=self.config["auth_mode"]),

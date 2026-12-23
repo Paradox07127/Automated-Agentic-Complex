@@ -19,7 +19,7 @@ RECENT = 24 * 3600
 ATTEMPTS = 3
 RETRY = 600  # seconds before a failed segment is asked again
 UNAVAILABLE = {"semantic_busy", "semantic_cancelled", "runtime_unavailable", "acp_agent_missing",
-               "pi_connection_missing", "select_model", "memory_journal_unavailable", "auth_expired", "quota_exhausted",
+               "pi_connection_missing", "pi_models_unreadable", "select_model", "memory_journal_unavailable", "auth_expired", "quota_exhausted",
                "rate_limited", "network", "provider_overloaded", "provider_error", "access_denied", "model_unavailable",
                "settings_unreadable", "secret_store_unavailable", "local_model_offline", "runner_disconnected"}
 STATUSES = ("done", "ongoing", "needs_you", "blocked", "abandoned", "unknown")

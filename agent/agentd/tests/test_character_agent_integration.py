@@ -614,6 +614,52 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(self.reply_of(response, side['line_id'])[0], 'Hello')
         self.assertIn(self.server.characters.load_card('birch')['name'], spare.calls[0]['system_prompt'])
 
+    def test_a_side_reply_is_told_which_step_failed_and_how_many_are_done(self):
+        for remember in (True, False):
+            with self.subTest(remember=remember):
+                conn, response = self.open_feed()
+                gate, begun, command = threading.Event(), threading.Event(), 'make ' + 'x' * 195
+                def script(session, prompt, options):
+                    if prompt.endswith('TASK'):
+                        for ident, ok in (('one', True), ('two', False)):
+                            step = {'type': 'item', 'item_id': ident, 'kind': 'tool_call', 'name': 'shell', 'summary': command}
+                            yield {**step, 'status': 'started'}
+                            yield {**step, 'status': 'completed', 'ok': ok}
+                        begun.set(); gate.wait(HANG)
+                    yield from chat(session, prompt, options)
+                self.script = script
+                status, task = self.server.say('整理资料 TASK', remember=remember)
+                self.assertEqual(status, 202, task)
+                try:
+                    self.assertTrue(begun.wait(HANG))
+                    status, side = self.request('POST', '/say', {'text': '做到哪了'})
+                    self.assertEqual(status, 202, side)
+                    self.reply_of(response, side['line_id'])
+                    prompt = [c['prompt'] for s in self.sessions for c in s.calls if c['prompt'].endswith('做到哪了')][-1]
+                finally:
+                    gate.set(); conn.close()
+                until(self, lambda: not self.server._live_lines, timeout=HANG)
+                brief = json.JSONDecoder().raw_decode(prompt.split('Work under way for the user (state at query time): ')[1])[0]
+                self.assertEqual((brief['latest_step'], brief['steps_done']),
+                                 ({'tool': 'shell', 'summary': command if remember else None, 'state': 'failed'}, 1))
+
+    def test_only_a_setting_her_session_is_built_from_stops_a_running_reply(self):
+        task = self.busy_foreground()
+        put = lambda body: self.assertEqual(self.request('PUT', '/character/runtime', body)[0], 200)  # noqa: E731
+        runtime = self.controller.runtime
+        for change in ({'daily_budget_usd': 5}, {'daily_token_cap': 1000000}, {'max_budget_usd': 2.5},
+                       {'routes': {'memory': {'backend': 'pi', 'acp_agent': None, 'model': 'small', 'effort': None}}}):
+            with self.subTest(change=change):
+                put(change)
+                self.assertEqual((self.state(task['run_id']), self.sessions[0].closed), ('running', 0))
+        self.gates['TASK'].set()
+        until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=HANG)
+        # The next reply runs under the new limit for one run.
+        self.assertIsNot(self.controller._ensure_runtime(), runtime)
+        task = self.busy_foreground()
+        put({'model': 'another-model'})
+        until(self, lambda: self.state(task['run_id']) == 'cancelled', timeout=HANG)
+
     def test_a_key_in_input_steered_into_the_foreground_is_masked(self):
         from character_agent.integration import STEER_NOTE
         conn, response = self.open_feed(); self.addCleanup(conn.close)
@@ -741,7 +787,7 @@ class IntegrationTests(IntegrationFixture):
 
     def test_saved_or_unreadable_configuration_is_never_replaced(self):
         found = {'backend': 'codex', 'runtime_source': 'local_cli', 'path': '/synthetic/codex', 'version': 'test',
-                 'entry_supported': True, 'boundary_verified': True, 'authenticated': True}
+                 'entry_supported': True, 'authenticated': True}
         self.controller.engine.discovery = SimpleNamespace(
             scan=lambda refresh=False, *, wait=True: {'runtimes': [found], 'scanned_at': 0})
         self.controller.engine.session_factory_override = None  # with one, nothing is chosen by itself
@@ -888,6 +934,14 @@ class ScopedCancelTests(unittest.TestCase):
         self.assertEqual(self.sessions['next'].interrupted, 0)
         self.release.set(); self.wait(lambda: not runtime.busy())
         self.assertEqual(self.c.store.get('next')['state'], 'completed')
+
+    def test_turning_question_cards_off_leaves_background_jobs_alone(self):
+        jobs = [self.job(self.a), *(self.job(self.a, running=False) for _ in range(4))]
+        states = lambda: [self.c.jobs.store.get(job['job_id'])['state'] for job in jobs]  # noqa: E731
+        self.wait(lambda: states()[-1] == 'queued' and len(self.sessions) == states().count('running'))
+        before = states()
+        self.c.configure({'interactive_tools': False})
+        self.assertEqual(states(), before)
 
     def test_scoped_cancel_stops_only_owned_desktop_client(self):
         self.addCleanup(self.c.tools.desktop._held.clear)

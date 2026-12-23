@@ -12,7 +12,7 @@ import { pluginsReset } from './plugins';
 const SEND = `/conversations/${C1}/messages`;
 /** The run's failure, then the end of its line, as agentd sends them. */
 const fail = (b: ReturnType<typeof chatBridge>, code: string, detail?: string) => {
-  b.emit('agent_run', { run_id: 'run-1', phase: 'failed', conversation_id: C1, work_kind: 'foreground', error: code, code, retryable: true, public_message: '-', detail });
+  b.emit('agent_run', { run_id: 'run-1', phase: 'failed', conversation_id: C1, work_kind: 'foreground', error: code, code, detail });
   b.emit('line', { line_id: 'line-1', text_delta: '', final: true, conversation_id: C1, run_id: 'run-1', error: code, cancelled: false });
 };
 

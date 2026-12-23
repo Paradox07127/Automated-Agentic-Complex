@@ -136,6 +136,23 @@ class ClaudeRunnerTest(unittest.TestCase):
                 self.assertEqual(runner.close(), 0)
                 self.assertIsNone(c8.check(runner.lines))
 
+    def test_claude_codes_own_tools_show_as_steps_while_they_run(self):
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        runner = RunnerProcess(self, "own_tools", native_tools=True, workspace_dir=workspace.name)
+        runner.next("ready")
+        runner.query("run-1")
+        result, frames = runner.next("result")
+        self.assertEqual((result["success"], result["final_text"]), (True, "Done"))
+        self.assertEqual([(f["item_id"], f["name"], f["status"], f["summary"], f.get("ok"))
+                          for f in frames if f.get("kind") == "tool_call"],
+                         [("toolu_1", "Bash", "started", "sleep 300", None),
+                          ("toolu_1", "Bash", "completed", "Tool completed", True),
+                          ("toolu_2", "Read", "started", "/missing", None),
+                          ("toolu_2", "Read", "completed", "Tool failed", False)])
+        runner.close()
+        self.assertIsNone(c8.check(runner.lines))
+
     def test_a_turn_without_a_network_ends_as_network_and_one_that_gets_its_answer_late_goes_on(self):
         for script, kind in (("offline", "error"), ("blip", "result"), ("busy", "result")):
             with self.subTest(script=script):

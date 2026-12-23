@@ -33,11 +33,8 @@ def send(event):
 for raw in sys.stdin:
  m=json.loads(raw)
  if m['type']=='init':
-  caps=dict(capabilities=dict(cancel='process_kill',
-   tool_injection='in_process',builtin_tools='unverified',system_prompt='prompt_prefix',usage='none',
-   event_scope='global',native_questions=False))
   if m['system_prompt']=='held-ready': time.sleep(5)
-  send(dict(type='ready',session_id=None,tool_names=[x['name'] for x in m['tools']],**caps))
+  send(dict(type='ready',session_id=None,tool_names=[x['name'] for x in m['tools']]))
  elif m['type']=='query':
   queries+=1
   rid=m['run_id']
@@ -113,16 +110,6 @@ class ManagedTransportTests(unittest.TestCase):
         events = list(self.session().stream("permission", system_prompt="persona", run_id="run-p"))
         self.assertIn({"type": "permission_requested", **self.PERMISSION}, events)
         self.assertIsNone(json.loads(next(e["text"] for e in events if e["type"] == "text_delta"))["option_id"])
-
-    def test_silent_stream_watchdog_fails_with_retryable_timeout_and_reaps_runner(self):
-        session = self.session()
-        session.STREAM_IDLE_TIMEOUT = 0.15
-        with self.assertRaises(HarnessError) as caught:
-            list(session.stream("wait", system_prompt="persona"))
-        self.assertEqual(caught.exception.code, "stream_idle_timeout")
-        self.assertEqual(caught.exception.failure["code"], "timeout")
-        self.assertTrue(caught.exception.failure["retryable"])
-        self.assertIsNone(session._proc)
 
     def test_a_cancel_during_startup_ends_the_wait_for_ready(self):
         cancel = threading.Event()

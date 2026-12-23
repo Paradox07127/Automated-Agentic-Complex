@@ -8,19 +8,22 @@ import threading
 import time
 
 from infra.platform import new_group_options, release_group, signal_group, track_group
+from infra.secrets import ModelError
+from infra.urls import is_loopback
 
 from .pi_config import pi_runner_environment
-from .transport import (FAILURE_TEXT, LOCAL_REFUSED, HarnessError, ManagedRunnerSession, cancelled_now,
-                        classify_failure, failure_detail, local_refused_port)
+from .transport import (FAILURE_TEXT, HarnessError, ManagedRunnerSession, cancelled_now, classify_failure,
+                        failure_detail)
 
 RUNNER = Path(__file__).with_name("pi_runner.mjs")
 PI_LIMITS = {"max_budget": "budget_limit", "max_turns": "turn_limit"}
-NO_RETRY = {"local": ["local_model_offline", LOCAL_REFUSED.pattern],
-            "classes": [[code, list(parts)] for code, parts in FAILURE_TEXT],
-            "codes": ["local_model_offline", "model_tools_unsupported"]}
+# Words of the failures no retry fixes; the second list's only for a service on this computer.
+NO_RETRY = dict(FAILURE_TEXT)["model_tools_unsupported"]
+NO_RETRY_LOCAL = ("econnrefused", "connection refused")
 
 
-def list_models(node, runtime_dir, state_dir, provider):
+def list_models(node, runtime_dir, state_dir, provider, models_path=None):
+    """models_path: the user's models.json that provider's models come from; None for Pi's own catalog."""
     env = pi_runner_environment(state_dir)
     try:
         proc = subprocess.Popen([node, str(RUNNER)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -34,7 +37,7 @@ def list_models(node, runtime_dir, state_dir, provider):
     try:
         # stdin stays open until the answer: the runner exits when it closes.
         proc.stdin.write((json.dumps({"v": 1, "type": "list_models", "runtime_dir": runtime_dir,
-                                      "provider": provider}) + "\n").encode())
+                                      "provider": provider, "models_path": models_path}) + "\n").encode())
         proc.stdin.flush()
         raw = lines.get(timeout=30)
     except OSError:
@@ -69,6 +72,20 @@ class ManagedPiSession(ManagedRunnerSession):
     # The key the last query carried: the provider may echo it in its error text.
     _sent_key = None
     service_ready = None
+    # The provider's entry in the user's models.json the runner started with.
+    _user_entry = None
+
+    def _ensure(self, system_prompt, cancelled=None):
+        if self.config.models_path:
+            from models.model_backends import user_providers
+            try:
+                entry = user_providers().get(self.config.provider)
+            except ModelError as error:
+                raise HarnessError(str(error)) from None
+            if self.running and entry != self._user_entry:
+                self.close()
+            self._user_entry, self._sent_key = entry, entry and entry["apiKey"]
+        return super()._ensure(system_prompt, cancelled)
 
     def _queue(self, event, events, proc):
         # The provider's error text is classified here and goes on as the failure's detail, without credentials.
@@ -76,9 +93,9 @@ class ManagedPiSession(ManagedRunnerSession):
             event = dict(event)
             text = event.pop("error_message")
             if event.get("stop_reason") == "length":
-                event.update(error="output_truncated", failure={"code": "output_truncated", "retryable": False})
+                event.update(error="output_truncated", failure={"code": "output_truncated"})
             elif event.get("subtype") in PI_LIMITS:
-                event.update(error=event["subtype"], failure={"code": PI_LIMITS[event["subtype"]], "retryable": False})
+                event.update(error=event["subtype"], failure={"code": PI_LIMITS[event["subtype"]]})
             elif event.get("subtype") != "cancelled":
                 # pi-ai writes "<status>: <body>" or "<provider> API error (<status>): <body>"; Anthropic's SDK "<status> <body>".
                 status = re.match(r"(?:[^\n(]*\()?(\d{3})\b", text)
@@ -117,7 +134,8 @@ class ManagedPiSession(ManagedRunnerSession):
             except ValueError as error:
                 raise HarnessError(str(error)) from None
         if message["type"] == "init":
-            message = {**message, "no_retry": {**NO_RETRY, "local_port": local_refused_port(self.config.base_url)}}
+            local = self.config.base_url and is_loopback(self.config.base_url)
+            message = {**message, "no_retry": NO_RETRY + (NO_RETRY_LOCAL if local else ())}
         super()._write(message, proc)
 
     def _command(self):

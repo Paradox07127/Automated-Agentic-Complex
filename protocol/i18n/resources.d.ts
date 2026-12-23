@@ -2286,12 +2286,12 @@ export interface Resources {
         "local_runtime_missing": "未找到本地 AI 引擎程序",
         "bundled_runtime_missing": "应用内置 AI 引擎不完整",
         "runtime_discovery_pending": "正在检测 AI 引擎",
-        "runtime_probe_pending": "正在检查 AI 引擎程序",
         "local_node_missing": "未找到本地 Node.js",
         "runtime_protocol_unavailable": "角色入口不可用",
         "codex_model_catalog_unavailable": "无法读取 AI 引擎模型目录",
         "native_login_required": "尚未登录 AI 引擎",
         "pi_connection_missing": "Pi 无可用模型连接",
+        "pi_models_unreadable": "无法读取 Pi 的 models.json，请检查文件格式",
         "acp_agent_missing": "未选择 ACP 智能体",
         "acp_auth_required": "ACP 智能体尚未登录",
         "product_login_required": "尚未在应用内登录 AI 引擎",
@@ -2808,6 +2808,7 @@ export interface Resources {
         "runtime_protocol_unavailable": "AI 引擎入口不可用，请更新工具后在「设置 › AI 引擎」重新检测",
         "api_error": "AI 引擎调用失败，请在「设置 › AI 引擎」重新检测",
         "pi_connection_missing": "尚未配置模型连接，请前往「设置 › AI 引擎」填写 API Key",
+        "pi_models_unreadable": "无法读取 Pi 的 models.json，请检查文件格式",
         "product_login_required": "AI 引擎尚未在应用内登录，请前往「设置 › AI 引擎」登录后重试",
         "acp_auth_required": "ACP 智能体尚未登录，请登录后在「设置 › AI 引擎」重新检测",
         "missing_provider_api_key": "尚未填写模型服务的 API Key，请前往「设置 › AI 引擎」填写",
@@ -7873,7 +7874,6 @@ export interface Resources {
       "runtime_missing": "未安装",
       "plugin_off": "需重启后台服务后生效",
       "runtime_discovery_pending": "正在检测本地 AI 引擎…",
-      "runtime_probe_pending": "正在检查所选可执行文件…",
       "character_context_unavailable": "还没有加载角色：请在「角色」页导入角色包；若那里已列出角色，请稍候",
       "product_login_required": "尚未在应用内登录该 AI 引擎，或登录已过期",
       "product_login_checking": "正在检查登录状态…",
@@ -7891,6 +7891,7 @@ export interface Resources {
       "local_node_missing": "未找到本机 Node 可执行文件",
       "pi_provider_model_required": "Pi 需要同时指定服务提供方与模型",
       "pi_connection_missing": "Pi 缺少可用连接：请填写服务提供方，或在 设置 › AI 引擎 中配置 ChatGPT 订阅或 API Key",
+      "pi_models_unreadable": "无法读取 Pi 的 models.json，请检查文件格式",
       "acp_agent_missing": "未选择 ACP 智能体，或所选智能体已失效",
       "acp_auth_required": "该 ACP 智能体尚未登录",
       "missing_anthropic_api_key": "尚未保存 Anthropic API Key",
@@ -8499,6 +8500,7 @@ export interface Resources {
     },
     "apiKey": {
       "stored": "密钥仅保存于后台服务，不予回显",
+      "fromPi": "正在使用你的 Pi 配置（models.json）里的密钥；在此保存的密钥优先使用",
       "notSaved": "尚未保存",
       "tooShort": "API Key 长度过短，未保存",
       "saved": "API Key 已保存",
@@ -8954,9 +8956,7 @@ export interface Resources {
         "info": "开启后，Pi 在执行 bash、PowerShell 或使用 write、edit 修改文件前会弹出审批卡，经允许后方可执行；read、grep、find、ls 仅为只读操作，无需审批。关闭后上述四项工具将直接执行。"
       },
       "maxCost": {
-        "unpriced": "当前模型无目录定价，此费用上限不生效",
-        "desc": "超出上限时将自动中止本次运行；无目录定价的模型不受此限制",
-        "unpricedShort": "当前模型无目录定价"
+        "desc": "超出上限时将自动中止本次运行；无公开定价的模型按估算单价计费，本机模型不计费"
       },
       "toolsLabel": "Pi 的工具",
       "tool": "工具",
@@ -9019,6 +9019,7 @@ export interface Resources {
     },
     "model": {
       "piCatalog": "{{name}}（Pi 目录）",
+      "piUserKey": "{{name}}（Pi 目录：用 Pi 配置里的密钥）",
       "noKeyNeeded": "本机连接无需配置密钥",
       "keySavedIn": "密钥已保存于「设置 › AI 引擎 › 自建模型接口」",
       "fillIn": "请在「设置 › AI 引擎 › 自建模型接口」填写地址与 API Key",

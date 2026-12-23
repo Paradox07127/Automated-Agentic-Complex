@@ -25,6 +25,7 @@
       "runtime_protocol_unavailable": "AIエンジンの入口が利用できません。ツールを更新してから「設定 › AIエンジン」で再チェックしてください",
       "api_error": "AIエンジンの呼び出しに失敗しました。「設定 › AIエンジン」で再チェックしてください",
       "pi_connection_missing": "モデル接続がまだ設定されていません。「設定 › AIエンジン」で API Key を入力してください",
+      "pi_models_unreadable": "Pi の models.json を読み込めません。ファイルの形式を確認してください",
       "product_login_required": "AIエンジンにアプリ内でまだログインしていません。「設定 › AIエンジン」でログインしてから再試行してください",
       "acp_auth_required": "ACP エージェントにまだログインしていません。ログイン後に「設定 › AIエンジン」で再チェックしてください",
       "missing_provider_api_key": "モデルサービスの API Key がまだ入力されていません。「設定 › AIエンジン」で入力してください",

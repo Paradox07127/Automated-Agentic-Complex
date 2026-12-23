@@ -175,6 +175,9 @@
             },
             "has_key": {
               "type": "boolean"
+            },
+            "user_key": {
+              "type": "boolean"
             }
           },
           "required": [
@@ -183,7 +186,8 @@
             "pi_provider",
             "max_output_tokens",
             "reasoning_effort",
-            "has_key"
+            "has_key",
+            "user_key"
           ],
           "additionalProperties": false
         },
@@ -335,7 +339,8 @@
           "pi_provider": "",
           "max_output_tokens": 4096,
           "reasoning_effort": "",
-          "has_key": false
+          "has_key": false,
+          "user_key": false
         },
         "chatgpt": {
           "model": "",

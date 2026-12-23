@@ -69,6 +69,19 @@ it('sends a new API address and the key typed for it in one request, and says so
   expect(screen.getByTestId('toast').textContent).toBe('模型服务地址已更改，原来的 API Key 已清除，请在「API Key」一行重新填写');
 });
 
+it("marks a provider that runs with the key in the user's Pi config, and offers no removal of that key", async () => {
+  models = { ...models, provider: 'pi_catalog', backends: { ...models.backends, pi_catalog: { ...models.backends.pi_catalog, pi_provider: 'relay', has_key: true, user_key: true } } };
+  const answer = window.agenticComplex!.agentd.request.bind(window.agenticComplex!.agentd);
+  vi.spyOn(window.agenticComplex!.agentd, 'request').mockImplementation(((method: string, path: string, ...rest: []) => path === '/model/catalog'
+    ? Promise.resolve({ ok: true, status: 200, body: { providers: [{ id: 'relay', name: 'My relay', user_key: true }], models: [] } })
+    : answer(method as 'GET', path, ...rest)) as never);
+  draw(<PiSections />);
+  expect(await screen.findByRole('radio', { name: 'My relay（Pi 目录：用 Pi 配置里的密钥）' })).toBeTruthy();
+  const row = within(document.querySelector<HTMLElement>('[data-row="apikey"]')!);
+  expect(row.getByLabelText('API Key', { selector: 'input' })).toBeTruthy();
+  expect(row.queryByRole('button', { name: '移除' })).toBeNull();
+});
+
 it('turns 无需密钥 back to API Key with a provider that needs one, and 撤销 puts both back', async () => {
   models = { ...models, provider: 'compatible' };
   draw(<PiSections />, { ...PI, provider: '', auth_source: 'local_no_auth' });

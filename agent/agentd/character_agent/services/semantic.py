@@ -10,9 +10,10 @@ import uuid
 from brain import language
 from brain.persona import addressed, called, localized
 from character.binding import bound, effective
-from character_agent.harness.transport import FAILURE_MESSAGES, HarnessError
+from character_agent.harness.transport import HarnessError
 from character_agent.services.knowledge import DEFINITIONS
-from character_agent.services.settings import RuntimeSettings
+from character_agent.services.settings import RuntimeSettings, session_part
+from infra.errors_generated import ERRORS
 from infra.platform import USER_MACHINE
 from models.usage import BACKGROUND, PURPOSES
 
@@ -72,7 +73,7 @@ def usage_attrs(purpose, backend, model, status, usage, cost_usd, duration_ms):
 def failure_code(event, fallback):
     """Keep the adapter's safe error category; never expose provider error text."""
     code = (event.get('failure') or {}).get('code')
-    return code if code in FAILURE_MESSAGES and code != 'unknown' else fallback
+    return code if code in ERRORS and code != 'unknown' else fallback
 
 
 def structured(text):
@@ -211,12 +212,14 @@ class SemanticService:
             settings = c.settings.snapshot()
             route = settings['routes'].get(row.route)
             config = RuntimeSettings.route(settings, row.route)
+            built = session_part(config)
             _, consent = s.sync_privacy()
             selected_character=s.character
             if character_id is not None and purpose not in ('observation_interpret', 'memory_extract'): raise ValueError('invalid_semantic_character')
             cid = character_id or selected_character
             current = lambda: valid() and epoch == self.epoch and not s.closing and not s.resetting \
-                and s.character == selected_character and s.consent.snapshot()[1] == consent and c.settings.snapshot() == settings
+                and s.character == selected_character and s.consent.snapshot()[1] == consent \
+                and session_part(RuntimeSettings.route(c.settings.snapshot(), row.route)) == built
             if not current(): raise ValueError('semantic_cancelled')
             knowledge = knowledge_service or c.knowledge(character_id=cid)
             if purpose == 'observation_brief':
@@ -375,6 +378,7 @@ class SemanticService:
             named = isinstance(exc, ValueError) and re.fullmatch(r'[a-z][a-z0-9_]{0,63}', str(exc))
             error_code = code = str(exc) if named else type(exc).__name__
             if code == 'semantic_cancelled': state = 'cancelled'
+            if code == 'auth_expired': c.engine.check_login()
             path = getattr(exc,'validation_path',None)
             if journal: journal.record('failure', {'code':code, **({'path':path} if path else {})})
             error = ValueError(code)

@@ -70,8 +70,6 @@ export function KernelPi({ children }: { children?: ReactNode }) {
   const piApproval = model.value('piApproval') === true;
   // Pi's own tools join the chat only while 派发任务与定时任务 runs.
   const toolsOff = usePlugins().personal_agent ? undefined : t('kernelPi.tasksOff');
-  // Only a saved, ready Pi knows its model has no catalog price; the cap then never stops a run.
-  const unpriced = runtime!.selected === 'pi' && runtime!.ready && runtime!.wire.capability_flags?.catalog_priced === false;
   return (
     <SetSection title={t('engineSteps.run')}>
       <SetRow
@@ -87,8 +85,8 @@ export function KernelPi({ children }: { children?: ReactNode }) {
       <SetRow
         id="maxCost"
         title={labelOf('maxCost')}
-        desc={unpriced ? t('kernelPi.maxCost.unpriced') : t('kernelPi.maxCost.desc')}
-        control={c.num('maxCost', { min: 0.5, max: 20, step: 0.5, format: (n) => `$${n.toFixed(2)}`, snap: true, unread: true }, unpriced, t('kernelPi.maxCost.unpricedShort'))}
+        desc={t('kernelPi.maxCost.desc')}
+        control={c.num('maxCost', { min: 0.5, max: 20, step: 0.5, format: (n) => `$${n.toFixed(2)}`, snap: true, unread: true })}
       />
       <WorkspaceRow off={toolsOff} />
       <SetRow id="runsrc" title={labelOf('runsrc')} desc={i18next.t('settings:rowDesc.runsrc')} control={c.seg('runsrc', RUNSRC)} />

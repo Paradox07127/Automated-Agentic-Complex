@@ -10,8 +10,8 @@ const MAX_FRAME = 40 * 1024 * 1024;
 let seq = 0, session, config, modelRuntime, active, closing = false, acceptsImages = false, priced = false;
 // The transcript entry the latest run started after.
 let runStart;
-// agentd's rules for the failures no retry fixes (pi_transport.NO_RETRY); null when init sent none.
-let noRetry = null;
+// Lowercase words of the failures no retry fixes, from init.
+let noRetry = [];
 const pending = new Map(), permissions = new Map();
 // Pi's own tools that wait for an approval card when approvals are on; every mcp__<server>__<tool> call waits too.
 const APPROVED = new Set(["bash", "powershell", "write", "edit", "read_mcp_resource"]);
@@ -42,14 +42,6 @@ function emit(type, fields = {}) {
   process.stdout.write(frame + "\n");
 }
 function fail(code) { emit("error", { code }); }
-function retryCannotHelp(errorMessage) {
-  if (!noRetry) return false;
-  const text = `model_error ${errorMessage}`.toLowerCase();
-  const refused = noRetry.localPort !== null && [...text.matchAll(noRetry.local)].some(match => match[1] === noRetry.localPort);
-  const code = refused ? noRetry.localCode
-    : noRetry.classes.find(([, parts]) => parts.some(part => text.includes(part)))?.[0];
-  return noRetry.codes.includes(code);
-}
 function endPending() {
   for (const entry of pending.values()) entry.reject(new Error("run_cancelled"));
   pending.clear();
@@ -196,13 +188,17 @@ function globTargetsSecretOrEscape(value) {
   return parts.some(seg => SECRET_SEGMENTS.has(seg.replace(/[*?]/g, ""))) ||
     isSecretBase((parts.at(-1) ?? "").replace(/[*?[\]]+/g, ""));
 }
-function readNeedsApproval(toolName, input, cwd) {
+// Whether the path a read tool is given is private or outside the Workspace.
+function pathNeedsApproval(toolName, input, cwd) {
   const resolved = resolveToolPath(input.path, cwd, toolName);
   if (resolved === null) return true;
   const realTarget = realOrNearest(resolved);
   const realCwd = realOrNearest(cwd);
   if (!isWithin(resolved, path.resolve(cwd)) || !isWithin(realTarget, realCwd)) return true;
-  return isSecretPath(resolved) || isSecretPath(realTarget) ||
+  return isSecretPath(resolved) || isSecretPath(realTarget);
+}
+function readNeedsApproval(toolName, input, cwd) {
+  return pathNeedsApproval(toolName, input, cwd) ||
     toolName === "grep" && globTargetsSecretOrEscape(input.glob) ||
     toolName === "find" && globTargetsSecretOrEscape(input.pattern);
 }
@@ -270,7 +266,13 @@ async function approve(event, cwd) {
       title: (subject ? `${event.toolName}: ${subject}` : event.toolName).slice(0, 500),
       locations: location ? [location] : null, raw_input: input, options: PERMISSION_OPTIONS });
   });
-  if (option === "allow_once" && active === run && !run.cancelled) return undefined;
+  if (option === "allow_once" && active === run && !run.cancelled) {
+    // The user approved this one file's lines; a folder's search still leaves out private files.
+    if (event.toolName === "grep" && pathNeedsApproval("grep", input, cwd) && fs.statSync(location, { throwIfNoEntry: false })?.isFile()) {
+      run.approvedGreps.add(event.toolCallId);
+    }
+    return undefined;
+  }
   return { block: true, reason: "The user did not allow this call." };
 }
 // The request's system messages as one leading message holding this prompt and the tools they declare, as Pi
@@ -330,7 +332,8 @@ function builtinTools(sdk) {
     .filter(name => !(name in unavailable) && (name !== "powershell" || shell.powershell));
   return { names, shell, unavailable };
 }
-async function loadSdk(runtimeDir) {
+// modelsPath: the user's own models.json, read for a provider that runs with the key in it; that runtime gets no key of the app's.
+async function loadSdk(runtimeDir, modelsPath = null) {
   const [major, minor] = process.versions.node.split(".").map(Number);
   if (major < 22 || (major === 22 && minor < 19)) throw new Error("pi_node_version_mismatch");
   const packageDir = path.join(runtimeDir, "node_modules/@earendil-works/pi-coding-agent");
@@ -338,7 +341,9 @@ async function loadSdk(runtimeDir) {
   const sdk = await import(pathToFileURL(path.join(packageDir, "dist/index.js")).href);
   // Only the key Agentic Complex sends; never Pi's own login file.
   const credentials = sdk.AuthStorage.inMemory();
-  const runtime = await sdk.ModelRuntime.create({ credentials, modelsPath: null,
+  const runtime = await sdk.ModelRuntime.create({ credentials, modelsPath,
+    // Pi would keep this cache beside models.json.
+    modelsStorePath: path.join(process.env.PI_CODING_AGENT_DIR, "models-store.json"),
     allowModelNetwork: false, refreshOnCreate: false });
   return { sdk, pkg, credentials, runtime };
 }
@@ -350,22 +355,22 @@ preload?.sdk.catch(() => {});
 const PRUNED_APIS = new Set(["bedrock-converse-stream", "google-generative-ai", "google-vertex"]);
 async function listModels(message) {
   const { sdk, runtime } = await loadSdk(message.runtime_dir);
-  const runnable = id => runtime.getModels(id).filter(model => !PRUNED_APIS.has(model.api));
+  const source = message.models_path ? (await loadSdk(message.runtime_dir, message.models_path)).runtime : runtime;
+  const runnable = (id, from = runtime) => from.getModels(id).filter(model => !PRUNED_APIS.has(model.api));
   const providers = runtime.getProviders().filter(provider => provider.auth?.apiKey && runnable(provider.id).length)
     .map(provider => ({ id: provider.id, name: provider.name || provider.id }));
-  const models = message.provider ? runnable(message.provider).map(model => ({ id: model.id, name: model.name || model.id,
+  const models = message.provider ? runnable(message.provider, source).map(model => ({ id: model.id, name: model.name || model.id,
     context_window: model.contextWindow, max_tokens: model.maxTokens, input: model.input, reasoning: !!model.reasoning,
     thinking_levels: sdk.getSupportedThinkingLevels(model),
     priced: Object.values(model.cost ?? {}).some(value => typeof value === "number" && value > 0) })) : [];
+  if (message.models_path && !models.length && source.getError()) throw new Error("pi_models_unreadable");
   emit("models", { providers, models });
 }
 async function init(message) {
   config = message.config;
-  const rules = message.no_retry;
-  noRetry = rules ? { local: new RegExp(rules.local[1], "g"), localCode: rules.local[0], localPort: rules.local_port ?? null,
-    classes: rules.classes, codes: rules.codes } : null;
+  noRetry = message.no_retry;
   const { sdk, pkg, credentials, runtime } =
-    await (preload?.dir === config.runtime_dir ? preload.sdk : loadSdk(config.runtime_dir));
+    await (preload?.dir === config.runtime_dir && !config.models_path ? preload.sdk : loadSdk(config.runtime_dir, config.models_path));
   modelRuntime = runtime;
   const key = config.auth_source === "none" ? "agentic-complex-loopback" : config.api_key;
   const trim = url => String(url || "").replace(/\/+$/, "");
@@ -382,7 +387,7 @@ async function init(message) {
   }
   if (key) await modelRuntime.setRuntimeApiKey(config.provider, key);
   const model = modelRuntime.getModel(config.provider, config.model);
-  if (!model) throw new Error("pi_model_unavailable");
+  if (!model) throw new Error(config.models_path && modelRuntime.getError() ? "pi_models_unreadable" : "pi_model_unavailable");
   acceptsImages = model.input?.includes("image") === true;
   priced = !!listed && Object.values(model.cost ?? {}).some(value => typeof value === "number" && value > 0);
   const definitions = message.tools.filter(tool => acceptsImages || tool.name !== "screenshot");
@@ -407,6 +412,7 @@ async function init(message) {
     inline("agentic-complex-request", [["context_with_system", [modelRequest]]]),
     // Pi passes the original result on when this hook throws.
     inline("agentic-complex-grep-redact", [["tool_result", [event => {
+      if (active?.approvedGreps.delete(event.toolCallId)) return undefined;
       try { return redactGrepResult(event, cwd); } catch { return { content: [{ type: "text", text: GREP_WITHHELD }] }; }
     }]]])];
   // With Pi's own tools, Pi's own MCP servers and Skills from the user's Pi configuration (agentd names the paths).
@@ -448,9 +454,18 @@ async function init(message) {
     // Pi starts a queued steer as the same message object it was queued as.
     if (run && event.type === "message_start") run.steers = run.steers.filter(entry => entry !== event.message);
     if (!run || run.cancelled || run.limit) return;
-    if (event.type === "auto_retry_start" && retryCannotHelp(event.errorMessage)) {
+    if (event.type === "auto_retry_start" && noRetry.some(words => String(event.errorMessage).toLowerCase().includes(words))) {
       // Pi creates the retry's AbortController only after this event's listeners return; it is set by the microtask.
       queueMicrotask(() => session.abortRetry());
+    }
+    if (/^tool_execution_(start|end)$/.test(event.type) && !names.includes(event.toolName)) {
+      const item = { run_id: run.id, item_id: event.toolCallId, kind: "tool_call", name: event.toolName };
+      if (event.type === "tool_execution_start") {
+        const subject = ["command", "path", "pattern"].map(key => event.args?.[key]).find(value => typeof value === "string");
+        emit("item", { ...item, status: "started", ...(subject ? { summary: subject.slice(0, 200) } : {}) });
+      } else {
+        emit("item", { ...item, status: "completed", ok: !event.isError, summary: event.isError ? "Tool failed" : "Tool completed" });
+      }
     }
     if (event.type === "message_update" && event.assistantMessageEvent?.type === "text_delta") {
       const item = { kind: "assistant_text", phase: "final" };
@@ -492,20 +507,14 @@ async function init(message) {
       }
     }
   });
-  emit("ready", { backend: "pi", sdk_version: pkg.version, node_version: process.versions.node,
-    session_id: session.sessionId, tool_names: actual, tool_inventory_verified: true,
+  emit("ready", { backend: "pi", sdk_version: pkg.version, session_id: session.sessionId, tool_names: actual, tool_inventory_verified: true,
     builtin_tools: builtin.names, builtin_tools_unavailable: builtin.unavailable, shell: builtin.shell,
     tool_approval: approval, workspace_dir: config.native_tools ? cwd : null,
     provider: config.provider, model: config.model,
     // Tokens; agentd starts a new session before a long one outgrows it.
     ...(Number.isInteger(model.contextWindow) && model.contextWindow > 0 ? { context_window: model.contextWindow } : {}),
     modalities: acceptsImages ? ["text", "image"] : ["text"],
-    auth_source: config.auth_source, authenticated: !!key || (await credentials.list()).some(x => x.providerId === config.provider),
-    cost_tracking: priced ? "provider_catalog_estimate" : "unpriced_custom_endpoint",
-    capabilities: { cancel: "native", tool_injection: "in_process",
-      builtin_tools: config.native_tools ? "unverified" : "disabled_verified",
-      system_prompt: "native", usage: priced ? "usd" : "tokens", event_scope: "session",
-      native_questions: false, steer: "native" } });
+    auth_source: config.auth_source, authenticated: !!key || (await credentials.list()).some(x => x.providerId === config.provider) });
 }
 function assistantMessage(content, stopReason, timestamp) {
   return { role: "assistant", content, api: modelRuntime.getModel(config.provider, config.model).api,
@@ -530,7 +539,8 @@ function usage(run) {
 }
 async function query(message) {
   const run = { id: message.run_id, cancelled: false, turns: 0, cost: 0, text: [], textItem: null,
-    streamed: "", shown: "", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 }, steers: [] };
+    streamed: "", shown: "", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 }, steers: [],
+    approvedGreps: new Set() };
   active = run;
   try {
     // The connection's current key; a subscription token may have been refreshed since init.
@@ -578,9 +588,8 @@ async function query(message) {
       text, final_text: text, usage: usage(run), model: config.model, provider: config.provider,
       // The last model call's prompt size; usage(run) sums every call of the run.
       context_tokens: ["input", "cacheRead", "cacheWrite"].reduce((sum, key) => sum + Number(run.last?.usage?.[key] || 0), 0),
-      total_cost_usd: priced ? run.cost : null, cost_usd: priced ? run.cost : null,
+      cost_usd: priced ? run.cost : null,
       cost_source: priced ? "sdk_estimate" : null,
-      cost_tracking: priced ? "provider_catalog_estimate" : "unpriced_custom_endpoint", num_turns: run.turns,
       ...(success ? {} : { stop_reason: stop, error_message: String(run.last?.errorMessage || "").slice(0, 2000) }) });
   } catch (error) {
     endText(run);

@@ -140,9 +140,10 @@ def route(handler, method, path):
                 return reply(200, {"runs": controller.memory_journal.list(limit, kinds),
                                    "paused": server.usage.capped('memory_extract')})
             if path == "/character/runtime":
-                refresh = parse_qs(urlparse(h.path).query).get("refresh") == ["1"]
-                return reply(200, controller.engine.public(discover=True) if refresh
-                             else controller.engine.runtime_snapshot())
+                if parse_qs(urlparse(h.path).query).get("refresh") == ["1"]:
+                    return reply(200, controller.engine.public(discover=True))
+                controller.engine.check_login(stale_only=True)
+                return reply(200, controller.engine.runtime_snapshot())
             if path == "/agent/scopes":
                 return reply(200, {"scopes": controller.workspace.list_scopes()})
             if path == "/agent/web-search":

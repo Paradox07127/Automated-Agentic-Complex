@@ -7,8 +7,7 @@ import { secToMs } from '../units';
 import type { WireRun, WireTaskDetail } from '../wire';
 import type { ActiveRun, Task } from '../work';
 
-/** Why a run or a reply failed: the sentence of its failure's code or of its error code, else `fallback`. agentd's
- *  public_message is Chinese in every display language, so it is never shown. */
+/** Why a run or a reply failed: the sentence of its failure's code or of its error code, else `fallback`. */
 export function failureReason(failure: { code?: unknown } | null | undefined, error: string | null | undefined, fallback: string): { reason: string; code: string | null } {
   const code = [failure?.code, error].find((c): c is string => typeof c === 'string' && !!codeText(c)) ?? null;
   return { reason: codeText(code) ?? fallback, code };

@@ -89,7 +89,11 @@ class TurnsMixin:
         if command is None:
             if self.mouth is None:
                 return (409, {"error": "no_character"}) if self.no_character else (503, {"error": "no_llm"})
-            chat = ready_chat or self.character_agent.engine.public()["routes"]["chat"]
+            engine = self.character_agent.engine
+            chat = ready_chat or engine.public()["routes"]["chat"]
+            if chat["error"] == "native_login_required" and not ready_chat:
+                engine.check_login(wait=True)  # the user may have signed in in a terminal since the last check
+                chat = engine.public()["routes"]["chat"]
             if not chat["ready"]:
                 return 503, {"error": chat["error"], "runtime": chat["backend"]}
         if conversation_id and conversation_id != self.history.conversations.active:
