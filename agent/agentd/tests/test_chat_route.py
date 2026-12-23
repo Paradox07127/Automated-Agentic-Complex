@@ -69,5 +69,32 @@ class ChatRouteTests(unittest.TestCase):
         stopped.set()
         until(self, lambda: not reads[-1], HANG)
 
+    def test_the_turn_being_answered_is_read_whole_until_it_ends(self):
+        s, going, over = self.server, threading.Event(), threading.Event()
+        self.assertEqual(s.say('first question')[0], 202)
+        self.wait_settled()
+        path = '/conversations/' + s.history.conversations.active + '/turns'
+
+        def slow(session, prompt, options):
+            answer = {'item_id': 'answer', 'kind': 'assistant_text', 'phase': 'final'}
+            yield {'type': 'item', **answer, 'status': 'started'}
+            for part in ('One, ', 'two'):
+                yield {'type': 'text_delta', **answer, 'status': 'delta', 'text': part}
+            going.set()
+            over.wait(HANG)
+        self.sessions[-1].script = slow
+        line = s.say('second question', source='voice')[1]['line_id']
+        self.assertTrue(going.wait(HANG))
+        said = lambda: [i['data'] for i in s.feed.since(0) if i.get('event') == 'line' and i['data']['line_id'] == line]  # noqa: E731
+        until(self, lambda: ''.join(d['text_delta'] for d in said()) == 'One, two', HANG)
+        page = request(s, 'GET', path)[1]
+        self.assertEqual([t['user_text'] for t in page['turns']], ['first question'])
+        self.assertEqual([(r['turn_id'], r['user_text'], r['reply']) for r in page['running']], [(line, 'second question', 'One, two')])
+        self.assertGreaterEqual(page['running'][0]['seq'], said()[-1]['seq'])
+        s.cancel_turn('client_cancel')
+        until(self, lambda: said()[-1]['final'], HANG)
+        self.assertEqual(request(s, 'GET', path)[1]['running'], [])
+        over.set()
+
     def wait_settled(self):
         until(self, lambda: not self.server._live_lines, HANG)

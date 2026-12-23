@@ -16,14 +16,12 @@ import styles from './Messages.module.css';
 interface LiveTailProps extends Pick<MessageMenuProps, 'onOpenTrace'> {
   /** 引用回复 on the user's half (`user`) or her reply (`reply`) of line `r`. */
   onQuote?: (r: LiveReply, part: 'user' | 'reply', text: string) => void;
-  /** Lines sent from here whose turn is not in `/turns` yet. */
+  /** Lines whose turn is not in `/turns` yet. */
   replies: LiveReply[];
   roleName: string;
   /** Her head picture beside her live replies; without it a grey square. */
   headUrl?: string;
   frontTitle: string | null;
-  /** The feed lost events while a reply was coming in. */
-  incomplete: boolean;
   /** 「已完成 · 通过」 for this conversation's latest run end, if one came by. */
   runEnd: string | null;
   onFront: () => void;
@@ -71,8 +69,8 @@ function Thinking({ headUrl, roleName, since, offline }: { headUrl: string | und
   );
 }
 
-/** The end of the stream: each line sent here with its live reply, then the run end (end line) and a gap note (system band). */
-export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, runEnd, onFront, onQueue, queueOff, onRetry, sending, mendedAt, onQuote, textOnly, onOpenTrace }: LiveTailProps) {
+/** The end of the stream: each such line with its live reply, then the run end (end line). */
+export function LiveTail({ replies, roleName, headUrl, frontTitle, runEnd, onFront, onQueue, queueOff, onRetry, sending, mendedAt, onQuote, textOnly, onOpenTrace }: LiveTailProps) {
   const { t } = useTranslation(['chat', 'common', 'domain']);
   // Lines whose 重试 is going ('going') or went ('sent'): each is sent again once; a retry the user called off ('kept') may be asked again.
   const [retried, setRetried] = useState<Record<string, 'going' | 'sent'>>({});
@@ -118,7 +116,6 @@ export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, r
           </div>
         );
       })}
-      {incomplete && <p className={styles.note}>{t('stream.incomplete')}</p>}
       {runEnd && (
         <p className={styles.endline}>
           <span className={styles.endText}>{runEnd}</span>

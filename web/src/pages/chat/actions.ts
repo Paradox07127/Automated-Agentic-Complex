@@ -15,7 +15,7 @@ import i18next from '../../i18n';
 import { navigate } from '../../shell/nav';
 import { getPlugins } from '../../shell/plugins';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
-import { toast } from '../../shell/toast';
+import { settled, toast } from '../../shell/toast';
 import { dropDraft, type SendOptions } from './Composer';
 import { createDeliver, postActivate } from './deliver';
 import { kernelReasonOf, reasonOf } from './reasons';
@@ -79,8 +79,9 @@ export function createChatActions(d: ChatDeps) {
   const attempt = async (what: string, fn: () => Promise<void>, why: (e: unknown) => string = reasonOf) => {
     try {
       await fn();
+      settled(['chat']);
     } catch (e) {
-      toast(i18next.t('chat:actions.failed', { what, reason: why(e) }), { severity: isConflict(e) ? 'warning' : 'danger' });
+      toast(i18next.t('chat:actions.failed', { what, reason: why(e) }), { severity: isConflict(e) ? 'warning' : 'danger', about: ['chat'] });
       if (isConflict(e)) {
         d.reload.list();
         d.reload.tasks();

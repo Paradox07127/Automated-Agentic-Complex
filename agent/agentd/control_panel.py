@@ -53,7 +53,8 @@ def route(h, method, path):
                     limit = int(query.get('limit', ['100'])[0])
                 except ValueError:
                     raise ValueError('invalid_cursor') from None
-                page = store.turns(conversation[1], before, limit)
+                running = server.running_turns(conversation[1])  # first: one that ends now is in the page
+                page = {**store.turns(conversation[1], before, limit), 'running': running}
                 _add_guide_actions(server, page['turns'])
                 _add_failures(server, page['turns'])
                 if server.memory is not None:

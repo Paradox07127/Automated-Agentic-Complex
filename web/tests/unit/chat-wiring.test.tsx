@@ -192,3 +192,23 @@ describe('a hit in what was said', () => {
     expect(await within(topics()).findByText(/去年冬天那只猫/)).toBeTruthy();
   });
 });
+
+it('a topic that changed under its open dialog is deleted as it is now, and a refusal goes with the next success', async () => {
+  let revision = 1, refuse = true;
+  const b = chatBridge([
+    { method: 'GET', path: '/conversations', handler: () => ({ status: 200, body: { conversations: WIRE_CONVERSATIONS.map((c) => (c.id === C2 ? { ...c, revision } : c)), busy: false } }) },
+    { method: 'DELETE', path: '/conversations/:id', handler: ({ body }) => (refuse ? { status: 409, body: { error: 'busy' } } : (body as { expected_version: number }).expected_version === revision ? { status: 200, body: { deleted: true } } : { status: 409, body: { error: 'version_conflict' } }) },
+  ]);
+  await mountChat(`&demo=history&conv=${C2}`, /超时阈值是 1.5 s/);
+  const confirm = () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除' }));
+  choose(TITLE, /删除/);
+  confirm();
+  await screen.findByText(/未能删除/);
+  choose(TITLE, /删除/);
+  revision = 2;
+  refuse = false;
+  await act(async () => b.emit('conversation', { action: 'settled', conversation_id: C2 }));
+  confirm();
+  await screen.findByText(`已删除「${TITLE}」`);
+  expect(screen.queryByText(/未能删除/)).toBeNull();
+});

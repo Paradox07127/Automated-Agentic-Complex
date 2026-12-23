@@ -3,7 +3,7 @@ import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@
 import { getBridge } from '../../bridge';
 import type { CharacterEntry } from '../../bridge/character';
 import { get, seg } from '../../bridge/agentd';
-import type { ConversationsResponse } from '../../bridge/agentd-routes.generated';
+import type { ConversationsResponse, ConversationsTurnsResponse } from '../../bridge/agentd-routes.generated';
 import { appNow } from '../../bridge/clock';
 import { CONVERSATIONS_KEY } from '../../data/conversations';
 import { ROSTER_KEY, readRoster } from '../../data/roster';
@@ -24,7 +24,6 @@ import {
   type WireRun,
   type WireRuntimePublic,
   type WireTaskRow,
-  type WireTurn,
   type RuntimeInfo,
 } from '../../domain';
 import { kernelBreak } from '../../features/kernel';
@@ -59,10 +58,9 @@ export function useConversations(character: string | null) {
   });
 }
 
-interface TurnsPage {
-  turns: WireTurn[];
-  before: number | null;
-}
+type TurnsPage = ConversationsTurnsResponse;
+/** A line of the user's that agentd is answering, with the reply up to feed number `seq`. */
+export type RunningTurn = TurnsPage['running'][number];
 
 /** `GET /conversations/{id}/turns`, newest page first; `fetchNextPage` reads the page before the oldest one. */
 export function useTurns(id: string | null) {
@@ -73,13 +71,15 @@ export function useTurns(id: string | null) {
     initialPageParam: null as number | null,
     getNextPageParam: (last: TurnsPage) => last.before,
     enabled: id != null,
-    staleTime: 5_000,
     refetchOnMount: 'always',
   });
   const read = useMemo(() => {
     const wire = [...(q.data?.pages ?? [])].reverse().flatMap((p) => p.turns);
-    return { wire, messages: turnsToMessages(wire), turnIds: new Set(wire.map((t) => t.turn_id)) };
-  }, [q.data]);
+    const turnIds = new Set(wire.map((t) => t.turn_id));
+    // A page kept from an earlier visit names lines that may have ended since.
+    const running = (q.isFetchedAfterMount && q.data?.pages[0]?.running || []).filter((r) => !turnIds.has(r.turn_id));
+    return { wire, messages: turnsToMessages(wire), turnIds, running };
+  }, [q.data, q.isFetchedAfterMount]);
   // A query's own refetch reads even while disabled; with no topic there is nothing to read.
   const refetch = () => void (id != null && q.refetch());
   const newest = useRef(0);
@@ -97,7 +97,7 @@ export function useTurns(id: string | null) {
       if (qc.isFetching({ queryKey: ['chat-turns', id], exact: true }) > 0) return refetch();
       if (!old || !head || !first || first.id > (head.turns.at(-1)?.id ?? Number.POSITIVE_INFINITY)) return refetch();
       if (fresh.turns.at(-1)!.id < (head.turns.at(-1)?.id ?? 0)) return;
-      qc.setQueryData(['chat-turns', id], { ...old, pages: [{ turns: [...head.turns.filter((t) => t.id < first.id), ...fresh.turns], before: head.before }, ...old.pages.slice(1)] });
+      qc.setQueryData(['chat-turns', id], { ...old, pages: [{ turns: [...head.turns.filter((t) => t.id < first.id), ...fresh.turns], before: head.before, running: fresh.running }, ...old.pages.slice(1)] });
     }, refetch);
   };
   return { query: q, ...read, refetch, refetchNewest };

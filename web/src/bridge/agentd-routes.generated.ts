@@ -1807,6 +1807,15 @@ export interface ConversationsTurnsResponse {
     quote?: null | { text: string; app: string | null };
   }>;
   before: number | null;
+  running: Array<{
+    turn_id: string;
+    user_text: string;
+    reply: string;
+    started_at: number;
+    generation: number;
+    side: boolean;
+    seq: number;
+  }>;
 }
 
 /** protocol/C6-agentd-api/schemas/character-runtime.json */

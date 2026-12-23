@@ -110,7 +110,6 @@
   },
   "stream": {
     "todayAt": "Today {{time}}",
-    "incomplete": "Live output was interrupted; the full reply will show once it’s done",
     "thinking": "{{name}} is writing a reply",
     "thinkingLong": "{{name}} is still writing a reply. A slow or on-device model can take a minute or more; the reply appears here when it’s ready.",
     "asks_one": "See it on Tasks │ {{count}} waits for your answer",

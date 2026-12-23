@@ -1726,7 +1726,6 @@ export interface Resources {
     },
     "stream": {
       "todayAt": "今天 {{time}}",
-      "incomplete": "实时输出曾中断，回复完成后将显示完整内容",
       "thinking": "{{name}} 正在写回复",
       "thinkingLong": "{{name}} 还在写回复。较慢的模型或本机模型可能要一分钟以上，写好后会显示在这里。",
       "asks_other": "去任务页看 · 等你回答 {{count}} 件",

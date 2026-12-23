@@ -92,7 +92,7 @@ export function ChatPage() {
   const settled = useSettledTurns(wordless.flatMap((m) => ('turn_id' in m && m.turn_id && m.at >= now - DAY ? [m.turn_id] : [])));
   const facts = useTurnFacts();
   const [stopAsk, setStopAsk] = useState<{ target: StopTarget; task: Task | null; title: string } | null>(null);
-  const [deleting, setDeleting] = useState<Conversation | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [swapAsk, setSwapAsk] = useState<(SwapAsk & { settle: (yes: boolean) => void }) | null>(null);
   /** Shows the swap card for `who`; settles with the user's answer. */
@@ -118,7 +118,7 @@ export function ChatPage() {
   const textOnly = plugins.voice && shell?.tts.state === 'off' && shell.tts.reason === 'breeze_model_absent';
   // Backoff and failed last until agentd starts again; a quick restart's lines end with the feed's reset.
   const agentdDown = agentd?.state === 'backoff' || agentd?.state === 'failed' ? agentd : null;
-  const feed = useChatFeed(conv, { turns: () => reloadTurns(true), tasks: () => refetchTasks(), list: () => void convs.refetch(), memory: turns.refetch, reload: reloadAll }, agentdDown != null);
+  const feed = useChatFeed(conv, turns.running, { turns: () => reloadTurns(true), tasks: () => refetchTasks(), list: () => void convs.refetch(), memory: turns.refetch, reload: reloadAll }, agentdDown != null);
 
   useEffect(() => {
     setPicked(q.get('conv'));
@@ -129,7 +129,6 @@ export function ChatPage() {
   const defaultTask = tasksQ.data?.task ?? null;
   const headerRun = tasksQ.data?.run ?? null;
   const activeTurn = tasksQ.data?.activeTurn;
-  const topBusy = convs.data?.busy ?? false;
   // Requests of this topic still waiting: the stream shows one line that leads to them on the tasks page.
   const waits: Question[] = useMemo(() => (tasksQ.data?.questions ?? []).filter((r) => r.state === 'pending' && r.conversation_id === conv), [tasksQ.data, conv]);
   // A role approval is decided at the stream's end, under the reply that waits for it.
@@ -148,6 +147,9 @@ export function ChatPage() {
   useEffect(() => {
     if (gone !== '') feed.drop(new Set(gone.split('\n')));
   }, [gone]);
+  const listBusy = convs.data?.busy ?? false;
+  // A line just sent, before the list says so.
+  const topBusy = listBusy || replies.some((r) => !r.final);
   // The foreground line's run from its send reply: with 派发任务与定时任务 off there is no /agent/runs to name it.
   const liveTurn = replies.find((r) => r.run_id != null && !r.final && !r.side);
   const turnRun = activeTurn ?? (liveTurn?.run_id != null ? { run_id: liveTurn.run_id, generation: liveTurn.generation } : null);
@@ -236,7 +238,7 @@ export function ChatPage() {
 
   /** A topic's menu; deleting, or archiving the active one, waits for the role. */
   const manageItems = (c: Conversation): MenuItem[] => {
-    const remove: MenuItem = { kind: 'item', label: t('manage.delete'), hint: c.archived ? undefined : '⌫', danger: true, disabled: topBusy, reason: t('manage.busyDelete'), onSelect: () => setDeleting(c) };
+    const remove: MenuItem = { kind: 'item', label: t('manage.delete'), hint: c.archived ? undefined : '⌫', danger: true, disabled: topBusy, reason: t('manage.busyDelete'), onSelect: () => setDeleting(c.id) };
     if (c.archived) return [{ kind: 'item', label: t('manage.restore'), onSelect: () => void actions.restore(c) }, { kind: 'sep' }, remove];
     return [
       { kind: 'item', label: c.pinned ? t('manage.unpin') : t('manage.pin'), onSelect: () => void actions.pin(c) },
@@ -258,7 +260,7 @@ export function ChatPage() {
   };
   const working = topBusy || (tasksQ.data?.frontRunning ?? false);
   // agentd makes no topic active while she works, and a line needs its topic active.
-  const waiting = topBusy && current != null && !current.active;
+  const waiting = listBusy && current != null && !current.active;
   const newTopicFor = (id: string) => {
     pickChar(id);
     const at = moves.current;
@@ -327,7 +329,7 @@ export function ChatPage() {
   const onOpenTrace = dev ? openTrace : undefined;
   const tail = (
     <>
-      <LiveTail replies={replies} roleName={roleName} headUrl={who?.head} frontTitle={headerRun ? (defaultTask?.title ?? null) : null} incomplete={feed.incomplete && replies.some((r) => !r.final)} runEnd={runEnd} onFront={openTask} onQueue={(t) => void actions.queueSide(t)} queueOff={queueOff} onRetry={(r) => actions.resend(r.said, r.options)} sending={sending} mendedAt={runtime.data?.wire.mended_at} textOnly={textOnly} onQuote={history ? undefined : quoteLive} onOpenTrace={onOpenTrace} />
+      <LiveTail replies={replies} roleName={roleName} headUrl={who?.head} frontTitle={headerRun ? (defaultTask?.title ?? null) : null} runEnd={runEnd} onFront={openTask} onQueue={(t) => void actions.queueSide(t)} queueOff={queueOff} onRetry={(r) => actions.resend(r.said, r.options)} sending={sending} mendedAt={runtime.data?.wire.mended_at} textOnly={textOnly} onQuote={history ? undefined : quoteLive} onOpenTrace={onOpenTrace} />
       {asks.map((q) => <ChatApproval key={q.id} item={q} onDone={refetchTasks} />)}
     </>
   );
@@ -396,7 +398,7 @@ export function ChatPage() {
             renaming={renaming}
             onRenaming={setRenaming}
             onRename={(c, t) => void actions.rename(c, t)}
-            onDelete={setDeleting}
+            onDelete={(c) => setDeleting(c.id)}
           />
         )}
       </aside>
@@ -461,7 +463,7 @@ export function ChatPage() {
           if (stopAsk) void actions.stop(stopAsk.target, stopAsk.title);
         }}
       />
-      <DeleteCard conv={deleting} onClose={() => setDeleting(null)} onArchive={(c) => void actions.archive(c)} onDelete={(c) => void actions.remove(c)} />
+      <DeleteCard conv={[...list, ...archived].find((c) => c.id === deleting) ?? null} busy={topBusy} onClose={() => setDeleting(null)} onArchive={(c) => void actions.archive(c)} onDelete={(c) => void actions.remove(c)} />
       <SwapCard
         ask={swapAsk}
         onPick={(yes) => {

@@ -174,6 +174,11 @@ class TurnsMixin:
                            "read_url": read_url, "controls": controls, "image_later": image_later}
                 body.update(run_id=line_id, runtime=chat["backend"])
                 trace["conversation_id"] = self._active_conversation()
+                if remember:
+                    # seq: the feed's number when `reply` was last added to
+                    cancel.running = {"turn_id": line_id, "user_text": text, "reply": "", "started_at": time.time(),
+                                      "generation": generation, "side": side, "seq": 0}
+                    cancel.conversation_id = trace["conversation_id"]
                 self._live_lines.add(cancel)
                 accepted = {"line_id": line_id, "conversation_id": trace["conversation_id"], "source": source,
                             "trace_id": trace["trace_id"], "side": side}
@@ -360,6 +365,12 @@ class TurnsMixin:
                     return False
             return self.start_line(line_id, text, recheck, reason, material=material, conversation_id=conversation_id,
                                    resume_run_id=resume_run_id, scripted=scripted, on_voiced=on_voiced) is not False
+
+    def running_turns(self, conversation_id):
+        """The user's lines there without their final, oldest first."""
+        with self._write_lock:
+            return sorted((dict(line.running) for line in tuple(self._live_lines) if getattr(line, "running", None)
+                           and line.conversation_id == conversation_id), key=lambda turn: turn["started_at"])
 
     def _run_character_line(self, line_id, text, cancel, generation, wait=None, refused=None, source="text", trace=None,
                             remember=True, scope_id=None, expected_outputs=None, resume_run_id=None,
@@ -908,5 +919,10 @@ class TurnsMixin:
                                            "conversation_id": trace["conversation_id"],
                                            **({'final_item_id': trace['final_item_id']} if final and 'final_item_id' in trace else {}),
                                            **({'guide_actions': trace['guide_actions']} if final and trace.get('guide_actions') else {})})
+                running = getattr(cancel, "running", None)
+                if final:
+                    cancel.running = None
+                elif running is not None:
+                    running.update(reply=running["reply"] + text, seq=self.feed.seq)
                 if text and not stale:
                     self._tell_unspoken(source)

@@ -221,7 +221,7 @@ class UnfinishedTurnTest(HistoryServerCase):
         active = self.server.history.conversations.active
         entries = [{k: c[k] for k in ("id", "turn_count", "preview", "updated_at")}
                    for c in self.request("GET", "/conversations")[1]["conversations"]]
-        return (self.request("GET", f"/conversations/{active}/turns")[1], entries)
+        return (self.request("GET", f"/conversations/{active}/turns")[1]["turns"], entries)
 
     def test_a_long_reply_is_written_at_most_once_a_second_while_it_streams(self):
         self.fake.chunks = ["一句话。"] * 200
