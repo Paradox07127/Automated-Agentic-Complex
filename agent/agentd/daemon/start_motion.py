@@ -1,4 +1,4 @@
-import time
+import threading
 
 from character.binding import effective
 from components.store import Store as ComponentStore
@@ -8,24 +8,50 @@ from infra.platform import MODEL_MEMORY
 from infra.service_http import ServiceError
 from infra.urls import is_loopback
 from motion.provider import HttpMotionProvider
-from voice.providers.breeze_cpp_proc import list_devices
-from voice.voice_provider import VramHandoff
+from voice.providers.breeze_cpp_proc import list_devices, run_device
+
+HANDOFF_GIB = 8.5  # a graphics card of at most this much memory holds Breeze or local motion generation, not both
 
 
 class HandedOff:
-    def __init__(self, client, handoff):
-        self.client, self.handoff = client, handoff
+    """The client of local motion generation where Breeze may run on the same graphics card. On a card too small for both
+    it generates nothing while she speaks, and holds her voice's model unloaded while it generates."""
 
-    def generate(self, *args, timeout, **kwargs):
-        deadline = time.monotonic() + timeout
-        release = self.handoff.hold(timeout)
+    def __init__(self, client, server, devices):
+        self.client, self.server, self.devices = client, server, devices
+        self.holds = 0
+        self._lock = threading.Lock()
+        self._small = None  # whether the card is too small, once read
+
+    def generate(self, *args, **kwargs):
+        processes = getattr(self.server.voice, "processes", None)
+        if processes is None or self.server.voice_kind != "breeze_cpp" or not self._card_small():
+            return self.client.generate(*args, **kwargs)
+        if self.server.speaking():
+            raise ServiceError("busy")
+        self._hold(1)
         try:
-            left = deadline - time.monotonic()
-            if left <= 0:
-                raise ServiceError("timeout")
-            return self.client.generate(*args, timeout=left, **kwargs)
+            processes.stop()
+            return self.client.generate(*args, **kwargs)
         finally:
-            release()
+            self._hold(-1)
+
+    def _hold(self, change):
+        with self._lock:
+            self.holds += change
+
+    def _card_small(self):
+        """A listing that failed counts as small, unloading being the safe side, and is read again the next time."""
+        if self._small is None:
+            try:
+                devices = self.devices()
+            except OSError:  # breeze-server cannot be started
+                devices = []
+            if not devices:
+                return True
+            card = run_device(devices)
+            self._small = card is not None and card.total_gib <= HANDOFF_GIB
+        return self._small
 
     def warm(self, *args, **kwargs):
         return None
@@ -34,12 +60,12 @@ class HandedOff:
         return getattr(self.client, name)
 
 
-def vram_handoff(args, generation):
+def vram_handoff(server, args, generation):
     """For local motion generation beside breeze_cpp with its speech model in graphics memory (Windows); else None."""
     if not (generation and args.motion_url and is_loopback(args.motion_url) and args.motion_ssh_host is None
             and args.voice_provider == "breeze_cpp" and args.breeze_server and MODEL_MEMORY == "win_vram_gib"):
         return None
-    return VramHandoff(lambda: list_devices(args.breeze_server, args.state_dir))
+    return HandedOff(HttpMotionProvider(), server, lambda: list_devices(args.breeze_server, args.state_dir))
 
 
 def start(server, args, motion_settings, mocap_settings):
@@ -48,13 +74,12 @@ def start(server, args, motion_settings, mocap_settings):
     from mocap.service import MocapService
     state_dir = server.state_dir
     generation = plugins.on("motion_generation")
-    server.vram_handoff = vram_handoff(args, generation)
+    server.vram_handoff = vram_handoff(server, args, generation)
     server.motion = Performer(motion_settings, server.registry.publish_event,
                               lambda: server.characters.package(server.character), state_dir / "motion-cache",
                               offer=server.spatial.offer, stage=lambda: server.spatial.motion_stage(), trace=server._trace,
                               generation=server.spatial.generation,
-                              client=None if server.vram_handoff is None
-                              else HandedOff(HttpMotionProvider(), server.vram_handoff),
+                              client=server.vram_handoff,
                               service_url=args.motion_url if generation else None,
                               ensurer=ensurer(args, "motion") if generation else None)
     server.spatial.asked_acting = server.motion.acting

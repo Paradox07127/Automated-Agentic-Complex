@@ -14,7 +14,7 @@ from voice.breeze_models import MODEL_FILE
 from voice.providers import gsv_api, openai_speech
 from voice.providers.base import ENGINE_INFO
 from voice.providers.breeze_cpp import BreezeApiEngine, BreezeCppEngine
-from voice.providers.breeze_cpp_proc import BreezeCppProcesses, run_device
+from voice.providers.breeze_cpp_proc import BreezeCppProcesses
 from voice.providers.gsv_api import GsvApiEngine
 from voice.providers.gsv_cpp import GsvCppEngine
 from voice.providers.gsv_cpp_proc import GsvCppProcesses
@@ -28,7 +28,6 @@ from voice.speech import SpeechRelay
 from infra.service_ensure import ServiceEnsurer
 
 IDLE = 3600.0  # seconds; a service started on demand stops when unused, so an older success predicts `cold`
-HANDOFF_GIB = 8.5  # a graphics card of at most this much memory holds Breeze or local motion generation, not both
 # Seconds without a line after which a local engine stops, by voice_unload_after in minutes; None: it stays.
 IDLE_S = {"1": 60.0, "5": 300.0, "15": 900.0, "60": 3600.0, "never": None}
 BASE_MANIFEST = Path(__file__).with_name("gsv_base_manifest.json")
@@ -282,7 +281,7 @@ def without_character(args):
     return NoVoice(base=gsv_base(args)) if _configured(args, "gsv_cpp") else NoVoice(f"{NOT_CONFIGURED}:gsv_cpp")
 
 
-def make_provider(args, bindings, character, epoch, token, *, models=None, tuning=None, handoff=None):
+def make_provider(args, bindings, character, epoch, token, *, models=None, tuning=None):
     """The provider that speaks character, a NoVoice when --voice-provider is not set up or cannot speak her. token: the
     remote service's; models: the BreezeModels; tuning: the VoiceTuning."""
     provider = bindings.voice_provider
@@ -326,70 +325,4 @@ def make_provider(args, bindings, character, epoch, token, *, models=None, tunin
         engine = lambda relay: BreezeApiEngine(relay, tuning, References(repository, tuning).current)  # noqa: E731
     speech = SpeechRelay(url, epoch, character=voice, language=language, token=token, ensurer=ensurer, engine=engine,
                          package=bindings.package(character))
-    made = EngineVoice(speech, ensurer, base=base, processes=processes)
-    if provider == "breeze_cpp" and handoff is not None:
-        handoff.adopt(processes)
-    return made
-
-
-class VramHandoff:
-    """Local motion generation takes a graphics card of at most HANDOFF_GIB from Breeze: each hold() unloads the model
-    until no hold is left."""
-
-    def __init__(self, devices):
-        self._devices = devices
-        self._lock = threading.Lock()
-        self._small = None  # whether the card is that small, once read
-        self._holds = 0
-        self._taken = False  # the model is unloaded
-        self._processes = None  # the latest provider's
-
-    def hold(self, limit):
-        """Unloads the model unless another hold did; returns the release, which loads it again once no hold is left,
-        called by itself after limit seconds at the latest."""
-        with self._lock:
-            self._holds += 1
-            self._take()
-        once = threading.Lock()
-
-        def release():
-            if not once.acquire(blocking=False):
-                return
-            timer.cancel()
-            with self._lock:
-                self._holds -= 1
-                if self._holds or not self._taken:
-                    return
-                self._taken = False
-                self._processes.load()
-        timer = threading.Timer(limit, release)
-        timer.daemon = True
-        timer.start()
-        return release
-
-    def adopt(self, processes):
-        """The processes of a new Breeze provider, unloaded at once while the holds take the card."""
-        with self._lock:
-            self._processes, self._taken = processes, False
-            if self._holds:
-                self._take()
-
-    def _take(self):
-        """Holding the lock: takes the card unless a hold did."""
-        if self._processes is not None and not self._taken and self._card_small():
-            self._taken = True
-            self._processes.unload()
-
-    def _card_small(self):
-        """Whether the card is that small; a listing that failed counts as small, unloading being the safe side, and is
-        read again at the next hold."""
-        if self._small is None:
-            try:
-                devices = self._devices()
-            except OSError:  # breeze-server cannot be started
-                devices = []
-            if not devices:
-                return True
-            card = run_device(devices)
-            self._small = card is not None and card.total_gib <= HANDOFF_GIB
-        return self._small
+    return EngineVoice(speech, ensurer, base=base, processes=processes)

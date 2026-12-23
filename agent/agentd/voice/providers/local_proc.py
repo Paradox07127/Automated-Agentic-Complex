@@ -87,6 +87,7 @@ class Supervisor:
 
     on_idle = staticmethod(lambda: None)  # called once the idle time stopped the processes
     awaited = staticmethod(lambda: False)  # whether a line is on its way, however long it takes: no idle time then
+    held = staticmethod(lambda: False)  # whether something else has the graphics card: no start then
 
     def __init__(self, root, status, idle_s):
         self.root = root
@@ -119,13 +120,13 @@ class Supervisor:
             self._cond.notify_all()
 
     def start(self):
-        """Starts the supervisor unless it runs, a stop is under way or _held(); returns at once."""
+        """Starts the supervisor unless it runs, a stop is under way or held(); returns at once."""
         self._used = time.monotonic()
         if not self._life.acquire(blocking=False):
             return
         try:
             with self._cond:
-                if self._held() or self._thread is not None and self._thread.is_alive():
+                if self._closed or self.held() or self._thread is not None and self._thread.is_alive():
                     return
                 self._stop = threading.Event()
                 self._set(state=STARTING, reason=None, url=None, token=None, server_pid=None, sidecar_pid=None)
@@ -146,17 +147,15 @@ class Supervisor:
             self._closed = True
             self._halt()
 
-    def _held(self):
-        return self._closed
-
-    def _halt(self, reason=None):
+    def _halt(self):
         with self._cond:
             thread, self._thread = self._thread, None
             if self._stop is not None:
                 self._stop.set()
+            self._set(state=STOPPED, url=None, token=None)  # a clause that begins now finds them not ready
         if thread is not None:
             thread.join()
-        self._set(state=STOPPED, reason=reason, url=None, token=None, server_pid=None, sidecar_pid=None)
+        self._set(state=STOPPED, reason=None, url=None, token=None, server_pid=None, sidecar_pid=None)
 
     def _set(self, **fields):
         with self._cond:

@@ -49,7 +49,6 @@ class BreezeSpeed(VoiceSpeed):
 class BreezeCppProcesses(Supervisor):
     NAME = "breeze-server"
     READY_S = 300.0  # breeze-server loads its model before /health says loaded
-    HANDOFF_WAIT = 5.0  # seconds unload() waits for the clause being synthesized, which a hung stream would not end
 
     def __init__(self, server, model_path, state_dir, idle_s):
         super().__init__(Path(state_dir).absolute() / "breeze_cpp",
@@ -57,7 +56,6 @@ class BreezeCppProcesses(Supervisor):
         # Absolute, as the server runs in root/work.
         self.server = Path(server).absolute()
         self.model_path = Path(model_path).absolute()
-        self._unloaded = False  # unload() holds the server off until load()
 
     def set_model(self, path):
         """Runs the model at path from now on: a running server is stopped first, as a graphics card may not hold two
@@ -68,24 +66,6 @@ class BreezeCppProcesses(Supervisor):
             self.model_path = Path(path).absolute()
         if running:
             self.start()
-
-    def unload(self):
-        """Stops the server, freeing the memory its model holds, once the clause being synthesized has ended, and keeps
-        it stopped (reason unloaded) until load(); a clause meanwhile waits for that."""
-        with self._life:
-            with self._cond:
-                self._cond.wait_for(lambda: not self._streams, self.HANDOFF_WAIT)
-                self._unloaded = True
-                self._set(state=STOPPED)  # a clause that begins now finds it not ready
-            self._halt(reason="unloaded")
-
-    def load(self):
-        """Ends an unload(); the next line starts the server."""
-        self._unloaded = False
-        self._set(reason=None)
-
-    def _held(self):
-        return self._closed or self._unloaded
 
     def _run(self, stop, procs, ready_at):
         port, token = _free_port(), secrets.token_urlsafe(32)

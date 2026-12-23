@@ -127,7 +127,7 @@ class LocalStream(SocketStream):
         clause expired first."""
         processes = self.engine.processes
         while True:
-            processes.start()  # each time: one while they stop or are unloaded does nothing
+            processes.start()  # each time: one while they stop or are held does nothing
             status = processes.wait_for(lambda s: s.state in (READY, FAILED), CUT_POLL)
             if self._closed:
                 return None

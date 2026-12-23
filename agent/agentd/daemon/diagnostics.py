@@ -215,7 +215,7 @@ class DiagnosticsMixin:
                                       "sidecar": status and status.sidecar_pid},
                         "breeze_model": models.state()["current"]
                         if models is not None and self.voice_kind == "breeze_cpp" else None,
-                        "unloaded": status is not None and status.reason == "unloaded"},
+                        "unloaded": self.voice_unloaded()},
                 "browser": {"last_message_at": wall(self._browser_at) if self._browser_at else None},
                 "avatar": {"speech_readers": self.speech_readers}}
 

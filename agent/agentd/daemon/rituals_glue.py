@@ -258,6 +258,17 @@ class RitualsGlueMixin:
             or source in ("ritual", "tap") and (self.gate.meeting or self.gate.meeting_manual) \
             or language and self.speech is not None and not self._speaks(TEXT_LANGUAGES.get(self.reply_language_now()))
 
+    def voice_awaited(self):
+        """Whether a line she will speak is on its way."""
+        return bool(self._live_lines) and not self._text_only("text")
+
+    def speaking(self):
+        return self.voice_awaited() or self.speech is not None and self.speech.busy()
+
+    def voice_unloaded(self):
+        """Whether local motion generation has the graphics card."""
+        return self.vram_handoff is not None and self.vram_handoff.holds > 0
+
     def _tell_unspoken(self, source):
         """Tells the app once a run that she stays silent only because her voice does not speak the language."""
         if not self._unspoken_told and self._text_only(source) and not self._text_only(source, language=False):

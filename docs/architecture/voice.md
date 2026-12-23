@@ -82,7 +82,7 @@ Breeze 只说 `zh` 和 `en`。声线语言是别的（如 `ja`）时，`unsuppor
 
 ### 与本机动作生成的显存交接
 
-Windows 上，同时满足以下条件时 `daemon/start_motion.py` 建一个 `VramHandoff`：`motion_generation` 插件开着，`--motion-url` 在回环地址且没有 `--motion-ssh-host`，provider 是 `breeze_cpp`，且有 `--breeze-server`。动作生成每次 `generate` 前先 `hold`：没有 Breeze 声音时不读设备也不卸载；`breeze-server --list-devices` 读一次，它用的卡（第一块独显，没有就第一块集显）总显存不超过 8.5 GiB 时卸载 Breeze 模型：正在合成的那句先合成完（最多等 5 秒），再停进程（原因 `unloaded`），之后来的句子等到装回，或等到过期，以 `engine_not_ready` 失败；期间新建的 Breeze 声音也不启动。读设备失败时按小卡处理，下次 `hold` 再读。`generate` 结束或超时后放开，多个 `hold` 重叠时最后一个放开才算；放开后由等着的或下一句话再起进程。macOS 不交接。`/diag/state` 的 `connections.tts.unloaded` 告诉是否卸着。
+Windows 上，同时满足以下条件时动作生成走 `daemon/start_motion.py` 的 `HandedOff`：`motion_generation` 插件开着，`--motion-url` 在回环地址且没有 `--motion-ssh-host`，provider 是 `breeze_cpp`，且有 `--breeze-server`。没有 Breeze 声音时它不读设备也不卸载；`breeze-server --list-devices` 读一次，它用的卡（第一块独显，没有就第一块集显）总显存超过 8.5 GiB 时也直接生成。小卡上，她要念的一轮还没结束或声音还没放完时，`generate` 以 `busy` 失败，她用现成的动作；其余时候先停 Breeze 的进程再生成，期间来的句子等到生成结束，或等到过期，以 `engine_not_ready` 失败。读设备失败时按小卡处理，下次再读。生成结束后由等着的或下一句话再起进程。macOS 不交接。`/diag/state` 的 `connections.tts.unloaded` 告诉是否让出了显存。
 
 ### 请求冲突
 
