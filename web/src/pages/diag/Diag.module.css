@@ -73,14 +73,6 @@
   font-weight: var(--ef-fw-semibold);
 }
 
-.source[data-dev] b {
-  color: color-mix(in srgb, var(--ef-g-reddot) 62%, var(--ef-text-1));
-}
-
-.warnMark {
-  color: var(--ef-g-reddot);
-}
-
 /* Readouts at the header's right end, in the header's ink: light on dark, dark on light. */
 .reads {
   display: flex;

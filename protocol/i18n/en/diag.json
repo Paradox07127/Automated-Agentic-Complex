@@ -248,9 +248,6 @@
     },
     "source": {
       "label": "Running From",
-      "dev": "Dev Folder",
-      "noReceipt": "No build receipt",
-      "dirty": "Uncommitted changes",
       "packaged": "Packaged Build"
     }
   },

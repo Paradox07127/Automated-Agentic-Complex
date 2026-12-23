@@ -17,17 +17,6 @@ import type { PageOps, OpsContext } from './context.ts';
 import { watch } from './events.ts';
 import { readTail } from './logs.ts';
 
-/** `<devResources>/dev-receipt.json`, read at each call since a deployment replaces it; empty without one. */
-function devReceipt(devResources: string | null): { devCommit: string; devDirty: boolean } {
-  try {
-    if (devResources !== null) {
-      const { commit, dirty } = JSON.parse(readFileSync(join(devResources, 'dev-receipt.json'), 'utf8')) as { commit: string; dirty: boolean };
-      return { devCommit: commit, devDirty: dirty };
-    }
-  } catch { /* none deployed */ }
-  return { devCommit: '', devDirty: false };
-}
-
 /** The packaged app's build (platform/index.ts `buildRecord`); empty without one, as with no packaged app (`contents` null). */
 export function bundleBuild(contents: string | null, log: (line: string) => void, platform: ShellPlatform): string {
   if (contents === null) return '';
@@ -72,8 +61,7 @@ export function appOps(ctx: OpsContext): PageOps {
       const hook = ctx.library?.hookCommand ?? '';
       return {
         version: ctx.app.version, build: ctx.app.build ?? '', buildGit: ctx.app.buildGit ?? '', os: ctx.app.os,
-        cores: availableParallelism(), source: ctx.config.devResources === null ? 'bundle' : 'dev',
-        ...devReceipt(ctx.config.devResources),
+        cores: availableParallelism(),
         hookInstallSteps: hook === '' ? [] : [{ label: i18n.t('appMain:app.hookPreview'), command: `${hook} --dry-run`, terminal: true },
           { label: i18n.t('appMain:app.hookInstall'), command: hook, terminal: true }],
       };

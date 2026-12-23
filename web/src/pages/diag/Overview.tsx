@@ -369,36 +369,17 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
   return { link: [agentdRow, runtimeRow, avatarRow, voiceRow, ...serviceRows], run: [flowRow, gateRow] };
 }
 
-/** 运行来源: the packaged app, or a dev deployment marked in the warning colour so a test does not run the wrong build. */
 function Source({ info }: { info: AppInfo }) {
   const { t } = useTranslation('diag');
-  const dev = info.source === 'dev';
   return (
-    <p className={styles.source} data-dev={dev || undefined}>
+    <p className={styles.source}>
       <Barcode width={28} height={12} />
-      {dev && (
-        <span className={styles.warnMark} aria-hidden="true">
-          ▲
-        </span>
-      )}
       <span>{t('overview.source.label')}</span>
-      {dev ? (
-        <>
-          <b>{t('overview.source.dev')}</b>
-          <span className="num" data-selectable title={info.devCommit}>
-            {info.devCommit.slice(0, 9) || t('overview.source.noReceipt')}
-          </span>
-          {info.devDirty && <span>{t('overview.source.dirty')}</span>}
-        </>
-      ) : (
-        <>
-          <b>{t('overview.source.packaged')}</b>
-          {info.buildGit && (
-            <span className="num" data-selectable>
-              {info.buildGit.slice(0, 9)}
-            </span>
-          )}
-        </>
+      <b>{t('overview.source.packaged')}</b>
+      {info.buildGit && (
+        <span className="num" data-selectable>
+          {info.buildGit.slice(0, 9)}
+        </span>
       )}
     </p>
   );

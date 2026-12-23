@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import type { AppInfo } from '../../src/bridge/appInfo';
 import { logReport } from '../../src/pages/trace/logReport';
 
-const INFO: AppInfo = { version: '1.4.0', build: '', buildGit: '', os: 'macOS 26.1.0', cores: 8, source: 'bundle', devCommit: '', devDirty: false, hookInstallSteps: [] };
+const INFO: AppInfo = { version: '1.4.0', build: '', buildGit: '', os: 'macOS 26.1.0', cores: 8, hookInstallSteps: [] };
 /** The report of one line with these continuation lines. */
 const report = (text: string, more: string[] = []) =>
   logReport([{ source: 'agentd', off: 0, at: Date.UTC(2026, 10, 23), level: 'err', text, more, turn: null }], INFO);

@@ -2340,9 +2340,6 @@ export interface Resources {
       },
       "source": {
         "label": "运行来源",
-        "dev": "开发目录",
-        "noReceipt": "无构建凭证",
-        "dirty": "含未提交改动",
         "packaged": "正式打包"
       }
     },

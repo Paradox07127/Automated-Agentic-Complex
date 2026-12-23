@@ -26,7 +26,7 @@ for (const lang of ['en', 'ja'])
     await expect(page.getByRole('form')).toBeVisible();
     expect(await sideways(page)).toEqual([]);
 
-    await open(page, 'diag?source=dev', lang);
+    await open(page, 'diag', lang);
     expect(await sideways(page)).toEqual([]);
 
     await open(page, 'overview?plugins=all', lang);

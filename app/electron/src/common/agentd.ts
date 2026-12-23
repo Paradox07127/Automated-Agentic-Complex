@@ -4,7 +4,7 @@ import errors from '../../../../protocol/errors/errors.json' with { type: 'json'
 import type { FailureTable } from '../../../../protocol/errors/errors.generated.ts';
 import type { Failure } from './c3.ts';
 import type { AgentdApi } from './c6.ts';
-import { componentStoreDir, type Config, firstMissingFrom, launchAgentdDir, serviceInUse } from './config.ts';
+import { componentStoreDir, type Config, firstMissingFrom, serviceInUse } from './config.ts';
 import { i18n } from './i18n.ts';
 import { utf8Bytes } from './json.ts';
 import { PLUGIN_IDS } from './plugins.ts';
@@ -230,7 +230,7 @@ export function controlEndpoint(supportDir: string, platform: ShellPlatform, uid
 /** `[<python flags>] <launcher> --agentd-dir … --parent-pid … -- <agentd arguments>` (C9 「启动」). */
 export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
   // agentd_launcher.py already watches ctx.parentPid; disable daemon/main.py's duplicate watch_parent on os.getppid().
-  const args = [...ctx.pythonFlags ?? [], ctx.launcherScript, '--agentd-dir', launchAgentdDir(config), '--parent-pid', String(ctx.parentPid), '--',
+  const args = [...ctx.pythonFlags ?? [], ctx.launcherScript, '--agentd-dir', config.agentdDir, '--parent-pid', String(ctx.parentPid), '--',
     '--no-exit-with-parent',
     '--port', String(config.agentdPort), '--state-dir', config.agentdStateDir,
     '--bin-dir', `${config.supportDir}${ctx.platform === 'windows' ? '\\' : '/'}bin`];
