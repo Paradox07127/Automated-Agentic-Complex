@@ -73,7 +73,8 @@ export interface Resources {
       "codes": "错误码（error.jsonl：{{fields}}）",
       "count": "次数",
       "latest": "最近一次",
-      "errorLines": "错误行数：companion.log {{companion}}，agentd.log {{agentd}}"
+      "errorLines": "错误行数：companion.log {{companion}}，agentd.log {{agentd}}",
+      "dumps": "崩溃转储（logs/crashes）"
     },
     "handover": {
       "textOff": "未开启窗口文本读取，可在「功能 › 屏幕感知」中启用",
@@ -3390,6 +3391,14 @@ export interface Resources {
     },
     "host_message_rejected": {
       "reason": "角色画面送来的一项内容 app 认不出，已跳过",
+      "next": "无需处理；反复出现时复制诊断信息"
+    },
+    "shell_exception": {
+      "reason": "应用内部出错了，刚才的操作可能没有完成",
+      "next": "再试一次；反复出现时重新打开 app 并复制诊断信息"
+    },
+    "shell_process_gone": {
+      "reason": "应用的一个画面进程意外退出，已自动恢复",
       "next": "无需处理；反复出现时复制诊断信息"
     },
     "page_exception": {

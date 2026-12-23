@@ -71,6 +71,8 @@ function throwIfAborted(signal: AbortSignal | undefined): void {
 interface Look {
   session: string;
   target: ControlTarget;
+  /** The window as the check after the read found it. */
+  checked: ControlTarget;
   /** `ports.now` when it was read. */
   at: number;
   elements: Set<string>;
@@ -584,7 +586,7 @@ export class ControlHost {
     const shown = pictured();
     if (shown && r.image_sensitive !== false) throw new ControlError('secure_input', 'secureInput');
     this.dropObservations((o) => o.session === session && sameTarget(o.target, target));
-    this.observed.set(r.snapshot_id, { session, target, at: this.ports.now(), elements: new Set(r.elements.map((e) => e.element_id)), text, input,
+    this.observed.set(r.snapshot_id, { session, target, checked: current, at: this.ports.now(), elements: new Set(r.elements.map((e) => e.element_id)), text, input,
       takeover, streaming, focused: r.focused, heard, named: false });
     const result: Read = { snapshot_id: r.snapshot_id, target: targetJSON(target), ...observedTree(r, text), elements: observedElements(r),
       expires_in_s: SNAPSHOT_MS / 1000 };
@@ -719,7 +721,7 @@ export class ControlHost {
         // Live input consumes a new whole snapshot immediately. The engine waits for another frame
         // only if a requested effect is still pending, outside the native input queue.
         const settled = streaming ? await this.read(session, target, text, false, undefined, stop, true)
-          : await this.settle(session, target, text, before, stop);
+          : await this.settle(session, freshTarget, text, before, stop);
         this.publish(verified ? 'completed' : 'ready', said);
         return { ...done, ...settled,
           ...(streaming && { user_inputs: this.takeoverRevision, user_acted: input !== this.inputRevision }) };
@@ -783,15 +785,16 @@ export class ControlHost {
   private async settle(session: string, target: ControlTarget, text: boolean, before: string | undefined, signal: AbortSignal):
     Promise<Read> {
     const start = this.ports.now();
+    let still = true;
     const read = async () => {
-      let fresh: ControlTarget;
-      try {
-        fresh = await this.current(target, signal);
-      } catch (e) {
+      const r = await this.read(session, target, text, false, before, signal).catch((e: unknown) => {
         if (e instanceof ControlError && e.code === 'target_ambiguous') throw new ControlError('target_changed', 'targetMoved');
         throw e;
-      }
-      return this.read(session, fresh, text, false, before, signal);
+      });
+      const { checked } = this.observed.get(r.snapshot_id)!;
+      still = sameFrame(checked, target);
+      target = checked;
+      return r;
     };
     // An app opening a menu or a dialog may not answer AX for a moment (the helper's `ax_timeout`): that read is waited
     // out as a busy window is.
@@ -815,7 +818,7 @@ export class ControlHost {
       got = await attempt();
       const next = got.read;
       if (next === null) continue;
-      if (last !== null && sameRead(last, next) && !showsBusy(next.tree)) return next;
+      if (last !== null && still && sameRead(last, next) && !showsBusy(next.tree)) return next;
       last = next;
     }
   }

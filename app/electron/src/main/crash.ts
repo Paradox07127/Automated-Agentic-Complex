@@ -1,0 +1,42 @@
+// What is left when the shell or one of its Chromium processes dies: a dump on this machine and a line in error.jsonl.
+import { readdirSync, rmSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import type { App, CrashReporter } from 'electron';
+import { errorText } from '../../../../protocol/ui-bridge/values.mts';
+import { recordError } from './log.ts';
+
+const KEPT_DUMPS = 3;
+
+const crashDir = (supportDir: string) => join(supportDir, 'logs', 'crashes');
+
+/** The shell's dumps, the newest first. They hold parts of its memory: only their names leave this machine. */
+export function crashDumps(supportDir: string): string[] {
+  const dir = crashDir(supportDir);
+  let names: string[];
+  try { names = readdirSync(dir, { recursive: true, encoding: 'utf8' }); } catch { return []; }
+  const at = (path: string) => statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+  return names.filter((name) => name.endsWith('.dmp')).map((name) => join(dir, name)).toSorted((a, b) => at(b) - at(a));
+}
+
+/** To be called before `ready`. An exception does not end the app: with a listener Electron shows no error box either. */
+export function recordCrashes(supportDir: string, app: Pick<App, 'setPath' | 'on'>, reporter: Pick<CrashReporter, 'start'>,
+  main: Pick<NodeJS.Process, 'on'> = process): void {
+  app.setPath('crashDumps', crashDir(supportDir));
+  reporter.start({ uploadToServer: false });
+  const prune = () => { for (const dump of crashDumps(supportDir).slice(KEPT_DUMPS)) rmSync(dump, { force: true }); };
+  prune();
+  let quitting = false;
+  app.on('will-quit', () => { quitting = true; });
+  app.on('child-process-gone', (_e, { type, reason, exitCode }) => {
+    if (quitting || reason === 'clean-exit') return;
+    recordError(supportDir, { component: 'shell', code: 'shell_process_gone', message: `${type} ${reason} status=${exitCode}` });
+    prune();
+  });
+  const threw = (e: unknown) => {
+    console.error(e);
+    const frame = e instanceof Error ? e.stack?.split('\n').find((line) => line.startsWith('    at '))?.trim() : undefined;
+    recordError(supportDir, { component: 'shell', code: 'shell_exception', message: errorText(e), ...(frame !== undefined && { detail: frame }) });
+  };
+  main.on('uncaughtException', threw);
+  main.on('unhandledRejection', threw);
+}

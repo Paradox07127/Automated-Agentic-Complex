@@ -226,14 +226,15 @@ test('a native confirmation closes, unconfirmed, when its approval ends elsewher
 
 test('复制诊断信息 holds states and error codes, no title, path or message', async (t) => {
   const dir = scratch(t);
-  mkdirSync(join(dir, 'logs'));
+  mkdirSync(join(dir, 'logs', 'crashes', 'new'), { recursive: true });
+  writeFileSync(join(dir, 'logs', 'crashes', 'new', '7f3a.dmp'), '秘密');
   writeFileSync(join(dir, 'logs', 'error.jsonl'), `${JSON.stringify({ t: '2026-12-03T10:00:00.000+08:00', component: 'host', code: 'host_exit',
     message: 'Uncaught 秘密', detail: '/Users/u/秘密.txt', count: 2 })}\nnot json 秘密\n`);
   writeFileSync(join(dir, 'logs', 'companion.log'), 'open /Users/u/秘密.txt failed\n');
   let copied = '';
   await caller(opsContext(dir, { clipboard: { writeText: (text) => { copied = text; } }, supervisor: { state: () => ({ kind: 'running' }), pid: () => 1,
     restartSoon: () => {}, restart: () => {}, avatar: () => ({ kind: 'failed', reason: '打开 秘密.txt 失败', code: 'host_exit', detail: '秘密' }) } }))('app.action', 'copy_diagnostics');
-  assert.match(copied, /failed\(host_exit\)[^]*host host_exit ×2/);
+  assert.match(copied, /failed\(host_exit\)[^]*host host_exit ×2[^]*\n7f3a\.dmp$/);
   assert.doesNotMatch(copied, /秘密|Uncaught|\/Users/);
 });
 
@@ -369,8 +370,9 @@ test('settings.wipeLocalData empties the logs and pasted files once agentd reset
     ['running', true, ['POST /reset']], ['portInUse', true, ['POST /reset']], ['running', false, ['POST /reset']],
     ['failed', true, ['stop', 'reset', 'start log=0']], ['backoff', false, ['stop', 'reset', 'start log=6']],
   ] as const) {
-    const dir = scratch(t, { mute: true }), calls: string[] = [], log = join(dir, 'logs', 'ui.log'), pasted = join(dir, 'pasted', 'private.png');
-    for (const f of [log, pasted]) {
+    const dir = scratch(t, { mute: true }), calls: string[] = [], log = join(dir, 'logs', 'ui.log'), pasted = join(dir, 'pasted', 'private.png'),
+      dump = join(dir, 'logs', 'crashes', 'a.dmp');
+    for (const f of [log, pasted, dump]) {
       mkdirSync(join(f, '..'));
       writeFileSync(f, 'error\n');
     }
@@ -388,7 +390,7 @@ test('settings.wipeLocalData empties the logs and pasted files once agentd reset
         resetLocalData: async () => { calls.push('reset'); return ok ? { status: 0, last: '{}', stderr: '' } : { status: 1, last: '{"error":"reset_failed"}', stderr: '' }; } },
     }))('settings.wipeLocalData');
     assert.deepEqual([reply, calls], [ok ? null : 'reset_failed', expected], kind);
-    assert.deepEqual([statSync(log).size, existsSync(pasted), configOf(dir)], [ok ? 0 : 6, !ok, { mute: true }], kind);
+    assert.deepEqual([statSync(log).size, existsSync(pasted), existsSync(dump), configOf(dir)], [ok ? 0 : 6, !ok, !ok, { mute: true }], kind);
   }
 });
 

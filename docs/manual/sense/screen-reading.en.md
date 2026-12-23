@@ -131,7 +131,7 @@ How it differs from the other features:
 | The front window is a private browser window | Private windows are never read |
 | Screen watching is paused | The screen is locked or asleep, or Screen Reading is off. While she is hidden, in DND or in a meeting, the window you ask about is still read but not added to the screen records |
 | Secure input is on | You are typing a password. Leave the password field and try again |
-| Couldn’t tell whether this browser window is private | In Chrome (and Edge on Windows), turn on Screen Awareness and press the hotkey on the desktop. In other browsers, copy the text and paste it to her |
+| Couldn’t tell whether this browser window is private | In Chrome (and Edge on Windows): on the Mac allow “Automation (Browser)” first, then bring the window you want read to the front, or right behind this app’s window, and try again. In other browsers, copy the text and paste it to her |
 
 **She says she cannot see the window**: the window has no text she can read. Turn on [Attach Screenshots](app:features/shot) and try again.
 

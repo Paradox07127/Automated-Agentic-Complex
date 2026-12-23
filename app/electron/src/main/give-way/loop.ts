@@ -18,16 +18,15 @@ interface GiveWayPorts {
   setHidden(hidden: boolean, reason: 'capture' | 'capture_end'): void;
   log(line: string): void;
   helperY: HelperY;
+  mainHeight(): number;
   unitAt(p: Point): number;
 }
 
 export class GiveWay {
   private readonly ports: GiveWayPorts;
-  private mainHeight: number | null = null;
   private rects: KeepClearRect[] = [];
   private feeding = false;
   private revision = 0;
-  private screenRequest = 0;
   private focusFailures = 0;
   private feedAgain = false;
   private running = false;
@@ -51,13 +50,10 @@ export class GiveWay {
     this.invalidate();
     this.running = running;
     if (!running) {
-      ++this.screenRequest;
-      this.mainHeight = null;
       if (this.rects.length > 0) this.handOn([]);
       return;
     }
     void this.ports.workspace.ensure().then((r) => this.answered('workspace.watch', r));
-    void this.readScreens();
   }
 
   private workspaceChanged(data: Record<string, unknown>): void {
@@ -65,9 +61,7 @@ export class GiveWay {
     // A new desktop or window can have exactly the same field coordinates.
     this.invalidate();
     if (data.reason === 'screens') {
-      this.mainHeight = null;
       if (this.rects.length) this.handOn([]);
-      if (!this.ports.avatarHidden() && !this.ports.systemPaused()) void this.readScreens();
     } else if (data.reason === 'front_app' || data.reason === 'space') {
       const kept = this.rects.filter((rect) => rect.kind !== 'text_input' && rect.kind !== 'caret' && rect.kind !== 'dialog');
       if (kept.length !== this.rects.length) this.handOn(kept);
@@ -93,7 +87,6 @@ export class GiveWay {
   stop(): void {
     this.running = false;
     this.invalidate();
-    ++this.screenRequest;
     this.unsubWorkspace?.();
     this.unsubWorkspace = null;
   }
@@ -128,15 +121,6 @@ export class GiveWay {
     return false;
   }
 
-  private async readScreens(): Promise<void> {
-    const request = ++this.screenRequest;
-    const r = await this.ports.helper.request('screens.list', {});
-    if (!this.running || request !== this.screenRequest) return;
-    if (!this.answered('screens.list', r)) return;
-    const main = r.result.screens.find((s) => s.primary);
-    this.mainHeight = main?.frame.height ?? null;
-  }
-
   private handOn(rects: KeepClearRect[]): void {
     this.rects = rects;
     this.ports.keepClear(rects);
@@ -152,11 +136,9 @@ export class GiveWay {
     }
     this.feeding = true;
     try {
-      if (this.mainHeight === null) await this.readScreens();
-      if (!this.current(revision) || this.mainHeight === null) return;
       const [target, overlays] = await Promise.all([this.focus(revision), this.ports.helper.request('ax.overlays', {})]);
-      const mainHeight = this.mainHeight;
-      if (mainHeight === null || !this.current(revision) || !target) return;
+      if (!this.current(revision) || !target) return;
+      const mainHeight = this.ports.mainHeight();
       const seen = this.answered('ax.overlays', overlays);
       const f = target.focus && fromHelper(target.focus.frame, mainHeight, this.ports.helperY);
       const rects = feedRects({ ...target, banners: seen ? overlays.result.banners : [],

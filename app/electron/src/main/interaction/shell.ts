@@ -17,7 +17,6 @@ interface InteractionOptions {
   settings(): Record<string, unknown>;
   saveSettings(changes: Record<string, string>): Promise<{ error?: string }>;
   link: {
-    clickThroughAll: boolean;
     readonly currentCharacter: string | null;
     actions(character: string): Promise<Actions>;
     playAction(character: string, id: string, speed: number, loop: boolean): Promise<void>;
@@ -26,14 +25,13 @@ interface InteractionOptions {
   openSessions(): void;
   onContextMenu(at: { x: number; y: number }, held: boolean): void;
   onRingPointer(phase: 'move' | 'up', at: { x: number; y: number }): void;
-  clickThroughChanged(): void;
   log(line: string): void;
 }
 
 interface Interaction {
   click(e: ClickEvent): void;
   rightDrag(e: RightDragEvent): void;
-  actions: Required<Pick<DesktopActionPorts, 'claimRitual' | 'gift' | 'freeRoam' | 'framing' | 'clickThroughAll'>>;
+  actions: Required<Pick<DesktopActionPorts, 'claimRitual' | 'gift' | 'freeRoam' | 'framing'>>;
 }
 
 export function interactionShell(o: InteractionOptions): Interaction {
@@ -111,14 +109,6 @@ export function interactionShell(o: InteractionOptions): Interaction {
       },
       freeRoam: () => toggle('stay_mode', 'beh.stay', 'stay', 'roam'),
       framing: () => toggle('framing', 'beh.framing', 'bust', 'full'),
-      clickThroughAll: () => {
-        const link = o.link;
-        if (!link) return o.log('CLICK_THROUGH source=desktop: no avatar link (config failed)');
-        const on = !link.clickThroughAll;
-        link.clickThroughAll = on;
-        o.log(`CLICK_THROUGH ${on ? 'on' : 'off'} source=desktop`);
-        o.clickThroughChanged();
-      },
     },
   };
 }

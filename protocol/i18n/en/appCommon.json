@@ -72,7 +72,8 @@
     "codes": "Error codes (error.jsonl: {{fields}})",
     "count": "count",
     "latest": "latest",
-    "errorLines": "Error lines: companion.log {{companion}}, agentd.log {{agentd}}"
+    "errorLines": "Error lines: companion.log {{companion}}, agentd.log {{agentd}}",
+    "dumps": "Crash dumps (logs/crashes)"
   },
   "handover": {
     "textOff": "Reading window text is off; turn it on in Features › Screen Awareness",

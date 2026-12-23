@@ -65,7 +65,7 @@ export type WireScope = Omit<AgentScopesResponse['scopes'][number], 'kind' | 'fi
 /** In force: not revoked, and not past its expiry when it has one. */
 export const scopeLive = (s: WireScope, nowMs: number) => !s.revoked && (s.expires_at === null || s.expires_at * 1000 > nowMs);
 
-/** The `/diag/state` blocks this page reads; the diag stream's `state` event carries the same object. */
+/** The `/diag/state` blocks this page reads; the diag stream's `state` event carries the same object, its `blocks` events the changed ones. */
 export interface WireDiagSlice {
   gate: WireDiagGate;
   budget: WireDiagBudget;

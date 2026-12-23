@@ -1,7 +1,7 @@
 // Electron main process: serves web/dist (from the repo with `--dev-web-server`, the vite dev server's pages) at
 // agentic-complex-ui://app/, opens the main window, keeps a tray icon.
 import {
-  app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, systemPreferences, net, Notification, powerMonitor, protocol, screen,
+  app, BrowserWindow, clipboard, crashReporter, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, systemPreferences, net, Notification, powerMonitor, protocol, screen,
   session, shell, Tray, webContents,
   type NativeImage, type Rectangle, type WebContents,
 } from 'electron';
@@ -40,7 +40,7 @@ import { afterSeconds, sleep } from '../common/sleep.ts';
 import { startInstalls } from '../common/start-installs.ts';
 import { startupWindow } from '../common/startup.ts';
 import { TurnMarks } from '../common/turn-marks.ts';
-import { agentdTts, diagTts, diagVoicePids, RuntimeState, type ServiceView, type VoicePids } from '../common/runtime.ts';
+import { agentdTts, diagTts, diagVoicePids, RuntimeState, type ServiceView } from '../common/runtime.ts';
 import { current, desktopBubble, desktopHotkeys, settingValues, stayInPlace } from '../common/settings.ts';
 import { type CharacterHold, CharacterSwitch } from '../common/switch.ts';
 import { ORIGIN, SCHEME } from '../common/ui.ts';
@@ -82,6 +82,7 @@ import { DropHandover, opsDance } from './handover/drop.ts';
 import { dragRelease } from './handover/window.ts';
 import { HotkeyRecorder } from './hotkeys/record.ts';
 import { type ShellHotkeys, shellHotkeys, unregisteredHotkeys } from './hotkeys/shell.ts';
+import { recordCrashes } from './crash.ts';
 import { interactionShell } from './interaction/shell.ts';
 import { appendLog, flushErrors, flushLogs, logPath, recordError } from './log.ts';
 import { closesOnceGone, hideOnClose, keptBounds, mainWindowOpener, mainWindowSize, reloadOnceGone } from './main-window.ts';
@@ -236,6 +237,7 @@ if (!singleInstance({ requestLock: () => app.requestSingleInstanceLock(),
   log: companionLog, freeBytes: () => diskFreeBytes(app.getPath('userData')),
   language: () => uiLanguage(readObject().ui_language, app.getPreferredSystemLanguages()),
   lockHeld: () => singletonLockHeld(app.getPath('userData')), alert: (title, detail) => dialog.showErrorBox(title, detail) })) process.exit(0);
+recordCrashes(supportDir, app, crashReporter);
 // Sole instance for this support dir: now safe to apply any downloaded update waiting for next launch.
 if (velopackFailure === null && !explicitConfig) {
   velopackFailure = await velopackStartup(undefined, undefined, true);
@@ -340,8 +342,6 @@ const config = ((): Config | null => {
   }
 })();
 let agentdState: ChildState = { kind: 'stopped' };
-/** connections.tts.processes of the current agentd run's latest /diag/state read; null before one. */
-let voicePids: VoicePids | null = null;
 let helperState: ChildState = { kind: 'stopped' };
 let rendererState: ChildState = (config && rendererPreflight(config)) ?? { kind: 'stopped' };
 let launched = config ? childCharacter(config) : '';
@@ -504,7 +504,6 @@ const supervisor = config && new AgentdSupervisor({
   character: childCharacter,
   privacyConfigPath: configPath, uiLanguage: uiLanguageNow, resolveProxy: (url) => session.defaultSession.resolveProxy(url), onStatus: (state) => {
     agentdState = state;
-    voicePids = null;
     runtimeChanged();
     // Before agentd first runs there is no ui-runtime.json; connecting earlier only grows the reconnect backoff.
     if (state.kind === 'running') {
@@ -670,36 +669,29 @@ function syncTalk(switching: boolean): void {
   desktop?.pushState();
 }
 const store = runtimePath === null ? null : new AgentStore(runtimePath, undefined, companionLog);
-/** voice_state events seen; a /diag/state read that one overtook is dropped. */
-let voiceStates = 0;
 store?.subscribe((e) => {
   if (e.event === 'speech_failed') return desktop?.source.speechFailed(e.data);
   const tts = e.event === 'voice_state' ? agentdTts(e.data) : null;
   if (!tts) return;
-  voiceStates += 1;
   runtime.set({ tts });
   desktop?.source.setVoiceBase(JSON.parse(e.data));
-  // The local engine's processes start and end with the voice's state changes; their pids are only in /diag/state.
-  void seedTts(agentdState, false);
 });
-/** agentd sends voice_state only on a change: the voice it starts with is read once per run (`seed`); every read also
- *  keeps the local engine's pids. */
-async function seedTts(run: ChildState, seed = true): Promise<void> {
-  if (agentdClient === null) return;
-  const seen = voiceStates;
+/** agentd's `connections` diagnostics; null when it does not answer. */
+async function readConnections(): Promise<unknown> {
   try {
-    const reply = await agentdClient.text('GET', '/diag/state');
-    const body: unknown = reply.status === 200 ? JSON.parse(reply.body) : null;
-    if (agentdState !== run || voiceStates !== seen) return;
-    voicePids = diagVoicePids(body);
-    const tts = diagTts(body);
-    if (seed && tts) {
-      runtime.set({ tts });
-      desktop?.source.setVoiceBase((body as { connections: { tts: unknown } }).connections.tts);
-    }
+    const reply = await agentdClient!.text('GET', '/diag/state?block=connections');
+    return reply.status === 200 ? JSON.parse(reply.body) : null;
   } catch (e) {
-    companionLog(`tts state: /diag/state failed: ${errorText(e)}`);
+    companionLog(`voice state: /diag/state failed: ${errorText(e)}`);
+    return null;
   }
+}
+/** agentd sends voice_state only on a change: the voice it starts with is read once per run, unless a change came first. */
+async function seedTts(run: ChildState): Promise<void> {
+  const body = await readConnections(), tts = diagTts(body);
+  if (agentdState !== run || tts === null || runtime.snapshot().tts.state !== 'unknown') return;
+  runtime.set({ tts });
+  desktop?.source.setVoiceBase((body as { connections: { tts: unknown } }).connections.tts);
 }
 store?.subscribe((e) => turnMarks?.feed(e));
 store?.subscribe((e) => void handleNudge(e, hostLink, helper, { helperY: helperYFor(), mainHeight: () => screen.getPrimaryDisplay().bounds.height },
@@ -845,6 +837,7 @@ const sceneSession = randomUUID();
 const watchers = config && hostLink && helper && workspaceWatch ? shellWatchers({
   helper, workspace: workspaceWatch, link: hostLink, saved: peekObject,
   cursor: c3Pointer,
+  mainHeight: () => screen.getPrimaryDisplay().bounds.height,
   unitAt: (p) => unitAt(space.pointFromC3(p)),
   ownPids: shellPids,
   attention: () => attention,
@@ -1069,7 +1062,6 @@ const interaction = config && agentdClient !== null ? interactionShell({
     else companionLog('wheel: no desktop panels to open it in');
   },
   onRingPointer: (phase, at) => desktop?.ringPointer(phase, space.pointFromC3(at)),
-  clickThroughChanged: runtimeChanged,
   log: companionLog,
 }) : null;
 
@@ -1212,10 +1204,7 @@ function opsContext(surface: Surface): OpsContext {
     avatar: hostLink, setAvatarHidden,
     lookThumbs,
     // agentd sends no voice_state when its voice engine restarts: each read asks it for the pids again.
-    cpuSeconds, processHistory, voicePids: async () => {
-      if (agentdState.kind === 'running') await seedTts(agentdState, false);
-      return voicePids;
-    },
+    cpuSeconds, processHistory, voicePids: async () => (agentdState.kind === 'running' ? diagVoicePids(await readConnections()) : null),
     looks, switcher, mmdSync,
     placement: placer,
     preview,
@@ -1388,6 +1377,13 @@ function runtimeChanged(): void {
   desktop?.pushState();
 }
 
+function toggleClickThrough(source: 'hotkey' | 'desktop'): void {
+  if (!hostLink) return companionLog(`CLICK_THROUGH source=${source}: no avatar link (config failed)`);
+  hostLink.clickThroughAll = !hostLink.clickThroughAll;
+  companionLog(`CLICK_THROUGH ${hostLink.clickThroughAll ? 'on' : 'off'} source=${source}`);
+  runtimeChanged();
+}
+
 function setAvatarHidden(hidden: boolean, reason = 'user'): boolean {
   const wasHidden = hostLink?.hidden === true;
   const sent = hostLink?.setVisible(!hidden, hidden || !wasHidden) ?? false;
@@ -1481,9 +1477,6 @@ function showAvatarLoading(loading: Loading): void {
     : loading.kind === 'recovering' ? { ...loading, character: characterName(loading.character) } : loading);
 }
 
-/** config.json `desktop_hover_hints`, read at most once a second. */
-const hoverHints = { on: true, at: -Infinity };
-
 function startDesktop(): void {
   if (!config || !serve || agentdClient === null) return;
   const panelWindows: GroupPorts = {
@@ -1538,16 +1531,12 @@ function startDesktop(): void {
       return {
         present: !!hostLink?.connected && !hidden && placer?.anchorSample().body != null,
         within: near,
-        hints: (() => {
-          const now = performance.now();
-          if (now - hoverHints.at >= 1000) Object.assign(hoverHints, { on: peekObject().desktop_hover_hints !== false, at: now });
-          return hoverHints.on;
-        })(),
       };
     },
     state: desktopState,
     actions: {
       ...interaction?.actions,
+      clickThroughAll: () => toggleClickThrough('desktop'),
       ...(pushToTalk && { talk: (phase: 'start' | 'stop', page: unknown) => pushToTalk.talk(phase, pageContents.get(page as PageSession) ?? null) }),
       ...(collaborate && { collaborate }),
       look: () => { void context?.look(); },
@@ -1638,10 +1627,7 @@ function syncHotkeys(): void {
     settings: readObject, context: reading ? context : null,
     avatarHidden: () => hostLink?.hidden ?? false, setHidden: (hidden, reason) => { setAvatarHidden(hidden, reason); },
     quickInput: () => desktop && ((first) => desktop!.openQuickInput(first)),
-    clickThroughAll: hostLink && { on: () => hostLink.clickThroughAll, set: (on) => {
-      hostLink.clickThroughAll = on;
-      runtimeChanged();
-    } },
+    toggleClickThrough: () => toggleClickThrough('hotkey'),
     commandRing: () => desktop,
     talk: () => (pushToTalk ? pushToTalk.tap() : companionLog('VOICE tap no_push_to_talk')),
     log: companionLog,

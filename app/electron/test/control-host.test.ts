@@ -585,6 +585,31 @@ test('a moved window is target_changed only for coordinate actions, not element 
   } finally { h.cleanup(); }
 });
 
+test('a press asks the helper at most 15 times; a window that moves after it is read at its new place, one that closes or is excluded gives no text', async () => {
+  for (const turn of ['none', 'moved', 'closed', 'excluded'] as const) {
+    const h = await setup();
+    try {
+      const id = await h.observe();
+      h.hooks.onSleep = () => {
+        if (turn === 'moved') h.helper['windows.list'] = ok({ windows: [{ ...WINDOWS[0], bounds: { ...WINDOWS[0].bounds, x: 5 } }] });
+        if (turn === 'closed') h.helper['windows.list'] = ok({ windows: [] });
+        if (turn === 'excluded') h.state.blacklist = parseBlacklist({ mode: 'deny', bundle_ids: ['com.apple.TextEdit'] });
+      };
+      h.requests.length = 0;
+      const r = await h.ask('desktop_act', { snapshot_id: id, ...PRESS });
+      const asked = h.requests.filter(([op]) => op !== 'control.respond').length;
+      if (turn === 'none') assert.ok(asked <= 15, `${asked}: ${h.requests.map(([op]) => op)}`);
+      else if (turn === 'moved') {
+        const next = r.result?.snapshot_id;
+        assert.equal((await h.ask('desktop_act', { snapshot_id: next, action: 'click', x: 10, y: 10 })).result?.effect, 'unverifiable');
+      } else {
+        assert.equal(r.error?.code, turn === 'closed' ? 'target_changed' : 'blacklisted');
+        assert.ok(!('tree' in (r.result ?? {})));
+      }
+    } finally { h.cleanup(); }
+  }
+});
+
 /** agentd's `agent_run` on /feed, of the run `run_id` in conversation c1. */
 const agentRun = (phase: string, over: Record<string, unknown> = {}): StreamEvent =>
   ({ event: 'agent_run', id: null, data: JSON.stringify({ run_id: 'r1', conversation_id: 'c1', work_kind: 'foreground', phase, ...over }) });

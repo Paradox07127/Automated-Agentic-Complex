@@ -285,7 +285,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self._hook_installed = {}  # hook file -> ((mtime_ns, size), or None while missing; its installed value)
         self._hook_edit_lock = threading.Lock()
         self.hook_seen = {}
-        self._diag_sent = None
+        self._diag_sent = {}
         self._diag_clients = 0
         self.speech_readers = 0
         self._started_at = time.time()

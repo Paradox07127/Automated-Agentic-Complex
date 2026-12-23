@@ -209,6 +209,8 @@ TTS（`tts` 口型同步接口、`tts_api` GPT-SoVITS 接口、`tts_openai` Open
 | `host_message_rejected` | renderer-link：渲染器发来不合 C3 的消息 | `type=<类型> why=<字段或原因>` |
 | `permission_denied` | helper：缺系统权限 | `<权限> <op>`，权限是 `accessibility`、`screenRecording`、`inputMonitoring`、`microphone`，`req` 是 op |
 | `page_exception` | page：页面抛出的异常（错误边界接到的和未捕获的） | `[<路由>: ]<类型: 消息>`，`detail` 是组件栈第一帧或来源 |
+| `shell_exception` | shell：主进程里没接住的异常或 Promise 拒绝 | `<消息>`，`detail` 是第一个栈帧 |
+| `shell_process_gone` | shell：外壳的 GPU 或 utility 进程自己结束（正常退出和 app 退出时的不记） | `<类型> <原因> status=<n>` |
 | `agentd_exit` | agentd：agentd 自己退出 | `status=<n>` 或 `signal=<名字>`，`detail` 是它最后一段 traceback 或 `error:` 行 |
 | `helper_exit` | helper：平台 helper 自己退出 | `status=<n>` 或 `signal=<名字>`，`detail` 是它 stderr 的末尾 |
 | `switch_failed` | shell：角色切换失败 | `<原角色> -> <目标角色> <code>`，`code` 取自 `protocol/errors/errors.json`，`detail` 是它的细节 |
@@ -217,7 +219,8 @@ TTS（`tts` 口型同步接口、`tts_api` GPT-SoVITS 接口、`tts_openai` Open
 | `blacklist_pattern_invalid` | shell：排除名单里一条窗口标题规则外壳读不成 agentd 那样（Python `re` 的写法它不翻译，或写法不对），于是挡住所有窗口，有没有标题都挡；每条规则只记一次 | `blacklist.json title pattern not read: <原因>`，`detail` 是这条规则和文件 |
 
 - 降噪：同一连接上的 `rejected type=… why=…` 和 `heartbeat stale` 每种每分钟至多一行，跳过的条数记在下一行的 `(+N more)`；只有记下的 stale 才记它的 `heartbeat resumed`。`desk: <面板> frame` 每个面板每分钟至多一行（最新的位置），角色页预览的帧率行每次加载第一条之后每分钟至多一行。
-- 复制诊断信息只给结构化摘要：版本、构建、平台、各子进程状态码、`error.jsonl` 里每个错误码的次数和最近一次时间、companion.log 与 agentd.log 的错误行数；不含日志原文和错误 detail。
+- 复制诊断信息只给结构化摘要：版本、构建、平台、各子进程状态码、`error.jsonl` 里每个错误码的次数和最近一次时间、companion.log 与 agentd.log 的错误行数、崩溃转储的文件名；不含日志原文和错误 detail。
+- 崩溃转储（`src/main/crash.ts`）：Electron 的 crashReporter 把主进程、页面、GPU 和 utility 进程的转储写到 `logs/crashes`，不上传，只留最新 3 份；「删除所有本地数据」也删它们。
 
 ## 退出
 

@@ -235,6 +235,14 @@
     "reason": "The app didn’t recognize something the Operator view sent, so it skipped it",
     "next": "Nothing to do; if it keeps happening, copy the diagnostics"
   },
+  "shell_exception": {
+    "reason": "Something went wrong inside the app; the last action may not have finished",
+    "next": "Try again; if it keeps happening, reopen the app and copy the diagnostics"
+  },
+  "shell_process_gone": {
+    "reason": "One of the app’s display processes quit unexpectedly and was restarted",
+    "next": "Nothing to do; if it keeps happening, copy the diagnostics"
+  },
   "page_exception": {
     "reason": "Something went wrong on this page; some content may be missing",
     "next": "Switch to another page and come back; if it keeps happening, copy the diagnostics"

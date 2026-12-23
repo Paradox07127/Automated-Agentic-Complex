@@ -26,6 +26,7 @@ export interface ConnectionOptions {
   write: (line: string) => void;
   /** An illegal message or a stuck helper; the connection is dead after it. */
   onBroken: (reason: string) => void;
+  log?: (line: string) => void;
   onEvent?: (event: HelperEvent) => void;
   /** Multiplies every timeout but hello's; tests shorten them. A loaded machine can take longer than a shortened hello to start a process. */
   timeScale?: number;
@@ -36,20 +37,14 @@ export class HelperConnection {
   private readonly options: ConnectionOptions;
   private lastId = 0;
   private readonly pending = new Map<number, { op: string; resolve: (r: Reply) => void; timer: ReturnType<typeof setTimeout> }>();
-  /** Requests that timed out or were given up; their late answers are dropped. */
-  private readonly abandoned = new Set<number>();
+  /** The names of ignored events already logged. */
+  private readonly ignored = new Set<unknown>();
   private readonly timeouts = new Map<string, number>();
   private readonly reader = new LineReader(MAX_LINE_BYTES - 1, (line) => this.line(line), () => this.fail('a line is longer than max_line_bytes'));
-  private events: ReadonlySet<string> = new Set();
   private broken = false;
 
   constructor(options: ConnectionOptions) {
     this.options = options;
-  }
-
-  /** The events `hello` listed; any other event is illegal. */
-  set helloEvents(events: readonly string[]) {
-    this.events = new Set(events);
   }
 
   /** `signal`'s abort sends `cancel` for this request; the request still settles with the helper's own answer to it. */
@@ -96,9 +91,11 @@ export class HelperConnection {
     if ('ok' in message) return this.answer(message);
     if ('event' in message) {
       const { event, data } = message;
-      if (typeof event !== 'string' || !this.events.has(event)) return this.fail('an event that hello did not list');
-      if (!isObject(data)) return this.fail('an event without data');
-      this.options.onEvent?.({ event, data });
+      if (typeof event === 'string' && Object.hasOwn(spec.events, event) && isObject(data)) this.options.onEvent?.({ event, data });
+      else if (!this.ignored.has(event)) {
+        this.ignored.add(event);
+        this.options.log?.(`helper event ignored name=${JSON.stringify(event)}`);
+      }
       return;
     }
     this.fail('a message that is neither an answer nor an event');
@@ -107,17 +104,15 @@ export class HelperConnection {
   private answer(message: Record<string, unknown>): void {
     const id = message.id as number;
     const p = this.pending.get(id);
-    if (!p) {
-      if (this.abandoned.delete(id)) return;
-      return this.fail('an answer to no request in flight');
-    }
+    // The late answer to a request that timed out.
+    if (!p) return;
     let reply: Reply;
     if (message.ok === true && isObject(message.result)) {
       reply = isHelperResult(p.op, message.result) ? { ok: true, result: message.result }
         : localError('protocol_error', `the ${p.op} result does not fit ops.json`);
     } else if (message.ok === false && isObject(message.error) && typeof message.error.code === 'string') {
       reply = { ok: false, error: message.error as unknown as HelperError };
-    } else return this.fail('an answer without result or error');
+    } else reply = localError('protocol_error', `the ${p.op} answer has no result or error`);
     clearTimeout(p.timer);
     this.pending.delete(id);
     this.timeouts.delete(p.op);
@@ -128,12 +123,10 @@ export class HelperConnection {
     const p = this.pending.get(id);
     if (!p) return;
     this.pending.delete(id);
-    this.abandoned.add(id);
     p.resolve(localError('helper_timeout', `${p.op} had no answer in time`));
     const count = (this.timeouts.get(p.op) ?? 0) + 1;
     this.timeouts.set(p.op, count);
     if (count >= STUCK_TIMEOUTS) return this.fail(`${p.op} timed out ${count} times in a row`);
-    // The helper still answers the target once, as `cancelled` or with what it had; that late answer is dropped.
     if (p.op !== 'cancel') void this.request('cancel', { target: id });
   }
 

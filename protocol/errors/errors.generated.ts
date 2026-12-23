@@ -78,6 +78,8 @@ export type FailureCode =
   | 'crash_loop'
   | 'op_failed'
   | 'host_message_rejected'
+  | 'shell_exception'
+  | 'shell_process_gone'
   | 'page_exception'
   | 'switch_failed'
   | 'import_failed'

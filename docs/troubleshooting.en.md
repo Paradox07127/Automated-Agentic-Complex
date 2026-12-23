@@ -26,6 +26,7 @@ In `<app data directory>/logs/`:
 | `services.log` | shell | External services (voice, motion, motion capture, model API): ssh forwarding and local commands |
 | `error.jsonl` | shell | Every error the shell sees, one per line, in the format below |
 | `agentd-error.jsonl` | agentd | Every error agentd sees, in the same format |
+| `crashes/` | shell | Dumps (`.dmp`) of a crash of the shell or its display processes; the newest 3 are kept and none is uploaded. They hold part of the memory at the crash, so think before you send one |
 
 The page log directory holds `ui.log`, the web panel's log. The backend state directory holds `agentd.sqlite` (conversations, memory, trace events); the local voice engine writes `gsv_cpp/logs/server.out` and `gsv_cpp/logs/sidecar.out` there, and Breeze `breeze_cpp/logs/server.out`. A log over 20 MiB is renamed `<name>.1` (replacing the previous one) and a new file starts.
 
@@ -64,7 +65,7 @@ Each row is one event of a turn: `kind` such as `input.received`, `tool.started`
 
 ## Copying diagnostics
 
-**Settings › 关于 › 复制诊断信息** (copy diagnostics) puts plain text on the clipboard: version and build, platform, the state of each child process (agentd, the Operator view, external services), the count and latest time of each code in `error.jsonl`, and the number of error lines in `companion.log` and `agentd.log`. It holds no conversation text or memory. Attach it to an issue together with excerpts of the relevant logs. The 日志目录 row beside it opens `<app data directory>/logs`; that row shows only in developer mode, so turn on 开发者模式 in the same group first.
+**Settings › 关于 › 复制诊断信息** (copy diagnostics) puts plain text on the clipboard: version and build, platform, the state of each child process (agentd, the Operator view, external services), the count and latest time of each code in `error.jsonl`, and the number of error lines in `companion.log` and `agentd.log`, and the file names of the crash dumps, if any. It holds no conversation text or memory. Attach it to an issue together with excerpts of the relevant logs. The 日志目录 row beside it opens `<app data directory>/logs`; that row shows only in developer mode, so turn on 开发者模式 in the same group first.
 
 ## Troubleshooting by component
 
@@ -177,6 +178,8 @@ The Fix column lists the action ids the interface offers for the code (their lab
 | `crash_loop` | shell | 这个进程短时间内反复崩溃，现在隔一会儿自动再试一次 | 稍等它自己恢复；一直不好时查看日志或重新打开 app | `reveal_logs`, `copy_diagnostics` |
 | `op_failed` | shell | 界面要求的一项操作没有完成 | 再试一次；反复出现时复制诊断信息 | `copy_diagnostics` |
 | `host_message_rejected` | shell | 角色画面送来的一项内容 app 认不出，已跳过 | 无需处理；反复出现时复制诊断信息 | `copy_diagnostics` |
+| `shell_exception` | shell | 应用内部出错了，刚才的操作可能没有完成 | 再试一次；反复出现时重新打开 app 并复制诊断信息 | `copy_diagnostics` |
+| `shell_process_gone` | shell | 应用的一个画面进程意外退出，已自动恢复 | 无需处理；反复出现时复制诊断信息 | `copy_diagnostics` |
 | `page_exception` | shell | 页面出错了，部分内容可能没有显示 | 切到别的页面再回来；反复出现时复制诊断信息 | `copy_diagnostics` |
 | `switch_failed` | shell | 角色没有切换成功 | 换回之前的角色，或重新导入这个角色包后再切换 | `reveal_logs` |
 | `import_failed` | shell | 角色包没有导入成功 | 检查文件是否完整后再导入一次；仍失败时打开详情复制诊断信息 | `open_import` |

@@ -41,7 +41,7 @@ function fakeWindow(route: string, id: number, shown: (route: string) => void, m
 
 /** An assembly on fake windows, with no hot keys, until `done`, with config.json in a temporary support dir. */
 function setup(o: { present?: boolean; request?: AgentdApi['text']; feed?: EventSource; makeWindow?: (kind: string) => void;
-  unread?: DesktopOptions['unread']; state?: () => Record<string, unknown>; hidden?: () => boolean; lookTarget?: DesktopOptions['lookTarget'] } = {}) {
+  unread?: DesktopOptions['unread']; state?: () => Record<string, unknown>; hidden?: () => boolean; lookTarget?: DesktopOptions['lookTarget']; hover?: DesktopOptions['hover'] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'desktop-assembly-'));
   writeFileSync(join(dir, 'config.json'), '{}');
   const calls: string[] = [];
@@ -89,7 +89,7 @@ function setup(o: { present?: boolean; request?: AgentdApi['text']; feed?: Event
     sample: () => ({ now: performance.now() / 1000, body: { x: 600, y: 100, w: 200, h: 400 }, bodyAt: performance.now() / 1000, visual: null,
       placement: null, dragging: false }),
     avatarHidden: o.hidden ?? (() => false), frontFullscreen: () => false, figure: () => 'si/default',
-    hover: () => ({ present: false, hints: true, within: () => false }),
+    hover: o.hover ?? (() => ({ present: false, within: () => false })),
     state: o.state ?? (() => ({})),
     actions: { look() {}, collaborate: async () => { calls.push('collaborate'); }, setHidden() {}, pauseObservation: async () => {}, resumeObservation: async () => {}, resetPosition() {}, resize() {}, photo() {},
       quit() {} },
@@ -153,14 +153,18 @@ function approvalsAgentd(pending: Record<string, unknown>[]): { request: AgentdA
   };
 }
 
-test('with 状态图标 off neither a presence nor an unread starts the chip; turned on it starts, turned off it closes', async () => {
+test('with 状态图标 off neither a presence, an unread nor a line starts the chip; turned on it starts, turned off it closes', async () => {
   const kinds: string[] = [];
-  let showPresence = false;
+  let showPresence = false, line = () => {};
   const idle = JSON.stringify({ role: { state: 'idle', body: { activity: 'idle', mood: 'happy' } }, pending: {}, sessions: [] });
   const h = setup({ makeWindow: (kind) => kinds.push(kind), request: async () => ({ status: 200, body: idle }),
-    state: () => ({ showPresence }), unread: () => ({ count: 1, text: '第一句。' }) });
+    state: () => ({ showPresence }), unread: () => ({ count: 1, text: '第一句。' }),
+    feed: { subscribe: (onEvent) => {
+      line = () => onEvent({ event: 'line', id: '1', data: '{}' });
+      return () => {};
+    } } });
   h.desktop.start();
-  h.desktop.pushState();
+  line();
   await settle();
   h.desktop.notice('开始');
   h.desktop.inboxChanged();
@@ -174,6 +178,33 @@ test('with 状态图标 off neither a presence nor an unread starts the chip; tu
   h.desktop.pushState();
   assert.deepEqual(kinds.filter((k) => k === 'chip'), ['chip', 'chip'], 'the chip closed while off, so on loads it again');
   h.done();
+});
+
+test('turning 悬停提示 off closes the open dock and stops the hover reads', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let showHoverHints = true, reads = 0;
+  const h = setup({ state: () => ({ showHoverHints }), hover: () => {
+    reads += 1;
+    return { present: true, within: () => true };
+  } });
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const run = () => {
+    for (let i = 0; i < 90; i++) {
+      now += 34;
+      t.mock.timers.tick(34);
+    }
+  };
+  h.desktop.start();
+  run();
+  assert.equal(h.desktop.dockShown, true);
+  showHoverHints = false;
+  h.desktop.pushState();
+  run();
+  assert.equal(h.desktop.dockShown, false);
+  reads = 0;
+  run();
+  assert.equal(reads, 0);
 });
 
 /** The bubble page showing its confirm card, as BubbleRoot reports it. */

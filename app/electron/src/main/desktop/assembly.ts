@@ -62,7 +62,7 @@ export interface DesktopOptions {
   reserved(): Rect[];
   bust(): Bust | null;
   figure(): string | null;
-  hover(): { present: boolean; hints: boolean; within(grow: number): boolean };
+  hover(): { present: boolean; within(grow: number): boolean };
   state(): Record<string, unknown>;
   actions: Omit<DesktopActionPorts, 'quickInput' | 'resetBoxes' | 'openStack' | 'openUnread'>;
   present(token: string, side: 'left' | 'right', phase: 'open' | 'close'): boolean;
@@ -98,37 +98,26 @@ export class DesktopAssembly {
   private readonly presence = new PushSource('presence', { volatile: ['sampled_at'] });
   private readonly command = new PushSource('command', { replay: false });
   private readonly consoleCommand = new PushSource('command', { replay: false });
-  /** The first open loads the page and goes out before the page listens. */
-  private readonly cmdCommands: EventSource = {
-    subscribe: (onEvent) => {
-      const cancel = this.command.subscribe(onEvent);
-      const open = this.follow.openCommand;
-      if (open) onEvent({ event: 'command', id: null, data: JSON.stringify(open) });
-      return cancel;
-    },
-  };
   private bubbleStartup: DesktopCommand[] = [];
   private bubbleStartupPage: { page: PageSession; generation: number } | null = null;
-  private bubbleCommands(page: PageSession): EventSource {
+  /** `kind`'s commands: what opened it goes out before the page it loads listens, so a new subscriber gets it first. */
+  private commands(kind: PanelKind, page: PageSession): EventSource {
     return {
       subscribe: (onEvent) => {
-        const cancel = this.command.subscribe(onEvent);
-        const taker = this.bubbleStartupPage ??= { page, generation: page.generation };
-        if (taker.page !== page || taker.generation !== page.generation) this.bubbleStartup = [];
-        if (this.bubbleStartup.length > 0) {
-          for (const command of this.bubbleStartup) onEvent({ event: 'command', id: null, data: JSON.stringify(command) });
-        } else if (this.follow.quickInputOpen) onEvent({ event: 'command', id: null, data: '{"kind":"open","mode":"input"}' });
+        const cancel = (kind === 'console' ? this.consoleCommand : this.command).subscribe(onEvent);
+        for (const command of this.opening(kind, page)) onEvent({ event: 'command', id: null, data: JSON.stringify(command) });
         return cancel;
       },
     };
   }
-  private readonly consoleCommands: EventSource = {
-    subscribe: (onEvent) => {
-      const cancel = this.consoleCommand.subscribe(onEvent);
-      if (this.follow.consoleOpen) onEvent({ event: 'command', id: null, data: '{"kind":"openConsole"}' });
-      return cancel;
-    },
-  };
+  private opening(kind: PanelKind, page: PageSession): DesktopCommand[] {
+    if (kind === 'cmd') return this.follow.openCommand ? [this.follow.openCommand] : [];
+    if (kind === 'console') return this.follow.consoleOpen ? [{ kind: 'openConsole' }] : [];
+    if (kind !== 'bubble') return [];
+    const taker = this.bubbleStartupPage ??= { page, generation: page.generation };
+    if (taker.page !== page || taker.generation !== page.generation) this.bubbleStartup = [];
+    return this.bubbleStartup.length > 0 || !this.follow.quickInputOpen ? this.bubbleStartup : [{ kind: 'open', mode: 'input' }];
+  }
   private openingFeed: Partial<Record<'bubble' | 'chip', StreamEvent[]>> = {};
   private presenceInFlight = false;
   private presenceDirty = false;
@@ -252,11 +241,12 @@ export class DesktopAssembly {
     }
     if (this.hotkeyOn) this.hotkey.register(quickInputHotkey(this.o.configPath, this.o.log), HOTKEY_IDS.quickInput, () => this.openQuickInput());
     this.started = true;
-    this.syncPresenceDemand();
-    this.syncClock();
+    this.pushState();
     this.unlisten = this.o.feed?.subscribe((e) => {
-      if (e.event === 'line' || e.event === 'turn_accepted') this.wakeForLine(e);
-      else if (e.event === 'conversation' || e.event === 'agent_run') this.keepForOpening(e);
+      if (e.event === 'line' || e.event === 'turn_accepted') {
+        this.wakeForLine();
+        this.keepForOpening(e);
+      } else if (e.event === 'conversation' || e.event === 'agent_run') this.keepForOpening(e);
       else if (e.event === 'presence') void this.pollPresence();
       else if (e.event === 'reset' || e.event === 'gap') this.openingFeed = {};
     }, () => { void this.pollPresence(); }) ?? null;
@@ -468,21 +458,12 @@ export class DesktopAssembly {
       && this.source.snapshot().cards.some((c) => (c.variant === 'reminder' || c.id === VOICE_HINT_ID) && c.collapsed !== true)) this.wakeBubble();
   }
 
-  private wakeForLine(event: StreamEvent): void {
-    for (const kind of ['bubble', 'chip'] as const) {
-      if (kind === 'chip' && !this.chipWanted()) continue;
-      if (!this.panels[kind].loaded) {
-        if (kind === 'bubble') this.wakeBubble();
-        else this.startPanel(kind);
-      }
-      const queued = this.openingFeed[kind];
-      if (!queued) continue;
-      queued.push(event);
-      if (queued.length > 64) queued.shift();
-    }
+  private wakeForLine(): void {
+    if (!this.panels.bubble.loaded) this.wakeBubble();
+    if (!this.panels.chip.loaded && this.chipWanted()) this.startPanel('chip');
   }
 
-  /** A deleted conversation's lines kept for a loading page go. */
+  /** Kept for a loading page to replay; a deleted conversation's lines go. */
   private keepForOpening(event: StreamEvent): void {
     const data = event.event === 'conversation' ? asObject(parseJson(event.data)) : null;
     const deleted = data?.action === 'deleted' && typeof data.conversation_id === 'string' ? data.conversation_id : null;
@@ -530,7 +511,7 @@ export class DesktopAssembly {
     if (this.o.systemPaused() || (this.o.avatarHidden() && !dockOpen(this.dock))) return this.syncClock();
     const h = this.o.hover(), s = reads.sample(), placed = this.follow.placedCard('dock');
     const p = reads.mouse(), unit = this.unitAt(p);
-    const blocked = !h.present || !h.hints || this.o.clickThroughAll() || s.dragging || this.moving || this.follow.wheelOpen;
+    const blocked = !h.present || !this.hoverHints || this.o.clickThroughAll() || s.dragging || this.moving || this.follow.wheelOpen;
     const was = dockOpen(this.dock);
     this.dock = dockStep(this.dock, { p, enter: h.within(ENTER_GROW * unit), keep: h.within(KEEP_GROW * unit), body: s.body,
       dock: placed?.card ?? null, blocked, held: this.talking, unit }, performance.now() / 1000);
@@ -613,7 +594,7 @@ export class DesktopAssembly {
   }
 
   private chipWanted(): boolean {
-    return !this.o.avatarHidden() && this.o.state().showPresence !== false;
+    return !this.o.avatarHidden() && this.presenceShown !== false;
   }
 
   private presencePolling(): void {
@@ -698,8 +679,7 @@ export class DesktopAssembly {
       ['stack.onCards', watch('stack.onCards', this.source)],
       ['desktop.onState', watch('desktop.onState', this.state)],
       ['desktop.onPresence', watch('desktop.onPresence', this.presence)],
-      ['desktop.onCommand', (args, page) => watch('desktop.onCommand', kind === 'console' ? this.consoleCommands : kind === 'cmd' ? this.cmdCommands
-        : kind === 'bubble' ? this.bubbleCommands(page) : this.command)(args, page)],
+      ['desktop.onCommand', (args, page) => watch('desktop.onCommand', this.commands(kind, page))(args, page)],
       ['window.setInteractiveRegions', ([list, glass]) => {
         const regions: Region[] = parseRegions(list).map((r, i) => {
           const drag = (list as Array<Record<string, unknown>>)[i]!.drag;

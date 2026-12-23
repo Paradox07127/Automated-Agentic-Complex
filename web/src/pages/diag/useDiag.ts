@@ -23,20 +23,27 @@ export function useDiagSnap(enabled: boolean) {
   return { data: q.data, isError: q.isError, error: q.error, at };
 }
 
-/** Bridge-side readings the page needs besides `/diag/state`; each push of the diag stream re-reads those `tab` shows. */
+/** Bridge-side readings the page needs besides `/diag/state`. The user changes a permission in the system's settings: coming back to the window reads them again. */
 export function useSideReads(enabled: boolean, tab: DiagTab) {
   const bridge = getBridge();
   const connection = useAgentdConnection(enabled);
   const caps = useQuery({ queryKey: ['diag', 'capabilities'], queryFn: () => get<WireCapabilities>('/capabilities'), enabled, ...opts });
   const avatar = useQuery({ queryKey: ['diag', 'avatar'], queryFn: () => bridge.avatar.details(), enabled: enabled && bridge.capabilities.avatar && (tab === 'overview' || tab === 'render'), ...opts });
   const runtime = useRuntimePublic({ enabled });
-  const perms = useQuery({ queryKey: ['diag', 'permissions'], queryFn: () => bridge.permissions.status(), enabled: enabled && tab === 'overview', ...opts });
+  const perms = useQuery({ queryKey: ['diag', 'permissions'], queryFn: () => bridge.permissions.status(), enabled: enabled && tab === 'overview', ...opts, refetchOnMount: 'always' });
   const app = useQuery({ queryKey: ['diag', 'app'], queryFn: () => bridge.app.info(), enabled, ...opts });
+  const reread = perms.refetch;
+  useEffect(() => {
+    if (!enabled || tab !== 'overview') return;
+    const onFocus = () => void reread();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [enabled, tab, reread]);
   return { connection, caps, runtime, avatar, perms, app };
 }
 
-/** The shell's runtime push: agentd's return re-reads every diag query (the diag stream reconnects silently). */
-export function useAgentdRuntime(enabled: boolean) {
+/** The shell's runtime push: the renderer's details are read again while `live`; agentd's return re-reads every diag query (the diag stream reconnects silently). */
+export function useAgentdRuntime(enabled: boolean, live: boolean) {
   const qc = useQueryClient();
   useEffect(() => {
     if (!enabled) return;
@@ -44,12 +51,13 @@ export function useAgentdRuntime(enabled: boolean) {
     return getBridge().app.onRuntime((s) => {
       const now = s.processes.agentd.state === 'running';
       if (now && !up) void qc.invalidateQueries({ queryKey: ['diag'] });
+      else if (live) void qc.invalidateQueries({ queryKey: ['diag', 'avatar'] });
       up = now;
     });
-  }, [enabled, qc]);
+  }, [enabled, live, qc]);
 }
 
-/** diag.subscribe while live: `state` replaces the snapshot and re-reads the bridge side, trace and decision items go to `onItem`, a reload re-reads everything. */
+/** diag.subscribe while live: `state` and `blocks` go into the snapshot, trace and decision items go to `onItem`, a reload re-reads everything. */
 export function useDiagStream(live: boolean, onItem: (kind: 'trace' | 'decision', item: WireDiagItem) => void, onReload?: () => void) {
   const qc = useQueryClient();
   const item = useRef(onItem);
@@ -66,10 +74,10 @@ export function useDiagStream(live: boolean, onItem: (kind: 'trace' | 'decision'
     };
     return getBridge().diag.subscribe(
       (e) => {
-        if (e.event === 'state') {
-          pushDiagState(qc, e.data);
-          void qc.invalidateQueries({ queryKey: AGENTD_CONNECTION_KEY });
-          for (const read of ['avatar', 'capabilities', 'permissions']) void qc.invalidateQueries({ queryKey: ['diag', read] });
+        if (e.event === 'state' || e.event === 'blocks') {
+          pushDiagState(qc, e.event, e.data);
+          const pushed = JSON.parse(e.data) as object;
+          if ('connections' in pushed || 'budget' in pushed) void qc.invalidateQueries({ queryKey: ['diag', 'capabilities'] });
         } else if (e.event === 'trace' || e.event === 'decision') item.current(e.event, JSON.parse(e.data) as WireDiagItem);
         else if (e.event === 'reset' || e.event === 'gap') reset();
       },

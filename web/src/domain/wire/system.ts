@@ -111,7 +111,7 @@ export type WireTraceTurn = TraceTurnsResponse['turns'][number];
 
 export type WireDiagVoice = DiagBlock<DiagStateResponse['mouth_voice']>;
 
-/** GET /diag/state and each `state` item of the diag stream. */
+/** GET /diag/state and the first item, `state`, of the diag stream; its `blocks` items hold some of the blocks. */
 export type WireDiagState = DiagStateResponse;
 
 /** personal/brief_day.py `_error` (GET /brief/day has no response schema: the daily_brief pack owns it); each item `items.err` counts today, by time. */

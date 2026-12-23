@@ -462,8 +462,12 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self.json(200, {"approvals": self.server.broker.pending()})
 
     def _diag_state(self):
-        with_text = parse_qs(urlparse(self.path).query).get("with_text", ["0"])[0] == "1"
-        return self.json(200, self.server.diag_state(with_text))
+        query = parse_qs(urlparse(self.path).query)
+        try:
+            state = self.server.diag_state(query.get("with_text", ["0"])[0] == "1", query.get("block", [None])[0])
+        except KeyError:
+            return self.json(400, {"error": "invalid_block"})
+        return self.json(200, state)
 
     def _feed(self):
         feed = self.server.feed

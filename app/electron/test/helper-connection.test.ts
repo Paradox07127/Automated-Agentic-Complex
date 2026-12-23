@@ -23,3 +23,24 @@ test('a result that does not fit its op in ops.json answers protocol_error to th
   assert.equal(bad.ok ? '' : bad.error.code, 'protocol_error');
   assert.deepEqual([good.ok && good.result.windows[0]!.bounds.width, broken], [1, []]);
 });
+
+test('a stray answer, an unknown event and an answer without a result leave the helper running; a wrong version or a too-long line ends it', async () => {
+  for (const [last, ended] of [['{"v":2,"id":2,"ok":true}\n', true], ['x'.repeat(MAX_LINE_BYTES), true], ['', false]] as const) {
+    const broken: string[] = [], events: string[] = [], logged: string[] = [];
+    const connection = new HelperConnection({ write: () => {}, onBroken: (r) => broken.push(r), onEvent: (e) => events.push(e.event),
+      log: (line) => logged.push(line) });
+    const feed = (message: Record<string, unknown>) => connection.feed(Buffer.from(`${JSON.stringify({ v: 1, ...message })}\n`));
+    const bare = connection.request('windows.list'), next = connection.request('windows.list');
+    feed({ id: 77, ok: true, result: {} });
+    feed({ event: 'later.news', data: {} });
+    feed({ event: 'later.news', data: {} });
+    feed({ event: 'presence.edge' });
+    feed({ event: 'presence.edge', data: { edge: 'lock' } });
+    feed({ id: 1, ok: true });
+    connection.feed(Buffer.from(last));
+    feed({ id: 2, ok: true, result: { windows: [] } });
+    const [a, b] = await Promise.all([bare, next]);
+    assert.equal(a.ok ? '' : a.error.code, 'protocol_error');
+    assert.deepEqual([b.ok, broken.length, events, logged.length], [!ended, ended ? 1 : 0, ['presence.edge'], 2]);
+  }
+});

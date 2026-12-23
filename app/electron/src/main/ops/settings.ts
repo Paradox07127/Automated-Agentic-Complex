@@ -1,5 +1,5 @@
 // `settings.*` over config.json, and what a save has the running parts do.
-import { existsSync, readdirSync, truncateSync, lstatSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync, truncateSync, lstatSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
@@ -11,6 +11,7 @@ import {
 } from '../../common/settings.ts';
 import { loadConfig } from '../config.ts';
 import { configStore } from '../config-store.ts';
+import { crashDumps } from '../crash.ts';
 import { logPath, webLogs } from '../log.ts';
 import { DEFAULTS_MARK } from '../packaged.ts';
 import { stopDances } from './avatar.ts';
@@ -32,6 +33,7 @@ export function saveSettings(path: string, values: Record<string, SettingValue>)
 /** Empties the logs and the web log (their writers hold them open); returns how many files. */
 function wipeLocalFiles(supportDir: string): number {
   clearPasted(supportDir);
+  for (const dump of crashDumps(supportDir)) rmSync(dump, { force: true });
   let count = 0;
   const logs = join(supportDir, 'logs'), ui = logPath(supportDir, 'ui');
   const logFiles = [

@@ -29,6 +29,8 @@ interface WatcherOptions {
   saved(): Record<string, unknown> | null;
   /** The pointer in C3 global points. */
   cursor(): { x: number; y: number };
+  /** The primary display's height in points. */
+  mainHeight(): number;
   /** Placement units per point at `p` in C3 global points. */
   unitAt(p: { x: number; y: number }): number;
   ownPids(): readonly number[];
@@ -111,7 +113,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
       o.setHidden(hidden, reason);
       syncClock();
     },
-    log: (line) => o.linkLog(`HOSTLINK ${line}`), helperY: y, unitAt: o.unitAt,
+    log: (line) => o.linkLog(`HOSTLINK ${line}`), helperY: y, mainHeight: o.mainHeight, unitAt: o.unitAt,
   });
   let avatar: AvatarBody | null = null;
   const unlisten = link.on((e) => {

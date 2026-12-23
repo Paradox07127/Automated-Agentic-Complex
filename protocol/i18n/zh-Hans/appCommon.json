@@ -71,7 +71,8 @@
     "codes": "错误码（error.jsonl：{{fields}}）",
     "count": "次数",
     "latest": "最近一次",
-    "errorLines": "错误行数：companion.log {{companion}}，agentd.log {{agentd}}"
+    "errorLines": "错误行数：companion.log {{companion}}，agentd.log {{agentd}}",
+    "dumps": "崩溃转储（logs/crashes）"
   },
   "handover": {
     "textOff": "未开启窗口文本读取，可在「功能 › 屏幕感知」中启用",

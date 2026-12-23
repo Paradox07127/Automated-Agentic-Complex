@@ -1,3 +1,4 @@
+from functools import cache
 import json
 import os
 import time
@@ -55,22 +56,25 @@ def _why(state, detail):
 
 
 class DiagnosticsMixin:
-    def diag_state(self, with_text=False):
-        observation, records = self._diag_observation()
-        scene = self.activity()
-        blocks = {"hooks": self._diag_hooks(), "turn": self._diag_turn(), "mouth_voice": self._diag_voice(), "gate": self.gate.diag(),
-                  "proactive": self._diag_proactive(), "observation": observation,
-                  "body": {"activity": self.registry.activity, "mood": self.registry.mood},
-                  "sessions": {"sessions": [{"display_session": s["display_session"],
-                                             "effective_state": s["effective_state"],
-                                             "observed_at": wall(s["observed_at"]),
-                                             "stale": s["effective_state"] == "stale"}
-                                            for s in self.registry.snapshot()["sessions"] if not self._session_hidden(s)]},
-                  "budget": self._diag_budget(), "connections": self._diag_connections(),
-                  "context": self._diag_context(False, scene, records), "behavior": self._diag_behavior(),
-                  "character_state": self.character_state(), "interaction": self.interaction.describe(),
-                  "rituals": self._diag_rituals(), "stages": self.stage_times.diag()}
-        shown = {**blocks, "context": self._diag_context(True, scene, records)} if with_text else dict(blocks)
+    def diag_state(self, with_text=False, block=None):
+        """Every block, or only the one named `block`; KeyError when there is none of that name."""
+        observation, scene = cache(self._diag_observation), cache(self.activity)
+        readers = {"hooks": self._diag_hooks, "turn": self._diag_turn, "mouth_voice": self._diag_voice, "gate": self.gate.diag,
+                   "proactive": self._diag_proactive, "observation": lambda: observation()[0],
+                   "body": lambda: {"activity": self.registry.activity, "mood": self.registry.mood},
+                   "sessions": lambda: {"sessions": [{"display_session": s["display_session"],
+                                                      "effective_state": s["effective_state"],
+                                                      "observed_at": wall(s["observed_at"]),
+                                                      "stale": s["effective_state"] == "stale"}
+                                                     for s in self.registry.snapshot()["sessions"] if not self._session_hidden(s)]},
+                   "budget": self._diag_budget, "connections": self._diag_connections,
+                   "context": lambda: self._diag_context(False, scene(), observation()[1]), "behavior": self._diag_behavior,
+                   "character_state": self.character_state, "interaction": self.interaction.describe,
+                   "rituals": self._diag_rituals, "stages": self.stage_times.diag}
+        blocks = {name: readers[name]() for name in (readers if block is None else (block,))}
+        shown = dict(blocks)
+        if with_text and "context" in blocks:
+            shown["context"] = self._diag_context(True, scene(), observation()[1])
         now = wall(time.time())
         with self._diag_lock:
             for name, block in blocks.items():
@@ -82,11 +86,12 @@ class DiagnosticsMixin:
         return shown
 
     def _diag_check(self):
-        state = self.diag_state()
-        changed = tuple(block["updated_at"] for block in state.values())
-        if changed != self._diag_sent:
-            self._diag_sent = changed
-            self.diag.publish("state", state)
+        """Publishes the blocks that changed since the last check; a new client got the whole state."""
+        state, sent = self.diag_state(), self._diag_sent
+        self._diag_sent = {name: block["updated_at"] for name, block in state.items()}
+        changed = {name: block for name, block in state.items() if sent.get(name) != block["updated_at"]}
+        if changed:
+            self.diag.publish("blocks", changed)
 
     def _diag_turn(self):
         trace = self._turn_trace

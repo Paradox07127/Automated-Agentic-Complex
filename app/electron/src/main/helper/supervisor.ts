@@ -133,6 +133,7 @@ export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: 
         this.terminate(child);
       },
       onEvent: this.options.onEvent,
+      log: (line) => this.log(line),
       timeScale: this.options.requestTimeScale ?? 1,
     });
     child.stdout!.on('data', (chunk: Buffer) => connection.feed(chunk));
@@ -150,7 +151,6 @@ export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: 
       return;
     }
     this.helloResult = reply.result;
-    connection.helloEvents = reply.result.events;
     this.log(`helper hello platform=${reply.result.platform} version=${reply.result.helper_version} pid=${reply.result.pid}`);
     this.replayWatches(connection);
     this.setState({ kind: 'running' });

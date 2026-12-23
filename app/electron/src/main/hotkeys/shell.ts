@@ -17,8 +17,7 @@ export interface ShellHotkeysOptions {
   setHidden(hidden: boolean, reason: string): void;
   /** The desktop panels' 快速输入 open, with what it opens with; null without the panels. */
   quickInput(): ((first?: SelectionCommand) => void) | null;
-  /** HostLink.clickThroughAll; `set` also tells the runtime and the desktop state. null or absent without the avatar link. */
-  clickThroughAll?: { on(): boolean; set(on: boolean): void } | null;
+  toggleClickThrough(): void;
   /** The desktop panels' command layer; absent, or null, without the panels. */
   commandRing?(): { readonly wheelOpen: boolean; open(): void; close(): void } | null;
   /** 按一下说话's press. */
@@ -52,13 +51,7 @@ export function shellHotkeys(o: ShellHotkeysOptions): ShellHotkeys {
   const context = o.context;
   if (context) register('hotkey_look', HOTKEY_IDS.look, () => { void context.look(); });
   register('hotkey_toggle_avatar', HOTKEY_IDS.toggleAvatar, () => o.setHidden(!o.avatarHidden(), 'user'));
-  register('hotkey_click_through', HOTKEY_IDS.clickThrough, () => {
-    const link = o.clickThroughAll;
-    if (!link) return o.log('CLICK_THROUGH source=hotkey: no avatar link (config failed)');
-    const on = !link.on();
-    link.set(on);
-    o.log(`CLICK_THROUGH ${on ? 'on' : 'off'} source=hotkey`);
-  });
+  register('hotkey_click_through', HOTKEY_IDS.clickThrough, () => o.toggleClickThrough());
   // Without the panels there is no wheel to toggle.
   register('hotkey_radial_menu', HOTKEY_IDS.radialMenu, () => {
     const ring = o.commandRing?.();

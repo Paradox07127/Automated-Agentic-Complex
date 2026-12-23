@@ -1,4 +1,4 @@
-"""/diag/state gives the user's texts only when asked to."""
+"""/diag/state gives the user's texts only when asked to, and its stream sends what changed."""
 import json
 from pathlib import Path
 import sys
@@ -41,6 +41,19 @@ class DiagStateTest(TraceServerCase):
         full = self.state("?with_text=1")["context"]
         self.assertEqual(full["selection"]["text"]["text"], SELECTION)
         self.assertIn(TITLE, json.dumps(full, ensure_ascii=False))
+
+    def test_one_block_alone_and_a_push_of_the_changed_block(self):
+        whole = self.state()
+        self.assertEqual(self.state("?block=connections"), {"connections": whole["connections"]})
+        self.assertEqual(self.request("GET", "/diag/state?block=nope")[0], 400)
+        self.server._diag_check()
+        self.server._diag_check()
+        seq = self.server.diag.seq
+        self.server.registry.mood = "happy"
+        self.server._diag_check()
+        item, = self.server.diag.since(seq)
+        self.assertEqual((item["event"], set(item["data"])), ("blocks", {"seq", "body"}))
+        self.assertEqual(item["data"]["body"]["mood"], "happy")
 
 
 if __name__ == "__main__":

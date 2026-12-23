@@ -10,14 +10,13 @@ import { settle } from './wait.ts';
 const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result });
 const r = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
 
-const SCREENS = ok({ screens: [{ display_id: 1, frame: r(0, 0, 1440, 900), visible: r(0, 25, 1440, 875), scale: 2, primary: true }] });
 const FIELD = { pid: 702, role: 'AXTextField', native_role: 'AXTextField', subrole: null, frame: r(100, 100, 300, 24), caret: null, editable: true };
 
 function setup(y = appKitY) {
   const requests: string[] = [], keepClear: KeepClearRect[][] = [], hides: [boolean, string][] = [];
   let hidden = false, paused = false;
   const answers: Record<string, FakeAnswer> = {
-    'screens.list': SCREENS, 'workspace.watch': ok({ watching: true }), 'ax.focused': ok({ focus: FIELD }),
+    'workspace.watch': ok({ watching: true }), 'ax.focused': ok({ focus: FIELD }),
     'ax.dialog_buttons': ok({ buttons: [r(500, 400, 80, 24)] }), 'ax.overlays': ok({ banners: [], ime: [] }),
   };
   const request = async (op: string): Promise<FakeAnswer> => {
@@ -26,7 +25,7 @@ function setup(y = appKitY) {
   };
   const giveWay = new GiveWay({ helper: { request }, workspace: new WorkspaceWatch({ request }), ownPids: () => [4000], reflex: () => null,
     keepClear: (rects) => keepClear.push(rects), hideOnScreenCapture: () => true, avatarHidden: () => hidden, systemPaused: () => paused,
-    setHidden: (on, reason) => { hides.push([on, reason]); hidden = on; }, log() {}, helperY: y, unitAt: () => 1 });
+    setHidden: (on, reason) => { hides.push([on, reason]); hidden = on; }, log() {}, helperY: y, mainHeight: () => 900, unitAt: () => 1 });
   return { giveWay, requests, keepClear, hides, hide: () => { hidden = true; }, pause: () => { paused = true; },
     /** The field and the button as the first sample feeds them. */
     async start() {

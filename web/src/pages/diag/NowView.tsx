@@ -134,7 +134,7 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
     [qc],
   );
   useDiagStream(live, onItem);
-  useAgentdRuntime(enabled);
+  useAgentdRuntime(enabled, live);
 
   // 检测中 while the reset runs, then the state it answers; a failure rereads /diag/state.
   const reconnectVoice = useCallback(() => {

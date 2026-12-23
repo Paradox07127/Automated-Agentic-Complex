@@ -41,7 +41,8 @@ export function useSettingsData(demo: string | null) {
     () =>
       bridge.diag.subscribe(
         (e) => {
-          if (e.event === 'state') pushDiagState(qc, e.data);
+          if (e.event === 'state' || e.event === 'blocks') pushDiagState(qc, e.event, e.data);
+          else if (e.event === 'reset' || e.event === 'gap') void diag.refetch();
         },
         () => void diag.refetch(),
       ),

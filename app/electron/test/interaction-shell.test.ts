@@ -11,7 +11,7 @@ test('a run of clicks opens 快速输入 once as it ends, unless it is open; a d
     settings: () => ({ avatar_click: 'quick_input' }), saveSettings: async () => ({}), link: null,
     desktop: () => ({ quickInputOpen, openQuickInput: () => calls.push('quickInput'), notice() {}, pushState() {} }),
     openSessions: () => calls.push('sessions'), onContextMenu: (at, held) => calls.push(`menu ${at.x},${at.y} ${held}`),
-    onRingPointer() {}, clickThroughChanged() {}, log() {},
+    onRingPointer() {}, log() {},
   });
   const click = () => shell.click({ kind: 'left', at: { x: 5, y: 6 }, region: null });
   const after = (ms: number) => { t.mock.timers.tick(ms); return calls.splice(0); };

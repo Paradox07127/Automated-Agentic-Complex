@@ -7,7 +7,7 @@ function setup(settings: Record<string, unknown>, over: Partial<ShellHotkeysOpti
   const held = new Map<string, () => void>(), taken = new Set<string>();
   const hotkeys = shellHotkeys({
     shortcut: { register: (accel, fn) => !taken.has(accel) && !!held.set(accel, fn), unregister: (accel) => held.delete(accel) },
-    settings: () => settings, context: null, avatarHidden: () => false, setHidden: () => {}, quickInput: () => null, talk: () => {}, log: () => {}, ...over,
+    settings: () => settings, context: null, avatarHidden: () => false, setHidden: () => {}, quickInput: () => null, toggleClickThrough: () => {}, talk: () => {}, log: () => {}, ...over,
   });
   return { held, taken, hotkeys };
 }

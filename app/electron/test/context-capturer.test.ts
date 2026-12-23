@@ -254,20 +254,21 @@ test('while observation is paused the window the user asks about is read by its 
   }
 });
 
-test('image and ocr requests: consent narrowed, the window excluded or a pause during the last check before the send sends nothing; unchanged, it is sent', async () => {
+test('image and ocr requests: consent narrowed, the window excluded, gone or in secure input, or a pause during the last check before the send sends nothing; unchanged, it is sent', async () => {
   const sent = (s: Awaited<ReturnType<typeof running>>, mode: string) =>
     mode === 'image' ? imagePosts(s.posts).some((b) => 'jpeg_base64' in b) : textPosts(s.posts).some((b) => b.source === 'ocr');
   for (const mode of ['image', 'ocr']) {
-    for (const change of ['none', 'consent', 'excluded', 'paused'] as const) {
+    for (const change of ['none', 'consent', 'excluded', 'paused', 'gone', 'secure'] as const) {
       const s = await running({ policy: ALL_ON });
       const read = mode === 'image' ? 'capture.window' : 'ocr.recognize';
-      // The second list after the read is the one the queued send checks.
       let after = 0;
       s.helper['windows.list'] = () => {
-        if (s.ops().includes(read) && ++after === 2) {
+        if (s.ops().includes(read) && ++after === 1) {
           if (change === 'consent') s.state.policy = { ...ALL_ON, allowText: false, allowImages: false, allowBackgroundImages: false };
           if (change === 'excluded') s.state.blacklist = parseBlacklist({ mode: 'deny', app_names: ['TextEdit'] });
           if (change === 'paused') s.state.user = { ...NO_ANSWER, paused: true };
+          if (change === 'secure') s.helper['attention.sample'] = ok({ ts: 0, locked: false, secure_input: true, front: TEXTEDIT_FRONT });
+          if (change === 'gone') return list(NOTES);
         }
         return list(TEXTEDIT, NOTES);
       };
@@ -289,7 +290,7 @@ const NO_BANK = parseBlacklist({ mode: 'deny', domains: ['bank.com'] });
 const tab = (urlHost: string | null, incognito = false): FakeAnswer => (urlHost === null && !incognito ? err('automation_denied')
   : ok({ url_host: urlHost, incognito, window_id: CHROME.window_id }));
 
-test('image request: a browser picture is captured and sent only while its front tab, asked before, after and at the send, shows the same allowed page', async () => {
+test('image request: a browser picture is captured and sent only while its front tab, asked before the capture and at the send, shows the same allowed page', async () => {
   for (const [before, after, captured, body] of [
     ['docs.com', 'docs.com', true, { url_host: 'docs.com', jpeg_base64: 'SlBFRw==' }],
     ['docs.com', 'other.com', true, { url_host: null, error: 'capture_failed' }],
@@ -306,6 +307,7 @@ test('image request: a browser picture is captured and sent only while its front
     await s.request('image', 90, 'look');
     assert.equal(s.ops().includes('capture.window'), captured, `${before} ${after}`);
     assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 90, ...body }], `${before} ${after}`);
+    assert.equal(asked, captured ? 2 : 1);
   }
 });
 
@@ -449,18 +451,22 @@ test('automatic: a scheduled read does not fire and a read in flight is not post
   assert.equal(textPosts(s.posts).length, 0, 'in flight');
 });
 
-test('automatic: a refused watch is asked again once its wait is over, though no sample changes', async () => {
-  const s = setup({ helper: { 'ax.watch': err('ax_error') } });
+test('automatic: a refused watch is asked again every 5 s, not on each beat, and works once Accessibility is granted; a refusal is logged once', async () => {
+  const s = setup({ helper: { 'ax.watch': err('permission_denied') } });
   const watches = () => s.requests.filter(([op, p]) => op === 'ax.watch' && p.pid === 702).length;
   s.c.start('automatic');
   await s.beat();
-  assert.equal(watches(), 1);
-  s.helper['ax.watch'] = (p) => ok({ watching: p.pid !== null, pid: p.pid, watch_id: p.watch_id });
-  await s.advance(4999);
-  assert.equal(watches(), 1, 'not before the wait');
-  await s.advance(1);
-  assert.equal(watches(), 2);
+  for (const title of ['a.txt', 'b.txt']) await s.beat(sample({ front: win({ title }) }));
+  for (const asked of [1, 2, 3]) {
+    assert.equal(watches(), asked);
+    await s.advance(4999);
+    assert.equal(watches(), asked, 'not before the wait');
+    if (asked === 3) s.helper['ax.watch'] = (p) => ok({ watching: p.pid !== null, pid: p.pid, watch_id: p.watch_id });
+    await s.advance(1);
+  }
+  assert.equal(watches(), 4);
   assert.equal(s.reads(), 1);
+  assert.equal(s.logs.filter((line) => line.includes('ax.watch failed')).length, 1);
 });
 
 test('automatic: nothing without window text consent, locked, or for a blocked front window', async () => {
@@ -520,15 +526,21 @@ test('with screen awareness off, a Chrome window in front and focused is judged 
   }
 });
 
-test('with our own window in front, a Chrome window behind it is unknown whatever its browser answers: nothing is captured', async () => {
-  for (const answer of [tab('docs.com'), tab(null, true), tab(null)]) {
+test('with our own window in front, the Chrome window behind it is read while a normal tab names it; incognito, unread or of another window it is not', async () => {
+  const elsewhere = ok({ url_host: 'docs.com', incognito: false, window_id: 91 });
+  for (const [answer, why] of [[tab('docs.com'), null], [tab(null, true), 'incognito'], [tab(null), 'browser_unknown'],
+    [elsewhere, 'browser_unknown']] as const) {
     for (const aware of [false, true]) {
       const s = setup({ policy: ALL_ON, blacklist: NO_INCOGNITO, helper: { 'attention.sample': OWN_FRONT, 'windows.list': list(OWN_MAIN, CHROME), 'browser.front_tab': answer } });
       s.state.aware = aware;
       s.c.start('manual');
       const where = `${JSON.stringify(answer)} aware=${aware}`;
-      assert.deepEqual(await s.c.lookTarget(), { why: 'browser_unknown' }, where);
+      assert.deepEqual(await s.c.lookTarget(), why === null ? CHROME_TARGET : { why }, where);
       await s.request('image', 90, 'look');
+      if (why === null) {
+        assert.ok(imagePosts(s.posts).some((b) => 'jpeg_base64' in b && b.url_host === 'docs.com'), where);
+        continue;
+      }
       await s.request('ocr', 90, 'look', 'r2');
       assert.ok(nothingCaptured(s.ops()), where);
       assert.deepEqual(textPosts(s.posts), [], where);
@@ -711,14 +723,13 @@ test('selection: the front window is checked again before the clipboard is read'
 
 test('image request: the window found excluded at the last check before the send is reported, the image is not sent', async () => {
   const s = await running({ policy: ALL_ON });
-  // The second list after the capture is the one the queued send checks.
   let after = 0;
   s.helper['windows.list'] = () => {
-    if (s.ops().includes('capture.window') && ++after === 2) s.state.blacklist = parseBlacklist({ mode: 'deny', app_names: ['TextEdit'] });
+    if (s.ops().includes('capture.window') && ++after === 1) s.state.blacklist = parseBlacklist({ mode: 'deny', app_names: ['TextEdit'] });
     return list(TEXTEDIT, NOTES);
   };
   await s.request('image');
-  assert.equal(after, 2);
+  assert.equal(after, 1);
   assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 640, url_host: null, error: 'permission_denied' }]);
 });
 
@@ -762,19 +773,4 @@ test('look: the blacklist is read once the Accessibility check returned, and a w
   let lists = 0;
   const t = setup({ policy: ALL_ON, helper: { 'windows.list': () => (lists++ === 0 ? list(TEXTEDIT, NOTES) : list({ ...TEXTEDIT, pid: 703 }, NOTES)) } });
   assert.deepEqual(await t.c.lookTarget(), { why: 'no_focus' });
-});
-
-test('automatic: a watch refused without Accessibility is asked again once it is granted, never on each beat while it is not', async () => {
-  const s = setup({ helper: { 'permissions.status': ok({ accessibility: 'denied' }), 'ax.watch': err('permission_denied') } });
-  const watches = () => s.requests.filter(([op, p]) => op === 'ax.watch' && p.pid === 702).length;
-  s.c.start('automatic');
-  await s.beat();
-  assert.equal(watches(), 1);
-  for (const title of ['a.txt', 'b.txt', 'c.txt']) await s.beat(sample({ front: win({ title }) }));
-  assert.equal(watches(), 1, 'denied: not asked again on each beat');
-  s.helper['permissions.status'] = ok({ accessibility: 'granted' });
-  s.helper['ax.watch'] = (p) => ok({ watching: p.pid !== null, pid: p.pid, watch_id: p.watch_id });
-  await s.beat(sample({ front: win({ title: 'd.txt' }) }));
-  assert.equal(watches(), 2, 'granted, the same app in front');
-  assert.equal(s.reads(), 1);
 });

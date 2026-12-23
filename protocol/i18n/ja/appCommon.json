@@ -71,7 +71,8 @@
     "codes": "エラーコード（error.jsonl：{{fields}}）",
     "count": "回数",
     "latest": "最終発生",
-    "errorLines": "エラー行数：companion.log {{companion}}、agentd.log {{agentd}}"
+    "errorLines": "エラー行数：companion.log {{companion}}、agentd.log {{agentd}}",
+    "dumps": "クラッシュダンプ（logs/crashes）"
   },
   "handover": {
     "textOff": "ウィンドウのテキスト読み取りがオフです。「機能 › 画面認識」でオンにできます",

@@ -209,6 +209,8 @@ TTS (`tts` the lip sync interface, `tts_api` the GPT-SoVITS interface, `tts_open
 | `host_message_rejected` | renderer-link: the renderer sent a message against C3 | `type=<type> why=<field or reason>` |
 | `permission_denied` | helper: a system grant is missing | `<grant> <op>`, the grant `accessibility`, `screenRecording`, `inputMonitoring` or `microphone`, `req` the op |
 | `page_exception` | page: an exception of a page (caught by an error boundary, or uncaught) | `[<route>: ]<Type: message>`, `detail` the first component frame or the source |
+| `shell_exception` | shell: an uncaught exception or promise rejection of the main process | `<message>`, `detail` the first stack frame |
+| `shell_process_gone` | shell: a GPU or utility process of the shell ended on its own (a clean exit, or one while the app quits, is not recorded) | `<type> <reason> status=<n>` |
 | `agentd_exit` | agentd: agentd exited on its own | `status=<n>` or `signal=<name>`, `detail` its last traceback or `error:` line |
 | `helper_exit` | helper: the platform helper exited on its own | `status=<n>` or `signal=<name>`, `detail` the tail of its stderr |
 | `switch_failed` | shell: a character switch failed | `<from> -> <to> <code>`, the `code` from `protocol/errors/errors.json`, `detail` its detail |
@@ -217,7 +219,8 @@ TTS (`tts` the lip sync interface, `tts_api` the GPT-SoVITS interface, `tts_open
 | `blacklist_pattern_invalid` | shell: a title rule of the exclusion list the shell cannot read as agentd does (Python `re` syntax it does not translate, or a rule that does not compile), so it hides every window, with a title or without; once per rule | `blacklist.json title pattern not read: <why>`, `detail` the rule and the file |
 
 - Noise: on one connection, `rejected type=… why=…` and `heartbeat stale` go out at most once a minute each, the skipped count riding on the next one as `(+N more)`; a `heartbeat resumed` only follows a logged stale. `desk: <panel> frame` at most once a minute per panel (the latest frame); the character page preview's frame-rate line after each load's first at most once a minute.
-- 复制诊断信息 gives a structured summary only: version, build, platform, each child process's state code, the count and latest time of each error code in `error.jsonl`, and the number of error lines in companion.log and agentd.log; no log text and no error detail.
+- 复制诊断信息 gives a structured summary only: version, build, platform, each child process's state code, the count and latest time of each error code in `error.jsonl`, and the number of error lines in companion.log and agentd.log, and the names of the crash dumps; no log text and no error detail.
+- Crash dumps (`src/main/crash.ts`): Electron's crashReporter writes the dumps of the main, page, GPU and utility processes to `logs/crashes`; nothing is uploaded, the newest 3 are kept, and deleting all local data deletes them too.
 
 ## Quitting
 

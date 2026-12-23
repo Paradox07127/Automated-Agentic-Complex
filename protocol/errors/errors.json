@@ -79,6 +79,8 @@
     {"code": "crash_loop", "component": "shell", "user_reason": "这个进程短时间内反复崩溃，现在隔一会儿自动再试一次", "user_next": "稍等它自己恢复；一直不好时查看日志或重新打开 app", "severity": "error", "actions": ["reveal_logs", "copy_diagnostics"]},
     {"code": "op_failed", "component": "shell", "user_reason": "界面要求的一项操作没有完成", "user_next": "再试一次；反复出现时复制诊断信息", "severity": "error", "actions": ["copy_diagnostics"]},
     {"code": "host_message_rejected", "component": "shell", "user_reason": "角色画面送来的一项内容 app 认不出，已跳过", "user_next": "无需处理；反复出现时复制诊断信息", "severity": "warning", "actions": ["copy_diagnostics"]},
+    {"code": "shell_exception", "component": "shell", "user_reason": "应用内部出错了，刚才的操作可能没有完成", "user_next": "再试一次；反复出现时重新打开 app 并复制诊断信息", "severity": "error", "actions": ["copy_diagnostics"]},
+    {"code": "shell_process_gone", "component": "shell", "user_reason": "应用的一个画面进程意外退出，已自动恢复", "user_next": "无需处理；反复出现时复制诊断信息", "severity": "error", "actions": ["copy_diagnostics"]},
     {"code": "page_exception", "component": "shell", "user_reason": "页面出错了，部分内容可能没有显示", "user_next": "切到别的页面再回来；反复出现时复制诊断信息", "severity": "error", "actions": ["copy_diagnostics"]},
     {"code": "switch_failed", "component": "shell", "user_reason": "角色没有切换成功", "user_next": "换回之前的角色，或重新导入这个角色包后再切换", "severity": "error", "actions": ["reveal_logs"]},
     {"code": "import_failed", "component": "shell", "user_reason": "角色包没有导入成功", "user_next": "检查文件是否完整后再导入一次；仍失败时打开详情复制诊断信息", "severity": "error", "actions": ["open_import"]},
