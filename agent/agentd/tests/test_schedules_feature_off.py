@@ -13,6 +13,10 @@ DAILY = {'kind': 'daily', 'at': '18:30', 'weekdays': [1, 2, 3, 4, 5, 6, 7]}
 
 
 class FeatureOffScheduleTests(integration.IntegrationFixture):
+    def setUp(self):
+        super().setUp()
+        self.server._stopped.set(); self.server._ticker.join(2)  # the ticker's due() would take the run the test reads
+
     def restart(self, on):
         self.controller.close()
         with patch.dict(plugins.switches, {'personal_agent': on}), patch.dict(plugins.resolved, {'personal_agent': on}):
