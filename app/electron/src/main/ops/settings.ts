@@ -141,7 +141,11 @@ export function settingsOps(ctx: OpsContext): PageOps {
     }
     const plan = planSave(saved, ctx.loginItem.enabled(), changes, platform, refused(), ctx.app.updateChannel);
     if (plan.error !== undefined) return refusal('refused', plan.error);
-    if (Object.keys(plan.write).length === 0) return { restart: 'none', values: valuesById(plan.values, platform), notApplied: [] };
+    const chosen = () => ctx.installs?.chosen(Object.keys(plan.values));
+    if (Object.keys(plan.write).length === 0) {
+      chosen();
+      return { restart: 'none', values: valuesById(plan.values, platform), notApplied: [] };
+    }
     const danced = danceOn(ctx);
     // Her own choice of a sharing switch makes the switches hers: agentd's next start takes them as the user's.
     const hers = ROWS.some((row) => row.revoke && Object.hasOwn(plan.write, row.key));
@@ -156,6 +160,7 @@ export function settingsOps(ctx: OpsContext): PageOps {
       ctx.log(`settings save: ${code} ${errorText(e)}`);
       return refusal(code);
     }
+    chosen();
     // The save does not wait for the system's prompt.
     const turnedOn = Object.keys(plan.write).filter((k) => k.startsWith('plugins.') && plan.write[k] === true);
     if (turnedOn.length > 0) void askForPluginGrants(ctx, turnedOn.map((k) => k.slice('plugins.'.length)));

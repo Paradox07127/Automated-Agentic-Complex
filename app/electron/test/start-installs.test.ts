@@ -84,7 +84,7 @@ test('an app quit during a download goes on with it at the next start, and the c
   assert.deepEqual([first.sent, disk.config.voice_provider], [['install voice.gsv 1.0.0'], 'breeze_cpp']);
   const next = app(both, () => next.job('voice.gsv', { state: 'done' }), disk);
   await next.run();
-  assert.deepEqual(next.sent, ['install voice.gsv 1.0.0', 'save {"voice_provider":"gsv_cpp"}', 'restart voice.gsv,voice_provider']);
+  assert.deepEqual(next.sent, ['install voice.gsv 1.0.0', 'save {"voice_provider":"gsv_cpp"}', 'restart voice.gsv,voiceProvider']);
   assert.deepEqual(disk, { wishes: {}, config: { ...BREEZE, voice_provider: 'gsv_cpp' } });
 });
 
@@ -93,7 +93,38 @@ test('a choice whose engine was in place when the app quit is saved at the next 
   const t = app(both, () => {}, disk);
   t.body.store.installed.push({ id: 'voice.gsv', version: '1.0.0', bytes: 1, files: 1, platform: 'macos-arm64', broken: null });
   await t.run();
-  assert.deepEqual([t.sent, disk.wishes], [['save {"voice_provider":"gsv_cpp"}', 'restart voice.gsv,voice_provider'], {}]);
+  assert.deepEqual([t.sent, disk.wishes], [['save {"voice_provider":"gsv_cpp"}', 'restart voice.gsv,voiceProvider'], {}]);
+});
+
+test('a value saved while its download runs is not overwritten once the download is there', async () => {
+  const disk = { wishes: {} as InstallWishes, config: { ...BREEZE } as Record<string, SettingValue> };
+  const t = app(both, () => { if (disk.config.voice_provider === 'openai_api') t.job('voice.gsv', { state: 'done' }); }, disk);
+  await t.run();
+  t.installs.install('voice.gsv', { voice_provider: 'gsv_cpp', 'plugins.voice': true });
+  await new Promise((r) => setImmediate(r));
+  t.installs.chosen(['voice_provider']);
+  assert.deepEqual(disk.wishes, { 'voice.gsv': { 'plugins.voice': true } });
+  disk.config.voice_provider = 'openai_api';
+  await t.settled();
+  assert.deepEqual([t.sent, disk.config.voice_provider], [['install voice.gsv 1.0.0', 'save {"plugins.voice":true}', 'restart voice.gsv,plugins.voice'], 'openai_api']);
+});
+
+test('a choice waits through a start without a network, and its download begins at the next start or once the network is back', async () => {
+  const disk = { wishes: { 'voice.gsv': { voice_provider: 'gsv_cpp' } } as InstallWishes, config: { ...BREEZE } as Record<string, SettingValue> };
+  const off = app([], () => { off.state.live = false; }, disk);
+  Object.assign(off.body.index, { state: 'failed', reason: 'fetch' });
+  await off.run();
+  assert.deepEqual([off.sent, (off.state.shown['voice.gsv'] as WireComponents['index']).reason, disk.wishes], [['refresh'], 'fetch', { 'voice.gsv': { voice_provider: 'gsv_cpp' } }]);
+  let reads = 0;
+  const t = app([], () => {
+    if (++reads === 1) {
+      Object.assign(t.body.index, { state: 'ready', reason: null });
+      t.body.available.push(...both);
+    } else t.job('voice.gsv', { state: 'done' });
+  }, disk);
+  Object.assign(t.body.index, { state: 'failed', reason: 'fetch' });
+  await t.run();
+  assert.deepEqual([t.sent, disk.wishes], [['refresh', 'install voice.gsv 1.0.0', 'save {"voice_provider":"gsv_cpp"}', 'restart voice.gsv,voiceProvider'], {}]);
 });
 
 test('a canceled download saves nothing and does not come back; two installs save both choices and restart once', async () => {
@@ -111,7 +142,7 @@ test('a canceled download saves nothing and does not come back; two installs sav
   t.installs.install('voice.gsv', { voice_provider: 'gsv_cpp' });
   t.installs.install('props.cardtable', { 'plugins.card_game': true });
   await t.settled();
-  assert.deepEqual(t.sent, ['install voice.gsv 1.0.0', 'install props.cardtable 1.0.0', 'save {"plugins.card_game":true,"voice_provider":"gsv_cpp"}', 'restart props.cardtable,voice.gsv,plugins.card_game,voice_provider']);
+  assert.deepEqual(t.sent, ['install voice.gsv 1.0.0', 'install props.cardtable 1.0.0', 'save {"plugins.card_game":true,"voice_provider":"gsv_cpp"}', 'restart props.cardtable,voice.gsv,voiceProvider,plugins.card_game']);
 });
 
 test('a removed component restarts the backend once, after the last download, and is not downloaded again under the choice that used it', async () => {

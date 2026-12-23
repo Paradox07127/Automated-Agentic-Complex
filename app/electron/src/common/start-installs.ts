@@ -2,11 +2,13 @@
 // for, with the settings that wait for it; and agentd started again with every component installed or removed. An ask is kept on disk
 // until its install ended, so the next start goes on with it.
 import type { AgentdApi } from './c6.ts';
-import type { SettingValue } from './settings.ts';
+import { idsOfKeys, type SettingValue } from './settings.ts';
 import { isObject, parseJson } from './json.ts';
 import { CARD_TABLE, MOCAP_SERVICE, offerOf, RUNNING, type StartInstalls, VOICE_ENGINE, type WireComponentJob, type WireComponents } from '../../../../protocol/ui-bridge/components.mts';
 
 const POLL_MS = 1000;
+/** Between two tries of an index that could not be read. */
+const OFFLINE_MS = 60_000;
 
 /** What pages asked for and is not installed yet: config.json values to save after it, by component. */
 export type InstallWishes = Record<string, Record<string, SettingValue>>;
@@ -15,6 +17,8 @@ export interface Installs {
   /** Once an agentd runs; `live` is false when that one has ended, whose downloads the next run begins again. */
   run(live: () => boolean): Promise<void>;
   install(id: string, values: Record<string, SettingValue>): void;
+  /** These config keys were saved since: what waits for a download no longer sets them. */
+  chosen(keys: string[]): void;
   /** False when its install had ended. */
   cancel(id: string): Promise<boolean>;
   /** False when the store has none. */
@@ -35,7 +39,7 @@ export function startInstalls(o: {
   wishes: { read(): InstallWishes; write(wishes: InstallWishes): void };
   wait(ms: number): Promise<void>;
   changed(installs: StartInstalls): void;
-  /** `what`: the components and the saved rows it is for. */
+  /** `what`: the components and the pages' ids of the saved rows it is for. */
   restart(what: string[]): void;
   log(line: string): void;
 }): Installs {
@@ -45,13 +49,13 @@ export function startInstalls(o: {
   let placed: StartInstalls = {};
   /** Installed or removed since agentd started. */
   const due = new Set<string>();
-  /** Not begun again in this launch: why, null once canceled, removed or told. */
+  /** Not begun again in this launch: why, null once canceled, removed or told. One that still has a wish waits for the index. */
   const ended = new Map<string, StartInstalls[string] | null>();
   /** Installs this agentd took. */
   const begun = new Set<string>();
-  let turn: object | null = null;
+  let turn: object | null = null, retry: object | null = null;
 
-  const wanted = () => [...new Set([...needed.filter((id) => !ended.has(id)), ...Object.keys(wishes)])];
+  const wanted = () => [...new Set([...needed, ...Object.keys(wishes)])].filter((id) => !ended.has(id));
   const tell = () => o.changed({ ...Object.fromEntries([...ended].filter((e): e is [string, StartInstalls[string]] => e[1] !== null)), ...under, ...placed });
   const drop = (id: string) => {
     if (!(id in wishes)) return;
@@ -87,7 +91,7 @@ export function startInstalls(o: {
       ready = ids.filter((id) => !asked.includes(id));
     }
     tell();
-    if (ready.length > 0) o.restart([...ready, ...(ready === ids ? Object.keys(values) : [])]);
+    if (ready.length > 0) o.restart([...ready, ...(ready === ids ? idsOfKeys(Object.keys(values)) : [])]);
   };
 
   const follow = async (alive: () => boolean) => {
@@ -122,7 +126,10 @@ export function startInstalls(o: {
               place(id, copy.version);
               stored.push(id);
             }
-          } else if (!offer) end(id, body.index);
+          } else if (!offer) {
+            if (body.index.state === 'failed') ended.set(id, body.index);
+            else end(id, body.index);
+          }
           else {
             const taken = await ask('POST', '/components/install', { id, version: offer.version }).catch(() => null);
             if (!alive() || turn !== mine) return;
@@ -140,7 +147,16 @@ export function startInstalls(o: {
         if (Object.keys(now).length === 0 && wanted().every((id) => seen.includes(id))) {
           turn = null;
           // Installed before this agentd started, which tells of no end.
-          return stored.length > 0 ? finish(stored) : tell();
+          if (stored.length > 0) return finish(stored);
+          tell();
+          const offline = () => Object.keys(wishes).filter((id) => ended.has(id));
+          if (offline().length === 0) return;
+          retry = mine;
+          await o.wait(OFFLINE_MS);
+          if (!alive() || turn !== null || retry !== mine) return;
+          for (const id of offline()) ended.delete(id);
+          turn = mine;
+          continue;
         }
         tell();
       }
@@ -156,7 +172,7 @@ export function startInstalls(o: {
       placed = {};
       due.clear();
       const used = o.used(), saved = o.saved();
-      for (const { id } of used ?? []) ended.delete(id);
+      for (const id of [...(used ?? []).map((c) => c.id), ...Object.keys(wishes)]) ended.delete(id);
       needed = used === null ? [] : [...(saved['plugins.voice'] === true && saved.voice_provider === 'gsv_cpp' ? [VOICE_ENGINE] : []),
         ...(saved['plugins.card_game'] === true ? [CARD_TABLE] : [])].filter((id) => !used.some((c) => c.id === id));
       if (wanted().length === 0) return tell();
@@ -170,6 +186,12 @@ export function startInstalls(o: {
       under = { ...under, [id]: { id, version: '', op: 'install', state: 'downloading', fraction: null, reason: null } };
       tell();
       if (turn === null && live()) void follow(live);
+    },
+    chosen(keys) {
+      const held = Object.values(wishes).filter((values) => keys.some((k) => k in values));
+      if (held.length === 0) return;
+      for (const values of held) for (const k of keys) delete values[k];
+      o.wishes.write(wishes);
     },
     async cancel(id) {
       const { status } = await ask('POST', '/components/cancel', { id });
