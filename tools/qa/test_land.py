@@ -155,6 +155,16 @@ class LandTest(unittest.TestCase):
         """The --checkout of each gate run."""
         return [Path(call['argv'][call['argv'].index('--checkout') + 1]) for call in self.calls()]
 
+    def test_a_branch_that_holds_main_lands_as_it_is_with_a_merge_whose_conflict_it_solved(self):
+        self.write(self.wt, 'shared.txt', 'ours\n'); self.commit(self.wt, 'ours')
+        where, _ = self.worktree('other', {'shared.txt': 'theirs\n'})
+        subprocess.run(['git', '-C', str(self.wt), 'merge', 'other'], capture_output=True)
+        self.write(self.wt, 'shared.txt', 'both\n')
+        merged = self.commit(self.wt, 'merge')
+        done = self.land()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.git(self.main, 'rev-parse', 'main'), merged)
+
     def test_main_moving_during_the_gate_rebases_and_lands_in_the_second_round(self):
         release = self.hold_land_lock()
         land = self.queued(self.wt)
