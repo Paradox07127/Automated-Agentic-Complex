@@ -48,7 +48,7 @@ function later<T>() {
   return { promise, resolve };
 }
 
-function setup(o: { onDockEnd?: () => void; sharedVoice?: () => SharedVoicePress | null; name?: string; helper?: Record<string, Answer>; ops?: string[]; agentd?: Record<string, AgentdAnswer>;
+function setup(o: { onDockEnd?: () => void; onAvailability?: () => void; sharedVoice?: () => SharedVoicePress | null; name?: string; helper?: Record<string, Answer>; ops?: string[]; agentd?: Record<string, AgentdAnswer>;
   marks?: TurnMarks; locale?: () => Promise<string>; platform?: 'mac' | 'windows'; micDevice?: () => string;
   frontWindow?: () => Promise<{ windowId: number; pid: number } | null>; savedHotkey?: () => unknown } = {}) {
   let clock = 1_800_000_000_000;
@@ -70,6 +70,8 @@ function setup(o: { onDockEnd?: () => void; sharedVoice?: () => SharedVoicePress
   const refusalCodes: string[] = [];
   /** Esc's holds and releases, and the press of the one held. */
   const escape = { calls: [] as string[], pressed: null as (() => void) | null };
+  /** The sessions mic.start opened and no mic.stop asked to close. */
+  const micOpen = new Set<string>();
   const helper: Record<string, Answer> = {
     'ptt.register': ok({ registered: true }), 'ptt.unregister': ok({ unregistered: true }),
     'permissions.status': ok({ microphone: 'granted' }),
@@ -95,7 +97,10 @@ function setup(o: { onDockEnd?: () => void; sharedVoice?: () => SharedVoicePress
         if (signal) signals.set(op, signal);
         const a = helper[op];
         if (a === undefined || !advertised.includes(op)) return err('unsupported');
-        return typeof a === 'function' ? a(params) : a;
+        if (op === 'mic.stop') micOpen.delete(params.session as string);
+        const answer = typeof a === 'function' ? await a(params) : a;
+        if (op === 'mic.start' && answer.ok) micOpen.add(params.session as string);
+        return answer;
       },
     },
     agentd: async (method, path, json, sent) => {
@@ -135,16 +140,22 @@ function setup(o: { onDockEnd?: () => void; sharedVoice?: () => SharedVoicePress
     ...(o.marks && { marks: o.marks }),
     platform: o.platform ?? 'mac',
     ...(o.micDevice && { micDevice: o.micDevice }),
-    sharedVoice: o.sharedVoice, onDockEnd: o.onDockEnd,
+    sharedVoice: o.sharedVoice, onDockEnd: o.onDockEnd, onAvailability: o.onAvailability,
     ...(o.frontWindow && { frontWindow: o.frontWindow }),
   });
   const s = {
-    ptt, requests, signals, posts, headers, stops, hints, logs, notices, refusals, refusalCodes, settle, escape,
+    ptt, requests, signals, posts, headers, stops, hints, logs, notices, refusals, refusalCodes, settle, escape, micOpen,
     ops: () => requests.map(([op]) => op),
+    /** While no surface shows the recording hint, the microphone is closed. */
+    closedUnlessShown(at = '') {
+      if (pushToTalkState(hints.at(-1) ?? null)?.phase !== 'listening') assert.deepEqual([...micOpen], [], `${at}: a microphone open with no recording shown`);
+    },
     /** The hints so far as phases; a download has none. */
     states: () => hints.map(pushToTalkState),
     last: () => pushToTalkState(hints.at(-1) ?? null),
     async advance(ms: number) {
+      // Work already queued runs before time passes.
+      await settle(1);
       clock += ms;
       for (const t of timers) if (t.live && t.at <= clock) { t.live = false; t.fn(); }
       await settle(20);
@@ -346,7 +357,7 @@ test('a saved name replaces the key; an empty one turns push-to-talk off; one th
   s.ptt.hotkeySaved('');
   await s.settle(20);
   assert.deepEqual(keys().at(-1), ['ptt.unregister', {}]);
-  assert.equal(s.ptt.voice, 'off');
+  assert.equal(s.ptt.voice, 'on', '说话 records without a key');
   assert.ok(s.logs.includes('VOICE hotkey cleared'));
   s.ptt.hotkeySaved('control+option+v');
   await s.settle(20);
@@ -1531,4 +1542,208 @@ test('the microphone prompt\'s answer goes to the press that asked: a press begu
     assert.deepEqual([await answered(second), await answered(stop)], [null, null], state);
     assert.equal(s.posts.filter(([q]) => q === 'POST /say').length, 1, state);
   }
+});
+
+test('with no hold key saved 说话 shows on and records, as it does; the panel gets no shared voice without a key', async () => {
+  const s = setup({ name: '' });
+  s.ptt.helper(true);
+  await s.settle(20);
+  assert.equal(s.ptt.voice, 'off', 'not before agentd runs');
+  s.ptt.agentd(true);
+  await s.settle(20);
+  assert.deepEqual(s.ops().filter((op) => op.startsWith('ptt.')), []);
+  assert.deepEqual([s.ptt.voice, s.ptt.canShare], ['on', false]);
+  const start = s.ptt.talk('start');
+  await s.advance(900);
+  const stop = s.ptt.talk('stop');
+  assert.deepEqual([await answered(start), await answered(stop)], [null, null]);
+  assert.equal(s.posts.filter(([p]) => p === 'POST /say').length, 1);
+  s.closedUnlessShown();
+});
+
+test('a key refused with none kept is asked again only by a helper restart or saving it again, and only then is the page told again', async () => {
+  for (const code of ['hotkey_taken', 'bad_hotkey']) {
+    const s = setup({ name: 'right_option', savedHotkey: () => 'right_option', helper: { 'ptt.register': err(code) } });
+    const registers = () => s.ops().filter((op) => op === 'ptt.register').length;
+    await s.up();
+    assert.deepEqual([registers(), s.refusals.length, s.ptt.failedHotkey], [1, 1, 'right_option'], code);
+    // agentd's state again, agentd restarting, a shortcut recorded and given up.
+    s.ptt.agentd(true);
+    s.ptt.agentd(false);
+    s.ptt.agentd(true);
+    s.ptt.pause(true);
+    s.ptt.pause(false);
+    await s.settle(20);
+    assert.deepEqual([registers(), s.refusals.length, s.ptt.failedHotkey, s.ptt.voice], [1, 1, 'right_option', 'on'], code);
+    s.ptt.helper(false);
+    s.ptt.helper(true);
+    await s.settle(20);
+    assert.deepEqual([registers(), s.refusals.length], [2, 2], `${code}: the restarted helper is asked`);
+    s.ptt.hotkeySaved('right_option');
+    await s.settle(20);
+    assert.deepEqual([registers(), s.refusals.length], [3, 3], `${code}: saving it again asks again`);
+  }
+});
+
+test('a key refused for a missing grant is asked again at each sync and the page told once; it registers once the grant is there', async () => {
+  let granted = false;
+  const s = setup({ name: 'right_option', savedHotkey: () => 'right_option',
+    helper: { 'ptt.register': () => (granted ? ok({ registered: true }) : err('permission_denied')) } });
+  const registers = () => s.ops().filter((op) => op === 'ptt.register').length;
+  await s.up();
+  const asked = registers();
+  assert.deepEqual([s.refusals.length, s.ptt.failedHotkey], [1, 'right_option']);
+  s.ptt.agentd(false);
+  s.ptt.agentd(true);
+  await s.settle(20);
+  assert.deepEqual([registers() > asked, s.refusals.length, s.ptt.failedHotkey], [true, 1, 'right_option'], 'asked again, the page not told again');
+  granted = true;
+  s.ptt.agentd(false);
+  s.ptt.agentd(true);
+  await s.settle(20);
+  assert.equal(s.ptt.failedHotkey, null, 'the grant given outside the app is picked up');
+});
+
+test('a download ask that comes while a press records leaves the recording shown', async () => {
+  const s = setup();
+  await s.up();
+  void s.ptt.talk('start');
+  await s.advance(900);
+  assert.equal(s.last()?.phase, 'listening');
+  s.ptt.offerModel('ja-JP', { bytes: 1, source: 'synthetic' });
+  assert.equal(s.last()?.phase, 'listening', 'the microphone is open: its hint stays');
+});
+
+test('a key saved while the old one is held, whose register goes unanswered, ends that recording unsent, as the helper may send no release of the old key', async () => {
+  const s = setup({ helper: { 'ptt.register': (p) => (p.combo === 'control+option+k' ? err('helper_timeout') : ok({ registered: true })) } });
+  await s.up();
+  await s.event('ptt.down');
+  await s.advance(900);
+  const { session } = s.requests.find(([op]) => op === 'mic.start')![1];
+  s.ptt.hotkeySaved('control+option+k');
+  await s.advance(900);
+  assert.deepEqual(s.requests.filter(([op]) => op === 'mic.stop').map(([, p]) => p), [{ session, discard: true }]);
+  assert.deepEqual([s.ptt.held, s.last()], [false, { phase: 'idle' }]);
+  s.closedUnlessShown();
+  // A release of the old key the helper still sends sends nothing.
+  await s.event('ptt.up');
+  await s.advance(900);
+  assert.ok(!s.posts.some(([p]) => p === 'POST /say'));
+  s.closedUnlessShown();
+});
+
+test('right Option typing while a combination saved over it registers is still typing; the combination starts at once once it holds', async () => {
+  const registered = later<FakeAnswer>();
+  const s = setup({ name: 'right_option', helper: { 'ptt.register': (p) => (p.combo === 'right_option' ? ok({ registered: true }) : registered.promise) } });
+  await s.up();
+  s.ptt.hotkeySaved('control+option+k');
+  await s.settle(20);
+  await s.event('ptt.down');
+  await s.advance(50);
+  await s.event('ptt.typed');
+  await s.advance(400);
+  await s.event('ptt.up');
+  await s.advance(900);
+  assert.ok(!s.ops().includes('mic.start'), s.ops().join(' '));
+  assert.ok(!s.posts.some(([p]) => p === 'POST /turn/cancel' || p === 'POST /say'), 'Option typing neither stops her nor sends');
+  registered.resolve(ok({ registered: true }));
+  await s.settle(20);
+  await s.event('ptt.down');
+  await s.event('ptt.typed');
+  assert.ok(s.ops().includes('mic.start'), 'the combination records with no window to wait out');
+  await s.advance(900);
+  await s.event('ptt.up');
+  await s.advance(900);
+  assert.equal(s.posts.filter(([p]) => p === 'POST /say').length, 1);
+  s.closedUnlessShown();
+});
+
+test('a page closing while its press waits on the microphone prompt leaves the recording another page started; a refused start ends no one\'s', async () => {
+  const asked = later<FakeAnswer>();
+  let statuses = 0;
+  const s = setup({ helper: { 'permissions.status': () => ok({ microphone: ++statuses <= 2 ? 'notDetermined' : 'granted' }),
+    'permissions.request': () => asked.promise } });
+  await s.up();
+  const a = page(), b = page();
+  const first = s.ptt.talkFrom('start', a);
+  await s.settle(20);
+  assert.equal(await answered(s.ptt.talkFrom('stop', a)), null);
+  const second = s.ptt.talkFrom('start', b);
+  await s.advance(900);
+  assert.equal(s.micOpen.size, 1);
+  a.destroyed = true;
+  a.emit('destroyed');
+  await s.settle(20);
+  const gone = page();
+  gone.destroyed = true;
+  assert.equal(await answered(s.ptt.talkFrom('start', gone)), said('busy'));
+  assert.deepEqual([await answered(second), s.micOpen.size, s.last()?.phase], ['pending', 1, 'listening']);
+  asked.resolve(ok({ state: 'granted' }));
+  await s.settle(20);
+  assert.equal(await answered(first), said('micAllowed'));
+  const stop = s.ptt.talkFrom('stop', b);
+  assert.deepEqual([await answered(second), await answered(stop)], [null, null]);
+  assert.equal(s.posts.filter(([q]) => q === 'POST /say').length, 1);
+  s.closedUnlessShown();
+});
+
+test('recording a shortcut keeps the panel\'s voice: the key let go for it is no loss of the shared voice, though agentd stopping is', async () => {
+  const shares: boolean[] = [];
+  const s = setup({ onAvailability: () => shares.push(s.ptt.canShare) });
+  await s.up();
+  assert.equal(s.ptt.canShare, true);
+  shares.length = 0;
+  s.ptt.pause(true);
+  await s.settle(20);
+  s.ptt.pause(false);
+  await s.settle(20);
+  assert.deepEqual(shares, [true, true]);
+  s.ptt.pause(true);
+  await s.settle(20);
+  s.ptt.agentd(false);
+  await s.settle(20);
+  assert.equal(shares.at(-1), false);
+});
+
+test('a press whose language read is slow opens the microphone in the language last read and sends once the read agrees; words heard in another language are not sent', async () => {
+  let reading: ReturnType<typeof later<string>> | null = null;
+  const s = setup({ locale: () => reading?.promise ?? Promise.resolve('zh-CN') });
+  const says = () => s.posts.filter(([p]) => p === 'POST /say').length;
+  const starts = () => s.requests.filter(([op]) => op === 'mic.start').map(([, p]) => p.locale);
+  await s.up();
+  await s.hold(500);
+  await s.advance(900);
+  assert.deepEqual([starts(), says()], [['zh-CN'], 1]);
+
+  reading = later<string>();
+  await s.event('ptt.down');
+  await s.advance(200);
+  assert.deepEqual(starts(), ['zh-CN', 'zh-CN'], 'opened before the read answers');
+  await s.advance(300);
+  await s.event('ptt.up');
+  await s.advance(900);
+  assert.equal(says(), 1, 'nothing sent before the read answers');
+  reading.resolve('zh-CN');
+  await s.settle(20);
+  assert.deepEqual([says(), s.last()?.phase], [2, 'sent']);
+  s.closedUnlessShown();
+
+  reading = later<string>();
+  await s.hold(500);
+  reading.resolve('en-US');
+  await s.settle(20);
+  assert.deepEqual([starts().length, says(), s.last()], [3, 2, { phase: 'error', error: said('notSent') }]);
+  s.closedUnlessShown();
+
+  // No model known ready for the language read last: the press waits for its read, as the first press of a run does.
+  reading = later<string>();
+  await s.event('ptt.down');
+  await s.advance(200);
+  assert.equal(starts().length, 3);
+  reading.resolve('en-US');
+  await s.advance(300);
+  await s.event('ptt.up');
+  await s.advance(900);
+  assert.deepEqual([starts().at(-1), says()], ['en-US', 3]);
+  s.closedUnlessShown();
 });
